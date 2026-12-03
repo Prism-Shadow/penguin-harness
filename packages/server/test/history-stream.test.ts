@@ -32,9 +32,9 @@ import {
   HELD_BYTES_PER_USER,
   HELD_WINDOWS_PER_USER,
   HeldWindows,
-} from "../src/services/history-stream.js";
-import type { HistoryWindow } from "../src/services/history-stream.js";
-import { FRAME_TEXT_BUDGET } from "../src/socket/line-frames.js";
+} from "@prismshadow/penguin-library-trace/history-stream";
+import type { HistoryWindow } from "@prismshadow/penguin-library-trace/history-stream";
+import { FRAME_TEXT_BUDGET } from "@prismshadow/penguin-library-http/socket-line-frames";
 import { eventReader, windowRecords } from "./fixtures/history-stream.js";
 import type { StreamEvent } from "./fixtures/history-stream.js";
 import { sessionRow, uniqueSessionId } from "./fixtures/session.js";

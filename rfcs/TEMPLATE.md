@@ -1,14 +1,17 @@
 # PRFC-NNNN Title
 
+[中文版](PRFC-NNNN-slug.zh.md)
+
 - Feature Name: `kebab-case-identifier`
 - Start Date: YYYY-MM-DD
-- PRFC PR: [Prism-Shadow/penguin-harness-design#NNN](https://github.com/Prism-Shadow/penguin-harness-design/pull/NNN)
-- Implementation PR: [Prism-Shadow/penguin-harness#NNN](https://github.com/Prism-Shadow/penguin-harness/pull/NNN)
 
-> **Provenance marker** — Add after the document is migrated to the main repository:
-> - Source: `rfcs/PRFC-NNNN-slug.md` from [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design)
-> - State: landed on `main` / draft in design PR #NNN / open in design PR #NNN
-> - Rev: v1.0.0
+<!--
+The header carries only what never changes. Do not add `PRFC PR`, `Implementation PR`, `Rev` or a
+provenance marker: the RFC page computes them and CI refuses them.
+- Current version: the highest `### vX.Y.Z` under `## Changes`.
+- Related PRs: every pull request labeled `request-for-comments` that edits this document (added automatically by the label workflow).
+- Update time: the last date one of those pull requests was opened or merged.
+-->
 
 ## Summary
 [summary]: #summary

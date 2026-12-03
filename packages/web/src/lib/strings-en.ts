@@ -1183,7 +1183,7 @@ export const en: Strings = {
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
     importPromptLabel: "Prompt to send to the agent (preview)",
-    /** Per-source lead sentence of the generated import prompt; composed with importPromptTail by buildWorkbenchImportPrompt (features/agents/workbench-import.ts). */
+    /** Per-source lead sentence of the generated import prompt; composed with importPromptTail by buildWorkbenchImportPrompt (the agents feature's workbench-import.ts). */
     importPromptLead: {
       webUrl: (s: string): string =>
         `Please read this page and import the workbench it describes: ${s}.`,
@@ -1196,7 +1196,7 @@ export const en: Strings = {
       reference: (s: string): string =>
         `Please resolve this reference or description to its source (repository, marketplace, or docs page) and import it as a workbench: ${s}.`,
     },
-    /** The fixed tail joined after the lead (features/agents/workbench-import.ts): the review step, the package layout and the install target, named by Project and Agent id. */
+    /** The fixed tail joined after the lead (the agents feature's workbench-import.ts): the review step, the package layout and the install target, named by Project and Agent id. */
     importPromptTail: (projectId: string, agentId: string): string =>
       [
         "Read every file of the source in full before installing anything. A workbench's pages run inside the app and its server handlers run on this server, so review it for anything that sends data out, runs commands it does not need, or reaches outside its own directory; if anything looks wrong, stop and tell me instead of installing it.",
@@ -1928,7 +1928,7 @@ export const en: Strings = {
     later: "Later",
   },
 
-  /** The "Create with AI" kit (features/ai-create): the pair of create buttons, the prompt panel and the bridge into a new conversation with the Project's default agent. */
+  /** The "Create with AI" kit (library/agent/src/web/ai-create): the pair of create buttons, the prompt panel and the bridge into a new conversation with the Project's default agent. */
   aiCreate: {
     withAi: "Create with AI",
     manual: "Create manually",
@@ -3121,7 +3121,7 @@ export const en: Strings = {
     toastDisabled: "Scheduled task disabled",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
     targetThisSession: "This conversation",
-    /** The chat dock's scheduled-tasks panel (features/schedules/schedule-panel.tsx): the current Session's tasks. */
+    /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "Scheduled tasks",
     panelSubtitle:
       "Ask the agent to run tasks, send reminders or monitor for updates on a schedule",
@@ -3229,7 +3229,7 @@ export const en: Strings = {
     },
   },
 
-  /** Plugin library page (features/plugins/plugins-page.tsx): one card per library plugin, installed on agents as a whole. */
+  /** Plugin library page (library/plugin/src/web/plugins-page.tsx): one card per library plugin, installed on agents as a whole. */
   plugins: {
     builtin: "built in",
     builtinHint:
@@ -3330,7 +3330,88 @@ export const en: Strings = {
       doneService: "It is installed on this server, and this project can use it now.",
       failedTitle: (name: string) => `${name} could not be installed`,
       failedHelp:
-        "Try again. If it keeps failing, switch to another plugin source or import it from a file.",
+        "Try configuring plugin download sources or mirrors (such as npmmirror or gh-proxy.com) manually, ask an Agent to help configure it, or import from a file.",
+      configureWithAi: "Configure with AI",
+      configureWithAiNoAgent:
+        "No agent is available in this project to help configure downloads. Open Plugin sources to configure it manually.",
+      configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
+        [
+          "The following plugin download(s) failed. Please help diagnose connectivity and configure appropriate plugin download sources / mirrors (for example setting npm registry to npmmirror, or enabling gh-proxy.com / npm-registry / github-raw in Plugin mirrors), then let me know when to retry:",
+          ...failed.map((f) => `- ${f.specifier}: ${f.error}`),
+        ].join("\n"),
+      batch: {
+        headerReview: (count: number) => `Download ${count} ${count === 1 ? "plugin" : "plugins"}`,
+        headerRunning: (current: number, total: number) =>
+          `Downloading ${current}/${total} ${total === 1 ? "plugin" : "plugins"}…`,
+        headerDone: (done: number, total: number) =>
+          `${done}/${total} ${total === 1 ? "plugin" : "plugins"} installed`,
+        headerQueued: (queued: number, total: number) =>
+          `${queued}/${total} ${total === 1 ? "plugin" : "plugins"} queued`,
+        headerCompleted: (installed: number, queued: number, loading: number, total: number) => {
+          if (queued === 0 && loading === 0) {
+            return `${installed}/${total} ${total === 1 ? "plugin" : "plugins"} installed`;
+          }
+          if (installed === 0 && loading === 0) {
+            return `${queued}/${total} ${total === 1 ? "plugin" : "plugins"} queued`;
+          }
+          const parts: string[] = [];
+          if (installed > 0) parts.push(`${installed} installed`);
+          if (queued > 0) parts.push(`${queued} queued`);
+          if (loading > 0) parts.push(`${loading} loading`);
+          return parts.join(", ");
+        },
+        headerFailed: (failed: number) =>
+          `${failed} ${failed === 1 ? "plugin" : "plugins"} download failed`,
+        startDownload: (count: number) => `Download (${count})`,
+        progressLabel: (count: number) =>
+          `Unified install progress for ${count} ${count === 1 ? "plugin" : "plugins"}`,
+        statusPending: "Pending",
+        statusDone: "Done",
+        statusQueued: "Queued on target",
+        statusLoading: "Loading",
+        statusFailed: "Failed",
+        failedRecommendTitle: "Download failed. Configure plugin sources.",
+        fold: "Fold download dock",
+        expand: "Expand download dock",
+        foldedReview: (count: number) =>
+          `${count} ${count === 1 ? "plugin" : "plugins"} to download`,
+        foldedRunning: (current: number, total: number) =>
+          `Downloading ${current}/${total} ${total === 1 ? "plugin" : "plugins"}…`,
+        foldedDone: (done: number, total: number) =>
+          `${done}/${total} ${total === 1 ? "plugin" : "plugins"} installed`,
+        foldedCompleted: (installed: number, queued: number, loading: number, total: number) => {
+          if (queued === 0 && loading === 0) {
+            return `${installed}/${total} ${total === 1 ? "plugin" : "plugins"} installed`;
+          }
+          if (installed === 0 && loading === 0) {
+            return `${queued}/${total} ${total === 1 ? "plugin" : "plugins"} queued`;
+          }
+          const parts: string[] = [];
+          if (installed > 0) parts.push(`${installed} installed`);
+          if (queued > 0) parts.push(`${queued} queued`);
+          if (loading > 0) parts.push(`${loading} loading`);
+          return parts.join(", ");
+        },
+        foldedFailed: (failed: number) => `${failed} ${failed === 1 ? "plugin" : "plugins"} failed`,
+        retryFailed: (count: number) => `Retry failed (${count})`,
+        machinesCount: (count: number) => `${count} machines`,
+        machineCountBadge: (count: number) => `${count}`,
+        machineFailedBadge: (failed: number) => `${failed} failed`,
+        reasonManual: "Selected manually",
+        reasonForPrefix: "For ",
+        reasonRequestedByPrefix: "Requested by ",
+        reasonRequestedBySuffix: "",
+        reasonRequiredByPrefix: "Required by ",
+        reasonRequiredBySuffix: "",
+        reasonListSep: ", ",
+        reasonUpdate: (from: string, to: string) => `Update ${from} → ${to}`,
+        selectMode: "Batch download",
+        exitSelectMode: "Done selecting",
+        selectedCount: (count: number) => `${count} selected`,
+        selectAllDownloadable: (count: number) => `Select all downloadable (${count})`,
+        clearSelection: "Clear",
+        downloadSelected: (count: number) => `Download selected (${count})`,
+      },
       uninstallTitle: (name: string) => `Uninstall ${name} from the server`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0
@@ -3709,7 +3790,7 @@ export const en: Strings = {
       "A plugin may carry MCP servers: a stdio server is a command that runs on this server when an agent session starts, and a remote one is an address this server connects to.",
   },
 
-  /** The Agent settings "Plugins" tab (features/agents/plugins-tab.tsx): the agent's plugins and the parts each brought, the agent's own parts last. */
+  /** The Agent settings "Plugins" tab (the agents feature's plugins-tab.tsx): the agent's plugins and the parts each brought, the agent's own parts last. */
   agentPlugins: {
     /** The Plugins tab's sub-page switch: its accessible name, and each sub-page's label. */
     subNav: "Plugin sub-pages",
@@ -3848,7 +3929,7 @@ export const en: Strings = {
     workbenchesEmpty: "No workbenches on this agent yet.",
   },
 
-  /** An agent's hook packages on its Plugins tab's Hooks sub-page (features/agents/agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
+  /** An agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
   hooks: {
     /** The agents page's hook-count stat (hover title / accessible name). */
     hookCount: (n: number): string => (n === 1 ? "1 hook package" : `${n} hook packages`),
@@ -3865,7 +3946,7 @@ export const en: Strings = {
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
     importPromptLabel: "Prompt to send to the agent (preview)",
-    /** Lead sentence for a URL / repo / path source; free text (a description, a pasted hooks config) is used verbatim as the lead instead. Composed with importPromptTail by buildHookImportPrompt (features/agents/hook-import.ts). */
+    /** Lead sentence for a URL / repo / path source; free text (a description, a pasted hooks config) is used verbatim as the lead instead. Composed with importPromptTail by buildHookImportPrompt (the agents feature's hook-import.ts). */
     importPromptLead: (s: string): string => `Import ${s} as a hook package.`,
     importCopyPrompt: "Copy prompt",
     importOpenChat: "Open a new chat",
@@ -3879,7 +3960,7 @@ export const en: Strings = {
     importOverwriteBody: (name: string): string =>
       `The hook package "${name}" is already installed. Overwriting replaces all of its files (local edits included) and cannot be undone. Continue?`,
     importOverwriteAction: "Overwrite",
-    /** The fixed tail joined after the lead (features/agents/hook-import.ts): the review step, the package format, the script contract and the install target, named by Project and Agent id. */
+    /** The fixed tail joined after the lead (the agents feature's hook-import.ts): the review step, the package format, the script contract and the install target, named by Project and Agent id. */
     importPromptTail: (projectId: string, agentId: string): string =>
       [
         "Read the source in full first and review every script for malicious behavior (exfiltrating data, touching files outside its source, running unknown commands); continue only once it is safe.",
@@ -3954,7 +4035,7 @@ export const en: Strings = {
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<source>",
     importPromptLabel: "Prompt to send to the agent (preview)",
-    /** Per-source lead sentence of the generated install prompt; composed with importPromptTail by buildImportPrompt (features/agents/skill-import-source.ts). */
+    /** Per-source lead sentence of the generated install prompt; composed with importPromptTail by buildImportPrompt (the agents feature's skill-import-source.ts). */
     importPromptLead: {
       webUrl: (s: string): string =>
         `Please read this page and install the skill it describes into your skills directory: ${s}.`,

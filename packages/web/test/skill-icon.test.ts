@@ -17,7 +17,7 @@ import { act, createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ICONS } from "@prismshadow/penguin-ui";
 import type { IconRef } from "@prismshadow/penguin-server/api";
-import { SkillIcon, SkillTile } from "../src/features/skills";
+import { SkillIcon, SkillTile } from "@prismshadow/penguin-library-agent/web/skills";
 import { mount, unmountAll } from "./helpers/dom";
 
 afterEach(unmountAll);

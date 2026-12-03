@@ -369,16 +369,20 @@ describe("penguin agent / project", () => {
     ]);
   });
 
-  it("agent create --no-default-plugins asks the server to leave out the plugins every new agent gets", async () => {
-    expect(await cli(["agent", "create", "--agent-id", "lean", "--no-default-plugins"])).toBe(0);
+  it("agent create sends explicit defaultPlugins boolean for --default-plugins, omission, and deprecated --no-default-plugins", async () => {
+    expect(await cli(["agent", "create", "--agent-id", "seeded", "--default-plugins"])).toBe(0);
     expect(await cli(["agent", "create", "--agent-id", "usual"])).toBe(0);
+    expect(await cli(["agent", "create", "--agent-id", "legacy_off", "--no-default-plugins"])).toBe(
+      0,
+    );
     const sent = server.requests
       .filter((r) => r.method === "POST" && r.path.endsWith("/agents"))
       .map((r) => [r.body?.agentId, r.body?.defaultPlugins]);
-    // Without the flag the CLI leaves the library defaults to the server.
+    // Explicit false ensures even older servers do not seed defaults when the flag is omitted.
     expect(sent).toEqual([
-      ["lean", false],
-      ["usual", undefined],
+      ["seeded", true],
+      ["usual", false],
+      ["legacy_off", false],
     ]);
   });
 

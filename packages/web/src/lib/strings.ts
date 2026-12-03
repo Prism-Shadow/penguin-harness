@@ -15,7 +15,7 @@ import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
-import type { ModelGroupSort } from "../features/models/model-sort";
+import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
 import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-server/api";
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
 
@@ -1287,7 +1287,7 @@ export const zh = {
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
     importPromptLabel: "发送给 Agent 的 Prompt（预览）",
-    /** Per-source lead sentence of the generated import prompt; composed with importPromptTail by buildWorkbenchImportPrompt (features/agents/workbench-import.ts). */
+    /** Per-source lead sentence of the generated import prompt; composed with importPromptTail by buildWorkbenchImportPrompt (the agents feature's workbench-import.ts). */
     importPromptLead: {
       webUrl: (s: string): string => `请阅读这个网页，并导入其中的工作台：${s}。`,
       repoUrl: (s: string): string =>
@@ -1298,7 +1298,7 @@ export const zh = {
       reference: (s: string): string =>
         `请根据这个引用或描述找到对应的来源（仓库、插件市场或文档页），并导入为工作台：${s}。`,
     },
-    /** The fixed tail joined after the lead (features/agents/workbench-import.ts): the review step, the package layout and the install target, named by Project and Agent id. */
+    /** The fixed tail joined after the lead (the agents feature's workbench-import.ts): the review step, the package layout and the install target, named by Project and Agent id. */
     importPromptTail: (projectId: string, agentId: string): string =>
       [
         "安装前先完整阅读来源中的每一个文件。工作台的页面在应用内运行，服务端处理器在本服务器上运行，所以要审查它有没有外传数据、运行用不到的命令或访问自身目录之外的内容；发现任何可疑之处就停下来告诉我，不要安装。",
@@ -2038,7 +2038,7 @@ export const zh = {
     later: "稍后再说",
   },
 
-  /** The "Create with AI" kit (features/ai-create): the pair of create buttons, the prompt panel and the bridge into a new conversation with the Project's default agent. */
+  /** The "Create with AI" kit (library/agent/src/web/ai-create): the pair of create buttons, the prompt panel and the bridge into a new conversation with the Project's default agent. */
   aiCreate: {
     withAi: "用 AI 创建",
     manual: "手动创建",
@@ -3339,7 +3339,7 @@ export const zh = {
     toastDisabled: "已停用定时任务",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
     targetThisSession: "本对话",
-    /** The chat dock's scheduled-tasks panel (features/schedules/schedule-panel.tsx): the current Session's tasks. */
+    /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "定时任务",
     panelSubtitle: "让智能体按计划替你执行任务、发送提醒或监控更新",
     panelSearchPlaceholder: "搜索定时任务",
@@ -3438,7 +3438,7 @@ export const zh = {
     },
   },
 
-  /** Plugin library page (features/plugins/plugins-page.tsx): one card per library plugin, installed on Agents as a whole. */
+  /** Plugin library page (library/plugin/src/web/plugins-page.tsx): one card per library plugin, installed on Agents as a whole. */
   plugins: {
     builtin: "内置",
     builtinHint: "随本次构建自带，不能从服务端卸载：启用它不需要下载，但仍需你点启用才会加载。",
@@ -3535,7 +3535,73 @@ export const zh = {
       doneService: "它已经装到这台服务器，当前项目现在就能使用。",
       /** The sheet when the server install failed. */
       failedTitle: (name: string) => `没能装上 ${name}`,
-      failedHelp: "可以再试一次；一直失败的话，换一个插件源，或者从文件导入。",
+      failedHelp:
+        "建议检查或配置插件下载源与镜像（例如 npmmirror 或 gh-proxy.com），你可以手动设置，或让智能体帮你配置，也可以从文件导入。",
+      configureWithAi: "让 Agent 帮忙配置",
+      configureWithAiNoAgent:
+        "当前项目还没有可用的智能体，无法发起配置对话。请先手动打开插件源设置进行配置。",
+      configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
+        [
+          "以下插件下载或安装失败，请帮我排查网络并配置合适的插件下载源/镜像（例如 npm registry 设为 npmmirror，或在插件镜像中启用 gh-proxy.com / npm-registry / github-raw），配置完成后告诉我如何重试：",
+          ...failed.map((f) => `- ${f.specifier}: ${f.error}`),
+        ].join("\n"),
+      batch: {
+        headerReview: (count: number) => `下载 ${count} 个插件`,
+        headerRunning: (current: number, total: number) => `正在下载 ${current}/${total} 个插件…`,
+        headerDone: (done: number, total: number) => `已安装 ${done}/${total} 个插件`,
+        headerQueued: (queued: number, total: number) => `已派发 ${queued}/${total} 个插件`,
+        headerCompleted: (installed: number, queued: number, loading: number, total: number) => {
+          if (queued === 0 && loading === 0) return `已安装 ${installed}/${total} 个插件`;
+          if (installed === 0 && loading === 0) return `已派发 ${queued}/${total} 个插件`;
+          const parts: string[] = [];
+          if (installed > 0) parts.push(`已安装 ${installed}`);
+          if (queued > 0) parts.push(`已派发 ${queued}`);
+          if (loading > 0) parts.push(`加载中 ${loading}`);
+          return parts.join("，");
+        },
+        headerFailed: (failed: number) => `${failed} 个插件下载失败`,
+        startDownload: (count: number) => `下载 (${count})`,
+        progressLabel: (count: number) => `${count} 个插件的统一安装进度`,
+        statusPending: "等待",
+        statusDone: "已完成",
+        statusQueued: "已派发",
+        statusLoading: "加载中",
+        statusFailed: "失败",
+        failedRecommendTitle: "下载失败，建议配置插件源",
+        fold: "折叠下载面板",
+        expand: "展开下载面板",
+        foldedReview: (count: number) => `待下载 ${count} 个插件`,
+        foldedRunning: (current: number, total: number) => `正在下载 ${current}/${total} 个插件…`,
+        foldedDone: (done: number, total: number) => `已安装 ${done}/${total} 个插件`,
+        foldedCompleted: (installed: number, queued: number, loading: number, total: number) => {
+          if (queued === 0 && loading === 0) return `已安装 ${installed}/${total} 个插件`;
+          if (installed === 0 && loading === 0) return `已派发 ${queued}/${total} 个插件`;
+          const parts: string[] = [];
+          if (installed > 0) parts.push(`已安装 ${installed}`);
+          if (queued > 0) parts.push(`已派发 ${queued}`);
+          if (loading > 0) parts.push(`加载中 ${loading}`);
+          return parts.join("，");
+        },
+        foldedFailed: (failed: number) => `${failed} 个插件下载失败`,
+        retryFailed: (count: number) => `重试失败 (${count})`,
+        machinesCount: (count: number) => `${count} 台机器`,
+        machineCountBadge: (count: number) => `${count} 个`,
+        machineFailedBadge: (failed: number) => `${failed} 失败`,
+        reasonManual: "手动选择",
+        reasonForPrefix: "用于 ",
+        reasonRequestedByPrefix: "由 ",
+        reasonRequestedBySuffix: " 请求",
+        reasonRequiredByPrefix: "被 ",
+        reasonRequiredBySuffix: " 依赖",
+        reasonListSep: "、",
+        reasonUpdate: (from: string, to: string) => `更新 ${from} → ${to}`,
+        selectMode: "批量下载",
+        exitSelectMode: "退出批量",
+        selectedCount: (count: number) => `已选 ${count} 个插件`,
+        selectAllDownloadable: (count: number) => `全选可下载 (${count})`,
+        clearSelection: "清空选择",
+        downloadSelected: (count: number) => `下载所选 (${count})`,
+      },
       /** The server-uninstall confirm. */
       uninstallTitle: (name: string) => `从服务端卸载 ${name}`,
       uninstallBody: (name: string, agents: number) =>
@@ -3902,7 +3968,7 @@ export const zh = {
       "插件可能带有 MCP 服务器：stdio 服务器是 Agent 会话开始时在本服务器上运行的命令，远程服务器是本服务器会去连接的地址。",
   },
 
-  /** The Agent settings "Plugins" tab (features/agents/plugins-tab.tsx): the Agent's plugins and the parts each brought, the Agent's own parts last. */
+  /** The Agent settings "Plugins" tab (the agents feature's plugins-tab.tsx): the Agent's plugins and the parts each brought, the Agent's own parts last. */
   agentPlugins: {
     /** The Plugins tab's sub-page switch: its accessible name, and each sub-page's label. */
     subNav: "插件的子页面",
@@ -4034,7 +4100,7 @@ export const zh = {
     workbenchesEmpty: "这个 Agent 还没有工作台。",
   },
 
-  /** An Agent's hook packages on its Plugins tab's Hooks sub-page (features/agents/agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
+  /** An Agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
   hooks: {
     /** The agents page's hook-count stat (hover title / accessible name). */
     hookCount: (n: number): string => `${n} 个钩子包`,
@@ -4050,7 +4116,7 @@ export const zh = {
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
     importPromptLabel: "发送给 Agent 的 Prompt（预览）",
-    /** Lead sentence for a URL / repo / path source; free text (a description, a pasted hooks config) is used verbatim as the lead instead. Composed with importPromptTail by buildHookImportPrompt (features/agents/hook-import.ts). */
+    /** Lead sentence for a URL / repo / path source; free text (a description, a pasted hooks config) is used verbatim as the lead instead. Composed with importPromptTail by buildHookImportPrompt (the agents feature's hook-import.ts). */
     importPromptLead: (s: string): string => `把 ${s} 导入为钩子包。`,
     importCopyPrompt: "复制 Prompt",
     importOpenChat: "打开新对话",
@@ -4064,7 +4130,7 @@ export const zh = {
     importOverwriteBody: (name: string): string =>
       `钩子包「${name}」已存在，覆盖安装将替换其全部文件（含本地改动），不可恢复。确认继续？`,
     importOverwriteAction: "覆盖安装",
-    /** The fixed tail joined after the lead (features/agents/hook-import.ts): the review step, the package format, the script contract and the install target, named by Project and Agent id. */
+    /** The fixed tail joined after the lead (the agents feature's hook-import.ts): the review step, the package format, the script contract and the install target, named by Project and Agent id. */
     importPromptTail: (projectId: string, agentId: string): string =>
       [
         "先完整阅读来源，逐个审查脚本有没有恶意行为（外传数据、改动来源之外的文件、执行来路不明的命令等），确认安全后再继续。",
@@ -4144,7 +4210,7 @@ export const zh = {
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
     importPromptLabel: "发送给 Agent 的 Prompt（预览）",
-    /** Per-source lead sentence of the generated install prompt; composed with importPromptTail by buildImportPrompt (features/agents/skill-import-source.ts). */
+    /** Per-source lead sentence of the generated install prompt; composed with importPromptTail by buildImportPrompt (the agents feature's skill-import-source.ts). */
     importPromptLead: {
       webUrl: (s: string): string => `请阅读这个网页，并把其中的 Skill 安装到你的技能目录：${s}。`,
       repoUrl: (s: string): string =>
@@ -6744,7 +6810,7 @@ export const zh = {
       systemMessage: "系统消息",
       sentAt: (time: string): string => `发送于 ${time}`,
       /**
-       * The system lines, one sentence per kind the server records (features/company/channel-notices.ts).
+       * The system lines, one sentence per kind the server records (library/organization/src/web/company/channel-notices.ts).
        * Principals arrive already resolved to display names; a period is `yyyy-mm` and the money
        * figures are the server's own, in USD.
        */

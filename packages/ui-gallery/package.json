@@ -14,6 +14,7 @@
     "shots": "node scripts/shots.mjs"
   },
   "dependencies": {
+    "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
@@ -31,14 +32,18 @@
     "@penguinharness/openskill-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-openskill-rsi-toolkit-0.2.22-rc.2.tgz",
     "@penguinharness/opro-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-opro-rsi-toolkit-0.2.19-rc.2.tgz",
     "@penguinharness/rrsi-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rrsi-rsi-toolkit-0.2.19-rc.2.tgz",
-    "@penguinharness/rsi-workbench": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rsi-workbench-0.2.0.tgz",
+    "@penguinharness/rsi-workbench": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz",
     "@penguinharness/skilladam-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-skilladam-rsi-toolkit-0.2.19-rc.2.tgz",
     "@penguinharness/skillopt-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-skillopt-rsi-toolkit-0.2.19-rc.2.tgz",
     "@penguinharness/storage": "workspace:*",
+    "@penguinharness/task-manager": "workspace:*",
     "@penguinharness/trace-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-trace-rsi-toolkit-0.2.19-rc.2.tgz",
     "@prismshadow/a2ui": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-observability": "workspace:*",
+    "@prismshadow/penguin-library-plugin": "workspace:*",
+    "@prismshadow/penguin-library-messaging": "workspace:*",
     "@prismshadow/penguin-web": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@prismshadow/skills": "workspace:*",

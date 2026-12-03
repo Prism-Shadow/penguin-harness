@@ -3,7 +3,7 @@
  * Record dialogs under the settings commit model: the ssh host forms — a new host filled in by
  * hand in the add dialog (features/machines/add-machine-dialog.tsx), and a host's configure
  * dialog (features/machines/ssh-host-dialog.tsx) — the chat's shortcut editor
- * (features/chat/saved-prompts.tsx) and the built-in browser's homepage
+ * (library/session/src/web/chat/saved-prompts.tsx) and the built-in browser's homepage
  * (plugins/browser-automation/src/web/homepage-dialog.tsx).
  *
  * - The verb waits for what it needs: a new ssh host's name and address, a malformed value — or a
@@ -32,9 +32,9 @@ import type {
   MachinesResponse,
   SshHostResponse,
 } from "@prismshadow/penguin-server/api";
-import { AddMachineDialog } from "../src/features/machines/add-machine-dialog";
-import { SshHostDialog } from "../src/features/machines/ssh-host-dialog";
-import { SavedPrompts } from "../src/features/chat/saved-prompts";
+import { AddMachineDialog } from "@prismshadow/penguin-library-machine/web/add-machine-dialog";
+import { SshHostDialog } from "@prismshadow/penguin-library-machine/web/ssh-host-dialog";
+import { SavedPrompts } from "@prismshadow/penguin-library-session/web/chat/saved-prompts";
 import { HomepageDialog } from "../../../plugins/browser-automation/src/web/homepage-dialog";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 import {

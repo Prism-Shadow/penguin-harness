@@ -64,8 +64,12 @@ export { sessionShell } from "../environment/tools/command/shell.js";
  * keeps state files of its own. A code plugin bundles what it imports from this subpath, and
  * this one reaches nothing beyond Node's fs, where the root entry would bring the whole SDK.
  */
-export { atomicWriteFile } from "../internal/atomic-write.js";
-export type { AtomicWriteOptions } from "../internal/atomic-write.js";
+export { atomicWriteFile, atomicWriteStream } from "../internal/atomic-write.js";
+export type {
+  AtomicStreamOptions,
+  AtomicStreamWriter,
+  AtomicWriteOptions,
+} from "../internal/atomic-write.js";
 /**
  * The id rule (letters, digits, `_` and `-`), for a plugin that checks an id it was handed before
  * it builds a path from it. Like the writer above it reaches nothing beyond its own file.

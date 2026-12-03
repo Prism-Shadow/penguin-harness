@@ -13,7 +13,7 @@
  */
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { SESSION_COOKIE } from "../src/auth/middleware.js";
+import { SESSION_COOKIE } from "@prismshadow/penguin-library-auth/middleware";
 import { apiClient, cookieFrom, createTestApp, loginAdmin, makeTempRoot } from "./helpers.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

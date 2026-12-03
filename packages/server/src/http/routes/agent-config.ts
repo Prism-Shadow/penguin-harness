@@ -23,7 +23,7 @@ import type {
   AgentKernelUpdateResponse,
   McpServerTestResponse,
 } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ServerConfig } from "../../config.js";
 import { badRequest, optionalString, readJson, requireValidId } from "../validate.js";
 import type { SessionManager } from "../../runtime/session-manager.js";

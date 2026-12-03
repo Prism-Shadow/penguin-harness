@@ -24,7 +24,7 @@ import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { SessionDrivers } from "@prismshadow/penguin-library-session";
 import type { SessionsResponse } from "../src/api/types.js";
-import { PluginHost } from "../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { AgentTasks, AgentTaskStart } from "../src/services/agent-tasks.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

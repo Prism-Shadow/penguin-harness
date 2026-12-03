@@ -11,7 +11,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { AgentStateEngine, AgentStateEngineSource } from "@prismshadow/penguin-core/plugin";
 import { EngineChoice } from "../src/workbenches/engines.js";
-import { builtinEngine } from "../src/workbenches/repo.js";
+import { builtinEngine } from "@prismshadow/penguin-library-workbench/repo";
 
 const ROOT = path.join(path.sep, "data");
 const named = (name: string): AgentStateEngine => ({ ...builtinEngine, name });

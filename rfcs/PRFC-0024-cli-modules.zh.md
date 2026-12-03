@@ -4,8 +4,6 @@
 
 - Feature Name: `cli-modules`
 - Start Date: 2026-11-02
-- PRFC PR: none yet (native to this repository)
-- Implementation PR: —（设计随提案的实现分支 `feat/cli-command-contributions` 承载，RFC PR 开启前先落于此）
 
 ## Summary
 [summary]: #summary

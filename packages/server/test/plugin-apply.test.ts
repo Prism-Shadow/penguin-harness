@@ -12,10 +12,14 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { HotResources } from "@prismshadow/penguin-hmr";
-import { PLUGINS_RESOURCE_ID, PluginHost, pluginHostFrom } from "../src/plugin/host.js";
+import {
+  PLUGINS_RESOURCE_ID,
+  PluginHost,
+  pluginHostFrom,
+} from "@prismshadow/penguin-library-plugin/host";
 import { writeClassPackage } from "./plugin-fixtures.js";
 import { loadPluginHost } from "../src/plugin/loader.js";
-import type { LoadedPlugin } from "../src/plugin/host.js";
+import type { LoadedPlugin } from "@prismshadow/penguin-library-plugin/host";
 
 /** A data root whose one Project asks for these specifiers. */
 async function rootAsking(specifiers: string[]): Promise<string> {

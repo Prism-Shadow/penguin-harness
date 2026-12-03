@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { ProjectSummary } from "@prismshadow/penguin-server/api";
-import { traceImportTargets } from "../src/features/settings/trace-import-row";
+import { traceImportTargets } from "@prismshadow/penguin-library-setting/web/trace-import-row";
 
 describe("traceImportTargets (the Trace import row's Projects)", () => {
   const project = (projectId: string, role: ProjectSummary["role"]): ProjectSummary => ({

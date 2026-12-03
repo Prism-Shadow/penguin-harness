@@ -36,6 +36,8 @@ import type {
 } from "../interfaces/index.js";
 import { SUBAGENT_THINKING_LEVELS } from "../interfaces/index.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
+import { NPM_PACKAGE_NAME } from "../plugin/package-json.js";
+import { isValidFeatureIdent } from "../plugin/table.js";
 import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
@@ -391,7 +393,9 @@ export function migrateLegacyClientTypes(table: Record<string, unknown>): boolea
 
 /** A TOML table: a plain object, not an array (smol-toml's dates are objects too, but never tables here). */
 function isTable(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  return (
+    value !== null && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date)
+  );
 }
 
 /** A non-blank string, or undefined: blank counts as absent everywhere a connection field is read. */
@@ -645,6 +649,8 @@ function parseDefaultChat(value: unknown): ProjectChatDefaults | undefined {
 /** What a Project asks of one plugin. `version` absent (or `"*"` in the file) means whatever the deployment ships. */
 export interface PluginRequirement {
   version?: string;
+  /** User-selected non-built-in additive/config features (PRFC-0027). */
+  features?: string[];
 }
 
 /** A plugin table: package name → what is asked of it, in the file's order. */
@@ -675,59 +681,89 @@ export interface PluginTables {
 export const PLUGIN_MACHINE_ID = /^[A-Za-z0-9_-]{16}$/;
 
 /**
- * Whether a `[plugins]` member is a machine's table rather than a plugin's requirement: a
- * key shaped like a machine id whose value is a table without `version`. The writer below
- * spells every requirement without fields as `"*"`, so a table of that shape is never one of
- * its requirements.
+ * Whether an outer `[plugins]` member is a per-machine `[plugins.<machineId>]` sub-table rather
+ * than a shared plugin requirement:
+ * - A non-npm 16-char machine id (e.g. containing uppercase letters or starting with `_`) is
+ *   always a machine sub-table.
+ * - For an all-lowercase 16-char key, a table carrying a string `version` or an array `features`
+ *   is a shared requirement (preserving base compatibility including any ignored legacy fields);
+ *   everything else (including machine tables whose `version`/`features` plugins are written in
+ *   object form by `pluginTablesToToml`) is a machine sub-table.
  */
 function isMachineTable(key: string, value: unknown): boolean {
-  return (
-    PLUGIN_MACHINE_ID.test(key) &&
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value) &&
-    !("version" in value)
-  );
+  if (!PLUGIN_MACHINE_ID.test(key) || !isTable(value)) {
+    return false;
+  }
+  if (!NPM_PACKAGE_NAME.test(key)) return true;
+  if (Object.hasOwn(value, "version") && typeof value.version === "string") return false;
+  if (
+    Object.hasOwn(value, "features") &&
+    Array.isArray(value.features) &&
+    Object.keys(value).every((k) => k === "version" || k === "features")
+  ) {
+    return false;
+  }
+  return true;
 }
 
-/**
- * Leniently parses one plugin table. An entry's value is a version requirement string
- * (`"*"` for any) or a table with an optional `version`; an entry of any other shape is
- * dropped rather than failing the load — a config whose plugin table is malformed still has
- * to open, or a typo there would take the Project's models with it. Machine tables inside
- * `[plugins]` are not entries of the shared table and are skipped (parsePluginTables reads
- * them). A value that is not a table at all (the list form this key had before it was a
- * table) reads as undefined: such a Project asks for no plugins until it is written again.
- */
-export function parsePluginTable(value: unknown): PluginTable | undefined {
+function parsePluginTableInner(
+  value: unknown,
+  skipMachineTables: boolean,
+): PluginTable | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const out: PluginTable = {};
   for (const [rawName, spec] of Object.entries(value as Record<string, unknown>)) {
     const name = rawName.trim();
-    if (name === "" || isMachineTable(name, spec)) continue;
+    if (name === "" || (skipMachineTables && isMachineTable(name, spec))) continue;
     if (typeof spec === "string") {
       const version = spec.trim();
       out[name] = version === "" || version === "*" ? {} : { version };
       continue;
     }
-    if (spec === null || typeof spec !== "object" || Array.isArray(spec)) continue;
-    const version = (spec as { version?: unknown }).version;
+    if (!isTable(spec)) continue;
+    const raw = spec as { version?: unknown; features?: unknown };
+    const version = raw.version;
     if (version !== undefined && typeof version !== "string") continue;
-    out[name] =
-      version === undefined || version.trim() === "" || version.trim() === "*"
-        ? {}
-        : { version: version.trim() };
+    let features: string[] | undefined;
+    if (Array.isArray(raw.features)) {
+      const cleaned = [
+        ...new Set(
+          raw.features
+            .filter((f): f is string => typeof f === "string")
+            .map((f) => f.trim())
+            .filter((f) => isValidFeatureIdent(f)),
+        ),
+      ];
+      if (cleaned.length > 0) features = cleaned;
+    }
+    const req: PluginRequirement = {};
+    if (version !== undefined && version.trim() !== "" && version.trim() !== "*") {
+      req.version = version.trim();
+    }
+    if (features !== undefined) req.features = features;
+    out[name] = req;
   }
   return out;
 }
 
+/**
+ * Leniently parses one plugin table. An entry's value is a version requirement string
+ * (`"*"` for any) or a table with an optional `version` and optional `features`; an entry of any
+ * other shape is dropped rather than failing the load.
+ */
+export function parsePluginTable(value: unknown): PluginTable | undefined {
+  return parsePluginTableInner(value, true);
+}
+
 /** Parses the whole `[plugins]` key, the shared table and every machine's; undefined when it is not a table. */
 export function parsePluginTables(value: unknown): PluginTables | undefined {
-  const all = parsePluginTable(value);
+  const all = parsePluginTableInner(value, true);
   if (all === undefined) return undefined;
   const machines: Record<string, PluginTable> = {};
-  for (const [key, spec] of Object.entries(value as Record<string, unknown>)) {
-    if (isMachineTable(key, spec)) machines[key] = parsePluginTable(spec) ?? {};
+  for (const [rawKey, spec] of Object.entries(value as Record<string, unknown>)) {
+    if (isMachineTable(rawKey, spec)) {
+      machines[rawKey] = parsePluginTableInner(spec, false) ?? {};
+    }
   }
   return { all, machines };
 }
@@ -742,11 +778,31 @@ export function effectivePluginTable(tables: PluginTables, machineId: string | n
   return own === undefined ? { ...tables.all } : { ...tables.all, ...own };
 }
 
+function serializePluginTable(
+  table: PluginTable,
+  inMachineTable: boolean,
+): Record<string, string | { version?: string; features?: string[] }> {
+  return Object.fromEntries(
+    Object.entries(table).map(([name, req]) => {
+      if (req.features && req.features.length > 0) {
+        return [name, { version: req.version ?? "*", features: req.features }];
+      }
+      // Inside a machine table, package names that match requirement fields (`version` /
+      // `features`) are written in table form so `isMachineTable` never mistakes the
+      // machine sub-table for a shared requirement on a package named after the machine id.
+      if (inMachineTable && (name === "version" || name === "features")) {
+        return [name, { version: req.version ?? "*" }];
+      }
+      return [name, req.version ?? "*"];
+    }),
+  );
+}
+
 /** A plugin table as it is written: the string form wherever only a version is asked. */
 export function pluginTableToToml(
   table: PluginTable,
-): Record<string, string | { version?: string }> {
-  return Object.fromEntries(Object.entries(table).map(([name, req]) => [name, req.version ?? "*"]));
+): Record<string, string | { version?: string; features?: string[] }> {
+  return serializePluginTable(table, false);
 }
 
 /**
@@ -755,9 +811,15 @@ export function pluginTableToToml(
  * absence already says.
  */
 export function pluginTablesToToml(tables: PluginTables): Record<string, unknown> {
-  const out: Record<string, unknown> = pluginTableToToml(tables.all);
+  const out: Record<string, unknown> = serializePluginTable(tables.all, false);
   for (const [machineId, table] of Object.entries(tables.machines)) {
-    if (Object.keys(table).length > 0) out[machineId] = pluginTableToToml(table);
+    if (Object.keys(table).length === 0) continue;
+    if (Object.hasOwn(out, machineId)) {
+      throw new Error(
+        `[plugins] key collision: machine table '${machineId}' conflicts with shared plugin '${machineId}'`,
+      );
+    }
+    out[machineId] = serializePluginTable(table, true);
   }
   return out;
 }
@@ -824,6 +886,17 @@ export function projectConfigFromTable(
 }
 
 /**
+ * Parses the whole `.project_config.toml` text into its raw table — unknown fields included,
+ * which core's typed loader (loadProjectConfig) drops. Consumers that read and rewrite the
+ * complete file (the server's project config store) parse through this so every reader of the
+ * file shares one TOML parser without each declaring its own.
+ */
+export function parseProjectConfigToml(text: string): Record<string, unknown> {
+  // Defensive: parseToml may return null/undefined for an empty file, and destructuring it would throw a TypeError.
+  return (parseToml(text) ?? {}) as Record<string, unknown>;
+}
+
+/**
  * Loads the Project config; returns the default config (without writing to disk) if
  * `.project_config.toml` doesn't exist. Returns plaintext (masking is applied at the interface
  * layer); reports a clear error when the old format (a string reference / an entry missing
@@ -838,8 +911,7 @@ export async function loadProjectConfig(root: string, projectId: string): Promis
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return defaultProjectConfig();
     throw err;
   }
-  // Defensive: parseToml may return null/undefined for an empty file, and destructuring it would throw a TypeError.
-  const table = (parseToml(raw) ?? {}) as Record<string, unknown>;
+  const table = parseProjectConfigToml(raw);
   // The raw table is written back, not the typed config, so every key the file carries
   // survives the rewrite (this loader keeps known keys only).
   if (migrateProjectConfigTable(table)) {
@@ -875,6 +947,51 @@ function tomlKey(key: string): string {
   return line.slice(0, line.lastIndexOf(" = "));
 }
 
+/** Renders any value as a single-line TOML inline value (preserving exact object key order). */
+function tomlInlineValue(v: unknown): string {
+  if (Array.isArray(v)) {
+    return `[${v
+      .filter((item) => item !== undefined)
+      .map(tomlInlineValue)
+      .join(", ")}]`;
+  }
+  if (isTable(v) && !(v instanceof Date)) {
+    const pairs = Object.entries(v)
+      .filter(([, val]) => val !== undefined)
+      .map(([k, val]) => `${tomlKey(k)} = ${tomlInlineValue(val)}`);
+    return pairs.length === 0 ? "{}" : `{ ${pairs.join(", ")} }`;
+  }
+  const line = stringifyToml({ _: v }).trim();
+  return line.slice(line.indexOf(" = ") + 3);
+}
+
+/**
+ * Renders the `[plugins]` section while preserving exact entry insertion order across mixed
+ * string pins and inline-table requirements (preventing `smol-toml` from hoisting scalars above
+ * sub-tables and silently changing module conflict precedence on save).
+ */
+function renderPluginsToml(plugins: Record<string, unknown>): string {
+  const sharedLines: string[] = [];
+  const machineBlocks: string[] = [];
+  for (const [key, val] of Object.entries(plugins)) {
+    if (val === undefined) continue;
+    if (isMachineTable(key, val)) {
+      const members = Object.entries(val as Record<string, unknown>)
+        .filter(([, v]) => v !== undefined)
+        .map(([k, v]) => `${tomlKey(k)} = ${tomlInlineValue(v)}`);
+      machineBlocks.push([`[plugins.${tomlKey(key)}]`, ...members].join("\n"));
+    } else {
+      sharedLines.push(`${tomlKey(key)} = ${tomlInlineValue(val)}`);
+    }
+  }
+  const blocks: string[] = [];
+  if (sharedLines.length > 0 || machineBlocks.length === 0) {
+    blocks.push(["[plugins]", ...sharedLines].join("\n"));
+  }
+  blocks.push(...machineBlocks);
+  return blocks.join("\n\n");
+}
+
 /**
  * Renders the full text of `.project_config.toml` — the **single source of the write format
  * site-wide** (shared by core's saveProjectConfig and the interface layer's full-table write, to
@@ -906,17 +1023,21 @@ export function renderProjectConfigToml(data: Record<string, unknown>): string {
   for (const [key, value] of Object.entries(data)) {
     if (value === undefined || key === "models") continue;
     if (key === "providers" && noProviders) continue;
-    if (isModelRefShape(value)) {
+    if ((key === "default_model" || key === "vision_model") && isModelRefShape(value)) {
       head.push(`${key} = ${tomlInlineRef(value)}`);
       continue;
     }
-    if (isRefTable(value)) {
+    if (key === "tools" && isRefTable(value)) {
       tables.push(
         [
           `[${tomlKey(key)}]`,
           ...Object.entries(value).map(([k, ref]) => `${tomlKey(k)} = ${tomlInlineRef(ref)}`),
         ].join("\n"),
       );
+      continue;
+    }
+    if (key === "plugins" && isTable(value)) {
+      tables.push(renderPluginsToml(value));
       continue;
     }
     const rendered = stringifyToml({ [key]: value }).trim();

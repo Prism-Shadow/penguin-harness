@@ -15,6 +15,7 @@ import { webAppDeps } from "./deps";
 import { FramePage } from "./frame-page";
 import { parentedPagesOf, removedPagesOf, windowFrameOf, type WebAppPage } from "./page-table";
 import { windowRedirectFor } from "./window-redirect";
+import { RuntimeLayersContext, useRuntimeWebPlugins } from "./runtime-plugins";
 
 /** What the store holds for the current user. */
 export interface ContributionsState {
@@ -139,7 +140,7 @@ function rendererOf(raw: unknown): RendererRef | null {
  * window (window-redirect.tsx), not its frame.
  *
  * A company-mode page (`nav: "org"`) has a path relative to an organization: company mode
- * mounts it under the organization layout (features/company/org-routes.tsx) and the router
+ * mounts it under the organization layout (library/organization/src/web/company/org-routes.tsx) and the router
  * beside WebApp's own pages, from the root, so its path is kept without a leading slash and
  * clashes as the rooted one. Any other page's path is absolute.
  */
@@ -255,6 +256,7 @@ export function WebAppPagesProvider({ children }: { children: ReactNode }) {
   const signedIn = useAuth().user?.userId ?? null;
   const userId = useSafeMode() ? null : signedIn;
   const [store] = useState(() => createContributionsStore(api.getContributions));
+  const [pluginsRevision, setPluginsRevision] = useState(0);
   useEffect(() => store.setUser(userId), [store, userId]);
   const state = useSyncExternalStore(store.subscribe, store.current, store.current);
   // Until the effect above has told the store about a new user, the state is the last user's:
@@ -262,22 +264,36 @@ export function WebAppPagesProvider({ children }: { children: ReactNode }) {
   const current = state.user === userId;
   const answer = current ? state.answer : null;
   const pending = current ? state.pending : userId !== null;
+  const runtimeModulesKey = (answer?.modules ?? []).join(",");
+  const runtimePlugins = useRuntimeWebPlugins(
+    userId !== null,
+    `${pluginsRevision}:${runtimeModulesKey}`,
+  );
+  const allCompiled = useMemo(() => {
+    if (runtimePlugins.pages.length === 0) return compiled;
+    const keys = new Set(compiled.map((p) => p.key));
+    const extras = runtimePlugins.pages.filter(
+      (p) => !keys.has(p.key) && (p.gatedBy === undefined || contributionShown(p.gatedBy)),
+    );
+    return extras.length === 0 ? compiled : [...compiled, ...extras];
+  }, [compiled, runtimePlugins.pages]);
   const value = useMemo<WebAppPagesValue>(
     () => ({
-      pages: pageTableFor(compiled, answer),
-      pending,
+      pages: pageTableFor(allCompiled, answer),
+      pending: pending || runtimePlugins.loading,
       // A mocked or older server may leave these out.
       quickStarts: [],
       startMetrics: startMetricsOf(answer),
       refresh: store.refresh,
     }),
-    [compiled, answer, pending, store],
+    [allCompiled, answer, pending, runtimePlugins.loading, store],
   );
   // The server re-assembled (a plugin came or went), or the stream lost events: ask again.
   useEffect(
     () =>
       subscribeUserEvents((ev) => {
         if (ev.type === "contributions_changed" || ev.type === "resync_required") {
+          setPluginsRevision((n) => n + 1);
           void store.refresh();
         }
       }),
@@ -288,7 +304,11 @@ export function WebAppPagesProvider({ children }: { children: ReactNode }) {
   // for this viewer stands in, so a plugin's web half does not pop in after every load.
   // Signed out or in safe mode, every gate is shut.
   useEffect(() => setRunningServerModules(runningModulesFor(userId, answer)), [userId, answer]);
-  return <PagesContext.Provider value={value}>{children}</PagesContext.Provider>;
+  return (
+    <RuntimeLayersContext.Provider value={runtimePlugins.layers}>
+      <PagesContext.Provider value={value}>{children}</PagesContext.Provider>
+    </RuntimeLayersContext.Provider>
+  );
 }
 
 export { useContributions, useWebAppPages, useWebAppPagesPending } from "../lib/web-app-pages";

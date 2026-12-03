@@ -24,7 +24,7 @@ import {
   indexChannelOf,
   parsePluginIndex,
   type IndexDocumentEntry,
-} from "../src/plugin/registry.js";
+} from "@prismshadow/penguin-library-plugin/registry";
 import { pluginRegistryRoutes } from "../src/http/routes/plugins.js";
 import { fakeFetch, jsonResponse } from "./fixtures/fetch.js";
 

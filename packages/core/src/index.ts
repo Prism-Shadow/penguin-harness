@@ -163,14 +163,22 @@ export type { SessionTitleResult } from "./internal/session-title.js";
 // re-exported, because the server appends `[attached file: …]` lines for the composer's
 // uploads and both producers must place them identically (see the markers module).
 export { appendAttachmentLines } from "./internal/session-support.js";
+// The generated ids: a Session's, and a Workbench page's — the same shape, a different prefix, one
+// clock (`formatPageId`). The server mints a page id when it first reads a workbench folder and
+// records it as the `source` of every Session that page opens, so the two must never drift.
+export { formatPageId, formatSessionId } from "./internal/session-support.js";
 // Model-visible path spelling (forward slashes on Windows); the server uses it for its
 // [attached file: ...] lines so every path the model reads has one spelling per platform.
 export { modelVisiblePath } from "./internal/model-visible-path.js";
 // Atomic file replacement: the writer behind every Harness state file, shared with the server so
 // both sides of the same file (core's saveProjectConfig, the server's writeRaw) replace it the
 // same way.
-export { atomicWriteFile } from "./internal/atomic-write.js";
-export type { AtomicWriteOptions } from "./internal/atomic-write.js";
+export { atomicWriteFile, atomicWriteStream } from "./internal/atomic-write.js";
+export type {
+  AtomicStreamOptions,
+  AtomicStreamWriter,
+  AtomicWriteOptions,
+} from "./internal/atomic-write.js";
 // `metaMaxTokens` is the output cap every out-of-band meta request shares — a small budget,
 // tightened by the entry's pinned per-model cap. Exported so a host running its own one-off
 // requests on a Project's model sizes them the way the SDK sizes its own.
@@ -210,3 +218,50 @@ export function userAgent(): string {
 }
 // Version-string helpers (shared by the CLI's `penguin update` and the server's update check).
 export { compareVersions, normalizeVersion } from "./internal/version.js";
+
+// PRFC-0027 plugin feature expressions, built-in classifiers, and table parser.
+export type { FeatureEvalEnv, FeatureExpr } from "./plugin/feature-expr.js";
+export {
+  collectFeatureExprRefs,
+  evaluateFeatureExpr,
+  FEATURE_EXPR_MAX_DEPTH,
+  FEATURE_EXPR_MAX_LENGTH,
+  FEATURE_EXPR_MAX_NODES,
+  FeatureExprError,
+  formatFeatureExpr,
+  IDENT_PATTERN,
+  NS_PATTERN,
+  parseFeatureExpr,
+  RESERVED_WORDS,
+  VALUE_PATTERN,
+} from "./plugin/feature-expr.js";
+export type {
+  HostEnvironment,
+  PartitionFeature,
+  PartitionFeatureMeta,
+  PartitionProbeCtx,
+} from "./plugin/features.js";
+export type {
+  PluginDepItem,
+  PluginDepsContribution,
+  PluginFeatureContribution,
+} from "./plugin/library.js";
+export {
+  ArchFeature,
+  createBuiltinPartitionEvaluator,
+  currentHostEnvironment,
+  currentHostTargetTriple,
+  isValidTargetValue,
+  LibcFeature,
+  normalizeTargetValue,
+  OsFeature,
+  TARGET_ALIASES,
+  TARGET_TRIPLE_PATTERN,
+  TargetFeature,
+} from "./plugin/features.js";
+export type { PluginTableDep, PluginTableFeature } from "./plugin/table.js";
+export {
+  isValidDepPackageSpecifier,
+  isValidFeatureIdent,
+  parsePluginTable as parsePluginIfaceTable,
+} from "./plugin/table.js";
