@@ -7,6 +7,7 @@
 
 - Feature Name: `ui_modules`
 - Start Date: 2026-10-13
+- Category: PRFC-0001
 - PRFC PR: [Prism-Shadow/penguin-harness-design#317](https://github.com/Prism-Shadow/penguin-harness-design/pull/317)
 
 ## Summary
