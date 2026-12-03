@@ -70,10 +70,11 @@
 - Windows 密钥/master key/admin token 使用当前用户 ACL；eval 能力要求镜像存在并映射 Linux uid；case detail 返回初始工作区内容；serve CLI 与真实 L2→L3 投递有进程级测试。
 - 隔离 eval cell 抽为 `@prismshadow/rsi-eval-cell`，adapter 保留原有再导出；参考实验驱动接入 OpenAI-compatible 模型端点（`RSI_EXPERIMENT_MODEL_*`），实现 `evaluateSide`、`diagnoseDefects`、`proposeCandidate`。
 - `platform_mirror` 在 L3 主机复用共享 cell 的 Docker 隔离执行，按 case/run 评分；缺 Docker、eval 镜像或 Codex `auth.json` 时返回 501；启动时清扫崩溃遗留的 cell。
+- 运行后工作区文件 diff：`@prismshadow/rsi-eval-cell` 在清理临时工作区前采集有界变更快照（单文件 64 KiB、总计 512 KiB，超限标 `truncated: true`）并附带在 `EvalRunResult.workspace_diff`；`GET /console/v1/benchmarks/:id/cases/:caseId` 在传入 `exp_id`（及可选 `round`、`split`、`side`、`run_index`）时返回对应实验运行的 `workspace_diff`，不改变 Benchmark 内容哈希。
+- 六场景验收脚本 `packages/rsi-adapter/scripts/verify-codex-loop.ts` 已全部可执行并补齐自动化测试；真实 `rsi-server` + `rsi-adapter`（Codex 驱动 + Ed25519 签发/验签）上场景 1 至 5 实测全绿，本机 `codex-cli 0.173.0` 真机冒烟（`RSI_CODEX_REAL=1`）通过；场景 6 在无 Docker 守护进程时准确报告 `skip`。
 
-仍需决策或未完成：
+仍需外部条件或跨仓跟进：
 
-- case detail 尚不包含运行后工作区文件 diff。
-- 真实 Codex/Docker CI 仍为 opt-in；六场景真机签收依赖运行环境。
-- 外部工作台 PR #48 的 `/console/v1` 迁移在 `penguin-harness-apps` 仓库。
-- PR-H1（`WorkbenchRequest.caller`）仍为独立可选上游 PR。
+- 场景 6 真机 Docker 评测签收依赖运行中的 Docker 守护进程、`rsi-codex-cell:0.173.0` 镜像与 `CODEX_HOME/auth.json`。
+- 外部工作台 [PR #48](https://github.com/Prism-Shadow/penguin-harness-apps/pull/48) 的 `/console/v1` 迁移在 `penguin-harness-apps` 仓库（归属协作者 fork，本仓仅保留后端契约与零侵入边界）。
+- PR-H1（`WorkbenchRequest.caller`）仍为独立可选上游 PR，基于 `upstream/main` 单独提交以维持本分支对主仓零改动。
