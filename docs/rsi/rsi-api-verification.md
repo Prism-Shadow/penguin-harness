@@ -68,10 +68,11 @@
 - 重启恢复关闭 run、实验与活动阶段并追加 `run.failed`；deploy/override/rollback 的拒绝与失败分支写审计，override 记录理由与已确认回归。
 - L2 adapter 守护进程运行 capture→delivery 循环；source health 并行探测 `/v1/info` 与 `skills.pull`；console JSON 写端点限制 2 MiB。
 - Windows 密钥/master key/admin token 使用当前用户 ACL；eval 能力要求镜像存在并映射 Linux uid；case detail 返回初始工作区内容；serve CLI 与真实 L2→L3 投递有进程级测试。
+- 隔离 eval cell 抽为 `@prismshadow/rsi-eval-cell`，adapter 保留原有再导出；参考实验驱动接入 OpenAI-compatible 模型端点（`RSI_EXPERIMENT_MODEL_*`），实现 `evaluateSide`、`diagnoseDefects`、`proposeCandidate`。
+- `platform_mirror` 在 L3 主机复用共享 cell 的 Docker 隔离执行，按 case/run 评分；缺 Docker、eval 镜像或 Codex `auth.json` 时返回 501；启动时清扫崩溃遗留的 cell。
 
 仍需决策或未完成：
 
-- 生产参考驱动（`evaluateSide`、`diagnoseDefects`、`proposeCandidate`）与 `platform_mirror` Runner 需要 executor/模型接入决策；当前仅支持受信模块注入。
 - case detail 尚不包含运行后工作区文件 diff。
 - 真实 Codex/Docker CI 仍为 opt-in；六场景真机签收依赖运行环境。
 - 外部工作台 PR #48 的 `/console/v1` 迁移在 `penguin-harness-apps` 仓库。

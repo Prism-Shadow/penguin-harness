@@ -4,6 +4,8 @@
  * - Given fenced JSON content, it still parses; given non-2xx, non-JSON, or invalid content, it fails.
  * - Given both model settings, serve loads the reference drivers and reports every stage; given only
  *   one of URL/model, configuration fails.
+ * - The platform mirror eval image and Codex home come from their env vars, with CODEX_HOME as the
+ *   fallback for the latter.
  */
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
@@ -178,6 +180,34 @@ describe("experiment model client", () => {
     }
   });
 
+  it("reads the platform mirror eval image and Codex home from env", () => {
+    const previous = {
+      image: process.env.RSI_EXPERIMENT_EVAL_IMAGE,
+      codexHome: process.env.RSI_EXPERIMENT_CODEX_HOME,
+      fallback: process.env.CODEX_HOME,
+    };
+    process.env.RSI_EXPERIMENT_EVAL_IMAGE = "rsi-codex-cell:test";
+    process.env.RSI_EXPERIMENT_CODEX_HOME = "relative/codex-home";
+    delete process.env.CODEX_HOME;
+    try {
+      expect(resolveConfig({})).toMatchObject({
+        experimentEvalImage: "rsi-codex-cell:test",
+        experimentEvalCodexHome: path.resolve("relative/codex-home"),
+      });
+
+      delete process.env.RSI_EXPERIMENT_CODEX_HOME;
+      process.env.CODEX_HOME = "fallback-codex-home";
+      expect(resolveConfig({}).experimentEvalCodexHome).toBe(path.resolve("fallback-codex-home"));
+    } finally {
+      if (previous.image === undefined) delete process.env.RSI_EXPERIMENT_EVAL_IMAGE;
+      else process.env.RSI_EXPERIMENT_EVAL_IMAGE = previous.image;
+      if (previous.codexHome === undefined) delete process.env.RSI_EXPERIMENT_CODEX_HOME;
+      else process.env.RSI_EXPERIMENT_CODEX_HOME = previous.codexHome;
+      if (previous.fallback === undefined) delete process.env.CODEX_HOME;
+      else process.env.CODEX_HOME = previous.fallback;
+    }
+  });
+
   it("starts reference drivers when the model settings are present", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "rsi-model-drivers-"));
     const started = await startRsiServer({
@@ -187,6 +217,7 @@ describe("experiment model client", () => {
       adminToken: "model-admin",
       experimentModelUrl: "http://model.local/v1",
       experimentModel: "judge",
+      experimentEvalIsolation: { docker: false, bubblewrap: false, backend: null },
     });
     try {
       const minted = await admin(

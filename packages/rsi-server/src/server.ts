@@ -1,11 +1,17 @@
 import { serve } from "@hono/node-server";
+import {
+  dockerBackend,
+  inspectIsolation,
+  sweepEvalCells,
+  type IsolationReport,
+} from "@prismshadow/rsi-eval-cell";
 import fs, { mkdirSync } from "node:fs";
 import path from "node:path";
 import type { Hono } from "hono";
 import { BenchmarkStore } from "./benchmarks/store.js";
 import { AdapterClient } from "./client/adapter-client.js";
 import type { SsrfPolicy } from "./client/ssrf.js";
-import { resolveConfig, type RsiServerOptions } from "./config.js";
+import { resolveConfig, type RsiServerConfig, type RsiServerOptions } from "./config.js";
 import { openRsiDatabase, type SqliteDatabase } from "./db.js";
 import { ExperimentEngine, type ExperimentDrivers } from "./experiments/engine.js";
 import { RunEventBus } from "./experiments/events.js";
@@ -31,6 +37,7 @@ import { RsiRepo } from "./store/repo.js";
 export interface StartRsiServerOptions extends RsiServerOptions {
   now?: () => Date;
   experimentDrivers?: Partial<ExperimentDrivers>;
+  experimentEvalIsolation?: IsolationReport;
 }
 
 export interface RunningRsiServer {
@@ -112,20 +119,11 @@ export async function startRsiServer(opts: StartRsiServerOptions = {}): Promise<
             proofKeys,
             now,
           })
-        : config.experimentModelUrl !== undefined && config.experimentModel !== undefined
-          ? createReferenceExperimentDrivers({
-              adapterClient,
-              benchmarks,
-              model: createExperimentModelClient({
-                url: config.experimentModelUrl,
-                model: config.experimentModel,
-                ...(config.experimentModelApiKey !== undefined
-                  ? { apiKey: config.experimentModelApiKey }
-                  : {}),
-                timeoutMs: config.experimentModelTimeoutMs,
-              }),
-            })
-          : undefined);
+        : createDefaultExperimentDrivers(
+            config,
+            { adapterClient, benchmarks },
+            opts.experimentEvalIsolation,
+          ));
     await backfillExperimentSplits(repo, benchmarks, now().toISOString());
     recoverInterruptedRuns(
       repo,
@@ -224,4 +222,41 @@ export async function startRsiServer(opts: StartRsiServerOptions = {}): Promise<
     releaseServerLock(config.dataDir);
     throw err;
   }
+}
+
+function createDefaultExperimentDrivers(
+  config: RsiServerConfig,
+  deps: { adapterClient: AdapterClient; benchmarks: BenchmarkStore },
+  isolationOverride?: IsolationReport,
+): Partial<ExperimentDrivers> | undefined {
+  if (config.experimentModelUrl === undefined || config.experimentModel === undefined) {
+    return undefined;
+  }
+  // A killed process may leave a cell (including its credential copy) behind.
+  sweepEvalCells(config.dataDir);
+  const image = config.experimentEvalImage;
+  const isolation = isolationOverride ?? inspectIsolation({}, image);
+  // The cell's only credential input is this auth copy; without it platform runs cannot succeed.
+  const codexHomeSource =
+    config.experimentEvalCodexHome !== undefined &&
+    fs.existsSync(path.join(config.experimentEvalCodexHome, "auth.json"))
+      ? config.experimentEvalCodexHome
+      : undefined;
+  return createReferenceExperimentDrivers({
+    adapterClient: deps.adapterClient,
+    benchmarks: deps.benchmarks,
+    model: createExperimentModelClient({
+      url: config.experimentModelUrl,
+      model: config.experimentModel,
+      ...(config.experimentModelApiKey !== undefined
+        ? { apiKey: config.experimentModelApiKey }
+        : {}),
+      timeoutMs: config.experimentModelTimeoutMs,
+    }),
+    platformMirror: {
+      stateDir: config.dataDir,
+      backend: isolation.backend === "docker" ? dockerBackend(image) : null,
+      ...(codexHomeSource !== undefined ? { codexHomeSource } : {}),
+    },
+  });
 }

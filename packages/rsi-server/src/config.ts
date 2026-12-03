@@ -22,6 +22,10 @@ export interface RsiServerConfig {
   experimentModelApiKey?: string;
   experimentModel?: string;
   experimentModelTimeoutMs: number;
+  /** Docker image for platform-side isolated evaluation; the shared cell's default when absent. */
+  experimentEvalImage?: string;
+  /** Codex home whose `auth.json` is copied into each platform eval cell. */
+  experimentEvalCodexHome?: string;
 }
 
 export interface RsiServerOptions {
@@ -42,6 +46,8 @@ export interface RsiServerOptions {
   experimentModelApiKey?: string;
   experimentModel?: string;
   experimentModelTimeoutMs?: number;
+  experimentEvalImage?: string;
+  experimentEvalCodexHome?: string;
 }
 
 const DEFAULT_HOST = "127.0.0.1";
@@ -152,6 +158,13 @@ export function resolveConfig(opts: RsiServerOptions = {}): RsiServerConfig {
     1_000,
     120_000,
   );
+  const experimentEvalImage = opts.experimentEvalImage ?? envString("RSI_EXPERIMENT_EVAL_IMAGE");
+  const rawCodexHome =
+    opts.experimentEvalCodexHome ??
+    envString("RSI_EXPERIMENT_CODEX_HOME") ??
+    envString("CODEX_HOME");
+  const experimentEvalCodexHome =
+    rawCodexHome === undefined ? undefined : path.resolve(rawCodexHome);
   return {
     host,
     port,
@@ -170,5 +183,7 @@ export function resolveConfig(opts: RsiServerOptions = {}): RsiServerConfig {
     ...(experimentModelApiKey !== undefined ? { experimentModelApiKey } : {}),
     ...(experimentModel !== undefined ? { experimentModel } : {}),
     experimentModelTimeoutMs,
+    ...(experimentEvalImage !== undefined ? { experimentEvalImage } : {}),
+    ...(experimentEvalCodexHome !== undefined ? { experimentEvalCodexHome } : {}),
   };
 }
