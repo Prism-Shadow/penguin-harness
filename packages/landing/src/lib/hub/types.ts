@@ -263,8 +263,31 @@ export interface LeaderboardSummary {
   updated: string;
 }
 
+export interface LeaderboardComparison {
+  model: string;
+  effort: string;
+  taskCount: number;
+  rounds: number;
+  snapshot: string;
+  chartUrl: string;
+  sourceUrl: string;
+  evidenceUrl: string;
+  candidateUrl: string;
+  rows: {
+    id: string;
+    name: string;
+    version: string;
+    passed: number;
+    trials: number;
+    meanCostUsd: number | null;
+    costTrials: number;
+    candidate: boolean;
+  }[];
+}
+
 export interface LeaderboardDetail extends Omit<LeaderboardSummary, "benchmarks"> {
   entries: LeaderboardEntry[];
+  comparison?: LeaderboardComparison;
   waffle: WaffleGrid;
   benchmarks: HubLink[];
   /** Titles of the algorithms (RSI plugins) the entries name. */

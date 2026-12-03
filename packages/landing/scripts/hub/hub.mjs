@@ -107,7 +107,7 @@ export function loadHub({
         board.id,
         {
           ...rest,
-          entryCount: entries.length,
+          entryCount: board.comparison?.rows.length ?? entries.length,
           benchmarkCount: used.length,
           benchmarks: used.map((id) => link(benchmarkById.get(id) ?? { id, title: id })),
           algorithms,

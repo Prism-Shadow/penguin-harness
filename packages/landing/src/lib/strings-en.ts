@@ -620,6 +620,17 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       columnsTableOnly: "Columns apply to the table",
       /** Under the table: what the ± and the score bar's whiskers are. */
       tableNote: "± and the whiskers are one standard deviation.",
+      comparison: {
+        scope: (taskCount: number, rounds: number) => `${taskCount} tasks × ${rounds} rounds`,
+        chart: "Pareto chart of mean inference cost per task and pass rate",
+        note: "Penguin ran through Penguin Go in local Docker and uses Baseten list-price equivalents. Other configurations ran on Runta and use reported upstream inference costs. Trials with missing costs still count toward pass rate. Hollow points are excluded from the frontier.",
+        passRate: "Pass rate",
+        meanCost: "Mean cost per task",
+        coverage: "Cost coverage",
+        candidate: "Candidate",
+        traces: "Penguin trial traces",
+        upstream: "Upstream leaderboard",
+      },
       /** A thinking level after the model's name, in the muted ink. */
       thinkingNote: (level: string) => ` (${level})`,
       filter: "Filter",

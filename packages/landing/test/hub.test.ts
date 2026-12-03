@@ -736,6 +736,66 @@ describe("the hub readers", () => {
     },
   );
 
+  it("keeps public comparison rows separate from the candidate experiment", () => {
+    const comparison = {
+      model: "model-a",
+      effort: "high",
+      taskCount: 2,
+      rounds: 1,
+      snapshot: "2026-12-03",
+      sourceUrl: "https://example.com/leaderboard",
+      evidenceUrl: "https://example.com/traces",
+      candidateUrl: "https://example.com/candidate",
+      rows: [
+        {
+          id: "penguin",
+          name: "PenguinHarness",
+          version: "0.2.19",
+          passed: 1,
+          trials: 2,
+          meanCostUsd: 0.2,
+          costTrials: 2,
+          candidate: true,
+        },
+        {
+          id: "reference",
+          name: "Reference",
+          version: "1.0.0",
+          passed: 1,
+          trials: 2,
+          meanCostUsd: null,
+          costTrials: 0,
+        },
+      ],
+    };
+    const root = repo({
+      ...experiment(
+        "experiments/board-a",
+        "comparison-run",
+        undefined,
+        [{ t1: 100, t2: 0 }],
+        50,
+        1.5,
+      ),
+      ...board("  - { experiment_id: comparison-run, phase: test }\n"),
+      "leaderboards/board-a/comparison.json": JSON.stringify(comparison),
+      "leaderboards/board-a/mean-cost-per-task.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    });
+    const pluginDir = plugins();
+    const hub = load({ repo: root, pluginsDir: pluginDir });
+    const detail = hub.details.leaderboard["board-a"]!;
+    expect(detail).toMatchObject({ entryCount: 2, comparison: { rows: comparison.rows } });
+    expect(detail.entries).toHaveLength(1);
+    expect(detail.entries[0]?.cost).toBe(1.5);
+    expect(detail.comparison?.chartUrl).toMatch(/^data:image\/svg\+xml;base64,/);
+    comparison.rows[0]!.passed = 2;
+    writeFileSync(
+      join(root, "leaderboards", "board-a", "comparison.json"),
+      JSON.stringify(comparison),
+    );
+    expect(() => load({ repo: root, pluginsDir: pluginDir })).toThrow("candidate does not match");
+  });
+
   it("averages a value's experiments, takes the std across attempt composites and sums one run", () => {
     const hub = load({ repo: repo(board(mean2)), pluginsDir: plugins() });
     const [entry] = hub.details.leaderboard["board-a"]!.entries;

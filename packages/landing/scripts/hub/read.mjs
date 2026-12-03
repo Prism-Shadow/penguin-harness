@@ -569,6 +569,90 @@ function waffle(entries) {
 
 const publicEntry = ({ leaves, ...entry }) => entry;
 
+/** Public comparison data kept alongside (and separate from) RFC-0002 experiments. */
+function readComparison(directory, entries) {
+  const file = join(directory, "comparison.json");
+  if (!existsSync(file)) return undefined;
+  const data = JSON.parse(readText(file));
+  const model = requireText(data, "model", file);
+  const effort = requireText(data, "effort", file);
+  if (
+    !Number.isSafeInteger(data.taskCount) ||
+    data.taskCount < 1 ||
+    !Number.isSafeInteger(data.rounds) ||
+    data.rounds < 1 ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(data.snapshot)
+  ) {
+    fail(file, "comparison requires a date, task count and number of rounds");
+  }
+  const links = Object.fromEntries(
+    ["sourceUrl", "evidenceUrl", "candidateUrl"].map((key) => {
+      const url = requireText(data, key, file);
+      if (new URL(url).protocol !== "https:") fail(file, key + " must use HTTPS");
+      return [key, url];
+    }),
+  );
+  if (!Array.isArray(data.rows) || data.rows.length === 0)
+    fail(file, "comparison rows are required");
+  const ids = new Set();
+  const rows = data.rows.map((row) => {
+    const id = requireText(row, "id", file);
+    const name = requireText(row, "name", file);
+    const version = requireText(row, "version", file);
+    const { passed, trials, meanCostUsd, costTrials, candidate } = row;
+    if (
+      ids.has(id) ||
+      !Number.isSafeInteger(passed) ||
+      passed < 0 ||
+      trials !== data.taskCount * data.rounds ||
+      passed > trials ||
+      !Number.isSafeInteger(costTrials) ||
+      costTrials < 0 ||
+      costTrials > trials ||
+      (costTrials === 0 ? meanCostUsd !== null : !finite(meanCostUsd) || meanCostUsd < 0)
+    ) {
+      fail(file, "invalid comparison row for " + id);
+    }
+    ids.add(id);
+    if (
+      candidate === true &&
+      !entries.some(
+        (entry) =>
+          entry.harness === name &&
+          entry.harnessVersion === version &&
+          entry.model === model &&
+          entry.thinking === effort &&
+          entry.attempts === data.rounds &&
+          Math.abs(entry.value - (100 * passed) / trials) < 1e-6,
+      )
+    ) {
+      fail(file, "comparison candidate does not match its RFC-0002 record: " + id);
+    }
+    return {
+      id,
+      name,
+      version,
+      passed,
+      trials,
+      meanCostUsd,
+      costTrials,
+      candidate: candidate === true,
+    };
+  });
+
+  const chart = readFileSync(join(directory, "mean-cost-per-task.svg")).toString("base64");
+  return {
+    ...links,
+    model,
+    effort,
+    taskCount: data.taskCount,
+    rounds: data.rounds,
+    snapshot: data.snapshot,
+    rows,
+    chartUrl: "data:image/svg+xml;base64," + chart,
+  };
+}
+
 /** Every published leaderboard under `<repo>/leaderboards`, one `leaderboard.yaml` each. */
 export function readLeaderboards(repo) {
   const root = join(repo, "leaderboards");
@@ -590,7 +674,9 @@ export function readLeaderboards(repo) {
     }
     const ctx = { repo, leaderboardId: dirName, cache, file };
     const entries = config.values.map((value) => entryFor(value, ctx));
+    const comparison = readComparison(join(root, dirName), entries);
     leaderboards.push({
+      ...(comparison && { comparison }),
       id: dirName,
       title: requireText(config, "title", file),
       titleZh: optionalString(config.title_zh),
