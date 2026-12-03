@@ -211,7 +211,7 @@ jobs:
     needs: collect
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
@@ -242,21 +242,47 @@ jobs:
           cd release-assets
           sha256sum -- *.tgz > SHA256SUMS
           ls -la
-      - name: Publish GitHub Release
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-state-gix-release
+          path: |
+            release-assets/*.tgz
+            release-assets/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish GitHub Release to Prism-Shadow/penguin-harness-plugins
+        if: env.HAS_PLUGINS_TOKEN == 'true'
+        env:
+          HAS_PLUGINS_TOKEN: ${{ secrets.PLUGINS_RELEASE_TOKEN != '' }}
         uses: softprops/action-gh-release@v3
         with:
+          repository: Prism-Shadow/penguin-harness-plugins
+          token: ${{ secrets.PLUGINS_RELEASE_TOKEN }}
           tag_name: ${{ github.ref_name }}
-          generate_release_notes: true
+          name: ${{ github.ref_name }}
+          make_latest: false
+          body: >-
+            Published from `${{ github.repository }}@${{ github.ref_name }}`
+            (commit `${{ github.sha }}`). Includes `@penguinharness/agent-state-gix`
+            facade tarball, all 8 platform native backing tarballs, and `SHA256SUMS`.
           files: |
             release-assets/*.tgz
             release-assets/SHA256SUMS
+      - name: Note missing PLUGINS_RELEASE_TOKEN
+        if: env.HAS_PLUGINS_TOKEN != 'true'
+        env:
+          HAS_PLUGINS_TOKEN: ${{ secrets.PLUGINS_RELEASE_TOKEN != '' }}
+        shell: bash
+        run: |
+          echo "::notice::PLUGINS_RELEASE_TOKEN is not configured; skipped publishing Release to Prism-Shadow/penguin-harness-plugins. Packed tarballs are available in the agent-state-gix-release workflow artifact."
 
   release-gitcl:
     name: Release agent-state-gitcl (GitHub)
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/agent-state-gitcl/v')
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
@@ -281,11 +307,37 @@ jobs:
           cd release-assets
           sha256sum -- *.tgz > SHA256SUMS
           ls -la
-      - name: Publish GitHub Release
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-state-gitcl-release
+          path: |
+            release-assets/*.tgz
+            release-assets/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish GitHub Release to Prism-Shadow/penguin-harness-plugins
+        if: env.HAS_PLUGINS_TOKEN == 'true'
+        env:
+          HAS_PLUGINS_TOKEN: ${{ secrets.PLUGINS_RELEASE_TOKEN != '' }}
         uses: softprops/action-gh-release@v3
         with:
+          repository: Prism-Shadow/penguin-harness-plugins
+          token: ${{ secrets.PLUGINS_RELEASE_TOKEN }}
           tag_name: ${{ github.ref_name }}
-          generate_release_notes: true
+          name: ${{ github.ref_name }}
+          make_latest: false
+          body: >-
+            Published from `${{ github.repository }}@${{ github.ref_name }}`
+            (commit `${{ github.sha }}`). Includes `@penguinharness/agent-state-gitcl`
+            tarball and `SHA256SUMS`.
           files: |
             release-assets/*.tgz
             release-assets/SHA256SUMS
+      - name: Note missing PLUGINS_RELEASE_TOKEN
+        if: env.HAS_PLUGINS_TOKEN != 'true'
+        env:
+          HAS_PLUGINS_TOKEN: ${{ secrets.PLUGINS_RELEASE_TOKEN != '' }}
+        shell: bash
+        run: |
+          echo "::notice::PLUGINS_RELEASE_TOKEN is not configured; skipped publishing Release to Prism-Shadow/penguin-harness-plugins. Packed tarball is available in the agent-state-gitcl-release workflow artifact."
