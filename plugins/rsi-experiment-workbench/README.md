@@ -2,7 +2,7 @@
 
 [中文](README.zh.md)
 
-Optional App Center workbench (`@penguinharness/rsi-experiment-workbench`, workbench ID `rsi-experiment`) adapted from `Prism-Shadow/penguin-harness-apps#48` to talk to L3 `@prismshadow/rsi-server`'s `/console/v1/*` API.
+Optional App Center workbench (`@penguinharness/rsi-experiment-workbench`, workbench ID `rsi-experiment`) adapted from [penguin-harness-apps#48](https://github.com/Prism-Shadow/penguin-harness-apps/pull/48) to talk to L3 `@prismshadow/rsi-server`'s `/console/v1/*` API.
 
 ## Security & Configuration
 

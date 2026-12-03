@@ -1,6 +1,6 @@
 # RSI API v1 实现范围与验证记录（M1 + M2）
 
-> 状态（2026-12-03）：PR [#1985](https://github.com/Prism-Shadow/penguin-harness/pull/1985) 在独立进程架构上交付 PRFC-0028 的 M1 运行时与 M2 的 Codex / Hook / Eval 生命周期。M3 的企业工作台 UI、自动 Benchmark 冻结前端与多 Harness 适配仍不在本 PR 范围。
+> 状态（2026-12-03）：PR [#1985](https://github.com/Prism-Shadow/penguin-harness/pull/1985) 在独立进程架构上交付 PRFC-0028 的 M1 运行时、M2 的 Codex / Hook / Eval 生命周期，以及 M3 后端控制面与独立 App Center 工作台插件 `@penguinharness/rsi-experiment-workbench`（`plugins/rsi-experiment-workbench/`）。PR-H1（`WorkbenchRequest.caller`）仍保持独立上游 PR，不改动 Penguin 核心包。
 >
 > 架构、进程边界与存储设计见 [rsi-api-standalone-design.md](rsi-api-standalone-design.md)。
 
@@ -44,6 +44,7 @@
 | `pnpm --filter @prismshadow/rsi-adapter test` | 17 文件通过 + 1 个真机用例跳过；148 通过 + 1 跳过 |
 | `pnpm --filter @prismshadow/penguin-landing test` | 24 文件，266 测试通过 |
 | `pnpm --filter @prismshadow/penguin-ui test` | 213 文件，1832 测试通过 |
+| `pnpm --filter @penguinharness/rsi-experiment-workbench test` | 1 文件，5 测试通过 |
 | `pnpm typecheck` | 全工作区 `tsc --noEmit` 通过 |
 | `pnpm format:check` | Prettier 全仓通过 |
 | `git diff upstream/main...HEAD -- packages/server library/ packages/core packages/web packages/cli` | 空 |
@@ -90,7 +91,12 @@
 | 隔离与清理检查 | 通过 | 每次运行后 cell 目录仅留 `archive/`（`work/`、`home/`、`tmp/` 与 `auth.json` 副本均已清除）；`docker ps -a --filter ancestor=rsi-codex-cell:0.173.0` 为空 |
 | 全量单测与类型检查 | 通过 | `rsi-protocol` 316 + `rsi-eval-cell` 19 + `rsi-server` 114 + `rsi-adapter` 151（含 `RSI_CODEX_REAL=1`），共 600/600 通过、0 跳过；四包 `typecheck` 通过 |
 
-仍需跨仓或独立跟进：
+### 4.2 RSI 实验工作台插件（`plugins/rsi-experiment-workbench/`）
 
-- 外部工作台 [PR #48](https://github.com/Prism-Shadow/penguin-harness-apps/pull/48) 的 `/console/v1` 迁移在 `penguin-harness-apps` 仓库（归属协作者 fork，本仓仅保留后端契约与零侵入边界）。
+- 已将 [penguin-harness-apps#48](https://github.com/Prism-Shadow/penguin-harness-apps/pull/48) 融入独立插件包 `@penguinharness/rsi-experiment-workbench`（`workbenches/rsi-experiment`），不修改 `packages/server` 内置依赖，保持核心零侵入。
+- 后端桥接层通过 `stateDir/l3-config.json`（`0600`）或环境变量持久化 `{ l3_url, console_token }`，未配置 `503` fail closed、非环回地址强制 `https://`、不转发浏览器 Cookie 并支持 `WorkbenchResponse.stream` SSE 透传；前端复用宿主 `--ui-*` / `--wb-*` 主题令牌适配深浅双模式。
+- 已完成实机联调：L3 `rsi-server`（`127.0.0.1:7373`）+ L2 Codex `rsi-adapter`（`127.0.0.1:7374`，连接本机 `~/.codex`）+ 隔离 Penguin 服务（`7370`）+ Vite 前端（`7366`），通过 `POST /api/projects/:p/agents/:a/workbenches/archive` 真实编译加载（`error: null`），并完成 Source 健康检查、本机 Skill 枚举及 4 题示例 Benchmark（`bench-codex-skill-demo`）导入与深浅主题浏览器截图验收。
+
+仍需独立跟进：
+
 - PR-H1（`WorkbenchRequest.caller`）仍为独立可选上游 PR，基于 `upstream/main` 单独提交以维持本分支对主仓零改动。

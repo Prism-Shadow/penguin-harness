@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-可选的 App Center 工作台插件（`@penguinharness/rsi-experiment-workbench`，工作台 ID `rsi-experiment`），基于 `Prism-Shadow/penguin-harness-apps#48` 融入并适配到 L3 `@prismshadow/rsi-server` 的 `/console/v1/*` 企业控制台接口。
+可选的 App Center 工作台插件（`@penguinharness/rsi-experiment-workbench`，工作台 ID `rsi-experiment`），基于 [penguin-harness-apps#48](https://github.com/Prism-Shadow/penguin-harness-apps/pull/48) 融入并适配到 L3 `@prismshadow/rsi-server` 的 `/console/v1/*` 企业控制台接口。
 
 ## 安全边界与配置
 

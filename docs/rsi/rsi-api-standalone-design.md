@@ -282,7 +282,7 @@ upstream/main
     │       └── M2 栈: 在 packages/rsi-adapter 内新增 codex 驱动（吸收 UEP #3 Docker/eval.run/async job + 队列/app-server/hooks）
     │           └── M3-PR1: L3 企业控制底座（AdapterClient HTTPS/SSRF + 加密 control token + console token + 审计日志 + TTL GC）
     │               └── M3-PR2: L3 Ed25519 Proof 签发 + 官方 Benchmark/.rsi/ sidecar + 4 阶段实验编排 + /console/v1/* + SSE
-    │                   └── M3-PR3: 独立插件 @penguinharness/rsi-experiment-workbench（PR #48 接入 L3，补灰/黑盒与仅推模式）
+    │                   └── M3-PR3: 独立插件 @penguinharness/rsi-experiment-workbench（已落地 `plugins/rsi-experiment-workbench/`，PR #48 接入 L3，补灰/黑盒与仅推模式）
 ```
 
 ## 8. 验收标准（实施阶段门禁）
