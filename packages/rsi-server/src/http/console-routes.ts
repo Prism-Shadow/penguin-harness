@@ -485,12 +485,57 @@ export function consoleRoutes(deps: ConsoleDeps): Hono<ConsoleEnv> {
     requireConsoleAuth(gateDeps, { scope: "experiment:read" }),
     async (c) => {
       const auth = c.get("consoleAuth");
-      const detail = await deps.benchmarks.getCaseDetail(
-        auth.projectId,
-        c.req.param("benchmarkId") ?? "",
-        c.req.param("caseId") ?? "",
-      );
-      return c.json(detail);
+      const benchmarkId = c.req.param("benchmarkId") ?? "";
+      const caseId = c.req.param("caseId") ?? "";
+      const detail = await deps.benchmarks.getCaseDetail(auth.projectId, benchmarkId, caseId);
+      const expId = c.req.query("exp_id");
+      if (expId === undefined || expId === "") {
+        return c.json(detail);
+      }
+      const roundRaw = c.req.query("round");
+      let round: number | undefined;
+      if (roundRaw !== undefined && roundRaw !== "") {
+        if (!/^\d+$/.test(roundRaw)) {
+          fail(400, "invalid_request", "round must be a positive integer.");
+        }
+        const n = Number(roundRaw);
+        if (!Number.isSafeInteger(n) || n < 1) {
+          fail(400, "invalid_request", "round must be a positive integer.");
+        }
+        round = n;
+      }
+      const splitRaw = c.req.query("split");
+      let split: "diagnostic" | "holdout" | undefined;
+      if (splitRaw !== undefined && splitRaw !== "") {
+        if (splitRaw !== "diagnostic" && splitRaw !== "holdout") {
+          fail(400, "invalid_request", 'split must be "diagnostic" or "holdout".');
+        }
+        split = splitRaw;
+      }
+      const sideRaw = c.req.query("side");
+      let side: "baseline" | "candidate" | undefined;
+      if (sideRaw !== undefined && sideRaw !== "") {
+        if (sideRaw !== "baseline" && sideRaw !== "candidate") {
+          fail(400, "invalid_request", 'side must be "baseline" or "candidate".');
+        }
+        side = sideRaw;
+      }
+      const runIndexRaw = c.req.query("run_index");
+      let runIndex: number | undefined;
+      if (runIndexRaw !== undefined && runIndexRaw !== "") {
+        const parsed = parseNonNegativeInt(runIndexRaw);
+        if (parsed === null) {
+          fail(400, "invalid_request", "run_index must be a non-negative integer.");
+        }
+        runIndex = parsed;
+      }
+      const workspace_diff = deps.experiments.getCaseRunDiff(auth, expId, benchmarkId, caseId, {
+        ...(round !== undefined ? { round } : {}),
+        ...(split !== undefined ? { split } : {}),
+        ...(side !== undefined ? { side } : {}),
+        ...(runIndex !== undefined ? { runIndex } : {}),
+      });
+      return c.json({ ...detail, workspace_diff });
     },
   );
 

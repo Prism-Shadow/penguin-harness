@@ -31,12 +31,15 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import {
   computeSkillBundleSha256,
+  DOMAIN_NAMES,
   RsiError,
   verifyVerificationProof,
+  type ProofDataCoverage,
   type SkillBundle,
   type VerificationProof,
 } from "@prismshadow/rsi-protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import { hashBenchmarkDirectory } from "../src/benchmarks/format.js";
 import type { AdapterClient } from "../src/client/adapter-client.js";
 import type { ExperimentDrivers } from "../src/experiments/engine.js";
 import { ProofKeyStore } from "../src/proof/key-store.js";
@@ -1581,6 +1584,167 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
     } finally {
       releaseEvaluation();
     }
+  });
+
+  it("returns case detail with workspace_diff when exp_id is set", async () => {
+    const stack = await openStack(() => NOW);
+    stacks.push(stack);
+    await admin(stack.app, "/admin/v1/sources", {
+      method: "POST",
+      body: JSON.stringify({
+        source_id: "src-diff",
+        project_id: "p1",
+        harness_type: "penguin",
+        access_level: "gray_box",
+        connection_modes: ["push"],
+      }),
+    });
+    const conRes = await admin(stack.app, "/admin/v1/console-tokens", {
+      method: "POST",
+      body: JSON.stringify({ project_id: "p1", name: "case-diff" }),
+    });
+    const con = ((await conRes.json()) as { secret: string }).secret;
+    const importRes = await stack.app.request("/console/v1/benchmarks/import", {
+      method: "POST",
+      headers: bearer(con, true),
+      body: JSON.stringify({
+        format: "official",
+        benchmark_id: "bench-diff",
+        files: [
+          {
+            rel_path: "benchmark_config.toml",
+            content: 'id = "bench-diff"\ntitle = "Diff"\nstatus = "published"\nruns = 1\n',
+          },
+          { rel_path: "CASE-001-a/statement/README.md", content: "Task A\n" },
+          { rel_path: "CASE-001-a/rubric/README.md", content: "100 pts\n" },
+          { rel_path: "CASE-001-a/workspace/seed.txt", content: "hi\n" },
+          { rel_path: "CASE-002-b/statement/README.md", content: "Task B\n" },
+          { rel_path: "CASE-002-b/rubric/README.md", content: "100 pts\n" },
+        ],
+      }),
+    });
+    expect(importRes.status).toBe(201);
+    const contentSha = ((await importRes.json()) as { benchmark: { content_sha256: string } })
+      .benchmark.content_sha256;
+    const expRes = await stack.app.request("/console/v1/experiments", {
+      method: "POST",
+      headers: bearer(con, true),
+      body: JSON.stringify({
+        source_id: "src-diff",
+        benchmark_id: "bench-diff",
+        skill_name: "review-helper",
+        runs_per_case: 2,
+      }),
+    });
+    expect(expRes.status).toBe(201);
+    const expId = ((await expRes.json()) as { experiment: { exp_id: string } }).experiment.exp_id;
+    const fullCoverage = (sessions: number): ProofDataCoverage => {
+      const slot = { available: sessions, partial: 0, unavailable: 0, unknown: 0 };
+      const domains = {} as ProofDataCoverage["domains"];
+      for (const name of DOMAIN_NAMES) domains[name] = { ...slot };
+      return { sessions, excluded_sessions: 0, domains };
+    };
+    const workspace_diff = {
+      changed_paths: ["out.txt"],
+      removed_paths: ["seed.txt"],
+      output_files: [
+        {
+          rel_path: "out.txt",
+          encoding: "utf8" as const,
+          content: "done\n",
+          bytes: 5,
+          sha256: `sha256:${"d".repeat(64)}`,
+        },
+      ],
+    };
+    const row = stack.repo.getExperiment(expId)!;
+    row.state = {
+      rounds: {
+        "1": {
+          round: 1,
+          status: "completed",
+          stages: {
+            diagnose_eval: { status: "completed" },
+            diagnose: { status: "pending" },
+            propose: { status: "pending" },
+            holdout_eval: { status: "pending" },
+          },
+          holdout_candidate: {
+            agent_state_version: "v1",
+            case_scores: [
+              {
+                case_id: "CASE-001-a",
+                score: 90,
+                cost: 0,
+                duration_ms: 100,
+                runs: [
+                  { score: 85, cost: null, duration_ms: 50, session_id: "s0" },
+                  {
+                    score: 95,
+                    cost: null,
+                    duration_ms: 50,
+                    session_id: "s1",
+                    workspace_diff,
+                  },
+                ],
+              },
+            ],
+            metrics: { score: 90, cost_usd: 0, duration_ms: 100, tokens: { input: 0, output: 0 } },
+            data_coverage: fullCoverage(2),
+          },
+        },
+      },
+    };
+    stack.repo.upsertExperiment(row);
+
+    const plain = await stack.app.request("/console/v1/benchmarks/bench-diff/cases/CASE-001-a", {
+      headers: bearer(con),
+    });
+    expect(plain.status).toBe(200);
+    expect(await plain.json()).not.toHaveProperty("workspace_diff");
+
+    const withDiff = await stack.app.request(
+      `/console/v1/benchmarks/bench-diff/cases/CASE-001-a?exp_id=${expId}`,
+      { headers: bearer(con) },
+    );
+    expect(withDiff.status).toBe(200);
+    expect(await withDiff.json()).toMatchObject({
+      case: { case_id: "CASE-001-a" },
+      workspace_diff: {
+        exp_id: expId,
+        round: 1,
+        split: "holdout",
+        side: "candidate",
+        run_index: 1,
+        session_id: "s1",
+        changed_paths: workspace_diff.changed_paths,
+        removed_paths: workspace_diff.removed_paths,
+        output_files: workspace_diff.output_files,
+      },
+    });
+
+    const narrowed = await stack.app.request(
+      `/console/v1/benchmarks/bench-diff/cases/CASE-001-a?exp_id=${expId}&round=1&split=holdout&side=candidate&run_index=1`,
+      { headers: bearer(con) },
+    );
+    expect(narrowed.status).toBe(200);
+    const narrowedBody = (await narrowed.json()) as { workspace_diff: { session_id: string } };
+    expect(narrowedBody.workspace_diff).toMatchObject({ session_id: "s1" });
+
+    const badRound = await stack.app.request(
+      `/console/v1/benchmarks/bench-diff/cases/CASE-001-a?exp_id=${expId}&round=0`,
+      { headers: bearer(con) },
+    );
+    expect(badRound.status).toBe(400);
+
+    const wrongBench = await stack.app.request(
+      `/console/v1/benchmarks/other-bench/cases/CASE-001-a?exp_id=${expId}`,
+      { headers: bearer(con) },
+    );
+    expect(wrongBench.status).toBe(404);
+
+    const benchDir = path.join(stack.dir, "benchmarks", "p1", "bench-diff");
+    expect(await hashBenchmarkDirectory(benchDir)).toBe(contentSha);
   });
 
   it("rejects benchmark import bodies above 16 MiB with 413 payload_too_large", async () => {

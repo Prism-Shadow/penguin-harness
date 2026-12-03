@@ -107,6 +107,7 @@ export {
   type ExperimentRoundState,
   type ExperimentStage,
   type ExperimentState,
+  type CaseRunWorkspaceDiff,
   type SideEvalOutput,
   type StageSlotName,
 } from "./experiments/engine.js";

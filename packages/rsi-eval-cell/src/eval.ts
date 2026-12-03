@@ -11,6 +11,7 @@
  * because an unisolated `codex exec` would run model-authored commands against the operator's
  * files. The capability bit is false when `inspectIsolation` finds nothing.
  */
+import { isUtf8 } from "node:buffer";
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
@@ -31,6 +32,9 @@ import {
   type EvalArtifact,
   type EvalRunRequest,
   type EvalRunResult,
+  type EvalWorkspaceDiff,
+  type EvalWorkspaceFileOutput,
+  type SkillBundleFile,
 } from "@prismshadow/rsi-protocol";
 import { sha256Prefixed } from "./hash.js";
 import { killProcessTree } from "./process-tree.js";
@@ -42,6 +46,8 @@ const MAX_ARTIFACT_FILES = 2_000;
 const MAX_ARTIFACT_BYTES = 64 * 1024 * 1024;
 const KILL_GRACE_MS = 2_000;
 const EXCLUDED_DIRS = new Set([".git", ".codex", ".agents", "node_modules"]);
+export const MAX_DIFF_FILE_BYTES = 64 * 1024;
+export const MAX_DIFF_TOTAL_BYTES = 512 * 1024;
 
 export interface IsolationReport {
   docker: boolean;
@@ -275,6 +281,84 @@ export function collectArtifacts(root: string): EvalArtifact[] {
   return artifacts;
 }
 
+function decodeInitialBytes(file: SkillBundleFile): Buffer {
+  return Buffer.from(file.content, file.encoding === "base64" ? "base64" : "utf8");
+}
+
+/** Paths and payloads that differ from the case's initial workspace after an eval run. */
+export function collectWorkspaceDiff(
+  root: string,
+  initialFiles: readonly SkillBundleFile[],
+  artifacts: readonly EvalArtifact[],
+): EvalWorkspaceDiff {
+  const initialByPath = new Map<string, string>();
+  for (const file of initialFiles) {
+    initialByPath.set(file.rel_path, sha256Prefixed(decodeInitialBytes(file)));
+  }
+  const artifactByPath = new Map(artifacts.map((a) => [a.rel_path, a]));
+
+  const removed_paths = [...initialByPath.keys()].filter((rel) => !artifactByPath.has(rel)).sort();
+  const changed_paths = [...artifactByPath.keys()]
+    .filter((rel) => initialByPath.get(rel) !== artifactByPath.get(rel)!.sha256)
+    .sort();
+
+  let encodedTotal = 0;
+  const output_files: EvalWorkspaceFileOutput[] = [];
+  for (const rel of changed_paths) {
+    const artifact = artifactByPath.get(rel)!;
+    if (artifact.bytes > MAX_DIFF_FILE_BYTES) {
+      output_files.push({
+        rel_path: rel,
+        encoding: null,
+        content: "",
+        bytes: artifact.bytes,
+        sha256: artifact.sha256,
+        truncated: true,
+      });
+      continue;
+    }
+    const full = path.join(root, rel);
+    let buf: Buffer;
+    try {
+      buf = readFileSync(full);
+    } catch {
+      output_files.push({
+        rel_path: rel,
+        encoding: null,
+        content: "",
+        bytes: artifact.bytes,
+        sha256: artifact.sha256,
+        truncated: true,
+      });
+      continue;
+    }
+    const encoding: "utf8" | "base64" = isUtf8(buf) ? "utf8" : "base64";
+    const content = encoding === "utf8" ? buf.toString("utf8") : buf.toString("base64");
+    const encodedBytes = Buffer.byteLength(content, "utf8");
+    if (encodedTotal + encodedBytes > MAX_DIFF_TOTAL_BYTES) {
+      output_files.push({
+        rel_path: rel,
+        encoding: null,
+        content: "",
+        bytes: artifact.bytes,
+        sha256: artifact.sha256,
+        truncated: true,
+      });
+      continue;
+    }
+    encodedTotal += encodedBytes;
+    output_files.push({
+      rel_path: rel,
+      encoding,
+      content,
+      bytes: artifact.bytes,
+      sha256: artifact.sha256,
+    });
+  }
+
+  return { changed_paths, removed_paths, output_files };
+}
+
 function parseThreadId(stdout: string): string | null {
   for (const line of stdout.split(/\r?\n/)) {
     if (!line.includes("thread.started")) continue;
@@ -470,6 +554,11 @@ export async function runEvaluation(input: RunEvaluationInput): Promise<EvalRunR
     const threadId = parseThreadId(stdout);
     const finalOutput = parseFinalOutput(stdout);
     const artifacts = collectArtifacts(paths.work);
+    const workspace_diff = collectWorkspaceDiff(
+      paths.work,
+      request.workspace_files ?? [],
+      artifacts,
+    );
     writeFileSync(path.join(paths.archive, `${runId}.jsonl`), stdout, { mode: 0o600 });
     if (stderr !== "")
       writeFileSync(path.join(paths.archive, `${runId}.stderr`), stderr, { mode: 0o600 });
@@ -490,6 +579,7 @@ export async function runEvaluation(input: RunEvaluationInput): Promise<EvalRunR
       session_id: threadId,
       duration_ms: durationMs,
       artifacts,
+      workspace_diff,
       ...(status === "completed" && finalOutput !== null ? { final_output: finalOutput } : {}),
       candidate_hashes: candidateHashes,
     };

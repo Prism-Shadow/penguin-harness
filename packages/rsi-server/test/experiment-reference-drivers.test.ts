@@ -35,7 +35,10 @@ const platformBackend = {
   command: () => ({ command: "docker", args: [] }),
 };
 
-function completedCell(sessionId: string): EvalRunResult {
+function completedCell(
+  sessionId: string,
+  workspace_diff?: EvalRunResult["workspace_diff"],
+): EvalRunResult {
   return {
     status: "completed",
     session_id: sessionId,
@@ -44,6 +47,7 @@ function completedCell(sessionId: string): EvalRunResult {
     final_output: "answer",
     artifacts: [],
     candidate_hashes: {},
+    ...(workspace_diff !== undefined ? { workspace_diff } : {}),
   };
 }
 
@@ -172,6 +176,50 @@ describe("reference experiment drivers", () => {
     expect(result.metrics.score).toBe(80);
     expect(result.data_coverage.sessions).toBe(2);
     expect(onCaseDone).toHaveBeenCalledWith("CASE-1", 80);
+  });
+
+  it("propagates workspace_diff from eval results onto each run", async () => {
+    const workspace_diff = {
+      changed_paths: ["out.txt"],
+      removed_paths: ["gone.txt"],
+      output_files: [
+        {
+          rel_path: "out.txt",
+          encoding: "utf8" as const,
+          content: "done",
+          bytes: 4,
+          sha256: "sha256:" + "c".repeat(64),
+        },
+      ],
+    };
+    const runEval = vi.fn(async () => ({ job_id: "job-1", state: "queued" as const }));
+    const getEvalJob = vi.fn(async () => ({
+      job_id: "job-1",
+      state: "completed" as const,
+      created_at: NOW.toISOString(),
+      updated_at: NOW.toISOString(),
+      result: completedCell("eval-session", workspace_diff),
+    }));
+    const drivers = createReferenceExperimentDrivers({
+      adapterClient: {
+        runEval,
+        getEvalJob,
+        pullSkills: vi.fn(async () => ({ pulled_at: NOW.toISOString(), skills: [] })),
+      } as never,
+      benchmarks: { getCaseDetail: vi.fn(async () => caseDetail()) } as never,
+      model: model(),
+      pollIntervalMs: 1,
+    });
+    const result = (await drivers.evaluateSide!({
+      experiment: { ...experiment(), runsPerCase: 1 },
+      source: source("src-1", "p1", { connectionModes: ["push", "pull"] }),
+      round: 1,
+      splitName: "diagnostic",
+      side: "baseline",
+      cases: [{ case_id: "CASE-1", statement: "", rubric: "", workspace_files: [] }],
+      skillBundle: null,
+    })) as SideEvalOutput;
+    expect(result.case_scores[0]?.runs[0]?.workspace_diff).toEqual(workspace_diff);
   });
 
   it("diagnoses baseline failures into clusters", async () => {

@@ -208,6 +208,7 @@ async function evaluateCases(
         cost: result.cost_usd ?? null,
         duration_ms: result.duration_ms,
         session_id: result.session_id,
+        ...(result.workspace_diff !== undefined ? { workspace_diff: result.workspace_diff } : {}),
       });
     }
     const score =

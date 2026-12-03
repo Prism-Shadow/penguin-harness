@@ -239,6 +239,23 @@ export interface EvalArtifact {
   sha256: string;
 }
 
+/** One post-run workspace file included in a case workspace diff. */
+export interface EvalWorkspaceFileOutput {
+  rel_path: string;
+  encoding: "utf8" | "base64" | null;
+  content: string;
+  bytes: number;
+  sha256: string;
+  truncated?: boolean;
+}
+
+/** Workspace paths and file payloads changed during an eval run. */
+export interface EvalWorkspaceDiff {
+  changed_paths: string[];
+  removed_paths: string[];
+  output_files: EvalWorkspaceFileOutput[];
+}
+
 export interface EvalRunRequest {
   case_id: string;
   prompt: string;
@@ -260,6 +277,7 @@ export interface EvalRunResult {
   final_output?: string;
   /** The applied candidate Skill name → its bundle digest. */
   candidate_hashes: Record<string, string>;
+  workspace_diff?: EvalWorkspaceDiff;
 }
 
 export interface EvalJobAccepted {

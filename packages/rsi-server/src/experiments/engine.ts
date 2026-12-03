@@ -5,6 +5,8 @@ import {
   validateAndDecodeSkillBundle,
   verifyVerificationProof,
   type EvalEnvironment,
+  type EvalWorkspaceDiff,
+  type EvalWorkspaceFileOutput,
   type GatePolicy,
   type ProofDataCoverage,
   type ProofMetrics,
@@ -48,7 +50,13 @@ export interface SideEvalOutput {
     score: number;
     cost: number | null;
     duration_ms: number;
-    runs: Array<{ score: number; cost: number | null; duration_ms: number; session_id: string }>;
+    runs: Array<{
+      score: number;
+      cost: number | null;
+      duration_ms: number;
+      session_id: string;
+      workspace_diff?: EvalWorkspaceDiff;
+    }>;
   }>;
   metrics: ProofMetrics;
   data_coverage: ProofDataCoverage;
@@ -113,6 +121,47 @@ export interface ExperimentState {
   rounds: Record<string, ExperimentRoundState>;
   /** Per-experiment split snapshot; the benchmark-level split is only the initial template. */
   split?: BenchmarkSplit;
+}
+
+export interface CaseRunWorkspaceDiff {
+  exp_id: string;
+  round: number;
+  split: "diagnostic" | "holdout";
+  side: "baseline" | "candidate";
+  run_index: number;
+  session_id: string;
+  changed_paths: string[];
+  removed_paths: string[];
+  output_files: EvalWorkspaceFileOutput[];
+}
+
+type EvalSlotKey =
+  "holdout_candidate" | "holdout_baseline" | "diagnostic_candidate" | "diagnostic_baseline";
+
+const CASE_DIFF_SLOT_ORDER: readonly EvalSlotKey[] = [
+  "holdout_candidate",
+  "holdout_baseline",
+  "diagnostic_candidate",
+  "diagnostic_baseline",
+];
+
+function parseEvalSlot(key: EvalSlotKey): {
+  split: "diagnostic" | "holdout";
+  side: "baseline" | "candidate";
+} {
+  const [split, side] = key.split("_") as ["diagnostic" | "holdout", "baseline" | "candidate"];
+  return { split, side };
+}
+
+function slotMatchesFilter(
+  key: EvalSlotKey,
+  split?: "diagnostic" | "holdout",
+  side?: "baseline" | "candidate",
+): boolean {
+  const parsed = parseEvalSlot(key);
+  if (split !== undefined && parsed.split !== split) return false;
+  if (side !== undefined && parsed.side !== side) return false;
+  return true;
 }
 
 export interface ExperimentEngineDeps {
@@ -377,6 +426,79 @@ export class ExperimentEngine {
       status: row.status,
       updated_at: row.updatedAt,
     }));
+  }
+
+  getCaseRunDiff(
+    auth: ConsoleAuthContext,
+    expId: string,
+    benchmarkId: string,
+    caseId: string,
+    selector?: {
+      round?: number;
+      split?: "diagnostic" | "holdout";
+      side?: "baseline" | "candidate";
+      runIndex?: number;
+    },
+  ): CaseRunWorkspaceDiff | null {
+    const row = this.assertExperimentOwned(auth, expId);
+    if (row.benchmarkId !== benchmarkId) {
+      throw new ConsoleError(404, "experiment_not_found", "No experiment with that id.");
+    }
+    const state = this.stateOf(row);
+    const roundKeys =
+      selector?.round !== undefined
+        ? [String(selector.round)]
+        : Object.keys(state.rounds)
+            .map((key) => Number(key))
+            .filter((n) => Number.isFinite(n))
+            .sort((a, b) => b - a)
+            .map(String);
+    for (const roundKey of roundKeys) {
+      const roundState = state.rounds[roundKey];
+      if (roundState === undefined) continue;
+      const round = Number(roundKey);
+      for (const slotKey of CASE_DIFF_SLOT_ORDER) {
+        if (!slotMatchesFilter(slotKey, selector?.split, selector?.side)) continue;
+        const sideOut = roundState[slotKey];
+        if (sideOut === undefined) continue;
+        const caseScore = sideOut.case_scores.find((entry) => entry.case_id === caseId);
+        if (caseScore === undefined) continue;
+        const { split, side } = parseEvalSlot(slotKey);
+        if (selector?.runIndex !== undefined) {
+          const run = caseScore.runs[selector.runIndex];
+          if (run === undefined || run.workspace_diff === undefined) continue;
+          const diff = run.workspace_diff;
+          return {
+            exp_id: row.expId,
+            round,
+            split,
+            side,
+            run_index: selector.runIndex,
+            session_id: run.session_id,
+            changed_paths: diff.changed_paths,
+            removed_paths: diff.removed_paths,
+            output_files: diff.output_files,
+          };
+        }
+        for (let runIndex = caseScore.runs.length - 1; runIndex >= 0; runIndex -= 1) {
+          const run = caseScore.runs[runIndex]!;
+          if (run.workspace_diff === undefined) continue;
+          const diff = run.workspace_diff;
+          return {
+            exp_id: row.expId,
+            round,
+            split,
+            side,
+            run_index: runIndex,
+            session_id: run.session_id,
+            changed_paths: diff.changed_paths,
+            removed_paths: diff.removed_paths,
+            output_files: diff.output_files,
+          };
+        }
+      }
+    }
+    return null;
   }
 
   async getExperimentOverview(

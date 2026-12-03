@@ -22,10 +22,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { computeSkillBundleSha256, RsiError } from "@prismshadow/rsi-protocol";
 import {
   collectArtifacts,
+  collectWorkspaceDiff,
   DEFAULT_EVAL_IMAGE,
   dockerBackend,
   dockerEvalCommand,
   inspectIsolation,
+  MAX_DIFF_FILE_BYTES,
+  MAX_DIFF_TOTAL_BYTES,
   runEvaluation,
   sweepEvalCells,
   writeUnderRoot,
@@ -185,6 +188,12 @@ describe("a run", () => {
     expect(artifact).toBeDefined();
     expect(artifact?.sha256).toMatch(/^sha256:[a-f0-9]{64}$/);
     expect(artifact?.bytes).toBeGreaterThan(0);
+    expect(result.workspace_diff?.changed_paths).toContain("out.txt");
+    expect(result.workspace_diff?.removed_paths).toEqual([]);
+    expect(result.workspace_diff?.output_files[0]).toMatchObject({
+      rel_path: "out.txt",
+      encoding: "utf8",
+    });
 
     const root = path.join(stateDir, "eval", "run-1");
     expect(existsSync(path.join(root, "archive", "run-1.jsonl"))).toBe(true);
@@ -287,5 +296,102 @@ describe("workspace and artifact safety", () => {
     expect(artifacts.map((a) => a.rel_path)).toEqual(["a.txt"]);
     const expected = `sha256:${createHash("sha256").update("hello").digest("hex")}`;
     expect(artifacts[0]).toMatchObject({ bytes: 5, sha256: expected });
+  });
+});
+
+describe("collectWorkspaceDiff", () => {
+  const initial = (
+    files: Array<{ rel_path: string; content: string; encoding?: "utf8" | "base64" }>,
+  ) =>
+    files.map((f) => ({
+      rel_path: f.rel_path,
+      encoding: f.encoding ?? ("utf8" as const),
+      content: f.content,
+    }));
+
+  it("lists added, modified, and deleted paths with unchanged files omitted", () => {
+    const root = scratch();
+    const init = initial([
+      { rel_path: "keep.txt", content: "same" },
+      { rel_path: "gone.txt", content: "bye" },
+      { rel_path: "edit.txt", content: "v1" },
+    ]);
+    writeUnderRoot(root, "keep.txt", Buffer.from("same"));
+    writeUnderRoot(root, "edit.txt", Buffer.from("v2"));
+    writeUnderRoot(root, "new.txt", Buffer.from("fresh"));
+    const artifacts = collectArtifacts(root);
+    const diff = collectWorkspaceDiff(root, init, artifacts);
+    expect(diff.removed_paths).toEqual(["gone.txt"]);
+    expect(diff.changed_paths).toEqual(["edit.txt", "new.txt"].sort());
+    expect(diff.output_files.map((f) => f.rel_path).sort()).toEqual(["edit.txt", "new.txt"]);
+    expect(diff.output_files.find((f) => f.rel_path === "edit.txt")).toMatchObject({
+      encoding: "utf8",
+      content: "v2",
+    });
+  });
+
+  it("emits base64 for binary outputs", () => {
+    const root = scratch();
+    const bytes = Buffer.from([0xff, 0x00, 0xab]);
+    writeUnderRoot(root, "bin.dat", bytes);
+    const artifacts = collectArtifacts(root);
+    const diff = collectWorkspaceDiff(root, [], artifacts);
+    expect(diff.output_files[0]).toMatchObject({
+      rel_path: "bin.dat",
+      encoding: "base64",
+      content: bytes.toString("base64"),
+    });
+  });
+
+  it("truncates a single file above the per-file cap", () => {
+    const root = scratch();
+    const big = Buffer.alloc(MAX_DIFF_FILE_BYTES + 1, 0x61);
+    writeUnderRoot(root, "big.bin", big);
+    const artifacts = collectArtifacts(root);
+    const diff = collectWorkspaceDiff(root, [], artifacts);
+    expect(diff.output_files[0]).toMatchObject({
+      rel_path: "big.bin",
+      encoding: null,
+      content: "",
+      truncated: true,
+      bytes: MAX_DIFF_FILE_BYTES + 1,
+    });
+  });
+
+  it("truncates when the total encoded budget would be exceeded", () => {
+    const root = scratch();
+    const chunk = "a".repeat(40 * 1024);
+    const paths = Array.from({ length: 14 }, (_, i) => `f${i + 1}.txt`);
+    for (const rel of paths) writeUnderRoot(root, rel, Buffer.from(chunk));
+    const artifacts = collectArtifacts(root);
+    const diff = collectWorkspaceDiff(root, [], artifacts);
+    const truncated = diff.output_files.filter((f) => f.truncated === true);
+    const full = diff.output_files.filter((f) => f.truncated !== true);
+    expect(full.length).toBeGreaterThan(0);
+    expect(truncated.length).toBeGreaterThan(0);
+    const encodedSum = full.reduce((sum, f) => sum + Buffer.byteLength(f.content, "utf8"), 0);
+    expect(encodedSum).toBeLessThanOrEqual(MAX_DIFF_TOTAL_BYTES);
+  });
+
+  it("adds less than 50 ms latency on a 200-file fixture", () => {
+    const root = scratch();
+    const init = initial(
+      Array.from({ length: 200 }, (_, i) => ({ rel_path: `files/${i}.txt`, content: `seed-${i}` })),
+    );
+    for (const file of init) {
+      writeUnderRoot(
+        root,
+        file.rel_path,
+        Buffer.from(file.content, file.encoding === "base64" ? "base64" : "utf8"),
+      );
+    }
+    writeUnderRoot(root, "files/50.txt", Buffer.from("mutated"));
+    writeUnderRoot(root, "files/199.txt", Buffer.from("mutated-too"));
+    const artifacts = collectArtifacts(root);
+    const started = performance.now();
+    const diff = collectWorkspaceDiff(root, init, artifacts);
+    const elapsed = performance.now() - started;
+    expect(diff.changed_paths).toContain("files/50.txt");
+    expect(elapsed).toBeLessThan(50);
   });
 });
