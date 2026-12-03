@@ -54,3 +54,25 @@
 - `RunEventBus` 的历史保留在内存中并按已终结 run 计数；活跃 run 的事件不淘汰，进程重启后由数据库中的 run events 重放。
 - 一次性 CLI 写命令在 `serve` 持有 state 目录锁时会拒绝执行（`already running`），这是有意的跨进程协调。
 - 展示页的字段表是协议类型的精选子集；所有列出的示例形状均由上述真实校验器或形状断言覆盖。
+
+## 4. M3 进展（2026-12-03）
+
+> 本节记录 `feat/rsi-api-m3` 上已完成的企业级修复，不代表 M3 全部完成。
+
+已完成：
+
+- `GET /console/v1/session` 的 `features.experiment_stages` 由实际注入的驱动推导；`serve --experiment-drivers <module>`（或 `RSI_EXPERIMENT_DRIVERS_MODULE`）支持受信驱动加载，模块缺失/导出非法在监听前失败，未配置仍返回 501。
+- Benchmark 冻结：被实验引用的题库拒绝同 id 重导入；stage、deploy 与 proof-bundle 导出比较内容哈希，漂移返回 409；导入校验路径、content、encoding、base64 与文件数量。
+- split 按实验快照存储并在启动时 backfill 旧实验；两侧非空且最多差 1 个 case；Stage 1 开始即持久化 `split_locked`；split/deploy 纳入实验锁与 active-run 互斥。
+- Proof 门禁校验每 case 实际 runs、逐域覆盖对称、runtime 完整与重复 case id；overview ETag 现场计算。
+- 重启恢复关闭 run、实验与活动阶段并追加 `run.failed`；deploy/override/rollback 的拒绝与失败分支写审计，override 记录理由与已确认回归。
+- L2 adapter 守护进程运行 capture→delivery 循环；source health 并行探测 `/v1/info` 与 `skills.pull`；console JSON 写端点限制 2 MiB。
+- Windows 密钥/master key/admin token 使用当前用户 ACL；eval 能力要求镜像存在并映射 Linux uid；case detail 返回初始工作区内容；serve CLI 与真实 L2→L3 投递有进程级测试。
+
+仍需决策或未完成：
+
+- 生产参考驱动（`evaluateSide`、`diagnoseDefects`、`proposeCandidate`）与 `platform_mirror` Runner 需要 executor/模型接入决策；当前仅支持受信模块注入。
+- case detail 尚不包含运行后工作区文件 diff。
+- 真实 Codex/Docker CI 仍为 opt-in；六场景真机签收依赖运行环境。
+- 外部工作台 PR #48 的 `/console/v1` 迁移在 `penguin-harness-apps` 仓库。
+- PR-H1（`WorkbenchRequest.caller`）仍为独立可选上游 PR。
