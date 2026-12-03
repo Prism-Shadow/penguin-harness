@@ -7,6 +7,7 @@
  * - Rejecting an entire plan or changing one target before approval leaves other files untouched.
  * - Turning CodeMode off while a file plan is waiting discards the batch even if it is approved.
  * - A script failure after staging leaves the filesystem untouched and asks for no review.
+ * - An approved foreground command runs the manifest script in its own Session through a one-use lease.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -124,6 +125,7 @@ async function runBatch(
     offBeforeCall?: boolean;
     offBeforeApply?: boolean;
     workspaceDir?: string;
+    command?: string;
     approve?: ApproveFn;
   } = {},
 ) {
@@ -142,12 +144,14 @@ async function runBatch(
     if (options.offBeforeCall) await setMode("off");
     return providerReply({
       id: "cm-fixture",
-      name: "codemode",
-      arguments: JSON.stringify({
-        description: "Read Node requirements",
-        code: options.script ?? code,
-        input: options.input,
-      }),
+      name: options.command ? "exec_command" : "codemode",
+      arguments: options.command
+        ? JSON.stringify({ cmd: options.command, yield_time_ms: 7000 })
+        : JSON.stringify({
+            description: "Read Node requirements",
+            code: options.script ?? code,
+            input: options.input,
+          }),
     });
   });
   vi.stubGlobal("fetch", fetchModel);
@@ -164,7 +168,7 @@ async function runBatch(
         if (options.offBeforeApply && context?.codemode?.phase === "review") await setMode("off");
         return decision;
       },
-      signal: AbortSignal.timeout(5_000),
+      signal: AbortSignal.timeout(options.command ? 12_000 : 5_000),
     }))
       records.push(record);
   } finally {
@@ -184,8 +188,77 @@ async function runBatch(
   const trace = (
     await Promise.all(traceFiles.map((file) => fs.readFile(path.join(traceRoot, file), "utf8")))
   ).join("\n");
-  return { payloads, output, result: JSON.parse(output), fetchModel, trace };
+  return {
+    payloads,
+    output,
+    result: JSON.parse(options.command ? output.split("\n")[0]! : output),
+    fetchModel,
+    trace,
+  };
 }
+
+it("binds a foreground submission to the original Session and rejects reuse", async () => {
+  const commandScript = path.join(root, "codemode-client.cjs");
+  await fs.writeFile(
+    commandScript,
+    `
+const [port, token] = process.env.PENGUIN_CODEMODE_LEASE.split(":");
+const invoke = async () => (await fetch("http://127.0.0.1:" + port + "/codemode", {
+  method: "POST",
+  headers: { authorization: "Bearer " + token },
+  body: JSON.stringify({ code: ${JSON.stringify(code)} }),
+})).json();
+(async () => {
+  const result = await invoke();
+  console.log(JSON.stringify({ result, replay: (await invoke()).error.code }));
+})().catch(err => { console.error(err); process.exitCode = 1; });
+`,
+  );
+  const prefix = process.platform === "win32" ? "& " : "";
+  const command = `${prefix}"${process.execPath.replaceAll("\\", "/")}" "${commandScript.replaceAll("\\", "/")}"`;
+  const batch = await runBatch({ command });
+  const expected = await readExpected(packages);
+  expect(batch.result).toMatchObject({
+    result: { status: "completed", output: expected.map(({ pkg, node }) => ({ pkg, node })) },
+    replay: "codemode_lease_invalid",
+  });
+  expect(batch.payloads.find(({ type }) => type === "codemode_begin")).toMatchObject({
+    entrypoint: "cli",
+    parent_tool_call_id: "cm-fixture",
+  });
+  expect(batch.fetchModel).toHaveBeenCalledTimes(2);
+});
+
+const packagedCli = process.env.PENGUIN_TEST_CODEMODE_CLI;
+it.runIf(packagedCli !== undefined).each(["file", "stdin"] as const)(
+  "uses the built CLI to run the manifest script from %s in the originating Session",
+  async (source) => {
+    const script = path.join(root, "requirements.js");
+    const input = path.join(root, "packages.json");
+    await fs.writeFile(script, code);
+    await fs.writeFile(input, JSON.stringify({ packages }));
+    const quote = (file: string) => `"${file.replaceAll("\\", "/")}"`;
+    const launch = `${process.platform === "win32" ? "& " : ""}${quote(process.execPath)} ${quote(packagedCli!)} codemode`;
+    const command =
+      source === "file"
+        ? `${launch} --file ${quote(script)} --input-file ${quote(input)} --json`
+        : process.platform === "win32"
+          ? `Get-Content -Raw -Encoding utf8 -LiteralPath ${quote(script)} | ${launch} - --json`
+          : `${launch} - --json < ${quote(script)}`;
+    const batch = await runBatch({ command });
+    const expected = await readExpected(packages);
+    expect(batch.result).toMatchObject({
+      status: "completed",
+      output: expected.map(({ pkg, node }) => ({ pkg, node })),
+      output_truncated: false,
+    });
+    expect(batch.payloads.find(({ type }) => type === "codemode_begin")).toMatchObject({
+      entrypoint: "cli",
+      parent_tool_call_id: "cm-fixture",
+    });
+    expect(batch.fetchModel).toHaveBeenCalledTimes(2);
+  },
+);
 
 const filePlanScript = `
 const existing = await tools.read_file({file_path: "existing.txt"});

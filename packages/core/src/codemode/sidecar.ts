@@ -15,10 +15,10 @@ export class CodemodeSidecar {
     private readonly redactor: Redactor,
   ) {}
 
-  begin(request: CodemodeRequest, parentToolCallId: string): void {
+  begin(request: CodemodeRequest, parentToolCallId: string, entrypoint: "tool" | "cli"): void {
     this.append({
       type: "execution_meta",
-      entrypoint: "tool",
+      entrypoint,
       parent_tool_call_id: parentToolCallId,
       script_sha256: createHash("sha256").update(request.code).digest("hex"),
       script_bytes: Buffer.byteLength(request.code),

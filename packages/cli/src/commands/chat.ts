@@ -294,6 +294,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         t,
         renderer: () => renderer,
         approvalPrompt: (tc) => interactivePrompt(tc),
+        reviewsFilePlans: isTTY,
         out,
         onBusy: () => onBusy(),
       });

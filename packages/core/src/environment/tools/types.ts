@@ -34,6 +34,7 @@ export interface ToolExecutionContext {
   /** The parent Agent's approval callback; run_subagent passes it through to the child Session so it inherits the parent's approval mode (unused by most tools). */
   approve?: ApproveFn;
   approveCodemodeTool?: ApproveFn;
+  codemodeEntrypoint?: "cli";
   /**
    * The file system the file tools work through (see fs-port.ts): the Session's sandboxed
    * helper for a confined Session, this process for an unconfined one, decided on first

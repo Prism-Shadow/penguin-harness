@@ -112,6 +112,8 @@ export function createCodemodeToolDefinition(
 }
 
 export interface CodemodeToolExecutorService {
+  readonly dataRoot?: string;
+  readMode(): Promise<"off" | "on">;
   execute(
     request: { code: unknown; input?: unknown },
     context: ToolExecutionContext,

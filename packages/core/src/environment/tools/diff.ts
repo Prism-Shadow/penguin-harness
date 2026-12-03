@@ -198,7 +198,11 @@ export type LineDiffResult =
  * middle is too large to diff cheaply, reports the middle sizes as a `+X/−Y` summary
  * instead.
  */
-export function buildLineDiffHunks(oldContent: string, newContent: string): LineDiffResult {
+export function buildLineDiffHunks(
+  oldContent: string,
+  newContent: string,
+  formatLine: (prefix: string, line: string) => string = capDiffLine,
+): LineDiffResult {
   if (oldContent === newContent) return { kind: "identical" };
   const a = contentLines(oldContent);
   const b = contentLines(newContent);
@@ -306,7 +310,7 @@ export function buildLineDiffHunks(oldContent: string, newContent: string): Line
     pending = {
       startOld: ctx.length > 0 ? ctx[0]!.oldLine : oldLine,
       startNew: ctx.length > 0 ? ctx[0]!.newLine : newLine,
-      lines: ctx.map((c) => capDiffLine(" ", c.text)),
+      lines: ctx.map((c) => formatLine(" ", c.text)),
       oldCount: ctx.length,
       newCount: ctx.length,
       plus: 0,
@@ -326,7 +330,7 @@ export function buildLineDiffHunks(oldContent: string, newContent: string): Line
         flush();
         ring.length = 0;
       } else {
-        pending.lines.push(capDiffLine(" ", text));
+        pending.lines.push(formatLine(" ", text));
         pending.oldCount += 1;
         pending.newCount += 1;
         pending.trailingContext += 1;
@@ -355,7 +359,7 @@ export function buildLineDiffHunks(oldContent: string, newContent: string): Line
       bi += 1;
     } else if (op === "del") {
       const h = ensurePending();
-      h.lines.push(capDiffLine("-", a[ai]!));
+      h.lines.push(formatLine("-", a[ai]!));
       h.oldCount += 1;
       h.minus += 1;
       totalMinus += 1;
@@ -363,7 +367,7 @@ export function buildLineDiffHunks(oldContent: string, newContent: string): Line
       oldLine += 1;
     } else {
       const h = ensurePending();
-      h.lines.push(capDiffLine("+", b[bi]!));
+      h.lines.push(formatLine("+", b[bi]!));
       h.newCount += 1;
       h.plus += 1;
       totalPlus += 1;

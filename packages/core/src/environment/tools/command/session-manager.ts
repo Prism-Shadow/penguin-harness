@@ -277,7 +277,12 @@ export class CommandSessionManager {
   }
 
   /** Starts a command, returning an **unregistered** session (no process_id yet). */
-  spawn(opts: { cmd: string; cwd: string }): ManagedSession {
+  spawn(opts: {
+    cmd: string;
+    cwd: string;
+    codemodeLease?: string;
+    codemodeDataRoot?: string;
+  }): ManagedSession {
     if (this.registry.isDisposed) {
       throw new Error("command session manager disposed");
     }
@@ -325,6 +330,8 @@ export class CommandSessionManager {
         ...hostEnv,
         ...this.vault,
         ...(this.controlEnv?.() ?? {}),
+        PENGUIN_CODEMODE_LEASE: opts.codemodeLease,
+        PENGUIN_CODEMODE_DATA_ROOT: opts.codemodeDataRoot,
         ...HARDENED_ENV,
       },
     });

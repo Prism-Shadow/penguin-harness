@@ -294,7 +294,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
   const pending = ctx.pendingApprovals.get(approvalKey(ctx.origin, item.toolCallId));
   const codemodePending =
-    item.name === "codemode"
+    item.name === "codemode" || item.name === "exec_command"
       ? [...ctx.pendingApprovals.values()].filter(
           (approval) =>
             approval.codemode?.parent_tool_call_id === item.toolCallId &&
@@ -343,6 +343,16 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   );
   const { state, stateLabel, duration } = toolActivity(item, !!pending);
   const sendToBackground = ctx.onSendToBackground;
+  const codemode = item.codemode;
+  const codemodeMarker = !codemode
+    ? undefined
+    : codemode.status === "aborted" || (codemode.status === undefined && item.outputComplete)
+      ? S.chat.codemodeInterrupted
+      : codemode.decision === undefined
+        ? undefined
+        : codemode.decision === "allow"
+          ? S.chat.codemodePlanApproved
+          : S.chat.codemodePlanDenied;
 
   return (
     <ToolCallCard
@@ -362,7 +372,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       marker={
         isBackgroundCall(item.argumentsText) || isDetachedCall(item.output)
           ? S.chat.backgroundCall
-          : undefined
+          : codemodeMarker
       }
       // "Send to background" once the call has been executing for a while: the tool hands its
       // work back as a background task and the turn carries on. No click guard: a second detach

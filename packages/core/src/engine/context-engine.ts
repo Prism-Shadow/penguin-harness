@@ -1660,7 +1660,8 @@ export class ContextEngine {
         // Pass through the parent approval callback: run_subagent uses this so the child
         // Session inherits the parent Agent's approval mode.
         ...(approve ? { approve } : {}),
-        ...(toolCall.payload.name === "codemode" && approve
+        ...((toolCall.payload.name === "codemode" || toolCall.payload.name === "exec_command") &&
+        approve
           ? {
               approveCodemodeTool: async (child, context) => {
                 try {

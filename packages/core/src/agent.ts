@@ -1498,6 +1498,7 @@ export class Agent {
           },
           vault: () => current.vault,
           hostPaths: [root, workspaceDir],
+          dataRoot: root,
           traceDir: () => trace.codemodeDir(),
         }),
       },

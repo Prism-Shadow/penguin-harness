@@ -4,6 +4,7 @@ import { buildLineDiffHunks, contentLines, renderHunk } from "../environment/too
 import { replaceFileText } from "../environment/tools/edit-file.js";
 import { errorCode, lazyToolFs, type ToolFs } from "../environment/tools/fs-port.js";
 import { withFileLock } from "../internal/file-lock.js";
+import { protectedPathHit } from "../internal/protected-paths.js";
 
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_PREVIEW_BYTES = 256 * 1024;
@@ -48,7 +49,7 @@ function validText(text: string): boolean {
 function renderChange(change: Change): string {
   const before = change.before?.text ?? "";
   const after = change.after;
-  const diff = buildLineDiffHunks(before, after);
+  const diff = buildLineDiffHunks(before, after, (prefix, line) => prefix + line);
   let rendered = diff.kind === "hunks" ? diff.hunks.map(renderHunk).join("\n") : "";
   if (diff.kind === "too-large" || (rendered === "" && before !== after)) {
     const oldLines = contentLines(before);
@@ -77,6 +78,7 @@ export class CodemodeFilePlan {
   constructor(
     private readonly workspaceDir: string,
     private readonly fileSystem: () => ToolFs,
+    private readonly dataRoot: string | undefined,
   ) {
     this.fs = lazyToolFs(fileSystem);
   }
@@ -92,6 +94,17 @@ export class CodemodeFilePlan {
     }
     const requested = path.resolve(this.workspaceDir, name);
     const target = await this.resolveTarget(requested);
+    if (
+      await protectedPathHit(
+        target,
+        this.dataRoot === undefined ? undefined : { dataRoot: this.dataRoot },
+      )
+    ) {
+      throw new CodemodePlanError(
+        "plan_file_unreviewable",
+        "A credential file cannot be included in a CodeMode plan.",
+      );
+    }
     const prior = this.changes.get(target);
     if (!prior && this.changes.size >= MAX_FILES) {
       throw new CodemodePlanError(

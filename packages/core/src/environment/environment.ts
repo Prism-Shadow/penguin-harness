@@ -312,8 +312,8 @@ export class Environment implements EnvironmentInterface {
     return unchanged ? localFsPort : this.fsHost.portFor(confined);
   }
 
-  createCodemodeFilePlan(): CodemodeFilePlan {
-    return new CodemodeFilePlan(this.workspaceDir, () => this.fileSystem());
+  createCodemodeFilePlan(dataRoot?: string): CodemodeFilePlan {
+    return new CodemodeFilePlan(this.workspaceDir, () => this.fileSystem(), dataRoot);
   }
 
   /**

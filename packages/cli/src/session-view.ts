@@ -45,6 +45,7 @@ export interface SessionViewOptions {
   renderer: () => StreamRenderer;
   /** Asks an approval a followed run waits on. */
   approvalPrompt: (tc: AmspRecord<ToolCallPayload>) => Promise<ApprovalDecision>;
+  reviewsFilePlans?: boolean;
   /** Where a goal's round lines go. */
   out: { write(text: string): unknown };
   /**
@@ -78,7 +79,7 @@ export class SessionView {
    * caller prints `messages`, then calls start() to draw the run under way and follow on.
    */
   static async join(opts: SessionViewOptions): Promise<{ view: SessionView; joined: SessionJoin }> {
-    const stream = new SessionStream(opts.client, opts.sessionId, opts.t);
+    const stream = new SessionStream(opts.client, opts.sessionId, opts.t, opts.reviewsFilePlans);
     try {
       await stream.waitReady();
       const res = await opts.client.request<MessagesResponse>(

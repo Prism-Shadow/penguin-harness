@@ -469,7 +469,11 @@ export function createReadFileTool(
       // secretStoreHit resolves symlinks and compares case-insensitively — the lexical
       // basename alone is bypassable via ".VAULT.TOML" (case-insensitive filesystems) or
       // a symlink pointing at the store.
-      const secretHit = await secretStoreHit(resolved);
+      const dataRoot = services?.codemodeExecutor?.dataRoot;
+      const secretHit = await secretStoreHit(
+        resolved,
+        dataRoot === undefined ? undefined : { dataRoot },
+      );
       if (secretHit !== null) {
         const message = `Refusing to read "${filePath}": ${secretHit} holds the user's secrets and must never enter the conversation.`;
         yield delta(message);

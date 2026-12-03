@@ -14,7 +14,11 @@ import {
   validateCodemodeRequest,
 } from "./executor.js";
 
-import type { CodemodeDiagnostics, CodemodeResult } from "./protocol.js";
+import {
+  CODEMODE_DISABLED_MESSAGE,
+  type CodemodeDiagnostics,
+  type CodemodeResult,
+} from "./protocol.js";
 import { CodemodeSidecar } from "./sidecar.js";
 import { CodemodePlanError, isCodemodeFileTool } from "./file-plan.js";
 
@@ -24,9 +28,12 @@ export function sessionCodemodeTool(options: {
   executor: CodemodeExecutor;
   vault: () => Record<string, string>;
   hostPaths: string[];
+  dataRoot?: string;
   traceDir: () => string;
 }): CodemodeToolExecutorService {
   return {
+    ...(options.dataRoot === undefined ? {} : { dataRoot: options.dataRoot }),
+    readMode: options.readMode,
     async *execute(request, context) {
       let mode: CodemodeMode;
       try {
@@ -38,7 +45,7 @@ export function sessionCodemodeTool(options: {
         );
       }
       if (mode === "off") {
-        return rejectCodemode("codemode_disabled", "此 Session 未启用 CodeMode。");
+        return rejectCodemode("codemode_disabled", CODEMODE_DISABLED_MESSAGE);
       }
       const environment = options.environment();
       if (!environment.getToolConfig(CODEMODE_TOOL_NAME)) {
@@ -59,14 +66,15 @@ export function sessionCodemodeTool(options: {
       const catalog = environment.listCodemodeCatalog();
       const executionId = createCodemodeExecutionId();
       const parentToolCallId = context.toolCallId;
+      const entrypoint: "cli" | "tool" = context.codemodeEntrypoint ?? "tool";
       const event = {
         execution_id: executionId,
-        entrypoint: "tool" as const,
+        entrypoint: entrypoint as "cli" | "tool",
         parent_tool_call_id: parentToolCallId,
       };
       const ref: NonNullable<ApprovalContext["codemode"]> = {
         executionId,
-        entrypoint: "tool",
+        entrypoint,
         parentToolCallId,
       };
       const redactor = createRedactor({
@@ -75,11 +83,11 @@ export function sessionCodemodeTool(options: {
         keep: [executionId, parentToolCallId],
       });
       const sidecar = new CodemodeSidecar(options.traceDir, executionId, redactor);
-      sidecar.begin(checked.request, parentToolCallId);
+      sidecar.begin(checked.request, parentToolCallId, entrypoint);
       yield codemodeBegin(event);
 
       let diagnostics: CodemodeDiagnostics | undefined;
-      const plan = environment.createCodemodeFilePlan();
+      const plan = environment.createCodemodeFilePlan(options.dataRoot);
       const abort = (): CodemodeResult => ({
         ...rejectCodemode("aborted", "CodeMode was cancelled."),
         execution_id: executionId,
