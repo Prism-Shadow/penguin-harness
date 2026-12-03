@@ -18,22 +18,19 @@ export const scopeTables: Migration = {
       errors: has(db, "scope_error_records"),
       schedules: has(db, "scope_schedule_state"),
       trace: has(db, "scope_trace_files"),
+      org: has(db, "scope_org_sessions"),
     };
     db.exec(`
       CREATE TABLE IF NOT EXISTS scope_agent_api (
         scope_id INTEGER NOT NULL REFERENCES scope_inodes(id),
-        agent_id TEXT NOT NULL,
-        enabled INTEGER NOT NULL DEFAULT 0,
-        open INTEGER NOT NULL DEFAULT 0,
-        approval_mode TEXT NOT NULL DEFAULT 'allow-all',
+        agent_id TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0,
+        open INTEGER NOT NULL DEFAULT 0, approval_mode TEXT NOT NULL DEFAULT 'allow-all',
         provider TEXT, model_id TEXT, thinking_level TEXT, workspace TEXT,
-        max_concurrent_runs INTEGER NOT NULL DEFAULT 4,
-        updated_at TEXT NOT NULL,
+        max_concurrent_runs INTEGER NOT NULL DEFAULT 4, updated_at TEXT NOT NULL,
         PRIMARY KEY (scope_id, agent_id)
       ) WITHOUT ROWID, STRICT;
       CREATE TABLE IF NOT EXISTS scope_agent_api_keys (
-        key_id TEXT PRIMARY KEY,
-        scope_id INTEGER NOT NULL REFERENCES scope_inodes(id),
+        key_id TEXT PRIMARY KEY, scope_id INTEGER NOT NULL REFERENCES scope_inodes(id),
         agent_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
         prefix TEXT NOT NULL, name TEXT NOT NULL, created_by TEXT NOT NULL,
         created_at TEXT NOT NULL, last_used_at TEXT
@@ -91,6 +88,44 @@ export const scopeTables: Migration = {
       ) WITHOUT ROWID, STRICT;
       CREATE INDEX IF NOT EXISTS idx_scope_trace_sessions_scope_agent
         ON scope_trace_sessions(scope_id, agent_id);
+      CREATE TABLE IF NOT EXISTS scope_org_sessions (
+        session_id TEXT PRIMARY KEY, scope_id INTEGER NOT NULL, org_id TEXT NOT NULL,
+        agent_id TEXT NOT NULL, current INTEGER NOT NULL DEFAULT 1, trigger_hop INTEGER NOT NULL DEFAULT 0
+      ) WITHOUT ROWID, STRICT;
+      CREATE INDEX IF NOT EXISTS idx_scope_org_sessions_scope ON scope_org_sessions(scope_id, org_id);
+      CREATE TABLE IF NOT EXISTS scope_org_ticket_sessions (
+        scope_id INTEGER NOT NULL, org_id TEXT NOT NULL, ticket_id TEXT NOT NULL,
+        session_id TEXT NOT NULL, agent_id TEXT NOT NULL, trigger_hop INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (scope_id, org_id, ticket_id, session_id)
+      ) WITHOUT ROWID, STRICT;
+      CREATE INDEX IF NOT EXISTS idx_scope_org_ticket_sessions_session ON scope_org_ticket_sessions(session_id);
+      CREATE TABLE IF NOT EXISTS scope_org_calendar_state (
+        scope_id INTEGER NOT NULL, org_id TEXT NOT NULL, agent_id TEXT NOT NULL, name TEXT NOT NULL,
+        start_at_ms INTEGER NOT NULL, def_hash TEXT NOT NULL, last_slot_ms INTEGER, last_fired_at TEXT,
+        fired_once INTEGER NOT NULL DEFAULT 0, missed INTEGER NOT NULL DEFAULT 0, invalid_reason TEXT, last_outcome TEXT,
+        PRIMARY KEY (scope_id, org_id, agent_id, name)
+      ) WITHOUT ROWID, STRICT;
+      CREATE TABLE IF NOT EXISTS scope_org_ticket_state (
+        scope_id INTEGER NOT NULL, org_id TEXT NOT NULL, ticket_id TEXT NOT NULL, status TEXT NOT NULL,
+        owner TEXT NOT NULL DEFAULT '', blocked TEXT NOT NULL DEFAULT '', blocked_by TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (scope_id, org_id, ticket_id)
+      ) WITHOUT ROWID, STRICT;
+      CREATE TABLE IF NOT EXISTS scope_org_channel_state (
+        scope_id INTEGER NOT NULL, org_id TEXT NOT NULL, channel_id TEXT NOT NULL, date TEXT NOT NULL,
+        offset_bytes INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (scope_id, org_id, channel_id, date)
+      ) WITHOUT ROWID, STRICT;
+      CREATE TABLE IF NOT EXISTS scope_org_channel_reads (
+        scope_id INTEGER NOT NULL, org_id TEXT NOT NULL, channel_id TEXT NOT NULL, user_id TEXT NOT NULL,
+        last_read_id TEXT NOT NULL, PRIMARY KEY (scope_id, org_id, channel_id, user_id)
+      ) WITHOUT ROWID, STRICT;
+      CREATE TABLE IF NOT EXISTS scope_org_budget_state (
+        scope_id INTEGER NOT NULL, org_id TEXT NOT NULL, agent_id TEXT NOT NULL, period TEXT NOT NULL,
+        warned_at TEXT, paused_at TEXT, PRIMARY KEY (scope_id, org_id, agent_id, period)
+      ) WITHOUT ROWID, STRICT;
+      CREATE TABLE IF NOT EXISTS scope_org_desk_notices (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, scope_id INTEGER NOT NULL, org_id TEXT NOT NULL,
+        agent_id TEXT NOT NULL, ticket_id TEXT NOT NULL, change TEXT NOT NULL, at TEXT NOT NULL
+      ) STRICT;
     `);
 
     if (!existed.api && has(db, "agent_api")) {
@@ -174,9 +209,45 @@ export const scopeTables: Migration = {
         FROM trace_sessions t JOIN scope_dentries d ON d.kind = 'project' AND d.slug = t.project_id;
       `);
     }
+    if (!existed.org && has(db, "org_sessions")) {
+      db.exec(`
+        INSERT OR IGNORE INTO scope_org_sessions (session_id, scope_id, org_id, agent_id, current, trigger_hop)
+        SELECT o.session_id, d.target_id, o.org_id, o.agent_id, o.current, o.trigger_hop
+        FROM org_sessions o JOIN scope_dentries d ON d.kind = 'project' AND d.slug = o.project_id;
+        INSERT OR IGNORE INTO scope_org_ticket_sessions (scope_id, org_id, ticket_id, session_id, agent_id, trigger_hop)
+        SELECT d.target_id, o.org_id, o.ticket_id, o.session_id, o.agent_id, o.trigger_hop
+        FROM org_ticket_sessions o JOIN scope_dentries d ON d.kind = 'project' AND d.slug = o.project_id;
+        INSERT OR IGNORE INTO scope_org_calendar_state (scope_id, org_id, agent_id, name, start_at_ms, def_hash, last_slot_ms, last_fired_at, fired_once, missed, invalid_reason, last_outcome)
+        SELECT d.target_id, o.org_id, o.agent_id, o.name, o.start_at_ms, o.def_hash, o.last_slot_ms, o.last_fired_at, o.fired_once, o.missed, o.invalid_reason, o.last_outcome
+        FROM org_calendar_state o JOIN scope_dentries d ON d.kind = 'project' AND d.slug = o.project_id;
+        INSERT OR IGNORE INTO scope_org_ticket_state (scope_id, org_id, ticket_id, status, owner, blocked, blocked_by)
+        SELECT d.target_id, o.org_id, o.ticket_id, o.status, o.owner, o.blocked, o.blocked_by
+        FROM org_ticket_state o JOIN scope_dentries d ON d.kind = 'project' AND d.slug = o.project_id;
+        INSERT OR IGNORE INTO scope_org_channel_state (scope_id, org_id, channel_id, date, offset_bytes)
+        SELECT d.target_id, o.org_id, o.channel_id, o.date, o.offset_bytes
+        FROM org_channel_state o JOIN scope_dentries d ON d.kind = 'project' AND d.slug = o.project_id;
+        INSERT OR IGNORE INTO scope_org_channel_reads (scope_id, org_id, channel_id, user_id, last_read_id)
+        SELECT d.target_id, o.org_id, o.channel_id, o.user_id, o.last_read_id
+        FROM org_channel_reads o JOIN scope_dentries d ON d.kind = 'project' AND d.slug = o.project_id;
+        INSERT OR IGNORE INTO scope_org_budget_state (scope_id, org_id, agent_id, period, warned_at, paused_at)
+        SELECT d.target_id, o.org_id, o.agent_id, o.period, o.warned_at, o.paused_at
+        FROM org_budget_state o JOIN scope_dentries d ON d.kind = 'project' AND d.slug = o.project_id;
+        INSERT INTO scope_org_desk_notices (scope_id, org_id, agent_id, ticket_id, change, at)
+        SELECT d.target_id, o.org_id, o.agent_id, o.ticket_id, o.change, o.at
+        FROM org_desk_notices o JOIN scope_dentries d ON d.kind = 'project' AND d.slug = o.project_id;
+      `);
+    }
   },
   down(db) {
     db.exec(`
+      DROP TABLE IF EXISTS scope_org_desk_notices;
+      DROP TABLE IF EXISTS scope_org_budget_state;
+      DROP TABLE IF EXISTS scope_org_channel_reads;
+      DROP TABLE IF EXISTS scope_org_channel_state;
+      DROP TABLE IF EXISTS scope_org_ticket_state;
+      DROP TABLE IF EXISTS scope_org_calendar_state;
+      DROP TABLE IF EXISTS scope_org_ticket_sessions;
+      DROP TABLE IF EXISTS scope_org_sessions;
       DROP TABLE IF EXISTS scope_trace_sessions;
       DROP TABLE IF EXISTS scope_trace_files;
       DROP TABLE IF EXISTS scope_schedule_state;

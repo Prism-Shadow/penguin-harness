@@ -509,4 +509,82 @@ CREATE TABLE IF NOT EXISTS scope_trace_sessions (   -- Scope-native DERIVED CACH
 ) WITHOUT ROWID, STRICT;
 CREATE INDEX IF NOT EXISTS idx_scope_trace_sessions_scope_agent
   ON scope_trace_sessions(scope_id, agent_id);
+CREATE TABLE IF NOT EXISTS scope_org_sessions (
+  session_id  TEXT PRIMARY KEY,
+  scope_id    INTEGER NOT NULL,
+  org_id      TEXT NOT NULL,
+  agent_id    TEXT NOT NULL,
+  current     INTEGER NOT NULL DEFAULT 1,
+  trigger_hop INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID, STRICT;
+CREATE INDEX IF NOT EXISTS idx_scope_org_sessions_scope ON scope_org_sessions(scope_id, org_id);
+CREATE TABLE IF NOT EXISTS scope_org_ticket_sessions (
+  scope_id    INTEGER NOT NULL,
+  org_id      TEXT NOT NULL,
+  ticket_id   TEXT NOT NULL,
+  session_id  TEXT NOT NULL,
+  agent_id    TEXT NOT NULL,
+  trigger_hop INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (scope_id, org_id, ticket_id, session_id)
+) WITHOUT ROWID, STRICT;
+CREATE INDEX IF NOT EXISTS idx_scope_org_ticket_sessions_session ON scope_org_ticket_sessions(session_id);
+CREATE TABLE IF NOT EXISTS scope_org_calendar_state (
+  scope_id       INTEGER NOT NULL,
+  org_id         TEXT NOT NULL,
+  agent_id       TEXT NOT NULL,
+  name           TEXT NOT NULL,
+  start_at_ms    INTEGER NOT NULL,
+  def_hash       TEXT NOT NULL,
+  last_slot_ms   INTEGER,
+  last_fired_at  TEXT,
+  fired_once     INTEGER NOT NULL DEFAULT 0,
+  missed         INTEGER NOT NULL DEFAULT 0,
+  invalid_reason TEXT,
+  last_outcome   TEXT,
+  PRIMARY KEY (scope_id, org_id, agent_id, name)
+) WITHOUT ROWID, STRICT;
+CREATE TABLE IF NOT EXISTS scope_org_ticket_state (
+  scope_id   INTEGER NOT NULL,
+  org_id     TEXT NOT NULL,
+  ticket_id  TEXT NOT NULL,
+  status     TEXT NOT NULL,
+  owner      TEXT NOT NULL DEFAULT '',
+  blocked    TEXT NOT NULL DEFAULT '',
+  blocked_by TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (scope_id, org_id, ticket_id)
+) WITHOUT ROWID, STRICT;
+CREATE TABLE IF NOT EXISTS scope_org_channel_state (
+  scope_id     INTEGER NOT NULL,
+  org_id       TEXT NOT NULL,
+  channel_id   TEXT NOT NULL,
+  date         TEXT NOT NULL,
+  offset_bytes INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (scope_id, org_id, channel_id, date)
+) WITHOUT ROWID, STRICT;
+CREATE TABLE IF NOT EXISTS scope_org_channel_reads (
+  scope_id     INTEGER NOT NULL,
+  org_id       TEXT NOT NULL,
+  channel_id   TEXT NOT NULL,
+  user_id      TEXT NOT NULL,
+  last_read_id TEXT NOT NULL,
+  PRIMARY KEY (scope_id, org_id, channel_id, user_id)
+) WITHOUT ROWID, STRICT;
+CREATE TABLE IF NOT EXISTS scope_org_budget_state (
+  scope_id  INTEGER NOT NULL,
+  org_id    TEXT NOT NULL,
+  agent_id  TEXT NOT NULL,
+  period    TEXT NOT NULL,
+  warned_at TEXT,
+  paused_at TEXT,
+  PRIMARY KEY (scope_id, org_id, agent_id, period)
+) WITHOUT ROWID, STRICT;
+CREATE TABLE IF NOT EXISTS scope_org_desk_notices (
+  seq       INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope_id  INTEGER NOT NULL,
+  org_id    TEXT NOT NULL,
+  agent_id  TEXT NOT NULL,
+  ticket_id TEXT NOT NULL,
+  change    TEXT NOT NULL,
+  at        TEXT NOT NULL
+) STRICT;
 `;

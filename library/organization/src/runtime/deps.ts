@@ -30,6 +30,7 @@ import type { SemanticIdKind, SemanticIdSuggestResponse } from "../types.js";
  * (@prismshadow/penguin-library-plugin mechanisms) and re-exported here — the server's
  * own satisfies it too.
  */
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { ModuleActor } from "@prismshadow/penguin-library-plugin/mechanisms";
 export type { ModuleActor };
 
@@ -166,6 +167,7 @@ export interface OrgDeps {
   root: string;
   store: OrgStore;
   cache: OrgCache;
+  scopeNodes: Pick<ScopeNodes, "ensure" | "walk" | "path">;
   projects: Projects;
   members: Members;
   sessions: SessionIndex;

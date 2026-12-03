@@ -4640,7 +4640,10 @@ export class SessionsModule {
       // has not been projected yet reads as an ordinary Session for one pass — never as the
       // wrong organization.
       orgIdOfSession: (sessionId) => orgCache.ownerOfSession(sessionId)?.orgId,
-      orgIdsOfProject: (projectId) => orgCache.orgIdsOfProject(projectId),
+      orgIdsOfProject: (projectId) => {
+        const sid = this.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
+        return sid === undefined ? new Map() : orgCache.orgIdsOfScope(sid);
+      },
       pathPrepend: env.pathPrepend,
       confineSpawn: env.confineSpawn,
       assembly,

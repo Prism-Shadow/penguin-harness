@@ -929,7 +929,7 @@ describe("POST /switch-model", () => {
         previous: [],
       },
     });
-    t.deps.orgCacheRepo.syncDeskSessions(PROJECT, "acme", [
+    t.deps.orgCacheRepo.syncDeskSessions(t.deps.scopeId(PROJECT), "acme", [
       { sessionId: SID, agentId: "default_agent", current: true },
     ]);
     const chartFile = path.join(dir, "org_chart.yaml");

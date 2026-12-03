@@ -155,7 +155,11 @@ export function budgetLine(org: LoadedOrg, spend: OrgSpend, agentId: string): st
 export function pausedEmployees(deps: OrgDeps, org: LoadedOrg, period: string): Set<string> {
   const pausedSelf = new Set(
     deps.cache
-      .listBudgetStates(org.projectId, org.orgId, period)
+      .listBudgetStates(
+        deps.scopeNodes.ensure([{ kind: "project", id: org.projectId }]).id,
+        org.orgId,
+        period,
+      )
       .filter((s) => s.pausedAt !== null)
       .map((s) => s.agentId),
   );

@@ -1,7 +1,6 @@
-/** Deletes organization cache rows belonging to a deleting Project scope. */
+/** Purges Scope-native organization cache rows when a Scope subtree is purged. */
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
-import { scopeContainerOf } from "@prismshadow/penguin-library-scope/scope";
 import type { OrgCache } from "./organization.js";
 
 @Component({
@@ -16,10 +15,10 @@ export class OrgCacheScopeParticipant {
 
   setup() {
     this.participant = {
-      onScopeDeleting: (scope, ctx) => {
+      onScopeDeleting: (_scope, ctx) => {
         if (ctx.mode !== "purge") return;
-        const projectId = scopeContainerOf(scope, "project")?.id;
-        if (projectId !== undefined) this.orgCache.deleteProject(projectId);
+        const ids = ctx.subtreeIds ?? (ctx.scopeId !== undefined ? [ctx.scopeId] : []);
+        if (ids.length > 0) this.orgCache.deleteByScopeIds(ids);
       },
     };
   }

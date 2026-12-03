@@ -83,6 +83,7 @@ export class OrganizationModule {
       root: this.config.root,
       store: new OrgStore(this.config.root),
       cache: this.cache,
+      scopeNodes: this.scopeNodes,
       projects: this.projects,
       members: this.members,
       sessions: this.sessionsRepo,
