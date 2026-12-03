@@ -127,6 +127,7 @@ describe("docker plan", () => {
     });
     expect(plan.command).toBe("docker");
     for (const flag of [
+      "-i",
       "--rm",
       "--read-only",
       "--cap-drop=ALL",
@@ -143,7 +144,7 @@ describe("docker plan", () => {
       "--skip-git-repo-check",
       "--strict-config",
       "--sandbox",
-      "workspace-write",
+      "danger-full-access",
       "-C",
       "/work",
       "-",

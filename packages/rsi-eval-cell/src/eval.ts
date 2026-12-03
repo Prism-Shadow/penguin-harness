@@ -125,8 +125,9 @@ export interface EvalBackend {
 
 /**
  * `docker run` for one cell: read-only root, no capabilities, bounded CPU/memory/PIDs, and only
- * the run's own three roots mounted. The CLI runs inside the container's own workspace sandbox,
- * so model-authored commands cannot reach the host or the network outside that policy.
+ * the run's own three roots mounted. The container itself is the external sandbox, so Codex runs
+ * with `danger-full-access` instead of trying to nest bubblewrap under `--cap-drop=ALL` and
+ * `--security-opt=no-new-privileges`.
  */
 export function dockerEvalCommand(input: {
   image?: string;
@@ -140,6 +141,7 @@ export function dockerEvalCommand(input: {
     command: "docker",
     args: [
       "run",
+      "-i",
       "--rm",
       "--pull=never",
       "--read-only",
@@ -171,7 +173,7 @@ export function dockerEvalCommand(input: {
       "--skip-git-repo-check",
       "--strict-config",
       "--sandbox",
-      "workspace-write",
+      "danger-full-access",
       "-C",
       "/work",
       "-",

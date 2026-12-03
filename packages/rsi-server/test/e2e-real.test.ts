@@ -166,7 +166,7 @@ describe("real-process adapter → server delivery", () => {
           writable: true,
         },
         hooks: { install: true, events: ["Stop", "SessionEnd"] },
-        eval: { run: false },
+        eval: { run: true },
       },
     });
     const ingest = await admin("/admin/v1/sources/src-e2e/tokens", {

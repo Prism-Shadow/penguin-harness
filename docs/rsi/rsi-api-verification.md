@@ -71,10 +71,26 @@
 - 隔离 eval cell 抽为 `@prismshadow/rsi-eval-cell`，adapter 保留原有再导出；参考实验驱动接入 OpenAI-compatible 模型端点（`RSI_EXPERIMENT_MODEL_*`），实现 `evaluateSide`、`diagnoseDefects`、`proposeCandidate`。
 - `platform_mirror` 在 L3 主机复用共享 cell 的 Docker 隔离执行，按 case/run 评分；缺 Docker、eval 镜像或 Codex `auth.json` 时返回 501；启动时清扫崩溃遗留的 cell。
 - 运行后工作区文件 diff：`@prismshadow/rsi-eval-cell` 在清理临时工作区前采集有界变更快照（单文件 64 KiB、总计 512 KiB，超限标 `truncated: true`）并附带在 `EvalRunResult.workspace_diff`；`GET /console/v1/benchmarks/:id/cases/:caseId` 在传入 `exp_id`（及可选 `round`、`split`、`side`、`run_index`）时返回对应实验运行的 `workspace_diff`，不改变 Benchmark 内容哈希。
-- 六场景验收脚本 `packages/rsi-adapter/scripts/verify-codex-loop.ts` 已全部可执行并补齐自动化测试；真实 `rsi-server` + `rsi-adapter`（Codex 驱动 + Ed25519 签发/验签）上场景 1 至 5 实测全绿，本机 `codex-cli 0.173.0` 真机冒烟（`RSI_CODEX_REAL=1`）通过；场景 6 在无 Docker 守护进程时准确报告 `skip`。
+- 六场景验收脚本 `packages/rsi-adapter/scripts/verify-codex-loop.ts` 已全部可执行并补齐自动化测试；真实 `rsi-server` + `rsi-adapter`（Codex 驱动 + Ed25519 签发/验签）+ 真机 `codex-cli 0.173.0` + 真机 Docker `rsi-codex-cell:0.173.0` 实测 6/6 全绿。
+- 真机 Docker 实测发现并修复 3 个真实环境问题：
+  1. `dockerEvalCommand` 补齐 `docker run -i`，否则容器不接收 stdin，真实 `codex exec ... -` 立即报 `No prompt provided via stdin.` 退出。
+  2. `dockerEvalCommand` 改用 `--sandbox danger-full-access`，由外层加固容器（`--read-only`、`--cap-drop=ALL`、`--security-opt=no-new-privileges`、`--pids-limit=192`、`--memory=1536m`、`--cpus=2`、`--user 65532:65532` 与隔离挂载）承担沙盒边界，避免 Codex 0.173.0 在无特权容器内嵌套 `bwrap` 失败导致工作区不可写。
+  3. `packages/rsi-server/test/e2e-real.test.ts` 的注册能力设为 `eval: { run: true }`，使安装并启动了 Docker 镜像的真机（adapter 汇报 `eval.run: true`）与无 Docker CI（adapter 汇报 `eval.run: false`，允许收窄）均通过 `capabilitiesWiden` 校验。
 
-仍需外部条件或跨仓跟进：
+### 4.1 真机 Codex + Docker 实测签收（2026-12-03）
 
-- 场景 6 真机 Docker 评测签收依赖运行中的 Docker 守护进程、`rsi-codex-cell:0.173.0` 镜像与 `CODEX_HOME/auth.json`。
+环境：Windows 11 + Docker Desktop 29.8.2（WSL 2 `Ubuntu-24.04`）、`rsi-codex-cell:0.173.0`（`docker build --build-arg CODEX_VERSION=0.173.0`）、本机 `codex-cli 0.173.0`、隔离临时 `CODEX_HOME`（仅复制 `auth.json`，不改动 `~/.codex`）。
+
+| 验证项 | 结果 | 关键证据 |
+| --- | --- | --- |
+| 容器镜像冒烟 | 通过 | `docker run --rm --pull=never --read-only --cap-drop=ALL --security-opt=no-new-privileges --user 65532:65532 rsi-codex-cell:0.173.0 /usr/local/bin/codex --version` 输出 `codex-cli 0.173.0` |
+| 真机 `codex app-server` | 通过 | `RSI_CODEX_REAL=1 pnpm --filter @prismshadow/rsi-adapter test -- test/codex-real.test.ts` 1/1 通过 |
+| `verify-codex-loop` 六场景 | 6/6 通过 | `codex: "codex-cli 0.173.0"`, `docker: true`, `authenticated: true`; S1 `200/200 digests equal: true`（真实会话 `01a23b3b-3748-7992-b026-bd7941969ec7`）; S2 hooks 200; S3 `stored/duplicate/stale_ignored` + pin 阻断 409 + unpin; S4 五域与 L3 `child_sessions` 读回一致; S5 未签 422 拒收 + Ed25519 签发写回与逐字节回滚; S6 真实 Docker `eval.run` job `c9177dbc-c486-4a69-b986-8f0d2a1aec2b` 完成 |
+| L3 `platform_mirror` 真机 Docker + `workspace_diff` | 通过 | push-only `gray_box` source 运行 `diagnose_eval`（`runs_per_case: 2`），两次独立容器分别产出真实线程 `01a23b42-125b-74a1-b91b-1ffc13411096` 与 `01a23b42-630d-7af2-a242-9e89de8825f5`；`GET /console/v1/benchmarks/bench-mirror-real/cases/CASE-001-out?exp_id=...&run_index=0|1` 返回 `changed_paths: ["out.txt"]` 与完整 UTF-8 内容 `hello-mirror-1` |
+| 隔离与清理检查 | 通过 | 每次运行后 cell 目录仅留 `archive/`（`work/`、`home/`、`tmp/` 与 `auth.json` 副本均已清除）；`docker ps -a --filter ancestor=rsi-codex-cell:0.173.0` 为空 |
+| 全量单测与类型检查 | 通过 | `rsi-protocol` 316 + `rsi-eval-cell` 19 + `rsi-server` 114 + `rsi-adapter` 151（含 `RSI_CODEX_REAL=1`），共 600/600 通过、0 跳过；四包 `typecheck` 通过 |
+
+仍需跨仓或独立跟进：
+
 - 外部工作台 [PR #48](https://github.com/Prism-Shadow/penguin-harness-apps/pull/48) 的 `/console/v1` 迁移在 `penguin-harness-apps` 仓库（归属协作者 fork，本仓仅保留后端契约与零侵入边界）。
 - PR-H1（`WorkbenchRequest.caller`）仍为独立可选上游 PR，基于 `upstream/main` 单独提交以维持本分支对主仓零改动。
