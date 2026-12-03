@@ -4,6 +4,7 @@
 
 - Feature Name: `model-thinking-capabilities`
 - Start Date: 2026-11-30
+- Category: Harness / Agent
 
 ## Summary
 [summary]: #summary
