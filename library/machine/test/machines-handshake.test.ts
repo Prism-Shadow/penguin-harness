@@ -1,6 +1,6 @@
 /**
- * The runtime handshake (machines/handshake.ts, http/routes/handshake.ts) and the one action it
- * decides (machines/service.ts's `#settleBuild`), against a scripted machine.
+ * The runtime handshake (src/handshake.ts, src/handshake-route.ts) and the one action it
+ * decides (src/service.ts's `#settleBuild`), against a scripted machine.
  *
  * The answer is read off the wire and compared with the plan through the readers the version
  * door already has; a machine that predates the route answers 404, which is an unknown build
@@ -15,31 +15,43 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { VERSION } from "@prismshadow/penguin-core";
+import { VERSION, buildInfo } from "@prismshadow/penguin-core";
+import type { VersionReport } from "@prismshadow/penguin-core";
 import type { DatabaseSync } from "node:sqlite";
 import { HotResources } from "@prismshadow/penguin-hmr";
+import { readHarnessInfo, readManifest } from "@prismshadow/penguin-hmr/manifest";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
-import { MachinesService } from "../src/machines/service.js";
-import type { MachinesEffects, SettleTimeouts } from "../src/machines/service.js";
-import { runningBuild } from "@prismshadow/penguin-library-machine/install-server";
-import type {
-  PushPlan,
-  RemoteInstallOutcome,
-} from "@prismshadow/penguin-library-machine/install-server";
-import type { RemoteIdentity } from "@prismshadow/penguin-library-machine/detect";
-import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
-import type { StreamSettle } from "@prismshadow/penguin-library-machine/machine-sockets";
-import { MachineSocketRelay } from "@prismshadow/penguin-library-machine/socket-relay";
-import {
-  HANDSHAKE_PATH,
-  judgeHandshake,
-  readHandshakeAnswer,
-} from "@prismshadow/penguin-library-machine/handshake";
-import type { HandshakeAnswer } from "@prismshadow/penguin-library-machine/handshake";
-import { bootIdentity, handshakeRoutes } from "../src/http/routes/handshake.js";
-import { versionReport } from "../src/version-report.js";
+import { MachinesRepo } from "../src/machine.js";
+import { MachinesService } from "../src/service.js";
+import type { MachinesEffects, SettleTimeouts } from "../src/service.js";
+import { runningBuild } from "../src/install-server.js";
+import type { PushPlan, RemoteInstallOutcome } from "../src/install-server.js";
+import type { RemoteIdentity } from "../src/detect.js";
+import { MachineSockets } from "../src/machine-sockets.js";
+import type { StreamSettle } from "../src/machine-sockets.js";
+import { MachineSocketRelay } from "../src/socket-relay.js";
+import { HANDSHAKE_PATH, judgeHandshake, readHandshakeAnswer } from "../src/handshake.js";
+import type { HandshakeAnswer } from "../src/handshake.js";
+import { bootIdentity, handshakeRoutes } from "../src/handshake-route.js";
 import { makeTempRoot, waitFor } from "./helpers.js";
+
+/**
+ * The version report the server hands `bootIdentity` as its port, assembled here from the
+ * same two pieces that make it: core's build info and the HMR store's readers. The identity
+ * a process answers is that report taken at its start — the test reads the disk the same way
+ * to say what moved and what did not.
+ */
+const versionReport = async (root: string): Promise<VersionReport> => {
+  const [harness, manifest] = await Promise.all([readHarnessInfo(root), readManifest(root)]);
+  const dir = manifest?.assets?.dir;
+  return {
+    ...buildInfo(),
+    harness:
+      harness === null
+        ? null
+        : { ...harness, assets: typeof dir === "string" && dir.length > 0 ? dir : null },
+  };
+};
 
 /** The seeded Project every server has, and this machine's fixed id. */
 const PROJECT = "default_project";
@@ -131,7 +143,7 @@ describe("the identity a process answers", () => {
     await pushTo(root, OURS);
     // One process: the registry a hot update's generations read back outlives them.
     const resources = new HotResources();
-    const booted = await bootIdentity(resources, root);
+    const booted = await bootIdentity(resources, root, versionReport);
     expect(runningBuild(booted.identity)?.version).toBe(`${VERSION}+hmr.${OURS.slice(0, 12)}`);
 
     // The hot update: the store now names another build, and the version door says so.
@@ -141,10 +153,10 @@ describe("the identity a process answers", () => {
     );
 
     // The same process, asked again: it still serves what it started with.
-    const again = await bootIdentity(resources, root);
+    const again = await bootIdentity(resources, root, versionReport);
     expect(runningBuild(again.identity)?.version).toBe(`${VERSION}+hmr.${OURS.slice(0, 12)}`);
     // A process that starts now loads the build the disk holds.
-    const restarted = await bootIdentity(new HotResources(), root);
+    const restarted = await bootIdentity(new HotResources(), root, versionReport);
     expect(runningBuild(restarted.identity)?.version).toBe(`${VERSION}+hmr.${THEIRS.slice(0, 12)}`);
     // The release half is this process's own, whatever the disk says.
     expect((await versionReport(root)).version).toBe(VERSION);

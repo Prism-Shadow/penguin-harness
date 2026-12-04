@@ -76,6 +76,10 @@
       "types": "./dist/handshake.d.ts",
       "import": "./dist/handshake.js"
     },
+    "./handshake-route": {
+      "types": "./dist/handshake-route.d.ts",
+      "import": "./dist/handshake-route.js"
+    },
     "./history-paths": {
       "types": "./dist/history-paths.d.ts",
       "import": "./dist/history-paths.js"

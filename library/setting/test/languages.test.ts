@@ -5,9 +5,9 @@
  * rather than an empty document the Web App would hand to Shiki.
  */
 import { describe, expect, it } from "vitest";
-import { LanguageService } from "../src/languages/service.js";
-import { languageRoutes } from "../src/http/routes/languages.js";
-import type { LanguageIndexResponse } from "../src/api/types.js";
+import { LanguageService } from "../src/languages-service.js";
+import { languageRoutes } from "../src/languages-routes.js";
+import type { LanguageIndexResponse } from "../src/languages-service.js";
 
 const GRAMMAR = { name: "typst", scopeName: "source.typst", patterns: [] };
 const TYPST = {
