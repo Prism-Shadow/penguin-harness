@@ -3598,7 +3598,6 @@ export const en: Strings = {
     },
     /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`). */
     compatibleOnly: "Compatible only",
-    compatibleOnlyCount: (n: number) => `Compatible only (${n} hidden)`,
     allVersions: "All versions",
     hiddenByCompatibility: (n: number) =>
       n === 1
@@ -3607,7 +3606,7 @@ export const en: Strings = {
     showIncompatible: "Show all",
     /** The ranking beside the grid: its heading, its two boards, and each figure in full words. */
     openApp: "Open",
-    openAppHint: "Open workbench",
+    openAppHint: "Open in the App Center",
     /** The detail's sections: its screenshots, what it installs, and its quick start. */
     detailScreenshots: "Screenshots",
     detailIncludes: "What it installs",

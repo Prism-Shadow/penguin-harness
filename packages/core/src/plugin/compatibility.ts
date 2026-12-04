@@ -43,10 +43,7 @@ export function parsePenguinCompatibility(raw: unknown): {
   if (raw === undefined) {
     return { warnings: [], fault: null };
   }
-  if (raw === null) {
-    return { warnings: [], fault: `"compatible" is not an object` };
-  }
-  if (typeof raw !== "object" || Array.isArray(raw)) {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     return {
       warnings: ["penguin.compatible must be an object; ignored"],
       fault: `"compatible" is not an object`,
@@ -58,7 +55,9 @@ export function parsePenguinCompatibility(raw: unknown): {
   }
   if (rawPenguin === null) {
     return {
-      warnings: [],
+      warnings: [
+        "penguin.compatible.penguin must be a version range string or list of strings; ignored",
+      ],
       fault: `"compatible.penguin" must be a version range string or a list of version range strings`,
     };
   }

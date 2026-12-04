@@ -62,6 +62,7 @@ import type {
 import {
   Button,
   ConfirmModal,
+  Count,
   CoverCardSkeleton,
   ImpactList,
   GlyphIcon,
@@ -2055,7 +2056,7 @@ export function PluginsListControls({
           ))}
         </Select>
       </div>
-      {onToggleCompatibleOnly !== undefined && (
+      {onToggleCompatibleOnly !== undefined && (hidden > 0 || !active) && (
         <Button
           size="sm"
           variant={active ? "secondary" : "ghost"}
@@ -2063,11 +2064,14 @@ export function PluginsListControls({
           data-testid="compatibility-filter-toggle"
           onClick={onToggleCompatibleOnly}
         >
-          {active
-            ? hidden > 0
-              ? S.plugins.compatibleOnlyCount(hidden)
-              : S.plugins.compatibleOnly
-            : S.plugins.allVersions}
+          {active ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span>{S.plugins.compatibleOnly}</span>
+              {hidden > 0 && <Count n={hidden} />}
+            </span>
+          ) : (
+            S.plugins.allVersions
+          )}
         </Button>
       )}
     </>

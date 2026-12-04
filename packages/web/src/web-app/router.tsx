@@ -62,16 +62,17 @@ function RequireAuth() {
   if (user === undefined) return null; // GET /api/me is still initializing
   if (user === null) return <Navigate to="/login" replace />;
   // Runtime plugin "bare" pages arrive via WebAppPagesProvider after browserRouter creation.
-  // Match them before wrapping in AppLayout so they mount outside the shell as declared.
+  // Match them before wrapping in AppLayout so they mount outside the shell via BarePage, just
+  // like static bare routes. Hold non-home unresolved paths while runtime pages are still loading.
   const runtimeBare = pages.find(
     (page) => page.frame === "bare" && matchPath(routePathOf(page), location.pathname) !== null,
   );
   if (runtimeBare !== undefined) {
-    const Component = runtimeBare.Component;
-    return <Component />;
+    return <BarePage id={runtimeBare.id} />;
   }
   if (
     pending &&
+    location.pathname !== "/" &&
     !pages.some(
       (page) =>
         page.frame === "shell" &&

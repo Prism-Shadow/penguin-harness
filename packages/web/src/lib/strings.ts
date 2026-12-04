@@ -3771,13 +3771,12 @@ export const zh = {
     },
     /** 版本兼容筛选开关（仅影响列表筛选，关闭后可强制安装）。 */
     compatibleOnly: "仅显示兼容",
-    compatibleOnlyCount: (n: number) => `仅兼容（隐藏 ${n} 个）`,
     allVersions: "全部版本",
     hiddenByCompatibility: (n: number) => `版本筛选已隐藏 ${n} 个不兼容插件。`,
     showIncompatible: "显示全部",
     /** The ranking beside the grid: its heading, its two boards, and each figure in full words. */
     openApp: "打开",
-    openAppHint: "打开工作台",
+    openAppHint: "在应用中心打开",
     /** The detail's sections: its screenshots, what it installs, and its quick start. */
     detailScreenshots: "截图",
     detailIncludes: "包含内容",

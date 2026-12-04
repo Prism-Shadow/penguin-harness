@@ -593,25 +593,23 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
     // marketplace browsing opt into display filtering via `?browse=1` (or explicit
     // `?showInternal=0` / `?showAllTargets=0`).
     const browse = c.req.query("browse") === "1" || c.req.query("browse") === "true";
-    const showInternalParam = c.req.query("showInternal");
-    const showAllTargetsParam = c.req.query("showAllTargets");
-    const showIncompatibleParam = c.req.query("showIncompatible");
-    const applyFilter =
-      browse ||
-      showInternalParam === "0" ||
-      showInternalParam === "false" ||
-      showAllTargetsParam === "0" ||
-      showAllTargetsParam === "false" ||
-      showIncompatibleParam === "0" ||
-      showIncompatibleParam === "false";
-    const visibleEntries = applyFilter
-      ? filterMarketEntries(entries, {
-          showInternal: showInternalParam === "1" || showInternalParam === "true",
-          showAllTargets: showAllTargetsParam === "1" || showAllTargetsParam === "true",
-          showIncompatible: showIncompatibleParam === "1" || showIncompatibleParam === "true",
-          penguinVersion: VERSION,
-        })
-      : entries;
+    const flagOf = (param: string | undefined, defaultWhenBrowse: boolean): boolean => {
+      if (param === "1" || param === "true") return true;
+      if (param === "0" || param === "false") return false;
+      return browse ? defaultWhenBrowse : true;
+    };
+    const showInternal = flagOf(c.req.query("showInternal"), false);
+    const showAllTargets = flagOf(c.req.query("showAllTargets"), false);
+    const showIncompatible = flagOf(c.req.query("showIncompatible"), false);
+    const visibleEntries =
+      showInternal && showAllTargets && showIncompatible
+        ? entries
+        : filterMarketEntries(entries, {
+            showInternal,
+            showAllTargets,
+            showIncompatible,
+            penguinVersion: VERSION,
+          });
     const here = bases();
     // An entry the build carries an offline archive of installs without a registry, and says
     // what it carries before it is on this server (05 「安装从不卡住」).

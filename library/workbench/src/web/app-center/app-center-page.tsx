@@ -354,31 +354,6 @@ export function AppCenterPage() {
       launchApp({ key: windowApp.id, projectId, shortcut: windowApp.shortcut });
   }, [projectId, windowAppId]);
 
-  // An address that names a hidden workbench (such as a plugin's onboarding workbench with
-  // `appCenter.show: false`) still launches its window without showing a tile in the App Center.
-  const gridLoaded = grid !== null;
-  useEffect(() => {
-    if (projectId === null || !gridLoaded || openKey === null || windowAppId !== null) return;
-    let active = true;
-    const colon = openKey.indexOf(":");
-    const machineId = colon >= 0 ? openKey.slice(0, colon) : null;
-    void api
-      .getAppCenter(projectId, machineId, true)
-      .then(({ shortcuts: hidden }) => {
-        if (!active) return;
-        const match = hidden
-          .map((s) => (machineId !== null ? { ...s, machineId } : s))
-          .find((s) => appKeyOf(s) === openKey);
-        if (match !== undefined) {
-          launchApp({ key: openKey, projectId, shortcut: match });
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [projectId, gridLoaded, openKey, windowAppId]);
-
   /** Opens the app's window over the grid or the open folder, which its leaving returns to. */
   const openWindow = (app: GridApp) => {
     if (projectId !== null) launchApp({ key: app.id, projectId, shortcut: app.shortcut });
