@@ -76,6 +76,14 @@ const testOnlyAliases = [
     find: /^@prismshadow\/penguin-web\/test\/machines$/,
     replacement: fileURLToPath(new URL("./src/state/machines.tsx", import.meta.url)),
   },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/ui-strings$/,
+    replacement: fileURLToPath(new URL("./src/lib/ui-strings.ts", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/plugin-host$/,
+    replacement: fileURLToPath(new URL("./src/web-app/plugin-host.ts", import.meta.url)),
+  },
 ];
 
 export default defineConfig({
@@ -100,6 +108,7 @@ export default defineConfig({
       "src/features/*/test/**/*.test.ts",
       "../../library/terminal/src/web/test/**/*.test.ts",
       "../../library/*/src/web/test/**/*.test.ts",
+      "../../plugins/*/test/web/**/*.test.ts",
     ],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,

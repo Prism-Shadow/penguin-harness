@@ -146,11 +146,13 @@
     "@prismshadow/amsp": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^24",
-    "@types/react": "^19.1.0",
     "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
+    "@types/node": "^24",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
     "react": "^19.1.0",
+    "react-dom": "^19.1.0",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12",

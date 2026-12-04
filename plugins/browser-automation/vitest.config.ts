@@ -8,7 +8,7 @@
  * the plugin does not depend on the server package, which depends on it.
  */
 import { fileURLToPath } from "node:url";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const server = (file: string) =>
   fileURLToPath(new URL(`../../packages/server/src/${file}`, import.meta.url));
@@ -31,6 +31,8 @@ export default defineConfig({
   // runner needs the room and the retry.
   test: {
     environment: "node",
+    // Web-half suites live in test/web/ and run under packages/web (which owns jsdom and the plugin-host test seam).
+    exclude: [...configDefaults.exclude, "test/web/**"],
     testTimeout: process.platform === "win32" ? 30_000 : 5_000,
     hookTimeout: process.platform === "win32" ? 30_000 : 10_000,
     retry: process.platform === "win32" ? 2 : process.platform === "darwin" ? 1 : 0,
