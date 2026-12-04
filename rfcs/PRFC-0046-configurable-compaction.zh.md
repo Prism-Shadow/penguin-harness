@@ -5,7 +5,7 @@
 - Feature Name: `session-compaction-policy`
 - Start Date: 2026-12-01
 - Category: Harness / Agent
-- 相关：[PRFC-0045](./PRFC-0045-model-compaction-threshold.zh.md)「会话压缩阈值」、[PRFC-0043](./PRFC-0043-lossless-model-switch.zh.md)「会话模型切换」、[PRFC-0024](./PRFC-0024-cli-modules.zh.md)「CLI Modules」、[PRFC-0018](./PRFC-0018-amsp.zh.md)「AMSP 与 Agent API」、[PRFC-0015](./PRFC-0015-agent-state.zh.md)「Agent State」、[PRFC-0009](./PRFC-0009-sandbox.zh.md)「Agent Sandbox」
+- 相关：[PRFC-0045](./PRFC-0045-model-compaction-threshold.zh.md)「会话压缩阈值」、[PRFC-0024](./PRFC-0024-cli-modules.zh.md)「CLI Modules」、[PRFC-0018](./PRFC-0018-amsp.zh.md)「AMSP 与 Agent API」、[PRFC-0015](./PRFC-0015-agent-state.zh.md)「Agent State」、[PRFC-0009](./PRFC-0009-sandbox.zh.md)「Agent Sandbox」
 
 ## Summary
 [summary]: #summary
@@ -60,7 +60,7 @@ PenguinHarness 不向用户暴露手写步骤顺序的管线 DSL，而是由核�
 
 - **确定性工具输出裁剪（Deterministic tool-output pruning）**：当压缩触发器触发时，在受保护的近期 Token 窗口之外将较早的大体积 `tool_call_output` 正文与已被覆盖的全文件读取替换为紧凑占位符；若仅靠确定性裁剪即可将预计上下文水位降至裁剪后预算以内，则完全跳过 LLM 摘要调用。
 
-- **保留轮次尾部（Retained turn suffix）**：在生成摘要前先行定界并在 `[context_summary]` 之后原样带入新模型上下文的一段近期完整、工具闭合轮次后缀（`retain_tokens`），使正在修改的代码行与近期诊断信息保持精确。
+- **保留轮次尾部（Retained turn suffix）**：在生成摘要前先行定界并在 `[context_summary]` 之后原样带入同一模型下一上下文的一段近期完整、工具闭合轮次后缀（`retain_tokens`），使正在修改的代码行与近期诊断信息保持精确。
 
 - **工作状态恢复（Working-state restoration）**：无需额外 LLM 调用，在授权与沙箱约束下将受许工作区文件片段、Session 暂存区计划状态及运行中后台任务直接注入 `[context_summary]`。
 
@@ -126,7 +126,7 @@ penguin config compaction reset
 
 - **触发器与熔断控制**：
   - `mode`：`"summarize"`（默认）或 `"discard"`（在 Task 边界干净清空历史）。
-  - `max_context_length`：可选整数或 `"auto"`，在 [PRFC-0045](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation) 基础上支持双层继承（省略 = 继承上层配置并最终默认为自动推导；`"auto"` = 显式采用按模型与阶梯费率自动推导以覆盖 Project 手动数值；正整数 = 受窗口减预留上限约束的手动 Token 阈值；`-1` 或盘上历史遗留 `<= 0` = 关闭按长度触发）。
+  - `max_context_length`：可选整数或 `"auto"`，在 [PRFC-0045](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation) 基础上支持双层继承（省略 = 继承上层配置并最终默认为自动推导；`"auto"` = 显式采用按模型上下文窗口自动推导以覆盖 Project 手动数值；正整数 = 受窗口减预留上限约束的手动 Token 阈值；`-1` 或盘上历史遗留 `<= 0` = 关闭按长度触发）。
   - `post_turn_ratio`：取值 `[0.5, 1.0)` 的可选浮点数。当 Task 自然结束且无待执行工具调用、转向消息或后台通知时，只要 `lastRequestTotal >= floor(compaction_threshold * post_turn_ratio)` 即触发压缩。
   - `max_session_turns`：可选正整数（`-1` 或省略表示不限轮数）。
   - `max_consecutive_failures`：正整数（默认 `3`），在自动压缩摘要连续失败达到上限后触发熔断，跳过重复失败的模型调用并直接走确定性兜底，避免在每一轮反复重试损坏的摘要模型。
@@ -207,9 +207,9 @@ penguin config compaction reset
 1. **`penguin config compaction show`** 打印合并后的生效配置、逐字段来源标注（`(default)`、`(project)`、`(agent)`）、目标模型解析后的阈值、已安装的触发钩子及配置告警：
 
    ```text
-   $ penguin config compaction show --agent-id reviewer --provider google --model-id gemini-3.1-pro
+   $ penguin config compaction show --agent-id reviewer --provider anthropic --model-id claude-sonnet-4-5
    target: project default_project, agent reviewer
-   model: (provider=google, model_id=gemini-3.1-pro)  window=1,048,576  surcharge_tier=200,000
+   model: (provider=anthropic, model_id=claude-sonnet-4-5)  window=200,000
    compaction_threshold: 175,000 tokens (automatic)
    post_turn_threshold:  148,750 tokens (ratio 0.85)
 
@@ -266,7 +266,7 @@ penguin config compaction reset
    - **读取路径（运行时加载器、`show` 与 `--dry-run`）**：对 `[compaction]` 与 `compaction` 按字段宽松解析，未知键、改名键或废弃键仅输出诊断告警并忽略而绝不中断加载，保留盘上历史 `max_context_length <= 0` 的关闭语义，并对越界标量类型安全钳制或回退同时附带告警。只读检查路径（`show` 与 `--dry-run`）采用纯无副作用解析，绝不触发 `.project_config.toml` 的读取回写迁移，也绝不暴露任何 `api_key`。
 
 4. **跨双层文件的运行时热加载**：
-   - 在每次请求结束检查点与手动压缩入口处，只要 `.project_config.toml`、`agent_state/system_config.yaml` 或当前活跃 `(provider, model_id)` 条目（`context_window` 与 `pricing` 结构）发生变化，Session 即刷新生效策略；若并发手工编辑在盘上留下 TOML 或 YAML 语法错误，Session 仅记录一条告警并沿用上一次合法策略。
+   - 在每次请求结束检查点与手动压缩入口处，只要 `.project_config.toml`、`agent_state/system_config.yaml` 或当前活跃 `(provider, model_id)` 条目的 `context_window` 发生变化，Session 即刷新生效策略；若并发手工编辑在盘上留下 TOML 或 YAML 语法错误，Session 仅记录一条告警并沿用上一次合法策略。
 
 ### 触发评估顺序、熔断器与钩子执行契约
 
@@ -296,8 +296,8 @@ penguin config compaction reset
    - **零 LLM 跳过规则**：在 `mode: "summarize"` 的自动压力触发（`reason: "context"`，或未带自定义 `focus` 的 `reason: "hook"`，不含模型切换）下，若开启按长度压缩（`active_trigger > 0`，回合后软触发取 `floor(compaction_threshold * post_turn_ratio)`，其余取 `compaction_threshold`）、目标客户端支持 `setHistory`，且确定性裁剪使完整预计上下文（`base_tokens + opening + pruned_turns + pending_inputs`）落入裁剪后迟滞预算以内（默认 `<= floor(0.75 * active_trigger)` 且 `< window_ceiling`），引擎**直接跳过第二阶段**，携带全部裁剪后轮次进入第三阶段。
 
 2. **第二阶段——摘要生成（`summarize_model`）与模型切换契约保持**：
-   - **压缩式模型切换（[PRFC-0043](./PRFC-0043-lossless-model-switch.zh.md#reference-level-explanation)）**：会话内压缩式切换（`"compact"` 模式下的 `switchModel`，或回退至 `"compact"` 的 `"auto"`）完整保持 [PRFC-0043](./PRFC-0043-lossless-model-switch.zh.md#reference-level-explanation) 契约：显式 `"compact"` 切换即便在 Agent 策略为 `mode: "discard"` 时仍在可达的原模型热前缀上生成摘要（忽略 `summarize_model` 与第一阶段零 LLM 跳过），保持用户取消语义，仅当原模型不可达或在关闭按长度压缩且 `mode: "discard"`（或未配置压缩）下由 `"auto"` 回退时才采用确定性 `[model_switch_from]` 交接，在目标客户端不支持 `setHistory` 时将 `retained_tail` 置空，并严格按**经校验的目标模型**阈值与可用窗口上限配平 `retained_tail`、`restore_state` 与开篇载荷。
-   - **同模型摘要**：省略 `summarize_model` 时，摘要在活跃客户端上带内运行且不改动已提交历史前缀（待发工具输出折叠在压缩提示词之前）。显式配置 `summarize_model` 时，引擎在 `.project_config.toml` `[[models]]` 中查找 `{ provider, model_id }`，将 `[prior_opening_if_any, ...pruned_evicted_prefix]`（保留前序分片开篇摘要中的既有结论以跨多次轮换传递）经由 [PRFC-0043](./PRFC-0043-lossless-model-switch.zh.md#reference-level-explanation) 投影至隔离客户端执行单轮摘要（`max_rounds: 0`，`request_begin` 标注 `{ provider, model_id, isolated: true }` 以准确归属计费且不发出 `session_update`）；若所配 `summarize_model` 在 `[[models]]` 中缺失、无凭据或调用失败，引擎记录并展示告警，同时回退至 Session 活跃模型（仍失败则走交接说明）。
+   - **模型切换**：会话内模型切换（`Session.switchModel`）以一次普通的 `manual` 压缩关闭当前上下文，且始终在原模型的热前缀上生成摘要——即便 Agent 策略为 `mode: "discard"`——并忽略 `summarize_model`、第一阶段零 LLM 跳过与 `retain_tokens`：全部历史都被摘要，因此不会有任何原样轮次跨到另一个模型。用户中止则保留原模型。当原模型已不可达（不再配置，或无法构造其客户端——此时不向其发送任何请求）、未配置压缩，或摘要未能产出时，切换以确定性的 `[model_switch_from]` 交接打开目标上下文，其中写明本 Session 与所离开的 Trace 文件。`restore_state` 与开篇按**经校验的目标模型**阈值与可用窗口上限配平；若必选待发载荷无法放入该上限，切换在发送或记录任何内容之前即被拒绝。先前压缩原样保留、并在零完成轮次时由切换带给目标的轮次，按目标实际接收的形式保存，异源 `fidelity` 与推理载荷已剥离。
+   - **同模型摘要**：省略 `summarize_model` 时，摘要在活跃客户端上带内运行且不改动已提交历史前缀（待发工具输出折叠在压缩提示词之前）。显式配置 `summarize_model` 时，引擎在 `.project_config.toml` `[[models]]` 中查找 `{ provider, model_id }`，将 `[prior_opening_if_any, ...pruned_evicted_prefix]`（保留前序分片开篇摘要中的既有结论以跨多次轮换传递）投影（剥离异源 `fidelity` 与推理载荷、规范化 `tool_call_id`、对纯文本模型将图片折叠为文字说明）至隔离客户端执行单轮摘要（`max_rounds: 0`，`request_begin` 标注 `{ provider, model_id, isolated: true }` 以准确归属计费且不发出 `session_update`）；若所配 `summarize_model` 在 `[[models]]` 中缺失、无凭据或调用失败，引擎记录并展示告警，同时回退至 Session 活跃模型（仍失败则走交接说明）。
    - **溢出恢复与分析草稿剥离**：仅当摘要尝试因供应商明确指示提示词/上下文超长而失败（如 HTTP `413` 或完成标准图片替换重试后的上下文长度拒绝，绝不对参数或 Schema 错误重试）时，引擎才在隔离客户端（`isolated: true`）上从 `evicted_prefix` 头部按完整轮次有界裁剪重试，仍失败则回退至交接说明。提取摘要前自动剥离 `[summary]…[/summary]` 外部的顶层 `<analysis>…</analysis>` 与 `[analysis]…[/analysis]` 块。
 
 3. **第三阶段——经授权且受限的工作状态恢复（`restore_state`）**：
@@ -306,10 +306,10 @@ penguin config compaction reset
      - `background_tasks`：快照当前正在运行且本 Session 可直接寻址的后台 `exec_command` 进程与直接子级 `run_subagent` 会话。
 
 4. **第四阶段——目标容量封顶与持久化 Trace 格式独立性**：
-   - 设开启按长度压缩时 `window_ceiling` 为 `W` 减去[压缩预留](./PRFC-0045-model-compaction-threshold.zh.md#reference-level-explanation)，关闭按长度压缩时为 `W` 减去输出安全余量与最小输出 Token 下限（与 [PRFC-0043](./PRFC-0043-lossless-model-switch.zh.md#reference-level-explanation) 一致；关闭按长度压缩且未声明可用窗口时不设有限上限），并设开启按长度压缩时 `target_ceiling = min(window_ceiling, active_trigger - 1)`、关闭时 `target_ceiling = window_ceiling`。预计首轮载荷受限于 `<= target_ceiling`（在固定基础提示词加用户输入允许时尽力收敛至引擎软目标），超出时优先裁剪可选 `restore_state` 章节、最后裁剪摘要或交接正文（若闭合后至第 `1` 轮发出前新增输入迫使裁剪已选定的结转轮次，则在 `[context_summary]` 内替换为有界轮次摘录）。每当不可淘汰的必选载荷（`base_tokens + minimal_opening + user_input`）超出 `active_trigger - 1`（例如过低的手动阈值，或低于 `window_ceiling` 的加价分档自动阈值）但仍满足 `<= window_ceiling` 时，轮换在 `window_ceiling` 内继续推进并启用防空转门控（no-reclaim guard），在完成一次新请求前抑制首轮重复触发。
+   - 设开启按长度压缩时 `window_ceiling` 为 `W` 减去[压缩预留](./PRFC-0045-model-compaction-threshold.zh.md#reference-level-explanation)，关闭按长度压缩时为 `W` 减去输出安全余量与最小输出 Token 下限（关闭按长度压缩且未声明可用窗口时不设有限上限），并设开启按长度压缩时 `target_ceiling = min(window_ceiling, active_trigger - 1)`、关闭时 `target_ceiling = window_ceiling`。预计首轮载荷受限于 `<= target_ceiling`（在固定基础提示词加用户输入允许时尽力收敛至引擎软目标），超出时优先裁剪可选 `restore_state` 章节、最后裁剪摘要或交接正文（若闭合后至第 `1` 轮发出前新增输入迫使裁剪已选定的结转轮次，则在 `[context_summary]` 内替换为有界轮次摘录）。每当不可淘汰的必选载荷（`base_tokens + minimal_opening + user_input`）超出 `active_trigger - 1`（例如过低的手动阈值，或在 `window_ceiling` 更大的窗口上封顶于 `256,000` 的自动阈值）但仍满足 `<= window_ceiling` 时，轮换在 `window_ceiling` 内继续推进并启用防空转门控（no-reclaim guard），在完成一次新请求前抑制首轮重复触发。
    - **持久化闭合提交、模型来源安全与 Trace 格式独立性**：
      - `_001.jsonl` 上此前已写入的记录绝不改写；在 `[compaction_begin .. compaction_end]` 跨度内，任何 `isolated: true` 压缩尝试（含其提示词与回复）仅贡献 `token_usage` 与诊断信息，若跨度在闭合前中止绝不并入主对话历史或待发输入；且在 `compaction_end(status: "completed")` 提交前，组装完成的 `sender: "harness"` `[context_summary]`（或 `[model_switch_from]`）开篇以及已选定的结转 `model_msg` 轮次（含物化后的裁剪占位符）均记录在 `_001.jsonl` 的闭合压缩跨度内，因此即便在新分片仍处于延迟创建（`pendingTraceRotation`）阶段发生重启或配置修改，恢复逻辑也能精确还原开篇与结转轮次而绝不丢失摘要有意跳过的保留轮次。
-     - 当 `_002.jsonl` 在首次写入时通过临时文件写入加原子重命名落盘时，仅记录标准 [AMSP](./PRFC-0018-amsp.zh.md#reference-level-explanation) 记录：`session_meta`、打开器事件、`[context_summary]` / `[model_switch_from]` 开篇、任何结转的 `model_msg` 轮次（被裁剪的 `tool_call_output` 占位符已物化为普通文本，紧随开篇之后且位于 `_002.jsonl` 首个实时 `task_begin` 或新轮次输入之前），以及随后的实时轮次。结转轮次在存在 [PRFC-0043](./PRFC-0043-lossless-model-switch.zh.md#reference-level-explanation) 来源账本时保留逐轮模型来源，在缺乏来源元数据的单分片独立导入重放时自动剥离未经验证的异源 `fidelity` 与不透明推理载荷；结转轮次不计入 `_002.jsonl` 的 `sessionTurns`（完成首个实时请求前保持为 `0`），但完整参与后续 `_002 -> _003` 的再次压缩。
+     - 当 `_002.jsonl` 在首次写入时通过临时文件写入加原子重命名落盘时，仅记录标准 [AMSP](./PRFC-0018-amsp.zh.md#reference-level-explanation) 记录：`session_meta`、打开器事件、`[context_summary]` / `[model_switch_from]` 开篇、任何结转的 `model_msg` 轮次（被裁剪的 `tool_call_output` 占位符已物化为普通文本，紧随开篇之后且位于 `_002.jsonl` 首个实时 `task_begin` 或新轮次输入之前），以及随后的实时轮次。结转轮次按该分片模型实际接收的形式记录——要么由该模型产出，要么在切换带入时已剥离异源 `fidelity` 与推理载荷——因此即便从单个分片独立恢复，也按最后一次发送的内容重放；结转轮次不计入 `_002.jsonl` 的 `sessionTurns`（完成首个实时请求前保持为 `0`），但完整参与后续 `_002 -> _003` 的再次压缩。
      - 多分片历史消息与分页读取器**仅当分片 `k` 上结转的开篇前 `model_msg` 其源记录已存在于当前拼接转录的更早分片中时**才跳过重复渲染（从而为分页与会话分支完整保留前序分片的原始 `tracePosition` 游标，在缺失更早分片的局部导入中仍正常展示结转轮次，且始终保留压缩横幅与轮换后的新用户输入可见）。
 
 ### CLI、HTTP 预览接口与干跑诊断契约
