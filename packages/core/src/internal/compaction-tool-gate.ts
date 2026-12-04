@@ -139,6 +139,21 @@ function splitSegs(rest: string, ops: typeof path.posix | typeof path.win32): st
 }
 
 /**
+ * Whether a probe error means nothing exists at `probed`. Beyond `ENOENT` / `ENOTDIR`, a UNC
+ * path whose server or share cannot be reached (`ERROR_BAD_NETPATH` / `ERROR_BAD_NET_NAME`,
+ * which libuv reports as `UNKNOWN`, or `ENETUNREACH`) holds no link to expand either, and any
+ * write through it fails the same way.
+ */
+function isAbsentCode(code: unknown, probed: string, platform: NodeJS.Platform): boolean {
+  if (code === "ENOENT" || code === "ENOTDIR") return true;
+  return (
+    platform === "win32" &&
+    /^[\\/]{2}[^\\/?.]/.test(probed) &&
+    (code === "UNKNOWN" || code === "ENETUNREACH" || code === "EHOSTUNREACH")
+  );
+}
+
+/**
  * Expands existing symlinks along `targetPath` in filesystem order before resolving `..`,
  * canonicalizing the deepest existing ancestor via `realpathSync` so the gate authorizes the
  * exact same destination `write_file` / `edit_file` resolve.
@@ -160,7 +175,7 @@ function expandPhysicalTargetSync(targetPath: string, platform: NodeJS.Platform)
           if (!st.isDirectory()) return null;
         } catch (err) {
           const code = (err as { code?: unknown } | null)?.code;
-          if (code !== "ENOENT") return null;
+          if (code === "ENOTDIR" || !isAbsentCode(code, cur, platform)) return null;
         }
       }
       const parent = cur === root ? root : ops.dirname(cur);
@@ -174,7 +189,7 @@ function expandPhysicalTargetSync(targetPath: string, platform: NodeJS.Platform)
       link = readlinkSync(nextCur);
     } catch (err) {
       const code = (err as { code?: unknown } | null)?.code;
-      if (code === "EINVAL" || code === "EISDIR" || code === "ENOENT" || code === "ENOTDIR") {
+      if (code === "EINVAL" || code === "EISDIR" || isAbsentCode(code, nextCur, platform)) {
         link = null;
       } else {
         return null;
@@ -205,7 +220,7 @@ function expandPhysicalTargetSync(targetPath: string, platform: NodeJS.Platform)
     return realpathSync(cur);
   } catch (err) {
     const code = (err as { code?: unknown } | null)?.code;
-    if (code !== "ENOENT" && code !== "ENOTDIR") return null;
+    if (!isAbsentCode(code, cur, platform)) return null;
   }
 
   const below: string[] = [];
@@ -223,7 +238,7 @@ function expandPhysicalTargetSync(targetPath: string, platform: NodeJS.Platform)
       return joined;
     } catch (err) {
       const code = (err as { code?: unknown } | null)?.code;
-      if (code !== "ENOENT" && code !== "ENOTDIR") return null;
+      if (!isAbsentCode(code, ancestor, platform)) return null;
     }
   }
 }

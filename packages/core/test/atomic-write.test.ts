@@ -227,10 +227,13 @@ describe("atomicWriteFile", () => {
     expect(await readdir(actualDir)).toEqual([]);
 
     // 4. Parent rename + symlink swap during `verify` rejects with `ELOOP` AND removes the
-    //    staging file from `backupDir` without touching `swappedDir`.
+    //    staging file from `backupDir` without touching `swappedDir`. Windows refuses to rename
+    //    a directory while the staging file under it is still open (`EPERM`), so there the swap
+    //    itself fails and the write must still leave both directories clean.
     const workDir = path.join(realDir, "stream-work");
     const swappedDir = path.join(realDir, "stream-elsewhere");
     const backupDir = path.join(realDir, "stream-backup");
+    const swapBlockedByOs = process.platform === "win32";
     await mkdir(workDir);
     await mkdir(swappedDir);
     await writeFile(path.join(swappedDir, "pkg.tgz"), "untouched\n");
@@ -249,10 +252,10 @@ describe("atomicWriteFile", () => {
             },
           },
         ),
-      ).rejects.toMatchObject({ code: "ELOOP" });
+      ).rejects.toMatchObject({ code: swapBlockedByOs ? "EPERM" : "ELOOP" });
       expect(await readFile(path.join(swappedDir, "pkg.tgz"), "utf8")).toBe("untouched\n");
       expect(await readdir(swappedDir)).toEqual(["pkg.tgz"]);
-      expect(await readdir(backupDir)).toEqual([]);
+      expect(await readdir(swapBlockedByOs ? workDir : backupDir)).toEqual([]);
     } finally {
       await unlink(workDir).catch(() => undefined);
       await rename(backupDir, workDir).catch(() => undefined);

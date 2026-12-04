@@ -1152,14 +1152,25 @@ function hasWin32PathQuirk(candidatePath: string, winMode: boolean): boolean {
   return stripWin32SegmentQuirks(candidatePath, true) !== candidatePath;
 }
 
+/**
+ * Drops `.` segments and, on Win32, respells `/` as `\` (outside `\\?\` paths, which take `/`
+ * literally), so a path that holds no symlinks compares equal to its own realpath. A trailing
+ * `.` is kept, and so is a trailing separator when only the slashes would change: both ask for
+ * a directory, which only the full walk checks.
+ */
 function collapseSingleDotSegments(targetPath: string, winMode: boolean): string {
   const { ops, root, rest } = parseRootAndRest(targetPath, winMode);
   if (/(?:^|[\\/])\.$/.test(rest)) return targetPath;
   const segs = splitSegments(rest, ops);
-  if (!segs.includes(".")) return targetPath;
+  const win32Slashes =
+    ops === path.win32 &&
+    !root.startsWith("\\\\?\\") &&
+    !/[\\/]$/.test(rest) &&
+    `${root}${rest}`.includes("/");
+  if (!segs.includes(".") && !win32Slashes) return targetPath;
   return joinFromRoot(
     ops,
-    root,
+    win32Slashes ? root.replace(/\//g, "\\") : root,
     segs.filter((s) => s !== "."),
   );
 }
