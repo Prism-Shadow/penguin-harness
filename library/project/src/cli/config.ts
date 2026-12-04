@@ -68,7 +68,10 @@ import { parseApprovalAnswer } from "@prismshadow/penguin-library-session/cli";
 import { terminalInput } from "@prismshadow/penguin-library-cli/console-input";
 import { resolveProjectRoot } from "@prismshadow/penguin-library-cli/root-option";
 import { maskApiKey } from "@prismshadow/penguin-library-cli/i18n";
-import { applyLanguageToRc, restartShell } from "@prismshadow/penguin-library-setting/cli/lang-config";
+import {
+  applyLanguageToRc,
+  restartShell,
+} from "@prismshadow/penguin-library-setting/cli/lang-config";
 import { registerConfigModelCommand } from "./config-model.js";
 import { configEn, configZh, type ConfigMessages } from "./config.messages.js";
 

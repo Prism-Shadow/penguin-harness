@@ -25,22 +25,14 @@
  * None of them reaches the prompt, only the collision suffix. `org` and `channel` delegate to
  * the organization service, recorded as the organization's.
  */
-import type {
-  Access,
-  ProjectConfigStore,
-  ProjectLifecycle,
-  UtilityCompletion,
-} from "./project.js";
+import type { Access, ProjectConfigStore, ProjectLifecycle, UtilityCompletion } from "./project.js";
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
-import type {
-  IdSuggestErrors,
-  IdSuggestLog,
-  IdSuggestOrgService,
-} from "./ports.js";
+import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { IdSuggestLog, IdSuggestOrgService } from "./ports.js";
 import { SEMANTIC_ID_RULES, contributedIdRule, projectIdRule } from "./semantic-id.js";
 import { HOST_ID_KINDS } from "./semantic-id-kinds.js";
 import type { SemanticIdKinds } from "./semantic-id-kinds.js";
@@ -147,7 +139,7 @@ export class SuggestIdRoutes {
   @Use() private readonly kinds!: SemanticIdKinds;
   @Use() private readonly orgService!: IdSuggestOrgService;
   @Use() private readonly settings!: Settings;
-  @Use() private readonly errors!: IdSuggestErrors;
+  @Use() private readonly errors!: Errors;
   @Use() private readonly log!: IdSuggestLog;
   @Bind("SuggestIdRoutes.routes") routes!: Hono<AppEnv>;
   setup() {

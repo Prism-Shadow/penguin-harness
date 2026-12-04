@@ -38,7 +38,10 @@ export type ApprovalMode = (typeof APPROVE_MODES)[number];
  * Resolve the approval mode from the CLI: read `--approve`, default `allow-all`; print a
  * message and exit if the value is invalid.
  */
-export function resolveApprovalMode(approve: string | undefined, t: ApprovalMessages): ApprovalMode {
+export function resolveApprovalMode(
+  approve: string | undefined,
+  t: ApprovalMessages,
+): ApprovalMode {
   if (approve === undefined) return "allow-all";
   const v = approve.trim().toLowerCase();
   if ((APPROVE_MODES as readonly string[]).includes(v)) {

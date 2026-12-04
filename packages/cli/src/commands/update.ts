@@ -324,7 +324,10 @@ export function parseOssLatestManifest(value: unknown): ResolvedRelease | null {
  * arrives with no useful body from an unauthenticated client), any other HTTP status, and a body
  * that parses but carries no usable `tag_name`.
  */
-export async function fetchLatestVersion(t: CliMessages, fetcher: FetchLike = fetch): Promise<string> {
+export async function fetchLatestVersion(
+  t: CliMessages,
+  fetcher: FetchLike = fetch,
+): Promise<string> {
   let res: Response;
   try {
     res = await fetcher(LATEST_RELEASE_API, {

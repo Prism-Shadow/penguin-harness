@@ -12,8 +12,30 @@
  * manifest) and imports the shared code back through this subpath; type-only DTO shapes the
  * CLI commands mention re-export here as well, so the CLI names only this subpath.
  */
+import serverIfaces from "../ifaces.json" with { type: "json" };
+import {
+  bootCompanyCommands as bootCompanyCommandsWithTable,
+  type CompanyCommand,
+} from "@prismshadow/penguin-library-organization/cli";
+
 export * from "./i18n.js";
-export * from "./approval.js";
+export * from "@prismshadow/penguin-library-session/cli";
+export {
+  CompanyCommands,
+  CompanyCommandsModule,
+  OrgCommand,
+  registerOrgCommand,
+  type CompanyCommand,
+  type CompanyCommandsSlots,
+} from "@prismshadow/penguin-library-organization/cli";
+
+/** Boots `CompanyCommandsModule` against this package's generated table (or a supplied table). */
+export function bootCompanyCommands(
+  table: unknown = serverIfaces,
+): Promise<readonly CompanyCommand[]> {
+  return bootCompanyCommandsWithTable(table);
+}
+
 export * from "./agents.js";
 export * from "./auth-session.js";
 export * from "@prismshadow/penguin-library-cli/console-input";
@@ -32,15 +54,10 @@ export * from "@prismshadow/penguin-library-cli/cut-text";
 export * from "./zip-folder.js";
 export { resolveRootOption } from "./root-option.js";
 export * from "./lang-config.js";
-export * from "./render.js";
-export * from "./server-session.js";
-export * from "./company.js";
 export * from "./commands/agent.js";
 export * from "./commands/cost.js";
 export * from "./commands/project.js";
-export * from "./commands/schedule.js";
 export * from "./commands/config.js";
-export * from "./commands/org.js";
 export type {
   ClientMessages,
   ClientText,
