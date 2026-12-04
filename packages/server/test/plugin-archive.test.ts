@@ -17,13 +17,16 @@
  *   vault keys they reference and whether they need a sign-in.
  * - A member is refused every install path; the local API token an Agent's `penguin plugin
  *   install` carries installs as the admin.
+ * - A native backing package from a zip installs without joining the library or a Project's list.
  * - A zip holding another version of an installed package asks before replacing it; the same
- *   version is left as it is.
+ *   version is left as it is when no install is in flight.
+ * - Competing uploads for the same package are refused while an install is in flight, even if
+ *   the version is already on disk, overwrite is requested, or the router has been hot-swapped.
+ *   A retry on the new router succeeds after the install finishes.
  * - A malicious or malformed zip is refused before anything is installed: a path leaving the
  *   package, node_modules, a .npmrc (npm would read it while packing), no package.json at the
- *   top, a name that is not a package name, a package never built (no ifaces.json), one whose
- *   table declares nothing a plugin carries, one the library would not read, and an archive past
- *   the caps, read before it inflates.
+ *   top, a name that is not a package name, a package declaring runtime modules without a valid
+ *   build, one the library would not read, and an archive past the caps, read before it inflates.
  * - Nothing replaces a module the build ships: a zip under its name is refused before it
  *   installs, a link that turns out to be one is taken back; so is a link to a package that is no
  *   plugin, and both refusals say its install scripts have already run.
@@ -45,7 +48,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { strToU8, unzipSync, zipSync } from "fflate";
+import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
+import { authMiddleware, type AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type {
   InstalledPluginsResponse,
   PluginLibraryResponse,
@@ -157,6 +163,8 @@ describe("plugin import and export", () => {
 
   it("installs a plugin of Skills from an admin's zip into the library, listed in no Project", async () => {
     const admin = await boot();
+    expect((await library(admin)).some((p) => p.package === "@acme/notes")).toBe(false);
+
     const res = await importZip(admin, notesPackage());
     expect(res.status).toBe(201);
     const body = (await res.json()) as InstalledPluginsResponse;
@@ -166,12 +174,18 @@ describe("plugin import and export", () => {
       library: true,
       modules: false,
     });
+    expect((await library(admin)).filter((p) => p.package === "@acme/notes")).toMatchObject([
+      { name: "notes", source: "installed", version: "1.0.0", skills: [{ name: "notes" }] },
+    ]);
     expect(body.plugins).toEqual([]);
     expect(await projectConfig()).not.toContain("@acme/notes");
 
-    const notes = (await library(admin)).find((p) => p.name === "notes");
-    expect(notes).toMatchObject({ package: "@acme/notes", source: "installed", version: "1.0.0" });
-    expect(notes?.skills.map((s) => s.name)).toEqual(["notes"]);
+    const listed = await admin.get("/api/projects/default_project/plugins/installed");
+    expect(listed.status).toBe(200);
+    expect(((await listed.json()) as InstalledPluginsResponse).plugins).toEqual([]);
+    const unchanged = await importZip(admin, notesPackage());
+    expect(unchanged.status).toBe(200);
+    expect(((await unchanged.json()) as InstalledPluginsResponse).plugins).toEqual([]);
   });
 
   it("never inflates a directory entry: 256 MB of zeros in one cost no memory, and the package installs", async () => {
@@ -312,6 +326,92 @@ describe("plugin import and export", () => {
       name: "@acme/notes",
       library: true,
     });
+  });
+
+  it("blocks overlapping uploads even across a hot swap, then accepts a retry", async () => {
+    const admin = await boot();
+    // A distinct module URL re-evaluates the route module like a fresh ESM bundle.
+    const generation = "../src/http/routes/plugins-installed.js?archive-admission-swap";
+    const { installedPluginRoutes } = (await import(
+      generation
+    )) as typeof import("../src/http/routes/plugins-installed.js");
+    const replacement = new Hono<AppEnv>()
+      .onError(handleError)
+      .use(authMiddleware(t.deps.authService, false))
+      .route(
+        "/api/projects/:projectId/plugins/installed",
+        installedPluginRoutes({
+          root: t.root,
+          machineId: "hot-swap-test",
+          assetsDir: () => t.deps.hmr.assetsDir(),
+          running: () => ({ loaded: new Set(), skipped: new Map(), unsatisfied: new Map() }),
+          projectConfig: t.deps.projectConfigService,
+          access: t.deps.access,
+          apply: async () => false,
+          packages: npm,
+          syncFleet: () => {},
+        }),
+      );
+    const nextAdmin = tokenClient(replacement, t.deps.authService.localApiToken()!);
+    const files = notesPackage();
+    let markOnDisk!: () => void;
+    let release!: () => void;
+    const onDisk = new Promise<void>((resolve) => (markOnDisk = resolve));
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const installFiles = npm.installFiles;
+    npm.installFiles = async (...args) => {
+      const isFirst = npm.calls.length === 0;
+      const installed = await installFiles(...args);
+      if (isFirst) {
+        // Even after npm has written this version, the install is not finished yet.
+        markOnDisk();
+        await held;
+      }
+      return installed;
+    };
+
+    const first = importZip(admin, files);
+    await Promise.race([onDisk, first]);
+    const competitors = await Promise.all([
+      ...Array.from({ length: 5 }, () => importZip(admin, files)),
+      importZip(nextAdmin, files),
+      importZip(nextAdmin, notesPackage("1.1.0"), true),
+    ]).finally(release);
+    expect((await first).status).toBe(201);
+    for (const result of competitors) {
+      expect(result.status).toBe(409);
+      expect(await result.json()).toMatchObject({ error: { code: "plugin_busy" } });
+    }
+
+    const retry = await importZip(nextAdmin, files);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toMatchObject({ installed: { unchanged: true } });
+    expect(npm.calls).toEqual(["<zip>"]);
+  });
+
+  it("accepts a valid native package zip with no plugin contributions", async () => {
+    const admin = await boot();
+    const result = await importZip(admin, {
+      "package.json": JSON.stringify({
+        name: "native-bin-zip",
+        version: "1.0.0",
+        main: "index.cjs",
+      }),
+      "index.cjs": "module.exports = { ok: true };\n",
+    });
+    expect(result.status).toBe(201);
+    const body = (await result.json()) as InstalledPluginsResponse;
+    expect(body.installed).toMatchObject({
+      name: "native-bin-zip",
+      version: "1.0.0",
+      library: false,
+      modules: false,
+    });
+    expect(body.plugins).toEqual([]);
+    expect((await library(admin)).some((plugin) => plugin.package === "native-bin-zip")).toBe(
+      false,
+    );
+    expect(npm.calls).toEqual(["<zip>"]);
   });
 
   it("asks before replacing another installed version, and leaves the same version as it is", async () => {

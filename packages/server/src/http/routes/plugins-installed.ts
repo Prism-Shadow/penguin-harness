@@ -9,8 +9,8 @@
  *                                 is a registry name, or an https link to a git repository or a
  *                                 tarball (plugin/source.ts), which installs here only
  *   POST   /archive               install an uploaded package zip on this server (admin); 409
- *          { dataBase64,          plugin_exists when another version is installed, unless
- *            overwrite? }         `overwrite`
+ *          { dataBase64,          plugin_busy while the same package is being installed, or
+ *            overwrite? }         plugin_exists if replacing another version without `overwrite`
  *   PUT    / { plugins }          rewrite this Project's shared table, and apply (admin)
  *   DELETE /?specifier=…          drop it from every table of this Project — or, with
  *          [&machineId=…]         `machineId`, from that machine's own table — and apply (admin);
@@ -362,6 +362,12 @@ function hostOf(address: string): string {
     return address;
   }
 }
+
+/** Archive installs still in flight across Apps and hot-pushed bundles. */
+const PENDING_ARCHIVE_INSTALLS = Symbol.for("@prismshadow/penguin-server/pendingArchiveInstalls");
+const pendingArchiveInstalls: Set<string> = ((globalThis as Record<symbol, unknown>)[
+  PENDING_ARCHIVE_INSTALLS
+] ??= new Set<string>()) as Set<string>;
 
 export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -996,58 +1002,71 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     const body = await readJson(c);
     const dataBase64 = requireString(body, "dataBase64", { minLen: 1, maxLen: 20 * 1024 * 1024 });
     const archive = await parsePluginArchive(new Uint8Array(Buffer.from(dataBase64, "base64")));
-    // The prefix resolves first: a zip under a shipped module's name would replace it.
-    if ((await shippedNames()).includes(archive.name)) {
-      throw new HttpError(
-        409,
-        "plugin_shipped",
-        `${archive.name} ships with this server: a package under its name would replace it for every Project.`,
-      );
-    }
     const prefix = pluginsPrefix(deps.root);
-    const current = await readInstalledVersion(prefix, archive.name);
-    const occupiedOnDisk = await fs.lstat(installedPackageDir(prefix, archive.name)).then(
-      () => true,
-      () => false,
-    );
-    if (current === archive.version) {
-      return c.json(
-        await answer(
-          projectId,
-          viewerOf(c),
-          { name: archive.name, version: current },
-          { unchanged: true },
-        ),
-      );
-    }
-    // Another copy is on this server (even if its version is unreadable): replacing it is the
-    // admin's to confirm. The message tail is pinned by the route test.
-    if ((current !== null || occupiedOnDisk) && body.overwrite !== true) {
+    const pendingKey = `${prefix}\0${archive.name}`;
+    if (pendingArchiveInstalls.has(pendingKey)) {
       throw new HttpError(
         409,
-        "plugin_exists",
-        `Plugin ${archive.name} is installed at ${current ?? "unknown"}; the zip holds ${archive.version}.`,
+        "plugin_busy",
+        `Plugin ${archive.name} is currently being installed.`,
       );
     }
-    const activeBefore = await readActiveModulePackageNames();
-    // Check active use independently of whether the existing package's version was readable.
-    if (!archive.modules && activeBefore.has(archive.name)) {
-      throw new HttpError(
-        409,
-        "plugin_in_use",
-        `Plugin ${archive.name} is active in [plugins] and cannot be replaced by a package without bootable server modules.`,
+    pendingArchiveInstalls.add(pendingKey);
+    try {
+      // The prefix resolves first: a zip under a shipped module's name would replace it.
+      if ((await shippedNames()).includes(archive.name)) {
+        throw new HttpError(
+          409,
+          "plugin_shipped",
+          `${archive.name} ships with this server: a package under its name would replace it for every Project.`,
+        );
+      }
+      const current = await readInstalledVersion(prefix, archive.name);
+      const occupiedOnDisk = await fs.lstat(installedPackageDir(prefix, archive.name)).then(
+        () => true,
+        () => false,
       );
+      if (current === archive.version) {
+        return c.json(
+          await answer(
+            projectId,
+            viewerOf(c),
+            { name: archive.name, version: current },
+            { unchanged: true },
+          ),
+        );
+      }
+      // Another copy is on this server (even if its version is unreadable): replacing it is the
+      // admin's to confirm. The message tail is pinned by the route test.
+      if ((current !== null || occupiedOnDisk) && body.overwrite !== true) {
+        throw new HttpError(
+          409,
+          "plugin_exists",
+          `Plugin ${archive.name} is installed at ${current ?? "unknown"}; the zip holds ${archive.version}.`,
+        );
+      }
+      const activeBefore = await readActiveModulePackageNames();
+      // Check active use independently of whether the existing package's version was readable.
+      if (!archive.modules && activeBefore.has(archive.name)) {
+        throw new HttpError(
+          409,
+          "plugin_in_use",
+          `Plugin ${archive.name} is active in [plugins] and cannot be replaced by a package without bootable server modules.`,
+        );
+      }
+      const installed = await viaNpm(() =>
+        deps.packages.installFiles(deps.root, Object.fromEntries(archive.files)),
+      );
+      const kinds = await vetInstalled(installed, activeBefore);
+      // Uploaded, so this server's alone (see the header): listed for this machine only.
+      if (archive.modules && kinds.modules) {
+        await list(projectId, installed.name, {}, deps.machineId);
+        deps.syncFleet(projectId);
+      }
+      return c.json(await answer(projectId, viewerOf(c), installed), 201);
+    } finally {
+      pendingArchiveInstalls.delete(pendingKey);
     }
-    const installed = await viaNpm(() =>
-      deps.packages.installFiles(deps.root, Object.fromEntries(archive.files)),
-    );
-    const kinds = await vetInstalled(installed, activeBefore);
-    // Uploaded, so this server's alone (see the header): listed for this machine only.
-    if (archive.modules && kinds.modules) {
-      await list(projectId, installed.name, {}, deps.machineId);
-      deps.syncFleet(projectId);
-    }
-    return c.json(await answer(projectId, viewerOf(c), installed), 201);
   });
 
   app.delete("/", async (c) => {
