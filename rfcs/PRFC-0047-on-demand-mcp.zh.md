@@ -9,9 +9,9 @@
 ## Summary
 [summary]: #summary
 
-本 RFC 将[模型上下文协议](https://modelcontextprotocol.io/specification/)（MCP）服务器从面向模型的静态工具列表中解耦。`tools.mcpServers[]` 中新配置的条目支持可选的 `exposure` 模式（`"on-demand"` 或 `"direct"`）以及可选的字面量单行 `description`。在 `"on-demand"` 模式下，MCP 工具 Schema 不进入模型请求的 `tools` 数组与 `tool_list_ready` 事件，Session 启动不再因等待 MCP 握手而阻塞第 1 轮模型请求，会话中途连接或重连按需 MCP 服务器也绝不会改写当前活跃上下文分片的提示词缓存前缀。
+本 RFC 将[模型上下文协议](https://modelcontextprotocol.io/specification/)（MCP）服务器从面向模型的静态工具列表中解耦。`tools.mcpServers[]` 中新配置的条目支持可选的 `exposure` 模式（`"on-demand"` 或 `"direct"`）以及可选的字面量单行 `description`。在 `"on-demand"` 模式下，MCP 工具 Schema 不进入模型请求的 `tools` 数组与 `tool_list_ready` 事件，上下文分片打开时绝不与按需服务器握手（它们在后台或首次使用时连接，空闲时可被停止），会话中途连接、重连或刷新按需 MCP 服务器也绝不会改写当前活跃上下文分片的提示词缓存前缀。磁盘上已有的、省略 `exposure` 的条目保持 `"direct"` 行为；本特性发布后新建的条目默认为 `"on-demand"`。
 
-PenguinHarness 不在默认内置工具集中新增 JSON 搜索或包装工具，而是通过 `# Environment` 中按分片冻结的摘要块，以及共享同一个内部 `Environment` 执行内核与 `McpToolProvider` 的两条可组合执行面暴露按需 MCP 能力：一是在 `exec_command` 内运行 `penguin mcp` CLI，用 Shell 管道完成工具发现、Schema 查看、工具调用与资源读取；二是通过提案中的 `codemode`（[PRFC-0044](./PRFC-0044-codemode.zh.md#summary)）完成多步脚本化编排。两条路径均将 MCP 传输层构造与 `${KEY}` 替换留在 Session 宿主内部，在发起调用所属的源 Session `Environment` 中判定权限，在审批路由上要求独立的人工主体凭据，并强制执行默认拒绝（fail-closed）的 Session 钩子与审批闭环，同时做到零新增默认内置工具、零新增 [AMSP](./PRFC-0018-amsp.zh.md#amsp) 记录类型。
+PenguinHarness 不在默认内置工具集中新增 JSON 搜索或包装工具，而是通过 `# Environment` 中按分片冻结的摘要块，以及 `exec_command` 内的 `penguin mcp` CLI 暴露按需 MCP 能力，用 Shell 管道完成工具发现、Schema 查看、工具调用与资源读取。CLI 是可独立成立的入口：`codemode` 关闭时照常可用，本 RFC 不等待任何其他提案。提案中的 `codemode`（[PRFC-0044](./PRFC-0044-codemode.zh.md#summary)）是第二个使用方，待 PRFC-0044 把 MCP 工具纳入其脚本工具目录后加入，届时与 CLI 共用同一个 `McpToolProvider`、工具目录、搜索打分器、审批路径以及**统一的 MCP 调用结果契约**。两条路径均将 MCP 传输层构造与 `${KEY}` 替换留在 Session 宿主内部，在发起调用所属的源 Session `Environment` 中判定权限，在审批路由上要求独立的人工主体凭据，并强制执行默认拒绝（fail-closed）的 Session 钩子与审批闭环，同时做到零新增默认内置工具、零新增 [AMSP](./PRFC-0018-amsp.zh.md#amsp) 记录类型。
 
 ## Motivation
 [motivation]: #motivation
@@ -33,7 +33,7 @@ PenguinHarness 将核心内置工具面保持在最小集合：文件读写编�
 - **新增内置 `mcp_search` / `mcp_call` JSON 包装工具**虽能把前置 Schema 移出第 1 轮，但会永久扩大每个 Agent 的默认内置工具菜单，且要么只能在 `tool_call_output` 历史中暴露有损裁剪或未过滤的原始载荷，要么必须另行发明一套重复标准 Unix 工具与 JavaScript 能力的专用投影、分页与落盘 DSL。
 - **直接在 `bash` 中裸起 MCP 服务器**虽能让模型借助 `jq` 或 `python3` 过滤输出，却破坏了安全与治理边界：在 Shell 中自行拼装 MCP 传输连接需要读取受保护的配置文件（`system_config.yaml`、`agent_state/.vault.toml`）或把解析后的 HTTP 请求头与 `stdio` 参数拼上命令行，绕过单服务器 `permission`（`"auto"`、`"r"`、`"rw"`）、`pre_tool_use` / `post_tool_use` 钩子与人工 `ApprovalRegistry` 门禁，跳过 `McpToolProvider` 报错脱敏，并在每次命令调用时重复承受 `stdio` 冷启动开销。
 
-让内置 CLI 命令 `penguin mcp` 与提案中的 `codemode`（[PRFC-0044](./PRFC-0044-codemode.zh.md#guide-level-explanation)）共用同一个 Session 宿主桥接层，即可同时兼顾持久热连接复用、宿主托管传输凭据、源会话审批判定、Shell 管道输出过滤（`| jq`、`| rg`）以及单轮 JS 编排。
+让内置 CLI 命令 `penguin mcp` 经由同一个 Session 宿主桥接层执行，即可同时兼顾持久热连接复用、宿主托管传输凭据、源会话审批判定与 Shell 管道输出过滤（`| jq`、`| rg`）。之后提案中的 `codemode`（[PRFC-0044](./PRFC-0044-codemode.zh.md#guide-level-explanation)）也经由这一桥接层完成单轮 JS 编排，无需第二套 MCP 集成。
 
 ## Guide-level explanation
 [guide-level-explanation]: #guide-level-explanation
@@ -65,23 +65,23 @@ tools:
 
 | 有效 `exposure` | `UniConfig.tools` 与 `tool_list_ready` | 连接时机 | `# Environment` 摘要 |
 | --- | --- | --- | --- |
-| `"on-demand"`（新增条目默认） | 不纳入（零静态工具 Schema） | 首次经 CLI 或 `codemode` 访问时单飞懒连接 | 存在可达入口时在分片打开时列入 |
-| `"direct"` | 以 `mcp__<server>__<tool>` 注入 | 上下文分片打开前完成连接（`mcp_connect_begin` / `mcp_connect_end`） | 省略（工具 Schema 已直接位于 `tools` 中） |
+| `"on-demand"`（本特性发布后新建条目的默认值） | 不纳入（零静态工具 Schema） | 分片打开时绝不连接；Session 启动时后台连接，或首次使用时单飞懒连接；空闲的 `stdio` 服务器可被停止，下次使用时再启动 | 存在可达入口时在分片打开时列入 |
+| `"direct"`（磁盘已有且省略 `exposure` 的条目保持此值） | 以 `mcp__<server>__<tool>` 注入 | 上下文分片打开前完成连接（`mcp_connect_begin` / `mcp_connect_end`）；工具列表在分片内冻结 | 省略（工具 Schema 已直接位于 `tools` 中） |
 
 在上下文分片打开时，宿主判定当前 Session 中哪些按需执行入口**实际可达**：
 
-- **CLI 入口可达**：`tools.builtin` 已启用 `exec_command`，宿主同时提供 `penguin` CLI `PATH` 垫片与活跃 Session 桥接层，且当前 Session 的 [Agent Sandbox](./PRFC-0009-sandbox.zh.md#约束什么) 策略允许命令子进程访问该本地桥接层。
-- **CodeMode 入口可达**：`codemode.mode` 设为 `"on"`（[PRFC-0044](./PRFC-0044-codemode.zh.md#在当前-session-启用)）。
+- **CLI 入口可达**：`tools.builtin` 已启用 `exec_command`，宿主同时提供 `penguin` CLI `PATH` 垫片与活跃 Session 桥接层，且当前 Session 的 [Agent Sandbox](./PRFC-0009-sandbox.zh.md#约束什么) 策略允许命令子进程访问该本地桥接层。该入口单独即可成立，不需要 `codemode`。
+- **CodeMode 入口可达**：`codemode.mode` 设为 `"on"`（[PRFC-0044](./PRFC-0044-codemode.zh.md#在当前-session-启用)），**且** PRFC-0044 已将 MCP 工具纳入其脚本工具目录。PRFC-0044 首版只把 `read_file`、`edit_file` 与 `write_file` 纳入该目录，MCP 工具须等其副作用具备可审阅的描述后才能加入，且 `codemode.mode` 默认为 `"off"`；两个条件同时满足之前，CodeMode 不是按需 MCP 入口。
 
 当配置了至少一个有效的 `"on-demand"` 服务器且至少一条入口可达时，提示词组装层在模板占位符展开完毕后，向 `# Environment` 字面追加一段按分片冻结的摘要块：
 
 ```markdown
 - MCP Servers (on-demand):
   - github: GitHub issues, pull requests, and repository contents
-  Discovery & execution: run `penguin mcp search <query>`, `penguin mcp schema <server> <tool>`, `penguin mcp call <server> <tool> '<json>'`, `penguin mcp resources`, or `penguin mcp read-resource <server> <uri>` (tools also available in `codemode` via `searchTools`, `describeTool`, and `tools["mcp__<server>__<tool>"]`).
+  Discovery & execution: run `penguin mcp search <query>`, `penguin mcp schema <server> <tool>`, `penguin mcp call <server> <tool> '<json>'`, `penguin mcp resources`, or `penguin mcp read-resource <server> <uri>`.
 ```
 
-提示语仅列出该分片内实际可达的入口：仅启用 CodeMode 的 Session（例如禁用了 `exec_command`，或处于未挂载本地 IPC 套接字的 `network: none` 沙盒下）会省略 `penguin mcp` 命令以及首版仅限 CLI 提供的 MCP 资源子命令，并将列表溢出提示改为 `(inspect ALL_TOOLS or searchTools("") in codemode for available tools)` 而非 `(run penguin mcp servers)`。若两条入口均不可达，`# Environment` 保持不变，配置解析时发出警告指明无法访问的 `"on-demand"` 服务器。
+提示语仅列出该分片内实际可达的入口。CodeMode 入口可达后，提示行还会列出其发现辅助函数（`searchTools`、`describeTool`、`tools["mcp__<server>__<tool>"]`）；此时仅启用 CodeMode 的 Session（例如禁用了 `exec_command`，或处于未挂载本地 IPC 套接字的 `network: none` 沙盒下）会省略 `penguin mcp` 命令及仅限 CLI 的资源子命令，并改用面向 CodeMode 的溢出提示而非 `(run penguin mcp servers)`。若没有任何入口可达，`# Environment` 保持不变，配置解析时发出警告指明无法访问的 `"on-demand"` 服务器。
 
 ### 双执行入口
 
@@ -114,15 +114,13 @@ penguin mcp read-resource github "repo://Prism-Shadow/penguin-harness/contents/R
 
 #### 2. 脚本化编排（`codemode`）
 
-当工作流需要分页拉取、按前一次调用返回的条目扇出查询，或做结构化关联时，模型可在同一轮内通过 `codemode`（[PRFC-0044](./PRFC-0044-codemode.zh.md#guide-level-explanation)）编排 `"on-demand"` MCP 工具：
+该入口仅在 PRFC-0044 将 MCP 工具纳入其脚本工具目录后才可达（见[与提案中 CodeMode 的组合](#与提案中-codemode-的组合)）。此后，当工作流需要分页拉取、按前一次调用返回的条目扇出查询，或做结构化关联时，模型可在同一轮内通过 `codemode`（[PRFC-0044](./PRFC-0044-codemode.zh.md#guide-level-explanation)）编排 `"on-demand"` MCP 工具。每次调用返回的值与 `penguin mcp call --json` 输出的相同（见[统一的 MCP 调用结果契约](#统一的-mcp-调用结果契约)），被标记 `isError` 的结果会让该调用以错误拒绝：
 
 ```js
-const parsePayload = (value) => {
-  if (typeof value === "string") return JSON.parse(value);
-  if (Array.isArray(value) && value.some((b) => b && typeof b === "object" && "type" in b)) {
-    throw new Error("Unexpected mixed content blocks");
-  }
-  return value;
+const parsePayload = (result) => {
+  if (result.structuredContent !== undefined) return result.structuredContent;
+  const text = result.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+  return JSON.parse(text);
 };
 
 const openPrs = parsePayload(
@@ -160,7 +158,7 @@ const checks = await Promise.all(
 return checks.filter(Boolean);
 ```
 
-两条入口共享 Session 宿主中的实时 `McpToolProvider`：此前由 `penguin mcp` 建立的连接在 `codemode` 中已是热连接，且两条入口执行一致的源会话权限判定与人工审批。
+两条入口共享 Session 宿主中的实时 `McpToolProvider`：此前由 `penguin mcp` 建立的连接在 `codemode` 中已是热连接，两者看到相同的工具目录与搜索排序，返回相同的结果值，并执行一致的源会话权限判定与人工审批。
 
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
@@ -169,7 +167,7 @@ return checks.filter(Boolean);
 
 配置解析在执行任何 Vault、配妥检查、探测或插件替换流程之前，先一次性将每个 `tools.mcpServers[]` 条目拆分为**公开展示/暴露元数据**（`exposure`、`description`）与**传输配置**（`transport`、`command`、`args`、`env`、`cwd`、`url`、`headers`、`oauth`、`connectTimeoutMs`、`timeoutMs`、`maxOutputLength`、`permission`）：
 
-- `exposure`：取值为 `"on-demand"` 或 `"direct"`。非法取值发出警告并跳过该条目。对于新添加的条目，省略 `exposure` 默认为 `"on-demand"`（磁盘存量条目与已打开分片的兼容规则见下文[兼容性、已打开分片恢复与插件更新](#兼容性已打开分片恢复与插件更新)）。
+- `exposure`：取值为 `"on-demand"` 或 `"direct"`。非法取值发出警告并跳过该条目。对于本特性发布后新建的条目，省略 `exposure` 表示 `"on-demand"`；磁盘上已有且省略该字段的条目保持 `"direct"` 行为（该决定及其保留期限见下文[兼容性、已打开分片恢复与插件更新](#兼容性已打开分片恢复与插件更新)）。
 - `description`：可选字面量展示字符串。由于公开展示元数据已在入口前置分离，`description` 与 `exposure` **绝不**进入 `collectVaultRefs`、`substituteVaultRefs`、`agent-state` 配妥/缺失键检查或插件安装期 `${PLUGIN_ROOT}` 展开：写在 `description` 内的 `${KEY}` 或 `${PLUGIN_ROOT}` 序列始终保持原文字面量（防止密钥或宿主路径写入 `systemPrompt` 及持久化的 `session_meta.system_prompt`，也绝不会将该服务器标为 `needs_setup`）。校验阶段拒绝非字符串并发出警告，剔除 ASCII/Unicode 控制字符，将包含换行在内的连续空白折叠为单个空格，超过 160 个字符时截断并追加 `…`。
 
 提示词组装层在 `assembleSystemPrompt` 完成全部模板及章节占位符（`{{VAULT}}`、`{{SKILLS}}`、`{{MEMORY}}`、`{{SCHEDULES}}`）展开**之后**，以字面量方式追加 `# Environment` 按需服务器列表，按配置顺序限制在最多 32 个服务器与 2,000 个字符以内，并按实际可达入口附带溢出提示行（`(+N more configured; run penguin mcp servers)` 或 `(+N more configured; inspect ALL_TOOLS or searchTools("") in codemode for available tools)`）。
@@ -194,6 +192,7 @@ return checks.filter(Boolean);
   3. `enclosingToolCallId` **仍在前台活跃执行**——一旦外层 `exec_command` 正常结束、中断、超时，**或分离/让出为后台 `process_id`**，该令牌立即吊销（`mcp_call_detached` / `mcp_no_active_run`，退出码 `1`），防止后台残留进程在轮次结束后静默调用 MCP 工具或弹出孤儿审批卡。当 `enclosingToolCallId` 名下存在一个或多个内层 `penguin mcp` 调用**单纯挂起等待人工审批**时，`exec_command` 暂停其自动前台 `yieldMs` 后台让出计时器与命令超时计时器（与 [PRFC-0044](./PRFC-0044-codemode.zh.md#2-沙箱异步调用与执行预算) 对齐）；用户显式点击后台分离或主动中断仍立即生效并取消这些待决审批。
   若 `exec_command` 由 `codemode` 脚本内部派生，每次 `penguin mcp` 调用继承该 `execution_id` 来源链，并计入该次 `codemode` 执行的工具桥接调用次数与并发配额，且不重入 QuickJS Worker 池。
 - **凭据边界与终态脱敏。** `penguin mcp` 绝不读取 `system_config.yaml`、`.project_config.toml` 或 `agent_state/.vault.toml`，也绝不在 CLI 进程内构造 MCP 传输层或解析 `${KEY}` 引用。按 PenguinHarness 既有运行时契约，`exec_command` 子进程继续获得 Agent 的 Shell Vault 环境变量，宿主拉起的 `stdio` MCP 服务器获得其显式配置并解析后的 `args` 与 `env`，而 `codemode` QuickJS Worker 以空环境运行。Session 宿主桥接层保证的是：MCP 传输配置留在 `McpToolProvider` 内部，且离开执行器的每份输出、错误、Schema 与侧文件记录都在**执行后置钩子之后作为最后一步**经过 `redactVaultValues`（覆盖长度 >= 6 字符的 `vaultKeys` 值的原始文本、URL 百分号编码与 JSON 转义形式）。
+- **OAuth 登录不在本 RFC 范围内。** 运维者如何登录受 OAuth 保护的 MCP 服务器、令牌如何存储与刷新，由单独起草的 PRFC-0048（MCP OAuth 登录）规定。本 RFC 只依赖其中一条性质：按需调用的凭据在宿主侧由 `McpToolProvider` 于调用时注入，绝不暴露给 `exec_command` 子进程或脚本沙箱。仍需登录的服务器报告 `sign_in_required`，不会被连接。
 - **实时沙盒重验与套接字级回环强制（[PRFC-0009](./PRFC-0009-sandbox.zh.md#约束什么)）。**
   1. *本地 CLI 到宿主 IPC*：在受限命令命名空间无法访问本地 IPC 套接字的 `network: none` 策略下，`# Environment` 省略 `penguin mcp`，命令调用以 `mcp_bridge_unreachable`（退出码 `1`）默认拒绝，而进程内的 `codemode({ code })` 在启用时仍可使用。
   2. *动态策略重检与 MCP 服务器出站*：由于 Session 的 `SandboxPolicy` 可在轮次之间收紧，`McpToolProvider` 在**每次**发现、派发与热连接复用前重新核验根 Session 当前有效策略，立即关闭并淘汰启动时策略宽于当前策略的存活 `stdio`、`http` 或 `sse` 连接。在**全部**入口（`"direct"`、`penguin mcp` 与 `codemode`）上，`network: none` 拒绝 `http`/`sse` MCP 服务器（桥接侧返回 `mcp_network_denied`；`"direct"` 服务器在 `mcp_connect_end.results` 中映射为既有封闭 AMSP 错误码 `error_code: "connect_failed"` 并附带脱敏策略说明），`network: local` 在**HTTP 客户端套接字连接器与重定向层**绕过代理强制校验回环地址（在初始握手、重定向、后续 POST 与 SSE 重连时校验实际建立连接的 IP 地址，而非依赖 `fetch` 前的 DNS 预检）。`read-resource` 仅将 `<uri>` 作为 MCP `resources/read` 参数传给已配置的指定服务器，宿主绝不执行任意外部 URL 抓取。
@@ -205,7 +204,7 @@ return checks.filter(Boolean);
 | `penguin mcp servers [--connect] [--json]` | 默认不触发连接；`--connect` 连接待连接的可连服务器 | 按配置顺序列出 `{ server, exposure, transport, status, description?, tools?, resources?, error_code?, error_message? }`（`status`：`connected`、`pending`、`needs_setup`、`sign_in_required`、`unavailable`） |
 | `penguin mcp search [query] [--server <name>] [--limit <n>] [--json]` | 指定 `--server` 时仅连接 `<name>`；否则有界并发连接待连接的可连服务器 | 排序后的命中结果（`--limit` 默认 `20`，上限 `100`）：输出 `<server> <tool> [<permission>] — <description>` 或 JSON 数组 `{ server, tool, alias?, permission, description }`。非定向服务器不可用时向 `stderr` 写脱敏警告并返回健康服务器的部分结果 |
 | `penguin mcp schema <server> <tool> [--json]` | 仅连接 `<server>` | 输出格式化的 `{ server, tool, alias?, permission, description, inputSchema, outputSchema? }` JSON。未知 `<tool>` 以退出码 `1` 结束，并在 `<server>` 内提示最接近的候选名 |
-| `penguin mcp call <server> <tool> [json] [--stdin] [--json]` | 仅连接 `<server>` | 审批通过后执行 `{ server, kind: "tool", remoteName: tool }`。默认向 `stdout` 写入渲染文本（无文本块时序列化 `structuredContent` JSON；二进制块输出 `[image content: <mimeType>, <bytes> bytes]` / `[resource: <uri> (binary)]` 占位符）；`--json` 输出 `{ status, isError, content, structuredContent? }` |
+| `penguin mcp call <server> <tool> [json] [--stdin] [--json]` | 仅连接 `<server>` | 审批通过后执行 `{ server, kind: "tool", remoteName: tool }`。`--json` 输出[调用结果](#统一的-mcp-调用结果契约)；默认输出由其派生的文本渲染 |
 | `penguin mcp resources [--server <name>] [--json]` | 指定 `--server` 时仅连接 `<name>`；否则有界并发连接待连接的可连服务器 | 列出声明了 MCP `resources` 能力的服务器的静态资源与 URI 模板（无关服务器失败时返回部分结果并在 `stderr` 告警）；未声明 `resources` 能力的服务器返回空列表且不报错 |
 | `penguin mcp read-resource <server> <uri> [--json]` | 仅连接 `<server>` | 审批通过后执行 `{ server, kind: "resource_read", remoteName: uri }`。默认向 `stdout` 输出文本资源正文，二进制块输出占位符；`--json` 输出结构化资源内容 |
 
@@ -218,7 +217,18 @@ return checks.filter(Boolean);
 - 一次获批的远端执行产出单份原始 `CallToolResult` 或 `ReadResourceResult`，先运行默认拒绝的 `post_tool_use` 钩子（[PRFC-0044](./PRFC-0044-codemode.zh.md#4-子调用的审批与取消)）构造**唯一一份规范化钩子后结果**，**随后**对所有派生投影（`stdout` 文本、`--json` 信封、`codemode` 返回值以及包含资源 `uri` 在内的 `.mcp.jsonl` / `.codemode` 侧文件预览）执行 `redactVaultValues` 与体积上限检查。若 `post_tool_use` 钩子替换了输出却未同时提供结构化/分块投影，则**全部**被取代的原始 `content[]`、资源 `contents[]` 与 `structuredContent` 字段一律丢弃，仅保留钩子批准的文本块，确保 `--json` 与 `codemode` 混合块结果都不会泄漏被钩子屏蔽的内容。
 - **字符与字节双维度输出上限**：若服务器条目显式配置了 `config.maxOutputLength`，渲染文本按 **UTF-16 码元**限制在 `config.maxOutputLength` 以内（与 `Environment` 的 JavaScript 字符串长度计量一致），**同时**每份序列化的桥接响应（CLI 与 `codemode` 皆同）额外受 **2 MiB（2,097,152 UTF-8 字节）** 硬上限约束，确保显式 `maxOutputLength` 绝不会突破 `PRFC-0044` 的 2 MiB Worker 桥接上限（未设置 `config.maxOutputLength` 时默认采用 2 MiB UTF-8 上限，外层 `exec_command` 与 `codemode` 继续负责模型上下文截断与暂存区归档）。若远端派发后因 `post_tool_use` 钩子失败或响应超限被拒，执行器默认拒绝（退出码 `1`，`mcp_post_hook_failed` 或 `mcp_result_too_large`），并在诊断中注明远端 MCP 操作已运行、外部副作用可能已经发生。
 
-**退出码。** `0` 表示执行成功完成（`isError !== true`）；`1` 表示运行时、传输层、查找、取消、后置钩子、体积超限或审批失败（向 `stderr` 写入带稳定错误码的脱敏诊断，未请求 `--json` 错误输出时保持 `stdout` 为空）；`2` 表示 CLI 用法错误或准入前校验失败。
+**退出码。** `0` 表示执行成功完成（结果未被标记 `isError`）；`1` 表示结果被标记 `isError`（结果仍写入 `stdout`），或运行时、传输层、查找、取消、后置钩子、体积超限或审批失败（向 `stderr` 写入带稳定错误码的脱敏诊断，未请求 `--json` 错误输出时保持 `stdout` 为空）；`2` 表示 CLI 用法错误或准入前校验失败。
+
+### 统一的 MCP 调用结果契约
+
+`penguin mcp call --json` 与 `codemode` 内的 MCP 调用返回**同一个结果值**，由宿主执行器基于规范化钩子后结果一次构建。本 RFC 固定的是它的性质，而不是字段清单：
+
+- **结构化内容优先。** 服务器返回了 `structuredContent` 时，它就是主值，调用方无需解析文本即可读取；该值按原样透传。
+- **`isError` 即失败。** 被服务器标记 `isError` 的结果在所有入口上都是失败调用：CLI 以退出码 `1` 结束并仍写出结果，`codemode` 以携带同一结果的错误拒绝该调用。任何入口都不会把它转成成功值。
+- **内容块保持结构。** 服务器的 `content[]` 按块、按顺序保留，连同每块的类型与元数据（annotations、`mimeType`、资源 `uri`、资源链接字段）。二进制载荷（图片、音频与 blob 资源字节）被剥离，替换为其元数据加字节数，调用方能看出此处有过二进制块，但不会收到字节本身。CLI 的默认文本渲染由这些块派生，反方向不派生任何东西。
+- **单一体积上限与明确的超限行为。** 结果内的文本在服务器设置了 `maxOutputLength` 时受其约束，截断标注在被截断的块内；序列化后的整个结果受上文硬上限约束，超过该上限的结果以 `mcp_result_too_large` 默认拒绝，而不是在任意字节处截断。两项上限对 CLI 与 `codemode` 完全一致。
+
+随 PRFC-0044 提出的 CodeMode 实现已带有一套 MCP 结果投影，它把全部为文本的 `content[]` 拼接成一个字符串；`pi` 则返回完整的 MCP `CallToolResult`。本契约在结构问题上站在 `pi` 一边：拼接后的字符串丢失块边界、文本与图片及资源链接之间的先后顺序以及逐块注解，事后无法恢复；而从块总能得到拼接字符串。它与原样透传 `CallToolResult` 的唯一区别是剥离二进制字节——Shell 管道和脚本沙箱都用不上这些字节，留着它们反而会占满体积上限。PRFC-0044 将 MCP 工具纳入其目录时，其 MCP 投影采用本契约，使两条入口不会各自演化。
 
 ### 审批隔离、子代理权限归属与客户端应答生命周期
 
@@ -232,15 +242,20 @@ return checks.filter(Boolean);
    - 宿主跟踪实时驱动应答端的可用性：无人值守会话（`client = "org"`）、未声明嵌套审批能力的旧版 AMSP 客户端，或在内层审批待决期间驱动应答端断线的运行（即便仍有只读旁观连接在线），一律立即以 `approval_unavailable`（退出码 `1`）拒绝。
    - 若单个 `penguin mcp` CLI 连接断开或收到 `SIGINT`，宿主**仅取消该次 CLI 调用**的待决审批与在途 MCP 请求，不影响同一 `exec_command` 下的并发兄弟调用；当外层 `exec_command` 自身结束、中断、超时或分离至后台时，统一取消该 `enclosingToolCallId` 名下的全部内层调用。
 
-### 与提案中 CodeMode（[PRFC-0044](./PRFC-0044-codemode.zh.md)）的组合
+### 与提案中 CodeMode 的组合
 
-在与 [PRFC-0044](./PRFC-0044-codemode.zh.md#3-工具目录与结构化返回) 组合时，两套机制共用同一个 `McpToolProvider`、同一个词法搜索打分器与同一个内部 `Environment` 执行内核：
+本 RFC 不依赖 CodeMode。[PRFC-0044](./PRFC-0044-codemode.zh.md#3-工具目录与结构化返回) 需显式开启（`codemode.mode` 默认为 `"off"`），其首版把脚本工具目录限定为 `read_file`、`edit_file` 与 `write_file`：Shell、子代理与 MCP 工具须等其副作用具备可审阅的描述后才能加入。因此仅凭 CLI，按需 MCP 即已完整。PRFC-0044 在未来可能性中列出了延迟 MCP 暴露、自动启用 MCP 的阈值以及独立且有界的 MCP 服务器提示词段落；`"on-demand"` 暴露正是本 RFC 为这种延迟给出的形态，CodeMode 可直接沿用，而不必另起一套。
 
-- **缓存不可变的 `codemode` 静态工具 Schema。** 在上下文分片打开时，`UniConfig.tools` 中 `codemode` 的静态 `ToolDefinition` 仅从脚本可用的内置工具与 `"direct"` MCP 工具中选取内联 `.d.ts` 声明（未内联的命名空间标记为 `(tools not listed)`），在第 1 轮绝不等待 `"on-demand"` MCP 连接，且在 `"on-demand"` 服务器连接后也绝不改写 `codemode` 的静态描述。
+PRFC-0044 纳入 MCP 工具之后，CodeMode 成为同一套机制的第二个使用方，而不是第二套 MCP 集成。届时两条入口共用同一个 `McpToolProvider`、同一份工具目录、同一个词法搜索打分器、同一份[调用结果契约](#统一的-mcp-调用结果契约)，以及带审批的同一个内部 `Environment` 执行内核。以下规则自那时起约束 CodeMode：
+
+- **缓存不可变的 `codemode` 静态工具 Schema。** 在上下文分片打开时，`UniConfig.tools` 中 `codemode` 的静态 `ToolDefinition` 仅从脚本可用的内置工具与 `"direct"` MCP 工具中选取内联 `.d.ts` 声明（未内联的命名空间标记为 `(tools not listed)`），在第 1 轮绝不等待 `"on-demand"` MCP 连接，且在 `"on-demand"` 服务器连接后也绝不改写 `codemode` 的静态描述。无论该构建器还是其他任何工具目录构建器，都不会仅为生成静态描述而连接 `"on-demand"` 服务器。
 - **有界目录预热与未决服务器可重试机制。** 未配置 `"on-demand"` MCP 服务器的会话——或其可连 `"on-demand"` 服务器已通过 `penguin mcp` 或前序 `codemode` 运行完成结算的会话——直接以零连接等待构建 QuickJS 引导环境。每当 `codemode` 执行启动时仍有可连的 `"on-demand"` 服务器处于 `pending` 状态（包括前一次因触及 30 秒发现总挂钟上限而尚未轮到的服务器），`McpToolProvider` 会先对这批仍处于 `pending` 的服务器运行一次有界发现再填充 QuickJS 引导环境，不依赖脆弱的 JS 源码启发式扫描，确保任意动态访问（`const bag = tools; bag[input.id]`、`Object.keys(tools)`、`ALL_TOOLS`、`searchTools`、`describeTool`）看到一致的目录。仅声明 `resources` 而未声明 `tools` 的纯资源 MCP 服务器向 `ALL_TOOLS` 贡献零条目且不报错；已禁用工具、仅限直接调用的工具、`codemode` 自身，以及达到子代理深度上限时的 `run_subagent` 与 `input_subagent` 继续排除在外。
 
 ### 连接生命周期、发现边界与轨迹语义
 
+- **连接时机。** 分片打开时绝不与 `"on-demand"` 服务器握手，也绝不等待它们：静态提示词与 `UniConfig.tools` 仅由配置构建。宿主可在 Session 启动时于后台开始连接 `"on-demand"` 服务器，也可让每个服务器在首次使用时懒连接；无论哪种方式，结果只进入 `McpToolProvider` 的注册表与侧文件，绝不进入提示词。只需静态描述的工具目录构建器（`# Environment` 服务器列表、CodeMode 的静态工具定义，或日后的其他构建器）只读取配置与已结算的目录，绝不强制发起连接。
+- **`"on-demand"` 目录实时更新，`"direct"` 工具列表冻结。** 由于缓存前缀中没有任何 `"on-demand"` Schema，`"on-demand"` 服务器可在断连后重连，宿主也会响应其 `notifications/tools/list_changed`（以及资源列表变更）重新列举，使发现结果始终反映服务器当前目录。分片内已保留的扁平别名仍绑定原目标；服务器已移除的工具在调用时失败。`"direct"` 服务器保持按分片冻结的语义：其工具列表属于 `UniConfig.tools`，只在下一个分片才会变化。
+- **本地服务器空闲停止。** 在一段空闲期（默认十分钟，可配置）内没有在途调用、待决审批或进行中发现的 `stdio` `"on-demand"` 服务器可被停止，下次使用时再懒启动。这为装了很多服务器、实际只用其中几个的 Agent 限住了内存；远端 `http`/`sse` 连接可按同一规则关闭。空闲停止是正常停止而非断连，绝不会让调用失败。需要跨调用保持状态的服务器可按条目关闭此行为。
 - **Session 级发现边界、独立能力协商与共享等待方取消。**
   - *跨分页截止时间与按能力列举*：对每个服务器，`connectTimeoutMs` 作为**单一挂钟截止时间**统一约束传输建立、`initialize` 与分页发现。`initialize` 完成后，`McpToolProvider` 仅在服务器声明 `capabilities.tools` 时调用 `tools/list`，仅在声明 `capabilities.resources` 时调用 `resources/list` 与 `resources/templates/list`（使纯工具或纯资源服务器不会因未实现另一类列表接口而报错）。
   - *Session 级并发上限与原始流式发现限额*：`McpToolProvider` 在**整场 Session 范围**内跨所有并发 CLI 与 `codemode` 调用方强制最多同时进行 **4** 个服务器连接，单次发现请求总挂钟上限为 30 秒；触及 30 秒上限时尚未轮到的服务器保持 `pending` 状态（在 `stderr` / 诊断中提示）留待后续请求继续尝试，而非永久标为不可用。目录体积在**读取每次发现响应的原始传输字节流期间——在缓冲或 JSON 解码超限分页之前**——实时校验（一旦跨越阈值立即中止响应流与后续分页），上限为单服务器 **1,000** 条工具加资源或 **4 MiB（4,194,304 UTF-8 字节）**、整场 Session **16 MiB（16,777,216 UTF-8 字节）**。
@@ -256,7 +271,10 @@ return checks.filter(Boolean);
 
 1. **已打开的 Trace 分片（`!resumed.contextClosed`）。** 恢复包含已记录 `tool_list_ready` 事件的未关闭分片时，直接将该事件中记录的**完整有序 `ToolDefinition[]` 快照**（含精确的工具 Schema、描述、顺序以及 `codemode` 已编译的静态描述）原样恢复为 `UniConfig.tools`，与已记录的 `session_meta.system_prompt` 配对使用，并从 `<sessionId>.mcp.jsonl` 还原该分片持久化的别名到 `{ server, kind, remoteName }` 绑定表。若恢复出的某个别名缺少持久化绑定，且在当前 `AgentState` 中匹配零个或多个候选 `{ server, remoteName }` 目标，则该别名的派发默认拒绝（`mcp_alias_binding_mismatch`），绝不盲猜或改绑到其它服务器。运行期实际派发仍按当前 `AgentState` 权限、服务器可用性与 `SandboxPolicy` 实时校验，使已移除或收紧的工具在执行期默认拒绝，而不改写历史提示词前缀。缺少 `tool_list_ready` 快照的旧版或中断未关闭分片，只要当前 MCP 暴露设置会改变未知的旧工具前缀，即在下一次请求前主动轮换到新的 Trace 分片边界。
 2. **插件重装覆盖来源记录。** 已安装的插件 MCP 条目显式记录运维者覆盖来源（`overrides?: { exposure?: boolean; permission?: boolean }`，在运维者修改对应字段时写入）。更新插件时，带 `overrides` 的条目保留运维者锁定的字段，未锁定字段跟随新清单；缺少 `overrides` 的存量旧插件条目采用更严格的权限合并规则（旧条目与新清单之间 `"rw"` 优先于 `"auto"` 或 `"r"`，确保运维者手动收紧为 `"rw"` 或新清单收紧为 `"rw"` 都不会静默丢失），直至被显式编辑。
-3. **磁盘存量省略 `exposure` 的 `tools.mcpServers[]` 条目。** 依据仓库兼容性规则（要求将磁盘存量配置的迁移取舍呈交维护者决策，而非单方面替用户选定策略），磁盘存量配置中省略 `exposure` 的四种可选处理方案统一列入[未决问题](#unresolved-questions)，在实现合入前由维护者拍板。
+3. **磁盘存量省略 `exposure` 的 `tools.mcpServers[]` 条目。**
+   - *不处理会坏什么。* 若在所有地方都把省略的 `exposure` 读作 `"on-demand"`，每个现有 Agent 都会在下一个分片从 `UniConfig.tools` 中失去全部 `mcp__<server>__<tool>`。点名这些工具的自定义提示词、钩子与无头 SDK 嵌入方、以原生方式调用它们的小模型 Agent，以及没有任何可达入口的 Agent，都会在自身未做任何改动的情况下失去这些工具。
+   - *决定。* 本特性发布时已存在于磁盘、且省略 `exposure` 的条目保持 `"direct"` 行为，现有 Agent 不受影响。发布后新建的条目（经 Web App、CLI、插件安装或手工编辑）默认为 `"on-demand"`。该规则只执行一次：包含本特性的版本首次加载本特性之前写入的 Agent State 时，为每个缺少 `exposure` 的此类条目写入显式的 `exposure: "direct"`；此后省略即表示 `"on-demand"`，不再有其他特例。被写入该值的插件条目按规则 2 视为运维者锁定了 `exposure`，之后的插件更新不会翻转它。
+   - *保留多久。* 这一次性写入步骤属于兼容代码。只要仍有受支持的升级路径可能加载本特性之前写入的 Agent State，它就在所有加载 Agent State 的宿主（服务端、CLI 与无头 SDK）上保留。由 Agent State 加载的维护者在放弃这些升级路径的版本中移除它，前提是该写入步骤已在所有此类宿主上随用户能够经过的某个版本发布。
 
 ## Invariants
 [invariants]: #invariants
@@ -291,6 +309,12 @@ return checks.filter(Boolean);
 
 外部操作在管道或 HTTP 连接断开前可能已修改远端状态。禁止自动重新提交操作、同时允许下一次请求懒重连恢复服务，可在不轮换模型上下文的前提下恢复可用性并杜绝重复写入风险。
 
+### 分片打开不依赖按需服务器
+
+> 无论配置了多少按需服务器、它们处于何种状态，[连接生命周期管理](./PRFC-0047-on-demand-mcp.zh.md#连接生命周期发现边界与轨迹语义)仍然在不连接、不等待、不列举其中任何一个的情况下打开上下文分片，且为模型构建的任何静态描述都不会强制其中任何一个发起连接。
+
+按需暴露的意义在于，未使用的服务器在分片开始时不产生任何开销。若分片打开或静态目录与按需服务器握手，即便 Schema 本身不进入提示词，首字阻塞与运行全部已装服务器的内存开销也会回来。
+
 ## Drawbacks
 [drawbacks]: #drawbacks
 
@@ -305,28 +329,30 @@ return checks.filter(Boolean);
 | --- | --- |
 | 将新增 MCP 条目的默认值保持为 `"direct"` | 安装 MCP 插件的用户极少手动调整 YAML；新增条目默认 `"direct"` 会让数万 Token 的前缀占用与第 1 轮握手阻塞在开箱状态下持续存在 |
 | 新增内置 `mcp_search` 与 `mcp_call` JSON 工具 | 永久扩大每个 Agent 的静态内置工具菜单，且要么只能在 `tool_call_output` 历史中暴露有损裁剪或未过滤载荷，要么必须另行发明一套重复 Shell 管道与 JavaScript 能力的专用投影、分页与落盘 DSL |
-| 依赖供应商私有 `defer_loading` 或分片中途改写 `UniConfig.tools` | 仅在支持服务端工具搜索的网关上原生有效；跨 `@prismshadow/mmsp` 供应商模拟会在分片中途改写 `UniConfig.tools`，使上游提示词缓存失效 |
+| 面向模型的 `tool_search`，在分片中途把命中的 Schema 加载进 `UniConfig.tools` | 仅在供应商原生支持延迟工具定义（`defer_loading`）时才不产生缓存未命中；在其余所有 `@prismshadow/mmsp` 供应商上，分片中途新增 Schema 会改变请求的 `tools`，使缓存前缀从头失效。逐个供应商适配会把供应商专属逻辑带进 core，而 core 必须保持供应商中立。仅当 MMSP 跨供应商原生支持延迟加载时再重新评估 |
 | 不经宿主桥接，直接在 `exec_command` 内裸起 MCP 服务器 | 需要向 Shell 暴露 MCP 服务器密钥与请求头，绕过源会话 `permission`、`pre_tool_use` / `post_tool_use` 钩子与 `ApprovalRegistry`，且每次命令均需重新冷启动 `stdio` 进程 |
+| 让 CLI 等待 CodeMode，或只通过 CodeMode 提供按需 MCP | CodeMode 需显式开启，其首版也不把 MCP 工具纳入目录；把按需 MCP 绑在它上面，会让所有未开启 CodeMode 的 Agent（即默认情况）没有任何按需路径 |
 | 当两条入口均不可达时自动将 `"on-demand"` 提升为 `"direct"` | 会把庞大 MCP Schema 集合静默注入运维者有意关闭了 Shell 与脚本执行的受限会话或子代理上下文中；发出警告并省略不可达提示更具可预期性 |
+| 对已有条目同样把省略的 `exposure` 读作 `"on-demand"`，并在文档中说明 `exposure: "direct"` | 每个现有 Agent 都会在下一个分片改变行为，没有可达入口的 Agent 会失去其 MCP 工具；见[兼容性](#兼容性已打开分片恢复与插件更新) |
+| 按 Agent State 代际永久保留对省略 `exposure` 的两种解读 | 把一次性升级变成每个配置读取方都要永远背着的分支，且没有移除条件 |
+| 只做提示（Web App 提示与 CLI 警告），由用户自行开启 | 现有 Agent 用不上新默认值，Token 开销依旧，而无头用户很少看到任何一种提示 |
+
+`pi` 与 Claude Code 都会按需把延迟的 Schema 加载进模型的工具列表。`pi` 按服务器或按工具设置暴露模式（`codemode`、`deferred`、`direct`、`hidden`），通过 `tool_search` 加载 `deferred` 工具，并通过向对话追加刷新后的 `mcp_servers` 提示词段落、而非改写先前消息来保住前缀缓存。Claude Code 默认开启工具搜索，把 MCP 工具标记为 `defer_loading`，依靠 Anthropic API 让延迟的定义不进入缓存前缀。PenguinHarness 既不能假定使用 Anthropic API，也不能假定单一供应商，因此把 Schema 完全挡在 `tools` 之外。其按分片冻结、只在新分片打开时重写的 `# Environment` 摘要，在缓存效果上等价于 `pi` 的追加做法：两者都从不改写先前请求已经发送过的字节。
 
 ## Prior art
 [prior-art]: #prior-art
 
 - **Microsoft Freehand**（Zezi Zeng 等，*Freehand: The Bitter Lesson Comes to Agent Harnesses*，`arXiv:2612.02442`，Microsoft Research，2026）。评估了一套由精简运行时提示词、单一 Shell 工具、模型自编辑对话历史与每轮成本/上下文计量表组成的完整极简底座——该完整底座在多项终端与操作系统基准上以更低成本超越更沉重的脚手架——并在其案例分析中展示了模型如何按需查看 CLI 帮助、在冗长工具输出写入历史前用 Unix 管道过滤结果。`PRFC-0047` 通过 `penguin mcp` 采纳了这一 Shell 管道发现与输出收敛模式，同时把实际执行路由回 Session 宿主桥接层，以保留宿主托管的 MCP 传输连接、沙盒隔离、持久 `stdio` 连接与人工审批。
-- **Anthropic 开发者平台 `ToolSearch` 与 Claude Code 延迟 MCP 加载**（Anthropic，*Introducing advanced tool use on the Claude Developer Platform*，2025；Claude Code MCP 文档）。Anthropic 报告在其开发者平台多服务器示例中，将 MCP Schema 延迟到 `ToolSearch`（`defer_loading: true`）之后减少了 85% 的示例 Token 用量，而 Claude Code 默认的 `auto` 工具搜索模式会在 MCP Schema 超出所配置的上下文窗口百分比阈值时延迟加载。由于 PenguinHarness 经由 MMSP 路由异构模型供应商——在分片中途改写 `UniConfig.tools` 会使提示词缓存失效，且直接工具调用仍会把未过滤响应写入模型上下文——`PRFC-0047` 在单分片内严格保持 `UniConfig.tools` 不可变，并将 CLI/CodeMode 按需发现与 Shell 及 JS 输出过滤结合起来。
-- **`pi`**（`@earendil-works/pi-coding-agent` 与 `@earendil-works/pi-codemode`，原包名 `@mariozechner/pi-coding-agent`）。将默认内置工具集收敛为四项原语（`read`、`write`、`edit`、`bash`），把延迟加载的 MCP 服务器与静态工具 Schema 分离，并在 QuickJS 沙箱内提供 `ALL_TOOLS`、`searchTools` 与 `describeTool`。与 `pi` 在后台连接完成后可向对话追加更新版服务器摘要消息的做法不同，`PRFC-0047` 在分片打开时仅由静态元数据冻结 `# Environment` 列表，连接完成时不向对话追加任何消息。
-- **Cloudflare Code Mode 与提案中的 Penguin CodeMode**（Cloudflare，*Code Mode*，2025；Anthropic，*Code execution with MCP*，2025；提案中的 [PRFC-0044](./PRFC-0044-codemode.zh.md)）。确立了将工具 Schema 编译为 TypeScript 声明并在隔离沙箱内编排多步调用的范式。`PRFC-0047` 设计为与提案中的 `PRFC-0044` 共用 `McpToolProvider`、词法打分与嵌套审批处理，在未开启 `codemode` 或单条 Unix 管道比编写 JS 脚本更直接时提供零配置的 `penguin mcp` 终端入口。
+- **Anthropic 开发者平台工具搜索与 Claude Code MCP**（[*Introducing advanced tool use on the Claude Developer Platform*](https://www.anthropic.com/engineering/advanced-tool-use)，Anthropic，2025；[Claude Code MCP 文档](https://code.claude.com/docs/en/mcp)）。Anthropic 报告在其多服务器示例中，将 MCP Schema 延迟到工具搜索（`defer_loading: true`）之后减少了 85% 的示例 Token 用量。Claude Code 默认开启工具搜索，通过 `defer_loading` 延迟 MCP 工具，提供阈值模式，并允许单个服务器改回预先加载。由于 PenguinHarness 经由 MMSP 路由异构模型供应商——在分片中途改写 `UniConfig.tools` 会使提示词缓存失效，且直接工具调用仍会把未过滤响应写入模型上下文——`PRFC-0047` 在单分片内严格保持 `UniConfig.tools` 不可变，并将 CLI 按需发现与 Shell 输出过滤结合起来。
+- **`pi`**（`@earendil-works/pi-coding-agent` 与 `@earendil-works/pi-codemode`，原包名 `@mariozechner/pi-coding-agent`；[*You said no MCP*](https://earendil.com/posts/you-said-no-mcp/)，Earendil，2026-09-29；MCP 文档位于 [pi-mono 仓库](https://github.com/badlogic/pi-mono)的 coding agent 文档中）。`pi` 推翻了此前不支持 MCP 的立场，把 MCP 纳入核心。它将默认内置工具集收敛为四项原语（`read`、`write`、`edit`、`bash`），为每个服务器或工具设置暴露模式（默认 `codemode`，另有 `deferred`、`direct`、`hidden`），通过带排序的 `tool_search` 加载 `deferred` 工具，在 QuickJS 沙箱内提供 `ALL_TOOLS`、`searchTools` 与 `describeTool`，向脚本返回完整的 MCP `CallToolResult`，并追加刷新后的 `mcp_servers` 提示词段落而非改写先前消息。`PRFC-0047` 与之共享服务器与静态 Schema 分离以及缓存纪律，不同之处在于以 Shell CLI 作为首个入口，且从不把 Schema 加载进模型工具列表。
+- **`pi-mcp-adapter`**（[nicobailon/pi-mcp-adapter](https://github.com/nicobailon/pi-mcp-adapter)）。服务器在首次调用时启动，默认空闲十分钟后停止，并为有状态服务器提供保活选项。其文档测量了装有 100 个服务器、实际使用 3 个的情形：全部启动要占用数 GB 内存，而懒启动只运行这 3 个，空闲后一个都不运行。`PRFC-0047` 对 `stdio` `"on-demand"` 服务器的空闲停止沿用这一做法。
+- **Cloudflare Code Mode 与提案中的 Penguin CodeMode**（Cloudflare，*Code Mode*，2025；Anthropic，*Code execution with MCP*，2025；提案中的 [PRFC-0044](./PRFC-0044-codemode.zh.md)）。确立了将工具 Schema 编译为 TypeScript 声明并在隔离沙箱内编排多步调用的范式。`PRFC-0047` 设计为在提案中的 `PRFC-0044` 纳入 MCP 工具后，与之共用 `McpToolProvider`、工具目录、词法打分、调用结果契约与嵌套审批处理；而 `penguin mcp` 在未开启 `codemode` 或单条 Unix 管道比编写 JS 脚本更直接时可独立使用。
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-1. **磁盘存量省略 `exposure` 的 `tools.mcpServers[]` 条目的维护者兼容决策（涵盖 Web App、CLI 与无头 SDK 用户）。** 包含 `tool_list_ready` 的已打开 Trace 分片始终还原其已记录的静态工具定义直至压缩，新添加的 MCP 条目默认为 `"on-demand"`。对于磁盘存量 `system_config.yaml` 中省略 `exposure` 的条目，将省略解释为 `"on-demand"` 会在下一个分片改变行为：直接调用 `mcp__<server>__<tool>` 的自定义提示词、钩子、无头 SDK 嵌入方或小模型 Agent，以及 `exec_command` 与 `codemode` 均不可达的 Agent，若不处理将失去 `UniConfig.tools` 直接暴露，须在实现合入前由维护者从以下四种策略中择一拍板：
-   - *方案 A（采用新默认值并文档化 `exposure: "direct"`）*：在 Web 与无头安装中省略 `exposure` 一律表示 `"on-demand"`，需要直接别名的调用方显式设置 `exposure: "direct"`（零长期兼容代码成本）。
-   - *方案 B（一次性配置迁移）*：在服务端与 CLI/SDK 启动升级 Agent State 时，为缺少 `exposure` 的存量 `tools.mcpServers[]` 条目补写 `exposure: "direct"`，此后新增条目默认为 `"on-demand"`（由 `packages/core/src/state` 负责，待迁移前 Agent State 版本退出支持升级路径后移除）。
-   - *方案 C（双格式版本门控）*：在无头与 Web 宿主上统一按 `harness_meta` / Agent State 代际区分省略值含义，直至指定发版移除旧分支。
-   - *方案 D（Web App MCP 设置页提示配合面向无头用户的 CLI `penguin config` 告警）*。
-2. **`network: none` 沙盒下挂载本地 IPC 通道的方案。** 与 [PRFC-0044](./PRFC-0044-codemode.zh.md#unresolved-questions) 共用运行绑定本地通道的选型，决定 `network: none` 沙盒是否在 `<root>/run` 下为 `penguin mcp` 与 `penguin codemode` 挂载单次运行专属的 Unix 域套接字/命名管道，还是将 `network: none` 会话限制为仅使用进程内 `codemode({ code })`。
-3. **MCP 服务器 `instructions` 字段的可选查看方式。** [MCP 规范](https://modelcontextprotocol.io/specification/)允许 `initialize` 响应携带 `instructions`。由于 `"on-demand"` 服务器在分片打开后懒连接，未来若暴露该字段应放在 `penguin mcp servers` / `penguin mcp schema` 输出中而非 `# Environment` 内，并在实现时审视提示词注入风险。
+1. **`network: none` 沙盒下挂载本地 IPC 通道的方案。** 与 [PRFC-0044](./PRFC-0044-codemode.zh.md#unresolved-questions) 共用运行绑定本地通道的选型，决定 `network: none` 沙盒是否在 `<root>/run` 下为 `penguin mcp` 与 `penguin codemode` 挂载单次运行专属的 Unix 域套接字/命名管道，还是让 CLI 入口在 `network: none` 下不可达；后一种情况下，此类会话只能在 PRFC-0044 纳入 MCP 工具后经由进程内 `codemode({ code })` 使用按需 MCP。
+2. **MCP 服务器 `instructions` 字段的可选查看方式。** [MCP 规范](https://modelcontextprotocol.io/specification/)允许 `initialize` 响应携带 `instructions`。由于 `"on-demand"` 服务器在分片打开后懒连接，未来若暴露该字段应放在 `penguin mcp servers` / `penguin mcp schema` 输出中而非 `# Environment` 内，并在实现时审视提示词注入风险。
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
@@ -341,4 +367,4 @@ return checks.filter(Boolean);
 
 ### v1.0.0
 
-- 初始版本：提出单服务器 `exposure`（`"on-demand"` 与 `"direct"`）、按分片冻结的 `# Environment` 摘要中展示元数据的前置分离、分片保留的 `mcp__*` 别名及无歧义 `{ server, kind, remoteName }` / `mcp_resource__<server>` 身份、带默认拒绝钩子的单一内部 `Environment` 执行内核、子进程凭据与审批路由隔离、审批期间暂停 `exec_command` 让出计时器的前台调用绑定桥接令牌、对 HTTP/SSE MCP 传输层执行实时 `SandboxPolicy` 重验与套接字级回环检查、Session 级流式发现限额与可关联的 `.mcp.jsonl` 侧文件轨迹、精确还原 `tool_list_ready` 的已打开分片恢复与插件覆盖来源记录规则、与提案中 `PRFC-0044` CodeMode 的组合契约，以及五条概念级不变量。
+- 初始版本：提出单服务器 `exposure`（`"on-demand"` 与 `"direct"`），磁盘上已有且省略该字段的条目一次性写入 `"direct"`，之后新建的条目默认为 `"on-demand"`；以 `exec_command` 内的 `penguin mcp` CLI 作为可独立成立的入口，提案中的 `PRFC-0044` CodeMode 在纳入 MCP 工具后作为第二个使用方加入；两者共用统一的 MCP 调用结果契约；分片打开时绝不与按需服务器握手、跟随其目录变化并停止空闲本地服务器的连接时机；按分片冻结的 `# Environment` 摘要中展示元数据的前置分离；分片保留的 `mcp__*` 别名及无歧义 `{ server, kind, remoteName }` / `mcp_resource__<server>` 身份；带默认拒绝钩子的单一内部 `Environment` 执行内核；子进程凭据与审批路由隔离，OAuth 登录交由 PRFC-0048；前台调用绑定的桥接令牌；对 HTTP/SSE MCP 传输层执行实时 `SandboxPolicy` 重验与套接字级回环检查；Session 级流式发现限额与可关联的 `.mcp.jsonl` 侧文件轨迹；精确还原 `tool_list_ready` 的已打开分片恢复与插件覆盖来源记录规则；以及六条概念级不变量。
