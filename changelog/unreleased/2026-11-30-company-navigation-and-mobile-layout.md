@@ -3,6 +3,7 @@
 - **Date:** 2026-11-30
 - **Type:** fix
 - **Scope:** `web`, `ui`, `library/organization`
+- **PR:** [#1998](https://github.com/Prism-Shadow/penguin-harness/pull/1998)
 
 [中文版](2026-11-30-company-navigation-and-mobile-layout.zh.md)
 

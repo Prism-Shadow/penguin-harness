@@ -191,7 +191,9 @@ export function Toaster() {
   return createPortal(
     <>
       <ToastStack items={items} onDismiss={dismiss} />
-      <ToastStack items={items} onDismiss={dismiss} placement="bottom" />
+      {items.some((t) => t.placement === "bottom") && (
+        <ToastStack items={items} onDismiss={dismiss} placement="bottom" />
+      )}
     </>,
     document.body,
   );
