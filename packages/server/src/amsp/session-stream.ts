@@ -1,27 +1,7 @@
 /**
- * AMSP's Session stream: one handler behind both doors.
- *
- *   GET /api/amsp/v1/sessions/:sessionId/stream   the key door (routes.ts), gated by the Agent's key
- *   GET /api/sessions/:sessionId/amsp             the cookie door (http/routes/sessions.ts), the
- *                                                 same Project access as the Web App's `/stream`
- *
- * It subscribes to the Session's channel and writes what AMSP is made of: every record with its
- * `id:` and `event: ping` on the 20-second beat. A `Last-Event-ID` (or `lastEventId`) the buffer
- * no longer holds is refused before any stream starts: 409 `resync_required`, the API's JSON
- * error, after which the reader reads the history and subscribes afresh. Nothing the Web App's
- * internal stream adds is written: no `server_event` (task state, approval requests, titles, goal
- * progress), no initial snapshot, no replay of pending approvals — approvals are the
- * `…/approvals` resource. The internal stream, `GET /api/sessions/:sessionId/stream`, writes what
- * it always wrote.
+ * Compat shim: the AMSP session stream now lives in the platform library
+ * (`@prismshadow/penguin-library-platform/amsp/session-stream`). Every existing
+ * import site keeps working through this re-export; the shim goes away once
+ * the platform package is wired and the old import sites are repointed.
  */
-import type { Context } from "hono";
-import { sseEndpoint } from "../http/sse.js";
-import type { SseEndpointOptions, StreamedChannel } from "../http/sse.js";
-
-export function amspSessionStream(
-  c: Context,
-  channel: StreamedChannel,
-  access: Pick<SseEndpointOptions, "revocation" | "authorize"> = {},
-): Response {
-  return sseEndpoint(c, channel, { amsp: true, ...access });
-}
+export * from "@prismshadow/penguin-library-platform/amsp/session-stream";
