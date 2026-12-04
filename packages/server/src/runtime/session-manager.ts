@@ -501,10 +501,17 @@ export function isHumanInput(input: readonly AmspRecord[]): boolean {
   });
 }
 
-function hasBackgroundWork(runtime: RuntimeSession): boolean {
+function hasRunningSubagents(runtime: RuntimeSession): boolean {
   return !!(
     runtime.hasRunningBackgroundSubagents?.() ||
-    runtime.listBackgroundCommands?.().some((command) => command.running)
+    runtime.listBackgroundSubagents?.().some((child) => child.running)
+  );
+}
+
+function hasBackgroundWork(runtime: RuntimeSession): boolean {
+  return (
+    hasRunningSubagents(runtime) ||
+    !!runtime.listBackgroundCommands?.().some((command) => command.running)
   );
 }
 
@@ -546,8 +553,11 @@ function backgroundTaskCounts(session: RuntimeSession): SessionBackgroundTasks {
 /** A loaded Session doing something: a Task, a compaction, queued input, or background work. */
 function entryInUse(entry: RuntimeEntry): boolean {
   if (entry.status !== "idle" || entry.queuedModel || entry.followUps.length > 0) return true;
-  const background = backgroundTaskCounts(entry.session);
-  return background.processes > 0 || background.subagents > 0;
+  if (hasBackgroundWork(entry.session)) return true;
+  for (const old of entry.retired?.keys() ?? []) {
+    if (hasBackgroundWork(old)) return true;
+  }
+  return false;
 }
 
 function matchesModel(a: ModelRefDto, b: ModelRefDto): boolean {
@@ -639,6 +649,7 @@ interface ChildSession {
  */
 interface HostedChildState {
   parentSessionId: string;
+  parentEntryRef: WeakRef<RuntimeEntry>;
   publishedStatus: SessionStatus;
   contextWindow?: SessionMetaPayload["model_context_window"];
   taskOpen: boolean;
@@ -721,6 +732,33 @@ export class SessionManager {
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
   private readonly hostedChildren = new Map<string, HostedChildState>();
+  /** Per-Session load mutex (serializes `ensureEntry` independently of `locks`); auto-cleaned once drained. */
+  private readonly loadLocks = new Map<string, Promise<unknown>>();
+  /** Old->new `sessionId` mapping retained while `locks` or `loadLocks` waiters for a self-healed id drain. */
+  private readonly healedIds = new Map<string, string>();
+  /** Entries pinned across awaited hook/preparation steps between `ensureEntry` and launching a drive. */
+  private readonly activePins = new WeakMap<RuntimeEntry, number>();
+  /** Projects currently being deleted via `beginProjectDeletion`..`endProjectDeletion`. */
+  private readonly deletingProjects = new Set<string>();
+  /** Projects whose `abortProject` teardowns are still settling. */
+  private readonly abortingProjects = new Map<string, Set<symbol>>();
+  /** Coalesced in-flight `shutdown()` promise so repeated callers await the same drain. */
+  private shutdownDrain: Promise<void> | null = null;
+  /** Cleanups for evicted or discarded runtimes still settling in the background, kept reachable for racing deletions and shutdown. */
+  private readonly evictingCleanups = new Set<{
+    sessionId: string;
+    projectId: string;
+    agentId: string;
+    cleanup: Promise<void>;
+  }>();
+  /** In-flight `ensureEntry` loads so a deletion or shutdown starting mid-load cancels the insertion and awaits disposal. */
+  private readonly inflightLoads = new Set<{
+    sessionId: string;
+    projectId: string;
+    agentId: string;
+    aborted: boolean;
+    cleanup: Promise<void>;
+  }>();
   /** Open streaming fragments and the current run's records (fed by drive, served to GET /messages; see live-tail.ts). */
   private readonly liveTail: LiveTail;
   private readonly sweepTimer: NodeJS.Timeout;
@@ -931,34 +969,48 @@ export class SessionManager {
   ): Promise<SubagentMessageOutcome> {
     // Loaded under the lock every other load takes: two concurrent loads would leave two
     // runtimes, and the one dropped from the table would escape the Session's deletion.
-    const entry = await this.withLock(sessionId, () => this.ensureEntry(sessionId));
-    entry.lastActivityMs = Date.now();
-    const parent = this.deps.sessions.findById(sessionId);
-    let resume: { agentId: string; subagentId?: string } | undefined;
-    const managed = this.childOwner(entry, childSessionId);
-    if (managed && this.entryStatusOf(childSessionId) === "idle")
-      return (await managed.sendToBackgroundSubagent?.(childSessionId, messages)) ?? "gone";
-    if (parent && this.entries.has(childSessionId)) {
-      const owned = await this.deps.traces?.ownedSubagents(parent);
-      if (owned?.some((child) => child.sessionId === childSessionId)) {
-        const delivered = await this.startTask(childSessionId, messages, { steerIfBusy: true });
-        return delivered.steered ? "steered" : "started";
+    const entry = await this.withLock(sessionId, async () => {
+      const loaded = await this.ensureEntry(sessionId);
+      this.retainEntry(loaded);
+      return loaded;
+    });
+    try {
+      entry.lastActivityMs = Date.now();
+      const parent = this.deps.sessions.findById(entry.sessionId);
+      let resume: { agentId: string; subagentId?: string } | undefined;
+      const managed = this.childOwner(entry, childSessionId);
+      if (managed && this.entryStatusOf(childSessionId) === "idle") {
+        this.assertLiveEntry(entry);
+        return (await managed.sendToBackgroundSubagent?.(childSessionId, messages)) ?? "gone";
       }
+      if (parent && this.entries.has(childSessionId)) {
+        const owned = await this.deps.traces?.ownedSubagents(parent);
+        this.assertLiveEntry(entry);
+        if (owned?.some((child) => child.sessionId === childSessionId)) {
+          const delivered = await this.startTask(childSessionId, messages, { steerIfBusy: true });
+          return delivered.steered ? "steered" : "started";
+        }
+      }
+      if (
+        parent &&
+        !entry.session
+          .listBackgroundSubagents?.()
+          .some((child) => child.sessionId === childSessionId)
+      ) {
+        const owned = await this.deps.traces?.ownedSubagents(parent);
+        const child = owned?.find((row) => row.sessionId === childSessionId);
+        if (child?.agentId)
+          resume = { agentId: child.agentId, ...(child.alias ? { subagentId: child.alias } : {}) };
+      }
+      this.assertLiveEntry(entry);
+      return (
+        (await entry.session.sendToBackgroundSubagent?.(childSessionId, messages, {
+          ...(resume ? { resume } : {}),
+        })) ?? "gone"
+      );
+    } finally {
+      this.releaseEntry(entry);
     }
-    if (
-      parent &&
-      !entry.session.listBackgroundSubagents?.().some((child) => child.sessionId === childSessionId)
-    ) {
-      const owned = await this.deps.traces?.ownedSubagents(parent);
-      const child = owned?.find((row) => row.sessionId === childSessionId);
-      if (child?.agentId)
-        resume = { agentId: child.agentId, ...(child.alias ? { subagentId: child.alias } : {}) };
-    }
-    return (
-      (await entry.session.sendToBackgroundSubagent?.(childSessionId, messages, {
-        ...(resume ? { resume } : {}),
-      })) ?? "gone"
-    );
   }
 
   /**
@@ -1079,13 +1131,27 @@ export class SessionManager {
    */
   sessionInUse(sessionId: string): boolean {
     if (this.deletingSessions.has(sessionId)) return true;
+    for (const item of this.evictingCleanups) {
+      if (item.sessionId === sessionId) return true;
+    }
+    for (const item of this.inflightLoads) {
+      if (item.sessionId === sessionId) return true;
+    }
     const entry = this.entries.get(sessionId);
-    if (entry !== undefined && entryInUse(entry)) return true;
+    if (entry !== undefined && (entryInUse(entry) || (this.activePins.get(entry) ?? 0) > 0)) {
+      return true;
+    }
     const root = this.childRoots.get(sessionId);
     if (root === undefined || root === sessionId) return false;
     if (this.deletingSessions.has(root)) return true;
+    for (const item of this.evictingCleanups) {
+      if (item.sessionId === root) return true;
+    }
     const rootEntry = this.entries.get(root);
-    return rootEntry !== undefined && entryInUse(rootEntry);
+    return (
+      rootEntry !== undefined &&
+      (entryInUse(rootEntry) || (this.activePins.get(rootEntry) ?? 0) > 0)
+    );
   }
 
   /**
@@ -1094,9 +1160,24 @@ export class SessionManager {
    * deleted. What the Agent's shared folders (its tool environments) wait on.
    */
   agentInUse(projectId: string, agentId: string): boolean {
-    if (this.deletingAgents.has(agentKey(projectId, agentId))) return true;
+    if (
+      this.isProjectDeleting(projectId) ||
+      this.deletingAgents.has(agentKey(projectId, agentId))
+    ) {
+      return true;
+    }
+    for (const item of this.evictingCleanups) {
+      if (item.projectId === projectId && item.agentId === agentId) return true;
+    }
+    for (const item of this.inflightLoads) {
+      if (item.projectId === projectId && item.agentId === agentId) return true;
+    }
     for (const entry of this.entries.values()) {
-      if (entry.projectId === projectId && entry.agentId === agentId && entryInUse(entry)) {
+      if (
+        entry.projectId === projectId &&
+        entry.agentId === agentId &&
+        (entryInUse(entry) || (this.activePins.get(entry) ?? 0) > 0)
+      ) {
         return true;
       }
     }
@@ -1110,6 +1191,28 @@ export class SessionManager {
 
   /** Add a newly created Session to the active table (status idle), avoiding a redundant load on the next Task. */
   adopt(row: SessionRow, session: RuntimeSession): void {
+    if (
+      this.closed ||
+      this.isProjectDeleting(row.projectId) ||
+      this.deletingSessions.has(row.sessionId) ||
+      this.deletingAgents.has(agentKey(row.projectId, row.agentId))
+    ) {
+      this.startTrackedCleanup(row.sessionId, row.projectId, row.agentId, () =>
+        this.startRuntimeCleanup(session),
+      );
+      return;
+    }
+    const existing = this.entries.get(row.sessionId);
+    if (existing) {
+      if (existing.session === session) {
+        existing.generation = this.generationOf(row.projectId, row.agentId);
+        existing.lastActivityMs = Date.now();
+        return;
+      }
+      existing.approvals.denyAll();
+      existing.abort?.abort();
+      void this.evictEntry(row.sessionId, existing);
+    }
     const entry: RuntimeEntry = {
       sessionId: row.sessionId,
       projectId: row.projectId,
@@ -1153,27 +1256,35 @@ export class SessionManager {
    */
   private registerNoticeListener(sessionId: string, session: RuntimeSession): void {
     session.setSubagentResolver?.((address) => this.resolveSubagent(sessionId, address));
-    session.onBackgroundNotice?.(
-      () => void this.state.current?.startBackgroundNoticeTask(sessionId),
-    );
-    session.onBackgroundMessage?.((msg) => this.forwardBackgroundMessage(sessionId, msg));
+    session.onBackgroundNotice?.(() => {
+      const current = this.entries.get(sessionId);
+      if (current?.session === session)
+        void this.state.current?.startBackgroundNoticeTask(sessionId);
+    });
+    session.onBackgroundMessage?.((msg) => this.forwardBackgroundMessage(sessionId, session, msg));
     session.onSubagentState?.(() => {
       const entry = this.entries.get(sessionId);
-      if (entry) this.publishState(entry, entry.status);
+      if (entry && (entry.session === session || entry.retired?.get(session) === null)) {
+        this.publishState(entry, entry.status);
+      }
     });
-    session.onBackgroundState?.(() => this.publishBackgroundTasks(sessionId));
+    session.onBackgroundState?.(() => {
+      const entry = this.entries.get(sessionId);
+      if (entry?.session === session) this.publishBackgroundTasks(sessionId);
+    });
     // The entry-lifetime approve doubles as the children's fallback approval sink: a child
     // approval with no window and no background-launch standing sink escalates to the user
     // (SSE approval_request) instead of parking until the model's next poll — the parent
     // session idle included. Core wraps the sink with the command policy, so a child's `ask`
     // hit routed there arrives with its policy reason and still reaches a person.
     const entry = this.entries.get(sessionId);
-    if (entry) {
+    if (entry && entry.session === session) {
       session.setSubagentApprovalFallback?.(this.entryApprove(entry));
       for (const child of this.subagentsOf(sessionId)) {
         if (!this.hostedChildren.has(child.sessionId)) {
           this.hostedChildren.set(child.sessionId, {
             parentSessionId: sessionId,
+            parentEntryRef: new WeakRef(entry),
             publishedStatus: child.running ? "running" : "idle",
             taskOpen: false,
             awaitingFirstRequest: false,
@@ -1410,9 +1521,14 @@ export class SessionManager {
   }
 
   /** Publishes one live background-subagent message and records its usage (fire-and-forget; the child's own Trace is the durable record). */
-  private forwardBackgroundMessage(sessionId: string, msg: AmspRecord): void {
+  private forwardBackgroundMessage(
+    sessionId: string,
+    sourceSession: RuntimeSession,
+    msg: AmspRecord,
+  ): void {
     const entry = this.entries.get(sessionId);
     if (!entry) return;
+    if (entry.session !== sourceSession && entry.retired?.get(sourceSession) !== null) return;
     // A child producing messages IS session activity: without this stamp the idle sweep
     // measures only the launching task, and a long background run ages into eviction.
     entry.lastActivityMs = Date.now();
@@ -1458,6 +1574,9 @@ export class SessionManager {
     for (const e of this.entries.values()) {
       if (e.projectId === projectId) agentIds.add(e.agentId);
     }
+    for (const item of this.inflightLoads) {
+      if (item.projectId === projectId) agentIds.add(item.agentId);
+    }
     for (const agentId of agentIds) this.invalidateAgentRuntimes(projectId, agentId);
   }
 
@@ -1501,6 +1620,7 @@ export class SessionManager {
     opts?: { queueIfBusy?: boolean; interrupt?: boolean; steerIfBusy?: boolean },
   ): void {
     this.assertOpen();
+    this.assertProjectNotDeletingBySession(sessionId);
     this.assertAgentNotDeleting(sessionId);
     this.assertSessionNotDeleting(sessionId);
     const entry = this.entries.get(sessionId);
@@ -1526,6 +1646,7 @@ export class SessionManager {
   async atIdleBoundary<T>(sessionId: string, operation: () => Promise<T>): Promise<T> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
+      this.assertProjectNotDeletingBySession(sessionId);
       this.assertAgentNotDeleting(sessionId);
       this.assertSessionNotDeleting(sessionId);
       const entry = this.entries.get(sessionId);
@@ -1587,6 +1708,7 @@ export class SessionManager {
   ): Promise<{ sessionId: string; queued: boolean; steered?: boolean }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
+      this.assertProjectNotDeletingBySession(sessionId);
       this.assertAgentNotDeleting(sessionId);
       this.assertSessionNotDeleting(sessionId);
       const hostedOwner = !this.entries.has(sessionId)
@@ -1628,6 +1750,17 @@ export class SessionManager {
       // Each branch below adds the switches' contexts once it is known to take the input;
       // without a switch nothing is awaited, so a plain Task starts exactly as it always did.
       const hooks = opts?.promptHooks ?? [];
+      const resolveInput = async (): Promise<AmspRecord[]> => {
+        if (hooks.length === 0) return input;
+        this.retainEntry(entry);
+        try {
+          const expanded = await withPromptHooks(entry.session, input, hooks);
+          this.assertLiveEntry(entry);
+          return expanded;
+        } finally {
+          this.releaseEntry(entry);
+        }
+      };
       const hostedRunning = this.isHostedChildRunning(entry.sessionId);
       if (
         opts?.interrupt &&
@@ -1636,7 +1769,7 @@ export class SessionManager {
         this.assertQueueRoom(entry);
         this.enqueueInterrupt(entry, {
           id: randomUUID(),
-          input: hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          input: await resolveInput(),
           recall: opts.recall ?? recallStoreOf(input),
           ...(opts.driver !== undefined ? { driver: opts.driver } : {}),
         });
@@ -1649,7 +1782,7 @@ export class SessionManager {
         this.assertQueueRoom(entry);
         entry.followUps.push({
           id: randomUUID(),
-          input: hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          input: await resolveInput(),
           // The original content rides the queue so a recall can hand it back, and so the
           // queued line shows what is waiting (see recallFollowUp). Callers that know more
           // than the input carries pass their own; the rest get it read off the input.
@@ -1664,11 +1797,9 @@ export class SessionManager {
         return { sessionId: entry.sessionId, queued: true };
       }
       this.assertIdle(entry);
-      this.launchTask(
-        entry,
-        hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
-        opts?.driver ?? null,
-      );
+      const launchInput = await resolveInput();
+      this.assertIdle(entry);
+      this.launchTask(entry, launchInput, opts?.driver ?? null);
       return { sessionId: entry.sessionId, queued: false };
     });
   }
@@ -1688,6 +1819,7 @@ export class SessionManager {
   async retryTask(sessionId: string, driver?: string): Promise<{ sessionId: string }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
+      this.assertProjectNotDeletingBySession(sessionId);
       this.assertAgentNotDeleting(sessionId);
       this.assertSessionNotDeleting(sessionId);
       const entry = await this.ensureEntry(sessionId);
@@ -1730,6 +1862,7 @@ export class SessionManager {
   ): Promise<{ sessionId: string }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
+      this.assertProjectNotDeletingBySession(sessionId);
       this.assertAgentNotDeleting(sessionId);
       this.assertSessionNotDeleting(sessionId);
       await this.assertGoalPluginInstalled(sessionId);
@@ -1737,19 +1870,27 @@ export class SessionManager {
       assertNotStranded(entry);
       this.assertIdle(entry);
       const objective = args.objective;
-      // A start hook that fails (its script errs or times out, or the sandbox refuses to run
-      // it) is a refusal naming its reason, with no Task submitted — not an internal error.
-      const started = await entry.session
-        .runUserPromptHook?.("goal", objective, { budget: args.budget })
-        .catch((err: unknown) => {
-          if (err instanceof HttpError) throw err;
-          const reason = err instanceof Error ? err.message : String(err);
-          throw new HttpError(
-            409,
-            "goal_start_failed",
-            `Goal mode could not start: the goal plugin's start hook failed (${reason}).`,
-          );
-        });
+      this.retainEntry(entry);
+      let started: { context?: string } | null | undefined;
+      try {
+        // A start hook that fails (its script errs or times out, or the sandbox refuses to run
+        // it) is a refusal naming its reason, with no Task submitted — not an internal error.
+        started = await entry.session
+          .runUserPromptHook?.("goal", objective, { budget: args.budget })
+          .catch((err: unknown) => {
+            if (err instanceof HttpError) throw err;
+            const reason = err instanceof Error ? err.message : String(err);
+            throw new HttpError(
+              409,
+              "goal_start_failed",
+              `Goal mode could not start: the goal plugin's start hook failed (${reason}).`,
+            );
+          });
+        this.assertLiveEntry(entry);
+        this.assertIdle(entry);
+      } finally {
+        this.releaseEntry(entry);
+      }
       if (!started) throw goalPluginNotInstalled();
       if (!started.context) {
         throw new HttpError(
@@ -1948,7 +2089,13 @@ export class SessionManager {
       await this.withLock(sessionId, async () => {
         if (this.closed || this.deletingSessions.has(sessionId)) return;
         const row = this.deps.sessions.findById(sessionId);
-        if (row && this.deletingAgents.has(agentKey(row.projectId, row.agentId))) return;
+        if (
+          row &&
+          (this.isProjectDeleting(row.projectId) ||
+            this.deletingAgents.has(agentKey(row.projectId, row.agentId)))
+        ) {
+          return;
+        }
         const entry = this.entries.get(sessionId);
         if (!entry || entry.status !== "idle") return;
         const waiting = entry.queuedModel;
@@ -1989,6 +2136,7 @@ export class SessionManager {
   async startCompact(sessionId: string): Promise<{ sessionId: string }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
+      this.assertProjectNotDeletingBySession(sessionId);
       this.assertAgentNotDeleting(sessionId);
       this.assertSessionNotDeleting(sessionId);
       const entry = await this.ensureEntry(sessionId);
@@ -2058,6 +2206,7 @@ export class SessionManager {
   ): Promise<{ sessionId: string; switched: boolean }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
+      this.assertProjectNotDeletingBySession(sessionId);
       this.assertAgentNotDeleting(sessionId);
       this.assertSessionNotDeleting(sessionId);
       const active = this.entries.get(sessionId);
@@ -2104,9 +2253,16 @@ export class SessionManager {
           `This Session already runs on ${ref.provider} / ${ref.modelId}.`,
         );
       }
-      const entry = await this.ensureEntry(sessionId, { switchTo: ref });
-      this.assertIdle(entry);
-      return this.switchUnderLock(entry, ref);
+      // Pinned until the switch has claimed the entry (its run set) or been refused: a stranded
+      // entry left unpinned in between would be dropped as soon as the runtime it replaced
+      // finished disposing, and the switch would then drive a runtime no longer in the table.
+      const entry = await this.ensureEntry(sessionId, { switchTo: ref, retain: true });
+      try {
+        this.assertIdle(entry);
+        return await this.switchUnderLock(entry, ref);
+      } finally {
+        this.releaseEntry(entry);
+      }
     });
   }
 
@@ -2130,9 +2286,7 @@ export class SessionManager {
     // A runtime loaded for this switch alone that the switch did not move is dropped once
     // nothing holds it: the next access loads it the ordinary way.
     const dropUnmoved = (): void => {
-      if (!entry.stranded || this.entries.get(entry.sessionId) !== entry) return;
-      if (entry.status !== "idle" || entry.running !== null || entry.followUps.length > 0) return;
-      this.entries.delete(entry.sessionId);
+      this.tryDropStranded(entry);
     };
     const ac = new AbortController();
     const gen = entry.session.switchModel({
@@ -2611,6 +2765,180 @@ export class SessionManager {
     return "removed";
   }
 
+  private retainEntry(entry: RuntimeEntry): void {
+    this.activePins.set(entry, (this.activePins.get(entry) ?? 0) + 1);
+  }
+
+  private releaseEntry(entry: RuntimeEntry): void {
+    const next = (this.activePins.get(entry) ?? 1) - 1;
+    if (next > 0) {
+      this.activePins.set(entry, next);
+      return;
+    }
+    this.activePins.delete(entry);
+    if (entry.stranded) this.tryDropStranded(entry);
+  }
+
+  private tryDropStranded(entry: RuntimeEntry): void {
+    if (!entry.stranded || this.entries.get(entry.sessionId) !== entry) return;
+    if ((this.activePins.get(entry) ?? 0) > 0) return;
+    if (
+      entry.status !== "idle" ||
+      entry.running !== null ||
+      entry.approvals.size !== 0 ||
+      entry.queuedModel ||
+      entry.followUps.length > 0 ||
+      entry.retired?.size
+    ) {
+      return;
+    }
+    if (hasBackgroundWork(entry.session) || entry.session.hasPendingBackgroundNotices?.()) return;
+    void this.evictEntry(entry.sessionId, entry);
+  }
+
+  private invokeDispose(runtime: RuntimeSession): Promise<void> {
+    try {
+      return Promise.resolve(runtime.dispose?.());
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
+  private stopRuntimeChildren(runtime: RuntimeSession): Promise<void> {
+    try {
+      if (runtime.disposeSubagents) return Promise.resolve(runtime.disposeSubagents());
+      const aborts: Promise<unknown>[] = [];
+      for (const child of runtime.listBackgroundSubagents?.() ?? []) {
+        try {
+          aborts.push(Promise.resolve(runtime.abortBackgroundSubagentRun?.(child.sessionId)));
+        } catch (error) {
+          aborts.push(Promise.reject(error));
+        }
+      }
+      if (aborts.length === 0) return Promise.resolve();
+      return Promise.allSettled(aborts).then((results) => {
+        const failure = results.find((res) => res.status === "rejected");
+        if (failure) throw failure.reason;
+      });
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
+  private startRuntimeCleanup(runtime: RuntimeSession, onDone?: () => void): Promise<void> {
+    const childStop = this.stopRuntimeChildren(runtime);
+    const mainDispose = this.invokeDispose(runtime);
+    return Promise.allSettled([childStop, mainDispose])
+      .then((results) => {
+        for (const res of results) {
+          if (res.status === "rejected") this.log(`Session cleanup failed: ${res.reason}`);
+        }
+      })
+      .finally(onDone);
+  }
+
+  private startTrackedCleanup(
+    sessionId: string,
+    projectId: string,
+    agentId: string,
+    run: () => Promise<void>,
+  ): Promise<void> {
+    let settle!: (next: Promise<void>) => void;
+    const cleanup = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    const item = { sessionId, projectId, agentId, cleanup };
+    this.evictingCleanups.add(item);
+    let inner: Promise<void>;
+    try {
+      inner = run().catch((error) => {
+        this.log(`Session cleanup failed: ${error}`);
+      });
+    } catch (error) {
+      this.log(`Session cleanup failed: ${error}`);
+      inner = Promise.resolve();
+    }
+    settle(inner.finally(() => this.evictingCleanups.delete(item)));
+    return cleanup;
+  }
+
+  private trackRemovalCleanup(entry: RuntimeEntry): Promise<void> {
+    let settle!: (next: Promise<void>) => void;
+    const tracked = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    const item = {
+      sessionId: entry.sessionId,
+      projectId: entry.projectId,
+      agentId: entry.agentId,
+      cleanup: tracked,
+    };
+    this.evictingCleanups.add(item);
+    const raw = this.disposeRemoved(entry);
+    settle(
+      raw
+        .catch(() => undefined)
+        .finally(() => {
+          this.evictingCleanups.delete(item);
+        }),
+    );
+    return raw;
+  }
+
+  private retireOrCleanupRuntime(
+    runtime: RuntimeSession,
+    retired: Map<RuntimeSession, Promise<void> | null>,
+    ownerSessionId: string,
+  ): Promise<void> | null {
+    return hasBackgroundWork(runtime)
+      ? null
+      : this.startRuntimeCleanup(runtime, () => {
+          retired.delete(runtime);
+          const owner = this.entries.get(ownerSessionId);
+          if (owner?.stranded) this.tryDropStranded(owner);
+        });
+  }
+
+  private collectInflightTeardowns(
+    match: (item: { sessionId: string; projectId: string; agentId: string }) => boolean,
+  ): Promise<void>[] {
+    const cleanups: Promise<void>[] = [];
+    for (const item of this.evictingCleanups) {
+      if (match(item)) cleanups.push(item.cleanup);
+    }
+    for (const item of this.inflightLoads) {
+      if (match(item)) {
+        item.aborted = true;
+        cleanups.push(item.cleanup);
+      }
+    }
+    return cleanups;
+  }
+
+  /**
+   * Removes an entry from the active table and disposes its active and retired runtimes (via
+   * `disposeRemoved`), keeping the cleanup promise reachable until it settles so a racing
+   * deletion or shutdown still tracks MCP/fs-host/subagent teardown.
+   */
+  private evictEntry(key: string, entry: RuntimeEntry): Promise<void> {
+    for (const [childSessionId, state] of [...this.hostedChildren]) {
+      const parent = state.parentEntryRef.deref();
+      if (parent === undefined) {
+        this.hostedChildren.delete(childSessionId);
+        continue;
+      }
+      if (parent !== entry) continue;
+      if (this.entryStatusOf(childSessionId) === "idle") {
+        this.liveTail.clear(childSessionId);
+      }
+      this.hostedChildren.delete(childSessionId);
+    }
+    this.entries.delete(key);
+    return this.startTrackedCleanup(entry.sessionId, entry.projectId, entry.agentId, () =>
+      this.disposeRemoved(entry),
+    );
+  }
+
   /**
    * Disposes a just-removed entry's runtime — after its in-flight drive (if any)
    * settles, so interrupt cleanup never races a dying environment. Deleting a Session /
@@ -2629,33 +2957,43 @@ export class SessionManager {
         pending.push(cleanup);
         continue;
       }
-      if (runtime.disposeSubagents) {
-        pending.push(runtime.disposeSubagents());
-      } else {
-        for (const child of runtime.listBackgroundSubagents?.() ?? []) {
-          runtime.abortBackgroundSubagentRun?.(child.sessionId);
-        }
-      }
-      const dispose = () => runtime.dispose?.();
+      pending.push(this.stopRuntimeChildren(runtime));
+      const dispose = () => this.invokeDispose(runtime);
       pending.push(
         runtime === entry.session && entry.running
           ? entry.running.then(dispose, dispose)
-          : Promise.resolve(dispose()),
+          : dispose(),
       );
     }
     return Promise.allSettled(pending).then((results) => {
       for (const [childSessionId, state] of [...this.hostedChildren]) {
-        if (state.parentSessionId !== entry.sessionId) continue;
-        this.liveTail.clear(childSessionId);
-        if (state.publishedStatus !== "idle" && this.entryStatusOf(childSessionId) === "idle") {
-          state.publishedStatus = "idle";
-          this.publishHostedChildState(childSessionId, state, "idle");
+        const parent = state.parentEntryRef.deref();
+        if (parent === undefined) {
+          this.hostedChildren.delete(childSessionId);
+          continue;
+        }
+        if (parent !== entry) continue;
+        if (this.entryStatusOf(childSessionId) === "idle") {
+          this.liveTail.clear(childSessionId);
+          if (state.publishedStatus !== "idle") {
+            state.publishedStatus = "idle";
+            this.publishHostedChildState(childSessionId, state, "idle");
+          }
         }
         this.hostedChildren.delete(childSessionId);
       }
       const failure = results.find((result) => result.status === "rejected");
       if (failure) throw failure.reason;
     });
+  }
+
+  beginProjectDeletion(projectId: string): Promise<void>[] {
+    this.deletingProjects.add(projectId);
+    return this.abortProject(projectId);
+  }
+
+  endProjectDeletion(projectId: string): void {
+    this.deletingProjects.delete(projectId);
   }
 
   /**
@@ -2665,14 +3003,32 @@ export class SessionManager {
    * interrupt-cleanup Trace writes don't recreate the directory after deletion.
    */
   abortProject(projectId: string): Promise<void>[] {
-    const runnings: Promise<void>[] = [];
+    const token = Symbol("abortProject");
+    let tokens = this.abortingProjects.get(projectId);
+    if (!tokens) {
+      tokens = new Set();
+      this.abortingProjects.set(projectId, tokens);
+    }
+    tokens.add(token);
+    const runnings = this.collectInflightTeardowns((item) => item.projectId === projectId);
     for (const [key, entry] of [...this.entries]) {
       if (entry.projectId !== projectId) continue;
       entry.approvals.denyAll();
       entry.abort?.abort();
       this.entries.delete(key);
-      runnings.push(this.disposeRemoved(entry));
+      runnings.push(this.trackRemovalCleanup(entry));
     }
+    if (runnings.length === 0) {
+      tokens.delete(token);
+      if (tokens.size === 0) this.abortingProjects.delete(projectId);
+      return runnings;
+    }
+    void Promise.allSettled(runnings).finally(() => {
+      const current = this.abortingProjects.get(projectId);
+      if (!current) return;
+      current.delete(token);
+      if (current.size === 0) this.abortingProjects.delete(projectId);
+    });
     return runnings;
   }
 
@@ -2687,13 +3043,15 @@ export class SessionManager {
    */
   beginAgentDeletion(projectId: string, agentId: string): Promise<void>[] {
     this.deletingAgents.add(agentKey(projectId, agentId));
-    const runnings: Promise<void>[] = [];
+    const runnings = this.collectInflightTeardowns(
+      (item) => item.projectId === projectId && item.agentId === agentId,
+    );
     for (const [key, entry] of [...this.entries]) {
       if (entry.projectId !== projectId || entry.agentId !== agentId) continue;
       entry.approvals.denyAll();
       entry.abort?.abort();
       this.entries.delete(key);
-      runnings.push(this.disposeRemoved(entry));
+      runnings.push(this.trackRemovalCleanup(entry));
     }
     return runnings;
   }
@@ -2715,12 +3073,15 @@ export class SessionManager {
    */
   beginSessionDeletion(sessionId: string): Promise<void>[] {
     this.deletingSessions.add(sessionId);
+    const runnings = this.collectInflightTeardowns((item) => item.sessionId === sessionId);
     const entry = this.entries.get(sessionId);
-    if (!entry) return [];
-    entry.approvals.denyAll();
-    entry.abort?.abort();
-    this.entries.delete(sessionId);
-    return [this.disposeRemoved(entry)];
+    if (entry) {
+      entry.approvals.denyAll();
+      entry.abort?.abort();
+      this.entries.delete(sessionId);
+      runnings.push(this.trackRemovalCleanup(entry));
+    }
+    return runnings;
   }
 
   endSessionDeletion(sessionId: string): void {
@@ -2735,6 +3096,7 @@ export class SessionManager {
    */
   detach(): void {
     clearInterval(this.sweepTimer);
+    this.hostedChildren.clear();
   }
 
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
@@ -2746,22 +3108,20 @@ export class SessionManager {
   async shutdown(timeoutMs = 5000): Promise<void> {
     this.closed = true;
     clearInterval(this.sweepTimer);
-    const pending: Promise<void>[] = [];
-    for (const entry of this.entries.values()) {
+    const entries = [...this.entries.values()];
+    this.entries.clear();
+    const pending = this.collectInflightTeardowns(() => true);
+    for (const entry of entries) {
       entry.approvals.denyAll();
       entry.abort?.abort();
-      // Suspend means the environment too: dispose kills the Session's remaining
-      // background processes (a dev server the conversation started, etc.). Without
-      // this, a hot swap orphans them — the OS process keeps running while the next
-      // App's freshly resumed Session starts with an empty process list, so the stop
-      // control has gone blind. Sequenced after the in-flight drive settles, the same
-      // ordering disposeRemoved uses.
-      pending.push(this.disposeRemoved(entry));
+      pending.push(this.trackRemovalCleanup(entry));
     }
-    this.entries.clear();
+    if (this.shutdownDrain) pending.push(this.shutdownDrain);
     if (pending.length === 0) return;
+    const all = Promise.allSettled(pending).then(() => undefined);
+    this.shutdownDrain = all;
     await Promise.race([
-      Promise.allSettled(pending).then(() => undefined),
+      all,
       new Promise<void>((resolve) => setTimeout(resolve, timeoutMs).unref?.()),
     ]);
   }
@@ -2776,6 +3136,9 @@ export class SessionManager {
    * tests and timers.
    */
   sweepIdle(now: number = Date.now(), idleMs: number = ENTRY_IDLE_MS): void {
+    for (const [childSessionId, state] of [...this.hostedChildren]) {
+      if (state.parentEntryRef.deref() === undefined) this.hostedChildren.delete(childSessionId);
+    }
     for (const [key, entry] of this.entries) {
       const retired = entry.retired;
       if (retired?.size) {
@@ -2784,14 +3147,15 @@ export class SessionManager {
           // Keep the cleanup reachable by a deletion racing this sweep.
           retired.set(
             runtime,
-            Promise.resolve()
-              .then(() => runtime.dispose?.())
-              .catch((error) => this.log(`Session cleanup failed: ${error}`))
-              .finally(() => retired.delete(runtime)),
+            this.startRuntimeCleanup(runtime, () => {
+              retired.delete(runtime);
+              if (entry.stranded) this.tryDropStranded(entry);
+            }),
           );
         }
         continue;
       }
+      if ((this.activePins.get(entry) ?? 0) > 0) continue;
       if (entry.status !== "idle" || entry.approvals.size !== 0 || entry.running !== null) continue;
       if (entry.queuedModel || entry.followUps.length > 0) continue; // queued follow-ups must not be evicted with the entry
       // A live background process (e.g. a dev server the conversation started) pins the
@@ -2802,7 +3166,7 @@ export class SessionManager {
       // A background subagent still working pins it for the same reason: a run_in_background
       // child outlives the call that launched it, and its completion report and live messages
       // are delivered through the very Session object eviction would drop.
-      if (entry.session.hasRunningBackgroundSubagents?.()) continue;
+      if (hasRunningSubagents(entry.session)) continue;
       // Undelivered background completion notices pin the entry too: they live in the core
       // Session object, so evicting it would silently drop them.
       if (entry.session.hasPendingBackgroundNotices?.()) continue;
@@ -2811,12 +3175,7 @@ export class SessionManager {
       // half hour would otherwise wait for a resume from the Trace (see keepLoaded).
       if (this.keptLoaded.has(key)) continue;
       if (now - entry.lastActivityMs <= idleMs) continue;
-      for (const [childSessionId, state] of [...this.hostedChildren]) {
-        if (state.parentSessionId !== entry.sessionId) continue;
-        this.liveTail.clear(childSessionId);
-        this.hostedChildren.delete(childSessionId);
-      }
-      this.entries.delete(key);
+      void this.evictEntry(key, entry);
     }
   }
 
@@ -2853,14 +3212,22 @@ export class SessionManager {
     await this.withLock(sessionId, async () => {
       if (this.closed || this.deletingSessions.has(sessionId)) return;
       const row = this.deps.sessions.findById(sessionId);
-      if (!row || this.deletingAgents.has(agentKey(row.projectId, row.agentId))) return;
+      if (
+        !row ||
+        this.isProjectDeleting(row.projectId) ||
+        this.deletingAgents.has(agentKey(row.projectId, row.agentId))
+      ) {
+        return;
+      }
       try {
         await this.ensureEntry(sessionId);
       } catch (err) {
         // A delete that began while the runtime was loading: ensureEntry re-checks after it.
         if (
           err instanceof HttpError &&
-          ["session_not_found", "session_deleting", "agent_deleting"].includes(err.code)
+          ["shutting_down", "session_not_found", "session_deleting", "agent_deleting"].includes(
+            err.code,
+          )
         ) {
           return;
         }
@@ -2870,6 +3237,42 @@ export class SessionManager {
   }
 
   // —— Internal ——
+
+  private isProjectDeleting(projectId: string): boolean {
+    return (
+      this.deletingProjects.has(projectId) || (this.abortingProjects.get(projectId)?.size ?? 0) > 0
+    );
+  }
+
+  private assertProjectNotDeleting(projectId: string): void {
+    if (this.isProjectDeleting(projectId)) {
+      throw new HttpError(
+        404,
+        "session_not_found",
+        "Session does not exist or you do not have access.",
+      );
+    }
+  }
+
+  private assertProjectNotDeletingBySession(sessionId: string): void {
+    const projectId =
+      this.entries.get(sessionId)?.projectId ?? this.deps.sessions.findById(sessionId)?.projectId;
+    if (projectId !== undefined) this.assertProjectNotDeleting(projectId);
+  }
+
+  private assertLiveEntry(entry: RuntimeEntry): void {
+    this.assertOpen();
+    this.assertProjectNotDeleting(entry.projectId);
+    this.assertSessionNotDeleting(entry.sessionId);
+    this.assertAgentNotDeleting(entry.sessionId);
+    if (this.entries.get(entry.sessionId) !== entry) {
+      throw new HttpError(
+        404,
+        "session_not_found",
+        "Session does not exist or you do not have access.",
+      );
+    }
+  }
 
   private assertOpen(): void {
     if (this.closed) {
@@ -2949,112 +3352,295 @@ export class SessionManager {
 
   private async ensureEntry(
     sessionId: string,
-    loadOpts?: { switchTo?: ModelRefDto },
+    loadOpts?: { switchTo?: ModelRefDto; retain?: boolean },
   ): Promise<RuntimeEntry> {
-    const existing = this.entries.get(sessionId);
-    /** Background-task counts the discarded runtime last reported (see the publish below). */
-    let discardedBackgroundTasks: SessionBackgroundTasks | undefined;
-    if (existing) {
-      await this.refreshProviderCredentialIfNeeded(existing);
-      if (existing.generation === this.generationOf(existing.projectId, existing.agentId)) {
-        return existing;
-      }
-      // Built before the last credential change: discard once idle and fall through to a
-      // fresh load (resume re-reads the Project config). A busy entry is returned as-is — the
-      // in-flight run keeps its values and assertIdle rejects the new Task anyway;
-      // it is rebuilt on the first access after it finishes.
-      if (
-        existing.status !== "idle" ||
-        existing.running !== null ||
-        existing.approvals.size !== 0 ||
-        existing.queuedModel
-      ) {
-        return existing;
-      }
-      // Keep the old runtime reachable if loading fails or deletion begins during the load.
-      discardedBackgroundTasks = existing.backgroundTasks;
-    }
-    const notFound = (): HttpError =>
-      new HttpError(404, "session_not_found", "Session does not exist or you do not have access.");
-    const row = this.deps.sessions.findById(sessionId);
-    if (!row) throw notFound();
-    await this.refreshProviderCredentialIfNeeded(row);
-    // Captured before the (awaited) load: an invalidation racing with the load leaves
-    // this entry stale, so the access after next rebuilds it with the new values.
-    const generation = this.generationOf(row.projectId, row.agentId);
-    // A switch first loads the Session the ordinary way; only a Session the ordinary load
-    // refuses is loaded for the switch alone, and stays stranded on its model until it moves.
-    const switchTo = loadOpts?.switchTo;
-    let session: RuntimeSession;
-    let refusal: HttpError | undefined;
-    try {
-      session = await this.deps.loader.load(row);
-    } catch (err) {
-      if (switchTo === undefined || !(err instanceof HttpError)) throw err;
-      session = await this.deps.loader.load(row, { switchTo });
-      refusal = err;
-    }
-    // The Session/Agent was marked for deletion while loading: discard the load result,
-    // don't rebuild the entry (avoids reviving an orphaned Trace).
-    this.assertSessionNotDeleting(row.sessionId);
-    this.assertAgentNotDeleting(row.sessionId);
-    // A deletion can also begin and end within one load: the row is the last word.
-    const current = this.deps.sessions.findById(row.sessionId);
-    if (current === null) throw notFound();
-    // A thinking-level PATCH that landed during the (awaited) load updated the row but found
-    // no entry to assign, and the loader applied the snapshot's level: re-read the pin.
-    const pin = current.thinkingLevel;
-    if (pin && pin !== row.thinkingLevel) session.thinkingLevel = pin;
-    let currentId = row.sessionId;
-    if (session.sessionId !== row.sessionId) {
-      // A loader that answers another session_id (the production loader keeps the row's,
-      // see createCoreSessionLoader): update the index's primary key; the SSE channel and
-      // pending state are naturally empty for it.
-      this.deps.sessions.replaceId(row.sessionId, session.sessionId);
-      currentId = session.sessionId;
-    }
-    const retired = existing?.retired ?? new Map<RuntimeSession, Promise<void> | null>();
-    if (existing && hasBackgroundWork(existing.session)) retired.set(existing.session, null);
-    const entry: RuntimeEntry = {
-      sessionId: currentId,
-      ...(retired.size ? { retired } : {}),
-      projectId: row.projectId,
-      agentId: row.agentId,
-      provider: row.provider,
-      modelId: row.modelId,
-      session,
-      status: "idle",
-      approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
-      abort: null,
-      running: null,
-      generation,
-      followUps: [],
-      pendingInputs: [],
-      pendingBootstrap: [],
-      pendingSteering: [],
-      returnedSteering: [],
-      lastActivityMs: Date.now(),
-      // Baselined on the DISCARDED runtime's counts when there was one: the replacement
-      // resumes with empty registries, so a client that saw the old counts would keep its
-      // background-task mark with no ping left to clear it. Publishing against that baseline
-      // below reports whatever the fresh runtime actually owns — nothing, in every case the
-      // discard path produces today.
-      backgroundTasks: discardedBackgroundTasks ?? backgroundTaskCounts(session),
+    // `retain` pins the entry before it is handed back, with no await in between: a retired
+    // runtime's cleanup settling in the gap before the caller resumes must not drop a stranded
+    // entry the caller is about to drive. The caller releases the pin.
+    const handOut = (entry: RuntimeEntry): RuntimeEntry => {
+      if (loadOpts?.retain) this.retainEntry(entry);
+      return entry;
     };
-    // The runtime's model is the truth the row caches: a Session that switched models and
-    // crashed between the Trace write and the row update resumes (from the Trace) on the new
-    // model, and the row is brought back in step here.
-    this.syncEntryModel(entry);
-    // Loaded for the switch alone and not on the target by now: stranded until it moves off.
-    const onTarget = entry.provider === switchTo?.provider && entry.modelId === switchTo?.modelId;
-    if (refusal && !onTarget) {
-      entry.stranded = { status: refusal.status, code: refusal.code, message: refusal.message };
-    }
-    if (currentId !== sessionId) this.entries.delete(sessionId);
-    this.entries.set(currentId, entry);
-    this.registerNoticeListener(currentId, session);
-    if (discardedBackgroundTasks !== undefined) this.publishBackgroundTasks(currentId);
-    return entry;
+    const resolvedKey = this.healedIds.get(sessionId) ?? sessionId;
+    return this.withChain(this.loadLocks, resolvedKey, async () => {
+      const targetId = this.healedIds.get(sessionId) ?? resolvedKey;
+      const notFound = (): HttpError =>
+        new HttpError(
+          404,
+          "session_not_found",
+          "Session does not exist or you do not have access.",
+        );
+      this.assertOpen();
+      this.assertSessionNotDeleting(targetId);
+      this.assertAgentNotDeleting(targetId);
+      let existing = this.entries.get(targetId);
+      const initialRow = existing ?? this.deps.sessions.findById(targetId);
+      if (!initialRow) throw notFound();
+      this.assertProjectNotDeleting(initialRow.projectId);
+
+      let finishInflight!: (next?: Promise<void>) => void;
+      const inflight = {
+        sessionId: targetId,
+        projectId: initialRow.projectId,
+        agentId: initialRow.agentId,
+        aborted: false,
+        cleanup: new Promise<void>((resolve) => {
+          finishInflight = (next) => resolve(next);
+        }),
+      };
+      this.inflightLoads.add(inflight);
+      try {
+        /** Background-task counts the discarded runtime last reported (see the publish below). */
+        let discardedBackgroundTasks: SessionBackgroundTasks | undefined;
+        const hadExisting = existing !== undefined;
+        if (existing) {
+          await this.refreshProviderCredentialIfNeeded(existing);
+          existing = this.entries.get(targetId);
+        }
+        this.assertOpen();
+        this.assertProjectNotDeleting(initialRow.projectId);
+        this.assertSessionNotDeleting(targetId);
+        this.assertAgentNotDeleting(targetId);
+        if (inflight.aborted) throw notFound();
+
+        if (existing) {
+          const busy =
+            existing.status !== "idle" ||
+            existing.running !== null ||
+            existing.approvals.size !== 0 ||
+            Boolean(existing.queuedModel) ||
+            (this.activePins.get(existing) ?? 0) > 0;
+          if (
+            existing.generation === this.generationOf(existing.projectId, existing.agentId) &&
+            !(existing.stranded && !loadOpts?.switchTo && !busy)
+          ) {
+            existing.lastActivityMs = Date.now();
+            return handOut(existing);
+          }
+          // Built before the last credential change: discard once idle and fall through to a
+          // fresh load (resume re-reads the Project config). A busy entry is returned as-is — the
+          // in-flight run keeps its values and assertIdle rejects the new Task anyway;
+          // it is rebuilt on the first access after it finishes.
+          if (busy) {
+            return handOut(existing);
+          }
+          // Keep the old runtime reachable if loading fails or deletion begins during the load.
+          discardedBackgroundTasks = existing.backgroundTasks;
+        }
+        const row = this.deps.sessions.findById(targetId);
+        if (!row) throw notFound();
+        this.assertProjectNotDeleting(row.projectId);
+        inflight.sessionId = row.sessionId;
+        inflight.projectId = row.projectId;
+        inflight.agentId = row.agentId;
+
+        if (!hadExisting) {
+          await this.refreshProviderCredentialIfNeeded(row);
+          this.assertOpen();
+          this.assertProjectNotDeleting(row.projectId);
+          this.assertSessionNotDeleting(row.sessionId);
+          this.assertAgentNotDeleting(row.sessionId);
+          if (inflight.aborted || this.deps.sessions.findById(row.sessionId) === null) {
+            throw notFound();
+          }
+        }
+        // Captured before the (awaited) load: an invalidation racing with the load leaves
+        // this entry stale, so the access after next rebuilds it with the new values.
+        const generation = this.generationOf(row.projectId, row.agentId);
+        // A switch first loads the Session the ordinary way; only a Session the ordinary load
+        // refuses is loaded for the switch alone, and stays stranded on its model until it moves.
+        const switchTo = loadOpts?.switchTo;
+        let session: RuntimeSession;
+        let refusal: HttpError | undefined;
+        try {
+          session = await this.deps.loader.load(row);
+        } catch (err) {
+          if (switchTo === undefined || !(err instanceof HttpError)) throw err;
+          this.assertOpen();
+          this.assertProjectNotDeleting(row.projectId);
+          this.assertSessionNotDeleting(row.sessionId);
+          this.assertAgentNotDeleting(row.sessionId);
+          if (inflight.aborted || this.deps.sessions.findById(row.sessionId) === null) {
+            throw notFound();
+          }
+          session = await this.deps.loader.load(row, { switchTo });
+          refusal = err;
+        }
+
+        let current: SessionRow | null = null;
+        let deletedConfirmed = false;
+        let publishedKey: string | null = null;
+        let entry: RuntimeEntry | null = null;
+        try {
+          this.assertOpen();
+          this.assertProjectNotDeleting(row.projectId);
+          this.assertSessionNotDeleting(row.sessionId);
+          this.assertAgentNotDeleting(row.sessionId);
+          if (inflight.aborted) {
+            deletedConfirmed = true;
+            throw notFound();
+          }
+          // A deletion can also begin and end within one load: the row is the last word.
+          current = this.deps.sessions.findById(row.sessionId);
+          if (current === null) {
+            deletedConfirmed = true;
+            throw notFound();
+          }
+          // A thinking-level PATCH that landed during the (awaited) load updated the row but found
+          // no entry to assign, and the loader applied the snapshot's level: re-read the pin.
+          const pin = current.thinkingLevel;
+          if (pin && pin !== row.thinkingLevel) session.thinkingLevel = pin;
+          let currentId = row.sessionId;
+          if (session.sessionId !== row.sessionId) {
+            // A loader that answers another session_id (the production loader keeps the row's,
+            // see createCoreSessionLoader): update the index's primary key; the SSE channel and
+            // pending state are naturally empty for it.
+            this.deps.sessions.replaceId(row.sessionId, session.sessionId);
+            currentId = session.sessionId;
+            this.healedIds.set(sessionId, currentId);
+            this.healedIds.set(row.sessionId, currentId);
+            const activeLock = this.locks.get(sessionId) ?? this.locks.get(row.sessionId);
+            if (activeLock) {
+              const prevNew = this.locks.get(currentId);
+              this.locks.set(
+                currentId,
+                prevNew ? Promise.all([prevNew, activeLock]).then(() => undefined) : activeLock,
+              );
+            }
+          }
+
+          const atTarget = this.entries.get(targetId);
+          if (atTarget && atTarget.session === session && currentId === targetId) {
+            atTarget.generation = generation;
+            atTarget.lastActivityMs = Date.now();
+            if (!refusal) delete atTarget.stranded;
+            this.syncEntryModel(atTarget);
+            this.assertOpen();
+            return handOut(atTarget);
+          }
+
+          // Defensive invariant before mutating `this.entries`: inspect whatever live entries occupy
+          // `targetId` or `currentId` right now (whether `existing`, an entry inserted via `adopt`
+          // mid-load, or a runtime already keyed under a healed `currentId`), while skipping an
+          // `existing` entry that `sweepIdle` or `adopt` already evicted during the await.
+          const superseded = new Set<RuntimeEntry>();
+          if (atTarget) superseded.add(atTarget);
+          const atCurrent = currentId !== targetId ? this.entries.get(currentId) : undefined;
+          if (atCurrent) superseded.add(atCurrent);
+          const lastDisplaced = atCurrent ?? atTarget;
+          if (lastDisplaced) discardedBackgroundTasks = lastDisplaced.backgroundTasks;
+
+          const retired = new Map<RuntimeSession, Promise<void> | null>();
+          for (const prev of superseded) {
+            for (const [oldRuntime, oldCleanup] of prev.retired ?? []) {
+              if (oldRuntime === session) continue;
+              retired.set(
+                oldRuntime,
+                oldCleanup
+                  ? oldCleanup.finally(() => {
+                      retired.delete(oldRuntime);
+                      const owner = this.entries.get(currentId);
+                      if (owner?.stranded) this.tryDropStranded(owner);
+                    })
+                  : this.retireOrCleanupRuntime(oldRuntime, retired, currentId),
+              );
+            }
+            if (prev.session !== session) {
+              retired.set(
+                prev.session,
+                this.retireOrCleanupRuntime(prev.session, retired, currentId),
+              );
+            }
+          }
+          const detectedModel = runtimeModelOf(session);
+          const initialProvider = detectedModel?.provider ?? row.provider;
+          const initialModelId = detectedModel?.modelId ?? row.modelId;
+          entry = {
+            sessionId: currentId,
+            ...(retired.size ? { retired } : {}),
+            projectId: row.projectId,
+            agentId: row.agentId,
+            provider: row.provider,
+            modelId: row.modelId,
+            session,
+            status: "idle",
+            approvals: new ApprovalRegistry(() => this.publishApprovals(entry!)),
+            abort: null,
+            running: null,
+            generation,
+            followUps: [],
+            pendingInputs: [],
+            pendingBootstrap: [],
+            pendingSteering: [],
+            returnedSteering: [],
+            lastActivityMs: Date.now(),
+            // Baselined on the DISCARDED runtime's counts when there was one: the replacement
+            // resumes with empty registries, so a client that saw the old counts would keep its
+            // background-task mark with no ping left to clear it. Publishing against that baseline
+            // below reports whatever the fresh runtime actually owns — nothing, in every case the
+            // discard path produces today.
+            backgroundTasks: discardedBackgroundTasks ?? backgroundTaskCounts(session),
+          };
+          // Loaded for the switch alone and not on the target by now: stranded until it moves off.
+          const onTarget =
+            initialProvider === switchTo?.provider && initialModelId === switchTo?.modelId;
+          if (refusal && !onTarget) {
+            entry.stranded = {
+              status: refusal.status,
+              code: refusal.code,
+              message: refusal.message,
+            };
+          }
+          if (superseded.size > 0) {
+            const nextRef = new WeakRef(entry);
+            for (const state of this.hostedChildren.values()) {
+              const prevParent = state.parentEntryRef.deref();
+              if (prevParent && superseded.has(prevParent)) state.parentEntryRef = nextRef;
+            }
+          }
+          if (currentId !== targetId) this.entries.delete(targetId);
+          this.entries.set(currentId, entry);
+          publishedKey = currentId;
+          this.registerNoticeListener(currentId, session);
+        } catch (err) {
+          if (publishedKey !== null && this.entries.get(publishedKey) === entry) {
+            this.entries.delete(publishedKey);
+          }
+          const liveResident = this.entries.get(targetId);
+          const candidateCleanup =
+            liveResident?.session === session
+              ? Promise.resolve()
+              : this.startTrackedCleanup(row.sessionId, row.projectId, row.agentId, () =>
+                  this.startRuntimeCleanup(session),
+                );
+          const shouldEvictResident =
+            deletedConfirmed &&
+            liveResident !== undefined &&
+            liveResident === existing &&
+            liveResident.status === "idle" &&
+            liveResident.running === null &&
+            liveResident.approvals.size === 0;
+          const residentCleanup = shouldEvictResident
+            ? this.evictEntry(targetId, liveResident)
+            : undefined;
+          finishInflight(
+            residentCleanup
+              ? Promise.all([candidateCleanup, residentCleanup]).then(() => undefined)
+              : candidateCleanup,
+          );
+          throw err;
+        }
+        // Sync model and notify listeners after publication so a listener calling `shutdown()`
+        // finds the published entry in `this.entries`, and recheck closure before returning.
+        this.syncEntryModel(entry);
+        if (discardedBackgroundTasks !== undefined) this.publishBackgroundTasks(entry.sessionId);
+        this.assertOpen();
+        return handOut(entry);
+      } finally {
+        finishInflight();
+        this.inflightLoads.delete(inflight);
+      }
+    });
   }
 
   /**
@@ -3069,7 +3655,13 @@ export class SessionManager {
       await this.withLock(sessionId, async () => {
         if (this.closed || this.deletingSessions.has(sessionId)) return;
         const row = this.deps.sessions.findById(sessionId);
-        if (row && this.deletingAgents.has(agentKey(row.projectId, row.agentId))) return;
+        if (
+          row &&
+          (this.isProjectDeleting(row.projectId) ||
+            this.deletingAgents.has(agentKey(row.projectId, row.agentId)))
+        ) {
+          return;
+        }
         const entry = this.entries.get(sessionId);
         if (!entry) {
           // The runtime entry left the active table between the signal and this lock —
@@ -3532,6 +4124,8 @@ export class SessionManager {
   }
 
   private publishChildStreamMessage(entry: RuntimeEntry, msg: AmspRecord): void {
+    const current = this.entries.get(entry.sessionId);
+    if (current && current !== entry) return;
     const stripped = stripChildOrigin(msg);
     if (!stripped) return;
     const { childSessionId, record } = stripped;
@@ -3543,6 +4137,7 @@ export class SessionManager {
           (record.payload as { type?: string }).type !== "task_end");
       state = {
         parentSessionId: entry.sessionId,
+        parentEntryRef: new WeakRef(entry),
         publishedStatus: running ? "running" : "idle",
         taskOpen: false,
         awaitingFirstRequest: false,
@@ -3556,6 +4151,7 @@ export class SessionManager {
       }
     } else {
       state.parentSessionId = entry.sessionId;
+      state.parentEntryRef = new WeakRef(entry);
     }
 
     if (!record.origin || record.origin.length === 0) {
@@ -3632,11 +4228,14 @@ export class SessionManager {
   }
 
   private syncHostedChildrenState(entry: RuntimeEntry): void {
+    const current = this.entries.get(entry.sessionId);
+    if (current && current !== entry) return;
     for (const child of this.subagentsOf(entry.sessionId)) {
       let state = this.hostedChildren.get(child.sessionId);
       if (!state) {
         state = {
           parentSessionId: entry.sessionId,
+          parentEntryRef: new WeakRef(entry),
           publishedStatus: "idle",
           taskOpen: false,
           awaitingFirstRequest: false,
@@ -3647,10 +4246,16 @@ export class SessionManager {
         this.hostedChildren.set(child.sessionId, state);
       } else {
         state.parentSessionId = entry.sessionId;
+        state.parentEntryRef = new WeakRef(entry);
       }
     }
-    for (const [childSessionId, state] of this.hostedChildren) {
-      if (state.parentSessionId !== entry.sessionId) continue;
+    for (const [childSessionId, state] of [...this.hostedChildren]) {
+      const parent = state.parentEntryRef.deref();
+      if (parent === undefined) {
+        this.hostedChildren.delete(childSessionId);
+        continue;
+      }
+      if (parent !== entry) continue;
       if (entry.status === "idle" && this.runningChildOwner(childSessionId) === undefined) {
         state.taskOpen = false;
         state.awaitingFirstRequest = false;
@@ -3761,10 +4366,19 @@ export class SessionManager {
   }
 
   /** Serialize (mutually exclude) execution by sessionId; cleans up the lock-table entry once its chain drains (avoids unbounded growth). */
-  private async withLock<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
+  private withLock<T>(sessionId: string, fn: () => Promise<T>): Promise<T> {
+    const resolved = this.healedIds.get(sessionId) ?? sessionId;
+    return this.withChain(this.locks, resolved, fn);
+  }
+
+  private async withChain<T>(
+    chains: Map<string, Promise<unknown>>,
+    key: string,
+    fn: () => Promise<T>,
+  ): Promise<T> {
     // What's stored in the chain is the already-caught version (used only for
     // sequencing, never propagates errors); the caller gets the original result from `next`.
-    const prev = this.locks.get(sessionId) ?? Promise.resolve();
+    const prev = chains.get(key) ?? Promise.resolve();
     const next = prev.then(fn);
     const settled: Promise<void> = next
       .then(
@@ -3773,9 +4387,23 @@ export class SessionManager {
       )
       .then(() => {
         // Only delete if still the tail of the chain (no later waiter): preserves mutual-exclusion semantics.
-        if (this.locks.get(sessionId) === settled) this.locks.delete(sessionId);
+        for (const [alias, tail] of [...chains]) {
+          if (tail === settled) chains.delete(alias);
+        }
+        for (const [oldId, newId] of [...this.healedIds]) {
+          if (
+            !this.locks.has(oldId) &&
+            !this.locks.has(newId) &&
+            !this.loadLocks.has(oldId) &&
+            !this.loadLocks.has(newId)
+          ) {
+            this.healedIds.delete(oldId);
+          }
+        }
       });
-    this.locks.set(sessionId, settled);
+    chains.set(key, settled);
+    const target = this.healedIds.get(key);
+    if (target && target !== key) chains.set(target, settled);
     return next;
   }
 }
@@ -4127,6 +4755,8 @@ export abstract class Sessions {
    * interrupt-cleanup Trace writes don't recreate the directory after deletion.
    */
   abstract abortProject(projectId: string): Promise<void>[];
+  abstract beginProjectDeletion(projectId: string): Promise<void>[];
+  abstract endProjectDeletion(projectId: string): void;
   /**
    * Before deleting an Agent, converge all its active runs and clear them out of the
    * active table (same semantics as abortProject). Also marks this Agent as "being

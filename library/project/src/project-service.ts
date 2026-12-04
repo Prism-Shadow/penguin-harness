@@ -334,30 +334,34 @@ export class ProjectService implements ProjectLifecycle {
    * directory, to avoid the Trace writer recreating the directory after deletion.
    */
   async destroyProject(projectId: string): Promise<void> {
-    const runnings = this.manager.abortProject(projectId);
-    if (runnings.length > 0) {
-      await Promise.race([
-        Promise.allSettled(runnings).then(() => undefined),
-        new Promise<void>((resolve) => setTimeout(resolve, ABORT_SETTLE_TIMEOUT_MS).unref?.()),
-      ]);
+    const runnings = this.manager.beginProjectDeletion(projectId);
+    try {
+      if (runnings.length > 0) {
+        await Promise.race([
+          Promise.allSettled(runnings).then(() => undefined),
+          new Promise<void>((resolve) => setTimeout(resolve, ABORT_SETTLE_TIMEOUT_MS).unref?.()),
+        ]);
+      }
+      this.projects.delete(projectId); // project_members, machine_project and model_promotions cascade-deleted
+      this.agents.deleteByProject(projectId);
+      // Reads the Session index to find the Sessions' drafts, so before its rows go.
+      this.drafts.deleteByProject(projectId);
+      this.sessions.deleteByProject(projectId);
+      this.usage.deleteByProject(projectId);
+      this.errors.deleteByProject(projectId);
+      this.schedules.deleteByProject(projectId);
+      // Before the owner's user row can go (deleteUser destroys their Projects first): a key
+      // names its creator.
+      this.agentApi.deleteByProject(projectId);
+      this.orgCache.deleteProject(projectId);
+      this.traceIndex.removeProject(projectId);
+      await fs.rm(projectDir(this.root, projectId), { recursive: true, force: true });
+      // Its workbenches' runtime files (sockets, locks) sit apart, at a short path (core's runDir).
+      // A link where a level belongs is left alone rather than followed; the deletion stands.
+      await removeBelow(this.root, projectRunDir(this.root, projectId)).catch(() => undefined);
+    } finally {
+      this.manager.endProjectDeletion(projectId);
     }
-    this.projects.delete(projectId); // project_members, machine_project and model_promotions cascade-deleted
-    this.agents.deleteByProject(projectId);
-    // Reads the Session index to find the Sessions' drafts, so before its rows go.
-    this.drafts.deleteByProject(projectId);
-    this.sessions.deleteByProject(projectId);
-    this.usage.deleteByProject(projectId);
-    this.errors.deleteByProject(projectId);
-    this.schedules.deleteByProject(projectId);
-    // Before the owner's user row can go (deleteUser destroys their Projects first): a key
-    // names its creator.
-    this.agentApi.deleteByProject(projectId);
-    this.orgCache.deleteProject(projectId);
-    this.traceIndex.removeProject(projectId);
-    await fs.rm(projectDir(this.root, projectId), { recursive: true, force: true });
-    // Its workbenches' runtime files (sockets, locks) sit apart, at a short path (core's runDir).
-    // A link where a level belongs is left alone rather than followed; the deletion stands.
-    await removeBelow(this.root, projectRunDir(this.root, projectId)).catch(() => undefined);
   }
 
   // —— Member authorization ——
@@ -435,4 +439,6 @@ export class ProjectService implements ProjectLifecycle {
 @Interface("@prismshadow/penguin-server#ProjectRuns")
 export abstract class ProjectRuns {
   abstract abortProject(projectId: string): Promise<void>[];
+  abstract beginProjectDeletion(projectId: string): Promise<void>[];
+  abstract endProjectDeletion(projectId: string): void;
 }
