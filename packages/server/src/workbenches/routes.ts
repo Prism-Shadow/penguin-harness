@@ -681,16 +681,19 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     return c.body(null, 204);
   });
 
+  const safeDecode = (raw: string): string | null => {
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return null;
+    }
+  };
+
   app.get("/:id/ui/*", async (c) => {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");
     const rel = c.req.path.split(`/workbenches/${id}/ui/`)[1] ?? "";
-    let decoded: string | null;
-    try {
-      decoded = decodeURIComponent(rel);
-    } catch {
-      decoded = null;
-    }
+    const decoded = safeDecode(rel);
     const file =
       decoded === null ? null : await deps.workbenches.uiFile(projectId, agentId, id, decoded);
     if (file === null)
@@ -712,12 +715,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");
     const rel = c.req.path.split(`/workbenches/${id}/sdk/ui/`)[1] ?? "";
-    let decoded: string | null;
-    try {
-      decoded = decodeURIComponent(rel);
-    } catch {
-      decoded = null;
-    }
+    const decoded = safeDecode(rel);
     const file =
       decoded === null
         ? null

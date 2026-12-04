@@ -3,6 +3,7 @@
 - **Date:** 2026-12-01
 - **Type:** fix
 - **Scope:** `server`
+- **PR:** [#2008](https://github.com/Prism-Shadow/penguin-harness/pull/2008)
 
 [English](2026-12-01-workbench-ui-malformed-uri-404.md)
 
