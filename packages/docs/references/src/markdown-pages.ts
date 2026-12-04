@@ -1,4 +1,9 @@
-import { escCell, mdTable, shortSummary } from "@prismshadow/penguin-library-toolchain/docs-schema";
+import {
+  escCell,
+  mdTable,
+  shortSummary,
+  slugOf,
+} from "@prismshadow/penguin-library-toolchain/docs-schema";
 import type {
   CliCommandRecord,
   ComponentRecord,
@@ -10,7 +15,6 @@ import type {
   NodeBase,
   ParsedDoc,
 } from "./types.js";
-import { slugOf } from "./jsdoc.js";
 import { mergeHonoPath } from "./render/pages.js";
 
 function docBody(doc: ParsedDoc): string {

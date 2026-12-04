@@ -1,8 +1,8 @@
 /**
- * The pre-generated Markdown documentation bundle (`guides/` + AST-generated `reference/base/` +
- * per-plugin `reference/plugins/<slug>/`) that ships beside the server so runtime `$PENGUIN_HOME/docs`
- * hot-updates work identically in dev, npm installs, Desktop builds, and hot pushes without
- * running the TypeScript compiler at runtime.
+ * The pre-generated base Markdown documentation bundle (`guides/` + AST-generated `reference/base/`)
+ * that ships beside the server so runtime `$PENGUIN_HOME/docs` hot-updates work identically in dev,
+ * npm installs, Desktop builds, and hot pushes without running the TypeScript compiler at runtime.
+ * Active plugins supply their own pre-generated `docs/` directories via contribution slots.
  *
  * Follows the exact same distribution contract as `scripts/market-covers.mjs`:
  * - Built by `pnpm --filter @prismshadow/penguin-docs build:markdown` into `packages/docs/references/dist/docs-bundle/`.

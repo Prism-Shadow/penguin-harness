@@ -7,6 +7,8 @@ import type {
   MdGuidesNav,
 } from "@prismshadow/penguin-library-toolchain/docs-schema";
 import { parseFrontmatter } from "@prismshadow/penguin-ui/site-text";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { visit } from "unist-util-visit";
 import { DOC_SLUGS, DOCS_NAV } from "../../src/lib/nav.js";
 import { extractAll } from "./extract/index.js";
 import { renderMarkdownBundle } from "./markdown.js";
@@ -38,35 +40,30 @@ function readGuideMeta(contentDir: string, slug: string): { title: string; descr
 
 const KNOWN_GUIDE_SLUGS = new Set(DOC_SLUGS);
 
-/** Rewrite website-root guide links (`](/slug)` / `](/slug#anchor)`) to local relative `.md` links outside fenced code blocks. */
+/** Rewrite website-root guide links (`](/slug)` / `](/slug#anchor)`) to local relative `.md` links using mdast (skips all code/blockquotes accurately). */
 function rewriteLocalGuideLinks(markdown: string): string {
-  let fenceChar = "";
-  let fenceLen = 0;
-  return markdown
-    .split("\n")
-    .map((line) => {
-      const m = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
-      if (m) {
-        const ch = m[1]![0]!;
-        const len = m[1]!.length;
-        const rest = m[2]!;
-        if (!fenceChar) {
-          if (!(ch === "`" && rest.includes("`"))) {
-            fenceChar = ch;
-            fenceLen = len;
-          }
-        } else if (ch === fenceChar && len >= fenceLen && rest.trim() === "") {
-          fenceChar = "";
-          fenceLen = 0;
-        }
-        return line;
-      }
-      if (fenceChar) return line;
-      return line.replace(/\]\(\/([a-z0-9-]+)(#[^)\s]+)?\)/g, (full, slug: string, hash = "") =>
-        KNOWN_GUIDE_SLUGS.has(slug) ? `](./${slug}.md${hash})` : full,
-      );
-    })
-    .join("\n");
+  const edits: Array<{ start: number; end: number; replacement: string }> = [];
+  visit(fromMarkdown(markdown), "link", (node) => {
+    const m = /^\/([a-z0-9-]+)(#[^)\s]+)?$/.exec(node.url);
+    if (!m || !KNOWN_GUIDE_SLUGS.has(m[1]!)) return;
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+    if (start === undefined || end === undefined) return;
+    const slice = markdown.slice(start, end);
+    const needle = `(${node.url})`;
+    const at = slice.lastIndexOf(needle);
+    if (at === -1) return;
+    edits.push({
+      start: start + at,
+      end: start + at + needle.length,
+      replacement: `(./${m[1]}.md${m[2] ?? ""})`,
+    });
+  });
+  let out = markdown;
+  for (const e of edits.sort((a, b) => b.start - a.start)) {
+    out = out.slice(0, e.start) + e.replacement + out.slice(e.end);
+  }
+  return out;
 }
 
 function buildGuidesNav(contentDir: string): MdGuidesNav {

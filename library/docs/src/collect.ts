@@ -16,7 +16,10 @@ import type { InstalledMcpServer, LibraryPlugin } from "@prismshadow/penguin-cor
 import type { Contributed, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { LoadedPlugin, PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
-import { pluginSlugOf } from "@prismshadow/penguin-library-toolchain/docs-schema";
+import {
+  parseWorkbenchPackageJson,
+  pluginSlugOf,
+} from "@prismshadow/penguin-library-toolchain/docs-schema";
 import type { MdPluginIndex } from "@prismshadow/penguin-library-toolchain/docs-schema";
 import { isSafeRel } from "./types.js";
 import type { ActivePluginRecord, CustomWorkbenchRecord } from "./types.js";
@@ -134,56 +137,14 @@ function readCustomWorkbench(
   const pkgFile = path.join(wbDir, "package.json");
   if (!fs.existsSync(pkgFile)) return null;
   try {
-    const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, unknown>;
-    const hasPenguin = Boolean(
-      pkg.penguin && typeof pkg.penguin === "object" && !Array.isArray(pkg.penguin),
-    );
-    const penguin = hasPenguin ? (pkg.penguin as Record<string, unknown>) : {};
-    const hasRawAppCenter = penguin.appCenter !== undefined;
-    const appCenterValid =
-      !hasRawAppCenter ||
-      (Boolean(
-        penguin.appCenter &&
-        typeof penguin.appCenter === "object" &&
-        !Array.isArray(penguin.appCenter),
-      ) &&
-        ((penguin.appCenter as Record<string, unknown>).show === undefined ||
-          typeof (penguin.appCenter as Record<string, unknown>).show === "boolean"));
-    const appCenterObj =
-      hasRawAppCenter &&
-      penguin.appCenter &&
-      typeof penguin.appCenter === "object" &&
-      !Array.isArray(penguin.appCenter)
-        ? (penguin.appCenter as Record<string, unknown>)
-        : {};
-    let tabCount = 0;
-    let firstTabTitle = "";
-    for (const rm of Array.isArray(penguin.modules) ? penguin.modules : []) {
-      const contribs =
-        rm && typeof rm === "object" && (rm as { contributes?: unknown }).contributes;
-      if (contribs && typeof contribs === "object") {
-        const tabs = (contribs as Record<string, unknown>)["WebModule.sessionTabs"];
-        if (Array.isArray(tabs)) {
-          tabCount += tabs.length;
-          if (!firstTabTitle && typeof tabs[0]?.title === "string") firstTabTitle = tabs[0].title;
-        }
-      }
-    }
+    const parsed = parseWorkbenchPackageJson(JSON.parse(fs.readFileSync(pkgFile, "utf8")), name);
     return {
       name,
       agent,
-      title:
-        (typeof appCenterObj.title === "string" && appCenterObj.title.trim()) ||
-        firstTabTitle ||
-        name,
-      version:
-        typeof penguin.version === "string"
-          ? penguin.version
-          : typeof pkg.version === "string"
-            ? pkg.version
-            : "",
-      appCenter: hasPenguin && appCenterValid && appCenterObj.show !== false,
-      tabCount,
+      title: parsed.title,
+      version: parsed.version,
+      appCenter: parsed.appCenter,
+      tabCount: parsed.tabs.length,
     };
   } catch {
     return null;
@@ -376,80 +337,81 @@ export function validateAndRebasePluginIndex(
   raw: unknown,
   targetSlug: string,
 ): MdPluginIndex | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const o = raw as Record<string, unknown>;
   const isRec = (v: unknown): v is Record<string, unknown> =>
     Boolean(v && typeof v === "object" && !Array.isArray(v));
   const isStr = (v: unknown): v is string => typeof v === "string";
-  if (
-    o.version !== 1 ||
-    !Array.isArray(o.modules) ||
-    !Array.isArray(o.ifaces) ||
-    !Array.isArray(o.http) ||
-    !Array.isArray(o.cli) ||
-    !isRec(o.slotContribs) ||
-    (o.workbenches !== undefined && !Array.isArray(o.workbenches)) ||
-    (o.systemApps !== undefined && !Array.isArray(o.systemApps)) ||
-    (o.sessionWorkbenches !== undefined && !Array.isArray(o.sessionWorkbenches))
-  ) {
-    return null;
-  }
-  const ok =
-    o.modules.every((m) => isRec(m) && isStr(m.name) && isStr(m.pkg) && isStr(m.relPath)) &&
-    o.ifaces.every((i) => isRec(i) && isStr(i.name) && isStr(i.pkg) && isStr(i.relPath)) &&
-    o.http.every(
-      (h) =>
-        isRec(h) &&
-        isStr(h.cls) &&
-        isStr(h.pkg) &&
-        isStr(h.relPath) &&
-        Array.isArray(h.prefixes) &&
-        h.prefixes.every(isStr),
-    ) &&
-    o.cli.every((c) => isRec(c) && isStr(c.name) && isStr(c.pkg) && isStr(c.relPath)) &&
-    (o.workbenches === undefined ||
-      o.workbenches.every((w) => isRec(w) && isStr(w.name) && isStr(w.pkg) && isStr(w.relPath))) &&
-    (o.systemApps === undefined ||
-      o.systemApps.every((a) => isRec(a) && isStr(a.key) && isStr(a.pkg) && isStr(a.relPath))) &&
-    (o.sessionWorkbenches === undefined ||
-      o.sessionWorkbenches.every(
-        (d) => isRec(d) && isStr(d.kind) && isStr(d.pkg) && isStr(d.relPath),
-      ));
-  if (!ok) return null;
-  const idx = raw as MdPluginIndex;
-  const oldPrefix = isStr(o.slug) && o.slug ? `plugins/${o.slug}/` : null;
+  if (!isRec(raw) || raw.version !== 1 || !isRec(raw.slotContribs)) return null;
+
+  const oldPrefix = isStr(raw.slug) && raw.slug ? `plugins/${raw.slug}/` : null;
   const newPrefix = `plugins/${targetSlug}/`;
   const rebase = (p: string): string =>
     oldPrefix && oldPrefix !== newPrefix && p.startsWith(oldPrefix)
       ? `${newPrefix}${p.slice(oldPrefix.length)}`
       : p;
+  const rebaseList = <T extends { relPath: string }>(
+    val: unknown,
+    reqKeys: readonly string[],
+    optional = false,
+  ): T[] | undefined | null => {
+    if (optional && val === undefined) return undefined;
+    if (!Array.isArray(val)) return null;
+    const out: T[] = [];
+    for (const item of val) {
+      if (!isRec(item) || !isStr(item.relPath) || !reqKeys.every((k) => isStr(item[k])))
+        return null;
+      out.push({ ...item, relPath: rebase(item.relPath) } as unknown as T);
+    }
+    return out;
+  };
+
+  const modules = rebaseList<MdPluginIndex["modules"][number]>(raw.modules, ["name", "pkg"]);
+  const ifaces = rebaseList<MdPluginIndex["ifaces"][number]>(raw.ifaces, ["name", "pkg"]);
+  const http = rebaseList<MdPluginIndex["http"][number]>(raw.http, ["cls", "pkg"]);
+  const cli = rebaseList<MdPluginIndex["cli"][number]>(raw.cli, ["name", "pkg"]);
+  const workbenches = rebaseList<NonNullable<MdPluginIndex["workbenches"]>[number]>(
+    raw.workbenches,
+    ["name", "pkg"],
+    true,
+  );
+  const systemApps = rebaseList<NonNullable<MdPluginIndex["systemApps"]>[number]>(
+    raw.systemApps,
+    ["key", "pkg"],
+    true,
+  );
+  const sessionWorkbenches = rebaseList<NonNullable<MdPluginIndex["sessionWorkbenches"]>[number]>(
+    raw.sessionWorkbenches,
+    ["kind", "pkg"],
+    true,
+  );
+  if (
+    !modules ||
+    !ifaces ||
+    !http ||
+    !cli ||
+    workbenches === null ||
+    systemApps === null ||
+    sessionWorkbenches === null ||
+    !http.every((h) => Array.isArray(h.prefixes) && h.prefixes.every(isStr))
+  ) {
+    return null;
+  }
+
   const slotContribs: MdPluginIndex["slotContribs"] = {};
-  for (const [k, list] of Object.entries(idx.slotContribs)) {
-    if (!Array.isArray(list) || !list.every((c) => isRec(c) && isStr(c.name) && isStr(c.relPath)))
-      return null;
-    slotContribs[k] = list.map((c) => ({ ...c, relPath: rebase(c.relPath) }));
+  for (const [k, list] of Object.entries(raw.slotContribs)) {
+    const mapped = rebaseList<MdPluginIndex["slotContribs"][string][number]>(list, ["name"]);
+    if (!mapped) return null;
+    slotContribs[k] = mapped;
   }
   return {
-    ...idx,
+    ...(raw as unknown as MdPluginIndex),
     slug: targetSlug,
-    modules: idx.modules.map((m) => ({ ...m, relPath: rebase(m.relPath) })),
-    ifaces: idx.ifaces.map((i) => ({ ...i, relPath: rebase(i.relPath) })),
-    http: idx.http.map((h) => ({ ...h, relPath: rebase(h.relPath) })),
-    cli: idx.cli.map((c) => ({ ...c, relPath: rebase(c.relPath) })),
-    ...(idx.workbenches
-      ? { workbenches: idx.workbenches.map((w) => ({ ...w, relPath: rebase(w.relPath) })) }
-      : {}),
-    ...(idx.systemApps
-      ? { systemApps: idx.systemApps.map((a) => ({ ...a, relPath: rebase(a.relPath) })) }
-      : {}),
-    ...(idx.sessionWorkbenches
-      ? {
-          sessionWorkbenches: idx.sessionWorkbenches.map((d) => ({
-            ...d,
-            relPath: rebase(d.relPath),
-          })),
-        }
-      : {}),
+    modules,
+    ifaces,
+    http,
+    cli,
+    ...(workbenches ? { workbenches } : {}),
+    ...(systemApps ? { systemApps } : {}),
+    ...(sessionWorkbenches ? { sessionWorkbenches } : {}),
     slotContribs,
   };
 }

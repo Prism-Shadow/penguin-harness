@@ -60,36 +60,6 @@ function findPackageRoot(startDir: string): string {
   }
 }
 
-function isSymlinkSync(target: string): boolean {
-  try {
-    return fs.lstatSync(target).isSymbolicLink();
-  } catch {
-    return false;
-  }
-}
-
-function realOrResolved(target: string): string {
-  try {
-    return fs.realpathSync(target);
-  } catch {
-    return path.resolve(target);
-  }
-}
-
-function assertNoSymlinkUnder(rootDir: string, targetPath: string): void {
-  const rel = path.relative(rootDir, targetPath);
-  if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-    throw new Error(`penguin-kit docs: refusing to write outside ${rootDir}: ${targetPath}`);
-  }
-  let cur = rootDir;
-  for (const seg of rel.split(path.sep).filter(Boolean)) {
-    cur = path.join(cur, seg);
-    if (isSymlinkSync(cur)) {
-      throw new Error(`penguin-kit docs: refusing to follow symlink inside output dir: ${cur}`);
-    }
-  }
-}
-
 /** Generate a self-contained plugin Markdown docs directory (`plugin-index.json` + `.md` pages). */
 export function runGenDocs(argv: readonly string[]): {
   outDir: string;
@@ -99,12 +69,8 @@ export function runGenDocs(argv: readonly string[]): {
 } {
   const options = parseGenDocsArgs(argv);
   const pkgRoot = findPackageRoot(path.dirname(options.projects[0]!));
-  if (realOrResolved(options.outDir) === realOrResolved(pkgRoot)) {
+  if (path.resolve(options.outDir) === path.resolve(pkgRoot)) {
     console.error("penguin-kit docs: --out must be a dedicated subdirectory, not the package root");
-    process.exit(2);
-  }
-  if (isSymlinkSync(options.outDir)) {
-    console.error(`penguin-kit docs: refusing to write into symlinked --out: ${options.outDir}`);
     process.exit(2);
   }
   const pkgJson = JSON.parse(fs.readFileSync(path.join(pkgRoot, "package.json"), "utf8")) as {
@@ -133,10 +99,8 @@ export function runGenDocs(argv: readonly string[]): {
   fs.mkdirSync(options.outDir, { recursive: true });
   for (const [rel, content] of emitted) {
     const full = path.join(options.outDir, ...rel.split("/"));
-    assertNoSymlinkUnder(options.outDir, full);
     if (!fs.existsSync(full) || fs.readFileSync(full, "utf8") !== content) {
       fs.mkdirSync(path.dirname(full), { recursive: true });
-      assertNoSymlinkUnder(options.outDir, full);
       fs.writeFileSync(full, content, "utf8");
       changed = true;
     }

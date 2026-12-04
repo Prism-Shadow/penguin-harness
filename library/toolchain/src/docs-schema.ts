@@ -3,6 +3,7 @@
  * `@prismshadow/penguin-docs`, `@prismshadow/penguin-library-toolchain`, and
  * `@prismshadow/penguin-library-docs`.
  */
+import { createHash } from "node:crypto";
 
 export interface MdModuleSummary {
   name: string;
@@ -151,15 +152,6 @@ const WINDOWS_RESERVED = new Set([
   ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`),
 ]);
 
-function fnv1aHex(input: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16).padStart(8, "0");
-}
-
 function guardWindowsReserved(slug: string): string {
   return WINDOWS_RESERVED.has(slug.split(".")[0]?.toLowerCase() ?? "") ? `_${slug}` : slug;
 }
@@ -183,7 +175,7 @@ const SAFE_NPM_SEG = /^[a-z0-9][a-z0-9_-]*$/;
  * - Built-in `@penguinharness/<name>` -> `<name>` (clean slug, never contains `@` or `+`)
  * - Other scoped `@<scope>/<name>` -> `@<scope>+<name>` (`@` and `+` are valid on POSIX & Windows)
  * - Unscoped `<name>` -> `npm+<name>`
- * - Non-standard specifiers -> sanitized prefix + 8-hex FNV-1a hash
+ * - Non-standard specifiers -> sanitized prefix + 12-hex SHA-256 suffix
  */
 export function pluginSlugOf(pkgName: string): string {
   if (pkgName.startsWith("@penguinharness/")) {
@@ -198,7 +190,8 @@ export function pluginSlugOf(pkgName: string): string {
     return `npm+${pkgName}`;
   }
   const clean = slugOf(pkgName.replace(/^@/, "").replaceAll("/", "-"));
-  return `pkg+${clean}-${fnv1aHex(pkgName)}`;
+  const hash = createHash("sha256").update(pkgName).digest("hex").slice(0, 12);
+  return `pkg+${clean}-${hash}`;
 }
 
 export function escCell(raw: string): string {
@@ -292,4 +285,84 @@ export function extractWebAppSurfaces(
   systemApps.sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
   sessionWorkbenches.sort((a, b) => a.order - b.order || a.kind.localeCompare(b.kind));
   return { systemApps, sessionWorkbenches };
+}
+
+export interface ParsedWorkbenchManifest {
+  title: string;
+  version: string;
+  appCenter: boolean;
+  tabs: Array<{ id: string; key: string; title: string; renderer: string }>;
+  modules: Array<{ name: string; requires: string[]; provides: string[]; contributes: string[] }>;
+}
+
+/** Shared parser for a workbench folder's `package.json` (`penguin` block, tabs, modules, App Center visibility). */
+export function parseWorkbenchPackageJson(
+  raw: unknown,
+  fallbackName: string,
+): ParsedWorkbenchManifest {
+  const isRec = (v: unknown): v is Record<string, unknown> =>
+    Boolean(v && typeof v === "object" && !Array.isArray(v));
+  const pkg = isRec(raw) ? raw : {};
+  const penguin = isRec(pkg.penguin) ? pkg.penguin : null;
+  const version =
+    typeof penguin?.version === "string"
+      ? penguin.version
+      : typeof pkg.version === "string"
+        ? pkg.version
+        : "";
+
+  const tabs: ParsedWorkbenchManifest["tabs"] = [];
+  const modules: ParsedWorkbenchManifest["modules"] = [];
+  for (const m of Array.isArray(penguin?.modules) ? penguin.modules : []) {
+    if (!isRec(m)) continue;
+    const requires = isRec(m.requires)
+      ? Object.entries(m.requires).map(([k, v]) =>
+          isRec(v) && typeof v.iface === "string" ? `${k}: ${v.iface}` : k,
+        )
+      : [];
+    const provides = isRec(m.provides)
+      ? Object.entries(m.provides).map(([k, v]) => (typeof v === "string" ? `${k}: ${v}` : k))
+      : [];
+    const contribObj = isRec(m.contributes) ? m.contributes : {};
+    modules.push({
+      name: typeof m.name === "string" ? m.name : "Workbench",
+      requires,
+      provides,
+      contributes: Object.keys(contribObj),
+    });
+    for (const t of Array.isArray(contribObj["WebModule.sessionTabs"])
+      ? contribObj["WebModule.sessionTabs"]
+      : []) {
+      if (!isRec(t)) continue;
+      const rendererObj = isRec(t.renderer) ? t.renderer : {};
+      const iframeSrc =
+        isRec(rendererObj.iframe) && typeof rendererObj.iframe.src === "string"
+          ? `iframe: ${rendererObj.iframe.src}`
+          : Object.keys(rendererObj).join(", ") || "—";
+      tabs.push({
+        id: typeof t.id === "string" ? t.id : "",
+        key: typeof t.key === "string" ? t.key : "",
+        title: typeof t.title === "string" ? t.title : fallbackName,
+        renderer: iframeSrc,
+      });
+    }
+  }
+
+  const rawAppCenter = penguin?.appCenter;
+  const ac = isRec(rawAppCenter) ? rawAppCenter : null;
+  const acValid =
+    rawAppCenter === undefined ||
+    (ac !== null &&
+      (ac.show === undefined || typeof ac.show === "boolean") &&
+      (ac.title === undefined || typeof ac.title === "string") &&
+      (ac.titleZh === undefined || typeof ac.titleZh === "string") &&
+      (ac.tab === undefined || (typeof ac.tab === "string" && tabs.some((t) => t.key === ac.tab))));
+
+  return {
+    title: (typeof ac?.title === "string" && ac.title.trim()) || tabs[0]?.title || fallbackName,
+    version,
+    appCenter: penguin !== null && acValid && ac?.show !== false,
+    tabs,
+    modules,
+  };
 }

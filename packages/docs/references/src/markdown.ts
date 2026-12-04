@@ -1,6 +1,7 @@
 import {
   extractWebAppSurfaces,
   shortSummary,
+  slugOf,
 } from "@prismshadow/penguin-library-toolchain/docs-schema";
 import type {
   MdBaseIndex,
@@ -8,7 +9,6 @@ import type {
   MdSlotSummary,
 } from "@prismshadow/penguin-library-toolchain/docs-schema";
 import type { AreaKind, ComponentRecord, ExtractedData, ModuleRecord } from "./types.js";
-import { slugOf } from "./jsdoc.js";
 import {
   renderCliMd,
   renderHttpMd,
