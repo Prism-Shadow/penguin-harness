@@ -41,6 +41,8 @@ import { decodeCursor } from "@prismshadow/penguin-library-trace/message-window"
 import type { TraceService } from "../src/services/trace-service.js";
 import type { HistoryWindowRead } from "@prismshadow/penguin-library-trace";
 import { historyFileKey } from "@prismshadow/penguin-library-trace/history-wire";
+import { parseHistoryQuery } from "@prismshadow/penguin-library-trace/history-stream";
+import { isHistoryRead } from "@prismshadow/penguin-library-machine/history-paths";
 import { makeTempRoot, makeTraceHarness, removeTempRoot } from "./helpers.js";
 
 const P = "proj";
@@ -304,6 +306,46 @@ describe("the files a history stream plans over", () => {
       reads.length = 0;
       expect(await harness.service.historyTraceFiles(P, A, S)).toEqual(first);
       expect(reads).toEqual([]);
+    } finally {
+      harness.close();
+      await removeTempRoot(root);
+    }
+  });
+
+  it("assembles and paginates a ten-digit shard index (1000000000) across history wire, cursor, and machine route matchers", async () => {
+    const root = await makeTempRoot();
+    const harness = makeTraceHarness(root);
+    try {
+      const shardIndex = 1_000_000_000;
+      const raw = line(meta(S, A)) + task(1, []) + task(2, []);
+      await writeRaw(root, A, S, shardIndex, raw);
+      const tail = await harness.service.readHistoryWindow(P, A, S, { kind: "tail", limit: 1 });
+      expect(tail.page?.before).toMatch(/^1000000000:/);
+      const filesByKey = new Map([[historyFileKey(A, S, shardIndex), Buffer.from(raw, "utf8")]]);
+      const layout = windowLayout(tail.messages, tail.sources, () => ({
+        starts: [0, ...Array.from(raw.matchAll(/\n/g), (m) => m.index! + 1).slice(0, -1)],
+        ends: Array.from(raw.matchAll(/\n/g), (m) => m.index! + 1),
+      }));
+      expect(
+        await assembleWindow(layout, (k, start, end) => filesByKey.get(k)!.subarray(start, end)),
+      ).toEqual(tail.messages);
+
+      const prevCursor = decodeCursor(tail.page!.before!);
+      expect(prevCursor).not.toBeNull();
+      const prev = await harness.service.readMessagesPage(P, A, S, {
+        kind: "before",
+        cursor: prevCursor!,
+        limit: 1,
+      });
+      expect(prev.messages.some((m) => (m.payload as { text?: string }).text === "q1")).toBe(true);
+
+      expect(
+        parseHistoryQuery((name) =>
+          name === "fill" ? "only" : name === "file" ? String(shardIndex) : undefined,
+        ),
+      ).toEqual({ kind: "fill", file: { index: shardIndex, agentId: null } });
+      expect(isHistoryRead(`/api/sessions/${S}/traces/${shardIndex}`)).toBe(true);
+      expect(isHistoryRead(`/api/sessions/${S}/traces/9007199254740992`)).toBe(false);
     } finally {
       harness.close();
       await removeTempRoot(root);

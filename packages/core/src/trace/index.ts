@@ -1,3 +1,5 @@
+export { formatTraceFileName, parsePositiveTraceIndex, parseTraceFileName } from "./file-name.js";
+export type { ParsedTraceFileName } from "./file-name.js";
 export { Writer, readTrace } from "./writer.js";
 export type { WriterOptions } from "./writer.js";
 export {

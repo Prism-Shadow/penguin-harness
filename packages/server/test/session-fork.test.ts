@@ -18,9 +18,9 @@
  * - A Trace with Task records is cut after the selected Task's task_end, before the next Task's
  *   task_begin: the fork never ends on an unclosed Task.
  * - A compaction summary's hand-off file paths and the Trace file its block names are rewritten
- *   to the fork's scratchpad copy and the fork's copy of the file; a quoted tool call's JSON
- *   arguments (a hand-off note quotes the last turn; a Windows path's backslashes doubled) are
- *   rewritten too.
+ *   to the fork's scratchpad copy and the fork's copy of the file (including four-digit shards
+ *   past `_999.jsonl`); a quoted tool call's JSON arguments (a hand-off note quotes the last
+ *   turn; a Windows path's backslashes doubled) are rewritten too.
  * - An in-session switch's Trace handoff is rewritten to name the fork and the fork's copy of the
  *   file it points at.
  * - Concurrent forks get unique Sessions and never overwrite the source.
@@ -1035,7 +1035,7 @@ describe("a forked summary's paths", () => {
   const traces = String.raw`C:\Users\u\.penguin\data\p1\agents\default_agent\traces\2026-08-14`;
 
   /** An opening naming a hand-off file, a quoted write of it, and the Trace file it came from. */
-  function summaryOf(sessionId: string): string {
+  function summaryOf(sessionId: string, shardSuffix = "001"): string {
     const plan = `${scratchpads}\\${sessionId}\\handoff\\plan.md`;
     return buildContextSummaryText(
       [
@@ -1047,7 +1047,7 @@ describe("a forked summary's paths", () => {
         ),
         transcribeToolCallOutput("toolu_h1", "completed", `Created "${plan}" (1 lines, 10 bytes).`),
       ].join("\n"),
-      `${traces}\\${sessionId}_001.jsonl`,
+      `${traces}\\${sessionId}_${shardSuffix}.jsonl`,
     );
   }
 
@@ -1058,5 +1058,20 @@ describe("a forked summary's paths", () => {
         fork: FORK,
       }),
     ).toBe(summaryOf(FORK));
+  });
+
+  it("rewrites four-digit Trace shard paths in a forked summary past shard 999 without touching lookalikes", () => {
+    const lookalikes = `\nRef: other_${SID}_1000.jsonl, ${SID}_0001.jsonl, ${SID}_1000.jsonl.bak`;
+    expect(
+      rewriteSummaryPaths(
+        `${summaryOf(SID, "1000")}${lookalikes}`,
+        `${scratchpads}\\${SID}`,
+        `${scratchpads}\\${FORK}`,
+        {
+          source: SID,
+          fork: FORK,
+        },
+      ),
+    ).toBe(`${summaryOf(FORK, "1000")}${lookalikes}`);
   });
 });

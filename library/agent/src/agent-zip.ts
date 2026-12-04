@@ -14,6 +14,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { unzipSync } from "fflate";
+import { parseTraceFileName } from "@prismshadow/penguin-core";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http";
 import { isWorkbenchId } from "./agent-vocab.js";
 import { assertSafeEntryPath } from "@prismshadow/penguin-library-http/skill-import-limits";
@@ -29,7 +30,13 @@ export const MAX_UNPACKED_BYTES = 512 * 1024 * 1024;
 export const MAX_ENTRIES = 20_000;
 
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
-const TRACE_FILE = /^([A-Za-z0-9_-]{1,128})_(\d{3})\.jsonl$/;
+const TRACE_SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+function parsePackageTraceFile(file: string): { sessionId: string; index: number } | null {
+  const parsed = parseTraceFileName(file);
+  if (!parsed || !TRACE_SESSION_ID.test(parsed.sessionId)) return null;
+  return parsed;
+}
 
 /** Where the workbenches' data folders sit below the Agent's directory (core's `workbenchDataDir`). */
 export const APP_DATA = ["app", "data"] as const;
@@ -98,10 +105,16 @@ export async function unpackAgentZip(
         const rel = name.slice(slash + 1);
         if (rel === "" || rel.endsWith("/")) return false;
         names.push(rel);
-        const [part, date, file] = rel.split("/");
+        const parts = rel.split("/");
+        const [part, date, file] = parts;
         if (part === "agent_state") return keep(rel);
         if (isAppDataEntry(rel)) return keep(rel);
-        return part === "traces" && DATE_DIR.test(date ?? "") && TRACE_FILE.test(file ?? "");
+        return (
+          parts.length === 3 &&
+          part === "traces" &&
+          DATE_DIR.test(date ?? "") &&
+          parsePackageTraceFile(file ?? "") !== null
+        );
       },
     });
   } catch (err) {
@@ -130,12 +143,12 @@ export async function readPackageTraces(
   const dates = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
   for (const date of dates.filter((d) => d.isDirectory() && DATE_DIR.test(d.name))) {
     for (const entry of await fs.readdir(path.join(dir, date.name), { withFileTypes: true })) {
-      const match = TRACE_FILE.exec(entry.name);
-      if (!entry.isFile() || match === null) continue;
-      const files = sessions.get(match[1]!) ?? [];
+      const parsed = parsePackageTraceFile(entry.name);
+      if (!entry.isFile() || parsed === null) continue;
+      const files = sessions.get(parsed.sessionId) ?? [];
       const body = await fs.readFile(path.join(dir, date.name, entry.name), "utf8");
-      files.push({ date: date.name, index: Number(match[2]), body });
-      sessions.set(match[1]!, files);
+      files.push({ date: date.name, index: parsed.index, body });
+      sessions.set(parsed.sessionId, files);
     }
   }
   return [...sessions].map(([sessionId, files]) => ({ sessionId, files }));

@@ -14,7 +14,7 @@
  *     corresponding complete message once the segment ends); nested child-session messages are
  *     never written (their spawn location is recorded via the `subagent` pointer event written by
  *     context_engine).
- *   - Path convention: `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index3>.jsonl`.
+ *   - Path convention: `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index>.jsonl` (`001`..`999`, `1000`, …).
  */
 import { mkdir, open, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -22,6 +22,7 @@ import { dirname, join } from "node:path";
 import { isCompleteModelMessage, isEventMessage, isSessionMeta } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { formatLocalDate } from "../internal/dates.js";
+import { formatTraceFileName } from "./file-name.js";
 
 export interface WriterOptions {
   /** Trace root directory, typically `<agent>/traces`. */
@@ -38,11 +39,6 @@ export interface WriterOptions {
   dateDir?: string;
   /** Starting Trace index (used when Session resumption continues the original index); defaults to 1. */
   startIndex?: number;
-}
-
-/** Zero-pads a Trace index to 3 digits, e.g. 1 -> "001". */
-function formatIndex(index: number): string {
-  return index.toString().padStart(3, "0");
 }
 
 /**
@@ -113,6 +109,8 @@ export class Writer {
   private preparedIndex = -1;
   /** True while the current shard may end mid-record — assigned per shard by the tail probe, set by a mid-record append failure, cleared once a record fully lands. The next record then starts on a fresh line. */
   private tornTail = false;
+  /** True once `rotate()` has hit `Number.MAX_SAFE_INTEGER` so later writes reject instead of reopening the closed shard. */
+  private exhausted = false;
   /** Serialization chain: mutating operations run strictly in submission order (see class docs). */
   private chain: Promise<void> = Promise.resolve();
 
@@ -121,12 +119,15 @@ export class Writer {
     this.sessionId = opts.sessionId;
     this.dateDir = opts.dateDir ?? formatLocalDate(opts.date ?? new Date());
     this.index = opts.startIndex ?? 1;
+    formatTraceFileName(this.sessionId, this.index);
   }
 
   /** Absolute path of the current Trace file. */
   currentPath(): string {
-    const fileName = `${this.sessionId}_${formatIndex(this.index)}.jsonl`;
-    return join(this.tracesDir, this.dateDir, fileName);
+    if (this.exhausted) {
+      throw new RangeError("Trace shard index exceeds Number.MAX_SAFE_INTEGER.");
+    }
+    return join(this.tracesDir, this.dateDir, formatTraceFileName(this.sessionId, this.index));
   }
 
   /**
@@ -242,6 +243,10 @@ export class Writer {
    */
   async rotate(): Promise<void> {
     return this.enqueue(async () => {
+      if (this.exhausted || this.index >= Number.MAX_SAFE_INTEGER) {
+        this.exhausted = true;
+        throw new RangeError("Trace shard index exceeds Number.MAX_SAFE_INTEGER.");
+      }
       // No torn-tail bookkeeping here: the first write to the new index re-probes and
       // reassigns the flag, so the previous shard's state cannot leak into the next file.
       this.index += 1;

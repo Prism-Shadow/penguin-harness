@@ -20,6 +20,7 @@
  * stream is held against its sign-in as the channel streams are (http/sse.ts, the server): signing out ends it.
  */
 import { randomBytes } from "node:crypto";
+import { parsePositiveTraceIndex } from "@prismshadow/penguin-core";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import type { BodySource } from "@prismshadow/penguin-core/interfaces";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
@@ -94,7 +95,7 @@ export function parseHistoryQuery(query: (name: string) => string | undefined): 
       if (rawAgent !== undefined) throw badRequest("agent requires file.");
       return { kind: "fill", file: null };
     }
-    const index = /^[1-9]\d{0,5}$/.test(rawFile) ? Number(rawFile) : null;
+    const index = parsePositiveTraceIndex(rawFile);
     if (index === null) throw badRequest("file must be a Trace file index.");
     if (rawAgent !== undefined && !/^[A-Za-z0-9_-]{1,128}$/.test(rawAgent)) {
       throw badRequest("agent must be an Agent id.");
