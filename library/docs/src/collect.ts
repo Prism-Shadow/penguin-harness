@@ -378,23 +378,46 @@ export function validateAndRebasePluginIndex(
 ): MdPluginIndex | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
+  const isRec = (v: unknown): v is Record<string, unknown> =>
+    Boolean(v && typeof v === "object" && !Array.isArray(v));
+  const isStr = (v: unknown): v is string => typeof v === "string";
   if (
     o.version !== 1 ||
     !Array.isArray(o.modules) ||
     !Array.isArray(o.ifaces) ||
     !Array.isArray(o.http) ||
     !Array.isArray(o.cli) ||
-    !o.slotContribs ||
-    typeof o.slotContribs !== "object" ||
-    Array.isArray(o.slotContribs) ||
+    !isRec(o.slotContribs) ||
     (o.workbenches !== undefined && !Array.isArray(o.workbenches)) ||
     (o.systemApps !== undefined && !Array.isArray(o.systemApps)) ||
     (o.sessionWorkbenches !== undefined && !Array.isArray(o.sessionWorkbenches))
   ) {
     return null;
   }
+  const ok =
+    o.modules.every((m) => isRec(m) && isStr(m.name) && isStr(m.pkg) && isStr(m.relPath)) &&
+    o.ifaces.every((i) => isRec(i) && isStr(i.name) && isStr(i.pkg) && isStr(i.relPath)) &&
+    o.http.every(
+      (h) =>
+        isRec(h) &&
+        isStr(h.cls) &&
+        isStr(h.pkg) &&
+        isStr(h.relPath) &&
+        Array.isArray(h.prefixes) &&
+        h.prefixes.every(isStr),
+    ) &&
+    o.cli.every((c) => isRec(c) && isStr(c.name) && isStr(c.pkg) && isStr(c.relPath)) &&
+    (o.workbenches === undefined ||
+      o.workbenches.every((w) => isRec(w) && isStr(w.name) && isStr(w.pkg) && isStr(w.relPath))) &&
+    (o.systemApps === undefined ||
+      o.systemApps.every((a) => isRec(a) && isStr(a.key) && isStr(a.pkg) && isStr(a.relPath))) &&
+    (o.sessionWorkbenches === undefined ||
+      o.sessionWorkbenches.every(
+        (d) => isRec(d) && isStr(d.kind) && isStr(d.pkg) && isStr(d.relPath),
+      ));
+  if (!ok) return null;
   const idx = raw as MdPluginIndex;
-  const oldPrefix = typeof o.slug === "string" && o.slug ? `plugins/${o.slug}/` : null;
+  const oldPrefix = isStr(o.slug) && o.slug ? `plugins/${o.slug}/` : null;
   const newPrefix = `plugins/${targetSlug}/`;
   const rebase = (p: string): string =>
     oldPrefix && oldPrefix !== newPrefix && p.startsWith(oldPrefix)
@@ -402,7 +425,8 @@ export function validateAndRebasePluginIndex(
       : p;
   const slotContribs: MdPluginIndex["slotContribs"] = {};
   for (const [k, list] of Object.entries(idx.slotContribs)) {
-    if (!Array.isArray(list)) return null;
+    if (!Array.isArray(list) || !list.every((c) => isRec(c) && isStr(c.name) && isStr(c.relPath)))
+      return null;
     slotContribs[k] = list.map((c) => ({ ...c, relPath: rebase(c.relPath) }));
   }
   return {

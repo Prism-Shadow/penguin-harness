@@ -303,7 +303,14 @@ async function syncHomeDocsUnlocked(
     fs.readFileSync(path.join(bundleDir, "reference", "base-index.json"), "utf8"),
   ) as MdBaseIndex;
 
-  const sameBundle = prev?.bundleHash === meta.hash;
+  const sameBundle = Boolean(prev && !prev.degraded && prev.bundleHash === meta.hash);
+  if (prev && !prev.degraded) {
+    await writeSafe(
+      outDir,
+      MANAGED_MARKER,
+      `${JSON.stringify({ ...prev, degraded: true }, null, 2)}\n`,
+    );
+  }
   const nextFiles = new Set<string>();
   const copyStatic = async (rel: string, srcPath: string) => {
     const dest = path.join(outDir, ...rel.split("/"));
@@ -366,7 +373,11 @@ async function syncHomeDocsUnlocked(
                 rel === "index.md" ? `${raw.trimEnd()}\n${renderActiveStatusSection(rec)}` : raw,
               ]);
             }
-            loaded = { index: parsed, entries };
+            if (entries.some(([outRel]) => outRel === `reference/plugins/${rec.slug}/index.md`)) {
+              loaded = { index: parsed, entries };
+            } else {
+              degraded = true;
+            }
           } else {
             degraded = true;
           }

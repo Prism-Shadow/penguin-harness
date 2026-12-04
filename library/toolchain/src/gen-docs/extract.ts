@@ -300,19 +300,19 @@ export function extractPackageDocs(
                 relFile,
               );
             }
-            if (endpoints.length === 0 && fallbackEntry) {
+            if (fallbackEntry) {
               pushEps(
                 extractEndpoints(tsMod, clsDecl, sf, readers.contributionLiteral),
                 fallbackEntry.prefix,
                 fallbackEntry.auth,
               );
-            }
-            if (endpoints.length === 0 && fallbackEntry && fileNodes.length === 1) {
-              pushEps(
-                extractEndpoints(tsMod, sf, sf, readers.contributionLiteral),
-                fallbackEntry.prefix,
-                fallbackEntry.auth,
-              );
+              if (endpoints.length === 0 && fileNodes.length === 1) {
+                pushEps(
+                  extractEndpoints(tsMod, sf, sf, readers.contributionLiteral),
+                  fallbackEntry.prefix,
+                  fallbackEntry.auth,
+                );
+              }
             }
           }
           httpByKey.set(node.name, {
