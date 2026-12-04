@@ -1,5 +1,5 @@
 /**
- * A running Task's held inputs on the machine leg (services/history-lines.ts): the window's
+ * A running Task's held inputs on the machine leg (history-lines.ts): the window's
  * envelope offers only the held inputs its records do not already hold, judged on the records
  * as the Trace has them — before a stub serves an image by reference, after which the hub could
  * no longer tell the stubbed image from its held inline copy and would show it twice.
@@ -23,15 +23,33 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import type { HistoryLinesWindow } from "../src/api/types.js";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
+import type { HistoryLinesWindow } from "@prismshadow/penguin-library-trace";
 import { historyLinesRoutes } from "@prismshadow/penguin-library-trace/routes";
-import { sessionRow } from "./fixtures/session.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
 
 const P = "project-h";
 const A = "agent-h";
 const S = "session-2026-07-22-10-00-00-aabb0201";
+
+/** An index row for `sessionId`; the scenario overrides what it depends on. */
+function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
+  const now = new Date().toISOString();
+  return {
+    sessionId,
+    projectId: "default_project",
+    agentId: "default_agent",
+    provider: "custom",
+    modelId: "m1",
+    workspace: "/tmp/w",
+    approvalMode: "allow-all",
+    title: null,
+    createdAt: now,
+    lastActiveAt: now,
+    ...fields,
+  };
+}
 
 describe("a running Task's held inputs on the machine leg", () => {
   let root: string;

@@ -32,7 +32,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord, TokenCounts } from "@prismshadow/penguin-core";
 import { decodeCursor } from "@prismshadow/penguin-library-trace/message-window";
-import type { TraceService } from "../src/services/trace-service.js";
+import type { TraceService } from "../src/trace-service.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
 
 const P = "project-u";

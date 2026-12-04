@@ -53,16 +53,15 @@ import type {
 // Traces written before the stop-reason convergence carry the retired spellings; analysis
 // must keep reading them, so these fixtures write them through a cast.
 const legacyEnd = (status: string) => requestEnd(status as StopReason);
-import type { TraceService } from "../src/services/trace-service.js";
+import type { TraceService } from "../src/trace-service.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
-import { SessionSources } from "../src/runtime/session-sources.js";
 import { UsageService } from "@prismshadow/penguin-library-observability/usage-service";
 import type { PricingLookup } from "@prismshadow/penguin-library-observability/usage-service";
-import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
+import { makeTempRoot, makeTraceHarness, SessionSources, writeTraceFile } from "./helpers.js";
 
 const P = "project-t";
 const A = "agent-t";

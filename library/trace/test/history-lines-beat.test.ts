@@ -1,5 +1,5 @@
 /**
- * The machine leg beats before it has planned anything (http/routes/history-lines.ts): a large
+ * The machine leg beats before it has planned anything (history-lines.ts): a large
  * Session's plan takes a while, and the hub ends a machine stream it has not heard from in
  * fifteen seconds.
  *
@@ -10,14 +10,31 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { historyLinesRoutes } from "@prismshadow/penguin-library-trace/routes";
 import type { HistoryLinesRouteDeps } from "@prismshadow/penguin-library-trace/routes";
 import { HISTORY_LINES_BEAT_MS } from "@prismshadow/penguin-library-trace/history-lines";
 import { initialScanState } from "@prismshadow/penguin-library-trace/message-window";
 import type { HistoryWindowRead } from "@prismshadow/penguin-library-trace";
-import { sessionRow } from "./fixtures/session.js";
+
+/** An index row for `sessionId`; the scenario overrides what it depends on. */
+function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
+  const now = new Date().toISOString();
+  return {
+    sessionId,
+    projectId: "default_project",
+    agentId: "default_agent",
+    provider: "custom",
+    modelId: "m1",
+    workspace: "/tmp/w",
+    approvalMode: "allow-all",
+    title: null,
+    createdAt: now,
+    lastActiveAt: now,
+    ...fields,
+  };
+}
 
 describe("history-lines while it plans", () => {
   beforeEach(() => {

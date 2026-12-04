@@ -1,5 +1,5 @@
 /**
- * A history window as the Trace bytes it was read from, and back (services/history-layout.ts):
+ * A history window as the Trace bytes it was read from, and back (history-layout.ts):
  * what a hub that holds only those bytes rebuilds must be exactly what the machine read.
  *
  * Fixture: a Session over two shards, rotated in the middle of a Task, holding blank and
@@ -34,13 +34,16 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import type { HistorySegment, HistoryStub } from "../src/api/types.js";
 import { assembleWindow, windowLayout } from "@prismshadow/penguin-library-trace/history-layout";
 import type { LineOffsets } from "@prismshadow/penguin-library-trace/history-layout";
 import { decodeCursor } from "@prismshadow/penguin-library-trace/message-window";
-import type { TraceService } from "../src/services/trace-service.js";
-import type { HistoryWindowRead } from "@prismshadow/penguin-library-trace";
+import type {
+  HistorySegment,
+  HistoryStub,
+  HistoryWindowRead,
+} from "@prismshadow/penguin-library-trace";
 import { historyFileKey } from "@prismshadow/penguin-library-trace/history-wire";
+import type { TraceService } from "../src/trace-service.js";
 import { makeTempRoot, makeTraceHarness, removeTempRoot } from "./helpers.js";
 
 const P = "proj";
