@@ -183,6 +183,8 @@ describe("codex driver", () => {
         confidence: "heuristic",
       },
     ]);
-    expect(pulled.snapshot.gaps?.some((g) => g.domain === "skill_usage")).toBe(true);
+    expect(pulled.snapshot.gaps).toEqual(
+      expect.arrayContaining([{ domain: "skill_usage", reason: "heuristic_only" }]),
+    );
   });
 });

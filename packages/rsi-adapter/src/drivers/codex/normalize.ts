@@ -37,6 +37,7 @@ import type {
 } from "@prismshadow/rsi-protocol";
 import type { CodexThreadData } from "./app-server.js";
 import type { RolloutRawEntry } from "./rollout.js";
+import { withSkillUsageEvidence } from "./skill-evidence.js";
 
 export const CODEX_NORMALIZER_VERSION = "codex-0.172.0-v1";
 const MAX_GENERATED_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -78,105 +79,6 @@ export interface NormalizedCodexSession {
   gaps: VisibilityGap[];
   activeSkills?: string[];
   skillEvidence?: SkillEvidenceEntry[];
-}
-
-const EXPLICIT_SKILL_INVOCATION =
-  /(?:^|[\s([{"'`:,])\$([A-Za-z0-9][A-Za-z0-9_-]{0,63})(?=$|[\s.,!?;:)\]}"'`])/g;
-
-const SKILL_MD_READ_PATH =
-  /(?:^|[\s"'`(=:])(?:[^\s"'`]*[\\/])?skills[\\/]([A-Za-z0-9][A-Za-z0-9_-]{0,63})[\\/]SKILL\.md(?=$|[\s"'`),;:])/gi;
-
-const SHELL_TOOL_NAMES = new Set([
-  "shell",
-  "exec_command",
-  "bash",
-  "powershell",
-  "terminal",
-  "run_command",
-  "local_shell",
-  "command_execution",
-]);
-
-function skillNameLooksExplicit(name: string): boolean {
-  return /[a-z]/.test(name);
-}
-
-function toolNameIsShellRunner(toolName: string): boolean {
-  const base = toolName.includes(".") ? toolName.slice(toolName.lastIndexOf(".") + 1) : toolName;
-  return SHELL_TOOL_NAMES.has(base.toLowerCase());
-}
-
-function collectSkillEvidence(records: readonly AmspRecord[]): SkillEvidenceEntry[] {
-  const byKey = new Map<string, SkillEvidenceEntry>();
-  const remember = (entry: SkillEvidenceEntry): void => {
-    const key = `${entry.name}\0${entry.layer}\0${entry.method}`;
-    if (!byKey.has(key)) byKey.set(key, entry);
-  };
-
-  for (const record of records) {
-    if (record.type !== "model_msg") continue;
-    const payload = record.payload as {
-      type?: unknown;
-      role?: unknown;
-      text?: unknown;
-      name?: unknown;
-      arguments?: unknown;
-    };
-    const payloadType = typeof payload.type === "string" ? payload.type : "";
-    if (payloadType === "text" && payload.role === "user" && typeof payload.text === "string") {
-      for (const match of payload.text.matchAll(EXPLICIT_SKILL_INVOCATION)) {
-        const name = match[1];
-        if (name !== undefined && skillNameLooksExplicit(name)) {
-          remember({
-            name,
-            layer: "used",
-            method: "explicit_invocation",
-            confidence: "heuristic",
-          });
-        }
-      }
-      continue;
-    }
-    if (payloadType !== "tool_call" || typeof payload.name !== "string") continue;
-    const argsSerialized =
-      typeof payload.arguments === "string" ? payload.arguments : safeSerialize(payload.arguments);
-    const method: SkillEvidenceEntry["method"] = toolNameIsShellRunner(payload.name)
-      ? "shell_read"
-      : "tool_read";
-    for (const match of argsSerialized.matchAll(SKILL_MD_READ_PATH)) {
-      const name = match[1];
-      if (name !== undefined) {
-        remember({
-          name,
-          layer: "loaded",
-          method,
-          confidence: "deterministic",
-        });
-      }
-    }
-  }
-
-  return [...byKey.values()].sort((a, b) => {
-    const byName = a.name.localeCompare(b.name);
-    if (byName !== 0) return byName;
-    const byLayer = a.layer.localeCompare(b.layer);
-    if (byLayer !== 0) return byLayer;
-    return a.method.localeCompare(b.method);
-  });
-}
-
-function withSkillUsageEvidence(session: NormalizedCodexSession): NormalizedCodexSession {
-  const skillEvidence = collectSkillEvidence(session.records);
-  if (skillEvidence.length === 0) return session;
-  const activeSkills = [...new Set(skillEvidence.map((entry) => entry.name))].sort((a, b) =>
-    a.localeCompare(b),
-  );
-  return {
-    ...session,
-    activeSkills,
-    skillEvidence,
-    visibility: { ...session.visibility, skill_usage: "partial" },
-  };
 }
 
 export interface NormalizeOptions {

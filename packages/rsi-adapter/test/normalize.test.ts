@@ -219,6 +219,23 @@ describe("Codex app-server client, 19-type normalizer, and zstd rollout reader",
       payload: { id: "sess-skills", cwd: "/repo" },
     };
 
+    const completedToolOutput = (callId: string, status: string | number = "completed") => ({
+      timestamp: "2026-12-03T00:00:02.000Z",
+      type: "response_item" as const,
+      payload: {
+        type: "function_call_output",
+        call_id: callId,
+        output: "ok",
+        ...(typeof status === "number" ? { exitCode: status } : { status }),
+      },
+    });
+
+    const expectSkillUsageGap = (gaps: { domain: string; reason: string }[] | undefined): void => {
+      expect(gaps?.some((g) => g.domain === "skill_usage" && g.reason === "heuristic_only")).toBe(
+        true,
+      );
+    };
+
     it("detects explicit $skill-name invocation in user text", () => {
       const normalized = normalizeRolloutEntries(
         [
@@ -241,6 +258,7 @@ describe("Codex app-server client, 19-type normalizer, and zstd rollout reader",
           confidence: "heuristic",
         },
       ]);
+      expectSkillUsageGap(normalized.gaps);
     });
 
     it("detects SKILL.md reads via shell vs non-shell tools", () => {
@@ -257,15 +275,18 @@ describe("Codex app-server client, 19-type normalizer, and zstd rollout reader",
               arguments: JSON.stringify({ command: "cat ~/.codex/skills/demo-skill/SKILL.md" }),
             },
           },
+          completedToolOutput("call-shell"),
         ],
         "sess-skills",
       );
+      expect(shellRead.visibility.skill_usage).toBe("partial");
       expect(shellRead.skillEvidence).toContainEqual({
         name: "demo-skill",
         layer: "loaded",
         method: "shell_read",
         confidence: "deterministic",
       });
+      expectSkillUsageGap(shellRead.gaps);
 
       const toolRead = normalizeRolloutEntries(
         [
@@ -282,6 +303,7 @@ describe("Codex app-server client, 19-type normalizer, and zstd rollout reader",
               }),
             },
           },
+          completedToolOutput("call-read"),
         ],
         "sess-skills",
       );
@@ -291,6 +313,7 @@ describe("Codex app-server client, 19-type normalizer, and zstd rollout reader",
         method: "tool_read",
         confidence: "deterministic",
       });
+      expectSkillUsageGap(toolRead.gaps);
     });
 
     it("ignores shell-style $VAR tokens without lowercase letters", () => {
@@ -332,6 +355,7 @@ describe("Codex app-server client, 19-type normalizer, and zstd rollout reader",
               arguments: JSON.stringify({ path: "/x/skills/dup-skill/SKILL.md" }),
             },
           },
+          completedToolOutput("call-dup"),
         ],
         "sess-skills",
       );
@@ -350,6 +374,143 @@ describe("Codex app-server client, 19-type normalizer, and zstd rollout reader",
           confidence: "heuristic",
         },
       ]);
+    });
+
+    it("does not count failed or unpaired tool reads as loaded", () => {
+      const failed = normalizeRolloutEntries(
+        [
+          sessionMetaLine,
+          {
+            timestamp: "2026-12-03T00:00:01.000Z",
+            type: "response_item",
+            payload: {
+              type: "function_call",
+              id: "call-fail",
+              name: "read_file",
+              arguments: JSON.stringify({ path: "/x/skills/fail-skill/SKILL.md" }),
+            },
+          },
+          completedToolOutput("call-fail", "failed"),
+        ],
+        "sess-skills",
+      );
+      expect(failed.skillEvidence).toBeUndefined();
+
+      const unpaired = normalizeRolloutEntries(
+        [
+          sessionMetaLine,
+          {
+            timestamp: "2026-12-03T00:00:01.000Z",
+            type: "response_item",
+            payload: {
+              type: "function_call",
+              id: "call-lonely",
+              name: "read_file",
+              arguments: JSON.stringify({ path: "/x/skills/lonely-skill/SKILL.md" }),
+            },
+          },
+        ],
+        "sess-skills",
+      );
+      expect(unpaired.skillEvidence).toBeUndefined();
+    });
+
+    it("ignores write, fetch, and destructive shell paths to SKILL.md", () => {
+      const entries = (name: string, id: string, tool: string, args: string) =>
+        normalizeRolloutEntries(
+          [
+            sessionMetaLine,
+            {
+              timestamp: "2026-12-03T00:00:01.000Z",
+              type: "response_item",
+              payload: {
+                type: "function_call",
+                id,
+                name: tool,
+                arguments: args,
+              },
+            },
+            completedToolOutput(id),
+          ],
+          "sess-skills",
+        );
+
+      expect(
+        entries(
+          "patch-skill",
+          "call-patch",
+          "apply_patch",
+          JSON.stringify({ path: "/x/skills/patch-skill/SKILL.md" }),
+        ).skillEvidence,
+      ).toBeUndefined();
+      expect(
+        entries(
+          "fetch-skill",
+          "call-fetch",
+          "web_fetch",
+          JSON.stringify({ url: "file:///x/skills/fetch-skill/SKILL.md" }),
+        ).skillEvidence,
+      ).toBeUndefined();
+      expect(
+        entries(
+          "rm-skill",
+          "call-rm",
+          "local_shell",
+          JSON.stringify({ command: "rm -f ~/.codex/skills/rm-skill/SKILL.md" }),
+        ).skillEvidence,
+      ).toBeUndefined();
+    });
+
+    it("ignores false-positive $ tokens and code blocks", () => {
+      const normalized = normalizeRolloutEntries(
+        [
+          sessionMetaLine,
+          {
+            timestamp: "2026-12-03T00:00:01.000Z",
+            type: "event_msg",
+            payload: {
+              type: "user_message",
+              message:
+                "$x $i $codex_home $HOME\n```sh\necho $demo-skill\n```\ninline `$demo-skill` token",
+            },
+          },
+        ],
+        "sess-skills",
+      );
+      expect(normalized.visibility.skill_usage).toBe("unknown");
+      expect(normalized.skillEvidence).toBeUndefined();
+    });
+
+    it("sorts skill evidence using code-unit order", () => {
+      const normalized = normalizeRolloutEntries(
+        [
+          sessionMetaLine,
+          {
+            timestamp: "2026-12-03T00:00:01.000Z",
+            type: "response_item",
+            payload: {
+              type: "function_call",
+              id: "call-a",
+              name: "read_file",
+              arguments: JSON.stringify({ path: "/x/skills/a-skill/SKILL.md" }),
+            },
+          },
+          completedToolOutput("call-a"),
+          {
+            timestamp: "2026-12-03T00:00:01.100Z",
+            type: "response_item",
+            payload: {
+              type: "function_call",
+              id: "call-b",
+              name: "read_file",
+              arguments: JSON.stringify({ path: "/x/skills/B-skill/SKILL.md" }),
+            },
+          },
+          completedToolOutput("call-b"),
+        ],
+        "sess-skills",
+      );
+      expect(normalized.activeSkills).toEqual(["B-skill", "a-skill"]);
     });
   });
 });
