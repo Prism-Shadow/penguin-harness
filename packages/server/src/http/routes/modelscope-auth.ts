@@ -6,7 +6,7 @@ import type {
 } from "../../api/types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ModelScopeAuth } from "../../services/modelscope-auth-service.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { requireValidId } from "../validate.js";
 import { modelConfigChanged } from "./models.js";
 import type { ModelsRouteDeps } from "./models.js";

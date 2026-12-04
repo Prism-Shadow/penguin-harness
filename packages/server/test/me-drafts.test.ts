@@ -18,7 +18,7 @@ import type {
   ProjectCreateResponse,
   SessionCreateResponse,
 } from "../src/api/types.js";
-import { DRAFTS_MAX_COUNT } from "../src/services/user-drafts.js";
+import { DRAFTS_MAX_COUNT } from "@prismshadow/penguin-library-workspace/user-drafts";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 

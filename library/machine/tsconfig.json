@@ -42,6 +42,6 @@
       "@prismshadow/penguin-library-trace/trace-images": ["../trace/src/trace-images.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "test"],
   "exclude": ["src/web"]
 }

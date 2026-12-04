@@ -1,5 +1,5 @@
 /**
- * The scheduled-tasks store (features/schedules/schedule-store.ts), which the session list's
+ * The scheduled-tasks store (library/session/src/web/schedules/schedule-store.ts), which the session list's
  * marks and the dock's scheduled-tasks panel both read: one list per PROJECT (every Agent's
  * tasks in a single answer), so a row's mark never depends on which Agent is current. Driven
  * through the real `listProjectSchedules` against the fetch fake; each test uses its own
@@ -24,7 +24,7 @@ import type {
   ProjectScheduleItem,
   ProjectSchedulesResponse,
 } from "@prismshadow/penguin-server/api";
-import { pendingScheduleSessions } from "../src/features/schedules/schedule-panel-state";
+import { pendingScheduleSessions } from "@prismshadow/penguin-library-session/web/schedules/schedule-panel-state";
 import {
   noteScheduleEvent,
   refreshSchedules,
@@ -32,7 +32,7 @@ import {
   scheduleError,
   scheduleItems,
   scheduleItemsAcross,
-} from "../src/features/schedules/schedule-store";
+} from "@prismshadow/penguin-library-session/web/schedules/schedule-store";
 import { apiError, json, stubFetch, type FakeFetch, type FetchRequest } from "./helpers/fetch";
 
 /** A task as the Project-wide listing returns it: stamped with the agent whose directory holds it. */

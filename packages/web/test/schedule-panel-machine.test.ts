@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The chat dock's scheduled-tasks panel for a conversation that runs on a machine
- * (features/schedules/schedule-panel.tsx). That conversation's Agent is the machine's, and its
+ * (library/session/src/web/schedules/schedule-panel.tsx). That conversation's Agent is the machine's, and its
  * tasks are files over there.
  *
  * - Given a task bound to the conversation on the machine, the panel lists it; a task of this
@@ -14,7 +14,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import type { ScheduleItem, SessionInfo } from "@prismshadow/penguin-server/api";
-import { SchedulePanel } from "../src/features/schedules/schedule-panel";
+import { SchedulePanel } from "@prismshadow/penguin-library-session/web/schedules/schedule-panel";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import {

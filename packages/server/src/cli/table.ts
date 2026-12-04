@@ -5,7 +5,7 @@
  * point so zh titles keep the grid aligned. The renderer itself lives in the CLI face, where
  * a shipped plugin's CLI module reaches it too.
  */
-import { formatLocalDate } from "../internal/dates.js";
+import { formatLocalDate } from "@prismshadow/penguin-library-observability/dates";
 
 export { displayWidth, renderTable } from "@prismshadow/penguin-library-cli/table";
 

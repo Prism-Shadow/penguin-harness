@@ -5,4 +5,8 @@
  * files beside it.
  */
 export { SandboxService } from "./service.js";
-export { SANDBOX_DIMENSIONS, providerDimensions, requestedDimensions } from "./dimensions.js";
+export {
+  SANDBOX_DIMENSIONS,
+  providerDimensions,
+  requestedDimensions,
+} from "@prismshadow/penguin-library-sandbox/dimensions";

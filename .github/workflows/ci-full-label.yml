@@ -1,0 +1,23 @@
+# Adding the ci:full label to an open pull request triggers a full cross-platform CI pass
+# without letting unrelated PR label edits cancel or restart active CI runs.
+name: CI (ci:full label)
+
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled]
+
+permissions:
+  contents: read
+
+jobs:
+  full-ci:
+    if: github.event.label.name == 'ci:full'
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      ref: ${{ github.event.pull_request.head.sha }}
+      full: true
+    secrets: inherit

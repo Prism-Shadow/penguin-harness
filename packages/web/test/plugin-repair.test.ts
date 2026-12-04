@@ -12,7 +12,10 @@ import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { aiChatRouteState, buildAiDraft } from "../src/features/ai-create/ai-bridge";
+import {
+  aiChatRouteState,
+  buildAiDraft,
+} from "@prismshadow/penguin-library-agent/web/ai-create/ai-bridge";
 import { repairChatRequest } from "@prismshadow/penguin-library-plugin/web/plugin-repair";
 import { PluginCard } from "@prismshadow/penguin-library-plugin/web/plugin-card";
 import type { ModulePart } from "@prismshadow/penguin-library-plugin/web/plugin-groups";

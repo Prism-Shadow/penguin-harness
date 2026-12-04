@@ -49,7 +49,7 @@ import {
   UpdateDot,
 } from "@prismshadow/penguin-ui";
 import { S, toneInk } from "@prismshadow/penguin-web/internal";
-import { skillTileColor } from "@prismshadow/penguin-web/features/skills";
+import { skillTileColor } from "@prismshadow/penguin-library-agent/web/skills";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
 

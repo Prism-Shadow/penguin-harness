@@ -19,8 +19,8 @@ import type { OrgService } from "@prismshadow/penguin-library-organization/runti
 import type { TraceIndex } from "@prismshadow/penguin-library-trace/trace";
 import { organizationRoutes } from "@prismshadow/penguin-library-organization/routes";
 export type { OrgRouteDeps } from "@prismshadow/penguin-library-organization/routes";
-import { refuseUndeletable, removeAgents } from "../../services/agent-deletion.js";
-import type { AgentDeletionDeps } from "../../services/agent-deletion.js";
+import { refuseUndeletable, removeAgents } from "@prismshadow/penguin-library-agent/agent-deletion";
+import type { AgentDeletionDeps } from "@prismshadow/penguin-library-agent/agent-deletion";
 
 @Component({
   contributes: {
