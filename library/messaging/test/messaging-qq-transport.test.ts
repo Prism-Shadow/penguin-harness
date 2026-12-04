@@ -36,9 +36,7 @@ import { MessagingChannelError, MessagingConnectionClosedError } from "../src/co
 import { createHash } from "node:crypto";
 import { MessagingMediaTooLargeError } from "../src/media.js";
 import { messagingErrorKind } from "../src/error-kind.js";
-import { jsonResponse, stubFetch } from "./helpers.js";
-import type { FetchCall } from "./helpers.js";
-import { waitFor } from "./helpers.js";
+import { jsonResponse, stubFetch, waitFor, type FetchCall } from "./helpers.js";
 
 const CREDS: QQCredentials = { appId: "102000001", appSecret: "qq-app-secret-ABCD-1234" };
 
