@@ -592,6 +592,15 @@ function readComparison(directory, entries) {
       return [key, url];
     }),
   );
+  const { submissionComparison } = data;
+  if (
+    submissionComparison !== undefined &&
+    (!/^\d{4}-\d{2}-\d{2}$/.test(submissionComparison?.date) ||
+      !Number.isSafeInteger(submissionComparison.rank) ||
+      submissionComparison.rank < 1)
+  ) {
+    fail(file, "invalid original submission comparison");
+  }
   if (!Array.isArray(data.rows) || data.rows.length === 0)
     fail(file, "comparison rows are required");
   const ids = new Set();
@@ -647,6 +656,7 @@ function readComparison(directory, entries) {
     taskCount: data.taskCount,
     rounds: data.rounds,
     snapshot: data.snapshot,
+    submissionComparison,
     rows,
   };
 }

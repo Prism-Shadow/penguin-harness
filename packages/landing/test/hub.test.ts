@@ -746,6 +746,7 @@ describe("the hub readers", () => {
       sourceUrl: "https://example.com/leaderboard",
       evidenceUrl: "https://example.com/traces",
       candidateUrl: "https://example.com/candidate",
+      submissionComparison: { date: "2026-11-27", rank: 2 },
       rows: [
         {
           id: "penguin",
@@ -787,7 +788,10 @@ describe("the hub readers", () => {
     const detail = hub.details.leaderboard["board-a"]!;
     expect(detail).toMatchObject({
       entryCount: 1,
-      comparison: { rows: [comparison.rows[0], { ...comparison.rows[1], meanCostUsd: null }] },
+      comparison: {
+        submissionComparison: comparison.submissionComparison,
+        rows: [comparison.rows[0], { ...comparison.rows[1], meanCostUsd: null }],
+      },
     });
     expect(detail.entries).toHaveLength(1);
     expect(detail.entries[0]?.cost).toBe(1.5);

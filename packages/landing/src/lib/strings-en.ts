@@ -623,11 +623,17 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       comparison: {
         title: "Upstream comparison",
         scope: (taskCount: number, rounds: number) => `${taskCount} tasks × ${rounds} rounds`,
-        note: "Penguin ran through Penguin Go in local Docker. Other configurations ran on Runta. Inference costs use the same Baseten list prices applied to token counts, with no sandbox costs. Cost per task and Pareto points require complete token coverage. Pass rates include all scored trials.",
+        costNote: (covered: number, total: number) =>
+          `The plot shows ${covered} of ${total} configurations with complete token records. Costs use Baseten list prices. The dashed line marks the Pareto frontier.`,
+        methodNote:
+          "Penguin used Penguin Go in local Docker. The other configurations ran on Runta. Costs cover inference.",
         passRate: "Pass rate",
         meanCost: "Mean cost per task",
         coverage: "Token coverage",
-        candidate: "Candidate",
+        snapshot: (date: string) => `Ranked by four-round pass rate (upstream snapshot ${date})`,
+        submitted: "Penguin submitted its own results for upstream review.",
+        submissionRank: (date: string, rank: number) =>
+          `Rank ${rank} in the ${date} submission comparison`,
         traces: "Penguin trial traces",
         upstream: "Upstream leaderboard",
       },

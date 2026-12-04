@@ -608,11 +608,16 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       comparison: {
         title: "上游评测对照",
         scope: (taskCount: number, rounds: number) => `${taskCount} 题 × ${rounds} 轮`,
-        note: "Penguin 通过 Penguin Go 在本地 Docker 中运行，其他配置在 Runta 上运行。推理成本统一按 Baseten 公开价格和令牌数重算，不含容器费用。只有令牌记录完整的配置才展示单题成本和 Pareto 点。通过率统计全部有效试验。",
+        costNote: (covered: number, total: number) =>
+          `图中展示令牌记录完整的 ${covered}/${total} 组配置。成本按 Baseten 目录价重算，虚线为帕累托前沿。`,
+        methodNote:
+          "Penguin 用 Penguin Go 在本地 Docker 中运行，其余配置在 Runta 上运行。成本仅计推理费用。",
         passRate: "通过率",
         meanCost: "单题平均成本",
         coverage: "令牌记录覆盖",
-        candidate: "候选",
+        snapshot: (date: string) => `按四轮通过率排序（上游快照 ${date}）`,
+        submitted: "Penguin 的自测结果已提交，待上游审核。",
+        submissionRank: (date: string, rank: number) => `${date} 提交稿中的对照排名为第 ${rank} 名`,
         traces: "Penguin 实验 Trace",
         upstream: "上游榜单",
       },

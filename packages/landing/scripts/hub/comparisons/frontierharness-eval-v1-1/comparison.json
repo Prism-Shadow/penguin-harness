@@ -9,6 +9,7 @@
   "sourceUrl": "https://frontierharness.org/live/",
   "evidenceUrl": "https://github.com/lzh368/penguin-eval/releases/tag/penguinharness-v1.1-ds1017-evidence",
   "candidateUrl": "https://github.com/frontier-harness-eval/eval/pull/43",
+  "submissionComparison": { "date": "2026-11-27", "rank": 2 },
   "rows": [
     {
       "id": "codex",

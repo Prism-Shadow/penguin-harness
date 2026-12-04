@@ -119,15 +119,18 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
   colourPoints,
   axes,
   scoreLabel = S.hub.leaderboards.score,
+  compact = false,
 }: PlotProps<Entry> & {
   axes: readonly [PlotAxis<Entry>, ...PlotAxis<Entry>[]];
   scoreLabel?: string;
+  compact?: boolean;
 }) {
   const t = S.hub.leaderboards;
   /** The frontier's step line: the accent beside gray points, ink beside coloured ones. */
-  const LINE = colourPoints
-    ? "stroke-gray-700 dark:stroke-gray-300"
-    : "stroke-brand-600 dark:stroke-brand-300";
+  const LINE =
+    compact || colourPoints
+      ? "stroke-gray-700 dark:stroke-gray-300"
+      : "stroke-brand-600 dark:stroke-brand-300";
   const [axisId, setAxisId] = useState<Axis>(axes[0].id);
   const selectedAxis = axes.find((option) => option.id === axisId) ?? axes[0];
   const axis = selectedAxis.id;
@@ -151,7 +154,7 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
     .sort((a, b) => points[a]!.x - points[b]!.x || points[b]!.y - points[a]!.y);
   const frontier = order.filter((i) => onFrontier[i]);
 
-  const height = width < 480 ? 260 : 320;
+  const height = compact ? 230 : width < 480 ? 260 : 320;
   const [xLo, xHi] = padded(points.map((p) => p.x));
   const xScale = niceScale(Math.max(0, xLo), xHi);
   const [yLo, yHi] = padded(points.map((p) => p.y));
@@ -295,40 +298,47 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        {axes.length > 1 && (
-          <SiteSegmented
-            role="radiogroup"
-            label={t.axisLabel}
-            options={axes.map((option) => ({ id: option.id, label: axisName(option) }))}
-            value={axis}
-            onChange={setAxisId}
-          />
-        )}
-        <div
-          aria-hidden
-          className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-600 dark:text-gray-400"
-        >
-          {colourPoints &&
-            entries.map((entry, i) => (
-              <span key={`${entry.key}:${i}`} className="flex min-w-0 items-center gap-1.5">
-                <Dot colour={colourOf(entry)} />
-                <span title={labels[i]} className="max-w-40 truncate">
-                  {labels[i]}
+      {!compact && (
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          {axes.length > 1 && (
+            <SiteSegmented
+              role="radiogroup"
+              label={t.axisLabel}
+              options={axes.map((option) => ({ id: option.id, label: axisName(option) }))}
+              value={axis}
+              onChange={setAxisId}
+            />
+          )}
+          <div
+            aria-hidden
+            className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-600 dark:text-gray-400"
+          >
+            {colourPoints &&
+              entries.map((entry, i) => (
+                <span key={`${entry.key}:${i}`} className="flex min-w-0 items-center gap-1.5">
+                  <Dot colour={colourOf(entry)} />
+                  <span title={labels[i]} className="max-w-40 truncate">
+                    {labels[i]}
+                  </span>
                 </span>
-              </span>
-            ))}
-          <span className="flex items-center gap-2">
-            <svg width="20" height="10" viewBox="0 0 20 10" className="shrink-0">
-              <path d="M1 5H19" strokeWidth="2" strokeLinecap="round" className={LINE} />
-              {!colourPoints && (
-                <circle cx="10" cy="5" r={RADIUS} className="fill-brand-600 dark:fill-brand-300" />
-              )}
-            </svg>
-            {t.frontier}
-          </span>
+              ))}
+            <span className="flex items-center gap-2">
+              <svg width="20" height="10" viewBox="0 0 20 10" className="shrink-0">
+                <path d="M1 5H19" strokeWidth="2" strokeLinecap="round" className={LINE} />
+                {!colourPoints && (
+                  <circle
+                    cx="10"
+                    cy="5"
+                    r={RADIUS}
+                    className="fill-brand-600 dark:fill-brand-300"
+                  />
+                )}
+              </svg>
+              {t.frontier}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
       <div
         ref={wrapRef}
@@ -338,7 +348,7 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
         onFocus={onFocus}
         onKeyDown={onKeyDown}
         onBlur={() => setActive(null)}
-        className={`relative mt-4 rounded-sm ${CHART_FOCUS}`}
+        className={`relative rounded-sm ${compact ? "" : "mt-4"} ${CHART_FOCUS}`}
         style={{ height }}
       >
         {width > 0 && font && (
@@ -412,7 +422,8 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
               <path
                 d={step}
                 fill="none"
-                strokeWidth="2"
+                strokeWidth={compact ? 1.5 : 2}
+                strokeDasharray={compact ? "4 4" : undefined}
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 className={LINE}

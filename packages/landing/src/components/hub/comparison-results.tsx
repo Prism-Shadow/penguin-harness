@@ -8,7 +8,7 @@ import { RankBadge, ScoreBar } from "./charts/score-table";
 const linkClass = "text-brand-700 hover:underline dark:text-brand-300";
 
 export function ComparisonResults({ comparison }: { comparison: LeaderboardComparison }) {
-  const { model, effort, taskCount, rounds } = comparison;
+  const { model, effort, taskCount, rounds, submissionComparison } = comparison;
   const t = S.hub.leaderboards.comparison;
   const rows = comparison.rows
     .map((row) => ({ ...row, passRate: (100 * row.passed) / row.trials }))
@@ -21,7 +21,7 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
             key: row.id,
             value: row.passRate,
             cost: row.meanCostUsd,
-            name: row.candidate ? `${row.name} (${t.candidate})` : row.name,
+            name: row.name,
           },
         ],
   );
@@ -29,21 +29,41 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
 
   return (
     <div className="space-y-5">
-      <p className="text-sm text-gray-600 dark:text-gray-300">
-        {model} ({effort}), {t.scope(taskCount, rounds)}
-      </p>
-      <figure>
-        <ParetoPlot
-          entries={points}
-          axes={[{ id: "cost", label: t.meanCost, value: (entry) => entry.cost }]}
-          scoreLabel={`${t.passRate} (%)`}
-          nameOf={(entry) => ({ method: entry.name, model })}
-          colourOf={colours.of}
-          colourPoints={colours.scatter}
-        />
-        <figcaption className="mt-2 text-sm text-gray-600 dark:text-gray-300">{t.note}</figcaption>
-      </figure>
+      <div className="space-y-1">
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          {model} ({effort}), {t.scope(taskCount, rounds)}
+        </p>
+        <p className="text-xs text-gray-600 dark:text-gray-400">
+          {t.submitted}{" "}
+          {submissionComparison && (
+            <ExternalLink className={linkClass} href={comparison.candidateUrl}>
+              {t.submissionRank(submissionComparison.date, submissionComparison.rank)}
+            </ExternalLink>
+          )}
+        </p>
+      </div>
+      {points.length > 0 && (
+        <figure>
+          <div className="mx-auto max-w-3xl">
+            <ParetoPlot
+              entries={points}
+              axes={[{ id: "cost", label: t.meanCost, value: (entry) => entry.cost }]}
+              scoreLabel={`${t.passRate} (%)`}
+              nameOf={(entry) => ({ method: entry.name, model })}
+              colourOf={colours.of}
+              colourPoints={colours.scatter}
+              compact
+            />
+          </div>
+          <figcaption className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+            {t.costNote(points.length, rows.length)}
+          </figcaption>
+        </figure>
+      )}
       <div className="relative overflow-x-auto">
+        <p className="pb-2 text-sm font-medium text-gray-700 dark:text-gray-200">
+          {t.snapshot(comparison.snapshot)}
+        </p>
         <table className="site-table">
           <thead>
             <tr>
@@ -62,7 +82,10 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.id}>
+              <tr
+                key={row.id}
+                className={row.candidate ? "bg-brand-50 dark:bg-brand-950/30" : undefined}
+              >
                 <td>
                   <RankBadge
                     rank={1 + rows.filter((other) => other.passRate > row.passRate).length}
@@ -74,11 +97,6 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
                     <span className="ml-1.5 text-xs text-gray-500 tabular-nums dark:text-gray-400">
                       {row.version}
                     </span>
-                  )}
-                  {row.candidate && (
-                    <ExternalLink href={comparison.candidateUrl} className={`ml-2 ${linkClass}`}>
-                      {t.candidate}
-                    </ExternalLink>
                   )}
                 </th>
                 <td>
@@ -103,14 +121,17 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
           </tbody>
         </table>
       </div>
-      <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <ExternalLink className={linkClass} href={comparison.evidenceUrl}>
-          {t.traces}
-        </ExternalLink>
-        <ExternalLink className={linkClass} href={comparison.sourceUrl}>
-          {t.upstream} ({comparison.snapshot})
-        </ExternalLink>
-      </p>
+      <div className="space-y-1 text-xs text-gray-600 dark:text-gray-400">
+        <p>{t.methodNote}</p>
+        <p className="flex flex-wrap gap-x-4 gap-y-1">
+          <ExternalLink className={linkClass} href={comparison.evidenceUrl}>
+            {t.traces}
+          </ExternalLink>
+          <ExternalLink className={linkClass} href={comparison.sourceUrl}>
+            {t.upstream}
+          </ExternalLink>
+        </p>
+      </div>
     </div>
   );
 }
