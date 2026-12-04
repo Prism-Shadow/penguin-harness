@@ -12,8 +12,8 @@ import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-cor
 const node = (command: CliCommandProgram): Command => command as Command;
 
 import type { ProjectsResponse } from "../../api/types.js";
-import { ServerClient } from "../client.js";
-import { resolveConnection } from "../connection.js";
+import { ServerClient } from "@prismshadow/penguin-library-cli/client";
+import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { renderTable } from "../table.js";
 import type { Messages } from "../i18n.js";
 

@@ -21,7 +21,7 @@ import {
   WorkbenchFrame,
   WorkbenchPageStatus,
 } from "../workbenches";
-import { WorkbenchRepairButton } from "@prismshadow/penguin-web/features/ai-create";
+import { WorkbenchRepairButton } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { FrameAppBody } from "./frame-app-body";
 
 interface WindowProps {
