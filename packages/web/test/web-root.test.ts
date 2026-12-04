@@ -3,7 +3,7 @@ import { mainPanelDefinition as mainMemory } from "@prismshadow/penguin-library-
 import { mainPanelDefinition as mainWorkspace } from "@prismshadow/penguin-library-workspace/web/main-dock-panel";
 import { mainPanelDefinition as mainTrace } from "@prismshadow/penguin-library-trace/web/traces/main-dock-panel";
 import { mainPanelDefinition as mainMessaging } from "@prismshadow/penguin-library-messaging/web/main-dock-panel";
-import { mainPanelDefinition as mainSchedules } from "../src/features/schedules/main-dock-panel";
+import { mainPanelDefinition as mainSchedules } from "@prismshadow/penguin-library-session/web/schedules/main-dock-panel";
 import { mainPanelDefinition as mainBrowser } from "../../../plugins/browser-automation/src/web/main-dock-panel";
 import {
   TerminalModule,
@@ -94,7 +94,7 @@ import {
 import { ShortcutRuntime } from "@prismshadow/penguin-library-setting/web/shortcut-runtime";
 import { BuiltinBrowserLayer } from "../../../plugins/browser-automation/src/web/browser-layer";
 import { builtinBrowserUserEvents } from "../../../plugins/browser-automation/src/web/browser-events";
-import { scheduleUserEvents } from "../src/features/schedules/schedule-store";
+import { scheduleUserEvents } from "@prismshadow/penguin-library-session/web/schedules/schedule-store";
 import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings-layer";
 import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
@@ -109,7 +109,7 @@ import {
   companySwitcher,
 } from "@prismshadow/penguin-library-organization/web/company/sidebar-mode";
 import { messagingRowAction } from "@prismshadow/penguin-library-messaging/web/session-row-action";
-import { scheduledRowMark } from "../src/features/schedules/session-row-mark";
+import { scheduledRowMark } from "@prismshadow/penguin-library-session/web/schedules/session-row-mark";
 import { browseFilesAction } from "@prismshadow/penguin-library-session/web/dock/browse-files";
 import type { UserEventHandler } from "../src/state/user-events";
 import { DockModule } from "@prismshadow/penguin-library-session/web/dock/module";

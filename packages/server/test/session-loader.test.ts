@@ -15,7 +15,7 @@ import type { SessionMetaPayload } from "@prismshadow/penguin-core";
 import { createCoreSessionLoader } from "../src/runtime/session-manager.js";
 import { SessionSources } from "../src/runtime/session-sources.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { HttpError } from "../src/http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { makeTempRoot, writeTraceFile } from "./helpers.js";
 
 const PROJECT = "project-loader";

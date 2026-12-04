@@ -47,11 +47,11 @@
       "@prismshadow/penguin-server/model-catalog": [
         "../../library/model/src/model-catalog/index.ts"
       ],
-      "@prismshadow/penguin-web/features/ai-create": ["../web/src/features/ai-create/index.ts"],
       "@prismshadow/penguin-web/features/semantic-id": ["../web/src/features/semantic-id/index.ts"],
-      "@prismshadow/penguin-web/features/skills": ["../web/src/features/skills/index.ts"],
       "@prismshadow/penguin-web/internal": ["../web/src/internal.ts"],
-      "@prismshadow/penguin-web/internal-hub": ["../web/src/internal-hub.ts"]
+      "@prismshadow/penguin-web/internal-hub": ["../web/src/internal-hub.ts"],
+      "@prismshadow/penguin-library-auth/web": ["../../library/auth/src/web/index.ts"],
+      "@prismshadow/penguin-library-auth/web/*": ["../../library/auth/src/web/*"]
     }
   },
   "include": ["src", "test", "vite.config.ts", "vitest.config.ts"]

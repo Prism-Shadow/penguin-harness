@@ -28,14 +28,17 @@
 import { Hono } from "hono";
 import type { AgentResponse, SessionResponse, TaskResponse } from "@prismshadow/amsp";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { readJson, requireEnum } from "../http/validate.js";
 import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
 import type { AgentConfig } from "../mechanisms/agents.js";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { toAttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
-import { sessionMessages, sessionTraceImage } from "../services/session-history.js";
-import type { SessionHistoryDeps } from "../services/session-history.js";
+import {
+  sessionMessages,
+  sessionTraceImage,
+} from "@prismshadow/penguin-library-trace/session-history";
+import type { SessionHistoryDeps } from "@prismshadow/penguin-library-trace/session-history";
 import { reserveStart } from "./admission.js";
 import { pendingApprovals } from "./approvals.js";
 import type { ApprovalsDeps } from "./approvals.js";

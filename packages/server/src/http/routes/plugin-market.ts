@@ -40,7 +40,7 @@ import type {
 } from "@prismshadow/penguin-library-plugin/market-pictures";
 import { bundledCoversDir, readBundledPicture } from "../../plugin/market-covers.js";
 import { indexMirrorRules } from "@prismshadow/penguin-library-plugin/mirror-settings";
-import { errorBody } from "../errors.js";
+import { errorBody } from "@prismshadow/penguin-library-http/errors";
 
 /** The headers a picture is answered with, beside its content type. */
 const PICTURE_HEADERS: Readonly<Record<string, string>> = {

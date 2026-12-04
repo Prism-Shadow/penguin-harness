@@ -29,9 +29,10 @@
       "@prismshadow/penguin-library-workspace": ["../workspace/src/index.ts"],
       "@prismshadow/penguin-library-workspace/directory-skills": [
         "../workspace/src/directory-skills.ts"
-      ]
+      ],
+      "@prismshadow/penguin-library-agent/contract": ["./src/contract.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "test"],
   "exclude": ["src/web"]
 }
