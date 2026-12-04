@@ -7,7 +7,7 @@
 
 [English](2026-12-01-hmr-replication-and-boot-recovery.md)
 
-远程 HMR 推送改为只打包当前构建引用的 store 产物，先暂存解压再替换 `harness.json`，并在 Reinstall 时始终重新同步远端 store。
+远程 HMR 推送改为只打包当前构建引用的 store 产物，先将 `harness.json` 解包为 `harness.json.next` 并在 `tar` 成功后原子替换，并在 Reinstall 时始终重新同步远端 store。
 
 ## 细节
 

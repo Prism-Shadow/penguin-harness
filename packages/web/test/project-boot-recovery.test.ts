@@ -87,7 +87,7 @@ describe("ProjectProvider boot recovery", () => {
     expect(view().agents).toHaveLength(1);
   });
 
-  it("stops retrying on 401/session_revoked/identity_changed and caps transient retries", async () => {
+  it("stops retrying on 401 and caps transient retries", async () => {
     let calls = 0;
     stubFetch(({ path }) => {
       if (path === "/api/projects") {

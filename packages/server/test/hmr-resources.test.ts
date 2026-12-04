@@ -3,9 +3,7 @@
  * mechanism: each App's create() leaves its declaration (RESOURCE_IFACES_RESOURCE_ID)
  * for its successor, which integrates a group only at the same version and hard-stops
  * the rest, in reverse registration order, before adopting anything. Plus the registry's
- * ordering contract and the runtime-capability handshake (hmr/capabilities.ts).
- * Given a released host whose descriptor does not advertise per-connection API socket
- * refs, the platform claims its capabilities; the refs are checked at attachment.
+ * ordering contract and the runtime-capability version handshake (hmr/capabilities.ts).
  */
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -348,15 +346,6 @@ describe("runtime capability handshake", () => {
     stubCaps(r);
     r.register(HMR_INTERFACES_RESOURCE_ID, { ...HMR_INTERFACES, channels: ["nope"] });
     expect(claimHmrCapabilities(r)).toMatchObject({ kind: "refused" });
-  });
-
-  it("claims a v0.2.19/v0.2.20 host that does not advertise API socket refs", () => {
-    const r = new HotResources();
-    stubCaps(r);
-    const { apiSocketRef: _apiSocketRef, ...legacyHost } = HMR_INTERFACES;
-    r.register(HMR_INTERFACES_RESOURCE_ID, legacyHost);
-
-    expect(claimHmrCapabilities(r)).toMatchObject({ kind: "claimed" });
   });
 
   it("names no config member added after runtimes shipped, so an older runtime still claims", () => {

@@ -86,7 +86,6 @@ export const PENGUIN_FAMILY = "penguin";
  * TypeError inside a request or a sweep timer.
  *
  * `proxy` is a bare callable: an empty member set means "nothing beyond being there".
- * API socket refs are passed to `attachStream`, not published in the registry.
  */
 interface HmrInterfaces extends Interfaces {
   family: string;

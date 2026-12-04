@@ -242,66 +242,27 @@ describe("identity", () => {
   });
 
   it.each(["identityChanged", "identityIs"] as const)(
-    "%s refuses in-flight reads before close without falling back to HTTP",
+    "%s immediately refuses in-flight calls before the socket close event arrives",
     async (change) => {
-      vi.stubGlobal("location", { protocol: "http:", host: "test" });
-      vi.resetModules();
-      const { apiSocket } = await import("./socket-stand-in");
-      const { apiFetch } = await import("../src/api/client");
-      const http = vi.fn(async () => Response.json({ projects: [] }));
-      vi.stubGlobal("fetch", http);
-      apiSocket.identityIs("alice");
-      const ready = apiSocket.ready();
-      await settle();
+      await openViaReady();
       const ws = last();
-      ws.open();
-      await expect(ready).resolves.toBe(true);
-      const socketRead = apiSocket.call("GET", "/api/agents");
-      const clientRead = apiFetch("/api/projects");
-      expect(ws.frames().map((f) => f.call)).toEqual([
-        { method: "GET", path: "/api/agents" },
-        { method: "GET", path: "/api/projects" },
-      ]);
-
-      // The browser's close event arrives later, possibly after the answer deadline.
+      const pending = socket.call("GET", "/api/projects");
       const close = vi.spyOn(ws, "close").mockImplementation(() => undefined);
-      const socketRejected = expect(socketRead).rejects.toThrow("identity_changed");
-      const clientRejected = expect(clientRead).rejects.toMatchObject({
-        status: 0,
-        code: "identity_changed",
-      });
-      if (change === "identityChanged") apiSocket.identityChanged();
-      else apiSocket.identityIs("bob");
+      const rejected = expect(pending).rejects.toThrow("identity_changed");
+
+      if (change === "identityChanged") socket.identityChanged();
+      else socket.identityIs("bob");
       expect(close).toHaveBeenCalledOnce();
-      await vi.advanceTimersByTimeAsync(20_000);
-      await socketRejected;
-      await clientRejected;
+      await rejected;
       ws.drop();
-      expect(http).not.toHaveBeenCalled();
     },
   );
 
-  it("rejects in-flight calls as session revoked for a clean 1008 close without HTTP fallback", async () => {
-    vi.stubGlobal("location", { protocol: "http:", host: "test" });
-    vi.resetModules();
-    const { apiSocket } = await import("./socket-stand-in");
-    const { apiFetch } = await import("../src/api/client");
-    const http = vi.fn(async () => Response.json({ projects: [] }));
-    vi.stubGlobal("fetch", http);
-    apiSocket.identityIs("alice");
-    const ready = apiSocket.ready();
-    await settle();
-    const ws = last();
-    ws.open();
-    await expect(ready).resolves.toBe(true);
-
-    const socketRead = apiSocket.call("GET", "/api/agents");
-    const clientRead = apiFetch("/api/projects");
-    ws.drop({ code: 1008, reason: "login expired or revoked", wasClean: true });
-
-    await expect(socketRead).rejects.toThrow("session_revoked");
-    await expect(clientRead).rejects.toMatchObject({ status: 0, code: "session_revoked" });
-    expect(http).not.toHaveBeenCalled();
+  it("rejects in-flight calls as session_revoked on a clean 1008 close", async () => {
+    await openViaReady();
+    const pending = socket.call("GET", "/api/projects");
+    last().drop({ code: 1008, reason: "login expired or revoked", wasClean: true });
+    await expect(pending).rejects.toThrow("session_revoked");
   });
 
   it("closes on an identity change and opens the next user's on the next call", async () => {

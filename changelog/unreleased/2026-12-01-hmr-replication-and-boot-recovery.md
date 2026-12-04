@@ -7,7 +7,7 @@
 
 [中文版](2026-12-01-hmr-replication-and-boot-recovery.zh.md)
 
-Remote HMR pushes now pack only the active build's referenced store artifacts, stage extraction before swapping `harness.json`, and always re-replicate the store during Reinstall.
+Remote HMR pushes now pack only the active build's referenced store artifacts, extract `harness.json` to `harness.json.next` and swap it into place only after `tar` succeeds, and always re-replicate the store during Reinstall.
 
 ## Details
 

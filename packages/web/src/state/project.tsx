@@ -244,19 +244,21 @@ function retryBootRead(
   let retries = 0;
   const load = async (initial = false) => {
     if (cancelled || !needsList()) return;
-    if (initial || !isLoading()) {
-      try {
-        await reload();
-      } catch (err) {
-        if (
-          err instanceof ApiError &&
-          (err.code === "identity_changed" ||
-            err.code === "session_revoked" ||
-            err.status === 401 ||
-            err.status === 403)
-        ) {
-          return;
-        }
+    if (!initial && isLoading()) {
+      timer = setTimeout(() => void load(), 1_000);
+      return;
+    }
+    try {
+      await reload();
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.code === "identity_changed" ||
+          err.code === "session_revoked" ||
+          err.status === 401 ||
+          err.status === 403)
+      ) {
+        return;
       }
     }
     if (cancelled || !needsList() || retries >= MAX_BOOT_RETRIES) return;
