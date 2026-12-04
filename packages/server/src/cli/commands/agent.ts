@@ -62,10 +62,9 @@ import type {
 import { resolveApprovalMode } from "../approval.js";
 import { ApiError, resolveProjectId, ServerClient } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
-import { cutText } from "@prismshadow/penguin-library-cli/cut-text";
 import { listAgents } from "../agents.js";
 import { registerAgentArchiveCommands } from "./agent-archive.js";
-import { displayWidth, renderTable } from "../table.js";
+import { cutToWidth, displayWidth, renderTable } from "../table.js";
 import type { Messages } from "../i18n.js";
 
 const enc = encodeURIComponent;
@@ -353,7 +352,7 @@ export function registerAgentCommand(agent: Command, t: Messages): void {
             a.agentId,
             a.name ?? "",
             String(a.sessionCount),
-            cutText(a.description ?? "", 60),
+            cutToWidth(a.description ?? "", 60),
           ]),
         ),
       );
