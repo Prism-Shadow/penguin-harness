@@ -980,6 +980,33 @@ When run interactively, `login` asks for the account first and then the password
 
 The session is stored in `<root>/cli-session.json` with mode 0600. `login` writes it, and so does `token` when a server is running on the data root. `status` reads it. Outside a Session, the other commands send it to a server on this machine only to repeat a request the server refused to the local API token with `human_required`; see [Server connection](#server-connection). `logout` revokes the session and deletes the file: it tells the server first, so the session ends on the server rather than merely being forgotten locally. If the server cannot be reached, `logout` says so and deletes the local file anyway.
 
+## penguin rsi
+
+Starts, inspects, and stops the local standalone RSI stack: L3 `@prismshadow/rsi-server` (default `127.0.0.1:7373`) and L2 `@prismshadow/rsi-adapter` (default `127.0.0.1:7374`).
+
+```bash
+penguin rsi up --driver codex    # start or attach to L3 + L2, install hooks, write local handoff
+penguin rsi status               # report L3/L2 health, live PIDs, handoff status, skills, sessions
+penguin rsi down                 # stop the local L2 adapter and L3 server
+```
+
+`penguin rsi up` is idempotent. Running it again reuses live processes, existing L2 credentials (`<l2-state-dir>/local-credentials.json`, mode `0600`), and any valid scoped `console` token in `workbench-handoff.json`. The L3 `admin-token` (or `RSI_ADMIN_TOKEN`) stays inside the CLI process and is never written to the handoff file or printed to stdout. When `--driver codex` is selected and `--no-install-hooks` is not passed, `up` installs the default `Stop` and `SessionEnd` hooks over the running adapter's `POST /v1/hooks` route.
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--driver <kind>` | Adapter driver: `codex` or `penguin`. | `codex` |
+| `--project <id>` | RSI project id. | `default_project` |
+| `--agent <id>` | Optional agent scope for L3 tokens and L2 binding. | — |
+| `--source-id <id>` | Stable source id registered in L3. | `<driver>-local` |
+| `--l3-port <port>` | Loopback port for L3 `rsi-server`. | `7373` |
+| `--l2-port <port>` | Loopback port for L2 `rsi-adapter`. | `7374` |
+| `--l3-data-dir <dir>` | L3 data directory. | `~/.penguin/rsi-server` |
+| `--l2-state-dir <dir>` | L2 adapter state directory. | `~/.penguin/rsi-adapter/<source-id>` |
+| `--codex-home <dir>` | Codex CLI home directory. | `$CODEX_HOME` or `~/.codex` |
+| `--handoff-file <path>` | Scoped console handoff JSON path for the RSI Experiment Workbench. | `<l3-data-dir>/workbench-handoff.json` |
+| `--no-install-hooks` | Skip Codex hook installation during `up`. | — |
+| `--json` | Emit machine-readable JSON output. | `false` |
+
 ## penguin update
 
 Upgrades this install in place, using the mechanism it was installed with. The command detects the install kind from the real path of the running CLI and never guesses.

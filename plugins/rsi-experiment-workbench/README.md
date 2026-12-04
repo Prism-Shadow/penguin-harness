@@ -7,6 +7,6 @@ Optional App Center workbench (`@penguinharness/rsi-experiment-workbench`, workb
 ## Security & Configuration
 
 - Connects to an independent L3 `rsi-server` (`127.0.0.1:7373` by default) using a scoped `console` token (`l3_url` + `console_token`).
-- Credentials are stored in the Agent's workbench `stateDir` (`l3-config.json`, mode `0600`) or read from `PENGUIN_RSI_L3_URL` and `PENGUIN_RSI_CONSOLE_TOKEN`, and are never exposed to the iframe UI.
-- Fails closed (`503`) when unconfigured; requires `https://` for non-loopback `l3_url` endpoints.
-- Supports `pull` and `push`-only sources, `target_harness` (black-box) and `platform_mirror` (gray-box) evaluation environments, four-stage experiment execution with SSE streaming, Ed25519 `VerificationProof` verification, Skill deployment/override/rollback, and `proof-bundle` export.
+- Resolution order: saved `l3-config.json` (`0600`, in the Agent's workbench `stateDir`), then `PENGUIN_RSI_L3_URL` + `PENGUIN_RSI_CONSOLE_TOKEN`, then the local loopback-only handoff file written by `penguin rsi up --driver codex` (`~/.penguin/rsi-server/workbench-handoff.json` or `PENGUIN_RSI_HANDOFF_FILE`). Clicking **Disconnect** persists a local opt-out so the workbench stays disconnected until you reconnect.
+- Credentials are never exposed to the iframe UI. Fails closed (`503`) when unconfigured; requires `https://` for non-loopback `l3_url` endpoints.
+- Supports `pull` and `push`-only sources, installed Skill selection, synced session browsing with one-click `pr48_legacy` benchmark extraction, copyable Codex task prompts, `target_harness` (black-box) and `platform_mirror` (gray-box) evaluation environments, four-stage experiment execution with SSE streaming, Ed25519 `VerificationProof` verification, Skill deployment/override/rollback, and `proof-bundle` export.

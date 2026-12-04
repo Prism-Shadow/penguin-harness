@@ -980,6 +980,33 @@ penguin auth token                      # no password: minted from this data roo
 
 会话保存在 `<root>/cli-session.json`，文件权限为 0600。`login` 写入它；数据根目录上有服务器在运行时，`token` 也会写入。`status` 读取它。在 Session 之外，其他命令只在本机上的服务器以 `human_required` 拒绝本地 API token 时才发送它，用来把被拒的请求再发一次，见[服务器连接](#服务器连接)。`logout` 吊销会话并删除文件：它会先通知服务器，因此会话在服务器端结束，而不只是本地把它忘掉。连不上服务器时，`logout` 会说明情况，然后照样删除本地文件。
 
+## penguin rsi
+
+启动、查看并停止本机独立 RSI 栈：L3 `@prismshadow/rsi-server`（默认 `127.0.0.1:7373`）与 L2 `@prismshadow/rsi-adapter`（默认 `127.0.0.1:7374`）。
+
+```bash
+penguin rsi up --driver codex    # 幂等拉起或复用 L3 + L2、挂载 Codex hooks 并写出本机交接文件
+penguin rsi status               # 查看 L3/L2 健康状态、存活 PID、交接有效性、Skill 数与会话数
+penguin rsi down                 # 停止本机 L2 适配器与 L3 服务
+```
+
+`penguin rsi up` 是幂等的。重复执行会复用已在运行的进程、已有的 L2 凭据（`<l2-state-dir>/local-credentials.json`，权限 `0600`）以及 `workbench-handoff.json` 中仍然有效的作用域 `console` 令牌。L3 的 `admin-token`（或 `RSI_ADMIN_TOKEN`）仅在 CLI 进程内使用，不会写入交接文件或打印到标准输出。当 `--driver codex` 且未传 `--no-install-hooks` 时，`up` 会通过运行中适配器的 `POST /v1/hooks` 接口安装 `Stop` 与 `SessionEnd` hooks。
+
+| 选项 | 说明 | 默认值 |
+| --- | --- | --- |
+| `--driver <kind>` | 适配器驱动：`codex` 或 `penguin`。 | `codex` |
+| `--project <id>` | RSI project ID。 | `default_project` |
+| `--agent <id>` | 可选 Agent 绑定范围。 | — |
+| `--source-id <id>` | 注册到 L3 的稳定 source ID。 | `<driver>-local` |
+| `--l3-port <port>` | L3 `rsi-server` 回环端口。 | `7373` |
+| `--l2-port <port>` | L2 `rsi-adapter` 回环端口。 | `7374` |
+| `--l3-data-dir <dir>` | L3 数据目录。 | `~/.penguin/rsi-server` |
+| `--l2-state-dir <dir>` | L2 适配器状态目录。 | `~/.penguin/rsi-adapter/<source-id>` |
+| `--codex-home <dir>` | Codex CLI 主目录。 | `$CODEX_HOME` 或 `~/.codex` |
+| `--handoff-file <path>` | 供 RSI 实验工作台读取的作用域交接文件路径。 | `<l3-data-dir>/workbench-handoff.json` |
+| `--no-install-hooks` | `up` 时跳过 Codex hooks 安装。 | — |
+| `--json` | 输出机器可读 JSON。 | `false` |
+
 ## penguin update
 
 使用当初安装时所用的机制，原地升级当前安装。命令根据正在运行的 CLI 的真实路径判断安装类型，绝不猜测。
