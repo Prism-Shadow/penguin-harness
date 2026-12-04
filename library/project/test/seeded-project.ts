@@ -11,7 +11,10 @@ import {
   defaultProjectConfig,
   saveProjectConfig,
 } from "@prismshadow/penguin-core";
-import { presetModelEntries, presetProviderTable } from "@prismshadow/penguin-server/model-catalog";
+import {
+  presetModelEntries,
+  presetProviderTable,
+} from "@prismshadow/penguin-library-model/model-catalog";
 
 /** Writes the seeded Project's config under `root`. */
 export async function seedProject(root: string, projectId = DEFAULT_PROJECT_ID): Promise<void> {

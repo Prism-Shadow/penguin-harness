@@ -1,5 +1,5 @@
 /**
- * Semantic ids (services/semantic-id.ts): how a create dialog's name becomes the id of an
+ * Semantic ids (`semantic-id.ts`): how a create dialog's name becomes the id of an
  * organization, a channel, a Project, an Agent or a kind a server module contributes, when the
  * model is not asked or its answer is unusable.
  *
@@ -25,7 +25,7 @@ import {
   projectIdRule,
   sanitizeSuggestedId,
   uniqueSemanticId,
-} from "../src/services/semantic-id.js";
+} from "../src/semantic-id.js";
 
 const { org, channel } = SEMANTIC_ID_RULES;
 /** A kind a server module contributes, as `POST …/suggest-id` rules it. */

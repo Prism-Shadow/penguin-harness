@@ -30,7 +30,15 @@
       "@prismshadow/penguin-library-workspace/directory-skills": [
         "../workspace/src/directory-skills.ts"
       ],
-      "@prismshadow/penguin-library-agent/contract": ["./src/contract.ts"]
+      "@prismshadow/penguin-library-agent/contract": ["./src/contract.ts"],
+      "@prismshadow/penguin-library-cli/client": ["../cli/src/client.ts"],
+      "@prismshadow/penguin-library-cli/connection": ["../cli/src/connection.ts"],
+      "@prismshadow/penguin-library-cli/cut-text": ["../cli/src/cut-text.ts"],
+      "@prismshadow/penguin-library-cli/messages": ["../cli/src/messages.ts"],
+      "@prismshadow/penguin-library-cli/table": ["../cli/src/table.ts"],
+      "@prismshadow/penguin-library-cli/zip-folder": ["../cli/src/zip-folder.ts"],
+      "@prismshadow/penguin-library-session/cli": ["../session/src/cli/index.ts"],
+      "commander": ["../../packages/cli/node_modules/commander/typings/index.d.ts"]
     }
   },
   "include": ["src", "test"],

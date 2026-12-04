@@ -17,8 +17,8 @@ import {
   fixedClientTypeRefuses,
   providerInfo,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
-import type { Messages } from "../i18n.js";
-import { resolveProjectRoot } from "../root-option.js";
+import type { ConfigMessages } from "./config.messages.js";
+import { resolveProjectRoot } from "@prismshadow/penguin-library-cli/root-option";
 
 const GROUP_ID = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
@@ -41,7 +41,7 @@ export interface ConnectionFlags {
  */
 export function connectionPatch(
   opts: ConnectionFlags,
-  t: Messages,
+  t: ConfigMessages,
 ): { patch: ProviderConnectionPatch } | { refusal: string } {
   const patch: ProviderConnectionPatch = {};
   const fields = [
@@ -73,7 +73,7 @@ function isHttpUrl(value: string): boolean {
 }
 
 /** Writes a refusal to stderr and sets a failing exit code; nothing is written to the config. */
-export function refuse(t: Messages, message: string): void {
+export function refuse(t: ConfigMessages, message: string): void {
   process.stderr.write(`${t.error(message)}\n`);
   process.exitCode = 1;
 }
@@ -98,7 +98,7 @@ export async function addGroupConnection(
     priceOutput?: number;
     setDefault?: boolean;
   },
-  t: Messages,
+  t: ConfigMessages,
 ): Promise<void> {
   const root = await resolveProjectRoot(opts.root);
   const group = String(opts.provider).trim();
@@ -190,7 +190,7 @@ export async function addGroupConnection(
  */
 export async function removeGroupConnection(
   opts: { provider: string; projectId: string; root?: string },
-  t: Messages,
+  t: ConfigMessages,
 ): Promise<void> {
   const root = await resolveProjectRoot(opts.root);
   const group = String(opts.provider).trim();

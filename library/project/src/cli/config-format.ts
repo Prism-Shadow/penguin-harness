@@ -14,7 +14,7 @@ import {
 } from "@prismshadow/penguin-core";
 
 import { modelEnvPreviewKey } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
-import { maskApiKey } from "../i18n.js";
+import { maskApiKey } from "@prismshadow/penguin-library-cli/i18n";
 
 function alignColumns<K extends string>(
   cells: ReadonlyArray<Record<K, string>>,

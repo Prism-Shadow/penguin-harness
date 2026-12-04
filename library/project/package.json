@@ -38,6 +38,11 @@
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
     },
+    "./cli": "./src/cli/index.ts",
+    "./semantic-id": "./src/semantic-id.ts",
+    "./semantic-id-kinds": "./src/semantic-id-kinds.ts",
+    "./semantic-id-suggest": "./src/semantic-id-suggest.ts",
+    "./suggest-id": "./src/suggest-id.ts",
     "./access": {
       "types": "./dist/access.d.ts",
       "import": "./dist/access.js"
