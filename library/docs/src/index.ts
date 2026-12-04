@@ -1,39 +1,45 @@
 /**
- * Hot-updates `$PENGUIN_HOME/docs` to reflect the running build's guides, base API reference,
- * and currently active plugins (loaded server module plugins from `PluginHost` + Agent-installed
- * Skill / Hook / Workbench / MCP plugins).
+ * Hot-updates `$PENGUIN_HOME/docs` to reflect the running build's English guides, base API
+ * reference, active plugins, and custom Agent workbenches.
  *
- * Plugin docs are collected via first-class contribution slots:
+ * Plugin docs are collected strictly via first-class contribution slots:
  * 1. `DocsModule.entries` — contributed by booted server-module plugins and delivered via kernel slots.
  * 2. `PluginLibraryModule.docs` — declared statically in `ifaces.json` and read via `PluginLibrary`.
- * Legacy/external plugins without a docs contribution fall back to runtime manifest + `ifaces.json` synthesis.
+ * External plugins without a docs contribution receive a minimal runtime overview page.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   agentsDir,
+  atomicWriteFile,
   listInstalledHooks,
   listInstalledMcpServers,
   listInstalledSkills,
   listInstalledWorkbenches,
   projectsDir,
+  readPackageJson,
   workbenchesDir,
 } from "@prismshadow/penguin-core";
 import type { InstalledMcpServer, LibraryPlugin } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type {
-  Contributed,
-  IfaceTable,
-  ModuleDef,
-  Resources,
-} from "@prismshadow/penguin-core/kernel";
+import type { Contributed, ModuleDef, Resources } from "@prismshadow/penguin-core/kernel";
 import type { DocsContribution } from "@prismshadow/penguin-core/plugin";
 import { pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
 import type { LoadedPlugin, PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
+import { escCell, mdTable, pluginSlugOf } from "@prismshadow/penguin-library-toolchain/docs-schema";
+import type {
+  BundleMeta,
+  MdBaseIndex,
+  MdGuidePageEntry,
+  MdGuidesNav,
+  MdPluginIndex,
+} from "@prismshadow/penguin-library-toolchain/docs-schema";
+
+export { pluginSlugOf };
 
 const DOCS_BUNDLE_NAME = "docs-bundle";
 const MANAGED_MARKER = ".penguin-docs-managed.json";
@@ -68,122 +74,6 @@ export interface DocsSyncPorts {
   contributed?: readonly Contributed[];
 }
 
-interface MdModuleSummary {
-  name: string;
-  pkg: string;
-  area: string;
-  summary: string;
-  relPath: string;
-}
-
-interface MdIfaceSummary {
-  name: string;
-  pkg: string;
-  area: string;
-  memberCount: number;
-  summary: string;
-  relPath: string;
-}
-
-interface MdHttpSummary {
-  cls: string;
-  pkg: string;
-  prefixes: string[];
-  endpointCount: number;
-  summary: string;
-  relPath: string;
-}
-
-interface MdCliSummary {
-  name: string;
-  pkg: string;
-  subcommandCount: number;
-  brief: string;
-  relPath: string;
-}
-
-interface MdSlotContributorSummary {
-  name: string;
-  pkg: string;
-  relPath: string;
-  count: number;
-}
-
-interface MdSlotSummary {
-  key: string;
-  anchor: string;
-  host: string;
-  pkg: string;
-  file: string;
-  line: number;
-  data: string;
-  code: string | null;
-  summary: string;
-  contributors: MdSlotContributorSummary[];
-}
-
-interface MdSystemAppSummary {
-  key: string;
-  title: string;
-  path: string;
-  order: number;
-  admin: boolean;
-  pkg: string;
-  moduleName: string;
-  relPath: string;
-  summary: string;
-}
-
-interface MdSessionWorkbenchSummary {
-  kind: string;
-  title: string;
-  order: number;
-  appCenterDirectory: boolean;
-  pkg: string;
-  moduleName: string;
-  relPath: string;
-  summary: string;
-}
-
-interface MdBaseIndex {
-  version: 1;
-  git: { sha: string; shortDate: string };
-  kernelCount: number;
-  modules: MdModuleSummary[];
-  ifaces: MdIfaceSummary[];
-  http: MdHttpSummary[];
-  cli: MdCliSummary[];
-  slots: MdSlotSummary[];
-  systemApps?: MdSystemAppSummary[];
-  sessionWorkbenches?: MdSessionWorkbenchSummary[];
-}
-
-interface MdWorkbenchSummary {
-  name: string;
-  pkg: string;
-  title: string;
-  version: string;
-  appCenter: boolean;
-  tabCount: number;
-  summary: string;
-  relPath: string;
-}
-
-interface MdPluginIndex {
-  version: 1;
-  pkg: string;
-  slug: string;
-  componentCount: number;
-  modules: MdModuleSummary[];
-  ifaces: MdIfaceSummary[];
-  http: MdHttpSummary[];
-  cli: MdCliSummary[];
-  workbenches?: MdWorkbenchSummary[];
-  systemApps?: MdSystemAppSummary[];
-  sessionWorkbenches?: MdSessionWorkbenchSummary[];
-  slotContribs: Record<string, MdSlotContributorSummary[]>;
-}
-
 interface CustomWorkbenchRecord {
   name: string;
   agent: string;
@@ -191,25 +81,6 @@ interface CustomWorkbenchRecord {
   version: string;
   appCenter: boolean;
   tabCount: number;
-}
-
-interface MdGuidePageEntry {
-  slug: string;
-  title: string;
-  description: string;
-  children?: MdGuidePageEntry[];
-}
-
-interface MdGuidesNav {
-  version: 1;
-  sections: Array<{ id: string; title: string; pages: MdGuidePageEntry[] }>;
-}
-
-interface BundleMeta {
-  version: 1;
-  gitSha: string;
-  shortDate: string;
-  hash: string;
 }
 
 interface ManagedMarker {
@@ -233,49 +104,10 @@ export interface ActivePluginRecord {
   workbenches: string[];
   mcpServers: string[];
   agents: string[];
-  /** Absolute directory holding pre-generated plugin Markdown docs (`index.md` + `plugin-index.json`), when contributed. */
+  /** Absolute directory holding pre-generated plugin Markdown docs, when contributed. */
   docsDir?: string;
   loaded?: LoadedPlugin;
   library?: LibraryPlugin;
-}
-
-const WINDOWS_RESERVED = new Set([
-  "con",
-  "prn",
-  "aux",
-  "nul",
-  ...Array.from({ length: 9 }, (_, i) => `com${i + 1}`),
-  ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`),
-]);
-
-/** Deterministic, path-safe directory slug for a plugin npm package name. */
-export function pluginSlugOf(pkgName: string): string {
-  const stripped = pkgName.startsWith("@penguinharness/")
-    ? pkgName.slice("@penguinharness/".length)
-    : pkgName.replace(/^@/, "").replaceAll("/", "-");
-  let slug =
-    stripped
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "") || "plugin";
-  if (WINDOWS_RESERVED.has(slug.split(".")[0]?.toLowerCase() ?? "")) slug = `_${slug}`;
-  return slug;
-}
-
-function escCell(raw: string): string {
-  return raw
-    .replace(/\r?\n+/g, " ")
-    .replace(/\|/g, "\\|")
-    .trim();
-}
-
-function mdTable(headers: string[], rows: string[][]): string {
-  if (rows.length === 0) return "";
-  return [
-    `| ${headers.join(" | ")} |`,
-    `| ${headers.map(() => "---").join(" | ")} |`,
-    ...rows.map((r) => `| ${r.join(" | ")} |`),
-  ].join("\n");
 }
 
 function isSafeRel(rel: string): boolean {
@@ -302,29 +134,19 @@ function assertNoSymlinkUnder(rootDir: string, targetPath: string): void {
   let cur = rootDir;
   for (const seg of rel.split(path.sep).filter(Boolean)) {
     cur = path.join(cur, seg);
-    if (isSymlinkSync(cur))
+    if (isSymlinkSync(cur)) {
       throw new Error(`Refusing to traverse symlink inside docs root: ${cur}`);
+    }
   }
 }
 
-function writeAtomicSafe(rootDir: string, rel: string, content: string | Buffer): void {
+async function writeSafe(rootDir: string, rel: string, content: string | Buffer): Promise<void> {
   if (!isSafeRel(rel)) throw new Error(`Invalid relative docs path: ${rel}`);
   const full = path.join(rootDir, ...rel.split("/"));
   assertNoSymlinkUnder(rootDir, full);
-  fs.mkdirSync(path.dirname(full), { recursive: true });
+  await fsp.mkdir(path.dirname(full), { recursive: true });
   assertNoSymlinkUnder(rootDir, full);
-  const tmp = `${full}.tmp.${process.pid}.${randomBytes(4).toString("hex")}`;
-  try {
-    fs.writeFileSync(tmp, content);
-    fs.renameSync(tmp, full);
-  } catch (err) {
-    try {
-      fs.unlinkSync(tmp);
-    } catch {
-      // best effort cleanup
-    }
-    throw err;
-  }
+  await atomicWriteFile(full, content);
 }
 
 /** Locate the pre-generated base `docs-bundle/` directory shipped beside the server or hot push assets. */
@@ -362,17 +184,11 @@ function packageDirAbove(file: string | null | undefined): string | null {
   }
 }
 
-function readPackageMeta(dir: string | null): { version?: string; description?: string } {
+function readPkgMeta(dir: string | null): { version?: string; description?: string } {
   if (!dir) return {};
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as {
-      version?: unknown;
-      description?: unknown;
-    };
-    return {
-      ...(typeof raw.version === "string" ? { version: raw.version } : {}),
-      ...(typeof raw.description === "string" ? { description: raw.description } : {}),
-    };
+    const { manifest } = readPackageJson(dir);
+    return { version: manifest.version, description: manifest.description };
   } catch {
     return {};
   }
@@ -383,8 +199,7 @@ function resolveInsideDir(pkgDir: string, relPath: string): string | null {
   const full = path.join(pkgDir, ...relPath.split("/"));
   try {
     const st = fs.lstatSync(full);
-    if (!st.isDirectory() || st.isSymbolicLink()) return null;
-    return full;
+    return st.isDirectory() && !st.isSymbolicLink() ? full : null;
   } catch {
     return null;
   }
@@ -424,29 +239,82 @@ export function resolveContributedPluginDocs(
   return out;
 }
 
-/**
- * Collects all currently active plugins on this server:
- * 1. Active server module plugins from `PluginHost` (excluding disabled unsatisfied ones).
- * 2. Installed Skill / Hook / Workbench / MCP plugins across all Projects & Agents.
- */
-export async function collectActivePlugins(options: {
+function readCustomWorkbench(
+  wbDir: string,
+  name: string,
+  agent: string,
+): CustomWorkbenchRecord | null {
+  if (fs.existsSync(path.join(wbDir, ".plugin.json"))) return null;
+  const pkgFile = path.join(wbDir, "package.json");
+  if (!fs.existsSync(pkgFile)) return null;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, unknown>;
+    const penguin =
+      pkg.penguin && typeof pkg.penguin === "object"
+        ? (pkg.penguin as Record<string, unknown>)
+        : {};
+    const appCenterObj =
+      penguin.appCenter && typeof penguin.appCenter === "object"
+        ? (penguin.appCenter as Record<string, unknown>)
+        : {};
+    let tabCount = 0;
+    let firstTabTitle = "";
+    for (const rm of Array.isArray(penguin.modules) ? penguin.modules : []) {
+      const contribs =
+        rm && typeof rm === "object" && (rm as { contributes?: unknown }).contributes;
+      if (contribs && typeof contribs === "object") {
+        const tabs = (contribs as Record<string, unknown>)["WebModule.sessionTabs"];
+        if (Array.isArray(tabs)) {
+          tabCount += tabs.length;
+          if (!firstTabTitle && typeof tabs[0]?.title === "string") firstTabTitle = tabs[0].title;
+        }
+      }
+    }
+    return {
+      name,
+      agent,
+      title:
+        (typeof appCenterObj.title === "string" && appCenterObj.title.trim()) ||
+        firstTabTitle ||
+        name,
+      version:
+        typeof penguin.version === "string"
+          ? penguin.version
+          : typeof pkg.version === "string"
+            ? pkg.version
+            : "",
+      appCenter: appCenterObj.show === true,
+      tabCount,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function collectRuntimeState(options: {
   root: string;
   host?: PluginHost | null;
   library?: Pick<PluginLibrary, "list"> | null;
   contributed?: readonly Contributed[];
-}): Promise<ActivePluginRecord[]> {
-  const { root, host, library, contributed } = options;
+  skipPlugins?: boolean;
+}): Promise<{ activePlugins: ActivePluginRecord[]; customWorkbenches: CustomWorkbenchRecord[] }> {
+  const { root, host, library, contributed, skipPlugins } = options;
   const byPkg = new Map<string, ActivePluginRecord>();
-  const contributedDocs = resolveContributedPluginDocs(contributed, host);
+  const customWorkbenches: CustomWorkbenchRecord[] = [];
+  const contributedDocs = skipPlugins
+    ? new Map<string, string>()
+    : resolveContributedPluginDocs(contributed, host);
 
   const libByName = new Map<string, LibraryPlugin>();
   const libByPkg = new Map<string, LibraryPlugin>();
   const libBySkill = new Map<string, LibraryPlugin[]>();
-  for (const lp of library ? library.list() : []) {
-    libByName.set(lp.name, lp);
-    libByPkg.set(lp.packageName, lp);
-    for (const sk of lp.skills ?? []) {
-      (libBySkill.get(sk.name) ?? libBySkill.set(sk.name, []).get(sk.name)!).push(lp);
+  if (!skipPlugins) {
+    for (const lp of library ? library.list() : []) {
+      libByName.set(lp.name, lp);
+      libByPkg.set(lp.packageName, lp);
+      for (const sk of lp.skills ?? []) {
+        (libBySkill.get(sk.name) ?? libBySkill.set(sk.name, []).get(sk.name)!).push(lp);
+      }
     }
   }
 
@@ -454,19 +322,11 @@ export async function collectActivePlugins(options: {
     pkgName: string,
     specifier?: string,
     lp?: LibraryPlugin,
-    loaded?: LoadedPlugin,
   ): string | undefined => {
     const fromSlot =
       (specifier ? contributedDocs.get(specifier) : undefined) ?? contributedDocs.get(pkgName);
     if (fromSlot) return fromSlot;
-    if (lp?.docsDir && fs.existsSync(lp.docsDir)) return lp.docsDir;
-    const pkgDir = packageDirAbove(loaded?.file);
-    if (pkgDir) {
-      const conventional = resolveInsideDir(pkgDir, "docs");
-      if (conventional && fs.existsSync(path.join(conventional, "plugin-index.json")))
-        return conventional;
-    }
-    return undefined;
+    return lp?.docsDir && fs.existsSync(lp.docsDir) ? lp.docsDir : undefined;
   };
 
   const ensure = (
@@ -476,9 +336,9 @@ export async function collectActivePlugins(options: {
     specifier?: string,
   ): ActivePluginRecord => {
     let rec = byPkg.get(pkgName);
-    const docsDir = pickDocsDir(pkgName, specifier, lp, loaded);
+    const docsDir = pickDocsDir(pkgName, specifier, lp);
     if (!rec) {
-      const meta = readPackageMeta(packageDirAbove(loaded?.file));
+      const meta = readPkgMeta(packageDirAbove(loaded?.file));
       rec = {
         packageName: pkgName,
         slug: pluginSlugOf(pkgName),
@@ -511,7 +371,7 @@ export async function collectActivePlugins(options: {
     return rec;
   };
 
-  if (host) {
+  if (!skipPlugins && host) {
     const disabled = new Set<string>();
     if (typeof host.unsatisfied === "function") {
       for (const [spec, info] of host.unsatisfied()) if (info.disabled) disabled.add(spec);
@@ -534,6 +394,18 @@ export async function collectActivePlugins(options: {
       for (const aEnt of agents) {
         if (!aEnt.isDirectory()) continue;
         const agentRef = `${pEnt.name}/${aEnt.name}`;
+
+        const wbRoot = workbenchesDir(root, pEnt.name, aEnt.name);
+        if (fs.existsSync(wbRoot)) {
+          const wbDirs = await fsp.readdir(wbRoot, { withFileTypes: true }).catch(() => []);
+          for (const d of wbDirs) {
+            if (!d.isDirectory() || d.name.startsWith(".")) continue;
+            const custom = readCustomWorkbench(path.join(wbRoot, d.name), d.name, agentRef);
+            if (custom) customWorkbenches.push(custom);
+          }
+        }
+
+        if (skipPlugins) continue;
         const [skills, hooks, mcpServers, workbenches] = await Promise.all([
           listInstalledSkills(root, pEnt.name, aEnt.name).catch(() => []),
           listInstalledHooks(root, pEnt.name, aEnt.name).catch(() => []),
@@ -582,7 +454,22 @@ export async function collectActivePlugins(options: {
     rec.mcpServers.sort();
     rec.agents.sort();
   }
-  return [...byPkg.values()].sort((a, b) => a.packageName.localeCompare(b.packageName));
+  return {
+    activePlugins: [...byPkg.values()].sort((a, b) => a.packageName.localeCompare(b.packageName)),
+    customWorkbenches: customWorkbenches.sort((a, b) =>
+      `${a.agent}/${a.name}`.localeCompare(`${b.agent}/${b.name}`),
+    ),
+  };
+}
+
+/** Collects all currently active plugins on this server (loaded server modules + installed Agent content). */
+export async function collectActivePlugins(options: {
+  root: string;
+  host?: PluginHost | null;
+  library?: Pick<PluginLibrary, "list"> | null;
+  contributed?: readonly Contributed[];
+}): Promise<ActivePluginRecord[]> {
+  return (await collectRuntimeState(options)).activePlugins;
 }
 
 function renderActiveStatusSection(rec: ActivePluginRecord): string {
@@ -606,160 +493,57 @@ function renderActiveStatusSection(rec: ActivePluginRecord): string {
   ].join("\n");
 }
 
-function synthesizeExternalPluginDocs(rec: ActivePluginRecord): {
+function renderMinimalPluginOverview(rec: ActivePluginRecord): {
   index: MdPluginIndex;
   markdown: string;
 } {
   const relPath = `plugins/${rec.slug}/index.md`;
-  const lines = [`# Plugin: \`${rec.packageName}\``, ""];
+  const moduleNames: string[] = [];
+  const walk = (d: ModuleDef) => {
+    moduleNames.push(d.manifest.name);
+    for (const ch of d.children ?? []) walk(ch);
+  };
+  for (const d of [...(rec.loaded?.modules ?? []), ...(rec.loaded?.replaces ?? [])]) walk(d);
+
   const meta = [
     ...(rec.title ? [`**Title:** ${rec.title}`] : []),
     ...(rec.version ? [`**Version:** \`${rec.version}\``] : []),
     ...(rec.library?.category ? [`**Category:** \`${rec.library.category}\``] : []),
   ];
-  if (meta.length > 0) lines.push(meta.join(" · "), "");
-  if (rec.description) lines.push(rec.description, "");
-
-  const modules: MdModuleSummary[] = [];
-  const ifaces: MdIfaceSummary[] = [];
-  const http: MdHttpSummary[] = [];
-  const cli: MdCliSummary[] = [];
-  const slotContribs: Record<string, MdSlotContributorSummary[]> = {};
-
-  const defs: ModuleDef[] = [];
-  const walk = (d: ModuleDef) => {
-    defs.push(d);
-    for (const ch of d.children ?? []) walk(ch);
-  };
-  for (const d of [...(rec.loaded?.modules ?? []), ...(rec.loaded?.replaces ?? [])]) walk(d);
-
-  if (defs.length > 0) {
-    lines.push(
-      "## Runtime Modules",
-      "",
-      mdTable(
-        ["Module", "Provides", "Requires", "Contributes"],
-        defs.map((d) => [
-          `\`${escCell(d.manifest.name)}\``,
-          Object.keys(d.manifest.provides ?? {})
-            .map((p) => `\`${p}\``)
-            .join(", ") || "—",
-          Object.keys(d.manifest.requires ?? {})
-            .map((r) => `\`${r}\``)
-            .join(", ") || "—",
-          Object.keys(d.manifest.contributes ?? {})
-            .map((s) => `\`${s}\``)
-            .join(", ") || "—",
-        ]),
-      ),
-      "",
-    );
-    for (const d of defs) {
-      const m = d.manifest;
-      modules.push({
-        name: m.name,
-        pkg: rec.packageName,
-        area: "plugin",
-        summary: rec.description,
-        relPath,
-      });
-      for (const [slotKey, entries] of Object.entries(m.contributes ?? {})) {
-        const list = Array.isArray(entries) ? entries : [];
-        (slotContribs[slotKey] ??= []).push({
-          name: m.name,
-          pkg: rec.packageName,
-          relPath,
-          count: list.length,
-        });
-        if (slotKey === "HttpModule.routes" && list.length > 0) {
-          http.push({
-            cls: m.name,
-            pkg: rec.packageName,
-            prefixes: list.map((e) => String((e as Record<string, unknown>)?.prefix ?? "/")),
-            endpointCount: 0,
-            summary: rec.description,
-            relPath,
-          });
-        }
-        if (
-          (slotKey === "CliCommandsModule.commands" ||
-            slotKey === "ShippedCommandsModule.commands" ||
-            slotKey === "PluginCliCommandsProvider.commands") &&
-          list.length > 0
-        ) {
-          for (const raw of list) {
-            const e = raw as Record<string, unknown>;
-            const sum = e.summary as { en?: string } | string | undefined;
-            cli.push({
-              name: String(e.key ?? e.name ?? m.name),
-              pkg: rec.packageName,
-              subcommandCount: 0,
-              brief: typeof sum === "string" ? sum : (sum?.en ?? rec.description),
-              relPath,
-            });
-          }
-        }
-      }
-    }
-  }
-
-  const table: IfaceTable | undefined = rec.loaded?.ifaces;
-  const ownIfaces = Object.entries(table?.ifaces ?? {}).filter(([k]) =>
-    k.startsWith(`${rec.packageName}#`),
-  );
-  if (ownIfaces.length > 0) {
-    lines.push(
-      "## Interfaces (`ifaces.json`)",
-      "",
-      mdTable(
-        ["Interface", "Methods", "Fields"],
-        ownIfaces.map(([, decl]) => {
-          const methods = Object.keys(decl.methods ?? {});
-          const fields = Object.keys(decl.fields ?? {});
-          ifaces.push({
-            name: decl.name,
-            pkg: rec.packageName,
-            area: "plugin",
-            memberCount: methods.length + fields.length,
-            summary: "",
-            relPath,
-          });
-          return [
-            `\`${escCell(decl.name)}\``,
-            methods.map((m) => `\`${m}()\``).join(", ") || "—",
-            fields.map((f) => `\`${f}\``).join(", ") || "—",
-          ];
-        }),
-      ),
-      "",
-    );
-  }
-
-  if (rec.library?.skills.length) {
-    lines.push(
-      "## Skills",
-      "",
-      ...rec.library.skills.map(
-        (s) => `- \`${s.name}\`${s.description ? ` — ${s.description}` : ""}`,
-      ),
-      "",
-    );
-  }
-  if (rec.library?.workbenches?.length) {
-    lines.push(
-      "## Workbenches",
-      "",
-      ...rec.library.workbenches.map(
-        (w) => `- \`${w.name}\`${w.version ? ` (v${w.version})` : ""}`,
-      ),
-      "",
-    );
-  }
-  if (rec.library?.mcpServers.length) {
-    lines.push("## MCP Servers", "", ...rec.library.mcpServers.map((s) => `- \`${s.name}\``), "");
-  }
-  lines.push(renderActiveStatusSection(rec).trimEnd(), "");
-
+  const lines = [
+    `# Plugin: \`${rec.packageName}\``,
+    "",
+    ...(meta.length > 0 ? [meta.join(" · "), ""] : []),
+    ...(rec.description ? [rec.description, ""] : []),
+    ...(moduleNames.length > 0
+      ? ["## Runtime Modules", "", ...moduleNames.map((n) => `- \`${n}\``), ""]
+      : []),
+    ...(rec.library?.skills.length
+      ? [
+          "## Skills",
+          "",
+          ...rec.library.skills.map(
+            (s) => `- \`${s.name}\`${s.description ? ` — ${s.description}` : ""}`,
+          ),
+          "",
+        ]
+      : []),
+    ...(rec.library?.workbenches?.length
+      ? [
+          "## Workbenches",
+          "",
+          ...rec.library.workbenches.map(
+            (w) => `- \`${w.name}\`${w.version ? ` (v${w.version})` : ""}`,
+          ),
+          "",
+        ]
+      : []),
+    ...(rec.library?.mcpServers.length
+      ? ["## MCP Servers", "", ...rec.library.mcpServers.map((s) => `- \`${s.name}\``), ""]
+      : []),
+    renderActiveStatusSection(rec).trimEnd(),
+    "",
+  ];
   return {
     markdown: `${lines.join("\n").trimEnd()}\n`,
     index: {
@@ -767,87 +551,19 @@ function synthesizeExternalPluginDocs(rec: ActivePluginRecord): {
       pkg: rec.packageName,
       slug: rec.slug,
       componentCount: 0,
-      modules,
-      ifaces,
-      http,
-      cli,
-      slotContribs,
+      modules: moduleNames.map((name) => ({
+        name,
+        pkg: rec.packageName,
+        area: "plugin",
+        summary: rec.description,
+        relPath,
+      })),
+      ifaces: [],
+      http: [],
+      cli: [],
+      slotContribs: {},
     },
   };
-}
-
-async function collectCustomWorkbenches(root: string): Promise<CustomWorkbenchRecord[]> {
-  const out: CustomWorkbenchRecord[] = [];
-  const pRoot = projectsDir(root);
-  if (!fs.existsSync(pRoot)) return out;
-  const projects = await fsp.readdir(pRoot, { withFileTypes: true }).catch(() => []);
-  for (const pEnt of projects) {
-    if (!pEnt.isDirectory()) continue;
-    const agents = await fsp
-      .readdir(agentsDir(root, pEnt.name), { withFileTypes: true })
-      .catch(() => []);
-    for (const aEnt of agents) {
-      if (!aEnt.isDirectory()) continue;
-      const agentRef = `${pEnt.name}/${aEnt.name}`;
-      const wbRoot = workbenchesDir(root, pEnt.name, aEnt.name);
-      if (!fs.existsSync(wbRoot)) continue;
-      const entries = await fsp.readdir(wbRoot, { withFileTypes: true }).catch(() => []);
-      for (const wbEnt of entries) {
-        if (!wbEnt.isDirectory() || wbEnt.name.startsWith(".")) continue;
-        const wbDir = path.join(wbRoot, wbEnt.name);
-        // Skip plugin-owned workbenches (those carry a `.plugin.json` receipt and are listed under plugin workbenches).
-        if (fs.existsSync(path.join(wbDir, ".plugin.json"))) continue;
-        const pkgFile = path.join(wbDir, "package.json");
-        if (!fs.existsSync(pkgFile)) continue;
-        try {
-          const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, unknown>;
-          const penguin =
-            pkg.penguin && typeof pkg.penguin === "object"
-              ? (pkg.penguin as Record<string, unknown>)
-              : {};
-          const appCenterObj =
-            penguin.appCenter && typeof penguin.appCenter === "object"
-              ? (penguin.appCenter as Record<string, unknown>)
-              : {};
-          const rawMods = Array.isArray(penguin.modules) ? penguin.modules : [];
-          let tabCount = 0;
-          let firstTabTitle = "";
-          for (const rm of rawMods) {
-            const contribs =
-              rm && typeof rm === "object" && (rm as { contributes?: unknown }).contributes;
-            if (contribs && typeof contribs === "object") {
-              const tabs = (contribs as Record<string, unknown>)["WebModule.sessionTabs"];
-              if (Array.isArray(tabs)) {
-                tabCount += tabs.length;
-                if (!firstTabTitle && typeof tabs[0]?.title === "string") {
-                  firstTabTitle = tabs[0].title;
-                }
-              }
-            }
-          }
-          out.push({
-            name: wbEnt.name,
-            agent: agentRef,
-            title:
-              (typeof appCenterObj.title === "string" && appCenterObj.title.trim()) ||
-              firstTabTitle ||
-              wbEnt.name,
-            version:
-              typeof penguin.version === "string"
-                ? penguin.version
-                : typeof pkg.version === "string"
-                  ? pkg.version
-                  : "",
-            appCenter: appCenterObj.show === true,
-            tabCount,
-          });
-        } catch {
-          // ignore unreadable custom workbench package.json
-        }
-      }
-    }
-  }
-  return out.sort((a, b) => `${a.agent}/${a.name}`.localeCompare(`${b.agent}/${b.name}`));
 }
 
 function renderDynamicIndexes(
@@ -1232,15 +948,15 @@ export async function syncHomeDocs(options: {
   const meta = JSON.parse(
     fs.readFileSync(path.join(bundleDir, "bundle-meta.json"), "utf8"),
   ) as BundleMeta;
-  const active =
-    options.activePlugins ??
-    (await collectActivePlugins({
-      root: options.root,
-      host: options.host,
-      library: options.library,
-      contributed: options.contributed,
-    }));
-  const customWorkbenches = await collectCustomWorkbenches(options.root);
+  const state = await collectRuntimeState({
+    root: options.root,
+    host: options.host,
+    library: options.library,
+    contributed: options.contributed,
+    skipPlugins: options.activePlugins !== undefined,
+  });
+  const active = options.activePlugins ?? state.activePlugins;
+  const { customWorkbenches } = state;
 
   const fingerprint = createHash("sha256")
     .update(
@@ -1283,7 +999,7 @@ export async function syncHomeDocs(options: {
     };
   }
 
-  fs.mkdirSync(outDir, { recursive: true });
+  await fsp.mkdir(outDir, { recursive: true });
   const guidesNav = JSON.parse(
     fs.readFileSync(path.join(bundleDir, "guides", "nav.json"), "utf8"),
   ) as MdGuidesNav;
@@ -1293,15 +1009,15 @@ export async function syncHomeDocs(options: {
 
   const sameBundle = prev?.bundleHash === meta.hash;
   const nextFiles = new Set<string>();
-  const copyStatic = (rel: string, srcPath: string) => {
+  const copyStatic = async (rel: string, srcPath: string) => {
     nextFiles.add(rel);
     const dest = path.join(outDir, ...rel.split("/"));
     if (sameBundle && fs.existsSync(dest) && !isSymlinkSync(dest)) return;
-    writeAtomicSafe(outDir, rel, fs.readFileSync(srcPath));
+    await writeSafe(outDir, rel, fs.readFileSync(srcPath));
   };
-  const writeDynamic = (rel: string, content: string) => {
+  const writeDynamic = async (rel: string, content: string) => {
     nextFiles.add(rel);
-    writeAtomicSafe(outDir, rel, content);
+    await writeSafe(outDir, rel, content);
   };
 
   // 1. Guides & Base API Reference
@@ -1310,50 +1026,43 @@ export async function syncHomeDocs(options: {
     .readdirSync(guidesDir)
     .filter((f) => f.endsWith(".md"))
     .sort()) {
-    copyStatic(`guides/${file}`, path.join(guidesDir, file));
+    await copyStatic(`guides/${file}`, path.join(guidesDir, file));
   }
   const baseDir = path.join(bundleDir, "reference", "base");
   for (const entry of fs.readdirSync(baseDir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const abs = path.join(entry.parentPath, entry.name);
-    copyStatic(`reference/${path.relative(baseDir, abs).split(path.sep).join("/")}`, abs);
+    await copyStatic(`reference/${path.relative(baseDir, abs).split(path.sep).join("/")}`, abs);
   }
 
-  // 2. Active plugins: contributed docs/ dir (from DocsModule.entries or PluginLibraryModule.docs),
-  //    optional bundleDir/reference/plugins/<slug> fallback, else runtime manifest synthesis.
+  // 2. Active plugins: contributed docs/ dir (DocsModule.entries or PluginLibraryModule.docs),
+  //    else minimal runtime overview page.
   const pluginIndices: MdPluginIndex[] = [];
-  const bundlePluginsDir = path.join(bundleDir, "reference", "plugins");
   for (const rec of active) {
-    const candidateDir =
+    const docsDir =
       rec.docsDir && fs.existsSync(path.join(rec.docsDir, "plugin-index.json"))
         ? rec.docsDir
-        : fs.existsSync(path.join(bundlePluginsDir, rec.slug, "plugin-index.json"))
-          ? path.join(bundlePluginsDir, rec.slug)
-          : null;
-
-    if (candidateDir) {
+        : null;
+    if (docsDir) {
       const pIndex = JSON.parse(
-        fs.readFileSync(path.join(candidateDir, "plugin-index.json"), "utf8"),
+        fs.readFileSync(path.join(docsDir, "plugin-index.json"), "utf8"),
       ) as MdPluginIndex;
       pluginIndices.push(pIndex);
-      for (const entry of fs.readdirSync(candidateDir, { recursive: true, withFileTypes: true })) {
+      for (const entry of fs.readdirSync(docsDir, { recursive: true, withFileTypes: true })) {
         if (!entry.isFile() || entry.name === "plugin-index.json") continue;
         const abs = path.join(entry.parentPath, entry.name);
-        const rel = path.relative(candidateDir, abs).split(path.sep).join("/");
+        const rel = path.relative(docsDir, abs).split(path.sep).join("/");
         const outRel = `reference/plugins/${rec.slug}/${rel}`;
-        if (rel === "index.md") {
-          writeDynamic(
-            outRel,
-            `${fs.readFileSync(abs, "utf8").trimEnd()}\n${renderActiveStatusSection(rec)}`,
-          );
-        } else {
-          writeDynamic(outRel, fs.readFileSync(abs, "utf8"));
-        }
+        const raw = fs.readFileSync(abs, "utf8");
+        await writeDynamic(
+          outRel,
+          rel === "index.md" ? `${raw.trimEnd()}\n${renderActiveStatusSection(rec)}` : raw,
+        );
       }
     } else {
-      const synth = synthesizeExternalPluginDocs(rec);
-      pluginIndices.push(synth.index);
-      writeDynamic(`reference/plugins/${rec.slug}/index.md`, synth.markdown);
+      const overview = renderMinimalPluginOverview(rec);
+      pluginIndices.push(overview.index);
+      await writeDynamic(`reference/plugins/${rec.slug}/index.md`, overview.markdown);
     }
   }
 
@@ -1366,7 +1075,7 @@ export async function syncHomeDocs(options: {
     customWorkbenches,
     meta,
   )) {
-    writeDynamic(rel, content);
+    await writeDynamic(rel, content);
   }
 
   // 4. Prune stale managed files without touching unmanaged user files
@@ -1384,7 +1093,7 @@ export async function syncHomeDocs(options: {
     }
   }
 
-  writeAtomicSafe(
+  await writeSafe(
     outDir,
     MANAGED_MARKER,
     `${JSON.stringify({ version: 1, fingerprint, bundleHash: meta.hash, activePlugins: active.map((a) => a.packageName), files: [...nextFiles].sort() } satisfies ManagedMarker, null, 2)}\n`,

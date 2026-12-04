@@ -1,3 +1,14 @@
+import {
+  escCell,
+  extractWebAppSurfaces,
+  mdTable,
+  shortSummary,
+} from "@prismshadow/penguin-library-toolchain/docs-schema";
+import type {
+  MdBaseIndex,
+  MdSlotContributorSummary,
+  MdSlotSummary,
+} from "@prismshadow/penguin-library-toolchain/docs-schema";
 import type {
   AreaKind,
   CliCommandRecord,
@@ -14,136 +25,9 @@ import type {
 import { slugOf } from "./jsdoc.js";
 import { mergeHonoPath } from "./render/pages.js";
 
-export interface MdModuleSummary {
-  name: string;
-  pkg: string;
-  area: AreaKind;
-  summary: string;
-  relPath: string;
-}
-
-export interface MdIfaceSummary {
-  name: string;
-  pkg: string;
-  area: AreaKind;
-  memberCount: number;
-  summary: string;
-  relPath: string;
-}
-
-export interface MdHttpSummary {
-  cls: string;
-  pkg: string;
-  prefixes: string[];
-  endpointCount: number;
-  summary: string;
-  relPath: string;
-}
-
-export interface MdCliSummary {
-  name: string;
-  pkg: string;
-  subcommandCount: number;
-  brief: string;
-  relPath: string;
-}
-
-export interface MdSlotContributorSummary {
-  name: string;
-  pkg: string;
-  relPath: string;
-  count: number;
-}
-
-export interface MdSlotSummary {
-  key: string;
-  anchor: string;
-  host: string;
-  pkg: string;
-  file: string;
-  line: number;
-  data: string;
-  code: string | null;
-  summary: string;
-  contributors: MdSlotContributorSummary[];
-}
-
-export interface MdSystemAppSummary {
-  key: string;
-  title: string;
-  path: string;
-  order: number;
-  admin: boolean;
-  pkg: string;
-  moduleName: string;
-  relPath: string;
-  summary: string;
-}
-
-export interface MdSessionWorkbenchSummary {
-  kind: string;
-  title: string;
-  order: number;
-  appCenterDirectory: boolean;
-  pkg: string;
-  moduleName: string;
-  relPath: string;
-  summary: string;
-}
-
-export interface MdBaseIndex {
-  version: 1;
-  git: { sha: string; shortDate: string };
-  kernelCount: number;
-  modules: MdModuleSummary[];
-  ifaces: MdIfaceSummary[];
-  http: MdHttpSummary[];
-  cli: MdCliSummary[];
-  slots: MdSlotSummary[];
-  systemApps: MdSystemAppSummary[];
-  sessionWorkbenches: MdSessionWorkbenchSummary[];
-}
-
-export interface MdGuidePageEntry {
-  slug: string;
-  title: string;
-  description: string;
-  children?: MdGuidePageEntry[];
-}
-
-export interface MdGuidesNav {
-  version: 1;
-  sections: Array<{
-    id: string;
-    title: string;
-    pages: MdGuidePageEntry[];
-  }>;
-}
-
 export interface RenderedMarkdownBundle {
   baseFiles: Map<string, string>;
   baseIndex: MdBaseIndex;
-}
-
-function escCell(raw: string): string {
-  return raw
-    .replace(/\r?\n+/g, " ")
-    .replace(/\|/g, "\\|")
-    .trim();
-}
-
-function shortSummary(raw: string, max = 140): string {
-  const clean = escCell(raw);
-  return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
-}
-
-function mdTable(headers: string[], rows: string[][]): string {
-  if (rows.length === 0) return "";
-  return [
-    `| ${headers.join(" | ")} |`,
-    `| ${headers.map(() => "---").join(" | ")} |`,
-    ...rows.map((r) => `| ${r.join(" | ")} |`),
-  ].join("\n");
 }
 
 function docBody(doc: ParsedDoc): string {
@@ -582,59 +466,16 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
     };
   });
 
-  const APP_CENTER_DOCK_KINDS = new Set(["terminal", "builtin-browser"]);
-  const baseSystemApps: MdSystemAppSummary[] = [];
-  const baseSessionWorkbenches: MdSessionWorkbenchSummary[] = [];
-  for (const n of [...baseModules, ...baseComponents]) {
-    const relPath = nodeRefPath.get(n) ?? "";
-    const rawPages = n.contributes["WebAppModule.pages"];
-    if (Array.isArray(rawPages)) {
-      for (const raw of rawPages) {
-        if (!raw || typeof raw !== "object") continue;
-        const p = raw as Record<string, unknown>;
-        const app = p.app && typeof p.app === "object" ? (p.app as Record<string, unknown>) : null;
-        const order = typeof app?.order === "number" ? app.order : Number.NaN;
-        const title = typeof p.title === "string" ? p.title.trim() : "";
-        const key = typeof p.key === "string" ? p.key.trim() : "";
-        const routePath = typeof p.path === "string" ? p.path.trim() : "";
-        if (!Number.isFinite(order) || !title || !key || p.released === false) continue;
-        baseSystemApps.push({
-          key,
-          title,
-          path: routePath,
-          order,
-          admin: p.admin === true,
-          pkg: n.pkg,
-          moduleName: n.name,
-          relPath,
-          summary: shortSummary(n.doc.summary),
-        });
-      }
-    }
-    const rawPanels = n.contributes["DockModule.panels"];
-    if (Array.isArray(rawPanels)) {
-      for (const raw of rawPanels) {
-        if (!raw || typeof raw !== "object") continue;
-        const d = raw as Record<string, unknown>;
-        const kind = typeof d.kind === "string" ? d.kind.trim() : "";
-        const title = typeof d.title === "string" ? d.title.trim() : kind;
-        const order = typeof d.order === "number" ? d.order : 100;
-        if (!kind) continue;
-        baseSessionWorkbenches.push({
-          kind,
-          title,
-          order,
-          appCenterDirectory: APP_CENTER_DOCK_KINDS.has(kind),
-          pkg: n.pkg,
-          moduleName: n.name,
-          relPath,
-          summary: shortSummary(n.doc.summary),
-        });
-      }
-    }
-  }
-  baseSystemApps.sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
-  baseSessionWorkbenches.sort((a, b) => a.order - b.order || a.kind.localeCompare(b.kind));
+  const { systemApps: baseSystemApps, sessionWorkbenches: baseSessionWorkbenches } =
+    extractWebAppSurfaces(
+      [...baseModules, ...baseComponents].map((n) => ({
+        name: n.name,
+        pkg: n.pkg,
+        summary: n.doc.summary,
+        relPath: nodeRefPath.get(n) ?? "",
+        contributes: n.contributes,
+      })),
+    );
 
   const baseIndex: MdBaseIndex = {
     version: 1,

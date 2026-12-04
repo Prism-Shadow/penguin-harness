@@ -291,7 +291,7 @@ describe("syncHomeDocs (library/docs)", () => {
         path.join(docsDir, "reference", "plugins", "acme-custom", "index.md"),
         "utf8",
       ),
-    ).toContain("ping()");
+    ).toContain("AcmeModule");
     expect(fs.readFileSync(path.join(docsDir, "reference", "contributions.md"), "utf8")).toContain(
       "storageModule",
     );

@@ -7,4 +7,5 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: true,
+  noExternal: ["@prismshadow/penguin-library-toolchain"],
 });

@@ -1,17 +1,30 @@
 /**
  * gen-docs: single-package AST Markdown reference generator for PenguinHarness plugins.
  *
- * Reads one plugin package's `package.json` and `tsconfig.json` (or multiple `--project`
- * tsconfigs, e.g. server + cli), extracts `@Module`, `@Component`, `@Interface`, HTTP routes,
- * CLI commands, and slot contributions directly from the TypeScript AST, and writes a
- * self-contained `<out>/` directory (`plugin-index.json`, `index.md`, and per-symbol `.md`
- * detail pages) that ships inside the plugin package and is collected at runtime by
- * `DocsModule` / `PluginLibraryModule.docs`.
+ * Reads one plugin package's `package.json` and `--project` tsconfig(s), extracts `@Module`,
+ * `@Component`, `@Interface`, HTTP routes, CLI commands, Workbenches, System Apps, Session
+ * Workbenches, and slot contributions from the TypeScript AST, and emits a self-contained
+ * `<out>/` directory (`plugin-index.json`, `index.md`, and per-symbol `.md` pages).
  */
 import fs from "node:fs";
 import path from "node:path";
 import { parse as parseComment } from "comment-parser";
 import type ts from "typescript";
+import {
+  escCell,
+  extractWebAppSurfaces,
+  mdTable,
+  pluginSlugOf,
+  shortSummary,
+  slugOf,
+} from "../docs-schema.js";
+import type { MdPluginIndex, MdSlotContributorSummary } from "../docs-schema.js";
+import {
+  createLiteralReaders,
+  decoratorCall,
+  hasInterfaceDecorator,
+  unwrap,
+} from "../gen-ifaces/literals.js";
 import { loadTypeScript, readInterfaceProject } from "../gen-ifaces/project.js";
 import type { Ts } from "../gen-ifaces/types.js";
 
@@ -20,96 +33,6 @@ export interface GenDocsOptions {
   readonly outDir: string;
   readonly sourceRoots: string[];
   readonly checkOnly: boolean;
-}
-
-export interface PluginDocsModuleSummary {
-  name: string;
-  pkg: string;
-  area: "plugin";
-  summary: string;
-  relPath: string;
-}
-
-export interface PluginDocsIfaceSummary {
-  name: string;
-  pkg: string;
-  area: "plugin";
-  memberCount: number;
-  summary: string;
-  relPath: string;
-}
-
-export interface PluginDocsHttpSummary {
-  cls: string;
-  pkg: string;
-  prefixes: string[];
-  endpointCount: number;
-  summary: string;
-  relPath: string;
-}
-
-export interface PluginDocsCliSummary {
-  name: string;
-  pkg: string;
-  subcommandCount: number;
-  brief: string;
-  relPath: string;
-}
-
-export interface PluginDocsSlotContributor {
-  name: string;
-  pkg: string;
-  relPath: string;
-  count: number;
-}
-
-export interface PluginDocsWorkbenchSummary {
-  name: string;
-  pkg: string;
-  title: string;
-  version: string;
-  appCenter: boolean;
-  tabCount: number;
-  summary: string;
-  relPath: string;
-}
-
-export interface PluginDocsSystemAppSummary {
-  key: string;
-  title: string;
-  path: string;
-  order: number;
-  admin: boolean;
-  pkg: string;
-  moduleName: string;
-  relPath: string;
-  summary: string;
-}
-
-export interface PluginDocsSessionWorkbenchSummary {
-  kind: string;
-  title: string;
-  order: number;
-  appCenterDirectory: boolean;
-  pkg: string;
-  moduleName: string;
-  relPath: string;
-  summary: string;
-}
-
-export interface PluginDocsIndex {
-  version: 1;
-  pkg: string;
-  slug: string;
-  componentCount: number;
-  modules: PluginDocsModuleSummary[];
-  ifaces: PluginDocsIfaceSummary[];
-  http: PluginDocsHttpSummary[];
-  cli: PluginDocsCliSummary[];
-  workbenches: PluginDocsWorkbenchSummary[];
-  systemApps: PluginDocsSystemAppSummary[];
-  sessionWorkbenches: PluginDocsSessionWorkbenchSummary[];
-  slotContribs: Record<string, PluginDocsSlotContributor[]>;
 }
 
 interface ParsedJsDoc {
@@ -137,7 +60,6 @@ interface ExtractedNode {
   exports: string[];
   contributes: Record<string, unknown>;
   methods: ExtractedMember[];
-  rawDecl: string;
 }
 
 interface ExtractedIface {
@@ -147,7 +69,6 @@ interface ExtractedIface {
   line: number;
   doc: ParsedJsDoc;
   members: ExtractedMember[];
-  rawDecl: string;
 }
 
 interface ExtractedHttp {
@@ -180,38 +101,21 @@ interface ExtractedCli {
   file: string;
   line: number;
   brief: string;
-  doc: ParsedJsDoc;
   subcommands: string[];
   options: Array<{ flag: string; desc: string; required?: boolean }>;
-}
-
-interface ExtractedWorkbenchTab {
-  id: string;
-  key: string;
-  title: string;
-  renderer: string;
-}
-
-interface ExtractedWorkbenchModule {
-  name: string;
-  requires: string[];
-  provides: string[];
-  contributes: string[];
 }
 
 interface ExtractedWorkbench {
   name: string;
   slug: string;
   relDir: string;
-  packageName: string;
   title: string;
   version: string;
   appCenter: boolean;
   onboarding: boolean;
   doc: ParsedJsDoc;
-  tabs: ExtractedWorkbenchTab[];
-  modules: ExtractedWorkbenchModule[];
-  routes: Array<{ method: string; path: string }>;
+  tabs: Array<{ id: string; key: string; title: string; renderer: string }>;
+  modules: Array<{ name: string; requires: string[]; provides: string[]; contributes: string[] }>;
 }
 
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "ALL", "HEAD", "OPTIONS"]);
@@ -219,102 +123,41 @@ const CLI_SLOTS = [
   "CliCommandsModule.commands",
   "ShippedCommandsModule.commands",
   "PluginCliCommandsProvider.commands",
-];
-const WINDOWS_RESERVED = new Set([
-  "con",
-  "prn",
-  "aux",
-  "nul",
-  ...Array.from({ length: 9 }, (_, i) => `com${i + 1}`),
-  ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`),
-]);
-
-function slugOf(text: string): string {
-  return text
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
-function pluginSlugOf(pkgName: string): string {
-  const stripped = pkgName.startsWith("@penguinharness/")
-    ? pkgName.slice("@penguinharness/".length)
-    : pkgName.replace(/^@/, "").replaceAll("/", "-");
-  let slug = slugOf(stripped) || "plugin";
-  if (WINDOWS_RESERVED.has(slug.split(".")[0]?.toLowerCase() ?? "")) slug = `_${slug}`;
-  return slug;
-}
-
-function escCell(raw: string): string {
-  return raw
-    .replace(/\r?\n+/g, " ")
-    .replace(/\|/g, "\\|")
-    .trim();
-}
-
-function shortSummary(raw: string, max = 140): string {
-  const clean = escCell(raw);
-  return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
-}
-
-function mdTable(headers: string[], rows: string[][]): string {
-  if (rows.length === 0) return "";
-  return [
-    `| ${headers.join(" | ")} |`,
-    `| ${headers.map(() => "---").join(" | ")} |`,
-    ...rows.map((r) => `| ${r.join(" | ")} |`),
-  ].join("\n");
-}
+] as const;
 
 function mergeHonoPath(prefix: string | undefined, epPath: string): string {
-  const normEp = epPath.startsWith("/") ? epPath : `/${epPath}`;
-  if (!prefix || prefix === "/") return normEp;
-  const normPrefix = prefix.startsWith("/") ? prefix : `/${prefix}`;
-  const endsWithSlash = normPrefix.endsWith("/");
-  const cleanPrefix = endsWithSlash ? normPrefix.slice(0, -1) : normPrefix;
-  if (epPath === "/") return endsWithSlash ? `${cleanPrefix}/` : cleanPrefix;
-  if (epPath === "*") return `${cleanPrefix}/*`;
-  return `${cleanPrefix}${normEp}`;
+  const pre = (prefix ?? "").replace(/\/+$/, "");
+  if (!pre) return epPath || "/";
+  if (!epPath || epPath === "/") return pre || "/";
+  return epPath.startsWith("/") ? `${pre}${epPath}` : `${pre}/${epPath}`;
 }
 
 function parseJsDocComment(raw: string): ParsedJsDoc {
-  const blocks = parseComment(raw, { spacing: "preserve" });
-  const desc = blocks
-    .map((b) => b.description.trim())
-    .filter(Boolean)
-    .join("\n\n");
-  const firstPara =
-    desc
-      .split(/\n\s*\n/)[0]
-      ?.replace(/\s+/g, " ")
-      .trim() ?? "";
-  return { summary: firstPara, markdown: desc };
+  const parsed = parseComment(raw, { spacing: "preserve" })[0];
+  if (!parsed) return { summary: "", markdown: "" };
+  const desc = parsed.description.trim();
+  const summary = (desc.split(/\n\s*\n/)[0] ?? "").replace(/\s+/g, " ").trim();
+  return { summary, markdown: desc };
 }
 
 function extractJsDoc(tsMod: Ts, node: ts.Node, sf: ts.SourceFile): ParsedJsDoc {
-  const ranges = tsMod.getLeadingCommentRanges(sf.text, node.pos);
-  if (!ranges) return { summary: "", markdown: "" };
-  const parts: ParsedJsDoc[] = [];
-  for (const r of ranges) {
-    const txt = sf.text.slice(r.pos, r.end);
-    if (txt.startsWith("/**")) parts.push(parseJsDocComment(txt));
+  const text = sf.getFullText();
+  const ranges = tsMod.getLeadingCommentRanges(text, node.getFullStart()) ?? [];
+  for (let i = ranges.length - 1; i >= 0; i--) {
+    const r = ranges[i]!;
+    if (r.kind !== tsMod.SyntaxKind.MultiLineCommentTrivia) continue;
+    const raw = text.slice(r.pos, r.end);
+    if (raw.startsWith("/**")) return parseJsDocComment(raw);
   }
-  const markdown = parts
-    .map((p) => p.markdown)
-    .filter(Boolean)
-    .join("\n\n");
-  const summary = parts.find((p) => p.summary)?.summary ?? "";
-  return { summary, markdown };
+  return { summary: "", markdown: "" };
 }
 
 function extractFileTopJsDoc(tsMod: Ts, sf: ts.SourceFile): ParsedJsDoc {
-  const ranges = tsMod.getLeadingCommentRanges(sf.text, 0);
-  if (!ranges) return { summary: "", markdown: "" };
-  for (const r of ranges) {
-    const txt = sf.text.slice(r.pos, r.end);
-    if (txt.startsWith("/**")) return parseJsDocComment(txt);
+  const text = sf.getFullText();
+  for (const r of tsMod.getLeadingCommentRanges(text, 0) ?? []) {
+    if (r.kind !== tsMod.SyntaxKind.MultiLineCommentTrivia) continue;
+    const raw = text.slice(r.pos, r.end);
+    if (raw.startsWith("/**")) return parseJsDocComment(raw);
   }
   return { summary: "", markdown: "" };
 }
@@ -323,96 +166,28 @@ function lineOf(sf: ts.SourceFile, pos: number): number {
   return sf.getLineAndCharacterOfPosition(pos).line + 1;
 }
 
-function getDecorators(tsMod: Ts, node: ts.Node): readonly ts.Decorator[] {
-  return tsMod.canHaveDecorators(node) ? (tsMod.getDecorators(node) ?? []) : [];
-}
-
-function decName(tsMod: Ts, dec: ts.Decorator): string {
-  const expr = tsMod.isCallExpression(dec.expression) ? dec.expression.expression : dec.expression;
-  if (tsMod.isIdentifier(expr)) return expr.text;
-  if (tsMod.isPropertyAccessExpression(expr)) return expr.name.text;
-  return "";
-}
-
-function evalSimple(tsMod: Ts, expr: ts.Expression, checker: ts.TypeChecker, depth = 0): unknown {
-  if (depth > 8) return undefined;
-  if (
-    tsMod.isParenthesizedExpression(expr) ||
-    tsMod.isAsExpression(expr) ||
-    tsMod.isSatisfiesExpression(expr)
-  ) {
-    return evalSimple(tsMod, expr.expression, checker, depth + 1);
-  }
-  if (tsMod.isStringLiteral(expr) || tsMod.isNoSubstitutionTemplateLiteral(expr)) return expr.text;
-  if (tsMod.isNumericLiteral(expr)) return Number(expr.text);
-  if (expr.kind === tsMod.SyntaxKind.TrueKeyword) return true;
-  if (expr.kind === tsMod.SyntaxKind.FalseKeyword) return false;
-  if (expr.kind === tsMod.SyntaxKind.NullKeyword) return null;
-  if (tsMod.isPrefixUnaryExpression(expr) && expr.operator === tsMod.SyntaxKind.MinusToken) {
-    const v = evalSimple(tsMod, expr.operand, checker, depth + 1);
-    return typeof v === "number" ? -v : undefined;
-  }
-  if (tsMod.isArrayLiteralExpression(expr)) {
-    const out: unknown[] = [];
-    for (const el of expr.elements) {
-      if (tsMod.isSpreadElement(el)) {
-        const v = evalSimple(tsMod, el.expression, checker, depth + 1);
-        if (Array.isArray(v)) out.push(...v);
-      } else {
-        out.push(evalSimple(tsMod, el, checker, depth + 1));
-      }
-    }
-    return out;
-  }
-  if (tsMod.isObjectLiteralExpression(expr)) {
-    const out: Record<string, unknown> = {};
-    for (const p of expr.properties) {
-      if (tsMod.isPropertyAssignment(p)) {
-        const k =
-          tsMod.isIdentifier(p.name) ||
-          tsMod.isStringLiteral(p.name) ||
-          tsMod.isNumericLiteral(p.name)
-            ? p.name.text
-            : undefined;
-        if (k !== undefined) out[k] = evalSimple(tsMod, p.initializer, checker, depth + 1);
-      } else if (tsMod.isShorthandPropertyAssignment(p)) {
-        out[p.name.text] = evalSimple(tsMod, p.name, checker, depth + 1);
-      } else if (tsMod.isSpreadAssignment(p)) {
-        const v = evalSimple(tsMod, p.expression, checker, depth + 1);
-        if (v && typeof v === "object" && !Array.isArray(v)) Object.assign(out, v);
-      }
-    }
-    return out;
-  }
-  if (tsMod.isIdentifier(expr)) {
-    const sym = checker.getSymbolAtLocation(expr);
-    const resolved =
-      sym && sym.flags & tsMod.SymbolFlags.Alias ? checker.getAliasedSymbol(sym) : sym;
-    const decl = resolved?.valueDeclaration ?? resolved?.declarations?.[0];
-    if (decl && tsMod.isVariableDeclaration(decl) && decl.initializer) {
-      return evalSimple(tsMod, decl.initializer, checker, depth + 1);
-    }
-    return expr.text;
-  }
-  return undefined;
-}
-
 function resolveIdentDecl(
   tsMod: Ts,
   ident: ts.Identifier,
   checker: ts.TypeChecker,
 ): ts.Declaration | null {
-  const sym = checker.getSymbolAtLocation(ident);
+  let sym = checker.getSymbolAtLocation(ident);
   if (!sym) return null;
-  const resolved = sym.flags & tsMod.SymbolFlags.Alias ? checker.getAliasedSymbol(sym) : sym;
-  return resolved.valueDeclaration ?? resolved.declarations?.[0] ?? null;
+  if (sym.flags & tsMod.SymbolFlags.Alias) sym = checker.getAliasedSymbol(sym);
+  return sym.valueDeclaration ?? sym.declarations?.[0] ?? null;
+}
+
+function strLiteralOf(tsMod: Ts, expr: ts.Expression | undefined): string | null {
+  if (!expr) return null;
+  const u = unwrap(tsMod, expr);
+  return tsMod.isStringLiteral(u) || tsMod.isNoSubstitutionTemplateLiteral(u) ? u.text : null;
 }
 
 function extractEndpoints(
   tsMod: Ts,
   root: ts.Node,
   sf: ts.SourceFile,
-  checker: ts.TypeChecker,
+  literal: (expr: ts.Expression, file: string) => unknown,
 ): Array<{ method: string; path: string; line: number }> {
   const eps: Array<{ method: string; path: string; line: number }> = [];
   const seen = new Set<string>();
@@ -429,8 +204,8 @@ function extractEndpoints(
       const m = node.expression.name.text.toUpperCase();
       const line = lineOf(sf, node.getStart(sf));
       if (m === "ON" && node.arguments.length >= 3) {
-        const mv = evalSimple(tsMod, node.arguments[0]!, checker);
-        const pv = evalSimple(tsMod, node.arguments[1]!, checker);
+        const mv = literal(node.arguments[0]!, sf.fileName);
+        const pv = literal(node.arguments[1]!, sf.fileName);
         const methods = Array.isArray(mv)
           ? mv.filter((x): x is string => typeof x === "string")
           : typeof mv === "string"
@@ -439,10 +214,8 @@ function extractEndpoints(
         if (typeof pv === "string")
           for (const meth of methods) record(meth.toUpperCase(), pv, line);
       } else if (HTTP_METHODS.has(m) && node.arguments.length >= 2) {
-        const first = node.arguments[0]!;
-        if (tsMod.isStringLiteral(first) || tsMod.isNoSubstitutionTemplateLiteral(first)) {
-          record(m, first.text, line);
-        }
+        const p = strLiteralOf(tsMod, node.arguments[0]);
+        if (p !== null) record(m, p, line);
       }
     }
     tsMod.forEachChild(node, visit);
@@ -470,43 +243,27 @@ function extractCliDetails(
   const seenOpts = new Set<string>();
   const prefix = rootSegments.join(" ");
 
-  const pushSub = (raw: string) => {
-    const clean = raw.trim();
-    if (!clean) return;
-    const full =
-      prefix && clean !== prefix && !clean.startsWith(`${prefix} `) ? `${prefix} ${clean}` : clean;
-    if (!subcommands.includes(full)) subcommands.push(full);
-  };
-
   const visit = (node: ts.Node) => {
     if (tsMod.isCallExpression(node)) {
       if (tsMod.isPropertyAccessExpression(node.expression)) {
-        // Visit receiver chain first so chained `.command().option()` calls record in source order.
+        // Visit receiver first so chained `.command().option()` calls record in source order.
         visit(node.expression.expression);
         for (const a of node.arguments) visit(a);
         const name = node.expression.name.text;
-        const a0 = node.arguments[0];
-        const a1 = node.arguments[1];
-        if (
-          name === "command" &&
-          a0 &&
-          (tsMod.isStringLiteral(a0) || tsMod.isNoSubstitutionTemplateLiteral(a0))
-        ) {
-          pushSub(a0.text);
-        } else if (
-          (name === "option" || name === "requiredOption") &&
-          a0 &&
-          (tsMod.isStringLiteral(a0) || tsMod.isNoSubstitutionTemplateLiteral(a0))
-        ) {
-          const desc =
-            a1 && (tsMod.isStringLiteral(a1) || tsMod.isNoSubstitutionTemplateLiteral(a1))
-              ? a1.text
-              : "";
-          if (!seenOpts.has(a0.text)) {
-            seenOpts.add(a0.text);
+        const flagOrSub = strLiteralOf(tsMod, node.arguments[0]);
+        if (name === "command" && flagOrSub) {
+          const clean = flagOrSub.trim();
+          const full =
+            prefix && clean !== prefix && !clean.startsWith(`${prefix} `)
+              ? `${prefix} ${clean}`
+              : clean;
+          if (!subcommands.includes(full)) subcommands.push(full);
+        } else if ((name === "option" || name === "requiredOption") && flagOrSub) {
+          if (!seenOpts.has(flagOrSub)) {
+            seenOpts.add(flagOrSub);
             options.push({
-              flag: a0.text,
-              desc,
+              flag: flagOrSub,
+              desc: strLiteralOf(tsMod, node.arguments[1]) ?? "",
               ...(name === "requiredOption" ? { required: true } : {}),
             });
           }
@@ -533,71 +290,6 @@ function extractCliDetails(
   return { subcommands, options };
 }
 
-function extractWorkbenchRoutes(
-  tsMod: Ts,
-  sf: ts.SourceFile,
-): Array<{ method: string; path: string }> {
-  const routes: Array<{ method: string; path: string }> = [];
-  const seen = new Set<string>();
-  const add = (method: string, routePath: string) => {
-    const m = method.toUpperCase();
-    if (!HTTP_METHODS.has(m) || !routePath.startsWith("/")) return;
-    const k = `${m} ${routePath}`;
-    if (!seen.has(k)) {
-      seen.add(k);
-      routes.push({ method: m, path: routePath });
-    }
-  };
-  const strLit = (n: ts.Expression): string | null =>
-    tsMod.isStringLiteral(n) || tsMod.isNoSubstitutionTemplateLiteral(n) ? n.text : null;
-  const isMethodExpr = (n: ts.Expression): boolean =>
-    (tsMod.isIdentifier(n) && n.text === "method") ||
-    (tsMod.isPropertyAccessExpression(n) && n.name.text === "method");
-  const isPathExpr = (n: ts.Expression): boolean =>
-    (tsMod.isIdentifier(n) && (n.text === "route" || n.text === "pathname")) ||
-    (tsMod.isPropertyAccessExpression(n) && n.name.text === "path");
-
-  const collectEq = (expr: ts.Expression, methods: string[], paths: string[]): void => {
-    if (tsMod.isParenthesizedExpression(expr)) {
-      collectEq(expr.expression, methods, paths);
-      return;
-    }
-    if (tsMod.isBinaryExpression(expr)) {
-      const op = expr.operatorToken.kind;
-      if (op === tsMod.SyntaxKind.AmpersandAmpersandToken || op === tsMod.SyntaxKind.BarBarToken) {
-        collectEq(expr.left, methods, paths);
-        collectEq(expr.right, methods, paths);
-        return;
-      }
-      if (
-        op === tsMod.SyntaxKind.EqualsEqualsEqualsToken ||
-        op === tsMod.SyntaxKind.EqualsEqualsToken
-      ) {
-        const lStr = strLit(expr.left);
-        const rStr = strLit(expr.right);
-        if (isMethodExpr(expr.left) && rStr) methods.push(rStr);
-        else if (isMethodExpr(expr.right) && lStr) methods.push(lStr);
-        else if (isPathExpr(expr.left) && rStr) paths.push(rStr);
-        else if (isPathExpr(expr.right) && lStr) paths.push(lStr);
-      }
-    }
-  };
-
-  const visit = (node: ts.Node) => {
-    if (tsMod.isIfStatement(node)) {
-      const methods: string[] = [];
-      const paths: string[] = [];
-      collectEq(node.expression, methods, paths);
-      for (const m of methods) {
-        for (const p of paths) add(m, p);
-      }
-    }
-    tsMod.forEachChild(node, visit);
-  };
-  visit(sf);
-  return routes;
-}
-
 function extractWorkbenches(
   tsMod: Ts,
   pkgRoot: string,
@@ -621,14 +313,14 @@ function extractWorkbenches(
       seen.add(name);
 
       const absDir = path.join(pkgRoot, ...relDir.split("/"));
-      const wbPkgPath = path.join(absDir, "package.json");
       let wbPkg: Record<string, unknown> = {};
-      if (fs.existsSync(wbPkgPath)) {
-        try {
-          wbPkg = JSON.parse(fs.readFileSync(wbPkgPath, "utf8")) as Record<string, unknown>;
-        } catch {
-          wbPkg = {};
-        }
+      try {
+        wbPkg = JSON.parse(fs.readFileSync(path.join(absDir, "package.json"), "utf8")) as Record<
+          string,
+          unknown
+        >;
+      } catch {
+        // optional or malformed workbench package.json
       }
       const penguin =
         wbPkg.penguin && typeof wbPkg.penguin === "object"
@@ -644,17 +336,13 @@ function extractWorkbenches(
           : typeof wbPkg.version === "string"
             ? wbPkg.version
             : "";
-      const appCenter = appCenterObj.show === true;
-      const packageName = typeof wbPkg.name === "string" ? wbPkg.name : name;
 
-      const tabs: ExtractedWorkbenchTab[] = [];
-      const wbModules: ExtractedWorkbenchModule[] = [];
-      const rawMods = Array.isArray(penguin.modules) ? penguin.modules : [];
-      for (const rm of rawMods) {
+      const tabs: ExtractedWorkbench["tabs"] = [];
+      const wbModules: ExtractedWorkbench["modules"] = [];
+      for (const rm of Array.isArray(penguin.modules) ? penguin.modules : []) {
         if (!rm || typeof rm !== "object") continue;
         const m = rm as Record<string, unknown>;
-        const mName = typeof m.name === "string" ? m.name : "Workbench";
-        const reqs =
+        const requires =
           m.requires && typeof m.requires === "object"
             ? Object.entries(m.requires as Record<string, unknown>).map(([k, v]) => {
                 const iface =
@@ -664,7 +352,7 @@ function extractWorkbenches(
                 return iface ? `${k}: ${iface}` : k;
               })
             : [];
-        const provs =
+        const provides =
           m.provides && typeof m.provides === "object"
             ? Object.entries(m.provides as Record<string, unknown>).map(([k, v]) =>
                 typeof v === "string" ? `${k}: ${v}` : k,
@@ -675,15 +363,14 @@ function extractWorkbenches(
             ? (m.contributes as Record<string, unknown>)
             : {};
         wbModules.push({
-          name: mName,
-          requires: reqs,
-          provides: provs,
+          name: typeof m.name === "string" ? m.name : "Workbench",
+          requires,
+          provides,
           contributes: Object.keys(contribObj),
         });
-        const sessionTabs = Array.isArray(contribObj["WebModule.sessionTabs"])
+        for (const t of Array.isArray(contribObj["WebModule.sessionTabs"])
           ? (contribObj["WebModule.sessionTabs"] as Array<Record<string, unknown>>)
-          : [];
-        for (const t of sessionTabs) {
+          : []) {
           const rendererObj =
             t.renderer && typeof t.renderer === "object"
               ? (t.renderer as Record<string, unknown>)
@@ -703,21 +390,18 @@ function extractWorkbenches(
         }
       }
 
-      const title =
-        (typeof appCenterObj.title === "string" && appCenterObj.title.trim()) ||
-        tabs[0]?.title ||
-        name;
-
       let doc: ParsedJsDoc = { summary: "", markdown: "" };
-      let routes: Array<{ method: string; path: string }> = [];
       for (const entryRel of ["index.ts", "src/index.ts", "index.js"]) {
         const entryFile = path.join(absDir, ...entryRel.split("/"));
         if (!fs.existsSync(entryFile)) continue;
         try {
-          const text = fs.readFileSync(entryFile, "utf8");
-          const wbSf = tsMod.createSourceFile(entryFile, text, tsMod.ScriptTarget.Latest, true);
+          const wbSf = tsMod.createSourceFile(
+            entryFile,
+            fs.readFileSync(entryFile, "utf8"),
+            tsMod.ScriptTarget.Latest,
+            true,
+          );
           doc = extractFileTopJsDoc(tsMod, wbSf);
-          routes = extractWorkbenchRoutes(tsMod, wbSf);
         } catch {
           // ignore parse failure on workbench entry
         }
@@ -728,15 +412,16 @@ function extractWorkbenches(
         name,
         slug: allocSlug(name),
         relDir,
-        packageName,
-        title,
+        title:
+          (typeof appCenterObj.title === "string" && appCenterObj.title.trim()) ||
+          tabs[0]?.title ||
+          name,
         version,
-        appCenter,
+        appCenter: appCenterObj.show === true,
         onboarding: onboardingName === name,
         doc,
         tabs,
         modules: wbModules,
-        routes,
       });
     }
   }
@@ -751,27 +436,25 @@ function extractMembers(
   const out: ExtractedMember[] = [];
   for (const m of members) {
     if (tsMod.isMethodDeclaration(m) && m.name) {
-      const mods = tsMod.canHaveModifiers(m) ? tsMod.getModifiers(m) : undefined;
-      if (mods?.some((mod) => mod.kind === tsMod.SyntaxKind.PrivateKeyword)) continue;
       const name = m.name.getText(sf);
-      if (name === "setup" || name === "park" || name === "dispose") continue;
-      const params = m.parameters.map((p) => p.getText(sf)).join(", ");
-      const ret = m.type ? `: ${m.type.getText(sf)}` : "";
+      if (name.startsWith("_") || name === "setup") continue;
+      const params = m.parameters.map((p) => p.getText(sf).replace(/\s+/g, " ").trim()).join(", ");
+      const ret = m.type ? `: ${m.type.getText(sf).replace(/\s+/g, " ").trim()}` : "";
       out.push({
         name,
         kind: "method",
         sig: `${name}(${params})${ret}`,
         summary: extractJsDoc(tsMod, m, sf).summary,
       });
-    } else if (tsMod.isPropertyDeclaration(m) && m.name && getDecorators(tsMod, m).length === 0) {
-      const mods = tsMod.canHaveModifiers(m) ? tsMod.getModifiers(m) : undefined;
-      if (mods?.some((mod) => mod.kind === tsMod.SyntaxKind.PrivateKeyword)) continue;
+    } else if (tsMod.isPropertyDeclaration(m) && m.name) {
+      const mods = tsMod.canHaveModifiers(m) ? (tsMod.getModifiers(m) ?? []) : [];
+      if (mods.some((mod) => mod.kind === tsMod.SyntaxKind.PrivateKeyword)) continue;
       const name = m.name.getText(sf);
-      const type = m.type ? m.type.getText(sf) : "unknown";
+      const type = m.type ? `: ${m.type.getText(sf).replace(/\s+/g, " ").trim()}` : "";
       out.push({
         name,
         kind: "property",
-        sig: `${name}: ${type}`,
+        sig: `${name}${type}`,
         summary: extractJsDoc(tsMod, m, sf).summary,
       });
     }
@@ -779,152 +462,140 @@ function extractMembers(
   return out;
 }
 
+function section(heading: string, body: string): string[] {
+  return body ? [`## ${heading}`, "", body, ""] : [];
+}
+
 function renderNodeMd(node: ExtractedNode, pkg: string): string {
+  const contribEntries = Object.entries(node.contributes);
   const lines = [
-    `# ${node.name}`,
+    `# \`${node.name}\``,
     "",
     `**Kind:** ${node.kind === "module" ? "Module" : "Component"} · **Package:** \`${pkg}\` · **Source:** \`${node.file}:${node.line}\``,
     "",
-  ];
-  if (node.doc.markdown) lines.push(node.doc.markdown, "");
-  if (node.uses.length > 0) {
-    lines.push(
-      "## Dependencies (`@Use`)",
-      "",
+    ...(node.doc.markdown
+      ? [node.doc.markdown, ""]
+      : node.doc.summary
+        ? [node.doc.summary, ""]
+        : []),
+    ...section(
+      "Provides",
       mdTable(
-        ["Field", "Interface / Type", "From"],
+        ["Field", "Interface"],
+        node.provides.map((p) => [`\`${escCell(p.field)}\``, `\`${escCell(p.type)}\``]),
+      ),
+    ),
+    ...section(
+      "Uses",
+      mdTable(
+        ["Field", "Interface", "From"],
         node.uses.map((u) => [
           `\`${escCell(u.field)}\``,
           `\`${escCell(u.type)}\``,
           u.from ? `\`${escCell(u.from)}\`` : "—",
         ]),
       ),
-      "",
-    );
-  }
-  if (node.provides.length > 0) {
-    lines.push(
-      "## Provides (`@Provide`)",
-      "",
+    ),
+    ...section(
+      "Binds",
       mdTable(
-        ["Field", "Interface / Type"],
-        node.provides.map((p) => [`\`${escCell(p.field)}\``, `\`${escCell(p.type)}\``]),
-      ),
-      "",
-    );
-  }
-  if (node.binds.length > 0) {
-    lines.push(
-      "## Bindings (`@Bind`)",
-      "",
-      mdTable(
-        ["Field", "Slot Contribution ID", "Type"],
+        ["Field", "Contribution ID", "Type"],
         node.binds.map((b) => [
           `\`${escCell(b.field)}\``,
           `\`${escCell(b.id)}\``,
           `\`${escCell(b.type)}\``,
         ]),
       ),
-      "",
-    );
-  }
-  const slotKeys = Object.keys(node.contributes);
-  if (slotKeys.length > 0) {
-    lines.push(
-      "## Contributes",
-      "",
-      `Target slots: ${slotKeys.map((sk) => `[\`${sk}\`](../../../contributions.md#${slugOf(sk)})`).join(" · ")}`,
-      "",
-      "```json",
-      JSON.stringify(node.contributes, null, 2),
-      "```",
-      "",
-    );
-  }
-  if (node.methods.length > 0) {
-    lines.push(
-      "## Members",
-      "",
+    ),
+    ...(node.exports.length > 0
+      ? ["## Exports", "", node.exports.map((e) => `\`${e}\``).join(", "), ""]
+      : []),
+    ...(contribEntries.length > 0
+      ? [
+          "## Contributes",
+          "",
+          ...contribEntries.map(([slot, list]) => {
+            const count = Array.isArray(list) ? list.length : 1;
+            return `- [\`${slot}\`](../../../contributions.md#${slugOf(slot)}) (${count} ${count === 1 ? "entry" : "entries"})`;
+          }),
+          "",
+        ]
+      : []),
+    ...section(
+      "Methods",
       mdTable(
-        ["Name", "Kind", "Signature", "Summary"],
+        ["Member", "Signature", "Summary"],
         node.methods.map((m) => [
           `\`${escCell(m.name)}\``,
-          m.kind,
           `\`${escCell(m.sig)}\``,
-          shortSummary(m.summary),
+          escCell(m.summary),
         ]),
       ),
-      "",
-    );
-  }
+    ),
+  ];
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
 export function parseGenDocsArgs(argv: readonly string[]): GenDocsOptions {
   const projects: string[] = [];
   const sourceRoots: string[] = [];
-  let outDir: string | null = null;
+  let outDir = "docs";
   let checkOnly = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--project" || a === "-p") {
-      const v = argv[++i];
-      if (!v) throw new Error(`gen-docs: missing value for ${a}`);
-      projects.push(path.resolve(v));
-    } else if (a === "--sources") {
-      const v = argv[++i];
-      if (!v) throw new Error("gen-docs: missing value for --sources");
-      sourceRoots.push(path.resolve(v));
+      if (argv[i + 1]) projects.push(path.resolve(argv[++i]!));
     } else if (a === "--out" || a === "-o") {
-      const v = argv[++i];
-      if (!v) throw new Error(`gen-docs: missing value for ${a}`);
-      outDir = path.resolve(v);
+      if (argv[i + 1]) outDir = argv[++i]!;
+    } else if (a === "--sources") {
+      if (argv[i + 1]) sourceRoots.push(path.resolve(argv[++i]!));
     } else if (a === "--check") {
       checkOnly = true;
-    } else {
-      throw new Error(`gen-docs: unknown argument '${a}'`);
+    } else if (a === "--help" || a === "-h") {
+      console.log(
+        "Usage: penguin-gen-docs --project <tsconfig.json> [--project <more.json>] [--sources <dir>] [--out <docs-dir>] [--check]",
+      );
+      process.exit(0);
     }
   }
-  if (projects.length === 0) {
-    const fallback = path.resolve("tsconfig.json");
-    if (fs.existsSync(fallback)) projects.push(fallback);
-  }
-  if (projects.length === 0 || !outDir) {
-    throw new Error(
-      "usage: penguin-gen-docs --project <tsconfig> [--project ...] [--sources <dir>] --out <docs-dir> [--check]",
-    );
-  }
-  return { projects, outDir, sourceRoots, checkOnly };
+  if (projects.length === 0) projects.push(path.resolve("tsconfig.json"));
+  return { projects, outDir: path.resolve(outDir), sourceRoots, checkOnly };
 }
 
-/** Generate `<outDir>/` Markdown reference docs + `plugin-index.json` for a single plugin package. */
-export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
+function findPackageRoot(startDir: string): string {
+  for (let dir = startDir; ;) {
+    if (fs.existsSync(path.join(dir, "package.json"))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return startDir;
+    dir = parent;
+  }
+}
+
+/** Generate a self-contained plugin Markdown docs directory (`plugin-index.json` + `.md` pages). */
+export function runGenDocs(argv: readonly string[]): {
   outDir: string;
   pkg: string;
   fileCount: number;
   changed: boolean;
 } {
   const options = parseGenDocsArgs(argv);
-  const tsMod = loadTypeScript();
-  const pkgRoot = path.dirname(options.projects[0]!);
-  const pkgJsonPath = path.join(pkgRoot, "package.json");
-  const pkgJson = fs.existsSync(pkgJsonPath)
-    ? (JSON.parse(fs.readFileSync(pkgJsonPath, "utf8")) as { name?: string; description?: string })
-    : {};
+  const pkgRoot = findPackageRoot(path.dirname(options.projects[0]!));
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(pkgRoot, "package.json"), "utf8")) as {
+    name?: string;
+    description?: string;
+  };
   const pkg = pkgJson.name ?? path.basename(pkgRoot);
   const pkgDesc = (pkgJson.description ?? "").trim();
   const pSlug = pluginSlugOf(pkg);
-
-  const effectiveRoots =
-    options.sourceRoots.length > 0
-      ? options.sourceRoots
-      : [path.join(pkgRoot, "src")].filter((d) => fs.existsSync(d));
-
+  const tsMod = loadTypeScript();
+  const norm = (p: string) => path.resolve(p).replace(/\\/g, "/");
+  const ownedRoots =
+    options.sourceRoots.length > 0 ? options.sourceRoots.map(norm) : [norm(pkgRoot)];
   const isOwnedFile = (fileName: string): boolean => {
-    const abs = path.resolve(fileName);
-    if (abs.includes(`${path.sep}node_modules${path.sep}`)) return false;
-    if (effectiveRoots.length === 0) return abs.startsWith(pkgRoot + path.sep);
-    return effectiveRoots.some((r) => abs === r || abs.startsWith(r + path.sep));
+    const f = norm(fileName);
+    if (f.includes("/node_modules/") || f.endsWith(".d.ts") || /\.test\.tsx?$/.test(f))
+      return false;
+    return ownedRoots.some((r) => f.startsWith(`${r}/`) || f === r);
   };
 
   const nodesByKey = new Map<string, ExtractedNode>();
@@ -937,12 +608,13 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
     iface: new Set<string>(),
     http: new Set<string>(),
     cli: new Set<string>(),
+    wb: new Set<string>(),
   };
-
-  const allocSlug = (bucket: Set<string>, raw: string) => {
-    let s = slugOf(raw) || "item";
-    const base = s;
-    for (let i = 2; bucket.has(s); i++) s = `${base}-${i}`;
+  const allocSlug = (bucket: Set<string>, raw: string): string => {
+    const base = slugOf(raw);
+    let s = base;
+    let i = 2;
+    while (bucket.has(s)) s = `${base}-${i++}`;
     bucket.add(s);
     return s;
   };
@@ -951,6 +623,7 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
     const parsed = readInterfaceProject(tsMod, [proj]);
     const program = tsMod.createProgram(parsed.rootNames, parsed.options);
     const checker = program.getTypeChecker();
+    const readers = createLiteralReaders(tsMod, checker, []);
 
     for (const sf of program.getSourceFiles()) {
       if (sf.isDeclarationFile || !isOwnedFile(sf.fileName)) continue;
@@ -962,25 +635,20 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
       for (const st of sf.statements) {
         if (!tsMod.isClassDeclaration(st) || !st.name) continue;
         const name = st.name.text;
-        const decs = getDecorators(tsMod, st);
-        const names = decs.map((d) => decName(tsMod, d));
-        const isModule = names.includes("Module");
-        const isComp = names.includes("Component");
-        const isIface = names.includes("Interface");
+        classDecls.set(name, st);
+        const modCall = decoratorCall(tsMod, st, "Module");
+        const compCall = decoratorCall(tsMod, st, "Component");
+        const isIface = hasInterfaceDecorator(tsMod, st);
 
-        if (isModule || isComp) {
+        if (modCall || compCall) {
+          const isModule = Boolean(modCall);
           const key = `${rel}#${name}`;
           if (nodesByKey.has(key)) continue;
-          classDecls.set(key, st);
-          const dec = decs.find((d) => decName(tsMod, d) === (isModule ? "Module" : "Component"));
-          const rawMeta =
-            dec && tsMod.isCallExpression(dec.expression) && dec.expression.arguments[0]
-              ? evalSimple(tsMod, dec.expression.arguments[0], checker)
-              : {};
-          const meta = (rawMeta && typeof rawMeta === "object" ? rawMeta : {}) as Record<
-            string,
-            unknown
-          >;
+          const metaArg = (modCall ?? compCall)!.arguments[0];
+          const meta = metaArg
+            ? readers.metaLiteral(metaArg, rel, isModule ? "@Module" : "@Component", name)
+            : {};
+
           const uses: ExtractedNode["uses"] = [];
           const provides: ExtractedNode["provides"] = [];
           const binds: ExtractedNode["binds"] = [];
@@ -988,16 +656,15 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
             if (!tsMod.isPropertyDeclaration(m) || !m.name) continue;
             const field = m.name.getText(sf);
             const type = m.type ? m.type.getText(sf).replace(/\s+/g, " ").trim() : "unknown";
-            for (const md of getDecorators(tsMod, m)) {
-              const dn = decName(tsMod, md);
-              const arg0 =
-                tsMod.isCallExpression(md.expression) && md.expression.arguments[0]
-                  ? evalSimple(tsMod, md.expression.arguments[0], checker)
-                  : undefined;
-              if (dn === "Use")
-                uses.push({ field, type, from: typeof arg0 === "string" ? arg0 : null });
-              else if (dn === "Provide") provides.push({ field, type });
-              else if (dn === "Bind") binds.push({ field, id: String(arg0 ?? ""), type });
+            const useCall = decoratorCall(tsMod, m, "Use");
+            const provCall = decoratorCall(tsMod, m, "Provide");
+            const bindCall = decoratorCall(tsMod, m, "Bind");
+            if (useCall) {
+              uses.push({ field, type, from: strLiteralOf(tsMod, useCall.arguments[0]) });
+            } else if (provCall) {
+              provides.push({ field, type });
+            } else if (bindCall) {
+              binds.push({ field, id: strLiteralOf(tsMod, bindCall.arguments[0]) ?? "", type });
             }
           }
           const baseSlugName =
@@ -1026,7 +693,6 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
                 ? (meta.contributes as Record<string, unknown>)
                 : {},
             methods: extractMembers(tsMod, st.members, sf).filter((m) => m.kind === "method"),
-            rawDecl: "",
           };
           nodesByKey.set(key, rec);
           fileNodes.push(rec);
@@ -1042,7 +708,6 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
             line: lineOf(sf, st.getStart(sf)),
             doc: extractJsDoc(tsMod, st, sf),
             members: extractMembers(tsMod, st.members, sf),
-            rawDecl: "",
           };
           ifacesByKey.set(key, rec);
           fileIfaces.push(rec);
@@ -1050,26 +715,23 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
       }
 
       const topDoc = extractFileTopJsDoc(tsMod, sf);
-      if (topDoc.summary) {
-        if (fileNodes.length === 1 && !fileNodes[0]!.doc.summary) fileNodes[0]!.doc = topDoc;
-        else if (fileNodes.length === 0 && fileIfaces.length === 1 && !fileIfaces[0]!.doc.summary) {
-          fileIfaces[0]!.doc = topDoc;
-        }
+      if (topDoc.markdown) {
+        if (fileNodes.length === 1 && !fileNodes[0]!.doc.markdown) fileNodes[0]!.doc = topDoc;
+        if (fileIfaces.length === 1 && !fileIfaces[0]!.doc.markdown) fileIfaces[0]!.doc = topDoc;
       }
 
-      // HTTP & CLI extraction for owned nodes in this file
       for (const node of fileNodes) {
-        const clsDecl = classDecls.get(`${node.file}#${node.name}`);
-        const httpRaw = node.contributes["HttpModule.routes"];
-        if (Array.isArray(httpRaw) && httpRaw.length > 0 && !httpByKey.has(node.name)) {
-          const entries = httpRaw.map((raw) => {
-            const e = (raw ?? {}) as Record<string, unknown>;
+        const clsDecl = classDecls.get(node.name);
+        const rawRoutes = node.contributes["HttpModule.routes"];
+        if (Array.isArray(rawRoutes) && rawRoutes.length > 0 && !httpByKey.has(node.name)) {
+          const entries = rawRoutes.map((r) => {
+            const o = (r ?? {}) as Record<string, unknown>;
             return {
-              id: String(e.id ?? ""),
-              prefix: String(e.prefix ?? ""),
-              auth: String(e.auth ?? ""),
-              order: typeof e.order === "number" || typeof e.order === "string" ? e.order : "",
-              origin: e.origin ? String(e.origin) : "",
+              id: String(o.id ?? ""),
+              prefix: String(o.prefix ?? ""),
+              auth: String(o.auth ?? "default"),
+              order: (o.order as string | number | undefined) ?? "—",
+              origin: String(o.origin ?? "—"),
             };
           });
           const endpoints: ExtractedHttp["endpoints"] = [];
@@ -1117,16 +779,26 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
             for (const d of visitedTargets) {
               const dSf = d.getSourceFile();
               pushEps(
-                extractEndpoints(tsMod, d, dSf, checker),
+                extractEndpoints(tsMod, d, dSf, readers.contributionLiteral),
                 firstPrefix,
                 firstAuth,
                 path.relative(pkgRoot, dSf.fileName).split(path.sep).join("/"),
               );
             }
-            if (endpoints.length === 0)
-              pushEps(extractEndpoints(tsMod, clsDecl, sf, checker), firstPrefix, firstAuth);
-            if (endpoints.length === 0 && fileNodes.length === 1)
-              pushEps(extractEndpoints(tsMod, sf, sf, checker), firstPrefix, firstAuth);
+            if (endpoints.length === 0) {
+              pushEps(
+                extractEndpoints(tsMod, clsDecl, sf, readers.contributionLiteral),
+                firstPrefix,
+                firstAuth,
+              );
+            }
+            if (endpoints.length === 0 && fileNodes.length === 1) {
+              pushEps(
+                extractEndpoints(tsMod, sf, sf, readers.contributionLiteral),
+                firstPrefix,
+                firstAuth,
+              );
+            }
           }
           httpByKey.set(node.name, {
             cls: node.name,
@@ -1158,7 +830,6 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
               file: node.file,
               line: node.line,
               brief,
-              doc: node.doc,
               ...details,
             });
           }
@@ -1178,92 +849,94 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
   const http = [...httpByKey.values()].sort((a, b) => a.cls.localeCompare(b.cls));
   const cli = [...cliByKey.values()].sort((a, b) => a.name.localeCompare(b.name));
 
-  const slotContribs: Record<string, PluginDocsSlotContributor[]> = {};
+  const slotContribs: Record<string, MdSlotContributorSummary[]> = {};
   for (const n of allNodes) {
-    const relPath = `plugins/${pSlug}/${n.kind === "module" ? "modules" : "components"}/${n.slug}.md`;
+    const relPath =
+      n.kind === "module"
+        ? `plugins/${pSlug}/modules/${n.slug}.md`
+        : `plugins/${pSlug}/components/${n.slug}.md`;
     for (const [sk, raw] of Object.entries(n.contributes)) {
       const count = Array.isArray(raw) ? raw.length : 1;
       (slotContribs[sk] ??= []).push({ name: n.name, pkg, relPath, count });
     }
   }
 
+  const { systemApps, sessionWorkbenches } = extractWebAppSurfaces(
+    allNodes.map((n) => ({
+      name: n.name,
+      pkg,
+      summary: n.doc.summary,
+      relPath:
+        n.kind === "module"
+          ? `plugins/${pSlug}/modules/${n.slug}.md`
+          : `plugins/${pSlug}/components/${n.slug}.md`,
+      contributes: n.contributes,
+    })),
+  );
+
   const emitted = new Map<string, string>();
   for (const m of modules) emitted.set(`modules/${m.slug}.md`, renderNodeMd(m, pkg));
   for (const c of components) emitted.set(`components/${c.slug}.md`, renderNodeMd(c, pkg));
   for (const it of ifaces) {
     const lines = [
-      `# ${it.name}`,
+      `# \`${it.name}\``,
       "",
-      `**Kind:** \`@Interface\` · **Package:** \`${pkg}\` · **Source:** \`${it.file}:${it.line}\``,
+      `**Kind:** Interface · **Package:** \`${pkg}\` · **Source:** \`${it.file}:${it.line}\``,
       "",
-      ...(it.doc.markdown ? [it.doc.markdown, ""] : []),
-      ...(it.members.length > 0
-        ? [
-            "## Members",
-            "",
-            mdTable(
-              ["Name", "Kind", "Signature", "Summary"],
-              it.members.map((m) => [
-                `\`${escCell(m.name)}\``,
-                m.kind,
-                `\`${escCell(m.sig)}\``,
-                shortSummary(m.summary),
-              ]),
-            ),
-            "",
-          ]
-        : []),
+      ...(it.doc.markdown ? [it.doc.markdown, ""] : it.doc.summary ? [it.doc.summary, ""] : []),
+      ...section(
+        "Members",
+        mdTable(
+          ["Member", "Signature", "Summary"],
+          it.members.map((m) => [
+            `\`${escCell(m.name)}\``,
+            `\`${escCell(m.sig)}\``,
+            escCell(m.summary),
+          ]),
+        ),
+      ),
     ];
     emitted.set(`interfaces/${it.slug}.md`, `${lines.join("\n").trimEnd()}\n`);
   }
   for (const g of http) {
     const lines = [
-      `# ${g.cls} (HTTP API)`,
+      `# HTTP Routes: \`${g.cls}\``,
       "",
       `**Package:** \`${pkg}\` · **Source:** \`${g.file}:${g.line}\``,
       "",
-      ...(g.doc.markdown ? [g.doc.markdown, ""] : []),
-      ...(g.entries.length > 0
-        ? [
-            "## Mounts (`HttpModule.routes`)",
-            "",
-            mdTable(
-              ["ID", "Prefix", "Auth", "Order", "Origin"],
-              g.entries.map((e) => [
-                `\`${escCell(e.id)}\``,
-                `\`${escCell(e.prefix || "/")}\``,
-                `\`${escCell(e.auth || "—")}\``,
-                escCell(String(e.order ?? "—")),
-                e.origin ? `\`${escCell(e.origin)}\`` : "—",
-              ]),
-            ),
-            "",
-          ]
-        : []),
-      ...(g.endpoints.length > 0
-        ? [
-            "## Endpoints",
-            "",
-            mdTable(
-              ["Method", "Path", "Auth", "Source"],
-              g.endpoints.map((ep) => [
-                `\`${escCell(ep.method)}\``,
-                `\`${escCell(mergeHonoPath(ep.mountPrefix, ep.path))}\``,
-                ep.auth ? `\`${escCell(ep.auth)}\`` : "—",
-                `\`${escCell(`${ep.file ?? g.file}:${ep.line}`)}\``,
-              ]),
-            ),
-            "",
-          ]
-        : []),
+      ...(g.doc.markdown ? [g.doc.markdown, ""] : g.doc.summary ? [g.doc.summary, ""] : []),
+      ...section(
+        "Mount Entries",
+        mdTable(
+          ["ID", "Prefix", "Auth", "Order", "Origin"],
+          g.entries.map((e) => [
+            `\`${escCell(e.id)}\``,
+            `\`${escCell(e.prefix || "/")}\``,
+            `\`${escCell(e.auth)}\``,
+            `\`${e.order}\``,
+            `\`${escCell(e.origin)}\``,
+          ]),
+        ),
+      ),
+      ...section(
+        `Endpoints (${g.endpoints.length})`,
+        mdTable(
+          ["Method", "Path", "Auth", "Source"],
+          g.endpoints.map((ep) => [
+            `\`${ep.method}\``,
+            `\`${escCell(mergeHonoPath(ep.mountPrefix, ep.path))}\``,
+            `\`${escCell(ep.auth ?? "default")}\``,
+            `\`${escCell(ep.file ?? g.file)}:${ep.line}\``,
+          ]),
+        ),
+      ),
     ];
     emitted.set(`apis/http/${g.slug}.md`, `${lines.join("\n").trimEnd()}\n`);
   }
   for (const c of cli) {
-    const cmdDisplay = c.name.split(".").join(" ");
     const hasOptDesc = c.options.some((o) => o.desc.trim().length > 0);
     const lines = [
-      `# \`penguin ${cmdDisplay}\``,
+      `# \`penguin ${c.name.split(".").join(" ")}\``,
       "",
       `**Package:** \`${pkg}\` · **Slot:** \`${c.slot}\` · **Source:** \`${c.file}:${c.line}\``,
       "",
@@ -1271,35 +944,29 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
       ...(c.subcommands.length > 0
         ? ["## Subcommands", "", ...c.subcommands.map((s) => `- \`penguin ${s}\``), ""]
         : []),
-      ...(c.options.length > 0
-        ? [
-            "## Options",
-            "",
-            mdTable(
-              hasOptDesc ? ["Flag", "Required", "Description"] : ["Flag", "Required"],
-              c.options.map((o) => [
-                `\`${escCell(o.flag)}\``,
-                o.required ? "yes" : "no",
-                ...(hasOptDesc ? [escCell(o.desc)] : []),
-              ]),
-            ),
-            "",
-          ]
-        : []),
+      ...section(
+        "Options",
+        mdTable(
+          hasOptDesc ? ["Flag", "Required", "Description"] : ["Flag", "Required"],
+          c.options.map((o) => [
+            `\`${escCell(o.flag)}\``,
+            o.required ? "yes" : "no",
+            ...(hasOptDesc ? [escCell(o.desc)] : []),
+          ]),
+        ),
+      ),
     ];
     emitted.set(`apis/cli/${c.slug}.md`, `${lines.join("\n").trimEnd()}\n`);
   }
 
-  // Overview index.md
   const cardComp = components.find((c) =>
     Array.isArray(c.contributes["PluginLibraryModule.cards"]),
   );
   const card = (
     (cardComp?.contributes["PluginLibraryModule.cards"] ?? []) as Array<Record<string, unknown>>
   )[0];
-  const wbSlugs = new Set<string>();
   const workbenches = extractWorkbenches(tsMod, pkgRoot, components, card, (raw) =>
-    allocSlug(wbSlugs, raw),
+    allocSlug(usedSlugs.wb, raw),
   );
   for (const wb of workbenches) {
     const meta = [
@@ -1315,68 +982,50 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
       meta.join(" · "),
       "",
       ...(wb.doc.markdown ? [wb.doc.markdown, ""] : wb.doc.summary ? [wb.doc.summary, ""] : []),
-      ...(wb.tabs.length > 0
-        ? [
-            "## Session Tabs",
-            "",
-            mdTable(
-              ["ID", "Key", "Title", "Renderer"],
-              wb.tabs.map((t) => [
-                `\`${escCell(t.id)}\``,
-                `\`${escCell(t.key)}\``,
-                escCell(t.title),
-                `\`${escCell(t.renderer)}\``,
-              ]),
-            ),
-            "",
-          ]
-        : []),
-      ...(wb.modules.length > 0
-        ? [
-            "## Declared Modules",
-            "",
-            mdTable(
-              ["Module", "Requires", "Provides", "Contributes"],
-              wb.modules.map((m) => [
-                `\`${escCell(m.name)}\``,
-                m.requires.map((r) => `\`${escCell(r)}\``).join(", ") || "—",
-                m.provides.map((p) => `\`${escCell(p)}\``).join(", ") || "—",
-                m.contributes.map((s) => `\`${escCell(s)}\``).join(", ") || "—",
-              ]),
-            ),
-            "",
-          ]
-        : []),
-      ...(wb.routes.length > 0
-        ? [
-            "## Handler Routes",
-            "",
-            mdTable(
-              ["Method", "Path"],
-              wb.routes.map((r) => [`\`${r.method}\``, `\`${escCell(r.path)}\``]),
-            ),
-            "",
-          ]
-        : []),
+      ...section(
+        "Session Tabs",
+        mdTable(
+          ["ID", "Key", "Title", "Renderer"],
+          wb.tabs.map((t) => [
+            `\`${escCell(t.id)}\``,
+            `\`${escCell(t.key)}\``,
+            escCell(t.title),
+            `\`${escCell(t.renderer)}\``,
+          ]),
+        ),
+      ),
+      ...section(
+        "Declared Modules",
+        mdTable(
+          ["Module", "Requires", "Provides", "Contributes"],
+          wb.modules.map((m) => [
+            `\`${escCell(m.name)}\``,
+            m.requires.map((r) => `\`${escCell(r)}\``).join(", ") || "—",
+            m.provides.map((p) => `\`${escCell(p)}\``).join(", ") || "—",
+            m.contributes.map((s) => `\`${escCell(s)}\``).join(", ") || "—",
+          ]),
+        ),
+      ),
     ];
     emitted.set(`workbenches/${wb.slug}.md`, `${lines.join("\n").trimEnd()}\n`);
   }
 
-  const overview = [`# Plugin: \`${pkg}\``, ""];
-  if (card) {
-    const meta = [
-      ...(typeof card.title === "string" ? [`**Title:** ${card.title}`] : []),
-      ...(typeof card.category === "string" ? [`**Category:** \`${card.category}\``] : []),
-    ];
-    if (meta.length > 0) overview.push(meta.join(" · "), "");
-  }
+  const cardMeta = card
+    ? [
+        ...(typeof card.title === "string" ? [`**Title:** ${card.title}`] : []),
+        ...(typeof card.category === "string" ? [`**Category:** \`${card.category}\``] : []),
+      ]
+    : [];
   const lead =
     pkgDesc || (typeof card?.shortDescription === "string" ? card.shortDescription.trim() : "");
-  if (lead) overview.push(lead, "");
-  if (workbenches.length > 0) {
-    overview.push(
-      "## Workbenches",
-      "",
+  const slotKeys = Object.keys(slotContribs).sort();
+  const overview = [
+    `# Plugin: \`${pkg}\``,
+    "",
+    ...(cardMeta.length > 0 ? [cardMeta.join(" · "), ""] : []),
+    ...(lead ? [lead, ""] : []),
+    ...section(
+      "Workbenches",
       mdTable(
         ["Workbench", "Title", "Version", "App Center", "Tabs", "Summary"],
         workbenches.map((wb) => [
@@ -1388,13 +1037,9 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
           shortSummary(wb.doc.summary),
         ]),
       ),
-      "",
-    );
-  }
-  if (modules.length > 0) {
-    overview.push(
-      "## Modules",
-      "",
+    ),
+    ...section(
+      "Modules",
       mdTable(
         ["Module", "Source", "Summary"],
         modules.map((m) => [
@@ -1403,13 +1048,9 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
           shortSummary(m.doc.summary),
         ]),
       ),
-      "",
-    );
-  }
-  if (components.length > 0) {
-    overview.push(
-      "## Components",
-      "",
+    ),
+    ...section(
+      "Components",
       mdTable(
         ["Component", "Source", "Contributes"],
         components.map((c) => [
@@ -1420,13 +1061,9 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
             .join(", ") || "—",
         ]),
       ),
-      "",
-    );
-  }
-  if (ifaces.length > 0) {
-    overview.push(
-      "## Interfaces",
-      "",
+    ),
+    ...section(
+      "Interfaces",
       mdTable(
         ["Interface", "Members", "Summary"],
         ifaces.map((it) => [
@@ -1435,13 +1072,9 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
           shortSummary(it.doc.summary),
         ]),
       ),
-      "",
-    );
-  }
-  if (http.length > 0) {
-    overview.push(
-      "## HTTP APIs",
-      "",
+    ),
+    ...section(
+      "HTTP APIs",
       mdTable(
         ["Route Group", "Prefixes", "Endpoints"],
         http.map((g) => [
@@ -1450,84 +1083,19 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
           String(g.endpoints.length),
         ]),
       ),
-      "",
-    );
-  }
-  if (cli.length > 0) {
-    overview.push(
-      "## CLI Commands",
-      "",
+    ),
+    ...section(
+      "CLI Commands",
       mdTable(
         ["Command", "Summary"],
         cli.map((c) => [
-          `[\`penguin ${escCell(c.name)}\`](./apis/cli/${c.slug}.md)`,
+          `[\`penguin ${escCell(c.name.split(".").join(" "))}\`](./apis/cli/${c.slug}.md)`,
           shortSummary(c.brief),
         ]),
       ),
-      "",
-    );
-  }
-  const APP_CENTER_DOCK_KINDS = new Set(["terminal", "builtin-browser"]);
-  const systemApps: PluginDocsSystemAppSummary[] = [];
-  const sessionWorkbenches: PluginDocsSessionWorkbenchSummary[] = [];
-  for (const n of allNodes) {
-    const relPath =
-      n.kind === "module"
-        ? `plugins/${pSlug}/modules/${n.slug}.md`
-        : `plugins/${pSlug}/components/${n.slug}.md`;
-    const rawPages = n.contributes["WebAppModule.pages"];
-    if (Array.isArray(rawPages)) {
-      for (const raw of rawPages) {
-        if (!raw || typeof raw !== "object") continue;
-        const p = raw as Record<string, unknown>;
-        const app = p.app && typeof p.app === "object" ? (p.app as Record<string, unknown>) : null;
-        const order = typeof app?.order === "number" ? app.order : Number.NaN;
-        const title = typeof p.title === "string" ? p.title.trim() : "";
-        const key = typeof p.key === "string" ? p.key.trim() : "";
-        const routePath = typeof p.path === "string" ? p.path.trim() : "";
-        if (!Number.isFinite(order) || !title || !key || p.released === false) continue;
-        systemApps.push({
-          key,
-          title,
-          path: routePath,
-          order,
-          admin: p.admin === true,
-          pkg,
-          moduleName: n.name,
-          relPath,
-          summary: shortSummary(n.doc.summary),
-        });
-      }
-    }
-    const rawPanels = n.contributes["DockModule.panels"];
-    if (Array.isArray(rawPanels)) {
-      for (const raw of rawPanels) {
-        if (!raw || typeof raw !== "object") continue;
-        const d = raw as Record<string, unknown>;
-        const kind = typeof d.kind === "string" ? d.kind.trim() : "";
-        const title = typeof d.title === "string" ? d.title.trim() : kind;
-        const order = typeof d.order === "number" ? d.order : 100;
-        if (!kind) continue;
-        sessionWorkbenches.push({
-          kind,
-          title,
-          order,
-          appCenterDirectory: APP_CENTER_DOCK_KINDS.has(kind),
-          pkg,
-          moduleName: n.name,
-          relPath,
-          summary: shortSummary(n.doc.summary),
-        });
-      }
-    }
-  }
-  systemApps.sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
-  sessionWorkbenches.sort((a, b) => a.order - b.order || a.kind.localeCompare(b.kind));
-
-  if (systemApps.length > 0) {
-    overview.push(
-      "## System Apps",
-      "",
+    ),
+    ...section(
+      "System Apps",
       mdTable(
         ["Key", "Title", "Route", "Visibility", "Module"],
         systemApps.map((a) => [
@@ -1538,13 +1106,9 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
           `[\`${escCell(a.moduleName)}\`](./${a.relPath.slice(`plugins/${pSlug}/`.length)})`,
         ]),
       ),
-      "",
-    );
-  }
-  if (sessionWorkbenches.length > 0) {
-    overview.push(
-      "## Session Workbenches (Dock Panels)",
-      "",
+    ),
+    ...section(
+      "Session Workbenches (Dock Panels)",
       mdTable(
         ["Kind", "Title", "App Center Directory", "Module"],
         sessionWorkbenches.map((d) => [
@@ -1554,27 +1118,24 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
           `[\`${escCell(d.moduleName)}\`](./${d.relPath.slice(`plugins/${pSlug}/`.length)})`,
         ]),
       ),
-      "",
-    );
-  }
-
-  const slotKeys = Object.keys(slotContribs).sort();
-  if (slotKeys.length > 0) {
-    overview.push(
-      "## Slot Contributions",
-      "",
-      ...slotKeys.map(
-        (sk) =>
-          `- [\`${sk}\`](../../contributions.md#${slugOf(sk)}): ${(slotContribs[sk] ?? [])
-            .map((x) => `\`${x.name}\` (${x.count})`)
-            .join(", ")}`,
-      ),
-      "",
-    );
-  }
+    ),
+    ...(slotKeys.length > 0
+      ? [
+          "## Slot Contributions",
+          "",
+          ...slotKeys.map(
+            (sk) =>
+              `- [\`${sk}\`](../../contributions.md#${slugOf(sk)}): ${(slotContribs[sk] ?? [])
+                .map((x) => `\`${x.name}\` (${x.count})`)
+                .join(", ")}`,
+          ),
+          "",
+        ]
+      : []),
+  ];
   emitted.set("index.md", `${overview.join("\n").trimEnd()}\n`);
 
-  const pluginIndex: PluginDocsIndex = {
+  const pluginIndex: MdPluginIndex = {
     version: 1,
     pkg,
     slug: pSlug,
@@ -1646,7 +1207,6 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
       changed = true;
     }
   }
-  // Prune stale files inside outDir not emitted this run
   for (const entry of fs.readdirSync(options.outDir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const abs = path.join(entry.parentPath, entry.name);

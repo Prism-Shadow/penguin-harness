@@ -2,9 +2,14 @@ import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type {
+  MdGuidePageEntry,
+  MdGuidesNav,
+} from "@prismshadow/penguin-library-toolchain/docs-schema";
+import { parseFrontmatter } from "@prismshadow/penguin-ui/site-text";
 import { DOCS_NAV } from "../../src/lib/nav.js";
 import { extractAll } from "./extract/index.js";
-import { renderMarkdownBundle, type MdGuidePageEntry, type MdGuidesNav } from "./markdown.js";
+import { renderMarkdownBundle } from "./markdown.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REFS_ROOT = path.resolve(HERE, "..");
@@ -21,30 +26,13 @@ const SECTION_LABELS: Record<string, string> = {
   reference: "Reference",
 };
 
-function readGuideMeta(
-  contentDir: string,
-  slug: string,
-): {
-  title: string;
-  description: string;
-} {
+function readGuideMeta(contentDir: string, slug: string): { title: string; description: string } {
   const file = path.join(contentDir, `${slug}.en.md`);
   if (!fs.existsSync(file)) return { title: slug, description: "" };
-  const lines = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n").split("\n");
-  if (lines[0]?.trim() !== "---") return { title: slug, description: "" };
-  const meta: Record<string, string> = {};
-  for (let i = 1; i < lines.length && lines[i]?.trim() !== "---"; i++) {
-    const idx = lines[i]!.indexOf(":");
-    if (idx === -1) continue;
-    const k = lines[i]!.slice(0, idx).trim();
-    const v = lines[i]!.slice(idx + 1)
-      .trim()
-      .replace(/^(['"])(.*)\1$/, "$2");
-    if (k) meta[k] = v;
-  }
+  const { meta } = parseFrontmatter(fs.readFileSync(file, "utf8"));
   return {
-    title: meta.title || slug,
-    description: meta.description ?? "",
+    title: meta.title?.trim() || slug,
+    description: meta.description?.trim() ?? "",
   };
 }
 
@@ -70,7 +58,7 @@ function buildGuidesNav(contentDir: string): MdGuidesNav {
   };
 }
 
-/** Build the portable `docs-bundle/` directory containing guides and base platform reference Markdown. */
+/** Build the portable `docs-bundle/` directory containing English guides and base platform reference Markdown. */
 export function buildDocsBundle(options: { repo?: string; bundleOut?: string } = {}): {
   bundleOut: string;
   hash: string;

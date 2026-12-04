@@ -1,0 +1,266 @@
+/**
+ * Shared Markdown reference index schema and pure formatting helpers used across
+ * `@prismshadow/penguin-docs`, `@prismshadow/penguin-library-toolchain`, and
+ * `@prismshadow/penguin-library-docs`.
+ */
+
+export interface MdModuleSummary {
+  name: string;
+  pkg: string;
+  area: string;
+  summary: string;
+  relPath: string;
+}
+
+export interface MdIfaceSummary {
+  name: string;
+  pkg: string;
+  area: string;
+  memberCount: number;
+  summary: string;
+  relPath: string;
+}
+
+export interface MdHttpSummary {
+  cls: string;
+  pkg: string;
+  prefixes: string[];
+  endpointCount: number;
+  summary: string;
+  relPath: string;
+}
+
+export interface MdCliSummary {
+  name: string;
+  pkg: string;
+  subcommandCount: number;
+  brief: string;
+  relPath: string;
+}
+
+export interface MdSlotContributorSummary {
+  name: string;
+  pkg: string;
+  relPath: string;
+  count: number;
+}
+
+export interface MdSlotSummary {
+  key: string;
+  anchor: string;
+  host: string;
+  pkg: string;
+  file: string;
+  line: number;
+  data: string;
+  code: string | null;
+  summary: string;
+  contributors: MdSlotContributorSummary[];
+}
+
+export interface MdSystemAppSummary {
+  key: string;
+  title: string;
+  path: string;
+  order: number;
+  admin: boolean;
+  pkg: string;
+  moduleName: string;
+  relPath: string;
+  summary: string;
+}
+
+export interface MdSessionWorkbenchSummary {
+  kind: string;
+  title: string;
+  order: number;
+  appCenterDirectory: boolean;
+  pkg: string;
+  moduleName: string;
+  relPath: string;
+  summary: string;
+}
+
+export interface MdWorkbenchSummary {
+  name: string;
+  pkg: string;
+  title: string;
+  version: string;
+  appCenter: boolean;
+  tabCount: number;
+  summary: string;
+  relPath: string;
+}
+
+export interface MdBaseIndex {
+  version: 1;
+  git: { sha: string; shortDate: string };
+  kernelCount: number;
+  modules: MdModuleSummary[];
+  ifaces: MdIfaceSummary[];
+  http: MdHttpSummary[];
+  cli: MdCliSummary[];
+  slots: MdSlotSummary[];
+  systemApps: MdSystemAppSummary[];
+  sessionWorkbenches: MdSessionWorkbenchSummary[];
+}
+
+export interface MdPluginIndex {
+  version: 1;
+  pkg: string;
+  slug: string;
+  componentCount: number;
+  modules: MdModuleSummary[];
+  ifaces: MdIfaceSummary[];
+  http: MdHttpSummary[];
+  cli: MdCliSummary[];
+  workbenches?: MdWorkbenchSummary[];
+  systemApps?: MdSystemAppSummary[];
+  sessionWorkbenches?: MdSessionWorkbenchSummary[];
+  slotContribs: Record<string, MdSlotContributorSummary[]>;
+}
+
+export interface MdGuidePageEntry {
+  slug: string;
+  title: string;
+  description: string;
+  children?: MdGuidePageEntry[];
+}
+
+export interface MdGuidesNav {
+  version: 1;
+  sections: Array<{ id: string; title: string; pages: MdGuidePageEntry[] }>;
+}
+
+export interface BundleMeta {
+  version: 1;
+  gitSha: string;
+  shortDate: string;
+  hash: string;
+}
+
+/** Dock panel kinds that also offer a Project-wide resource directory in the App Center. */
+export const APP_CENTER_DOCK_KINDS: ReadonlySet<string> = new Set(["terminal", "builtin-browser"]);
+
+const WINDOWS_RESERVED = new Set([
+  "con",
+  "prn",
+  "aux",
+  "nul",
+  ...Array.from({ length: 9 }, (_, i) => `com${i + 1}`),
+  ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`),
+]);
+
+/** Canonical kebab-case slug matching `packages/docs/references/src/jsdoc.ts`. */
+export function slugOf(text: string): string {
+  return (
+    text
+      .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+      .replace(/[^a-zA-Z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase() || "item"
+  );
+}
+
+/** Deterministic, path-safe directory slug for a plugin npm package name. */
+export function pluginSlugOf(pkgName: string): string {
+  const stripped = pkgName.startsWith("@penguinharness/")
+    ? pkgName.slice("@penguinharness/".length)
+    : pkgName.replace(/^@/, "").replaceAll("/", "-");
+  let slug = slugOf(stripped) || "plugin";
+  if (WINDOWS_RESERVED.has(slug.split(".")[0]?.toLowerCase() ?? "")) slug = `_${slug}`;
+  return slug;
+}
+
+export function escCell(raw: string): string {
+  return raw
+    .replace(/\r?\n+/g, " ")
+    .replace(/\|/g, "\\|")
+    .trim();
+}
+
+export function shortSummary(raw: string, max = 140): string {
+  const clean = escCell(raw);
+  return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
+}
+
+export function mdTable(headers: string[], rows: string[][]): string {
+  if (rows.length === 0) return "";
+  return [
+    `| ${headers.join(" | ")} |`,
+    `| ${headers.map(() => "---").join(" | ")} |`,
+    ...rows.map((r) => `| ${r.join(" | ")} |`),
+  ].join("\n");
+}
+
+/**
+ * Extracts App Center System Apps (`WebAppModule.pages` with `app.order`) and Session Workbenches
+ * (`DockModule.panels`) from AST-extracted module/component nodes.
+ */
+export function extractWebAppSurfaces(
+  nodes: ReadonlyArray<{
+    name: string;
+    pkg: string;
+    summary: string;
+    relPath: string;
+    contributes: Record<string, unknown>;
+  }>,
+): {
+  systemApps: MdSystemAppSummary[];
+  sessionWorkbenches: MdSessionWorkbenchSummary[];
+} {
+  const systemApps: MdSystemAppSummary[] = [];
+  const sessionWorkbenches: MdSessionWorkbenchSummary[] = [];
+
+  for (const n of nodes) {
+    const rawPages = n.contributes["WebAppModule.pages"];
+    if (Array.isArray(rawPages)) {
+      for (const raw of rawPages) {
+        if (!raw || typeof raw !== "object") continue;
+        const p = raw as Record<string, unknown>;
+        const app = p.app && typeof p.app === "object" ? (p.app as Record<string, unknown>) : null;
+        const order = typeof app?.order === "number" ? app.order : Number.NaN;
+        const title = typeof p.title === "string" ? p.title.trim() : "";
+        const key = typeof p.key === "string" ? p.key.trim() : "";
+        const routePath = typeof p.path === "string" ? p.path.trim() : "";
+        if (!Number.isFinite(order) || !title || !key || p.released === false) continue;
+        systemApps.push({
+          key,
+          title,
+          path: routePath,
+          order,
+          admin: p.admin === true,
+          pkg: n.pkg,
+          moduleName: n.name,
+          relPath: n.relPath,
+          summary: shortSummary(n.summary),
+        });
+      }
+    }
+    const rawPanels = n.contributes["DockModule.panels"];
+    if (Array.isArray(rawPanels)) {
+      for (const raw of rawPanels) {
+        if (!raw || typeof raw !== "object") continue;
+        const d = raw as Record<string, unknown>;
+        const kind = typeof d.kind === "string" ? d.kind.trim() : "";
+        const title = typeof d.title === "string" ? d.title.trim() : kind;
+        const order = typeof d.order === "number" ? d.order : 100;
+        if (!kind) continue;
+        sessionWorkbenches.push({
+          kind,
+          title,
+          order,
+          appCenterDirectory: APP_CENTER_DOCK_KINDS.has(kind),
+          pkg: n.pkg,
+          moduleName: n.name,
+          relPath: n.relPath,
+          summary: shortSummary(n.summary),
+        });
+      }
+    }
+  }
+
+  systemApps.sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
+  sessionWorkbenches.sort((a, b) => a.order - b.order || a.kind.localeCompare(b.kind));
+  return { systemApps, sessionWorkbenches };
+}

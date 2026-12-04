@@ -19,6 +19,7 @@
   },
   "exports": {
     "./package.json": "./package.json",
+    "./docs-schema": "./src/docs-schema.ts",
     "./gen-ifaces": "./src/gen-ifaces/index.ts",
     "./gen-docs": "./src/gen-docs/index.ts"
   },
