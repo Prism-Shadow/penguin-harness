@@ -103,6 +103,9 @@ export default defineConfig({
     // under a loaded CI runner (the import pass alone can take minutes) the default 5 s has let
     // a passing test time out. A larger deadline changes nothing for passing tests.
     testTimeout: 15_000,
+    // Dynamic `await import(...)` in `beforeAll` (e.g. dock-state.test.ts) shares the same
+    // cold-import load on hosted Windows runners, where the default 10 s hook deadline flakes.
+    hookTimeout: 30_000,
     include: [
       "test/**/*.test.ts",
       "src/features/*/test/**/*.test.ts",
