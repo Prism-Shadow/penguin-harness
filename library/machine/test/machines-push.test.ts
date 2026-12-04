@@ -736,8 +736,15 @@ describe("installOnRemote", () => {
     const assetsDir = "store/assets/aa11";
     fs.mkdirSync(path.join(hmrDir, assetsDir, "archives"), { recursive: true });
     fs.mkdirSync(path.join(hmrDir, assetsDir, ".unpacked", "node-pty"), { recursive: true });
+    fs.mkdirSync(path.join(hmrDir, assetsDir, "plugins", "my-plugin", ".unpacked"), {
+      recursive: true,
+    });
     fs.writeFileSync(path.join(hmrDir, assetsDir, "archives", "node-pty.tgz"), "archive");
     fs.writeFileSync(path.join(hmrDir, assetsDir, ".unpacked", "node-pty", "pty.node"), "locked");
+    fs.writeFileSync(
+      path.join(hmrDir, assetsDir, "plugins", "my-plugin", ".unpacked", "runtime.js"),
+      "export default 1;",
+    );
     const manifestA = JSON.stringify({ assets: { dir: assetsDir } });
     fs.writeFileSync(path.join(hmrDir, "harness.json"), manifestA);
 
@@ -753,7 +760,8 @@ describe("installOnRemote", () => {
     });
     expect(files).toContain("harness.json.deadbeef1234.next");
     expect(files).toContain(`${assetsDir}/archives/node-pty.tgz`);
-    expect(files.some((f) => f.includes(".unpacked"))).toBe(false);
+    expect(files).toContain(`${assetsDir}/plugins/my-plugin/.unpacked/runtime.js`);
+    expect(files).not.toContain(`${assetsDir}/.unpacked/node-pty/pty.node`);
   });
 
   it.skipIf(process.platform === "win32")(

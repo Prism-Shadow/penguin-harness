@@ -160,24 +160,22 @@ function createProjectStore(initialProjectId?: string) {
       // network, slow machine, a reload fired by the turn that just ended there — would
       // otherwise land as the new Project's Agents, and every page would then pair the new
       // Project with Agents it does not have.
-      const applies = () =>
-        ask === agentsAsked &&
-        apiSocket.generation === gen &&
-        isCurrentProject(projectId, get().currentProjectId);
+      const isLatest = () =>
+        ask === agentsAsked && isCurrentProject(projectId, get().currentProjectId);
       // Loading means no list of this Project yet. A reload (after a delete, a create, a kernel
       // update, a finished turn) keeps the list it has on screen until the new one lands: raising
       // the flag would swap every page that waits on it for its skeleton and back.
       if (scopedValue(get().agents, projectId) === null) set({ agentsLoading: true });
       try {
         const res = await api.listAgents(projectId, null);
-        if (!applies()) return;
+        if (!isLatest() || apiSocket.generation !== gen) return;
         const wanted = get().currentAgentId ?? localStorage.getItem(agentKey(projectId));
         set({
           agents: scoped(projectId, res.agents),
           currentAgentId: agentOf(res.agents, wanted)?.agentId ?? null,
         });
       } finally {
-        if (applies()) set({ agentsLoading: false });
+        if (isLatest()) set({ agentsLoading: false });
       }
     },
 

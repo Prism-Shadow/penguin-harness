@@ -50,7 +50,10 @@ import type { MachineChannel } from "./transport/index.js";
  * Collects the store entries referenced by the server's own `harness.json` so replication
  * skips obsolete versions and `*.tmp` files. Missing declared artifacts fail up front.
  */
-function referencedStoreEntries(hmrDir: string, harnessText: string): string[] | null {
+function referencedStoreEntries(
+  hmrDir: string,
+  harnessText: string,
+): { entries: string[]; assetsDir?: string } | null {
   let manifest: {
     platform?: { bundle?: unknown };
     cli?: { bundle?: unknown };
@@ -114,7 +117,7 @@ function referencedStoreEntries(hmrDir: string, harnessText: string): string[] |
       }
     }
   }
-  return [...entries].sort();
+  return { entries: [...entries].sort(), ...(assetsDir !== undefined ? { assetsDir } : {}) };
 }
 
 export async function packHmrState(
@@ -126,16 +129,27 @@ export async function packHmrState(
   if (expectedHarness !== undefined && harnessText.trim() !== expectedHarness.trim()) {
     throw new Error("harness.json changed after the push was planned");
   }
-  const entries = referencedStoreEntries(hmrDir, harnessText) ?? [];
+  const referenced = referencedStoreEntries(hmrDir, harnessText);
+  const entries = referenced?.entries ?? [];
+  const unpackedPrefix =
+    referenced?.assetsDir !== undefined ? `${referenced.assetsDir}/.unpacked` : null;
   const chunks: Buffer[] = [];
-  // Emit the exact harness.json bytes read above (never re-open the live file) and omit
-  // runtime-extracted `.unpacked/` caches so targets rebuild their own native binaries.
+  // Emit the exact harness.json bytes read above (never re-open the live file) and omit only
+  // the top-level runtime `.unpacked/` cache directly under assets.dir.
   const stream = new tar.Pack({
     gzip: true,
     cwd: hmrDir,
     portable: true,
-    filter: (entryPath) =>
-      !entryPath.endsWith(".tmp") && !entryPath.split(/[\\/]/).includes(".unpacked"),
+    filter: (entryPath) => {
+      if (entryPath.endsWith(".tmp")) return false;
+      if (unpackedPrefix !== null) {
+        const normalized = entryPath.replaceAll("\\", "/").replace(/^\.\//, "");
+        if (normalized === unpackedPrefix || normalized.startsWith(`${unpackedPrefix}/`)) {
+          return false;
+        }
+      }
+      return true;
+    },
   });
   for (const item of entries.length > 0 ? entries : ["store"]) stream.add(item);
   const harnessBuf = Buffer.from(harnessText, "utf8");
