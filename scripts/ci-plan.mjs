@@ -745,6 +745,9 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       } else if (rest.startsWith("test/server/")) {
         // The server's suites import the plugin's server-side test helpers directly.
         addServerAppEdge();
+      } else if (rest.startsWith("test/web/")) {
+        // The plugin's web-half suites run under the Web App's Vitest harness.
+        if (pluginHasWebHalf(owner)) add(`${prefix}web`);
       } else if (rest.startsWith("src/server/")) {
         addServerAppEdge();
         // The desktop's suite imports the agent-state-git module the packed app carries, and
