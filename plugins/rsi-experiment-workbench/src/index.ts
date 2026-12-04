@@ -18,6 +18,12 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         shortDescriptionZh: "连接独立 L3 RSI Server 运行四阶段 Skill 进化实验。",
         category: "rsi",
         icon: "icon.svg",
+        quickStart: {
+          prompt:
+            "Set up a Skill improvement experiment in the RSI Experiment Workbench against my local RSI stack, and walk me through the four stages.",
+          promptZh:
+            "在 RSI 实验工作台里针对本机 RSI 栈搭一个 Skill 进化实验，并带我走完四个阶段。",
+        },
       },
     ],
     "PluginLibraryModule.workbenches": [
