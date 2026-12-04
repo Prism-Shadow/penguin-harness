@@ -20,7 +20,7 @@ import {
   type ExecOutcome,
   type PlaceDirent,
   type PlaceEffects,
-} from "../src/services/dir-places.js";
+} from "../src/dir-places.js";
 
 const errno = (code: string) => Object.assign(new Error(code), { code });
 

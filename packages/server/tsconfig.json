@@ -456,6 +456,12 @@
         "../../library/model/src/tool-model-test.ts"
       ],
       "@prismshadow/penguin-library-observability": ["../../library/observability/src/index.ts"],
+      "@prismshadow/penguin-library-observability/cli/cost": [
+        "../../library/observability/src/cli/cost.ts"
+      ],
+      "@prismshadow/penguin-library-observability/cli/cost.messages": [
+        "../../library/observability/src/cli/cost.messages.ts"
+      ],
       "@prismshadow/penguin-library-observability/dates": [
         "../../library/observability/src/dates.ts"
       ],
@@ -470,6 +476,12 @@
       ],
       "@prismshadow/penguin-library-observability/repos/usage": [
         "../../library/observability/src/repos/usage.ts"
+      ],
+      "@prismshadow/penguin-library-observability/usage-recorder": [
+        "../../library/observability/src/usage-recorder.ts"
+      ],
+      "@prismshadow/penguin-library-observability/usage-routes": [
+        "../../library/observability/src/usage-routes.ts"
       ],
       "@prismshadow/penguin-library-observability/usage-service": [
         "../../library/observability/src/usage-service.ts"
@@ -946,8 +958,17 @@
       "@prismshadow/penguin-library-workspace/contract": [
         "../../library/workspace/src/contract.ts"
       ],
+      "@prismshadow/penguin-library-workspace/dir-places": [
+        "../../library/workspace/src/dir-places.ts"
+      ],
       "@prismshadow/penguin-library-workspace/directory-skills": [
         "../../library/workspace/src/directory-skills.ts"
+      ],
+      "@prismshadow/penguin-library-workspace/directory-skills-routes": [
+        "../../library/workspace/src/directory-skills-routes.ts"
+      ],
+      "@prismshadow/penguin-library-workspace/dirs-routes": [
+        "../../library/workspace/src/dirs-routes.ts"
       ],
       "@prismshadow/penguin-library-workspace/draft-shortcuts": [
         "../../library/workspace/src/draft-shortcuts.ts"
