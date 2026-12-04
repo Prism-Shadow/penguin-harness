@@ -2,10 +2,10 @@
 title: "PenguinHarness 0.2.21: your own browser on remote machines, the Self-Evolution Workbench as a plugin, and a download dock"
 date: 2026-12-04
 category: news
-excerpt: "A conversation on a remote machine uses your own browser, the agent browser takes a page size the page really becomes, the Self-Evolution Workbench ships as a built-in plugin with Benchmarks kept per Agent, and plugin downloads show their bytes in one download dock. Plus the fixes: terminals on older Linux systems, a steadier server, and conversations on unreachable machines that stay readable."
+excerpt: "A conversation on a remote machine uses your own browser, the agent browser takes a page size the page really becomes, the Self-Evolution Workbench ships as a built-in plugin with Benchmarks kept per Agent, plugin downloads show their bytes in one download dock, and the App Center gains a Task Manager. Plus the fixes: terminals on older Linux systems, a steadier server, and conversations on unreachable machines that stay readable."
 ---
 
-PenguinHarness 0.2.21 is out. **A conversation on a remote machine now uses your own browser**: the desktop app's built-in browser, or the Chrome you paired, relayed to the machine over this server's connection. The agent browser takes a fixed page size, and the page really becomes that size. The Self-Evolution Workbench ships as the built-in plugin `@penguinharness/rsi-workbench`, with its Benchmarks kept per Agent. Plugin downloads show their bytes in one download dock and start only when you ask. The release also carries the fixes first prepared as a hotfix: terminals open again on Linux systems with glibc older than 2.42, the server no longer exits on a socket that arrives while it starts, and a conversation on an unreachable machine stays readable. For everything new since 0.2.17, see [the 0.2.20 post](/blog/penguinharness-0-2-20).
+PenguinHarness 0.2.21 is out. **A conversation on a remote machine now uses your own browser**: the desktop app's built-in browser, or the Chrome you paired, relayed to the machine over this server's connection. The agent browser takes a fixed page size, and the page really becomes that size. The Self-Evolution Workbench ships as the built-in plugin `@penguinharness/rsi-workbench`, with its Benchmarks kept per Agent. Plugin downloads show their bytes in one download dock and start only when you ask. The App Center gains a Task Manager. The release also carries the fixes first prepared as a hotfix: terminals open again on Linux systems with glibc older than 2.42, the server no longer exits on a socket that arrives while it starts, and a conversation on an unreachable machine stays readable. For everything new since 0.2.17, see [the 0.2.20 post](/blog/penguinharness-0-2-20).
 
 ## A conversation on a remote machine uses your own browser
 
@@ -36,6 +36,14 @@ Benchmarks now belong to the Agent the workbench is on, in the workbench's data 
 ![The Plugins page with the download dock open at the bottom right: "Downloading 2/3 plugins…" at 50%, @penguinharness/aurora-drift done, @penguinharness/latex-desk at 258KB/563.8KB and @penguinharness/pelican-post pending, each "Selected manually"](/blog-assets/penguinharness-0-2-21-download-dock-en.png)
 
 The server downloads release assets itself, through its own proxy and CA settings, so installs on an npm-backed server report their bytes too. A download is cut only after 30 s without a byte and moves to the next mirror, so a large plugin on a slow link finishes. Nothing downloads unasked: creating an Agent no longer installs the library's default plugins unless you ask for them (`penguin agent create --default-plugins`), and the organization's periodic pass reports available updates instead of applying them.
+
+## Task Manager
+
+**The App Center has a Task Manager that lists what runs right now as a tree.** Each Agent workbench page sits above the conversations it opened and the background processes those conversations started. Each page carries the Token total of its conversations, and each process shows its CPU and memory.
+
+![The Task Manager's tree view on the machine gpu01: 44.4k Tokens in 8 requests, 3 sessions and 1 process. The docs-preview page's session "Start docs preview server" sits above its running background command python3 -m http.server 8765, then come the weekly-report page's session and one direct session, each with its Tokens, CPU and memory](/blog-assets/penguinharness-0-2-21-task-manager-en.png)
+
+Its Skill lets an agent read the same tree from the shell, so you can ask what is running and which process uses the most memory.
 
 ## Terminals open again on Linux
 
