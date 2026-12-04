@@ -38,7 +38,15 @@
       "@prismshadow/penguin-library-session/schedule-file": ["../session/src/schedule-file.ts"],
       "@prismshadow/penguin-library-session/schedules": ["../session/src/schedules.ts"],
       "@prismshadow/penguin-library-session/session": ["../session/src/session.ts"],
-      "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"]
+      "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"],
+      "@prismshadow/penguin-library-cli": ["../cli/src/index.ts"],
+      "@prismshadow/penguin-library-cli/client": ["../cli/src/client.ts"],
+      "@prismshadow/penguin-library-cli/connection": ["../cli/src/connection.ts"],
+      "@prismshadow/penguin-library-cli/console-input": ["../cli/src/console-input.ts"],
+      "@prismshadow/penguin-library-cli/messages": ["../cli/src/messages.ts"],
+      "@prismshadow/penguin-library-cli/table": ["../cli/src/table.ts"],
+      "@prismshadow/penguin-library-session/cli": ["../session/src/cli/index.ts"],
+      "commander": ["../../packages/cli/node_modules/commander/typings/index.d.ts"]
     }
   },
   "include": ["src", "test"],

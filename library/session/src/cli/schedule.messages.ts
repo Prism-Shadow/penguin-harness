@@ -1,7 +1,10 @@
 /**
- * The messages of the schedule command, split out of the CLI's message table (hosted whole by the server
-package). Field names and shapes are unchanged; the host's table spreads this file in.
+ * The messages of the schedule command, its CLI contribution's own group: the host's table
+ * spreads this file in. Field names and shapes are unchanged.
  */
+
+import type { CliHostMessages } from "@prismshadow/penguin-library-cli/messages";
+import type { SessionRuntimeText } from "./session-runtime.messages.js";
 
 export interface ScheduleText {
   /** `penguin schedule`: scheduled-task listing and management (a validated writer over the schedules API; the TOML file stays the single source of truth). */
@@ -130,3 +133,25 @@ export const scheduleZh: ScheduleText = {
     colStatus: () => "状态",
   },
 };
+
+/**
+ * The bundle the schedule command reads: the CLI host's guaranteed vocabulary, the schedule
+ * group, the session-runtime group's `modelRefIncomplete` (the add/update target validation
+ * words it with), and the slices of the host's own groups it mentions — the option help of
+ * the shared `--project-id` / `--agent-id` / `--model-id` / `--provider`, the error wrapper,
+ * and the agent table's id column header. A host whose table carries these satisfies it.
+ */
+export type ScheduleMessages = CliHostMessages &
+  SessionRuntimeText &
+  ScheduleText & {
+    common: {
+      projectId: string;
+      agentId: string;
+      modelId: string;
+      provider: string;
+    };
+    error(message: string): string;
+    agent: {
+      colId(): string;
+    };
+  };

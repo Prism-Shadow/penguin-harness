@@ -1,9 +1,11 @@
 /**
- * The messages of the org command, split out of the CLI's message table (hosted whole by the server
-package). Field names and shapes are unchanged; the host's table spreads this file in.
+ * The messages of the org command, its CLI contribution's own group: the host's table
+ * spreads this file in. Field names and shapes are unchanged.
  */
 
-import type { OrgChannelNoticeKind } from "../../api/types.js";
+import type { CliHostMessages } from "@prismshadow/penguin-library-cli/messages";
+import type { ScheduleText, SessionRuntimeText } from "@prismshadow/penguin-library-session/cli";
+import type { OrgChannelNoticeKind } from "../types.js";
 export interface OrgText {
   /** `penguin org`: company mode — a thin client over the organization API (the organization's files stay the single source of truth; every DTO is a projection). */
   org: {
@@ -294,3 +296,34 @@ export interface OrgText {
     colPrincipal(): string;
   };
 }
+
+/**
+ * The bundle the org command reads: the CLI host's guaranteed vocabulary, the org group, the
+ * session-runtime group's `modelRefIncomplete` (the `--agent-id` / `--new-agent` validation
+ * word it shares with the session commands), the schedule group (the calendar commands render
+ * event state with its words and the ticket board shows its column header), and the slices of
+ * the host's own groups it mentions — the option help of the shared `--project-id` /
+ * `--workspace` / `--model-id` / `--provider`, the error wrapper, the employee and desk
+ * tables' columns, and the finance table's token-cost column. A host whose table carries
+ * these satisfies it.
+ */
+export type OrgMessages = CliHostMessages &
+  SessionRuntimeText &
+  OrgText &
+  ScheduleText & {
+    common: {
+      projectId: string;
+      workspace: string;
+      modelId: string;
+      provider: string;
+    };
+    error(message: string): string;
+    agent: {
+      colId(): string;
+      colName(): string;
+      colSessions(): string;
+    };
+    cost: {
+      colCost(): string;
+    };
+  };

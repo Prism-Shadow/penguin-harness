@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { Readable, Writable } from "node:stream";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
-import { makeApprove, promptApproval, resolveApprovalMode } from "../../src/cli/approval.js";
-import { getMessages } from "../../src/cli/i18n.js";
+import { makeApprove, promptApproval, resolveApprovalMode } from "../src/cli/approval.js";
+import type { ApprovalMessages } from "../src/cli/approval.js";
+import { sessionruntimeEn } from "../src/cli/session-runtime.messages.js";
 
-const t = getMessages("en");
+/** The approval helpers' bundle in English: the locale plus the session-runtime group that carries the approval prompt. */
+const t: ApprovalMessages = { language: "en", ...sessionruntimeEn };
 
 /** An in-memory writable stream that collects everything written to output. */
 function collector(): { stream: Writable; text: () => string } {

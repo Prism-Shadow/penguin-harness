@@ -40,7 +40,7 @@ import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-cor
 /** The node the host located for a key, typed with this package's commander. */
 const node = (command: CliCommandProgram): Command => command as Command;
 
-import type { ScheduleItem, SchedulesResponse } from "../../api/types.js";
+import type { ScheduleItem, SchedulesResponse } from "../schedules.js";
 import {
   resolveAgentId,
   resolveProjectId,
@@ -48,9 +48,8 @@ import {
   shortSessionId,
 } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
-import { listAgents } from "../agents.js";
-import { renderTable } from "../table.js";
-import type { Messages } from "../i18n.js";
+import { renderTable } from "@prismshadow/penguin-library-cli/table";
+import type { ScheduleMessages } from "./schedule.messages.js";
 
 const enc = encodeURIComponent;
 
@@ -60,7 +59,7 @@ function resolveStartAt(raw: string): string {
 }
 
 /** One line confirming a written schedule (name, enabled state, next fire when known). */
-function writtenLine(t: Messages, item: ScheduleItem): string {
+function writtenLine(t: ScheduleMessages, item: ScheduleItem): string {
   return t.schedule.written(
     item.name,
     item.enabled ? t.schedule.enabled() : t.schedule.disabled(),
@@ -68,7 +67,7 @@ function writtenLine(t: Messages, item: ScheduleItem): string {
   );
 }
 
-export function registerScheduleCommand(schedule: Command, t: Messages): void {
+export function registerScheduleCommand(schedule: Command, t: ScheduleMessages): void {
   schedule
     .command("ls")
     .description(t.schedule.lsDesc)
@@ -82,7 +81,15 @@ export function registerScheduleCommand(schedule: Command, t: Messages): void {
       const agentIds =
         opts.agentId !== undefined
           ? [resolveAgentId(opts.agentId)]
-          : (await listAgents(client, projectId)).map((a) => a.agentId);
+          : // schedule ls iterates every agent of the project: the agents-id list is the one
+            // slice of the agents response the command reads, so the request is typed with it
+            // (the agents DTO lives with the agent domain, which sits above this package).
+            (
+              await client.request<{ agents: readonly { agentId: string }[] }>(
+                "GET",
+                `/api/projects/${encodeURIComponent(projectId)}/agents`,
+              )
+            ).agents.map((a) => a.agentId);
 
       const perAgent = await Promise.all(
         agentIds.map(async (agentId) => ({
@@ -291,7 +298,7 @@ function validateTarget(
     modelId?: string;
     provider?: string;
   },
-  t: Messages,
+  t: ScheduleMessages,
 ): boolean {
   if (Boolean(opts.modelId) !== Boolean(opts.provider)) {
     process.stderr.write(`${t.error(t.modelRefIncomplete())}\n`);
@@ -328,7 +335,7 @@ function validateTarget(
   },
 })
 export class ScheduleCommand {
-  @Bind("cli.schedule") command!: CliCommandCode<Messages>;
+  @Bind("cli.schedule") command!: CliCommandCode<ScheduleMessages>;
   setup() {
     this.command = {
       register: (command, ctx) => {

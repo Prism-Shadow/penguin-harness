@@ -1,6 +1,6 @@
 /**
- * The messages of the session command, split out of the CLI's message table (hosted whole by the server
-package). Field names and shapes are unchanged; the host's table spreads this file in.
+ * The messages of the session command, its CLI contribution's own group: the host's table
+ * spreads this file in. Field names and shapes are unchanged.
  */
 
 export interface SessionText {
