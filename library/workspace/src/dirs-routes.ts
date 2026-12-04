@@ -38,7 +38,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
-import type { DirEntryInfo, DirListResponse } from "@prismshadow/penguin-library-machine/contract";
+import type { DirEntryInfo, DirListResponse } from "./types.js";
 import type { DirAccessResponse } from "@prismshadow/penguin-library-setting/types";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
