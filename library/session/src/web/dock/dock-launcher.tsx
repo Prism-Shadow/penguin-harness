@@ -38,6 +38,7 @@ import {
 } from "react";
 
 import {
+  ICONS,
   LauncherBall,
   LauncherFan,
   SPRING_DEFAULT,
@@ -49,12 +50,7 @@ import {
   type SpringDriver,
 } from "@prismshadow/penguin-ui";
 import { ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
-import {
-  IconGlyph,
-  LayoutPanelTopIcon,
-  Maximize2Icon,
-  Minimize2Icon,
-} from "@prismshadow/penguin-ui/icons";
+import { IconGlyph } from "@prismshadow/penguin-ui/icons";
 
 import { useSessionPanelOpener } from "./session-panel-opener";
 import { S, toneInk } from "@prismshadow/penguin-web/internal";
@@ -477,16 +473,14 @@ function FloatingLauncher({
   const hovered = needsList ? null : entries.find((entry) => entry.key === hoveredKey);
   const ballAction = fanOpen ? S.dock.launcherClose : S.dock.launcherOpen;
   const captionText = hovered?.label ?? (ballActive ? ballAction : S.dock.launcherCaption);
+  // Every state draws through the one IconGlyph element, so the ball's <svg> is updated in place
+  // rather than remounted: swapping named icon components would replace the node a press landed
+  // on between pointerdown and pointerup, and the browser then dispatches no click on the ball.
+  const restingPath = ballActive ? (fanOpen ? ICONS.cornersIn : ICONS.cornersOut) : ICONS.tiles;
   const ballGlyph = hovered ? (
     hovered.glyphAt(ICON_SIZE.launcherBall)
-  ) : ballActive ? (
-    fanOpen ? (
-      <Minimize2Icon size={ICON_SIZE.launcherBall} />
-    ) : (
-      <Maximize2Icon size={ICON_SIZE.launcherBall} />
-    )
   ) : (
-    <LayoutPanelTopIcon size={ICON_SIZE.launcherBall} />
+    <IconGlyph d={restingPath} size={ICON_SIZE.launcherBall} />
   );
 
   const label = agentsPending ? `${S.dock.launcher} · ${S.dock.launcherPending}` : S.dock.launcher;
