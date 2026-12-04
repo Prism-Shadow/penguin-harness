@@ -19,7 +19,11 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import { THEME_PACK_LIMITS, ThemePackError } from "@prismshadow/penguin-theme-pack";
+import {
+  isThemePackError,
+  THEME_PACK_LIMITS,
+  type ThemePackError,
+} from "@prismshadow/penguin-theme-pack";
 import type { ThemePackImportResponse, ThemePacksResponse } from "../../api/types.js";
 import type { ServerEvent } from "@prismshadow/penguin-library-project";
 import type { AppEnv } from "../../auth/middleware.js";
@@ -85,13 +89,6 @@ async function readZip(c: Context<AppEnv>): Promise<Uint8Array> {
     at += chunk.byteLength;
   }
   return out;
-}
-
-function isThemePackError(err: unknown): err is ThemePackError {
-  return (
-    err instanceof ThemePackError ||
-    (err instanceof Error && err.name === "ThemePackError" && "kind" in err && "problem" in err)
-  );
 }
 
 /** A refused pack as the API answers it: what was wrong, and where. */

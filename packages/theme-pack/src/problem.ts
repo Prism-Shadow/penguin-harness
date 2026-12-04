@@ -16,6 +16,14 @@ export interface ThemePackProblem {
   readonly column?: number;
 }
 
+/** Recognizes ThemePackError even across bundle/realm boundaries. */
+export function isThemePackError(err: unknown): err is ThemePackError {
+  return (
+    err instanceof ThemePackError ||
+    (err instanceof Error && err.name === "ThemePackError" && "kind" in err && "problem" in err)
+  );
+}
+
 export class ThemePackError extends Error {
   constructor(
     readonly kind: ThemePackRefusal,
