@@ -25,7 +25,7 @@ import {
   sessionDetailId,
   sessionQueryPrefix,
   sessionStatusWord,
-} from "../src/features/palette/session-completion";
+} from "../src/rescue/session-completion";
 
 const row = (over: Partial<SessionInfo> & { sessionId: string }): SessionInfo =>
   ({

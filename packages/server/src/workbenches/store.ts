@@ -7,6 +7,9 @@
  *   <agentStateDir>/workbenches/<id>/state.json     the workbench's own document (WorkbenchHost.getState)
  *   <agentStateDir>/workbenches/<id>/.harness/      the types it was written against (harness-types.ts)
  *   <agentStateDir>/workbenches/<id>/.build/        its emitted code, per revision (compile.ts)
+ *   <agentStateDir>/workbenches/<id>/.disabled      present: this workbench is switched off
+ *   <agentStateDir>/workbenches/<id>/.hidden-from-sidebar  present: not in its Agent's sidebar
+ *   <agentStateDir>/workbenches/.disabled           present: every workbench of the Agent is
  *
  * The folder's source is every file except `state.json` (the state is the workbench's data,
  * not its code, and survives a rollback untouched), `node_modules` and the dot entries, which
@@ -18,12 +21,60 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { agentDir, readPluginIcon } from "@prismshadow/penguin-core";
-import type { WorkbenchVersion } from "../mechanisms/workbenches.js";
+import type { WorkbenchVersion } from "@prismshadow/penguin-library-workbench";
 import { removeLeftovers } from "./leftovers.js";
 import { blobOid, isGitName, treeId, type SourceFile } from "./repo.js";
 
 export const STATE_FILE = "state.json";
 export const UI_DIR = "ui";
+/**
+ * An empty file that switches workbenches off: in a workbench's folder, that one; beside the
+ * folders, all of the Agent's. A dot entry, so it is no part of the source, a version or an
+ * export, the watcher does not react to it, and a plugin update or an archive import (which
+ * replace source only) leaves it where it is.
+ */
+export const DISABLED_MARKER = ".disabled";
+
+/**
+ * An empty file in a workbench's folder that keeps it off its Agent's sidebar list. It belongs to
+ * this installation, not to the source: a dot entry like {@link DISABLED_MARKER}, so every member
+ * of the Project sees the same list, a plugin update or an archive import keeps it, and it goes
+ * with the folder.
+ */
+export const HIDDEN_FROM_SIDEBAR = ".hidden-from-sidebar";
+
+/**
+ * Whether `dir` (a workbench's folder, or the folder of all of them) holds the off marker, or the
+ * named marker ({@link HIDDEN_FROM_SIDEBAR}).
+ */
+export async function isSwitchedOff(dir: string, marker = DISABLED_MARKER): Promise<boolean> {
+  return fs.lstat(path.join(dir, marker)).then(
+    () => true,
+    () => false,
+  );
+}
+
+/**
+ * Removes the off marker (or the named one) from `dir` when `on`, or writes it there, creating
+ * `dir` when it is missing; one already there is left as it is.
+ */
+export async function writeSwitch(
+  dir: string,
+  on: boolean,
+  markerName = DISABLED_MARKER,
+): Promise<void> {
+  const marker = path.join(dir, markerName);
+  if (on) {
+    await fs.rm(marker, { force: true });
+    return;
+  }
+  await fs.mkdir(dir, { recursive: true });
+  try {
+    await fs.writeFile(marker, "", { flag: "wx" });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+  }
+}
 
 export interface WorkbenchFolder {
   id: string;
@@ -36,10 +87,11 @@ export interface WorkbenchFolder {
   uiRev: string | null;
   pkg: { name: string; version: string | null };
   /**
-   * The plugin icon (from `package.json#penguin.icon` — `.svg` or `.png` —, `icon.svg` at the
-   * root by default), read through the plugin library's own reader: an SVG's markup or a PNG's
-   * bytes base64-encoded — safe by the same face every plugin icon passes; null when the
-   * workbench ships none or it is refused.
+   * The plugin icon (from `package.json#penguin.icon`, `icon.svg` at the root by default),
+   * read through core's own reader: an SVG's markup or a PNG's bytes base64-encoded — safe
+   * by the same face every plugin icon passes. An icon in one of the reader's other image
+   * formats (jpeg, webp, gif, avif) stays out of this face: the manifest keeps svg and png.
+   * Null when the workbench ships none or it is refused.
    */
   iconSvg: { kind: "svg" | "png"; data: string } | null;
 }
@@ -148,8 +200,17 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
       name: typeof pkg.name === "string" && pkg.name !== "" ? pkg.name : id,
       version: typeof pkg.version === "string" ? pkg.version : null,
     },
-    iconSvg: (({ icon, kind }) => (icon === undefined ? null : { kind, data: icon }))(
-      readPluginIcon(dir, typeof pkg.penguin?.icon === "string" ? pkg.penguin.icon : undefined),
+    iconSvg: ((icon) => {
+      if (icon === undefined) return null;
+      // The manifest face keeps two of the reader's formats: an SVG as its markup (already
+      // sanitized by the reader), a PNG as its bytes base64-encoded.
+      if (icon.format === "svg") return { kind: "svg", data: new TextDecoder().decode(icon.bytes) };
+      if (icon.format === "png")
+        return { kind: "png", data: Buffer.from(icon.bytes).toString("base64") };
+      return null;
+    })(
+      readPluginIcon(dir, typeof pkg.penguin?.icon === "string" ? pkg.penguin.icon : undefined)
+        .icon,
     ),
   };
 }

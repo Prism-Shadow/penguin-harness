@@ -25,6 +25,10 @@
       "types": "./dist/plugin/index.d.ts",
       "import": "./dist/plugin/index.js"
     },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
+    },
     "./context-limits": {
       "types": "./dist/llm/context-limits.d.ts",
       "import": "./dist/llm/context-limits.js"
@@ -53,7 +57,7 @@
   "dependencies": {
     "@modelcontextprotocol/client": "^2.3.1",
     "@prismshadow/amsp": "workspace:*",
-    "@prismshadow/mmsp": "^0.5.6",
+    "@prismshadow/mmsp": "^0.5.10",
     "arktype": "^2.2.3",
     "smol-toml": "^1.9.1",
     "yaml": "^2.5.0"

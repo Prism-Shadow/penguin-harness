@@ -11,7 +11,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Hono } from "hono";
 import { Bind, Module, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "../auth/middleware.js";
-import { PortForwardsRepo } from "../db/repos/port-forwards.js";
+import { PortForwardsRepo } from "./repo.js";
 import { Db } from "../hmr/capabilities.js";
 import { Machines } from "../machines/service.js";
 import { portForwardRoutes } from "./routes.js";

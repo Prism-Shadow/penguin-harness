@@ -51,7 +51,7 @@ penguin org create --org-id <id> --mission <s> [--name <s>] [--language <zh|en>]
 
 Ask an agent that has the `agent-company` plugin to set up a company. Its `company-setup` Skill takes over: it asks one question at a time (id, name, mission, shared workspace, model, CEO budget), shows a summary for you to confirm, and runs the same `penguin org create` command. It stops there. Hiring, scheduling and tickets are the CEO's job, after the board answers.
 
-The plugin is not preinstalled, so an agent that has never been part of a company needs it first. Install it in the **Plugins** field of the create-agent dialog, or on the **Skills** tab of an agent already in the Project. A CEO and its employees carry it from the day they are hired.
+The plugin is not preinstalled, so an agent that has never been part of a company needs it first. Install it in the **Plugins** field of the create-agent dialog, or from the **Plugins** page for an agent already in the Project. A CEO and its employees carry it from the day they are hired.
 
 ### Ids
 
@@ -99,7 +99,7 @@ Ticket sessions open on the model the employee's desk runs on at that moment. Ed
 
 An employee is an ordinary agent of the Project, so development mode can still chat with it and change its settings. The **Agents** page lists employees in a section of their own, **Company employees**, each card naming its organization and title; the new-chat agent pickers list them last, and the sidebar groups an employee only once it has a conversation of its own there.
 
-**An employee's agent cannot be deleted.** Its delete button stays off until the employee leaves, and deleting it through the API answers `409 agent_employed`, naming each organization and title. Every organization of the Project counts, paused ones included; for an organization whose `org_chart.yaml` does not parse, only the CEO is protected.
+**An employee's agent cannot be deleted.** Its delete button stays off until the employee leaves, and deleting it through the API answers `409 agent_employed`, naming each organization and title. Every organization of the Project counts, paused ones included; for an organization whose `org_chart.yaml` does not parse, only the CEO is protected. Deleting the organization can take its employees' agents with it; see [Switches and lifecycle](#switches-and-lifecycle).
 
 An entry whose agent is gone anyway, deleted before this rule or removed by hand, is marked **Agent deleted** on the org chart and in the **Desks** group, and its desk cannot be opened. **Leave the organization** removes it; nothing removes it on its own. If the CEO's agent is the one gone, the organization cannot run: create an agent with the id `<org_id>_ceo` again and its next pass opens a new desk.
 
@@ -299,6 +299,8 @@ The organization settings include **Working language**, **Approval mode**, **Pau
 | Organization | **Pause organization** in the organization settings | Stops all of the organization's automatic triggers. People can still open any desk and talk to it. |
 
 **Pause an organization to stop it without losing anything.** A paused organization costs nothing to keep: it fires nothing, and every desk is still there to talk to.
+
+**Deleting an organization** is the Project owner's: **Delete organization** at the end of the organization settings, confirmed by typing its id. Its directory moves to the Project's trash (`organizations/.trash/`), and moving it back restores it. **Also delete this company's agents** is on by default. The confirmation names the agents that go with it, deleted for good with all their conversations exactly as a delete on the **Agents** page deletes one, and the ones it keeps: built-in agents, and agents another organization also employs. Only the agents it named are deleted: one hired while it was open is kept, and so is every employee while another organization's `org_chart.yaml` cannot be read. Unchecked, every employee stays an agent of the Project, its desk and ticket Sessions included. Those Sessions keep the mark that says they belonged to the organization, so they never reappear in development mode's session list, and with the organization gone no page lists them. While the old CEO's agent exists, a new organization cannot take the same id.
 
 **Delete organization**, at the end of the organization settings, removes an organization from company mode. Only the Project's owner can delete one, and the confirmation is armed by typing the organization's id. Only the organization itself goes. Its directory moves whole to the Project's trash, `organizations/.trash/<orgId>-<timestamp>/`, so moving the directory back undoes the deletion. The caches the server derived from it go with it, so a new organization under the same id inherits nothing.
 

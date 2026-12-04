@@ -13,6 +13,11 @@
  * (`fonts-licenses/`) and copies the package's built Workbench runtime in as `workbench-runtime/`,
  * which the server serves to TSX Workbench pages: build `@prismshadow/penguin-ui` before this
  * package. It is imported by relative path on purpose — see its module doc.
+ *
+ * The dev server sends the server's page Content-Security-Policy (`WEB_APP_CSP`, imported by
+ * relative path from the http vocabulary package's `page-csp.ts` — the file itself, not the
+ * package's dist entry, so the config bundle inlines the source and no build is needed), which
+ * the server serves from the same constant, so the two cannot drift.
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
@@ -21,6 +26,7 @@ import type { Plugin } from "vite";
 import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
 import { probeSitesDefine } from "../../scripts/probe-sites.mjs";
 import { probeSummariesDefine } from "../../scripts/gen-probe-docs.mjs";
+import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
 
 /**
@@ -125,6 +131,8 @@ export default defineConfig({
     // rule (localhost pages only) answered its preflight itself and refused it, so the request
     // never reached the server's pairing route. Off, the preflight is proxied like everything else.
     cors: false,
+    // The server's page policy, so a violation shows during development, not first in a build.
+    headers: { "Content-Security-Policy": WEB_APP_CSP },
     proxy: devProxy(),
   },
 });

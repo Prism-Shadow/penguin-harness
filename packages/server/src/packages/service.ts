@@ -27,7 +27,7 @@ import type {
   PublishedGist,
   PublishMethod,
 } from "../mechanisms/packages.js";
-import type { Settings } from "../mechanisms/settings.js";
+import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { HttpFetch } from "../services/update-check-service.js";
 import {
   encodingFor,
@@ -291,12 +291,10 @@ export class AgentPackageService implements AgentPackages {
     kind?: string,
   ): Promise<{ agentId: string }> {
     const { parsed } = await this.read(source, kind);
-    await this.agents.createAgent(
-      projectId,
-      agentId,
-      parsed.manifest.name,
-      parsed.manifest.description,
-    );
+    await this.agents.createAgent(projectId, agentId, {
+      name: parsed.manifest.name,
+      description: parsed.manifest.description,
+    });
     const dir = agentDir(this.paths.root, projectId, agentId);
     try {
       for (const file of parsed.files) {

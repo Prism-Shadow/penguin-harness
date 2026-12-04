@@ -10,6 +10,35 @@
  * pairing of request_begin/end, tool call duration pairing, reconnect / compaction
  * counts, and Token trend.
  */
+import type {
+  AgentTraceSessionEntry,
+  AgentTracesResponse,
+  RequestSpan,
+  SessionCategory,
+  SessionContextParts,
+  ToolCallSpan,
+  TraceAnalysisResponse,
+  TraceEventsResponse,
+  TraceFileInfo,
+  TraceImportResponse,
+  TraceModelSegment,
+  TraceOtherSpan,
+  TraceTaskStats,
+  TraceToolSpan,
+  UsageTrendPointInTrace,
+  ForkTraceResult,
+  HistoryTraceFile,
+  HistoryWindowRead,
+  ImportedSession,
+  MessageCursor,
+  MessagesPageRequest,
+  MessagesPageResult,
+  RecordSource,
+  WindowPriorStats,
+  TraceIndex,
+  TraceIndexStore,
+  Traces,
+} from "@prismshadow/penguin-library-trace";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -31,31 +60,16 @@ import {
   resumeTrace,
   scratchpadDir,
   tracesDir,
+  updatedModel,
 } from "@prismshadow/penguin-core";
 import type { CompactionMode, AmspRecord } from "@prismshadow/penguin-core";
 import { promptLabel } from "./trace-prompt-label.js";
+import type { SessionCategoryCounts, HistoryMessage, TracePosition } from "../api/types.js";
+import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type {
-  AgentTraceSessionEntry,
-  AgentTracesResponse,
-  RequestSpan,
-  SessionCategory,
-  SessionCategoryCounts,
-  SessionContextParts,
-  HistoryMessage,
-  TracePosition,
-  ToolCallSpan,
-  TraceAnalysisResponse,
-  TraceEventsResponse,
-  TraceFileInfo,
-  TraceImportResponse,
-  TraceModelSegment,
-  TraceOtherSpan,
-  TraceTaskStats,
-  TraceToolSpan,
-  UsageTrendPointInTrace,
-} from "../api/types.js";
-import type { SessionRow } from "../db/repos/sessions.js";
-import type { TraceFileRow, TraceSessionRow } from "../db/repos/trace-index.js";
+  TraceFileRow,
+  TraceSessionRow,
+} from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { HttpError } from "../http/errors.js";
 import { formatLocalDate } from "../internal/dates.js";
 import {
@@ -65,8 +79,9 @@ import {
   sumCostParts,
   ZERO_COST_PARTS,
 } from "./usage-service.js";
-import type { PricingLookup, TieredRates } from "./usage-service.js";
-import type { ProjectConfigStore } from "../mechanisms/projects.js";
+import type { TieredRates } from "@prismshadow/penguin-library-model";
+import type { PricingLookup } from "./usage-service.js";
+import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import {
   cloneScanState,
   deserializePrefix,
@@ -77,26 +92,19 @@ import {
   scanMessages,
   serializePrefix,
 } from "./message-window.js";
-import type {
-  ChildAggregate,
-  MessageCursor,
-  ScanState,
-  WindowPriorStats,
-} from "./message-window.js";
+import type { ChildAggregate, ScanState } from "./message-window.js";
 import { buildContextBreakdown, emptyContextBreakdown } from "./context-breakdown.js";
 import { sessionIdCreatedAt } from "./session-service.js";
 import { listCategory, listingMarksOf, readRecordedSource } from "../runtime/session-sources.js";
 import { TraceIndexService, traceFilePath } from "./trace-index.js";
 import { TraceLineIndex } from "./trace-line-index.js";
 import type { TraceLineIndexEntry } from "./trace-line-index.js";
-import type { RecordSource } from "./history-layout.js";
 import { fileIdentityOf } from "./history-wire.js";
 import { traceRecordImage, withImagesByReference } from "./trace-images.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import type { Paths } from "../hmr/capabilities.js";
-import type { TraceIndex, TraceIndexStore, Traces } from "../mechanisms/traces.js";
-import type { SessionIndex, SessionOrigins } from "../mechanisms/sessions.js";
+import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-session";
 import type { Telemetry } from "../mechanisms/telemetry.js";
 import { spanIn } from "../telemetry/measure.js";
 
@@ -135,6 +143,11 @@ function isAssistantText(msg: AmspRecord): boolean {
   );
 }
 
+/** A `session_update`: a Session-level setting changed, at a Task boundary (see SessionUpdatePayload). */
+function isSessionUpdate(msg: AmspRecord): boolean {
+  return msg.type === "event_msg" && (msg.payload as { type?: string }).type === "session_update";
+}
+
 function isTaskStartingUser(msg: AmspRecord): boolean {
   const p = msg.payload as { type?: string; role?: string; text?: unknown };
   if (msg.type !== "model_msg") return false;
@@ -160,6 +173,12 @@ function rewriteForkText(
     if (value.startsWith(`${source}/`)) return `${target}${value.slice(source.length)}`;
     return null;
   };
+  // A compaction summary names files of the Session it was written in: the hand-off files in
+  // its scratchpad, and its last line the compacted context's Trace file. The fork copied the
+  // whole scratchpad and has its own copy of every Trace file, so both are the fork's there.
+  if (text.startsWith("[context_summary]")) {
+    return rewriteSummaryPaths(text, sourceScratchpad, forkScratchpad, sessions);
+  }
   // An in-session model switch's Trace handoff names the Session itself and one of its Trace
   // files: in the fork it names the fork and the fork's copy of that file, or the fork would
   // read it as a /model block pointing at the Session it was cut from.
@@ -193,6 +212,40 @@ function rewriteForkText(
     .join("\n");
 }
 
+/**
+ * A `[context_summary]` text with the source Session's paths made the fork's: every Trace file
+ * named after the source Session (`<source>_NNN.jsonl`; the fork's copies keep the date folder
+ * and the index), and the source scratchpad directory in each spelling a summary carries — the
+ * native one, the model-visible one the compaction Prompt hands the model, and the native one
+ * as a quoted `[tool_call]` line's JSON arguments spell it (doubled backslashes on Windows).
+ */
+export function rewriteSummaryPaths(
+  text: string,
+  sourceScratchpad: string,
+  forkScratchpad: string,
+  sessions: { source: string; fork: string },
+): string {
+  // The JSON spelling goes first: it is the longest, so no shorter spelling is replaced inside it.
+  const spellings = new Map<string, string>([
+    [jsonSpelling(sourceScratchpad), jsonSpelling(forkScratchpad)],
+    [sourceScratchpad, forkScratchpad],
+    [modelVisiblePath(sourceScratchpad), modelVisiblePath(forkScratchpad)],
+  ]);
+  let out = text;
+  for (const [source, target] of spellings) out = out.split(source).join(target);
+  const traceFile = new RegExp(`${escapeRegExp(sessions.source)}(_\\d{3}\\.jsonl)`, "g");
+  return out.replace(traceFile, `${sessions.fork}$1`);
+}
+
+/** `value` as it reads inside a JSON string literal (backslashes and quotes escaped). */
+function jsonSpelling(value: string): string {
+  return JSON.stringify(value).slice(1, -1);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function positioned(
   messages: readonly AmspRecord[],
   fileIndex: number,
@@ -213,81 +266,16 @@ interface LocatedFile {
 }
 
 /** A windowed history read's request shape (see readMessagesPage). */
-export type MessagesPageRequest = (
-  { kind: "tail"; limit: number } | { kind: "before"; cursor: MessageCursor; limit: number }
-) & {
-  /**
-   * The window's byte budget as the `history` stream sends its records — images by reference
-   * and bodies elided (core's history-elision.ts) — capped at MESSAGES_PAGE_MAX_BYTES. Absent:
-   * MESSAGES_PAGE_MAX_BYTES of records with their bodies whole, as `/messages` serves them.
-   */
-  budget?: number;
-};
 
 /**
  * A history window with where each record was read from: what `readMessagesPage` (or, for
  * `full`, `readMessages`) returns, plus `sources`, parallel to `messages` — the input of the
  * history layout (history-layout.ts) and of each record's body refs.
  */
-export interface HistoryWindowRead {
-  messages: HistoryMessage[];
-  sources: RecordSource[];
-  /** The window's page facts; absent for the full transcript. */
-  page?: Omit<MessagesPageResult, "messages">;
-}
 
 /** One Trace file of a Session or a descendant, as the machine leg of a history stream reads it. */
-export interface HistoryTraceFile {
-  agentId: string;
-  sessionId: string;
-  fileIndex: number;
-  path: string;
-  /** Inode and device, decimal: an NTFS file id passes 2^53. */
-  ino: string;
-  dev: string;
-  birthtimeMs: number;
-  /** Bytes, as the line index last saw the file. */
-  size: number;
-  /** One past the last `\n`: whole lines end here; an unterminated tail lies beyond. */
-  scanned: number;
-  /** Each record's first byte and one past its last, by ordinal (trace-line-index.ts). */
-  starts: number[];
-  ends: number[];
-  /** A rotated shard (its Session has a newer one): it never changes again. */
-  final: boolean;
-}
 
 /** A windowed history read's result (route maps it onto MessagesResponse.page). */
-export interface MessagesPageResult {
-  /** The window's records with their `tracePosition`, images still inline (the route references them). */
-  messages: AmspRecord[];
-  /** Cursor of the window's first unit; absent = the window reaches the beginning. */
-  before?: string;
-  /** Cumulative stats before the window (earlierTurns = prior.turns). */
-  prior: WindowPriorStats;
-  /** The units (Tasks) the window holds: the scanner's boundaries from its start on. */
-  units: number;
-  /**
-   * The model of the context the window starts in: the `session_meta` heading the shard its
-   * first unit lies in. One shard is one model context, and a window that starts partway into
-   * one does not hold that record. Absent for an empty transcript.
-   */
-  contextModel?: { provider: string; modelId: string };
-  /** Agent State directory from the same context's metadata, for memory-change detection. */
-  agentState?: string;
-}
-
-export interface ForkTraceResult {
-  sessionId: string;
-  createdAt: string;
-  /**
-   * The model the fork resumes on: the `session_meta` of the shard the cut falls in. Each shard
-   * records its own context's model, so a source that switched models mid-way forks onto the
-   * model that was serving the selected reply, not the one the source runs on today.
-   */
-  provider: string;
-  modelId: string;
-}
 
 /**
  * Per-request expansion context: `projectScanned` caps the miss-path force reconcile at
@@ -350,6 +338,8 @@ export interface TraceSessionIndex {
   /** Registers an imported Trace as a Session of the receiving Agent (see importTraceFile); optional for the same reason. */
   insertOrIgnore?(row: SessionRow): void;
 }
+
+/** One Session's Trace files to import: each one's date directory, index and content. */
 
 /** TraceService wiring (the trace-file index is required: every listing/locating path serves from it — no directory walks). */
 /** One Session's classification result (see classify): its sidebar category + Workspace path ("" = unknown). */
@@ -944,8 +934,16 @@ export class TraceService implements Traces {
       streamed && unitRecords.size > 0
         ? [...unitRecords.keys()].sort((a, b) => a - b).flatMap((k) => unitRecords.get(k)!)
         : await this.expandMessages(projectId, windowRaw, ctx);
-    // The start shard was read for the window above, so its head is on hand.
-    const startMeta = shardMessages.get(start.pos)?.find(isSessionMeta);
+    // The start shard was read for the window above, so its head is on hand. A completed
+    // switch's session_update ahead of the window's start in that shard names the model the
+    // context from there on runs on (the next Task's task_begin can sit behind it, before the
+    // next file opens): the window would otherwise seed the model left behind.
+    const startShard = shardMessages.get(start.pos);
+    const startMeta = startShard?.find(isSessionMeta);
+    let switchedModel: { provider: string; model_id: string } | undefined;
+    for (const m of startShard?.slice(0, start.ordinal) ?? []) {
+      switchedModel = updatedModel(m) ?? switchedModel;
+    }
     return {
       messages: expanded,
       ...(before !== undefined ? { before } : {}),
@@ -953,10 +951,10 @@ export class TraceService implements Traces {
       units: windowUnits,
       ...(startMeta
         ? {
-            contextModel: {
-              provider: startMeta.payload.provider,
-              modelId: startMeta.payload.model_id,
-            },
+            contextModel:
+              switchedModel !== undefined
+                ? { provider: switchedModel.provider, modelId: switchedModel.model_id }
+                : { provider: startMeta.payload.provider, modelId: startMeta.payload.model_id },
             agentState: startMeta.payload.agent_state,
           }
         : {}),
@@ -1109,12 +1107,14 @@ export class TraceService implements Traces {
     for (let i = position.ordinal + 1; i < targetShard.length; i++) {
       const msg = targetShard[i]!;
       const p = msg.payload as { type?: string; status?: string };
-      // The next user Task and housekeeping compaction both belong after the selected reply —
-      // the next Task from its task_begin on, so the fork never ends on an unclosed one.
+      // The next user Task, housekeeping compaction and a model switch all belong after the
+      // selected reply — the next Task from its task_begin on, so the fork never ends on an
+      // unclosed one; a switch's session_update closes the context it copies.
       if (
         isTaskStartingUser(msg) ||
         isTaskBegin(msg) ||
-        (msg.type === "event_msg" && p.type === "compaction_begin")
+        (msg.type === "event_msg" && p.type === "compaction_begin") ||
+        isSessionUpdate(msg)
       ) {
         break;
       }
@@ -1143,7 +1143,8 @@ export class TraceService implements Traces {
     const firstMeta = shards.flat().find(isSessionMeta);
     if (!firstMeta) throw invalid("The source Trace has no session metadata.");
     // The fork's model is the target shard's: one shard is one model context, and a model
-    // switch opens the next context in a new shard headed by its own session_meta.
+    // switch's next context opens a new shard headed by its own session_meta (the cut stops
+    // at the switch's session_update, above).
     const targetMeta = targetShard.find(isSessionMeta) ?? firstMeta;
     const model = { provider: targetMeta.payload.provider, modelId: targetMeta.payload.model_id };
 
@@ -1917,9 +1918,12 @@ export class TraceService implements Traces {
       // created, and its timestamp has nothing to do with this turn (it also gets
       // rewritten verbatim at the start of a new file after compaction splits the file).
       if (messages[k]!.type === "session_meta") continue;
-      // Nor do Task records: the next Task's task_begin can sit at the end of this turn's
-      // file (behind a closing compaction), written when that next Task started.
+      // Nor do Task records, nor a completed switch's session_update: the next Task's
+      // task_begin can sit at the end of this turn's file (behind a closing compaction or
+      // switch), written when that next Task started, and the switch happens at a Task
+      // boundary, possibly hours after this turn ended.
       if (isTaskRecord(messages[k]!)) continue;
+      if (isSessionUpdate(messages[k]!)) continue;
       const ts = messages[k]!.timestamp;
       if (t.endTs === "" || ts > t.endTs) t.endTs = ts;
     }
@@ -2198,50 +2202,86 @@ export class TraceService implements Traces {
     if (typeof sessionId !== "string" || !IMPORT_SESSION_ID_RE.test(sessionId)) {
       throw invalid("session_meta carries a missing or invalid session_id.");
     }
-    const duplicate = () =>
-      new HttpError(
+    const ts = Date.parse(first.timestamp);
+    const date = formatLocalDate(Number.isNaN(ts) ? new Date() : new Date(ts));
+    // Normalize to exactly one trailing newline (the JSONL convention the writer follows).
+    const body = content.replace(/\n+$/, "") + "\n";
+    const { skipped } = await this.importSessions(projectId, agentId, [
+      { sessionId, files: [{ date, index: 1, body }] },
+    ]);
+    if (skipped.length > 0) {
+      throw new HttpError(
         409,
         "trace_session_exists",
         `A Session with id ${sessionId} already exists here; a duplicate Trace cannot be imported.`,
       );
-    // A Session id is the identity everywhere — the sessions table keys on it, the frontend
-    // dedupes rows by it, and /chat/:sessionId routes by it — so the check spans the whole
-    // install, not just the receiving Agent. Importing the same Trace under a second Agent
-    // used to "succeed" into a Session nothing could own: no row could be inserted beside
-    // the existing one, and the list folded the two into a single conversation, leaving a
-    // group's count one above the rows it could ever show.
-    if ((await this.locateAll(projectId, agentId, sessionId)).length > 0) throw duplicate();
-    if (this.sessions?.findById?.(sessionId)) throw duplicate();
-    const ts = Date.parse(first.timestamp);
-    const date = formatLocalDate(Number.isNaN(ts) ? new Date() : new Date(ts));
-    const index = 1;
-    const dir = path.join(tracesDir(this.root, projectId, agentId), date);
-    await fs.mkdir(dir, { recursive: true });
-    const file = path.join(dir, `${sessionId}_${String(index).padStart(3, "0")}.jsonl`);
-    const body = content.replace(/\n+$/, "") + "\n";
+    }
+    return { sessionId, index: 1, date };
+  }
+
+  /**
+   * Lands Sessions' Trace files in the Agent's traces/<date>/ under their own indexes and
+   * registers each once as a Session of this Agent. A Session id is the identity everywhere —
+   * the sessions table keys on it, the frontend dedupes rows by it, /chat/:sessionId routes by
+   * it — so one whose id is anywhere in the install is skipped: a second copy would be a Session
+   * nothing could own.
+   */
+  async importSessions(
+    projectId: string,
+    agentId: string,
+    sessions: readonly ImportedSession[],
+  ): Promise<{ imported: number; skipped: string[] }> {
+    // One forced pass for the whole set: the index is never the authority for absence.
+    await this.index.reconcileAgent(projectId, agentId, { force: true });
+    const skipped: string[] = [];
+    for (const { sessionId, files } of sessions) {
+      const taken =
+        this.store.listFilesBySession(projectId, agentId, sessionId).length > 0 ||
+        this.sessions?.findById?.(sessionId);
+      if (taken || !(await this.writeShards(projectId, agentId, sessionId, files))) {
+        skipped.push(sessionId);
+        continue;
+      }
+      // Write-time registration, from the bytes in hand (no re-read). The earliest shard goes
+      // last: the Session's facts are the ones its head names.
+      for (const file of [...files].sort((a, b) => b.index - a.index)) {
+        this.index.registerImportedFile({
+          projectId,
+          agentId,
+          sessionId,
+          fileIndex: file.index,
+          date: file.date,
+          sizeBytes: Buffer.byteLength(file.body, "utf8"),
+          records: parseTraceLines(file.body),
+        });
+      }
+      this.indexImportedSession(projectId, agentId, sessionId);
+    }
+    return { imported: sessions.length - skipped.length, skipped };
+  }
+
+  /** Writes one Session's shards whole or not at all; false when one exists (`wx`: one racer wins). */
+  private async writeShards(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    files: ImportedSession["files"],
+  ): Promise<boolean> {
+    const written: string[] = [];
     try {
-      // Normalize to exactly one trailing newline (the JSONL convention the writer
-      // follows). `wx` closes the check-then-write race: two concurrent imports of the
-      // same new session id both pass the locateAll check, but only one can create the
-      // file — the loser's EEXIST maps to the same 409 as the pre-check.
-      await fs.writeFile(file, body, { encoding: "utf8", flag: "wx" });
+      for (const { date, index, body } of files) {
+        const dir = path.join(tracesDir(this.root, projectId, agentId), date);
+        await fs.mkdir(dir, { recursive: true });
+        const file = path.join(dir, `${sessionId}_${String(index).padStart(3, "0")}.jsonl`);
+        await fs.writeFile(file, body, { encoding: "utf8", flag: "wx" });
+        written.push(file);
+      }
+      return true;
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "EEXIST") throw duplicate();
+      await Promise.all(written.map((file) => fs.rm(file, { force: true }).catch(() => {})));
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") return false;
       throw err;
     }
-    // Write-time registration: this path knows the file's identity and already holds the
-    // parsed records, so the index row + session facts land synchronously (no re-read).
-    this.index.registerImportedFile({
-      projectId,
-      agentId,
-      sessionId,
-      fileIndex: index,
-      date,
-      sizeBytes: Buffer.byteLength(body, "utf8"),
-      records,
-    });
-    this.indexImportedSession(projectId, agentId, sessionId);
-    return { sessionId, index, date };
   }
 
   /**

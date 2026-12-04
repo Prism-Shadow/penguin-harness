@@ -17,6 +17,8 @@ import { writeClipboard } from "../../lib/clipboard";
 import { sessionActivityLabel, type SessionActivity } from "../../lib/session-activity";
 
 import { backgroundSourceMark } from "../../lib/session-source-mark";
+import { useAgentAvatarSrc } from "../../lib/agent-avatar";
+import { machineForSession } from "../../lib/session-machines";
 
 export function SidebarSessionRow({
   s,
@@ -25,7 +27,6 @@ export function SidebarSessionRow({
   background,
   pinned,
   lastActive,
-  locale,
   agentHint,
   draggable = false,
   dropEdge = null,
@@ -49,10 +50,8 @@ export function SidebarSessionRow({
   background: number;
   /** Row is pinned (bubbled to its group's top; small pin glyph on the title). */
   pinned: boolean;
-  /** Preformatted compact last-active time ("" hides the slot's resting text). */
+  /** Compact last-active time in the interface language. */
   lastActive: string;
-  /** Interface language: decides the fixed width the time slot reserves (SessionRow's `timeSlot`). */
-  locale: "zh" | "en";
   /** Agent display name; when set (workspace mode) a small avatar keeps the Agent context visible on the row. */
   agentHint?: string;
   /** Manual sort: the row can be drag-reordered (the sidebar wires the handlers below). */
@@ -90,6 +89,7 @@ export function SidebarSessionRow({
     handler[action](s);
   };
   const rowState = { pinned };
+  const avatarSrc = useAgentAvatarSrc();
   const extensions = useContext(MainRowExtensions);
   if (extensions === null) throw new Error("Session row mounted outside contributed list");
   const { rows } = extensions;
@@ -121,7 +121,16 @@ export function SidebarSessionRow({
           />
         )}
         active={active}
-        {...(agentHint !== undefined ? { agent: { id: s.agentId, name: agentHint } } : {})}
+        {...(agentHint !== undefined
+          ? {
+              agent: {
+                id: s.agentId,
+                name: agentHint,
+                // The Agent of the machine the Session lives on, where the same id is another Agent.
+                avatarSrc: avatarSrc(s.agentId, machineForSession(s.sessionId)),
+              },
+            }
+          : {})}
         // The marks for the row's STANDING arrangements, all in one dim cluster: which program
         // opened it (a Session the user kept after a program opened it), how the row is filed
         // (pinned), where it can be reached from (the messaging relay, named by its channel),
@@ -143,7 +152,6 @@ export function SidebarSessionRow({
         time={lastActive}
         // Sized for the widest compact time each language produces — 「12月31日」 and 「59 分钟前」 in
         // zh, "Nov 30" in en.
-        timeSlot={locale === "zh" ? "wide" : "narrow"}
         hoverActions={sessionRowActions(HOVER_ROW_ACTIONS, rowState, run)}
         menuActions={menu}
         moreLabel={S.chat.moreActions}

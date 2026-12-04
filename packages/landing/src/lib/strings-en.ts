@@ -28,7 +28,8 @@ export const en: Strings = {
     leaderboards: "Leaderboards",
     amsp: "AMSP",
     docs: "Docs",
-    gallery: "Gallery",
+    gallery: "Theme Packs",
+    more: "More",
     github: "GitHub",
     openMenu: "Open menu",
     closeMenu: "Close menu",
@@ -58,7 +59,7 @@ export const en: Strings = {
       reach: "within reach",
       reachEnd: ".",
     },
-    subtitle: "Free and Stable RSI Framework",
+    subtitle: "Out-of-the-Box RSI Framework",
     downloadCta: "Download desktop",
     cliInstall: "Command-line install",
     stats: [
@@ -172,7 +173,7 @@ export const en: Strings = {
   },
 
   live: {
-    open: "Open in the gallery",
+    open: "Open in Theme Packs",
     loading: "Loading the live demo…",
     evolutionFrame: "A self-evolution round in a conversation (live demo)",
   },
@@ -387,7 +388,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   footer: {
-    tagline: "Free and Stable RSI Framework.",
+    tagline: "Out-of-the-Box RSI Framework.",
     product: "Product",
     resources: "Resources",
     quickstart: "Quick start",
@@ -417,6 +418,8 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     pageTitle: (name: string) => `${name} | PenguinHarness`,
     notFound: "Nothing here. It may have been renamed or removed.",
     backToList: "Back to the list",
+    /** The detail page's back control, for assistive technology: its visible text is the list's name. */
+    backTo: (list: string) => `Back to ${list}`,
     meta: {
       author: "Author",
       version: "Version",
@@ -505,7 +508,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       facetAuthor: "Author",
       entryCount: (n: number) => (n === 1 ? "1 entry" : `${n} entries`),
       benchmarkCount: (n: number) => (n === 1 ? "1 benchmark" : `${n} benchmarks`),
-      charts: { table: "Ranking", pareto: "Score and cost", waffle: "Per task" },
+      charts: { table: "Table", pareto: "Pareto", waffle: "Waffle" },
       chartsLabel: "Views",
       results: "Results",
       entries: "Entries",
@@ -521,6 +524,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         cost: "Cost",
       } as Record<"harness" | "algorithm" | "released" | "cost", string>,
       columns: "Columns",
+      /** The columns button's hint in the views that have no table. */
+      columnsTableOnly: "Columns apply to the table",
+      /** Under the table: what the ± and the score bar's whiskers are. */
+      tableNote: "± and the whiskers are one standard deviation.",
+      /** A thinking level after the model's name, in the muted ink. */
+      thinkingNote: (level: string) => ` (${level})`,
       filter: "Filter",
       sortBy: (name: string) => `Sort by ${name.toLowerCase()}`,
       filters: {
@@ -746,6 +755,15 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
             workspace: "The Workspace's absolute path.",
             source:
               "What opened the Session: user, api, schedule, subagent, cli, company or workbench.",
+          },
+        },
+        session_update: {
+          summary:
+            "A Session setting changed, with its new value. Today the one setting is the model the next context opens on, written when an in-session model switch completes, at the end of the Trace file it leaves.",
+          fields: {
+            provider:
+              "The provider group of the model the next context opens on; comes with model_id.",
+            model_id: "The model id the next context sends to the provider; comes with provider.",
           },
         },
         text: {

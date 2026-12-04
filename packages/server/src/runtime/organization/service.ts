@@ -23,6 +23,7 @@ import type {
   OrgChannelMessageSendRequest,
   OrgChannelMessagesResponse,
   Employment,
+  UnreadableChart,
   OrgChartResponse,
   OrgDeskResponse,
   OrgEmployeeItem,
@@ -57,19 +58,19 @@ import { HttpError } from "../../http/errors.js";
 import { userChannelKey } from "../../http/routes/events.js";
 import type { Channels, Clock, Config, Log } from "../../hmr/capabilities.js";
 import type { ChannelHub } from "../channel.js";
-import { OrgGateway } from "../../mechanisms/organization.js";
-import type { OrgCache, OrgView } from "../../mechanisms/organization.js";
+import { OrgGateway } from "@prismshadow/penguin-library-organization";
+import type { OrgCache, OrgView } from "@prismshadow/penguin-library-organization";
 import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
 import type {
   AgentIndex,
   Members,
   ProjectConfigStore,
   Projects,
-} from "../../mechanisms/projects.js";
-import type { MessagingBindings } from "../../mechanisms/messaging.js";
-import type { SessionIndex } from "../../mechanisms/sessions.js";
-import type { Settings } from "../../mechanisms/settings.js";
-import type { Errors, UsageQueries } from "../../mechanisms/observability.js";
+} from "@prismshadow/penguin-library-project";
+import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import type { Settings } from "@prismshadow/penguin-library-setting";
+import type { Errors, UsageQueries } from "@prismshadow/penguin-library-observability";
 import { OrgStore } from "../../organization/store.js";
 import { badRequest } from "../../http/validate.js";
 import type {
@@ -118,7 +119,7 @@ import {
 import { isValidTimeZone, zonedDate, zonedDayRange } from "../../organization/zoned.js";
 import { SEMANTIC_ID_RULES } from "../../services/semantic-id.js";
 import { suggestSemanticId } from "../../services/semantic-id-suggest.js";
-import { SEMANTIC_ID_PATTERN } from "../../services/ids.js";
+import { isNewSemanticId } from "../../services/ids.js";
 import { enabledMessagingChannel } from "../messaging/enabled-channel.js";
 import { latestSlotAt, nextSlotAfter, slotInWindow } from "../schedule-file.js";
 import type { ScheduleDefinition } from "../schedule-file.js";
@@ -133,7 +134,8 @@ import { retireAndTrash } from "./retire.js";
 import type { OrgMirrorEntry } from "./mirror.js";
 import { loadOrg, orgEmployeeNames, projectUserIds, sharedWorkspace } from "./model.js";
 import type { LoadedOrg } from "./model.js";
-import { parseAvatarDataUrl, readAvatar, writeAvatar } from "../../organization/avatars.js";
+import { readAvatar, readAvatarRev, writeAvatar } from "../../organization/avatars.js";
+import { parseAvatarDataUrl } from "../../services/avatar-file.js";
 import { employeeNameProblem, findMentions } from "../../organization/names.js";
 import type { MentionHandle } from "../../organization/names.js";
 import {
@@ -171,6 +173,14 @@ export interface Actor {
   userId: string;
   sessionId?: string;
   agentId?: string;
+}
+
+/** Who the Project's organizations employ, and which of them cannot say (see `employmentCensus`). */
+export interface EmploymentCensus {
+  /** By Agent id, as `employments` answers it. */
+  employments: Record<string, Employment[]>;
+  /** The organizations whose `org_chart.yaml` is missing or does not parse, with their names. */
+  unreadableCharts: UnreadableChart[];
 }
 
 const notFound = (orgId: string): HttpError =>
@@ -364,20 +374,31 @@ export class OrganizationService {
    * read it with `Object.hasOwn`, as an Agent id may be any word, `constructor` included.
    */
   async employments(projectId: string): Promise<Record<string, Employment[]>> {
-    const out: Record<string, Employment[]> = {};
+    return (await this.employmentCensus(projectId)).employments;
+  }
+
+  /**
+   * {@link employments}, and the organizations whose `org_chart.yaml` is missing or does not
+   * parse: beyond their CEO, whom they employ is unknown. Deleting an organization with its
+   * Agents reads both, and keeps an employee it cannot prove is employed nowhere else.
+   */
+  async employmentCensus(projectId: string): Promise<EmploymentCensus> {
+    const employments: Record<string, Employment[]> = {};
+    const unreadableCharts: UnreadableChart[] = [];
     const add = (agentId: string, employment: Employment) => {
-      if (Object.hasOwn(out, agentId)) out[agentId]!.push(employment);
-      else out[agentId] = [employment];
+      if (Object.hasOwn(employments, agentId)) employments[agentId]!.push(employment);
+      else employments[agentId] = [employment];
     };
     for (const orgId of await this.deps.store.listOrgIds(projectId)) {
       const org = await loadOrg(this.deps, projectId, orgId);
       if (org === null) continue;
+      if (org.chartUnreadable === true) unreadableCharts.push({ orgId, orgName: org.config.name });
       const base = { orgId, orgName: org.config.name, status: org.config.status };
       for (const e of org.chart.employees) add(e.agentId, { ...base, title: e.title });
       const ceo = ceoAgentId(orgId);
       if (!org.byId.has(ceo)) add(ceo, { ...base, title: "CEO" });
     }
-    return out;
+    return { employments, unreadableCharts };
   }
 
   /** The organizations employing one Agent (see `employments`); empty when none does. */
@@ -659,7 +680,7 @@ export class OrganizationService {
     opts: { admin?: boolean } = {},
   ): Promise<OrganizationDetail> {
     const orgId = req.orgId;
-    if (!SEMANTIC_ID_PATTERN.test(orgId)) {
+    if (!isNewSemanticId(orgId)) {
       throw new HttpError(
         400,
         "invalid_org_id",
@@ -881,11 +902,12 @@ export class OrganizationService {
    * with it, since a new organization under the same id must not inherit
    * another's read cursors, calendar state or pending notices.
    *
-   * What it had is left exactly as it is. Its employees stay Agents of the Project, with
-   * everything they learned. Its desk and ticket Sessions stay too, still marked as an
-   * organization's (`client = org`), so they do not spill into development mode's list;
-   * with the organization gone no page lists them either, which is the price of not
-   * deleting conversations along with a company.
+   * What it had is left exactly as it is: deleting its employees' Agents too is the route's
+   * choice, made after this (services/organization-deletion.ts). Here its employees stay
+   * Agents of the Project, with everything they learned. Its desk and ticket Sessions stay
+   * too, still marked as an organization's (`client = org`), so they do not spill into
+   * development mode's list; with the organization gone no page lists them either, which is
+   * the price of not deleting conversations along with a company.
    *
    * Under the organization's lock, so a pass in flight finishes first and the next one finds
    * no directory — the same state a hand-removed directory always was. Before the move the
@@ -1003,7 +1025,7 @@ export class OrganizationService {
         ledgerDesk !== undefined && this.deps.sessions.findById(ledgerDesk.sessionId) !== null
           ? ledgerDesk
           : undefined;
-      const avatarRev = (await readAvatar(org.dir, e.agentId))?.rev;
+      const avatarRev = await readAvatarRev(org.dir, e.agentId);
       out.push({
         agentId: e.agentId,
         name: names.get(e.agentId) ?? e.agentId,
@@ -1108,7 +1130,7 @@ export class OrganizationService {
       if (req.model !== undefined) await this.validateModel(projectId, req.model);
       const agentId = req.newAgent?.agentId ?? req.agentId!;
       if (req.newAgent !== undefined) {
-        if (!SEMANTIC_ID_PATTERN.test(agentId))
+        if (!isNewSemanticId(agentId))
           throw badRequest("newAgent.agentId is not a valid Agent id.");
       } else if (!(await this.deps.agents.exists(projectId, agentId))) {
         throw new HttpError(404, "agent_not_found", `Agent does not exist: ${agentId}`);
@@ -3283,6 +3305,7 @@ export abstract class OrgService extends Interface<
   Pick<
     OrganizationService,
     | "employments"
+    | "employmentCensus"
     | "employersOf"
     | "list"
     | "create"
@@ -3402,8 +3425,14 @@ export class OrganizationModule {
       agents: {
         exists: async (projectId, agentId) =>
           agentsRepo.exists(projectId, agentId) || agentConfig.exists(projectId, agentId),
+        // Every Agent company mode creates — an organization's CEO, a new hire — is its own.
         create: async (projectId, agentId, name, description, plugins) => {
-          await agentService.createAgent(projectId, agentId, name, description, plugins);
+          await agentService.createAgent(projectId, agentId, {
+            ...(name !== undefined ? { name } : {}),
+            ...(description !== undefined ? { description } : {}),
+            author: "company",
+            plugins,
+          });
         },
         displayName: async (projectId, agentId) =>
           (await agentConfig.readCardMeta(projectId, agentId)).name ?? agentId,

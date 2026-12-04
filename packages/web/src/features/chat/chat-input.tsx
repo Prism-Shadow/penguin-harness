@@ -131,6 +131,7 @@ import {
 } from "@prismshadow/penguin-ui";
 
 import { S } from "../../lib/strings";
+import { useAgentAvatarSrc } from "../../lib/agent-avatar";
 import { formatBytes, humanizeTokens } from "../../lib/format";
 import { fitTextarea } from "../../lib/textarea-fit";
 import { useLocale } from "../../state/locale";
@@ -161,6 +162,7 @@ import {
 import { GOAL_ICON, UNLIMITED_BUDGET, parseBudgetInput } from "./goal-use";
 import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
+import { toggled, type ComposerSwitches } from "./prompt-modes";
 import { mergeRecalledDraft } from "./recall-draft";
 import { buildExampleFill } from "./example-fill";
 import {
@@ -172,9 +174,10 @@ import {
 } from "./input-history";
 
 import { isStopAction, midRunAction } from "./composer-send";
+import { composerNotice } from "./composer-notice";
+import { RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { ContextGauge } from "./context-gauge";
-import { modelWindowBelowCompactionLimit } from "../../lib/context";
 import { splitDroppedFiles } from "../../lib/file-drop";
 import { isLongPaste, longPasteFileName } from "../../lib/long-paste";
 import { compressImage, shouldCompress } from "../../lib/image-compress";
@@ -196,8 +199,11 @@ function AgentMenuList({
   agents,
   currentAgentId,
   onPick,
+  avatarSrc,
 }: {
   agents: AgentSummary[];
+  /** Each Agent's own picture (lib/agent-avatar.ts), on the machine the list lives on. */
+  avatarSrc: (agentId: string) => string | undefined;
   /** The Agent this conversation already belongs to (marked ✓); undefined while it is unknown. */
   currentAgentId?: string;
   onPick: (agent: AgentSummary) => void;
@@ -219,9 +225,9 @@ function AgentMenuList({
         <>
           <AgentAvatar
             id={a.agentId}
-            name={agentDisplayName(a)}
             size={16}
             className="shrink-0 rounded"
+            src={avatarSrc(a.agentId)}
           />
           <span className="shrink-0 font-mono text-gray-800 dark:text-gray-200">{a.agentId}</span>
           {a.name && a.name !== a.agentId && (
@@ -338,13 +344,18 @@ function SkillSelect({
 /** One entry of the composer's "+" extension menu. */
 interface PlusMenuItem {
   key: string;
-  icon: string;
+  /** A 24×24 line path, or a mark of its own (a plugin's icon). */
+  icon: string | ReactNode;
   label: string;
   desc: string;
   /** Whether the entry is currently engaged (rendered with a check mark; clicking toggles). */
   active: boolean;
   /** Grayed out and inert (e.g. goal mode while a run is in progress); the menu still opens. */
   disabled?: boolean;
+  /** Drawn greyed but still picked: an offer whose pick does what `trailing` names (an install). */
+  offer?: boolean;
+  /** Words at the row's end: what picking an offer does. */
+  trailing?: ReactNode;
   onSelect: () => void;
 }
 
@@ -374,9 +385,10 @@ function PlusMenu({
       options={items.map((item) => ({
         value: item.key,
         glyph: item.icon,
-        label: item.label,
+        label: item.offer ? <span className="text-fg-subtle">{item.label}</span> : item.label,
         detail: item.desc,
         disabled: item.disabled ?? false,
+        ...(item.trailing !== undefined ? { trailing: item.trailing } : {}),
       }))}
       value={items.filter((item) => item.active).map((item) => item.key)}
       multiple
@@ -545,15 +557,13 @@ export interface ComposerControl {
 }
 
 /**
- * Small-window notices already put down, keyed Session + model, for the rest of the tab session.
+ * Attention notices already put down, for the rest of the tab session (keys: `composerNotice`).
  *
  * Module state rather than storage: the notice reports a live mismatch between two settings, so
  * a dismissal should not outlive the tab that saw it — reopening the app after changing either
- * side deserves a fresh answer. Keyed by model as well as Session because switching the
- * conversation onto another model is exactly the case where the mismatch may no longer hold, or
- * may hold with different numbers.
+ * side deserves a fresh answer.
  */
-const dismissedWindowNotices = new Set<string>();
+const dismissedNotices = new Set<string>();
 
 export function ChatInput({
   status,
@@ -586,6 +596,8 @@ export function ChatInput({
   compactionLimit,
   onChangeCompactionLimit,
   onOpenAgentSettings,
+  refusalHandoff,
+  onShowRefusal,
   contextNow,
   contextStale = false,
   sessionId,
@@ -597,11 +609,13 @@ export function ChatInput({
   modeSaving,
   autoFocus,
   agents,
+  agentsMachineId = null,
   currentAgentId,
   skills,
   initialSkills,
   initialGoal,
   goalPlugin = null,
+  switches,
   onSkillsChange,
   onHandoff,
   initialText,
@@ -763,8 +777,15 @@ export function ChatInput({
   compactionLimit?: number;
   /** Writes a new compaction threshold to the Session's Agent and re-reads `compactionLimit` from it: what the context panel's threshold cutter commits through. Absent wherever no Agent config is at hand, leaving the cutter a readout. */
   onChangeCompactionLimit?: (maxContextLength: number) => Promise<void>;
-  /** Opens the Session Agent's settings, where the compaction threshold is edited: the small-window notice's action. */
+  /** Opens the Session Agent's settings, where the compaction threshold is edited: the attention notice's action. */
   onOpenAgentSettings?: () => void;
+  /**
+   * The Session's refusal hand-off (`refusalHandoff`): its occurrence, and the provider's words
+   * when it sent any, raising its notice; absent off session state.
+   */
+  refusalHandoff?: { occurrence: string; message?: string } | null;
+  /** Opens the refused request's failure details from the notice's 「[详情]」; absent where the host cannot show them. */
+  onShowRefusal?: () => void;
   /** Current context usage (total of the most recent main-session Request). */
   contextNow: number;
   /** After a successful compaction, before the next regular Request reports usage: usage is **unknown** (not 0); the ring is drawn empty and the value shown as `—`. */
@@ -794,6 +815,8 @@ export function ChatInput({
   autoFocus?: boolean;
   /** Agent list of the current Project: the `/agent` command's candidates (without any, the command isn't offered). */
   agents: AgentSummary[];
+  /** The machine `agents` lives on, for their pictures; null (the default) for this server. */
+  agentsMachineId?: string | null;
   /** The Agent this composer already belongs to (the Session's, or the draft's selection): marked as the current entry in the `/agent` picker. */
   currentAgentId?: string;
   /**
@@ -819,6 +842,12 @@ export function ChatInput({
    * it and Send is held. Absent or null, nothing is checked and the server refuses instead.
    */
   goalPlugin?: GoalPluginGate | null;
+  /**
+   * The composer's switches (prompt-modes.ts): each one the Agent offers is a "+" menu entry, and
+   * each one on is a chip. The caller owns which are on and sends them with every Task but a goal,
+   * so a goal engaged here grays the entries out and hides the chips.
+   */
+  switches?: ComposerSwitches;
   /** Callback when selected skills change (check/prune; the clear after a successful send does not call back, same as onTextChange). */
   onSkillsChange?: (names: string[]) => void;
   /** Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching). */
@@ -870,6 +899,7 @@ export function ChatInput({
   controlRef?: RefObject<ComposerControl | null>;
 }) {
   const { locale } = useLocale();
+  const avatarSrc = useAgentAvatarSrc();
   // Admin-settable, delivered on /api/me: the pre-flight checks below and the numbers in their
   // messages both come from here, so what the composer refuses is exactly what the server would.
   const { uploadPolicy } = useAuth();
@@ -950,6 +980,27 @@ export function ChatInput({
       ? S.chat.goalBudgetValue(humanizeTokens(goalBudget))
       : S.chat.goalBudgetUnlimited;
   const goalGate = useGoalPluginGate(goalPlugin, goalOn);
+  /** The switches on, as their chips show them; none while a goal is engaged, which takes none. */
+  const switchesOn =
+    switches === undefined || goalOn
+      ? []
+      : switches.modes.filter((mode) => switches.on.includes(mode.name));
+  const flipSwitch = (name: string) => {
+    if (switches) switches.onChange(toggled(switches.on, name));
+  };
+  /** The switches as of the latest render, for an install that answers after it. */
+  const latestSwitches = useRef(switches);
+  latestSwitches.current = switches;
+  /**
+   * A mode the Agent lacks, picked from its offer: installed on the Agent, then switched on, as
+   * picking an installed one would. A refused install says why in a toast and turns nothing on.
+   */
+  const installSwitch = (name: string) => {
+    void switches?.install?.(name).then((installed) => {
+      const now = latestSwitches.current;
+      if (installed && now && !now.on.includes(name)) now.onChange([...now.on, name]);
+    });
+  };
   /**
    * Where a send with a staged chip would go — and, for a `/model` fork, whether it may go at
    * all right now (see stagedSendRoute): a fork branches a NEW session off this session's
@@ -1112,26 +1163,17 @@ export function ChatInput({
     const m = models?.find((x) => sameModelRef(x, modelRef));
     return m ? modelLabel(m) : (modelRef?.modelId ?? "…");
   })();
-  // The model cannot hold what the Agent is configured to compact at. Raised only in session
-  // state, where a Session id gives the dismissal a key and `/compact` is available to act on
-  // the advice; the draft composer has neither.
-  const windowNoticeKey =
-    sessionId !== undefined && modelRef
-      ? `${sessionId}\u0000${modelRef.provider}\u0000${modelRef.modelId}`
-      : null;
-  const [windowNoticeDismissed, setWindowNoticeDismissed] = useState(false);
-  // Re-read on every key change (a `/model` fork, a new Session) so a dismissal that belongs to
-  // another pairing never suppresses this one, and one that belongs to this pairing survives a
-  // trip away and back.
-  useEffect(() => {
-    setWindowNoticeDismissed(
-      windowNoticeKey !== null && dismissedWindowNotices.has(windowNoticeKey),
-    );
-  }, [windowNoticeKey]);
-  const windowNoticeOpen =
-    windowNoticeKey !== null &&
-    !windowNoticeDismissed &&
-    modelWindowBelowCompactionLimit(contextWindow, compactionLimit);
+  // Read from the module set at every render, so a dismissal survives a trip away and back and
+  // never suppresses another Session's or model's notice; a dismissal bumps the counter to render.
+  const [, setDismissals] = useState(0);
+  const attention = composerNotice({
+    sessionId,
+    model: modelRef,
+    refusalHandoff,
+    contextWindow,
+    compactionLimit,
+    dismissed: dismissedNotices,
+  });
   // The Agent the threshold confirmation is about to name. Its display name where it has one,
   // else the id, which is the same fallback the `/agent` picker draws rows with.
   const currentAgent = agents.find((a) => a.agentId === currentAgentId);
@@ -2039,9 +2081,9 @@ export function ChatInput({
             glyph: (
               <AgentAvatar
                 id={target.agentId}
-                name={agentDisplayName(target)}
                 size={13}
                 className="shrink-0 rounded-sm"
+                src={avatarSrc(target.agentId, agentsMachineId)}
               />
             ),
             tooltip: S.chat.handoffTargetTitle(agentDisplayName(target)),
@@ -2217,20 +2259,17 @@ export function ChatInput({
             agents={agents}
             {...(currentAgentId !== undefined ? { currentAgentId } : {})}
             onPick={pickHandoffTarget}
+            avatarSrc={(agentId) => avatarSrc(agentId, agentsMachineId)}
           />
         </SlashPicker>
       )}
 
-      {/* The Agent's compaction threshold is above what this model can hold, so compaction fires
-          at the window's edge instead of at the number the user set. Amber rather than muted
+      {/* A setting needs changing (`composerNotice` says which). Amber rather than muted
           body text like the notices below it: the other two describe what the composer is about
           to do, this one asks for a settings change, and `attention` is the tone for a thing
           waiting on the user. Dismissible, because keeping the threshold high on purpose is a
-          legitimate answer and a notice with no way down stops being read. The row wraps: when
-          the text (at its 15rem floor) and the buttons don't fit side by side, the buttons drop
-          to their own line and the text takes the full width. Squeezing the text column instead
-          grew the notice to ~490px at 390 wide and crushed the conversation above it. */}
-      {windowNoticeOpen && contextWindow !== undefined && compactionLimit !== undefined && (
+          legitimate answer and a notice with no way down stops being read. */}
+      {attention !== null && (
         // The shared notice: its buttons keep their labels whole, so where the sentence would
         // be left a few characters a line beside them (a phone at a large text size), they
         // drop to a row of their own instead.
@@ -2240,8 +2279,8 @@ export function ChatInput({
           dismiss={{
             label: S.chat.contextWindowUnderThresholdDismiss,
             onClick: () => {
-              if (windowNoticeKey !== null) dismissedWindowNotices.add(windowNoticeKey);
-              setWindowNoticeDismissed(true);
+              dismissedNotices.add(attention.key);
+              setDismissals((n) => n + 1);
             },
           }}
           {...(onOpenAgentSettings
@@ -2253,9 +2292,13 @@ export function ChatInput({
               }
             : {})}
         >
-          {S.chat.contextWindowUnderThreshold(
-            humanizeTokens(contextWindow),
-            humanizeTokens(compactionLimit),
+          {attention.kind === "refused" ? (
+            <RefusedHandoffNotice message={attention.message} onDetails={onShowRefusal} />
+          ) : (
+            S.chat.contextWindowUnderThreshold(
+              humanizeTokens(attention.window),
+              humanizeTokens(attention.threshold),
+            )
           )}
         </Notice>
       )}
@@ -2424,7 +2467,8 @@ export function ChatInput({
           pendingModel !== null ||
           selectedSkills.length > 0 ||
           references.length > 0 ||
-          goalOn ? (
+          goalOn ||
+          switchesOn.length > 0 ? (
             <ChipRow
               leading={
                 // Goal-mode chip: the budget stays compact as a value button; its editor is a
@@ -2439,7 +2483,27 @@ export function ChatInput({
                     onRemove={() => toggleGoal(false)}
                     control={goalBudgetPicker}
                   />
-                ) : undefined
+                ) : (
+                  // A switch's chip stays after a send: it holds until it is removed.
+                  switchesOn.map((mode) => (
+                    <Chip
+                      key={mode.name}
+                      label={mode.title}
+                      glyph={
+                        <SkillIcon
+                          icon={mode.icon}
+                          fallback={ICONS.fishHook}
+                          size={13}
+                          className="text-fg-muted"
+                        />
+                      }
+                      tooltip={mode.description}
+                      tooltipExtra
+                      removeLabel={S.chat.switchOff(mode.title)}
+                      onRemove={() => flipSwitch(mode.name)}
+                    />
+                  ))
+                )
               }
               chips={switchChips}
               onRemove={removeChip}
@@ -2551,6 +2615,50 @@ export function ChatInput({
                     disabled: running || compacting || busy,
                     onSelect: () => toggleGoal(!goalOn),
                   },
+                  // A switch holds for the messages that follow, so it stays reachable mid-run.
+                  ...(switches?.modes ?? []).map((mode) => ({
+                    key: `switch:${mode.name}`,
+                    // Drawn like the entries above, whose path glyphs the menu sets in the
+                    // muted subtle ink at the inline size: a plugin's mark takes the same.
+                    icon: (
+                      <SkillIcon
+                        icon={mode.icon}
+                        fallback={ICONS.fishHook}
+                        size={ICON_SIZE.inlineGlyph}
+                        className="text-fg-subtle"
+                      />
+                    ),
+                    label: mode.title,
+                    desc: mode.description,
+                    active: switches?.on.includes(mode.name) === true,
+                    disabled: goalOn,
+                    onSelect: () => flipSwitch(mode.name),
+                  })),
+                  // The composer modes the Agent lacks, greyed, each picked to install it.
+                  ...(switches?.install !== undefined ? (switches.offers ?? []) : []).map(
+                    (mode) => ({
+                      key: `offer:${mode.name}`,
+                      icon: (
+                        <SkillIcon
+                          icon={mode.icon}
+                          fallback={ICONS.fishHook}
+                          size={ICON_SIZE.inlineGlyph}
+                          className="text-fg-subtle"
+                        />
+                      ),
+                      label: mode.title,
+                      desc: mode.description,
+                      active: false,
+                      offer: true,
+                      trailing: mode.installing ? (
+                        S.chat.switchInstalling
+                      ) : (
+                        <span className="text-link">{S.chat.switchInstall}</span>
+                      ),
+                      disabled: goalOn || mode.installing,
+                      onSelect: () => installSwitch(mode.name),
+                    }),
+                  ),
                 ]}
                 footer={<SteerModeRow steerMode={steerMode} onChangeSteerMode={setSteerMode} />}
                 direction={models && onChangeModel ? "down" : "up"}

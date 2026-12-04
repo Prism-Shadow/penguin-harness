@@ -13,7 +13,9 @@ export default defineConfig({
   // reset-admin-password are side-effect-free for CLI pre-checks and the offline
   // admin-password rescue); "./secret-file" is the shared symlink-safe writer;
   // "./hmr/manifest" is the host-less harness.json reader the CLI's thin loader
-  // resolves the current cli bundle through, and "./version-report" is the shared
+  // resolves the current cli bundle through, "./cli-shim" is the shim module that also
+  // answers "which entry runs this command" — the answer that loader and shim both act
+  // on — and "./version-report" is the shared
   // assembler `penguin version` and GET /api/version both render (core plus that
   // same reader — no server). There is deliberately no
   // "./platform" subpath: src/hmr/entry.ts (this package's platform artifact
@@ -41,6 +43,9 @@ export default defineConfig({
     "auth/session-scope": "src/auth/session-scope.ts",
     "secret-file": "src/secret-file.ts",
     "hmr/manifest": "src/hmr/manifest.ts",
+    "pushed-build": "src/hmr/pushed-build.ts",
+    "harness-meta": "src/harness-meta.ts",
+    "cli-shim": "src/services/cli-shim.ts",
     "version-report": "src/version-report.ts",
     // "./plugin": the surface plugin PACKAGES compile against. Plugins live outside
     // this bundle entirely — they are configuration resolved from the installation,
@@ -57,6 +62,11 @@ export default defineConfig({
     // "./cli/serve": the serve group's code half — `registerCliCommands`, imported by the
     // host only when a dispatch names one of the package's keys.
     "cli/serve": "src/cli/serve.ts",
+    // "./cli": the five resource commands (agent/project/schedule/cost/config) and the
+    // server-backed command code they share (connection client, sign-in session, table
+    // renderer, approval parsing). The CLI's build collects their @Component contributions
+    // and its commands import them back through this subpath.
+    "cli/index": "src/cli/index.ts",
   },
   format: ["esm"],
   target: "node24",
@@ -71,8 +81,33 @@ export default defineConfig({
   // Where each telemetry probe is recorded, for the performance panel's links (see that module).
   define: probeSitesDefine(["packages/server/src"]),
   // The hot-update mechanism is a package for the boundary, not for npm (it is `private`):
-  // inlined here so this package's published dist stays self-contained.
-  noExternal: ["@prismshadow/penguin-hmr"],
+  // inlined here so this package's published dist stays self-contained. So is the theme-pack
+  // validator, a private source package; its own dependencies (css-tree, fflate) stay imports and
+  // are this package's dependencies. And so is the UI package's clean-baseline rule table, the
+  // one subpath of it the server imports (`@prismshadow/penguin-ui/pack-rules`, which reaches
+  // nothing but two small modules): the published UI package does not export it.
+  noExternal: [
+    // The domain libraries are server code by another address: a hot push ships the
+    // server bundle alone, so its migrations and connection module ride in it.
+    "@prismshadow/penguin-library-db",
+    "@prismshadow/penguin-library-setting",
+    "@prismshadow/penguin-library-auth",
+    "@prismshadow/penguin-library-observability",
+    "@prismshadow/penguin-library-trace",
+    "@prismshadow/penguin-library-project",
+    "@prismshadow/penguin-library-session",
+    "@prismshadow/penguin-library-messaging",
+    "@prismshadow/penguin-library-organization",
+    "@prismshadow/penguin-library-agent-api",
+    "@prismshadow/penguin-library-http",
+    "@prismshadow/penguin-library-machine",
+    "@prismshadow/penguin-library-model",
+    "@prismshadow/penguin-library-workbench",
+
+    "@prismshadow/penguin-hmr",
+    "@prismshadow/penguin-theme-pack",
+    "@prismshadow/penguin-ui",
+  ],
   // Scripts that run somewhere else, as REAL files beside the bundles: the release installers
   // a remote install feeds to the far side (the one thing that has to arrive before the CLI
   // does; everything after is a `penguin` subcommand the machine already has). Each is

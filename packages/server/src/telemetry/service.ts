@@ -16,7 +16,7 @@ import type {
   TelemetrySample,
   TelemetrySampleInput,
 } from "../api/types.js";
-import type { Settings } from "../mechanisms/settings.js";
+import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Telemetry } from "../mechanisms/telemetry.js";
 import { SampleRing, selectSamples } from "./buffer.js";
 

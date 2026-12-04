@@ -12,11 +12,14 @@ export * from "./hooks";
 export * from "./tokens";
 export * from "./strings";
 export * from "./icon-scale";
+export * from "./layers";
 
 // W1 — icons: the glyph registry and its renderer, the chevron, the fixed-grid marks, the
 // spinner, logos and avatars.
 export * from "./components/icons/icons";
 export * from "./components/icons/glyph-icon/glyph-icon";
+export * from "./components/icons/image-icon/image-icon";
+export * from "./components/icons/app-icon-shape/app-icon-shape";
 export * from "./components/icons/chevron/chevron";
 export * from "./components/icons/marks/marks";
 export * from "./components/icons/spinner/spinner";
@@ -24,6 +27,10 @@ export * from "./components/icons/logos/provider-logo";
 export * from "./components/icons/logos/penguin-logo";
 export * from "./components/icons/avatars/avatar";
 export * from "./components/icons/avatars/agent-avatar";
+export * from "./components/icons/avatars/agent-palette";
+export * from "./components/icons/avatars/agent-accessory";
+export { AGENT_AVATAR_VARIANT_NAMES } from "./components/icons/avatars/agent-avatar-variants";
+export type { AgentAvatarVariant } from "./components/icons/avatars/agent-avatar-variants";
 export * from "./components/icons/avatars/user-avatar";
 export * from "./components/icons/avatars/avatar-stack";
 
@@ -85,6 +92,7 @@ export * from "./components/overlays/dropdown/dropdown";
 export * from "./components/overlays/menu/menu";
 export * from "./components/overlays/portal-panel/context-menu";
 export * from "./components/overlays/portal-panel/use-row-context-menu";
+export * from "./components/overlays/context-menu/context-menu";
 export * from "./components/forms/select/form-picker";
 export * from "./components/overlays/tooltip/tooltip";
 
@@ -98,7 +106,9 @@ export * from "./components/overlays/report-dialog/report-dialog";
 // errors offer one, where reports open from, and the crash notice.
 export * from "./components/report/redact";
 export * from "./components/report/error-report";
-export * from "./components/report/seriousness";
+export * from "./components/report/reportable";
+export * from "./components/report/failure";
+export * from "./components/report/failure-text";
 export * from "./components/report/report-store";
 export * from "./components/report/report-host";
 export * from "./components/report/report-action";
@@ -108,6 +118,8 @@ export * from "./components/overlays/paged-dialog/paged-dialog";
 export * from "./components/overlays/drawer/drawer";
 export * from "./components/overlays/drawer/sheet";
 export * from "./components/overlays/lightbox/lightbox";
+// A surface that unfolds in place from its trigger, as a launcher's folder does.
+export * from "./components/overlays/unfold-surface/unfold-surface";
 // The unsaved-changes guard: the registry every dirty form and every save in flight joins, the
 // hooks that join it and guard a dialog's close, and the host that draws the one discard prompt
 // and the unload guard.
@@ -129,9 +141,13 @@ export * from "./components/overlays/progress-toasts/progress-toasts";
 // language tables, the type roles, and the diff viewer. The Shiki engine is not here: it is the
 // `./highlighter` subpath, so no static import of this barrel reaches it.
 export * from "./components/content/prose/prose";
+export { ProseBlockTrailerProvider } from "./components/content/prose/block-trailer";
+export type { ProseBlockTrailer } from "./components/content/prose/block-trailer";
 export * from "./components/content/prose/markdown-plugins";
+export * from "./components/content/prose/site-markdown-plugins";
 export * from "./components/content/code-block/code-block";
 export * from "./components/content/code-block/code-languages";
+export * from "./components/content/code-block/code-place";
 export * from "./components/content/typography/typography";
 export * from "./components/content/clamped-text/clamped-text";
 export * from "./components/content/diff-viewer/diff-viewer";
@@ -159,12 +175,13 @@ export * from "./components/content/a2ui/chart-block";
 export * from "./components/content/a2ui/resources-block";
 
 // W4-A — navigation, notices and readings: the tab bar, the grouped list's header, folder, more
-// row and pager, the create pair, the notice with its variants and the page to-do built on it,
-// the progress bar, the duration slot and its live clock, the beta tag, the disclosure row, and
-// the stat tile and chip.
+// row and pager (with the page number a reader can type over), the create pair, the notice with
+// its variants and the page to-do built on it, the progress bar, the duration slot and its live
+// clock, the beta tag, the disclosure row, and the stat tile and chip.
 export * from "./components/navigation/tabs/tabs";
 export * from "./components/navigation/group-header/group-header";
 export * from "./components/navigation/group-header/pager";
+export * from "./components/navigation/group-header/page-field";
 export * from "./components/actions/create-buttons/create-buttons";
 export * from "./components/feedback/notice/notice";
 export * from "./components/feedback/todo-notice/todo-notice";
@@ -180,6 +197,7 @@ export * from "./components/feedback/retry-status/retry-status";
 export * from "./components/feedback/transfer-progress/transfer-progress";
 export * from "./components/feedback/beta-badge/beta-badge";
 export * from "./components/layout/disclosure-row/disclosure-row";
+export * from "./components/layout/disclosure-row/disclosure-control";
 export * from "./components/data/stat-tile/stat-tile";
 export * from "./components/data/stat-chip/stat-chip";
 
@@ -293,15 +311,20 @@ export * from "./components/shell/dock-frame/dock-frame";
 export * from "./components/shell/dock-picker/dock-picker";
 export * from "./components/shell/panels-toolbar/panels-toolbar";
 export * from "./components/shell/launcher/launcher";
+// The floating ball built on the launcher's ball: drags to an edge and tucks away there.
+export * from "./components/shell/floating-ball/floating-ball";
+export * from "./components/shell/floating-ball/floating-ball-geometry";
 
 // W7-B — the shell: the app window and its columns, the folded rail, the phone's top bar, the
 // pinned sidebar's frame with its nav fold, list header and controls, and the conversation row
 // with the hover actions it shares.
 export * from "./components/shell/app-shell/app-shell";
+export * from "./components/shell/app-window/app-window";
 export { WallpaperSurface } from "./components/shell/app-shell/wallpaper";
 export type { WallpaperStyle } from "./components/shell/app-shell/wallpaper";
 export * from "./components/shell/rail/rail";
 export * from "./components/shell/mobile-top-bar/mobile-top-bar";
+export * from "./components/shell/window-band/window-band";
 export * from "./components/shell/sidebar-frame/sidebar-frame";
 export * from "./components/shell/session-row/session-row";
 
@@ -332,3 +355,30 @@ export * from "./components/layout/measure/use-measured-width";
 // which the Workspace Files panel and the organization handbook both lay out with.
 export * from "./components/files/files-frame/files-layout";
 export * from "./components/files/files-frame/files-frame";
+
+// Things in a catalogue and on an Agent — the Plugins page and an Agent's plugin sub-pages: the
+// card a thing wears in a grid with its controls and the grid it sits in, the facts line, the
+// status as a glyph and a word, the flat glyph that acts, a detail section's one-line rows, and
+// the sub-page switch under a tab.
+export * from "./components/data/entity-card/entity-card";
+export * from "./components/data/meta-line/meta-line";
+export * from "./components/feedback/status-mark/status-mark";
+export * from "./components/actions/glyph-action/glyph-action";
+export * from "./components/data/fact-row/fact-row";
+export * from "./components/navigation/sub-page-bar/sub-page-bar";
+
+// Dates and times: the date, time, date-and-time and date-range fields, pickers after iOS's that
+// write the native inputs' formats (`YYYY-MM-DD`, `HH:mm`, `YYYY-MM-DDTHH:mm`).
+export { DateField } from "./components/forms/date-time/date-field";
+export type { DateFieldProps } from "./components/forms/date-time/date-field";
+export { TimeField } from "./components/forms/date-time/time-field";
+export type { ClockProps, TimeFieldProps } from "./components/forms/date-time/time-field";
+export { DateTimeField } from "./components/forms/date-time/date-time-field";
+export type { DateTimeFieldProps } from "./components/forms/date-time/date-time-field";
+export { DateRangeField } from "./components/forms/date-time/date-range-field";
+export type {
+  DateRangeFieldProps,
+  DateRangeValue,
+} from "./components/forms/date-time/date-range-field";
+export type { PickerFieldProps } from "./components/forms/date-time/picker-trigger";
+export type { HourCycle } from "./components/forms/date-time/date-locale";

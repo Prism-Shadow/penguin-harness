@@ -4,8 +4,6 @@
  * person reads is the content an install takes. Pure: no I/O, so the web bundles the same
  * copy through `@prismshadow/penguin-server/api`.
  */
-import type { PluginIndexEntry } from "./types.js";
-
 const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** `1.2.3-rc.1` as numbers and a prerelease tag; null when it is not a version. */
@@ -81,11 +79,11 @@ export function satisfies(version: string, range: string | undefined): boolean {
  * entry without an integrity is never taken — a fetched copy could not be checked — and is
  * named when it is all there is.
  */
-export function pickIndexEntry(
-  entries: readonly PluginIndexEntry[],
+export function pickIndexEntry<E extends { name: string; version: string; integrity?: string }>(
+  entries: readonly E[],
   name: string,
   ask: { version?: string; integrity?: string },
-): PluginIndexEntry | { refused: string } {
+): E | { refused: string } {
   const listed = entries.filter((e) => e.name === name);
   if (listed.length === 0) {
     return { refused: `'${name}' is in none of the plugin index's sources` };

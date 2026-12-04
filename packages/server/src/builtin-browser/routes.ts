@@ -16,8 +16,10 @@
  *   POST   /tabs/:tab/navigate|scan|exec|click|type|screenshot|cdp   the agent's actions
  *   GET    /tabs/:id/view              a hosted tab's picture, as an event stream (hosted-routes.ts)
  *   POST   /tabs/:id/input             a viewer's mouse, wheel and keys for a hosted tab
- *   GET    /import/sources             system browser profiles that can be imported (built-in)
- *   POST   /import                     import cookies and / or history from one (built-in)
+ *   GET    /import/sources             system browser profiles that can be imported, and the
+ *                                      caller's connected Chrome extension (built-in)
+ *   POST   /import                     import cookies and / or history from one (built-in); through
+ *                                      the extension, once the user allows it in Chrome
  *   GET    /settings                   the browser's settings (its homepage, the hosted Chrome's path); admins
  *   PUT    /settings                   change them: {homepage?: address | null, chromePath?: path | null},
  *                                      a field left out kept as it is; admins
@@ -60,7 +62,7 @@ import type {
 import { requireHuman } from "../auth/middleware.js";
 import type { AppEnv } from "../auth/middleware.js";
 import { HttpError, errorBody } from "../http/errors.js";
-import { publicOriginOf } from "../http/public-origin.js";
+import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 import { badRequest } from "../http/validate.js";
 import { isPenguinExtensionOrigin } from "./extension-origin.js";
 import type { ExtensionPairing } from "./extension-pairing.js";
@@ -445,10 +447,12 @@ export function builtinBrowserRoutes(
     return c.json({ result });
   });
 
-  app.get("/import/sources", (c) =>
-    c.json({
-      sources: browser.listImportSources(queryActor(c)),
-    } satisfies BuiltinBrowserImportSourcesResponse),
+  app.get("/import/sources", async (c) =>
+    c.json(
+      (await browser.listImportSources(
+        queryActor(c),
+      )) satisfies BuiltinBrowserImportSourcesResponse,
+    ),
   );
 
   app.post("/import", async (c) => {

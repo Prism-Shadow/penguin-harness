@@ -6,7 +6,7 @@
  * this one): the request goes to that server and the local change to its state.
  */
 import type { BrowserBackend, BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
-import { toastAttention, toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { toastAttention, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
 import { ApiError } from "../../api/client";
 import { apiErrorText } from "../../lib/api-error";
@@ -91,7 +91,7 @@ async function openInScope(
     );
     return tab;
   } catch (err) {
-    toastError(S.builtinBrowser.openFailed(apiErrorText(err)));
+    toastApiError(err, { text: S.builtinBrowser.openFailed(apiErrorText(err)) });
     if (err instanceof ApiError && err.code === "browser_unavailable") {
       void refreshBrowserStatus(server);
     }
@@ -165,7 +165,7 @@ export function closeRemoteTab(
   dispatchBrowser({ type: "chrome-closed", tabId, backend }, server);
   void api.closeBuiltinBrowserTab(tabId, server).catch((err: unknown) => {
     if (!(err instanceof ApiError && err.status === 404)) {
-      toastError(S.builtinBrowser.closeFailed(apiErrorText(err)));
+      toastApiError(err, { text: S.builtinBrowser.closeFailed(apiErrorText(err)) });
     }
   });
 }
@@ -173,7 +173,7 @@ export function closeRemoteTab(
 /** Loads an address in a tab this window hosts no page for (the user's Chrome, a server's own). */
 export function navigateRemoteTab(tabId: number, url: string, server: string | null = null): void {
   void api.navigateBuiltinBrowserTab(tabId, url, server).catch((err: unknown) => {
-    toastError(S.builtinBrowser.openFailed(apiErrorText(err)));
+    toastApiError(err, { text: S.builtinBrowser.openFailed(apiErrorText(err)) });
   });
 }
 
@@ -193,7 +193,7 @@ export async function switchBrowserBackend(
     if (err instanceof ApiError && err.code === "action_in_flight") {
       toastAttention(S.builtinBrowser.switchRefused);
     } else {
-      toastError(S.builtinBrowser.switchFailed(apiErrorText(err)));
+      toastApiError(err, { text: S.builtinBrowser.switchFailed(apiErrorText(err)) });
     }
     return false;
   }

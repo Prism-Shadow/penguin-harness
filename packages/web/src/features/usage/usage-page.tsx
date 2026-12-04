@@ -1,7 +1,8 @@
 /**
  * Cost and usage center:
  * top filters for Agent / Model + a date-range preset (trailing last hour /
- * last 24 hours, calendar 7/30/90 days, or a custom pair of date inputs);
+ * last 24 hours, calendar 7/30/90 days, or a custom range, whose two dates are picked in the
+ * range picker that shows beside it only then);
  * the range alone decides the time-series precision, so there is no second
  * control for it (controls have no external title — the explanation is
  * written into the dropdown options themselves);
@@ -25,13 +26,13 @@
  * of them is what keeps an entity's history from sliding onto the wrong
  * intervals. Each chart marks the skipped intervals on its own axis.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import type { ModelRefDto, UsageBucket, UsageResponse } from "@prismshadow/penguin-server/api";
 import {
   Card,
   CardHeader,
-  Input,
+  DateRangeField,
   PageFrame,
   PageHeader,
   Select,
@@ -40,7 +41,6 @@ import {
 } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
 import { S } from "../../lib/strings";
-import { apiErrorText } from "../../lib/api-error";
 import { useDocumentTitle } from "../../lib/use-document-title";
 import { useUpdateBadges, dismissTodo, refreshProjectTodos } from "../todos";
 import { formatMoney, humanizeTokens } from "../../lib/format";
@@ -54,6 +54,7 @@ import { RequestsChart, TokenBarChart, TokenLegend, type TokenLegendKey } from "
 import {
   compactCounts,
   compactSeries,
+  isoDate,
   presetDefaultGranularity,
   presetRange,
   presetTsWindow,
@@ -64,6 +65,7 @@ import {
 import { ErrorsPanel } from "./errors-panel";
 import { PerformancePanel } from "./performance-panel";
 import { useAuth } from "../../state/auth";
+import { failureNode } from "../../lib/failure";
 
 /** A summary card's stat row: name on the left, value on the right — each item on its own row, so a narrow card no longer crams them into one wrapping line. */
 function SummaryRow({
@@ -80,19 +82,26 @@ function SummaryRow({
 }) {
   const tone = muted ? "text-gray-500 dark:text-gray-400" : "text-gray-900 dark:text-gray-100";
   return (
-    <div className="flex items-baseline justify-between gap-2">
-      <span className="shrink-0 text-xs text-gray-500 dark:text-gray-400">
+    <div data-slot="row" className="flex items-baseline justify-between gap-2">
+      <span data-slot="label" className="shrink-0 text-xs text-gray-500 dark:text-gray-400">
         {label}
         {sup && <sup className="ml-px">*</sup>}
       </span>
-      <span className={`min-w-0 truncate font-mono text-sm font-semibold tabular-nums ${tone}`}>
+      <span
+        data-slot="figure"
+        className={`min-w-0 truncate font-mono text-sm font-semibold tabular-nums ${tone}`}
+      >
         {value}
       </span>
     </div>
   );
 }
 
-/** Usage summary card: a title + Token / request count / cost each on their own row. */
+/**
+ * Usage summary card: a title + Token / request count / cost each on their own row. It carries
+ * the `ui-ledger` hook, its rows the `row` slot, each a `label` beside its `figure`, so a theme
+ * may set the three cards apart as a ledger of their own.
+ */
 function SummaryCard({
   title,
   bucket,
@@ -103,7 +112,7 @@ function SummaryCard({
   currency: "USD" | "CNY";
 }) {
   return (
-    <Card>
+    <Card className="ui-ledger">
       <CardHeader title={title} />
       <div className="space-y-1">
         <SummaryRow label={S.usage.tokens} value={humanizeTokens(bucket.total)} />
@@ -223,7 +232,7 @@ export function UsagePage() {
    * changes nothing (the panel's fetch effect depends on that identity).
    */
   const [loaded, setLoaded] = useState<LoadedRange>(() => ({ preset, from, to }));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   // The legend / control state that lives in the card headers (ChartCard's
   // extra) while the marks live inside the cards, lifted to this level.
   const [tokenBucket, setTokenBucket] = useState<TokenLegendKey | null>(null);
@@ -257,7 +266,9 @@ export function UsagePage() {
       setData(scoped(projectId, res));
       setLoaded({ preset, ...range });
     } catch (e) {
-      if (ask === asked.current) setError(apiErrorText(e));
+      if (ask === asked.current) {
+        setError(failureNode(e, { what: "the Cost Center could not be loaded" }));
+      }
     }
   }, [projectId, preset, from, to, agentFilter, modelFilter?.provider, modelFilter?.modelId]);
 
@@ -360,7 +371,8 @@ export function UsagePage() {
                 ))}
               </Select>
             </div>
-            {/* Date range: trailing windows and quick presets, with "custom" revealing the two date inputs */}
+            {/* Date range: the trailing windows, the calendar presets, and "custom", which reveals
+                the range field */}
             <div className="w-28">
               <Select
                 size="sm"
@@ -386,24 +398,19 @@ export function UsagePage() {
               </Select>
             </div>
             {preset === "custom" && (
-              /* A dash between the two inputs stands in for a "from/to" label */
-              <div className="flex items-center gap-1.5">
-                <Input
+              /* The custom range's two dates, shown only while the range is the custom one: a
+                 preset names its own span in the Select, so it has nothing to pick here. As wide
+                 as its two full dates in the theme's face, which differs from theme to theme,
+                 and narrower only when the row has no room. */
+              <div className="max-w-full">
+                <DateRangeField
                   size="sm"
-                  type="date"
-                  aria-label={S.usage.from}
-                  value={from}
-                  onChange={(e) => applyRange("custom", e.target.value, to)}
-                />
-                <span className="shrink-0 text-gray-400" aria-hidden>
-                  –
-                </span>
-                <Input
-                  size="sm"
-                  type="date"
-                  aria-label={S.usage.to}
-                  value={to}
-                  onChange={(e) => applyRange("custom", from, e.target.value)}
+                  aria-label={S.usage.rangeDates}
+                  required
+                  from={from}
+                  to={to}
+                  max={isoDate(new Date())}
+                  onChange={(range) => applyRange("custom", range.from, range.to)}
                 />
               </div>
             )}
@@ -448,6 +455,7 @@ export function UsagePage() {
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <ChartCard title={S.usage.chartRequestsByAgent}>
             <RequestsChart
+              label={S.usage.chartRequestsByAgent}
               series={plotted.points}
               entities={agentEntities}
               granularity={data.granularity}
@@ -456,6 +464,7 @@ export function UsagePage() {
           </ChartCard>
           <ChartCard title={S.usage.chartRequestsByModel}>
             <RequestsChart
+              label={S.usage.chartRequestsByModel}
               series={plotted.points}
               entities={modelEntities}
               granularity={data.granularity}
@@ -468,6 +477,7 @@ export function UsagePage() {
             extra={<TokenLegend active={tokenBucket} onHover={setTokenBucket} />}
           >
             <TokenBarChart
+              label={S.usage.chartTokenTrend}
               series={plotted.points}
               granularity={data.granularity}
               legend={tokenBucket}
@@ -476,6 +486,7 @@ export function UsagePage() {
           </ChartCard>
           <ChartCard title={S.usage.chartCostTrend}>
             <TrendChart
+              label={S.usage.chartCostTrend}
               series={plotted.points}
               granularity={data.granularity}
               currency={currency}

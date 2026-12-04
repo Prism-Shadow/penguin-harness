@@ -50,16 +50,18 @@ import {
   Menu,
   MenuItem,
   MenuSeparator,
+  FailureText,
   Notice,
   toastSuccess,
   usePointerDrag,
+  type Failure,
 } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
 import { S } from "../../lib/strings";
-import { apiErrorText } from "../../lib/api-error";
 import { useDocumentTitle } from "../../lib/use-document-title";
 import { toneInk } from "../../lib/tone";
 import { useCompany } from "./company-state";
+import { useProject } from "../../state/project";
 import { useLiveSessionStatuses } from "../../state/sessions";
 import { useTheme } from "../../state/theme";
 import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
@@ -90,6 +92,7 @@ import {
   type EmployeeEdit,
 } from "./employee-dialogs";
 import { toastApiError } from "../../lib/toast-api-error";
+import { failureOf } from "../../lib/failure";
 
 /** Node-menu glyphs: the open door of a desk session, a plus person for hiring, a coin for budget, the composer's spark for the thinking level, an arrow for the line, a turning arrow for a fresh desk, a door out for leaving. */
 const MENU_ICONS = {
@@ -140,10 +143,12 @@ export function OrgChartPage() {
   const { projectId, orgId, org } = useOrg();
   const navigate = useNavigate();
   const company = useCompany();
+  const { reloadAgents } = useProject();
   const { currency } = useTheme();
   useDocumentTitle(org ? `${org.name} · ${S.nav.org.chart}` : S.nav.org.chart);
   const [chart, setChart] = useState<OrgChartResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** The last read's failure: its words, and its report when it offers one. */
+  const [error, setError] = useState<Failure | null>(null);
   const [hireFor, setHireFor] = useState<OrgEmployeeItem | null>(null);
   const [profileFor, setProfileFor] = useState<OrgEmployeeItem | null>(null);
   const [editFor, setEditFor] = useState<{ employee: OrgEmployeeItem; edit: EmployeeEdit } | null>(
@@ -170,7 +175,7 @@ export function OrgChartPage() {
       setChart(await api.getOrgChart(projectId, orgId));
       setError(null);
     } catch (e) {
-      setError(apiErrorText(e));
+      setError(failureOf(e, { what: "an organization's chart could not be read" }));
     }
   }, [projectId, orgId]);
   // A run starting moves a state dot, a ticket change can attach a session to an employee, and
@@ -354,6 +359,9 @@ export function OrgChartPage() {
       // refreshes for a departure: without this the employee's row stays until one does.
       void company.reloadOrgChart();
       void company.reloadOrgSessions();
+      // The Agent stays, no longer this organization's employee: the Agent list carries every
+      // employment mark the shell shows, so it is read again.
+      void reloadAgents().catch(() => undefined);
     } catch (e) {
       toastApiError(e);
     } finally {
@@ -365,7 +373,7 @@ export function OrgChartPage() {
     return (
       <OrgPage title={S.nav.org.chart} info={S.company.chart.info}>
         <EmptyState
-          title={error}
+          title={<FailureText failure={error} />}
           action={<Button onClick={() => void load()}>{S.common.retry}</Button>}
         />
       </OrgPage>
@@ -500,7 +508,7 @@ export function OrgChartPage() {
           className="mb-3"
           retry={{ label: S.common.retry, onClick: () => void load() }}
         >
-          {S.company.chart.refreshFailed(error)}
+          <FailureText failure={{ ...error, text: S.company.chart.refreshFailed(error.text) }} />
         </Notice>
       )}
       {ceoMissing && (

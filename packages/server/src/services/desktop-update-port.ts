@@ -245,4 +245,7 @@ export function wireShellUpdatePort(
   desktop.onCommand((command) => {
     port.postMessage({ type: "host-command", command } satisfies HostCommandMessage);
   });
+  desktop.onOpenWindowCommand(() => {
+    port.postMessage({ type: "desktop-open-window" } satisfies DesktopOpenWindowMessage);
+  });
 }

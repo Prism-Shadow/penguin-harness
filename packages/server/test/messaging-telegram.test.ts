@@ -65,7 +65,7 @@ import type {
   TelegramBindingResponse,
   TelegramTestResponse,
 } from "../src/api/types.js";
-import { ProjectsRepo } from "../src/db/repos/projects.js";
+import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import type { RuntimeSession } from "../src/runtime/session-manager.js";
 import {
   MESSAGING_INBOUND_IMAGE_MAX_BYTES,

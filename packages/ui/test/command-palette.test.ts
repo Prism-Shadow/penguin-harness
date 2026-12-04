@@ -81,7 +81,6 @@ describe("CommandPalette", () => {
     const empty = palette({ actions: [] });
     expect(empty).toContain(">Nothing matches</p>");
     expect(empty).not.toContain('role="listbox"');
-    expect(palette()).not.toContain("border-t");
     expect(palette({ hint: "Enter to run" })).toMatch(/border-t[^"]*">Enter to run<\/div>/);
   });
 

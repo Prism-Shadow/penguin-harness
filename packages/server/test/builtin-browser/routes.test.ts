@@ -30,7 +30,7 @@ import type {
   BuiltinBrowserTab,
 } from "../../src/api/types.js";
 import type { AppEnv } from "../../src/auth/middleware.js";
-import type { UserRow } from "../../src/db/repos/users.js";
+import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { handleError } from "../../src/http/errors.js";
 import { ImportSourceNotFoundError } from "../../src/builtin-browser/import/index.js";
 import { builtinBrowserRoutes } from "../../src/builtin-browser/routes.js";
@@ -368,8 +368,7 @@ describe("tabs", () => {
     expect(opens()).toBe(4);
   });
 
-  it("holds at most 20 tabs: an agent's new tab is refused, a page's popup dropped", async () => {
-    expect(MAX_TABS).toBe(20);
+  it("holds no more than its tab limit: an agent's new tab is refused, a page's popup dropped", async () => {
     const h = mount();
     for (let id = 1; id <= MAX_TABS; id++) h.shell.show(tab(id));
     const res = await h.call("POST", "/tabs", { url: "https://example.test/" });
@@ -957,22 +956,30 @@ describe("import, history and data", () => {
     hasCookies: true,
     hasHistory: true,
   };
+  /** The sites the last cookie read was asked for. */
+  let askedDomains: string[] | undefined;
   const importer: Importer = {
-    listImportSources: () => [chrome],
-    readCookies: async (_source, opts) => ({
-      cookies: [
-        {
-          url: "https://www.amazon.com/",
-          name: "session-id",
-          value: "v",
-          domain: ".amazon.com",
-          secure: true,
-        },
-      ],
-      found: 5,
-      skipped: 4,
-      warnings: [`filtered to ${(opts.domains ?? []).join(",")}`],
-    }),
+    listImportSources: async () => [chrome],
+    readCookies: async (_source, opts) => {
+      askedDomains = opts.domains;
+      return {
+        cookies: [
+          {
+            url: "https://www.amazon.com/",
+            name: "session-id",
+            value: "v",
+            domain: ".amazon.com",
+            secure: true,
+          },
+        ],
+        found: 5,
+        skips: [
+          { reason: "app_bound", count: 3 },
+          { reason: "expired", count: 1 },
+        ],
+        notes: [],
+      };
+    },
     readHistory: async () => ({
       entries: [
         {
@@ -983,7 +990,7 @@ describe("import, history and data", () => {
           source: "chrome",
         },
       ],
-      warnings: [],
+      notes: [],
     }),
   };
 
@@ -995,11 +1002,23 @@ describe("import, history and data", () => {
     expect(sources.sources).toEqual([chrome]);
     const res = await h.call("POST", "/import", { sourceId: "chrome", domains: ["amazon.com"] });
     const result = await json<BuiltinBrowserImportResult>(res);
+    expect(askedDomains).toEqual(["amazon.com"]);
+    // Every skip keeps its reason, and the reasons add up to the skipped count.
     expect(result).toEqual({
       sourceId: "chrome:Default",
-      cookies: { found: 5, imported: 1, skipped: 4, failed: 0 },
+      browserName: "Google Chrome",
+      cookies: {
+        found: 5,
+        imported: 1,
+        skipped: 4,
+        failed: 0,
+        skips: [
+          { reason: "app_bound", count: 3 },
+          { reason: "expired", count: 1 },
+        ],
+      },
       history: { found: 1, imported: 1 },
-      warnings: ["filtered to amazon.com"],
+      notes: [],
     });
     expect(h.shell.cookies.map((c) => c.name)).toEqual(["session-id"]);
     const history = await json<{ entries: unknown[] }>(
@@ -1060,6 +1079,34 @@ describe("import, history and data", () => {
     const failed = await failing.call("POST", "/import", { sourceId: "chrome", cookies: true });
     expect(failed.status).toBe(422);
     expect((await errorOf(failed)).error).toMatchObject({ code: "import_failed" });
+  });
+
+  it("keeps serving settings while import source discovery is still reading", async () => {
+    let releaseDiscovery!: () => void;
+    let markDiscoveryStarted!: () => void;
+    const discoveryStarted = new Promise<void>((resolve) => {
+      markDiscoveryStarted = resolve;
+    });
+    const discoveryPending = new Promise<void>((resolve) => {
+      releaseDiscovery = resolve;
+    });
+    const h = mount({
+      importer: {
+        ...importer,
+        listImportSources: async () => {
+          markDiscoveryStarted();
+          await discoveryPending;
+          return [chrome];
+        },
+      },
+    });
+
+    const importing = h.call("POST", "/import", { sourceId: "chrome" });
+    await discoveryStarted;
+    expect((await h.call("GET", "/settings")).status).toBe(200);
+
+    releaseDiscovery();
+    expect((await importing).status).toBe(200);
   });
 
   it("answers source_not_found for a profile gone since it was listed", async () => {

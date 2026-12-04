@@ -181,7 +181,7 @@ export function createWslProvider(
       if (state === null) {
         throw new Error("penguin-wsl cannot confine: the sandbox distro is not initialized");
       }
-      let job = launchJob(argv, policy, settings(), state);
+      let job = launchJob(argv, policy, settings(), state, node);
       if (argv[0] === node) {
         if (!nodeReady) {
           ensureNode();

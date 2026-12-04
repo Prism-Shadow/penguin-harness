@@ -242,7 +242,10 @@ describe("POST /api/desktop/window", () => {
       const api = apiClient(t.app, await desktopLoginCookie(t.app));
       const res = await api.post(WINDOW, {});
       expect(res.status).toBe(202);
-      expect(shell.sent).toContainEqual({ type: "desktop-open-window" });
+      // One request is one window: the relay must not send the command twice.
+      expect(
+        shell.sent.filter((m) => (m as { type?: string }).type === "desktop-open-window"),
+      ).toHaveLength(1);
     } finally {
       await t.cleanup();
     }
@@ -262,6 +265,25 @@ describe("POST /api/desktop/window", () => {
       const anonymous = await t.app.request(WINDOW, { method: "POST" });
       expect(anonymous.status).toBe(401);
       expect(opened).toBe(0);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("answers 503 on a shell layer older than the route", async () => {
+    const t = await createDesktopApp();
+    try {
+      const desktop = t.deps.desktop!;
+      // A shell layer older than this route has no such member on its service object: the
+      // route must answer as the relays above do when there is nothing to call, not throw.
+      Object.defineProperty(desktop, "requestOpenWindow", { value: undefined, configurable: true });
+      try {
+        const res = await apiClient(t.app, await desktopLoginCookie(t.app)).post(WINDOW, {});
+        expect(res.status).toBe(503);
+        expect(await errorCode(res)).toBe("shell_unreachable");
+      } finally {
+        delete (desktop as unknown as Record<string, unknown>).requestOpenWindow;
+      }
     } finally {
       await t.cleanup();
     }

@@ -3,7 +3,7 @@ import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "../../../api/endpoints";
 import { S } from "../../../lib/strings";
-import { apiErrorText } from "../../../lib/api-error";
+import { toastApiError } from "../../../lib/toast-api-error";
 import { onPluginConfigSaved } from "../../../lib/plugin-config-event";
 import {
   compactionTally,
@@ -19,7 +19,7 @@ import { sessionModelPickerDisabled, sessionRowStale, switchContextShape } from 
 import { sameModelRef } from "../../models";
 import type { useMainChatComposer } from "./main-chat-composer";
 
-/** Exact consecutive main ChatPage statements 147..157; called once, in original order. */
+/** Exact consecutive main ChatPage statements 148..158; called once, in original order. */
 export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer>) {
   const {
     replace,
@@ -67,7 +67,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
       await syncHealedSessionId(selected.sessionId, res.sessionId);
       return true;
     } catch (e) {
-      toastError(apiErrorText(e, { modelId: selected.modelId }));
+      toastApiError(e, { modelId: selected.modelId });
       return false;
     }
   }, [selected, syncHealedSessionId]);
@@ -218,7 +218,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     } catch (e) {
       // The codes that take a model name are about the model the Session is on (its loader's
       // missing credential); a refusal of the target names it in its own message.
-      toastError(apiErrorText(e, { modelId: selected.modelId }));
+      toastApiError(e, { modelId: selected.modelId });
     } finally {
       setModelSwitchPosting(false);
       setModelSwitchAsk(null);

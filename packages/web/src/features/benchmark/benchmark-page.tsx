@@ -12,7 +12,7 @@
  * creating one, any member may import one (benchmark-import-modal.tsx): through an Agent from a
  * repository folder, or from a package zip.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type {
   AgentSummary,
@@ -40,8 +40,8 @@ import {
   toastSuccess,
 } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
+import { useAgentAvatarSrc } from "../../lib/agent-avatar";
 import { S } from "../../lib/strings";
-import { apiErrorText } from "../../lib/api-error";
 import { cardBodyClick } from "../../lib/card-open";
 import { useDocumentTitle } from "../../lib/use-document-title";
 import { formatRelativeShort, formatScore, signedDelta } from "../../lib/format";
@@ -66,6 +66,7 @@ import { useBenchmarksAcross } from "./benchmark-sources";
 import { CreateBenchmarkModal } from "./create-benchmark-modal";
 import { UseBenchmarkModal } from "./use-benchmark-modal";
 import { toastApiError } from "../../lib/toast-api-error";
+import { failureNode } from "../../lib/failure";
 
 /** The Skills a design conversation is opened with (see the create modal below). */
 const BENCHMARK_DESIGN_SKILLS = ["benchmark-design", "agent-evaluation"];
@@ -73,9 +74,9 @@ const BENCHMARK_DESIGN_SKILLS = ["benchmark-design", "agent-evaluation"];
 /** How many tested Agents a card names before the rest fold into a "+n". */
 const AVATARS_SHOWN = 3;
 
-function deltaTone(delta: number | null): string {
-  if (delta === null || delta === 0) return toneInk.muted;
-  return delta > 0 ? toneInk.success : toneInk.danger;
+function deltaTone(delta: number | null): "muted" | "success" | "danger" {
+  if (delta === null || delta === 0) return "muted";
+  return delta > 0 ? "success" : "danger";
 }
 
 /**
@@ -153,6 +154,7 @@ function TestedAgents({
   agentIds: readonly string[];
   nameOf: (agentId: string) => string;
 }) {
+  const avatarSrc = useAgentAvatarSrc();
   if (agentIds.length === 0) return null;
   return (
     <div
@@ -162,7 +164,11 @@ function TestedAgents({
       data-tooltip-extra
     >
       <AvatarStack
-        items={agentIds.map((agentId) => ({ id: agentId, name: nameOf(agentId) }))}
+        items={agentIds.map((agentId) => ({
+          id: agentId,
+          name: nameOf(agentId),
+          src: avatarSrc(agentId),
+        }))}
         max={AVATARS_SHOWN}
         size={ICON_SIZE.rowLead}
       />
@@ -200,6 +206,7 @@ export function BenchmarkCard({
   onDelete: () => void;
 }) {
   const latest = latestWithDelta(benchmark.evaluations);
+  const scoreTone = deltaTone(latest?.delta ?? null);
   const series = sparklineSeries(benchmark.evaluations);
   // A Benchmark that is not published is masked and inert: a draft is still being written and
   // calibrated by the agent, and a failed one never finished calibrating and can only be thrown
@@ -277,31 +284,41 @@ export function BenchmarkCard({
       )}
       {/* At least a score's width, and as wide as its label beyond that: the label is a phrase
           ("first evaluation", "Not evaluated yet") that runs longer than a score in English,
-          and cut short or broken over lines it stops reading as one. */}
-      <div className="min-w-16 shrink-0 text-right">
-        {latest ? (
-          <>
+          and cut short or broken over lines it stops reading as one. The figures are the card's
+          ledger (`ui-ledger`): one tile, the Score over the line saying how it moved. */}
+      <div className="ui-ledger min-w-16 shrink-0 text-right">
+        <div data-slot="tile">
+          {latest ? (
+            <>
+              <span
+                data-slot="figure"
+                className="block font-mono text-sm font-semibold tabular-nums"
+                data-tooltip={S.benchmark.latestScoreLabel}
+              >
+                {formatScore(latest.score)}
+              </span>
+              <span
+                data-slot="label"
+                data-tone={scoreTone}
+                className={`block whitespace-nowrap text-xs tabular-nums ${toneInk[scoreTone]}`}
+              >
+                {latest.delta === null
+                  ? S.benchmark.firstEvaluation
+                  : latest.delta === 0
+                    ? "0"
+                    : signedDelta(formatScore(latest.delta))}
+              </span>
+            </>
+          ) : (
             <span
-              className="block font-mono text-sm font-semibold tabular-nums"
-              data-tooltip={S.benchmark.latestScoreLabel}
+              data-slot="label"
+              data-tone="muted"
+              className="block whitespace-nowrap text-xs text-gray-400 dark:text-gray-500"
             >
-              {formatScore(latest.score)}
+              {S.benchmark.notEvaluated}
             </span>
-            <span
-              className={`block whitespace-nowrap text-xs tabular-nums ${deltaTone(latest.delta)}`}
-            >
-              {latest.delta === null
-                ? S.benchmark.firstEvaluation
-                : latest.delta === 0
-                  ? "0"
-                  : signedDelta(formatScore(latest.delta))}
-            </span>
-          </>
-        ) : (
-          <span className="block whitespace-nowrap text-xs text-gray-400 dark:text-gray-500">
-            {S.benchmark.notEvaluated}
-          </span>
-        )}
+          )}
+        </div>
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {/* One dialog behind "Use", opened on its Evaluate tab: evaluating an agent is what a
@@ -319,7 +336,7 @@ export function BenchmarkCard({
             title={S.benchmark.deleteBenchmark}
             aria-label={S.benchmark.deleteBenchmark}
             onClick={onDelete}
-            className={masked ? "relative z-10" : undefined}
+            className={masked ? "relative z-raised" : undefined}
           >
             <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
           </Button>
@@ -378,6 +395,7 @@ export function BenchmarkPage() {
   useDocumentTitle(S.benchmark.title);
   const navigate = useNavigate();
   const { currentProject, currentAgent, agents } = useProject();
+  const avatarSrc = useAgentAvatarSrc();
   const { machineIds, machineLabels } = useSessions();
   const { locale } = useLocale();
   const projectId = currentProject?.projectId ?? null;
@@ -405,7 +423,14 @@ export function BenchmarkPage() {
   // flight. A machine that connects re-asks, with the cards on screen kept.
   const listed = useBenchmarksAcross(projectId, machineIds, reload);
   const benchmarks = listed.benchmarks;
-  const error = listed.error === null ? null : apiErrorText(listed.error);
+  // Made once per failure, so its report keeps the time it failed at.
+  const error = useMemo(
+    () =>
+      listed.error === null
+        ? null
+        : failureNode(listed.error, { what: "a Project's Benchmarks could not be listed" }),
+    [listed.error],
+  );
 
   // The Project's models, for the Use dialog's conversation-model picker; a failure just
   // leaves the picker at the Project default.
@@ -562,9 +587,9 @@ export function BenchmarkPage() {
           <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
             <AgentAvatar
               id={filterAgentId}
-              name={nameOf(filterAgentId)}
               size={ICON_SIZE.rowLead}
               className="shrink-0 rounded"
+              src={avatarSrc(filterAgentId)}
             />
             <span
               className="min-w-0 truncate"

@@ -6,8 +6,7 @@
  * file keeps the one decision pure (vitest runs node-only here, so nothing renders — same
  * split as account-menu.ts).
  */
-import { isDesktopShellWindow } from "./account-menu";
-import type { AccountMenuSession } from "./account-menu";
+import { isDesktopShellWindow, type AccountMenuSession } from "./account-menu";
 
 /**
  * Whether to offer New Window at all: only a window of the desktop app, because only there is

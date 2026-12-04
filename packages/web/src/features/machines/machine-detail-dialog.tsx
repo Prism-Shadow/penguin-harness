@@ -106,7 +106,7 @@ export interface MachineDetailBodyProps {
   /** The host block the alias names; null until read, or when the config has none this app can read. */
   host: MachineDefinitionResponse | null;
   /** The page's last error, repeated here because the dialog covers the notice that says it. */
-  error: string | null;
+  error: ReactNode;
   /** A request from this page is in flight: every verb waits for it. */
   busy: boolean;
   /** This server has no build to push, so an install has nothing to send. */
@@ -381,6 +381,7 @@ function CheckList({ lines, alias }: { lines: readonly CheckLine[]; alias: strin
     </ul>
   );
 }
+
 
 /**
  * The last config sync: one quiet line — a check, or the danger cross on a failure, beside the
@@ -657,6 +658,7 @@ export function MachineDetailBody({
               labelWidth={labelWidth}
               after={<CopyButton size="sm" text={facts.id.value} label={d.copyMachineId} />}
             />
+            {configSync !== null && <ConfigSync view={configSync} />}
           </KeyValue>
         )}
       </RuledSection>

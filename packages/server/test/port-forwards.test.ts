@@ -6,7 +6,7 @@ import net from "node:net";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openDatabase } from "../src/db/database.js";
-import { PortForwardsRepo } from "../src/db/repos/port-forwards.js";
+import { PortForwardsRepo } from "../src/port-forwards/repo.js";
 import type { ForwardSpec } from "../src/machines/commands.js";
 import { forwardKey } from "../src/machines/transport/index.js";
 import type { ForwardFact } from "../src/machines/transport/index.js";

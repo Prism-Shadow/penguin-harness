@@ -9,8 +9,8 @@
  * Delete: the folder is renamed into `agents/.deleting/` (one rename, so it leaves every list
  * and route at once) and its contents are removed in the background, the removal reporting how
  * far it got; a server that stops mid-removal resumes it at its next start.
- * Create: generate agent-<8hex>, initialize Agent State via core's `createAgent`,
- * then write name/description into system_config.yaml (parseDocument preserves the
+ * Create: initialize Agent State via core's `createAgent` under the creator's id, then
+ * write name/description/author into system_config.yaml (parseDocument preserves the
  * template's comments).
  */
 import fs from "node:fs/promises";
@@ -18,8 +18,10 @@ import type { Dirent } from "node:fs";
 import path from "node:path";
 import { HttpError } from "../http/errors.js";
 import { countEntries, FsLimiter, purgeTree } from "./tree-purge.js";
+import { removeBelow } from "../workbenches/data-dirs.js";
 import {
   agentDir,
+  agentRunDir,
   agentsDir,
   agentsMdPath,
   BUILTIN_AGENT_IDS,
@@ -41,19 +43,20 @@ import {
   listInstalledWorkbenches,
 } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
-import { SEMANTIC_ID_PATTERN, SEMANTIC_ID_RULE } from "./ids.js";
+import { isNewSemanticId, NEW_ID_RULE, SEMANTIC_ID_RULE } from "./ids.js";
 import { migrateWorkbenches } from "../workbenches/migrate.js";
+import { agentAvatarRev } from "./agent-avatar.js";
 import { isWorkbenchId, workbenchesDir } from "../workbenches/store.js";
 import { isTopicFileName } from "./memory-service.js";
-import type { AgentDeletionInfo, PluginUpdateRef } from "../api/types.js";
-import { resolveLibraryPlugins } from "./plugin-library.js";
+import type { AgentAuthor, AgentDeletionInfo, PluginUpdateRef } from "../api/types.js";
+import { resolveLibraryPlugins, seedPluginNames } from "./plugin-library.js";
 import type { PluginLibrary } from "../plugin/library-module.js";
 import { resolveDirectorySkills } from "./directory-skills.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Config, Paths } from "../hmr/capabilities.js";
-import type { AgentConfig, AgentLifecycle, Snapshots } from "../mechanisms/agents.js";
-import type { AgentIndex } from "../mechanisms/projects.js";
+import type { AgentConfig, AgentLifecycle, AgentPackage, Snapshots } from "../mechanisms/agents.js";
+import type { AgentIndex } from "@prismshadow/penguin-library-project";
 
 /**
  * How much of a SKILL.md is read to answer "which version is installed" (see `installedSkills`).
@@ -126,6 +129,8 @@ export interface AgentListItem {
   agentId: string;
   name?: string;
   description?: string;
+  /** Who made the Agent (system_config.yaml `author`; missing or unknown = `user`). */
+  author: AgentAuthor;
   createdAt?: string;
   /** Last config modification time: the later of system_config.yaml / AGENTS.md mtime. */
   updatedAt?: string;
@@ -149,6 +154,29 @@ export interface AgentListItem {
   pluginUpdates: PluginUpdateRef[];
   /** Number of memory topic files across every scope directory under memory/ (independent of the memory switch, like skillCount). */
   memoryCount: number;
+  /** The content revision of the Agent's own picture (agent-avatar.ts); absent when it has none. */
+  avatarRev?: string;
+}
+
+/** What a new Agent starts with, besides its id. Every field is optional. */
+export interface AgentCreation {
+  /** Display name; the id when omitted (an imported package keeps its own instead). */
+  name?: string;
+  description?: string;
+  /** Who is creating it; `user` when omitted. An imported package keeps its own. */
+  author?: AgentAuthor;
+  /** Library plugin names to install into it. */
+  plugins?: readonly string[];
+  /**
+   * Whether the library's default-install plugins (cards with `defaultInstall`) join `plugins`;
+   * omitted = true. An Agent made from a package (`archive`) never gets them: an import moves an
+   * existing Agent, with the plugins it already has.
+   */
+  defaultPlugins?: boolean;
+  /** Skills to import from a directory the creator picked. */
+  directory?: { path: string; names: readonly string[] };
+  /** An Agent package (the import route's) to start from instead of the default template. */
+  archive?: AgentPackage;
 }
 
 @Component()
@@ -229,7 +257,7 @@ export class AgentService implements AgentLifecycle {
         // A migration that fails (an unreadable folder) is reported where the Agent's
         // workbenches are opened; one Agent's must not fail the list of all of them.
         await this.migrateWorkbenches(projectId, row.agentId).catch(() => undefined);
-        const [meta, updatedAt, vaultKeyCount, scheduleCount, installed, memoryCount] =
+        const [meta, updatedAt, vaultKeyCount, scheduleCount, installed, memoryCount, avatarRev] =
           await Promise.all([
             this.agentConfig.readCardMeta(projectId, row.agentId),
             this.configUpdatedAt(projectId, row.agentId),
@@ -237,6 +265,7 @@ export class AgentService implements AgentLifecycle {
             this.scheduleCount(projectId, row.agentId),
             this.installedPlugins(projectId, row.agentId, library),
             this.memoryCount(projectId, row.agentId),
+            agentAvatarRev(this.root, projectId, row.agentId).catch(() => undefined),
           ]);
         return {
           agentId: row.agentId,
@@ -250,6 +279,7 @@ export class AgentService implements AgentLifecycle {
           hookCount: installed.hookCount,
           pluginUpdates: installed.updates,
           memoryCount,
+          ...(avatarRev !== undefined ? { avatarRev } : {}),
         };
       }),
     );
@@ -544,6 +574,9 @@ export class AgentService implements AgentLifecycle {
     refuseBuiltinDeletion(agentId);
     const deletionId = await this.moveAside(projectId, agentId);
     this.agents.delete(projectId, agentId);
+    // Its workbenches' runtime files (sockets, locks) sit apart, at a short path (core's runDir).
+    // A link where a level belongs is left alone rather than followed; the deletion stands.
+    await removeBelow(this.root, agentRunDir(this.root, projectId, agentId)).catch(() => undefined);
     if (deletionId === null) {
       // The folder was already gone: there is nothing to remove.
       return { deletionId: `${agentId}-0`, agentId, phase: "done", total: 0, removed: 0 };
@@ -683,35 +716,32 @@ export class AgentService implements AgentLifecycle {
    * `pluginNames` are library plugin names picked at creation; they go through the same
    * `installPlugin` writer the plugin routes use, inside the same cleanup window as the rest
    * of initialization, so an Agent never survives with only part of its picked set. They are
-   * resolved before anything is created, so an unknown name creates no directory at all.
+   * resolved before anything is created, so an unknown name creates no directory at all. The
+   * library's default-install plugins join them (seedPluginNames) unless `defaultPlugins` is
+   * false: every new Agent has goal mode and Plan mode, whose hooks do nothing until the mode
+   * is picked. The system Agent is provisioned by core's presets, never through here.
    *
-   * `archive` is an exported Agent State snapshot package: the fresh Agent is seeded from
-   * it instead of the default template (explicit name/description override the package's
-   * values, absent ones keep them — no id fallback). Mutually exclusive with seeding: the
-   * package carries its own skills and hooks. An invalid package fails the whole creation
-   * inside the same cleanup window, leaving no empty Agent behind.
+   * `archive` is an Agent package (the import route's): the fresh Agent takes its State, name,
+   * description and version instead of the template's, and its Traces land once the State is
+   * in. An invalid package fails the whole creation inside the same cleanup window, leaving no
+   * empty Agent behind.
+   *
+   * `author` says how this Agent came to be, `user` when the creator names none, and is written
+   * into a template-made Agent. An imported Agent keeps the package's own `author` (none reads
+   * as `user`): an import moves an existing Agent, it does not make a new one.
    */
   async createAgent(
     projectId: string,
     agentId: string,
-    name?: string,
-    description?: string,
-    pluginNames?: readonly string[],
-    directory?: { path: string; names: readonly string[] },
-    archive?: Buffer,
+    creation: AgentCreation = {},
   ): Promise<AgentListItem> {
-    if (!SEMANTIC_ID_PATTERN.test(agentId)) {
+    const { name, description, plugins: pluginNames, directory, archive } = creation;
+    const author = creation.author ?? "user";
+    if (!isNewSemanticId(agentId)) {
       throw new HttpError(
         400,
         "invalid_agent_id",
-        `Agent id must be 2–64 characters: ${SEMANTIC_ID_RULE}.`,
-      );
-    }
-    if (archive !== undefined && (pluginNames?.length || directory)) {
-      throw new HttpError(
-        400,
-        "snapshot_with_plugins",
-        "Snapshot initialization and seeding are mutually exclusive: the package carries its own skills and hooks.",
+        `Agent id must be 2–64 characters: ${SEMANTIC_ID_RULE}; ${NEW_ID_RULE}.`,
       );
     }
     const taken =
@@ -729,33 +759,30 @@ export class AgentService implements AgentLifecycle {
     // installed after the library plugins and so win a name collision: the user picked that
     // directory for this Agent specifically, which is a narrower intent than "install the
     // built-in one".
-    const librarySeed = resolveLibraryPlugins(this.library, pluginNames ?? []);
+    const librarySeed = resolveLibraryPlugins(
+      this.library,
+      seedPluginNames(
+        pluginNames ?? [],
+        archive === undefined && creation.defaultPlugins !== false
+          ? this.library.defaultInstalled()
+          : [],
+      ),
+    );
     const directorySeed = directory
       ? await resolveDirectorySkills(directory.path, directory.names)
       : [];
     await coreCreateAgent({ root: this.root, projectId, agentId });
     try {
       if (archive !== undefined) {
-        // Seed the fresh state from the snapshot package. No pre-import snapshot and no
-        // version confirmation: both guards protect existing State, and this Agent has
-        // none yet — its template state is not worth preserving.
-        await this.snapshots.importArchive(projectId, agentId, archive, {
-          confirm: true,
-          preSnapshot: false,
-        });
-        // Explicit name/description override the package's values; absent ones keep them.
-        // No id fallback here: the package is the identity being copied in.
-        if (name !== undefined || description !== undefined) {
-          await this.agentConfig.updateConfig(projectId, agentId, {
-            config: {
-              ...(name !== undefined ? { name } : {}),
-              ...(description !== undefined ? { description } : {}),
-            },
-          });
-        }
+        // No pre-import snapshot: it protects existing State, and this Agent has none yet.
+        await this.snapshots.importArchive(projectId, agentId, archive, { preSnapshot: false });
       } else {
         await this.agentConfig.updateConfig(projectId, agentId, {
-          config: { name: displayName, ...(description !== undefined ? { description } : {}) },
+          config: {
+            name: displayName,
+            ...(description !== undefined ? { description } : {}),
+            author,
+          },
         });
       }
       for (const plugin of librarySeed) {
@@ -786,10 +813,12 @@ export class AgentService implements AgentLifecycle {
     const cardName = archive !== undefined ? (meta.name ?? agentId) : displayName;
     const cardDescription = archive !== undefined ? meta.description : description;
     const installed = await this.installedPlugins(projectId, agentId, this.library.list());
+    const avatarRev = await agentAvatarRev(this.root, projectId, agentId).catch(() => undefined);
     return {
       agentId,
       name: cardName,
       ...(cardDescription !== undefined ? { description: cardDescription } : {}),
+      author: meta.author,
       createdAt,
       updatedAt: createdAt,
       toolCount: meta.toolCount,
@@ -804,6 +833,8 @@ export class AgentService implements AgentLifecycle {
       hookCount: installed.hookCount,
       pluginUpdates: installed.updates,
       memoryCount: await this.memoryCount(projectId, agentId),
+      // A package may carry the Agent's picture, like any other file of its State.
+      ...(avatarRev !== undefined ? { avatarRev } : {}),
     };
   }
 }

@@ -26,8 +26,8 @@ import {
 } from "../../api/types.js";
 import type { AppEnv } from "../../auth/middleware.js";
 import type { Clock } from "../../hmr/capabilities.js";
-import type { Errors } from "../../mechanisms/observability.js";
-import type { Access } from "../../mechanisms/projects.js";
+import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { Access } from "@prismshadow/penguin-library-project";
 import { badRequest, readJson } from "../validate.js";
 
 /** Reports one user may hand over per minute; past it they are dropped and counted. */

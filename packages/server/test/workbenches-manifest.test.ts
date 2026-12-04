@@ -13,17 +13,21 @@
  * Like the loaded-once group there, each case runs the TypeScript compiler, so one app and
  * one compile are shared.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { agentDir, isSafeIconSvg } from "@prismshadow/penguin-core";
+import { isSafeIconSvg, workbenchesDir } from "@prismshadow/penguin-core";
 import type { WorkbenchInfo } from "../src/api/types.js";
 import { MAIN_ICON } from "../src/workbenches/manifest.js";
-import { apiClient, createTestApp, provisionUser } from "./helpers.js";
+import { withMachineInStartUrl } from "../src/workbenches/routes.js";
+import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 
 const PROJECT = "owner-wf";
 const AGENT = "default_agent";
 const BASE = `/api/projects/${PROJECT}/agents/${AGENT}/workbenches`;
+/** The seeded admin's own project, for the cold anonymous-read app (its workbench is pre-seeded). */
+const DEFAULT_PROJECT = "default_project";
+const COLD_BASE = `/api/projects/${DEFAULT_PROJECT}/agents/${AGENT}/workbenches`;
 const HOST_KEY = "@prismshadow/penguin-server#WorkbenchHost";
 const MAIN_KEY = "@prismshadow/penguin-server#WorkbenchMain";
 
@@ -88,6 +92,11 @@ export default {
   await fs.writeFile(path.join(dir, "ui", "index.html"), "<h1>demo v1</h1>");
 }
 
+/** The compile/boot lifecycle writes `.build/` into the folder; its absence says nothing ran. */
+async function assertDoesNotExit(p: string): Promise<void> {
+  await expect(fs.access(p)).rejects.toThrow();
+}
+
 /** An app with the owner's Project and a demo workbench (with or without an icon) in its default Agent. */
 async function workbenchApp(opts: { icon?: boolean } = {}) {
   const t = await createTestApp();
@@ -95,8 +104,29 @@ async function workbenchApp(opts: { icon?: boolean } = {}) {
   const owner = apiClient(t.app, a.cookie);
   const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
   expect(created.status, await created.text()).toBe(201);
-  const dir = path.join(agentDir(t.root, PROJECT, AGENT), "workbenches", "demo");
+  const dir = path.join(workbenchesDir(t.root, PROJECT, AGENT), "demo");
   await writeDemo(dir, opts);
+  return { t, owner, dir };
+}
+
+/**
+ * A cold app for the anonymous-read case: the demo workbench is written BEFORE boot (under
+ * the seeded admin's own project — creating it here is why the POST route is not used: the
+ * project directory would already exist and the create would 409). A folder present at boot
+ * is watched, never polled-and-listed: the first-workbench poller only arms for a folder
+ * that appears after boot, and its appearing IS a compile+boot. Nothing here has ever asked
+ * the session-gated list, so a `.build/` in the folder after an anonymous manifest read
+ * would be the read's own doing.
+ */
+async function coldWorkbenchApp(opts: { icon?: boolean } = {}) {
+  const t = await createTestApp({
+    beforeSeed: async (root) => {
+      await writeDemo(path.join(workbenchesDir(root, DEFAULT_PROJECT, AGENT), "demo"), opts);
+    },
+  });
+  const a = await loginAdmin(t.app);
+  const owner = apiClient(t.app, a.cookie);
+  const dir = path.join(workbenchesDir(t.root, DEFAULT_PROJECT, AGENT), "demo");
   return { t, owner, dir };
 }
 
@@ -131,7 +161,7 @@ describe("workbench manifest route", { timeout: 30_000 }, () => {
     // Same source as `name` — the first tab's title, not the package name: the browser shows
     // one in the install prompt and the other as the launcher label, and two different
     // strings read as two different apps (a workbench titled "Sakana" on a folder "shot"
-    // installed as "shot"). See the 2026-10-31 read on the deployed instance.
+    // installed as "shot").
     expect(m.short_name).toBe("Board");
     expect(m.version).toBe("1.0.0");
     expect(m.display).toBe("standalone");
@@ -162,7 +192,60 @@ describe("workbench manifest route", { timeout: 30_000 }, () => {
     expect((m.icons as { src: string }[])[0]!.src).not.toContain("/ui/");
   });
 
-  it("takes the app icon from the first tab that names one, svg or png", async () => {
+  it("takes the app icon from the FIRST tab — the one the manifest is named for", async () => {
+    await fs.writeFile(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        name: "Demo",
+        version: "1.0.0",
+        type: "module",
+        penguin: {
+          modules: [
+            {
+              ...MANIFEST,
+              contributes: {
+                "WebModule.sessionTabs": [
+                  { ...TAB, icon: { kind: "png", data: PNG_BYTES_BASE64 } },
+                  {
+                    ...TAB,
+                    id: "demo.svg",
+                    key: "svg",
+                    title: "Svg",
+                    renderer: { iframe: { src: "ui/index.html" } },
+                    icon: { kind: "svg", data: ICON_SVG },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      }),
+    );
+    const res = await owner.post(`${BASE}/${wf.id}/reload`);
+    expect(res.status, await res.text()).toBe(200);
+    // The whole manifest is named for and opens the FIRST tab — its icon comes with it, not
+    // some later tab's: name, page and icon are one face (the plugin icon would only be
+    // asked when the first tab declares none).
+    const m = (await (await owner.get(`${BASE}/${wf.id}/manifest.webmanifest`)).json()) as {
+      icons: { src: string; type: string }[];
+    };
+    expect(m.icons).toHaveLength(1);
+    expect(m.icons[0]!.type).toBe("image/png");
+    expect(m.icons[0]!.src).toBe(`data:image/png;base64,${PNG_BYTES_BASE64}`);
+    // The other tab's own manifest takes ITS icon.
+    const svg = (await (
+      await owner.get(`${BASE}/${wf.id}/tabs/svg/manifest.webmanifest`)
+    ).json()) as { icons: { src: string; type: string }[] };
+    expect(svg.icons[0]!.type).toBe("image/svg+xml");
+    expect(svg.icons[0]!.src).toBe(
+      `data:image/svg+xml;base64,${Buffer.from(ICON_SVG, "utf8").toString("base64")}`,
+    );
+  });
+
+  it("falls back to the plugin icon when the first tab declares none — even if a later tab does", async () => {
+    // The suite shares one folder: an earlier case stripped `icon.svg` to test the fallback,
+    // so the plugin icon is shipped again here.
+    await fs.writeFile(path.join(dir, "icon.svg"), ICON_SVG);
     await fs.writeFile(
       path.join(dir, "package.json"),
       JSON.stringify({
@@ -193,13 +276,15 @@ describe("workbench manifest route", { timeout: 30_000 }, () => {
     );
     const res = await owner.post(`${BASE}/${wf.id}/reload`);
     expect(res.status, await res.text()).toBe(200);
-    // The FIRST tab that names an icon is the app's icon, ahead of the plugin's own.
     const m = (await (await owner.get(`${BASE}/${wf.id}/manifest.webmanifest`)).json()) as {
       icons: { src: string; type: string }[];
     };
-    expect(m.icons).toHaveLength(1);
-    expect(m.icons[0]!.type).toBe("image/png");
-    expect(m.icons[0]!.src).toBe(`data:image/png;base64,${PNG_BYTES_BASE64}`);
+    // Not the second tab's PNG: the first tab anchors the face, and this fixture's workbench
+    // ships a plugin icon — that is what the whole manifest carries.
+    expect(m.icons[0]!.type).toBe("image/svg+xml");
+    expect(m.icons[0]!.src).toBe(
+      `data:image/svg+xml;base64,${Buffer.from(ICON_SVG, "utf8").toString("base64")}`,
+    );
   });
 
   it("404s for a workbench that does not exist", async () => {
@@ -250,5 +335,85 @@ describe("workbench manifest route", { timeout: 30_000 }, () => {
     // An unknown tab is the same 404 the routes give an unknown workbench.
     const missing = await t.app.request(`${BASE}/${wf.id}/tabs/nope/manifest.webmanifest`);
     expect(missing.status).toBe(404);
+  });
+
+  it("runs no lifecycle on the manifest path — an anonymous read touches nothing", async () => {
+    // The anonymous gate answers from the folder's package.json alone: no directory
+    // migration, no watcher, no compile (no .build directory written), no module booted
+    // (the workbench has never been listed in this fresh app). The compile side of this
+    // suite's own setup ran because a session-gated request listed the workbenches; what
+    // this asserts is that the ANONYMOUS manifest read does none of that by itself.
+    const fresh = await coldWorkbenchApp({ icon: true });
+    try {
+      const build = path.join(fresh.dir, ".build");
+      const res = await fresh.t.app.request(`${COLD_BASE}/demo/manifest.webmanifest`);
+      expect(res.status).toBe(200);
+      // No .build after the anonymous read: no compile, no boot, nothing.
+      await assertDoesNotExit(build);
+      // The contrast: the SESSION-gated list (which the manifest gate does not call) does
+      // run the lifecycle — the same folder, one GET later, has a build on disk. That is
+      // what the manifest route must not be able to cause, and what it did not.
+      const listed = await fresh.owner.get(`${COLD_BASE}`);
+      expect(listed.status).toBe(200);
+      // The compile is a background job of the load; the build appears when it lands.
+      // `fs.access` resolves with undefined, so the assertion is "the access succeeds".
+      await vi.waitFor(
+        async () => {
+          await expect(fs.access(build)).resolves.toBeUndefined();
+        },
+        { timeout: 30_000 },
+      );
+      // And a second anonymous read answers again — reading, not touching, what is there.
+      const again = await fresh.t.app.request(`${COLD_BASE}/demo/manifest.webmanifest`);
+      expect(again.status).toBe(200);
+    } finally {
+      await fresh.t.cleanup();
+    }
+  });
+
+  it("answers a remote machine's manifest with the machine named in start_url", async () => {
+    // A workbench of a remote machine: the gate hops to that machine's identical gate (the
+    // hop is the Machines forward, wired in setup) and names the machine in the start_url —
+    // the installed app opens the tab there. Here the hop is exercised through the route's
+    // own query contract against the null forward (no machine connected): 503, the proxy's
+    // own answer for it.
+    const res = await t.app.request(`${BASE}/${wf.id}/manifest.webmanifest?machine=vm-1`);
+    expect(res.status).toBe(503);
+    // The workbench-level route without the query is untouched by the machine contract.
+    const local = await t.app.request(`${BASE}/${wf.id}/manifest.webmanifest`);
+    expect(local.status).toBe(200);
+    const m = JSON.parse(await local.text()) as { start_url: string };
+    expect(m.start_url).not.toContain("machine=");
+  });
+
+  it("writes the machine into a forwarded manifest's start_url and scope, and passes anything else through", async () => {
+    // The hop's success answer is what the machine contract rides on: the remote gate
+    // generated start_url/scope for its own server, so the machine query must be written
+    // in by the side that knows which machine this is — with the body-describing headers
+    // of the old body dropped, and everything else kept.
+    const ok = new Response(
+      JSON.stringify({ name: "wf", start_url: "/app/p/a/wf", scope: "/app/p/a/wf" }),
+      {
+        status: 200,
+        headers: { "content-type": "application/manifest+json", etag: '"stale"', "x-hop": "vm-1" },
+      },
+    );
+    const out = await withMachineInStartUrl(ok, "vm-1");
+    expect(out.status).toBe(200);
+    expect(out.headers.get("content-type")).toBe("application/manifest+json");
+    expect(out.headers.get("x-hop")).toBe("vm-1");
+    expect(out.headers.get("etag")).toBeNull();
+    expect(out.headers.get("content-length")).toBeNull();
+    const manifest = JSON.parse(await out.text()) as { start_url: string; scope: string };
+    expect(manifest.start_url).toBe("/app/p/a/wf?machine=vm-1");
+    expect(manifest.scope).toBe("/app/p/a/wf?machine=vm-1");
+
+    // The hop's error answer (and a body that is not a manifest) passes through as-is.
+    const refused = new Response('{"error":{"code":"not_found"}}', { status: 404 });
+    const passed = await withMachineInStartUrl(refused, "vm-1");
+    expect(passed.status).toBe(404);
+    expect(await passed.text()).toBe('{"error":{"code":"not_found"}}');
+    const junk = new Response("not json", { status: 200 });
+    expect((await withMachineInStartUrl(junk, "vm-1")).status).toBe(200);
   });
 });

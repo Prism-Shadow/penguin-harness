@@ -4,7 +4,9 @@
  * then remounts the whole tree keyed on locale so every `S.x` read immediately reflects the
  * new language; the preference follows the account, cached in this browser (locale-pref.ts) and
  * re-read when the account's copy arrives (lib/account-sync). The shared UI package's accessibility
- * fallbacks (a close cross's name, a "Copied" announcement) are handed the same language here.
+ * fallbacks (a close cross's name, a "Copied" announcement) are handed the same language here,
+ * and the document root's `lang` attribute is stamped with it, so screen readers and translation
+ * heuristics hear the language that is actually on screen.
  */
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
@@ -43,7 +45,7 @@ export function resolveSystemLocale(language: string | undefined): Locale {
  * resolves through resolveSystemLocale into one of the two before it ever reaches the document.
  */
 export function documentLangFor(locale: Locale): string {
-  return locale === "zh" ? "zh-CN" : "en";
+  return locale === "en" ? "en" : "zh-CN";
 }
 
 /**

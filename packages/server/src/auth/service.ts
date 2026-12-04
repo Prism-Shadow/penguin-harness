@@ -10,17 +10,25 @@ import { createHash, randomBytes } from "node:crypto";
 import { storeApiToken, tokensEqual } from "./api-token.js";
 import { isSessionToken, verifySessionToken } from "./session-token.js";
 import type { SessionClaims } from "./session-token.js";
-import type { UserInfo } from "../api/types.js";
+import type {
+  UserInfo,
+  SessionVia,
+  Auth,
+  AuthSessions,
+  Users,
+} from "@prismshadow/penguin-library-auth";
 import { HttpError } from "../http/errors.js";
-import type { UserRow } from "../db/repos/users.js";
-import { sessionTokenHash } from "../db/repos/auth-sessions.js";
-import type { SessionViaValue, AuthSessionsRepo } from "../db/repos/auth-sessions.js";
+import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import { sessionTokenHash } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
+import type {
+  SessionViaValue,
+  AuthSessionsRepo,
+} from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import type { AuthRuntimeState } from "./runtime-state.js";
 import { verifyAccountPassword, verifyPassword } from "./password.js";
 import type { PasswordHasher } from "./password.js";
 import { Component, Use, Interface } from "@prismshadow/penguin-core/kernel";
 import type { AuthState, Clock, Config } from "../hmr/capabilities.js";
-import type { Auth, AuthSessions, Users } from "../mechanisms/identity.js";
 
 export const MIN_PASSWORD_LENGTH = 8;
 export const REMOTE_SESSION_TTL_MS = 60 * 60_000;
@@ -61,7 +69,6 @@ export function generateInitialAdminPassword(): string {
  * no desktop-only route, and changes the password only with the old one. "token" is the local
  * API token presented as a Bearer header, and nothing else. Anything else reads as "password".
  */
-export type SessionVia = "password" | "desktop" | "setup" | "remote" | "token";
 
 /**
  * The content revision of a stored avatar: the `?rev=` of `GET /api/me/avatar`, so the image is

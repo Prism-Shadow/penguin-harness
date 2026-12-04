@@ -55,6 +55,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 
 import {
@@ -86,6 +87,8 @@ import {
   isLongPressPointer,
   languageForFileName,
   noAutofill,
+  readCodePlace,
+  restoreCodePlace,
   toastError,
   toastInfo,
   toastSuccess,
@@ -93,12 +96,13 @@ import {
   useFilesLayout,
   useMarkdownReader,
   useRowContextMenu,
-  type EditorScroll,
+  type CodePlace,
   type FileMenuTarget,
   type PreviewView,
   type TreeToggle,
   type WorkspaceFileMenuLabels,
 } from "@prismshadow/penguin-ui";
+import type { Components } from "react-markdown";
 
 import type { WorkspaceSearchHit } from "@prismshadow/penguin-server/api";
 import { ApiError } from "../../api/client";
@@ -106,7 +110,6 @@ import { filesApi, filesScopeKey, type FilesScope } from "../../api/workspace-fi
 
 import { useAuth } from "../../state/auth";
 import { S } from "../../lib/strings";
-import { apiErrorText } from "../../lib/api-error";
 import { isDesktopShellWindow } from "../../lib/account-menu";
 import { useReaderFind } from "../../lib/reader-find";
 import { isShortcut } from "../../lib/shortcuts/match";
@@ -130,7 +133,6 @@ import {
   flattenTree,
   isDirty,
   isWithin,
-  looksLikeText,
   movedListings,
   movedPath,
   movedSet,
@@ -142,10 +144,10 @@ import {
   readWrapLines,
   readTreeVisible,
   readTreeWidth,
+  resolveRelative,
   selectionBlock,
   stemEnd,
   upsertEntry,
-  utf8Complete,
   withExpanded,
   writeWrapLines,
   writeTreeVisible,
@@ -154,14 +156,15 @@ import {
   type EditorState,
   type Listings,
 } from "../../lib/workspace-tree";
+import { fetchTextPreview } from "../../lib/text-preview";
 
 import { restoreSelection } from "../../components/ui/text-selection";
 import { STAT_ICONS } from "../../lib/stat-icons";
 import { toneInk } from "../../lib/tone";
-import { setCloseGuard } from "../../lib/dock-close-guard";
-import { tabKey } from "../../lib/dock-tab-key";
+import { setCloseGuard, tabKey } from "../dock";
 import { WorkspaceTreeView } from "./workspace-tree-view";
 import { toastApiError } from "../../lib/toast-api-error";
+import { failureNode } from "../../lib/failure";
 
 /**
  * Above this, a Markdown file opens in the source view rather than rendered. Highlighting moved to
@@ -171,26 +174,11 @@ import { toastApiError } from "../../lib/toast-api-error";
  */
 const MD_RENDER_LIMIT = 64 * 1024;
 
-/** Bytes examined to decide whether a file with an unknown extension is text. */
-const SNIFF_BYTES = 8 * 1024;
 /** How long the search box settles before the query is sent. A Workspace walk is not free, and nobody reads results for a prefix they are still typing. */
 const SEARCH_DEBOUNCE_MS = 250;
 
 /** An external reference with a scheme (http(s)/mailto/data, etc.), passed through as-is in the md rendered view. */
 const EXTERNAL_REF_RE = /^[a-z][a-z0-9+.-]*:/i;
-
-/** Resolves relative references (image src / link href) within the md rendered view: based on
- *  the md file's directory, handling ./ and ../ (clamped to the root if it would go past it);
- *  a leading "/" is treated as the Workspace root. */
-function resolveRelative(baseDir: string, ref: string): string {
-  const out = ref.startsWith("/") || baseDir === "" ? [] : baseDir.split("/");
-  for (const seg of ref.split("/")) {
-    if (seg === "" || seg === ".") continue;
-    if (seg === "..") out.pop();
-    else out.push(seg);
-  }
-  return out.join("/");
-}
 
 /**
  * Storage shim injected into the HTML preview: when the sandbox lacks allow-same-origin, the
@@ -243,55 +231,6 @@ let previewSeq = 0;
  */
 const unsavedDrafts = new Map<string, string>();
 const draftKey = (scopeKey: string, path: string): string => `${scopeKey}\n${path}`;
-
-/**
- * Reads a file as text, bounded to TEXT_PREVIEW_LIMIT bytes: the body is read as a stream
- * and cancelled past the cap, so a large log never downloads whole for a preview. With
- * `sniff`, the first chunk decides whether the file is text at all — null means it is not,
- * and nothing more of it is read. A response with no stream is thrown on rather than read
- * whole: `arrayBuffer()` would pull the entire file into memory, which is the one thing the
- * cap exists to prevent.
- *
- * The version marker is read alongside the bytes and is required: it is what the editor
- * saves against, and a response that carries content without it could only mean the
- * endpoint is broken — better a thrown read than a save with no precondition.
- */
-async function fetchTextPreview(
-  url: string,
-  sniff: boolean,
-): Promise<{ content: string; truncated: boolean; version: string } | null> {
-  const res = await fetch(url, { credentials: "same-origin" });
-  if (!res.ok) throw new Error(String(res.status));
-  if (res.body === null) throw new Error("no response body");
-  const version = res.headers.get("etag");
-  if (version === null) throw new Error("no version header");
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    if (chunks.length === 0 && sniff && !looksLikeText(value.subarray(0, SNIFF_BYTES))) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-    total += value.length;
-    if (total > TEXT_PREVIEW_LIMIT) {
-      await reader.cancel();
-      break;
-    }
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.length;
-  }
-  const truncated = total > TEXT_PREVIEW_LIMIT;
-  const shown = truncated ? utf8Complete(bytes.subarray(0, TEXT_PREVIEW_LIMIT)) : bytes;
-  return { content: new TextDecoder().decode(shown), truncated, version };
-}
 
 /**
  * The file's current version marker, without downloading it: the body is cancelled as soon
@@ -356,7 +295,9 @@ function FileActionVersionNote({ target }: { target: FileActionTarget | null }) 
     <p
       className={`text-xs ${target.reading ? "text-gray-500 dark:text-gray-400" : toneInk.danger}`}
     >
-      {target.reading ? S.files.actionVersionReading : S.files.actionVersionFailed}
+      {target.reading
+        ? S.files.actionVersionReading
+        : (target.failed ?? S.files.actionVersionFailed)}
     </p>
   );
 }
@@ -370,6 +311,8 @@ interface FileActionTarget {
   version: string | null;
   /** True while the read is still in flight — which is what tells "not yet" from "could not". */
   reading: boolean;
+  /** Why the read could not, said with its report; absent while it has not failed. */
+  failed?: ReactNode;
 }
 
 /** Whether the dialog's action can run: a folder's at once, a file's once its version is known. */
@@ -463,6 +406,7 @@ export function WorkspaceBrowser({
   reloadSignal,
   onAddReference,
   protectedPaths,
+  workspacePath = null,
 }: {
   /**
    * The Workspace on screen: a Session's (the chat page), or a directory named by its path (the
@@ -502,6 +446,11 @@ export function WorkspaceBrowser({
    * organization handbook's index, which every trigger tells an employee to read).
    */
   protectedPaths?: ReadonlySet<string>;
+  /**
+   * A Session's Workspace on its machine, kept out of every problem report the panel offers
+   * (`<workspace>`); a directory scope names its own.
+   */
+  workspacePath?: string | null;
 }) {
   // Whether the HTML preview lands on a separate origin. True routes both the in-app
   // rendered view and "open in new tab" through the preview origin; false downgrades
@@ -516,6 +465,10 @@ export function WorkspaceBrowser({
   // the same server, even on this machine, must not be.
   const isShellWindow = isDesktopShellWindow({ desktopMode, sessionVia });
   const scopeKey = filesScopeKey(scope);
+  // The Workspace's path, read when a failure is reported: no report the panel offers holds it.
+  const workspaceRoot = scope.kind === "workspace" ? scope.workspace : workspacePath;
+  const privacyRef = useRef<{ privatePaths: readonly string[] }>({ privatePaths: [] });
+  privacyRef.current = { privatePaths: workspaceRoot ? [workspaceRoot] : [] };
   // Keyed by the scope's identity, not the object: the parent builds a fresh one every render.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const files = useMemo(() => filesApi(scope), [scopeKey]);
@@ -534,7 +487,7 @@ export function WorkspaceBrowser({
   /** Open directories (the root is always open and never listed here). */
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [loadingDirs, setLoadingDirs] = useState<ReadonlySet<string>>(() => new Set());
-  const [rootError, setRootError] = useState<string | null>(null);
+  const [rootError, setRootError] = useState<ReactNode>(null);
   /** The directory the breadcrumbs name and uploads land in: the selected file's, or the last folder clicked. */
   const [currentDir, setCurrentDir] = useState("");
   /** The file chosen in the tree; the preview follows it once loaded. */
@@ -550,7 +503,7 @@ export function WorkspaceBrowser({
     hits: WorkspaceSearchHit[];
     truncated: boolean;
   } | null>(null);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<ReactNode>(null);
   /** Which search each in-flight answer belongs to; an older one must not overwrite a newer. */
   const searchSeq = useRef(0);
   /** The directory last opened or closed, so the tree animates exactly that subtree once. */
@@ -561,7 +514,7 @@ export function WorkspaceBrowser({
   const [richView, setRichView] = useState<"rendered" | "source">("rendered");
   /** Error from the lazy source fetch of an isolated HTML preview: scoped to the source
    *  view — the rendered iframe keeps working no matter what happens to this fetch. */
-  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [sourceError, setSourceError] = useState<ReactNode>(null);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [saving, setSaving] = useState(false);
   /** A save the server refused because the file had changed (non-null shows the conflict dialog). */
@@ -629,11 +582,11 @@ export function WorkspaceBrowser({
   const [menuSelection, setMenuSelection] = useState<PreviewSelection | null>(null);
   const previewBodyRef = useRef<HTMLDivElement | null>(null);
   /** Where the source view was scrolled when Edit was pressed: the editor opens there. */
-  const editorOpening = useRef<EditorScroll | undefined>(undefined);
+  const editorOpening = useRef<CodePlace | undefined>(undefined);
   /** The editor's scroll box, read on the way out of the editor. */
   const editorHost = useRef<HTMLDivElement | null>(null);
   /** Where the source view takes up once it is back on screen after the editor. */
-  const bodyScrollOnReturn = useRef<EditorScroll | null>(null);
+  const bodyScrollOnReturn = useRef<CodePlace | null>(null);
   /** The directory the menu's own picker uploads into (the toolbar's picker always means the current one). */
   const menuUploadDir = useRef("");
   const menuUploadRef = useRef<HTMLInputElement | null>(null);
@@ -735,9 +688,9 @@ export function WorkspaceBrowser({
         if (!current()) return false;
         const text = err instanceof ApiError ? err.message : S.files.loadFailed;
         if (dir === "") {
-          setRootError(text);
+          setRootError(failureNode(err, { text, ...privacyRef.current }));
         } else {
-          toastError(text);
+          toastApiError(err, { text, ...privacyRef.current });
           setListings((m) => {
             if (!m.has(dir)) return m;
             const next = new Map(m);
@@ -903,8 +856,10 @@ export function WorkspaceBrowser({
               }
             : p,
         );
-      } catch {
-        if (!cancelled) setSourceError(S.files.loadFailed);
+      } catch (err) {
+        if (!cancelled) {
+          setSourceError(failureNode(err, { text: S.files.loadFailed, ...privacyRef.current }));
+        }
       }
     })();
     return () => {
@@ -965,15 +920,20 @@ export function WorkspaceBrowser({
           setRemoveTarget(opened);
         }
         if (kind === "dir") return;
-        const settle = (version: string | null) => {
+        const settle = (version: string | null, failed?: ReactNode) => {
           const next = (t: FileActionTarget | null): FileActionTarget | null =>
-            t !== null && t.path === path ? { path, kind, version, reading: false } : t;
+            t !== null && t.path === path ? { path, kind, version, reading: false, failed } : t;
           if (action === "rename") setRenameTarget(next);
           else setRemoveTarget(next);
         };
         void fetchFileVersion(filesRef.current.fileUrl(path))
-          .then(settle)
-          .catch(() => settle(null));
+          .then((version) => settle(version))
+          .catch((err: unknown) =>
+            settle(
+              null,
+              failureNode(err, { text: S.files.actionVersionFailed, ...privacyRef.current }),
+            ),
+          );
       };
       const editing = editorRef.current;
       if (kind === "dir" && (editing === null || !isWithin(editing.path, path))) open();
@@ -993,7 +953,7 @@ export function WorkspaceBrowser({
     } else if (err instanceof ApiError && err.code === "target_exists" && to !== undefined) {
       toastError(S.files.targetExists(to));
     } else {
-      toastApiError(err);
+      toastApiError(err, privacyRef.current);
     }
   };
 
@@ -1271,7 +1231,7 @@ export function WorkspaceBrowser({
         .catch((e: unknown) => {
           if (searchSeq.current !== run) return;
           setSearchResult(null);
-          setSearchError(apiErrorText(e));
+          setSearchError(failureNode(e, privacyRef.current));
         });
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -1323,7 +1283,7 @@ export function WorkspaceBrowser({
     const current = previewRef.current;
     if (current === null || !canEditPreview(current)) return;
     const body = previewBodyRef.current;
-    const at = body === null ? undefined : { top: body.scrollTop, left: body.scrollLeft };
+    const at = body === null ? undefined : readCodePlace(body);
     // Content and version are read together and stored together, so one missing means both
     // are: an isolated HTML preview mounted without its text. Read it now, and refuse a
     // file the bounded read cannot hold whole — saving a partial text back would truncate
@@ -1343,8 +1303,8 @@ export function WorkspaceBrowser({
             ? { ...p, content: result.content, truncated: false, version: result.version }
             : p,
         );
-      } catch {
-        toastError(S.files.loadFailed);
+      } catch (err) {
+        toastApiError(err, { text: S.files.loadFailed, ...privacyRef.current });
         return;
       }
     }
@@ -1392,8 +1352,7 @@ export function WorkspaceBrowser({
    */
   const leaveEditor = (): void => {
     const host = editorHost.current;
-    bodyScrollOnReturn.current =
-      host === null ? null : { top: host.scrollTop, left: host.scrollLeft };
+    bodyScrollOnReturn.current = host === null ? null : readCodePlace(host);
     focusAfterLeave.current = true;
     discardEditor();
   };
@@ -1497,7 +1456,7 @@ export function WorkspaceBrowser({
         setConflict({ name: baseName(current.path) });
         return;
       }
-      toastApiError(err);
+      toastApiError(err, privacyRef.current);
     } finally {
       if (scopeKeyRef.current === key) setSaving(false);
     }
@@ -1529,7 +1488,7 @@ export function WorkspaceBrowser({
       }
       toastSuccess(S.files.uploadedCount(uploaded.length));
     } catch (err) {
-      toastApiError(err);
+      toastApiError(err, privacyRef.current);
     } finally {
       if (scopeKeyRef.current === key) setUploading(null);
     }
@@ -1626,7 +1585,7 @@ export function WorkspaceBrowser({
       if (err instanceof ApiError && err.code === "target_exists") {
         toastError(S.files.targetExists(path));
       } else {
-        toastApiError(err);
+        toastApiError(err, privacyRef.current);
       }
     } finally {
       if (scopeKeyRef.current === key) setCreating(false);
@@ -1643,7 +1602,7 @@ export function WorkspaceBrowser({
     try {
       await files.reveal(filePath);
     } catch (err) {
-      toastApiError(err);
+      toastApiError(err, privacyRef.current);
     }
   };
 
@@ -2207,6 +2166,63 @@ export function WorkspaceBrowser({
       </>
     );
 
+  /**
+   * The rendered Markdown view's adapters, rebuilt only for another file or another read of it:
+   * react-markdown takes them as element types, so a fresh map would make the reader parse the
+   * file again and remount every image and link on each render of the panel — and the panel
+   * renders on every heading the reader scrolls past.
+   */
+  const mdPath = preview?.path ?? "";
+  const mdNonce = preview?.nonce ?? 0;
+  const markdownComponents = useMemo<Components>(
+    () => ({
+      // Relative images are resolved against the md file's directory into the file API
+      // (otherwise resolving against the app's origin would always 404). `v` is the read
+      // nonce, not a cache-buster for its own sake: a Workspace image is rewritten under
+      // the same path, and without it a re-read of the Markdown would keep painting the
+      // previous bytes from the browser's image cache.
+      img: ({ src, alt }) => (
+        <img
+          src={
+            typeof src === "string" && !EXTERNAL_REF_RE.test(src)
+              ? `${files.fileUrl(resolveRelative(parentDir(mdPath), src))}&v=${mdNonce}`
+              : src
+          }
+          alt={alt ?? ""}
+          loading="lazy"
+          className="max-w-full"
+        />
+      ),
+      // External links open in a new tab; relative links point to a Workspace file,
+      // clicking opens it in the tree and the preview; in-page anchors keep default behavior.
+      a: ({ href, children }) => {
+        if (typeof href !== "string" || href.startsWith("#")) {
+          return <a href={href}>{children}</a>;
+        }
+        if (EXTERNAL_REF_RE.test(href)) {
+          return (
+            <a href={href} target="_blank" rel="noreferrer">
+              {children}
+            </a>
+          );
+        }
+        const target = resolveRelative(parentDir(mdPath), href);
+        return (
+          <a
+            href={files.fileUrl(target)}
+            onClick={(e) => {
+              e.preventDefault();
+              openFile(target, { locate: true });
+            }}
+          >
+            {children}
+          </a>
+        );
+      },
+    }),
+    [files, openFile, mdPath, mdNonce],
+  );
+
   /** A part of the view still on its way, or the fetch that failed to bring it. */
   const pendingSource = (): PreviewView =>
     sourceError !== null ? { kind: "error", message: sourceError } : { kind: "loading" };
@@ -2291,51 +2307,7 @@ export function WorkspaceBrowser({
         truncatedNote,
         // Another file starts the reader over: at the top, its find closed.
         docKey: p.path,
-        components: {
-          // Relative images are resolved against the md file's directory into the file API
-          // (otherwise resolving against the app's origin would always 404). `v` is the read
-          // nonce, not a cache-buster for its own sake: a Workspace image is rewritten under
-          // the same path, and without it a re-read of the Markdown would keep painting the
-          // previous bytes from the browser's image cache.
-          img: ({ src, alt }) => (
-            <img
-              src={
-                typeof src === "string" && !EXTERNAL_REF_RE.test(src)
-                  ? `${files.fileUrl(resolveRelative(parentDir(p.path), src))}&v=${p.nonce}`
-                  : src
-              }
-              alt={alt ?? ""}
-              loading="lazy"
-              className="max-w-full"
-            />
-          ),
-          // External links open in a new tab; relative links point to a Workspace file,
-          // clicking opens it in the tree and the preview; in-page anchors keep default behavior.
-          a: ({ href, children }) => {
-            if (typeof href !== "string" || href.startsWith("#")) {
-              return <a href={href}>{children}</a>;
-            }
-            if (EXTERNAL_REF_RE.test(href)) {
-              return (
-                <a href={href} target="_blank" rel="noreferrer">
-                  {children}
-                </a>
-              );
-            }
-            const target = resolveRelative(parentDir(p.path), href);
-            return (
-              <a
-                href={files.fileUrl(target)}
-                onClick={(e) => {
-                  e.preventDefault();
-                  openFile(target, { locate: true });
-                }}
-              >
-                {children}
-              </a>
-            );
-          },
-        },
+        components: markdownComponents,
       };
     }
     if (p.kind === "text" || p.kind === "html" || p.kind === "md") {
@@ -2507,8 +2479,7 @@ export function WorkspaceBrowser({
         const at = bodyScrollOnReturn.current;
         if (el !== null && at !== null) {
           bodyScrollOnReturn.current = null;
-          el.scrollTop = at.top;
-          el.scrollLeft = at.left;
+          restoreCodePlace(el, at);
         }
       }}
       bodyProps={{

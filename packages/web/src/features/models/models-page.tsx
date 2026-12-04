@@ -66,9 +66,11 @@ import {
 
 import type {
   CredentialInfo,
+  DefaultModelOffer,
   ModelProtocolDetectRequest,
   ModelRefDto,
   ModelsResponse,
+  ModelOAuthErrorCode,
   ModelsUpdateRequest,
   ModelTestRequest,
   ModelUpdateEntry,
@@ -247,7 +249,10 @@ import {
 
 import { isPinned, usePinnedBalance } from "./balance";
 import { TOKENDANCE_PROVIDER_ID, TokenDanceBanner } from "./tokendance-banner";
-import { toastApiError } from "../../lib/toast-api-error";
+import { ConnectDefaultOfferConfirm } from "./connect-default-offer";
+import { toastApiError, toastFailure } from "../../lib/toast-api-error";
+import { toastDetectFailed, type DetectMiss } from "./detect-failure";
+import { failureNode, toldFailure, toldNode } from "../../lib/failure";
 
 /**
  * The authorization flows a group's Connect dialog can run, keyed by the flow named in that
@@ -1018,6 +1023,13 @@ export function ModelsPage() {
   const [oauthFor, setOauthFor] = useState<string | null>(null);
   /** Whether the open authorization actually wrote a key — see the dialog's `onClose`. */
   const keyLanded = useRef(false);
+  /**
+   * The default model the key it wrote offers, asked about once the dialog is dismissed: the
+   * dialog reports the outcome first, and a question on top of it would hide that.
+   */
+  const landedOffer = useRef<DefaultModelOffer | undefined>(undefined);
+  /** A connect's offer of its group's model as the default, while the question is open. */
+  const [defaultOffer, setDefaultOffer] = useState<DefaultModelOffer | null>(null);
   /** User-defined group (provider id) whose delete confirmation is open (built-in groups never offer this). */
   const [deleteGroupFor, setDeleteGroupFor] = useState<string | null>(null);
   /** "Add group" popup (user-defined group): create-only hands off to that group's add-model dialog, import mode fills the group from its endpoint (see AddGroupDialog). */
@@ -1025,7 +1037,7 @@ export function ModelsPage() {
   /** "Add models with AI" dialog: the prompt goes to the Project's default agent. */
   const [aiAddOpen, setAiAddOpen] = useState(false);
   /** Initial load failure: shown inline only when the whole page has no content (there's no context to pop a toast against). */
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
   // Currency follows the user setting (toggled in sidebar settings).
   const { currency } = useTheme();
@@ -1058,7 +1070,7 @@ export function ModelsPage() {
     try {
       adopt(await api.getModels(projectId, null));
     } catch (e) {
-      setLoadError(apiErrorText(e));
+      setLoadError(failureNode(e, { what: "a Project's models could not be listed" }));
     }
     try {
       const totals = await api.getUsageModelTotals(projectId);
@@ -1148,6 +1160,13 @@ export function ModelsPage() {
   const envKeysDetected = useMemo(() => detectedEnvKeys(rows ?? []), [rows]);
   /** Non-empty search query: groups are filtered to matches and force-opened while it lasts. */
   const searching = query.trim() !== "";
+
+  /** The end of a connect dialog's dismissal: the question its key's offer asks, then a clean slate. */
+  const endConnect = () => {
+    if (landedOffer.current !== undefined) setDefaultOffer(landedOffer.current);
+    keyLanded.current = false;
+    landedOffer.current = undefined;
+  };
 
   /**
    * What the two catalog actions (preset-sync.tsx) run against: this Project's saved table, the
@@ -1540,19 +1559,24 @@ export function ModelsPage() {
       // The drop indicator is drawn against the WHOLE group, so "below" reads as
       // after this group and its model cards rather than between the header and
       // its own first card. It needs this wrapper to live in: the section clips
-      // its children (overflow-hidden carries the expand/collapse transition).
+      // its header and cards to the provider's outline.
       // Absolutely positioned, so it costs no layout width and cannot push the
       // header's actions out of a narrow page.
       <div key={group.provider.id} className="relative">
         {drag.dropEdge !== null && (
           <div
             aria-hidden
-            className={`pointer-events-none absolute inset-x-0 z-10 h-0.5 rounded-full bg-accent ${
+            className={`pointer-events-none absolute inset-x-0 z-raised h-0.5 rounded-full bg-accent ${
               drag.dropEdge === "above" ? "-top-1.5" : "-bottom-1.5"
             }`}
           />
         )}
-        <WallpaperSurface className="overflow-hidden rounded-md border border-line bg-surface">
+        <WallpaperSurface
+          data-slot="group"
+          data-pinned={pinned || undefined}
+          data-clip-surface
+          className="rounded-md border border-line bg-surface"
+        >
           {/* Group header: collapse button (logo + vendor name + count + chevron) +
               the group's actions on the right, in group-header.ts's order. Actions are
               separate elements because buttons can't nest. The row is a size
@@ -1569,6 +1593,7 @@ export function ModelsPage() {
               shows on. */}
           <div
             {...drag.header}
+            data-slot="head"
             className={`group @container flex flex-wrap items-center gap-x-2 bg-control-well pr-1.5 transition-colors duration-150 hover:bg-control-hover${canDrag && !searching ? " cursor-grab" : ""}`}
           >
             {/* The left cluster: the collapse button, sized to what it shows, the star right
@@ -1587,13 +1612,14 @@ export function ModelsPage() {
                 />
                 {/* The vendor name is the only thing in this button allowed to take
                     the remaining space, and the only one that truncates. */}
-                <span className="min-w-0 truncate text-sm font-semibold">
+                <span data-slot="name" className="min-w-0 truncate text-sm font-semibold">
                   {group.provider.label}
                 </span>
                 {/* The count as the model picker's rail writes it: a bare number, with
                     the words kept for assistive tech. */}
                 <span
                   aria-hidden
+                  data-slot="count"
                   className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-gray-500"
                 >
                   {group.rows.length}
@@ -1682,6 +1708,7 @@ export function ModelsPage() {
             {/* inert while collapsed: a card with zero height shouldn't still be Tab-focusable or clickable. */}
             <div className="min-h-0" inert={!open}>
               <div
+                data-slot="cards"
                 className={`grid grid-cols-1 gap-2 border-t border-gray-200 p-3 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-3 dark:border-gray-800 ${open ? "opacity-100" : "opacity-0"}`}
               >
                 {group.rows.length === 0 ? (
@@ -1831,7 +1858,9 @@ export function ModelsPage() {
       ) : groups.length === 0 ? (
         <EmptyState title={S.models.noSearchResults} />
       ) : (
-        <div className="space-y-3">
+        // ui-library: the model library as a whole — its groups, their heads and their cards, the
+        // bar folding the rest of the groups away and Add group.
+        <div className="ui-library space-y-3">
           {layout.shown.map(renderGroup)}
           {layout.fold !== null && (
             <>
@@ -1841,6 +1870,7 @@ export function ModelsPage() {
               <button
                 ref={foldBarRef}
                 type="button"
+                data-slot="fold"
                 aria-expanded={!layout.fold.folded}
                 aria-controls="models-collapsible-groups"
                 onClick={toggleGroupsFolded}
@@ -1872,6 +1902,7 @@ export function ModelsPage() {
             // "Add group" (user-defined group): hidden while searching (the group list itself is being filtered).
             <button
               type="button"
+              data-slot="add"
               onClick={() => setAddGroupOpen(true)}
               className="w-full rounded-md border border-dashed border-gray-300 px-3 py-2.5 text-sm text-gray-500 transition-colors hover:border-gray-400 hover:text-gray-700 dark:border-gray-700 dark:text-gray-400 dark:hover:border-gray-600 dark:hover:text-gray-200"
             >
@@ -1903,6 +1934,7 @@ export function ModelsPage() {
           onSaved={(res) => {
             adopt(res);
             setSettingsFor(null);
+            if (res.defaultOffer !== undefined) setDefaultOffer(res.defaultOffer);
           }}
         />
       )}
@@ -1927,10 +1959,11 @@ export function ModelsPage() {
             onClose={() => {
               setOauthFor(null);
               if (keyLanded.current) void load();
-              keyLanded.current = false;
+              endConnect();
             }}
-            onApplied={() => {
+            onApplied={(_applied, offer) => {
               keyLanded.current = true;
+              landedOffer.current = offer;
             }}
           />
         ) : (
@@ -1946,17 +1979,35 @@ export function ModelsPage() {
               // `load` also drops this Project's speed results — measurements that cost real API
               // quota and live only in page memory — and a cancelled flow changed nothing.
               if (keyLanded.current) void load();
-              keyLanded.current = false;
+              endConnect();
             }}
-            onApplied={() => {
+            onApplied={(_applied, offer) => {
               // The dialog stays open and reports the outcome itself (its `done` phase), because
               // the authorization ran in another tab and a toast would be announced to a window
-              // nobody is looking at. All this seam does is record that the dismissal has a
-              // reload to do.
+              // nobody is looking at. All this seam does is record what the dismissal has to do:
+              // a reload, and the question of the default the key offers.
               keyLanded.current = true;
+              landedOffer.current = offer;
             }}
           />
         ))}
+
+      {/* Waits for `rows`: a connect flow's dismissal reloads the table, and the question names
+          its models from it. */}
+      {projectId && rows && defaultOffer !== null && (
+        <ConnectDefaultOfferConfirm
+          projectId={projectId}
+          offer={defaultOffer}
+          rows={rows}
+          onClose={() => setDefaultOffer(null)}
+          onAccepted={(ref) => {
+            setDefaultModel(ref);
+            // As after any default change here: the draft chat drops its stored model pick and
+            // follows the new default.
+            if (userId) clearDraftModelRef(userId, projectId);
+          }}
+        />
+      )}
 
       {rows && deleteGroupFor !== null && (
         <ConfirmModal
@@ -2200,7 +2251,7 @@ function AddGroupDialog({
     dropped: number;
     picked: Set<string>;
   } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   /** Detection run counter: a manual pick or an edited URL supersedes an in-flight run (same convention as the model dialog). */
   const detectSeq = useRef(0);
 
@@ -2253,12 +2304,17 @@ function AddGroupDialog({
       } else {
         setDetectFailed(true);
         // Same condition the model dialog reports, so it gets the same sentence.
-        setError(S.models.detectFailedBody);
+        setError(
+          toldNode(S.models.detectFailedBody, {
+            what: "protocol detection found no protocol the endpoint serves",
+            detail: null,
+          }),
+        );
       }
     } catch (e) {
       if (seq !== detectSeq.current) return;
       setDetectFailed(true);
-      setError(apiErrorText(e));
+      setError(failureNode(e, { what: "protocol detection failed" }));
     } finally {
       if (seq === detectSeq.current) setDetecting(false);
     }
@@ -2303,7 +2359,10 @@ function AddGroupDialog({
         setError(
           listed.unsupported
             ? S.models.groupImportUnsupported
-            : (listed.message ?? S.models.groupImportFailed),
+            : toldNode(listed.message ?? S.models.groupImportFailed, {
+                what: "an endpoint's model list could not be read",
+                detail: listed.message ?? null,
+              }),
         );
         return;
       }
@@ -2319,7 +2378,7 @@ function AddGroupDialog({
         picked: new Set(ids),
       });
     } catch (e) {
-      setError(apiErrorText(e));
+      setError(failureNode(e, { what: "an endpoint's model list could not be read" }));
     } finally {
       setImporting(null);
     }
@@ -2341,7 +2400,7 @@ function AddGroupDialog({
         list.dropped + built.skipped,
       );
     } catch (e) {
-      setError(apiErrorText(e));
+      setError(failureNode(e, { what: "a model group could not be imported" }));
     } finally {
       setImporting(null);
     }
@@ -2628,16 +2687,20 @@ export function ModelCard({
     // answers no question a reader of this list is asking, and spending the meta line's width
     // on it pushes out the figures that do.
     priced ? (
-      <span>{priceLine(shownPrice.cacheRead, shownPrice.cacheWrite, shownPrice.output)}</span>
+      <span data-slot="price">
+        {priceLine(shownPrice.cacheRead, shownPrice.cacheWrite, shownPrice.output)}
+      </span>
     ) : null,
     // Key status (see keyStatusText): the mask of the key the model is used with — its own, its
     // group's or a detected env fallback's — a plain "configured" for a key typed but not yet
     // saved, or "not configured". An inherited key says where it comes from on hover only: the
     // line reads the same whatever the source, and the source is a detail.
     keyNote !== undefined ? (
-      <span data-tooltip={keyNote}>{keyStatusText(row, group)}</span>
+      <span data-slot="state" data-tooltip={keyNote}>
+        {keyStatusText(row, group)}
+      </span>
     ) : (
-      keyStatusText(row, group)
+      <span data-slot="state">{keyStatusText(row, group)}</span>
     ),
   ].filter((v) => v !== null);
 
@@ -2680,8 +2743,9 @@ export function ModelCard({
     // The card is a box holding the button rather than being one: the routing warning below
     // carries an action of its own, and buttons cannot nest (the group header solves the same
     // problem the same way). A click on the rest of the box opens the dialog too
-    // (lib/card-open.ts). overflow-hidden lets the warning strip fill the rounded corners.
+    // (lib/card-open.ts). The flush Card contains the warning strip inside its corners.
     <Card
+      data-slot="card"
       padding="none"
       interactive
       onClick={cardBodyClick(onOpen)}
@@ -2696,7 +2760,7 @@ export function ModelCard({
             but it is a detail you go looking for rather than one you scan by, and it is a click
             away in the config dialog; the width it was taking now belongs to the name. */}
         <span className="flex w-full min-w-0 items-baseline gap-2">
-          <span className="min-w-0 flex-1 truncate text-sm font-medium">
+          <span data-slot="name" className="min-w-0 flex-1 truncate text-sm font-medium">
             {modelLabelOf(row.displayName, row.modelId)}
           </span>
           {/* What this model has spent over its whole life, on the row's right edge. Recessive by
@@ -2707,6 +2771,7 @@ export function ModelCard({
           {usedTokens !== undefined && usedTokens > 0 && (
             <span
               className="shrink-0 text-xs tabular-nums text-gray-400 dark:text-gray-500"
+              data-slot="meta"
               data-tooltip={S.models.usedTokensTitle}
             >
               {S.models.usedTokens(humanizeTokens(usedTokens))}
@@ -2719,7 +2784,7 @@ export function ModelCard({
             absent line shows up as uneven padding rather than as a shorter card. Its height is
             the tags' own — an empty row holds one invisible tag, which is that height in every
             theme — so a card with marks and a card without are exactly as tall. */}
-        <span className="flex w-full flex-wrap items-center gap-1">
+        <span data-slot="tags" className="flex w-full flex-wrap items-center gap-1">
           {tags.map((tag) => (
             <Pill key={tag.key} tone={tag.tone} tooltip={tag.title}>
               {tag.label}
@@ -2734,7 +2799,10 @@ export function ModelCard({
         {/* 3. Meta line: the truncating text takes the flexible space; speed badges keep their own
             non-shrinking slot on the right so the numbers never wrap or get pushed out. */}
         <span className="flex w-full items-center gap-1.5">
-          <span className="min-w-0 flex-1 truncate text-xs text-gray-400 dark:text-gray-500">
+          <span
+            data-slot="meta"
+            className="min-w-0 flex-1 truncate text-xs text-gray-400 dark:text-gray-500"
+          >
             {meta.map((part, i) => (
               <Fragment key={i}>
                 {i > 0 && " · "}
@@ -2972,13 +3040,24 @@ function ModelDialog({
    * endpoint diagnosable. The relayed sentence is not lost either way: it goes to the console,
    * where a developer looking into a report can still read it.
    */
-  const reportTestFailure = (message: string) => {
-    if (unroutableFix(form.provider, form.modelId, effectiveClientType) === null) {
-      toastError(S.models.testFailed(message));
-      return;
+  const reportTestFailure = (message: string, error?: unknown) => {
+    let text = S.models.testFailed(message);
+    if (unroutableFix(form.provider, form.modelId, effectiveClientType) !== null) {
+      console.warn(`[models] ${form.provider}/${form.modelId.trim()}: ${message}`);
+      text = S.models.testNotRoutable;
     }
-    console.warn(`[models] ${form.provider}/${form.modelId.trim()}: ${message}`);
-    toastError(S.models.testNotRoutable);
+    // A request that failed goes by the rule; an answer that says the test failed carries the
+    // provider's own words in its report.
+    if (error !== undefined) toastApiError(error, { text, what: "a model test failed" });
+    else {
+      toastFailure(
+        toldFailure(text, {
+          what: "a model test failed",
+          facts: [["Model", `${form.provider}/${form.modelId.trim()}`]],
+          detail: message === "" ? null : message,
+        }),
+      );
+    }
   };
 
   /**
@@ -3016,7 +3095,7 @@ function ModelDialog({
       if (res.ok) toastSuccess(S.models.testOk(res.latencyMs ?? 0));
       else reportTestFailure(res.message ?? "");
     } catch (e) {
-      reportTestFailure(apiErrorText(e));
+      reportTestFailure(apiErrorText(e), e);
     } finally {
       setTesting(false);
     }
@@ -3038,7 +3117,7 @@ function ModelDialog({
    *
    * Outcomes are announced with a toast, like the connectivity test in this same dialog:
    * transient and non-blocking, nothing to dismiss before carrying on. The Toaster portals
-   * to document.body at z-[100] against the Modal's z-50, so a toast raised from inside
+   * to document.body on the `toast` layer, above a Modal's `modal`, so a toast raised from inside
    * this dialog renders above it rather than behind or clipped by it.
    *
    * Every failure — unreachable, timeout, gateway junk, nothing matched, an invalid URL
@@ -3054,10 +3133,10 @@ function ModelDialog({
     // What an empty result means depends on who asked. A manual run simply failed; a save
     // run silently resolves to the compatible client and says so, because the save it was
     // serving is still going through.
-    const failed = () => {
+    const failed = (miss: DetectMiss) => {
       setDetectFailed(true);
       if (mode === "save") toastInfo(S.models.detectFellBack);
-      else toastError(S.models.detectFailedBody);
+      else toastDetectFailed(miss);
     };
     // The model's own base URL, or — left blank — the one it follows, so a model in a group
     // whose settings name the endpoint can be probed without retyping it.
@@ -3065,7 +3144,7 @@ function ModelDialog({
     // An unusable URL is just another failure: the server would 400 it, and the user gets
     // the same message either way rather than a distinct piece of API error text.
     if (!detectableBaseUrl(baseUrl)) {
-      failed();
+      failed("check");
       return null;
     }
     const seq = ++detectSeq.current;
@@ -3093,10 +3172,10 @@ function ModelDialog({
         set({ clientType: res.detected, ...patch });
         return { clientType: res.detected, ...patch };
       }
-      failed();
+      failed("none");
       return null;
-    } catch {
-      if (seq === detectSeq.current) failed();
+    } catch (error) {
+      if (seq === detectSeq.current) failed({ error });
       return null;
     } finally {
       if (seq === detectSeq.current) setDetecting(false);
@@ -3167,10 +3246,19 @@ function ModelDialog({
           set({ vision: false });
           toastInfo(S.models.detectVisionNo);
         } else {
-          toastError(S.models.detectVisionFailed);
+          toastFailure(
+            toldFailure(S.models.detectVisionFailed, {
+              what: "vision detection failed",
+              facts: [["Model", `${form.provider}/${form.modelId.trim()}`]],
+              detail: res.message ?? null,
+            }),
+          );
         }
-      } catch {
-        toastError(S.models.detectVisionFailed);
+      } catch (error) {
+        toastApiError(error, {
+          text: S.models.detectVisionFailed,
+          what: "vision detection failed",
+        });
       } finally {
         setVisionDetecting(false);
       }
@@ -4202,6 +4290,23 @@ const OAUTH_POLL_MS = 2000;
  * the last word on which: it opens a manual flow when the provider would refuse to redirect to
  * the address this page is served from, and the dialog follows the flow it was given.
  */
+/** The flow's own refusals: the authorization asked again is the way on, nothing failed. */
+const OAUTH_REFUSALS: ReadonlySet<ModelOAuthErrorCode> = new Set([
+  "invalid_request",
+  "code_rejected",
+]);
+
+/**
+ * What a flow that ended in an error says: a refusal (or a flow that ran out of time) in its
+ * words alone, a failure with 「[报告问题]」 after them.
+ */
+function oauthFlowError(code: ModelOAuthErrorCode | undefined): ReactNode {
+  if (code === undefined) return S.models.oauthTimedOut;
+  const text = S.models.oauthErrors[code];
+  if (OAUTH_REFUSALS.has(code)) return text;
+  return toldNode(text, { what: "a model provider's authorization failed", code, detail: null });
+}
+
 function ModelOAuthDialog({
   projectId,
   provider,
@@ -4214,7 +4319,8 @@ function ModelOAuthDialog({
   /** Models in the group with no key of their own: the ones that will use the new group key. */
   count: number;
   onClose: () => void;
-  onApplied: (applied: number) => void;
+  /** The key landed: how many models use it, and the default model it offers, if any. */
+  onApplied: (applied: number, defaultOffer: DefaultModelOffer | undefined) => void;
 }) {
   /** The route back the user picked. */
   const [manual, setManual] = useState(false);
@@ -4228,7 +4334,7 @@ function ModelOAuthDialog({
   const byHand = manual || redirectRefused;
   const [phase, setPhase] = useState<OAuthPhase>("starting");
   const [flow, setFlow] = useState<{ flowId: string; authorizeUrl: string } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   const [code, setCode] = useState("");
   /** How many models use the group key the flow wrote — the sentence the `done` phase reports. */
   const [applied, setApplied] = useState(0);
@@ -4260,7 +4366,7 @@ function ModelOAuthDialog({
         setPhase("ready");
       } catch (e) {
         if (cancelled) return;
-        setError(apiErrorText(e));
+        setError(failureNode(e, { what: "a model provider's authorization could not start" }));
         setPhase("failed");
       }
     })();
@@ -4284,11 +4390,11 @@ function ModelOAuthDialog({
           const n = res.applied ?? count;
           setApplied(n);
           setPhase("done");
-          onAppliedRef.current(n);
+          onAppliedRef.current(n, res.defaultOffer);
           return;
         }
         if (res.status === "error") {
-          setError(res.error ? S.models.oauthErrors[res.error] : S.models.oauthTimedOut);
+          setError(oauthFlowError(res.error));
           setPhase("failed");
         }
       } catch {
@@ -4320,13 +4426,13 @@ function ModelOAuthDialog({
         const n = res.applied ?? count;
         setApplied(n);
         setPhase("done");
-        onAppliedRef.current(n);
+        onAppliedRef.current(n, res.defaultOffer);
         return;
       }
-      setError(res.error ? S.models.oauthErrors[res.error] : S.models.oauthTimedOut);
+      setError(oauthFlowError(res.error));
       setPhase("failed");
     } catch (e) {
-      setError(apiErrorText(e));
+      setError(failureNode(e, { what: "a model provider's authorization code was not taken" }));
       setPhase("failed");
     }
   };

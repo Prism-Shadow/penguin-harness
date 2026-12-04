@@ -68,7 +68,7 @@ import { probeSitesDefine } from "./probe-sites.mjs";
 import { FAR_SIDE_SCRIPTS } from "./far-side-scripts.mjs";
 import { buildBuiltinPlugins } from "./build-plugins.mjs";
 import { archiveName, packArchive, prefixPackages } from "./asset-archives.mjs";
-import { typescriptPayload } from "./typescript-payload.mjs";
+import { nodeTypesPayload, typescriptPayload } from "./typescript-payload.mjs";
 import { libraryPayload } from "./library-payload.mjs";
 import { BENCHMARKS_DIR, buildBenchmarks } from "./build-benchmarks.mjs";
 import { createHash } from "node:crypto";
@@ -352,19 +352,20 @@ async function runPushCompatGate(auth) {
  */
 async function compileEntry(entry, outfile) {
   if (!fs.existsSync(entry)) throw new Error(`compile entry missing: ${entry}`);
-  // The platform imports its generated interface table; make sure it is current.
+  // The platform and the CLI each import their generated interface table; make sure both
+  // are current.
   const { execFileSync } = await import("node:child_process");
-  execFileSync(
-    process.execPath,
-    [
-      path.join(ROOT, "scripts/gen-ifaces.mjs"),
-      "--project",
-      path.join(ROOT, "packages/server/tsconfig.json"),
-      "--out",
-      path.join(ROOT, "packages/server/src/ifaces.json"),
-    ],
-    { stdio: "inherit" },
-  );
+  for (const pkg of ["server", "cli"]) {
+    // The CLI's generated table also names the server's command classes (its children come
+    // in through the server's `cli` subpath), so the CLI scan covers the server project too —
+    // the same projects the CLI's own `gen:ifaces` build line scans.
+    const projects = pkg === "cli" ? ["cli", "server"] : [pkg];
+    const args = [path.join(ROOT, "scripts/gen-ifaces.mjs")];
+    for (const p of projects)
+      args.push("--project", path.join(ROOT, "packages", p, "tsconfig.json"));
+    args.push("--out", path.join(ROOT, "packages", pkg, "src", "ifaces.json"));
+    execFileSync(process.execPath, args, { stdio: "inherit" });
+  }
   const options = pushBundleOptions(entry, outfile);
   // The probe sites ride along the same way as the revision define pushBundleOptions
   // inlines: the pushed platform is compiled here, not by tsup, so it needs its own copy.
@@ -438,13 +439,19 @@ async function readNativeAssets() {
   // predate it being a dependency (or be a desktop bundle with no node_modules), and a
   // platform that cannot find it compares no plugin interface and loads no workflow.
   // Content-addressed like everything here, so it crosses once.
-  files[`archives/${archiveName("", "typescript")}`] = await packArchive(
-    typescriptPayload(path.join(ROOT, "packages", "server")).map(({ rel, abs }) => ({
+  // The Node declarations a workbench's server code is checked with travel in the same archive.
+  files[`archives/${archiveName("", "typescript")}`] = await packArchive([
+    ...typescriptPayload(path.join(ROOT, "packages", "server")).map(({ rel, abs }) => ({
       rel: `node_modules/typescript/${rel}`,
       abs,
       exec: false,
     })),
-  );
+    ...nodeTypesPayload(path.join(ROOT, "packages", "server")).map(({ rel, abs }) => ({
+      rel: `node_modules/${rel}`,
+      abs,
+      exec: false,
+    })),
+  ]);
   // The scripts that run on the FAR side — the release installers a remote install feeds
   // over, the one thing that has to arrive before the CLI does. A pushed bundle resolves them
   // from its own assets directory, so a push that omits one leaves a server that cannot

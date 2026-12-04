@@ -1,4 +1,5 @@
-import type { WebAppPage } from "./index";
+import type { WebAppPage } from "./page-table";
+import { WebAppPagesProvider, useWebAppPages, useWebAppPagesPending } from "./contributions";
 /**
  * Router: /login is public; all other routes go through the RequireAuth guard (redirects to
  * /login when not authenticated) and are wrapped in ProjectProvider + AppLayout.
@@ -26,6 +27,7 @@ import {
   Navigate,
   Outlet,
   Route,
+  Routes,
   RouterProvider,
   createBrowserRouter,
   createMemoryRouter,
@@ -41,6 +43,7 @@ import { useRuntimeLanguages } from "../lib/use-runtime-languages";
 import { ProjectProvider } from "../state/project";
 import { MachinesProvider } from "../state/machines";
 import { SessionsProvider } from "../state/sessions";
+import { withPageTransitions } from "./page-transitions";
 import { AppLayout } from "./app-layout";
 import { LoginPage } from "../pages/login";
 import { webAppDeps } from "./deps";
@@ -108,6 +111,32 @@ function RootFrame() {
   );
 }
 
+/** Every shell page, the company-mode ones included: a contributed page mounts both under the
+ * organization (org-routes.tsx) and from the root, its rooted path (contributions.tsx). They stay
+ * below the one data router and its leave guard; keep the router/history identity stable, so a
+ * pending URL does not redirect before its page arrives. */
+export function ShellRoutes() {
+  const pages = useWebAppPages();
+  const pending = useWebAppPagesPending();
+  return (
+    <Routes>
+      {pages
+        .filter((page) => page.frame === "shell")
+        .map(({ id, path, Component }) => (
+          <Route key={id} path={path} element={path === "*" && pending ? null : <Component />} />
+        ))}
+    </Routes>
+  );
+}
+
+/** Bare routes keep their original no-shell provider boundary and read removal live. */
+function BarePage({ id }: { id: string }) {
+  const page = useWebAppPages().find((page) => page.id === id);
+  if (page === undefined) return <Navigate to="/" replace />;
+  const Component = page.Component;
+  return <Component />;
+}
+
 /**
  * What the router shows in place of a route that crashed outside a page body's own boundary (the
  * shell, a guard): the crash notice over the whole window, with Reload and Report.
@@ -134,7 +163,7 @@ function appRoutes(pages: readonly WebAppPage[]) {
             path={path}
             element={
               <RequireAuthBare>
-                <Component />
+                <BarePage id={id} />
               </RequireAuthBare>
             }
           />
@@ -146,11 +175,7 @@ function appRoutes(pages: readonly WebAppPage[]) {
             path nothing else matches lead home, which depends on the mode: company mode
             contributes that page too (path `*`). Settings and user management live in the
             settings dialog now (see SettingsDialog); their old routes fall through to it. */}
-        {pages
-          .filter((page) => page.frame === "shell")
-          .map(({ id, path, Component }) => (
-            <Route key={id} path={path} element={<Component />} />
-          ))}
+        <Route path="*" element={<ShellRoutes />} />
       </Route>
     </Route>,
   );
@@ -163,15 +188,33 @@ function appRoutes(pages: readonly WebAppPage[]) {
  */
 let browserRouter: ReturnType<typeof createBrowserRouter> | null = null;
 
+/** The page table as the shell routes on it now, contributed pages included (see LivePages). */
+let livePages: readonly WebAppPage[] = [];
+
+/** Keeps livePages current for the page transition, which runs outside React. */
+function LivePages() {
+  const pages = useWebAppPages();
+  useLayoutEffect(() => {
+    livePages = pages;
+  }, [pages]);
+  return null;
+}
+
 export interface AppRouterProps {
   initialPath?: string;
 }
 
 export function AppRouter({ initialPath }: AppRouterProps = {}) {
   const { pages } = webAppDeps.useDeps();
+  // withPageTransitions replaces this router's `navigate`: a navigation that changes the page
+  // asks for the theme's view transition (page-transitions.ts). A navigate that behaves
+  // differently from React Router's own starts there.
   const [router] = useState(() =>
     initialPath === undefined
-      ? (browserRouter ??= createBrowserRouter(appRoutes(pages)))
+      ? (browserRouter ??= withPageTransitions(
+          createBrowserRouter(appRoutes(pages)),
+          () => livePages,
+        ))
       : createMemoryRouter(appRoutes(pages), { initialEntries: [initialPath] }),
   );
   // A problem report names the page by its route's pattern, never by the ids in the address.
@@ -179,5 +222,10 @@ export function AppRouter({ initialPath }: AppRouterProps = {}) {
     setReportRoute(() => routePattern(router.state.matches));
     return () => setReportRoute(null);
   }, [router]);
-  return <RouterProvider router={router} />;
+  return (
+    <WebAppPagesProvider>
+      <LivePages />
+      <RouterProvider router={router} />
+    </WebAppPagesProvider>
+  );
 }

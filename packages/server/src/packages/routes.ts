@@ -18,7 +18,7 @@ import type { AppEnv } from "../auth/middleware.js";
 import { HttpError } from "../http/errors.js";
 import { readJson, requireString, requireValidId } from "../http/validate.js";
 import type { AgentPackages } from "../mechanisms/packages.js";
-import type { Access } from "../mechanisms/projects.js";
+import type { Access } from "@prismshadow/penguin-library-project";
 
 const SOURCE_KINDS = new Set(["gist", "npm", "github-release", "github", "git", "url"]);
 

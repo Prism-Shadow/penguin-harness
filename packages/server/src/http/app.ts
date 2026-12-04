@@ -1,6 +1,7 @@
 import { Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Opaque, Slot, ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { AppEnv } from "../auth/middleware.js";
 import { Config, Log } from "../hmr/capabilities.js";
 import type { MiddlewareHandler } from "hono";
@@ -12,16 +13,17 @@ import {
 } from "../auth/middleware.js";
 import { AMSP_PREFIX, amspAllowOrigin } from "../amsp/cors.js";
 import { HttpError, handleError } from "./errors.js";
-import { originRule } from "./public-origin.js";
-import { attributedProjectId } from "./attribution.js";
-import { jsonCompression } from "./json-compression.js";
-import { jsonValidators } from "./json-validators.js";
+import { originRule } from "@prismshadow/penguin-library-http/public-origin";
+import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
+import { jsonCompression } from "@prismshadow/penguin-library-http/json-compression";
+import { jsonValidators } from "@prismshadow/penguin-library-http/json-validators";
+import { isAgentImport, MAX_PACKAGE_BYTES } from "../services/agent-zip.js";
 import { declined } from "../hmr/hono-seam.js";
-import type { Auth, Users } from "../mechanisms/identity.js";
-import type { Access } from "../mechanisms/projects.js";
-import type { Errors } from "../mechanisms/observability.js";
-import type { Settings } from "../mechanisms/settings.js";
-import type { SessionIndex } from "../mechanisms/sessions.js";
+import type { Auth, Users } from "@prismshadow/penguin-library-auth";
+import type { Access } from "@prismshadow/penguin-library-project";
+import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { Settings } from "@prismshadow/penguin-library-setting";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import {
   agentKey,
   carriedClaims,
@@ -183,9 +185,31 @@ export class HttpModule {
     // their refusals answer before the Agent API's group runs, and a browser caller must read the
     // code, not a CORS failure.
     app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
-    // No request body size cap: a size refusal here could only ever fire on a request the
-    // transport was going to fail anyway (the body becomes one string for JSON.parse, and V8
-    // caps a string near 512MB). http/validate.ts readJson names that ceiling when it is hit.
+    let capped: { size: number; mw: MiddlewareHandler } | null = null;
+    app.use("/api/*", (c, next) => {
+      // An Agent package is uploaded raw, under the package cap. No other request body is
+      // capped here: a size refusal could only ever fire on a request the transport was going
+      // to fail anyway (the body becomes one string for JSON.parse, and V8 caps a string near
+      // 512MB). http/validate.ts readJson names that ceiling when it is hit.
+      if (!isAgentImport(c.req.method, c.req.path)) return next();
+      const size = MAX_PACKAGE_BYTES;
+      if (capped === null || capped.size !== size) {
+        capped = {
+          size,
+          mw: bodyLimit({
+            maxSize: size,
+            onError: () => {
+              throw new HttpError(
+                413,
+                "payload_too_large",
+                `Request body exceeds the ${Math.floor(size / (1024 * 1024))}MB limit.`,
+              );
+            },
+          }),
+        };
+      }
+      return capped.mw(c, next);
+    });
     const origins = originRule(this.config);
     app.use("/api/*", sameOriginWrites(origins));
     // A machine's API is reached through this server (machines/proxy.ts), with this server's

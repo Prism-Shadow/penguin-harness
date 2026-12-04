@@ -618,7 +618,7 @@ export function ChannelView() {
 
   return (
     <ChannelReaderProvider reader={reader}>
-      <div className="flex h-full min-h-0 bg-white dark:bg-gray-950">
+      <WallpaperSurface className="flex h-full min-h-0 bg-white dark:bg-gray-950">
         <div
           className={`${roadmap !== null && roadmapOpen ? "hidden lg:flex" : "flex"} h-full min-h-0 min-w-0 flex-1 flex-col`}
         >
@@ -705,7 +705,7 @@ export function ChannelView() {
                   type="button"
                   aria-label={S.chat.jumpToLatest}
                   onClick={jumpToLatest}
-                  className={`anim-pop absolute bottom-3 left-1/2 z-10 inline-flex -translate-x-1/2 items-center ${ICON_GAP.tight} rounded-[var(--ui-radius-pill)] border border-gray-300 bg-white py-1 pl-2.5 pr-2 text-xs text-gray-600 shadow-sm transition-colors duration-150 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-100`}
+                  className={`anim-pop absolute bottom-3 left-1/2 z-raised inline-flex -translate-x-1/2 items-center ${ICON_GAP.tight} rounded-[var(--ui-radius-pill)] border border-gray-300 bg-white py-1 pl-2.5 pr-2 text-xs text-gray-600 shadow-sm transition-colors duration-150 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-100`}
                 >
                   {pendingNew > 0
                     ? S.company.channels.newMessages(pendingNew)
@@ -768,7 +768,7 @@ export function ChannelView() {
             onClose={() => setRoadmapOpen(false)}
           />
         )}
-      </div>
+      </WallpaperSurface>
     </ChannelReaderProvider>
   );
 }

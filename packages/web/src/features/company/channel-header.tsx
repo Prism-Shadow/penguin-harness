@@ -45,7 +45,7 @@ import * as api from "../../api/endpoints";
 import { S } from "../../lib/strings";
 import { useProject } from "../../state/project";
 import { Truncated } from "../../components/ui/truncated";
-import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
+import { EmployeeAvatar, FACE_PX, useEmployeeAvatarSrc } from "./employee-avatar";
 import { ChannelTextDialog } from "./channel-dialogs";
 import { channelGlyph } from "./channel-sidebar";
 import { channelLabel, inviteCandidates, isAllHands, type InviteCandidate } from "./channel-list";
@@ -79,9 +79,7 @@ function MemberAvatar({ member, size }: { member: OrgChannelMember; size: number
   if (item.kind === "user") {
     return <UserAvatar userId={item.id} displayName={item.name} size={size} />;
   }
-  return (
-    <EmployeeAvatar id={item.id} name={item.name} size={size} className="shrink-0 rounded-md" />
-  );
+  return <EmployeeAvatar id={item.id} size={size} className="shrink-0 rounded-md" />;
 }
 
 /**
@@ -113,6 +111,7 @@ function MemberPopover({
   openingDesk: string | null;
 }) {
   const [open, setOpen] = useState(false);
+  const pictureOf = useEmployeeAvatarSrc();
   const { triggerRef, panelRef, position } = usePortalPanel({
     open,
     onClose: () => setOpen(false),
@@ -134,7 +133,11 @@ function MemberPopover({
       >
         {/* The first few only: the count beside the stack already says how many there are. */}
         <AvatarStack
-          items={members.slice(0, AVATAR_STACK).map(memberAvatarItem)}
+          items={members.slice(0, AVATAR_STACK).map((member) => {
+            const item = memberAvatarItem(member);
+            const src = item.kind === "user" ? undefined : pictureOf(item.id);
+            return src === undefined ? item : { ...item, src };
+          })}
           size={ICON_SIZE.groupHeaderAvatar}
         />
         <span className="tabular-nums">{S.company.channels.memberCount(members.length)}</span>
@@ -153,7 +156,7 @@ function MemberPopover({
               left: position.left,
               width: PANEL_WIDTH,
             }}
-            className={`${menuPanelClass} z-[60] max-h-[60vh]`}
+            className={`${menuPanelClass} z-popover max-h-[60vh]`}
           >
             {members.length === 0 ? (
               <p className="px-2.5 py-1.5 text-xs text-gray-400 dark:text-gray-500">

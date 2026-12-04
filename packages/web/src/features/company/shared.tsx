@@ -172,7 +172,7 @@ export function OrgStatusDot({ org }: { org: { status: OrgStatus; invalid?: stri
 /**
  * A refresh that failed while the page still holds what it last read: one danger strip
  * naming the failure, the server's reason beside it, and the retry — never a skeleton over
- * data that is already on screen.
+ * data that is already on screen. A failure's words carry 「[报告问题]」 after them (failureNode).
  */
 export function ErrorLine({
   message,
@@ -180,9 +180,9 @@ export function ErrorLine({
   onRetry,
   className = "",
 }: {
-  message: string;
-  /** The server's own wording (apiErrorText), shown after the message. */
-  detail?: string;
+  message: ReactNode;
+  /** The server's own wording (failureNode), shown after the message. */
+  detail?: ReactNode;
   onRetry: () => void;
   className?: string;
 }) {
@@ -492,7 +492,7 @@ export function PrincipalChip({
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       {p.kind === "agent" ? (
-        <EmployeeAvatar id={p.id} name={label} size={size} className="shrink-0 rounded" />
+        <EmployeeAvatar id={p.id} size={size} className="shrink-0 rounded" />
       ) : (
         <span
           aria-hidden

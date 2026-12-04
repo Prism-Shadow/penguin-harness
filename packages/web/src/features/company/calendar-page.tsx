@@ -32,6 +32,7 @@ import {
   Button,
   Card,
   ConfirmModal,
+  DateTimeField,
   GlyphIcon,
   ICONS,
   ICON_GAP,
@@ -83,6 +84,7 @@ import {
 
 import { dismissHint, hintKey, isHintDismissed } from "./page-hints";
 import { toastApiError } from "../../lib/toast-api-error";
+import { failureNode } from "../../lib/failure";
 
 const OUTCOME_TONE: Record<OrgCalendarOutcome, Tone> = {
   fired: "success",
@@ -139,12 +141,12 @@ const CREATE_SLOT_CLASS =
  * hidden until its own slot is hovered or focused — a chip covering part of the slot takes the
  * pointer itself, so the hint only ever answers for the bare part of a slot.
  *
- * It draws on the top layer (`z-10`), above the chips its own slot lies under, because a slot
+ * It draws on the `raised` layer, above the chips its own slot lies under, because a slot
  * with events in it is exactly where the hint was needed and exactly where it used to be
  * covered. That it never intercepts a click is `pointer-events-none`, not the stacking order:
  * a click anywhere over the hint still reaches whatever is under it.
  *
- * The call site positions it — and so has to position it, since `z-10` only applies to a
+ * The call site positions it — and so has to position it, since a layer only applies to a
  * positioned element — and says how it stays readable over what it now covers: a month cell
  * reserves its last line for it, an hour row centres it over the chips on a translucent
  * backdrop.
@@ -152,7 +154,7 @@ const CREATE_SLOT_CLASS =
 function CreateSlotHint({ className = "" }: { className?: string }) {
   return (
     <span
-      className={`pointer-events-none z-10 inline-flex items-center ${ICON_GAP.tight} text-xs leading-4 text-gray-500 opacity-0 transition-opacity duration-150 group-hover/slot:opacity-100 group-focus-visible/slot:opacity-100 dark:text-gray-400 ${className}`}
+      className={`pointer-events-none z-raised inline-flex items-center ${ICON_GAP.tight} text-xs leading-4 text-gray-500 opacity-0 transition-opacity duration-150 group-hover/slot:opacity-100 group-focus-visible/slot:opacity-100 dark:text-gray-400 ${className}`}
     >
       <GlyphIcon d={ICONS.plus} size={ICON_SIZE.inlineGlyph} />
       {S.company.calendar.create}
@@ -204,7 +206,7 @@ export function CalendarPage() {
     Array<{ agentId: string; name: string; error: string }>
   >([]);
   const [chart, setChart] = useState<OrgChartResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReactNode>(null);
   const [view, setView] = useState<CalendarView>("month");
   const [anchor, setAnchor] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
@@ -234,7 +236,12 @@ export function CalendarPage() {
       setChart(ch);
       setError(null);
     } catch (e) {
-      setError(apiErrorText(e));
+      setError(
+        failureNode(e, {
+          text: S.company.calendar.loadFailed(apiErrorText(e)),
+          what: "an organization's calendar could not be loaded",
+        }),
+      );
     }
   }, [projectId, orgId]);
   // A fired slot arrives as an org_run event; a budget pause flips `paused` on every event of that employee.
@@ -576,7 +583,7 @@ export function CalendarPage() {
         {isToday && (
           <div
             aria-hidden
-            className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+            className="pointer-events-none absolute inset-x-0 z-raised flex items-center"
             style={{ top: dayFraction(now) * HOUR_PX * 24 - 1 }}
           >
             <span className="-ml-1 h-2 w-2 rounded-full bg-accent" />
@@ -804,7 +811,7 @@ export function CalendarPage() {
           className="mb-3"
           retry={{ label: S.common.retry, onClick: () => void load() }}
         >
-          {S.company.calendar.loadFailed(error)}
+          {error}
         </Notice>
       )}
 
@@ -1033,15 +1040,13 @@ export function CalendarEventDialog({
           onChange={(e) => set({ prompt: e.target.value })}
         />
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Input
+          <DateTimeField
             size="sm"
             label={S.company.calendar.startAt}
             required
-            type="datetime-local"
             info={S.company.calendar.staggerHint}
             value={draft.startAt}
-            onChange={(e) => set({ startAt: e.target.value })}
-            className="font-mono"
+            onChange={(startAt) => set({ startAt })}
           />
           <Input
             size="sm"
@@ -1052,13 +1057,11 @@ export function CalendarEventDialog({
             className="font-mono"
             placeholder="1d"
           />
-          <Input
+          <DateTimeField
             size="sm"
             label={S.company.calendar.endAt}
-            type="datetime-local"
             value={draft.endAt}
-            onChange={(e) => set({ endAt: e.target.value })}
-            className="font-mono"
+            onChange={(endAt) => set({ endAt })}
           />
           <label className="flex items-center gap-2 self-end pb-1.5 text-xs text-gray-600 dark:text-gray-300">
             <Switch checked={draft.enabled} onChange={(v) => set({ enabled: v })} />
@@ -1137,7 +1140,7 @@ function DayOverflow({
               left: position.left,
               width: DAY_PANEL_WIDTH,
             }}
-            className="anim-pop z-[60] flex max-h-[70vh] max-w-[calc(100vw-2rem)] flex-col rounded-md border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900"
+            className="anim-pop z-popover flex max-h-[70vh] max-w-[calc(100vw-2rem)] flex-col rounded-md border border-gray-200 bg-white shadow-lg dark:border-gray-700 dark:bg-gray-900"
           >
             <div className="flex items-center justify-between gap-2 border-b border-gray-100 px-2 py-1.5 dark:border-gray-800">
               <span className="truncate text-xs font-medium tabular-nums text-gray-700 dark:text-gray-200">

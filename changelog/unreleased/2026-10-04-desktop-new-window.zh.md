@@ -3,6 +3,7 @@
 - **Date:** 2026-10-04
 - **Type:** feature
 - **Scope:** `desktop`, `server`, `web`
+- **PR:** [#1404](https://github.com/Prism-Shadow/penguin-harness/pull/1404)
 
 [English](2026-10-04-desktop-new-window.md)
 

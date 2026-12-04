@@ -6,6 +6,10 @@
  *   then it is shown by its id and described by its npm description; given one whose table
  *   declares Skills, a hook package and an icon, then it lists exactly what it declares — not a
  *   Skill folder no entry names, nor what a module its default export leaves out contributes.
+ * - Given a plugin package whose icon is a line drawing in currentColor, and one whose icon is a
+ *   PNG at its root, when the hub is read, then the first is carried to be drawn in the tile's
+ *   ink and the second as itself; given an icon whose bytes are not the format its name says,
+ *   then the build fails naming the file.
  * - Given a plugin package that was never built (no ifaces.json), when the hub is read, then the
  *   build fails naming that file.
  * - Given a benchmark whose id differs from its folder, when the hub is read, then the build fails
@@ -15,6 +19,7 @@
  * - Given a benchmark with a data folder, when it is read, then each task carries its rubric and
  *   finds its data folder by the link in its statement or by its id without the CASE prefix, and a
  *   task with neither has no data.
+ * - Given a data_url, the Data panel shows the repository root and Cases can share a task folder.
  * - Given a leaderboard value averaging two experiments of three attempts each, when it is read,
  *   then its score is the mean of their summaries, its std the sample std of the per-attempt
  *   composites, and its cost, time and tokens the sums of one run; when the attempts do not line
@@ -27,14 +32,20 @@
  * - Given search terms and facet choices, when a list is filtered, then every term must match,
  *   choices widen within a facet and narrow across facets, and each count says what choosing that
  *   value would show; a facet every item shares is not offered.
+ * - Given a run's time or token count that rounds up to the next unit, when it is shown, then it
+ *   is shown in that unit (1.0 h, not 60 min; 1.0M, not 1000K).
  */
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadHub } from "../scripts/hub/hub.mjs";
 import { facetCounts, facetSplits, filterItems } from "../src/lib/hub/filter";
 import type { Facet } from "../src/lib/hub/filter";
+import { formatCompact, formatDuration } from "../src/lib/hub/text";
+import { setActiveStrings, zh } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -42,7 +53,7 @@ afterEach(() => {
 });
 
 /** A temp tree from `{ "relative/path": contents }`. */
-function tree(files: Record<string, string>): string {
+function tree(files: Record<string, string | Uint8Array>): string {
   const root = mkdtempSync(join(tmpdir(), "hub-"));
   roots.push(root);
   for (const [path, text] of Object.entries(files)) {
@@ -79,7 +90,7 @@ const table = (modules: Record<string, Record<string, object[]>>, listed = ["Plu
     plugin: { modules: listed, replaces: [] },
   });
 
-const benchmark = (id: string, status = "published") =>
+const benchmark = (id: string, status = "published", dataUrl?: string) =>
   [
     `id = "${id}"`,
     `title = "${id} title"`,
@@ -87,6 +98,7 @@ const benchmark = (id: string, status = "published") =>
     `version = "0.1.0"`,
     `last_update = "2026-10-29T12:00:00Z"`,
     `status = "${status}"`,
+    ...(dataUrl ? [`data_url = "${dataUrl}"`] : []),
     `[author]`,
     `name = "Prism-Shadow"`,
   ].join("\n");
@@ -181,7 +193,7 @@ function repo(extra: Record<string, string> = {}) {
   });
 }
 
-function plugins() {
+function plugins(extra: Record<string, string | Uint8Array> = {}) {
   return tree({
     "toolkit/package.json": plugin("toolkit"),
     "toolkit/ifaces.json": table({
@@ -203,7 +215,8 @@ function plugins() {
         ],
       },
     }),
-    "toolkit/icon.svg": '<svg viewBox="0 0 24 24"><path d="M1 1h2"/></svg>',
+    "toolkit/icon.svg":
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M1 1h2"/></svg>',
     "toolkit/skills/learn/SKILL.md":
       "---\nname: learn\ndescription: Learn from scores.\n---\n# Learn",
     "toolkit/skills/spare/SKILL.md": "---\nname: spare\ndescription: Spare.\n---\n# Spare",
@@ -212,8 +225,17 @@ function plugins() {
     "plain/ifaces.json": table({
       Plugin: { "PluginLibraryModule.cards": [{ id: "plain.card", category: "rsi" }] },
     }),
+    "photo/package.json": plugin("photo"),
+    "photo/ifaces.json": table({
+      Plugin: { "PluginLibraryModule.cards": [{ id: "photo.card", category: "rsi" }] },
+    }),
+    "photo/icon.png": PNG,
+    ...extra,
   });
 }
+
+/** The first bytes of a PNG: as much of one as its format is told by. */
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 
 const mean2 = `  - op: mean\n    args:\n${leaf("exp-1")}${leaf("exp-2")}`;
 
@@ -230,11 +252,27 @@ describe("the hub readers", () => {
     const toolkit = hub.details.plugin["toolkit"]!;
     expect(toolkit.skills).toEqual([{ name: "learn", description: "Learn from scores." }]);
     expect(toolkit.hooks).toEqual(["stop"]);
-    expect(toolkit.icon).toMatch(/^data:image\/svg\+xml,/);
+    expect(plain.icon).toBeUndefined();
     expect(hub.index.plugins.find((p) => p.id === "toolkit")).toMatchObject({
       skillCount: 1,
       hookCount: 1,
     });
+  });
+
+  it("carries a line icon to take the tile's ink and a PNG icon as itself, and fails on a mislabelled one", () => {
+    const hub = loadHub({ repo: repo(), pluginsDir: plugins() });
+    expect(hub.details.plugin["toolkit"]!.icon).toEqual({
+      url: expect.stringMatching(/^data:image\/svg\+xml,/),
+      tint: true,
+    });
+    expect(hub.details.plugin["photo"]!.icon).toEqual({
+      url: `data:image/png;base64,${Buffer.from(PNG).toString("base64")}`,
+      tint: false,
+    });
+    const mislabelled = plugins({ "photo/icon.png": "<svg></svg>" });
+    expect(() => loadHub({ repo: repo(), pluginsDir: mislabelled })).toThrow(
+      /photo[/\\]icon\.png: its bytes are not the image format its name says/,
+    );
   });
 
   it("fails the build on a plugin package that was never built", () => {
@@ -294,6 +332,63 @@ describe("the hub readers", () => {
     expect(byId["CASE-003-third"]!.data?.files).toEqual(["task.toml"]);
     expect(byId["t2"]!.data).toBeUndefined();
   });
+
+  it.each(["", "data/"])(
+    "shows the repository root and finds a shared task under %sbench-a",
+    (prefix) => {
+      const dataset = tree({
+        "README.md": "Training data",
+        "examples/unrelated.csv": "value",
+        [`${prefix}bench-a/tasks/shared/instruction.md`]: "Work through the training tasks.",
+        [`${prefix}bench-a/tasks/shared/角色定义.txt`]: "角色",
+      });
+      const git = (...args: string[]) => execFileSync("git", ["-C", dataset, ...args]);
+      git("init", "-q");
+      git("add", ".");
+      git(
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.org",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "Dataset",
+      );
+
+      const dataUrl = `https://github.com/test/${basename(dataset)}`;
+      const rootUrl = `${dataUrl}/tree/HEAD`;
+      const statement = `[Shared task](https://github.com/upstream/other/tree/old/${prefix}bench-a/tasks/shared)`;
+      const index = repo({
+        "packages/bench-a/benchmark_config.toml": benchmark("bench-a", "published", dataUrl),
+        "packages/bench-a/t1/statement/README.md": statement,
+        "packages/bench-a/t2/statement/README.md": statement,
+        "packages/bench-b/benchmark_config.toml": benchmark("bench-b", "published", dataUrl),
+      });
+      const benches = loadHub({ repo: index, pluginsDir: tree({}) }).details.benchmark;
+      const bench = benches["bench-a"]!;
+      expect(bench.data).toMatchObject({
+        url: rootUrl,
+        readme: "Training data",
+        fileCount: 4,
+        entries: [
+          { name: prefix ? "data" : "bench-a", dir: true, files: 2 },
+          { name: "examples", dir: true, files: 1 },
+          { name: "README.md", dir: false, files: 1 },
+        ],
+      });
+      for (const task of bench.tasks) {
+        expect(task.data).toMatchObject({
+          url: `${rootUrl}/${prefix}bench-a/tasks/shared`,
+          instruction: "Work through the training tasks.",
+          files: ["instruction.md", "角色定义.txt"],
+        });
+      }
+      expect(benches["bench-b"]!.dataUrl).toBe(dataUrl);
+      expect(benches["bench-b"]!.data).toEqual(bench.data);
+    },
+  );
 
   it("averages a value's experiments, takes the std across attempt composites and sums one run", () => {
     const hub = loadHub({ repo: repo(board(mean2)), pluginsDir: plugins() });
@@ -407,5 +502,22 @@ describe("filtering a hub list", () => {
     expect(
       facetSplits(items, { id: "some", values: (item) => (item.owner === "b" ? ["x"] : []) }),
     ).toBe(true);
+  });
+});
+
+describe("a run's time and tokens", () => {
+  afterEach(() => setActiveStrings(zh));
+
+  it("carry a figure that rounds up into the next unit", () => {
+    setActiveStrings(en);
+    // Picking the unit before rounding would print 60 min, 1000K, 100.0K and 1000.
+    expect(formatDuration(59.6 * 60_000)).toBe("1.0 h");
+    expect(formatCompact(999_500)).toBe("1.0M");
+    expect(formatCompact(99_960)).toBe("100K");
+    expect(formatCompact(999.6)).toBe("1.0K");
+    // Just below the carry the unit is unchanged.
+    expect(formatDuration(59.4 * 60_000)).toBe("59 min");
+    expect(formatCompact(999_499)).toBe("999K");
+    expect(formatCompact(99_940)).toBe("99.9K");
   });
 });

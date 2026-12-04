@@ -49,7 +49,7 @@ import {
   probeProxyReachabilityOf,
   proxyProbeTarget,
 } from "../../services/proxy-probe.js";
-import type { Settings } from "../../mechanisms/settings.js";
+import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Telemetry } from "../../mechanisms/telemetry.js";
 
 /**

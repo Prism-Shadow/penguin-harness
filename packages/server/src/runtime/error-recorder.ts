@@ -57,77 +57,18 @@ import { formatLocalDate } from "../internal/dates.js";
 import { HttpError } from "../http/errors.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Clock } from "../hmr/capabilities.js";
-import type { ErrorLog, Errors } from "../mechanisms/observability.js";
 import type { Telemetry } from "../mechanisms/telemetry.js";
+import { ErrorLog, Errors } from "@prismshadow/penguin-library-observability";
+import type {
+  ErrorSource,
+  ErrorKind,
+  ErrorRecordArgs,
+  SuppressedCount,
+  SuppressedFilter,
+} from "@prismshadow/penguin-library-observability";
 
-/** Capture-site source (maps one-to-one to error_records.source). */
-export type ErrorSource =
-  | "http"
-  | "organization"
-  | "session"
-  | "llm"
-  | "environment"
-  | "compaction"
-  | "usage"
-  | "title"
-  | "subagent"
-  | "process"
-  | "schedule"
-  | "messaging"
-  | "id_suggest"
-  /** The API socket (PRFC-0011): a call that failed inside the platform, or the socket itself. */
-  | "socket"
-  /** A connected machine's relay: its socket, its event stream, a terminal relayed to it. */
-  | "machine"
-  /** A plugin the generation's load skipped, or one the running build cannot fully run. */
-  | "plugin"
-  /** Reported by a browser over POST /api/errors/browser: what the server cannot see. */
-  | "browser";
-
-/** Error classification: see file header — the criterion is "does a human need to step in". */
-export type ErrorKind = "expected" | "unexpected";
-
-/** Attribution context (all optional: the login endpoint has no Project, and process-level fallback has no request at all). */
-export interface ErrorContext {
-  projectId?: string;
-  agentId?: string;
-  sessionId?: string;
-  /** The Task: the timestamp of its input message — the prompt's own Trace timestamp. */
-  taskId?: string;
-  /** The request; absent, the recorder takes telemetry's request key (set only while telemetry is on). */
-  requestId?: string;
-}
-
-export interface ErrorRecordArgs {
-  source: ErrorSource;
-  /** The caught error (unknown: the value caught may not be an Error; failures from the message stream pass the reason text directly). */
-  err: unknown;
-  ctx?: ErrorContext;
-  /** Semantic code (required for non-HTTP sources, e.g. session_run_failed); defaults to HttpError.code. */
-  code?: string;
-  /** HTTP status code; leave empty for non-HTTP sources. */
-  status?: number;
-  /** Explicit classification (see file header); defaults to inferring from `HttpError` — HTTP sources rely on this, other sources should pass it explicitly. */
-  kind?: ErrorKind;
-  /** A stack from elsewhere (a browser's report); absent, an unexpected Error's own stack is kept. */
-  stack?: string;
-}
-
-/** What the dedup dropped for one key, counted in memory only (see file header). */
-export interface SuppressedCount {
-  source: string;
-  code: string;
-  projectId: string | null;
-  sessionId: string | null;
-  count: number;
-}
-
-/** Which suppressed counts a read asks for: one Project (plus unattributed ones for an admin), optionally one Session. */
-export interface SuppressedFilter {
-  projectId: string;
-  includeGlobal?: boolean;
-  sessionId?: string;
-}
+/** Attribution context (all optional: the login endpoint has no Project, and process-level fallback has no request at all). Lives with the Errors contract (library/observability); re-exported for the recorder's callers. */
+export type { ErrorContext } from "@prismshadow/penguin-library-observability";
 
 /** Message truncation length (keep only a readable summary; the full stack is still logged). */
 export const MESSAGE_MAX = 500;

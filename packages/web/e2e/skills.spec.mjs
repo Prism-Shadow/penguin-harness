@@ -4,11 +4,13 @@
  *   cards across group sections (a collapsible group header: category name + plugin count,
  *   **no icon**; the group name follows the UI language — when the server ships a Chinese
  *   group name it's "Agent 自进化 / 办公效率 / 软件开发 / AI 应用开发", falling back to
- *   English by default); cards carry a custom icon (the plugin's first skill's icon.svg,
- *   sanitized then inlined, not the book fallback), with metadata showing the plugin's npm
+ *   English by default); cards carry a custom icon (the plugin's icon.svg, served by URL and drawn
+ *   as a mask in the text colour, never inlined; not the book fallback), with metadata showing the plugin's npm
  *   version, its install status and usage count (worded semantically, not a bare number badge);
  * - the "Manage installation" Modal: an Agent row + Install / Installed (hover flips to
- *   Uninstall) button, with optimistic updates on install/uninstall;
+ *   Uninstall) button, with optimistic updates on install/uninstall; its first row,
+ *   「新建空白 Agent」, opens Create Agent over it prefilled with the plugin, and the Agent it
+ *   creates joins the list installed while the list stays open;
  * - Quick invoke is gated on the currently selected agent having the skill installed (here the
  *   current agent is default_agent; its button is disabled for a preinstall:false skill like
  *   remote-claude-code the current agent lacks);
@@ -137,15 +139,21 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await expect(page.getByRole("button", { name: "快捷调用 data-analysis" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "快捷调用 use-claude-code" })).toBeDisabled();
 
-  // Card icon: the DTO icon (icon.svg in the plugin's skill directory) is sanitized and rendered
-  // inline (an aria-hidden wrapper + svg); builtin plugins each carry a custom icon, not the book
-  // fallback. The card root = the nearest rounded-md ancestor of the name element (the new card
+  // Card icon: the DTO names the plugin's icon by URL, and a monochrome one is drawn as a mask in
+  // the text colour (an aria-hidden span over a hidden <img> of the same URL, which reports a
+  // failed load); builtin plugins each carry a custom icon, not the book fallback, and none is
+  // inlined as an <svg> of its own. The card root = the nearest rounded-md ancestor of the name element (the new card
   // layout has the icon spanning two rows on the left, with the name and short description as
   // separate text columns, so it can no longer be located by "the innermost div containing the name").
   const creationCard = page
     .getByText("default-rsi-toolkit", { exact: true })
     .locator("xpath=ancestor::div[contains(@class,'rounded-md')][1]");
-  await expect(creationCard.locator("span[aria-hidden] > svg")).toHaveCount(1);
+  await expect(
+    creationCard.locator(
+      'span[aria-hidden] > img[hidden][src*="/api/plugins/default-rsi-toolkit/icon?rev="]',
+    ),
+  ).toHaveCount(1);
+  await expect(creationCard.locator("span[aria-hidden] > svg")).toHaveCount(0);
   await expect(creationCard.locator(`svg path[d^="${BOOK_PATH_PREFIX}"]`)).toHaveCount(0);
 
   // Clicking the section header folds it: aria-expanded flips, and the section's content
@@ -188,6 +196,27 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   // Clicking "已安装" ("Installed") uninstalls: flips back to "安装" ("Install").
   await uninstallHelper.click();
   await expect(page.getByRole("button", { name: "安装 agent_helper" })).toBeVisible();
+  // The first row, 「新建空白 Agent」: Create Agent opens over the list with the plugin ticked;
+  // once created, it closes and the new Agent is in the still-open list, installed.
+  await page.getByRole("button", { name: "新建并安装" }).click();
+  const createDialog = page.getByRole("dialog").filter({ hasText: "创建 Agent" });
+  await expect(createDialog).toBeVisible();
+  await createDialog.getByRole("textbox", { name: "Agent id", exact: true }).fill("blank_analyst");
+  await createDialog.getByRole("button", { name: "创建", exact: true }).click();
+  await expect(createDialog).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "卸载 blank_analyst" })).toContainText("已安装");
+  await expect
+    .poll(async () => {
+      const res = await (
+        await page.request.get(`${BASE}/api/projects/${projectId}/agents/blank_analyst/skills`)
+      ).json();
+      return res.skills.map((s) => s.name);
+    })
+    .toContain("data-analysis");
+  // Deleted again, so the rest of the run sees only the Agents it set up.
+  expect(
+    (await page.request.delete(`${BASE}/api/projects/${projectId}/agents/blank_analyst`)).ok(),
+  ).toBe(true);
   // Escape closes the Modal (built into the Modal).
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);

@@ -38,8 +38,8 @@ import type {
 import { HttpError } from "../errors.js";
 import { badRequest, readJson } from "../validate.js";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { SessionIndex } from "../../mechanisms/sessions.js";
-import type { OrgCache } from "../../mechanisms/organization.js";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import { Sessions as ManagerIface } from "../../runtime/session-manager.js";
 import type { Machines } from "../../machines/service.js";
 import type { SystemStatus } from "../../services/system-status.js";

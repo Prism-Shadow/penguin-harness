@@ -16,30 +16,27 @@
  * CSRF: SameSite=Lax plus a Content-Type an HTML form cannot forge (see jsonOnlyWrites).
  * That guard stays for Bearer requests too — the CLI always sends application/json.
  */
+import type { SessionVia, Auth } from "@prismshadow/penguin-library-auth";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
 import { AMSP_PREFIX } from "../amsp/cors.js";
 import { HttpError } from "../http/errors.js";
-import { mediaType } from "../http/media-type.js";
+import { mediaType } from "@prismshadow/penguin-library-http/media-type";
 import {
   NO_PROXY_RULE,
   acceptsOrigin,
   forwardedHeaders,
   publicOriginOf,
   sameOriginSite,
-} from "../http/public-origin.js";
-import type { OriginRule } from "../http/public-origin.js";
-import type { UserRow } from "../db/repos/users.js";
-import type { SessionVia } from "./service.js";
+} from "@prismshadow/penguin-library-http/public-origin";
+import type { OriginRule } from "@prismshadow/penguin-library-http/public-origin";
+import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import { SESSION_COOKIE } from "../api/types.js";
 import type { SessionClaims } from "./session-token.js";
-import type { Auth } from "../mechanisms/identity.js";
 
-/**
- * The session cookie's name as every non-browser client spells it: the CLI, and a server
- * speaking to a machine it holds, each with a cookie jar of its own.
- */
-export const SESSION_COOKIE = "penguin_session";
+/** The session cookie's name as every non-browser client spells it (declared in the API contract). */
+export { SESSION_COOKIE };
 
 /** Browsers share cookies across ports; non-browser jars retain the legacy plain name. */
 export function sessionCookieName(requestUrl: string | URL, browser: boolean): string {
@@ -65,9 +62,9 @@ export function parseCookieHeader(header: string | null | undefined): Record<str
   return parse(header ?? "");
 }
 
-// The origin comparison lives with the public-origin rule (http/public-origin.ts); re-exported
+// The origin comparison lives with the public-origin rule (@prismshadow/penguin-library-http/public-origin); re-exported
 // for the callers that reach it here.
-export { isOwnOrigin } from "../http/public-origin.js";
+export { isOwnOrigin } from "@prismshadow/penguin-library-http/public-origin";
 
 /**
  * Session cookie attributes, shared by every path that sets one. `maxAge` comes from the

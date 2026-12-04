@@ -6,6 +6,27 @@
  *   - Session-level: /api/sessions/:sessionId/* (no projectId; looks up project_id via the
  *     sessions index, then goes through requireProjectAccess; 404 if the index has no such Session).
  */
+import type {
+  SessionCategory,
+  TraceIndex,
+  TraceIndexStore,
+  Traces,
+} from "@prismshadow/penguin-library-trace";
+import type {
+  ApprovalMode,
+  SessionSandbox,
+  Schedules,
+  SessionDrivers,
+  SessionIndex,
+  SessionOrigins,
+} from "@prismshadow/penguin-library-session";
+import type {
+  ServerEvent,
+  Access,
+  ProjectConfigStore,
+  ProjectEvents,
+} from "@prismshadow/penguin-library-project";
+import type { UserDraftsStore, Auth } from "@prismshadow/penguin-library-auth";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
@@ -21,14 +42,11 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type {
-  ApprovalMode,
   SessionsOverviewResponse,
   FilesStatResponse,
   GoalResponse,
   GoalStateView,
   RecalledMessageResponse,
-  ServerEvent,
-  SessionCategory,
   SessionBatchResult,
   SessionContextResponse,
   SessionCreateResponse,
@@ -36,11 +54,11 @@ import type {
   SessionProcessesResponse,
   SessionResponse,
   SessionsResponse,
+  SessionsArchiveResponse,
   SessionsBatchResponse,
   SubagentMessageResponse,
   RetryNowResponse,
   TaskCreateResponse,
-  SessionSandbox,
 } from "../../api/types.js";
 import { compactionThresholdFor } from "../../services/context-breakdown.js";
 import { sessionMessages, sessionTraceImage } from "../../services/session-history.js";
@@ -50,11 +68,12 @@ import { amspSessionStream } from "../../amsp/session-stream.js";
 import { pendingApprovals } from "../../amsp/approvals.js";
 import { PREVIEW_TOKEN_TTL_MS, resolvePreviewTarget } from "../../services/preview-token.js";
 import type { AppEnv } from "../../auth/middleware.js";
-import type { SessionRow } from "../../db/repos/sessions.js";
+import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { assertWorkspaceAllowed } from "../../services/workspace-guard.js";
 import { isGoalOutcome } from "../../runtime/goal-events.js";
 import { deleteSessionTree } from "../../services/session-deletion.js";
 import type { SessionDeletionDeps } from "../../services/session-deletion.js";
+import { archiveWorkspaceGroup } from "../../services/workspace-archive.js";
 import { HttpError } from "../errors.js";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
@@ -146,30 +165,16 @@ import { registerWorkspaceFileRoutes, workspaceFilesRoutes } from "./workspace-f
 import { archivedSessionsRoutes } from "./archived-sessions.js";
 import { ArchivedSessionsService } from "../../services/archived-sessions-service.js";
 import { PreviewTokens } from "./preview.js";
-import type {
-  Access,
-  ModelOAuth,
-  ProjectConfigStore,
-  ProjectEvents,
-} from "../../mechanisms/projects.js";
+import type { ModelOAuth } from "@prismshadow/penguin-library-model";
 import type { PlatformAuth } from "../../services/platform-auth-service.js";
 import type { ModelScopeAuth } from "../../services/modelscope-auth-service.js";
-import type {
-  Schedules,
-  SessionDrivers,
-  SessionIndex,
-  SessionOrigins,
-} from "../../mechanisms/sessions.js";
-import type { ErrorLog, UsageQueries } from "../../mechanisms/observability.js";
-import type { TraceIndex, TraceIndexStore, Traces } from "../../mechanisms/traces.js";
+import type { ErrorLog, UsageQueries } from "@prismshadow/penguin-library-observability";
 import type { FileReveal, PullRequests, WorkspaceFiles } from "../../mechanisms/workspace.js";
 import type { Machines } from "../../machines/service.js";
 import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
-import type { Settings } from "../../mechanisms/settings.js";
-import type { UserDraftsStore } from "../../mechanisms/account-data.js";
+import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "../../auth/live-streams.js";
-import type { Auth } from "../../mechanisms/identity.js";
-import type { AgentApi } from "../../mechanisms/agent-api.js";
+import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
 import type { OrgService } from "../../runtime/organization/service.js";
 
@@ -461,6 +466,20 @@ function parseGoalField(body: Record<string, unknown>): { budget: number } | nul
   return { budget: (budget as number | undefined) ?? -1 };
 }
 
+/** Validate the optional `promptHooks` field of a task request: hook package names, each once; absent or empty = none. */
+function parsePromptHooks(body: Record<string, unknown>): string[] {
+  const names = body.promptHooks;
+  if (names === undefined) return [];
+  if (
+    !Array.isArray(names) ||
+    names.some((name) => typeof name !== "string" || name.trim() === "") ||
+    new Set(names).size !== names.length
+  ) {
+    throw badRequest("promptHooks must be a list of distinct hook package names.");
+  }
+  return names as string[];
+}
+
 /** What deleting a Session reaches, from this route group's deps (shared with the archive page's batch delete). */
 export function sessionDeletionDeps(
   deps: Pick<
@@ -625,6 +644,39 @@ export function sessionsBatchRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       }
     }
     return c.json({ results } satisfies SessionsBatchResponse);
+  });
+
+  return app;
+}
+
+/**
+ * Project-level entry: POST /api/projects/:p/sessions/archive — the sidebar's "delete
+ * workspace". Archives every active Session of one Workspace group (services/workspace-archive.ts),
+ * the rows the sidebar has not loaded included, in one request: the sidebar holds ten rows a
+ * group, and a group can hold hundreds. A group on a machine is asked of that machine through
+ * the proxy, which archives its own Sessions.
+ */
+export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+
+  app.post("/", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    const { workspaceGroup } = await readJson(c);
+    if (typeof workspaceGroup !== "string" || workspaceGroup.trim() === "") {
+      throw badRequest("workspaceGroup must be a non-empty string.");
+    }
+    const done = await archiveWorkspaceGroup(
+      {
+        sessions: deps.sessionsRepo,
+        activeRows: (p, agentId, view) => deps.sessionService.activeRows(p, agentId, view),
+        notifyProjectUsers: (p, event) => deps.projectEvents.notifyProjectUsers(p, event),
+      },
+      projectId,
+      workspaceGroup,
+      listingViewOfRequest(c),
+    );
+    return c.json({ done } satisfies SessionsArchiveResponse);
   });
 
   return app;
@@ -1135,6 +1187,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         type: "approval_request" as const,
         toolCall: p.toolCall,
         ...(p.origin !== undefined ? { origin: p.origin } : {}),
+        ...(p.reason !== undefined ? { reason: p.reason } : {}),
       })),
     ];
     return sseEndpoint(c, channel, {
@@ -1147,11 +1200,23 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const row = resolveSession(c);
     const body = await readJson(c);
     const goal = parseGoalField(body);
+    const promptHooks = parsePromptHooks(body);
+    // A goal's round 1 is the goal plugin's protocol; a switch's text behind it would contradict
+    // it (and ride none of the later rounds).
+    if (goal && promptHooks.length > 0) {
+      throw badRequest("promptHooks cannot be combined with goal.");
+    }
     // Interrupt-then-send is a way of starting a Task now, so it cannot also wait its turn in
     // the queue or open a goal, which never queues.
     const interrupt = body.interrupt === true;
     if (interrupt && (goal || body.queueIfBusy === true)) {
       throw badRequest("interrupt cannot be combined with queueIfBusy or goal.");
+    }
+    // Steer-if-busy hands the input to the running Task, so it can neither stop that Task nor
+    // open a goal; with queueIfBusy it is redundant (a Session it cannot steer queues anyway).
+    const steerIfBusy = body.steerIfBusy === true;
+    if (steerIfBusy && (interrupt || goal)) {
+      throw badRequest("steerIfBusy cannot be combined with interrupt or goal.");
     }
     // A person starting a run is who it acts for; the API token is an agent (or a tool) on
     // somebody's behalf, and leaves the Session's driver as it was.
@@ -1195,7 +1260,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     // running, without queueIfBusy — never writes bytes it would then have to take back. The
     // authoritative check still runs under the Session lock inside startTask; this one is
     // lock-free and may pass on a race, which the cleanup below covers.
-    deps.manager.assertCanAcceptTask(row.sessionId, { queueIfBusy, interrupt });
+    deps.manager.assertCanAcceptTask(row.sessionId, { queueIfBusy, interrupt, steerIfBusy });
     // File attachments land in this Session's scratchpad (deleted along with the Session) and
     // are handed to the model as `[attached file: <path>]` lines on the message text. Written
     // even when the task ends up queued as a follow-up: the queued input must be complete, and
@@ -1209,17 +1274,28 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       row.sessionId,
     );
     try {
-      if (driver !== null) deps.drivers?.note(row.sessionId, driver);
+      // Steering starts no run, so a steered message leaves the driver as it was (as POST /steer
+      // does): with steerIfBusy the note waits for the outcome.
+      if (driver !== null && !steerIfBusy) deps.drivers?.note(row.sessionId, driver);
       // 202: the Task executes on the server, decoupled from the SSE connection; sessionId is the current actual id (the new id after self-heal).
-      const { sessionId, queued } = await deps.manager.startTask(row.sessionId, input, {
+      const { sessionId, queued, steered } = await deps.manager.startTask(row.sessionId, input, {
         queueIfBusy,
         interrupt,
-        // Original content, kept while the input waits in the follow-up queue so a recall
-        // (DELETE /follow-ups/:id) can hand it back; unused when the task starts directly.
+        steerIfBusy,
+        promptHooks,
+        // Original content, kept while the input waits in the follow-up queue (or as undelivered
+        // steering) so a recall (DELETE /follow-ups/:id, DELETE /steer/:id) can hand it back;
+        // unused when the task starts directly.
         recall: recallStore(parsed.texts.join("\n"), parsed.images, parsed.attachments, written),
       });
-      if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
-      return c.json({ sessionId, queued } satisfies TaskCreateResponse, 202);
+      if (driver !== null && steered !== true) {
+        if (steerIfBusy) deps.drivers?.note(row.sessionId, driver);
+        if (sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
+      }
+      return c.json(
+        { sessionId, queued, ...(steered ? { steered } : {}) } satisfies TaskCreateResponse,
+        202,
+      );
     } catch (err) {
       // The Task never started, so nothing references these files and nothing will ever clean
       // them up — and the Web keeps the chips on failure, so the user's retry would otherwise
@@ -1803,6 +1879,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         order: 255,
       },
       {
+        id: "session-api.sessions-archive",
+        prefix: "/api/projects/:projectId/sessions/archive",
+        auth: "user",
+        order: 256,
+      },
+      {
         id: "session-api.usage",
         prefix: "/api/projects/:projectId/usage",
         auth: "user",
@@ -1879,6 +1961,7 @@ export class SessionApiRoutes {
   @Bind("session-api.agent-sessions") agentSessionsRoutes!: Hono<AppEnv>;
   @Bind("session-api.sessions-batch") sessionsBatchRoutes!: Hono<AppEnv>;
   @Bind("session-api.session-overview") sessionOverviewRoutes!: Hono<AppEnv>;
+  @Bind("session-api.sessions-archive") sessionsArchiveRoutes!: Hono<AppEnv>;
   @Bind("session-api.usage") usageRoutes!: Hono<AppEnv>;
   @Bind("session-api.workspace-files") workspaceFilesRoutes!: Hono<AppEnv>;
   @Bind("session-api.sessions") sessionsRoutes!: Hono<AppEnv>;
@@ -1984,6 +2067,7 @@ export class SessionApiRoutes {
     this.agentSessionsRoutes = agentSessionsRoutes(sessionsDeps);
     this.sessionsBatchRoutes = sessionsBatchRoutes(sessionsDeps);
     this.sessionOverviewRoutes = sessionOverviewRoutes(sessionsDeps);
+    this.sessionsArchiveRoutes = sessionsArchiveRoutes(sessionsDeps);
     this.usageRoutes = usageRoutes({ access, usageService: this.usage });
     this.workspaceFilesRoutes = workspaceFilesRoutes({
       access,

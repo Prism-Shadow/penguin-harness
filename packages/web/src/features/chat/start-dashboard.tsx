@@ -29,6 +29,12 @@
  * Colours, lines, radii and type come from the tokens and the package's components, so the three
  * themes restyle the page through them: the counts' `Card` is squared and unfilled in Console and
  * softened in Frost, the section title is the theme's eyebrow, the h1 is its display title.
+ *
+ * The page carries the `ui-start` hook, so a theme may also dress it as a whole: the brand block
+ * (`brand`: the logo, the `title`, `tagline` and `version`, and beside them the `counts` panel
+ * with each `count`), the `composer` (the composer card's own slot), and the `examples` block
+ * with its `folders` grid, each `folder` row (example-folder-row.tsx), the open folder's `rows`
+ * and each `row`. The wrapper is a plain block, so the page lays out exactly as its parts did.
  */
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
@@ -62,6 +68,7 @@ import {
   ExampleFolderRow,
   ExampleRowGlyph,
   ExampleRowGo,
+  ExampleSelectionMark,
   exampleGridClass,
   examplePanelClass,
   exampleRowClass,
@@ -77,6 +84,8 @@ export interface StartDashboardProps {
   skillsLoaded: boolean;
   /** Put a prompt in the composer with the Skills it pins; nothing is sent. */
   fill: (prompt: string, skills: readonly string[]) => void;
+  /** Current accepted example text, cleared when the draft is edited. */
+  exampleText?: string | null;
   /** The composer's text at this moment: a new shortcut starts from it. */
   readComposerText: () => string;
 }
@@ -85,6 +94,7 @@ export function StartDashboard({
   projectId,
   composer,
   skillsLoaded,
+  exampleText = null,
   fill,
   readComposerText,
 }: StartDashboardProps) {
@@ -93,17 +103,18 @@ export function StartDashboard({
   const benchmarks = useProjectBenchmarks(projectId);
 
   return (
-    <>
+    <div className="ui-start">
       {/* The logo spans the name, slogan and version line. The version starts at the name's
           left edge and reaches under the counts at `@2xl`; below that, the counts take their
           own third row. */}
-      <div className="@container mb-10">
+      <div data-slot="brand" className="@container mb-10">
         <div className="grid grid-cols-[calc(var(--spacing)*24)_minmax(0,1fr)] items-center gap-x-3 @2xl:grid-cols-[calc(var(--spacing)*24)_minmax(0,1fr)_auto]">
           <StartBrand />
           <VersionLine />
           <Card
+            data-slot="counts"
             padding="none"
-            className="col-span-2 row-start-3 mt-4 justify-self-start overflow-hidden @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1 @2xl:mt-0 @2xl:ml-3"
+            className="col-span-2 row-start-3 mt-4 justify-self-start @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1 @2xl:mt-0 @2xl:ml-3"
           >
             {/* The hairlines between the counts are the list's own dividers. Three equal columns,
                 each as wide as the widest count needs, so the panel reads as one even strip. */}
@@ -132,10 +143,15 @@ export function StartDashboard({
         </div>
       </div>
       {composer}
-      <div className="@container mt-10">
-        <ExamplesSection ready={skillsLoaded} fill={fill} readComposerText={readComposerText} />
+      <div data-slot="examples" className="@container mt-10">
+        <ExamplesSection
+          ready={skillsLoaded}
+          fill={fill}
+          exampleText={exampleText}
+          readComposerText={readComposerText}
+        />
       </div>
-    </>
+    </div>
   );
 }
 
@@ -155,17 +171,22 @@ function StartBrand() {
           page, where white meets white. Its corner is the asset's own (the drawing clips at 24% of
           the side), not the theme's radius scale, which would make it a circle in Frost and a
           square in Console: the mark keeps one shape everywhere. */}
-      <div className="relative col-start-1 row-span-2 row-start-1 aspect-square max-h-24 justify-self-start self-stretch">
+      <div
+        data-slot="brand-mark"
+        className="relative col-start-1 row-span-2 row-start-1 aspect-square max-h-24 justify-self-start self-stretch"
+      >
         <PenguinLogo
           src={PENGUIN_LOGO_URL}
           className="absolute inset-0 h-full w-full rounded-[24%] ring-1 ring-line-muted"
         />
       </div>
       <div className="col-start-2 row-start-1 min-w-0">
-        <Heading level={1} display>
+        <Heading level={1} display data-slot="title">
           <AppName />
         </Heading>
-        <Text className="mt-1 text-balance text-fg-muted">{S.chat.draftSubtitle}</Text>
+        <Text data-slot="tagline" className="mt-1 text-balance text-fg-muted">
+          {S.chat.draftSubtitle}
+        </Text>
       </div>
     </>
   );
@@ -208,7 +229,10 @@ function VersionLine() {
   const { locale } = useLocale();
   const { version } = useVersionInfo(true);
   return (
-    <p className="col-start-2 row-start-2 mt-1.5 text-xs tabular-nums text-fg-subtle @2xl:col-end-4">
+    <p
+      data-slot="version"
+      className="col-start-2 row-start-2 mt-1.5 text-xs tabular-nums text-fg-subtle @2xl:col-end-4"
+    >
       {version === null ? (
         "\u00a0"
       ) : (
@@ -282,10 +306,10 @@ function StatCount({
   value: number | null;
 }) {
   return (
-    <li className="min-w-0">
+    <li data-slot="count" data-clip-surface="" className="min-w-0">
       <Link
         to={to}
-        className="flex min-w-0 flex-col px-3 py-1.5 transition-colors duration-150 hover:bg-control-hover focus-visible:-outline-offset-2"
+        className="flex min-w-0 flex-col rounded-[inherit] px-3 py-1.5 transition-colors duration-150 hover:bg-control-hover focus-visible:-outline-offset-2"
       >
         <span
           className={`flex items-center ${ICON_GAP.row} whitespace-nowrap text-xs text-fg-muted`}
@@ -293,7 +317,7 @@ function StatCount({
           <GlyphIcon d={glyph} size={ICON_SIZE.inlineGlyph} />
           {label}
         </span>
-        <span className="text-xl font-semibold leading-7 tabular-nums text-fg">
+        <span data-slot="figure" className="text-xl font-semibold leading-7 tabular-nums text-fg">
           {value === null ? "—" : value}
         </span>
       </Link>
@@ -354,10 +378,12 @@ const TASK_GLYPHS: Record<ExampleTaskId, string> = {
  */
 function ExamplesSection({
   ready,
+  exampleText,
   fill,
   readComposerText,
 }: {
   ready: boolean;
+  exampleText: string | null;
   fill: (prompt: string, skills: readonly string[]) => void;
   readComposerText: () => string;
 }) {
@@ -366,7 +392,7 @@ function ExamplesSection({
   );
   return (
     <RuledSection title={S.chat.start.examplesTitle} info={S.chat.exampleFillHint}>
-      <div className={exampleGridClass}>
+      <div data-slot="folders" className={exampleGridClass}>
         {EXAMPLE_FOLDERS.map((folder) => {
           const open = folder.id === openFolder;
           return (
@@ -379,13 +405,15 @@ function ExamplesSection({
                 onOpen={() => setOpenFolder(folder.id)}
               />
               {open && (
-                <ul className={`space-y-1.5 ${examplePanelClass}`}>
+                <ul data-slot="rows" className={`space-y-1.5 ${examplePanelClass}`}>
                   {folder.tasks.map((task) => {
                     const copy = S.chat.exampleTasks[task.id];
                     return (
                       <li key={task.id}>
                         <button
                           type="button"
+                          data-slot="row"
+                          aria-current={copy.prompt === exampleText || undefined}
                           data-tooltip={`${copy.desc}\n${S.chat.exampleFillHint}`}
                           data-tooltip-extra
                           disabled={!ready}
@@ -396,6 +424,7 @@ function ExamplesSection({
                         >
                           <ExampleRowGlyph glyph={TASK_GLYPHS[task.id]} />
                           <span className="min-w-0 flex-1 truncate">{copy.label}</span>
+                          {copy.prompt === exampleText && <ExampleSelectionMark />}
                           <ExampleRowGo />
                         </button>
                       </li>
@@ -410,6 +439,7 @@ function ExamplesSection({
           open={openFolder === SHORTCUTS_FOLDER_ID}
           onOpen={() => setOpenFolder(SHORTCUTS_FOLDER_ID)}
           readComposerText={readComposerText}
+          exampleText={exampleText}
           onFill={(prompt) => fill(prompt, [])}
         />
       </div>

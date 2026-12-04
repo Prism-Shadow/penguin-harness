@@ -19,6 +19,9 @@ const problems = [];
 
 for (const [what, rel] of [
   ["the desktop shell build", "dist/main.js"],
+  // The main window's window-controls bridge: without it Windows and Linux windows have no
+  // minimize, maximize or close button at all.
+  ["the main window's preload", "dist/preload.cjs"],
   ["the embedded server bundle", "dist/server.js"],
   ["the embedded server's entry", "dist/server-launch.js"],
   ["the pushed-CLI loader", "dist/penguin-hmr.js"],

@@ -34,10 +34,10 @@ export type {
 export type { ScheduleSessionCreator } from "../runtime/scheduler.js";
 export type { ChannelEvent } from "../runtime/channel.js";
 export type { Channels, Clock, Log, Paths } from "../hmr/capabilities.js";
-export type { Settings } from "../mechanisms/settings.js";
-export type { SessionIndex } from "../mechanisms/sessions.js";
-export type { AgentIndex, Projects, ProjectConfigStore } from "../mechanisms/projects.js";
-export type { Errors } from "../mechanisms/observability.js";
+export type { Settings } from "@prismshadow/penguin-library-setting";
+export type { SessionIndex } from "@prismshadow/penguin-library-session";
+export type { AgentIndex, Projects, ProjectConfigStore } from "@prismshadow/penguin-library-project";
+export type { Errors } from "@prismshadow/penguin-library-observability";
 export type { AgentLifecycle } from "../mechanisms/agents.js";
 export type {
   OrgActor,
@@ -45,7 +45,7 @@ export type {
   OrgGateway,
   OrgGatewaySlots,
   OrgView,
-} from "../mechanisms/organization.js";
+} from "@prismshadow/penguin-library-organization";
 export type {
   PluginConfig,
   PluginConfigField,
@@ -81,3 +81,4 @@ export type {
   ShellSession,
 } from "../mechanisms/machines.js";
 export type { PluginLibrary, PluginLibrarySlots } from "./library-module.js";
+export type { PluginCliCommands, PluginCliCommandsSlots } from "./cli-commands.js";

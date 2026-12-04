@@ -237,6 +237,7 @@ function text(node: ReactNode): string {
 /** The shared package's components: the browser renders them; here they stay as they are. */
 const SHARED: ReadonlySet<unknown> = new Set(Object.values(ui));
 
+
 /** A node's children as one flat list: a component may hand on a list inside its own. */
 const nodes = (node: ReactNode): ReactNode[] =>
   Array.isArray(node) ? node.flatMap((child: ReactNode) => nodes(child)) : [node];

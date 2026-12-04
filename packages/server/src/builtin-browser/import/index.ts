@@ -11,12 +11,16 @@
  *   chromium-cookies.ts  a Chromium profile's cookies
  *   firefox-cookies.ts   a Firefox profile's cookies
  *   history.ts           either family's history
+ *   extension-cookies.ts the cookies the user's Chrome extension hands over
  *   cookie-rules.ts      the domain filter and the shell's cookie shape
+ *   skips.ts             why each cookie left behind was skipped
  *   sqlite-copy.ts       reading a store through a private copy
  *   system-env.ts        the ImportEnv of the machine the server runs on
  */
 import type {
+  BuiltinBrowserCookieSkip,
   BuiltinBrowserHistoryEntry,
+  BuiltinBrowserImportNote,
   BuiltinBrowserImportSource,
   DesktopBrowserCookie,
 } from "../../api/types.js";
@@ -42,17 +46,14 @@ export interface CookieReadResult {
   cookies: DesktopBrowserCookie[];
   /** Rows read from the store that fall within `domains`, before any other filtering. */
   found: number;
-  /**
-   * Rows that could not be decrypted, were expired, or belong to a single context: a Firefox
-   * container, or one top-level site (Chromium's partitioned cookies).
-   */
-  skipped: number;
-  warnings: string[];
+  /** Why each row within `domains` that is not among `cookies` stayed behind (skips.ts). */
+  skips: BuiltinBrowserCookieSkip[];
+  notes: BuiltinBrowserImportNote[];
 }
 
 export interface HistoryReadResult {
   entries: BuiltinBrowserHistoryEntry[];
-  warnings: string[];
+  notes: BuiltinBrowserImportNote[];
 }
 
 /** No profile with the source's id on this machine (any more). */
@@ -64,10 +65,10 @@ export class ImportSourceNotFoundError extends Error {
   }
 }
 
-export function listImportSources(
+export async function listImportSources(
   env: ImportEnv = systemImportEnv(),
-): BuiltinBrowserImportSource[] {
-  return discoverProfiles(env).map((profile) => profile.source);
+): Promise<BuiltinBrowserImportSource[]> {
+  return (await discoverProfiles(env)).map((profile) => profile.source);
 }
 
 export async function readCookies(
@@ -75,7 +76,7 @@ export async function readCookies(
   opts: { domains?: string[] },
   env: ImportEnv = systemImportEnv(),
 ): Promise<CookieReadResult> {
-  const profile = requireProfile(source, env);
+  const profile = await requireProfile(source, env);
   const domains = normalizeDomains(opts.domains);
   return profile.source.browser === "firefox"
     ? readFirefoxCookies(profile, domains, env)
@@ -86,15 +87,18 @@ export async function readHistory(
   source: BuiltinBrowserImportSource,
   env: ImportEnv = systemImportEnv(),
 ): Promise<HistoryReadResult> {
-  return readProfileHistory(requireProfile(source, env), env);
+  return readProfileHistory(await requireProfile(source, env), env);
 }
 
 /**
  * The source's profile as discovered now: its files are located again rather than taken from
  * the caller, so a source can only ever name a profile discovery would list.
  */
-function requireProfile(source: BuiltinBrowserImportSource, env: ImportEnv): DiscoveredProfile {
-  const profile = findProfile(source.id, env);
+async function requireProfile(
+  source: BuiltinBrowserImportSource,
+  env: ImportEnv,
+): Promise<DiscoveredProfile> {
+  const profile = await findProfile(source.id, env);
   if (profile === undefined) throw new ImportSourceNotFoundError(source.id);
   return profile;
 }

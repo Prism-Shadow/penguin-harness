@@ -15,7 +15,7 @@ import {
   sessionScope,
 } from "@prismshadow/penguin-server/session-scope";
 import { cli } from "../src/index.js";
-import { getMessages } from "../src/i18n.js";
+import { getMessages } from "@prismshadow/penguin-server/cli";
 import { FakeServer } from "./fake-server.js";
 
 const t = getMessages("en");

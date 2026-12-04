@@ -37,7 +37,7 @@
  *     segmentation; the request's thinking and the summary's own text (live
  *     partial_thinking / partial_text fragments, or the span's complete thinking
  *     and assistant text on rebuild) accumulate onto the running compaction
- *     banner instead (issue #290);
+ *     banner instead (issue #290), and its tool calls become cards on it (CompactionItem.work);
  *     user text prefixed with `[context_summary]` is a compaction-summary
  *     injection, treated as internal input (not rendered, doesn't start a new Task).
  *   - Task segmentation: a complete text/image message on the main
@@ -62,6 +62,7 @@ import {
   isPartialPayload,
   isTaskRecord,
   normalizeSessionSource,
+  updatedModel,
 } from "@prismshadow/amsp";
 import {
   parseBackgroundTaskDoneMessage,
@@ -206,9 +207,23 @@ export interface BodyLoad {
   doneBytes: number;
   totalBytes: number;
   error: string | null;
+  /** The failed read's error, kept beside its words so the note offers its report. */
+  cause?: unknown;
 }
 
-export interface ThinkingItem {
+/** One clock per Task; its work groups share the live anchor and the settled trace span. */
+interface WorkTiming {
+  startMs: number;
+  durationMs?: number;
+}
+
+interface WorkStep {
+  workTiming?: WorkTiming;
+  /** Only the final work step of a settled Task carries its outcome and trace duration. */
+  workOutcome?: { state: "done" | "failed" | "stopped"; durationMs: number };
+}
+
+export interface ThinkingItem extends WorkStep {
   kind: "thinking";
   id: number;
   thinking: string;
@@ -223,7 +238,7 @@ export interface ThinkingItem {
   bodyLoad?: BodyLoad;
 }
 
-export interface ToolCallItem {
+export interface ToolCallItem extends WorkStep {
   kind: "tool_call";
   id: number;
   toolCallId: string;
@@ -337,7 +352,7 @@ function isReconnectStatus(status: string | undefined): status is ReconnectStatu
 }
 
 /** An LLM Request ending retryable → the engine retries carrying the content already produced. */
-export interface ReconnectItem extends RequestFailureFacts {
+export interface ReconnectItem extends RequestFailureFacts, WorkStep {
   kind: "reconnect";
   id: number;
   /** Trigger status (legacy Traces carry the finer pre-convergence spellings). */
@@ -368,7 +383,12 @@ export interface ReconnectItem extends RequestFailureFacts {
   arrivedAtMs?: number;
 }
 
-export interface CompactionItem {
+/**
+ * A compaction row. It also keeps what a failed request's details report (`RequestFailureFacts`,
+ * set at an end that carries the error pair or did not complete): a refusal hand-off's pair is
+ * the refused request's, and the composer's notice opens its details.
+ */
+export interface CompactionItem extends RequestFailureFacts {
   kind: "compaction";
   id: number;
   reason: CompactionReason;
@@ -376,6 +396,8 @@ export interface CompactionItem {
   /** True between begin and end (renders a "compaction in progress" banner). */
   running: boolean;
   status?: StopReason;
+  /** compaction_end.error_code; either half of the pair on a `completed` end: no full summary (compactionDegraded). */
+  errorCode?: string;
   /** Last failure detail from compaction_end.error_message (its share of the RetryDetail block; present on failed ends from new cores). */
   errorMessage?: string;
   /** The begin message's timestamp (ms); ticks the running row and anchors durationMs. */
@@ -388,8 +410,16 @@ export interface CompactionItem {
    * replay from the span's complete assistant text — the banner shows the summary being
    * written and keeps it readable after a reload. Raw model output (summary tags included;
    * the banner strips them for display); absent when nothing streamed (e.g. discard mode).
+   * Each of the span's requests starts it over (only the last one's text is the summary), and
+   * an end carrying the error pair drops it: that draft is not what the next context opened with.
    */
   summaryText?: string;
+  /**
+   * The compaction's tool calls, run or refused, one transcript tool card each (registered in
+   * `toolCards`, so an approval finds it): never transcript items nor the Task's tool time, and
+   * dropped with the drafts when the compaction does not complete.
+   */
+  work?: ToolCallItem[];
   /**
    * Raw text of the thinking the compaction request produced ahead of its summary:
    * accumulated live from the span's own partial_thinking fragments, and rebuilt identically
@@ -415,8 +445,8 @@ export interface CompactionItem {
    * the complete message's own time settles it — the ThinkingItem convention (see
    * `settleThinkingDuration`), so a reload lands within a message hop of the live numbers.
    *
-   * A retried compaction concatenates every attempt into one draft (`thinkingText` and
-   * `summaryText` both), so a start is recorded once and a later stop only extends the settled
+   * A compaction of several requests concatenates their thinking into one draft (`summaryText`
+   * starts over instead), so a start is recorded once and a later stop only extends the settled
    * value: the wall time covers the whole span that produced the prose on screen, the failed
    * attempts and the gaps between them included. Timing the last attempt alone would print a
    * short number against text it did not write.
@@ -431,23 +461,25 @@ export interface CompactionItem {
 }
 
 /**
- * The Session moved to another model between two contexts: derived from two consecutive
- * main-session `session_meta` records naming different (provider, model_id) pairs — an
- * in-session model switch opens its new context on the model the user picked, and nothing else
- * on the stream says so. Model ids rather than display names: the marker renders from the Trace
- * alone, and a model removed from the configuration since must still read.
+ * The Session moved to another model between two contexts: derived from a main-session
+ * `session_update` naming another (provider, model_id) pair than the model held — the record an
+ * in-session model switch leaves when it completes — or, for Traces written without one, from
+ * two consecutive main-session `session_meta` records naming different pairs. The context's own
+ * `session_meta` that follows a `session_update` names the model already held and adds no
+ * second marker. Model ids rather than display names: the marker renders from the Trace alone,
+ * and a model removed from the configuration since must still read.
  */
 export interface ModelChangeItem {
   kind: "model_change";
   id: number;
   from: { provider: string; modelId: string };
   to: { provider: string; modelId: string };
-  /** The timestamp of the `session_meta` that named the new model (ms). */
+  /** The timestamp of the record that named the new model (ms). */
   tsMs?: number;
   /**
    * The switch handed the history over by its Trace path instead of a summary: the
-   * `[model_switch_from]` handoff naming this Session that followed the meta (folded into this
-   * marker rather than shown as a message), with the file it named.
+   * `[model_switch_from]` handoff naming this Session that followed the marker's record (folded
+   * into this marker rather than shown as a message), with the file it named.
    */
   handover?: { tracePath?: string };
 }
@@ -580,9 +612,10 @@ export interface StreamModel {
    * The model the running context was opened on, and the Session its `session_meta` names (null
    * until one arrives, or a history window says which model it starts on). A Session's model
    * can change between contexts — each context's meta records its own — so this follows
-   * rotations, and a main-session meta naming another model than the one held pushes a
-   * model-change marker. The chat page moves its Session row to this model when the two
-   * disagree (see `sessionRowStale`).
+   * rotations, and moves on a main-session `session_update` (the model a completed switch left
+   * for the next context) under the Session already held; a record naming another model than
+   * the one held pushes a model-change marker. The chat page moves its Session row to this model
+   * when the two disagree (see `sessionRowStale`).
    */
   contextModel: { sessionId: string; provider: string; modelId: string } | null;
   /** `contextModel` as the open Task began: a switch only happens between Tasks, so this is the model the whole Task runs on (see `TaskStatsItem.model`). */
@@ -666,6 +699,9 @@ export interface StreamModel {
   openApprovalWaitMs: number;
   /** Task segmentation state. */
   taskOpen: boolean;
+  taskFirstItemId: number;
+  /** Latest normal request or abort outcome, published on the last work step only when the Task closes. */
+  taskOutcome: NonNullable<WorkStep["workOutcome"]>["state"] | null;
   /**
    * Local-clock instant the running Task's header elapsed ticks from — display
    * only; no settled duration is ever derived from it (see finalizeOpenTask,
@@ -677,7 +713,8 @@ export interface StreamModel {
    * from the server's own clock rather than the Trace's tail so that an event
    * still in flight is counted too.
    */
-  taskStartLocalMs: number;
+  readonly taskStartLocalMs: number;
+  taskClock: WorkTiming;
   /** The Task's first message timestamp, in SERVER time: both the settled duration and the back-dated live anchor measure from it. */
   taskFirstTsMs: number;
   /**
@@ -765,7 +802,12 @@ function newModel(nested: boolean, localDecisions: Set<string>): StreamModel {
     openRequestFirstItemId: null,
     openApprovalWaitMs: 0,
     taskOpen: false,
-    taskStartLocalMs: 0,
+    taskFirstItemId: 1,
+    taskOutcome: null,
+    taskClock: { startMs: 0 },
+    get taskStartLocalMs() {
+      return this.taskClock.startMs;
+    },
     taskFirstTsMs: 0,
     taskLastTsMs: 0,
     taskLastReqEndMs: null,
@@ -815,7 +857,9 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
     // reads the identical content back from the span's complete thinking and assistant text
     // — both accumulate onto the running banner, so a reload shows the same text the live
     // viewer watched being written.
-    if (model.stats.compactionActive) {
+    // A tool round's records take the transcript's path below.
+    const type = (msg.payload as { type?: string }).type ?? "";
+    if (model.stats.compactionActive && !/^(partial_)?tool_call(_output)?$/.test(type)) {
       touchTask(model, msg.timestamp);
       const tsMs = tsOf(msg.timestamp);
       if (isPartialPayload(msg.payload)) {
@@ -867,6 +911,26 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
     return;
   }
   if (isEventMessage(msg)) {
+    // session_update: a Session-level setting changed. Like session_meta it is no part of a
+    // Task — the Session writes it at a Task boundary, possibly long before the next Task — so
+    // it opens, touches and times none, and renders nothing of its own. The one setting it
+    // carries today, the model the Session's next context opens on, moves the held model the
+    // way a session_meta does, under the Session already held: a nested child's record changes
+    // nothing, and with no model held there is no Session to name, so the context's own
+    // session_meta says it.
+    if (msg.payload.type === "session_update") {
+      const next = updatedModel(msg);
+      const held = model.contextModel;
+      if (!model.nested && next !== undefined && held !== null) {
+        moveContextModel(
+          model,
+          held.sessionId,
+          { provider: next.provider, modelId: next.model_id },
+          msg.timestamp,
+        );
+      }
+      return;
+    }
     // A Retry's first request opens its Task here, before anything is timed against the
     // cut-short one — the same point a Prompt opens its own (see StreamModel.runEnded).
     if (startsRetryRun(model, msg)) startTask(model, msg.timestamp, nowMs);
@@ -883,28 +947,16 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
   // child, on which model); the main session takes the rest of its identity/config from the
   // Session DTO. A rewritten session_meta (file rotation) overwrites with the same values. On
   // the main session a meta naming another model than the one held means the Session switched
-  // models: a marker says so — never for a same-model rewrite, a nested child's meta, or the
-  // first meta of a model that was told nothing of the context it starts in.
+  // models (see moveContextModel).
   if (msg.type === "session_meta") {
     const p = msg.payload as SessionMetaPayload;
     model.agentState = p.agent_state;
-    const next = { provider: p.provider, modelId: p.model_id };
-    const held = model.contextModel;
-    if (
-      !model.nested &&
-      held !== null &&
-      (held.provider !== next.provider || held.modelId !== next.modelId)
-    ) {
-      const tsMs = tsOf(msg.timestamp);
-      model.items.push({
-        kind: "model_change",
-        id: nextId(model),
-        from: { provider: held.provider, modelId: held.modelId },
-        to: next,
-        ...(tsMs !== undefined ? { tsMs } : {}),
-      });
-    }
-    model.contextModel = { sessionId: p.session_id, ...next };
+    moveContextModel(
+      model,
+      p.session_id,
+      { provider: p.provider, modelId: p.model_id },
+      msg.timestamp,
+    );
   }
   if (msg.type === "session_meta" && model.nested) {
     const p = msg.payload as SessionMetaPayload;
@@ -916,6 +968,38 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
       source: normalizeSessionSource(p.source),
     };
   }
+}
+
+/**
+ * The model a record says the Session is on from here: a main-session `session_update` (the
+ * model the next context opens on) or a `session_meta` (the model a context opened on). When it
+ * names another model than the one held, the Session switched models and a marker says so —
+ * never for a same-model record (the meta that confirms a `session_update`, a rotation's
+ * rewrite, the same record served twice), a nested child's meta, or the first record of a model
+ * that was told nothing of the context it starts in.
+ */
+function moveContextModel(
+  model: StreamModel,
+  sessionId: string,
+  next: { provider: string; modelId: string },
+  timestamp: string,
+): void {
+  const held = model.contextModel;
+  if (
+    !model.nested &&
+    held !== null &&
+    (held.provider !== next.provider || held.modelId !== next.modelId)
+  ) {
+    const tsMs = tsOf(timestamp);
+    model.items.push({
+      kind: "model_change",
+      id: nextId(model),
+      from: { provider: held.provider, modelId: held.modelId },
+      to: next,
+      ...(tsMs !== undefined ? { tsMs } : {}),
+    });
+  }
+  model.contextModel = { sessionId, ...next };
 }
 
 /**
@@ -1017,7 +1101,7 @@ export function pushMessages(
   if (model.taskOpen) {
     const tracedSpan = model.taskLastTsMs - model.taskFirstTsMs;
     const serverSpan = serverNowMs === null ? 0 : serverNowMs - model.taskFirstTsMs;
-    model.taskStartLocalMs = nowMs - Math.max(0, tracedSpan, serverSpan);
+    model.taskClock.startMs = nowMs - Math.max(0, tracedSpan, serverSpan);
   }
 }
 
@@ -1104,11 +1188,13 @@ function startTask(model: StreamModel, timestamp: string, nowMs: number): void {
   // along, and the Task's own next request belongs to it.
   model.runEnded = false;
   model.taskOpen = true;
+  model.taskFirstItemId = model.nextItemId;
+  model.taskOutcome = null;
   model.taskModel = model.contextModel && {
     provider: model.contextModel.provider,
     modelId: model.contextModel.modelId,
   };
-  model.taskStartLocalMs = nowMs;
+  model.taskClock = { startMs: nowMs };
   const ts = Date.parse(timestamp);
   model.taskFirstTsMs = Number.isFinite(ts) ? ts : nowMs;
   model.taskLastTsMs = model.taskFirstTsMs;
@@ -1142,6 +1228,21 @@ function finalizeOpenTask(model: StreamModel): void {
   // latency folded into it.
   const endMs = model.taskLastReqEndMs ?? model.taskLastTsMs;
   const elapsed = Math.max(0, endMs - model.taskFirstTsMs);
+  model.taskClock.durationMs = elapsed;
+  if (model.taskOutcome) {
+    for (let i = model.items.length - 1; i >= 0; i--) {
+      const item = model.items[i]!;
+      if (item.id < model.taskFirstItemId) break;
+      if (
+        item.kind === "thinking" ||
+        item.kind === "tool_call" ||
+        (item.kind === "reconnect" && !item.gaveUp)
+      ) {
+        item.workOutcome = { state: model.taskOutcome, durationMs: elapsed };
+        break;
+      }
+    }
+  }
   const stats = endTask(model.stats, elapsed);
   if (model.nested) return;
   const reply = collectTaskAssistant(model);
@@ -1285,6 +1386,7 @@ function handlePartial(model: StreamModel, p: PartialModelPayload, tsMs?: number
         const item: ThinkingItem = {
           kind: "thinking",
           id: nextId(model),
+          ...(model.taskOpen ? { workTiming: model.taskClock } : {}),
           thinking: p.thinking ?? "",
           streaming: true,
         };
@@ -1567,6 +1669,7 @@ function handleComplete(
       const item: ThinkingItem = {
         kind: "thinking",
         id: nextId(model),
+        ...(model.taskOpen ? { workTiming: model.taskClock } : {}),
         thinking: p.thinking,
         streaming: false,
         ...(elided !== undefined ? { elided } : {}),
@@ -1647,7 +1750,7 @@ function handleComplete(
       settleToolDuration(card, tsOf(timestamp), model.stats);
       // This turn owes the model its results, so a compaction triggering now is mid-Task
       // and the round is not over (see turnToolOutputs).
-      model.turnToolOutputs = true;
+      if (!model.stats.compactionActive) model.turnToolOutputs = true;
       return;
     }
     // inline_data / inline_thinking: same convention as the CLI's history rendering — not shown for now.
@@ -1751,7 +1854,7 @@ function settleToolDuration(
   // The execution half alone feeds the session's tool wall time: the generation half above is
   // the model streaming arguments and is already inside taskLlmMs. Settling twice (a streamed
   // stop, then the complete message) is harmless — the intervals are unioned, not summed.
-  if (stats) addToolExecution(stats, execStart, endMs);
+  if (stats && !stats.compactionActive) addToolExecution(stats, execStart, endMs);
 }
 
 /**
@@ -1782,6 +1885,7 @@ function createToolCard(
   const item: ToolCallItem = {
     kind: "tool_call",
     id: nextId(model),
+    ...(model.taskOpen ? { workTiming: model.taskClock } : {}),
     toolCallId: init.toolCallId,
     name: init.name,
     argumentsText: init.argumentsText,
@@ -1804,7 +1908,10 @@ function createToolCard(
     }
   }
   model.toolCards.set(init.toolCallId, item);
-  model.items.push(item);
+  // A compaction's tool round goes on its banner (CompactionItem.work), not the transcript.
+  const banner = model.stats.compactionActive ? findLastRunningCompaction(model) : null;
+  if (banner) (banner.work ??= []).push(item);
+  else model.items.push(item);
   return item;
 }
 
@@ -1843,6 +1950,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       model.items.push(item);
       // The stop ended the run with its turn held: a Retry's first request opens a new Task.
       model.runEnded = true;
+      model.taskOutcome = "stopped";
       return;
     }
     case "token_usage":
@@ -1934,24 +2042,44 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
     case "compaction_end": {
       // status decides whether context usage is cleared: when not completed, the original context is kept (see endCompaction).
       endCompaction(model.stats, p.status);
+      // A refused request announced a resend at once and its hand-off then could not open the
+      // next context: that resend will never go out, so the retry line waiting on it settles.
+      if (p.status === "fatal") {
+        const waiting = findLastWaitingReconnect(model);
+        if (waiting) waiting.gaveUp = true;
+      }
+      const degraded =
+        p.status === "completed" && (p.error_code !== undefined || p.error_message !== undefined);
+      // An end that says something failed keeps what its details report: the model the closing
+      // context ran on (the next context's session_meta comes after this end) and the time.
+      const facts = degraded || p.status !== "completed" ? failureFacts(model, tsMs) : {};
       const item = findLastRunningCompaction(model);
       if (item) {
         item.running = false;
         item.status = p.status;
+        if (p.error_code !== undefined) item.errorCode = p.error_code;
         if (p.error_message !== undefined) item.errorMessage = p.error_message;
+        Object.assign(item, facts);
         if (tsMs !== undefined && item.beginTsMs !== undefined) {
           item.durationMs = Math.max(0, tsMs - item.beginTsMs);
+        }
+        if (degraded) {
+          delete item.summaryText;
+          delete item.summaryStartedAtMs;
         }
         // The result section runs for as long as the row does, so its wall time ends here too.
         if (tsMs !== undefined && item.summaryStartedAtMs !== undefined) {
           item.summaryDurationMs = Math.max(0, tsMs - item.summaryStartedAtMs);
         }
+        // A call card that never got its output will not get one now.
+        for (const card of item.work ?? []) if (!card.outputComplete) settleUnfinishedCard(card);
         // A compaction that did not complete produced no summary — only a half-written
         // draft that was never adopted (a user quitting mid-compaction is the common case,
         // closed as `failed` when the session next loads). Discard it, and the thinking that
         // led to it, rather than leave a truncated summary on screen implying the context
         // was replaced by it.
         if (p.status !== "completed") {
+          delete item.work;
           delete item.summaryText;
           delete item.thinkingText;
           delete item.thinkingStreaming;
@@ -1974,13 +2102,26 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
           mode: p.mode,
           running: false,
           status: p.status,
+          ...(p.error_code !== undefined ? { errorCode: p.error_code } : {}),
           ...(p.error_message !== undefined ? { errorMessage: p.error_message } : {}),
+          ...facts,
         };
         model.items.push(created);
       }
       return;
     }
     case "request_begin": {
+      // A compaction's request starts its summary over (CompactionItem.summaryText); it is
+      // neither timed nor the resend a waiting reconnect hint announced.
+      if (model.stats.compactionActive) {
+        const item = findLastRunningCompaction(model);
+        if (item) {
+          delete item.summaryText;
+          delete item.summaryStartedAtMs;
+        }
+        return;
+      }
+      model.taskOutcome = null;
       // A retry request was sent: mark the waiting reconnect hint as resent (a no-op when there's no such item before a normal first request).
       const waiting = findLastWaitingReconnect(model);
       if (waiting) waiting.retrying = true;
@@ -1999,9 +2140,12 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       // produced, rendering a retry hint (with the attempt number); the terminal
       // statuses aren't rendered (Request duration is covered by Trace performance
       // analysis) and reset the consecutive-failure count. request events
-      // within a compaction range (only visible during history rebuild)
+      // within a compaction range (a call one cut short settles as in a turn)
       // are neither rendered nor counted — the compaction process only exposes the compaction event pair to the Human.
-      if (model.stats.compactionActive) return;
+      if (model.stats.compactionActive) {
+        settleCutShortCalls(model, p.status === "completed");
+        return;
+      }
       // Pairs with request_begin to compute this Request's wall-clock
       // duration, deducts the human approval wait, and adds the result to
       // this Task's LLM time (for output TPS) — this duration includes tool
@@ -2031,6 +2175,13 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       // retry_in_ms; `0` is an immediate retry). A request after it opens a new Task.
       model.runEnded =
         p.status === "fatal" || (p.status === "retryable" && p.retry_in_ms === undefined);
+      model.taskOutcome = model.runEnded
+        ? "failed"
+        : p.status === "aborted"
+          ? "stopped"
+          : p.status === "completed"
+            ? "done"
+            : null;
       // A fatal end stops the run — no abort event follows; this request_end is the
       // terminal record, rendered as an error banner.
       if (p.status === "fatal") {
@@ -2053,6 +2204,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
         const item: ReconnectItem = {
           kind: "reconnect",
           id: nextId(model),
+          ...(model.taskOpen ? { workTiming: model.taskClock } : {}),
           status: p.status,
           // The core stamps the authoritative ordinal on every retryable request_end; only
           // Traces written before the field existed lack it (rendered as attempt 1).
@@ -2608,5 +2760,15 @@ export function discardFragmentFor(model: StreamModel, msg: AmspRecord): void {
 
 function removeItem(model: StreamModel, item: ChatItem): void {
   const idx = model.items.indexOf(item);
-  if (idx >= 0) model.items.splice(idx, 1);
+  if (idx >= 0) {
+    model.items.splice(idx, 1);
+    return;
+  }
+  // A compaction's work card lives in its banner, not the transcript.
+  if (item.kind !== "tool_call") return;
+  for (const it of model.items) {
+    if (it.kind !== "compaction" || !it.work) continue;
+    const at = it.work.indexOf(item);
+    if (at >= 0) it.work.splice(at, 1);
+  }
 }

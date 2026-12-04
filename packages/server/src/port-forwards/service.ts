@@ -5,7 +5,7 @@
  *
  * A forward is `(machine, Workspace, direction, remotePort ⇄ localPort)`. It belongs to a
  * Workspace — a directory on a machine — not to a Session: every conversation in that
- * Workspace sees the same list. The record is in web.db (db/repos/port-forwards.ts); what is
+ * Workspace sees the same list. The record is in web.db (port-forwards/repo.ts); what is
  * here is the bookkeeping between the record and the session that carries it.
  *
  * THE SESSION CARRIES IT. Every forward of a machine is handed to that machine's session as
@@ -25,7 +25,7 @@ import { randomBytes } from "node:crypto";
 import type { ForwardDirection, ForwardSpec } from "../machines/commands.js";
 import { forwardKey } from "../machines/transport/index.js";
 import type { ForwardFact } from "../machines/transport/index.js";
-import type { PortForwardRow, PortForwardsRepo } from "../db/repos/port-forwards.js";
+import type { PortForwardRow, PortForwardsRepo } from "./repo.js";
 
 /** The lowest local port a forward may take: below it a bind needs privileges this server should not have. */
 export const MIN_LOCAL_PORT = 1024;

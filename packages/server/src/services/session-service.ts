@@ -13,6 +13,20 @@
  * Project's default reference, 400 if there is none); the new Session is
  * added to session-manager's active table (state idle).
  */
+import type {
+  SessionCategory,
+  TraceIndex,
+  TraceIndexStore,
+} from "@prismshadow/penguin-library-trace";
+import type {
+  ApprovalMode,
+  SessionSandbox,
+  SessionSandboxPreset,
+  UnavailableSandboxBackend,
+  SessionIndex,
+  SessionOrigins,
+} from "@prismshadow/penguin-library-session";
+import type { ServerEvent, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import fs from "node:fs/promises";
 import {
   agentsDir,
@@ -28,22 +42,16 @@ import type {
   ThinkingLevelName,
 } from "@prismshadow/penguin-core";
 import type {
-  ApprovalMode,
   MessagingChannel,
-  SessionCategory,
   SessionCategoryCounts,
   SessionInfo,
-  SessionSandbox,
-  SessionSandboxPreset,
   SessionSource,
-  ServerEvent,
   SessionActivityInfo,
-  UnavailableSandboxBackend,
 } from "../api/types.js";
 import { HttpError, isMissingCredential, modelCredentialMissing } from "../http/errors.js";
 import { badRequest } from "../http/validate.js";
-import type { SessionRow } from "../db/repos/sessions.js";
-import type { TraceSessionRow } from "../db/repos/trace-index.js";
+import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
+import type { TraceSessionRow } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import type { SessionManager } from "../runtime/session-manager.js";
 import {
   listCategory,
@@ -55,9 +63,6 @@ import {
 import type { ListingView } from "../runtime/session-sources.js";
 import { TraceIndexService, traceFilePath } from "./trace-index.js";
 import { matchesWorkspaceGroup } from "./workspace-group.js";
-import type { TraceIndex, TraceIndexStore } from "../mechanisms/traces.js";
-import type { SessionIndex, SessionOrigins } from "../mechanisms/sessions.js";
-import type { ProjectConfigStore } from "../mechanisms/projects.js";
 import type { SandboxDimension, SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
 import type { Telemetry } from "../mechanisms/telemetry.js";
@@ -200,7 +205,7 @@ export interface ActivityCursor {
   sessionId: string;
 }
 
-/** One row the listing rule files as archived (SessionService.archivedRows). */
+/** One row the listing rule files in a category (SessionService.archivedRows, activeRows). */
 export interface ArchivedRow {
   row: SessionRow;
   /** The source the row was classified by; absent while its Trace head is unread. */
@@ -746,12 +751,32 @@ export class SessionService {
     agentId: string,
     view?: ListingView,
   ): Promise<ArchivedRow[]> {
+    return this.rowsInCategory(projectId, agentId, "archived", view);
+  }
+
+  /**
+   * The sidebar's share of the Agent (services/workspace-archive.ts, the "delete workspace"
+   * route): every row the listing rule files as active — the rows `listSessions` serves with
+   * `category: "active"` and `excludeOrg`, classified the same way, loaded or not. `view` is
+   * who reads it, as for listSessions.
+   */
+  async activeRows(projectId: string, agentId: string, view?: ListingView): Promise<SessionRow[]> {
+    return (await this.rowsInCategory(projectId, agentId, "active", view)).map(({ row }) => row);
+  }
+
+  /** The walk archivedRows and activeRows share: the Agent's own rows in one category. */
+  private async rowsInCategory(
+    projectId: string,
+    agentId: string,
+    category: SessionCategory,
+    view?: ListingView,
+  ): Promise<ArchivedRow[]> {
     const { rows, traces } = await this.walkRows(projectId, agentId, true);
     const out: ArchivedRow[] = [];
     for (const row of rows.values()) {
       const hasTrace = traces ? traces.has(row.sessionId) : row.hasTrace === true;
       const source = await this.sourceOf(row, hasTrace, view);
-      if (listCategory(source, listingMarksOf(row)) !== "archived") continue;
+      if (listCategory(source, listingMarksOf(row)) !== category) continue;
       out.push({ row, hasTrace, ...(source !== undefined ? { source } : {}) });
     }
     return out;
@@ -999,6 +1024,9 @@ export class SessionService {
       modelId = def.model_id;
       provider = def.provider;
     }
+    // The runtime adopted below is built on the config as of this look, so a later edit is
+    // told apart from it (see noticeModelConfigEdit).
+    await this.deps.manager.noticeModelConfigEdit(args.projectId);
     const agent = await createAgent({
       root: this.deps.root,
       projectId: args.projectId,

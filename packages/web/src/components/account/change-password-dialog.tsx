@@ -13,7 +13,7 @@
  * field it is about, or on the dialog's own line when it is about none — a session that sets
  * its password without the old one has no old-password field to hang an error on.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Button,
   Modal,
@@ -28,6 +28,7 @@ import { S } from "../../lib/strings";
 import { apiErrorText } from "../../lib/api-error";
 import { useAuth } from "../../state/auth";
 import { omitsOldPassword, passwordErrorPlace } from "../../lib/account-menu";
+import { failureNode } from "../../lib/failure";
 
 export function ChangePasswordDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return open ? <ChangePasswordForm onClose={onClose} /> : null;
@@ -44,8 +45,11 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   const noOldPassword = omitsOldPassword({ desktopMode, sessionVia });
   const form = useFormDraft(EMPTY);
   const { oldPassword, newPassword, confirmPassword } = form.draft;
-  /** What the server refused, on the field it is about. Cleared by the next keystroke. */
-  const [refused, setRefused] = useState<{ old?: string; new?: string; form?: string }>({});
+  /**
+   * What the server refused, on the field it is about; a save it could not complete carries
+   * 「[报告问题]」. Cleared by the next keystroke.
+   */
+  const [refused, setRefused] = useState<{ old?: ReactNode; new?: ReactNode; form?: ReactNode }>({});
   const [busy, setBusy] = useState(false);
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
 
@@ -74,8 +78,12 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
       // Shown where it belongs (lib/account-menu.ts passwordErrorPlace): under the field the
       // server's code is about, or on the dialog's own line when it is about none — including
       // everything the form does not name, which the old-password field would have swallowed.
+      // A failure that is not a plain message carries 「[报告问题]」 beside the text.
       const place = passwordErrorPlace(e instanceof ApiError ? e.code : undefined, !noOldPassword);
-      setRefused({ [place]: apiErrorText(e) });
+      setRefused({
+        [place]:
+          e instanceof ApiError ? apiErrorText(e) : failureNode(e, { what: "a password could not be changed" }),
+      });
     } finally {
       setBusy(false);
     }

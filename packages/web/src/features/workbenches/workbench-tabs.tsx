@@ -1,14 +1,15 @@
 /**
  * Workbench tabs beside Chat, and the page a workbench tab shows.
  *
- * The strip lists the Agent's workbenches that ship a UI (lib/workbench-tabs.ts); the frame
+ * The strip lists the Agent's workbenches that ship a UI (lib/workbench-tabs.ts) and are shown in
+ * its sidebar (the sidebar setting, `GET …/workbenches?view=sidebar`); the frame
  * is that UI in an iframe served from the workbench's own `ui/` folder, plus a thin bar
  * with the workbench's version, its load error when the current files do not boot, a
  * reload, and a history fold with one restore button per recorded version. The list
  * refetches when the server announces `workbench_updated` for this Agent, so an Agent
  * editing its own workbench sees the tab update (the iframe keys on `uiRev`).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { WorkbenchInfo, WorkbenchVersion } from "@prismshadow/penguin-server/api";
 import { Button, ConfirmModal, NoticeStrip } from "@prismshadow/penguin-ui";
@@ -19,11 +20,13 @@ import { S } from "../../lib/strings";
 import { toneInk } from "../../lib/tone";
 import {
   forwardFrameKeys,
+  PAGE_FRAME_SANDBOX,
   readDocumentTheme,
   themeWorkbenchFrame,
 } from "../../lib/workbench-theme";
 import {
   FILL_APP_MESSAGE,
+  runningWorkbenches,
   settleActiveTab,
   WORKBENCH_UPDATED_EVENT,
   workbenchAppPath,
@@ -37,7 +40,8 @@ import {
 import { isSafeMode, useSafeMode } from "../../rescue/safe-mode";
 import { useLocale } from "../../state/locale";
 import { useTheme } from "../../state/theme";
-import { localizedText } from "../../lib/skill-use";
+import { localizedText } from "../chat";
+import { failureNode } from "../../lib/failure";
 
 /** The Agent's workbench tabs, kept fresh by the server's `workbench_updated` events. */
 export function useWorkbenchTabs(
@@ -75,12 +79,23 @@ export function useWorkbenchTabs(
       return;
     }
     try {
-      const res = await api.getWorkbenches(projectId, agentId, machineId);
+      const [res, sidebar] = await Promise.all([
+        api.getWorkbenches(projectId, agentId, machineId),
+        api.getSidebarApps(projectId, agentId, machineId),
+      ]);
       if (asked.current !== mine || isSafeMode()) return;
+      // A switched-off workbench loads nothing: it offers no tab and has nothing to report.
+      const running = runningWorkbenches(res);
+      // Until the sidebar's list replaces this strip, it offers the same apps: none hidden from
+      // the sidebar. A server older than that setting (null) hides none.
+      const shown =
+        sidebar === null
+          ? running
+          : running.filter((w) => sidebar.some((app) => app.workbenchId === w.id));
       setLoaded({
         scope,
-        tabs: workbenchTabsOf(res.workbenches, machineId),
-        notices: workbenchNoticesOf(res.workbenches),
+        tabs: workbenchTabsOf(shown, machineId),
+        notices: workbenchNoticesOf(running),
       });
     } catch {
       // The strip is a convenience over the chat: a failed list leaves it as it was.
@@ -219,16 +234,16 @@ export function WorkbenchFrame({
   /** The workbench and its versions are gone; the caller drops the tab (the list refetch confirms). */
   onRemoved: () => void;
 }) {
-  const { dark, themeId, accent, textSize, fontLatin, fontCjk } = useTheme();
+  const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const [busy, setBusy] = useState<"reload" | "rollback" | "remove" | null>(null);
   // Removal is armed by a first click and sent by the second; the arm drops when the tab changes.
   const [removeArmed, setRemoveArmed] = useState(false);
   useEffect(() => setRemoveArmed(false), [tab.workbenchId]);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<ReactNode>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [versions, setVersions] = useState<WorkbenchVersion[] | null>(null);
-  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<ReactNode>(null);
   /** A revision whose restore awaits confirmation: it replaces the workbench's files. */
   const [restoring, setRestoring] = useState<string | null>(null);
 
@@ -240,7 +255,7 @@ export function WorkbenchFrame({
           .versions,
       );
     } catch (err) {
-      setHistoryError(err instanceof Error ? err.message : String(err));
+      setHistoryError(failureNode(err, { what: "a workbench's history could not be read" }));
     }
   }, [projectId, agentId, tab.workbenchId, tab.machineId]);
 
@@ -256,7 +271,7 @@ export function WorkbenchFrame({
         (await api.reloadWorkbench(projectId, agentId, tab.workbenchId, tab.machineId)).workbench,
       );
     } catch (err) {
-      setFailure(err instanceof Error ? err.message : String(err));
+      setFailure(failureNode(err));
     } finally {
       setBusy(null);
     }
@@ -271,7 +286,7 @@ export function WorkbenchFrame({
           .workbench,
       );
     } catch (err) {
-      setFailure(err instanceof Error ? err.message : String(err));
+      setFailure(failureNode(err));
     } finally {
       setBusy(null);
     }
@@ -287,7 +302,7 @@ export function WorkbenchFrame({
   useEffect(() => {
     const id = requestAnimationFrame(applyTheme);
     return () => cancelAnimationFrame(id);
-  }, [applyTheme, dark, themeId, accent, textSize, fontLatin, fontCjk, tab.uiRev]);
+  }, [applyTheme, dark, appliedTheme, accent, textSize, fontLatin, fontCjk, tab.uiRev]);
 
   // A page is its own document: until it has loaded and been themed it paints the browser's
   // white canvas, and then its own unstyled markup — a white flash in a dark app, on every
@@ -318,7 +333,7 @@ export function WorkbenchFrame({
       await api.removeWorkbench(projectId, agentId, tab.workbenchId, tab.machineId);
       onRemoved();
     } catch (err) {
-      setFailure(err instanceof Error ? err.message : String(err));
+      setFailure(failureNode(err));
       setBusy(null);
       setRemoveArmed(false);
     }
@@ -357,7 +372,9 @@ export function WorkbenchFrame({
 
   const historyId = `workbench-history-${tab.workbenchId}`;
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white dark:bg-gray-950">
+    // No fill of its own: the bar and the page sit on the surface the window shows through (the
+    // chat column's canvas, a wallpaper), as the chat does.
+    <div className="flex h-full min-h-0 flex-col">
       <div
         hidden={bare}
         className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-200 px-3 py-1.5 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400"
@@ -488,7 +505,7 @@ export function WorkbenchFrame({
         className={`min-h-0 flex-1 border-0 transition-opacity duration-150 motion-reduce:transition-none ${
           shownKey === frameKey ? "opacity-100" : "opacity-0"
         }`}
-        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"
+        sandbox={PAGE_FRAME_SANDBOX}
       />
       <ConfirmModal
         open={restoring !== null}
