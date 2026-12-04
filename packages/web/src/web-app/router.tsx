@@ -66,7 +66,6 @@ function RequireAuth() {
   const draftProject = location.pathname === "/chat/new" ? location.state?.projectId : undefined;
   return (
     <ProjectProvider
-      expectedUserId={user.userId}
       {...(typeof draftProject === "string" ? { initialProjectId: draftProject } : {})}
     >
       <MachinesProvider>

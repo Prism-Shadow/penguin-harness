@@ -261,28 +261,10 @@ export function unpackStoreCommand(platform: RemotePlatform, layout: RemoteLayou
   if (platform === "win32") {
     const root = `${layout.dataRoot.win}\\hmr`;
     const stage = `${root}\\${stagingName}`;
-    // The staging directory is on the same volume. Equal files stay in place so locked native
-    // modules remain usable. Different files are replaced atomically after the complete transfer.
-    const publish = [
-      "$ErrorActionPreference = 'Stop'",
-      "$rawSrc = Join-Path $env:PENGUIN_HMR_STAGE 'store'",
-      "$dst = Join-Path ([IO.Path]::GetDirectoryName($env:PENGUIN_HMR_STAGE)) 'store'",
-      "if ([IO.Directory]::Exists($rawSrc)) { " +
-        "$src = (Get-Item -LiteralPath $rawSrc).FullName; " +
-        "foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -File -Force) { " +
-        "$to = Join-Path $dst ($file.FullName.Substring($src.Length + 1)); " +
-        "$bytes = [IO.File]::ReadAllBytes($file.FullName); " +
-        "if ([IO.File]::Exists($to) -and [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($to), $bytes)) { continue }; " +
-        "[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to)); " +
-        "if ([IO.File]::Exists($to)) { [IO.File]::Replace($file.FullName, $to, [NullString]::Value) } else { " +
-        "try { [IO.File]::Move($file.FullName, $to) } catch { " +
-        "if (-not ([IO.File]::Exists($to) -and [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($to), $bytes))) { throw } } } } }",
-    ].join("; ");
     return (
       `mkdir ${cmdQuote(stage)}` +
       ` && (tar -xzf - -C ${cmdQuote(stage)}` +
-      ` && set ${cmdQuote(`PENGUIN_HMR_STAGE=${stage}`)}` +
-      ` && powershell -NoProfile -NonInteractive -Command ${cmdQuote(publish)}` +
+      ` && (if exist ${cmdQuote(`${stage}\\store`)} (robocopy ${cmdQuote(`${stage}\\store`)} ${cmdQuote(`${root}\\store`)} /E /R:0 /W:0 /NFL /NDL /NJH /NJS /NC /NS /NP >nul & if errorlevel 4 (rmdir /S /Q ${cmdQuote(stage)} 2>nul & exit /b 1) else (call )))` +
       ` && move /Y ${cmdQuote(`${stage}\\harness.json`)} ${cmdQuote(`${root}\\harness.json`)} >nul` +
       ` && rmdir /S /Q ${cmdQuote(stage)}` +
       ` || (rmdir /S /Q ${cmdQuote(stage)} 2>nul & exit /b 1))`

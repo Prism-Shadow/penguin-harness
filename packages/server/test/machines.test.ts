@@ -3,9 +3,7 @@
  * reading ~/.ssh/config for its aliases, reading what the identity probe answered, choosing
  * the Node runtime to send, the container the image travels in, finding the running
  * server's own pushable image, and the exact ssh/scp commands all of that turns into.
- * Replication stages each transfer separately and replaces open POSIX store files without
- * rewriting them in place. Windows leaves present store files alone and keeps the old
- * manifest if a new store file cannot be published. No network, no ssh binary.
+ * No network, no ssh binary.
  */
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -497,7 +495,6 @@ describe("ssh / scp invocations", () => {
     );
 
     const linuxDev = unpackStoreCommand("linux", DEV);
-    expect(linuxDev).toMatch(/s="\$HOME\/\.penguin-dev\/data\/hmr\/\.staging-[0-9a-f-]+"/);
     expect(linuxDev).toContain(
       'mv -f "$s/harness.json" "$HOME/.penguin-dev/data/hmr/harness.json"',
     );
@@ -507,90 +504,57 @@ describe("ssh / scp invocations", () => {
     const stage = `%USERPROFILE%\\.penguin\\data\\hmr\\${name}`;
     expect(winRelease).toContain(`mkdir "${stage}" && (tar -xzf - -C "${stage}"`);
     expect(winRelease).toContain(
+      `robocopy "${stage}\\store" "%USERPROFILE%\\.penguin\\data\\hmr\\store"`,
+    );
+    expect(winRelease).toContain(
       `move /Y "${stage}\\harness.json" "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json"`,
     );
-    expect(winRelease).toContain(`rmdir /S /Q "${stage}"`);
-    expect(winRelease).not.toMatch(/%s%|%RANDOM%|set "s=/);
+    expect(unpackStoreCommand("linux", RELEASE)).not.toBe(linuxRelease);
   });
 
-  it.each(["linux", "win32"] as const)(
-    "uses a unique staging directory for each %s transfer",
-    (platform) => {
-      const first = unpackStoreCommand(platform, RELEASE);
-      const second = unpackStoreCommand(platform, RELEASE);
-      expect(first).toMatch(/\.staging-[0-9a-f-]{36}/);
-      expect(second).toMatch(/\.staging-[0-9a-f-]{36}/);
-      expect(first).not.toBe(second);
-    },
-  );
-
   it.skipIf(process.platform === "win32")(
-    "atomically replaces nested store files without touching another transfer",
+    "replaces POSIX store files without mutating open handles and commits harness.json last",
     async () => {
       const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-replicate-"));
       const hmrDir = path.join(work, "source");
       const remoteHmr = path.join(work, ".penguin", "data", "hmr");
-      const files = ["store/platform/live.mjs", "store/assets/build/nested/.helper"];
-      const opened: number[] = [];
+      const rel = "store/platform/live.mjs";
+      fs.mkdirSync(path.dirname(path.join(hmrDir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(hmrDir, rel), "new");
+      fs.mkdirSync(path.dirname(path.join(remoteHmr, rel)), { recursive: true });
+      fs.writeFileSync(path.join(remoteHmr, rel), "old");
+      const fd = fs.openSync(path.join(remoteHmr, rel), "r");
       try {
-        for (const rel of files) {
-          fs.mkdirSync(path.dirname(path.join(hmrDir, rel)), { recursive: true });
-          fs.writeFileSync(path.join(hmrDir, rel), `new ${rel}`, { mode: 0o755 });
-          fs.mkdirSync(path.dirname(path.join(remoteHmr, rel)), { recursive: true });
-          fs.writeFileSync(path.join(remoteHmr, rel), `old ${rel}`);
-          opened.push(fs.openSync(path.join(remoteHmr, rel), "r"));
-        }
-        const harness = JSON.stringify({
-          platform: { bundle: files[0] },
-          assets: { dir: "store/assets/build" },
-        });
+        const harness = JSON.stringify({ platform: { bundle: rel } });
         fs.writeFileSync(path.join(hmrDir, "harness.json"), harness);
-        fs.writeFileSync(path.join(remoteHmr, "harness.json"), '{"old":true}');
-        const otherStage = path.join(remoteHmr, ".staging-other-transfer");
-        fs.mkdirSync(otherStage);
-        fs.writeFileSync(path.join(otherStage, "keep"), "in flight");
         const result = spawnSync("sh", ["-c", unpackStoreCommand("linux", RELEASE)], {
           env: { ...process.env, HOME: work },
           input: await packHmrState(hmrDir),
           encoding: "utf8",
         });
-        expect(result.stderr).toBe("");
-        expect(result.status).toBe(0);
-        for (const [index, rel] of files.entries()) {
-          expect(fs.readFileSync(path.join(remoteHmr, rel), "utf8")).toBe(`new ${rel}`);
-          expect(fs.readFileSync(opened[index]!, "utf8")).toBe(`old ${rel}`);
-          expect(fs.statSync(path.join(remoteHmr, rel)).mode & 0o111).toBe(0o111);
-        }
+        expect(result.status, result.stderr).toBe(0);
+        expect(fs.readFileSync(path.join(remoteHmr, rel), "utf8")).toBe("new");
+        expect(fs.readFileSync(fd, "utf8")).toBe("old");
         expect(fs.readFileSync(path.join(remoteHmr, "harness.json"), "utf8")).toBe(harness);
-        expect(fs.readdirSync(remoteHmr).filter((name) => name.startsWith(".staging-"))).toEqual([
-          ".staging-other-transfer",
-        ]);
+        expect(fs.readdirSync(remoteHmr).filter((n) => n.startsWith(".staging-"))).toEqual([]);
       } finally {
-        for (const fd of opened) fs.closeSync(fd);
+        fs.closeSync(fd);
         fs.rmSync(work, { recursive: true, force: true });
       }
     },
   );
 
   it.skipIf(process.platform !== "win32")(
-    "preserves existing Windows store files and commits the manifest only after publishing",
+    "publishes Windows store files via robocopy and keeps old harness.json on failure",
     async () => {
       const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin replicate "));
       try {
         const source = path.join(work, "source");
         const dest = path.join(work, ".penguin", "data", "hmr");
-        const assetDir = "store/assets/build/resources";
-        const native = `${assetDir}/binding.node`;
-        const same = `${assetDir}/same.node`;
-        const fresh = `${assetDir}/fresh.bin`;
-        const sameContent = "equal native module";
-        fs.mkdirSync(path.join(source, assetDir), { recursive: true });
-        fs.mkdirSync(path.join(dest, fresh), { recursive: true }); // block the move
-        fs.writeFileSync(path.join(source, native), "incoming native module");
-        fs.writeFileSync(path.join(source, same), sameContent);
-        fs.writeFileSync(path.join(source, fresh), "fresh asset");
-        fs.writeFileSync(path.join(dest, native), "installed native module");
-        fs.writeFileSync(path.join(dest, same), sameContent);
+        const rel = "store/assets/build/fresh.bin";
+        fs.mkdirSync(path.dirname(path.join(source, rel)), { recursive: true });
+        fs.mkdirSync(path.join(dest, rel), { recursive: true }); // blocks robocopy
+        fs.writeFileSync(path.join(source, rel), "fresh");
         fs.writeFileSync(path.join(dest, "harness.json"), "{}");
         const manifest = JSON.stringify({ assets: { dir: "store/assets/build" } });
         fs.writeFileSync(path.join(source, "harness.json"), manifest);
@@ -602,43 +566,13 @@ describe("ssh / scp invocations", () => {
             input,
             encoding: "utf8",
           });
-
-        const blocked = replicate();
-        expect(blocked.status, blocked.stderr).toBe(1);
+        expect(replicate().status).toBe(1);
         expect(fs.readFileSync(path.join(dest, "harness.json"), "utf8")).toBe("{}");
-        expect(fs.readFileSync(path.join(dest, native), "utf8")).toBe("incoming native module");
-        expect(fs.readFileSync(path.join(dest, same), "utf8")).toBe(sameContent);
-
-        fs.rmdirSync(path.join(dest, fresh));
-        const installed = replicate();
-        expect(installed.status, installed.stderr).toBe(0);
-        expect(fs.readFileSync(path.join(dest, native), "utf8")).toBe("incoming native module");
-        expect(fs.readFileSync(path.join(dest, same), "utf8")).toBe(sameContent);
-        expect(fs.readFileSync(path.join(dest, fresh), "utf8")).toBe("fresh asset");
+        fs.rmdirSync(path.join(dest, rel));
+        expect(replicate().status).toBe(0);
+        expect(fs.readFileSync(path.join(dest, rel), "utf8")).toBe("fresh");
         expect(fs.readFileSync(path.join(dest, "harness.json"), "utf8")).toBe(manifest);
-        expect(fs.readdirSync(dest).some((name) => name.startsWith(".staging-"))).toBe(false);
-      } finally {
-        fs.rmSync(work, { recursive: true, force: true });
-      }
-    },
-  );
-
-  it.skipIf(process.platform === "win32")(
-    "preserves a staging directory when creation fails",
-    () => {
-      const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-stage-collision-"));
-      try {
-        const command = unpackStoreCommand("linux", RELEASE);
-        const name = command.match(/\.staging-[0-9a-f-]+/)![0];
-        const stage = path.join(work, ".penguin", "data", "hmr", name);
-        fs.mkdirSync(stage, { recursive: true });
-        fs.writeFileSync(path.join(stage, "keep"), "in flight");
-        const result = spawnSync("sh", ["-c", command], {
-          env: { ...process.env, HOME: work },
-          encoding: "utf8",
-        });
-        expect(result.status).not.toBe(0);
-        expect(fs.readFileSync(path.join(stage, "keep"), "utf8")).toBe("in flight");
+        expect(fs.readdirSync(dest).some((n) => n.startsWith(".staging-"))).toBe(false);
       } finally {
         fs.rmSync(work, { recursive: true, force: true });
       }

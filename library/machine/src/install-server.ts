@@ -47,14 +47,10 @@ import type { MachineChannel } from "./transport/index.js";
  * piece of metadata the store needs (hmr/pushed-build.ts).
  */
 /**
- * Selects the active build's store entries rather than obsolete versions and `*.tmp` files.
- * Declared platform, CLI and web paths must resolve to files, assets to a directory. Blobs are best effort.
- * If no entries are selected, the caller packs `store/`.
+ * Collects the store entries referenced by the server's own `harness.json` so replication
+ * skips obsolete versions and `*.tmp` files. Missing declared artifacts fail up front.
  */
-function referencedStoreEntries(
-  hmrDir: string,
-  harnessText: string,
-): { entries: string[]; assetsDir: string | undefined } | null {
+function referencedStoreEntries(hmrDir: string, harnessText: string): string[] | null {
   let manifest: {
     platform?: { bundle?: unknown };
     cli?: { bundle?: unknown };
@@ -67,43 +63,26 @@ function referencedStoreEntries(
   } catch {
     return null;
   }
-  if (manifest === null) return null;
+  if (manifest === null || typeof manifest !== "object") return null;
 
   const entries = new Set<string>();
   const addArtifact = (field: string, rel: unknown, directory = false): string => {
-    if (typeof rel !== "string") {
-      throw new Error(`harness.json ${field} must be a store path string`);
+    if (
+      typeof rel !== "string" ||
+      !rel.startsWith("store/") ||
+      rel.includes("\\") ||
+      rel.split("/").includes("..")
+    ) {
+      throw new Error(`harness.json ${field} must be a store path: ${JSON.stringify(rel)}`);
     }
-    const pointer = JSON.stringify(rel);
-    if (!rel.startsWith("store/") || rel.includes("\\") || rel.split("/").includes("..")) {
-      throw new Error(`harness.json ${field} points outside the store: ${pointer}`);
-    }
-    const file = path.join(hmrDir, rel);
-    const missing = `harness.json ${field} is missing from the store: ${pointer}`;
-    let resolved: string | undefined;
-    try {
-      const stat = fs.statSync(file);
-      if (directory ? stat.isDirectory() : stat.isFile()) resolved = fs.realpathSync.native(file);
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      const message =
-        code === "ENOENT" || code === "ENOTDIR"
-          ? missing
-          : `harness.json ${field} cannot resolve the store entry: ${pointer}`;
-      throw new Error(message, { cause: err });
-    }
-    if (resolved === undefined) throw new Error(missing);
-
-    // The archive needs the file itself, not a link that may not resolve on the receiver.
-    const expected = path.join(fs.realpathSync.native(hmrDir), rel);
-    if (path.relative(expected, resolved) !== "") {
-      throw new Error(
-        `harness.json ${field} points outside the store or through a link: ${pointer}`,
-      );
+    const stat = fs.statSync(path.join(hmrDir, rel), { throwIfNoEntry: false });
+    if (stat === undefined || (directory ? !stat.isDirectory() : !stat.isFile())) {
+      throw new Error(`harness.json ${field} is missing from the store: ${JSON.stringify(rel)}`);
     }
     entries.add(rel);
     return rel;
   };
+
   if (manifest.platform !== undefined) addArtifact("platform.bundle", manifest.platform?.bundle);
   if (manifest.cli !== undefined) addArtifact("cli.bundle", manifest.cli?.bundle);
   if (manifest.web !== undefined) addArtifact("web.manifest", manifest.web?.manifest);
@@ -135,59 +114,25 @@ function referencedStoreEntries(
       }
     }
   }
-  return { entries: [...entries].sort(), assetsDir };
-}
-
-/** Archive-backed assets regenerate their unpacked tree on the receiving machine. */
-function hasAssetArchives(hmrDir: string, assetsDir: string): boolean {
-  try {
-    return fs
-      .readdirSync(path.join(hmrDir, assetsDir, "archives"), { withFileTypes: true })
-      .some(
-        (entry) => entry.isFile() && entry.name.endsWith(".tgz") && !entry.name.startsWith("._"),
-      );
-  } catch {
-    return false;
-  }
+  return [...entries].sort();
 }
 
 export async function packHmrState(hmrDir: string, expectedHarness?: string): Promise<Buffer> {
-  const harnessBytes = fs.readFileSync(path.join(hmrDir, "harness.json"));
-  const harnessText = harnessBytes.toString("utf8");
+  const harnessText = fs.readFileSync(path.join(hmrDir, "harness.json"), "utf8");
   if (expectedHarness !== undefined && harnessText.trim() !== expectedHarness.trim()) {
     throw new Error("harness.json changed after the push was planned");
   }
-  const { entries = [], assetsDir } = referencedStoreEntries(hmrDir, harnessText) ?? {};
-  const unpacked =
-    assetsDir !== undefined && hasAssetArchives(hmrDir, assetsDir)
-      ? `${assetsDir}/.unpacked`
-      : undefined;
+  const entries = referencedStoreEntries(hmrDir, harnessText) ?? [];
   const chunks: Buffer[] = [];
-  const stream = new tar.Pack({
-    gzip: true,
-    cwd: hmrDir,
-    portable: true,
-    // HMR writes temps beside bundles and blobs. Asset trees keep user content, including .tmp.
-    filter: (entryPath) =>
-      (unpacked === undefined ||
-        !(
-          entryPath.startsWith(unpacked) &&
-          /^(?:\.\d+\.tmp)?(?:\/|$)/.test(entryPath.slice(unpacked.length))
-        )) &&
-      !/^store\/(?:[^/]+|blobs\/[0-9a-f]{2})\/[^/]+\.tmp$/.test(entryPath),
-  });
-  for (const entry of entries.length > 0 ? entries : ["store"]) stream.add(entry);
-  // A concurrent push may replace the manifest while tar reads the store files.
-  const harnessEntry = new tar.ReadEntry(
-    new tar.Header({
-      path: "harness.json",
-      type: "File",
-      mode: 0o644,
-      size: harnessBytes.byteLength,
-    }),
+  const stream = tar.c(
+    {
+      gzip: true,
+      cwd: hmrDir,
+      portable: true,
+      filter: (entryPath) => !entryPath.endsWith(".tmp"),
+    },
+    [...(entries.length > 0 ? entries : ["store"]), "harness.json"],
   );
-  stream.end(harnessEntry);
-  harnessEntry.end(harnessBytes);
   for await (const chunk of stream) chunks.push(Buffer.from(chunk as Uint8Array));
   return Buffer.concat(chunks);
 }

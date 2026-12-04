@@ -231,40 +231,36 @@ function projectView(
   return { currentProject, agents, currentAgent: agentOf(agents, state.currentAgentId) };
 }
 
-/** Retry until the first list applies, not just until a request resolves. */
+const MAX_BOOT_RETRIES = 3;
+
+/** Retry initial boot reads up to MAX_BOOT_RETRIES times on transient failures. */
 function retryBootRead(
   reload: () => Promise<void>,
   needsList: () => boolean,
   isLoading: () => boolean,
-  expectedUserId: string | undefined,
 ): () => void {
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let attempt = 0;
+  let retries = 0;
   const load = async (initial = false) => {
     if (cancelled || !needsList()) return;
-    // A superseded read can resolve without applying. Keep checking for the list, but let the
-    // newer refresh finish before sending a retry that would itself supersede that refresh.
     if (initial || !isLoading()) {
       try {
-        if (!initial && expectedUserId !== undefined) {
-          // The next connection uses the current cookie, which may no longer be the shell's.
-          if ((await api.getMe())?.user?.userId !== expectedUserId) return;
-        }
-        if (!cancelled && needsList() && (initial || !isLoading())) await reload();
+        await reload();
       } catch (err) {
         if (
           err instanceof ApiError &&
           (err.code === "identity_changed" ||
             err.code === "session_revoked" ||
-            (err.status === 401 && err.code !== "not_the_server"))
-        )
+            err.status === 401 ||
+            err.status === 403)
+        ) {
           return;
+        }
       }
     }
-    if (cancelled || !needsList()) return;
-    const delayMs = Math.min(10_000, 1_000 * 2 ** attempt++);
-    timer = setTimeout(() => void load(), delayMs);
+    if (cancelled || !needsList() || retries >= MAX_BOOT_RETRIES) return;
+    timer = setTimeout(() => void load(), 1_000 * 2 ** retries++);
   };
   void load(true);
   return () => {
@@ -275,11 +271,9 @@ function retryBootRead(
 
 export function ProjectProvider({
   initialProjectId,
-  expectedUserId,
   children,
 }: {
   initialProjectId?: string;
-  expectedUserId?: string;
   children: ReactNode;
 }) {
   const [store] = useState(() => createProjectStore(initialProjectId));
@@ -291,9 +285,8 @@ export function ProjectProvider({
         store.getState().reloadProjects,
         () => store.getState().projects === null,
         () => store.getState().projectsLoading,
-        expectedUserId,
       ),
-    [store, expectedUserId],
+    [store],
   );
 
   const { currentProjectId } = state;
@@ -306,9 +299,8 @@ export function ProjectProvider({
         return current === currentProjectId && scopedValue(agents, currentProjectId) === null;
       },
       () => store.getState().agentsLoading,
-      expectedUserId,
     );
-  }, [store, currentProjectId, expectedUserId]);
+  }, [store, currentProjectId]);
 
   useEffect(() => {
     const changed = (event: Event) => {

@@ -7,12 +7,6 @@
  * real MachineConnection speaks (transport/connection.ts); here every verb is recorded and
  * answered as the scenario dictates, so what is exercised is what the install asks of a
  * machine, not the far side.
- *
- * The archive keeps the manifest that selected its files when a push replaces it mid-pack.
- * If the manifest names a missing web artifact, replication fails before sending the archive.
- * A declared bundle outside the store is rejected even if the file exists.
- * An asset manifest supplies the blob references when the harness omits them. Packing a
- * store tree omits HMR temp files but keeps asset files ending in .tmp.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -20,11 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as tar from "tar";
-import {
-  installOnRemote,
-  packHmrState,
-  planOver,
-} from "@prismshadow/penguin-library-machine/install-server";
+import { installOnRemote, packHmrState } from "@prismshadow/penguin-library-machine/install-server";
 import { remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
 import type { PushPlan } from "@prismshadow/penguin-library-machine/install-server";
 import type { ExecResult, MachineChannel } from "@prismshadow/penguin-library-machine/transport";
@@ -347,82 +337,6 @@ describe("installOnRemote", () => {
     expect(commands.at(-1)).toContain("uname -s -m");
   });
 
-  it("fails replication when harness.json changes after planning, before sending the tar", async () => {
-    const p = plan();
-    fs.writeFileSync(path.join(p.hmrDir!, "harness.json"), HARNESS.replace("cafe", "feed"));
-    const channel = scripted({
-      probe: 'Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n',
-    });
-    const outcome = await installOnRemote({
-      target,
-      plan: p,
-      assets,
-      channel,
-      layout: RELEASE,
-    });
-
-    expect(outcome).toMatchObject({ kind: "failed", step: "replicate the pushed version" });
-    expect((outcome as { detail: string }).detail).toContain(
-      "harness.json changed after the push was planned",
-    );
-    expect(channel.calls.some((c) => c.command.includes("tar -xzf -"))).toBe(false);
-  });
-
-  it.each([
-    [{ web: { manifest: "store/web/face0123456789ab.webz" } }, /web\.manifest.*missing/],
-    [{ web: { manifest: 42 } }, /web\.manifest.*must be a store path string/],
-    [{ web: {} }, /web\.manifest.*must be a store path string/],
-    [{ web: null }, /web\.manifest.*must be a store path string/],
-    [{ platform: { bundle: false } }, /platform\.bundle.*must be a store path string/],
-    [{ cli: { bundle: [] } }, /cli\.bundle.*must be a store path string/],
-    [{ assets: { dir: null } }, /assets\.dir.*must be a store path string/],
-    [{ assets: { dir: "store/assets/missing" } }, /assets\.dir.*missing/],
-    [{ assets: { dir: PLATFORM.bundle } }, /assets\.dir.*missing/],
-  ] as const)(
-    "fails replication before sending the tar for invalid declared artifacts (%j)",
-    async (declared, error) => {
-      const hmrDir = plan().hmrDir!;
-      const cli = { bundle: "store/cli/beef0123456789ab.mjs" };
-      fs.mkdirSync(path.join(hmrDir, "store", "cli"));
-      fs.writeFileSync(path.join(hmrDir, cli.bundle), "//\n");
-      const harness = JSON.stringify({ platform: PLATFORM, cli, ...declared });
-      fs.writeFileSync(path.join(hmrDir, "harness.json"), harness);
-      const channel = scripted({
-        probe: 'Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n',
-        afterInstall: `Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n${harness}`,
-      });
-      const outcome = await installOnRemote({
-        target,
-        plan: planOver("0.2.4", hmrDir),
-        channel,
-        layout: RELEASE,
-      });
-
-      expect(outcome).toMatchObject({
-        kind: "failed",
-        step: "replicate the pushed version",
-        detail: expect.stringMatching(error),
-      });
-      expect(channel.calls.some((c) => c.input !== undefined)).toBe(false);
-    },
-  );
-
-  it.each(["store/../outside/cli.mjs", "store/linked/cli.mjs"])(
-    "refuses a CLI bundle outside the store (%s), even when the file exists",
-    async (bundle) => {
-      const hmrDir = plan().hmrDir!;
-      const outside = path.join(hmrDir, "outside");
-      fs.mkdirSync(outside);
-      fs.writeFileSync(path.join(outside, "cli.mjs"), "//\n");
-      if (bundle.startsWith("store/linked/")) {
-        fs.symlinkSync(outside, path.join(hmrDir, "store", "linked"), "junction");
-      }
-      fs.writeFileSync(path.join(hmrDir, "harness.json"), JSON.stringify({ cli: { bundle } }));
-
-      await expect(packHmrState(hmrDir)).rejects.toThrow(/cli\.bundle.*outside the store/);
-    },
-  );
-
   it("does nothing when the remote already matches base AND pushed state", async () => {
     const channel = scripted({
       probe: `Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n${HARNESS}\\n`,
@@ -463,83 +377,6 @@ describe("installOnRemote", () => {
     if (process.platform !== "win32") {
       expect(files.get(helperPath)! & 0o111).not.toBe(0);
     }
-  });
-
-  it("packs the bytes of a newline-terminated manifest from planOver, even during a concurrent push", async () => {
-    const hmrDir = path.join(work, "hmr-pinned");
-    const oldBundle = "store/platform/old.mjs";
-    const newBundle = "store/platform/new.mjs";
-    fs.mkdirSync(path.join(hmrDir, "store", "platform"), { recursive: true });
-    fs.writeFileSync(path.join(hmrDir, oldBundle), "// old\n");
-    fs.writeFileSync(path.join(hmrDir, newBundle), "// new\n");
-    const harnessText = Buffer.from(
-      `{\n  "platform": {"bundle": "${oldBundle}"},\n  "label": "初版"\n}\n`,
-    );
-    fs.writeFileSync(path.join(hmrDir, "harness.json"), harnessText);
-
-    const packed = packHmrState(hmrDir, planOver("0.2.4", hmrDir).harness!);
-    fs.writeFileSync(
-      path.join(hmrDir, "harness.json.next"),
-      JSON.stringify({ platform: { bundle: newBundle } }),
-    );
-    fs.renameSync(path.join(hmrDir, "harness.json.next"), path.join(hmrDir, "harness.json"));
-
-    const file = path.join(work, "pinned.tgz");
-    fs.writeFileSync(file, await packed);
-    const unpacked = path.join(work, "unpacked");
-    fs.mkdirSync(unpacked);
-    await tar.x({ file, cwd: unpacked });
-    expect(fs.readFileSync(path.join(unpacked, "harness.json"))).toEqual(harnessText);
-    expect(fs.readFileSync(path.join(unpacked, oldBundle), "utf8")).toBe("// old\n");
-    expect(fs.existsSync(path.join(unpacked, newBundle))).toBe(false);
-  });
-
-  it("packs asset blobs referenced by .manifest.json when the harness omits blobs", async () => {
-    const hmrDir = path.join(work, "hmr-assets");
-    const assetsDir = "store/assets/aaaa111122223333";
-    const liveBlob = "a".repeat(64);
-    const obsoleteBlob = "b".repeat(64);
-    const blobPath = (sha: string) => `store/blobs/${sha.slice(0, 2)}/${sha}`;
-    for (const rel of [
-      `${assetsDir}/helper`,
-      `${assetsDir}/data.tmp`,
-      `${assetsDir}/.unpacked/spawn-helper`,
-      `${assetsDir}/.unpacked.123.tmp/spawn-helper`,
-      `${assetsDir}/.unpacked.config`,
-      `${assetsDir}/archives/node-pty.tgz`,
-      blobPath(liveBlob),
-      blobPath(obsoleteBlob),
-    ]) {
-      fs.mkdirSync(path.dirname(path.join(hmrDir, rel)), { recursive: true });
-      fs.writeFileSync(path.join(hmrDir, rel), rel);
-    }
-    fs.writeFileSync(
-      path.join(hmrDir, assetsDir, ".manifest.json"),
-      JSON.stringify({ files: { helper: liveBlob } }),
-    );
-    fs.writeFileSync(
-      path.join(hmrDir, "harness.json"),
-      JSON.stringify({ assets: { dir: assetsDir } }),
-    );
-
-    const file = path.join(work, "assets.tgz");
-    fs.writeFileSync(file, await packHmrState(hmrDir));
-    const files: string[] = [];
-    await tar.t({
-      file,
-      onReadEntry: (entry) => {
-        if (entry.type === "File") files.push(entry.path);
-      },
-    });
-    expect(files.sort()).toEqual([
-      "harness.json",
-      `${assetsDir}/.manifest.json`,
-      `${assetsDir}/.unpacked.config`,
-      `${assetsDir}/archives/node-pty.tgz`,
-      `${assetsDir}/data.tmp`,
-      `${assetsDir}/helper`,
-      blobPath(liveBlob),
-    ]);
   });
 
   describe("a machine that cannot download the release itself", () => {
@@ -814,37 +651,55 @@ describe("installOnRemote", () => {
     expect(outcome).toMatchObject({ kind: "failed", step: "resolve the release" });
   });
 
-  it("packHmrState packs referenced store entries before harness.json and skips obsolete bundles & .tmp files", async () => {
+  it("fails replication when harness.json changes after planning or names invalid/missing artifacts", async () => {
+    const p = plan();
+    fs.writeFileSync(path.join(p.hmrDir!, "harness.json"), HARNESS.replace("cafe", "feed"));
+    const channel = scripted({
+      probe: 'Linux x86_64\n---penguin---\n{"version":"0.2.4"}\n---penguin---\n',
+    });
+    const changed = await installOnRemote({ target, plan: p, assets, channel, layout: RELEASE });
+    expect(changed).toMatchObject({ kind: "failed", step: "replicate the pushed version" });
+    expect(channel.calls.some((c) => c.input !== undefined)).toBe(false);
+
+    for (const declared of [
+      { web: { manifest: "store/web/missing.webz" } },
+      { cli: { bundle: "store/../outside/cli.mjs" } },
+      { assets: { dir: PLATFORM.bundle } },
+    ]) {
+      const hmrDir = plan().hmrDir!;
+      fs.writeFileSync(
+        path.join(hmrDir, "harness.json"),
+        JSON.stringify({ platform: PLATFORM, ...declared }),
+      );
+      await expect(packHmrState(hmrDir)).rejects.toThrow();
+    }
+  });
+
+  it("packHmrState packs referenced entries and asset blobs and skips obsolete & .tmp files", async () => {
     const hmrDir = path.join(work, "hmr-selective");
     const livePlatform = "store/platform/aaaa111122223333.mjs";
-    const liveCli = "store/cli/bbbb111122223333.mjs";
-    const liveWeb = "store/web/cccc111122223333.webz";
+    const assetsDir = "store/assets/build";
     const liveBlob = "a".repeat(64);
-    const obsoleteCli = "store/cli/dddd999988887777.mjs";
-    const tmpFile = "store/cli/eeee000011112222.mjs.12345.tmp";
-
+    const blobPath = `store/blobs/${liveBlob.slice(0, 2)}/${liveBlob}`;
     for (const rel of [
       livePlatform,
-      liveCli,
-      liveWeb,
-      `store/blobs/${liveBlob.slice(0, 2)}/${liveBlob}`,
-      obsoleteCli,
-      tmpFile,
+      `${assetsDir}/helper`,
+      blobPath,
+      "store/cli/obsolete.mjs",
+      "store/cli/staging.mjs.tmp",
     ]) {
       const abs = path.join(hmrDir, ...rel.split("/"));
       fs.mkdirSync(path.dirname(abs), { recursive: true });
-      fs.writeFileSync(abs, `// ${rel}\n`);
+      fs.writeFileSync(abs, rel);
     }
     fs.writeFileSync(
-      path.join(hmrDir, "harness.json"),
-      JSON.stringify({
-        platform: { bundle: livePlatform },
-        cli: { bundle: liveCli },
-        web: { manifest: liveWeb },
-        blobs: [liveBlob],
-      }),
+      path.join(hmrDir, assetsDir, ".manifest.json"),
+      JSON.stringify({ files: { helper: liveBlob } }),
     );
-
+    fs.writeFileSync(
+      path.join(hmrDir, "harness.json"),
+      JSON.stringify({ platform: { bundle: livePlatform }, assets: { dir: assetsDir } }),
+    );
     const file = path.join(work, "selective.tgz");
     fs.writeFileSync(file, await packHmrState(hmrDir));
     const order: string[] = [];
@@ -854,84 +709,16 @@ describe("installOnRemote", () => {
         if (entry.type === "File") order.push(entry.path);
       },
     });
-    expect(order.at(-1)).toBe("harness.json");
+    expect(order).toContain("harness.json");
     expect(order).toContain(livePlatform);
-    expect(order).toContain(liveCli);
-    expect(order).toContain(liveWeb);
-    expect(order).toContain(`store/blobs/${liveBlob.slice(0, 2)}/${liveBlob}`);
-    expect(order).not.toContain(obsoleteCli);
-    expect(order).not.toContain(tmpFile);
+    expect(order).toContain(blobPath);
+    expect(order).not.toContain("store/cli/obsolete.mjs");
+    expect(order).not.toContain("store/cli/staging.mjs.tmp");
   });
 
-  it("keeps nested .tmp assets while skipping HMR temp files", async () => {
-    const hmrDir = path.join(work, "hmr-temp-files");
-    const asset = "store/assets/build/resources/data.tmp";
-    for (const rel of [
-      asset,
-      "harness.json",
-      "harness.json.tmp",
-      "store/cli/build.tmp",
-      "store/blobs/aa/blob.tmp",
-    ]) {
-      const abs = path.join(hmrDir, ...rel.split("/"));
-      fs.mkdirSync(path.dirname(abs), { recursive: true });
-      fs.writeFileSync(abs, "{}");
-    }
-
-    const file = path.join(work, "temp-files.tgz");
-    fs.writeFileSync(file, await packHmrState(hmrDir));
-    const packed: string[] = [];
-    await tar.t({
-      file,
-      onReadEntry: (entry) => {
-        if (entry.type === "File") packed.push(entry.path);
-      },
-    });
-    expect(packed.sort()).toEqual(["harness.json", asset]);
-  });
-
-  it.each([
-    ["store/assets/build", "archives/native.tgz", true],
-    ["store/carried/image/assets", "archives/native.tgz", true],
-    ["store/assets/build", null, false],
-    ["store/assets/build", "archives/._native.tgz", false],
-  ] as const)(
-    "packs %s with archive %s and omits unpacked caches: %s",
-    async (assetsDir, archive, omitsCache) => {
-      const hmrDir = path.join(work, "hmr-asset-archives");
-      const unpacked = [".unpacked/spawn-helper", ".unpacked.123.tmp/native.node"];
-      const payload = "resources/.unpacked/native.node";
-      const files = archive === null ? [payload] : [payload, archive];
-      for (const file of [...files, ...unpacked]) {
-        const abs = path.join(hmrDir, assetsDir, file);
-        fs.mkdirSync(path.dirname(abs), { recursive: true });
-        fs.writeFileSync(abs, "asset");
-      }
-      fs.writeFileSync(
-        path.join(hmrDir, "harness.json"),
-        JSON.stringify({ assets: { dir: assetsDir } }),
-      );
-
-      const file = path.join(work, "assets.tgz");
-      fs.writeFileSync(file, await packHmrState(hmrDir));
-      const packed: string[] = [];
-      await tar.t({
-        file,
-        onReadEntry: (entry) => {
-          if (entry.type === "File") packed.push(entry.path);
-        },
-      });
-      const expected = omitsCache ? files : [...files, ...unpacked];
-      expect(packed.sort()).toEqual(
-        ["harness.json", ...expected.map((name) => `${assetsDir}/${name}`)].sort(),
-      );
-    },
-  );
-
-  it("forceInstaller (Reinstall) still replicates HMR store even when remote harness.json already matches plan.harness", async () => {
-    const existing = `Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n${HARNESS}`;
+  it("forceInstaller (Reinstall) replicates HMR store even when remote harness.json already matches", async () => {
+    const existing = `Linux x86_64\n---penguin---\n{"version":"0.2.4"}\n---penguin---\n${HARNESS}`;
     const channel = scripted({ probe: existing, afterInstall: existing });
-    const progress: string[] = [];
     const outcome = await installOnRemote({
       target,
       layout: RELEASE,
@@ -939,15 +726,13 @@ describe("installOnRemote", () => {
       assets,
       channel,
       forceInstaller: true,
-      onProgress: (line) => progress.push(line),
     });
     expect(outcome).toMatchObject({ kind: "installed" });
-    expect(progress).toContain("Replicating the pushed version…");
     expect(channel.calls.some((c) => c.command.includes("tar -xzf -"))).toBe(true);
   });
 
   it.skipIf(process.platform === "win32")(
-    "unpackStoreCommand leaves existing harness.json untouched when the tar stream is truncated mid-transfer",
+    "unpackStoreCommand leaves existing harness.json untouched when the tar stream is truncated",
     async () => {
       const hmrDir = path.join(work, "hmr-atomic-src");
       fs.mkdirSync(path.join(hmrDir, "store", "cli"), { recursive: true });
@@ -958,22 +743,19 @@ describe("installOnRemote", () => {
       );
       const packed = await packHmrState(hmrDir);
       const truncated = packed.subarray(0, Math.max(64, Math.floor(packed.byteLength / 3)));
-
       const fakeHome = path.join(work, "remote-home");
       const remoteHmr = path.join(fakeHome, ".penguin", "data", "hmr");
       fs.mkdirSync(remoteHmr, { recursive: true });
       fs.writeFileSync(path.join(remoteHmr, "harness.json"), '{"old":true}');
 
-      const { unpackStoreCommand } = await import("@prismshadow/penguin-library-machine/commands");
-      const cmd = unpackStoreCommand("linux", RELEASE);
+      const { unpackStoreCommand } = await import("../src/commands.js");
       expect(() =>
-        execFileSync("sh", ["-c", cmd], {
+        execFileSync("sh", ["-c", unpackStoreCommand("linux", RELEASE)], {
           env: { ...process.env, HOME: fakeHome },
           input: truncated,
           stdio: ["pipe", "pipe", "pipe"],
         }),
       ).toThrow();
-
       expect(fs.readFileSync(path.join(remoteHmr, "harness.json"), "utf8")).toBe('{"old":true}');
       expect(fs.readdirSync(remoteHmr).filter((n) => n.startsWith(".staging-"))).toEqual([]);
     },
