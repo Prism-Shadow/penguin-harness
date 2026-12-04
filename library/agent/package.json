@@ -42,6 +42,17 @@
     "./web/agents/skill-import-source": "./src/web/agents/skill-import-source.ts",
     "./web/agents/vault-tab": "./src/web/agents/vault-tab.tsx",
     "./web/agents/workbench-import": "./src/web/agents/workbench-import.ts",
+    "./web/ai-create": "./src/web/ai-create/index.ts",
+    "./web/ai-create/ai-bridge": "./src/web/ai-create/ai-bridge.ts",
+    "./web/ai-create/ai-create-buttons": "./src/web/ai-create/ai-create-buttons.tsx",
+    "./web/ai-create/ai-create-modal": "./src/web/ai-create/ai-create-modal.tsx",
+    "./web/ai-create/ai-create-panel": "./src/web/ai-create/ai-create-panel.tsx",
+    "./web/ai-create/ai-create-prompt": "./src/web/ai-create/ai-create-prompt.ts",
+    "./web/ai-create/workbench-repair": "./src/web/ai-create/workbench-repair.tsx",
+    "./web/skills": "./src/web/skills/index.ts",
+    "./web/skills/skill-icon-view": "./src/web/skills/skill-icon-view.tsx",
+    "./web/skills/skill-pick-list": "./src/web/skills/skill-pick-list.tsx",
+    "./web/skills/skill-selection": "./src/web/skills/skill-selection.ts",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -144,7 +155,9 @@
     }
   },
   "scripts": {
-    "build": "tsup"
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
@@ -161,8 +174,12 @@
   },
   "devDependencies": {
     "@types/node": "^24",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "react-dom": "^19.1.0",
     "tsup": "^8",
-    "@types/react": "^19.1.0"
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
   },
   "private": true
 }

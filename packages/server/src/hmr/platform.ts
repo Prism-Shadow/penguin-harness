@@ -60,7 +60,7 @@ import { bindTerminalStream } from "@prismshadow/penguin-library-terminal/stream
 import { isApiSocketRef } from "../socket/ref.js";
 import type { AttachedStream } from "../socket/ref.js";
 import { serveApiSocket } from "../socket/serve.js";
-import { carryStreamAnswer } from "../socket/stream-answer.js";
+import { carryStreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { AgentStateStore } from "../runtime/agent-state.js";

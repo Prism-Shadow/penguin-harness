@@ -3,6 +3,7 @@
 - **Date:** 2026-12-01
 - **Type:** fix
 - **Scope:** `server`
+- **PR:** [#2007](https://github.com/Prism-Shadow/penguin-harness/pull/2007)
 
 [English](2026-12-01-reap-terminals-on-agent-project-delete.md)
 

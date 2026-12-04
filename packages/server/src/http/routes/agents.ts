@@ -23,7 +23,7 @@ import type {
 } from "../../api/types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { OrgService } from "../../runtime/organization/service.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,
   optionalBoolean,
@@ -36,7 +36,7 @@ import {
   requireValidId,
 } from "../validate.js";
 import type { SessionManager } from "../../runtime/session-manager.js";
-import type { SessionService } from "../../services/session-service.js";
+import type { SessionService } from "@prismshadow/penguin-library-session/session-service";
 import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { ErrorLog } from "@prismshadow/penguin-library-observability";
@@ -45,8 +45,8 @@ import type { Access } from "@prismshadow/penguin-library-project";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
-import { deleteAgentEverywhere } from "../../services/agent-deletion.js";
-import { migrateEmployeeAuthors } from "../../services/agent-author-migration.js";
+import { deleteAgentEverywhere } from "@prismshadow/penguin-library-agent/agent-deletion";
+import { migrateEmployeeAuthors } from "@prismshadow/penguin-library-agent/agent-author-migration";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface AgentsRouteDeps {
