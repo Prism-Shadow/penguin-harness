@@ -80,6 +80,7 @@ let sseEvents = [];
 let toastTimer = null;
 let pollTimer = null;
 let actionPending = false;
+let refreshInFlight = false;
 let activeView = "experiments";
 let sessionsSkillFilter = "";
 const selectedSessionKeys = new Set();
@@ -187,19 +188,14 @@ function firstUserStatementFromRecords(records) {
 function starterRubricFromSession(detail, statement) {
   const records = detail?.records ?? [];
   let toolCount = 0;
-  let assistantSnip = "";
   for (const rec of records) {
     const body = rec?.payload ?? rec?.body ?? rec;
     if (!body || typeof body !== "object") continue;
     const kind = rec?.type ?? body.type;
     if (kind === "model_msg" && body.type === "tool_call") toolCount += 1;
-    if (kind === "model_msg" && body.role === "assistant" && typeof body.text === "string") {
-      assistantSnip = body.text.trim().slice(0, 120);
-    }
   }
   let rubric = "根据用户需求准确完成任务，输出清晰、无多余破坏性改动。";
   if (toolCount > 0) rubric += `\n（观测到约 ${toolCount} 次工具调用。）`;
-  if (assistantSnip) rubric += `\n助手摘要摘录：${assistantSnip}`;
   if (!statement) rubric += "\n（未能提取首条用户消息，请根据会话 ID 手工完善题干。）";
   return rubric;
 }
@@ -208,25 +204,24 @@ function syncExpSkillFields(presetSkill) {
   const skills = collectSkillNames();
   const select = field("exp-skill-select");
   const custom = field("exp-skill-custom");
+  const customWrap = field("exp-skill-custom-wrap");
   const useCustomOnly = skills.length === 0;
   select.innerHTML = [
     ...skills.map((n) => option(n, n)),
     option("__custom__", "手动输入其他 Skill 名称…"),
   ].join("");
-  const want =
-    presetSkill && (skills.includes(presetSkill) || presetSkill !== "")
-      ? presetSkill
-      : skills[0] || "__custom__";
-  if (want === "__custom__" || useCustomOnly) {
+  const trimmedPreset = typeof presetSkill === "string" ? presetSkill.trim() : "";
+  const presetKnown = trimmedPreset !== "" && skills.includes(trimmedPreset);
+  const presetCustom = trimmedPreset !== "" && !presetKnown;
+  if (useCustomOnly || presetCustom) {
     select.value = "__custom__";
-    custom.hidden = false;
+    if (customWrap) customWrap.hidden = false;
     custom.required = true;
     select.required = false;
-    if (presetSkill && presetSkill !== "__custom__") custom.value = presetSkill;
-    else if (!custom.value.trim()) custom.value = "";
+    custom.value = trimmedPreset;
   } else {
-    select.value = want;
-    custom.hidden = true;
+    select.value = presetKnown ? trimmedPreset : skills[0];
+    if (customWrap) customWrap.hidden = true;
     custom.required = false;
     select.required = true;
     custom.value = "";
@@ -349,18 +344,22 @@ function renderHeader() {
   const health = state.active_source_health;
   const skillCount = collectSkillNames().length;
   const sessionCount = (state.recent_sessions ?? []).length;
-  let harnessLine = "";
+  const harnessBadges = [];
   if (health?.ok) {
     const src =
       state.sources?.find((s) => s.source_id === state.selection?.selected_source_id) ??
       state.sources?.[0];
     const ht = src?.harness_type || "Adapter";
-    harnessLine = badge(`${ht} 在线 · ${skillCount} Skills · ${sessionCount} 会话`, "ok");
+    harnessBadges.push(
+      badge(`${ht} 在线`, "ok"),
+      badge(`${skillCount} Skills`),
+      badge(`${sessionCount} 会话`),
+    );
   }
   headerMeta.innerHTML = [
     badge(`L3: ${conn.l3_url}`, "ok"),
     handoffBadge,
-    harnessLine,
+    ...harnessBadges,
     badge(`Project: ${sess.project_id}`, "info"),
     sess.agent_id ? badge(`Agent: ${sess.agent_id}`) : badge("Project 级控制台"),
   ]
@@ -392,8 +391,10 @@ function renderEnvironment() {
           : `<p class="muted">先配置 L3 <code>rsi-server</code> 地址与作用域 <code>console_token</code>。</p>`
       }
       ${conn.error ? `<p class="callout error">${escape(conn.error)}</p>` : ""}
+      ${!state.configured && conn.disconnected ? `<p class="muted">已手动断开连接，不会自动回连本机交接文件。</p>` : ""}
       <div class="actions">
-        ${button(state.configured ? "更改连接" : "配置 L3 连接", "open-l3", { style: "primary" })}
+        ${!state.configured && conn.handoff_available ? button("连接本机 RSI", "use-local-l3", { style: "primary" }) : ""}
+        ${button(state.configured ? "更改连接" : "配置 L3 连接", "open-l3", { style: !state.configured && conn.handoff_available ? "quiet" : "primary" })}
         ${state.configured ? button("断开", "remove-l3", { style: "quiet" }) : ""}
       </div>
     </section>`;
@@ -472,6 +473,10 @@ function renderEnvironment() {
 }
 
 function renderUnconfigured() {
+  const conn = state?.connection ?? {};
+  const reconnectAction = conn.handoff_available
+    ? button("连接已检测到的本机 RSI", "use-local-l3", { style: "primary" })
+    : button("重新检测本机连接", "refresh-state", { style: "primary" });
   workbench.innerHTML = `
     <section class="panel stack">
       <div>
@@ -482,6 +487,7 @@ function renderUnconfigured() {
         本工作台通过作用域 <code>console</code> 令牌连接独立的 L3 <code>rsi-server</code>（默认 <code>http://127.0.0.1:7373</code>），
         支持题库冻结、四阶段进化编排（基准评测 → 缺陷诊断 → 候选生成 → 盲测门禁）、SSE 实时流、Ed25519 证明校验与 Skill 写回/回滚。
       </p>
+      ${conn.disconnected ? `<p class="callout">当前处于手动断开状态。你可以重新连接本机 RSI，或手动填写远程 L3 地址与 Token。</p>` : ""}
       <div class="quickstart-steps">
         <article class="quickstart-step">
           <h3>步骤 1 · 在本机启动 Codex RSI</h3>
@@ -492,10 +498,10 @@ function renderUnconfigured() {
           </div>
         </article>
         <article class="quickstart-step">
-          <h3>步骤 2 · 重新检测本机连接</h3>
-          <p class="muted">待 <code>penguin rsi up</code> 就绪后点击刷新，即可自动连上 L3。</p>
+          <h3>步骤 2 · ${conn.handoff_available ? "连接本机 RSI" : "重新检测本机连接"}</h3>
+          <p class="muted">${conn.handoff_available ? "已检测到本机交接文件，点击即可重新连上 L3。" : "待 <code>penguin rsi up</code> 就绪后点击刷新，即可自动连上 L3。"}</p>
           <div class="actions">
-            ${button("重新检测本机连接", "refresh-state", { style: "primary" })}
+            ${reconnectAction}
             ${button("手动配置 / 连接远程 L3", "open-l3", { style: "quiet" })}
           </div>
         </article>
@@ -708,14 +714,31 @@ function renderViewTabs() {
   </nav>`;
 }
 
-function renderSessionsView() {
-  const sessions = state.recent_sessions ?? [];
+function filteredSessions() {
+  const sessions = state?.recent_sessions ?? [];
   const skillFilter = sessionsSkillFilter;
-  const skillNames = collectSkillNames(sessions);
-  const filtered = sessions.filter((sess) => {
+  return sessions.filter((sess) => {
     if (!skillFilter) return true;
     return (sess.active_skills ?? []).some((sk) => skillNameOf(sk) === skillFilter);
   });
+}
+
+function updateExtractButtonState() {
+  const btn = document.getElementById("extract-bench-btn");
+  if (!btn) return;
+  const filtered = filteredSessions();
+  const selectedCount = [...selectedSessionKeys].filter((k) =>
+    filtered.some((s) => sessionRowKey(s) === k),
+  ).length;
+  btn.disabled = selectedCount < 1;
+}
+
+function renderSessionsView() {
+  const sessions = state.recent_sessions ?? [];
+  const sessionsError = state.recent_sessions_error;
+  const skillFilter = sessionsSkillFilter;
+  const skillNames = collectSkillNames(sessions);
+  const filtered = filteredSessions();
   const selectedCount = [...selectedSessionKeys].filter((k) =>
     filtered.some((s) => sessionRowKey(s) === k),
   ).length;
@@ -752,20 +775,23 @@ function renderSessionsView() {
     })
     .join("");
 
+  const bodyHtml = sessionsError
+    ? `<p class="callout error" role="alert">读取会话列表失败：${escape(sessionsError)}</p>`
+    : !sessions.length
+      ? emptyCard
+      : table(
+          ["", "Session", "更新于", "工作区", "Skills", ""],
+          rows || `<tr><td colspan="6"><p class="muted">无匹配会话。</p></td></tr>`,
+        );
+
   return `
     <section class="panel stack">
       ${renderViewTabs()}
       <div class="toolbar">
-        <div>
-          <p class="eyebrow">L3 Sessions</p>
-          <h1>会话与题库提取</h1>
-        </div>
+        <h1>会话与题库提取</h1>
         <div class="actions">
           ${button("刷新", "refresh-state", { style: "quiet" })}
-          ${button("从已选会话提取 Benchmark", "open-extract-bench", {
-            style: "primary",
-            disabled: selectedCount < 1,
-          })}
+          <button type="button" id="extract-bench-btn" class="button primary" data-action="open-extract-bench"${selectedCount < 1 ? " disabled" : ""}>从已选会话提取 Benchmark</button>
         </div>
       </div>
       <div class="sessions-toolbar">
@@ -776,14 +802,7 @@ function renderSessionsView() {
           </select>
         </label>
       </div>
-      ${
-        !sessions.length
-          ? emptyCard
-          : table(
-              ["", "Session", "更新于", "工作区", "Skills", ""],
-              rows || `<tr><td colspan="6"><p class="muted">无匹配会话。</p></td></tr>`,
-            )
-      }
+      ${bodyHtml}
     </section>`;
 }
 
@@ -868,6 +887,8 @@ function render() {
 }
 
 async function refresh() {
+  if (refreshInFlight) return;
+  refreshInFlight = true;
   try {
     const next = await api("/state");
     const nextSig = JSON.stringify(next);
@@ -882,6 +903,8 @@ async function refresh() {
     }
   } catch (err) {
     workbench.innerHTML = `<div class="panel callout error" role="alert">${escape(err.message)}</div>`;
+  } finally {
+    refreshInFlight = false;
   }
 }
 
@@ -1181,9 +1204,7 @@ async function openExtractBenchDialog() {
     field("extract-cases-list").innerHTML = details
       .map((item, idx) => {
         const sid = item.sess.session_id;
-        const statement =
-          firstUserStatementFromRecords(item.detail?.records) ||
-          `（会话 ${sid} 的首条用户消息未找到，请手工填写题干。）`;
+        const statement = firstUserStatementFromRecords(item.detail?.records);
         const rubric = starterRubricFromSession(item.detail, statement);
         const caseId = `case-${idx + 1}-${String(sid)
           .replace(/[^A-Za-z0-9._-]/g, "_")
@@ -1191,7 +1212,7 @@ async function openExtractBenchDialog() {
         return `<article class="extract-case stack" data-case-idx="${idx}">
           <label class="label">用例 ${idx + 1} · Session <code>${escape(shortSessionId(sid))}</code>
             <input type="hidden" class="extract-case-id" value="${escape(caseId)}" />
-            <textarea class="extract-statement" required>${escape(statement)}</textarea>
+            <textarea class="extract-statement" required placeholder="未找到首条用户消息，请手工填写题干…">${escape(statement)}</textarea>
           </label>
           <label class="label">Rubric
             <textarea class="extract-rubric" required>${escape(rubric)}</textarea>
@@ -1342,13 +1363,14 @@ async function openCaseDrawer(caseId) {
 
 field("exp-skill-select")?.addEventListener("change", () => {
   const custom = field("exp-skill-custom");
+  const customWrap = field("exp-skill-custom-wrap");
   const select = field("exp-skill-select");
   if (select.value === "__custom__") {
-    custom.hidden = false;
+    if (customWrap) customWrap.hidden = false;
     custom.required = true;
     select.required = false;
   } else {
-    custom.hidden = true;
+    if (customWrap) customWrap.hidden = true;
     custom.required = false;
     select.required = true;
   }
@@ -1434,6 +1456,12 @@ document.addEventListener("click", (ev) => {
   const act = btn.dataset.action;
 
   if (act === "open-l3") return openL3Dialog();
+  if (act === "use-local-l3") {
+    return void runAction(async () => {
+      await api("/connection/use-local", { method: "POST", body: {} });
+      announce("已连接本机 RSI Server");
+    });
+  }
   if (act === "remove-l3") {
     return void runAction(async () => {
       await api("/connection/remove", { method: "POST", body: {} });
@@ -1589,7 +1617,7 @@ document.addEventListener("change", (ev) => {
     if (!key) return;
     if (el.checked) selectedSessionKeys.add(key);
     else selectedSessionKeys.delete(key);
-    renderWorkbench();
+    updateExtractButtonState();
   }
 });
 

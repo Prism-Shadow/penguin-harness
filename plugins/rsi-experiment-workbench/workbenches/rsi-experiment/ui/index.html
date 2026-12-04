@@ -211,11 +211,16 @@
             </label>
           </div>
           <div class="field-pair">
-            <label class="label" id="exp-skill-label"
-              >被测 Skill
-              <select id="exp-skill-select"></select>
-              <input id="exp-skill-custom" type="text" placeholder="手动输入 Skill 名称…" hidden />
-            </label>
+            <div class="stack">
+              <label class="label"
+                >被测 Skill
+                <select id="exp-skill-select"></select>
+              </label>
+              <label class="label" id="exp-skill-custom-wrap" hidden
+                >自定义 Skill 名称
+                <input id="exp-skill-custom" type="text" placeholder="手动输入 Skill 名称…" />
+              </label>
+            </div>
             <label class="label"
               >评测环境 (eval_environment)
               <select id="exp-env">

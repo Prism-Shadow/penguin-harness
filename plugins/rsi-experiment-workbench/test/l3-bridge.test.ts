@@ -257,7 +257,7 @@ describe("RSI Experiment Workbench L3 bridge", () => {
     expect(JSON.stringify(connRes.body)).not.toContain('"console_token"');
   });
 
-  it("prefers saved config over env and local handoff", async () => {
+  it("prefers saved config over env and local handoff and forwards the winning token", async () => {
     const { dir, main } = makeHandler();
     writeFileSync(
       path.join(dir, "l3-config.json"),
@@ -274,11 +274,12 @@ describe("RSI Experiment Workbench L3 bridge", () => {
     vi.stubEnv("PENGUIN_RSI_CONSOLE_TOKEN", "env_tok");
     vi.stubEnv("PENGUIN_RSI_HANDOFF_FILE", handoffFile);
 
-    const fetchMock = vi.fn(async (url: URL) => {
-      const auth = (url as unknown as { headers?: Headers }).headers?.get?.("authorization");
-      void auth;
-      if (String(url).endsWith("/console/v1/session")) {
-        return Response.json({ project_id: "p1", scopes: [] });
+    const seenAuth: string[] = [];
+    const fetchMock = vi.fn(async (url: URL, init?: RequestInit) => {
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      if (headers.authorization) seenAuth.push(headers.authorization);
+      if (String(url).includes("/console/v1/sessions")) {
+        return Response.json({ sessions: [], total: 0 });
       }
       return Response.json({});
     });
@@ -287,15 +288,108 @@ describe("RSI Experiment Workbench L3 bridge", () => {
     const connRes = await main.handle(req({ method: "GET", path: "/workbench/connection" }));
     expect(connRes.body).toMatchObject({ source: "saved", configured: true });
     expect(JSON.stringify(connRes.body)).not.toContain("saved_tok");
+    await main.handle(req({ method: "GET", path: "/workbench/sessions" }));
+    expect(seenAuth.at(-1)).toBe("Bearer saved_tok");
 
     rmSync(path.join(dir, "l3-config.json"));
     const connEnv = await main.handle(req({ method: "GET", path: "/workbench/connection" }));
     expect(connEnv.body).toMatchObject({ source: "env", configured: true });
+    await main.handle(req({ method: "GET", path: "/workbench/sessions" }));
+    expect(seenAuth.at(-1)).toBe("Bearer env_tok");
 
     vi.unstubAllEnvs();
     vi.stubEnv("PENGUIN_RSI_HANDOFF_FILE", handoffFile);
     const connHandoff = await main.handle(req({ method: "GET", path: "/workbench/connection" }));
     expect(connHandoff.body).toMatchObject({ source: "local_handoff", configured: true });
+    await main.handle(req({ method: "GET", path: "/workbench/sessions" }));
+    expect(seenAuth.at(-1)).toBe("Bearer handoff_tok");
+  });
+
+  it("stays disconnected after /connection/remove even when local handoff exists, and reconnects via /connection/use-local", async () => {
+    const { dir, main } = makeHandler();
+    const handoffFile = path.join(dir, "handoff.json");
+    writeFileSync(
+      handoffFile,
+      JSON.stringify({ l3_url: "http://127.0.0.1:7373", console_token: "handoff_secret" }),
+      "utf8",
+    );
+    vi.stubEnv("PENGUIN_RSI_HANDOFF_FILE", handoffFile);
+
+    const before = await main.handle(req({ method: "GET", path: "/workbench/connection" }));
+    expect(before.body).toMatchObject({
+      configured: true,
+      source: "local_handoff",
+      disconnected: false,
+      handoff_available: true,
+    });
+
+    const removed = await main.handle(
+      req({ method: "POST", path: "/workbench/connection/remove", body: {} }),
+    );
+    expect(removed.status).toBe(200);
+    expect(removed.body).toMatchObject({
+      ok: true,
+      connection: {
+        configured: false,
+        source: null,
+        disconnected: true,
+        handoff_available: true,
+      },
+    });
+
+    const stateAfter = await main.handle(req({ method: "GET", path: "/workbench/state" }));
+    expect(stateAfter.status).toBe(200);
+    expect(stateAfter.body).toMatchObject({
+      configured: false,
+      connection: {
+        configured: false,
+        disconnected: true,
+        handoff_available: true,
+      },
+    });
+
+    const blocked = await main.handle(req({ method: "GET", path: "/workbench/sessions" }));
+    expect(blocked.status).toBe(503);
+
+    const reconnected = await main.handle(
+      req({ method: "POST", path: "/workbench/connection/use-local", body: {} }),
+    );
+    expect(reconnected.status).toBe(200);
+    expect(reconnected.body).toMatchObject({
+      ok: true,
+      connection: {
+        configured: true,
+        source: "local_handoff",
+        disconnected: false,
+        handoff_available: true,
+      },
+    });
+    expect(JSON.stringify(reconnected.body)).not.toContain("handoff_secret");
+  });
+
+  it("rejects malformed URL and empty token in local handoff", async () => {
+    const { dir, main } = makeHandler();
+    const badUrlFile = path.join(dir, "bad-url.json");
+    writeFileSync(
+      badUrlFile,
+      JSON.stringify({ l3_url: "not-a-valid-url", console_token: "tok" }),
+      "utf8",
+    );
+    vi.stubEnv("PENGUIN_RSI_HANDOFF_FILE", badUrlFile);
+    const badUrlRes = await main.handle(req({ method: "GET", path: "/workbench/connection" }));
+    expect(badUrlRes.body).toMatchObject({ configured: false, source: "local_handoff" });
+    expect((badUrlRes.body as { error: string }).error).toMatch(/valid URL/i);
+
+    const emptyTokenFile = path.join(dir, "empty-tok.json");
+    writeFileSync(
+      emptyTokenFile,
+      JSON.stringify({ l3_url: "http://127.0.0.1:7373", console_token: "   " }),
+      "utf8",
+    );
+    vi.stubEnv("PENGUIN_RSI_HANDOFF_FILE", emptyTokenFile);
+    const emptyTokRes = await main.handle(req({ method: "GET", path: "/workbench/connection" }));
+    expect(emptyTokRes.body).toMatchObject({ configured: false, source: "local_handoff" });
+    expect((emptyTokRes.body as { error: string }).error).toMatch(/empty/i);
   });
 
   it("returns recent_sessions from L3 /console/v1/sessions in GET /workbench/state", async () => {
@@ -345,9 +439,55 @@ describe("RSI Experiment Workbench L3 bridge", () => {
     expect(stateRes.body).toMatchObject({
       configured: true,
       recent_sessions: [{ source_id: "src-a", session_id: "sess-1" }],
+      recent_sessions_error: null,
     });
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/console/v1/sessions"))).toBe(
       true,
     );
+  });
+
+  it("surfaces recent_sessions_error on non-2xx /sessions responses and tolerates malformed payloads", async () => {
+    const { main } = makeHandler();
+    vi.stubEnv("PENGUIN_RSI_L3_URL", "http://127.0.0.1:7373");
+    vi.stubEnv("PENGUIN_RSI_CONSOLE_TOKEN", "rsi_console_env_tok");
+
+    let mode: "forbidden" | "malformed" = "forbidden";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: URL) => {
+        const target = String(url);
+        if (target.endsWith("/console/v1/session")) {
+          return Response.json({ project_id: "p1", scopes: ["experiment:read"] });
+        }
+        if (target.includes("/console/v1/sessions")) {
+          if (mode === "forbidden") {
+            return Response.json(
+              { error: { code: "forbidden", message: "missing session:read scope" } },
+              { status: 403 },
+            );
+          }
+          return Response.json({ unexpected: "shape" });
+        }
+        if (target.endsWith("/console/v1/sources")) return Response.json({ sources: [] });
+        if (target.endsWith("/console/v1/benchmarks")) return Response.json({ benchmarks: [] });
+        if (target.endsWith("/console/v1/experiments")) return Response.json({ experiments: [] });
+        return Response.json({});
+      }),
+    );
+
+    const errRes = await main.handle(req({ method: "GET", path: "/workbench/state" }));
+    expect(errRes.status).toBe(200);
+    expect(errRes.body).toMatchObject({
+      recent_sessions: [],
+      recent_sessions_error: "missing session:read scope",
+    });
+
+    mode = "malformed";
+    const fallbackRes = await main.handle(req({ method: "GET", path: "/workbench/state" }));
+    expect(fallbackRes.status).toBe(200);
+    expect(fallbackRes.body).toMatchObject({
+      recent_sessions: [],
+      recent_sessions_error: null,
+    });
   });
 });

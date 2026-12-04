@@ -23,7 +23,11 @@ interface ResolvedConfig {
   config: L3Config | null;
   source: "saved" | "env" | "local_handoff" | null;
   error: string | null;
+  disconnected?: boolean;
+  handoff_available?: boolean;
 }
+
+const STATE_TIMEOUT_MS = 12_000;
 
 export function resolveLocalHandoffPath(): string {
   const envFile = process.env.PENGUIN_RSI_HANDOFF_FILE?.trim();
@@ -38,6 +42,18 @@ function parseRecentSessions(payload: unknown): Array<Record<string, unknown>> {
     return payload.sessions as Array<Record<string, unknown>>;
   }
   return [];
+}
+
+function extractErrorMessage(payload: unknown, fallback: string): string {
+  if (
+    isPlainObject(payload) &&
+    isPlainObject(payload.error) &&
+    typeof payload.error.message === "string" &&
+    payload.error.message.trim() !== ""
+  ) {
+    return payload.error.message;
+  }
+  return fallback;
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
@@ -99,10 +115,63 @@ async function writeAtomicJsonFile(filePath: string, value: unknown, mode = 0o60
   await rename(tmp, filePath);
 }
 
+async function probeLocalHandoff(): Promise<{
+  present: boolean;
+  config: L3Config | null;
+  error: string | null;
+}> {
+  const handoffPath = resolveLocalHandoffPath();
+  const handoff = await readSafeJsonFile(handoffPath);
+  if (!isPlainObject(handoff)) {
+    return { present: false, config: null, error: null };
+  }
+  const rawUrl = typeof handoff.l3_url === "string" ? handoff.l3_url : "";
+  const rawToken = typeof handoff.console_token === "string" ? handoff.console_token.trim() : "";
+  const checked = validateL3Url(rawUrl);
+  if (!checked.ok) {
+    return { present: true, config: null, error: checked.message };
+  }
+  let hostname: string;
+  try {
+    hostname = new URL(checked.url).hostname.toLowerCase();
+  } catch {
+    return { present: true, config: null, error: "Invalid handoff L3 URL." };
+  }
+  if (!LOOPBACK_HOSTS.has(hostname)) {
+    return {
+      present: true,
+      config: null,
+      error: "Local handoff l3_url must use a loopback host (127.0.0.1, localhost, or ::1).",
+    };
+  }
+  if (rawToken === "") {
+    return {
+      present: true,
+      config: null,
+      error: "Local handoff console token is empty.",
+    };
+  }
+  return {
+    present: true,
+    config: { l3_url: checked.url, console_token: rawToken },
+    error: null,
+  };
+}
+
 async function resolveL3Config(stateDir: string): Promise<ResolvedConfig> {
   const savedPath = path.join(stateDir, "l3-config.json");
   const saved = await readSafeJsonFile(savedPath);
   if (isPlainObject(saved)) {
+    if (saved.disconnected === true) {
+      const handoff = await probeLocalHandoff();
+      return {
+        config: null,
+        source: null,
+        error: null,
+        disconnected: true,
+        handoff_available: handoff.config !== null,
+      };
+    }
     const rawUrl = typeof saved.l3_url === "string" ? saved.l3_url : "";
     const rawToken = typeof saved.console_token === "string" ? saved.console_token.trim() : "";
     const checked = validateL3Url(rawUrl);
@@ -140,43 +209,17 @@ async function resolveL3Config(stateDir: string): Promise<ResolvedConfig> {
     };
   }
 
-  const handoffPath = resolveLocalHandoffPath();
-  const handoff = await readSafeJsonFile(handoffPath);
-  if (isPlainObject(handoff)) {
-    const rawUrl = typeof handoff.l3_url === "string" ? handoff.l3_url : "";
-    const rawToken = typeof handoff.console_token === "string" ? handoff.console_token.trim() : "";
-    const checked = validateL3Url(rawUrl);
-    if (!checked.ok) {
-      return { config: null, source: "local_handoff", error: checked.message };
-    }
-    let hostname: string;
-    try {
-      hostname = new URL(checked.url).hostname.toLowerCase();
-    } catch {
-      return { config: null, source: "local_handoff", error: "Invalid handoff L3 URL." };
-    }
-    if (!LOOPBACK_HOSTS.has(hostname)) {
-      return {
-        config: null,
-        source: "local_handoff",
-        error: "Local handoff l3_url must use a loopback host (127.0.0.1, localhost, or ::1).",
-      };
-    }
-    if (rawToken === "") {
-      return {
-        config: null,
-        source: "local_handoff",
-        error: "Local handoff console token is empty.",
-      };
-    }
+  const handoff = await probeLocalHandoff();
+  if (handoff.present) {
     return {
-      config: { l3_url: checked.url, console_token: rawToken },
+      config: handoff.config,
       source: "local_handoff",
-      error: null,
+      error: handoff.error,
+      handoff_available: handoff.config !== null,
     };
   }
 
-  return { config: null, source: null, error: null };
+  return { config: null, source: null, error: null, handoff_available: false };
 }
 
 function normalizeRoute(rawPath: string): string {
@@ -259,6 +302,8 @@ function publicConnectionView(resolved: ResolvedConfig) {
     has_token: resolved.config !== null,
     source: resolved.source,
     error: resolved.error,
+    disconnected: Boolean(resolved.disconnected),
+    handoff_available: Boolean(resolved.handoff_available),
   };
 }
 
@@ -291,8 +336,28 @@ export default {
                 }
 
                 if (request.method === "POST" && route === "/connection/remove") {
+                  await writeAtomicJsonFile(configFile, { disconnected: true }, 0o600);
+                  const resolved = await resolveL3Config(stateDir);
+                  return {
+                    status: 200,
+                    body: { ok: true, connection: publicConnectionView(resolved) },
+                  };
+                }
+
+                if (request.method === "POST" && route === "/connection/use-local") {
                   await rm(configFile, { force: true });
-                  return { status: 200, body: { ok: true } };
+                  const resolved = await resolveL3Config(stateDir);
+                  if (resolved.config === null) {
+                    return errorResponse(
+                      404,
+                      "local_handoff_unavailable",
+                      resolved.error ?? "No valid local RSI handoff file was found.",
+                    );
+                  }
+                  return {
+                    status: 200,
+                    body: { ok: true, connection: publicConnectionView(resolved) },
+                  };
                 }
 
                 if (request.method === "POST" && route === "/connection/save") {
@@ -428,6 +493,7 @@ export default {
                         active_benchmark: null,
                         active_source_health: null,
                         recent_sessions: [],
+                        recent_sessions_error: null,
                       },
                     };
                   }
@@ -436,19 +502,17 @@ export default {
                   try {
                     const [sessionRes, sourcesRes, benchmarksRes, experimentsRes] =
                       await Promise.all([
-                        callL3Json(cfg, "GET", "/session"),
-                        callL3Json(cfg, "GET", "/sources"),
-                        callL3Json(cfg, "GET", "/benchmarks"),
-                        callL3Json(cfg, "GET", "/experiments"),
+                        callL3Json(cfg, "GET", "/session", { timeoutMs: STATE_TIMEOUT_MS }),
+                        callL3Json(cfg, "GET", "/sources", { timeoutMs: STATE_TIMEOUT_MS }),
+                        callL3Json(cfg, "GET", "/benchmarks", { timeoutMs: STATE_TIMEOUT_MS }),
+                        callL3Json(cfg, "GET", "/experiments", { timeoutMs: STATE_TIMEOUT_MS }),
                       ]);
 
                     if (sessionRes.status < 200 || sessionRes.status >= 300) {
-                      const errMsg =
-                        isPlainObject(sessionRes.payload) &&
-                        isPlainObject(sessionRes.payload.error) &&
-                        typeof sessionRes.payload.error.message === "string"
-                          ? sessionRes.payload.error.message
-                          : `L3 /console/v1/session returned HTTP ${sessionRes.status}.`;
+                      const errMsg = extractErrorMessage(
+                        sessionRes.payload,
+                        `L3 /console/v1/session returned HTTP ${sessionRes.status}.`,
+                      );
                       return {
                         status: 200,
                         body: {
@@ -463,6 +527,7 @@ export default {
                           active_benchmark: null,
                           active_source_health: null,
                           recent_sessions: [],
+                          recent_sessions_error: null,
                         },
                       };
                     }
@@ -496,6 +561,7 @@ export default {
                         cfg,
                         "GET",
                         `/experiments/${encodeURIComponent(activeExpId)}`,
+                        { timeoutMs: STATE_TIMEOUT_MS },
                       );
                       if (
                         expRes.status === 200 &&
@@ -524,12 +590,13 @@ export default {
                         ? benchmarks[0].benchmark_id
                         : "");
 
-                    const [healthRes, benchRes, sessionsListRes] = await Promise.all([
+                    const [healthRes, benchRes, sessionsOutcome] = await Promise.all([
                       requestedSourceId && encodeSeg(requestedSourceId)
                         ? callL3Json(
                             cfg,
                             "GET",
                             `/sources/${encodeURIComponent(requestedSourceId)}/health`,
+                            { timeoutMs: STATE_TIMEOUT_MS },
                           ).catch(() => null)
                         : Promise.resolve(null),
                       requestedBenchId && encodeSeg(requestedBenchId)
@@ -537,6 +604,7 @@ export default {
                             cfg,
                             "GET",
                             `/benchmarks/${encodeURIComponent(requestedBenchId)}`,
+                            { timeoutMs: STATE_TIMEOUT_MS },
                           ).catch(() => null)
                         : Promise.resolve(null),
                       callL3Json(cfg, "GET", "/sessions", {
@@ -544,7 +612,13 @@ export default {
                           limit: "30",
                           ...(requestedSourceId ? { source_id: requestedSourceId } : {}),
                         },
-                      }).catch(() => null),
+                        timeoutMs: STATE_TIMEOUT_MS,
+                      })
+                        .then((res) => ({ ok: true as const, res }))
+                        .catch((err) => ({
+                          ok: false as const,
+                          message: err instanceof Error ? err.message : String(err),
+                        })),
                     ]);
 
                     const activeSourceHealth =
@@ -557,12 +631,21 @@ export default {
                         ? benchRes.payload.benchmark
                         : null;
 
-                    const recent_sessions =
-                      sessionsListRes &&
-                      sessionsListRes.status >= 200 &&
-                      sessionsListRes.status < 300
-                        ? parseRecentSessions(sessionsListRes.payload)
-                        : [];
+                    let recent_sessions: Array<Record<string, unknown>> = [];
+                    let recent_sessions_error: string | null = null;
+                    if (!sessionsOutcome.ok) {
+                      recent_sessions_error = `Failed to load sessions: ${sessionsOutcome.message}`;
+                    } else if (
+                      sessionsOutcome.res.status < 200 ||
+                      sessionsOutcome.res.status >= 300
+                    ) {
+                      recent_sessions_error = extractErrorMessage(
+                        sessionsOutcome.res.payload,
+                        `L3 /console/v1/sessions returned HTTP ${sessionsOutcome.res.status}.`,
+                      );
+                    } else {
+                      recent_sessions = parseRecentSessions(sessionsOutcome.res.payload);
+                    }
 
                     return {
                       status: 200,
@@ -583,6 +666,7 @@ export default {
                         active_benchmark: activeBenchmark,
                         active_source_health: activeSourceHealth,
                         recent_sessions,
+                        recent_sessions_error,
                       },
                     };
                   } catch (err) {
@@ -601,6 +685,7 @@ export default {
                         active_benchmark: null,
                         active_source_health: null,
                         recent_sessions: [],
+                        recent_sessions_error: null,
                       },
                     };
                   }
