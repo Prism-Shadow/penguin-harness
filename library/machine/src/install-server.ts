@@ -130,6 +130,9 @@ export async function packHmrState(hmrDir: string, expectedHarness?: string): Pr
       cwd: hmrDir,
       portable: true,
       filter: (entryPath) => !entryPath.endsWith(".tmp"),
+      onWriteEntry: (entry) => {
+        if (entry.path === "harness.json") entry.path = "harness.json.next";
+      },
     },
     [...(entries.length > 0 ? entries : ["store"]), "harness.json"],
   );

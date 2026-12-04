@@ -26,7 +26,6 @@
  * - **The user override rides the command line, never the config.** `-o User=…` selects the
  *   account for this connection; `~/.ssh/config` is read-only to us.
  */
-import { randomUUID } from "node:crypto";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { RemotePlatform } from "./detect.js";
 import type { RemoteLayout } from "./layout.js";
@@ -252,35 +251,18 @@ export function runInstallScriptCommand(
  * writes a `harness.json` and a `store/` that nothing reads — hmr/host.ts fixes the layout at
  * `<root>/hmr` — and the machine goes on answering with whatever it held before, so the
  * replication reports success and achieves nothing.
- *
- * Extract privately, publish the store, then commit harness.json. On POSIX, rename files
- * from the same filesystem so readers already holding one never see it truncated in place.
  */
 export function unpackStoreCommand(platform: RemotePlatform, layout: RemoteLayout): string {
-  const stagingName = `.staging-${randomUUID()}`;
   if (platform === "win32") {
     const root = `${layout.dataRoot.win}\\hmr`;
-    const stage = `${root}\\${stagingName}`;
     return (
-      `mkdir ${cmdQuote(stage)}` +
-      ` && (tar -xzf - -C ${cmdQuote(stage)}` +
-      ` && (if exist ${cmdQuote(`${stage}\\store`)} (robocopy ${cmdQuote(`${stage}\\store`)} ${cmdQuote(`${root}\\store`)} /E /R:0 /W:0 /NFL /NDL /NJH /NJS /NC /NS /NP >nul & if errorlevel 4 (rmdir /S /Q ${cmdQuote(stage)} 2>nul & exit /b 1) else (call )))` +
-      ` && move /Y ${cmdQuote(`${stage}\\harness.json`)} ${cmdQuote(`${root}\\harness.json`)} >nul` +
-      ` && rmdir /S /Q ${cmdQuote(stage)}` +
-      ` || (rmdir /S /Q ${cmdQuote(stage)} 2>nul & exit /b 1))`
+      `(if not exist ${cmdQuote(root)} mkdir ${cmdQuote(root)})` +
+      ` & tar -xzf - -C ${cmdQuote(root)}` +
+      ` && move /Y ${cmdQuote(`${root}\\harness.json.next`)} ${cmdQuote(`${root}\\harness.json`)} >nul`
     );
   }
   const root = `${layout.dataRoot.posix}/hmr`;
-  const stage = `${root}/${stagingName}`;
-  return (
-    `s="${stage}" && mkdir -p "${root}/store" && mkdir "$s"` +
-    ` && if tar -xzf - -C "$s"` +
-    ` && ([ ! -d "$s/store" ] || (cd "$s/store"` +
-    ` && find . -type d -exec sh -c 'for d do mkdir -p "$0/$d" || exit; done' "${root}/store" {} +` +
-    ` && find . ! -type d -exec sh -c 'for f do mv -f "$f" "$0/\${f%/*}/" || exit; done' "${root}/store" {} +))` +
-    ` && mv -f "$s/harness.json" "${root}/harness.json";` +
-    ` then rm -rf "$s"; else rc=$?; rm -rf "$s"; exit $rc; fi`
-  );
+  return `mkdir -p "${root}" && tar -xzf - -C "${root}" && mv -f "${root}/harness.json.next" "${root}/harness.json"`;
 }
 
 /**

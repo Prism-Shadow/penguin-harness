@@ -487,33 +487,19 @@ describe("ssh / scp invocations", () => {
     // from THERE. Extracting into the data root instead lands them one directory above where
     // hmr/host.ts reads them: the machine keeps answering with whatever it already had, and
     // the replication reports success while achieving nothing.
-    const linuxRelease = unpackStoreCommand("linux", RELEASE);
-    expect(linuxRelease).toMatch(/s="\$HOME\/\.penguin\/data\/hmr\/\.staging-[0-9a-f-]+"/);
-    expect(linuxRelease).toContain('tar -xzf - -C "$s"');
-    expect(linuxRelease).toContain(
-      'mv -f "$s/harness.json" "$HOME/.penguin/data/hmr/harness.json"',
+    expect(unpackStoreCommand("linux", RELEASE)).toBe(
+      'mkdir -p "$HOME/.penguin/data/hmr" && tar -xzf - -C "$HOME/.penguin/data/hmr" && mv -f "$HOME/.penguin/data/hmr/harness.json.next" "$HOME/.penguin/data/hmr/harness.json"',
     );
-
-    const linuxDev = unpackStoreCommand("linux", DEV);
-    expect(linuxDev).toContain(
-      'mv -f "$s/harness.json" "$HOME/.penguin-dev/data/hmr/harness.json"',
+    expect(unpackStoreCommand("linux", DEV)).toBe(
+      'mkdir -p "$HOME/.penguin-dev/data/hmr" && tar -xzf - -C "$HOME/.penguin-dev/data/hmr" && mv -f "$HOME/.penguin-dev/data/hmr/harness.json.next" "$HOME/.penguin-dev/data/hmr/harness.json"',
     );
-
-    const winRelease = unpackStoreCommand("win32", RELEASE);
-    const name = winRelease.match(/\.staging-[0-9a-f-]+/)?.[0];
-    const stage = `%USERPROFILE%\\.penguin\\data\\hmr\\${name}`;
-    expect(winRelease).toContain(`mkdir "${stage}" && (tar -xzf - -C "${stage}"`);
-    expect(winRelease).toContain(
-      `robocopy "${stage}\\store" "%USERPROFILE%\\.penguin\\data\\hmr\\store"`,
+    expect(unpackStoreCommand("win32", RELEASE)).toBe(
+      '(if not exist "%USERPROFILE%\\.penguin\\data\\hmr" mkdir "%USERPROFILE%\\.penguin\\data\\hmr") & tar -xzf - -C "%USERPROFILE%\\.penguin\\data\\hmr" && move /Y "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json.next" "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json" >nul',
     );
-    expect(winRelease).toContain(
-      `move /Y "${stage}\\harness.json" "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json"`,
-    );
-    expect(unpackStoreCommand("linux", RELEASE)).not.toBe(linuxRelease);
   });
 
   it.skipIf(process.platform === "win32")(
-    "replaces POSIX store files without mutating open handles and commits harness.json last",
+    "unpacks store files and swaps harness.json.next into harness.json",
     async () => {
       const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-replicate-"));
       const hmrDir = path.join(work, "source");
@@ -536,44 +522,9 @@ describe("ssh / scp invocations", () => {
         expect(fs.readFileSync(path.join(remoteHmr, rel), "utf8")).toBe("new");
         expect(fs.readFileSync(fd, "utf8")).toBe("old");
         expect(fs.readFileSync(path.join(remoteHmr, "harness.json"), "utf8")).toBe(harness);
-        expect(fs.readdirSync(remoteHmr).filter((n) => n.startsWith(".staging-"))).toEqual([]);
+        expect(fs.existsSync(path.join(remoteHmr, "harness.json.next"))).toBe(false);
       } finally {
         fs.closeSync(fd);
-        fs.rmSync(work, { recursive: true, force: true });
-      }
-    },
-  );
-
-  it.skipIf(process.platform !== "win32")(
-    "publishes Windows store files via robocopy and keeps old harness.json on failure",
-    async () => {
-      const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin replicate "));
-      try {
-        const source = path.join(work, "source");
-        const dest = path.join(work, ".penguin", "data", "hmr");
-        const rel = "store/assets/build/fresh.bin";
-        fs.mkdirSync(path.dirname(path.join(source, rel)), { recursive: true });
-        fs.mkdirSync(path.join(dest, rel), { recursive: true }); // blocks robocopy
-        fs.writeFileSync(path.join(source, rel), "fresh");
-        fs.writeFileSync(path.join(dest, "harness.json"), "{}");
-        const manifest = JSON.stringify({ assets: { dir: "store/assets/build" } });
-        fs.writeFileSync(path.join(source, "harness.json"), manifest);
-        const input = await packHmrState(source);
-        const replicate = () =>
-          spawnSync(unpackStoreCommand("win32", RELEASE), {
-            shell: true,
-            env: { ...process.env, USERPROFILE: work },
-            input,
-            encoding: "utf8",
-          });
-        expect(replicate().status).toBe(1);
-        expect(fs.readFileSync(path.join(dest, "harness.json"), "utf8")).toBe("{}");
-        fs.rmdirSync(path.join(dest, rel));
-        expect(replicate().status).toBe(0);
-        expect(fs.readFileSync(path.join(dest, rel), "utf8")).toBe("fresh");
-        expect(fs.readFileSync(path.join(dest, "harness.json"), "utf8")).toBe(manifest);
-        expect(fs.readdirSync(dest).some((n) => n.startsWith(".staging-"))).toBe(false);
-      } finally {
         fs.rmSync(work, { recursive: true, force: true });
       }
     },

@@ -164,9 +164,9 @@ describe("installOnRemote", () => {
     expect(calls[1]!.input?.toString("utf8").startsWith("#!/")).toBe(true);
     // The hmr state crosses the same stdin as a tarball, into the hmr directory it was
     // tarred from.
-    expect(calls[2]!.command).toContain('tar -xzf - -C "$s"');
+    expect(calls[2]!.command).toContain('tar -xzf - -C "$HOME/.penguin/data/hmr"');
     expect(calls[2]!.command).toContain(
-      'mv -f "$s/harness.json" "$HOME/.penguin/data/hmr/harness.json"',
+      'mv -f "$HOME/.penguin/data/hmr/harness.json.next" "$HOME/.penguin/data/hmr/harness.json"',
     );
     expect(calls[2]!.input?.subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b])); // gzip
     // And the machine is asked what it ended up with, which is the only step that can tell
@@ -373,7 +373,7 @@ describe("installOnRemote", () => {
         if (entry.type === "File") files.set(entry.path, entry.mode ?? 0);
       },
     });
-    expect([...files.keys()].sort()).toEqual(["harness.json", helperPath, PLATFORM.bundle]);
+    expect([...files.keys()].sort()).toEqual(["harness.json.next", helperPath, PLATFORM.bundle]);
     if (process.platform !== "win32") {
       expect(files.get(helperPath)! & 0o111).not.toBe(0);
     }
@@ -709,7 +709,7 @@ describe("installOnRemote", () => {
         if (entry.type === "File") order.push(entry.path);
       },
     });
-    expect(order).toContain("harness.json");
+    expect(order).toContain("harness.json.next");
     expect(order).toContain(livePlatform);
     expect(order).toContain(blobPath);
     expect(order).not.toContain("store/cli/obsolete.mjs");
@@ -757,7 +757,6 @@ describe("installOnRemote", () => {
         }),
       ).toThrow();
       expect(fs.readFileSync(path.join(remoteHmr, "harness.json"), "utf8")).toBe('{"old":true}');
-      expect(fs.readdirSync(remoteHmr).filter((n) => n.startsWith(".staging-"))).toEqual([]);
     },
   );
 });
