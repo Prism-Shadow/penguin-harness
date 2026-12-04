@@ -195,8 +195,8 @@ export const zh = {
       "RSI 工具包改的是 Agent 的 Harness，也就是它的提示词和 Skill，模型保持不动，每一处改动都在 Benchmark 上度量效果。",
     evaluate: "评估",
     optimize: "优化",
-    title: "任意 Agent 的自进化",
-    subtitle: "一句话启动循环，Teacher Agent 自动评估并调优其他 Agent 的提示词与 Skill。",
+    title: "许愿式调优",
+    subtitle: "只需一句话就能启动自进化流程，让应用在闭环里越用越强。",
     nodeOptimizer: "Optimizer",
     nodeEvaluator: "Evaluator × N",
     nodeTarget: "被测 Agent",
@@ -320,40 +320,171 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         machines: "机器管理",
         usage: "成本中心",
         contracts: "合同台账",
+        reading: "阅读工作台",
+        arcade: "迷你游戏厅",
       },
     },
   },
 
   /**
-   * The radiating diagram and its cards (sections/pillars.tsx): each item's `concept` labels one
-   * branch of the diagram and the card under it. Concept names are product names, the same in
-   * both languages.
+   * The film's story after the App Center, one beat per section. Why a Harness has to be an
+   * operating system (sections/harness-os.tsx): standalone Harnesses failing, against one app that
+   * is a Harness of its own on the core SDK.
    */
-  pillars: {
-    title: "精简 Agent 架构",
-    subtitle: "Agent 的进步靠改文件，模型不变。",
-    root: "PenguinHarness",
-    diagramLabel: "PenguinHarness 分出 AMSP、Penguin SDK 和 Agent State 三支，各指向下方一张卡片",
-    items: [
+  harnessOs: {
+    title: "为什么是操作系统？",
+    subtitle: "我们把整套 Harness 浓缩成了基础 SDK，每一个应用本身就是一个独立的 Harness。",
+    before: "传统方式",
+    beforeNote: "散装 Harness 各自为战，抢占算力、瞬间烧光你的模型 Token",
+    rateDetail: "请稍后重试",
+    quota: "Token 额度已耗尽",
+    quotaDetail: "本月模型 Token 余额 0",
+    env: "环境冲突",
+    envDetail: "端口 3000 已被占用，依赖版本不一致",
+    sdkNote: "每个应用都是一个 Harness",
+    ownHarness: "独立的 Harness",
+  },
+
+  /** The Harness OS scheduler (sections/scheduler.tsx). */
+  scheduler: {
+    title: "更关键的是底层 OS 的调度",
+    subtitle: "传统 OS 调度的是 CPU 和内存，而 Harness OS 调度的是系统资源加模型 Token。",
+    card: "调度器",
+    cardNote: "统一分配本机算力与模型 Token",
+    classic: "传统 OS 调度",
+    harness: "Harness OS 调度",
+    memory: "内存",
+    resources: "系统资源",
+    tokens: "模型 Token",
+    queue: "任务队列，按优先级",
+    queued: "排队中",
+    running: "运行中",
+    done: "已完成",
+    dailyCap: "每日限额",
+    compute: "本机算力",
+    cap: "上限",
+    noFights: "不抢资源",
+    withinBudget: "不爆额度",
+  },
+
+  /** Apps combined into one automated workflow (sections/workflows.tsx). */
+  workflows: {
+    title: "把多个应用自由组合，实现更高级的自动化工作流",
+    subtitle: "在给定的资源和 Token 限额下，所有 Harness 共享同一套运行架构，不抢资源、不爆额度。",
+    tag: "自动化工作流",
+  },
+
+  /** Memory and Traces shared between apps, with the cost and score they move (sections/shared-memory.tsx). */
+  sharedMemory: {
+    title: "应用之间共享记忆和 Trace",
+    subtitle: "一个应用攒下的经验，其他应用直接复用，成本更低，进化效果更好。",
+    pool: "共享记忆与 Trace",
+    memoryTag: "记忆",
+    rivals: "竞品官网每周二更新定价页",
+    leadTime: "客户最关心交付周期",
+    badPress: "负面舆情先查售后工单",
+    run: (n: number) => `第 ${n} 次运行`,
+    cost: "单次运行成本",
+    score: "自进化得分",
+  },
+
+  /**
+   * A prompt edited by hand against an app made from one sentence (sections/vibe-coding.tsx).
+   * `lines` is the hand-edited prompt.md, an empty entry for each blank line.
+   */
+  vibeCoding: {
+    title: "Super Harness 让每个人都能成为蒂姆·库克",
+    subtitle: [
+      "传统软件写完是静态的，而好的智能系统必然是活的。",
+      "用“许愿式编程”把任何 idea 变成应用，搭出属于自己的个人 OS。",
+    ],
+    old: "传统开发",
+    released: "已发布",
+    lines: [
+      "# 合同台账系统提示词",
+      "",
+      "你是一名合同管理助手。",
+      "登记合同时，记录金额与到期日。",
+      "到期前 30 天提醒续签。",
+      "",
+      "## 规则",
+      "- 金额统一为人民币元",
+      "- 日期格式 YYYY-MM-DD",
+      "- 不确定时先问用户",
+    ],
+    myOs: "我的个人 OS",
+    build: "构建新应用",
+    optimize: "优化已有应用",
+    publish: "发布应用",
+    pill: "许愿式编程",
+  },
+
+  /** Four people's Harness OS, a long task and what was made with it (sections/personal-os.tsx). */
+  personalOs: {
+    title: "你的 Harness OS，由你定义",
+    subtitle:
+      "每个人的 Harness OS 都可以不一样：它既能扛下复杂的长任务，也能点燃创造力，让想象力自由生长。",
+    desks: [
+      { who: "研究员的 Harness OS", folder: "论文" },
+      { who: "设计师的 Harness OS", folder: "灵感" },
+      { who: "创业者的 Harness OS", folder: "增长" },
+      { who: "学生的 Harness OS", folder: "课程" },
+    ],
+    steps: [
+      { title: "调研竞品", detail: "查完 12 个官网" },
+      { title: "分析数据", detail: "3 张对比表" },
+      { title: "生成 PPT", detail: "18 页" },
+      { title: "起草并发送", detail: "发给 5 位同事" },
+    ],
+    deck: "Q4 增长计划",
+    deckItems: ["竞品", "数据", "行动"],
+    chapter: "第三章",
+    note: "批注",
+    score: (n: number) => `SCORE ${n}`,
+  },
+
+  /** One RSI interface between N apps and N algorithms (sections/rsi-interface.tsx). */
+  rsi: {
+    title: "群体 Harness 自进化",
+    subtitle: "同一个 Harness OS 还能适配不同的 RSI 算法：一套接口，连起 N 个应用和 N 种算法。",
+    iface: "统一 RSI 接口",
+    pairs: "N 个应用 × N 种算法",
+    toolkit: "RSI 工具包",
+  },
+
+  /**
+   * Three classic OS ideas and what PenguinHarness makes of each (sections/architecture.tsx),
+   * index-aligned with the columns' docs pages and illustrations there.
+   */
+  architecture: {
+    title: "极简架构，处处延续经典 OS 哲学",
+    subtitle: "反直觉的是，这套系统的底层架构极其精简。",
+    classic: "经典概念",
+    columns: [
       {
-        concept: "AMSP",
-        title: "Simplest Is the Best",
-        desc: "引擎流式推送 AMSP 记录，Trace 负责存储，Web App 负责渲染，Agent API 对外提供服务。只有一种格式。",
-        link: "AMSP 记录",
-      },
-      {
-        concept: "Penguin SDK",
-        title: "Harness for Building Agents",
-        desc: "Task 运行在 @prismshadow/penguin-core 上，npm 上也能直接安装。有了 penguin-sdk Skill，Agent 就能构建独立应用，例如 RAG 应用。",
-        link: "SDK 快速上手",
-      },
-      {
-        concept: "Agent State",
-        title: "Harness for Recursive Self-Improvement",
-        desc: "提示词、Skill 和设置都是 Agent State 里的文件。自进化会修改这些文件，每个版本都先保存快照。",
+        concept: "Unix：一切皆文件",
+        impl: "File + Git 历史",
+        desc: "无论是 App 还是上下文，全是有 Git 历史的文件，天然存算分离。",
         link: "配置参考",
       },
+      {
+        concept: "系统调用 / Shell",
+        impl: "Skill + CLI 唯一接口",
+        desc: "用 Skill 加 CLI 替代传统方案里无数冗余的 Tool 定义。",
+        link: "CLI 参考",
+      },
+      {
+        concept: "手工调参",
+        impl: "类 RSI 统一进化框架",
+        desc: "延续类似 LlamaFactory 的思路，把自进化算法与 Benchmark 集成到统一框架，由 Teacher Agent 自动优化其他 Agents。",
+        link: "自我进化",
+      },
     ],
+    filesRoot: "合同台账/",
+    commits: ["新增到期提醒", "改进提示词", "初始版本"],
+    decoupled: "存算分离",
+    anything: "任意内外部系统",
+    llamaFactory: "类 LlamaFactory 思路",
   },
 
   /** Building on an agent library against PenguinHarness (sections/compare.tsx). */
@@ -370,6 +501,30 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       mode: "已经搭好",
       note: "Web App、Trace、内置 Benchmark 的自进化工作台、自进化工具包、Agent API、沙箱。",
     },
+  },
+
+  /**
+   * The app market (sections/market.tsx): the reader's own app first, then market plugins by their
+   * card titles, index-aligned with MARKET_PLUGINS there.
+   */
+  market: {
+    title: "官方应用市场",
+    subtitle: "就像 iOS 有 App Store，我们也提供了官方应用市场，做好的应用可以一键上架分享。",
+    window: "应用市场",
+    search: "搜索应用…",
+    install: "安装",
+    publish: "发布应用",
+    published: "已上架",
+    mine: "我的应用",
+    plugins: [
+      "Bento 幻灯片",
+      "数据分析",
+      "PenguinHarness 问答助手",
+      "智能体评测",
+      "浏览器自动化",
+      "智能体公司",
+      "目标模式",
+    ],
   },
 
   scenarios: {
@@ -430,9 +585,13 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     },
   },
 
+  /** The closing card (sections/cta.tsx): the film's end card and the page's three actions. */
   cta: {
-    title: "跑通第一轮自进化",
-    subtitle: "每个版本都有评分和快照；变差的版本一步回滚。",
+    title: "首个开源自进化 Harness OS",
+    lead: "从一个只会干活的工具，到一套把想象力变成现实的个人 OS。",
+    evolution: "自进化",
+    stars: "Stars",
+    closing: "开始构建你专属的 Super Harness 吧。",
     download: "下载桌面版",
     quickstart: "快速开始",
     docs: "阅读文档",

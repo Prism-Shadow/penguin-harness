@@ -1,6 +1,8 @@
 /* Both scenes use the landing's reading sizes and the loop diagram's blue. The
-   launcher is the only multicolour surface: those marks identify real applications. */
-.product-scene {
+   launcher is the only multicolour surface: those marks identify real applications. The film's
+   scenes further down the page (story-scenes.css) read the same palette, framed or not. */
+.product-scene,
+.story-stage {
   --scene-ink: var(--color-gray-900);
   --scene-muted: var(--color-gray-600);
   --scene-faint: var(--color-gray-400);
@@ -21,6 +23,8 @@
   --ui-icon-tint-teal: var(--color-teal-500);
   --ui-icon-tint-amber: var(--color-amber-500);
   --ui-icon-tint-orange: var(--color-orange-500);
+}
+.product-scene {
   max-width: 56rem;
   margin: 0 auto 1.25rem;
   overflow: hidden;
@@ -38,7 +42,7 @@
   max-width: none;
   margin: 0;
 }
-.dark .product-scene {
+.dark :is(.product-scene, .story-stage) {
   --scene-ink: var(--color-gray-100);
   --scene-muted: var(--color-gray-400);
   --scene-faint: var(--color-gray-500);

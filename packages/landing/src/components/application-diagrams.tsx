@@ -69,9 +69,11 @@ const appTiles = {
   alerts: glyphTile("bell", "orange", "amber"),
   tutor: glyphTile("lightbulb", "amber", "red"),
   contracts: glyphTile("rectangleCheck", "slate", "violet"),
+  reading: glyphTile("bookOpen", "teal", "green"),
+  arcade: glyphTile("play", "pink", "orange"),
 };
 
-type AppKey = keyof typeof appTiles;
+export type AppKey = keyof typeof appTiles;
 
 /**
  * The apps already on the home screen when a run opens, in home-screen order. A run shows as many
@@ -117,7 +119,7 @@ const GENERATED_APPS = [
 ] as const satisfies readonly AppKey[];
 
 /** The name under a tile. The workbench the next section shows is one of the system apps. */
-function appName(app: AppKey): string {
+export function appName(app: AppKey): string {
   return app === "evolution" ? S.selfImprove.workbench.title : S.cases.workspace.apps[app];
 }
 
@@ -128,14 +130,15 @@ const RING_RADIUS = (RING_PX - 2) / 2;
 /** The arc's share of the ring, as the product's install ring draws it. */
 const RING_ARC = 0.28;
 
-function AppMark({ app }: { app: AppKey }) {
+/** An app's icon as the App Center draws it, at the home screen's size unless `size` says otherwise. */
+export function AppMark({ app, size = ICON_PX }: { app: AppKey; size?: number }) {
   const art = appTiles[app];
   if (typeof art === "string")
     return (
-      <AppIconShape size={ICON_PX} aria-hidden className="scene-app-mark">
+      <AppIconShape size={size} aria-hidden className="scene-app-mark">
         <ImageIcon
           icon={{ url: art, tint: false }}
-          size={ICON_PX}
+          size={size}
           fallback={<SiteGlyph name="layoutGrid" />}
         />
       </AppIconShape>
@@ -143,7 +146,7 @@ function AppMark({ app }: { app: AppKey }) {
   if (typeof art === "object" && art !== null && "from" in art)
     return (
       <AppIconShape
-        size={ICON_PX}
+        size={size}
         aria-hidden
         className="scene-app-mark scene-app-system"
         style={
@@ -157,7 +160,7 @@ function AppMark({ app }: { app: AppKey }) {
       </AppIconShape>
     );
   return (
-    <AppIconShape size={ICON_PX} aria-hidden className={`scene-app-mark scene-app-${app}`}>
+    <AppIconShape size={size} aria-hidden className={`scene-app-mark scene-app-${app}`}>
       {art}
     </AppIconShape>
   );

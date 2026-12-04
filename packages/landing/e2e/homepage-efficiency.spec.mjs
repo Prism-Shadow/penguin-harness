@@ -1,5 +1,6 @@
 /**
- * Given a long homepage, one live app stays mounted and offscreen diagrams do no animated work.
+ * Given a long homepage, one live app stays mounted and offscreen diagrams do no animated work: a
+ * story scene's moving dots exist only while it is in view.
  * Given a scrolled page, Back to top returns to the heading, restores keyboard focus and hides.
  * Given reduced motion, returning to the top is immediate.
  */
@@ -21,9 +22,16 @@ for (const [width, lang, label] of [
     await expect(page.locator("iframe")).toHaveCount(1);
     await expect(page.locator(".neon-bg")).toHaveCount(1);
     const evolution = page.locator("#self-evolution [data-story-diagram]");
+    const workflow = page.locator("#workflows [data-story-diagram]");
     await expect(evolution).toHaveAttribute("data-active", "false");
+    await expect(workflow.locator("animateMotion")).toHaveCount(0);
+    await workflow.scrollIntoViewIfNeeded();
+    await expect(workflow).toHaveAttribute("data-active", "true");
+    await expect(workflow.locator("animateMotion")).not.toHaveCount(0);
     await evolution.scrollIntoViewIfNeeded();
     await expect(evolution).toHaveAttribute("data-active", "true");
+    await expect(workflow).toHaveAttribute("data-active", "false");
+    await expect(workflow.locator("animateMotion")).toHaveCount(0);
     await expect(top).toBeVisible();
     await expect(page.locator("iframe")).toHaveCount(1);
     await top.focus();

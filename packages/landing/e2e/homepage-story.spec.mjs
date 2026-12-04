@@ -215,3 +215,59 @@ test("app center generates a run of apps and installs each", async ({ page }) =>
   await expect(appCenter.locator('[data-app-state="landed"]')).not.toHaveCount(0);
   await expect.poll(async () => Number(await count.textContent())).toBeGreaterThan(24);
 });
+
+// After the App Center the page tells the film's story one beat per section, and under reduced
+// motion every scene rests on its finished state, in both languages, at a phone's width and a
+// desktop's, without the page scrolling sideways.
+for (const [lang, width] of [
+  ["en", 1440],
+  ["zh", 390],
+]) {
+  test(`the film's story follows the App Center and rests finished (${lang}, ${width}px)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), lang);
+    await page.goto("/");
+    await expect(page.locator("#market")).toBeAttached();
+    const anchors = await page
+      .locator("main .section-anchor")
+      .evaluateAll((els) => els.map((el) => el.id));
+    const story = [
+      "cases",
+      "harness-os",
+      "scheduler",
+      "workflows",
+      "shared-memory",
+      "vibe-coding",
+      "personal-os",
+      "self-evolution",
+      "rsi",
+      "architecture",
+      "compare",
+      "market",
+      "benchmark",
+    ];
+    expect(anchors.filter((id) => story.includes(id))).toEqual(story);
+    await expect(page.locator("#scheduler .sched-figure").first()).toHaveText(
+      "1,642,300 / 2,000,000",
+    );
+    await expect(page.locator("#scheduler [data-state]")).toHaveCount(5);
+    await expect(page.locator('#scheduler [data-state="done"]')).toHaveCount(5);
+    await expect(page.locator("#shared-memory [data-shown]")).toHaveCount(5);
+    await expect(page.locator("#shared-memory .memory-metric strong")).toHaveText([
+      "$0.16",
+      "79.0",
+    ]);
+    await expect(page.locator("#rsi .rsi-score")).toHaveText(["81", "77", "84", "79", "75", "82"]);
+    await expect(page.locator("#rsi .rsi-algos li")).toHaveCount(10);
+    await expect(page.locator('#vibe-coding [data-app-state="landed"]')).toHaveCount(1);
+    await expect(page.locator('#personal-os [data-state="done"]')).toHaveCount(4);
+    await expect(page.locator("#market [data-published]")).toHaveCount(1);
+    await expect(page.locator("main animateMotion")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  });
+}
