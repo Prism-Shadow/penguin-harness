@@ -7,7 +7,7 @@
   "sourceVersion": "1xhh2cu",
   "sourceSha256": "03465cdb1b8cdeeee334e2b5be337b34112c432ff4cc068f44dc396c63b37ad8",
   "sourceUrl": "https://frontierharness.org/live/",
-  "evidenceUrl": "https://github.com/lzh368/penguin-eval/releases/tag/penguinharness-v1.1-ds1017-evidence",
+  "evidenceUrl": "https://github.com/lzh368/penguin-frontier-harness-eval/releases/tag/penguinharness-v1.1-ds1017-evidence",
   "candidateUrl": "https://github.com/frontier-harness-eval/eval/pull/43",
   "rows": [
     {
