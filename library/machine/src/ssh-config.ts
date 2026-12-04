@@ -170,7 +170,9 @@ export interface SshHostProblem {
 /** SSH config tokens cannot contain whitespace, controls, comments, or quotes. */
 const isToken = (value: string) => value !== "" && !/[\s\x00-\x1f\x7f#"']/.test(value);
 const isAlias = (value: string) =>
-  value !== "." && value !== ".." && /^[\p{L}\p{N}._+][\p{L}\p{N}._+-]*$/u.test(value);
+  value !== "." &&
+  value !== ".." &&
+  /^(?:[\p{L}\p{N}]\p{M}*|[._+])(?:[\p{L}\p{N}]\p{M}*|[._+-])*$/u.test(value);
 // OpenSSH expands percent tokens in HostName, so literal percent signs are disallowed here.
 const isHostName = (value: string) => /^[A-Za-z0-9:][A-Za-z0-9._:-]*$/.test(value);
 const isUser = (value: string) =>

@@ -12,6 +12,8 @@ describe("SSH host validation", () => {
     for (const override of [
       { alias: "build+lab" },
       { alias: "café" },
+      { alias: "cafe\u0301" },
+      { alias: "किरण" },
       { hostName: "::1" },
       { hostName: "2001:db8::1" },
       { user: "team@build-box" },
