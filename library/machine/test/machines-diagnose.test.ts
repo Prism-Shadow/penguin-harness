@@ -35,18 +35,18 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import type { MachineCheck } from "../src/contract.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
+import { MachinesRepo } from "../src/machine.js";
 import { MachinesService } from "../src/service.js";
 import type { MachinesEffects } from "../src/service.js";
-import { remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
+import { remoteLayoutFor } from "../src/layout.js";
 import {
   INSTALL_NEEDS_MB,
   MIN_GLIBC,
   RELEASE_SOURCES,
   diagnoseCommand,
   parseDiagnosis,
-} from "@prismshadow/penguin-library-machine/diagnose";
-import type { ExecResult } from "@prismshadow/penguin-library-machine/transport";
+} from "../src/diagnose.js";
+import type { ExecResult } from "../src/transport/index.js";
 import { makeTempRoot } from "./helpers/temp-roots.js";
 import { waitFor } from "./helpers/wait-for.js";
 

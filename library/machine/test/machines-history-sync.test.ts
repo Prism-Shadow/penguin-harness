@@ -57,17 +57,18 @@ import zlib from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
-import type { HistoryLinesWindow, HistoryProgress, TraceEventsResponse } from "@prismshadow/penguin-library-trace";
-import { machineHistory } from "@prismshadow/penguin-library-machine/history-routes";
-import {
-  MachineSockets,
-  OWN_SILENCE_MAX_PERIODS,
-} from "@prismshadow/penguin-library-machine/machine-sockets";
-import type { MachineSocket } from "@prismshadow/penguin-library-machine/machine-sockets";
-import { LinkActivity } from "@prismshadow/penguin-library-machine/link-activity";
-import { machinesProxy } from "@prismshadow/penguin-library-machine/proxy";
-import type { ProxyTarget } from "@prismshadow/penguin-library-machine/proxy";
-import { TraceCache, dirNameOf } from "@prismshadow/penguin-library-machine/trace-cache";
+import type {
+  HistoryLinesWindow,
+  HistoryProgress,
+  TraceEventsResponse,
+} from "@prismshadow/penguin-library-trace";
+import { machineHistory } from "../src/history-routes.js";
+import { MachineSockets, OWN_SILENCE_MAX_PERIODS } from "../src/machine-sockets.js";
+import type { MachineSocket } from "../src/machine-sockets.js";
+import { LinkActivity } from "../src/link-activity.js";
+import { machinesProxy } from "../src/proxy.js";
+import type { ProxyTarget } from "../src/proxy.js";
+import { TraceCache, dirNameOf } from "../src/trace-cache.js";
 import { decodeHistoryHave } from "@prismshadow/penguin-library-trace/history-wire";
 import {
   CACHE_SWEEP_MS,
@@ -75,7 +76,7 @@ import {
   MACHINE_STREAM_STALL_MS,
   MACHINE_STREAM_WATCHDOG_MS,
   SESSION_CONFIRM_TTL_MS,
-} from "@prismshadow/penguin-library-machine/history-sync";
+} from "../src/history-sync.js";
 import { eventReader, manualClock, traceLine, windowRecords } from "./fixtures/history-stream.js";
 import { makeTempRoot, removeTempRoot } from "./helpers/temp-roots.js";
 import { waitFor } from "./helpers/wait-for.js";

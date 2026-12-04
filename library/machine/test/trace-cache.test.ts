@@ -47,11 +47,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { HistoryFileFact } from "@prismshadow/penguin-library-trace";
-import {
-  TraceCache,
-  dirNameOf,
-  traceCacheAt,
-} from "@prismshadow/penguin-library-machine/trace-cache";
+import { TraceCache, dirNameOf, traceCacheAt } from "../src/trace-cache.js";
 import {
   HAVE_MAX_CHARS,
   anchorOf,

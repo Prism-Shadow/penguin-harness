@@ -11,23 +11,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { classifyUpgradeAnswer, refusalDetail } from "../src/upgrade.js";
-import {
-  machineIdentity,
-  parseHostAliases,
-  parseHostEntries,
-} from "@prismshadow/penguin-library-machine/ssh-config";
-import {
-  parseProbe,
-  probeServerState,
-  readServerStateCommand,
-} from "@prismshadow/penguin-library-machine/server-state";
-import {
-  parseProbeOutput,
-  posixProbe,
-  windowsProbe,
-} from "@prismshadow/penguin-library-machine/detect";
-import { profileFromEnv, remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
-import { startRemoteServer } from "@prismshadow/penguin-library-machine/server-control";
+import { machineIdentity, parseHostAliases, parseHostEntries } from "../src/ssh-config.js";
+import { parseProbe, probeServerState, readServerStateCommand } from "../src/server-state.js";
+import { parseProbeOutput, posixProbe, windowsProbe } from "../src/detect.js";
+import { profileFromEnv, remoteLayoutFor } from "../src/layout.js";
+import { startRemoteServer } from "../src/server-control.js";
 import {
   cmdQuote,
   isAliveCommand,
@@ -41,18 +29,11 @@ import {
   shQuote,
   sshArgs,
   sessionArgs,
-} from "@prismshadow/penguin-library-machine/commands";
-import {
-  installedRelease,
-  resolvePushPlan,
-  shippedImage,
-} from "@prismshadow/penguin-library-machine/install-server";
-import { askpassPlan, passwordEnv } from "@prismshadow/penguin-library-machine/transport/login";
-import {
-  explainSshFailure,
-  sshFailureText,
-} from "@prismshadow/penguin-library-machine/ssh-failure";
-import { SshPasswords, passwordProblem } from "@prismshadow/penguin-library-machine/ssh-passwords";
+} from "../src/commands.js";
+import { installedRelease, resolvePushPlan, shippedImage } from "../src/install-server.js";
+import { askpassPlan, passwordEnv } from "../src/transport/login.js";
+import { explainSshFailure, sshFailureText } from "../src/ssh-failure.js";
+import { SshPasswords, passwordProblem } from "../src/ssh-passwords.js";
 
 const RELEASE = remoteLayoutFor("release");
 const DEV = remoteLayoutFor("dev");
