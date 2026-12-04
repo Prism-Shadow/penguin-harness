@@ -41,30 +41,44 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 
 import type { MachineInfo, MachineJob, SshHostResponse } from "@prismshadow/penguin-server/api";
-import type { ToldFailure } from "@prismshadow/penguin-ui";
 import {
-  Button,
   Chevron,
-  CopyButton,
   Dot,
   FailureText,
-  GlyphIcon,
-  ICONS,
+  LogView,
+  MachineStatusPill,
+  MachineToolbar as MachineToolbarView,
+  RetryStatus,
+  type ToldFailure,
+} from "@prismshadow/penguin-ui";
+import {
+  CheckIcon,
+  HourglassIcon,
+  IconGlyph,
+  RotateCcwIcon,
+  ServerIcon,
+  XCircleIcon,
+} from "@prismshadow/penguin-ui/icons";
+import {
+  Alert,
+  AlertDescription,
+  AlertStrip,
+  AlertTitle,
+  Button,
+  CopyButton,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
   ICON_GAP,
   ICON_SIZE,
   KeyValue,
   KeyValueRow,
-  LogView,
-  MachineStatusPill,
-  MachineToolbar as MachineToolbarView,
-  Modal,
-  Notice,
-  NoticeStrip,
   Pill,
-  RetryStatus,
   RuledSection,
   Spinner,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   dismissNotice,
@@ -173,7 +187,7 @@ function MachineTile() {
       style={{ width: TILE_PX, height: TILE_PX }}
       className="flex shrink-0 items-center justify-center rounded-lg bg-surface-muted text-fg-muted"
     >
-      <GlyphIcon d={ICONS.server} size={TILE_GLYPH_PX} />
+      <ServerIcon size={TILE_GLYPH_PX} />
     </span>
   );
 }
@@ -203,7 +217,7 @@ const FACT_LABEL_WIDTH: Record<"zh" | "en", string> = {
 function FactLabel({ icon, label, width }: { icon: string; label: string; width: string }) {
   return (
     <span className={`inline-flex items-center gap-1.5 ${width}`}>
-      <GlyphIcon d={icon} size={ICON_SIZE.inlineGlyph} className="ui-icon-decor text-fg-subtle" />
+      <IconGlyph d={icon} size={ICON_SIZE.inlineGlyph} className="ui-icon-decor text-fg-subtle" />
       {label}
     </span>
   );
@@ -292,11 +306,11 @@ function FactRow({
 function StepMark({ step }: { step: JobStep }) {
   switch (step.state) {
     case "done":
-      return <GlyphIcon d={ICONS.check} size={ICON_SIZE.rowLead} className="text-fg-subtle" />;
+      return <CheckIcon size={ICON_SIZE.rowLead} className="text-fg-subtle" />;
     case "current":
       return <Spinner size="sm" tone="success" label={step.name} />;
     case "failed":
-      return <GlyphIcon d={ICONS.xCircle} size={ICON_SIZE.rowLead} className={toneInk.danger} />;
+      return <XCircleIcon size={ICON_SIZE.rowLead} className={toneInk.danger} />;
     case "pending":
       return <Dot tone="neutral" />;
   }
@@ -388,7 +402,7 @@ function CheckRow({ line }: { line: CheckLine }) {
         {line.glyph === null ? (
           <Dot tone="neutral" />
         ) : (
-          <GlyphIcon d={line.glyph} size={ICON_SIZE.rowLead} className={toneInk[line.tone]} />
+          <IconGlyph d={line.glyph} size={ICON_SIZE.rowLead} className={toneInk[line.tone]} />
         )}
       </span>
       <span className="min-w-0">
@@ -499,37 +513,44 @@ function ConfigSync({
         data-config-sync={view.ok ? "ok" : "failed"}
         className="mt-1.5 flex items-start gap-1.5 text-xs text-fg-muted"
       >
-        <GlyphIcon
-          d={view.ok ? ICONS.check : ICONS.xCircle}
-          size={ICON_SIZE.inlineGlyph}
-          className={`mt-0.5 shrink-0 ${view.ok ? "text-fg-subtle" : toneInk.danger}`}
-        />
+        {view.ok ? (
+          <CheckIcon size={ICON_SIZE.inlineGlyph} className="mt-0.5 shrink-0 text-fg-subtle" />
+        ) : (
+          <XCircleIcon
+            size={ICON_SIZE.inlineGlyph}
+            className={`mt-0.5 shrink-0 ${toneInk.danger}`}
+          />
+        )}
         <span className="min-w-0 break-words whitespace-pre-line">
           {failure === null ? view.line : <FailureText failure={toldFailure(view.line, failure)} />}
         </span>
       </p>
       {view.envOnly && envOnlyDismissed === false && (
-        <Notice
+        <Alert
           tone="attention"
           className="mt-3"
           {...(onDismissEnvOnly !== undefined ? { dismiss: { onClick: onDismissEnvOnly } } : {})}
         >
-          <span data-env-only="">{c.envOnly}</span>
-        </Notice>
+          <AlertDescription>
+            <span data-env-only="">{c.envOnly}</span>
+          </AlertDescription>
+        </Alert>
       )}
       {view.skipped.length > 0 && skippedDismissed === false && (
-        <Notice
+        <Alert
           tone="attention"
           className="mt-3"
-          title={c.skippedTitle}
           {...(onDismissSkipped !== undefined ? { dismiss: { onClick: onDismissSkipped } } : {})}
         >
-          <ul data-skipped="" className="mt-1 list-disc space-y-1 pl-5 break-words">
-            {view.skipped.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </Notice>
+          <AlertTitle>{c.skippedTitle}</AlertTitle>
+          <AlertDescription>
+            <ul data-skipped="" className="mt-1 list-disc space-y-1 pl-5 break-words">
+              {view.skipped.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
       )}
     </>
   );
@@ -565,9 +586,9 @@ export function MachineDetailBody({
   return (
     <div className="space-y-6">
       {error !== null && (
-        <NoticeStrip tone="danger" className="rounded-md border px-3 py-2 text-sm">
+        <AlertStrip tone="danger" className="rounded-md border px-3 py-2 text-sm">
           {error}
-        </NoticeStrip>
+        </AlertStrip>
       )}
 
       <div className="space-y-3">
@@ -652,18 +673,14 @@ export function MachineDetailBody({
         <RuledSection level={3} title={d.progress}>
           {view.kind === "queued" && (
             <p className="mb-2 flex items-center gap-1.5 text-sm text-fg-muted">
-              <GlyphIcon
-                d={ICONS.hourglass}
-                size={ICON_SIZE.inlineGlyph}
-                className={toneInk.attention}
-              />
+              <HourglassIcon size={ICON_SIZE.inlineGlyph} className={toneInk.attention} />
               {m.queued}
             </p>
           )}
           {view.kind !== "done" && <JobSteps steps={view.steps} />}
           {view.kind === "done" && (
             <p className="flex items-center gap-1.5 text-sm text-fg-muted">
-              <GlyphIcon d={ICONS.check} size={ICON_SIZE.inlineGlyph} className="text-fg-subtle" />
+              <CheckIcon size={ICON_SIZE.inlineGlyph} className="text-fg-subtle" />
               {d.lastJobDone}
             </p>
           )}
@@ -707,7 +724,7 @@ export function MachineDetailBody({
                 disabled={busy}
                 onClick={() => onAct("use")}
               >
-                <GlyphIcon d={ICONS.rotateCcw} size={ICON_SIZE.inlineGlyph} />
+                <RotateCcwIcon size={ICON_SIZE.inlineGlyph} />
                 {d.retry}
               </Button>
               {view.canReplaceProgram && (
@@ -805,17 +822,24 @@ export function MachineDetailDialog({
     return () => clearInterval(timer);
   }, []);
   return (
-    <Modal open title={alias} onClose={onClose} widthClass="sm:max-w-3xl">
-      <MachineDetailBody
-        {...body}
-        host={host}
-        now={Date.now()}
-        envOnlyDismissed={envOnlyDismissed}
-        onDismissEnvOnly={() => dismissNotice(envOnlyId, envOnly)}
-        skippedDismissed={skippedDismissed}
-        onDismissSkipped={() => dismissNotice(skippedId, skipped)}
-      />
-    </Modal>
+    <Dialog open onClose={onClose}>
+      <DialogContent widthClass="sm:max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{alias}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <MachineDetailBody
+            {...body}
+            host={host}
+            now={Date.now()}
+            envOnlyDismissed={envOnlyDismissed}
+            onDismissEnvOnly={() => dismissNotice(envOnlyId, envOnly)}
+            skippedDismissed={skippedDismissed}
+            onDismissSkipped={() => dismissNotice(skippedId, skipped)}
+          />
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   );
 }
 

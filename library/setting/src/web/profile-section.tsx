@@ -32,17 +32,16 @@
 import { useState, type ReactNode } from "react";
 
 import type { UpdateProfileRequest, UserInfo } from "@prismshadow/penguin-server/api";
+import { USER_AVATAR_SIZE, UserAvatar } from "@prismshadow/penguin-ui";
 import {
   Button,
   Input,
   PrefRow,
   SettingsGroup,
-  USER_AVATAR_SIZE,
-  UserAvatar,
   toastSuccess,
   useFormDraft,
   useSaving,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, AvatarPicker, useAuth, failureNode } from "@prismshadow/penguin-web/internal";
 import { profileControls } from "./lib/profile-form";

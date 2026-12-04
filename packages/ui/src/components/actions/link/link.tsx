@@ -13,8 +13,7 @@
  */
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
+import { ExternalLinkIcon } from "../../../primitives/lucide-icons";
 
 export type LinkVariant = "inline" | "standalone";
 
@@ -55,10 +54,10 @@ export function Link({
           // Inside a sentence the anchor stays inline so its text can wrap; the glyph rides on
           // the last line in a box of its own, nudged onto the text's middle.
           <span className="ml-0.5 inline-block align-middle">
-            <GlyphIcon d={ICONS.externalLink} size={ICON_SIZE.inlineGlyph} />
+            <ExternalLinkIcon size={ICON_SIZE.inlineGlyph} />
           </span>
         ) : (
-          <GlyphIcon d={ICONS.externalLink} size={ICON_SIZE.inlineGlyph} />
+          <ExternalLinkIcon size={ICON_SIZE.inlineGlyph} />
         ))}
     </a>
   );

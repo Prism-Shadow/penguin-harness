@@ -106,6 +106,14 @@ vi.mock("@prismshadow/penguin-ui", async (original) => ({
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
 }));
+vi.mock("@prismshadow/penguin-ui/primitives", async (original) => ({
+  ...(await original<typeof import("@prismshadow/penguin-ui/primitives")>()),
+  AlertDialogContent: (props: { children?: unknown }) => h("div", null, props.children as never),
+  AlertDialogAction: (props: { onClick?: () => void }) =>
+    h("button", { "data-confirm": true, onClick: props.onClick }, "confirm"),
+  toastError: vi.fn(),
+  toastSuccess: vi.fn(),
+}));
 vi.mock("../src/api/endpoints", () => ({
   getInstalledPlugins: vi.fn(),
   installPluginStream: vi.fn(),

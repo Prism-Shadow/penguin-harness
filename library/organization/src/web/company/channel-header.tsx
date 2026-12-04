@@ -19,25 +19,39 @@ import { useNavigate } from "react-router";
 import type { OrgChannelDetail, OrgChannelMember } from "@prismshadow/penguin-server/api";
 import {
   AvatarStack,
-  Button,
-  ConfirmModal,
-  Dropdown,
-  GlyphIcon,
   Heading,
   ICONS,
+  UserAvatar,
+  menuPanelClass,
+  usePortalPanel,
+  type AvatarStackItem,
+} from "@prismshadow/penguin-ui";
+import {
+  DoorOpenIcon,
+  IconGlyph,
+  LogOutIcon,
+  MoreHorizontalIcon,
+} from "@prismshadow/penguin-ui/icons";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuList,
+  DropdownMenuTrigger,
   ICON_GAP,
   ICON_SIZE,
   InfoPopover,
   Input,
-  Menu,
-  MenuItem,
-  UserAvatar,
-  menuPanelClass,
   noAutofill,
   toastSuccess,
-  usePortalPanel,
-  type AvatarStackItem,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 
 import { api, S, useProject, Truncated, toastApiError } from "@prismshadow/penguin-web/internal";
 
@@ -156,7 +170,7 @@ function MemberPopover({
                       className="shrink-0"
                       disabled={openingDesk !== null}
                       onClick={() => onOpenDesk(m.principal)}
-                      leading={<GlyphIcon d={DESK_ICON} size={ICON_SIZE.inlineGlyph} />}
+                      leading={<DoorOpenIcon size={ICON_SIZE.inlineGlyph} />}
                     >
                       {S.company.openDesk}
                     </Button>
@@ -187,62 +201,63 @@ function InvitePicker({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Dropdown
+    <DropdownMenu
       open={open}
-      setOpen={(v) => {
+      onOpenChange={(v) => {
         setOpen(v);
         if (!v) onQuery("");
       }}
-      portal={{ direction: "down", align: "right" }}
-      menuClass="w-72"
       className="shrink-0"
-      button={
+    >
+      <DropdownMenuTrigger>
         <Button size="sm" onClick={() => setOpen(!open)} disabled={busy}>
           {S.company.channels.invite}
         </Button>
-      }
-    >
-      <div role="dialog" aria-label={S.company.channels.inviteTitle}>
-        <div className="px-2 pb-1 pt-1.5">
-          <Input
-            size="sm"
-            value={query}
-            aria-label={S.company.channels.inviteSearch}
-            placeholder={S.company.channels.inviteSearch}
-            {...noAutofill}
-            onChange={(e) => onQuery(e.target.value)}
-          />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent bare portal={{ direction: "down", align: "right" }} menuClass="w-72">
+        <div role="dialog" aria-label={S.company.channels.inviteTitle}>
+          <div className="px-2 pb-1 pt-1.5">
+            <Input
+              size="sm"
+              value={query}
+              aria-label={S.company.channels.inviteSearch}
+              placeholder={S.company.channels.inviteSearch}
+              {...noAutofill}
+              onChange={(e) => onQuery(e.target.value)}
+            />
+          </div>
+          <div className="max-h-64 overflow-y-auto">
+            {candidates.length === 0 ? (
+              <p className="px-2.5 py-1.5 text-xs text-gray-400 dark:text-gray-500">
+                {S.company.channels.inviteEmpty}
+              </p>
+            ) : (
+              candidates.map((c) => (
+                <DropdownMenuItem
+                  key={c.principal}
+                  density="sm"
+                  disabled={busy}
+                  onSelect={() => {
+                    setOpen(false);
+                    onQuery("");
+                    onPick(c);
+                  }}
+                  glyph={
+                    <MemberAvatar
+                      member={{ principal: c.principal, name: c.name, kind: c.kind }}
+                      size={FACE_PX.row}
+                    />
+                  }
+                  trailing={c.detail ?? (c.kind === "user" ? S.company.channels.members : "")}
+                >
+                  {c.name}
+                </DropdownMenuItem>
+              ))
+            )}
+          </div>
         </div>
-        <div className="max-h-64 overflow-y-auto">
-          {candidates.length === 0 ? (
-            <p className="px-2.5 py-1.5 text-xs text-gray-400 dark:text-gray-500">
-              {S.company.channels.inviteEmpty}
-            </p>
-          ) : (
-            candidates.map((c) => (
-              <MenuItem
-                key={c.principal}
-                density="sm"
-                disabled={busy}
-                onSelect={() => {
-                  setOpen(false);
-                  onQuery("");
-                  onPick(c);
-                }}
-                glyph={
-                  <MemberAvatar
-                    member={{ principal: c.principal, name: c.name, kind: c.kind }}
-                    size={FACE_PX.row}
-                  />
-                }
-                label={c.name}
-                trailing={c.detail ?? (c.kind === "user" ? S.company.channels.members : "")}
-              />
-            ))
-          )}
-        </div>
-      </div>
-    </Dropdown>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -388,7 +403,7 @@ export function ChannelHeader({
             className={`flex min-w-0 items-center overflow-hidden whitespace-nowrap ${ICON_GAP.row}`}
           >
             <span className="shrink-0 text-gray-400 dark:text-gray-500">
-              <GlyphIcon d={channelGlyph(detail.channelId)} size={FACE_PX.row} />
+              <IconGlyph d={channelGlyph(detail.channelId)} size={FACE_PX.row} />
             </span>
             {label}
             {/* Two paragraphs, not one string per channel kind: what a hop is has to be
@@ -434,18 +449,13 @@ export function ChannelHeader({
           {!allHands && detail.isMember && !detail.archived && (
             <Button size="sm" disabled={busy} onClick={() => setLeaveOpen(true)}>
               <span className={`flex items-center ${ICON_GAP.tight}`}>
-                <GlyphIcon d={ICONS.signOut} size={ICON_SIZE.inlineGlyph} />
+                <LogOutIcon size={ICON_SIZE.inlineGlyph} />
                 {S.company.channels.leave}
               </span>
             </Button>
           )}
-          <Dropdown
-            open={menuOpen}
-            setOpen={setMenuOpen}
-            portal={{ direction: "down", align: "right" }}
-            menuClass="w-44"
-            className="shrink-0"
-            button={
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} className="shrink-0">
+            <DropdownMenuTrigger>
               <button
                 type="button"
                 data-tooltip={S.company.channels.channelMenu}
@@ -455,63 +465,72 @@ export function ChannelHeader({
                 onClick={() => setMenuOpen(!menuOpen)}
                 className="flex h-7 w-7 items-center justify-center rounded text-gray-400 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-500 dark:hover:bg-gray-800 dark:hover:text-gray-200"
               >
-                <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.iconButton} filled />
+                <MoreHorizontalIcon size={ICON_SIZE.iconButton} filled />
               </button>
-            }
-          >
-            <Menu density="sm">
-              {!detail.archived && (
-                <>
-                  <MenuItem
-                    glyph={ICONS.pencil}
-                    label={S.company.channels.rename}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      setRenameOpen(true);
-                    }}
-                  />
-                  <MenuItem
-                    glyph={ICONS.textLines}
-                    label={S.company.channels.editPurpose}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      setPurposeOpen(true);
-                    }}
-                  />
-                </>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              bare
+              portal={{ direction: "down", align: "right" }}
+              menuClass="w-44"
+            >
+              <DropdownMenuList density="sm">
+                {!detail.archived && (
+                  <>
+                    <DropdownMenuItem
+                      glyph={ICONS.pencil}
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        setRenameOpen(true);
+                      }}
+                    >
+                      {S.company.channels.rename}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      glyph={ICONS.textLines}
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        setPurposeOpen(true);
+                      }}
+                    >
+                      {S.company.channels.editPurpose}
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {/* Archiving is a people-only action, and the Web App's caller is always a
+                    person — an employee reaches channels through the CLI. */}
+                {!allHands &&
+                  (detail.archived ? (
+                    <DropdownMenuItem
+                      glyph={ICONS.archiveRestore}
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        void setArchived(false);
+                      }}
+                    >
+                      {S.company.channels.unarchive}
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem
+                      glyph={ICONS.archive}
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        setArchiveOpen(true);
+                      }}
+                    >
+                      {S.company.channels.archive}
+                    </DropdownMenuItem>
+                  ))}
+              </DropdownMenuList>
+              {/* The all-hands channel simply has no archive row; one short line says why it is
+                  missing. What that channel IS belongs to the header's "?", and repeating the
+                  whole paragraph here made a menu out of an explanation. */}
+              {allHands && detail.archived === false && (
+                <p className="px-2.5 py-1.5 text-xs text-fg-subtle">
+                  {S.company.channels.allHandsNoArchive}
+                </p>
               )}
-              {/* Archiving is a people-only action, and the Web App's caller is always a
-                  person — an employee reaches channels through the CLI. */}
-              {!allHands &&
-                (detail.archived ? (
-                  <MenuItem
-                    glyph={ICONS.archiveRestore}
-                    label={S.company.channels.unarchive}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      void setArchived(false);
-                    }}
-                  />
-                ) : (
-                  <MenuItem
-                    glyph={ICONS.archive}
-                    label={S.company.channels.archive}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      setArchiveOpen(true);
-                    }}
-                  />
-                ))}
-            </Menu>
-            {/* The all-hands channel simply has no archive row; one short line says why it is
-                missing. What that channel IS belongs to the header's "?", and repeating the
-                whole paragraph here made a menu out of an explanation. */}
-            {allHands && detail.archived === false && (
-              <p className="px-2.5 py-1.5 text-xs text-fg-subtle">
-                {S.company.channels.allHandsNoArchive}
-              </p>
-            )}
-          </Dropdown>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -534,32 +553,46 @@ export function ChannelHeader({
         onClose={() => setPurposeOpen(false)}
         onSubmit={(value) => patchText({ purpose: value })}
       />
-      <ConfirmModal
-        open={leaveOpen}
-        title={S.company.channels.leaveTitle}
-        confirmLabel={S.company.channels.leave}
-        cancelLabel={S.common.cancel}
-        busy={busy}
-        onClose={() => (busy ? undefined : setLeaveOpen(false))}
-        onConfirm={() => void leave(me)}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.company.channels.leaveConfirm(label)}
-        </p>
-      </ConfirmModal>
-      <ConfirmModal
-        open={archiveOpen}
-        title={S.company.channels.archiveTitle}
-        confirmLabel={S.company.channels.archive}
-        cancelLabel={S.common.cancel}
-        busy={busy}
-        onClose={() => (busy ? undefined : setArchiveOpen(false))}
-        onConfirm={() => void setArchived(true)}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.company.channels.archiveConfirm(label)}
-        </p>
-      </ConfirmModal>
+      <AlertDialog open={leaveOpen} onClose={() => (busy ? undefined : setLeaveOpen(false))}>
+        <AlertDialogContent title={S.company.channels.leaveTitle}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {S.company.channels.leaveConfirm(label)}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => (busy ? undefined : setLeaveOpen(false))}
+              disabled={busy}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void leave(me)} disabled={busy}>
+              {S.company.channels.leave}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={archiveOpen} onClose={() => (busy ? undefined : setArchiveOpen(false))}>
+        <AlertDialogContent title={S.company.channels.archiveTitle}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {S.company.channels.archiveConfirm(label)}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => (busy ? undefined : setArchiveOpen(false))}
+              disabled={busy}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void setArchived(true)} disabled={busy}>
+              {S.company.channels.archive}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

@@ -6,14 +6,17 @@
  * from what the platform provides rather than from the app's code.
  */
 import { useMemo } from "react";
+import { ReportIssueAction, toldReport } from "@prismshadow/penguin-ui";
+import { SparklesIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
-  GlyphIcon,
-  ICONS,
-  Modal,
-  ReportIssueAction,
-  toldReport,
-} from "@prismshadow/penguin-ui";
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 import { useWorkbenchRepair } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { workbenchLoadFailure } from "../workbenches";
@@ -51,13 +54,28 @@ export function BuildErrorDialog({
   );
   return (
     <>
-      <Modal
-        open={error !== null}
-        title={error === null ? "" : S.appCenter.errorTitle(error.title)}
-        onClose={onClose}
-        widthClass="sm:max-w-xl"
-        footer={
-          <>
+      <Dialog open={error !== null} onClose={onClose}>
+        <DialogContent widthClass="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{error === null ? "" : S.appCenter.errorTitle(error.title)}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            {message === undefined ? (
+              <p className="text-sm text-fg-muted">{S.appCenter.errorUnknown}</p>
+            ) : (
+              <>
+                <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-fg">
+                  {message}
+                </pre>
+                {report !== null && (
+                  <p className="mt-2 text-sm">
+                    <ReportIssueAction report={report} />
+                  </p>
+                )}
+              </>
+            )}
+          </DialogBody>
+          <DialogFooter>
             {error !== null && message !== undefined && (
               <Button
                 size="sm"
@@ -73,31 +91,16 @@ export function BuildErrorDialog({
                   onClose();
                 }}
               >
-                <GlyphIcon d={ICONS.sparkles} />
+                <SparklesIcon />
                 {S.plugins.repair}
               </Button>
             )}
             <Button size="sm" onClick={onClose}>
               {S.common.close}
             </Button>
-          </>
-        }
-      >
-        {message === undefined ? (
-          <p className="text-sm text-fg-muted">{S.appCenter.errorUnknown}</p>
-        ) : (
-          <>
-            <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-fg">
-              {message}
-            </pre>
-            {report !== null && (
-              <p className="mt-2 text-sm">
-                <ReportIssueAction report={report} />
-              </p>
-            )}
-          </>
-        )}
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {modal}
     </>
   );

@@ -18,13 +18,18 @@ import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
 import {
   Button,
   Checkbox,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   FieldLegend,
   ICON_SIZE,
   Input,
-  Modal,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 import { TileIcon } from "./app-tile";
 import type { GridApp, GridFolder, GridItem } from "./arrangement";
@@ -101,70 +106,75 @@ function NewFolderForm({
     onClose();
   };
   return (
-    <Modal
-      open
-      title={S.appCenter.newFolderTitle}
-      onClose={requestClose}
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{S.appCenter.newFolderTitle}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            <Input
+              size="sm"
+              label={S.appCenter.folderNameLabel}
+              hint={S.appCenter.folderNameHint}
+              value={form.draft.name}
+              maxLength={FOLDER_NAME_MAX * 2}
+              autoFocus
+              onFocus={(e) => {
+                if (!unselected.current) return;
+                unselected.current = false;
+                e.currentTarget.select();
+              }}
+              onChange={(e) => {
+                const value = e.target.value;
+                form.setDraft((draft) => ({ ...draft, name: value }));
+              }}
+            />
+            <fieldset className="mt-4 min-w-0">
+              <FieldLegend>{S.appCenter.newFolderApps}</FieldLegend>
+              <ul className="max-h-64 space-y-2 overflow-y-auto py-1">
+                {rows.map(({ app, folder }) => {
+                  const title = titleOf(app.shortcut);
+                  return (
+                    <li key={app.id}>
+                      <Checkbox
+                        checked={form.draft.apps.includes(app.id)}
+                        onChange={(on) => toggle(app.id, on)}
+                        label={
+                          <span className="flex min-w-0 items-center gap-2">
+                            <TileIcon
+                              shortcut={app.shortcut}
+                              title={title}
+                              size={ICON_SIZE.navRow}
+                            />
+                            <span className="truncate">{title}</span>
+                          </span>
+                        }
+                        {...(folder !== null
+                          ? { hint: S.appCenter.newFolderInFolder(folder.name) }
+                          : {})}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </fieldset>
+          </form>
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" onClick={requestClose}>
             {S.common.cancel}
           </Button>
           <Button size="sm" variant="primary" disabled={!valid} onClick={submit}>
             {S.appCenter.newFolderCreate}
           </Button>
-        </>
-      }
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <Input
-          size="sm"
-          label={S.appCenter.folderNameLabel}
-          hint={S.appCenter.folderNameHint}
-          value={form.draft.name}
-          maxLength={FOLDER_NAME_MAX * 2}
-          autoFocus
-          onFocus={(e) => {
-            if (!unselected.current) return;
-            unselected.current = false;
-            e.currentTarget.select();
-          }}
-          onChange={(e) => {
-            const value = e.target.value;
-            form.setDraft((draft) => ({ ...draft, name: value }));
-          }}
-        />
-        <fieldset className="mt-4 min-w-0">
-          <FieldLegend>{S.appCenter.newFolderApps}</FieldLegend>
-          <ul className="max-h-64 space-y-2 overflow-y-auto py-1">
-            {rows.map(({ app, folder }) => {
-              const title = titleOf(app.shortcut);
-              return (
-                <li key={app.id}>
-                  <Checkbox
-                    checked={form.draft.apps.includes(app.id)}
-                    onChange={(on) => toggle(app.id, on)}
-                    label={
-                      <span className="flex min-w-0 items-center gap-2">
-                        <TileIcon shortcut={app.shortcut} title={title} size={ICON_SIZE.navRow} />
-                        <span className="truncate">{title}</span>
-                      </span>
-                    }
-                    {...(folder !== null
-                      ? { hint: S.appCenter.newFolderInFolder(folder.name) }
-                      : {})}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </fieldset>
-      </form>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

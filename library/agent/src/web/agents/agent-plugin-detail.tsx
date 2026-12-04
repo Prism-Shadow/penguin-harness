@@ -21,16 +21,19 @@
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
+import { FactList, FactRow, ICONS } from "@prismshadow/penguin-ui";
 import {
   Badge,
   Button,
-  FactList,
-  FactRow,
-  ICONS,
-  Modal,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Pill,
   RuledSection,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useRead,
@@ -320,19 +323,21 @@ export function AgentPluginDetail({
   ) : undefined;
   if (row === undefined) {
     return (
-      <Modal
-        open
-        title={title}
-        onClose={onClose}
-        widthClass="sm:max-w-2xl"
-        {...(footer.length > 0 ? { footer: <>{footer}</> } : {})}
-      >
-        <div className="space-y-1.5 text-sm">
-          <AgentStatusMark status={entry.status} />
-          <p className="text-fg-muted">{S.agentPlugins.statusHint[entry.status]}</p>
-        </div>
-        {parts}
-      </Modal>
+      <Dialog open onClose={onClose}>
+        <DialogContent widthClass="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <div className="space-y-1.5 text-sm">
+              <AgentStatusMark status={entry.status} />
+              <p className="text-fg-muted">{S.agentPlugins.statusHint[entry.status]}</p>
+            </div>
+            {parts}
+          </DialogBody>
+          {footer.length > 0 && <DialogFooter>{footer}</DialogFooter>}
+        </DialogContent>
+      </Dialog>
     );
   }
   return (

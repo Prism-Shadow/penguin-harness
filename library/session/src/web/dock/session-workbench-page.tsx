@@ -2,13 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Badge,
   Button,
   Checkbox,
-  ConfirmModal,
   EmptyState,
   SearchInput,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   closeSessionResources,
@@ -518,27 +523,38 @@ function SessionPicker({
           {S.dock.moreSessions}
         </Button>
       )}
-      <ConfirmModal
+      <AlertDialog
         open={confirm !== null}
-        title={S.dock.closeSelected}
-        confirmLabel={S.common.close}
-        cancelLabel={S.common.cancel}
-        tone="danger"
-        busy={busy}
         onClose={() => {
           if (!busy) setConfirm(null);
         }}
-        onConfirm={() => void close()}
       >
-        <p>{kind === "terminal" ? S.dock.terminalImpact : S.dock.browserImpact}</p>
-        <ul>
-          {confirm?.map((r) => (
-            <li key={idOf(r)}>
-              {r.session.title || r.session.sessionId} ({r.host}) {countLabel(r.count ?? 0)}
-            </li>
-          ))}
-        </ul>
-      </ConfirmModal>
+        <AlertDialogContent title={S.dock.closeSelected} tone="danger">
+          <AlertDialogBody>
+            <p>{kind === "terminal" ? S.dock.terminalImpact : S.dock.browserImpact}</p>
+            <ul>
+              {confirm?.map((r) => (
+                <li key={idOf(r)}>
+                  {r.session.title || r.session.sessionId} ({r.host}) {countLabel(r.count ?? 0)}
+                </li>
+              ))}
+            </ul>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                if (!busy) setConfirm(null);
+              }}
+              disabled={busy}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void close()} disabled={busy}>
+              {S.common.close}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

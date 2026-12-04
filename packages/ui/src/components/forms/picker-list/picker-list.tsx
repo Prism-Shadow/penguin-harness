@@ -20,10 +20,10 @@
  */
 import { Fragment, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
-import { MenuLabel } from "../../overlays/menu/menu";
+import { Dialog, DialogContent } from "../../../primitives/dialog";
+import { DropdownMenuLabel } from "../../../primitives/dropdown-menu";
 import { ChoiceCheck, menuRowClass, menuRowTone } from "../../overlays/menu-panel/menu-panel";
 import { SearchInput } from "../search-input/search-input";
-import { Modal } from "../../overlays/modal/modal";
 import { CloseButton } from "../../actions/close-button/close-button";
 
 export interface PickerListProps<T> {
@@ -66,9 +66,11 @@ export function PickerDialog<T>({
   title: string;
 }) {
   return (
-    <Modal open={open} onClose={onClose} title={title} headerless bare widthClass="sm:max-w-md">
-      <PickerList {...picker} layout="dialog" searchActions={<CloseButton onClose={onClose} />} />
-    </Modal>
+    <Dialog open={open} onClose={onClose}>
+      <DialogContent ariaLabel={title} widthClass="sm:max-w-md">
+        <PickerList {...picker} layout="dialog" searchActions={<CloseButton onClose={onClose} />} />
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -145,7 +147,7 @@ export function PickerList<T>({
           const opensRun = label !== null && (i === 0 || groupLabel?.(items[i - 1]!) !== label);
           return (
             <Fragment key={key}>
-              {opensRun && <MenuLabel>{label}</MenuLabel>}
+              {opensRun && <DropdownMenuLabel>{label}</DropdownMenuLabel>}
               <button
                 type="button"
                 ref={

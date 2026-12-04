@@ -26,8 +26,8 @@
  * The top margin is built in: every page wants the same gap under its title. A page whose
  * container spaces its children overrides it, which is the right answer there too.
  */
+import { Alert, AlertDescription } from "../../../primitives/alert";
 import { UPDATE_DOT_INLINE } from "../../icons/update-dot/update-dot";
-import { Notice } from "../notice/notice";
 
 /**
  * The bulk action, offered whole or not at all: its wording and its handler come together, so a
@@ -63,7 +63,7 @@ export function TodoNotice({
 } & TodoNoticeAction) {
   const offersAction = actionLabel !== undefined && onAction !== undefined;
   return (
-    <Notice
+    <Alert
       tone="attention"
       variant="callout"
       className="mt-3"
@@ -85,7 +85,7 @@ export function TodoNotice({
           }
         : {})}
     >
-      {text}
-    </Notice>
+      <AlertDescription>{text}</AlertDescription>
+    </Alert>
   );
 }

@@ -5,7 +5,8 @@
  * the budget line — the same shape as the scheduled-task banner beside it. The trigger's body renders as
  * usual below.
  */
-import { Badge, TranscriptNote } from "@prismshadow/penguin-ui";
+import { TranscriptNote } from "@prismshadow/penguin-ui";
+import { Badge } from "@prismshadow/penguin-ui/primitives";
 import { S, formatDateTime } from "@prismshadow/penguin-web/internal";
 
 import { summarizeOrgTrigger, type OrgTriggerOrigin } from "./org-trigger";

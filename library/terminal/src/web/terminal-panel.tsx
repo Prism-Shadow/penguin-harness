@@ -15,9 +15,20 @@
  * dock costs no live view.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Button, ConfirmModal, GlyphIcon, ICON_SIZE, PanelTabs } from "@prismshadow/penguin-ui";
+import { PanelTabs } from "@prismshadow/penguin-ui";
 import type { PanelTabItem } from "@prismshadow/penguin-ui";
-import { S, NAV_ICONS, useShortcutLabel } from "@prismshadow/penguin-web/internal";
+import { SquareTerminalIcon } from "@prismshadow/penguin-ui/icons";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Button,
+  ICON_SIZE,
+} from "@prismshadow/penguin-ui/primitives";
+import { S, useShortcutLabel } from "@prismshadow/penguin-web/internal";
 import {
   createShell,
   dockVersion,
@@ -132,7 +143,7 @@ export function TerminalPanel({
     // In the tab's own ink, as the dock's tab strip draws its glyphs.
     icon: (
       <span aria-hidden className="shrink-0">
-        <GlyphIcon d={NAV_ICONS.terminal} size={ICON_SIZE.inlineGlyph} />
+        <SquareTerminalIcon size={ICON_SIZE.inlineGlyph} />
       </span>
     ),
     title: `${info.name} — ${info.cwd}`,
@@ -196,20 +207,23 @@ export function TerminalPanel({
           </Button>
         </div>
       )}
-      <ConfirmModal
-        open={confirmKill !== null}
-        title={S.dock.killConfirmTitle}
-        onClose={() => setConfirmKill(null)}
-        onConfirm={killConfirmed}
-        confirmLabel={S.terminal.killShell}
-        cancelLabel={S.common.cancel}
-      >
-        {confirmKill !== null && (
-          <p className="break-words text-sm text-gray-600 dark:text-gray-300">
-            {S.dock.killConfirmBody(confirmKill.label)}
-          </p>
-        )}
-      </ConfirmModal>
+      <AlertDialog open={confirmKill !== null} onClose={() => setConfirmKill(null)}>
+        <AlertDialogContent title={S.dock.killConfirmTitle}>
+          <AlertDialogBody>
+            {confirmKill !== null && (
+              <p className="break-words text-sm text-gray-600 dark:text-gray-300">
+                {S.dock.killConfirmBody(confirmKill.label)}
+              </p>
+            )}
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setConfirmKill(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={killConfirmed}>{S.terminal.killShell}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

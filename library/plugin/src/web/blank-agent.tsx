@@ -13,7 +13,8 @@
  * Escape closes the dialog on top and leaves the list: both join the overlays' shared Escape stack.
  */
 import type { AgentSummary, PluginItem } from "@prismshadow/penguin-server/api";
-import { Button, GlyphIcon, ICONS, ICON_SIZE, toastSuccess } from "@prismshadow/penguin-ui";
+import { BotPlusIcon } from "@prismshadow/penguin-ui/icons";
+import { Button, ICON_SIZE, toastSuccess } from "@prismshadow/penguin-ui/primitives";
 import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { CreateAgentDialog, defaultPicks } from "@prismshadow/penguin-web/internal-hub";
 import type { CreateAgentDraft, PluginPickItem } from "@prismshadow/penguin-web/internal-hub";
@@ -49,7 +50,7 @@ export function BlankAgentRow({ disabled, onOpen }: { disabled: boolean; onOpen:
           aria-hidden
           className="flex size-[22px] shrink-0 items-center justify-center text-fg-muted"
         >
-          <GlyphIcon d={ICONS.robotPlus} size={ICON_SIZE.navRow} />
+          <BotPlusIcon size={ICON_SIZE.navRow} />
         </span>
         <span className="min-w-0 flex-1 truncate text-sm">{S.plugins.blankAgent}</span>
         <Button

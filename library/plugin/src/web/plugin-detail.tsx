@@ -32,21 +32,13 @@
  */
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import {
-  Badge,
-  Button,
-  CloseButton,
-  CopyButton,
   FailureText,
   FileBrowser,
   GlyphAction,
-  GlyphIcon,
   ICONS,
-  ICON_SIZE,
   Lightbox,
   MarkdownReader,
   MetaLine,
-  Modal,
-  Notice,
   ProductColumns,
   ProductFacts,
   ProductGallery,
@@ -56,7 +48,6 @@ import {
   ProductSection,
   ReaderFindBar,
   ReaderTools,
-  Skeleton,
   useMarkdownReader,
   type Failure,
   type FileBrowserPreview,
@@ -66,6 +57,20 @@ import {
   type ProductShot,
   type TreeToggle,
 } from "@prismshadow/penguin-ui";
+import { AppWindowIcon, IconGlyph, SendIcon } from "@prismshadow/penguin-ui/icons";
+import {
+  Alert,
+  AlertDescription,
+  Badge,
+  Button,
+  CloseButton,
+  CopyButton,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  ICON_SIZE,
+  Skeleton,
+} from "@prismshadow/penguin-ui/primitives";
 import type { PluginArt, PluginItem, QuickStartItem } from "@prismshadow/penguin-server/api";
 import {
   BOOK_ICON,
@@ -383,9 +388,9 @@ export function PluginDetailSections({
 
       {/* What this build cannot run of a server module: the row card's note, said once here. */}
       {note !== undefined && (
-        <Notice tone="attention" className="mt-6">
-          {note}
-        </Notice>
+        <Alert tone="attention" className="mt-6">
+          <AlertDescription>{note}</AlertDescription>
+        </Alert>
       )}
 
       {shots.length > 0 && (
@@ -450,7 +455,7 @@ export function PluginDetailSections({
                     disabled={demo.disabled}
                     onClick={demo.onStart}
                   >
-                    <GlyphIcon d={ICONS.paperPlane} />
+                    <SendIcon />
                     {S.skills.quickInvoke}
                   </Button>
                 }
@@ -481,7 +486,7 @@ function includedParts(
 ): ProductPart[] {
   const plugin = row.library;
   if (plugin === undefined) return [];
-  const mark = (glyph: string) => <GlyphIcon d={glyph} size={ICON_SIZE.sectionMark} />;
+  const mark = (glyph: string) => <IconGlyph d={glyph} size={ICON_SIZE.sectionMark} />;
   const parts: ProductPart[] = [];
   for (const skill of plugin.skills) {
     const description =
@@ -530,7 +535,7 @@ function includedParts(
                 data-tooltip-extra
                 onClick={openIt}
               >
-                <GlyphIcon d={ICONS.appWindow} />
+                <AppWindowIcon />
                 {S.plugins.openApp}
               </Button>
             ),
@@ -732,38 +737,36 @@ export function PluginDetailModal({
   const { locale } = useLocale();
   const readme = usePluginReadme(row, machineId);
   return (
-    <Modal
-      open
-      title={rowTitle(row, locale)}
-      onClose={onClose}
-      bare
-      headerless
-      fullScreenOnPhone
-      widthClass="sm:max-w-5xl sm:h-[min(54rem,calc(100dvh-4rem))]"
-      {...(footer !== null ? { footer } : {})}
-    >
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        {/* At the layer's corner, over the scroller, on its own fill so it reads over a cover;
-            first in the layer, so opening it hands focus here rather than to an action. */}
-        <CloseButton onClose={onClose} className="absolute right-2 top-2 z-raised bg-surface" />
-        {/* On a phone the cover leads, so the scroller starts below the cross. */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-12 sm:px-8 sm:pt-8">
-          <PluginDetailSections
-            row={row}
-            head={head}
-            readme={readme}
-            files={
-              row.library !== undefined && rowHasFiles(row) ? (
-                <PluginFiles plugin={row.library} machineId={machineId} />
-              ) : null
-            }
-            locale={locale}
-            afterAbout={afterAbout}
-            {...extras}
-          />
+    <Dialog open onClose={onClose}>
+      <DialogContent
+        ariaLabel={rowTitle(row, locale)}
+        fullScreenOnPhone
+        widthClass="sm:max-w-5xl sm:h-[min(54rem,calc(100dvh-4rem))]"
+      >
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {/* At the layer's corner, over the scroller, on its own fill so it reads over a cover;
+              first in the layer, so opening it hands focus here rather than to an action. */}
+          <CloseButton onClose={onClose} className="absolute right-2 top-2 z-raised bg-surface" />
+          {/* On a phone the cover leads, so the scroller starts below the cross. */}
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-12 sm:px-8 sm:pt-8">
+            <PluginDetailSections
+              row={row}
+              head={head}
+              readme={readme}
+              files={
+                row.library !== undefined && rowHasFiles(row) ? (
+                  <PluginFiles plugin={row.library} machineId={machineId} />
+                ) : null
+              }
+              locale={locale}
+              afterAbout={afterAbout}
+              {...extras}
+            />
+          </div>
         </div>
-      </div>
-    </Modal>
+        {footer && <DialogFooter>{footer}</DialogFooter>}
+      </DialogContent>
+    </Dialog>
   );
 }
 

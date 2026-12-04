@@ -20,7 +20,12 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 
 import { renderToStaticMarkup } from "react-dom/server";
 import type { BrowserExtensionRecord, ServerSettings } from "@prismshadow/penguin-server/api";
-import { Button } from "@prismshadow/penguin-ui";
+import {
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogContent,
+  Button,
+} from "@prismshadow/penguin-ui";
 // The browser reaches the app's own helpers through the plugin face; this hands them over.
 import "../src/web-app/plugin-host";
 import {
@@ -35,6 +40,15 @@ const toasts = vi.hoisted(() => [] as string[]);
 
 vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
+  return {
+    ...actual,
+    toastSuccess: (text: string) => toasts.push(`success: ${text}`),
+    toastError: (text: string) => toasts.push(`error: ${text}`),
+  };
+});
+
+vi.mock("@prismshadow/penguin-ui/primitives", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui/primitives")>();
   return {
     ...actual,
     toastSuccess: (text: string) => toasts.push(`success: ${text}`),
@@ -58,15 +72,15 @@ const LINUX: BrowserExtensionRecord = {
   connected: false,
 };
 
-/** The props a ConfirmModal element was given. */
-type Confirm = ReactElement<{
+/** Normalized props of either a legacy ConfirmModal or a compound AlertDialog tree. */
+interface ConfirmProps {
   open: boolean;
   tone?: string;
   title: string;
   confirmLabel: string;
   children: ReactNode;
   onConfirm: () => void;
-}>;
+}
 
 /** Every element of `type` in a tree of plain elements. */
 function find(node: ReactNode, type: unknown): ReactElement<Record<string, unknown>>[] {
@@ -78,6 +92,26 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
       const own = element.type === type ? [element as ReactElement<Record<string, unknown>>] : [];
       return [...own, ...find(element.props.children, type)];
     });
+}
+
+function readConfirm(node: ReactNode): { props: ConfirmProps } {
+  const root = node as ReactElement<Record<string, unknown>>;
+  if (typeof root.props.onConfirm === "function") {
+    return root as unknown as { props: ConfirmProps };
+  }
+  const content = find(node, AlertDialogContent)[0];
+  const body = find(node, AlertDialogBody)[0];
+  const action = find(node, AlertDialogAction)[0];
+  return {
+    props: {
+      open: Boolean(root.props.open),
+      tone: content?.props.tone as string | undefined,
+      title: String(content?.props.title ?? ""),
+      confirmLabel: String(action?.props.children ?? ""),
+      children: (body?.props.children ?? content?.props.children) as ReactNode,
+      onConfirm: (action?.props.onClick ?? (() => {})) as () => void,
+    },
+  };
 }
 
 beforeEach(() => {
@@ -123,11 +157,13 @@ describe("the paired Chromes", () => {
 
 describe("revoking a Chrome", () => {
   it("asks in the danger tone, naming the Chrome and that it must be paired again", () => {
-    const confirm = RevokeConfirm({
-      record: MAC,
-      onClose: () => {},
-      onRevoked: () => {},
-    }) as Confirm;
+    const confirm = readConfirm(
+      RevokeConfirm({
+        record: MAC,
+        onClose: () => {},
+        onRevoked: () => {},
+      }),
+    );
     expect(confirm.props.open).toBe(true);
     // The confirm's default tone is danger; nothing here lowers it.
     expect(confirm.props.tone).toBeUndefined();
@@ -135,15 +171,17 @@ describe("revoking a Chrome", () => {
     expect(renderToStaticMarkup(confirm.props.children as ReactElement)).toContain(
       B.browserSettings.revokeBody(MAC.name),
     );
-    const closed = RevokeConfirm({ record: null, onClose: () => {}, onRevoked: () => {} });
-    expect((closed as Confirm).props.open).toBe(false);
+    const closed = readConfirm(
+      RevokeConfirm({ record: null, onClose: () => {}, onRevoked: () => {} }),
+    );
+    expect(closed.props.open).toBe(false);
   });
 
   it("revokes that Chrome once answered yes, says so, and reloads the list", async () => {
     const fetch = stubFetch(() => new Response(null, { status: 204 }));
     const onClose = vi.fn();
     const onRevoked = vi.fn();
-    (RevokeConfirm({ record: MAC, onClose, onRevoked }) as Confirm).props.onConfirm();
+    readConfirm(RevokeConfirm({ record: MAC, onClose, onRevoked })).props.onConfirm();
     expect(onClose).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(onRevoked).toHaveBeenCalledOnce());
     expect(fetch.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
@@ -157,7 +195,7 @@ describe("revoking a Chrome", () => {
       apiError(404, "not_found", "No Chrome with that id is paired to your account."),
     );
     const onRevoked = vi.fn();
-    (RevokeConfirm({ record: MAC, onClose: () => {}, onRevoked }) as Confirm).props.onConfirm();
+    readConfirm(RevokeConfirm({ record: MAC, onClose: () => {}, onRevoked })).props.onConfirm();
     await vi.waitFor(() => expect(toasts).toHaveLength(1));
     expect(toasts[0]).toMatch(/^error: /);
     expect(onRevoked).not.toHaveBeenCalled();
@@ -179,12 +217,14 @@ describe("turning Chrome connections off server-wide", () => {
   });
 
   it("asks first in the danger tone, saying every user's extension disconnects", () => {
-    const confirm = ExtensionsOffConfirm({
-      open: true,
-      onClose: () => {},
-      onWriting: () => {},
-      onSettled: () => {},
-    }) as Confirm;
+    const confirm = readConfirm(
+      ExtensionsOffConfirm({
+        open: true,
+        onClose: () => {},
+        onWriting: () => {},
+        onSettled: () => {},
+      }),
+    );
     expect(confirm.props.tone).toBeUndefined();
     expect(confirm.props.title).toBe(B.browserSettings.offTitle);
     expect(confirm.props.confirmLabel).toBe(B.browserSettings.off);
@@ -197,8 +237,8 @@ describe("turning Chrome connections off server-wide", () => {
     const fetch = stubFetch(() => json({ settings: stored(false) }));
     const onWriting = vi.fn();
     const onSettled = vi.fn();
-    (
-      ExtensionsOffConfirm({ open: true, onClose: () => {}, onWriting, onSettled }) as Confirm
+    readConfirm(
+      ExtensionsOffConfirm({ open: true, onClose: () => {}, onWriting, onSettled }),
     ).props.onConfirm();
     expect(onWriting).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(onSettled).toHaveBeenCalledExactlyOnceWith({ enabled: false }));
@@ -210,13 +250,13 @@ describe("turning Chrome connections off server-wide", () => {
   it("hands on a failed write as the failure", async () => {
     stubFetch(() => apiError(403, "forbidden"));
     const onSettled = vi.fn();
-    (
+    readConfirm(
       ExtensionsOffConfirm({
         open: true,
         onClose: () => {},
         onWriting: () => {},
         onSettled,
-      }) as Confirm
+      }),
     ).props.onConfirm();
     await vi.waitFor(() => expect(onSettled).toHaveBeenCalledOnce());
     expect(onSettled.mock.calls[0]![0]).toHaveProperty("error");

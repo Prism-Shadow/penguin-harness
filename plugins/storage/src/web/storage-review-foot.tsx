@@ -4,8 +4,8 @@
  * is chosen or a delete runs. The confirm it opens is each dialog's own, since each says what
  * goes.
  */
-import { Button } from "@prismshadow/penguin-ui";
 import type { ReviewListLabels } from "@prismshadow/penguin-ui";
+import { Button } from "@prismshadow/penguin-ui/primitives";
 import { formatSize } from "./storage-format";
 import { S } from "./strings";
 

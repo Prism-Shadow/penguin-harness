@@ -37,7 +37,15 @@ import type {
   AgentApiResponse,
   AgentApiSettings,
 } from "@prismshadow/penguin-server/api";
-import { Button, CopyButton, Select, ToggleRow } from "@prismshadow/penguin-ui";
+import {
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogContent,
+  Button,
+  CopyButton,
+  Select,
+  ToggleRow,
+} from "@prismshadow/penguin-ui";
 import {
   AgentApiOffConfirm,
   KeylessOnConfirm,
@@ -59,6 +67,15 @@ const toasts = vi.hoisted(() => [] as string[]);
 
 vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
+  return {
+    ...actual,
+    toastSuccess: (text: string) => toasts.push(`success: ${text}`),
+    toastError: (text: string) => toasts.push(`error: ${text}`),
+  };
+});
+
+vi.mock("@prismshadow/penguin-ui/primitives", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui/primitives")>();
   return {
     ...actual,
     toastSuccess: (text: string) => toasts.push(`success: ${text}`),
@@ -125,15 +142,15 @@ function props(over: Partial<ApiTabViewProps> = {}): ApiTabViewProps {
 const render = (over: Partial<ApiTabViewProps> = {}) =>
   renderToStaticMarkup(createElement(ApiTabView, props(over)));
 
-/** The props a ConfirmModal element was given. */
-type Confirm = ReactElement<{
+/** Normalized props of either a legacy ConfirmModal or a compound AlertDialog tree. */
+interface ConfirmProps {
   open: boolean;
   tone?: string;
   title: string;
   confirmLabel: string;
   children: ReactNode;
   onConfirm: () => void;
-}>;
+}
 
 /** Every element of `type` in a tree of plain elements, its children followed. */
 function find(node: ReactNode, type: unknown): ReactElement<Record<string, unknown>>[] {
@@ -145,6 +162,26 @@ function find(node: ReactNode, type: unknown): ReactElement<Record<string, unkno
       const own = element.type === type ? [element as ReactElement<Record<string, unknown>>] : [];
       return [...own, ...find(element.props.children, type)];
     });
+}
+
+function readConfirm(node: ReactNode): { props: ConfirmProps } {
+  const root = node as ReactElement<Record<string, unknown>>;
+  if (typeof root.props.onConfirm === "function") {
+    return root as unknown as { props: ConfirmProps };
+  }
+  const content = find(node, AlertDialogContent)[0]!;
+  const body = find(node, AlertDialogBody)[0];
+  const action = find(node, AlertDialogAction)[0]!;
+  return {
+    props: {
+      open: Boolean(root.props.open),
+      tone: content.props.tone as string | undefined,
+      title: String(content.props.title ?? ""),
+      confirmLabel: String(action.props.children ?? ""),
+      children: (body?.props.children ?? content.props.children) as ReactNode,
+      onConfirm: action.props.onClick as () => void,
+    },
+  };
 }
 
 beforeEach(() => {
@@ -243,14 +280,16 @@ describe("the API tab", () => {
 
 describe("turning an Agent's API off", () => {
   const confirm = (onSettled: (o: unknown) => void, onWriting = noop) =>
-    AgentApiOffConfirm({
-      open: true,
-      projectId: "demo",
-      agentId: "coder",
-      onClose: noop,
-      onWriting,
-      onSettled,
-    }) as Confirm;
+    readConfirm(
+      AgentApiOffConfirm({
+        open: true,
+        projectId: "demo",
+        agentId: "coder",
+        onClose: noop,
+        onWriting,
+        onSettled,
+      }),
+    );
 
   it("asks first in the danger tone; answered yes, writes it off and hands on what was stored", async () => {
     const stored: AgentApiResponse = { api: { ...ON, enabled: false }, serverEnabled: true };
@@ -280,14 +319,16 @@ describe("turning an Agent's API off", () => {
 
 describe("allowing keyless access", () => {
   const confirm = (onSettled: (o: unknown) => void, onWriting = noop) =>
-    KeylessOnConfirm({
-      open: true,
-      projectId: "demo",
-      agentId: "coder",
-      onClose: noop,
-      onWriting,
-      onSettled,
-    }) as Confirm;
+    readConfirm(
+      KeylessOnConfirm({
+        open: true,
+        projectId: "demo",
+        agentId: "coder",
+        onClose: noop,
+        onWriting,
+        onSettled,
+      }),
+    );
 
   it("warns first in the danger tone; answered yes, writes it on and hands on what was stored", async () => {
     const stored: AgentApiResponse = { api: { ...ON, open: true }, serverEnabled: true };
@@ -319,13 +360,15 @@ describe("deleting a key", () => {
   it("asks first, naming the key; answered yes, deletes it and hands on its id", async () => {
     const fetch = stubFetch(() => new Response(null, { status: 204 }));
     const onDeleted = vi.fn();
-    const question = DeleteKeyConfirm({
-      record: USED,
-      projectId: "demo",
-      agentId: "coder",
-      onClose: noop,
-      onDeleted,
-    }) as Confirm;
+    const question = readConfirm(
+      DeleteKeyConfirm({
+        record: USED,
+        projectId: "demo",
+        agentId: "coder",
+        onClose: noop,
+        onDeleted,
+      }),
+    );
     expect(question.props.open).toBe(true);
     expect(question.props.tone).toBeUndefined();
     expect(renderToStaticMarkup(question.props.children as ReactElement)).toContain(
@@ -342,14 +385,14 @@ describe("deleting a key", () => {
   it("says why a refused delete failed, and hands on nothing", async () => {
     stubFetch(() => apiError(404, "key_not_found", "No such key."));
     const onDeleted = vi.fn();
-    (
+    readConfirm(
       DeleteKeyConfirm({
         record: USED,
         projectId: "demo",
         agentId: "coder",
         onClose: noop,
         onDeleted,
-      }) as Confirm
+      }),
     ).props.onConfirm();
     await vi.waitFor(() => expect(toasts).toHaveLength(1));
     expect(toasts[0]).toMatch(/^error: /);
@@ -372,12 +415,14 @@ describe("the server-wide switch", () => {
   it("asks first in the danger tone; answered yes, writes it off and hands on what was stored", async () => {
     const fetch = stubFetch(() => json({ settings: { agentApiEnabled: false } }));
     const onSettled = vi.fn();
-    const question = AgentApiServerOffConfirm({
-      open: true,
-      onClose: noop,
-      onWriting: noop,
-      onSettled,
-    }) as Confirm;
+    const question = readConfirm(
+      AgentApiServerOffConfirm({
+        open: true,
+        onClose: noop,
+        onWriting: noop,
+        onSettled,
+      }),
+    );
     expect(question.props.tone).toBeUndefined();
     expect(fetch.requests).toEqual([]);
     question.props.onConfirm();

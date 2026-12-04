@@ -36,17 +36,22 @@ import type {
   OrgTicketStatus,
   OrgTicketsResponse,
 } from "@prismshadow/penguin-server/api";
+import { AlertCircleIcon, ClockCompactIcon } from "@prismshadow/penguin-ui/icons";
 import {
+  Alert,
+  AlertDescription,
   Button,
   Count,
   DateField,
-  FieldLabel,
-  GlyphIcon,
-  ICONS,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   ICON_SIZE,
   Input,
-  Modal,
-  Notice,
+  Label,
   SearchInput,
   Segmented,
   Select,
@@ -57,7 +62,7 @@ import {
   toastSuccess,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   S,
@@ -75,7 +80,6 @@ import { useCompany } from "./company-state";
 import { OrgPage, useOrg } from "./org-layout";
 import {
   BlockedBadge,
-  INVALID_ICON,
   PrincipalChip,
   PriorityBadge,
   TitleButton,
@@ -280,7 +284,7 @@ export function TicketsPage() {
           </span>
           {t.invalid !== undefined && (
             <span className={`mt-0.5 shrink-0 ${toneInk.danger}`} data-tooltip={t.invalid}>
-              <GlyphIcon d={INVALID_ICON} size={ICON_SIZE.inlineGlyph} />
+              <AlertCircleIcon size={ICON_SIZE.inlineGlyph} />
               <span className="sr-only">{S.company.tickets.invalid}</span>
             </span>
           )}
@@ -297,7 +301,7 @@ export function TicketsPage() {
                 }
                 data-tooltip-extra={overdue}
               >
-                <GlyphIcon d={ICONS.clockCompact} size={ICON_SIZE.inlineGlyph} />
+                <ClockCompactIcon size={ICON_SIZE.inlineGlyph} />
                 {t.due}
                 {overdue && <span className="sr-only">{S.company.tickets.overdue}</span>}
               </span>
@@ -397,21 +401,21 @@ export function TicketsPage() {
       }
     >
       {error !== null && (
-        <Notice
+        <Alert
           tone="danger"
           role="alert"
           className="mb-3"
           retry={{ label: S.common.retry, onClick: () => void load() }}
         >
-          {error}
-        </Notice>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       {board !== null &&
         allTickets(board).length === 0 &&
         board.invalidFiles.length === 0 &&
         !hintDismissed && (
-          <Notice
+          <Alert
             tone="neutral"
             className="mb-3"
             dismiss={{
@@ -422,8 +426,8 @@ export function TicketsPage() {
               },
             }}
           >
-            {S.company.tickets.emptyHint}
-          </Notice>
+            <AlertDescription>{S.company.tickets.emptyHint}</AlertDescription>
+          </Alert>
         )}
 
       <div ref={drag.boardRef} className="overflow-x-auto pb-2">
@@ -475,48 +479,50 @@ export function TicketsPage() {
       </div>
 
       {(invalids.length > 0 || (board !== null && board.invalidFiles.length > 0)) && (
-        <Notice tone="danger" className="mt-2">
-          {invalids.length > 0 && (
-            <>
-              <p className="mb-1 flex items-center gap-1.5 font-medium">
-                <span data-slot="icon" className="shrink-0">
-                  <GlyphIcon d={INVALID_ICON} size={ICON_SIZE.inlineGlyph} />
-                </span>
-                {S.company.tickets.invalidTickets}
-              </p>
-              <ul className="mb-2 space-y-1">
-                {invalids.map((t) => (
-                  <li key={t.ticketId} className="flex items-baseline">
-                    <TitleButton
-                      className="shrink-0 font-mono"
-                      onClick={() => openTicket(t.ticketId)}
-                    >
-                      {t.ticketId}
-                    </TitleButton>
-                    <span className="min-w-0">: {t.invalid}</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          {board !== null && board.invalidFiles.length > 0 && (
-            <>
-              <p className="mb-1 flex items-center gap-1.5 font-medium">
-                <span data-slot="icon" className="shrink-0">
-                  <GlyphIcon d={INVALID_ICON} size={ICON_SIZE.inlineGlyph} />
-                </span>
-                {S.company.tickets.invalidFiles}
-              </p>
-              <ul className="space-y-1 font-mono">
-                {board.invalidFiles.map((f) => (
-                  <li key={f.path}>
-                    {f.path}: {f.error}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </Notice>
+        <Alert tone="danger" className="mt-2">
+          <AlertDescription>
+            {invalids.length > 0 && (
+              <>
+                <p className="mb-1 flex items-center gap-1.5 font-medium">
+                  <span data-slot="icon" className="shrink-0">
+                    <AlertCircleIcon size={ICON_SIZE.inlineGlyph} />
+                  </span>
+                  {S.company.tickets.invalidTickets}
+                </p>
+                <ul className="mb-2 space-y-1">
+                  {invalids.map((t) => (
+                    <li key={t.ticketId} className="flex items-baseline">
+                      <TitleButton
+                        className="shrink-0 font-mono"
+                        onClick={() => openTicket(t.ticketId)}
+                      >
+                        {t.ticketId}
+                      </TitleButton>
+                      <span className="min-w-0">: {t.invalid}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {board !== null && board.invalidFiles.length > 0 && (
+              <>
+                <p className="mb-1 flex items-center gap-1.5 font-medium">
+                  <span data-slot="icon" className="shrink-0">
+                    <AlertCircleIcon size={ICON_SIZE.inlineGlyph} />
+                  </span>
+                  {S.company.tickets.invalidFiles}
+                </p>
+                <ul className="space-y-1 font-mono">
+                  {board.invalidFiles.map((f) => (
+                    <li key={f.path}>
+                      {f.path}: {f.error}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </AlertDescription>
+        </Alert>
       )}
 
       {/* The lifted card's ghost: the card's own face at its own width, following the
@@ -675,13 +681,101 @@ function CreateTicketForm({
   };
 
   return (
-    <Modal
-      open
-      title={S.company.tickets.createTitle}
-      onClose={requestClose}
-      widthClass="sm:max-w-lg"
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent widthClass="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{S.company.tickets.createTitle}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-3">
+            <Input
+              size="sm"
+              label={S.company.tickets.ticketTitle}
+              required
+              value={title}
+              autoFocus
+              onChange={(e) => form.patch({ title: e.target.value })}
+            />
+            <Input
+              size="sm"
+              label={S.company.tickets.slug}
+              value={slug}
+              info={S.company.tickets.slugHint}
+              {...(slugBroken ? { error: S.company.tickets.slugInvalid } : {})}
+              className="font-mono"
+              onChange={(e) => form.patch({ slug: e.target.value })}
+            />
+            <Textarea
+              size="sm"
+              label={S.company.tickets.goal}
+              rows={3}
+              value={goal}
+              info={S.company.tickets.goalHint}
+              onChange={(e) => form.patch({ goal: e.target.value })}
+            />
+            <Textarea
+              size="sm"
+              label={S.company.tickets.acceptance}
+              rows={3}
+              value={acceptance}
+              info={S.company.tickets.acceptanceHint}
+              onChange={(e) => form.patch({ acceptance: e.target.value })}
+            />
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <Select
+                size="sm"
+                label={S.company.tickets.owner}
+                value={owner}
+                onChange={(e) => form.patch({ owner: e.target.value })}
+              >
+                <option value="">{S.company.tickets.ownerSelf}</option>
+                {employees.map((e) => (
+                  <option key={e.agentId} value={agentPrincipal(e.agentId)}>
+                    {e.name}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                size="sm"
+                label={S.company.tickets.parent}
+                value={parent}
+                onChange={(e) => form.patch({ parent: e.target.value })}
+              >
+                <option value="">{S.company.tickets.noParent}</option>
+                {tickets.map((t) => (
+                  <option key={t.ticketId} value={t.ticketId}>
+                    {t.title}
+                  </option>
+                ))}
+              </Select>
+              <div>
+                <Label>{S.company.tickets.priority}</Label>
+                <Segmented
+                  options={PRIORITIES.map((p) => ({ value: p, label: p }))}
+                  value={priority}
+                  onChange={(next) => form.patch({ priority: next })}
+                  cols={3}
+                />
+              </div>
+              <DateField
+                size="sm"
+                label={S.company.tickets.due}
+                value={due}
+                onChange={(next) => form.patch({ due: next })}
+              />
+            </div>
+            <Input
+              size="sm"
+              label={S.company.tickets.notify}
+              value={notify}
+              hint={S.company.tickets.notifyHint}
+              info={S.company.tickets.notifyInfo}
+              className="font-mono"
+              onChange={(e) => form.patch({ notify: e.target.value })}
+            />
+          </div>
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
@@ -693,96 +787,8 @@ function CreateTicketForm({
           >
             {S.common.create}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <Input
-          size="sm"
-          label={S.company.tickets.ticketTitle}
-          required
-          value={title}
-          autoFocus
-          onChange={(e) => form.patch({ title: e.target.value })}
-        />
-        <Input
-          size="sm"
-          label={S.company.tickets.slug}
-          value={slug}
-          info={S.company.tickets.slugHint}
-          {...(slugBroken ? { error: S.company.tickets.slugInvalid } : {})}
-          className="font-mono"
-          onChange={(e) => form.patch({ slug: e.target.value })}
-        />
-        <Textarea
-          size="sm"
-          label={S.company.tickets.goal}
-          rows={3}
-          value={goal}
-          info={S.company.tickets.goalHint}
-          onChange={(e) => form.patch({ goal: e.target.value })}
-        />
-        <Textarea
-          size="sm"
-          label={S.company.tickets.acceptance}
-          rows={3}
-          value={acceptance}
-          info={S.company.tickets.acceptanceHint}
-          onChange={(e) => form.patch({ acceptance: e.target.value })}
-        />
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Select
-            size="sm"
-            label={S.company.tickets.owner}
-            value={owner}
-            onChange={(e) => form.patch({ owner: e.target.value })}
-          >
-            <option value="">{S.company.tickets.ownerSelf}</option>
-            {employees.map((e) => (
-              <option key={e.agentId} value={agentPrincipal(e.agentId)}>
-                {e.name}
-              </option>
-            ))}
-          </Select>
-          <Select
-            size="sm"
-            label={S.company.tickets.parent}
-            value={parent}
-            onChange={(e) => form.patch({ parent: e.target.value })}
-          >
-            <option value="">{S.company.tickets.noParent}</option>
-            {tickets.map((t) => (
-              <option key={t.ticketId} value={t.ticketId}>
-                {t.title}
-              </option>
-            ))}
-          </Select>
-          <div>
-            <FieldLabel>{S.company.tickets.priority}</FieldLabel>
-            <Segmented
-              options={PRIORITIES.map((p) => ({ value: p, label: p }))}
-              value={priority}
-              onChange={(next) => form.patch({ priority: next })}
-              cols={3}
-            />
-          </div>
-          <DateField
-            size="sm"
-            label={S.company.tickets.due}
-            value={due}
-            onChange={(next) => form.patch({ due: next })}
-          />
-        </div>
-        <Input
-          size="sm"
-          label={S.company.tickets.notify}
-          value={notify}
-          hint={S.company.tickets.notifyHint}
-          info={S.company.tickets.notifyInfo}
-          className="font-mono"
-          onChange={(e) => form.patch({ notify: e.target.value })}
-        />
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

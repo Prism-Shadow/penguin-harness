@@ -17,22 +17,24 @@ import { useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import type { OrgChannelItem } from "@prismshadow/penguin-server/api";
 import {
-  Pill,
-  Button,
   FolderSection,
-  GlyphIcon,
   ICONS,
-  ICON_GAP,
-  ICON_SIZE,
   NAV_FILL,
   PlusIcon,
   RailDivider,
   RailItem,
-  Waiting,
   Text,
   railItemClass,
-  toastSuccess,
 } from "@prismshadow/penguin-ui";
+import { IconGlyph } from "@prismshadow/penguin-ui/icons";
+import {
+  Button,
+  ICON_GAP,
+  ICON_SIZE,
+  Pill,
+  Waiting,
+  toastSuccess,
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   S,
@@ -332,7 +334,7 @@ function ChannelRailRow({
       aria-label={name}
       className={({ isActive }) => railItemClass({ active: isActive })}
     >
-      <GlyphIcon d={channelGlyph(channel.channelId)} size={18} />
+      <IconGlyph d={channelGlyph(channel.channelId)} size={18} />
       {channel.unread > 0 && (
         // The count itself, not a bare dot: the rail is the whole sidebar while
         // collapsed, and "something is waiting" without "how much" sends the reader

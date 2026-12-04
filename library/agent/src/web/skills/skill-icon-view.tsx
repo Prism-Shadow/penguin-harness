@@ -14,7 +14,8 @@
  * text colour (so line icons follow the ink, as they always have), anything else as itself.
  * Nothing of the icon ever enters the page as markup.
  */
-import { GlyphIcon, ImageIcon, type CoverHue } from "@prismshadow/penguin-ui";
+import { ImageIcon, type CoverHue } from "@prismshadow/penguin-ui";
+import { IconGlyph } from "@prismshadow/penguin-ui/icons";
 import type { IconRef } from "@prismshadow/penguin-server/api";
 import { BOOK_ICON } from "@prismshadow/penguin-web/internal";
 
@@ -96,7 +97,7 @@ export function SkillIcon({
       icon={icon}
       size={size}
       className={className}
-      fallback={<GlyphIcon d={fallback} size={size} className={className} />}
+      fallback={<IconGlyph d={fallback} size={size} className={className} />}
     />
   );
 }

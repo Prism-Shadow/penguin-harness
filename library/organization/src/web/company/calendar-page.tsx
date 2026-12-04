@@ -28,18 +28,35 @@ import type {
   OrgCalendarOutcome,
   OrgChartResponse,
 } from "@prismshadow/penguin-server/api";
+import { ICONS, usePortalPanel } from "@prismshadow/penguin-ui";
 import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  IconGlyph,
+  PlusIcon,
+} from "@prismshadow/penguin-ui/icons";
+import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertTitle,
   Button,
   Card,
-  ConfirmModal,
   DateTimeField,
-  GlyphIcon,
-  ICONS,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   ICON_GAP,
   ICON_SIZE,
   Input,
-  Modal,
-  Notice,
   Segmented,
   Select,
   Skeleton,
@@ -49,8 +66,7 @@ import {
   toastSuccess,
   useFormDraft,
   useGuardedClose,
-  usePortalPanel,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   S,
@@ -159,7 +175,7 @@ function CreateSlotHint({ className = "" }: { className?: string }) {
     <span
       className={`pointer-events-none z-raised inline-flex items-center ${ICON_GAP.tight} text-xs leading-4 text-gray-500 opacity-0 transition-opacity duration-150 group-hover/slot:opacity-100 group-focus-visible/slot:opacity-100 dark:text-gray-400 ${className}`}
     >
-      <GlyphIcon d={ICONS.plus} size={ICON_SIZE.inlineGlyph} />
+      <PlusIcon size={ICON_SIZE.inlineGlyph} />
       {S.company.calendar.create}
     </span>
   );
@@ -428,7 +444,7 @@ export function CalendarPage() {
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {outcome !== null && (
           <span className={`inline-flex shrink-0 items-center ${toneInk[OUTCOME_TONE[outcome]]}`}>
-            <GlyphIcon d={OUTCOME_ICON[outcome]} size={ICON_SIZE.inlineGlyph} />
+            <IconGlyph d={OUTCOME_ICON[outcome]} size={ICON_SIZE.inlineGlyph} />
             <span className="sr-only">{S.company.calendarOutcomes[outcome] ?? outcome}</span>
           </span>
         )}
@@ -719,7 +735,7 @@ export function CalendarPage() {
           aria-label={S.company.calendar.prev}
           onClick={() => setAnchor((a) => shiftAnchor(a, view, -1))}
         >
-          <GlyphIcon d={ICONS.chevronLeft} size={ICON_SIZE.iconButton} />
+          <ChevronLeftIcon size={ICON_SIZE.iconButton} />
         </Button>
         <Button size="sm" onClick={() => setAnchor(Date.now())}>
           {S.company.calendar.today}
@@ -731,7 +747,7 @@ export function CalendarPage() {
           aria-label={S.company.calendar.next}
           onClick={() => setAnchor((a) => shiftAnchor(a, view, 1))}
         >
-          <GlyphIcon d={ICONS.chevronRight} size={ICON_SIZE.iconButton} />
+          <ChevronRightIcon size={ICON_SIZE.iconButton} />
         </Button>
         <span className="text-sm font-semibold tabular-nums">{heading}</span>
         <div className="ml-auto w-48">
@@ -808,18 +824,18 @@ export function CalendarPage() {
       )}
 
       {error !== null && (
-        <Notice
+        <Alert
           tone="danger"
           role="alert"
           className="mb-3"
           retry={{ label: S.common.retry, onClick: () => void load() }}
         >
-          {error}
-        </Notice>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       {events !== null && events.length === 0 && invalidFiles.length === 0 && !hintDismissed && (
-        <Notice
+        <Alert
           tone="neutral"
           className="mb-3"
           dismiss={{
@@ -830,22 +846,25 @@ export function CalendarPage() {
             },
           }}
         >
-          {S.company.calendar.emptyHint}
-        </Notice>
+          <AlertDescription>{S.company.calendar.emptyHint}</AlertDescription>
+        </Alert>
       )}
 
       {events === null && error === null ? <CalendarSkeleton view={view} /> : grid}
 
       {invalidFiles.length > 0 && (
-        <Notice tone="danger" title={S.company.calendar.invalidFiles} className="mt-4">
-          <ul className="mt-1 space-y-1 font-mono">
-            {invalidFiles.map((f) => (
-              <li key={`${f.agentId}/${f.name}`}>
-                {f.agentId}/{f.name}: {f.error}
-              </li>
-            ))}
-          </ul>
-        </Notice>
+        <Alert tone="danger" className="mt-4">
+          <AlertTitle>{S.company.calendar.invalidFiles}</AlertTitle>
+          <AlertDescription>
+            <ul className="mt-1 space-y-1 font-mono">
+              {invalidFiles.map((f) => (
+                <li key={`${f.agentId}/${f.name}`}>
+                  {f.agentId}/{f.name}: {f.error}
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
       )}
 
       {/* Create / edit dialog: the scheduled-task form minus its target, the employee as a select. */}
@@ -861,19 +880,26 @@ export function CalendarPage() {
           onOpenDesk={(agentId) => void openDesk(agentId)}
         />
       )}
-      <ConfirmModal
-        open={deleting !== null}
-        title={S.company.calendar.delete}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        busy={busy}
-        onClose={() => (busy ? undefined : setDeleting(null))}
-        onConfirm={() => void remove()}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.company.calendar.deleteConfirm(deleting?.name ?? "")}
-        </p>
-      </ConfirmModal>
+      <AlertDialog open={deleting !== null} onClose={() => (busy ? undefined : setDeleting(null))}>
+        <AlertDialogContent title={S.company.calendar.delete}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {S.company.calendar.deleteConfirm(deleting?.name ?? "")}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => (busy ? undefined : setDeleting(null))}
+              disabled={busy}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void remove()} disabled={busy}>
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </OrgPage>
   );
 }
@@ -925,17 +951,131 @@ export function CalendarEventDialog({
     draft.startAt !== "";
 
   return (
-    <Modal
-      open
-      title={
-        draft.editing !== null
-          ? S.company.calendar.editTitle(draft.name)
-          : S.company.calendar.createTitle
-      }
-      onClose={requestClose}
-      widthClass="sm:max-w-lg"
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent widthClass="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            {draft.editing !== null
+              ? S.company.calendar.editTitle(draft.name)
+              : S.company.calendar.createTitle}
+          </DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-3">
+            {event !== undefined && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+                {event.nextFireAt !== undefined && (
+                  <span>
+                    {S.company.calendar.nextFire}{" "}
+                    <span className="font-mono tabular-nums">
+                      {formatDateTime(event.nextFireAt)}
+                    </span>
+                  </span>
+                )}
+                {event.lastFiredAt !== undefined && (
+                  <span className="inline-flex items-center gap-1">
+                    {S.company.calendar.lastFired}{" "}
+                    <span className="font-mono tabular-nums">
+                      {formatDateTime(event.lastFiredAt)}
+                    </span>
+                    {event.lastOutcome !== undefined && (
+                      <span className={toneInk[OUTCOME_TONE[event.lastOutcome]]}>
+                        {S.company.calendarOutcomes[event.lastOutcome] ?? event.lastOutcome}
+                      </span>
+                    )}
+                    {event.lastOutcome === "fired" && (
+                      <button
+                        type="button"
+                        className="whitespace-nowrap underline"
+                        onClick={() => onOpenDesk(event.agentId)}
+                      >
+                        {S.company.openDesk}
+                      </button>
+                    )}
+                  </span>
+                )}
+                {event.paused && (
+                  <span className={toneInk.attention}>{S.company.calendar.pausedNote}</span>
+                )}
+                {event.invalidReason !== undefined && (
+                  <span className={toneInk.danger}>{event.invalidReason}</span>
+                )}
+              </div>
+            )}
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <Select
+                size="sm"
+                label={S.company.calendar.employee}
+                required
+                value={draft.agentId}
+                disabled={draft.editing !== null}
+                onChange={(e) => set({ agentId: e.target.value })}
+              >
+                {employees.map((e) => (
+                  <option key={e.agentId} value={e.agentId}>
+                    {e.name}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                size="sm"
+                label={S.company.calendar.name}
+                required
+                info={S.company.calendar.nameHint}
+                value={draft.name}
+                disabled={draft.editing !== null}
+                onChange={(e) => set({ name: e.target.value })}
+                className="font-mono"
+                placeholder="daily_sweep"
+              />
+            </div>
+            <Input
+              size="sm"
+              label={S.common.name}
+              value={draft.title}
+              onChange={(e) => set({ title: e.target.value })}
+            />
+            <Textarea
+              label={S.company.calendar.prompt}
+              required
+              size="sm"
+              rows={4}
+              info={S.company.calendar.promptHint}
+              value={draft.prompt}
+              onChange={(e) => set({ prompt: e.target.value })}
+            />
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <DateTimeField
+                size="sm"
+                label={S.company.calendar.startAt}
+                required
+                info={S.company.calendar.staggerHint}
+                value={draft.startAt}
+                onChange={(startAt) => set({ startAt })}
+              />
+              <Input
+                size="sm"
+                label={S.company.calendar.period}
+                value={draft.period}
+                hint={S.company.calendar.periodHint}
+                onChange={(e) => set({ period: e.target.value })}
+                className="font-mono"
+                placeholder="1d"
+              />
+              <DateTimeField
+                size="sm"
+                label={S.company.calendar.endAt}
+                value={draft.endAt}
+                onChange={(endAt) => set({ endAt })}
+              />
+              <label className="flex items-center gap-2 self-end pb-1.5 text-xs text-gray-600 dark:text-gray-300">
+                <Switch checked={draft.enabled} onChange={(v) => set({ enabled: v })} />
+                {S.company.calendar.enabled}
+              </label>
+            </div>
+          </div>
+        </DialogBody>
+        <DialogFooter>
           {draft.editing !== null && (
             <Button
               size="sm"
@@ -960,119 +1100,9 @@ export function CalendarEventDialog({
           >
             {draft.editing !== null ? S.common.save : S.common.create}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        {event !== undefined && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-            {event.nextFireAt !== undefined && (
-              <span>
-                {S.company.calendar.nextFire}{" "}
-                <span className="font-mono tabular-nums">{formatDateTime(event.nextFireAt)}</span>
-              </span>
-            )}
-            {event.lastFiredAt !== undefined && (
-              <span className="inline-flex items-center gap-1">
-                {S.company.calendar.lastFired}{" "}
-                <span className="font-mono tabular-nums">{formatDateTime(event.lastFiredAt)}</span>
-                {event.lastOutcome !== undefined && (
-                  <span className={toneInk[OUTCOME_TONE[event.lastOutcome]]}>
-                    {S.company.calendarOutcomes[event.lastOutcome] ?? event.lastOutcome}
-                  </span>
-                )}
-                {event.lastOutcome === "fired" && (
-                  <button
-                    type="button"
-                    className="whitespace-nowrap underline"
-                    onClick={() => onOpenDesk(event.agentId)}
-                  >
-                    {S.company.openDesk}
-                  </button>
-                )}
-              </span>
-            )}
-            {event.paused && (
-              <span className={toneInk.attention}>{S.company.calendar.pausedNote}</span>
-            )}
-            {event.invalidReason !== undefined && (
-              <span className={toneInk.danger}>{event.invalidReason}</span>
-            )}
-          </div>
-        )}
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Select
-            size="sm"
-            label={S.company.calendar.employee}
-            required
-            value={draft.agentId}
-            disabled={draft.editing !== null}
-            onChange={(e) => set({ agentId: e.target.value })}
-          >
-            {employees.map((e) => (
-              <option key={e.agentId} value={e.agentId}>
-                {e.name}
-              </option>
-            ))}
-          </Select>
-          <Input
-            size="sm"
-            label={S.company.calendar.name}
-            required
-            info={S.company.calendar.nameHint}
-            value={draft.name}
-            disabled={draft.editing !== null}
-            onChange={(e) => set({ name: e.target.value })}
-            className="font-mono"
-            placeholder="daily_sweep"
-          />
-        </div>
-        <Input
-          size="sm"
-          label={S.common.name}
-          value={draft.title}
-          onChange={(e) => set({ title: e.target.value })}
-        />
-        <Textarea
-          label={S.company.calendar.prompt}
-          required
-          size="sm"
-          rows={4}
-          info={S.company.calendar.promptHint}
-          value={draft.prompt}
-          onChange={(e) => set({ prompt: e.target.value })}
-        />
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <DateTimeField
-            size="sm"
-            label={S.company.calendar.startAt}
-            required
-            info={S.company.calendar.staggerHint}
-            value={draft.startAt}
-            onChange={(startAt) => set({ startAt })}
-          />
-          <Input
-            size="sm"
-            label={S.company.calendar.period}
-            value={draft.period}
-            hint={S.company.calendar.periodHint}
-            onChange={(e) => set({ period: e.target.value })}
-            className="font-mono"
-            placeholder="1d"
-          />
-          <DateTimeField
-            size="sm"
-            label={S.company.calendar.endAt}
-            value={draft.endAt}
-            onChange={(endAt) => set({ endAt })}
-          />
-          <label className="flex items-center gap-2 self-end pb-1.5 text-xs text-gray-600 dark:text-gray-300">
-            <Switch checked={draft.enabled} onChange={(v) => set({ enabled: v })} />
-            {S.company.calendar.enabled}
-          </label>
-        </div>
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

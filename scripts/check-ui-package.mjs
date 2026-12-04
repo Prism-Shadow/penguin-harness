@@ -45,7 +45,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, posix, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const root = join(import.meta.dirname, "..");
@@ -168,16 +168,20 @@ try {
   // `components` is react-markdown's `Components`): each wrong line must be refused.
   const fixtures = {
     "valid.tsx":
-      'import { Badge, Button, Prose } from "@prismshadow/penguin-ui";\n' +
-      'export const view = <Button variant="primary" size="sm"><Badge tone="success">ok</Badge></Button>;\n' +
+      'import { Prose } from "@prismshadow/penguin-ui";\n' +
+      'import { Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle, cn } from "@prismshadow/penguin-ui/primitives";\n' +
+      'import { PlusIcon } from "@prismshadow/penguin-ui/icons";\n' +
+      'export const view = <Button variant="primary" size="sm" className={cn("px-3")}><PlusIcon /><Badge tone="success">ok</Badge></Button>;\n' +
+      "export const dlg = <Dialog open={false}><DialogContent><DialogHeader><DialogTitle>T</DialogTitle></DialogHeader></DialogContent></Dialog>;\n" +
       'export const md = <Prose text="hi" components={{ p: "span" }} />;\n',
     "wrong.tsx":
-      'import { Button, Prose } from "@prismshadow/penguin-ui";\n' +
+      'import { Prose } from "@prismshadow/penguin-ui";\n' +
+      'import { Button } from "@prismshadow/penguin-ui/primitives";\n' +
       'export const view = <Button variant="loud">Save</Button>;\n' +
       'export const md = <Prose text="hi" components={{ p: 42 }} />;\n',
   };
   /** The 0-based lines of wrong.tsx that pass a wrong prop. */
-  const WRONG_LINES = [1, 2];
+  const WRONG_LINES = [2, 3];
 
   /** Compiles the fixtures in `dir` and returns the diagnostics of each, and of `alsoCheck`. */
   const compile = (dir, options, alsoCheck = []) => {
@@ -224,6 +228,8 @@ try {
 
   const declarations = [
     "dist/index.d.ts",
+    "dist/primitives.d.ts",
+    "dist/icons.d.ts",
     "dist/a2ui.d.ts",
     "dist/chat-markdown.d.ts",
     "dist/highlighter.d.ts",
@@ -258,12 +264,41 @@ try {
     }),
   ]);
 
+  const sharedExportIdentityDiff = (label, primMod, rootMod, iconsMod) => {
+    const problems = [];
+    for (const key of Object.keys(primMod)) {
+      if (key === "default" || !(key in rootMod)) continue;
+      if (key === "TableHead") {
+        if (primMod.TableHead !== rootMod.TableHeaderCell) {
+          problems.push(`${label}: primitives TableHead is not root TableHeaderCell`);
+        }
+        continue;
+      }
+      if (primMod[key] !== rootMod[key]) {
+        problems.push(`${label}: ${key} differs between primitives and root`);
+      }
+    }
+    if (iconsMod.ICON_SIZE !== rootMod.ICON_SIZE) {
+      problems.push(`${label}: ICON_SIZE differs between icons and root`);
+    }
+    if (iconsMod.ICON_GAP !== rootMod.ICON_GAP) {
+      problems.push(`${label}: ICON_GAP differs between icons and root`);
+    }
+    if (iconsMod.IconGlyph !== rootMod.GlyphIcon) {
+      problems.push(`${label}: IconGlyph differs from root GlyphIcon`);
+    }
+    return problems;
+  };
+
   const mainUi = await import(pathToFileURL(join(installed, "dist/index.js")).href);
+  const primitivesUi = await import(pathToFileURL(join(installed, "dist/primitives.js")).href);
+  const iconsUi = await import(pathToFileURL(join(installed, "dist/icons.js")).href);
   const a2ui = await import(pathToFileURL(join(installed, "dist/a2ui.js")).href);
-  check("4a", "the A2UI entry shares the renderer, registry and action provider", [
+  check("4a", "subpath entries share chunks and identity with the root entry", [
     ...["A2uiBlock", "registerA2uiRenderer", "A2uiActionsProvider"].filter(
       (name) => typeof a2ui[name] !== "function" || a2ui[name] !== mainUi[name],
     ),
+    ...sharedExportIdentityDiff("dist", primitivesUi, mainUi, iconsUi),
   ]);
 
   // --- rendered classes --------------------------------------------------------------------
@@ -294,10 +329,33 @@ try {
     Badge: h(lib.Badge, { tone: "success" }, "Done"),
     Pill: h(lib.Pill, { tone: "info" }, "Beta"),
     Card: h(lib.Card, { padding: "md" }, "Body"),
+    CardCompound: h(
+      lib.Card,
+      { padding: "none" },
+      h(
+        lib.CardHeader,
+        null,
+        h(lib.CardTitle, null, "Title"),
+        h(lib.CardDescription, null, "Sub"),
+        h(lib.CardAction, null, h(lib.Button, { size: "sm" }, "Act")),
+      ),
+      h(lib.CardContent, null, "Body"),
+      h(lib.CardFooter, null, h(lib.Button, { size: "sm" }, "Done")),
+    ),
     Input: h(lib.Input, { label: "Name", hint: "Shown to others", defaultValue: "Ada" }),
     Checkbox: h(lib.Checkbox, { checked: true, onChange: noop, label: "Agree" }),
     Switch: h(lib.Switch, { checked: true, onChange: noop, "aria-label": "On" }),
     Notice: h(lib.Notice, { tone: "attention", title: "Heads up" }, "Text"),
+    Alert: h(
+      lib.Alert,
+      { tone: "destructive", variant: "callout", glyph: lib.ICONS.alertCircle },
+      h(lib.AlertTitle, null, "Heads up"),
+      h(lib.AlertDescription, null, "Text"),
+    ),
+    Separator: [
+      h(lib.Separator, { key: "h" }),
+      h(lib.Separator, { key: "v", orientation: "vertical", decorative: false }),
+    ],
     EmptyState: h(lib.EmptyState, { title: "Nothing here", description: "Add one" }),
     ProgressBar: h(lib.ProgressBar, { value: 40, label: "Progress" }),
     Spinner: h(lib.Spinner, { label: "Loading" }),
@@ -310,6 +368,17 @@ try {
       active: "a",
       onChange: noop,
     }),
+    TabsCompound: h(
+      lib.Tabs,
+      { value: "a", onValueChange: noop },
+      h(
+        lib.TabsList,
+        null,
+        h(lib.TabsTrigger, { value: "a" }, "A"),
+        h(lib.TabsTrigger, { value: "b" }, "B"),
+      ),
+      h(lib.TabsContent, { value: "a" }, "Panel"),
+    ),
     Segmented: h(lib.Segmented, {
       options: [
         { value: "a", label: "A" },
@@ -360,32 +429,233 @@ try {
   const servable = runtimeFiles.filter(
     (file) => file !== "manifest.json" && !file.startsWith(`${runtime.types}/`),
   );
+  const servableSet = new Set(servable);
+  const requiredSpecifiers = [
+    "@prismshadow/penguin-ui",
+    "@prismshadow/penguin-ui/primitives",
+    "@prismshadow/penguin-ui/icons",
+    "react",
+    "react/jsx-runtime",
+    "react-dom",
+    "react-dom/client",
+  ];
   const specifiers = new Set(Object.keys(runtime.imports ?? {}));
+
+  // Recursively walk relative ESM imports starting from every manifest JS entry and servable JS file.
+  const visitedRuntimeJs = new Set();
+  const chunkProblems = [];
+  const walkRuntimeJs = (relFile) => {
+    if (visitedRuntimeJs.has(relFile)) return;
+    visitedRuntimeJs.add(relFile);
+    if (!servableSet.has(relFile)) {
+      chunkProblems.push(`runtime module ${relFile} does not exist on disk`);
+      return;
+    }
+    const code = readFileSync(join(runtimeDir, relFile), "utf8");
+    for (const spec of importsOf(code)) {
+      if (spec.startsWith("./") || spec.startsWith("../")) {
+        const target = posix.normalize(posix.join(posix.dirname(relFile), spec));
+        if (target.startsWith("../") || !servableSet.has(target)) {
+          chunkProblems.push(
+            `${relFile} imports relative chunk ${spec} (${target}), which is missing`,
+          );
+        } else {
+          walkRuntimeJs(target);
+        }
+      } else if (!specifiers.has(spec)) {
+        chunkProblems.push(`${relFile} imports ${spec}, which the import map does not resolve`);
+      }
+    }
+  };
+  for (const target of Object.values(runtime.imports ?? {})) {
+    if (typeof target === "string" && target.endsWith(".js")) walkRuntimeJs(target);
+  }
+  for (const file of servable.filter((f) => f.endsWith(".js"))) walkRuntimeJs(file);
+
+  // Execute the Workbench bundles against `project/node_modules` (React) and verify export sets match dist/*.js.
+  const wbExecDir = join(project, "wb-runtime");
+  mkdirSync(wbExecDir, { recursive: true });
+  for (const file of servable.filter((f) => f.endsWith(".js"))) {
+    mkdirSync(dirname(join(wbExecDir, file)), { recursive: true });
+    cpSync(join(runtimeDir, file), join(wbExecDir, file));
+  }
+  const exportSetDiff = (label, actualMod, expectedMod) => {
+    const actual = Object.keys(actualMod)
+      .filter((k) => k !== "default")
+      .sort();
+    const expected = Object.keys(expectedMod)
+      .filter((k) => k !== "default")
+      .sort();
+    if (actual.join(",") === expected.join(",")) return [];
+    const missing = expected.filter((k) => !actual.includes(k));
+    const extra = actual.filter((k) => !expected.includes(k));
+    return [
+      `${label} export mismatch (missing: [${missing.slice(0, 8).join(", ")}], extra: [${extra.slice(0, 8).join(", ")}])`,
+    ];
+  };
+  const wbMainFile = runtime.imports?.["@prismshadow/penguin-ui"];
+  const wbPrimFile = runtime.imports?.["@prismshadow/penguin-ui/primitives"];
+  const wbIconsFile = runtime.imports?.["@prismshadow/penguin-ui/icons"];
+  const wbReactFile = runtime.imports?.["react"];
+  const wbJsxFile = runtime.imports?.["react/jsx-runtime"];
+  const wbReactDomFile = runtime.imports?.["react-dom"];
+  const wbReactDomClientFile = runtime.imports?.["react-dom/client"];
+  const wbExportProblems = [];
+  if (
+    typeof wbMainFile === "string" &&
+    typeof wbPrimFile === "string" &&
+    typeof wbIconsFile === "string" &&
+    typeof wbReactFile === "string" &&
+    typeof wbJsxFile === "string" &&
+    typeof wbReactDomFile === "string" &&
+    typeof wbReactDomClientFile === "string" &&
+    servableSet.has(wbMainFile) &&
+    servableSet.has(wbPrimFile) &&
+    servableSet.has(wbIconsFile) &&
+    servableSet.has(wbReactFile) &&
+    servableSet.has(wbJsxFile) &&
+    servableSet.has(wbReactDomFile) &&
+    servableSet.has(wbReactDomClientFile)
+  ) {
+    const { JSDOM } = fromUi("jsdom");
+    const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+      url: "http://localhost/",
+    });
+    const savedGlobals = new Map();
+    for (const key of [
+      "window",
+      "self",
+      "document",
+      "DOMParser",
+      "XMLSerializer",
+      "navigator",
+      "SVGElement",
+      "HTMLElement",
+      "Element",
+      "Node",
+    ]) {
+      savedGlobals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      Object.defineProperty(globalThis, key, {
+        value: dom.window[key],
+        configurable: true,
+        writable: true,
+      });
+    }
+    try {
+      const wbMain = await import(pathToFileURL(join(wbExecDir, wbMainFile)).href);
+      const wbPrim = await import(pathToFileURL(join(wbExecDir, wbPrimFile)).href);
+      const wbIcons = await import(pathToFileURL(join(wbExecDir, wbIconsFile)).href);
+      const wbReact = await import(pathToFileURL(join(wbExecDir, wbReactFile)).href);
+      const wbJsx = await import(pathToFileURL(join(wbExecDir, wbJsxFile)).href);
+      const wbReactDom = await import(pathToFileURL(join(wbExecDir, wbReactDomFile)).href);
+      const wbReactDomClient = await import(
+        pathToFileURL(join(wbExecDir, wbReactDomClientFile)).href
+      );
+      wbExportProblems.push(
+        ...exportSetDiff(wbMainFile, wbMain, mainUi),
+        ...exportSetDiff(wbPrimFile, wbPrim, primitivesUi),
+        ...exportSetDiff(wbIconsFile, wbIcons, iconsUi),
+        ...sharedExportIdentityDiff("workbench", wbPrim, wbMain, wbIcons),
+        ...(typeof wbReact.useState === "function"
+          ? []
+          : [`${wbReactFile} does not export useState`]),
+        ...(typeof wbJsx.jsx === "function" && typeof wbJsx.jsxs === "function"
+          ? []
+          : [`${wbJsxFile} does not export jsx/jsxs`]),
+        ...(typeof wbReactDom.createPortal === "function"
+          ? []
+          : [`${wbReactDomFile} does not export createPortal`]),
+        ...(typeof wbReactDomClient.createRoot === "function"
+          ? []
+          : [`${wbReactDomClientFile} does not export createRoot`]),
+      );
+    } finally {
+      for (const [key, desc] of savedGlobals) {
+        if (desc === undefined) delete globalThis[key];
+        else Object.defineProperty(globalThis, key, desc);
+      }
+      dom.window.close();
+    }
+  }
+
+  // Validate Workbench CSS is non-empty, covers all rendered primitive classes, and carries workbench layout utilities.
+  const wbCssPath =
+    typeof runtime.stylesheet === "string" ? join(runtimeDir, runtime.stylesheet) : "";
+  const wbCss = wbCssPath && existsSync(wbCssPath) ? readFileSync(wbCssPath, "utf8") : "";
+  const wbRuled = new Set(
+    [...wbCss.matchAll(/\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[\w-])+)/g)].map((m) =>
+      m[1].replace(/\\([0-9a-fA-F]{1,6})\s?|\\(.)/g, (_, hex, ch) =>
+        hex ? String.fromCodePoint(parseInt(hex, 16)) : ch,
+      ),
+    ),
+  );
+  const wbCssProblems = [
+    ...(wbCss.trim().length > 0 ? [] : ["workbench stylesheet is empty"]),
+    ...[
+      "grid-cols-12",
+      "lg:p-6",
+      "gap-3.5",
+      "p-11",
+      "gap-13",
+      "m-15",
+      "p-16",
+      "size-16",
+      "bg-card",
+      "text-muted-foreground",
+      "border-border",
+    ]
+      .filter((cls) => !wbRuled.has(cls))
+      .map((cls) => `workbench stylesheet is missing utility .${cls}`),
+  ];
+  for (const [name, element] of Object.entries(samples)) {
+    const html = renderToStaticMarkup(h("div", null, element));
+    const classes = [...html.matchAll(/\bclass="([^"]*)"/g)].flatMap((m) =>
+      m[1]
+        .replace(/&amp;/g, "&")
+        .replace(/&gt;/g, ">")
+        .replace(/&lt;/g, "<")
+        .replace(/&#x27;/g, "'")
+        .replace(/&quot;/g, '"')
+        .split(/\s+/)
+        .filter(Boolean),
+    );
+    for (const cls of new Set(classes)) {
+      if (
+        /^(?:group|peer)(?:\/[\w-]+)?$/.test(cls) ||
+        MARKERS.has(cls) ||
+        hooks.has(cls) ||
+        wbRuled.has(cls)
+      ) {
+        continue;
+      }
+      wbCssProblems.push(`workbench CSS ${name}: .${cls} has no rule in ${runtime.stylesheet}`);
+    }
+  }
+
   const runtimeProblems = [
     ...(runtime.version === manifest.version
       ? []
       : [`manifest version ${runtime.version} is not the package's ${manifest.version}`]),
+    ...requiredSpecifiers
+      .filter((spec) => !specifiers.has(spec))
+      .map((spec) => `manifest.json imports is missing required specifier "${spec}"`),
     ...[...Object.values(runtime.imports ?? {}), runtime.stylesheet]
-      .filter((file) => typeof file !== "string" || !servable.includes(file))
+      .filter((file) => typeof file !== "string" || !servableSet.has(file))
       .map((file) => `the manifest names ${file}, which is not a servable file`),
     ...[
       "@prismshadow/penguin-ui/package.json",
       "@prismshadow/penguin-ui/index.d.ts",
+      "@prismshadow/penguin-ui/primitives.d.ts",
+      "@prismshadow/penguin-ui/icons.d.ts",
       "@types/react/package.json",
       "@types/react-dom/package.json",
       "csstype/package.json",
     ]
       .filter((file) => !existsSync(join(runtimeTypes, file)))
       .map((file) => `types/node_modules/${file} is missing`),
-    ...servable
-      .filter((file) => file.endsWith(".js"))
-      .flatMap((file) =>
-        importsOf(readFileSync(join(runtimeDir, file), "utf8"))
-          .filter(
-            (spec) => !spec.startsWith("./") && !spec.startsWith("../") && !specifiers.has(spec),
-          )
-          .map((spec) => `${file} imports ${spec}, which the import map does not resolve`),
-      ),
+    ...chunkProblems,
+    ...wbExportProblems,
+    ...wbCssProblems,
   ];
   // A copy, as the server's `.harness/ui/` is: through a link, TypeScript would resolve from the
   // tree's real path and climb into this checkout's node_modules for whatever the tree lacks.
@@ -411,21 +681,23 @@ try {
   // Every module the package's declarations import resolves inside the tree; one that does not
   // would type its props as `any` without a word, as the page compile skips library checks. The
   // package is "type": "module", so they import as ES modules.
-  const ownTypes = join(page, "node_modules/@prismshadow/penguin-ui/index.d.ts");
-  const resolves = (spec) =>
-    ts.resolveModuleName(
-      spec,
-      ownTypes,
-      pageOptions,
-      ts.sys,
-      undefined,
-      undefined,
-      ts.ModuleKind.ESNext,
-    ).resolvedModule !== undefined;
-  const unresolved = [...new Set(importsOf(readFileSync(ownTypes, "utf8")))]
-    .filter((spec) => !spec.startsWith("."))
-    .filter((spec) => !resolves(spec))
-    .map((spec) => `index.d.ts imports ${spec}, which types/node_modules does not carry`);
+  const unresolved = ["index.d.ts", "primitives.d.ts", "icons.d.ts"].flatMap((dtsFile) => {
+    const ownTypes = join(page, "node_modules/@prismshadow/penguin-ui", dtsFile);
+    const resolves = (spec) =>
+      ts.resolveModuleName(
+        spec,
+        ownTypes,
+        pageOptions,
+        ts.sys,
+        undefined,
+        undefined,
+        ts.ModuleKind.ESNext,
+      ).resolvedModule !== undefined;
+    return [...new Set(importsOf(readFileSync(ownTypes, "utf8")))]
+      .filter((spec) => !spec.startsWith("."))
+      .filter((spec) => !resolves(spec))
+      .map((spec) => `${dtsFile} imports ${spec}, which types/node_modules does not carry`);
+  });
   check(6, "the runtime's manifest, imports and types", [
     ...runtimeProblems,
     ...unresolved,

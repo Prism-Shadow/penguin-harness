@@ -12,8 +12,10 @@
  */
 import { useState } from "react";
 import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
-import { Dot, GlyphIcon, ICONS, ICON_SIZE, PanelTabs, Spinner } from "@prismshadow/penguin-ui";
+import { Dot, PanelTabs } from "@prismshadow/penguin-ui";
 import type { PanelTabItem } from "@prismshadow/penguin-ui";
+import { AlertTriangleIcon, GlobeIcon } from "@prismshadow/penguin-ui/icons";
+import { ICON_SIZE, Spinner } from "@prismshadow/penguin-ui/primitives";
 import { S } from "./strings";
 import { faviconSrc, isBlankUrl, tabLabel } from "./address";
 import { formatMemory } from "./load";
@@ -30,7 +32,7 @@ function TabIcon({ tab }: { tab: BuiltinBrowserTab }) {
         aria-label={S.builtinBrowser.crashedTab}
         className="shrink-0 text-tone-danger-fg"
       >
-        <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.inlineGlyph} />
+        <AlertTriangleIcon size={ICON_SIZE.inlineGlyph} />
       </span>
     );
   }
@@ -41,7 +43,7 @@ function TabIcon({ tab }: { tab: BuiltinBrowserTab }) {
   if (src === null || src === failed) {
     return (
       <span aria-hidden className="shrink-0">
-        <GlyphIcon d={ICONS.globe} size={ICON_SIZE.inlineGlyph} />
+        <GlobeIcon size={ICON_SIZE.inlineGlyph} />
       </span>
     );
   }
@@ -110,7 +112,7 @@ export function BrowserTabStrip({
               data-testid="builtin-browser-heavy-tab"
               className="shrink-0 text-tone-attention-fg"
             >
-              <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.inlineGlyph} />
+              <AlertTriangleIcon size={ICON_SIZE.inlineGlyph} />
             </span>
           )}
         </>

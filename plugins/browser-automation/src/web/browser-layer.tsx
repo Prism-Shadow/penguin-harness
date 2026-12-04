@@ -56,7 +56,7 @@ import {
 } from "react";
 
 import type { BuiltinBrowserLoadWarning } from "@prismshadow/penguin-server/api";
-import { toastAttention } from "@prismshadow/penguin-ui";
+import { toastAttention } from "@prismshadow/penguin-ui/primitives";
 import { currentDockScope, isTabShown, openPanel, toneInk } from "@prismshadow/penguin-web-plugin";
 import { isBlankUrl } from "./address";
 import {

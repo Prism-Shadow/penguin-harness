@@ -35,16 +35,17 @@ import type {
   AgentVaultConfigDto,
 } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertDescription,
   Button,
   Card,
   InfoPopover,
-  Notice,
   Textarea,
   ToggleRow,
   toastSuccess,
   useFormDraft,
-} from "@prismshadow/penguin-ui";
-import type { ToggleRowVariant } from "@prismshadow/penguin-ui";
+  type ToggleRowVariant,
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, useProject, useAgentLocation, toastApiError } from "@prismshadow/penguin-web/internal";
 export type PromptInjectionFeature = "skills" | "vault" | "schedules" | "hooks";
@@ -247,7 +248,7 @@ export function usePromptInjection({
   // features that can report legacySectionPresent); everything else gets the plain insert.
   const legacy = state?.legacySectionPresent === true;
   const alertStrip = promptStrings !== null && state !== null && !state.templateHasPlaceholder && (
-    <Notice
+    <Alert
       tone="attention"
       variant="callout"
       action={
@@ -261,10 +262,12 @@ export function usePromptInjection({
           : undefined
       }
     >
-      {legacy
-        ? (promptStrings.legacyTemplate ?? promptStrings.templateMissing)
-        : promptStrings.templateMissing}
-    </Notice>
+      <AlertDescription>
+        {legacy
+          ? (promptStrings.legacyTemplate ?? promptStrings.templateMissing)
+          : promptStrings.templateMissing}
+      </AlertDescription>
+    </Alert>
   );
 
   const promptSection = promptStrings !== null && state !== null && (

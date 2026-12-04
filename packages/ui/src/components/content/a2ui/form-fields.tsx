@@ -35,13 +35,8 @@ import { ChoiceGroup } from "../../forms/choice-group/choice-group";
 import { DateField } from "../../forms/date-time/date-field";
 import { DateTimeField } from "../../forms/date-time/date-time-field";
 import { TimeField } from "../../forms/date-time/time-field";
-import {
-  FieldError,
-  FieldHint,
-  FieldLabel,
-  FieldLegend,
-  RequiredMark,
-} from "../../forms/field/field";
+import { Label } from "../../../primitives/label";
+import { FieldError, FieldHint, FieldLegend, RequiredMark } from "../../forms/field/field";
 import { Input, Textarea } from "../../forms/input/input";
 import { NumberInput } from "../../forms/number-input/number-input";
 import { RadioGroup } from "../../forms/radio/radio";
@@ -367,9 +362,9 @@ function SwitchField({ field, answer, onChange, disabled }: FieldControlProps) {
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <FieldLabel htmlFor={id} required={field.required} block={false}>
+        <Label htmlFor={id} required={field.required} block={false}>
           <InlineText text={field.label} />
-        </FieldLabel>
+        </Label>
         {field.hint !== undefined && (
           <FieldHint>
             <span id={hintId}>

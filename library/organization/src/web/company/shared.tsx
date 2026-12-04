@@ -15,22 +15,21 @@ import type {
   OrgTicketPriority,
   OrgTicketStatus,
 } from "@prismshadow/penguin-server/api";
+import { ICONS, Ring, type ToneName } from "@prismshadow/penguin-ui";
+import { ArrowUpRightIcon } from "@prismshadow/penguin-ui/icons";
 import {
+  Alert,
+  AlertDescription,
   Badge,
   FieldError,
-  FieldLabel,
-  GlyphIcon,
-  ICONS,
   ICON_SIZE,
   InfoPopover,
   Input,
-  Notice,
+  Label,
   Pill,
   ProgressBar,
-  Ring,
   type BadgeStyle,
-  type ToneName,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 
 import { S, formatMoney, formatPercent, toneDot, toneInk } from "@prismshadow/penguin-web/internal";
 import type { Currency } from "@prismshadow/penguin-web/internal";
@@ -75,7 +74,7 @@ export function JumpButton({
       aria-label={label}
       className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-500 dark:hover:bg-gray-800 dark:hover:text-gray-200 ${className}`}
     >
-      <GlyphIcon d={ICONS.arrowUpRight} size={ICON_SIZE.inlineGlyph} />
+      <ArrowUpRightIcon size={ICON_SIZE.inlineGlyph} />
     </button>
   );
 }
@@ -186,17 +185,19 @@ export function ErrorLine({
   className?: string;
 }) {
   return (
-    <Notice
+    <Alert
       tone="danger"
       role="alert"
       className={className}
       retry={{ label: S.common.retry, onClick: onRetry }}
     >
-      <span className="font-medium">{message}</span>
-      {detail !== undefined && detail !== message && (
-        <span className="ml-2 opacity-80">{detail}</span>
-      )}
-    </Notice>
+      <AlertDescription>
+        <span className="font-medium">{message}</span>
+        {detail !== undefined && detail !== message && (
+          <span className="ml-2 opacity-80">{detail}</span>
+        )}
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -349,9 +350,9 @@ export function InfoFieldLabel({
 }) {
   return (
     <span className="mb-1 flex items-center gap-1">
-      <FieldLabel block={false} required={required} htmlFor={htmlFor}>
+      <Label block={false} required={required} htmlFor={htmlFor}>
         {label}
-      </FieldLabel>
+      </Label>
       <InfoPopover label={label}>{info}</InfoPopover>
     </span>
   );
@@ -396,7 +397,7 @@ export function MoneyPerMonthInput({
       {info !== undefined ? (
         <InfoFieldLabel label={label} info={info} htmlFor={controlId} />
       ) : (
-        <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
+        <Label htmlFor={controlId}>{label}</Label>
       )}
       <div className="flex items-center gap-2">
         <Input

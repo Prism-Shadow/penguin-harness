@@ -17,8 +17,13 @@
  * from assistive technology — an unnamed image would be announced as an anonymous one.
  */
 import { useArrived } from "../../../motion/use-arrived";
-import { GlyphIcon } from "../glyph-icon/glyph-icon";
-import { ICONS } from "../icons";
+import {
+  CheckCircle2Icon,
+  HourglassIcon,
+  StopCircleIcon,
+  XCircleIcon,
+  type NamedIcon,
+} from "../../../primitives/lucide-icons";
 import { Spinner } from "../spinner/spinner";
 
 export type RunState = "running" | "waiting" | "done" | "failed" | "stopped";
@@ -28,11 +33,11 @@ const SIZES = { xs: 10, sm: 12, md: 14 } as const;
 
 export type StatusIconSize = keyof typeof SIZES;
 
-const GLYPH: Record<Exclude<RunState, "running">, string> = {
-  waiting: ICONS.hourglass,
-  done: ICONS.checkCircle,
-  failed: ICONS.xCircle,
-  stopped: ICONS.stopCircle,
+const GLYPH: Record<Exclude<RunState, "running">, NamedIcon> = {
+  waiting: HourglassIcon,
+  done: CheckCircle2Icon,
+  failed: XCircleIcon,
+  stopped: StopCircleIcon,
 };
 
 const INK: Record<Exclude<RunState, "running">, string> = {
@@ -67,6 +72,7 @@ export function StatusIcon({
   }
   // The settled glyph is a registry glyph, drawn by the one renderer so every theme draws it in
   // its own set; the name and the tooltip sit on a wrapper, the same box the spinner's takes.
+  const Icon = GLYPH[state];
   return (
     <span
       {...(label === undefined
@@ -75,7 +81,7 @@ export function StatusIcon({
       {...(changedHere ? { "data-reveal": true } : {})}
       className={`flex shrink-0 ${INK[state]}`}
     >
-      <GlyphIcon d={GLYPH[state]} size={SIZES[size]} />
+      <Icon size={SIZES[size]} />
     </span>
   );
 }

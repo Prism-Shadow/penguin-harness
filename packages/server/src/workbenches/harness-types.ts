@@ -118,12 +118,15 @@ file under \`ui/\`. The renderer is always \`iframe\`: a tab naming any other fa
 A page may be TSX: \`ui/app.tsx\`, loaded by the HTML as \`<script type="module" src="app.js">\`.
 When \`ui/\` holds a \`.tsx\`, every load type-checks each \`.ts\`/\`.tsx\` under it and serves the
 \`.js\` it compiled to. A page imports \`react\`, \`react-dom\`, \`react-dom/client\`,
-\`@prismshadow/penguin-ui\` (the app's own components) and files under \`ui/\` (\`./x.js\`), nothing
-else; this server provides them, nothing to install. Their types are in \`.harness/ui/\`: the
-props of every component are in \`.harness/ui/node_modules/@prismshadow/penguin-ui/index.d.ts\`.
-Style your own markup with CSS that reads the \`--ui-*\` variables, linked from the HTML, never
-imported from code. Keep no \`ui/x.js\` beside a \`ui/x.tsx\`. The page SDK stays outside the
-check: \`const sdk = "../sdk/workbench.js"; await import(sdk)\`.
+\`@prismshadow/penguin-ui/primitives\` (compound UI primitives and \`cn\`),
+\`@prismshadow/penguin-ui/icons\` (named icons), \`@prismshadow/penguin-ui\` (markdown, code,
+charts, theme controls) and files under \`ui/\` (\`./x.js\`), nothing else; this server provides
+them, nothing to install. Their types are in \`.harness/ui/node_modules/@prismshadow/penguin-ui/\`:
+read \`primitives.d.ts\` first for component props, \`icons.d.ts\` for icons, and \`index.d.ts\`
+for the full root entry. Style your own markup with the precompiled layout and semantic token
+classes or CSS that reads the \`--ui-*\` variables, linked from the HTML, never imported from code.
+Keep no \`ui/x.js\` beside a \`ui/x.tsx\`. The page SDK stays outside the check:
+\`const sdk = "../sdk/workbench.js"; await import(sdk)\`.
 
 ## Background work
 

@@ -40,22 +40,24 @@ import {
 
 import { useNavigate } from "react-router";
 import type { OrgChartResponse, OrgEmployeeItem } from "@prismshadow/penguin-server/api";
+import { FailureText, ICONS, usePointerDrag, type Failure } from "@prismshadow/penguin-ui";
+import { MinusIcon, PlusIcon } from "@prismshadow/penguin-ui/icons";
 import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
-  ConfirmModal,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
   EmptyState,
-  GlyphIcon,
-  ICONS,
   ICON_SIZE,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-  FailureText,
-  Notice,
   toastSuccess,
-  usePointerDrag,
-  type Failure,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   S,
@@ -108,9 +110,6 @@ const MENU_ICONS = {
   renewDesk: ICONS.rotateCw,
   leave: ICONS.signOut,
 } as const;
-
-/** The header's zoom buttons: a minus and a plus. */
-const ZOOM_ICONS = { out: ICONS.minus, in: ICONS.plus } as const;
 
 /** The canvas never collapses below this, however little of the window the rows above it leave. */
 const CANVAS_MIN_H = 240;
@@ -402,16 +401,17 @@ export function OrgChartPage() {
     danger = false,
     disabled = false,
   ) => (
-    <MenuItem
+    <DropdownMenuItem
       glyph={icon}
-      label={label}
       danger={danger}
       disabled={disabled}
       onSelect={() => {
         close();
         onClick();
       }}
-    />
+    >
+      {label}
+    </DropdownMenuItem>
   );
 
   /* Opening the desk sits first and apart: it is where the reader goes, while everything
@@ -421,11 +421,11 @@ export function OrgChartPage() {
     /** The entry's Agent is gone: nothing that opens a desk or writes the Agent's config. */
     const missing = employee.agentMissing === true;
     return (
-      <Menu density="sm">
+      <>
         {!missing && (
           <>
             {menuRow(close, MENU_ICONS.openDesk, S.company.openDesk, () => void openDesk(employee))}
-            <MenuSeparator />
+            <DropdownMenuSeparator />
           </>
         )}
         {menuRow(close, MENU_ICONS.hire, S.company.chart.hire, () => setHireFor(employee))}
@@ -447,7 +447,7 @@ export function OrgChartPage() {
           menuRow(close, MENU_ICONS.renewDesk, S.company.chart.renewDesk, () =>
             setRenewFor(employee),
           )}
-        <MenuSeparator />
+        <DropdownMenuSeparator />
         {isCeo ? (
           <span className="block px-2.5 py-1.5 text-xs text-gray-400 dark:text-gray-500">
             {S.company.chart.ceoCannotLeave}
@@ -455,7 +455,7 @@ export function OrgChartPage() {
         ) : (
           menuRow(close, MENU_ICONS.leave, S.company.chart.leave, () => setLeaveFor(employee), true)
         )}
-      </Menu>
+      </>
     );
   };
 
@@ -469,7 +469,7 @@ export function OrgChartPage() {
         disabled={current.scale <= ZOOM_MIN}
         onClick={() => zoomStep(-1)}
       >
-        <GlyphIcon d={ZOOM_ICONS.out} size={ICON_SIZE.iconButton} />
+        <MinusIcon size={ICON_SIZE.iconButton} />
       </Button>
       <button
         type="button"
@@ -491,7 +491,7 @@ export function OrgChartPage() {
         disabled={current.scale >= ZOOM_MAX}
         onClick={() => zoomStep(1)}
       >
-        <GlyphIcon d={ZOOM_ICONS.in} size={ICON_SIZE.iconButton} />
+        <PlusIcon size={ICON_SIZE.iconButton} />
       </Button>
     </div>
   );
@@ -505,24 +505,28 @@ export function OrgChartPage() {
     >
       {/* A refresh that failed while a chart is on screen: say so above it, keep the chart. */}
       {error !== null && (
-        <Notice
+        <Alert
           tone="danger"
           role="alert"
           className="mb-3"
           retry={{ label: S.common.retry, onClick: () => void load() }}
         >
-          <FailureText failure={{ ...error, text: S.company.chart.refreshFailed(error.text) }} />
-        </Notice>
+          <AlertDescription>
+            <FailureText failure={{ ...error, text: S.company.chart.refreshFailed(error.text) }} />
+          </AlertDescription>
+        </Alert>
       )}
       {ceoMissing && (
-        <Notice tone="attention" className="mb-3">
-          {S.company.chart.ceoMissing(chart.ceoAgentId)}
-        </Notice>
+        <Alert tone="attention" className="mb-3">
+          <AlertDescription>{S.company.chart.ceoMissing(chart.ceoAgentId)}</AlertDescription>
+        </Alert>
       )}
       {layout.detached.length > 0 && (
-        <Notice tone="attention" className="mb-3">
-          {S.company.chart.detachedNotice(layout.detached.length)}
-        </Notice>
+        <Alert tone="attention" className="mb-3">
+          <AlertDescription>
+            {S.company.chart.detachedNotice(layout.detached.length)}
+          </AlertDescription>
+        </Alert>
       )}
       {layout.nodes.length === 0 ? (
         <EmptyState title={S.company.chart.empty} />
@@ -664,20 +668,26 @@ export function OrgChartPage() {
           }}
         />
       )}
-      <ConfirmModal
-        open={leaveFor !== null}
-        title={S.company.chart.leave}
-        tone="danger"
-        confirmLabel={S.company.chart.leave}
-        cancelLabel={S.common.cancel}
-        busy={busy}
-        onClose={() => (busy ? undefined : setLeaveFor(null))}
-        onConfirm={() => void runLeave()}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {leaveFor === null ? "" : S.company.chart.leaveConfirm(leaveFor.name)}
-        </p>
-      </ConfirmModal>
+      <AlertDialog open={leaveFor !== null} onClose={() => (busy ? undefined : setLeaveFor(null))}>
+        <AlertDialogContent title={S.company.chart.leave} tone="danger">
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {leaveFor === null ? "" : S.company.chart.leaveConfirm(leaveFor.name)}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => (busy ? undefined : setLeaveFor(null))}
+              disabled={busy}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void runLeave()} disabled={busy}>
+              {S.company.chart.leave}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </OrgPage>
   );
 }

@@ -15,15 +15,14 @@
  * browser.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { SwatchPicker, TextAction } from "@prismshadow/penguin-ui";
 import {
   PrefRow,
   Segmented,
   Select,
   SettingsGroup,
-  SwatchPicker,
-  TextAction,
   ToggleRow,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import { FONT_CJK_OPTIONS, FONT_LATIN_OPTIONS, TEXT_SIZES } from "@prismshadow/penguin-ui/boot";
 import * as api from "@prismshadow/penguin-web/internal";
 import {

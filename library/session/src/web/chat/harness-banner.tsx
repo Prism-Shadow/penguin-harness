@@ -6,12 +6,8 @@
  * the status icon's place: the message is an event, not a step with an outcome. Expanded, the
  * full text shows in the tool cards' output styling; the Trace page shows the raw message as-is.
  */
-import {
-  ActivityGroup,
-  DISCLOSURE_OUTPUT_PRE_CLASS,
-  GlyphIcon,
-  ICONS,
-} from "@prismshadow/penguin-ui";
+import { ActivityGroup, DISCLOSURE_OUTPUT_PRE_CLASS } from "@prismshadow/penguin-ui";
+import { WebhookIcon } from "@prismshadow/penguin-ui/icons";
 import { S } from "@prismshadow/penguin-web/internal";
 
 export function HarnessInjectedBanner({ text }: { text: string }) {
@@ -19,7 +15,7 @@ export function HarnessInjectedBanner({ text }: { text: string }) {
     <ActivityGroup
       kind="event"
       state="done"
-      mark={<GlyphIcon d={ICONS.fishHook} size={14} className="text-fg-subtle" />}
+      mark={<WebhookIcon size={14} className="text-fg-subtle" />}
       title={S.chat.harnessInjected}
     >
       <pre className={DISCLOSURE_OUTPUT_PRE_CLASS}>{text}</pre>

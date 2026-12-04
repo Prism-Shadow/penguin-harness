@@ -9,7 +9,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { GlyphIcon, ICONS, InlineIconButton, Spinner, toastError } from "@prismshadow/penguin-ui";
+import { SquareIcon, Volume2Icon } from "@prismshadow/penguin-ui/icons";
+import { InlineIconButton, Spinner, toastError } from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   apiErrorText,
@@ -198,8 +199,10 @@ export function ReadReply({ text }: { text: string }) {
     >
       {own === "loading" ? (
         <Spinner size="sm" label={S.voice.preparing} />
+      ) : own === "playing" ? (
+        <SquareIcon />
       ) : (
-        <GlyphIcon d={own === "playing" ? ICONS.square : ICONS.speaker} />
+        <Volume2Icon />
       )}
     </InlineIconButton>
   );

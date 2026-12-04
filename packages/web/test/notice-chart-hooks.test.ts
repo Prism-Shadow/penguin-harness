@@ -9,6 +9,7 @@
  *   its own tone mark can hide it (the check is exercised on known shapes too).
  * - Marks outside a NoticeStrip, including files only mentioning its name in a comment, pass.
  */
+import { NAMED_ICON_COMPONENTS } from "@prismshadow/penguin-ui/testing";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { expectSingleHome, scanSources } from "./helpers/roots";
@@ -34,10 +35,12 @@ describe("notices", () => {
 });
 
 /** Icon renderers: a mark drawn by one of these is a glyph, not words. */
-const ICON_TAG = /^(?:GlyphIcon|Glyph|\w+Icon)$/;
+const ICON_TAG = /^(?:GlyphIcon|IconGlyph|Glyph|\w+Icon)$/;
+
+const STRIP_TAGS = new Set(["NoticeStrip", "AlertStrip"]);
 
 /**
- * Leading marks inside a NoticeStrip that do not sit in `data-slot="icon"`: a self-closing,
+ * Leading marks inside a NoticeStrip / AlertStrip that do not sit in `data-slot="icon"`: a self-closing,
  * aria-hidden span (a dot) or an icon renderer, outside any button or link (an action's own
  * glyph is not the notice's mark). Frost and Console draw their own tone mark and hide the slot,
  * so a mark outside it would show twice.
@@ -45,7 +48,7 @@ const ICON_TAG = /^(?:GlyphIcon|Glyph|\w+Icon)$/;
 function unslottedMarks(file: { path: string; text: string; id: string }): string[] {
   // Only a JSX element with this exact tag can own a notice mark. Keep the AST check for
   // candidate files: a name in a comment or a string is not a notice.
-  if (!file.text.includes("NoticeStrip")) return [];
+  if (!file.text.includes("NoticeStrip") && !file.text.includes("AlertStrip")) return [];
   const source = ts.createSourceFile(
     file.path,
     file.text,
@@ -71,7 +74,9 @@ function unslottedMarks(file: { path: string; text: string; id: string }): strin
       const slot = slotted || has(node, "data-slot", "icon");
       const action = inAction || /^(?:button|a|Button)$/.test(tag);
       const dot = ts.isJsxSelfClosingElement(node) && tag === "span" && has(node, "aria-hidden");
-      if (!slot && !action && (dot || ICON_TAG.test(tag))) {
+      const isIcon =
+        ICON_TAG.test(tag) || (NAMED_ICON_COMPONENTS.has(tag) && ts.isJsxSelfClosingElement(node));
+      if (!slot && !action && (dot || isIcon)) {
         const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
         hits.push(`${file.id}:${line} <${tag}> in a NoticeStrip without data-slot="icon"`);
       }
@@ -81,7 +86,7 @@ function unslottedMarks(file: { path: string; text: string; id: string }): strin
     ts.forEachChild(node, (child) => walk(child, slotted, inAction));
   };
   const visit = (node: ts.Node): void => {
-    if (ts.isJsxElement(node) && tagOf(node) === "NoticeStrip") {
+    if (ts.isJsxElement(node) && STRIP_TAGS.has(tagOf(node))) {
       for (const child of node.children) walk(child, false, false);
       return;
     }

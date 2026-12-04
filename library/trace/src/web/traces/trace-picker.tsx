@@ -19,14 +19,16 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from "react";
+import { ChevronDown } from "@prismshadow/penguin-ui";
+import { IconGlyph } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
-  ChevronDown,
-  Dropdown,
-  GlyphIcon,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   ICON_SIZE,
-  MenuItem,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 
 /** Room the panel keeps from the scroll box's edge (px). */
 const PANEL_INSET = 8;
@@ -122,15 +124,13 @@ export function TracePicker<K extends string | number>({
   };
 
   return (
-    <Dropdown
+    <DropdownMenu
       open={open}
-      setOpen={setOpen}
-      portal={{ direction: "down", align }}
-      menuStyle={style}
-      menuClass=""
+      onOpenChange={setOpen}
       focusOnOpen={false}
       className="min-w-0 shrink-0"
-      button={
+    >
+      <DropdownMenuTrigger>
         <Button
           size="sm"
           variant="ghost"
@@ -138,51 +138,57 @@ export function TracePicker<K extends string | number>({
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={toggle}
-          leading={<GlyphIcon d={glyph} size={ICON_SIZE.rowLead} />}
+          leading={<IconGlyph d={glyph} size={ICON_SIZE.rowLead} />}
         >
           <span className="tabular-nums">{label}</span>
           <ChevronDown className="text-fg-subtle" />
         </Button>
-      }
-    >
-      <div role="dialog" aria-label={title} className="bg-overlay">
-        <div className="flex items-center gap-2 border-b border-line-muted px-3 pb-1.5">
-          <span className="text-xs font-semibold whitespace-nowrap">{title}</span>
-          <span className="truncate text-xs text-fg-muted">{count}</span>
-          <span className="min-w-0 flex-1" />
-          {headerEnd?.(pick)}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        bare
+        portal={{ direction: "down", align }}
+        menuStyle={style}
+        menuClass=""
+      >
+        <div role="dialog" aria-label={title} className="bg-overlay">
+          <div className="flex items-center gap-2 border-b border-line-muted px-3 pb-1.5">
+            <span className="text-xs font-semibold whitespace-nowrap">{title}</span>
+            <span className="truncate text-xs text-fg-muted">{count}</span>
+            <span className="min-w-0 flex-1" />
+            {headerEnd?.(pick)}
+          </div>
+          <ol
+            ref={listRef}
+            aria-label={title}
+            onKeyDown={onListKey}
+            className="max-h-[60vh] overflow-y-auto pt-1"
+          >
+            {rows.map((row) => {
+              const isCurrent = row.key === current;
+              return (
+                // `content-visibility` contains the row's paint: the focus ring is drawn inside it.
+                <li
+                  key={row.key}
+                  data-pick-row={row.key}
+                  style={{ contentVisibility: "auto", containIntrinsicSize: "auto 30px" }}
+                >
+                  <DropdownMenuItem
+                    density="sm"
+                    glyph={row.lead}
+                    label={row.label}
+                    trailing={row.trailing}
+                    checked={isCurrent}
+                    tabIndex={isCurrent ? 0 : -1}
+                    aria-current={isCurrent ? "true" : undefined}
+                    onSelect={() => pick(row.key)}
+                    className="focus-visible:[outline-offset:-2px]"
+                  />
+                </li>
+              );
+            })}
+          </ol>
         </div>
-        <ol
-          ref={listRef}
-          aria-label={title}
-          onKeyDown={onListKey}
-          className="max-h-[60vh] overflow-y-auto pt-1"
-        >
-          {rows.map((row) => {
-            const isCurrent = row.key === current;
-            return (
-              // `content-visibility` contains the row's paint: the focus ring is drawn inside it.
-              <li
-                key={row.key}
-                data-pick-row={row.key}
-                style={{ contentVisibility: "auto", containIntrinsicSize: "auto 30px" }}
-              >
-                <MenuItem
-                  density="sm"
-                  glyph={row.lead}
-                  label={row.label}
-                  trailing={row.trailing}
-                  checked={isCurrent}
-                  tabIndex={isCurrent ? 0 : -1}
-                  aria-current={isCurrent ? "true" : undefined}
-                  onSelect={() => pick(row.key)}
-                  className="focus-visible:[outline-offset:-2px]"
-                />
-              </li>
-            );
-          })}
-        </ol>
-      </div>
-    </Dropdown>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

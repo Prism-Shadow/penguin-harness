@@ -9,7 +9,14 @@
  */
 import type { ReactNode } from "react";
 import type { WorkspaceFileEntry } from "@prismshadow/penguin-server/api";
-import { Modal } from "@prismshadow/penguin-ui";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@prismshadow/penguin-ui/primitives";
 import { DirBrowser } from "@prismshadow/penguin-web/internal-hub";
 import { PART_LEAD, partDir, type PartRef } from "./plugins-subpages";
 
@@ -35,16 +42,24 @@ export function PartFilesDialog({
   onClose: () => void;
 }) {
   return (
-    <Modal open title={part.title} onClose={onClose} widthClass="sm:max-w-4xl" footer={actions}>
-      <DirBrowser
-        scope={{ kind: "workspace", projectId, workspace: partDir(stateDir, part), machineId }}
-        headerFallback={part.name}
-        lead={PART_LEAD[part.kind]}
-        skip={hidden}
-        // A SKILL.md's frontmatter is what the row already says (name, description, version):
-        // the preview reads its body, as the plugin detail's Files section does.
-        stripFrontmatter
-      />
-    </Modal>
+    <Dialog open onClose={onClose}>
+      <DialogContent widthClass="sm:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle>{part.title}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <DirBrowser
+            scope={{ kind: "workspace", projectId, workspace: partDir(stateDir, part), machineId }}
+            headerFallback={part.name}
+            lead={PART_LEAD[part.kind]}
+            skip={hidden}
+            // A SKILL.md's frontmatter is what the row already says (name, description, version):
+            // the preview reads its body, as the plugin detail's Files section does.
+            stripFrontmatter
+          />
+        </DialogBody>
+        {actions && <DialogFooter>{actions}</DialogFooter>}
+      </DialogContent>
+    </Dialog>
   );
 }

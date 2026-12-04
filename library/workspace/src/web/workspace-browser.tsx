@@ -60,24 +60,14 @@ import {
 
 import {
   Breadcrumbs,
-  Button,
-  ConfirmModal,
-  CopiedStatus,
-  CopyCheckGlyph,
   DropOverlay,
-  Dropdown,
-  GlyphIcon,
-  HiddenFileInput,
-  ICONS,
-  ICON_SIZE,
-  Input,
   FilesPanes,
   FilesToolbar,
+  HiddenFileInput,
+  ICONS,
   PreviewPane,
   ReaderFindBar,
   ReaderTools,
-  Spinner,
-  Tooltip,
   TreePane,
   WorkspaceFileEditor,
   WorkspaceFileMenuRows,
@@ -87,13 +77,8 @@ import {
   isContextMenuKey,
   isLongPressPointer,
   languageForFileName,
-  noAutofill,
   readCodePlace,
   restoreCodePlace,
-  toastError,
-  toastInfo,
-  toastSuccess,
-  useCopied,
   useFilesLayout,
   useMarkdownReader,
   useRowContextMenu,
@@ -103,6 +88,41 @@ import {
   type TreeToggle,
   type WorkspaceFileMenuLabels,
 } from "@prismshadow/penguin-ui";
+import {
+  CheckGlyphIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  FolderOpenIcon,
+  PenLineIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  UploadIcon,
+  WrapTextIcon,
+  XIcon,
+} from "@prismshadow/penguin-ui/icons";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Button,
+  CopiedStatus,
+  CopyCheckGlyph,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  ICON_SIZE,
+  Input,
+  Spinner,
+  Tooltip,
+  noAutofill,
+  toastError,
+  toastInfo,
+  toastSuccess,
+  useCopied,
+} from "@prismshadow/penguin-ui/primitives";
 import type { Components } from "react-markdown";
 
 import type { WorkspaceSearchHit } from "@prismshadow/penguin-server/api";
@@ -156,7 +176,6 @@ import {
   writeTreeWidth,
   fetchTextPreview,
   restoreSelection,
-  STAT_ICONS,
   toneInk,
   setCloseGuard,
   toastApiError,
@@ -1924,13 +1943,8 @@ export function WorkspaceBrowser({
         <>
           {/* New: a text file or a folder, in the current directory — the one the breadcrumbs
               name and uploads land in. */}
-          <Dropdown
-            open={newMenuOpen}
-            setOpen={setNewMenuOpen}
-            portal={{ direction: "down", align: "right" }}
-            className="shrink-0"
-            menuClass="w-max min-w-36"
-            button={
+          <DropdownMenu open={newMenuOpen} onOpenChange={setNewMenuOpen} className="shrink-0">
+            <DropdownMenuTrigger>
               <button
                 type="button"
                 aria-label={S.files.newMenu}
@@ -1940,22 +1954,27 @@ export function WorkspaceBrowser({
                 onClick={() => setNewMenuOpen(!newMenuOpen)}
                 className={iconActionClass}
               >
-                <GlyphIcon d={ICONS.plus} size={ICON_SIZE.iconButton} />
+                <PlusIcon size={ICON_SIZE.iconButton} />
               </button>
-            }
-          >
-            <WorkspaceNewMenuRows
-              labels={fileMenuLabels}
-              onNewFile={() => {
-                setNewMenuOpen(false);
-                beginCreate("file", currentDirRef.current);
-              }}
-              onNewFolder={() => {
-                setNewMenuOpen(false);
-                beginCreate("dir", currentDirRef.current);
-              }}
-            />
-          </Dropdown>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              bare
+              portal={{ direction: "down", align: "right" }}
+              menuClass="w-max min-w-36"
+            >
+              <WorkspaceNewMenuRows
+                labels={fileMenuLabels}
+                onNewFile={() => {
+                  setNewMenuOpen(false);
+                  beginCreate("file", currentDirRef.current);
+                }}
+                onNewFolder={() => {
+                  setNewMenuOpen(false);
+                  beginCreate("dir", currentDirRef.current);
+                }}
+              />
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Tooltip label={S.files.refresh} placement="bottom" className="shrink-0">
             <button
               type="button"
@@ -1963,7 +1982,7 @@ export function WorkspaceBrowser({
               onClick={refreshAll}
               className={iconActionClass}
             >
-              <GlyphIcon d={ICONS.refresh} size={ICON_SIZE.iconButton} />
+              <RefreshCwIcon size={ICON_SIZE.iconButton} />
             </button>
           </Tooltip>
           {/* The picker's own input carries the name: a label with no text names nothing, and
@@ -1983,7 +2002,7 @@ export function WorkspaceBrowser({
               {uploading !== null ? (
                 <Spinner size="sm" label={uploadLabel} />
               ) : (
-                <GlyphIcon d={ICONS.upload} size={ICON_SIZE.iconButton} />
+                <UploadIcon size={ICON_SIZE.iconButton} />
               )}
             </label>
           </Tooltip>
@@ -2000,85 +2019,88 @@ export function WorkspaceBrowser({
       // same shape the sidebar's session row uses).
       menu={
         treeMenuTarget !== null && (
-          <Dropdown
+          <DropdownMenu
             open={treeMenu.open}
             // The target is not cleared here: a dismiss is not always believed (a touch screen
             // replays the held press as an outside click on the menu that gesture just opened),
             // and unmounting the panel on a dismiss the hook refused would close it anyway. It
             // is cleared where the menu really closes — an action, or the Session switching.
-            setOpen={treeMenu.setOpen}
-            portal={{ direction: "down", align: "left" }}
+            onOpenChange={treeMenu.setOpen}
             anchorRect={treeMenu.anchor}
             anchorOwner={treeMenu.anchorOwner}
             // A tree row carries no button of its own, so the Dropdown's default return target
             // finds nothing: hand Escape back to the row itself.
             returnFocus={treeMenu.anchorOwner}
             className="contents"
-            menuClass="w-max min-w-36 max-w-[calc(100vw-2rem)]"
-            button={null}
           >
-            {treeMenuTarget === "blank" ? (
-              <WorkspaceNewMenuRows
-                labels={fileMenuLabels}
-                onNewFile={() => {
-                  closeTreeMenu();
-                  beginCreate("file", "");
-                }}
-                onNewFolder={() => {
-                  closeTreeMenu();
-                  beginCreate("dir", "");
-                }}
-              />
-            ) : (
-              <WorkspaceFileMenuRows
-                target={treeMenuTarget}
-                labels={fileMenuLabels}
-                downloadHref={(path) => files.fileUrl(path, true)}
-                downloadName={baseName}
-                onCopyPath={(t) => {
-                  closeTreeMenu();
-                  copyPath(t);
-                }}
-                onAddToChat={
-                  onAddReference === undefined
-                    ? undefined
-                    : (t) => {
-                        closeTreeMenu();
-                        addToChat(t);
-                      }
-                }
-                onUploadInto={(dir) => {
-                  closeTreeMenu();
-                  uploadInto(dir);
-                }}
-                onNewFile={(dir) => {
-                  closeTreeMenu();
-                  beginCreate("file", dir);
-                }}
-                onNewFolder={(dir) => {
-                  closeTreeMenu();
-                  beginCreate("dir", dir);
-                }}
-                onRename={
-                  protectedPaths?.has(treeMenuTarget.path) === true
-                    ? undefined
-                    : (t) => {
-                        closeTreeMenu();
-                        beginFileAction(t.path, "rename", t.kind);
-                      }
-                }
-                onDelete={
-                  protectedPaths?.has(treeMenuTarget.path) === true
-                    ? undefined
-                    : (t) => {
-                        closeTreeMenu();
-                        beginFileAction(t.path, "delete");
-                      }
-                }
-                onClose={closeTreeMenu}
-              />
-            )}
-          </Dropdown>
+            <DropdownMenuContent
+              bare
+              portal={{ direction: "down", align: "left" }}
+              menuClass="w-max min-w-36 max-w-[calc(100vw-2rem)]"
+            >
+              {treeMenuTarget === "blank" ? (
+                <WorkspaceNewMenuRows
+                  labels={fileMenuLabels}
+                  onNewFile={() => {
+                    closeTreeMenu();
+                    beginCreate("file", "");
+                  }}
+                  onNewFolder={() => {
+                    closeTreeMenu();
+                    beginCreate("dir", "");
+                  }}
+                />
+              ) : (
+                <WorkspaceFileMenuRows
+                  target={treeMenuTarget}
+                  labels={fileMenuLabels}
+                  downloadHref={(path) => files.fileUrl(path, true)}
+                  downloadName={baseName}
+                  onCopyPath={(t) => {
+                    closeTreeMenu();
+                    copyPath(t);
+                  }}
+                  onAddToChat={
+                    onAddReference === undefined
+                      ? undefined
+                      : (t) => {
+                          closeTreeMenu();
+                          addToChat(t);
+                        }
+                  }
+                  onUploadInto={(dir) => {
+                    closeTreeMenu();
+                    uploadInto(dir);
+                  }}
+                  onNewFile={(dir) => {
+                    closeTreeMenu();
+                    beginCreate("file", dir);
+                  }}
+                  onNewFolder={(dir) => {
+                    closeTreeMenu();
+                    beginCreate("dir", dir);
+                  }}
+                  onRename={
+                    protectedPaths?.has(treeMenuTarget.path) === true
+                      ? undefined
+                      : (t) => {
+                          closeTreeMenu();
+                          beginFileAction(t.path, "rename", t.kind);
+                        }
+                  }
+                  onDelete={
+                    protectedPaths?.has(treeMenuTarget.path) === true
+                      ? undefined
+                      : (t) => {
+                          closeTreeMenu();
+                          beginFileAction(t.path, "delete");
+                        }
+                  }
+                  onClose={closeTreeMenu}
+                />
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         )
       }
     >
@@ -2112,7 +2134,7 @@ export function WorkspaceBrowser({
         onClick={() => setWrap(!wrapLines)}
         className={iconToggleClass(wrapLines)}
       >
-        <GlyphIcon d={ICONS.wrapText} size={ICON_SIZE.iconButton} />
+        <WrapTextIcon size={ICON_SIZE.iconButton} />
       </button>
     </Tooltip>
   );
@@ -2152,7 +2174,7 @@ export function WorkspaceBrowser({
         onClick={() => void startEdit()}
         className={iconActionClass}
       >
-        <GlyphIcon d={ICONS.penLine} size={ICON_SIZE.iconButton} />
+        <PenLineIcon size={ICON_SIZE.iconButton} />
       </button>
     </Tooltip>
   );
@@ -2208,7 +2230,7 @@ export function WorkspaceBrowser({
               aria-label={openInNewTabLabel}
               className={`${iconActionClass} ${previewIsolated ? "" : toneInk.attention}`}
             >
-              <GlyphIcon d={ICONS.externalLink} size={ICON_SIZE.iconButton} />
+              <ExternalLinkIcon size={ICON_SIZE.iconButton} />
             </a>
           </Tooltip>
         )}
@@ -2415,7 +2437,7 @@ export function WorkspaceBrowser({
             disabled={saving}
             className={`${iconActionClass} disabled:opacity-40`}
           >
-            <GlyphIcon d={ICONS.cross} size={ICON_SIZE.iconButton} />
+            <XIcon size={ICON_SIZE.iconButton} />
           </button>
         </Tooltip>
         {/* No shortcut in its hint: the save shortcut saves and stays, this one leaves. */}
@@ -2434,7 +2456,7 @@ export function WorkspaceBrowser({
             {saving ? (
               <Spinner size="sm" label={S.common.saving} />
             ) : (
-              <GlyphIcon d={STAT_ICONS.check} size={ICON_SIZE.iconButton} />
+              <CheckGlyphIcon size={ICON_SIZE.iconButton} />
             )}
           </button>
         </Tooltip>
@@ -2450,7 +2472,7 @@ export function WorkspaceBrowser({
             aria-label={S.files.download}
             className={iconActionClass}
           >
-            <GlyphIcon d={ICONS.download} size={ICON_SIZE.iconButton} />
+            <DownloadIcon size={ICON_SIZE.iconButton} />
           </a>
         </Tooltip>
         {isShellWindow && (
@@ -2461,7 +2483,7 @@ export function WorkspaceBrowser({
               onClick={() => void revealInFolder(preview.path)}
               className={iconActionClass}
             >
-              <GlyphIcon d={ICONS.folderOpen} size={ICON_SIZE.iconButton} />
+              <FolderOpenIcon size={ICON_SIZE.iconButton} />
             </button>
           </Tooltip>
         )}
@@ -2551,63 +2573,66 @@ export function WorkspaceBrowser({
       // surrounding preview chrome offers.
       menu={
         shown !== null && (
-          <Dropdown
+          <DropdownMenu
             open={previewMenu.open}
-            setOpen={previewMenu.setOpen}
-            portal={{ direction: "down", align: "left" }}
+            onOpenChange={previewMenu.setOpen}
             anchorRect={previewMenu.anchor}
             anchorOwner={previewMenu.anchorOwner}
             returnFocus={previewMenu.anchorOwner}
             className="contents"
-            menuClass="w-max min-w-36 max-w-[calc(100vw-2rem)]"
-            button={null}
           >
-            <WorkspaceFileMenuRows
-              target={{ path: shown.path, kind: "file" }}
-              labels={fileMenuLabels}
-              downloadHref={(path) => files.fileUrl(path, true)}
-              downloadName={baseName}
-              onCopyPath={(t) => {
-                previewMenu.close();
-                copyPath(t);
-              }}
-              onAddToChat={
-                onAddReference === undefined
-                  ? undefined
-                  : (t) => {
-                      previewMenu.close();
-                      addToChat(t);
-                    }
-              }
-              // Never reached: a preview is always a file, so the upload row is never drawn here.
-              onUploadInto={uploadInto}
-              onAddSelection={
-                selection === null || onAddReference === undefined
-                  ? undefined
-                  : () => {
-                      previewMenu.close();
-                      addSelectionToChat(shown, selection);
-                    }
-              }
-              onRename={
-                protectedPaths?.has(shown.path) === true
-                  ? undefined
-                  : (t) => {
-                      previewMenu.close();
-                      beginFileAction(t.path, "rename");
-                    }
-              }
-              onDelete={
-                protectedPaths?.has(shown.path) === true
-                  ? undefined
-                  : (t) => {
-                      previewMenu.close();
-                      beginFileAction(t.path, "delete");
-                    }
-              }
-              onClose={previewMenu.close}
-            />
-          </Dropdown>
+            <DropdownMenuContent
+              bare
+              portal={{ direction: "down", align: "left" }}
+              menuClass="w-max min-w-36 max-w-[calc(100vw-2rem)]"
+            >
+              <WorkspaceFileMenuRows
+                target={{ path: shown.path, kind: "file" }}
+                labels={fileMenuLabels}
+                downloadHref={(path) => files.fileUrl(path, true)}
+                downloadName={baseName}
+                onCopyPath={(t) => {
+                  previewMenu.close();
+                  copyPath(t);
+                }}
+                onAddToChat={
+                  onAddReference === undefined
+                    ? undefined
+                    : (t) => {
+                        previewMenu.close();
+                        addToChat(t);
+                      }
+                }
+                // Never reached: a preview is always a file, so the upload row is never drawn here.
+                onUploadInto={uploadInto}
+                onAddSelection={
+                  selection === null || onAddReference === undefined
+                    ? undefined
+                    : () => {
+                        previewMenu.close();
+                        addSelectionToChat(shown, selection);
+                      }
+                }
+                onRename={
+                  protectedPaths?.has(shown.path) === true
+                    ? undefined
+                    : (t) => {
+                        previewMenu.close();
+                        beginFileAction(t.path, "rename");
+                      }
+                }
+                onDelete={
+                  protectedPaths?.has(shown.path) === true
+                    ? undefined
+                    : (t) => {
+                        previewMenu.close();
+                        beginFileAction(t.path, "delete");
+                      }
+                }
+                onClose={previewMenu.close}
+              />
+            </DropdownMenuContent>
+          </DropdownMenu>
         )
       }
     />
@@ -2686,146 +2711,190 @@ export function WorkspaceBrowser({
       />
 
       {/* Upload-overwrite confirmation: same-name files in the target directory get replaced. */}
-      <ConfirmModal
-        open={pendingUpload !== null}
-        title={S.files.overwriteTitle}
-        tone="primary"
-        confirmLabel={S.files.upload}
-        cancelLabel={S.common.cancel}
-        onClose={() => setPendingUpload(null)}
-        onConfirm={() => {
-          if (pendingUpload) void doUpload(pendingUpload.files, pendingUpload.dir);
-          setPendingUpload(null);
-        }}
-      >
-        <div className="space-y-2">
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {S.files.overwriteConfirm(pendingUpload?.clashes.length ?? 0)}
-          </p>
-          <ul className="max-h-40 overflow-y-auto rounded-md border border-gray-200 px-3 py-1.5 dark:border-gray-800">
-            {(pendingUpload?.clashes ?? []).map((name) => (
-              <li
-                key={name}
-                className="truncate py-0.5 font-mono text-xs"
-                data-tooltip={name}
-                data-tooltip-content="code"
-              >
-                {name}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </ConfirmModal>
+      <AlertDialog open={pendingUpload !== null} onClose={() => setPendingUpload(null)}>
+        <AlertDialogContent title={S.files.overwriteTitle} tone="primary">
+          <AlertDialogBody>
+            <div className="space-y-2">
+              <p className="text-sm text-gray-600 dark:text-gray-300">
+                {S.files.overwriteConfirm(pendingUpload?.clashes.length ?? 0)}
+              </p>
+              <ul className="max-h-40 overflow-y-auto rounded-md border border-gray-200 px-3 py-1.5 dark:border-gray-800">
+                {(pendingUpload?.clashes ?? []).map((name) => (
+                  <li
+                    key={name}
+                    className="truncate py-0.5 font-mono text-xs"
+                    data-tooltip={name}
+                    data-tooltip-content="code"
+                  >
+                    {name}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setPendingUpload(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingUpload) void doUpload(pendingUpload.files, pendingUpload.dir);
+                setPendingUpload(null);
+              }}
+            >
+              {S.files.upload}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Rename or move: one field holding the whole Workspace-relative path, so a rename and a
           move are one action rather than two that differ only in how much of the path changed.
           A folder moves whole, with everything under it. */}
-      <ConfirmModal
-        open={renameTarget !== null}
-        title={S.files.renameTitle}
-        confirmLabel={S.files.renameConfirm}
-        cancelLabel={S.common.cancel}
-        confirmDisabled={!actionReady(renameTarget) || renameDraft.trim() === ""}
-        busy={fileActionBusy}
-        tone="primary"
-        onClose={() => setRenameTarget(null)}
-        onConfirm={() => void applyRename()}
-      >
-        <Input
-          label={S.files.renameLabel}
-          size="sm"
-          value={renameDraft}
-          hint={S.files.renameHint}
-          autoFocus
-          {...noAutofill}
-          onChange={(e) => setRenameDraft(e.target.value)}
-        />
-        <FileActionVersionNote target={renameTarget} />
-      </ConfirmModal>
+      <AlertDialog open={renameTarget !== null} onClose={() => setRenameTarget(null)}>
+        <AlertDialogContent title={S.files.renameTitle} tone="primary">
+          <AlertDialogBody>
+            <Input
+              label={S.files.renameLabel}
+              size="sm"
+              value={renameDraft}
+              hint={S.files.renameHint}
+              autoFocus
+              {...noAutofill}
+              onChange={(e) => setRenameDraft(e.target.value)}
+            />
+            <FileActionVersionNote target={renameTarget} />
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setRenameTarget(null)} disabled={fileActionBusy}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void applyRename()}
+              disabled={fileActionBusy || !actionReady(renameTarget) || renameDraft.trim() === ""}
+            >
+              {S.files.renameConfirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {/* New text file or folder: a name under the directory it goes in. Enter creates, as the
           button does; a name the server finds taken leaves the dialog open on it. */}
-      <ConfirmModal
-        open={createTarget !== null}
-        title={createTarget?.kind === "dir" ? S.files.newFolder : S.files.newTextFile}
-        tone="primary"
-        confirmLabel={S.files.createConfirm}
-        cancelLabel={S.common.cancel}
-        confirmDisabled={newEntryName(createName) === ""}
-        busy={creating}
-        onClose={() => setCreateTarget(null)}
-        onConfirm={() => void applyCreate()}
-      >
-        <Input
-          label={createTarget?.kind === "dir" ? S.files.newFolderName : S.files.newFileName}
-          size="sm"
-          value={createName}
-          hint={S.files.createHint(dirLabel(createTarget?.dir ?? ""))}
-          autoFocus
-          {...noAutofill}
-          // Typing replaces the stem and keeps the extension (`untitled` of `untitled.txt`).
-          onFocus={(e) => {
-            const input = e.currentTarget;
-            if (input.value === DEFAULT_TEXT_FILE_NAME)
-              input.setSelectionRange(0, stemEnd(input.value));
-          }}
-          onChange={(e) => setCreateName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            void applyCreate();
-          }}
-        />
-      </ConfirmModal>
-      <ConfirmModal
-        open={removeTarget !== null}
-        title={S.files.deleteTitle}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        confirmDisabled={removeTarget?.version == null}
-        busy={fileActionBusy}
-        onClose={() => setRemoveTarget(null)}
-        onConfirm={() => void applyDelete()}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.files.deleteBody(removeTarget === null ? "" : baseName(removeTarget.path))}
-        </p>
-        <FileActionVersionNote target={removeTarget} />
-      </ConfirmModal>
+      <AlertDialog open={createTarget !== null} onClose={() => setCreateTarget(null)}>
+        <AlertDialogContent
+          title={createTarget?.kind === "dir" ? S.files.newFolder : S.files.newTextFile}
+          tone="primary"
+        >
+          <AlertDialogBody>
+            <Input
+              label={createTarget?.kind === "dir" ? S.files.newFolderName : S.files.newFileName}
+              size="sm"
+              value={createName}
+              hint={S.files.createHint(dirLabel(createTarget?.dir ?? ""))}
+              autoFocus
+              {...noAutofill}
+              // Typing replaces the stem and keeps the extension (`untitled` of `untitled.txt`).
+              onFocus={(e) => {
+                const input = e.currentTarget;
+                if (input.value === DEFAULT_TEXT_FILE_NAME)
+                  input.setSelectionRange(0, stemEnd(input.value));
+              }}
+              onChange={(e) => setCreateName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                void applyCreate();
+              }}
+            />
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setCreateTarget(null)} disabled={creating}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void applyCreate()}
+              disabled={creating || newEntryName(createName) === ""}
+            >
+              {S.files.createConfirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={removeTarget !== null} onClose={() => setRemoveTarget(null)}>
+        <AlertDialogContent title={S.files.deleteTitle}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {S.files.deleteBody(removeTarget === null ? "" : baseName(removeTarget.path))}
+            </p>
+            <FileActionVersionNote target={removeTarget} />
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setRemoveTarget(null)} disabled={fileActionBusy}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void applyDelete()}
+              disabled={fileActionBusy || removeTarget?.version == null}
+            >
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {/* Write-precondition conflict: the file changed after the editor opened it, so the
           save was refused with nothing written. Cancel keeps the draft and the editor. */}
-      <ConfirmModal
-        open={conflict !== null}
-        title={S.files.conflictTitle}
-        tone="primary"
-        confirmLabel={S.files.overwriteAnyway}
-        cancelLabel={S.common.cancel}
-        onClose={() => setConflict(null)}
-        onConfirm={() => void save({ overwrite: true })}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.files.conflictBody(conflict?.name ?? "")}
-        </p>
-      </ConfirmModal>
+      <AlertDialog open={conflict !== null} onClose={() => setConflict(null)}>
+        <AlertDialogContent title={S.files.conflictTitle} tone="primary">
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {S.files.conflictBody(conflict?.name ?? "")}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setConflict(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void save({ overwrite: true })}>
+              {S.files.overwriteAnyway}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Unsaved-changes guard: leaving the edited file, closing the panel, cancelling. */}
-      <ConfirmModal
+      <AlertDialog
         open={discardPrompt !== null}
-        title={S.files.discardTitle}
-        confirmLabel={S.files.discard}
-        cancelLabel={S.common.cancel}
         onClose={() => {
           discardPrompt?.resolve(false);
           setDiscardPrompt(null);
         }}
-        onConfirm={() => {
-          discardPrompt?.resolve(true);
-          setDiscardPrompt(null);
-        }}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.files.discardBody(editor !== null ? baseName(editor.path) : "")}
-        </p>
-      </ConfirmModal>
+        <AlertDialogContent title={S.files.discardTitle}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {S.files.discardBody(editor !== null ? baseName(editor.path) : "")}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                discardPrompt?.resolve(false);
+                setDiscardPrompt(null);
+              }}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                discardPrompt?.resolve(true);
+                setDiscardPrompt(null);
+              }}
+            >
+              {S.files.discard}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

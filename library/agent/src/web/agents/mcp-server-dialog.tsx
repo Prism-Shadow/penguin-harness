@@ -19,24 +19,27 @@
  */
 import { useState, type ReactNode } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
+import { FailureText, type Failure } from "@prismshadow/penguin-ui";
+import { KeyIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
-  FailureText,
-  GlyphIcon,
-  ICONS,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   ICON_GAP,
   ICON_SIZE,
   Input,
-  Modal,
   OptionMenu,
   Segmented,
   Textarea,
   toastSuccess,
   useFormDraft,
   useGuardedClose,
-  type Failure,
   type OptionMenuChoice,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -254,12 +257,185 @@ export function McpServerDialog({
     draft.transport === "stdio" ? draft.command.trim() !== "" : draft.url.trim() !== "";
 
   return (
-    <Modal
-      open
-      title={entry === null ? S.agent.mcpAdd : S.agent.mcpEditTitle}
-      onClose={requestClose}
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{entry === null ? S.agent.mcpAdd : S.agent.mcpEditTitle}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-3">
+            {draft.plugin !== undefined && (
+              <p className="text-xs text-fg-muted">
+                {S.agent.mcpFromPlugin(pluginTitle(draft.plugin))}
+              </p>
+            )}
+            {/* Transport first, as tab-style switches — the choice decides every field below. A
+                field of the entry, so it saves with it. */}
+            <div className="space-y-1">
+              <Segmented
+                options={transportOptions}
+                value={draft.transport}
+                onChange={(v) => patch({ transport: v })}
+              />
+              <p className="text-xs text-gray-400 dark:text-gray-500">
+                {transportHints[draft.transport]}
+              </p>
+            </div>
+            {/* Entry-level action right under the tabs — the models dialog idiom: a standalone
+                test button, enabled once the target (command / url) is filled in; the result
+                pops as a toast. */}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                disabled={testing || busy || !targetFilled}
+                onClick={() => void testConnection()}
+              >
+                {testing ? S.agent.mcpTesting : S.agent.mcpTest}
+              </Button>
+              {/* Not a failure: the entry reads the vault and is not saved as it is, so the test
+                  fills nothing in — a muted line with the key in the attention tone, no red. */}
+              {saveFirst && (
+                <span className={`inline-flex items-center ${ICON_GAP.row} text-xs text-fg-muted`}>
+                  <KeyIcon
+                    size={ICON_SIZE.inlineGlyph}
+                    className={`shrink-0 ${toneInk.attention}`}
+                  />
+                  {S.agent.mcpTestSaveFirst}
+                </span>
+              )}
+            </div>
+            <Input
+              size="sm"
+              label={S.agent.mcpName}
+              required
+              hint={S.agent.mcpNameHint}
+              error={errorOf("name")}
+              value={draft.name}
+              onChange={(e) => patch({ name: e.target.value })}
+              className="font-mono"
+              placeholder="filesystem"
+              autoComplete="off"
+            />
+            {draft.transport === "stdio" ? (
+              <>
+                <Input
+                  size="sm"
+                  label={S.agent.mcpCommand}
+                  required
+                  error={errorOf("command")}
+                  value={draft.command}
+                  onChange={(e) => patch({ command: e.target.value })}
+                  className="font-mono"
+                  placeholder="npx"
+                  autoComplete="off"
+                />
+                <Textarea
+                  size="sm"
+                  mono
+                  label={S.agent.mcpArgs}
+                  hint={S.agent.mcpArgsHint}
+                  rows={3}
+                  value={draft.argsText}
+                  onChange={(e) => patch({ argsText: e.target.value })}
+                  placeholder={"-y\n@modelcontextprotocol/server-filesystem\n."}
+                />
+                <Textarea
+                  size="sm"
+                  mono
+                  label={S.agent.mcpEnv}
+                  hint={S.agent.mcpEnvHint}
+                  error={errorOf("env")}
+                  rows={2}
+                  value={draft.envText}
+                  onChange={(e) => patch({ envText: e.target.value })}
+                  placeholder="API_TOKEN=..."
+                />
+                <Input
+                  size="sm"
+                  label={S.agent.mcpCwd}
+                  hint={S.agent.mcpCwdHint}
+                  value={draft.cwd}
+                  onChange={(e) => patch({ cwd: e.target.value })}
+                  className="font-mono"
+                  autoComplete="off"
+                />
+              </>
+            ) : (
+              <>
+                <Input
+                  size="sm"
+                  label={S.agent.mcpUrl}
+                  required
+                  error={errorOf("url")}
+                  value={draft.url}
+                  onChange={(e) => patch({ url: e.target.value })}
+                  className="font-mono"
+                  placeholder="https://example.com/mcp"
+                  autoComplete="off"
+                />
+                <Textarea
+                  size="sm"
+                  mono
+                  label={S.agent.mcpHeaders}
+                  hint={S.agent.mcpHeadersHint}
+                  error={errorOf("headers")}
+                  rows={2}
+                  value={draft.headersText}
+                  onChange={(e) => patch({ headersText: e.target.value })}
+                  placeholder="Authorization: Bearer ..."
+                />
+              </>
+            )}
+            <div className="space-y-1">
+              <OptionMenu
+                size="sm"
+                fullWidth
+                label={S.agent.mcpPermission}
+                options={permissionOptions}
+                value={draft.permission}
+                onChange={(v) => patch({ permission: v })}
+              />
+              <p className="text-xs text-gray-400 dark:text-gray-500">
+                {S.agent.mcpPermissionHint}
+              </p>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <Input
+                size="sm"
+                label={S.agent.mcpConnectTimeout}
+                error={errorOf("connectTimeoutMs")}
+                value={draft.connectTimeoutMs}
+                inputMode="numeric"
+                onChange={(e) => patch({ connectTimeoutMs: e.target.value })}
+                className="font-mono"
+                autoComplete="off"
+              />
+              <Input
+                size="sm"
+                label={S.agent.toolTimeout}
+                error={errorOf("timeoutMs")}
+                value={draft.timeoutMs}
+                inputMode="numeric"
+                onChange={(e) => patch({ timeoutMs: e.target.value })}
+                className="font-mono"
+                autoComplete="off"
+              />
+              <Input
+                size="sm"
+                label={S.agent.toolMaxOutput}
+                error={errorOf("maxOutputLength")}
+                value={draft.maxOutputLength}
+                inputMode="numeric"
+                onChange={(e) => patch({ maxOutputLength: e.target.value })}
+                className="font-mono"
+                autoComplete="off"
+              />
+            </div>
+            <p className="text-xs text-gray-400 dark:text-gray-500">{S.agent.mcpBudgetsHint}</p>
+            {refused && <p className="text-xs text-red-600 dark:text-red-400">{refused}</p>}
+          </div>
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" onClick={requestClose}>
             {S.common.cancel}
           </Button>
@@ -271,179 +447,8 @@ export function McpServerDialog({
           >
             {S.common.save}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        {draft.plugin !== undefined && (
-          <p className="text-xs text-fg-muted">
-            {S.agent.mcpFromPlugin(pluginTitle(draft.plugin))}
-          </p>
-        )}
-        {/* Transport first, as tab-style switches — the choice decides every field below. A
-            field of the entry, so it saves with it. */}
-        <div className="space-y-1">
-          <Segmented
-            options={transportOptions}
-            value={draft.transport}
-            onChange={(v) => patch({ transport: v })}
-          />
-          <p className="text-xs text-gray-400 dark:text-gray-500">
-            {transportHints[draft.transport]}
-          </p>
-        </div>
-        {/* Entry-level action right under the tabs — the models dialog idiom: a standalone
-            test button, enabled once the target (command / url) is filled in; the result
-            pops as a toast. */}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            disabled={testing || busy || !targetFilled}
-            onClick={() => void testConnection()}
-          >
-            {testing ? S.agent.mcpTesting : S.agent.mcpTest}
-          </Button>
-          {/* Not a failure: the entry reads the vault and is not saved as it is, so the test
-              fills nothing in — a muted line with the key in the attention tone, no red. */}
-          {saveFirst && (
-            <span className={`inline-flex items-center ${ICON_GAP.row} text-xs text-fg-muted`}>
-              <GlyphIcon
-                d={ICONS.key}
-                size={ICON_SIZE.inlineGlyph}
-                className={`shrink-0 ${toneInk.attention}`}
-              />
-              {S.agent.mcpTestSaveFirst}
-            </span>
-          )}
-        </div>
-        <Input
-          size="sm"
-          label={S.agent.mcpName}
-          required
-          hint={S.agent.mcpNameHint}
-          error={errorOf("name")}
-          value={draft.name}
-          onChange={(e) => patch({ name: e.target.value })}
-          className="font-mono"
-          placeholder="filesystem"
-          autoComplete="off"
-        />
-        {draft.transport === "stdio" ? (
-          <>
-            <Input
-              size="sm"
-              label={S.agent.mcpCommand}
-              required
-              error={errorOf("command")}
-              value={draft.command}
-              onChange={(e) => patch({ command: e.target.value })}
-              className="font-mono"
-              placeholder="npx"
-              autoComplete="off"
-            />
-            <Textarea
-              size="sm"
-              mono
-              label={S.agent.mcpArgs}
-              hint={S.agent.mcpArgsHint}
-              rows={3}
-              value={draft.argsText}
-              onChange={(e) => patch({ argsText: e.target.value })}
-              placeholder={"-y\n@modelcontextprotocol/server-filesystem\n."}
-            />
-            <Textarea
-              size="sm"
-              mono
-              label={S.agent.mcpEnv}
-              hint={S.agent.mcpEnvHint}
-              error={errorOf("env")}
-              rows={2}
-              value={draft.envText}
-              onChange={(e) => patch({ envText: e.target.value })}
-              placeholder="API_TOKEN=..."
-            />
-            <Input
-              size="sm"
-              label={S.agent.mcpCwd}
-              hint={S.agent.mcpCwdHint}
-              value={draft.cwd}
-              onChange={(e) => patch({ cwd: e.target.value })}
-              className="font-mono"
-              autoComplete="off"
-            />
-          </>
-        ) : (
-          <>
-            <Input
-              size="sm"
-              label={S.agent.mcpUrl}
-              required
-              error={errorOf("url")}
-              value={draft.url}
-              onChange={(e) => patch({ url: e.target.value })}
-              className="font-mono"
-              placeholder="https://example.com/mcp"
-              autoComplete="off"
-            />
-            <Textarea
-              size="sm"
-              mono
-              label={S.agent.mcpHeaders}
-              hint={S.agent.mcpHeadersHint}
-              error={errorOf("headers")}
-              rows={2}
-              value={draft.headersText}
-              onChange={(e) => patch({ headersText: e.target.value })}
-              placeholder="Authorization: Bearer ..."
-            />
-          </>
-        )}
-        <div className="space-y-1">
-          <OptionMenu
-            size="sm"
-            fullWidth
-            label={S.agent.mcpPermission}
-            options={permissionOptions}
-            value={draft.permission}
-            onChange={(v) => patch({ permission: v })}
-          />
-          <p className="text-xs text-gray-400 dark:text-gray-500">{S.agent.mcpPermissionHint}</p>
-        </div>
-        <div className="grid grid-cols-3 gap-2">
-          <Input
-            size="sm"
-            label={S.agent.mcpConnectTimeout}
-            error={errorOf("connectTimeoutMs")}
-            value={draft.connectTimeoutMs}
-            inputMode="numeric"
-            onChange={(e) => patch({ connectTimeoutMs: e.target.value })}
-            className="font-mono"
-            autoComplete="off"
-          />
-          <Input
-            size="sm"
-            label={S.agent.toolTimeout}
-            error={errorOf("timeoutMs")}
-            value={draft.timeoutMs}
-            inputMode="numeric"
-            onChange={(e) => patch({ timeoutMs: e.target.value })}
-            className="font-mono"
-            autoComplete="off"
-          />
-          <Input
-            size="sm"
-            label={S.agent.toolMaxOutput}
-            error={errorOf("maxOutputLength")}
-            value={draft.maxOutputLength}
-            inputMode="numeric"
-            onChange={(e) => patch({ maxOutputLength: e.target.value })}
-            className="font-mono"
-            autoComplete="off"
-          />
-        </div>
-        <p className="text-xs text-gray-400 dark:text-gray-500">{S.agent.mcpBudgetsHint}</p>
-        {refused && <p className="text-xs text-red-600 dark:text-red-400">{refused}</p>}
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

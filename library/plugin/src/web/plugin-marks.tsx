@@ -13,15 +13,9 @@
  * sentence says what the status means for this plugin — the failure reason, the machines it runs
  * on, how many Agents are behind.
  */
-import {
-  Badge,
-  GlyphIcon,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  StatusMark,
-  type ToneName,
-} from "@prismshadow/penguin-ui";
+import { ICONS, StatusMark, type ToneName } from "@prismshadow/penguin-ui";
+import { UsersIcon } from "@prismshadow/penguin-ui/icons";
+import { Badge, ICON_GAP, ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
 import type { ReactNode } from "react";
 import type { IconRef } from "@prismshadow/penguin-server/api";
 import { S, localizedText } from "@prismshadow/penguin-web/internal";
@@ -100,7 +94,7 @@ export function PluginUsedByMark({ count }: { count: number }) {
       data-tooltip-content="text"
       data-testid="plugin-used-by"
     >
-      <GlyphIcon d={ICONS.users} size={ICON_SIZE.inlineGlyph} />
+      <UsersIcon size={ICON_SIZE.inlineGlyph} />
       <span aria-hidden>{count}</span>
       <span className="sr-only">{sentence}</span>
     </span>

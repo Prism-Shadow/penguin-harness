@@ -35,18 +35,21 @@ import {
 } from "react";
 
 import {
-  Dropdown,
   ICONS,
-  Menu,
-  MenuItem,
-  MenuSeparator,
   contextMenuAnchor,
   isContextMenuKey,
-  toastSuccess,
   useRowContextMenu,
-  type AnchorRect,
   type ContextMenuEventLike,
 } from "@prismshadow/penguin-ui";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  toastSuccess,
+  type AnchorRect,
+} from "@prismshadow/penguin-ui/primitives";
 
 import type { LinkRow } from "@prismshadow/penguin-web-plugin";
 import {
@@ -104,27 +107,29 @@ export function SelectionMenuRows({
     <>
       {SELECTION_MENU_ITEMS.map((item) =>
         item === "copy" ? (
-          <MenuItem
+          <DropdownMenuItem
             key={item}
             glyph={STAT_ICONS.copy}
-            label={S.common.copy}
             onSelect={() => {
               void writeSelectionCopy(selection.text).then(
                 (ok) => ok && toastSuccess(S.common.copied),
               );
               onDone(selection);
             }}
-          />
+          >
+            {S.common.copy}
+          </DropdownMenuItem>
         ) : onAddExcerpt ? (
-          <MenuItem
+          <DropdownMenuItem
             key={item}
             glyph={ICONS.messagePlus}
-            label={S.files.addToChat}
             onSelect={() => {
               onAddExcerpt(excerptReference(selection.text));
               onDone(selection);
             }}
-          />
+          >
+            {S.files.addToChat}
+          </DropdownMenuItem>
         ) : null,
       )}
     </>
@@ -160,34 +165,33 @@ export function LinkMenuRows({
     <>
       {[
         ...rows.map((row) => (
-          <MenuItem
-            key={row.label}
-            glyph={row.glyph}
-            label={row.label}
-            onSelect={run(row.onSelect)}
-          />
+          <DropdownMenuItem key={row.label} glyph={row.glyph} onSelect={run(row.onSelect)}>
+            {row.label}
+          </DropdownMenuItem>
         )),
         ...LINK_MENU_ITEMS.map((item) => {
           switch (item) {
             case "openExternal":
               return (
-                <MenuItem
+                <DropdownMenuItem
                   key={item}
                   glyph={ICONS.externalLink}
-                  label={desktopShell ? S.chat.linkMenu.openExternal : S.chat.linkMenu.openInNewTab}
                   onSelect={run(() => window.open(href, "_blank", "noopener,noreferrer"))}
-                />
+                >
+                  {desktopShell ? S.chat.linkMenu.openExternal : S.chat.linkMenu.openInNewTab}
+                </DropdownMenuItem>
               );
             case "copyLink":
               return (
-                <MenuItem
+                <DropdownMenuItem
                   key={item}
                   glyph={ICONS.chainLink}
-                  label={S.chat.linkMenu.copyLink}
                   onSelect={run(() => {
                     void writeClipboard(href).then((ok) => ok && toastSuccess(S.common.copied));
                   })}
-                />
+                >
+                  {S.chat.linkMenu.copyLink}
+                </DropdownMenuItem>
               );
           }
         }),
@@ -352,33 +356,37 @@ export function useStreamSelectionMenu(
   };
 
   const panel = (
-    <Dropdown
+    <DropdownMenu
       open={menu.open && captured !== null}
-      setOpen={menu.setOpen}
-      portal={{ direction: "down", align: "left" }}
+      onOpenChange={menu.setOpen}
       anchorRect={menu.anchor}
       anchorOwner={menu.anchorOwner}
       returnFocus={() => focusBefore.current}
       className="contents"
-      menuClass="w-max min-w-36 max-w-[calc(100vw-2rem)]"
-      button={null}
     >
-      {captured !== null && (
-        <Menu density="sm">
-          {captured.linkHref !== null && (
-            <StreamLinkRows href={captured.linkHref} onDone={() => done(captured.selection)} />
-          )}
-          {captured.linkHref !== null && captured.selection !== null && <MenuSeparator />}
-          {captured.selection !== null && (
-            <SelectionMenuRows
-              selection={captured.selection}
-              onAddExcerpt={onAddExcerpt}
-              onDone={done}
-            />
-          )}
-        </Menu>
-      )}
-    </Dropdown>
+      <DropdownMenuTrigger>{null}</DropdownMenuTrigger>
+      <DropdownMenuContent
+        portal={{ direction: "down", align: "left" }}
+        menuClass="w-max min-w-36 max-w-[calc(100vw-2rem)]"
+        density="sm"
+      >
+        {captured !== null && (
+          <>
+            {captured.linkHref !== null && (
+              <StreamLinkRows href={captured.linkHref} onDone={() => done(captured.selection)} />
+            )}
+            {captured.linkHref !== null && captured.selection !== null && <DropdownMenuSeparator />}
+            {captured.selection !== null && (
+              <SelectionMenuRows
+                selection={captured.selection}
+                onAddExcerpt={onAddExcerpt}
+                onDone={done}
+              />
+            )}
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 
   return { open: menu.open && captured !== null, hostRef: menu.rowRef, hostProps, panel };

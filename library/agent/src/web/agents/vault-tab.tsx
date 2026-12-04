@@ -15,15 +15,21 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { VaultEntryInfo, VaultUpdateRequest } from "@prismshadow/penguin-server/api";
+import type { Failure } from "@prismshadow/penguin-ui";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertStrip,
   Button,
-  ConfirmModal,
   HelpFold,
-  NoticeStrip,
   SettingsEmpty,
   Waiting,
   toastSuccess,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -37,7 +43,6 @@ import {
 import { AiCreateModal, AiCreateButtons } from "@prismshadow/penguin-web/internal-hub";
 import { usePromptInjection } from "./prompt-injection-controls";
 import { VaultAddDialog } from "./vault-add-dialog";
-import type { Failure } from "@prismshadow/penguin-ui";
 
 export function VaultTab({
   agentId,
@@ -222,9 +227,9 @@ export function VaultTab({
         onClose={() => setAiAdding(false)}
         title={S.vault.aiAddTitle}
         intro={
-          <NoticeStrip tone="attention" className="rounded-md border px-2.5 py-1.5">
+          <AlertStrip tone="attention" className="rounded-md border px-2.5 py-1.5">
             {S.vault.aiAddIntro}
-          </NoticeStrip>
+          </AlertStrip>
         }
         placeholder={S.vault.aiAddPlaceholder}
         examples={S.vault.aiAddExamples}
@@ -233,20 +238,24 @@ export function VaultTab({
         machineId={machineId}
       />
 
-      {/* Delete confirmation (shared ConfirmModal, same pattern as Agent / Session deletion). */}
-      <ConfirmModal
-        open={deleting !== null}
-        title={S.vault.deleteTitle}
-        busy={busy}
-        onClose={() => setDeleting(null)}
-        onConfirm={() => void confirmRemove()}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deleting !== null ? S.vault.deleteConfirm(deleting) : ""}
-        </p>
-      </ConfirmModal>
+      {/* Delete confirmation (shared AlertDialog, same pattern as Agent / Session deletion). */}
+      <AlertDialog open={deleting !== null} onClose={() => setDeleting(null)}>
+        <AlertDialogContent title={S.vault.deleteTitle}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {deleting !== null ? S.vault.deleteConfirm(deleting) : ""}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy} onClick={() => setDeleting(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={() => void confirmRemove()}>
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
     </div>

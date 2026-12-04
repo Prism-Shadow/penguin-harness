@@ -8,17 +8,21 @@
  */
 import type { PluginConfigField } from "@prismshadow/penguin-server/api";
 import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "@prismshadow/penguin-ui/icons";
+import {
   Button,
   FieldError,
   FieldHint,
-  FieldLabel,
-  GlyphIcon,
-  ICONS,
   ICON_SIZE,
   InfoPopover,
   Input,
+  Label,
   Select,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import { localizedText, S } from "@prismshadow/penguin-web/internal";
 import type { Locale } from "@prismshadow/penguin-web/internal";
 import { ICON_BUTTON } from "./plugin-config-table-cells";
@@ -74,12 +78,12 @@ export function ConfigListEditor({
     <div className="block">
       <span className="mb-1 flex items-center gap-1">
         {label !== "" && (
-          <FieldLabel
+          <Label
             {...(field.required !== undefined ? { required: field.required } : {})}
             block={false}
           >
             {label}
-          </FieldLabel>
+          </Label>
         )}
         {info !== undefined && <InfoPopover label={label}>{info}</InfoPopover>}
       </span>
@@ -134,7 +138,7 @@ export function ConfigListEditor({
                   onClick={() => move(index, -1)}
                   className={`${ICON_BUTTON} shrink-0`}
                 >
-                  <GlyphIcon d={ICONS.chevronUp} size={ICON_SIZE.iconButton} />
+                  <ChevronUpIcon size={ICON_SIZE.iconButton} />
                 </button>
                 <button
                   type="button"
@@ -144,7 +148,7 @@ export function ConfigListEditor({
                   onClick={() => move(index, 1)}
                   className={`${ICON_BUTTON} shrink-0`}
                 >
-                  <GlyphIcon d={ICONS.chevronDown} size={ICON_SIZE.iconButton} />
+                  <ChevronDownIcon size={ICON_SIZE.iconButton} />
                 </button>
               </>
             )}
@@ -156,7 +160,7 @@ export function ConfigListEditor({
               onClick={() => set(lines.filter((_, i) => i !== index))}
               className={`${ICON_BUTTON} shrink-0`}
             >
-              <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
+              <Trash2Icon size={ICON_SIZE.iconButton} />
             </button>
           </div>
         ))}
@@ -167,7 +171,7 @@ export function ConfigListEditor({
             disabled={disabled || lines.length >= cap}
             onClick={add}
           >
-            <GlyphIcon d={ICONS.plus} size={ICON_SIZE.inlineGlyph} />
+            <PlusIcon size={ICON_SIZE.inlineGlyph} />
             {S.settings.pluginListAdd}
           </Button>
         </div>

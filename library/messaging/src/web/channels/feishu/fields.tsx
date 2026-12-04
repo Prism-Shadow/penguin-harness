@@ -1,5 +1,5 @@
 /** Feishu's credential section: App ID (console link at its corner), App Secret, API domain. */
-import { Input, PasswordInput } from "@prismshadow/penguin-ui";
+import { Input, PasswordInput } from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ChannelFieldsProps } from "../channel-form";
 import { CornerLinkedField, ExternalLink, StoredSecretRow, errorText } from "../fields-kit";

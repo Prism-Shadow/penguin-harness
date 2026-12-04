@@ -8,7 +8,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { CopyButton, HelpFold, Select, Textarea } from "@prismshadow/penguin-ui";
+import { CopyButton, HelpFold, Select, Textarea } from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   agentDisplayName,

@@ -19,19 +19,24 @@
  */
 import { useId, useState, type ReactNode } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
+import {
+  AlertTriangleIcon,
+  CheckCircle2Icon,
+  HelpCircleIcon,
+  MinusIcon,
+  type NamedIcon,
+} from "../../../primitives/lucide-icons";
 import { HelpFoldToggle } from "../../overlays/info-popover/help-fold";
 
 /** `ok` holds; `action` needs a person; `unknown` could not be told yet; `na` does not apply here. */
 export type ChecklistState = "ok" | "action" | "unknown" | "na";
 
 /** Each state's mark: a shape of its own, so the states part without colour. */
-const MARK: Readonly<Record<ChecklistState, { glyph: string; ink: string }>> = {
-  ok: { glyph: ICONS.checkCircle, ink: "text-tone-success-fg" },
-  action: { glyph: ICONS.triangleAlert, ink: "text-tone-attention-fg" },
-  unknown: { glyph: ICONS.helpCircle, ink: "text-fg-muted" },
-  na: { glyph: ICONS.minus, ink: "text-fg-muted" },
+const MARK: Readonly<Record<ChecklistState, { Icon: NamedIcon; ink: string }>> = {
+  ok: { Icon: CheckCircle2Icon, ink: "text-tone-success-fg" },
+  action: { Icon: AlertTriangleIcon, ink: "text-tone-attention-fg" },
+  unknown: { Icon: HelpCircleIcon, ink: "text-fg-muted" },
+  na: { Icon: MinusIcon, ink: "text-fg-muted" },
 };
 
 /** The rows, as one ruled list. */
@@ -77,7 +82,9 @@ export function ChecklistRow({
 }: ChecklistRowProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const mark = MARK[state as ChecklistState] ?? MARK.unknown;
+  const { Icon: MarkIcon, ink } = Object.hasOwn(MARK, state)
+    ? MARK[state as ChecklistState]
+    : MARK.unknown;
   const hasDetails = details !== undefined && details !== null && details !== "";
   return (
     <li data-check={id} data-state={state} className="py-2.5 first:pt-0 last:pb-0">
@@ -87,9 +94,9 @@ export function ChecklistRow({
             role="img"
             aria-label={stateLabel}
             data-tooltip={stateLabel}
-            className={`inline-flex shrink-0 ${mark.ink}`}
+            className={`inline-flex shrink-0 ${ink}`}
           >
-            <GlyphIcon d={mark.glyph} size={ICON_SIZE.rowLead} />
+            <MarkIcon size={ICON_SIZE.rowLead} />
           </span>
           {/* A shared minimum, so the findings of short labels start in one column. */}
           <span className="shrink-0 text-sm font-medium sm:min-w-28">{label}</span>

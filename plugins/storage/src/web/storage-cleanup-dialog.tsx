@@ -15,19 +15,28 @@
  *   removes, says what went, what it freed and what was left, closes, and the page measures again.
  */
 import { useEffect, useState } from "react";
+import { ReviewList, type ReviewGroup, type ReviewItem } from "@prismshadow/penguin-ui";
 import {
-  ConfirmModal,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Input,
-  Modal,
-  ReviewList,
   SettingsEmpty,
   Spinner,
   Waiting,
   toastAttention,
   toastInfo,
   toastSuccess,
-} from "@prismshadow/penguin-ui";
-import type { ReviewGroup, ReviewItem } from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import { useStore } from "zustand/react";
 import {
   formatDateTime,
@@ -188,84 +197,98 @@ export function StorageCleanupDialog({
   const review = state.review;
   return (
     <>
-      <Modal
-        open
-        title={S.storage.cleanTemp}
-        onClose={close}
-        widthClass="sm:max-w-2xl"
-        footer={
-          <ReviewFoot
-            count={count}
-            bytes={bytes}
-            busy={state.busy}
-            onDelete={() => setConfirming(true)}
-          />
-        }
-      >
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span>{S.storage.temp.idleBefore}</span>
-            <div className="w-24">
-              <Input
-                size="sm"
-                type="number"
-                inputMode="numeric"
-                min={CLEANUP_MIN_DAYS}
-                max={CLEANUP_MAX_DAYS}
-                aria-label={S.storage.temp.idleDays}
-                value={days}
-                onChange={(e) => setDays(e.target.value)}
-              />
-            </div>
-            <span>{S.storage.temp.idleAfter}</span>
-            {state.loading && review !== null && (
-              <Spinner size="xs" label={S.storage.temp.reviewing} />
-            )}
-          </div>
-          {review === null ? (
-            state.error !== null ? (
-              <SettingsEmpty>{S.storage.temp.reviewFailed(state.error)}</SettingsEmpty>
-            ) : (
-              <div className="space-y-3">
-                <p className="inline-flex items-center gap-1.5 text-xs text-fg-muted">
+      <Dialog open onClose={close}>
+        <DialogContent widthClass="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{S.storage.cleanTemp}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span>{S.storage.temp.idleBefore}</span>
+                <div className="w-24">
+                  <Input
+                    size="sm"
+                    type="number"
+                    inputMode="numeric"
+                    min={CLEANUP_MIN_DAYS}
+                    max={CLEANUP_MAX_DAYS}
+                    aria-label={S.storage.temp.idleDays}
+                    value={days}
+                    onChange={(e) => setDays(e.target.value)}
+                  />
+                </div>
+                <span>{S.storage.temp.idleAfter}</span>
+                {state.loading && review !== null && (
                   <Spinner size="xs" label={S.storage.temp.reviewing} />
-                  <span aria-hidden>{S.storage.temp.reviewing}</span>
-                </p>
-                <Waiting rows={4} />
+                )}
               </div>
-            )
-          ) : (
-            <>
-              {state.error !== null && (
-                <p className="text-xs text-fg-muted">{S.storage.temp.reviewFailed(state.error)}</p>
-              )}
-              {review.items.length === 0 ? (
-                <SettingsEmpty>{S.storage.temp.empty}</SettingsEmpty>
+              {review === null ? (
+                state.error !== null ? (
+                  <SettingsEmpty>{S.storage.temp.reviewFailed(state.error)}</SettingsEmpty>
+                ) : (
+                  <div className="space-y-3">
+                    <p className="inline-flex items-center gap-1.5 text-xs text-fg-muted">
+                      <Spinner size="xs" label={S.storage.temp.reviewing} />
+                      <span aria-hidden>{S.storage.temp.reviewing}</span>
+                    </p>
+                    <Waiting rows={4} />
+                  </div>
+                )
               ) : (
-                <ReviewList
-                  groups={cleanupGroups(review.items)}
-                  selected={state.selected}
-                  onChange={(next) => store.getState().setSelected(next)}
-                  labels={reviewLabels()}
-                />
+                <>
+                  {state.error !== null && (
+                    <p className="text-xs text-fg-muted">
+                      {S.storage.temp.reviewFailed(state.error)}
+                    </p>
+                  )}
+                  {review.items.length === 0 ? (
+                    <SettingsEmpty>{S.storage.temp.empty}</SettingsEmpty>
+                  ) : (
+                    <ReviewList
+                      groups={cleanupGroups(review.items)}
+                      selected={state.selected}
+                      onChange={(next) => store.getState().setSelected(next)}
+                      labels={reviewLabels()}
+                    />
+                  )}
+                </>
               )}
-            </>
-          )}
-        </div>
-      </Modal>
-      <ConfirmModal
+            </div>
+          </DialogBody>
+          <DialogFooter>
+            <ReviewFoot
+              count={count}
+              bytes={bytes}
+              busy={state.busy}
+              onDelete={() => setConfirming(true)}
+            />
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <AlertDialog
         open={confirming}
-        title={S.storage.temp.confirmTitle(count)}
-        confirmLabel={S.storage.delete}
-        cancelLabel={S.storage.cancel}
-        busy={state.busy}
         onClose={() => (state.busy ? undefined : setConfirming(false))}
-        onConfirm={() => void remove()}
       >
-        <p className="text-sm text-fg-muted">
-          {S.storage.temp.confirmBody(count, formatSize(bytes))}
-        </p>
-      </ConfirmModal>
+        <AlertDialogContent title={S.storage.temp.confirmTitle(count)}>
+          <AlertDialogBody>
+            <p className="text-sm text-fg-muted">
+              {S.storage.temp.confirmBody(count, formatSize(bytes))}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => (state.busy ? undefined : setConfirming(false))}
+              disabled={state.busy}
+            >
+              {S.storage.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void remove()} disabled={state.busy}>
+              {S.storage.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

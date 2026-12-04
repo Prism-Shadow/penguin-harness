@@ -4,7 +4,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { SkillMetadataItem } from "@prismshadow/penguin-server/api";
-import { toastSuccess } from "@prismshadow/penguin-ui";
+import { toastSuccess } from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   api,

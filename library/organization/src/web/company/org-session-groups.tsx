@@ -35,20 +35,23 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import {
   ActivityIcon,
-  Button,
   CloseIcon,
-  Dropdown,
   FolderSection,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
   NAV_FILL,
   RailDivider,
-  Waiting,
   railItemClass,
-  toastSuccess,
   useRowContextMenu,
 } from "@prismshadow/penguin-ui";
+import { AlertCircleIcon, SendIcon } from "@prismshadow/penguin-ui/icons";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  ICON_GAP,
+  ICON_SIZE,
+  Waiting,
+  toastSuccess,
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   S,
@@ -59,7 +62,6 @@ import {
   useProject,
   useLiveSessionStatuses,
   writeClipboard,
-  Icon,
   DESK_ROW_ACTIONS,
   SessionRowHoverActions,
   SessionRowMenuRows,
@@ -76,7 +78,6 @@ import { useCompany } from "./company-state";
 
 import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
 
-import { INVALID_ICON } from "./shared";
 import {
   deskRowLabel,
   deskRows,
@@ -257,7 +258,7 @@ function DeskRow({
               data-tooltip={S.messaging.enabledIndicator[messagingChannel]}
               className="shrink-0 text-gray-400 dark:text-gray-500"
             >
-              <Icon d={ICONS.paperPlane} size={ICON_SIZE.rowMark} />
+              <SendIcon size={ICON_SIZE.rowMark} />
               <span className="sr-only">{S.messaging.enabledIndicator[messagingChannel]}</span>
             </span>
           )}
@@ -278,7 +279,7 @@ function DeskRow({
               data-tooltip={S.company.sessionList.agentMissing}
               className={`shrink-0 ${toneInk.danger}`}
             >
-              <Icon d={INVALID_ICON} size={ICON_SIZE.rowMark} />
+              <AlertCircleIcon size={ICON_SIZE.rowMark} />
               <span className="sr-only">{S.company.sessionList.agentMissing}</span>
             </span>
           )}
@@ -295,23 +296,26 @@ function DeskRow({
           <>
             {/* `contents` keeps this wrapper out of the row's flex layout: it draws no box of
                 its own and the panel is portaled against the point the gesture landed on. */}
-            <Dropdown
+            <DropdownMenu
               open={ctx.open}
-              setOpen={ctx.setOpen}
-              portal={{ direction: "down", align: "left" }}
+              onOpenChange={ctx.setOpen}
               anchorRect={ctx.anchor}
               anchorOwner={ctx.anchorOwner}
               returnFocus={ctx.returnFocus}
               className="contents"
-              menuClass="w-36"
-              button={null}
             >
-              <SessionRowMenuRows
-                actions={DESK_ROW_ACTIONS}
-                state={DESK_ROW_STATE}
-                onRun={runFromMenu}
-              />
-            </Dropdown>
+              <DropdownMenuContent
+                bare
+                portal={{ direction: "down", align: "left" }}
+                menuClass="w-36"
+              >
+                <SessionRowMenuRows
+                  actions={DESK_ROW_ACTIONS}
+                  state={DESK_ROW_STATE}
+                  onRun={runFromMenu}
+                />
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         )}
       </div>

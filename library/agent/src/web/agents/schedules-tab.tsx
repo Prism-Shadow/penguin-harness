@@ -25,21 +25,26 @@ import type {
   ScheduleStatus,
 } from "@prismshadow/penguin-server/api";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Badge,
   Button,
-  ConfirmModal,
   HelpFold,
   SettingsEmpty,
   Table,
   TableBody,
   TableCell,
   TableHead,
-  TableHeaderCell,
+  TableHeader,
   TableRow,
   Waiting,
   toastSuccess,
   type BadgeStyle,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -210,15 +215,17 @@ export function SchedulesTab({
         </div>
       ) : (
         <Table tableClassName="min-w-[720px]">
-          <TableHead>
-            <TableHeaderCell>{S.common.name}</TableHeaderCell>
-            <TableHeaderCell>{S.schedule.colStatus}</TableHeaderCell>
-            <TableHeaderCell>{S.schedule.colPeriod}</TableHeaderCell>
-            <TableHeaderCell>{S.schedule.colTarget}</TableHeaderCell>
-            <TableHeaderCell>{S.schedule.colFireTimes}</TableHeaderCell>
-            <TableHeaderCell>{S.schedule.colQueued}</TableHeaderCell>
-            {isOwner && <TableHeaderCell />}
-          </TableHead>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{S.common.name}</TableHead>
+              <TableHead>{S.schedule.colStatus}</TableHead>
+              <TableHead>{S.schedule.colPeriod}</TableHead>
+              <TableHead>{S.schedule.colTarget}</TableHead>
+              <TableHead>{S.schedule.colFireTimes}</TableHead>
+              <TableHead>{S.schedule.colQueued}</TableHead>
+              {isOwner && <TableHead />}
+            </TableRow>
+          </TableHeader>
           <TableBody>
             {schedules.map((item) => (
               <TableRow key={item.name}>
@@ -341,20 +348,24 @@ export function SchedulesTab({
         machineId={machineId}
       />
 
-      {/* Delete confirmation (shared ConfirmModal, same pattern as Vault / Agent deletion). */}
-      <ConfirmModal
-        open={deleting !== null}
-        title={S.schedule.deleteTitle}
-        busy={busy}
-        onClose={() => setDeleting(null)}
-        onConfirm={() => void confirmRemove()}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deleting !== null ? S.schedule.deleteConfirm(deleting) : ""}
-        </p>
-      </ConfirmModal>
+      {/* Delete confirmation (shared AlertDialog, same pattern as Vault / Agent deletion). */}
+      <AlertDialog open={deleting !== null} onClose={() => setDeleting(null)}>
+        <AlertDialogContent title={S.schedule.deleteTitle}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {deleting !== null ? S.schedule.deleteConfirm(deleting) : ""}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy} onClick={() => setDeleting(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={() => void confirmRemove()}>
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
     </div>

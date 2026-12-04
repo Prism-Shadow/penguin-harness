@@ -22,22 +22,25 @@ import type {
   PluginSetupKeyItem,
   VaultUpdateRequest,
 } from "@prismshadow/penguin-server/api";
+import { FactList, FactRow, ICONS } from "@prismshadow/penguin-ui";
+import { ExternalLinkIcon, IconGlyph } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
-  FactList,
-  FactRow,
-  GlyphIcon,
-  ICONS,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   ICON_GAP,
   ICON_SIZE,
-  Modal,
   PasswordInput,
   RuledSection,
   Skeleton,
   toastSuccess,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -59,7 +62,7 @@ function Mark({ glyph, tone, sentence }: { glyph: string; tone: Tone; sentence: 
       data-tooltip-content="text"
       className="inline-flex shrink-0"
     >
-      <GlyphIcon d={glyph} size={ICON_SIZE.inlineGlyph} className={toneInk[tone]} />
+      <IconGlyph d={glyph} size={ICON_SIZE.inlineGlyph} className={toneInk[tone]} />
     </span>
   );
 }
@@ -332,12 +335,60 @@ export function McpSetUpModal({
   };
 
   return (
-    <Modal
-      open
-      title={S.plugins.setUpTitle(title, agentName)}
-      onClose={requestClose}
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{S.plugins.setUpTitle(title, agentName)}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-3">
+            <p className="text-xs text-fg-muted">{S.plugins.setUpDesc}</p>
+            {present === null && error === null && <Skeleton className="h-16 w-full" />}
+            {present !== null &&
+              keys.map((item) =>
+                present.has(item.key) ? (
+                  <p
+                    key={item.key}
+                    className={`flex items-center ${ICON_GAP.row} text-xs`}
+                    data-tooltip={S.plugins.setUpKeySetHint}
+                    data-tooltip-content="text"
+                    data-tooltip-extra
+                  >
+                    <span className="font-mono text-fg">{item.key}</span>
+                    <span className="text-fg-muted">{S.plugins.setUpKeySet}</span>
+                  </p>
+                ) : (
+                  <div key={item.key} className="space-y-1">
+                    <PasswordInput
+                      size="sm"
+                      label={setupKeyLabel(item, locale)}
+                      {...(item.help !== undefined && !isLink(item.help)
+                        ? { hint: item.help }
+                        : {})}
+                      value={values[item.key] ?? ""}
+                      onChange={(e) => form.patch({ [item.key]: e.target.value })}
+                      className="font-mono"
+                      placeholder={item.key}
+                      autoComplete="off"
+                    />
+                    {item.help !== undefined && isLink(item.help) && (
+                      <a
+                        href={item.help}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex items-center ${ICON_GAP.tight} text-xs text-fg-muted hover:text-fg`}
+                      >
+                        <ExternalLinkIcon size={ICON_SIZE.inlineGlyph} />
+                        {S.plugins.setUpHelpLink}
+                      </a>
+                    )}
+                  </div>
+                ),
+              )}
+            {error !== null && <p className={`text-xs ${toneInk.danger}`}>{error}</p>}
+          </div>
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
@@ -349,53 +400,8 @@ export function McpSetUpModal({
           >
             {S.common.save}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <p className="text-xs text-fg-muted">{S.plugins.setUpDesc}</p>
-        {present === null && error === null && <Skeleton className="h-16 w-full" />}
-        {present !== null &&
-          keys.map((item) =>
-            present.has(item.key) ? (
-              <p
-                key={item.key}
-                className={`flex items-center ${ICON_GAP.row} text-xs`}
-                data-tooltip={S.plugins.setUpKeySetHint}
-                data-tooltip-content="text"
-                data-tooltip-extra
-              >
-                <span className="font-mono text-fg">{item.key}</span>
-                <span className="text-fg-muted">{S.plugins.setUpKeySet}</span>
-              </p>
-            ) : (
-              <div key={item.key} className="space-y-1">
-                <PasswordInput
-                  size="sm"
-                  label={setupKeyLabel(item, locale)}
-                  {...(item.help !== undefined && !isLink(item.help) ? { hint: item.help } : {})}
-                  value={values[item.key] ?? ""}
-                  onChange={(e) => form.patch({ [item.key]: e.target.value })}
-                  className="font-mono"
-                  placeholder={item.key}
-                  autoComplete="off"
-                />
-                {item.help !== undefined && isLink(item.help) && (
-                  <a
-                    href={item.help}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`inline-flex items-center ${ICON_GAP.tight} text-xs text-fg-muted hover:text-fg`}
-                  >
-                    <GlyphIcon d={ICONS.externalLink} size={ICON_SIZE.inlineGlyph} />
-                    {S.plugins.setUpHelpLink}
-                  </a>
-                )}
-              </div>
-            ),
-          )}
-        {error !== null && <p className={`text-xs ${toneInk.danger}`}>{error}</p>}
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

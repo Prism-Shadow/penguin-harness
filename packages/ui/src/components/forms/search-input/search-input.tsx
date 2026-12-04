@@ -19,9 +19,8 @@
  */
 import { forwardRef, useCallback, useRef } from "react";
 import type { InputHTMLAttributes, KeyboardEvent } from "react";
+import { SearchIcon } from "../../../primitives/lucide-icons";
 import { useUiStrings } from "../../../strings";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
 import { CloseIcon } from "../../icons/marks/marks";
 import { controlBase } from "../field/field";
 import { noAutofill, sizeTextClass } from "../input/input";
@@ -149,8 +148,7 @@ export const SearchInput = forwardRef<HTMLInputElement, SearchInputProps>(functi
   return (
     <div className={`relative ${className}`}>
       {icon && (
-        <GlyphIcon
-          d={ICONS.search}
+        <SearchIcon
           size={MARK_SIZE[size]}
           className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${geometry.iconAt} text-fg-subtle`}
         />

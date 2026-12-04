@@ -1,8 +1,8 @@
 /** A system application's mark. The shared shape and the active theme's glyph also fit folder
  * previews and window titles. Built-in applications have their own colour fields. */
+import { IconGlyph } from "../../../primitives/lucide-icons";
 import { AppIconShape, APP_ICON_PX } from "../app-icon-shape/app-icon-shape";
 import { sessionToolArt } from "./session-tool-art";
-import { GlyphIcon } from "../glyph-icon/glyph-icon";
 
 const colors = new Map<string, readonly [string, string]>([
   ["models", ["violet", "blue"]],
@@ -39,7 +39,7 @@ export function GlyphAppIcon({
       className={`flex items-center justify-center ${palette ? "text-accent-fg" : "bg-fill-neutral text-fg"} ${className}`}
     >
       {artwork || (
-        <GlyphIcon d={d} size={Math.max(10, Math.round(size * (palette ? 0.69 : 0.5)))} />
+        <IconGlyph d={d} size={Math.max(10, Math.round(size * (palette ? 0.69 : 0.5)))} />
       )}
     </AppIconShape>
   );

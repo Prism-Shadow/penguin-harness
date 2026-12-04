@@ -13,21 +13,15 @@
  */
 import { useId, useState } from "react";
 import { createPortal } from "react-dom";
-import {
-  GlyphIcon,
-  ICON_SIZE,
-  KeyValue,
-  KeyValueRow,
-  TokenDonut,
-  usePortalPanel,
-} from "@prismshadow/penguin-ui";
+import { TokenDonut, usePortalPanel } from "@prismshadow/penguin-ui";
+import { ICON_SIZE, KeyValue, KeyValueRow } from "@prismshadow/penguin-ui/primitives";
+import { DatabaseIcon } from "@prismshadow/penguin-ui/icons";
 import {
   S,
   computeTps,
   formatPercent,
   formatTps,
   humanizeTokens,
-  STAT_ICONS,
 } from "@prismshadow/penguin-web/internal";
 import { hitRateOf, inputOf } from "./round-facts";
 import type { Buckets } from "./round-facts";
@@ -135,7 +129,7 @@ export function ContextRingButton({
             hint={false}
           />
         ) : (
-          <GlyphIcon d={STAT_ICONS.tokens} size={ICON_SIZE.iconButton} />
+          <DatabaseIcon size={ICON_SIZE.iconButton} />
         )}
       </button>
       {open &&

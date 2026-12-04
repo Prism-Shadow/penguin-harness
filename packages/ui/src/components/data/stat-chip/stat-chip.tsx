@@ -16,7 +16,7 @@
  */
 import type { ReactNode } from "react";
 import { ICON_GAP } from "../../../icon-scale";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { IconGlyph } from "../../../primitives/lucide-icons";
 
 export function StatChip({
   glyph,
@@ -51,7 +51,7 @@ export function StatChip({
       aria-label={label}
       className={`${display} items-center ${ICON_GAP.tight} tabular-nums`}
     >
-      <GlyphIcon d={glyph} />
+      <IconGlyph d={glyph} />
       {compactValue !== undefined && compactValue !== value ? (
         <>
           <span className="sm:hidden">{compactValue}</span>

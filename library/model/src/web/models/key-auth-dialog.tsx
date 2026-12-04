@@ -13,7 +13,16 @@ import {
   failureNode,
   toldNode,
 } from "@prismshadow/penguin-web/internal";
-import { Button, Modal, Spinner } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Spinner,
+} from "@prismshadow/penguin-ui/primitives";
 const POLL_MS = 3_000;
 
 type Phase = "starting" | "ready" | "waiting" | "applying" | "failed" | "done";
@@ -281,41 +290,44 @@ export function KeyAuthDialog({
     );
 
   return (
-    <Modal
-      open
-      title={S.models.oauthTitle(providerLabel)}
-      onClose={close}
-      footer={
-        phase === "done" ? (
-          <Button size="sm" onClick={close}>
-            {S.common.close}
-          </Button>
-        ) : (
-          <>
+    <Dialog open onClose={close}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{S.models.oauthTitle(providerLabel)}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-3">
+            <p className="text-sm text-gray-700 dark:text-gray-300">
+              {phase === "done" ? texts.appliedBody(applied) : texts.intro(count)}
+            </p>
+            {(phase === "starting" || phase === "waiting" || phase === "applying") && (
+              <p className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+                <Spinner size="xs" label={S.common.loading} />
+                {phase === "starting"
+                  ? S.models.platformKeyStarting
+                  : phase === "applying"
+                    ? S.models.platformKeyApplying
+                    : S.models.oauthWaiting}
+              </p>
+            )}
+            {error !== null && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+          </div>
+        </DialogBody>
+        <DialogFooter>
+          {phase === "done" ? (
             <Button size="sm" onClick={close}>
-              {S.common.cancel}
+              {S.common.close}
             </Button>
-            {primary}
-          </>
-        )
-      }
-    >
-      <div className="space-y-3">
-        <p className="text-sm text-gray-700 dark:text-gray-300">
-          {phase === "done" ? texts.appliedBody(applied) : texts.intro(count)}
-        </p>
-        {(phase === "starting" || phase === "waiting" || phase === "applying") && (
-          <p className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-            <Spinner size="xs" label={S.common.loading} />
-            {phase === "starting"
-              ? S.models.platformKeyStarting
-              : phase === "applying"
-                ? S.models.platformKeyApplying
-                : S.models.oauthWaiting}
-          </p>
-        )}
-        {error !== null && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-      </div>
-    </Modal>
+          ) : (
+            <>
+              <Button size="sm" onClick={close}>
+                {S.common.cancel}
+              </Button>
+              {primary}
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

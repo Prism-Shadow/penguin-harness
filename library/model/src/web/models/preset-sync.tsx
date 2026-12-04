@@ -11,7 +11,17 @@
  * owns the busy flags and the table, and hands them in as a {@link PresetSyncHost}.
  */
 import type { ModelsResponse, PresetSyncMode } from "@prismshadow/penguin-server/api";
-import { Button, ConfirmModal, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Button,
+  toastInfo,
+  toastSuccess,
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError } from "@prismshadow/penguin-web/internal";
 /** What a catalog action needs from the page. */
@@ -101,34 +111,42 @@ export function AddNewModelsConfirm({
   onClose: () => void;
 }) {
   return (
-    <ConfirmModal
-      open
-      title={title}
-      tone="primary"
-      confirmLabel={S.models.syncNewPresets}
-      cancelLabel={S.common.cancel}
-      busy={busy}
-      onClose={onClose}
-      onConfirm={() => {
-        setSyncing(true);
-        void runPresetSync(host, "add").finally(() => {
-          setSyncing(false);
-          onClose();
-        });
-      }}
-    >
-      <div className="space-y-3">
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.models.syncNewPresetsHint}</p>
-        <p className="text-xs text-gray-500 dark:text-gray-400">{S.todo.willTouch}</p>
-        <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
-          {items.map((ref) => (
-            <li key={ref} className="px-3 py-1.5 font-mono text-xs">
-              {ref}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </ConfirmModal>
+    <AlertDialog open onClose={onClose}>
+      <AlertDialogContent title={title} tone="primary">
+        <AlertDialogBody>
+          <div className="space-y-3">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {S.models.syncNewPresetsHint}
+            </p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">{S.todo.willTouch}</p>
+            <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
+              {items.map((ref) => (
+                <li key={ref} className="px-3 py-1.5 font-mono text-xs">
+                  {ref}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onClose} disabled={busy}>
+            {S.common.cancel}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              setSyncing(true);
+              void runPresetSync(host, "add").finally(() => {
+                setSyncing(false);
+                onClose();
+              });
+            }}
+            disabled={busy}
+          >
+            {S.models.syncNewPresets}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -150,24 +168,30 @@ export function RestoreDefaultsConfirm({
   onClose: () => void;
 }) {
   return (
-    <ConfirmModal
-      open
-      title={S.models.restoreDefaultsTitle}
-      tone="danger"
-      confirmLabel={S.models.restoreDefaults}
-      cancelLabel={S.common.cancel}
-      busy={busy}
-      onClose={onClose}
-      onConfirm={() => {
-        setSyncing(true);
-        void runPresetSync(host, "restore").finally(() => {
-          setSyncing(false);
-          onClose();
-        });
-      }}
-    >
-      <RestoreDefaultsBody />
-    </ConfirmModal>
+    <AlertDialog open onClose={onClose}>
+      <AlertDialogContent title={S.models.restoreDefaultsTitle} tone="danger">
+        <AlertDialogBody>
+          <RestoreDefaultsBody />
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onClose} disabled={busy}>
+            {S.common.cancel}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              setSyncing(true);
+              void runPresetSync(host, "restore").finally(() => {
+                setSyncing(false);
+                onClose();
+              });
+            }}
+            disabled={busy}
+          >
+            {S.models.restoreDefaults}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

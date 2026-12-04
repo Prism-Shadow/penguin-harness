@@ -10,22 +10,28 @@ description: >-
 
 # Frontend conventions
 
-`packages/web` is React 19 + Vite + Tailwind CSS 4, with no `cn`/`clsx`, no `tailwind-merge`, and no
-variants library. Classes are composed with template literals, and a component's variants are a
-`Record<Key, string>` next to it (`button.tsx`'s `VARIANT`, `input.tsx`'s `sizeClass`). Match
-that shape; do not introduce a styling dependency.
+`packages/web` is React 19 + Vite + Tailwind CSS 4. UI primitives use `shadcn/ui`-shaped compound
+components from `@prismshadow/penguin-ui/primitives` (`Dialog` + `DialogContent` + `DialogHeader` +
+`DialogTitle` + `DialogBody` + `DialogFooter`, `AlertDialog*`, `DropdownMenu*`, `Card*`, `Alert*`,
+`Tabs*`, `Table*`, `Button`, `Badge`, `Pill`, `Input`, `Select`, `Label`, `Separator`, `cn`), and
+named icon components from `@prismshadow/penguin-ui/icons` (`PlusIcon`, `SearchIcon`, `Trash2Icon`).
+Component variants stay plain `Record<Key, string>` maps inside `@prismshadow/penguin-ui` without
+external runtime styling libraries; `cn()` lives in `@prismshadow/penguin-ui/primitives` for safe
+class merging. Legacy prop-based exports (`Modal`, `ConfirmModal`, `Dropdown`, `Notice`) remain on
+`@prismshadow/penguin-ui` for compatibility while new and touched call sites use `/primitives`.
 
 This file records the decisions that already exist so they are not re-litigated per PR. Read
 `penguin-harness-dev` for the repo-wide contract (verification chain, changelog, two-repo layout).
 
 ## Start in the shared UI package
 
-Before adding or changing a control on any frontend, inspect `packages/ui/src/index.ts`,
-`packages/ui/src/site.ts` and the relevant component under `packages/ui/src/components/`. Reuse its component, hook or class helper. When it
-lacks the behavior needed by the app, extend that shared component and update its callers. A
-reusable interaction or visual rule belongs in `packages/ui`; each host supplies domain data,
-routing, translated labels, preference persistence and actions. Do not copy a shared control into a feature or patch its defaults in
-`packages/web/src/styles.css`.
+Before adding or changing a control on any frontend, inspect `packages/ui/src/primitives/index.ts`,
+`packages/ui/src/index.ts`, `packages/ui/src/site.ts` and the relevant component under
+`packages/ui/src/components/`. Reuse its component, hook or class helper. When it lacks the behavior
+needed by the app, extend that shared component and update its callers. A reusable interaction or
+visual rule belongs in `packages/ui`; each host supplies domain data, routing, translated labels,
+preference persistence and actions. Do not copy a shared control into a feature or patch its
+defaults in `packages/web/src/styles.css`.
 
 Extract a common component or hook when the same interaction appears in multiple places. Keep the
 abstraction at the concrete behavior being shared; a one-off business rule stays with its feature.
@@ -105,8 +111,9 @@ interactive cards and table rows use their shared UI component's cursor behavior
 
 Three maps, by the shape of the thing being coloured: `toneInk` (a glyph or a line of status text),
 `toneSurface` (a tinted pill with its own text — badges), `toneDot` (the 6px state dots). A
-notice that owns a row is the shared UI package's `NoticeStrip`, which takes the package's tone
-names (`busy` → `success`, `link` → `info`, `muted` → `neutral`); toasts render through it.
+notice that owns a row is `AlertStrip` from `@prismshadow/penguin-ui/primitives` (`NoticeStrip`
+underneath), which takes the package's tone names (`busy` → `success`, `link` → `info`,
+`muted` → `neutral`); toasts render through it.
 
 Rules:
 
@@ -228,12 +235,12 @@ Two forms, and **a title decides between them, not taste**:
 > **The circled "?" may only appear beside a title, or right of the total it breaks down. It
 > must never stand alone on its own line. Where it would stand alone, use the fold.**
 
-- **A title is present** → `InfoPopover` (`@prismshadow/penguin-ui`). A circled "?"
+- **A title is present** → `InfoPopover` (`@prismshadow/penguin-ui/primitives`). A circled "?"
   immediately after the section heading, the table column header, or the field label — the last of
   those via `Field`/`Input`/`Textarea`/`PasswordInput`/`Select`'s `info` prop. The "?" is an
   *anchored* mark: it reads as help only because it modifies the title it sits against, and it
   borrows that title's meaning instead of restating it.
-- **No title on the surface** → `HelpFold` (`@prismshadow/penguin-ui`). A compact row that
+- **No title on the surface** → `HelpFold` (`@prismshadow/penguin-ui/primitives`). A compact row that
   names itself and expands its explanation inline underneath. This is the Agent settings tabs:
   their name lives in the tab bar and the panel does not repeat it, so a "?" at the top of the
   panel would be a mark modifying nothing. A neighbouring `<Button>` does not rescue it — a
@@ -274,14 +281,19 @@ which is why the control needs an id. The UI package's `test/field.test.ts` guar
 
 ## Icons
 
-One renderer: `GlyphIcon` from `@prismshadow/penguin-ui`. A 24×24 path stroked at the theme's
-`--ui-icon-stroke` (1.7 in Primer), `stroke="currentColor"`, `fill="none"` (or `filled` for an "on"
-state); pass `decor="nav|group|menu|empty"` only where a label beside it already says what it says.
-Do not hand-write an `<svg>` or a `const *_ICON = "M…"` for a line icon — the paths live in one
-registry, `ICONS` (`packages/ui/src/components/icons/icons.ts`), keyed by the drawing (`robot`,
-`alarmClock`), and the app's manifests say which drawing stands for what (`lib/nav-icons.ts`,
-`lib/stat-icons.ts`, `GROUP_MODE_ICONS`). A new glyph is a registry entry; `test/icon-registry.test.ts`
-holds every feature file to the registry, and its `ALLOWLIST` is empty and stays empty.
+One renderer underneath: `IconGlyph` (`GlyphIcon`) from `@prismshadow/penguin-ui/icons`, exposed at
+call sites as named icon components from `@prismshadow/penguin-ui/icons` (`PlusIcon`, `SearchIcon`,
+`Trash2Icon`, `SettingsIcon`, etc., and `IconGlyph` for dynamic path strings). Each renders a 24×24
+path stroked at the theme's `--ui-icon-stroke` (1.7 in Primer), `stroke="currentColor"`,
+`fill="none"` (or `filled` for an "on" state); pass `decor="nav|group|menu|empty"` only where a
+label beside it already says what it says. Do not hand-write an `<svg>` or a `const *_ICON = "M…"`
+for a line icon — the paths live in one registry, `ICONS`
+(`packages/ui/src/components/icons/icons.ts`), keyed by the drawing (`robot`, `alarmClock`). Use
+`@prismshadow/penguin-ui/icons` for JSX marks, and `ICONS.<key>` where a manifest or slot prop takes
+a path string (`lib/nav-icons.ts`, `lib/stat-icons.ts`, `GROUP_MODE_ICONS`, `DropdownMenuItem`'s
+`glyph`). A new glyph is an `ICONS` registry entry plus its named wrapper in
+`packages/ui/src/primitives/lucide-icons.tsx`; `test/icon-registry.test.ts` holds every feature file
+to the registry, and its `ALLOWLIST` is empty and stays empty.
 
 **A glyph says what the state means, not a metaphor that happens to fit.** "Keep this out of the
 fold" is a favorite: `ICONS.star`, outline when off, `filled` when on (nav entries and model groups,
@@ -355,10 +367,11 @@ search box, a `Select` and a button of one rung line up. A choice in a toolbar i
 state's, the login card's submit, a list's "add a custom model". Wherever a button sits next to form
 controls it takes theirs — `sm`:
 
-- a `Modal` footer, on every button, as `ConfirmModal` always did. `Modal` owns the footer's wrapper
-  but not the buttons inside it, so this cannot be set in one place.
+- a `DialogFooter` (or legacy `Modal` footer), on every button, as `AlertDialog` (`ConfirmModal`)
+  always did. `DialogFooter` provides `"sm"` as its button-size context, and call sites pass
+  `size="sm"` explicitly where checked statically.
 - a dialog *body*, next to the fields it belongs with. The settings dialog's pages are separate
-  modules and nothing in one says it renders inside a Modal, which is how four of them kept the `md`
+  modules and nothing in one says it renders inside a Dialog, which is how four of them kept the `md`
   default and stood a rung above their own fields.
 - a page header's toolbar that also holds a search box. The Models and Agents headers pair an
   `Input size="sm"` with a `size="sm"` action; their search wrappers differ (`w-full shrink-0
@@ -390,7 +403,7 @@ mode, machines, workflows:
   written to the browser's cache through `writeCached` and applies at once, and its server write
   is batched and retried in the background — a failed write is neither rolled back nor toasted.
   A consequential switch asks first through
-  `ConfirmModal` and shows the stored state until confirmed — and joins
+  `AlertDialog` and shows the stored state until confirmed — and joins
   `test/consequential-confirms.test.ts`. A switch that acts on a typed value acts on the *saved*
   value: while that value has unsaved edits (or is missing, where the switch means nothing
   without it), disable it with a hint that says what to save (`S.settings.saveProxyAddressFirst`,
@@ -398,13 +411,13 @@ mode, machines, workflows:
 - **Typed controls commit on Save.** `Input`, `Textarea`, `PasswordInput`, numbers, URLs,
   key-value and lines editors, `TagInput`, table/list editors, prompt editors. Never on blur, never
   debounced, and never on Enter in a form of more than one field — Enter may submit a form whose
-  only field it is (an API key's name, a rename), and that is still the Save. Build the form on `useFormDraft(loaded, { scope })` from `@prismshadow/penguin-ui`:
+  only field it is (an API key's name, a rename), and that is still the Save. Build the form on `useFormDraft(loaded, { scope })` from `@prismshadow/penguin-ui/primitives`:
   bind `draft`/`patch`, compute inline `errors` from the draft, and render
   `<Button size="sm" variant="primary" disabled={!dirty || errors !== null || busy}>{S.common.save}</Button>`
   plus Cancel (a dialog) or Reset (`S.common.reset` on a page; `disabled={!dirty}`, no confirm).
   After a successful save call `adopt(response)`; after a failed one do nothing — the draft stays
   dirty and the error sits under its field. Save writes at once: no "save changes?" confirm before
-  an ordinary Save; a `ConfirmModal` precedes a save only when it overwrites or destroys something
+  an ordinary Save; an `AlertDialog` precedes a save only when it overwrites or destroys something
   else (a file on disk, an imported snapshot, restoring defaults, a delete, a price change that
   clears a promotion). A select, segmented control or radio inside such a form is a field of the
   form. A create-or-edit dialog of one record (an MCP server, a key, a schedule, a model, a
@@ -447,10 +460,10 @@ Checklist for a new settings surface:
    when the caller navigates, and the router would hold that navigation behind the prompt.
 4. Nothing to register: `test/form-commit-guard.test.ts` derives `FORM_MODULES` by scanning the
    web modules that call `useFormDraft` / `useUnsavedChanges` / `useGuardedClose`. It fails on an
-   `onBlur` save, a Save form that does not register, a `Modal` in a form module whose `onClose`
-   is not the guarded one, and a Save form in the Settings or Project settings scope without
-   `useSaving`. A module that closes a dialog without the guard needs an `EXCUSED_DIALOGS` entry
-   with its reason.
+   `onBlur` save, a Save form that does not register, a `Dialog` or `Modal` in a form module whose
+   `onClose` is not the guarded one, and a Save form in the Settings or Project settings scope
+   without `useSaving`. A module that closes a dialog without the guard needs an `EXCUSED_DIALOGS`
+   entry with its reason.
 5. Scenarios (a `@vitest-environment jsdom` suite on `test/helpers/dom.ts`): asks on each leave
    path when dirty, not when clean; Save held while clean or invalid; a failed save stays dirty;
    the switch beside the form writes alone and rolls back with a toast.
@@ -468,7 +481,7 @@ label carries `whitespace-nowrap` itself.
 Nowrap moves the pressure to the row: a button that cannot shrink pushes against its neighbours.
 The layout around it makes the room, chosen per site:
 
-- **the row wraps** — `flex-wrap` with a gap: the `Modal` foot, `ConfirmModal`, `CreateButtons`
+- **the row wraps** — `flex-wrap` with a gap: `DialogFooter`, `AlertDialogFooter`, `CreateButtons`
   and `SettingsSection`'s action row do, and so does a settings row's control group that can run out
   of room at phone width (a wrapped line keeps `justify-end`);
 - **the text beside it shrinks** — `min-w-0` + `truncate` on a name or a status sentence, or prose
@@ -613,11 +626,13 @@ Modals, drawers, sheets, the lightbox and `Dropdown` additionally register in th
 only acts on the topmost layer. A portal panel does not need to — capture plus `stopPropagation`
 already gets there first.
 
-A menu's rows are the package's Menu family, never a hand-built row: `Menu` (the list, `role="menu"`,
-density `md` for account and project menus, `sm` for a row's overflow and context menus) holding
-`MenuItem` (glyph, label, description, trailing note, `danger`, `checked`, `href`),
-`MenuRadioItem`, `MenuSeparator` and `MenuLabel`. The panel around them stays a `Dropdown`. A row
-outside a `Menu` is a plain button, for a panel that mixes rows with a search box or a listbox.
+A menu's rows are the package's DropdownMenu / Menu family, never a hand-built row:
+`DropdownMenu` + `DropdownMenuTrigger` + `DropdownMenuContent` (`density="md"` for account and
+project menus, `"sm"` for a row's overflow and context menus) holding `DropdownMenuItem` (glyph or
+leading icon, label, description, trailing note, `danger`, `checked`, `href`),
+`DropdownMenuRadioItem`, `DropdownMenuSeparator` and `DropdownMenuLabel` (backed underneath by
+`Dropdown`, `Menu`, `MenuItem`, `MenuRadioItem`, `MenuSeparator` and `MenuLabel`). A row outside a
+menu is a plain button, for a panel that mixes rows with a search box or a listbox.
 
 ## Layers: name one, never a number
 

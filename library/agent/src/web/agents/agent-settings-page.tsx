@@ -40,36 +40,39 @@ import type {
   AgentKernelUpdateResponse,
 } from "@prismshadow/penguin-server/api";
 import type { ToolPermission } from "@prismshadow/penguin-core/interfaces";
+import { AgentAvatar, PageFrame, PageHeader, UpdateDot } from "@prismshadow/penguin-ui";
+import { RotateCwIcon, Trash2Icon } from "@prismshadow/penguin-ui/icons";
 import {
-  AgentAvatar,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
   Card,
-  ConfirmModal,
-  GlyphIcon,
-  FieldLabel,
   ICON_SIZE,
-  ICONS,
   InfoPopover,
   Input,
+  Label,
   OptionMenu,
-  PageFrame,
-  PageHeader,
   Select,
   Switch,
   Table,
   TableBody,
   TableCell,
   TableHead,
-  TableHeaderCell,
+  TableHeader,
   TableRow,
   Tabs,
+  TabsList,
+  TabsTrigger,
   Textarea,
-  UpdateDot,
   Waiting,
   toastSuccess,
   useFormDraft,
   type OptionMenuChoice,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -403,16 +406,28 @@ export function AgentSettingsPage() {
       {/* The kernel update action lives in the Overview tab's Kernel section, so the trail
           from the Agents list has to cross the tab strip to reach it. */}
       <Tabs
-        items={tabs.map((t) =>
-          t.key === "overview" && data.config.kernelOutdated && !system
-            ? { ...t, badge: S.agent.kernelOutdatedHint }
-            : t,
-        )}
-        active={tab}
-        onChange={(next) => {
-          if (next !== tab) switchTab(next);
+        value={tab}
+        onValueChange={(next) => {
+          const match = tabs.find((t) => t.key === next);
+          if (match !== undefined && match.key !== tab) switchTab(match.key);
         }}
-      />
+      >
+        <TabsList>
+          {tabs.map((t) => (
+            <TabsTrigger
+              key={t.key}
+              value={t.key}
+              badge={
+                t.key === "overview" && data.config.kernelOutdated && !system
+                  ? S.agent.kernelOutdatedHint
+                  : undefined
+              }
+            >
+              {t.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       <AgentLocationContext.Provider value={machineId}>
         <div className="py-4">
           {tab === "overview" && system && <SystemAgentOverview data={data} />}
@@ -733,7 +748,7 @@ function OverviewTab({
                 aria-label={S.agent.kernelOutdatedHint}
                 className="self-center text-gray-500 dark:text-gray-400"
               >
-                <GlyphIcon d={ICONS.rotateCw} size={12} />
+                <RotateCwIcon size={12} />
               </span>
             </>
           ) : (
@@ -776,33 +791,42 @@ function OverviewTab({
       {/* Kernel update confirmation: lossless by design, but it still rewrites config fields —
           confirm-first like the sibling reset, with the primary (overwrite) tone rather than
           the reset's danger tone. */}
-      <ConfirmModal
-        open={kernelOpen}
-        title={S.agent.kernelUpdateTitle}
-        busy={kernelUpdating}
-        tone="primary"
-        onClose={() => setKernelOpen(false)}
-        onConfirm={() => void runKernelUpdate()}
-        confirmLabel={S.agent.kernelUpdateAction}
-        cancelLabel={S.common.cancel}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.agent.kernelUpdateConfirmBody}
-        </p>
-      </ConfirmModal>
+      <AlertDialog open={kernelOpen} onClose={() => setKernelOpen(false)}>
+        <AlertDialogContent title={S.agent.kernelUpdateTitle} tone="primary">
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {S.agent.kernelUpdateConfirmBody}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={kernelUpdating} onClick={() => setKernelOpen(false)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction disabled={kernelUpdating} onClick={() => void runKernelUpdate()}>
+              {S.agent.kernelUpdateAction}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Reset confirmation: overwriting customizations with the defaults is destructive, so it keeps the danger tone. */}
-      <ConfirmModal
-        open={resetOpen}
-        title={S.agent.resetConfigTitle}
-        busy={resetting}
-        onClose={() => setResetOpen(false)}
-        onConfirm={() => void runReset()}
-        confirmLabel={S.agent.resetConfigAction}
-        cancelLabel={S.common.cancel}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.agent.resetConfigConfirmBody}</p>
-      </ConfirmModal>
+      <AlertDialog open={resetOpen} onClose={() => setResetOpen(false)}>
+        <AlertDialogContent title={S.agent.resetConfigTitle}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {S.agent.resetConfigConfirmBody}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={resetting} onClick={() => setResetOpen(false)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction disabled={resetting} onClick={() => void runReset()}>
+              {S.agent.resetConfigAction}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -1003,7 +1027,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
               className="font-mono"
             />
             <div className="min-w-0">
-              <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
+              <Label>{S.chat.thinkingLevel}</Label>
               <ThinkingLevelSelect
                 variant="form"
                 value={thinkingLevel}
@@ -1235,23 +1259,25 @@ function ToolsTab({ data, onSave }: FormTabProps) {
   return (
     <div className="space-y-4">
       <Table tableClassName="min-w-[640px]">
-        <TableHead>
-          <TableHeaderCell>{S.common.name}</TableHeaderCell>
-          <TableHeaderCell>{S.agent.toolPermission}</TableHeaderCell>
-          <TableHeaderCell>{S.agent.toolTimeout}</TableHeaderCell>
-          <TableHeaderCell>{S.agent.toolMaxOutput}</TableHeaderCell>
-          <TableHeaderCell>
-            <span className="flex items-center gap-1.5">
-              {S.agent.toolCallDescription}
-              <InfoPopover label={S.agent.toolCallDescription}>
-                {S.agent.callDescriptionHint}
-              </InfoPopover>
-            </span>
-          </TableHeaderCell>
-          <TableHeaderCell>
-            <span className="sr-only">{S.common.actions}</span>
-          </TableHeaderCell>
-        </TableHead>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{S.common.name}</TableHead>
+            <TableHead>{S.agent.toolPermission}</TableHead>
+            <TableHead>{S.agent.toolTimeout}</TableHead>
+            <TableHead>{S.agent.toolMaxOutput}</TableHead>
+            <TableHead>
+              <span className="flex items-center gap-1.5">
+                {S.agent.toolCallDescription}
+                <InfoPopover label={S.agent.toolCallDescription}>
+                  {S.agent.callDescriptionHint}
+                </InfoPopover>
+              </span>
+            </TableHead>
+            <TableHead>
+              <span className="sr-only">{S.common.actions}</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
         <TableBody>
           {form.draft.map((row) => {
             const tool = stored.find((t) => t.name === row.name);
@@ -1316,7 +1342,7 @@ function ToolsTab({ data, onSave }: FormTabProps) {
                     onClick={() => setDeleting(row.name)}
                     className="inline-flex size-7 items-center justify-center text-fg-subtle hover:text-tone-danger-fg disabled:opacity-50"
                   >
-                    <GlyphIcon d={ICONS.trash} size={ICON_SIZE.rowLead} />
+                    <Trash2Icon size={ICON_SIZE.rowLead} />
                   </button>
                 </TableCell>
               </TableRow>
@@ -1325,21 +1351,33 @@ function ToolsTab({ data, onSave }: FormTabProps) {
         </TableBody>
       </Table>
 
-      <ConfirmModal
+      <AlertDialog
         open={deleting !== null}
-        title={S.agent.deleteTool}
         onClose={() => {
           if (!removing) setDeleting(null);
         }}
-        onConfirm={() => void removeTool()}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        busy={removing}
       >
-        <p className="text-sm text-fg-muted">
-          {deleting !== null ? S.agent.deleteToolBody(deleting) : ""}
-        </p>
-      </ConfirmModal>
+        <AlertDialogContent title={S.agent.deleteTool}>
+          <AlertDialogBody>
+            <p className="text-sm text-fg-muted">
+              {deleting !== null ? S.agent.deleteToolBody(deleting) : ""}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={removing}
+              onClick={() => {
+                if (!removing) setDeleting(null);
+              }}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction disabled={removing} onClick={() => void removeTool()}>
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <SaveRow
         dirty={form.dirty}
         valid={errors === null}

@@ -49,30 +49,51 @@ import { Link, useLocation, useNavigate } from "react-router";
 import type { AgentAuthor, AgentSummary } from "@prismshadow/penguin-server/api";
 import {
   AgentAvatar,
-  Pill,
+  ICONS,
+  PageFrame,
+  PageHeader,
+  Sparkline,
+  TodoNotice,
+  UpdatePill,
+} from "@prismshadow/penguin-ui";
+import {
+  BarChart3Icon,
+  Building2Icon,
+  ClockCompactIcon,
+  DownloadIcon,
+  IconGlyph,
+  LayoutPanelTopIcon,
+  MessageCircleTextIcon,
+  PlugIcon,
+  PlusGlyphIcon,
+  SettingsIcon,
+  Trash2Icon,
+  UnplugIcon,
+  UploadIcon,
+} from "@prismshadow/penguin-ui/icons";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertStrip,
   Button,
   Card,
   CollapsibleSection,
-  ConfirmModal,
   EmptyState,
-  GlyphIcon,
-  ICONS,
   ICON_GAP,
   ICON_SIZE,
   Input,
-  NoticeStrip,
-  PageFrame,
-  PageHeader,
+  Pill,
   RuledSection,
   Select,
   Skeleton,
   SkeletonCard,
   Waiting,
-  Sparkline,
-  TodoNotice,
-  UpdatePill,
   toastSuccess,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -129,22 +150,14 @@ import { CreateAgentDialog, pluginPickItems } from "./create-agent-dialog";
 import { AgentExportDialog } from "./agent-export-dialog";
 import { AgentImportDialog } from "./agent-import-dialog";
 import type { PluginPickItem } from "./create-agent-dialog";
-/** Card button icons (24x24 line path, rendered via GlyphIcon). */
+/** Card stat icons (24x24 line path, rendered via IconGlyph). */
 const CARD_ICONS = {
-  /** New chat (plus sign) */
-  newChat: ICONS.plus,
-  /** Delete (trash can) */
-  trash: ICONS.trash,
-  /** Total session count (chat bubble) */
-  sessions: ICONS.bubbleLines,
   /** Vault key count (key: bow + teeth) */
   vaultKeys: ICONS.key,
   /** Schedule count: the alarm clock every scheduled-task surface wears. */
   schedules: ICONS.alarmClock,
   /** Installed skill count: the open book every skill surface wears (skill-use's BOOK_ICON). */
   skills: ICONS.bookOpen,
-  /** Usage (bar chart, same as sidebar "Usage Center") */
-  usage: ICONS.barChart,
   /** Memory count: the brain every Memory surface wears; opens the settings tab. */
   memory: ICONS.brain,
 } as const;
@@ -166,7 +179,7 @@ export function AgentApiMark({ enabled }: { enabled: boolean }) {
   if (!enabled) return null;
   return (
     <span data-tooltip={S.agent.apiOn} className="shrink-0 text-fg-subtle">
-      <GlyphIcon d={ICONS.plug} size={ICON_SIZE.inlineGlyph} />
+      <PlugIcon size={ICON_SIZE.inlineGlyph} />
       <span className="sr-only">{S.agent.apiOn}</span>
     </span>
   );
@@ -609,7 +622,7 @@ export function AgentsPage() {
                 data-tooltip-extra
                 className={`shrink-0 ${toneInk.attention}`}
               >
-                <GlyphIcon d={ICONS.plugLifted} size={ICON_SIZE.inlineGlyph} />
+                <UnplugIcon size={ICON_SIZE.inlineGlyph} />
               </span>
             )}
             <AgentApiMark enabled={a.apiEnabled} />
@@ -646,7 +659,7 @@ export function AgentsPage() {
               key={e.orgId}
               className={`mt-1.5 flex min-w-0 items-center ${ICON_GAP.row} text-xs text-gray-500 dark:text-gray-400`}
             >
-              <GlyphIcon d={ICONS.building} size={ICON_SIZE.inlineGlyph} className="shrink-0" />
+              <Building2Icon size={ICON_SIZE.inlineGlyph} className="shrink-0" />
               <span className="min-w-0 truncate">{S.agent.employmentLine(e.orgName, e.title)}</span>
             </p>
           ))}
@@ -656,7 +669,7 @@ export function AgentsPage() {
                 className="inline-flex shrink-0 items-center gap-1 tabular-nums"
                 data-tooltip={S.agent.sessionCount(a.sessionCount)}
               >
-                <GlyphIcon d={CARD_ICONS.sessions} size={ICON_SIZE.inlineGlyph} />
+                <MessageCircleTextIcon size={ICON_SIZE.inlineGlyph} />
                 {a.sessionCount}
               </span>
             )}
@@ -705,7 +718,7 @@ export function AgentsPage() {
                   aria-label={label}
                   onClick={() => openSettingsTab(a.agentId, tab, machineId)}
                 >
-                  <GlyphIcon d={glyph} size={ICON_SIZE.inlineGlyph} />
+                  <IconGlyph d={glyph} size={ICON_SIZE.inlineGlyph} />
                   {count}
                 </button>
               ))}
@@ -717,7 +730,7 @@ export function AgentsPage() {
                 data-tooltip={S.agent.systemAppCount(systemAppCount)}
                 onClick={() => openSettingsTab(a.agentId, "workbenches", machineId)}
               >
-                <GlyphIcon d={ICONS.tiles} size={ICON_SIZE.inlineGlyph} />
+                <LayoutPanelTopIcon size={ICON_SIZE.inlineGlyph} />
                 {systemAppCount}
               </button>
             ) : (
@@ -726,7 +739,7 @@ export function AgentsPage() {
                 data-tooltip={`${S.agent.updatedAt} ${a.updatedAt ? formatDateTime(a.updatedAt) : "—"}`}
                 data-tooltip-extra={Boolean(a.updatedAt)}
               >
-                <GlyphIcon d={STAT_ICONS.elapsed} size={ICON_SIZE.inlineGlyph} />
+                <ClockCompactIcon size={ICON_SIZE.inlineGlyph} />
                 {a.updatedAt ? formatRelativeDays(a.updatedAt, locale) : "—"}
               </span>
             )}
@@ -761,7 +774,7 @@ export function AgentsPage() {
               {...(offReason !== null ? { title: offReason, "data-tooltip-extra": true } : {})}
               onClick={() => newChat(a.agentId, machineId)}
             >
-              <GlyphIcon d={CARD_ICONS.newChat} />
+              <PlusGlyphIcon />
               {S.chat.newSessionMenu}
             </Button>
           )}
@@ -771,7 +784,7 @@ export function AgentsPage() {
             {...(offReason !== null ? { title: offReason, "data-tooltip-extra": true } : {})}
             onClick={() => openSettings(a.agentId, machineId)}
           >
-            <GlyphIcon d={ICONS.gear} />
+            <SettingsIcon />
             {S.common.settings}
           </Button>
           {/* The usage center reads this server's records: a machine's Agent has none here. */}
@@ -783,11 +796,7 @@ export function AgentsPage() {
               disabled={machineId !== null}
               onClick={() => navigate(`/usage?agentId=${encodeURIComponent(a.agentId)}`)}
             >
-              <GlyphIcon
-                d={CARD_ICONS.usage}
-                size={15}
-                className="text-gray-600 dark:text-gray-300"
-              />
+              <BarChart3Icon size={15} className="text-gray-600 dark:text-gray-300" />
             </Button>
           )}
           {!system && (
@@ -798,8 +807,7 @@ export function AgentsPage() {
               disabled={!reachable}
               onClick={() => setExporting({ agent: a, on })}
             >
-              <GlyphIcon
-                d={ICONS.download}
+              <DownloadIcon
                 size={ICON_SIZE.iconButton}
                 className="text-gray-600 dark:text-gray-300"
               />
@@ -816,7 +824,7 @@ export function AgentsPage() {
               aria-label={S.agent.builtinUndeletable}
               className="inline-flex cursor-not-allowed items-center justify-center rounded-md border border-transparent p-1.5 text-gray-300 dark:text-gray-600"
             >
-              <GlyphIcon d={CARD_ICONS.trash} size={15} />
+              <Trash2Icon size={15} />
             </span>
           ) : (
             <Button
@@ -836,7 +844,7 @@ export function AgentsPage() {
                 })
               }
             >
-              <GlyphIcon d={CARD_ICONS.trash} size={15} />
+              <Trash2Icon size={15} />
             </Button>
           )}
         </div>
@@ -897,7 +905,7 @@ export function AgentsPage() {
             </div>
             <AiCreateButtons onAi={() => setAiOpen(true)} onManual={openCreate} />
             <Button size="sm" onClick={() => setImportOpen(true)}>
-              <GlyphIcon d={ICONS.upload} />
+              <UploadIcon />
               {S.agent.importAgent}
             </Button>
           </>
@@ -909,9 +917,9 @@ export function AgentsPage() {
             rather than padding it with a zero the page has no meaning for. The per-card capsule
             below and the per-Agent update in settings are untouched. */}
         {heldSystemId !== null && (
-          <NoticeStrip tone="attention" as="p" className="rounded-md border px-3 py-2 text-xs">
+          <AlertStrip tone="attention" as="p" className="rounded-md border px-3 py-2 text-xs">
             {S.agent.systemIdHeld(agentDisplayName(heldSystemId))}
-          </NoticeStrip>
+          </AlertStrip>
         )}
         {kernelTodo && (
           <TodoNotice
@@ -1040,59 +1048,81 @@ export function AgentsPage() {
           has not touched and leaves the customized ones whole — with the list naming every
           Agent the batch would write to. Primary (overwrite) tone, like its per-Agent twin. */}
       {kernelTodo && kernelConfirmOpen && (
-        <ConfirmModal
-          open
-          title={S.todo.agentsConfirmTitle(kernelTodo.count)}
-          tone="primary"
-          confirmLabel={S.agent.kernelUpdateAction}
-          cancelLabel={S.common.cancel}
-          busy={kernelRunning}
-          onClose={() => setKernelConfirmOpen(false)}
-          onConfirm={() => void runKernelUpdates(kernelTodo.items)}
-        >
-          <div className="space-y-3">
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {S.agent.kernelUpdateConfirmBody}
-            </p>
-            <p className="text-xs text-gray-500 dark:text-gray-400">{S.todo.willTouch}</p>
-            <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
-              {kernelTodo.items.map((id) => {
-                const agent = agents.find((a) => a.agentId === id);
-                return (
-                  <li key={id} className="px-3 py-1.5 text-xs">
-                    {agent ? agentDisplayName(agent) : id}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </ConfirmModal>
+        <AlertDialog open onClose={() => setKernelConfirmOpen(false)}>
+          <AlertDialogContent title={S.todo.agentsConfirmTitle(kernelTodo.count)} tone="primary">
+            <AlertDialogBody>
+              <div className="space-y-3">
+                <p className="text-sm text-gray-600 dark:text-gray-300">
+                  {S.agent.kernelUpdateConfirmBody}
+                </p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{S.todo.willTouch}</p>
+                <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
+                  {kernelTodo.items.map((id) => {
+                    const agent = agents.find((a) => a.agentId === id);
+                    return (
+                      <li key={id} className="px-3 py-1.5 text-xs">
+                        {agent ? agentDisplayName(agent) : id}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel
+                disabled={kernelRunning}
+                onClick={() => setKernelConfirmOpen(false)}
+              >
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={kernelRunning}
+                onClick={() => void runKernelUpdates(kernelTodo.items)}
+              >
+                {S.agent.kernelUpdateAction}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
 
-      {/* Delete confirmation (shared ConfirmModal) */}
-      <ConfirmModal
+      {/* Delete confirmation (shared AlertDialog) */}
+      <AlertDialog
         open={deleting !== null}
-        title={S.agent.deleteAgent}
-        busy={busy}
         onClose={() => {
           setDeleting(null);
           setDeleteError(null);
         }}
-        onConfirm={() => void doDelete()}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deleting === null
-            ? ""
-            : deleting.machine === null
-              ? S.agent.deleteConfirm(deleting.name)
-              : S.agent.deleteConfirmOnMachine(deleting.name, deleting.machine.label)}
-        </p>
-        {deleteError && (
-          <p className="mt-2 text-xs text-red-600 dark:text-red-400">{deleteError}</p>
-        )}
-      </ConfirmModal>
+        <AlertDialogContent title={S.agent.deleteAgent}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {deleting === null
+                ? ""
+                : deleting.machine === null
+                  ? S.agent.deleteConfirm(deleting.name)
+                  : S.agent.deleteConfirmOnMachine(deleting.name, deleting.machine.label)}
+            </p>
+            {deleteError && (
+              <p className="mt-2 text-xs text-red-600 dark:text-red-400">{deleteError}</p>
+            )}
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={busy}
+              onClick={() => {
+                setDeleting(null);
+                setDeleteError(null);
+              }}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={() => void doDelete()}>
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </PageFrame>
   );
 }

@@ -5,7 +5,8 @@ import {
   TIME_LIST_KEY,
   sectionWindow,
 } from "@prismshadow/penguin-web/internal";
-import { Fold, GroupHeader, MoreRow, Waiting } from "@prismshadow/penguin-ui";
+import { GroupHeader, MoreRow } from "@prismshadow/penguin-ui";
+import { Fold, Waiting } from "@prismshadow/penguin-ui/primitives";
 
 import type { MainSidebarState } from "./main-sidebar-controller";
 

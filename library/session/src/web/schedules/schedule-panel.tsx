@@ -24,22 +24,28 @@ import type {
   ScheduleItem,
   SessionInfo,
 } from "@prismshadow/penguin-server/api";
+import { ICONS } from "@prismshadow/penguin-ui";
+import { IconGlyph, MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Badge,
-  ConfirmModal,
-  Dropdown,
-  GlyphIcon,
-  ICONS,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   ICON_SIZE,
-  Menu,
-  MenuItem,
   SearchInput,
   Segmented,
   SettingsEmpty,
-  Waiting,
   Switch,
+  Waiting,
   toastSuccess,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   AgentLocationContext,
@@ -86,7 +92,7 @@ function StateGlyph({ item }: { item: ScheduleItem }) {
           : ICONS.info;
   return (
     <span className={`shrink-0 ${tone}`} data-tooltip={item.invalidReason ?? name}>
-      <GlyphIcon d={d} size={ICON_SIZE.rowLead} filled={glyph === "play"} />
+      <IconGlyph d={d} size={ICON_SIZE.rowLead} filled={glyph === "play"} />
       <span className="sr-only">{name}</span>
     </span>
   );
@@ -100,12 +106,8 @@ function RowMenu({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => voi
     fn();
   };
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      portal={{ direction: "down", align: "right" }}
-      menuClass="w-32"
-      button={
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger>
         <button
           type="button"
           data-tooltip={S.schedule.rowActions}
@@ -115,16 +117,23 @@ function RowMenu({ onEdit, onDelete }: { onEdit: () => void; onDelete: () => voi
           onClick={() => setOpen(!open)}
           className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 transition-colors duration-150 hover:text-gray-700 dark:text-gray-500 dark:hover:text-gray-200"
         >
-          <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.rowLead} filled />
+          <MoreHorizontalIcon size={ICON_SIZE.rowLead} filled />
         </button>
-      }
-    >
-      <Menu density="sm">
-        <MenuItem glyph={ICONS.pencil} label={S.common.edit} onSelect={item(onEdit)} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        portal={{ direction: "down", align: "right" }}
+        menuClass="w-32"
+        density="sm"
+      >
+        <DropdownMenuItem glyph={ICONS.pencil} onSelect={item(onEdit)}>
+          {S.common.edit}
+        </DropdownMenuItem>
         {/* The glyph inherits the row's red. */}
-        <MenuItem glyph={ICONS.trash} label={S.common.delete} danger onSelect={item(onDelete)} />
-      </Menu>
-    </Dropdown>
+        <DropdownMenuItem glyph={ICONS.trash} danger onSelect={item(onDelete)}>
+          {S.common.delete}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -371,19 +380,23 @@ export function SchedulePanel({
         onClose={() => setAi(null)}
       />
 
-      <ConfirmModal
-        open={deleting !== null}
-        title={S.schedule.deleteTitle}
-        busy={busy}
-        onClose={() => setDeleting(null)}
-        onConfirm={() => void confirmRemove()}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deleting !== null ? S.schedule.deleteConfirm(deleting.name) : ""}
-        </p>
-      </ConfirmModal>
+      <AlertDialog open={deleting !== null} onClose={() => setDeleting(null)}>
+        <AlertDialogContent title={S.schedule.deleteTitle}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {deleting !== null ? S.schedule.deleteConfirm(deleting.name) : ""}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy} onClick={() => setDeleting(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={() => void confirmRemove()}>
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

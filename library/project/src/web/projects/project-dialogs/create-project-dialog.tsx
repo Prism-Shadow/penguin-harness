@@ -1,12 +1,17 @@
 import { useState, type ReactNode } from "react";
 import {
   Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Input,
-  Modal,
   discardUnsaved,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -82,12 +87,47 @@ export function CreateProjectForm({
   };
 
   return (
-    <Modal
-      open
-      title={S.project.createTitle}
-      onClose={requestClose}
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{S.project.createTitle}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-3">
+            {/* The name comes first and the id is derived from it: an id is the harder half to
+                invent, and naming the thing is where anyone starts anyway. */}
+            <Input
+              label={S.project.displayName}
+              hint={S.project.displayNameHint}
+              size="sm"
+              value={name}
+              autoFocus
+              disabled={busy}
+              onChange={(e) => form.patch({ name: e.target.value })}
+            />
+            {/* A Project is not inside a Project: the one this dialog was opened from lends its
+                default model to the proposal. A non-admin types only what follows "<username>-". */}
+            <SemanticIdField
+              projectId={currentProject?.projectId ?? null}
+              kind="project"
+              label={S.project.id}
+              hint={prefix ? S.project.idPrefixHint : S.project.idHint}
+              value={idInput}
+              source={name}
+              error={
+                refused ??
+                (idBroken ? (prefix ? S.project.idPrefixHint : S.project.idHint) : undefined)
+              }
+              disabled={busy}
+              {...(prefix ? { lockedPrefix: prefix } : {})}
+              onChange={(next) => {
+                form.patch({ idInput: next });
+                setRefused(undefined);
+              }}
+            />
+          </div>
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" disabled={busy} onClick={requestClose}>
             {S.common.cancel}
           </Button>
@@ -99,41 +139,8 @@ export function CreateProjectForm({
           >
             {S.common.create}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        {/* The name comes first and the id is derived from it: an id is the harder half to
-            invent, and naming the thing is where anyone starts anyway. */}
-        <Input
-          label={S.project.displayName}
-          hint={S.project.displayNameHint}
-          size="sm"
-          value={name}
-          autoFocus
-          disabled={busy}
-          onChange={(e) => form.patch({ name: e.target.value })}
-        />
-        {/* A Project is not inside a Project: the one this dialog was opened from lends its
-            default model to the proposal. A non-admin types only what follows "<username>-". */}
-        <SemanticIdField
-          projectId={currentProject?.projectId ?? null}
-          kind="project"
-          label={S.project.id}
-          hint={prefix ? S.project.idPrefixHint : S.project.idHint}
-          value={idInput}
-          source={name}
-          error={
-            refused ?? (idBroken ? (prefix ? S.project.idPrefixHint : S.project.idHint) : undefined)
-          }
-          disabled={busy}
-          {...(prefix ? { lockedPrefix: prefix } : {})}
-          onChange={(next) => {
-            form.patch({ idInput: next });
-            setRefused(undefined);
-          }}
-        />
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

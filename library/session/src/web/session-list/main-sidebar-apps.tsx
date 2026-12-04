@@ -10,17 +10,19 @@ import { useNavigate } from "react-router";
 import {
   APP_ROW_ICON_PX,
   AppRow,
-  Fold,
-  SidebarListHeader,
-  SidebarControl,
-  SearchInput,
-  Dropdown,
-  Menu,
-  MenuRadioItem,
   ICONS,
-  ICON_SIZE,
+  SidebarControl,
+  SidebarListHeader,
   type RowActionItem,
 } from "@prismshadow/penguin-ui";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+  Fold,
+  SearchInput,
+} from "@prismshadow/penguin-ui/primitives";
 import {
   PAGE_DRAG_TYPE,
   S,
@@ -223,12 +225,8 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
             onClick={() => setSearching(true)}
           />
         )}
-        <Dropdown
-          open={sorting}
-          setOpen={setSorting}
-          portal={{ direction: "down", align: "right" }}
-          menuClass="w-44"
-          button={
+        <DropdownMenu open={sorting} onOpenChange={setSorting}>
+          <DropdownMenuTrigger>
             <SidebarControl
               glyph={ICONS.slidersHorizontal}
               label={S.sidebarApps.sort}
@@ -236,22 +234,26 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
               aria-expanded={sorting}
               onClick={() => setSorting(!sorting)}
             />
-          }
-        >
-          <Menu label={S.sidebarApps.sort}>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            portal={{ direction: "down", align: "right" }}
+            menuClass="w-44"
+            label={S.sidebarApps.sort}
+          >
             {(["default", "name", "recent"] as const).map((value) => (
-              <MenuRadioItem
+              <DropdownMenuRadioItem
                 key={value}
-                label={S.sidebarApps.order[value]}
                 checked={sort === value}
                 onSelect={() => {
                   setSort(value);
                   setSorting(false);
                 }}
-              />
+              >
+                {S.sidebarApps.order[value]}
+              </DropdownMenuRadioItem>
             ))}
-          </Menu>
-        </Dropdown>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <SidebarControl
           glyph={ICONS.gear}
           label={S.sidebarApps.manage}

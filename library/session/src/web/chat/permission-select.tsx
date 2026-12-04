@@ -33,16 +33,16 @@ import type {
   SessionSandbox,
   SessionSandboxPreset,
 } from "@prismshadow/penguin-server/api";
+import { IconGlyph, MoreHorizontalIcon, SettingsIcon } from "@prismshadow/penguin-ui/icons";
 import {
-  Dropdown,
-  GlyphIcon,
-  ICONS,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   ICON_SIZE,
-  Menu,
-  MenuItem,
-  MenuRadioItem,
-  MenuSeparator,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   PERMISSION_LEVEL_GLYPH,
   PERMISSION_LEVEL_TONE,
@@ -76,7 +76,7 @@ import type {
  */
 function LevelGlyph({ level, size }: { level: PermissionLevel; size: number }) {
   return (
-    <GlyphIcon
+    <IconGlyph
       d={PERMISSION_LEVEL_GLYPH[level]}
       size={size}
       className={toneInk[PERMISSION_LEVEL_TONE[level]]}
@@ -107,16 +107,17 @@ function Choice({
   note?: string;
 }) {
   return (
-    <MenuRadioItem
+    <DropdownMenuRadioItem
       glyph={<LevelGlyph level={level} size={ICON_SIZE.inlineGlyph} />}
-      label={label}
       checked={selected}
       disabled={unavailable}
       data-tooltip={hint}
       data-tooltip-extra
       trailing={unavailable ? (note ?? S.chat.permission.unsupported) : undefined}
       onSelect={onPick}
-    />
+    >
+      {label}
+    </DropdownMenuRadioItem>
   );
 }
 
@@ -246,15 +247,8 @@ export function PermissionSelect({
   };
   return (
     <>
-      <Dropdown
-        open={open}
-        setOpen={setOpen}
-        // A row's name does not widen a `w-max` panel (it sits in a `flex-1` column), so the
-        // floor is what keeps the longest built-in row whole in Chinese: its shield, the
-        // Workspace Write name, an "Admin only" note and the check.
-        menuClass="w-max min-w-50"
-        portal={{ direction, align: "left" }}
-        button={
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger>
           <button
             type="button"
             aria-label={`${P.label}: ${levelName}`}
@@ -270,20 +264,24 @@ export function PermissionSelect({
             {/* Keyed by level: a new level mounts a new icon, which swaps in. Unknown, the
               button holds the thinking picker's "…", in no level's tone. */}
             {level === null ? (
-              <GlyphIcon
-                d={ICONS.ellipsis}
-                size={ICON_SIZE.iconButton}
-                className="text-fg-subtle"
-              />
+              <MoreHorizontalIcon size={ICON_SIZE.iconButton} className="text-fg-subtle" />
             ) : (
               <span key={level} className={animate ? "anim-icon-swap" : undefined}>
                 <LevelGlyph level={level} size={ICON_SIZE.iconButton} />
               </span>
             )}
           </button>
-        }
-      >
-        <Menu label={P.label} density="sm" className="py-1">
+        </DropdownMenuTrigger>
+        {/* A row's name does not widen a `w-max` panel (it sits in a `flex-1` column), so the
+            floor is what keeps the longest built-in row whole in Chinese: its shield, the
+            Workspace Write name, an "Admin only" note and the check. */}
+        <DropdownMenuContent
+          portal={{ direction, align: "left" }}
+          menuClass="w-max min-w-50"
+          label={P.label}
+          density="sm"
+          menuListClassName="py-1"
+        >
           {/* The two views say the same policy: what the presets cannot show is flagged here. */}
           {sandbox.advanced === true && !switchOff && (
             <div
@@ -298,15 +296,16 @@ export function PermissionSelect({
           {permissionMenu(sandbox, approvalModes, current).map((row) => {
             if (row.kind === "approval") {
               return (
-                <MenuRadioItem
+                <DropdownMenuRadioItem
                   key={row.mode}
                   glyph={
                     <LevelGlyph level={menuRowLevel(row, sandbox)} size={ICON_SIZE.inlineGlyph} />
                   }
-                  label={S.chat.approvalModeNames[row.mode] ?? row.mode}
                   checked={row.mode === approvalMode}
                   onSelect={() => pickMode(row.mode)}
-                />
+                >
+                  {S.chat.approvalModeNames[row.mode] ?? row.mode}
+                </DropdownMenuRadioItem>
               );
             }
             const p = row.preset;
@@ -328,30 +327,25 @@ export function PermissionSelect({
           })}
           {isAdmin && (
             <>
-              <MenuSeparator />
+              <DropdownMenuSeparator />
               {/* More…: the presets table and the full settings (masked paths, the temp
                 directory, the backends) are on Settings' Agent sandbox page. Its gear keeps
                 its name in the column the level rows' names start in — so it is a node, not a
                 registry path: a path is drawn as a decorative mark, which a theme may drop
                 (Console does), and the name would then step out of line. */}
-              <MenuItem
-                glyph={
-                  <GlyphIcon
-                    d={ICONS.gear}
-                    size={ICON_SIZE.inlineGlyph}
-                    className="text-fg-subtle"
-                  />
-                }
-                label={P.more}
+              <DropdownMenuItem
+                glyph={<SettingsIcon size={ICON_SIZE.inlineGlyph} className="text-fg-subtle" />}
                 onSelect={() => {
                   setOpen(false);
                   setSettingsOpen(true);
                 }}
-              />
+              >
+                {P.more}
+              </DropdownMenuItem>
             </>
           )}
-        </Menu>
-      </Dropdown>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {isAdmin && (
         <SettingsDialog
           open={settingsOpen}

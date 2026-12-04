@@ -1,6 +1,17 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { MemberInfo } from "@prismshadow/penguin-server/api";
-import { Badge, Button, ConfirmModal, Input, Waiting } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Badge,
+  Button,
+  Input,
+  Waiting,
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError, useAuth, failureNode } from "@prismshadow/penguin-web/internal";
 export function MembersSection({ projectId, isOwner }: { projectId: string; isOwner: boolean }) {
@@ -112,21 +123,28 @@ export function MembersSection({ projectId, isOwner }: { projectId: string; isOw
           </tbody>
         </table>
       </div>
-      <ConfirmModal
-        open={removing !== null}
-        title={S.project.removeMemberTitle}
-        onClose={() => setRemoving(null)}
-        onConfirm={() => {
-          if (removing !== null) void doRemove(removing);
-          setRemoving(null);
-        }}
-        confirmLabel={S.project.removeMember}
-        cancelLabel={S.common.cancel}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {removing !== null ? S.project.removeMemberConfirm(removing) : ""}
-        </p>
-      </ConfirmModal>
+      <AlertDialog open={removing !== null} onClose={() => setRemoving(null)}>
+        <AlertDialogContent title={S.project.removeMemberTitle}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {removing !== null ? S.project.removeMemberConfirm(removing) : ""}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setRemoving(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (removing !== null) void doRemove(removing);
+                setRemoving(null);
+              }}
+            >
+              {S.project.removeMember}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

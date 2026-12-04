@@ -27,7 +27,7 @@
  */
 import { Fragment, useState } from "react";
 import type { PluginConfigEntry, PluginConfigField } from "@prismshadow/penguin-server/api";
-import { Button, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import { Button, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,

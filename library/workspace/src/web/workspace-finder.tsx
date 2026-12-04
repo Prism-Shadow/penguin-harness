@@ -52,29 +52,45 @@ import {
 
 import type { DesktopPrivacyPane, DirListResponse } from "@prismshadow/penguin-server/api";
 import {
-  Button,
   ChevronDown,
   CloseIcon,
-  Dropdown,
-  GlyphIcon,
   ICONS,
+  NavRow,
+  Text,
+  isContextMenuKey,
+  isLongPressPointer,
+  useRowContextMenu,
+} from "@prismshadow/penguin-ui";
+import {
+  ArrowLeftCenteredIcon,
+  ArrowRightIcon,
+  ArrowUpIcon,
+  ChevronRightIcon,
+  FileIcon,
+  FolderIcon,
+  PanelLeftIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  SearchIcon,
+} from "@prismshadow/penguin-ui/icons";
+import {
+  AlertStrip,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   ICON_GAP,
   ICON_SIZE,
   IconButton,
-  Menu,
-  MenuItem,
-  Modal,
-  NavRow,
-  NoticeStrip,
-  Text,
   controlBase,
-  isContextMenuKey,
-  isLongPressPointer,
   noAutofill,
   toastError,
   toastSuccess,
-  useRowContextMenu,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   ApiError,
@@ -1125,7 +1141,7 @@ export function WorkspaceFinder({
                 onClick={() => editQuickAccess(currentFolder, machine, true)}
                 className="-my-1"
               >
-                <GlyphIcon d={ICONS.plus} size={ICON_SIZE.inlineGlyph} />
+                <PlusIcon size={ICON_SIZE.inlineGlyph} />
               </IconButton>
             ),
           )}
@@ -1283,20 +1299,19 @@ export function WorkspaceFinder({
             onClick={editAddress}
             className="flex h-full shrink-0 items-center pl-2.5 pr-1 text-fg-subtle transition-colors duration-150 hover:text-fg"
           >
-            <GlyphIcon d={ICONS.folder} size={ICON_SIZE.inlineGlyph} />
+            <FolderIcon size={ICON_SIZE.inlineGlyph} />
           </button>
           {/* The machine's locations, one click from any folder, the way Explorer's address bar
               drops its root list from the arrow at its head. It sits before the path rather
               than in it: the path scrolls to its end, so a root segment can be out of sight —
               on a phone above all, where the sidebar that also lists them is a drawer. */}
           {locations.length > 0 && (
-            <Dropdown
+            <DropdownMenu
               open={rootMenuOpen}
-              setOpen={setRootMenuOpen}
-              portal={{ direction: "down", align: "left" }}
+              onOpenChange={setRootMenuOpen}
               className="flex h-full shrink-0 items-center"
-              menuClass="w-max min-w-40 max-w-[calc(100vw-2rem)]"
-              button={
+            >
+              <DropdownMenuTrigger>
                 <button
                   type="button"
                   aria-label={f.switchLocation}
@@ -1309,19 +1324,24 @@ export function WorkspaceFinder({
                 >
                   <ChevronDown size={ICON_SIZE.caret} />
                 </button>
-              }
-            >
-              <Menu density="sm" label={f.switchLocation}>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                portal={{ direction: "down", align: "left" }}
+                menuClass="w-max min-w-40 max-w-[calc(100vw-2rem)]"
+                density="sm"
+                label={f.switchLocation}
+              >
                 {locations.map((place) => (
-                  <MenuItem
+                  <DropdownMenuItem
                     key={place.path}
                     glyph={PLACE_ICON[place.key]}
-                    label={placeLabel(place)}
                     onSelect={() => openLocation(place.path)}
-                  />
+                  >
+                    {placeLabel(place)}
+                  </DropdownMenuItem>
                 ))}
-              </Menu>
-            </Dropdown>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
           <nav
             ref={crumbsRef}
@@ -1389,7 +1409,7 @@ export function WorkspaceFinder({
           aria-expanded={sidebarOpen}
           onClick={() => setSidebarOpen((v) => !v)}
         >
-          <GlyphIcon d={ICONS.panelLeft} size={ICON_SIZE.iconButton} />
+          <PanelLeftIcon size={ICON_SIZE.iconButton} />
         </button>
         <button
           type="button"
@@ -1399,7 +1419,7 @@ export function WorkspaceFinder({
           aria-label={f.back}
           onClick={() => step(-1)}
         >
-          <GlyphIcon d={ICONS.arrowLeftCentered} size={ICON_SIZE.iconButton} />
+          <ArrowLeftCenteredIcon size={ICON_SIZE.iconButton} />
         </button>
         <button
           type="button"
@@ -1409,7 +1429,7 @@ export function WorkspaceFinder({
           aria-label={f.forward}
           onClick={() => step(1)}
         >
-          <GlyphIcon d={ICONS.arrowRightCentered} size={ICON_SIZE.iconButton} />
+          <ArrowRightIcon size={ICON_SIZE.iconButton} />
         </button>
         <button
           type="button"
@@ -1419,7 +1439,7 @@ export function WorkspaceFinder({
           aria-label={f.up}
           onClick={goParent}
         >
-          <GlyphIcon d={ICONS.arrowUp} size={ICON_SIZE.iconButton} />
+          <ArrowUpIcon size={ICON_SIZE.iconButton} />
         </button>
         {/* Refresh is also on the list's context menu, which is where a phone reaches it. */}
         <button
@@ -1430,13 +1450,12 @@ export function WorkspaceFinder({
           aria-label={f.refresh}
           onClick={refresh}
         >
-          <GlyphIcon d={ICONS.refresh} size={ICON_SIZE.iconButton} />
+          <RefreshCwIcon size={ICON_SIZE.iconButton} />
         </button>
       </div>
       {addressBar}
       <label className="relative flex shrink-0 items-center">
-        <GlyphIcon
-          d={ICONS.search}
+        <SearchIcon
           size={ICON_SIZE.inlineGlyph}
           className="pointer-events-none absolute left-2 text-fg-subtle"
         />
@@ -1490,11 +1509,7 @@ export function WorkspaceFinder({
   const newFolderRow = newFolder !== null && newFolder.dir === currentFolder && (
     <div className="px-2 pt-1">
       <div className={`flex items-start ${ICON_GAP.menu} rounded-md px-2 py-1`}>
-        <GlyphIcon
-          d={ICONS.folder}
-          size={ICON_SIZE.rowLead}
-          className="mt-1.5 shrink-0 text-fg-subtle"
-        />
+        <FolderIcon size={ICON_SIZE.rowLead} className="mt-1.5 shrink-0 text-fg-subtle" />
         <div className="min-w-0 flex-1">
           <input
             ref={newFolderRef}
@@ -1565,7 +1580,7 @@ export function WorkspaceFinder({
     const settingsPane = denied?.settings ?? null;
     body = (
       <div className="px-2 py-3">
-        <NoticeStrip
+        <AlertStrip
           tone={denied !== null ? "attention" : "danger"}
           className="rounded-md border px-3 py-2.5 text-sm"
         >
@@ -1609,7 +1624,7 @@ export function WorkspaceFinder({
               </Button>
             )}
           </div>
-        </NoticeStrip>
+        </AlertStrip>
       </div>
     );
   } else if (view.listing === null) {
@@ -1657,11 +1672,17 @@ export function WorkspaceFinder({
                 : "cursor-default text-fg hover:bg-surface-muted"
           }`}
         >
-          <GlyphIcon
-            d={folder ? ICONS.folder : ICONS.file}
-            size={ICON_SIZE.rowLead}
-            className={`shrink-0 ${accent ? "" : "text-fg-subtle"}`}
-          />
+          {folder ? (
+            <FolderIcon
+              size={ICON_SIZE.rowLead}
+              className={`shrink-0 ${accent ? "" : "text-fg-subtle"}`}
+            />
+          ) : (
+            <FileIcon
+              size={ICON_SIZE.rowLead}
+              className={`shrink-0 ${accent ? "" : "text-fg-subtle"}`}
+            />
+          )}
           <span className="min-w-0 flex-1 truncate">{entry.name}</span>
           <span
             className={`hidden w-36 shrink-0 text-xs tabular-nums sm:block ${accent ? "" : "text-fg-subtle"}`}
@@ -1686,7 +1707,7 @@ export function WorkspaceFinder({
                 accent ? "text-current" : "text-fg-subtle hover:text-fg"
               }`}
             >
-              <GlyphIcon d={ICONS.chevronRight} size={ICON_SIZE.inlineGlyph} />
+              <ChevronRightIcon size={ICON_SIZE.inlineGlyph} />
             </button>
           ) : (
             <span className="w-6 shrink-0" aria-hidden />
@@ -1738,103 +1759,103 @@ export function WorkspaceFinder({
   );
 
   return (
-    <Modal
-      open={open}
-      title={title}
-      onClose={onClose}
-      // No title bar: Cancel in the footer (and Escape, and the backdrop) is the way out, and
-      // the title still names the dialog for assistive tech.
-      headerless
-      bare
-      fullScreenOnPhone
-      widthClass="sm:h-[min(36rem,85vh)] sm:max-w-3xl"
-      footer={footer}
-    >
-      {toolbar}
-      <div {...band} className="relative flex min-h-0 flex-1">
-        {sidebar}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {/* Lined up with the rows below: the list's inset plus a row's own padding. */}
-          <div className="flex items-center gap-2 border-b border-line-muted px-4 py-1 text-xs text-fg-subtle">
-            <span className="min-w-0 flex-1 pl-6">{f.columnName}</span>
-            <span className="hidden w-36 shrink-0 sm:block">{f.columnModified}</span>
-            <span className="w-6 shrink-0" aria-hidden />
-          </div>
-          {newFolderRow}
-          <div
-            ref={listRef}
-            id={listId}
-            // Its empty space is the folder on screen, for the context menu.
-            data-finder-here=""
-            // A listbox only while it holds rows: a message (empty, loading, an error with
-            // its Retry) is not an option, and the pane stays focusable either way so the
-            // keyboard chords keep working from it.
-            role={hasRows ? "listbox" : "region"}
-            tabIndex={0}
-            aria-label={crumbs[crumbs.length - 1]?.label ?? title}
-            aria-busy={loading}
-            {...(selIndex !== -1 ? { "aria-activedescendant": `${listId}-${selIndex}` } : {})}
-            onFocus={() => setListFocused(true)}
-            onBlur={() => setListFocused(false)}
-            className={`min-h-0 flex-1 overflow-y-auto px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fg-subtle/40 ${
-              loading && view.listing !== null ? "opacity-60" : ""
-            }`}
-          >
-            {body}
+    <Dialog open={open} onClose={onClose}>
+      {/* No title bar: Cancel in the footer (and Escape, and the backdrop) is the way out, and
+          the title still names the dialog for assistive tech. */}
+      <DialogContent
+        ariaLabel={title}
+        fullScreenOnPhone
+        widthClass="sm:h-[min(36rem,85vh)] sm:max-w-3xl"
+      >
+        {toolbar}
+        <div {...band} className="relative flex min-h-0 flex-1">
+          {sidebar}
+          <div className="flex min-w-0 flex-1 flex-col">
+            {/* Lined up with the rows below: the list's inset plus a row's own padding. */}
+            <div className="flex items-center gap-2 border-b border-line-muted px-4 py-1 text-xs text-fg-subtle">
+              <span className="min-w-0 flex-1 pl-6">{f.columnName}</span>
+              <span className="hidden w-36 shrink-0 sm:block">{f.columnModified}</span>
+              <span className="w-6 shrink-0" aria-hidden />
+            </div>
+            {newFolderRow}
+            <div
+              ref={listRef}
+              id={listId}
+              // Its empty space is the folder on screen, for the context menu.
+              data-finder-here=""
+              // A listbox only while it holds rows: a message (empty, loading, an error with
+              // its Retry) is not an option, and the pane stays focusable either way so the
+              // keyboard chords keep working from it.
+              role={hasRows ? "listbox" : "region"}
+              tabIndex={0}
+              aria-label={crumbs[crumbs.length - 1]?.label ?? title}
+              aria-busy={loading}
+              {...(selIndex !== -1 ? { "aria-activedescendant": `${listId}-${selIndex}` } : {})}
+              onFocus={() => setListFocused(true)}
+              onBlur={() => setListFocused(false)}
+              className={`min-h-0 flex-1 overflow-y-auto px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fg-subtle/40 ${
+                loading && view.listing !== null ? "opacity-60" : ""
+              }`}
+            >
+              {body}
+            </div>
           </div>
         </div>
-      </div>
-      {/* The context menu: `contents` keeps the wrapper out of the layout — the panel is
-          portaled, and it hangs off the point the gesture landed on. */}
-      {menuTarget !== null && (
-        <Dropdown
-          open={menu.open}
-          // The target is cleared where the menu really closes (an item ran): a dismiss is not
-          // always believed — a touch screen replays the held press as an outside click.
-          setOpen={menu.setOpen}
-          portal={{ direction: "down", align: "left" }}
-          anchorRect={menu.anchor}
-          anchorOwner={menu.anchorOwner}
-          // A sidebar place hands Escape back to its own button; a list row, which is no
-          // control of its own, to the list.
-          returnFocus={() => {
-            const owner = menu.anchorOwner();
-            const place = owner?.hasAttribute("data-finder-place") === true ? owner : null;
-            return place?.querySelector<HTMLElement>("button") ?? listRef.current;
-          }}
-          className="contents"
-          // Wider than any row it offers, so no row sets the width: a panel sized to its widest
-          // row can come out a fraction of a pixel short at a fractional root font size, and that
-          // row's label then truncates (or its note wraps a character) for want of nothing.
-          menuClass="w-max min-w-48 max-w-[calc(100vw-2rem)]"
-          button={null}
-        >
-          <Menu density="sm">
-            {finderMenuItems(menuTarget, inQuickAccess(menuTarget.path, menuTarget.machine)).map(
-              (item) => {
-                const newFolderItem = item === "newFolder";
-                const unreadable = newFolderItem && menuTarget.unreadable === true;
-                return (
-                  <MenuItem
-                    key={item}
-                    glyph={MENU_ICON[item]}
-                    label={menuLabel(item, menuTarget)}
-                    // A folder that could not be read has nowhere to make one, and the row says
-                    // so under its name, in the words of the box on screen; while a listing is on
-                    // its way, the folder it would go in is about to change.
-                    disabled={newFolderItem && (unreadable || loading)}
-                    {...(unreadable ? { description: f.deniedTitle } : {})}
-                    {...(newFolderItem && newFolderChord !== undefined
-                      ? { trailing: newFolderChord }
-                      : {})}
-                    onSelect={() => runMenuItem(item, menuTarget)}
-                  />
-                );
-              },
-            )}
-          </Menu>
-        </Dropdown>
-      )}
-    </Modal>
+        {/* The context menu: `contents` keeps the wrapper out of the layout — the panel is
+            portaled, and it hangs off the point the gesture landed on. */}
+        {menuTarget !== null && (
+          <DropdownMenu
+            open={menu.open}
+            // The target is cleared where the menu really closes (an item ran): a dismiss is not
+            // always believed — a touch screen replays the held press as an outside click.
+            onOpenChange={menu.setOpen}
+            anchorRect={menu.anchor}
+            anchorOwner={menu.anchorOwner}
+            // A sidebar place hands Escape back to its own button; a list row, which is no
+            // control of its own, to the list.
+            returnFocus={() => {
+              const owner = menu.anchorOwner();
+              const place = owner?.hasAttribute("data-finder-place") === true ? owner : null;
+              return place?.querySelector<HTMLElement>("button") ?? listRef.current;
+            }}
+            className="contents"
+          >
+            {/* Wider than any row it offers, so no row sets the width: a panel sized to its widest
+                row can come out a fraction of a pixel short at a fractional root font size, and that
+                row's label then truncates (or its note wraps a character) for want of nothing. */}
+            <DropdownMenuContent
+              portal={{ direction: "down", align: "left" }}
+              menuClass="w-max min-w-48 max-w-[calc(100vw-2rem)]"
+              density="sm"
+            >
+              {finderMenuItems(menuTarget, inQuickAccess(menuTarget.path, menuTarget.machine)).map(
+                (item) => {
+                  const newFolderItem = item === "newFolder";
+                  const unreadable = newFolderItem && menuTarget.unreadable === true;
+                  return (
+                    <DropdownMenuItem
+                      key={item}
+                      glyph={MENU_ICON[item]}
+                      // A folder that could not be read has nowhere to make one, and the row says
+                      // so under its name, in the words of the box on screen; while a listing is on
+                      // its way, the folder it would go in is about to change.
+                      disabled={newFolderItem && (unreadable || loading)}
+                      {...(unreadable ? { description: f.deniedTitle } : {})}
+                      {...(newFolderItem && newFolderChord !== undefined
+                        ? { trailing: newFolderChord }
+                        : {})}
+                      onSelect={() => runMenuItem(item, menuTarget)}
+                    >
+                      {menuLabel(item, menuTarget)}
+                    </DropdownMenuItem>
+                  );
+                },
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        <DialogFooter>{footer}</DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

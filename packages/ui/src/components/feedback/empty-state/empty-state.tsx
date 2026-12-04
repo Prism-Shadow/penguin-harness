@@ -17,8 +17,7 @@
  */
 import type { ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
+import { FolderOpenIcon } from "../../../primitives/lucide-icons";
 
 /**
  * The doodle: one pencil stroke on a 24px grid — a wavy line that loops once in the middle and
@@ -52,7 +51,7 @@ export function EmptyState({
       {!dashed && (
         <div data-slot="art" aria-hidden className="text-fg-subtle">
           <span data-set="line" className="flex">
-            <GlyphIcon d={ICONS.folderOpen} size={ICON_SIZE.sectionMark} decor="empty" />
+            <FolderOpenIcon size={ICON_SIZE.sectionMark} decor="empty" />
           </span>
           <svg data-set="doodle" width="24" height="24" viewBox="0 0 24 24" fill="none">
             <path

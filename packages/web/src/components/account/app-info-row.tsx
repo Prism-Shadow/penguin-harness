@@ -8,7 +8,7 @@
  * updateModeFor) still gets the row: the version, the release notes and the licences are for
  * everyone. A Menu row, like the menu's other entries.
  */
-import { MenuItem, Spinner } from "@prismshadow/penguin-ui";
+import { DropdownMenuItem, Spinner } from "@prismshadow/penguin-ui/primitives";
 import { S } from "../../lib/strings";
 import { updateRowModel, type UpdateFlow } from "../../lib/update-flow";
 
@@ -23,7 +23,7 @@ export function AppInfoRow({
   const { flow, currentVersion } = useUpdateFlow();
   const row = updateRowModel(flow);
   return (
-    <MenuItem
+    <DropdownMenuItem
       glyph={
         row.busy ? (
           // The status line already says what is running; hidden, the spinner stays out of the
@@ -35,11 +35,12 @@ export function AppInfoRow({
           <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-accent" />
         ) : undefined
       }
-      label={S.appInfo.menuEntry}
       description={row.announces ? rowLabel(flow) : undefined}
       trailing={currentVersion !== null ? `v${currentVersion}` : undefined}
       onSelect={onOpen}
-    />
+    >
+      {S.appInfo.menuEntry}
+    </DropdownMenuItem>
   );
 }
 

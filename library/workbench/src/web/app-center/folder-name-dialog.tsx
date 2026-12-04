@@ -4,7 +4,18 @@
  * asks before it is thrown away. The form is mounted only while the dialog is open, so it always
  * starts from the folder's current name.
  */
-import { Button, Input, Modal, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  useFormDraft,
+  useGuardedClose,
+} from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** The layout's bound on a folder name, in characters (code points). */
@@ -42,37 +53,38 @@ function FolderNameForm({
     onClose();
   };
   return (
-    <Modal
-      open
-      title={S.appCenter.renameTitle}
-      onClose={requestClose}
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{S.appCenter.renameTitle}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+          >
+            <Input
+              size="sm"
+              label={S.appCenter.folderNameLabel}
+              hint={S.appCenter.folderNameHint}
+              value={form.draft}
+              maxLength={FOLDER_NAME_MAX * 2}
+              autoFocus
+              onChange={(e) => form.setDraft(e.target.value)}
+            />
+          </form>
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" onClick={requestClose}>
             {S.common.cancel}
           </Button>
           <Button size="sm" variant="primary" disabled={!form.dirty || !valid} onClick={submit}>
             {S.common.save}
           </Button>
-        </>
-      }
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <Input
-          size="sm"
-          label={S.appCenter.folderNameLabel}
-          hint={S.appCenter.folderNameHint}
-          value={form.draft}
-          maxLength={FOLDER_NAME_MAX * 2}
-          autoFocus
-          onChange={(e) => form.setDraft(e.target.value)}
-        />
-      </form>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -11,7 +11,17 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { ServerSettingsResponse } from "@prismshadow/penguin-server/api";
-import { ConfirmModal, SettingsGroup, SettingsSection, ToggleRow } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  SettingsGroup,
+  SettingsSection,
+  ToggleRow,
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "./api";
 import { S } from "./strings";
 import { failureNode, toastApiError, toneInk } from "@prismshadow/penguin-web-plugin";
@@ -36,23 +46,28 @@ export function ExtensionsOffConfirm({
   onSettled: (outcome: { enabled: boolean } | { error: unknown }) => void;
 }) {
   return (
-    <ConfirmModal
-      open={open}
-      title={S.browserSettings.offTitle}
-      onClose={onClose}
-      onConfirm={() => {
-        onClose();
-        onWriting();
-        switchOffExtensions().then(
-          (res) => onSettled({ enabled: res.settings.browserExtensionsEnabled }),
-          (error: unknown) => onSettled({ error }),
-        );
-      }}
-      confirmLabel={S.browserSettings.off}
-      cancelLabel={S.common.cancel}
-    >
-      <p className="text-sm text-fg-muted">{S.browserSettings.offBody}</p>
-    </ConfirmModal>
+    <AlertDialog open={open} onClose={onClose}>
+      <AlertDialogContent title={S.browserSettings.offTitle}>
+        <AlertDialogBody>
+          <p className="text-sm text-fg-muted">{S.browserSettings.offBody}</p>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onClose}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              onClose();
+              onWriting();
+              switchOffExtensions().then(
+                (res) => onSettled({ enabled: res.settings.browserExtensionsEnabled }),
+                (error: unknown) => onSettled({ error }),
+              );
+            }}
+          >
+            {S.browserSettings.off}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

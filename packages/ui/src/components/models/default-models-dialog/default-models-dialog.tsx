@@ -23,7 +23,14 @@ import type { ReactNode } from "react";
 import { Button } from "../../actions/button/button";
 import { TextAction } from "../../actions/text-action/text-action";
 import { Text } from "../../content/typography/typography";
-import { Modal } from "../../overlays/modal/modal";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../../primitives/dialog";
 
 /** One default: its name and its picker, or the empty state when nothing can serve it. */
 export interface DefaultModelRow {
@@ -127,23 +134,23 @@ export function DefaultModelsDialog({
   closeLabel,
 }: DefaultModelsDialogProps) {
   return (
-    <Modal
-      open={open}
-      title={title}
-      {...(info !== undefined ? { titleInfo: info } : {})}
-      onClose={onClose}
-      widthClass="sm:max-w-2xl"
-      {...(closeLabel !== undefined ? { closeLabel } : {})}
-      footer={
-        <Button size="sm" variant="primary" onClick={onClose}>
-          {doneLabel}
-        </Button>
-      }
-    >
-      <div className="space-y-6">
-        {intro !== undefined && <div className="text-sm text-fg-muted">{intro}</div>}
-        <DefaultModelSections sections={sections} />
-      </div>
-    </Modal>
+    <Dialog open={open} onClose={onClose}>
+      <DialogContent widthClass="sm:max-w-2xl">
+        <DialogHeader {...(closeLabel !== undefined ? { closeLabel } : {})}>
+          <DialogTitle {...(info !== undefined ? { info } : {})}>{title}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-6">
+            {intro !== undefined && <div className="text-sm text-fg-muted">{intro}</div>}
+            <DefaultModelSections sections={sections} />
+          </div>
+        </DialogBody>
+        <DialogFooter>
+          <Button size="sm" variant="primary" onClick={onClose}>
+            {doneLabel}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

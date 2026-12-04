@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use for PenguinHarness plugins and workbenches — what a plugin package is and how to build, test, share and submit one, and the workbenches (the tabs and pages beside the chat, with server code behind them) an Agent keeps in its Agent State — building one, changing it, showing it as the whole app, restoring an earlier version, and removing it when the user wants the custom UI gone.
-version: 2026.11.26.2
+version: 2026.12.01.1
 ---
 
 # Penguin Plugins
@@ -312,7 +312,8 @@ Write a new page in TSX with the app's own components; plain-JS pages keep worki
 ```tsx
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Badge, Button, EmptyState, Spinner } from "@prismshadow/penguin-ui";
+import { Button, Card, EmptyState, Pill, Spinner } from "@prismshadow/penguin-ui/primitives";
+import { RefreshCwIcon } from "@prismshadow/penguin-ui/icons";
 
 type Job = { id: string; title: string; status: "running" | "completed" | "failed" };
 const BADGE = {
@@ -331,35 +332,41 @@ function App() {
 
   if (jobs === null) return <Spinner label="Loading" />;
   if (jobs === "failed") {
-    const retry = <Button onClick={() => void load()}>Try again</Button>;
+    const retry = (
+      <Button onClick={() => void load()}>
+        <RefreshCwIcon />
+        Try again
+      </Button>
+    );
     return <EmptyState title="The questions could not be loaded" action={retry} />;
   }
   if (jobs.length === 0) return <EmptyState title="No questions yet" />;
   return (
-    <ul className="jobs">
-      {jobs.map((job) => (
-        <li key={job.id}>
-          <span>{job.title}</span>
-          <Badge tone={BADGE[job.status].tone}>{BADGE[job.status].label}</Badge>
-        </li>
-      ))}
-    </ul>
+    <Card padding="none" className="mx-auto my-6 max-w-2xl">
+      <ul className="divide-y divide-line">
+        {jobs.map((job) => (
+          <li key={job.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+            <span className="min-w-0 truncate text-sm text-fg">{job.title}</span>
+            <Pill tone={BADGE[job.status].tone}>{BADGE[job.status].label}</Pill>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
 createRoot(document.getElementById("root")!).render(<App />);
 ```
 
-`ui/style.css`, for your own elements only (*Theme*):
+`ui/style.css`, when your page adds custom CSS rules (*Theme*):
 
 ```css
-.jobs { max-width: 40rem; margin: 2rem auto; padding: 0; list-style: none; }
-.jobs li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.625rem 0; border-bottom: 1px solid var(--ui-line); }
+.board-cell { border-bottom: 1px solid var(--ui-line); }
 ```
 
-- **Imports.** `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client` and `@prismshadow/penguin-ui` (no subpath), plus your own files under `ui/`, named with `.js` as NodeNext asks (`./list.js` for `list.tsx`). Anything else fails the load, naming the import: another npm package, a source file outside `ui/` (the handler's included: copy a shared type instead), a CSS import (`import "./style.css"`: link it in the HTML), and `x.ts` or `x.tsx` beside an `x.js` of the same name.
+- **Imports.** `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, `@prismshadow/penguin-ui/primitives`, `@prismshadow/penguin-ui/icons` and `@prismshadow/penguin-ui`, plus your own files under `ui/`, named with `.js` as NodeNext asks (`./list.js` for `list.tsx`). Prefer `@prismshadow/penguin-ui/primitives` (compound `Dialog*`, `AlertDialog*`, `DropdownMenu*`, `Card*`, `Alert*`, `Tabs*`, `Table*`, `Button`, `Pill`, `Badge`, `Input`, `Select`, `Label`, `cn`) and `@prismshadow/penguin-ui/icons` (`PlusIcon`, `SearchIcon`, `Trash2Icon`, …) for UI pages. Anything else fails the load, naming the import: another npm package, a source file outside `ui/` (the handler's included: copy a shared type instead), a CSS import (`import "./style.css"`: link it in the HTML), and `x.ts` or `x.tsx` beside an `x.js` of the same name.
 - **Did it load.** A page's error, a broken import rule as much as a type error, lands in `.build/status.json` like the handler's and starts with `ui/<file>:<line>:<col>`, e.g. `ui/app.tsx:14:31 TS2322 …`; the previous version, pages included, keeps serving. The options are the server's (`strict`, ES2022, NodeNext, `jsx: react-jsx`, the DOM's types), so there is still no `tsconfig.json` to write.
-- **Exact props.** On a load with a `.tsx`, the server writes the types pages compile against into `.harness/ui/`: read `.harness/ui/node_modules/@prismshadow/penguin-ui/index.d.ts` for a component's props instead of guessing. The other packages there (`react-markdown`, `zustand`, …) are only what those props name: a page still cannot import them. Unlike `plugin.d.ts`, `.harness/ui/` is no record: the server rewrites it whenever the copy it serves changes, so never edit it. If a load with a `.tsx` leaves no `.harness/ui/` and no error, this harness predates TSX pages; if it fails saying this server has "no page runtime", it has none (a source checkout whose Web App was never built, say). Either way, write the page in plain JS.
+- **Exact props.** On a load with a `.tsx`, the server writes the types pages compile against into `.harness/ui/`: read `.harness/ui/node_modules/@prismshadow/penguin-ui/primitives.d.ts` (the compact ~30-component declaration surface) or `icons.d.ts` before falling back to `index.d.ts`. The other packages there (`react-markdown`, `zustand`, …) are only what those props name: a page still cannot import them. Unlike `plugin.d.ts`, `.harness/ui/` is no record: the server rewrites it whenever the copy it serves changes, so never edit it. If a load with a `.tsx` leaves no `.harness/ui/` and no error, this harness predates TSX pages; if it fails saying this server has "no page runtime", it has none (a source checkout whose Web App was never built, say). Either way, write the page in plain JS.
 - **One kind per workbench.** Once `ui/` holds a `.tsx` file, every HTML page under it gets the components' stylesheet instead of `/workbench-ui.css`, so plain pages beside it lose their `wb-*` look: convert a workbench's pages together.
 - **The page SDK** (*Follow the Agent live*) is served, not a file under `ui/`, so a literal `import("../sdk/workbench.js")` fails the check. Import it through a variable, which the compiler leaves alone, and type what you call:
 
@@ -372,9 +379,9 @@ const loadSdk = () => import(SDK_URL).then((m) => m as PageSdk, () => null);
 
 ### Theme
 
-A workbench page is a separate document, so it inherits nothing from the app's stylesheet by itself. The Web App stamps the app's look onto the page's root on every load and every appearance change: `light`/`dark`, `data-theme` (`modern`, `geek` or `github`), `data-accent` (only when the theme paints that accent), `data-font-latin` and `data-font-cjk`, the root font size, every `--ui-*` token of the app's token contract resolved as an inline style, and the app's bundled fonts. Take every colour and font from the variables below and the page follows the user through every theme, accent, font and light/dark change; hardcode them and it clashes in one theme or another. Pick a status tone the way the app does: there is no busy tone, so a running item is `success` with the word "Running", waiting or queued is `attention`, failed is `danger`, and finished is `done` or `neutral`.
+A workbench page is a separate document, so it inherits nothing from the app's stylesheet by itself. The Web App stamps the app's look onto the page's root on every load and every appearance change: `light`/`dark`, `data-theme` (`modern`, `geek`, `github` or `doodle`), `data-accent` (only when the theme paints that accent), `data-font-latin` and `data-font-cjk`, the root font size, every `--ui-*` token of the app's token contract resolved as an inline style, and the app's bundled fonts. Take every colour and font from the variables below and the page follows the user through every theme, accent, font and light/dark change; hardcode them and it clashes in one theme or another. Pick a status tone the way the app does: there is no busy tone, so a running item is `success` with the word "Running", waiting or queued is `attention`, failed is `danger`, and finished is `done` or `neutral`.
 
-**A TSX page** (*Pages in TSX*) gets the components' stylesheet from the server, and the Web App leaves `/workbench-ui.css` out of it: no `--wb-*` variables, no `wb-*` classes. The components follow the theme by themselves and take their look from props such as `variant`, `tone` and `size` (`<Badge tone="done">Resolved</Badge>`). Style your own elements in a stylesheet of your own, under class names of your own, reading the tokens the components paint with: `--ui-canvas`, `--ui-surface`, `--ui-fg`, `--ui-fg-muted`, `--ui-line`, `--ui-accent`, `--ui-accent-fg`, `--ui-radius-md`, `--ui-font-mono`, and `--ui-tone-<tone>-fg`, `-bg` and `-line`. No Tailwind classes on your own elements: only the classes the components use are compiled, so some would work by chance and the rest silently do nothing. No rules on bare elements (`button`, `input`, `table`): yours would beat the components' own, which sit in cascade layers, and for the same reason never link `/workbench-ui.css` into a TSX page.
+**A TSX page** (*Pages in TSX*) gets the runtime's precompiled stylesheet from the server, and the Web App leaves `/workbench-ui.css` out of it: no `--wb-*` variables, no `wb-*` classes. The components follow the theme by themselves and take their look from props such as `variant`, `tone` and `size` (`<Pill tone="done">Resolved</Pill>`). The runtime stylesheet includes standard layout utilities (`flex`, `grid`, `grid-cols-1..6,12`, `col-span-*`, `items-*`, `justify-*`, rhythm `gap-*` / `p-*` / `px-*` / `py-*` / `m-*` up to `16`, `w-*`, `h-*`, `max-w-*`, `min-w-0`, `truncate`, responsive `sm:*`, `md:*`, `lg:*`) and semantic token utilities (`bg-background`, `bg-card`, `bg-muted`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-surface`, `text-fg`, `text-fg-muted`, `border-line`, `rounded-md`). Do not use raw Tailwind colour scales (`bg-blue-500`, `text-slate-600`) or arbitrary bracket utilities (`w-[347px]`): put custom geometry in your own stylesheet reading `--ui-canvas`, `--ui-surface`, `--ui-fg`, `--ui-fg-muted`, `--ui-line`, `--ui-accent`, `--ui-accent-fg`, `--ui-radius-md`, `--ui-font-mono`, and `--ui-tone-<tone>-fg`, `-bg` and `-line` (or their `--background`, `--card`, `--foreground`, `--muted-foreground`, `--border` aliases). No rules on bare elements (`button`, `input`, `table`): yours would beat the components' own, which sit in cascade layers, and for the same reason never link `/workbench-ui.css` into a TSX page.
 
 **A plain-JS page** gets `/workbench-ui.css` injected first in the head: a base stylesheet that styles plain HTML (headings, lists, forms, tables, code) to match the app and exposes `--wb-bg`, `--wb-surface`, `--wb-fg`, `--wb-muted`, `--wb-border`, `--wb-hover`, `--wb-accent`, `--wb-accent-fg`, `--wb-radius` (a box radius, not a pill), `--wb-font`, `--wb-mono`, the tone colours `--wb-tone-<tone>-fg`, `-bg` and `-line`, plus the classes `wb-primary` (a button), `wb-card`, `wb-rows`, `wb-row`, `wb-muted` and `wb-badge`, a status pill coloured by `data-tone` (`neutral` without one), e.g. `<span class="wb-badge" data-tone="done">Resolved</span>`. The `--wb-*` names are only ever added to, never renamed. The `--ui-*` tokens underneath are readable too, but they follow the app's token contract and can be renamed with it, and as inline styles on the root no stylesheet of yours overrides them: to restyle, redeclare `--wb-*` on `:root`. The page's own rules always win over `/workbench-ui.css`, and linking `/workbench-ui.css` yourself makes it look right when opened outside the app too.
 

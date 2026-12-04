@@ -1,11 +1,21 @@
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
-  ConfirmModal,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Input,
-  Modal,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import type { ReactNode } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { S, workspaceLabel } from "@prismshadow/penguin-web/internal";
@@ -34,12 +44,29 @@ function RenameSessionDialog(props: {
     onRename(form.draft);
   };
   return (
-    <Modal
-      open
-      title={S.chat.renameSession}
-      onClose={requestClose}
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{S.chat.renameSession}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <Input
+            size="sm"
+            label={S.chat.renameSessionLabel}
+            value={form.draft}
+            error={error ?? undefined}
+            autoFocus
+            maxLength={120}
+            onChange={(e) => {
+              form.setDraft(e.target.value);
+              if (error) onEdit();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && form.draft.trim() && !busy) submit();
+            }}
+          />
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
@@ -51,25 +78,9 @@ function RenameSessionDialog(props: {
           >
             {S.common.save}
           </Button>
-        </>
-      }
-    >
-      <Input
-        size="sm"
-        label={S.chat.renameSessionLabel}
-        value={form.draft}
-        error={error ?? undefined}
-        autoFocus
-        maxLength={120}
-        onChange={(e) => {
-          form.setDraft(e.target.value);
-          if (error) onEdit();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && form.draft.trim() && !busy) submit();
-        }}
-      />
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -86,37 +97,38 @@ function RenameWorkspaceDialog(props: {
   const requestClose = useGuardedClose(onClose, form.scope);
   const submit = () => onRename(form.draft);
   return (
-    <Modal
-      open
-      title={S.chat.renameWorkspace}
-      onClose={requestClose}
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{S.chat.renameWorkspace}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <Input
+            size="sm"
+            label={S.chat.renameWorkspaceLabel}
+            hint={S.chat.renameWorkspaceHint}
+            value={form.draft}
+            placeholder={workspaceLabel(path)}
+            autoFocus
+            maxLength={80}
+            onChange={(e) => form.setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              // isComposing guard (the repo's IME convention, cf. workspace-select.tsx):
+              // accepting a Chinese candidate fires Enter, which would save the raw pinyin.
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) submit();
+            }}
+          />
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" onClick={requestClose}>
             {S.common.cancel}
           </Button>
           <Button size="sm" variant="primary" onClick={submit}>
             {S.common.save}
           </Button>
-        </>
-      }
-    >
-      <Input
-        size="sm"
-        label={S.chat.renameWorkspaceLabel}
-        hint={S.chat.renameWorkspaceHint}
-        value={form.draft}
-        placeholder={workspaceLabel(path)}
-        autoFocus
-        maxLength={80}
-        onChange={(e) => form.setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          // isComposing guard (the repo's IME convention, cf. workspace-select.tsx):
-          // accepting a Chinese candidate fires Enter, which would save the raw pinyin.
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) submit();
-        }}
-      />
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -191,59 +203,87 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
         />
       )}
 
-      {/* Delete chat confirmation (shared ConfirmModal) */}
-      <ConfirmModal
+      {/* Delete chat confirmation (shared AlertDialog) */}
+      <AlertDialog
         open={deletingSession !== null}
-        title={S.chat.deleteSession}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        busy={deletingBusy}
         onClose={() => (deletingBusy ? undefined : setDeletingSession(null))}
-        onConfirm={() => void confirmDeleteSession()}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deletingSession
-            ? S.chat.deleteSessionConfirm(deletingSession.title ?? S.chat.defaultSessionTitle)
-            : ""}
-        </p>
-      </ConfirmModal>
+        <AlertDialogContent title={S.chat.deleteSession}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {deletingSession
+                ? S.chat.deleteSessionConfirm(deletingSession.title ?? S.chat.defaultSessionTitle)
+                : ""}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => (deletingBusy ? undefined : setDeletingSession(null))}
+              disabled={deletingBusy}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void confirmDeleteSession()} disabled={deletingBusy}>
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
-      {/* Delete-workspace confirmation (shared ConfirmModal): the copy names how many active
+      {/* Delete-workspace confirmation (shared AlertDialog): the copy names how many active
           conversations will be archived, that the files on disk are untouched, and that
           unarchiving any of them brings the Workspace back. Busy while the archive request is
           out; a failure keeps it open. */}
-      <ConfirmModal
+      <AlertDialog
         open={deletingWorkspace !== null}
-        title={S.chat.deleteWorkspace}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        busy={deletingWorkspaceBusy}
         onClose={() => (deletingWorkspaceBusy ? undefined : setDeletingWorkspace(null))}
-        onConfirm={() => void confirmDeleteWorkspace()}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deletingWorkspace
-            ? S.chat.deleteWorkspaceConfirm(deletingWorkspace.label, deletingWorkspace.count)
-            : ""}
-        </p>
-      </ConfirmModal>
+        <AlertDialogContent title={S.chat.deleteWorkspace}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {deletingWorkspace
+                ? S.chat.deleteWorkspaceConfirm(deletingWorkspace.label, deletingWorkspace.count)
+                : ""}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => (deletingWorkspaceBusy ? undefined : setDeletingWorkspace(null))}
+              disabled={deletingWorkspaceBusy}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void confirmDeleteWorkspace()}
+              disabled={deletingWorkspaceBusy}
+            >
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Delete parked-draft confirmation: purely local (localStorage entry), but the typed
           content is gone for good, which deserves the same explicit stop as a session. */}
-      <ConfirmModal
-        open={deletingDraft !== null}
-        title={S.chat.deleteDraft}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        onClose={() => setDeletingDraft(null)}
-        onConfirm={confirmDeleteDraft}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deletingDraft
-            ? S.chat.deleteDraftConfirm(draftSessionTitle(deletingDraft) || S.chat.draftUntitled)
-            : ""}
-        </p>
-      </ConfirmModal>
+      <AlertDialog open={deletingDraft !== null} onClose={() => setDeletingDraft(null)}>
+        <AlertDialogContent title={S.chat.deleteDraft}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {deletingDraft
+                ? S.chat.deleteDraftConfirm(
+                    draftSessionTitle(deletingDraft) || S.chat.draftUntitled,
+                  )
+                : ""}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setDeletingDraft(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDeleteDraft}>{S.common.delete}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

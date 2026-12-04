@@ -400,3 +400,16 @@ export type {
 } from "./components/forms/date-time/date-range-field";
 export type { PickerFieldProps } from "./components/forms/date-time/picker-trigger";
 export type { HourCycle } from "./components/forms/date-time/date-locale";
+
+// Standardized compound primitives and helpers (also published at `@prismshadow/penguin-ui/primitives`).
+export { cn } from "./primitives/cn";
+export type { ClassValue } from "./primitives/cn";
+export * from "./primitives/dialog";
+export * from "./primitives/alert-dialog";
+export * from "./primitives/dropdown-menu";
+export * from "./primitives/alert";
+export { Separator } from "./primitives/separator";
+export type { SeparatorProps } from "./primitives/separator";
+export { Label } from "./primitives/label";
+export type { LabelProps } from "./primitives/label";
+export { TableHeaderCell as TableHeadCell } from "./components/data/table/table";

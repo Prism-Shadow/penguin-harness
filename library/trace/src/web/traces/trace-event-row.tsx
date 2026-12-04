@@ -16,17 +16,14 @@
  */
 import { Fragment, useState } from "react";
 import {
-  Badge,
-  Fold,
-  GlyphIcon,
   ICONS,
-  Pill,
   REHYPE_PLUGINS,
   REMARK_PLUGINS,
-  RequiredMark,
   ZoomableImage,
+  type ToneName,
 } from "@prismshadow/penguin-ui";
-import type { ToneName } from "@prismshadow/penguin-ui";
+import { IconGlyph } from "@prismshadow/penguin-ui/icons";
+import { Badge, Fold, Pill, RequiredMark } from "@prismshadow/penguin-ui/primitives";
 import ReactMarkdown from "react-markdown";
 import { S, formatTime, humanizeTokens, statusTone } from "@prismshadow/penguin-web/internal";
 import { updatedModel } from "@prismshadow/amsp";
@@ -85,10 +82,12 @@ const TYPE_ICON: Record<string, string> = {
   session_update: ICONS.slidersHorizontal,
 };
 
+const FALLBACK_TYPE_ICON = ICONS.alertCircle;
+
 function TypeIcon({ type }: { type: string }) {
   return (
-    <GlyphIcon
-      d={TYPE_ICON[type] ?? ICONS.alertCircle}
+    <IconGlyph
+      d={TYPE_ICON[type] ?? FALLBACK_TYPE_ICON}
       size={13}
       className="text-gray-400 dark:text-gray-500"
     />

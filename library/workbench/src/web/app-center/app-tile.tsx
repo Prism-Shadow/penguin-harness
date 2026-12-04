@@ -40,14 +40,12 @@ import {
   AppIconShape,
   ContextMenu,
   GlyphAppIcon,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
   ImageIcon,
-  InstallRing,
   LaunchTile,
   UpdateDot,
 } from "@prismshadow/penguin-ui";
+import { AlertTriangleIcon } from "@prismshadow/penguin-ui/icons";
+import { ICON_SIZE, InstallRing } from "@prismshadow/penguin-ui/primitives";
 import { S, toneInk } from "@prismshadow/penguin-web/internal";
 import { skillTileColor } from "@prismshadow/penguin-library-agent/web/skills";
 
@@ -279,7 +277,7 @@ export function AppTile({
                     aria-hidden
                     className={`absolute -top-1.5 -left-1.5 rounded-full bg-canvas ${toneInk.attention}`}
                   >
-                    <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.rowLead} />
+                    <AlertTriangleIcon size={ICON_SIZE.rowLead} />
                   </span>
                 )}
                 {note !== null && <TileDot />}

@@ -9,7 +9,18 @@
  */
 import { useState } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { Pill, Button, ConfirmModal, GlyphIcon, ICONS, ICON_SIZE } from "@prismshadow/penguin-ui";
+import { ArchiveIcon, Trash2Icon } from "@prismshadow/penguin-ui/icons";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Button,
+  ICON_SIZE,
+  Pill,
+} from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   api,
@@ -63,7 +74,7 @@ export function ArchivedSessionStub({
   return (
     <div className="flex h-full items-center justify-center overflow-y-auto px-4 py-10">
       <div className="flex w-full max-w-md flex-col items-center gap-3 text-center">
-        <GlyphIcon d={ICONS.archive} size={ICON_SIZE.sectionMark} className="text-fg-subtle" />
+        <ArchiveIcon size={ICON_SIZE.sectionMark} className="text-fg-subtle" />
         <h2 className="max-w-full break-words text-base font-semibold text-fg">{title}</h2>
         <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-fg-muted">
           <span>{formatDateTime(session.lastActiveAt)}</span>
@@ -83,21 +94,28 @@ export function ArchivedSessionStub({
             onClick={() => setConfirming(true)}
             className="flex h-8 w-8 items-center justify-center text-fg-subtle transition-colors duration-150 hover:text-fg disabled:opacity-60"
           >
-            <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
+            <Trash2Icon size={ICON_SIZE.iconButton} />
           </button>
         </div>
       </div>
-      <ConfirmModal
-        open={confirming}
-        title={S.chat.deleteSession}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        busy={busy}
-        onClose={() => (busy ? undefined : setConfirming(false))}
-        onConfirm={() => void remove()}
-      >
-        <p className="text-sm text-fg-muted">{S.chat.deleteSessionConfirm(title)}</p>
-      </ConfirmModal>
+      <AlertDialog open={confirming} onClose={() => (busy ? undefined : setConfirming(false))}>
+        <AlertDialogContent title={S.chat.deleteSession}>
+          <AlertDialogBody>
+            <p className="text-sm text-fg-muted">{S.chat.deleteSessionConfirm(title)}</p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => (busy ? undefined : setConfirming(false))}
+              disabled={busy}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void remove()} disabled={busy}>
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

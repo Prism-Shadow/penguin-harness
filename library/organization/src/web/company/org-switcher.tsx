@@ -13,20 +13,21 @@
  */
 import { useState } from "react";
 import { useNavigate } from "react-router";
+import { ChevronDown, ICONS } from "@prismshadow/penguin-ui";
 import {
   Badge,
   Button,
-  ChevronDown,
   Count,
-  Dropdown,
-  ICONS,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   ICON_GAP,
-  MenuItem,
-  MenuLabel,
-  MenuRadioItem,
-  MenuSeparator,
   Waiting,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   projectDisplayName,
@@ -91,12 +92,8 @@ export function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <>
-      <Dropdown
-        open={open}
-        setOpen={setOpen}
-        className="min-w-0 flex-1"
-        menuClass="left-0 right-0 top-full mt-1 origin-top"
-        button={
+      <DropdownMenu open={open} onOpenChange={setOpen} className="min-w-0 flex-1">
+        <DropdownMenuTrigger>
           <button
             type="button"
             onClick={() => setOpen(!open)}
@@ -145,68 +142,68 @@ export function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
               <ChevronDown />
             </span>
           </button>
-        }
-      >
-        {groups.map((group) => (
-          <div key={group.projectId} role="group" aria-label={projectName(group.projectId)}>
-            <MenuLabel>{projectName(group.projectId)}</MenuLabel>
-            {group.organizations.map((o) => {
-              const key = orgKey(o.projectId, o.orgId);
-              const active = key === currentKey;
-              return (
-                <MenuRadioItem
-                  key={key}
-                  data-tooltip={S.company.inProject(projectName(o.projectId), o.name)}
-                  aria-current={active ? "true" : undefined}
-                  onSelect={() => {
-                    setOpen(false);
-                    go(orgPagePath(o.projectId, o.orgId, "overview"));
-                  }}
-                  glyph={<OrgStatusDot org={o} />}
-                  label={
-                    <>
-                      {o.name}
-                      {active && <span className="sr-only">{S.company.switcherCurrent}</span>}
-                    </>
-                  }
-                  trailing={
-                    o.invalid !== undefined ? (
-                      <Badge tone="danger">{S.company.orgInvalid}</Badge>
-                    ) : o.status === "paused" ? (
-                      <Badge tone="attention">{S.company.orgPaused}</Badge>
-                    ) : undefined
-                  }
-                  checked={active}
-                />
-              );
-            })}
-          </div>
-        ))}
-        {groups.length === 0 && (
-          <p className="px-3.5 py-2 text-sm text-gray-400 dark:text-gray-500">
-            {company.orgsLoaded ? S.company.noOrganizations : S.common.loading}
-          </p>
-        )}
-        <MenuSeparator />
-        <MenuItem
-          glyph={ICONS.plus}
-          label={S.company.createOrg}
-          onSelect={() => {
-            setOpen(false);
-            setCreateOpen(true);
-          }}
-        />
-        {settingsTarget !== null && (
-          <MenuItem
-            glyph={ICONS.gear}
-            label={S.company.orgSettings}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent bare menuClass="left-0 right-0 top-full mt-1 origin-top">
+          {groups.map((group) => (
+            <div key={group.projectId} role="group" aria-label={projectName(group.projectId)}>
+              <DropdownMenuLabel>{projectName(group.projectId)}</DropdownMenuLabel>
+              {group.organizations.map((o) => {
+                const key = orgKey(o.projectId, o.orgId);
+                const active = key === currentKey;
+                return (
+                  <DropdownMenuRadioItem
+                    key={key}
+                    data-tooltip={S.company.inProject(projectName(o.projectId), o.name)}
+                    aria-current={active ? "true" : undefined}
+                    onSelect={() => {
+                      setOpen(false);
+                      go(orgPagePath(o.projectId, o.orgId, "overview"));
+                    }}
+                    glyph={<OrgStatusDot org={o} />}
+                    trailing={
+                      o.invalid !== undefined ? (
+                        <Badge tone="danger">{S.company.orgInvalid}</Badge>
+                      ) : o.status === "paused" ? (
+                        <Badge tone="attention">{S.company.orgPaused}</Badge>
+                      ) : undefined
+                    }
+                    checked={active}
+                  >
+                    {o.name}
+                    {active && <span className="sr-only">{S.company.switcherCurrent}</span>}
+                  </DropdownMenuRadioItem>
+                );
+              })}
+            </div>
+          ))}
+          {groups.length === 0 && (
+            <p className="px-3.5 py-2 text-sm text-gray-400 dark:text-gray-500">
+              {company.orgsLoaded ? S.company.noOrganizations : S.common.loading}
+            </p>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            glyph={ICONS.plus}
             onSelect={() => {
               setOpen(false);
-              setSettingsOpen(true);
+              setCreateOpen(true);
             }}
-          />
-        )}
-      </Dropdown>
+          >
+            {S.company.createOrg}
+          </DropdownMenuItem>
+          {settingsTarget !== null && (
+            <DropdownMenuItem
+              glyph={ICONS.gear}
+              onSelect={() => {
+                setOpen(false);
+                setSettingsOpen(true);
+              }}
+            >
+              {S.company.orgSettings}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
 
       <CreateOrganizationDialog
         open={createOpen}

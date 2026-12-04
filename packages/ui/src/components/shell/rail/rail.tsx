@@ -15,7 +15,7 @@
  */
 import type { ReactNode, Ref } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { IconGlyph } from "../../../primitives/lucide-icons";
 import { NAV_FILL } from "../../navigation/nav-list/nav-list";
 import type { NavRowLinkProps } from "../../navigation/nav-list/nav-list";
 import { Tooltip } from "../../overlays/tooltip/tooltip";
@@ -110,7 +110,7 @@ export function RailItem({
   const classes = `${railItemClass({ active: active || pressed === true, disabled })}${primary ? " ui-action" : ""}`;
   const mark = (
     <>
-      <GlyphIcon d={glyph} size={ICON_SIZE.sectionMark} />
+      <IconGlyph d={glyph} size={ICON_SIZE.sectionMark} />
       {badge}
     </>
   );

@@ -24,18 +24,20 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { HookItem } from "@prismshadow/penguin-server/api";
+import { DownloadIcon, GlyphAction, ICONS, ListRow } from "@prismshadow/penguin-ui";
+import { Trash2Icon } from "@prismshadow/penguin-ui/icons";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Badge,
-  ConfirmModal,
-  DownloadIcon,
-  GlyphAction,
-  GlyphIcon,
-  ICONS,
   ICON_SIZE,
   IconButton,
-  ListRow,
   toastSuccess,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -162,7 +164,7 @@ export function useHookRows({
               disabled={busy}
               onClick={() => setRemoving(hook.name)}
             >
-              <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
+              <Trash2Icon size={ICON_SIZE.iconButton} />
             </IconButton>
           </>
         }
@@ -172,24 +174,28 @@ export function useHookRows({
 
   /** The plugin the package being uninstalled came from: the confirmation says where to get it back. */
   const removingSource = removing !== null ? sourceOf(removing) : undefined;
-  // The uninstall confirmation (shared ConfirmModal, the Skill rows' pattern).
+  // The uninstall confirmation (shared AlertDialog, the Skill rows' pattern).
   const modals = (
-    <ConfirmModal
-      open={removing !== null}
-      title={removing !== null ? S.hooks.uninstallConfirmTitle(removing) : ""}
-      busy={busy}
-      onClose={() => setRemoving(null)}
-      onConfirm={() => void confirmRemove()}
-      confirmLabel={S.skills.uninstall}
-      cancelLabel={S.common.cancel}
-    >
-      <div className="space-y-2 text-sm text-fg-muted">
-        <p>{removing !== null ? S.hooks.uninstallConfirmBody(removing, agentName) : ""}</p>
-        {removingSource !== undefined && (
-          <p>{S.agentPlugins.partFromPluginNote(removingSource.title)}</p>
-        )}
-      </div>
-    </ConfirmModal>
+    <AlertDialog open={removing !== null} onClose={() => setRemoving(null)}>
+      <AlertDialogContent title={removing !== null ? S.hooks.uninstallConfirmTitle(removing) : ""}>
+        <AlertDialogBody>
+          <div className="space-y-2 text-sm text-fg-muted">
+            <p>{removing !== null ? S.hooks.uninstallConfirmBody(removing, agentName) : ""}</p>
+            {removingSource !== undefined && (
+              <p>{S.agentPlugins.partFromPluginNote(removingSource.title)}</p>
+            )}
+          </div>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy} onClick={() => setRemoving(null)}>
+            {S.common.cancel}
+          </AlertDialogCancel>
+          <AlertDialogAction disabled={busy} onClick={() => void confirmRemove()}>
+            {S.skills.uninstall}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 
   return { row, modals };

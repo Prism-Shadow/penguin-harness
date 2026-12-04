@@ -25,10 +25,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { FocusEvent, HTMLAttributes, ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
+import { SearchIcon } from "../../../primitives/lucide-icons";
 import { Waiting } from "../../feedback/waiting/waiting";
 import { SearchInput } from "../../forms/search-input/search-input";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
 import { useMeasuredWidth } from "../../layout/measure/use-measured-width";
 import { filesActionClass } from "../files-frame/files-frame";
 import "./tree-pane.css";
@@ -124,7 +123,7 @@ export function TreePane({
                 onClick={() => setOpened(true)}
                 className={`${filesActionClass} ${spread ? "invisible" : ""}`}
               >
-                <GlyphIcon d={ICONS.search} size={ICON_SIZE.iconButton} />
+                <SearchIcon size={ICON_SIZE.iconButton} />
               </button>
             )}
             {(!folded || spread) && (

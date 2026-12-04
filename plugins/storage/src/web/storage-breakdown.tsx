@@ -12,16 +12,8 @@
  *   also gets a fold over the data root's top-level entries that are not Projects, largest first.
  */
 import { useState } from "react";
-import {
-  Chevron,
-  CopyButton,
-  Fold,
-  GlyphAction,
-  ICONS,
-  ICON_SIZE,
-  SettingsGroup,
-  UsageBar,
-} from "@prismshadow/penguin-ui";
+import { Chevron, GlyphAction, ICONS, UsageBar } from "@prismshadow/penguin-ui";
+import { CopyButton, Fold, ICON_SIZE, SettingsGroup } from "@prismshadow/penguin-ui/primitives";
 import type { StorageRevealRequest, StorageServerEntry, StorageUsage } from "../types";
 import { categorySegments, formatSize } from "./storage-format";
 import { S } from "./strings";

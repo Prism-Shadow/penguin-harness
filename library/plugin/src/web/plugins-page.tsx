@@ -60,26 +60,36 @@ import type {
   QuickStartItem,
 } from "@prismshadow/penguin-server/api";
 import {
-  Button,
-  ConfirmModal,
   CoverCardSkeleton,
-  ImpactList,
-  GlyphIcon,
   ICONS,
-  Notice,
+  ImpactList,
   PageFrame,
   PageHeader,
-  SearchInput,
-  Select,
   ShowcaseGrid,
   ShowcaseLayoutToggle,
-  useShowcaseLayout,
-  Tabs,
-  Waiting,
   TodoNotice,
+  useShowcaseLayout,
+} from "@prismshadow/penguin-ui";
+import { DownloadIcon, SettingsIcon, UploadIcon } from "@prismshadow/penguin-ui/icons";
+import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Button,
+  SearchInput,
+  Select,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  Waiting,
   toastError,
   toastSuccess,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   MachinePicker,
@@ -1426,20 +1436,20 @@ export function PluginsPage() {
           <SourceFailuresNotice failures={indexFailures} className="mt-4" />
         )}
         {indexPending > 0 && (
-          <Notice tone="attention" className="mt-4">
-            {S.pluginRegistry.sourcePending(indexPending)}
-          </Notice>
+          <Alert tone="attention" className="mt-4">
+            <AlertDescription>{S.pluginRegistry.sourcePending(indexPending)}</AlertDescription>
+          </Alert>
         )}
         {/* While searching, sources still loading mean the results — and especially an empty
             result — are not yet final: say so rather than let noMatch read as "does not exist". */}
         {searching && (indexPending > 0 || (registry.reading && index === null)) && (
-          <Notice tone="attention" className="mt-4">
-            {S.pluginRegistry.searchWhileDownloading}
-          </Notice>
+          <Alert tone="attention" className="mt-4">
+            <AlertDescription>{S.pluginRegistry.searchWhileDownloading}</AlertDescription>
+          </Alert>
         )}
         {/* A machine whose cards stand as last answered: out of reach, or a read failed. */}
         {offlineMarkets.length > 0 && (
-          <Notice
+          <Alert
             tone="attention"
             className="mt-4"
             {...(offlineMarkets.some((m) => m.retryable)
@@ -1452,22 +1462,26 @@ export function PluginsPage() {
                 }
               : {})}
           >
-            {S.appCenter.machinesOffline(offlineMarkets.map((m) => m.label).join(", "))}
-          </Notice>
+            <AlertDescription>
+              {S.appCenter.machinesOffline(offlineMarkets.map((m) => m.label).join(", "))}
+            </AlertDescription>
+          </Alert>
         )}
         {/* Only while there is no answer to show: a failed re-read changes nothing on screen. */}
         {fallbackKey !== null &&
           viewMachine !== undefined &&
           fallback.value === null &&
           fallback.error !== null && (
-            <Notice tone="attention" className="mt-4">
-              {S.plugins.machineUnreadable(nameOf(viewMachine), fallback.error)}
-            </Notice>
+            <Alert tone="attention" className="mt-4">
+              <AlertDescription>
+                {S.plugins.machineUnreadable(nameOf(viewMachine), fallback.error)}
+              </AlertDescription>
+            </Alert>
           )}
         {deployment !== null && viewingHere && deployment.restartPending && (
-          <Notice tone="attention" className="mt-4">
-            {S.plugins.restartPending}
-          </Notice>
+          <Alert tone="attention" className="mt-4">
+            <AlertDescription>{S.plugins.restartPending}</AlertDescription>
+          </Alert>
         )}
         <IncompatibleNotice unsatisfied={unsatisfiedCount} />
         <ModuleRequestsNotice
@@ -1534,7 +1548,7 @@ export function PluginsPage() {
                   });
                 }}
               >
-                <GlyphIcon d={ICONS.download} />
+                <DownloadIcon />
                 {batchMode
                   ? S.plugins.installModel.batch.exitSelectMode
                   : S.plugins.installModel.batch.selectMode}
@@ -1666,7 +1680,23 @@ export function PluginsPage() {
               </div>
             );
           })()}
-        {groupBy !== "none" && <Tabs items={tabs} active={activeTab} onChange={selectTab} />}
+        {groupBy !== "none" && (
+          <Tabs
+            value={activeTab}
+            onValueChange={(next) => {
+              const match = tabs.find((item) => item.key === next);
+              if (match !== undefined) selectTab(match.key);
+            }}
+          >
+            <TabsList>
+              {tabs.map((item) => (
+                <TabsTrigger key={item.key} value={item.key}>
+                  {item.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
       </div>
 
       {error && rows.length === 0 ? (
@@ -1726,79 +1756,101 @@ export function PluginsPage() {
         />
       )}
       {pendingApply !== null && !pendingApply.release && canApply(pendingApply) && (
-        <ConfirmModal
-          open
-          title={
-            pendingApply.shipped
-              ? pendingApply.install
-                ? S.plugins.installModel.enableTitle(pendingApply.name)
-                : S.plugins.installModel.disableTitle(pendingApply.name)
-              : pendingApply.install
-                ? S.plugins.applyConfirmInstall(pendingApply.name)
-                : S.plugins.applyConfirmRemove(pendingApply.name)
-          }
-          tone={pendingApply.install ? "primary" : "danger"}
-          {...(pendingApply.install ? { glyph: ICONS.server } : {})}
-          confirmLabel={
-            pendingApply.shipped
-              ? pendingApply.install
-                ? S.plugins.installModel.enableModule
-                : S.plugins.installModel.disableModule
-              : pendingApply.install
-                ? S.plugins.installModel.installServer
-                : S.plugins.uninstall
-          }
-          cancelLabel={S.common.cancel}
-          busy={pendingSpecifier !== null}
-          onClose={() => setPendingApply(null)}
-          onConfirm={() => void runDeploymentInstall(pendingApply)}
-        >
-          <ModuleApplyBody
-            mode={
+        <AlertDialog open onClose={() => setPendingApply(null)}>
+          <AlertDialogContent
+            title={
               pendingApply.shipped
                 ? pendingApply.install
-                  ? "enable"
-                  : "disable"
+                  ? S.plugins.installModel.enableTitle(pendingApply.name)
+                  : S.plugins.installModel.disableTitle(pendingApply.name)
                 : pendingApply.install
-                  ? "install"
-                  : "remove"
+                  ? S.plugins.applyConfirmInstall(pendingApply.name)
+                  : S.plugins.applyConfirmRemove(pendingApply.name)
             }
-            name={
-              pendingApply.version
-                ? `${pendingApply.name} v${pendingApply.version}`
-                : pendingApply.name
-            }
-          />
-        </ConfirmModal>
+            tone={pendingApply.install ? "primary" : "danger"}
+            {...(pendingApply.install ? { glyph: ICONS.server } : {})}
+          >
+            <AlertDialogBody>
+              <ModuleApplyBody
+                mode={
+                  pendingApply.shipped
+                    ? pendingApply.install
+                      ? "enable"
+                      : "disable"
+                    : pendingApply.install
+                      ? "install"
+                      : "remove"
+                }
+                name={
+                  pendingApply.version
+                    ? `${pendingApply.name} v${pendingApply.version}`
+                    : pendingApply.name
+                }
+              />
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel
+                disabled={pendingSpecifier !== null}
+                onClick={() => setPendingApply(null)}
+              >
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={pendingSpecifier !== null}
+                onClick={() => void runDeploymentInstall(pendingApply)}
+              >
+                {pendingApply.shipped
+                  ? pendingApply.install
+                    ? S.plugins.installModel.enableModule
+                    : S.plugins.installModel.disableModule
+                  : pendingApply.install
+                    ? S.plugins.installModel.installServer
+                    : S.plugins.uninstall}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
       {/* From the server: it leaves every Agent first, which the confirm names before it runs. */}
       {pendingServerUninstall !== null && (
-        <ConfirmModal
-          open
-          title={S.plugins.installModel.uninstallTitle(pendingServerUninstall.name)}
-          tone="danger"
-          confirmLabel={S.plugins.installModel.uninstallServer}
-          cancelLabel={S.common.cancel}
-          busy={serverUninstalling}
-          confirmDisabled={
-            pendingServerUninstall.holders === null ||
-            pendingServerUninstall.holders.shipped ||
-            pendingServerUninstall.holders.shared.length > 0
-          }
-          onClose={() => setPendingServerUninstall(null)}
-          onConfirm={() => void runServerUninstall()}
-        >
-          <ServerUninstallBody
-            target={pendingServerUninstall}
-            retry={() =>
-              askServerUninstall(
-                pendingServerUninstall.specifier,
-                pendingServerUninstall.name,
-                pendingServerUninstall.machineId,
-              )
-            }
-          />
-        </ConfirmModal>
+        <AlertDialog open onClose={() => setPendingServerUninstall(null)}>
+          <AlertDialogContent
+            title={S.plugins.installModel.uninstallTitle(pendingServerUninstall.name)}
+            tone="danger"
+          >
+            <AlertDialogBody>
+              <ServerUninstallBody
+                target={pendingServerUninstall}
+                retry={() =>
+                  askServerUninstall(
+                    pendingServerUninstall.specifier,
+                    pendingServerUninstall.name,
+                    pendingServerUninstall.machineId,
+                  )
+                }
+              />
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel
+                disabled={serverUninstalling}
+                onClick={() => setPendingServerUninstall(null)}
+              >
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={
+                  serverUninstalling ||
+                  pendingServerUninstall.holders === null ||
+                  pendingServerUninstall.holders.shipped ||
+                  pendingServerUninstall.holders.shared.length > 0
+                }
+                onClick={() => void runServerUninstall()}
+              >
+                {S.plugins.installModel.uninstallServer}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
       {repairModal}
       {batchModal !== null && (
@@ -1883,66 +1935,89 @@ export function PluginsPage() {
       )}
       {/* A library plugin's quick start on an Agent that lacks it: installing comes first, and is asked. */}
       {pendingQuickStart !== null && quickTarget && quickTarget.machine?.live !== false && (
-        <ConfirmModal
-          open
-          title={S.plugins.quickStartInstallTitle(
-            pendingQuickStart.plugin.name,
-            [agentDisplayName(quickTarget.agent), quickTarget.machine?.label]
-              .filter(Boolean)
-              .join(" · "),
-          )}
-          tone="primary"
-          confirmLabel={S.plugins.install}
-          cancelLabel={S.common.cancel}
-          busy={quickStartInstalling}
-          onClose={() => setPendingQuickStart(null)}
-          onConfirm={() => void confirmQuickStartInstall()}
-        >
-          <p>{S.plugins.quickStartAfterInstall}</p>
-          {/* The install brings a stdio server: the command it runs here is said before it does. */}
-          {installNeedsConfirm(pendingQuickStart.plugin, installed.get(quickTarget.key)) && (
-            <div className="mt-3">
-              <StdioInstallBody plugin={pendingQuickStart.plugin} />
-            </div>
-          )}
-        </ConfirmModal>
+        <AlertDialog open onClose={() => setPendingQuickStart(null)}>
+          <AlertDialogContent
+            title={S.plugins.quickStartInstallTitle(
+              pendingQuickStart.plugin.name,
+              [agentDisplayName(quickTarget.agent), quickTarget.machine?.label]
+                .filter(Boolean)
+                .join(" · "),
+            )}
+            tone="primary"
+          >
+            <AlertDialogBody>
+              <p>{S.plugins.quickStartAfterInstall}</p>
+              {/* The install brings a stdio server: the command it runs here is said before it does. */}
+              {installNeedsConfirm(pendingQuickStart.plugin, installed.get(quickTarget.key)) && (
+                <div className="mt-3">
+                  <StdioInstallBody plugin={pendingQuickStart.plugin} />
+                </div>
+              )}
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel
+                disabled={quickStartInstalling}
+                onClick={() => setPendingQuickStart(null)}
+              >
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={quickStartInstalling}
+                onClick={() => void confirmQuickStartInstall()}
+              >
+                {S.plugins.install}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
       {/* Bulk update confirmation. Same warning as the per-plugin confirm — an update is an
           overwriting reinstall — and the same primary (overwrite) tone, with the list naming
           every plugin the batch would rewrite. Confirm-first is the point of the button: it
           overwrites many installs in one press, and a single one already asks. */}
       {pendingBulk !== null && (
-        <ConfirmModal
-          open
-          title={S.todo.pluginsConfirmTitle(pendingBulk.plugins.length)}
-          tone="primary"
-          // As wide as a single plugin's update confirmation, which lists versions.
-          widthClass="sm:max-w-lg"
-          confirmLabel={S.skills.updateAction}
-          cancelLabel={S.common.cancel}
-          busy={bulkRunning}
-          onClose={() => setPendingBulk(null)}
-          onConfirm={() => void runBulkUpdate(pendingBulk)}
-        >
-          <div className="space-y-3">
-            <p className="text-sm text-gray-600 dark:text-gray-300">{S.todo.pluginsConfirmBody}</p>
-            <p className="text-xs text-gray-500 dark:text-gray-400">{S.todo.willTouch}</p>
-            <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
-              {pendingBulk.plugins.map((name) => (
-                <li key={name} className="px-3 py-1.5 font-mono text-xs">
-                  {name}
-                </li>
-              ))}
-            </ul>
-            {/* The reinstalls write each plugin's stdio servers again: what they run here is
-                said before they do, as a single install says it. */}
-            <StdioDisclosure
-              plugins={(groups ?? [])
-                .flatMap((group) => group.plugins)
-                .filter((plugin) => pendingBulk.plugins.includes(plugin.name))}
-            />
-          </div>
-        </ConfirmModal>
+        <AlertDialog open onClose={() => setPendingBulk(null)}>
+          <AlertDialogContent
+            title={S.todo.pluginsConfirmTitle(pendingBulk.plugins.length)}
+            tone="primary"
+            // As wide as a single plugin's update confirmation, which lists versions.
+            widthClass="sm:max-w-lg"
+          >
+            <AlertDialogBody>
+              <div className="space-y-3">
+                <p className="text-sm text-gray-600 dark:text-gray-300">
+                  {S.todo.pluginsConfirmBody}
+                </p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">{S.todo.willTouch}</p>
+                <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
+                  {pendingBulk.plugins.map((name) => (
+                    <li key={name} className="px-3 py-1.5 font-mono text-xs">
+                      {name}
+                    </li>
+                  ))}
+                </ul>
+                {/* The reinstalls write each plugin's stdio servers again: what they run here is
+                    said before they do, as a single install says it. */}
+                <StdioDisclosure
+                  plugins={(groups ?? [])
+                    .flatMap((group) => group.plugins)
+                    .filter((plugin) => pendingBulk.plugins.includes(plugin.name))}
+                />
+              </div>
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={bulkRunning} onClick={() => setPendingBulk(null)}>
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={bulkRunning}
+                onClick={() => void runBulkUpdate(pendingBulk)}
+              >
+                {S.skills.updateAction}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
     </PageFrame>
   );
@@ -1951,9 +2026,9 @@ export function PluginsPage() {
 /** How many listed plugins cannot run on this version of the host. */
 export function IncompatibleNotice({ unsatisfied }: { unsatisfied: number }) {
   return unsatisfied > 0 ? (
-    <Notice tone="attention" className="mt-4">
-      {S.plugins.unsatisfiedNotice(unsatisfied)}
-    </Notice>
+    <Alert tone="attention" className="mt-4">
+      <AlertDescription>{S.plugins.unsatisfiedNotice(unsatisfied)}</AlertDescription>
+    </Alert>
   ) : null;
 }
 
@@ -2039,13 +2114,13 @@ export function ModuleRequestsNotice({
 }) {
   if (waiting === 0) return null;
   return (
-    <Notice
+    <Alert
       tone="attention"
       className="mt-4"
       action={{ label: S.plugins.moduleRequestsView, onClick: onView }}
     >
-      {S.plugins.moduleRequestsNotice(waiting)}
-    </Notice>
+      <AlertDescription>{S.plugins.moduleRequestsNotice(waiting)}</AlertDescription>
+    </Alert>
   );
 }
 
@@ -2083,11 +2158,11 @@ export function PluginsHeaderActions({
           {machinePicker}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" variant="primary" onClick={onImport}>
-              <GlyphIcon d={ICONS.upload} />
+              <UploadIcon />
               {S.plugins.importPlugin}
             </Button>
             <Button size="sm" variant="secondary" onClick={onOpenSettings}>
-              <GlyphIcon d={ICONS.gear} />
+              <SettingsIcon />
               {S.plugins.openSettings}
             </Button>
           </div>

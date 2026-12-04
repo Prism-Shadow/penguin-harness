@@ -49,41 +49,58 @@ import type {
   MemoryScopeInfo,
 } from "@prismshadow/penguin-server/api";
 import {
+  CodeSurface,
+  DownloadIcon,
+  HiddenFileInput,
+  ListRow,
+  Md,
+  UploadIcon,
+  bodyWithoutFrontmatter,
+  languageForFileName,
+} from "@prismshadow/penguin-ui";
+import {
+  EyeIcon,
+  PaperclipIcon,
+  PenLineIcon,
+  PlusGlyphIcon,
+  Trash2Icon,
+} from "@prismshadow/penguin-ui/icons";
+import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
   Card,
-  CodeSurface,
   CollapsibleSection,
-  ConfirmModal,
   CopiedStatus,
   CopyCheckGlyph,
-  DownloadIcon,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
   Drawer,
-  GlyphIcon,
   HelpFold,
-  HiddenFileInput,
-  ICONS,
   ICON_SIZE,
   IconButton,
   InfoPopover,
-  ListRow,
-  Md,
-  Modal,
-  Notice,
   RadioGroup,
   Sheet,
   Textarea,
   ToggleRow,
-  UploadIcon,
   Waiting,
-  bodyWithoutFrontmatter,
   buttonClass,
-  languageForFileName,
   toastError,
   toastSuccess,
   useCopied,
   useFormDraft,
   type SheetSnap,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -605,14 +622,14 @@ export function MemoryTab({
         title={S.memory.view}
         onClick={() => void openView(scope, file)}
       >
-        <GlyphIcon d={ICONS.eye} size={14} className="text-gray-600 dark:text-gray-300" />
+        <EyeIcon size={14} className="text-gray-600 dark:text-gray-300" />
       </IconButton>
       <IconButton
         label={`${S.memory.edit} ${file.title}`}
         title={S.memory.edit}
         onClick={() => openEditor(scope, file)}
       >
-        <GlyphIcon d={ICONS.penLine} size={14} className="text-gray-600 dark:text-gray-300" />
+        <PenLineIcon size={14} className="text-gray-600 dark:text-gray-300" />
       </IconButton>
       <IconButton
         variant="danger"
@@ -620,7 +637,7 @@ export function MemoryTab({
         title={S.memory.delete}
         onClick={() => setRemoving({ kind: "topic", scope, file })}
       >
-        <GlyphIcon d={ICONS.trash} size={14} />
+        <Trash2Icon size={14} />
       </IconButton>
     </div>
   );
@@ -641,7 +658,7 @@ export function MemoryTab({
               data-tooltip={S.memory.fileCount(file.files.length)}
               className="flex items-center gap-1"
             >
-              <GlyphIcon d={ICONS.paperclip} size={ICON_SIZE.inlineGlyph} />
+              <PaperclipIcon size={ICON_SIZE.inlineGlyph} />
               <span aria-hidden="true">{file.files.length}</span>
               <span className="sr-only">{S.memory.fileCount(file.files.length)}</span>
             </span>
@@ -676,7 +693,7 @@ export function MemoryTab({
             title={S.memory.view}
             onClick={() => void openFileView(scope, file, topic)}
           >
-            <GlyphIcon d={ICONS.eye} size={14} className="text-gray-600 dark:text-gray-300" />
+            <EyeIcon size={14} className="text-gray-600 dark:text-gray-300" />
           </IconButton>
           <IconButton
             variant="danger"
@@ -684,7 +701,7 @@ export function MemoryTab({
             title={S.memory.delete}
             onClick={() => setRemoving({ kind: "file", scope, file, topic })}
           >
-            <GlyphIcon d={ICONS.trash} size={14} />
+            <Trash2Icon size={14} />
           </IconButton>
         </div>
       }
@@ -804,7 +821,7 @@ export function MemoryTab({
           />
 
           {!templateHasMemory && (
-            <Notice
+            <Alert
               tone="attention"
               variant="callout"
               action={{
@@ -812,8 +829,8 @@ export function MemoryTab({
                 onClick: () => void insertPlaceholder(),
               }}
             >
-              {S.memory.templateMissing}
-            </Notice>
+              <AlertDescription>{S.memory.templateMissing}</AlertDescription>
+            </Alert>
           )}
 
           <div className={enabled ? "space-y-4" : "space-y-4 opacity-60"}>
@@ -887,7 +904,7 @@ export function MemoryTab({
                         aria-label={S.memory.addScopeLabel(scopeTitle(scope))}
                         onClick={() => openAdd(scope)}
                       >
-                        <GlyphIcon d={ICONS.plus} size={13} />
+                        <PlusGlyphIcon size={13} />
                         <span className="hidden @md:inline">{S.memory.add}</span>
                       </Button>
                     </>
@@ -1023,198 +1040,221 @@ export function MemoryTab({
         </Sheet>
       )}
 
-      <Modal
-        open={editing !== null}
-        title={S.memory.editTitle}
-        onClose={() => setEditing(null)}
-        widthClass="sm:max-w-lg"
-      >
-        {editing && (
-          <div className="space-y-3">
-            <p className="text-xs text-gray-500 dark:text-gray-400">{S.memory.editWhy}</p>
-            <p className="break-all font-mono text-xs text-gray-400 dark:text-gray-500">
-              {memoryFilePath(editing.scope, editing.file.name)}
-            </p>
-            <Textarea
-              label={S.memory.editRequirementLabel}
-              size="sm"
-              rows={2}
-              value={editRequirement}
-              onChange={(e) => setEditRequirement(e.target.value)}
-              placeholder={S.memory.editRequirementPlaceholder}
-            />
-            <Textarea
-              label={S.memory.editPromptLabel}
-              size="sm"
-              rows={6}
-              readOnly
-              value={editPrompt}
-              className="text-gray-600 dark:text-gray-300"
-            />
-            <div className="flex gap-2">
-              <Button size="sm" onClick={() => editCopy.flash(editPrompt)}>
-                <CopyCheckGlyph copied={editCopy.copied} size={12} />
-                {S.memory.editCopyPrompt}
-              </Button>
-              <CopiedStatus copied={editCopy.copied} />
-              <Button size="sm" variant="primary" onClick={openEditChat}>
-                {S.memory.editOpenChat}
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <Dialog open={editing !== null} onClose={() => setEditing(null)}>
+        <DialogContent widthClass="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{S.memory.editTitle}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            {editing && (
+              <div className="space-y-3">
+                <p className="text-xs text-gray-500 dark:text-gray-400">{S.memory.editWhy}</p>
+                <p className="break-all font-mono text-xs text-gray-400 dark:text-gray-500">
+                  {memoryFilePath(editing.scope, editing.file.name)}
+                </p>
+                <Textarea
+                  label={S.memory.editRequirementLabel}
+                  size="sm"
+                  rows={2}
+                  value={editRequirement}
+                  onChange={(e) => setEditRequirement(e.target.value)}
+                  placeholder={S.memory.editRequirementPlaceholder}
+                />
+                <Textarea
+                  label={S.memory.editPromptLabel}
+                  size="sm"
+                  rows={6}
+                  readOnly
+                  value={editPrompt}
+                  className="text-gray-600 dark:text-gray-300"
+                />
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={() => editCopy.flash(editPrompt)}>
+                    <CopyCheckGlyph copied={editCopy.copied} size={12} />
+                    {S.memory.editCopyPrompt}
+                  </Button>
+                  <CopiedStatus copied={editCopy.copied} />
+                  <Button size="sm" variant="primary" onClick={openEditChat}>
+                    {S.memory.editOpenChat}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
 
       {/* Add bridge modal: the edit modal's shape, but the content field is required — the
           prompt is meaningless without it, so both actions stay disabled until it is filled. */}
-      <Modal
-        open={adding !== null}
-        title={S.memory.addTitle}
-        onClose={() => setAdding(null)}
-        widthClass="sm:max-w-lg"
-      >
-        {adding && (
-          <div className="space-y-3">
-            <p className="text-xs text-gray-500 dark:text-gray-400">{S.memory.addWhy}</p>
-            <p className="break-all font-mono text-xs text-gray-400 dark:text-gray-500">
-              {`${memoryDir}/${adding.scopeKey}`}
-            </p>
-            <Textarea
-              label={S.memory.addContentLabel}
-              required
-              size="sm"
-              rows={4}
-              value={addContent}
-              onChange={(e) => setAddContent(e.target.value)}
-              placeholder={S.memory.addContentPlaceholder}
-            />
-            <Textarea
-              label={S.memory.editPromptLabel}
-              size="sm"
-              rows={6}
-              readOnly
-              value={addPrompt}
-              className="text-gray-600 dark:text-gray-300"
-            />
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                disabled={addContent.trim() === ""}
-                onClick={() => addCopy.flash(addPrompt)}
-              >
-                <CopyCheckGlyph copied={addCopy.copied} size={12} />
-                {S.memory.editCopyPrompt}
-              </Button>
-              <CopiedStatus copied={addCopy.copied} />
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={addContent.trim() === ""}
-                onClick={openAddChat}
-              >
-                {S.memory.editOpenChat}
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <Dialog open={adding !== null} onClose={() => setAdding(null)}>
+        <DialogContent widthClass="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{S.memory.addTitle}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            {adding && (
+              <div className="space-y-3">
+                <p className="text-xs text-gray-500 dark:text-gray-400">{S.memory.addWhy}</p>
+                <p className="break-all font-mono text-xs text-gray-400 dark:text-gray-500">
+                  {`${memoryDir}/${adding.scopeKey}`}
+                </p>
+                <Textarea
+                  label={S.memory.addContentLabel}
+                  required
+                  size="sm"
+                  rows={4}
+                  value={addContent}
+                  onChange={(e) => setAddContent(e.target.value)}
+                  placeholder={S.memory.addContentPlaceholder}
+                />
+                <Textarea
+                  label={S.memory.editPromptLabel}
+                  size="sm"
+                  rows={6}
+                  readOnly
+                  value={addPrompt}
+                  className="text-gray-600 dark:text-gray-300"
+                />
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    disabled={addContent.trim() === ""}
+                    onClick={() => addCopy.flash(addPrompt)}
+                  >
+                    <CopyCheckGlyph copied={addCopy.copied} size={12} />
+                    {S.memory.editCopyPrompt}
+                  </Button>
+                  <CopiedStatus copied={addCopy.copied} />
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={addContent.trim() === ""}
+                    onClick={openAddChat}
+                  >
+                    {S.memory.editOpenChat}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
 
       {/* Import modal: the file that was picked, then the one consequential choice — what to do
           with a name this group already has. The default loses nothing; the other two are held
           behind the confirmation below. */}
-      <Modal
-        open={importing !== null}
-        title={S.memory.importTitle}
-        onClose={() => setImporting(null)}
-        widthClass="sm:max-w-lg"
-      >
-        {importing && (
-          <div className="space-y-3">
-            <p className="text-xs text-gray-500 dark:text-gray-400">{S.memory.importWhy}</p>
-            <p className="break-all font-mono text-xs text-gray-500 dark:text-gray-400">
-              {importing.fileName}
-            </p>
-            <RadioGroup
-              label={S.memory.importModeLabel}
-              name="memory-import-mode"
-              value={importMode}
-              onChange={setImportMode}
-              options={[
-                {
-                  value: "skip",
-                  label: S.memory.importModeSkip,
-                  hint: S.memory.importModeSkipHint,
-                },
-                {
-                  value: "overwrite",
-                  label: S.memory.importModeOverwrite,
-                  hint: S.memory.importModeOverwriteHint,
-                },
-                {
-                  value: "replace",
-                  label: S.memory.importModeReplace,
-                  hint: S.memory.importModeReplaceHint,
-                },
-              ]}
-            />
-            <div className="flex justify-end">
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={importBusy}
-                onClick={() => void runImport(false)}
-              >
-                {S.memory.importAction}
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <Dialog open={importing !== null} onClose={() => setImporting(null)}>
+        <DialogContent widthClass="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{S.memory.importTitle}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            {importing && (
+              <div className="space-y-3">
+                <p className="text-xs text-gray-500 dark:text-gray-400">{S.memory.importWhy}</p>
+                <p className="break-all font-mono text-xs text-gray-500 dark:text-gray-400">
+                  {importing.fileName}
+                </p>
+                <RadioGroup
+                  label={S.memory.importModeLabel}
+                  name="memory-import-mode"
+                  value={importMode}
+                  onChange={setImportMode}
+                  options={[
+                    {
+                      value: "skip",
+                      label: S.memory.importModeSkip,
+                      hint: S.memory.importModeSkipHint,
+                    },
+                    {
+                      value: "overwrite",
+                      label: S.memory.importModeOverwrite,
+                      hint: S.memory.importModeOverwriteHint,
+                    },
+                    {
+                      value: "replace",
+                      label: S.memory.importModeReplace,
+                      hint: S.memory.importModeReplaceHint,
+                    },
+                  ]}
+                />
+                <div className="flex justify-end">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={importBusy}
+                    onClick={() => void runImport(false)}
+                  >
+                    {S.memory.importAction}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
 
       {/* What the chosen mode costs, memory by memory, before it runs. The import modal stays
           underneath (the skills tab's overwrite confirmation does the same), so cancelling comes
           back to the mode choice rather than to an empty tab. */}
-      <ConfirmModal
-        open={importPlan !== null}
-        tone="danger"
-        title={S.memory.importConfirmTitle}
-        confirmLabel={S.memory.importAction}
-        cancelLabel={S.common.cancel}
-        busy={importBusy}
-        onClose={() => setImportPlan(null)}
-        onConfirm={() => void runImport(true)}
-      >
-        <div className="space-y-1.5 text-sm text-gray-700 dark:text-gray-300">
-          {importPlan && importPlan.overwritten.length > 0 && (
-            <p className="break-words">{S.memory.importWillOverwrite(importPlan.overwritten)}</p>
-          )}
-          {importPlan && importPlan.removed.length > 0 && (
-            <p className="break-words">{S.memory.importWillRemove(importPlan.removed)}</p>
-          )}
-          {importPlan?.replacesIndex && <p>{S.memory.importWillReplaceIndex}</p>}
-          <p className="text-xs text-gray-500 dark:text-gray-400">{S.memory.importIrreversible}</p>
-        </div>
-      </ConfirmModal>
+      <AlertDialog open={importPlan !== null} onClose={() => setImportPlan(null)}>
+        <AlertDialogContent title={S.memory.importConfirmTitle} tone="danger">
+          <AlertDialogBody>
+            <div className="space-y-1.5 text-sm text-gray-700 dark:text-gray-300">
+              {importPlan && importPlan.overwritten.length > 0 && (
+                <p className="break-words">
+                  {S.memory.importWillOverwrite(importPlan.overwritten)}
+                </p>
+              )}
+              {importPlan && importPlan.removed.length > 0 && (
+                <p className="break-words">{S.memory.importWillRemove(importPlan.removed)}</p>
+              )}
+              {importPlan?.replacesIndex && <p>{S.memory.importWillReplaceIndex}</p>}
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {S.memory.importIrreversible}
+              </p>
+            </div>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={importBusy} onClick={() => setImportPlan(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction disabled={importBusy} onClick={() => void runImport(true)}>
+              {S.memory.importAction}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
-      <ConfirmModal
-        open={removing !== null}
-        tone="danger"
-        title={removing?.kind === "file" ? S.memory.deleteFileTitle : S.memory.deleteTitle}
-        confirmLabel={S.memory.delete}
-        cancelLabel={S.common.cancel}
-        onClose={() => setRemoving(null)}
-        onConfirm={() => void confirmRemove()}
-      >
-        <p className="text-sm text-gray-700 dark:text-gray-300">
-          {removing === null
-            ? ""
-            : removing.kind === "file"
-              ? S.memory.deleteFileConfirm(removing.file.path)
-              : removing.file.files.length > 0
-                ? S.memory.deleteWithFilesConfirm(removing.file.title, removing.file.files.length)
-                : S.memory.deleteConfirm(removing.file.title)}
-        </p>
-      </ConfirmModal>
+      <AlertDialog open={removing !== null} onClose={() => setRemoving(null)}>
+        <AlertDialogContent
+          title={removing?.kind === "file" ? S.memory.deleteFileTitle : S.memory.deleteTitle}
+          tone="danger"
+        >
+          <AlertDialogBody>
+            <p className="text-sm text-gray-700 dark:text-gray-300">
+              {removing === null
+                ? ""
+                : removing.kind === "file"
+                  ? S.memory.deleteFileConfirm(removing.file.path)
+                  : removing.file.files.length > 0
+                    ? S.memory.deleteWithFilesConfirm(
+                        removing.file.title,
+                        removing.file.files.length,
+                      )
+                    : S.memory.deleteConfirm(removing.file.title)}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setRemoving(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void confirmRemove()}>
+              {S.memory.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

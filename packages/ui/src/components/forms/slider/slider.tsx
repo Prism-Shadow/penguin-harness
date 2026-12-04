@@ -21,7 +21,8 @@
  */
 import { useId } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { FieldError, FieldHint, FieldLabel } from "../field/field";
+import { Label } from "../../../primitives/label";
+import { FieldError, FieldHint } from "../field/field";
 import { decimalsOf } from "../number-input/number-step";
 
 export interface SliderProps {
@@ -130,9 +131,9 @@ export function Slider({
   return (
     <div className="min-w-0" data-control="slider">
       {label != null && (
-        <FieldLabel htmlFor={controlId} required={required}>
+        <Label htmlFor={controlId} required={required}>
           {label}
-        </FieldLabel>
+        </Label>
       )}
       <div className={`flex items-center gap-3 ${disabled ? "opacity-60" : ""}`}>
         <div className="relative flex min-w-0 flex-1 items-center">

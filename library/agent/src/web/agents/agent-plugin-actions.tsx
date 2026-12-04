@@ -23,7 +23,16 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { PluginModuleStatus } from "@prismshadow/penguin-server/api";
-import { ConfirmModal, ICONS, toastSuccess } from "@prismshadow/penguin-ui";
+import { ICONS } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  toastSuccess,
+} from "@prismshadow/penguin-ui/primitives";
 import {
   toastInstall,
   S,
@@ -203,72 +212,96 @@ export function useAgentPluginActions({
         />
       )}
       {pending?.verb === "install" && plugin !== null && (
-        <ConfirmModal
-          open
-          title={S.plugins.installStdioTitle(title, agentName)}
-          tone="primary"
-          glyph={ICONS.terminalPrompt}
-          confirmLabel={S.skills.install}
-          cancelLabel={S.common.cancel}
-          busy={busy}
-          onClose={close}
-          onConfirm={() => void runInstall(pending.entry, "install")}
-        >
-          <StdioInstallBody
-            plugin={plugin}
-            lead={S.plugins.installStdioTitle(title, agentName)}
-            machine={machineLabel}
-          />
-        </ConfirmModal>
+        <AlertDialog open onClose={close}>
+          <AlertDialogContent
+            title={S.plugins.installStdioTitle(title, agentName)}
+            tone="primary"
+            glyph={ICONS.terminalPrompt}
+          >
+            <AlertDialogBody>
+              <StdioInstallBody
+                plugin={plugin}
+                lead={S.plugins.installStdioTitle(title, agentName)}
+                machine={machineLabel}
+              />
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy} onClick={close}>
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={busy}
+                onClick={() => void runInstall(pending.entry, "install")}
+              >
+                {S.skills.install}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
 
       {pending?.verb === "update" && plugin !== null && (
-        <ConfirmModal
-          open
-          title={S.plugins.updateConfirmTitle(title)}
-          tone="primary"
-          // Wide enough for a Skill's name beside its `old → new` versions, read whole.
-          widthClass="sm:max-w-lg"
-          confirmLabel={S.skills.updateAction}
-          cancelLabel={S.common.cancel}
-          busy={busy}
-          onClose={close}
-          onConfirm={() => void runInstall(pending.entry, "update")}
-        >
-          <div className="space-y-3">
-            <p className="text-sm text-fg-muted">{S.plugins.updateConfirmWarning(title)}</p>
-            <PluginUpdateParts
-              plugin={plugin}
-              agents={[{ key: target.agentId, name: agentName, installs }]}
-            />
-            {/* The reinstall writes the plugin's stdio servers again: what each runs is said first. */}
-            {stdioServers(plugin).length > 0 && (
-              <StdioInstallBody plugin={plugin} machine={machineLabel} />
-            )}
-          </div>
-        </ConfirmModal>
+        <AlertDialog open onClose={close}>
+          <AlertDialogContent
+            title={S.plugins.updateConfirmTitle(title)}
+            tone="primary"
+            // Wide enough for a Skill's name beside its `old → new` versions, read whole.
+            widthClass="sm:max-w-lg"
+          >
+            <AlertDialogBody>
+              <div className="space-y-3">
+                <p className="text-sm text-fg-muted">{S.plugins.updateConfirmWarning(title)}</p>
+                <PluginUpdateParts
+                  plugin={plugin}
+                  agents={[{ key: target.agentId, name: agentName, installs }]}
+                />
+                {/* The reinstall writes the plugin's stdio servers again: what each runs is said first. */}
+                {stdioServers(plugin).length > 0 && (
+                  <StdioInstallBody plugin={plugin} machine={machineLabel} />
+                )}
+              </div>
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy} onClick={close}>
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                disabled={busy}
+                onClick={() => void runInstall(pending.entry, "update")}
+              >
+                {S.skills.updateAction}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
 
       {pending?.verb === "uninstall" && entry !== undefined && (
-        <ConfirmModal
-          open
-          title={S.plugins.uninstallConfirmTitle(title)}
-          confirmLabel={S.skills.uninstall}
-          cancelLabel={S.common.cancel}
-          busy={busy}
-          onClose={close}
-          onConfirm={() => void runUninstall(pending.entry)}
-        >
-          <div className="space-y-2 text-sm text-fg-muted">
-            <p>{S.agentPlugins.uninstallBody(title, agentName)}</p>
-            <ul className="space-y-1 text-xs">
-              {partLines(entry).map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-            {entry.parts.workbenches.length > 0 && <p>{S.agentPlugins.uninstallWorkbenchData}</p>}
-          </div>
-        </ConfirmModal>
+        <AlertDialog open onClose={close}>
+          <AlertDialogContent title={S.plugins.uninstallConfirmTitle(title)}>
+            <AlertDialogBody>
+              <div className="space-y-2 text-sm text-fg-muted">
+                <p>{S.agentPlugins.uninstallBody(title, agentName)}</p>
+                <ul className="space-y-1 text-xs">
+                  {partLines(entry).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+                {entry.parts.workbenches.length > 0 && (
+                  <p>{S.agentPlugins.uninstallWorkbenchData}</p>
+                )}
+              </div>
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy} onClick={close}>
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction disabled={busy} onClick={() => void runUninstall(pending.entry)}>
+                {S.skills.uninstall}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
     </>
   );

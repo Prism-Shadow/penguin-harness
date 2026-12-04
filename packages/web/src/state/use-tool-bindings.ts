@@ -9,7 +9,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import { toastError } from "@prismshadow/penguin-ui";
+import { toastError } from "@prismshadow/penguin-ui/primitives";
 import { getToolBindings, patchToolBinding } from "../api/endpoints";
 import { ApiError } from "../api/client";
 import { MULTIMODAL_TOOLS_PACKAGE, type ToolBinding } from "../api/tool-types";

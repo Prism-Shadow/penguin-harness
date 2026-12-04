@@ -36,18 +36,23 @@
  */
 import { ICON_SIZE } from "../../../icon-scale";
 import { useArrived } from "../../../motion/use-arrived";
+import {
+  AlarmClockIcon,
+  HourglassIcon,
+  MinimizeIcon,
+  PulseIcon,
+  type NamedIcon,
+} from "../../../primitives/lucide-icons";
 import { Dot } from "../dot/dot";
-import { GlyphIcon } from "../glyph-icon/glyph-icon";
-import { ICONS } from "../icons";
 
 export type ActivityIconState = "running" | "compacting" | "completedUnread";
 
 type LiveState = Exclude<ActivityIconState, "completedUnread">;
 
 /** The two live states' drawing and motion; both take the attention ink. */
-const LIVE: Record<LiveState, { d: string; motion: string }> = {
-  running: { d: ICONS.hourglass, motion: "hourglass-turn" },
-  compacting: { d: ICONS.compress, motion: "compact-squeeze" },
+const LIVE: Record<LiveState, { Icon: NamedIcon; motion: string }> = {
+  running: { Icon: HourglassIcon, motion: "hourglass-turn" },
+  compacting: { Icon: MinimizeIcon, motion: "compact-squeeze" },
 };
 
 export function ActivityIcon({
@@ -77,7 +82,7 @@ export function ActivityIcon({
       </span>
     );
   }
-  const { d, motion } = LIVE[activity];
+  const { Icon, motion } = LIVE[activity];
   return (
     <span
       role="status"
@@ -86,7 +91,7 @@ export function ActivityIcon({
       style={{ width: size, height: size }}
       className="flex shrink-0 items-center justify-center text-tone-attention-fg"
     >
-      <GlyphIcon d={d} size={size} className={motion} />
+      <Icon size={size} className={motion} />
     </span>
   );
 }
@@ -105,7 +110,7 @@ export function BackgroundTasksMark({ label, size }: { label: string; size: numb
       data-tooltip={label}
       className="flex shrink-0 items-center text-tone-success-fg"
     >
-      <GlyphIcon d={ICONS.pulse} size={size} />
+      <PulseIcon size={size} />
     </span>
   );
 }
@@ -123,7 +128,7 @@ export function ScheduleMark({ label, size }: { label: string; size: number }) {
       data-tooltip={label}
       className="flex shrink-0 items-center text-fg-subtle"
     >
-      <GlyphIcon d={ICONS.alarmClock} size={size} />
+      <AlarmClockIcon size={size} />
     </span>
   );
 }

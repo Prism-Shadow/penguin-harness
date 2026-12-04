@@ -35,21 +35,22 @@ import type {
   MachinesUseResponse,
   SshHostResponse,
 } from "@prismshadow/penguin-server/api";
+import { MachineList, PageFrame, PageHeader, TodoNotice } from "@prismshadow/penguin-ui";
+import { PlusIcon } from "@prismshadow/penguin-ui/icons";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertStrip,
   Button,
   Checkbox,
-  ConfirmModal,
   EmptyState,
-  GlyphIcon,
-  ICONS,
   ICON_SIZE,
-  MachineList,
-  NoticeStrip,
-  PageFrame,
-  PageHeader,
-  TodoNotice,
   toastSuccess,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   useProject,
@@ -420,23 +421,23 @@ export function MachinesPage() {
             disabled={state === null || noImage}
             onClick={() => setAdding(true)}
           >
-            <GlyphIcon d={ICONS.plus} size={ICON_SIZE.inlineGlyph} />
+            <PlusIcon size={ICON_SIZE.inlineGlyph} />
             {S.machines.add}
           </Button>
         }
       >
         {shownError !== null && (
-          <NoticeStrip tone="danger" className="mt-4 rounded-md border px-3 py-2 text-sm">
+          <AlertStrip tone="danger" className="mt-4 rounded-md border px-3 py-2 text-sm">
             {shownError}
-          </NoticeStrip>
+          </AlertStrip>
         )}
         {noImage && shownError === null && (
-          <NoticeStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-sm">
+          <AlertStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-sm">
             {S.machines.noImage}
-          </NoticeStrip>
+          </AlertStrip>
         )}
         {image?.kind === "buildFailed" && shownError === null && (
-          <NoticeStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-sm">
+          <AlertStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-sm">
             <p>
               {toldNode(S.machines.checkoutImageFailed, {
                 what: "the image build for a checkout failed",
@@ -445,7 +446,7 @@ export function MachinesPage() {
             </p>
             {/* The build's own last lines: where pnpm, vite or the packer said what went wrong. */}
             <pre className={`mt-1 break-words whitespace-pre-wrap ${MONO}`}>{image.detail}</pre>
-          </NoticeStrip>
+          </AlertStrip>
         )}
         {/* Machines on another build than this server's, in the one notice shape every page's
             "update all" takes: the count, the update behind a confirmation, and a way to put it
@@ -500,36 +501,38 @@ export function MachinesPage() {
       {/* Every verb that asks first — the notice's update of all of them included — opens this
           one confirmation by setting `pendingVerb`, and only its confirm runs the verb. */}
       {pendingVerb !== null && verbPrompt !== null && (
-        <ConfirmModal
-          open
-          title={verbPrompt.title}
-          tone={verbPrompt.tone}
-          onClose={() => setPendingVerb(null)}
-          onConfirm={runPendingVerb}
-          confirmLabel={verbPrompt.label}
-          cancelLabel={S.common.cancel}
-        >
-          <p className="text-sm font-medium">{verbPrompt.title}</p>
-          <p className="mt-1 text-sm text-fg-muted">{verbPrompt.body}</p>
-          {/* An uninstall keeps the machine's data unless asked: the box says where it lives. */}
-          {pendingVerb.kind === "uninstall" && (
-            <Checkbox
-              className="mt-3"
-              data-field="removeData"
-              checked={removeData}
-              onChange={setRemoveData}
-              label={S.machines.confirm.removeData}
-              hint={
-                <>
-                  <span className={`block break-all ${MONO}`}>
-                    {machineOf(pendingVerb.id)?.root ?? ""}
-                  </span>
-                  <span className="block">{S.machines.confirm.removeDataWarning}</span>
-                </>
-              }
-            />
-          )}
-        </ConfirmModal>
+        <AlertDialog open onClose={() => setPendingVerb(null)}>
+          <AlertDialogContent title={verbPrompt.title} tone={verbPrompt.tone}>
+            <AlertDialogBody>
+              <p className="text-sm font-medium">{verbPrompt.title}</p>
+              <p className="mt-1 text-sm text-fg-muted">{verbPrompt.body}</p>
+              {/* An uninstall keeps the machine's data unless asked: the box says where it lives. */}
+              {pendingVerb.kind === "uninstall" && (
+                <Checkbox
+                  className="mt-3"
+                  data-field="removeData"
+                  checked={removeData}
+                  onChange={setRemoveData}
+                  label={S.machines.confirm.removeData}
+                  hint={
+                    <>
+                      <span className={`block break-all ${MONO}`}>
+                        {machineOf(pendingVerb.id)?.root ?? ""}
+                      </span>
+                      <span className="block">{S.machines.confirm.removeDataWarning}</span>
+                    </>
+                  }
+                />
+              )}
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setPendingVerb(null)}>
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction onClick={runPendingVerb}>{verbPrompt.label}</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
 
       {state === null ? (

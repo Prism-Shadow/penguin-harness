@@ -47,21 +47,29 @@ import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
 import {
   AppIconShape,
   AppWindow,
-  Button,
-  ConfirmModal,
   ContextMenu,
-  Dropdown,
-  Menu,
-  MenuItem,
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  Notice,
-  NoticeStrip,
   PageHeader,
-  Skeleton,
   WindowStack,
 } from "@prismshadow/penguin-ui";
+import { FolderPlusIcon, MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
+import {
+  Alert,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertStrip,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  EmptyState,
+  Skeleton,
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   agentSettingsPath,
@@ -456,7 +464,7 @@ export function AppCenterPage() {
   const headerActions = (
     <>
       <Button size="sm" onClick={() => setNewFolderPicked([])}>
-        <GlyphIcon d={ICONS.folderPlus} />
+        <FolderPlusIcon />
         {S.appCenter.newFolderAction}
       </Button>
       <Button size="sm" onClick={() => setShowHidden(true)}>
@@ -483,46 +491,45 @@ export function AppCenterPage() {
                           {headerActions}
                         </div>
                         <div className="@lg/catalog:hidden">
-                          <Dropdown
-                            open={actionsOpen}
-                            setOpen={setActionsOpen}
-                            portal={{ direction: "down", align: "right" }}
-                            button={
+                          <DropdownMenu open={actionsOpen} onOpenChange={setActionsOpen}>
+                            <DropdownMenuTrigger>
                               <Button
                                 size="sm"
                                 aria-label={S.chat.moreActions}
                                 onClick={() => setActionsOpen(!actionsOpen)}
                               >
-                                <GlyphIcon d={ICONS.ellipsis} />
+                                <MoreHorizontalIcon />
                               </Button>
-                            }
-                          >
-                            <Menu>
-                              <MenuItem
-                                label={S.appCenter.newFolderAction}
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent portal={{ direction: "down", align: "right" }}>
+                              <DropdownMenuItem
                                 onSelect={() => {
                                   setActionsOpen(false);
                                   setNewFolderPicked([]);
                                 }}
-                              />
-                              <MenuItem
-                                label={S.appCenter.hiddenWorkbenches}
+                              >
+                                {S.appCenter.newFolderAction}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
                                 onSelect={() => {
                                   setActionsOpen(false);
                                   setShowHidden(true);
                                 }}
-                              />
+                              >
+                                {S.appCenter.hiddenWorkbenches}
+                              </DropdownMenuItem>
                               {hasWorkbench && (
-                                <MenuItem
-                                  label={S.aiCreate.withAi}
+                                <DropdownMenuItem
                                   onSelect={() => {
                                     setActionsOpen(false);
                                     setAiOpen(true);
                                   }}
-                                />
+                                >
+                                  {S.aiCreate.withAi}
+                                </DropdownMenuItem>
                               )}
-                            </Menu>
-                          </Dropdown>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       </>
                     ) : (
@@ -532,12 +539,12 @@ export function AppCenterPage() {
                 : {})}
             />
             {error !== null && (
-              <NoticeStrip tone="danger">
+              <AlertStrip tone="danger">
                 {error}
                 <Button variant="secondary" size="sm" onClick={reload}>
                   {S.workbenches.retryHistory}
                 </Button>
-              </NoticeStrip>
+              </AlertStrip>
             )}
             {projectId !== null && (
               <LegacyBenchmarkOffer projectId={projectId} onInstalled={reload} />
@@ -633,15 +640,17 @@ export function AppCenterPage() {
               </ContextMenu>
             )}
             {unavailableMachines.length > 0 && (
-              <Notice
+              <Alert
                 tone="attention"
                 className="mt-6"
                 {...(retryFailures !== null
                   ? { retry: { label: S.common.retry, onClick: retryFailures } }
                   : {})}
               >
-                {S.appCenter.machinesOffline(unavailableMachines.join(", "))}
-              </Notice>
+                <AlertDescription>
+                  {S.appCenter.machinesOffline(unavailableMachines.join(", "))}
+                </AlertDescription>
+              </Alert>
             )}
           </div>
         </div>
@@ -686,20 +695,24 @@ export function AppCenterPage() {
         }
         onClose={() => setErrorOf(null)}
       />
-      <ConfirmModal
-        open={restoring}
-        title={S.appCenter.restoreTitle}
-        tone="danger"
-        confirmLabel={S.appCenter.restoreConfirm}
-        cancelLabel={S.common.cancel}
-        onClose={() => setRestoring(false)}
-        onConfirm={() => {
-          setRestoring(false);
-          saveLayout(null);
-        }}
-      >
-        {S.appCenter.restoreBody}
-      </ConfirmModal>
+      <AlertDialog open={restoring} onClose={() => setRestoring(false)}>
+        <AlertDialogContent title={S.appCenter.restoreTitle} tone="danger">
+          <AlertDialogBody>{S.appCenter.restoreBody}</AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setRestoring(false)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setRestoring(false);
+                saveLayout(null);
+              }}
+            >
+              {S.appCenter.restoreConfirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AiCreateModal
         open={aiOpen}
         onClose={() => setAiOpen(false)}

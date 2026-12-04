@@ -27,6 +27,7 @@
  *   never the sort, nor the gear itself.
  */
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import { AlertDialogAction, AlertDialogBody } from "@prismshadow/penguin-ui/primitives";
 
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -474,13 +475,39 @@ describe("Disconnect", () => {
     };
   }
 
+  function readConfirm(node: ReactNode): { props: { onConfirm: () => void; children: ReactNode } } {
+    const root = node as ReactElement<Record<string, unknown>>;
+    if (typeof root.props.onConfirm === "function") {
+      return root as unknown as { props: { onConfirm: () => void; children: ReactNode } };
+    }
+    const walk = (n: ReactNode): ReactElement<Record<string, unknown>>[] =>
+      ([] as ReactNode[])
+        .concat(n)
+        .filter(isValidElement)
+        .flatMap((el) => {
+          const elem = el as ReactElement<{ children?: ReactNode }>;
+          return [elem as ReactElement<Record<string, unknown>>, ...walk(elem.props.children)];
+        });
+    const all = walk(node);
+    const body = all.find((el) => el.type === AlertDialogBody);
+    const action = all.find((el) => el.type === AlertDialogAction);
+    return {
+      props: {
+        onConfirm: (action?.props.onClick ?? (() => {})) as () => void,
+        children: (body?.props.children ?? root.props.children) as ReactNode,
+      },
+    };
+  }
+
   const confirm = (host: ReturnType<typeof page>) =>
-    DisconnectConfirm({
-      host,
-      provider: group("tokendance"),
-      busy: false,
-      onClose: host.close,
-    }) as ReactElement<{ onConfirm: () => void }>;
+    readConfirm(
+      DisconnectConfirm({
+        host,
+        provider: group("tokendance"),
+        busy: false,
+        onClose: host.close,
+      }),
+    );
 
   it("clears the group key and reads Not connected from the server's answer", async () => {
     const fetch = stubFetch(() => json(CLEARED));

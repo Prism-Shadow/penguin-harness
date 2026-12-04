@@ -10,17 +10,21 @@
  * ⌘W; ⌘P takes over the browser's Print; the desktop menu also carries ⌘R).
  */
 import { useState } from "react";
+import { RotateCcwIcon } from "@prismshadow/penguin-ui/icons";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
-  ConfirmModal,
-  GlyphIcon,
-  ICONS,
   ICON_SIZE,
   IconButton,
   PrefRow,
   SettingsGroup,
   SettingsSection,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   currentHost,
@@ -119,7 +123,7 @@ function ShortcutRow({
             title={S.shortcuts.resetRow}
             onClick={() => resetBinding(cmd.id)}
           >
-            <GlyphIcon d={ICONS.rotateCcw} size={ICON_SIZE.iconButton} />
+            <RotateCcwIcon size={ICON_SIZE.iconButton} />
           </IconButton>
         )}
         <ShortcutRecorder chord={chord} onCommit={(next) => setBinding(cmd.id, next)} />
@@ -161,19 +165,24 @@ export function ShortcutsSection() {
         ))}
       </div>
       {confirmReset && (
-        <ConfirmModal
-          open
-          title={S.shortcuts.resetAll}
-          onClose={() => setConfirmReset(false)}
-          onConfirm={() => {
-            resetAll();
-            setConfirmReset(false);
-          }}
-          confirmLabel={S.shortcuts.resetAll}
-          cancelLabel={S.common.cancel}
-        >
-          {S.shortcuts.resetAllBody(overriddenCount)}
-        </ConfirmModal>
+        <AlertDialog open onClose={() => setConfirmReset(false)}>
+          <AlertDialogContent title={S.shortcuts.resetAll}>
+            <AlertDialogBody>{S.shortcuts.resetAllBody(overriddenCount)}</AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setConfirmReset(false)}>
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  resetAll();
+                  setConfirmReset(false);
+                }}
+              >
+                {S.shortcuts.resetAll}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
     </SettingsSection>
   );

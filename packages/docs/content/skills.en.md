@@ -508,20 +508,23 @@ A workbench can follow the Sessions it starts while the agent works. Its page im
 
 Every tool call in a Session a workbench opens runs without asking (`allow-all`), as in a scheduled run: nobody is there to answer an ask. That suits a workbench that has its agent do work. A workbench whose Session only talks, such as a character or a game host, can choose an existing approval mode, `deny-all`, for it with `host.createSession({ approvalMode: "deny-all" })`: every tool call in that Session is denied and the model answers in text, so nothing the user types and nothing the workbench passes on can run a command. No other mode is accepted. Such a Session is archived like any other workbench Session; opened in the Web App, its approval mode can be changed there.
 
-Workbench pages can be written in TSX with the app's own components. Put `app.tsx` beside `index.html` under `ui/`, load it in the page as `app.js`, and import from `react`, `react-dom/client` and `@prismshadow/penguin-ui`. There is nothing to install: the server type-checks the page as strictly as the workbench's server code, compiles it, and serves React and the components itself, so a page runs against the same copy that checked it, offline too. A type error, or an import of anything else, fails the load with the file and line named, and the previous version keeps serving. The exact props of every component are in `.harness/ui/`, which the server writes when it compiles the pages.
+Workbench pages can be written in TSX with the app's own components. Put `app.tsx` beside `index.html` under `ui/`, load it in the page as `app.js`, and import from `react`, `react-dom/client`, `@prismshadow/penguin-ui/primitives`, `@prismshadow/penguin-ui/icons` and `@prismshadow/penguin-ui`. There is nothing to install: the server type-checks the page as strictly as the workbench's server code, compiles it, and serves React and the components itself, so a page runs against the same copy that checked it, offline too. A type error, or an import of anything else, fails the load with the file and line named, and the previous version keeps serving. The exact props of every component are in `.harness/ui/` (`primitives.d.ts`, `icons.d.ts` and `index.d.ts`), which the server writes when it compiles the pages.
 
 ```tsx
 // ui/app.tsx; ui/index.html has <div id="root"> and <script type="module" src="app.js">
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Badge, Button } from "@prismshadow/penguin-ui";
+import { Badge, Button } from "@prismshadow/penguin-ui/primitives";
+import { CheckCircle2Icon } from "@prismshadow/penguin-ui/icons";
 
 function App() {
   const [done, setDone] = useState(false);
   return (
-    <div className="status">
+    <div className="flex items-center gap-2">
       <Badge tone={done ? "done" : "success"}>{done ? "Done" : "Running"}</Badge>
-      <Button variant="primary" onClick={() => setDone(true)}>Mark done</Button>
+      <Button variant="primary" size="sm" leading={<CheckCircle2Icon />} onClick={() => setDone(true)}>
+        Mark done
+      </Button>
     </div>
   );
 }
@@ -529,7 +532,7 @@ function App() {
 createRoot(document.getElementById("root")!).render(<App />);
 ```
 
-The components follow the user's theme, accent, font and light or dark mode by themselves. Style the page's own elements with a stylesheet of your own that reads the `--ui-*` variables; Tailwind classes on your own markup are not available.
+The components follow the user's theme, accent, font and light or dark mode by themselves. Style the page's own elements with the precompiled layout, responsive (`sm:*`, `md:*`, `lg:*`, spacing steps up to `16`) and semantic token utilities (`flex`, `grid`, `gap-*`, `p-*`, `bg-surface`, `bg-card`, `text-fg-muted`, `text-muted-foreground`, `border-line`, `border-border`) or with a stylesheet of your own that reads the `--ui-*` variables.
 
 Pages written in plain HTML and JavaScript keep working and take the app's look through `/workbench-ui.css`: its `--wb-*` variables and `wb-*` classes follow the user's theme, accent, font and light or dark mode, and `wb-badge` with a `data-tone` attribute colours a status. The `--wb-*` names are only ever added to; to restyle a page, redeclare them on `:root`. Once a workbench has a TSX page, all of its pages get the components' stylesheet instead, so convert its pages together.
 

@@ -26,8 +26,7 @@ import { useChartWidth } from "../../charts/chart-frame/chart-frame";
 import { Gauge } from "../../charts/gauge/gauge";
 import { Sparkline } from "../../charts/sparkline/sparkline";
 import { ProgressBar } from "../../feedback/progress-bar/progress-bar";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
+import { ArrowDownIcon, ArrowUpIcon, MinusIcon } from "../../../primitives/lucide-icons";
 import { WidgetSurface } from "./widget";
 
 type MetricTone = "done" | "danger" | "attention";
@@ -84,10 +83,10 @@ function Delta({
   const delta = metric.delta;
   const text = formatDelta(metric, lang);
   if (delta === undefined || text === undefined) return null;
-  const glyph = delta > 0 ? ICONS.arrowUp : delta < 0 ? ICONS.arrowDown : ICONS.minus;
+  const DeltaIcon = delta > 0 ? ArrowUpIcon : delta < 0 ? ArrowDownIcon : MinusIcon;
   return (
     <span className="inline-flex items-center gap-1 tabular-nums">
-      <GlyphIcon d={glyph} size={ICON_SIZE.inlineGlyph} />
+      <DeltaIcon size={ICON_SIZE.inlineGlyph} />
       {delta !== 0 && (
         <span className="sr-only">{`${delta > 0 ? strings.deltaUp : strings.deltaDown} `}</span>
       )}

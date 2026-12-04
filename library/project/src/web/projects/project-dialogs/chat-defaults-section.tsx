@@ -7,14 +7,14 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import {
   Button,
-  FieldLabel,
   InfoPopover,
+  Label,
   Select,
+  Waiting,
   toastSuccess,
   useFormDraft,
   useSaving,
-  Waiting,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -245,7 +245,7 @@ export function ChatDefaultsSection({
             </Select>
             <div>
               <span className="mb-1 flex items-center gap-1">
-                <FieldLabel block={false}>{S.chat.model}</FieldLabel>
+                <Label block={false}>{S.chat.model}</Label>
                 <InfoPopover label={S.chat.model}>{S.project.chatDefaultsModelHint}</InfoPopover>
               </span>
               {models.models.length > 0 ? (
@@ -266,7 +266,7 @@ export function ChatDefaultsSection({
               )}
             </div>
             <div className="sm:col-span-2">
-              <FieldLabel>{S.chat.workspace}</FieldLabel>
+              <Label>{S.chat.workspace}</Label>
               {/* The draft page's folder finder: browse server directories, go to a typed
                   path, or start in a temporary workspace. That one would belong to the
                   default Agent when one is set, so the finder can show where. */}

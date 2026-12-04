@@ -1,4 +1,4 @@
-import { Fold } from "@prismshadow/penguin-ui";
+import { Fold } from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 
 import type { MainSidebarState } from "./main-sidebar-controller";

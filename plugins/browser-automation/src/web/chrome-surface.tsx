@@ -20,17 +20,17 @@
  */
 import { useRef, useState, type ReactNode } from "react";
 
+import { WallpaperSurface } from "@prismshadow/penguin-ui";
+import { MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
 import {
-  WallpaperSurface,
   Button,
-  Dropdown,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
   EmptyState,
-  GlyphIcon,
   HelpFold,
-  ICONS,
   ICON_SIZE,
-  Menu,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import { S } from "./strings";
 import { requestSettings, toneInk } from "@prismshadow/penguin-web-plugin";
 import { AddressBar } from "./address-bar";
@@ -167,12 +167,8 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
         <AgentBusyMark activity={connected ? currentActivity(state) : null} />
         {/* The page is not drawn here: its size is its own Chrome window's, shown whole. */}
         {connected && <PageSizeMenu tab={tab} slot={null} />}
-        <Dropdown
-          open={menuOpen}
-          setOpen={setMenuOpen}
-          portal={{ direction: "down", align: "right" }}
-          menuClass="w-64"
-          button={
+        <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenuTrigger>
             <ToolButton
               label={S.builtinBrowser.more}
               tooltipSuppressed={menuOpen}
@@ -180,11 +176,14 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen(!menuOpen)}
             >
-              <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.rowLead} filled />
+              <MoreHorizontalIcon size={ICON_SIZE.rowLead} filled />
             </ToolButton>
-          }
-        >
-          <Menu density="sm">
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            portal={{ direction: "down", align: "right" }}
+            menuClass="w-64"
+            density="sm"
+          >
             {info !== null && (
               <ChromeStatusRow
                 info={info}
@@ -192,8 +191,8 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
                 onManage={item(() => requestSettings({ section: "browser" }))}
               />
             )}
-          </Menu>
-        </Dropdown>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </WallpaperSurface>
       <div className="relative min-h-0 flex-1 overflow-y-auto">
         {body}

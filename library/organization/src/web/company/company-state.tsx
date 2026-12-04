@@ -59,7 +59,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
-import { toastAttention } from "@prismshadow/penguin-ui";
+import { toastAttention } from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   isCurrentProject,

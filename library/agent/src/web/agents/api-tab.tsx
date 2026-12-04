@@ -30,25 +30,29 @@ import type {
   AgentApiUpdateRequest,
   ApprovalMode,
 } from "@prismshadow/penguin-server/api";
+import { CodeBlock } from "@prismshadow/penguin-ui";
+import { Trash2Icon } from "@prismshadow/penguin-ui/icons";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
-  CodeBlock,
-  ConfirmModal,
+  CopiedStatus,
   CopyButton,
   CopyCheckGlyph,
-  CopiedStatus,
-  buttonClass,
-  useCopied,
-  GlyphIcon,
   ICON_SIZE,
-  ICONS,
   Input,
   RuledSection,
   Select,
   ToggleRow,
   Waiting,
+  buttonClass,
+  useCopied,
   useUnsavedChanges,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   formatDateTime,
@@ -166,23 +170,28 @@ export function KeylessOnConfirm({
   onSettled: (outcome: AgentApiResponse | { error: unknown }) => void;
 }) {
   return (
-    <ConfirmModal
-      open={open}
-      title={S.agent.apiOpenTitle}
-      onClose={onClose}
-      onConfirm={() => {
-        onClose();
-        onWriting();
-        switchOnKeyless(projectId, agentId, machineId).then(
-          (res) => onSettled(res),
-          (error: unknown) => onSettled({ error }),
-        );
-      }}
-      confirmLabel={S.agent.apiOpenConfirm}
-      cancelLabel={S.common.cancel}
-    >
-      <p className="text-sm text-fg-muted">{S.agent.apiOpenBody}</p>
-    </ConfirmModal>
+    <AlertDialog open={open} onClose={onClose}>
+      <AlertDialogContent title={S.agent.apiOpenTitle}>
+        <AlertDialogBody>
+          <p className="text-sm text-fg-muted">{S.agent.apiOpenBody}</p>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onClose}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              onClose();
+              onWriting();
+              switchOnKeyless(projectId, agentId, machineId).then(
+                (res) => onSettled(res),
+                (error: unknown) => onSettled({ error }),
+              );
+            }}
+          >
+            {S.agent.apiOpenConfirm}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -218,23 +227,28 @@ export function AgentApiOffConfirm({
   onSettled: (outcome: AgentApiResponse | { error: unknown }) => void;
 }) {
   return (
-    <ConfirmModal
-      open={open}
-      title={S.agent.apiOffTitle}
-      onClose={onClose}
-      onConfirm={() => {
-        onClose();
-        onWriting();
-        switchOffAgentApi(projectId, agentId, machineId).then(
-          (res) => onSettled(res),
-          (error: unknown) => onSettled({ error }),
-        );
-      }}
-      confirmLabel={S.agent.apiOff}
-      cancelLabel={S.common.cancel}
-    >
-      <p className="text-sm text-fg-muted">{S.agent.apiOffBody}</p>
-    </ConfirmModal>
+    <AlertDialog open={open} onClose={onClose}>
+      <AlertDialogContent title={S.agent.apiOffTitle}>
+        <AlertDialogBody>
+          <p className="text-sm text-fg-muted">{S.agent.apiOffBody}</p>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onClose}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              onClose();
+              onWriting();
+              switchOffAgentApi(projectId, agentId, machineId).then(
+                (res) => onSettled(res),
+                (error: unknown) => onSettled({ error }),
+              );
+            }}
+          >
+            {S.agent.apiOff}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -260,25 +274,30 @@ export function DeleteKeyConfirm({
   onDeleted: (keyId: string) => void;
 }) {
   return (
-    <ConfirmModal
-      open={record !== null}
-      title={S.agent.apiDeleteKey}
-      onClose={onClose}
-      onConfirm={() => {
-        if (record === null) return;
-        onClose();
-        deleteKey(projectId, agentId, record.keyId, machineId).then(
-          () => onDeleted(record.keyId),
-          (error: unknown) => toastApiError(error),
-        );
-      }}
-      confirmLabel={S.common.delete}
-      cancelLabel={S.common.cancel}
-    >
-      <p className="text-sm text-fg-muted">
-        {record !== null ? S.agent.apiDeleteKeyBody(record.name) : ""}
-      </p>
-    </ConfirmModal>
+    <AlertDialog open={record !== null} onClose={onClose}>
+      <AlertDialogContent title={S.agent.apiDeleteKey}>
+        <AlertDialogBody>
+          <p className="text-sm text-fg-muted">
+            {record !== null ? S.agent.apiDeleteKeyBody(record.name) : ""}
+          </p>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onClose}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              if (record === null) return;
+              onClose();
+              deleteKey(projectId, agentId, record.keyId, machineId).then(
+                () => onDeleted(record.keyId),
+                (error: unknown) => toastApiError(error),
+              );
+            }}
+          >
+            {S.common.delete}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
@@ -351,7 +370,7 @@ function KeyRow({
           onClick={() => onDelete(record)}
           className="inline-flex size-6 shrink-0 items-center justify-center rounded text-fg-subtle transition-colors duration-150 hover:text-tone-danger-fg"
         >
-          <GlyphIcon d={ICONS.trash} size={ICON_SIZE.rowLead} />
+          <Trash2Icon size={ICON_SIZE.rowLead} />
         </button>
       )}
     </li>

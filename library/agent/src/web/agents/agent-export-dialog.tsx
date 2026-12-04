@@ -8,11 +8,16 @@ import {
   Button,
   Checkbox,
   DateRangeField,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   FieldLegend,
   Input,
-  Modal,
   Segmented,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError, downloadArchive } from "@prismshadow/penguin-web/internal";
 /** The most Sessions "Latest N" may ask for, as the server caps it. */
@@ -80,13 +85,64 @@ export function AgentExportDialog(props: AgentExportDialogProps) {
   );
 
   return (
-    <Modal
-      open
-      title={S.agent.exportTitle(agentName)}
-      onClose={onClose}
-      widthClass="sm:max-w-md"
-      footer={
-        <>
+    <Dialog open onClose={onClose}>
+      <DialogContent widthClass="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.agent.exportTitle(agentName)}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-4">
+            <fieldset className="flex flex-col items-start gap-2">
+              <FieldLegend>{S.agent.exportInclude}</FieldLegend>
+              {box("skills", S.agent.exportSkills)}
+              {box("hooks", S.agent.exportHooks)}
+              {box("memory", S.agent.tabMemory)}
+              {box("workbenches", S.agent.exportWorkbenches)}
+              <div className="pl-6">{box("workbenchData", S.agent.exportWorkbenchData)}</div>
+              {box("schedules", S.agent.tabSchedules, S.agent.exportSchedulesHint)}
+            </fieldset>
+            <fieldset className="space-y-2">
+              <FieldLegend>{S.agent.exportTraces}</FieldLegend>
+              <Segmented<TraceMode>
+                options={[
+                  { value: "none", label: S.agent.exportTracesNone },
+                  { value: "last", label: S.agent.exportTracesLast },
+                  { value: "range", label: S.agent.exportTracesRange },
+                ]}
+                value={mode}
+                onChange={setMode}
+              />
+              {mode === "last" && (
+                <div className="w-40">
+                  <Input
+                    size="sm"
+                    type="number"
+                    min={1}
+                    max={MAX_SESSIONS}
+                    aria-label={S.agent.exportTracesCount}
+                    value={count}
+                    invalid={traces === null}
+                    hint={`1–${MAX_SESSIONS}`}
+                    onChange={(e) => setCount(e.target.value)}
+                  />
+                </div>
+              )}
+              {mode === "range" && (
+                <div className="w-64">
+                  <DateRangeField
+                    size="sm"
+                    aria-label={S.agent.exportTracesRange}
+                    from={range.from}
+                    to={range.to}
+                    onChange={setRange}
+                  />
+                </div>
+              )}
+            </fieldset>
+            <p className="text-xs text-fg-muted">{S.agent.exportVaultNote}</p>
+          </div>
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" onClick={onClose}>
             {S.common.cancel}
           </Button>
@@ -98,59 +154,8 @@ export function AgentExportDialog(props: AgentExportDialogProps) {
           >
             {busy ? S.agent.exporting : S.agent.exportAction}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <fieldset className="flex flex-col items-start gap-2">
-          <FieldLegend>{S.agent.exportInclude}</FieldLegend>
-          {box("skills", S.agent.exportSkills)}
-          {box("hooks", S.agent.exportHooks)}
-          {box("memory", S.agent.tabMemory)}
-          {box("workbenches", S.agent.exportWorkbenches)}
-          <div className="pl-6">{box("workbenchData", S.agent.exportWorkbenchData)}</div>
-          {box("schedules", S.agent.tabSchedules, S.agent.exportSchedulesHint)}
-        </fieldset>
-        <fieldset className="space-y-2">
-          <FieldLegend>{S.agent.exportTraces}</FieldLegend>
-          <Segmented<TraceMode>
-            options={[
-              { value: "none", label: S.agent.exportTracesNone },
-              { value: "last", label: S.agent.exportTracesLast },
-              { value: "range", label: S.agent.exportTracesRange },
-            ]}
-            value={mode}
-            onChange={setMode}
-          />
-          {mode === "last" && (
-            <div className="w-40">
-              <Input
-                size="sm"
-                type="number"
-                min={1}
-                max={MAX_SESSIONS}
-                aria-label={S.agent.exportTracesCount}
-                value={count}
-                invalid={traces === null}
-                hint={`1–${MAX_SESSIONS}`}
-                onChange={(e) => setCount(e.target.value)}
-              />
-            </div>
-          )}
-          {mode === "range" && (
-            <div className="w-64">
-              <DateRangeField
-                size="sm"
-                aria-label={S.agent.exportTracesRange}
-                from={range.from}
-                to={range.to}
-                onChange={setRange}
-              />
-            </div>
-          )}
-        </fieldset>
-        <p className="text-xs text-fg-muted">{S.agent.exportVaultNote}</p>
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

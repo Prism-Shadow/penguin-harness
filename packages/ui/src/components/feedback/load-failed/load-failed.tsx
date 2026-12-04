@@ -22,9 +22,8 @@
  */
 import type { ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
+import { IconGlyph, XCircleIcon } from "../../../primitives/lucide-icons";
 import { TextAction } from "../../actions/text-action/text-action";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
 import { HelpFold } from "../../overlays/info-popover/help-fold";
 import { ReportIssueAction } from "../../report/report-action";
 import type { ErrorReport } from "../../report/error-report";
@@ -66,11 +65,11 @@ export function LoadFailed({
   return (
     <div className="flex h-full items-center justify-center overflow-y-auto px-4 py-10">
       <div className="flex w-full max-w-md flex-col items-center gap-3 text-center">
-        <GlyphIcon
-          d={glyph ?? ICONS.xCircle}
-          size={ICON_SIZE.sectionMark}
-          className={glyph === undefined ? "text-tone-danger-fg" : "text-fg-subtle"}
-        />
+        {glyph === undefined ? (
+          <XCircleIcon size={ICON_SIZE.sectionMark} className="text-tone-danger-fg" />
+        ) : (
+          <IconGlyph d={glyph} size={ICON_SIZE.sectionMark} className="text-fg-subtle" />
+        )}
         <h2 className="max-w-full break-words text-base font-semibold text-fg">{title}</h2>
         {description !== null && (
           <p className="max-w-full break-words text-sm text-fg-muted">{description}</p>

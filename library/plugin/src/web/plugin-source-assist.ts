@@ -3,7 +3,7 @@
  * `lib/plugin-source-assist.ts` and opens the draft via `useAiBridge`.
  */
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { toastError } from "@prismshadow/penguin-ui";
+import { toastError } from "@prismshadow/penguin-ui/primitives";
 import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import {
   pluginSourceConfigRequest,

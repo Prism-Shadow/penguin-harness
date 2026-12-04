@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { EmptyState, MenuItem, Spinner } from "@prismshadow/penguin-ui";
+import { DropdownMenuItem, EmptyState, Spinner } from "@prismshadow/penguin-ui/primitives";
 import {
   pageSessionId,
   getWorkbenches,
@@ -80,9 +80,8 @@ export function WorkbenchDirectory({ path }: { path: string }) {
             const key = locatedAppKey(shortcut.agentId, shortcut.workbenchId, shortcut.machineId);
             const title = localizedText(locale, shortcut.title, shortcut.titleZh);
             return (
-              <MenuItem
+              <DropdownMenuItem
                 key={key}
-                label={title}
                 glyph={<TileIcon shortcut={shortcut} title={title} size={20} />}
                 onSelect={() => {
                   const pair = workspace && sessionAppPair(workspace.layout);
@@ -98,7 +97,9 @@ export function WorkbenchDirectory({ path }: { path: string }) {
                     path: appWindowPath(key),
                   });
                 }}
-              />
+              >
+                {title}
+              </DropdownMenuItem>
             );
           })
         ))}

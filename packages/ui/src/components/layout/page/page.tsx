@@ -11,9 +11,8 @@
  */
 import type { ReactNode } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
+import { ArrowLeftIcon } from "../../../primitives/lucide-icons";
 import { Button } from "../../actions/button/button";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
 import { InfoPopover } from "../../overlays/info-popover/info-popover";
 
 /**
@@ -102,7 +101,7 @@ export function PageHeader({
         <Button
           variant="ghost"
           size="sm"
-          leading={<GlyphIcon d={ICONS.arrowLeft} size={ICON_SIZE.rowLead} />}
+          leading={<ArrowLeftIcon size={ICON_SIZE.rowLead} />}
           onClick={back.onClick}
           className="-ml-2 mb-3"
         >

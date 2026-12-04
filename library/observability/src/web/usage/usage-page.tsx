@@ -38,17 +38,17 @@ import type {
   UsageResponse,
   UsageToolRow,
 } from "@prismshadow/penguin-server/api";
+import { PageFrame, PageHeader, TodoNotice } from "@prismshadow/penguin-ui";
 import {
   Card,
+  CardAction,
   CardHeader,
+  CardTitle,
   DateRangeField,
-  PageFrame,
-  PageHeader,
   Select,
   Skeleton,
-  TodoNotice,
   Waiting,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useUpdateBadges,
@@ -133,7 +133,9 @@ function SummaryCard({
 }) {
   return (
     <Card className="ui-ledger">
-      <CardHeader title={title} />
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
       <div className="space-y-1">
         <SummaryRow label={S.usage.tokens} value={humanizeTokens(bucket.total)} />
         <SummaryRow label={S.usage.requests} value={String(bucket.requests)} muted />
@@ -223,7 +225,10 @@ function ChartCard({
 }) {
   return (
     <Card>
-      <CardHeader title={title} actions={extra} />
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        {extra !== undefined && <CardAction>{extra}</CardAction>}
+      </CardHeader>
       {children}
     </Card>
   );

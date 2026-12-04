@@ -1,5 +1,6 @@
 import { Activity, type ReactNode } from "react";
-import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
+import { WallpaperSurface } from "@prismshadow/penguin-ui";
+import { Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";

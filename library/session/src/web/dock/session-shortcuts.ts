@@ -1,5 +1,6 @@
 import { useContext, useSyncExternalStore } from "react";
-import { ICONS, toastInfo } from "@prismshadow/penguin-ui";
+import { ICONS } from "@prismshadow/penguin-ui";
+import { toastInfo } from "@prismshadow/penguin-ui/primitives";
 import {
   ChatSessionContext,
   PageIdentity,

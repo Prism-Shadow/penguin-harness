@@ -8,7 +8,16 @@
 import { useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { ConfirmModal, ICONS, toastError } from "@prismshadow/penguin-ui";
+import { ICONS } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  toastError,
+} from "@prismshadow/penguin-ui/primitives";
 import { S, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import type { AiChatRequest } from "@prismshadow/penguin-web/internal-hub";
@@ -60,18 +69,23 @@ export function usePluginRepair(agents: readonly AgentSummary[]): {
   };
   const modal =
     pending === null ? null : (
-      <ConfirmModal
-        open
-        title={S.plugins.repairTitle(pending.specifier)}
-        tone="primary"
-        glyph={ICONS.wand}
-        confirmLabel={S.plugins.repairOpen}
-        cancelLabel={S.common.cancel}
-        onClose={() => setPending(null)}
-        onConfirm={confirm}
-      >
-        <p>{S.plugins.repairBody(pending.specifier)}</p>
-      </ConfirmModal>
+      <AlertDialog open onClose={() => setPending(null)}>
+        <AlertDialogContent
+          title={S.plugins.repairTitle(pending.specifier)}
+          tone="primary"
+          glyph={ICONS.wand}
+        >
+          <AlertDialogBody>
+            <p>{S.plugins.repairBody(pending.specifier)}</p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setPending(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={confirm}>{S.plugins.repairOpen}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     );
   return { repair: setPending, modal };
 }

@@ -1,4 +1,4 @@
-import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { toastError, toastSuccess } from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   api,

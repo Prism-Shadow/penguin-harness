@@ -12,7 +12,8 @@
  */
 import { useId, useMemo, useState } from "react";
 import type { PluginIndexResponse } from "@prismshadow/penguin-server/api";
-import { Notice, ReportIssueAction, TextAction, toldReport } from "@prismshadow/penguin-ui";
+import { ReportIssueAction, TextAction, toldReport } from "@prismshadow/penguin-ui";
+import { Alert, AlertDescription } from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 
 export function SourceFailuresNotice({
@@ -40,32 +41,34 @@ export function SourceFailuresNotice({
     [failures],
   );
   return (
-    <Notice tone="attention" className={className}>
-      <p>
-        {S.pluginRegistry.sourceUnavailable(failures.length)}{" "}
-        <TextAction
-          aria-expanded={open}
-          aria-controls={listId}
-          onClick={() => setOpen((was) => !was)}
+    <Alert tone="attention" className={className}>
+      <AlertDescription>
+        <p>
+          {S.pluginRegistry.sourceUnavailable(failures.length)}{" "}
+          <TextAction
+            aria-expanded={open}
+            aria-controls={listId}
+            onClick={() => setOpen((was) => !was)}
+          >
+            {S.pluginRegistry.sourceDetails}
+          </TextAction>
+        </p>
+        <ul
+          id={listId}
+          hidden={!open}
+          aria-label={S.pluginRegistry.sourceFailures}
+          className="mt-1.5 space-y-1.5"
         >
-          {S.pluginRegistry.sourceDetails}
-        </TextAction>
-      </p>
-      <ul
-        id={listId}
-        hidden={!open}
-        aria-label={S.pluginRegistry.sourceFailures}
-        className="mt-1.5 space-y-1.5"
-      >
-        {reported.map((failure) => (
-          <li key={failure.source} className="min-w-0 select-text">
-            <span className="font-mono break-all">{failure.source}</span>
-            <span className="block break-words">
-              {failure.error} <ReportIssueAction report={failure.report} />
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Notice>
+          {reported.map((failure) => (
+            <li key={failure.source} className="min-w-0 select-text">
+              <span className="font-mono break-all">{failure.source}</span>
+              <span className="block break-words">
+                {failure.error} <ReportIssueAction report={failure.report} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      </AlertDescription>
+    </Alert>
   );
 }

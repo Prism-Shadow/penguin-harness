@@ -11,7 +11,8 @@
  * Stateless: the dialog owns the fold and starts it closed on every opening, and a test reads
  * both states from static markup.
  */
-import { Chevron, ICON_GAP, ICON_SIZE, Pill, RuledSection } from "@prismshadow/penguin-ui";
+import { Chevron } from "@prismshadow/penguin-ui";
+import { ICON_GAP, ICON_SIZE, Pill, RuledSection } from "@prismshadow/penguin-ui/primitives";
 import { formatYearMonthDay } from "../../lib/format";
 import { noteLines, releaseNotesNewestFirst, type ReleaseNote } from "../../lib/release-notes";
 

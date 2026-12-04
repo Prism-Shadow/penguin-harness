@@ -1,7 +1,7 @@
 ---
 name: web-design
 description: Penguin visual language for generated web pages and app UIs — GitHub-style simplicity with a single blue accent, light and pure-black dark themes, design tokens, component and chat-interface recipes, plus an opt-in warm paper editorial theme.
-version: 2026.11.04.1
+version: 2026.12.01.1
 ---
 
 # Web Design
@@ -42,8 +42,8 @@ In English the labels are "Yes, a Workbench", "No, a standalone app", "Always a 
 
 On the answer:
 
-- **Workbench**: read the `penguin-plugin` Skill (its SKILL.md in full) and build it there; apply this Skill's visual language to its `ui/`.
-- **Standalone app**: scaffold a project in the Workspace as this Skill describes.
+- **Workbench**: read the `penguin-plugin` Skill (its SKILL.md in full) and build it there in TSX on `@prismshadow/penguin-ui/primitives` and `@prismshadow/penguin-ui/icons`. Inside a Workbench, use the host's `--ui-*` (or `--background` / `--card` / `--foreground` / `--muted-foreground` / `--border`) tokens and shared primitives instead of redeclaring standalone `:root` / `.dark` hex palettes, so the page follows all four PenguinHarness themes (`modern`, `github`, `geek`, `doodle`) and the user's font and dark-mode settings. Apply this Skill's layout, IME, state-coverage and responsiveness discipline to its `ui/`.
+- **Standalone app**: scaffold a project in the Workspace using the standalone tokens and component recipes below.
 - **An "always" answer**: first save it to user memory, then build. Write `<user memory dir>/workbench-or-app.md`:
 
   ```markdown
@@ -71,12 +71,14 @@ Every delivery, even from a one-line request, includes all of this unasked:
 - Zero external requests: system fonts, inline or local CSS/JS, inline SVG icons — no CDN, no icon font, no analytics.
 - Checked before it is shown: after each coding pass, read the tail of the dev server log (never the whole file) and the browser console, and fix every error before presenting the page.
 
-## Design tokens
+## Design tokens (standalone apps)
+
+For a **standalone app** outside PenguinHarness (Workbenches read the host's `--ui-*` and `--background` / `--foreground` / `--border` tokens instead — see `penguin-plugin`):
 
 ```css
 :root {
   color-scheme: light;
-  /* Brand blue — the only accent family. Use sparingly: links, eyebrows, tiny dots, tints. */
+  /* Brand blue — the only accent family. Use sparingly: links and tinted pills. */
   --brand-50: #e8f0fe; --brand-100: #d2e3fc; --brand-300: #8ab4f8; --brand-500: #4285f4;
   --brand-600: #1a73e8; /* accent text/icons in light mode */ --brand-700: #0b57d0; /* links on white */
   /* Neutrals (Tailwind gray) */
@@ -98,8 +100,9 @@ Every delivery, even from a one-line request, includes all of this unasked:
 ```
 
 - Toggle dark mode with a `dark` class on `<html>` (persist the choice; default to `prefers-color-scheme`).
-- Primary buttons are **neutral black/white**, never blue fills. Brand blue is reserved for accents: links, section eyebrows, small status dots, `--brand-50` tinted chips.
-- Pills, badges and dots use `border-radius: 9999px`; everything else uses the two radii above. No gradients or elevation shadows on content (modals excepted; flat focus rings drawn with `box-shadow` are fine).
+- Primary buttons are **neutral black/white**, never blue fills. Brand blue is reserved for accents: links and `--brand-50` tinted pills. Never use an unlabelled coloured dot on its own to carry status; use a labelled pill or an icon with an accessible name.
+- Minimum font size is `12px` everywhere; avoid uppercase or wide-tracked micro-eyebrows in default UI.
+- Pills and badges use `border-radius: 9999px`; everything else uses the two radii above. No gradients or elevation shadows on content (modals excepted; flat focus rings drawn with `box-shadow` are fine).
 
 ## Typography
 

@@ -508,20 +508,23 @@ Skill 分两步加载：先加载索引，正文按需读取。
 
 工作台打开的 Session 中，每一次工具调用都不经询问直接执行（`allow-all`），与定时任务相同：没有人在场回答审批。这适合让 Agent 干活的工作台。只做对话的工作台（例如角色对话、游戏主持）可以为这类 Session 选用已有的审批模式 `deny-all`：`host.createSession({ approvalMode: "deny-all" })`。该 Session 内的每一次工具调用都被拒绝，模型改用文字作答，用户输入的内容和工作台转交的内容都无法执行命令。不接受其他模式。这样的 Session 与其他工作台 Session 一样默认归档；在 Web App 中打开后，可以在那里修改它的审批模式。
 
-工作台页面也可以用 TSX 编写，直接使用应用自己的组件。在 `ui/` 下的 `index.html` 旁边放一个 `app.tsx`，页面里按 `app.js` 加载它，从 `react`、`react-dom/client` 和 `@prismshadow/penguin-ui` 导入即可。不用安装任何东西：服务端会像检查工作台的服务端代码一样严格地检查页面类型，再编译它，React 和组件也由服务端自己提供，所以页面运行的就是检查它的那一份，离线也一样。类型出错，或者导入了这几个之外的模块，加载会失败并指出文件和行号，上一个版本继续运行。每个组件的确切属性都在 `.harness/ui/` 里，由服务端在编译页面时写入。
+工作台页面也可以用 TSX 编写，直接使用应用自己的组件。在 `ui/` 下的 `index.html` 旁边放一个 `app.tsx`，页面里按 `app.js` 加载它，从 `react`、`react-dom/client`、`@prismshadow/penguin-ui/primitives`、`@prismshadow/penguin-ui/icons` 和 `@prismshadow/penguin-ui` 导入即可。不用安装任何东西：服务端会像检查工作台的服务端代码一样严格地检查页面类型，再编译它，React 和组件也由服务端自己提供，所以页面运行的就是检查它的那一份，离线也一样。类型出错，或者导入了这几个之外的模块，加载会失败并指出文件和行号，上一个版本继续运行。每个组件的确切属性都在 `.harness/ui/`（`primitives.d.ts`、`icons.d.ts` 与 `index.d.ts`）里，由服务端在编译页面时写入。
 
 ```tsx
 // ui/app.tsx；ui/index.html 里放 <div id="root"> 和 <script type="module" src="app.js">
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Badge, Button } from "@prismshadow/penguin-ui";
+import { Badge, Button } from "@prismshadow/penguin-ui/primitives";
+import { CheckCircle2Icon } from "@prismshadow/penguin-ui/icons";
 
 function App() {
   const [done, setDone] = useState(false);
   return (
-    <div className="status">
+    <div className="flex items-center gap-2">
       <Badge tone={done ? "done" : "success"}>{done ? "已完成" : "运行中"}</Badge>
-      <Button variant="primary" onClick={() => setDone(true)}>标记完成</Button>
+      <Button variant="primary" size="sm" leading={<CheckCircle2Icon />} onClick={() => setDone(true)}>
+        标记完成
+      </Button>
     </div>
   );
 }
@@ -529,7 +532,7 @@ function App() {
 createRoot(document.getElementById("root")!).render(<App />);
 ```
 
-组件会自动跟随用户的主题、强调色、字体与明暗模式。页面上你自己写的元素，用自己的样式表设置样式，颜色和字体取自 `--ui-*` 变量；在这些元素上写 Tailwind 类不会生效。
+组件会自动跟随用户的主题、强调色、字体与明暗模式。页面上你自己写的元素，可使用预编译的布局、响应式（`sm:*`、`md:*`、`lg:*`，间距阶梯最高至 `16`）与语义令牌工具类（`flex`、`grid`、`gap-*`、`p-*`、`bg-surface`、`bg-card`、`text-fg-muted`、`text-muted-foreground`、`border-line`、`border-border`），或用自己的样式表读取 `--ui-*` 变量。
 
 用纯 HTML 和 JavaScript 写的页面照常可用，通过 `/workbench-ui.css` 获得与应用一致的外观：其中的 `--wb-*` 变量和 `wb-*` 类跟随用户的主题、强调色、字体与明暗模式，`wb-badge` 加上 `data-tone` 属性即可按状态着色。`--wb-*` 只会新增、不会改名；要调整页面样式，在 `:root` 上重新声明它们即可。一个工作台只要有了 TSX 页面，它的所有页面都会改用组件的样式表，所以要把这些页面一起改写。
 

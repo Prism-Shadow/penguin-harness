@@ -38,19 +38,17 @@ import type {
   OrgTicketStatus,
   OrganizationDetail,
 } from "@prismshadow/penguin-server/api";
+import { Chevron, Heading, Text } from "@prismshadow/penguin-ui";
+import { CheckGlyphIcon, IconGlyph } from "@prismshadow/penguin-ui/icons";
 import {
   Badge,
   Button,
-  Chevron,
   EmptyState,
-  GlyphIcon,
-  Heading,
   ICON_GAP,
   ICON_SIZE,
   RuledSection,
   Segmented,
-  Text,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   S,
@@ -66,7 +64,6 @@ import {
   useLiveSessionStatuses,
   useTheme,
   NAV_ICONS,
-  STAT_ICONS,
   orgChannelPath,
   orgKey,
   orgPagePath,
@@ -318,7 +315,7 @@ function StepCard({
                 : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
           }`}
         >
-          {done ? <GlyphIcon d={STAT_ICONS.check} size={ICON_SIZE.inlineGlyph} /> : index}
+          {done ? <CheckGlyphIcon size={ICON_SIZE.inlineGlyph} /> : index}
         </span>
         <span className="text-sm font-medium">{title}</span>
       </span>
@@ -759,7 +756,7 @@ export function OverviewPage() {
                     <span
                       className={`flex w-20 shrink-0 items-center ${ICON_GAP.tight} text-xs text-gray-500 dark:text-gray-400`}
                     >
-                      <GlyphIcon d={INBOX_ICON[row.category]} size={ICON_SIZE.rowLead} />
+                      <IconGlyph d={INBOX_ICON[row.category]} size={ICON_SIZE.rowLead} />
                       <span className="truncate">
                         {S.company.overview.inboxCategories[row.category]}
                       </span>

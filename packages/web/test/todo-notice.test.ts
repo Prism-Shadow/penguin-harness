@@ -95,7 +95,7 @@ describe("the bulk button confirms before it writes", () => {
       ).not.toBeNull();
       const state = setter![1]!.charAt(0).toLowerCase() + setter![1]!.slice(1);
       const guarded = new RegExp(
-        `${state}[^\\n]*&&[\\s\\S]{0,400}?<(?:ConfirmModal|\\w+Confirm)\\b`,
+        `${state}[^\\n]*&&[\\s\\S]{0,400}?<(?:ConfirmModal|AlertDialog|\\w+Confirm)\\b`,
       );
       expect(
         guarded.test(source),

@@ -15,19 +15,28 @@
  *   and the page measures again.
  */
 import { useEffect, useRef, useState } from "react";
+import { ReviewList, type ReviewGroup, type ReviewItem } from "@prismshadow/penguin-ui";
 import {
-  ConfirmModal,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Input,
-  Modal,
   Pill,
-  ReviewList,
   Select,
   SettingsEmpty,
   Spinner,
   Waiting,
   toastSuccess,
-} from "@prismshadow/penguin-ui";
-import type { ReviewGroup, ReviewItem } from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import type {
   StorageSessionListing,
   StorageSessionRow,
@@ -183,131 +192,149 @@ export function StorageSessionsDialog({
 
   return (
     <>
-      <Modal
-        open
-        title={preset === "old" ? S.storage.cleanOld : S.storage.manageSessions}
-        onClose={close}
-        widthClass="sm:max-w-2xl"
-        footer={
-          <ReviewFoot
-            count={count}
-            bytes={bytes}
-            busy={state.busy}
-            onDelete={() => setConfirming(true)}
-          />
-        }
-      >
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Select
-                size="sm"
-                aria-label={S.storage.chats.agentFilter}
-                value={agent}
-                onChange={(e) => setAgent(e.target.value)}
-                className="min-w-0 basis-full sm:w-56 sm:flex-none sm:basis-auto"
-              >
-                <option value="">{S.storage.chats.allAgents}</option>
-                {usage.projects.flatMap((project) =>
-                  project.agents.map((a) => (
-                    <option
-                      key={agentValue(project.projectId, a.agentId)}
-                      value={agentValue(project.projectId, a.agentId)}
-                    >
-                      {`${project.name} › ${a.name}`}
-                    </option>
-                  )),
-                )}
-              </Select>
-              <Select
-                size="sm"
-                aria-label={S.storage.chats.listingFilter}
-                value={listing}
-                onChange={(e) => setListing(e.target.value as StorageSessionListing)}
-                className="min-w-0 flex-1 sm:w-32 sm:flex-none"
-              >
-                {LISTINGS.map((l) => (
-                  <option key={l} value={l}>
-                    {S.storage.chats.listing[l]}
-                  </option>
-                ))}
-              </Select>
-              <Select
-                size="sm"
-                aria-label={S.storage.chats.sortFilter}
-                value={sort}
-                onChange={(e) => setSort(e.target.value as StorageSessionSort)}
-                className="min-w-0 flex-1 sm:w-32 sm:flex-none"
-              >
-                {SORTS.map((s) => (
-                  <option key={s} value={s}>
-                    {S.storage.chats.sort[s]}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span>{S.storage.chats.olderBefore}</span>
-              <div className="w-24">
-                <Input
-                  size="sm"
-                  type="number"
-                  inputMode="numeric"
-                  min={CLEANUP_MIN_DAYS}
-                  max={CLEANUP_MAX_DAYS}
-                  placeholder={S.storage.chats.olderAny}
-                  aria-label={S.storage.chats.olderDays}
-                  value={days}
-                  onChange={(e) => setDays(e.target.value)}
-                />
+      <Dialog open onClose={close}>
+        <DialogContent widthClass="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              {preset === "old" ? S.storage.cleanOld : S.storage.manageSessions}
+            </DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Select
+                    size="sm"
+                    aria-label={S.storage.chats.agentFilter}
+                    value={agent}
+                    onChange={(e) => setAgent(e.target.value)}
+                    className="min-w-0 basis-full sm:w-56 sm:flex-none sm:basis-auto"
+                  >
+                    <option value="">{S.storage.chats.allAgents}</option>
+                    {usage.projects.flatMap((project) =>
+                      project.agents.map((a) => (
+                        <option
+                          key={agentValue(project.projectId, a.agentId)}
+                          value={agentValue(project.projectId, a.agentId)}
+                        >
+                          {`${project.name} › ${a.name}`}
+                        </option>
+                      )),
+                    )}
+                  </Select>
+                  <Select
+                    size="sm"
+                    aria-label={S.storage.chats.listingFilter}
+                    value={listing}
+                    onChange={(e) => setListing(e.target.value as StorageSessionListing)}
+                    className="min-w-0 flex-1 sm:w-32 sm:flex-none"
+                  >
+                    {LISTINGS.map((l) => (
+                      <option key={l} value={l}>
+                        {S.storage.chats.listing[l]}
+                      </option>
+                    ))}
+                  </Select>
+                  <Select
+                    size="sm"
+                    aria-label={S.storage.chats.sortFilter}
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as StorageSessionSort)}
+                    className="min-w-0 flex-1 sm:w-32 sm:flex-none"
+                  >
+                    {SORTS.map((s) => (
+                      <option key={s} value={s}>
+                        {S.storage.chats.sort[s]}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span>{S.storage.chats.olderBefore}</span>
+                  <div className="w-24">
+                    <Input
+                      size="sm"
+                      type="number"
+                      inputMode="numeric"
+                      min={CLEANUP_MIN_DAYS}
+                      max={CLEANUP_MAX_DAYS}
+                      placeholder={S.storage.chats.olderAny}
+                      aria-label={S.storage.chats.olderDays}
+                      value={days}
+                      onChange={(e) => setDays(e.target.value)}
+                    />
+                  </div>
+                  <span>{S.storage.chats.olderAfter}</span>
+                  {state.loading && list !== null && (
+                    <Spinner size="xs" label={S.storage.loading} />
+                  )}
+                </div>
               </div>
-              <span>{S.storage.chats.olderAfter}</span>
-              {state.loading && list !== null && <Spinner size="xs" label={S.storage.loading} />}
-            </div>
-          </div>
-          {list === null ? (
-            state.error !== null ? (
-              <SettingsEmpty>{S.storage.chats.loadFailed(state.error)}</SettingsEmpty>
-            ) : (
-              <Waiting rows={4} />
-            )
-          ) : (
-            <>
-              {state.error !== null && (
-                <p className="text-xs text-fg-muted">{S.storage.chats.loadFailed(state.error)}</p>
-              )}
-              {group === null ? (
-                <SettingsEmpty>{S.storage.chats.empty}</SettingsEmpty>
+              {list === null ? (
+                state.error !== null ? (
+                  <SettingsEmpty>{S.storage.chats.loadFailed(state.error)}</SettingsEmpty>
+                ) : (
+                  <Waiting rows={4} />
+                )
               ) : (
-                <ReviewList
-                  groups={[group]}
-                  selected={state.selected}
-                  onChange={(next) => store.getState().setSelected(next)}
-                  labels={reviewLabels()}
-                />
+                <>
+                  {state.error !== null && (
+                    <p className="text-xs text-fg-muted">
+                      {S.storage.chats.loadFailed(state.error)}
+                    </p>
+                  )}
+                  {group === null ? (
+                    <SettingsEmpty>{S.storage.chats.empty}</SettingsEmpty>
+                  ) : (
+                    <ReviewList
+                      groups={[group]}
+                      selected={state.selected}
+                      onChange={(next) => store.getState().setSelected(next)}
+                      labels={reviewLabels()}
+                    />
+                  )}
+                  {list.truncated && (
+                    <p className="text-xs text-fg-muted">
+                      {S.storage.chats.truncated(list.sessions.length)}
+                    </p>
+                  )}
+                </>
               )}
-              {list.truncated && (
-                <p className="text-xs text-fg-muted">
-                  {S.storage.chats.truncated(list.sessions.length)}
-                </p>
-              )}
-            </>
-          )}
-        </div>
-      </Modal>
-      <ConfirmModal
+            </div>
+          </DialogBody>
+          <DialogFooter>
+            <ReviewFoot
+              count={count}
+              bytes={bytes}
+              busy={state.busy}
+              onDelete={() => setConfirming(true)}
+            />
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <AlertDialog
         open={confirming}
-        title={S.storage.chats.confirmTitle(count)}
-        confirmLabel={S.storage.delete}
-        cancelLabel={S.storage.cancel}
-        busy={state.busy}
         onClose={() => (state.busy ? undefined : setConfirming(false))}
-        onConfirm={() => void remove()}
       >
-        <p className="text-sm text-fg-muted">
-          {S.storage.chats.confirmBody(count, formatSize(bytes))}
-        </p>
-      </ConfirmModal>
+        <AlertDialogContent title={S.storage.chats.confirmTitle(count)}>
+          <AlertDialogBody>
+            <p className="text-sm text-fg-muted">
+              {S.storage.chats.confirmBody(count, formatSize(bytes))}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => (state.busy ? undefined : setConfirming(false))}
+              disabled={state.busy}
+            >
+              {S.storage.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void remove()} disabled={state.busy}>
+              {S.storage.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

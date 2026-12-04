@@ -45,6 +45,16 @@ vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
   };
 });
 
+vi.mock("@prismshadow/penguin-ui/primitives", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui/primitives")>();
+  return {
+    ...actual,
+    toastSuccess: (text: string) => {
+      toasts.push(text);
+    },
+  };
+});
+
 /** Links handed to the built-in browser (its real call talks to the server and the dock). */
 const openedInBrowser = vi.hoisted(() => [] as string[]);
 
@@ -71,7 +81,7 @@ const EXCERPT = "Run the migration first.\nThen restart the server so it picks u
 /** A selection as the stream captures it: the text as selected (a trailing newline included). */
 const SELECTION: CapturedSelection = { text: `${EXCERPT}\n`, range: {} as Range };
 
-type Row = ReactElement<{ onSelect: () => void; label: ReactNode }>;
+type Row = ReactElement<{ onSelect: () => void; label?: ReactNode; children?: ReactNode }>;
 
 /** The rows as the component returns them, to reach their click handlers. */
 function rows(props: Parameters<typeof SelectionMenuRows>[0]): Row[] {
@@ -91,8 +101,8 @@ function linkRows(props: Parameters<typeof LinkMenuRows>[0]): Row[] {
   return ([] as ReactNode[]).concat(fragment.props.children).filter(isValidElement) as Row[];
 }
 
-/** A row's visible label (the Menu row's own prop; the glyph is a separate one). */
-const label = (row: Row) => row.props.label;
+/** A row's visible label (either `label` prop or compound `children`; the glyph is separate). */
+const label = (row: Row) => row.props.label ?? row.props.children;
 
 afterEach(() => {
   setActiveStrings(zh);

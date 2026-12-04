@@ -25,7 +25,7 @@ import type {
   PluginModuleStatus,
   PluginUninstallResponse,
 } from "@prismshadow/penguin-server/api";
-import { toastAttention, toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { toastAttention, toastError, toastSuccess } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,

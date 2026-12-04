@@ -7,7 +7,13 @@
  * motion.
  */
 import type { PluginConfigEntry, PluginConfigField } from "@prismshadow/penguin-server/api";
-import { Checkbox, Input, PasswordInput, Select, ToggleRow } from "@prismshadow/penguin-ui";
+import {
+  Checkbox,
+  Input,
+  PasswordInput,
+  Select,
+  ToggleRow,
+} from "@prismshadow/penguin-ui/primitives";
 import { S, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
 import { ConfigTable } from "./plugin-config-table";
 import { ConfigListEditor } from "./plugin-config-list-editor";

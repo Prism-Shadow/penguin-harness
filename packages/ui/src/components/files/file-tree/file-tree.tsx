@@ -31,9 +31,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
+import { FileIcon, FolderIcon, FolderOpenIcon } from "../../../primitives/lucide-icons";
 import { Chevron } from "../../icons/chevron/chevron";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
 import { subtreeEnd, treeKeyStep } from "./tree-rows";
 import type { FileTreeRow } from "./tree-rows";
 import "./file-tree.css";
@@ -259,11 +258,15 @@ export function FileTree<Row extends FileTreeRow>({
         <span className="flex w-3.5 shrink-0 justify-center text-fg-subtle" aria-hidden>
           {row.kind === "dir" && <Chevron open={row.expanded} size={ICON_SIZE.chevronDense} />}
         </span>
-        <GlyphIcon
-          d={row.kind === "dir" ? (row.expanded ? ICONS.folderOpen : ICONS.folder) : ICONS.file}
-          size={ICON_SIZE.rowLead}
-          className="text-fg-subtle"
-        />
+        {row.kind === "dir" ? (
+          row.expanded ? (
+            <FolderOpenIcon size={ICON_SIZE.rowLead} className="text-fg-subtle" />
+          ) : (
+            <FolderIcon size={ICON_SIZE.rowLead} className="text-fg-subtle" />
+          )
+        ) : (
+          <FileIcon size={ICON_SIZE.rowLead} className="text-fg-subtle" />
+        )}
         <span className="min-w-0 flex-1 truncate">{row.name}</span>
         {rowTrailing?.(row)}
       </div>

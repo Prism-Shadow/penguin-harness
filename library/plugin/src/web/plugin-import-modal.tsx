@@ -7,25 +7,33 @@
 import { useState, type ChangeEvent, type ReactNode } from "react";
 
 import type { PluginInstallOutcome } from "@prismshadow/penguin-server/api";
+import { FailureText, HiddenFileInput, ICONS, type Failure } from "@prismshadow/penguin-ui";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
-  ConfirmModal,
-  FailureText,
-  FieldLabel,
-  HiddenFileInput,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
   InfoPopover,
-  ICONS,
   Input,
-  Modal,
+  Label,
   Tabs,
+  TabsList,
+  TabsTrigger,
   buttonClass,
   discardUnsaved,
   toastSuccess,
   useFormDraft,
   useGuardedClose,
   useSaving,
-  type Failure,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { AiExamples, PromptFold, useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import { ApiError, S, failureOf, toneInk } from "@prismshadow/penguin-web/internal";
@@ -256,9 +264,7 @@ export function ImportPluginTabs({
     return (
       <>
         <div className="flex items-center gap-1">
-          <FieldLabel block={false}>
-            {npm ? S.plugins.importNpmLabel : S.plugins.importLinkLabel}
-          </FieldLabel>
+          <Label block={false}>{npm ? S.plugins.importNpmLabel : S.plugins.importLinkLabel}</Label>
           <InfoPopover label={npm ? S.plugins.importNpmLabel : S.plugins.importLinkLabel}>
             {npm ? S.plugins.importNpmWhy : S.plugins.importLinkWhy}
           </InfoPopover>
@@ -365,13 +371,23 @@ export function ImportPluginTabs({
       </h3>
       <div>
         <Tabs
-          items={IMPORT_TABS.map((key) => ({ key, label: S.plugins.importTabs[key] }))}
-          active={tab}
-          onChange={(next) => {
-            setTab(next);
-            setDirectError(null);
+          value={tab}
+          onValueChange={(next) => {
+            const match = IMPORT_TABS.find((key) => key === next);
+            if (match !== undefined) {
+              setTab(match);
+              setDirectError(null);
+            }
           }}
-        />
+        >
+          <TabsList>
+            {IMPORT_TABS.map((key) => (
+              <TabsTrigger key={key} value={key}>
+                {S.plugins.importTabs[key]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
         <div role="tabpanel" aria-label={S.plugins.importTabs[tab]} className="pt-4">
           {tab === "npm" || tab === "link"
             ? directPanel(tab)
@@ -383,34 +399,39 @@ export function ImportPluginTabs({
 
       {/* Replace confirm: the import dialog stays beneath, so cancel returns to it; confirm
           sends the same zip again with overwrite. */}
-      <ConfirmModal
-        open={replacing !== null}
-        title={S.plugins.replaceTitle}
-        tone="primary"
-        glyph={ICONS.download}
-        confirmLabel={S.plugins.replaceAction}
-        cancelLabel={S.common.cancel}
-        busy={uploading}
-        onClose={() => setReplacing(null)}
-        onConfirm={() => {
-          if (replacing !== null) {
-            void upload(replacing.dataBase64, true, replacing.question.name);
-          }
-        }}
-      >
-        <div className="space-y-2 text-sm">
-          <p>
-            {replacing !== null
-              ? S.plugins.replaceBody(
-                  replacing.question.name,
-                  replacing.question.installed,
-                  replacing.question.incoming,
-                )
-              : ""}
-          </p>
-          <p className="text-xs text-fg-muted">{S.plugins.importCost}</p>
-        </div>
-      </ConfirmModal>
+      <AlertDialog open={replacing !== null} onClose={() => setReplacing(null)}>
+        <AlertDialogContent title={S.plugins.replaceTitle} tone="primary" glyph={ICONS.download}>
+          <AlertDialogBody>
+            <div className="space-y-2 text-sm">
+              <p>
+                {replacing !== null
+                  ? S.plugins.replaceBody(
+                      replacing.question.name,
+                      replacing.question.installed,
+                      replacing.question.incoming,
+                    )
+                  : ""}
+              </p>
+              <p className="text-xs text-fg-muted">{S.plugins.importCost}</p>
+            </div>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={uploading} onClick={() => setReplacing(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={uploading}
+              onClick={() => {
+                if (replacing !== null) {
+                  void upload(replacing.dataBase64, true, replacing.question.name);
+                }
+              }}
+            >
+              {S.plugins.replaceAction}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -446,27 +467,29 @@ export function ImportPluginModal({
   };
 
   return (
-    <Modal
-      open={open}
-      title={S.plugins.importPlugin}
-      onClose={requestClose}
-      widthClass="sm:max-w-lg"
-    >
-      <ImportPluginTabs
-        projectId={projectId}
-        onOpenChat={
-          agentId === null
-            ? null
-            : (text) => {
-                // The source goes with the chat, so nothing typed is left to lose; forgotten
-                // first, or the leave guard would hold the move to the conversation.
-                discardUnsaved(PLUGIN_IMPORT_SCOPE);
-                openAiChat({ agentId, text });
-                onClose();
-              }
-        }
-        onLanded={landed}
-      />
-    </Modal>
+    <Dialog open={open} onClose={requestClose}>
+      <DialogContent widthClass="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{S.plugins.importPlugin}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <ImportPluginTabs
+            projectId={projectId}
+            onOpenChat={
+              agentId === null
+                ? null
+                : (text) => {
+                    // The source goes with the chat, so nothing typed is left to lose; forgotten
+                    // first, or the leave guard would hold the move to the conversation.
+                    discardUnsaved(PLUGIN_IMPORT_SCOPE);
+                    openAiChat({ agentId, text });
+                    onClose();
+                  }
+            }
+            onLanded={landed}
+          />
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   );
 }

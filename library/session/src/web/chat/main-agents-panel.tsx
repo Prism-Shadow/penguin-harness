@@ -1,4 +1,5 @@
-import { EmptyState, ICONS } from "@prismshadow/penguin-ui";
+import { ICONS } from "@prismshadow/penguin-ui";
+import { EmptyState } from "@prismshadow/penguin-ui/primitives";
 import { S, machineForSession } from "@prismshadow/penguin-web/internal";
 
 import { panelLabel, type PanelId } from "../dock/index";

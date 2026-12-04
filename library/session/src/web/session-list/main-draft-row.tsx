@@ -1,5 +1,6 @@
-import { ICONS, NAV_FILL } from "@prismshadow/penguin-ui";
-import { Icon, S, Truncated } from "@prismshadow/penguin-web/internal";
+import { NAV_FILL } from "@prismshadow/penguin-ui";
+import { Trash2Icon } from "@prismshadow/penguin-ui/icons";
+import { S, Truncated } from "@prismshadow/penguin-web/internal";
 
 import { draftSessionTitle, type DraftSessionEntry } from "../chat";
 
@@ -46,7 +47,7 @@ export function DraftRow({
             onClick={onDelete}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 opacity-0 transition-[opacity,background-color,color] duration-150 hover:bg-gray-300/60 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100 dark:hover:bg-gray-700 dark:hover:text-red-400"
           >
-            <Icon d={ICONS.trash} size={14} />
+            <Trash2Icon size={14} />
           </button>
         </div>
       </div>

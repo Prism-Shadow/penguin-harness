@@ -16,7 +16,17 @@
  * and the dialog stays open on the machine's last answer, read-only, with Save disabled.
  */
 import type { MessagingChannel } from "@prismshadow/penguin-server/api";
-import { Button, Modal, useGuardedClose, useUnsavedChanges } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  useGuardedClose,
+  useUnsavedChanges,
+} from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   MessagingBindingBody,
@@ -57,12 +67,24 @@ export function MessagingBindingModal({
   const requestClose = useGuardedClose(onClose, MESSAGING_DIALOG_SCOPE, { locked: b.busy });
 
   return (
-    <Modal
-      open
-      title={S.messaging.dialogTitle}
-      onClose={requestClose}
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{S.messaging.dialogTitle}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-3">
+            <MessagingBindingBody b={b} />
+            {/* The Save action lives in the footer; the collapsed FAQ trails the body. */}
+            {b.form !== null && (
+              <MessagingBindingHelp
+                channel={b.form.channel}
+                machineAlias={b.location?.alias ?? null}
+              />
+            )}
+          </div>
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" disabled={b.busy} onClick={requestClose}>
             {S.common.close}
           </Button>
@@ -75,16 +97,8 @@ export function MessagingBindingModal({
           >
             {b.busy ? S.common.saving : S.common.save}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        <MessagingBindingBody b={b} />
-        {/* The Save action lives in the footer; the collapsed FAQ trails the body. */}
-        {b.form !== null && (
-          <MessagingBindingHelp channel={b.form.channel} machineAlias={b.location?.alias ?? null} />
-        )}
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

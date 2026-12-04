@@ -27,17 +27,16 @@
 import { useId, useState, type ReactNode } from "react";
 
 import type { SemanticIdKind } from "@prismshadow/penguin-server/api";
+import { SparklesIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
   FieldError,
   FieldHint,
-  FieldLabel,
-  GlyphIcon,
-  ICONS,
   ICON_SIZE,
   InfoPopover,
   Input,
-} from "@prismshadow/penguin-ui";
+  Label,
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "../../api/endpoints";
 import { S } from "../../lib/strings";
 import { toneInk } from "../../lib/tone";
@@ -145,14 +144,14 @@ export function SemanticIdField({
   return (
     <div>
       {info === undefined ? (
-        <FieldLabel htmlFor={controlId} required>
+        <Label htmlFor={controlId} required>
           {label}
-        </FieldLabel>
+        </Label>
       ) : (
         <span className="mb-1 flex items-center gap-1">
-          <FieldLabel htmlFor={controlId} required block={false}>
+          <Label htmlFor={controlId} required block={false}>
             {label}
-          </FieldLabel>
+          </Label>
           <InfoPopover label={label}>{info}</InfoPopover>
         </span>
       )}
@@ -175,7 +174,7 @@ export function SemanticIdField({
           disabled={disabled || !derivable || projectId === null}
           onClick={() => void generate()}
           className="shrink-0 whitespace-nowrap"
-          leading={<GlyphIcon d={ICONS.sparkles} size={ICON_SIZE.inlineGlyph} />}
+          leading={<SparklesIcon size={ICON_SIZE.inlineGlyph} />}
         >
           {S.semanticId.generateIdLabel}
         </Button>

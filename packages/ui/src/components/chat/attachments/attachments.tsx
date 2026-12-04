@@ -28,8 +28,14 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
+import {
+  AlignLeftIcon,
+  ArchiveIcon,
+  CodeIcon,
+  FileIcon,
+  ImageIcon,
+  type NamedIcon,
+} from "../../../primitives/lucide-icons";
 import { CloseIcon } from "../../icons/marks/marks";
 import { Lightbox } from "../../overlays/lightbox/lightbox";
 
@@ -124,7 +130,7 @@ export function AttachmentImage({
           {...(unavailableLabel !== undefined ? { "data-tooltip": unavailableLabel } : {})}
           className={`flex ${UNAVAILABLE_BOX[size]} items-center justify-center rounded-md border border-line bg-surface-muted text-fg-subtle`}
         >
-          <GlyphIcon d={ICONS.image} size={ICON_SIZE.sectionMark} />
+          <ImageIcon size={ICON_SIZE.sectionMark} />
         </span>
       ) : (
         <button
@@ -161,12 +167,12 @@ export function AttachmentImage({
 /** What a file is, by its extension, as far as its glyph says. */
 type FileKind = "text" | "code" | "archive" | "image" | "other";
 
-const KIND_GLYPH: Record<FileKind, string> = {
-  text: ICONS.textLines,
-  code: ICONS.angleBrackets,
-  archive: ICONS.archive,
-  image: ICONS.image,
-  other: ICONS.file,
+const KIND_GLYPH: Record<FileKind, NamedIcon> = {
+  text: AlignLeftIcon,
+  code: CodeIcon,
+  archive: ArchiveIcon,
+  image: ImageIcon,
+  other: FileIcon,
 };
 
 const KIND_OF_EXTENSION: Readonly<Record<string, FileKind>> = Object.fromEntries([
@@ -235,16 +241,13 @@ export interface AttachmentFileProps {
 export function AttachmentFile({ name, size, removeLabel, onRemove }: AttachmentFileProps) {
   const ext = extensionOf(name);
   const facts = [ext.toUpperCase(), size ?? ""].filter((part) => part !== "").join(" · ");
+  const KindIcon = KIND_GLYPH[KIND_OF_EXTENSION[ext] ?? "other"];
   return (
     <div
       data-slot="attachment"
       className={`anim-pop flex h-14 w-56 max-w-full shrink-0 items-center gap-2 rounded-md border border-line bg-surface pl-3 ${removeLabel !== undefined ? "pr-1" : "pr-3"}`}
     >
-      <GlyphIcon
-        d={KIND_GLYPH[KIND_OF_EXTENSION[ext] ?? "other"]}
-        size={ICON_SIZE.sectionMark}
-        className="shrink-0 text-fg-muted"
-      />
+      <KindIcon size={ICON_SIZE.sectionMark} className="shrink-0 text-fg-muted" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-xs font-medium text-fg">{name}</span>
         {facts !== "" && <span className="truncate text-xs text-fg-subtle">{facts}</span>}
