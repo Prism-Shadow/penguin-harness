@@ -704,6 +704,17 @@
       "@prismshadow/penguin-library-project/vision-detect": [
         "../../library/project/src/vision-detect.ts"
       ],
+      "@prismshadow/penguin-library-project/scope-provider": [
+        "../../library/project/src/scope-provider.ts"
+      ],
+      "@prismshadow/penguin-library-scope": ["../../library/scope/src/index.ts"],
+      "@prismshadow/penguin-library-scope/base58": ["../../library/scope/src/base58.ts"],
+      "@prismshadow/penguin-library-scope/errors": ["../../library/scope/src/errors.ts"],
+      "@prismshadow/penguin-library-scope/instance-id": ["../../library/scope/src/instance-id.ts"],
+      "@prismshadow/penguin-library-scope/layout": ["../../library/scope/src/layout.ts"],
+      "@prismshadow/penguin-library-scope/provider": ["../../library/scope/src/provider.ts"],
+      "@prismshadow/penguin-library-scope/registry": ["../../library/scope/src/registry.ts"],
+      "@prismshadow/penguin-library-scope/scope": ["../../library/scope/src/scope.ts"],
       "@prismshadow/penguin-library-sandbox": ["../../library/sandbox/src/service.ts"],
       "@prismshadow/penguin-library-sandbox/ceiling": ["../../library/sandbox/src/ceiling.ts"],
       "@prismshadow/penguin-library-sandbox/dimensions": [
