@@ -44,6 +44,9 @@
       "@prismshadow/penguin-library-model/model-catalog/catalog": [
         "../model/src/model-catalog/catalog.ts"
       ],
+      "@prismshadow/penguin-library-model/model-catalog/client-protocols": [
+        "../model/src/model-catalog/client-protocols.ts"
+      ],
       "@prismshadow/penguin-library-model/model-catalog/env-keys": [
         "../model/src/model-catalog/env-keys.ts"
       ],
