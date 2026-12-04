@@ -6,6 +6,7 @@ export default defineConfig({
     "src/attribution.ts",
     "src/errors.ts",
     "src/heartbeat.ts",
+    "src/host-ports.ts",
     "src/icon-response.ts",
     "src/index.ts",
     "src/json-answer.ts",

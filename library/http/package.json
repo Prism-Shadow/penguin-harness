@@ -43,6 +43,10 @@
       "types": "./dist/heartbeat.d.ts",
       "import": "./dist/heartbeat.js"
     },
+    "./host-ports": {
+      "types": "./dist/host-ports.d.ts",
+      "import": "./dist/host-ports.js"
+    },
     "./icon-response": {
       "types": "./dist/icon-response.d.ts",
       "import": "./dist/icon-response.js"
@@ -121,10 +125,12 @@
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
     "hono": "4.13.13",
     "fflate": "^0.8.3"
   },
   "devDependencies": {
+    "@prismshadow/penguin-hmr": "workspace:*",
     "@types/ws": "^8.18.1",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
