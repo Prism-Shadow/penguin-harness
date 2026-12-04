@@ -60,7 +60,7 @@
  * inclusionai/ling-3.0-flash:free listing (delisted from OpenRouter, removed 2026-08-18),
  * embedding models and Bedrock. Direct-vendor ids are
  * auto-routed by MMSP and leave client_type unset; gateway groups (OpenRouter,
- * Fireworks AI, SiliconFlow, JellyToken, Atlas Cloud, Runcrate, TokenDance, OpenCode Go, Qwen
+ * Fireworks AI, SiliconFlow, JellyToken, Atlas Cloud, Runcrate, WorldRouter, TokenDance, OpenCode Go, Qwen
  * Pay-As-You-Go and Qwen Token Plan) can't be auto-routed, so every gateway row **always
  * pins an explicit client_type** and names its preset base URL. ModelScope's rows pin one
  * protocol too (see below).
@@ -368,6 +368,8 @@ const DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 const MODELSCOPE_BASE_URL = "https://api-inference.modelscope.cn/v1";
 const ATLASCLOUD_BASE_URL = "https://api.atlascloud.ai/v1";
 const RUNCRATE_BASE_URL = "https://api.runcrate.ai/v1";
+const WORLDROUTER_BASE_URL = "https://inference-api.worldrouter.ai/v1";
+const WORLDROUTER_MESSAGES_BASE_URL = "https://inference-api.worldrouter.ai";
 export const PENGUIN_GO_BASE_URL = "https://go.penguin.ooo/api/v1";
 
 /** OpenCode Go's OpenAI-protocol base: the clients append /chat/completions or /responses. */
@@ -607,6 +609,17 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
     // follow the group.
     clientType: "openai-chat",
     addable: true,
+  },
+  {
+    id: "worldrouter",
+    label: "WorldRouter",
+    envKey: "OPENAI_API_KEY",
+    envBaseUrlKey: "OPENAI_BASE_URL",
+    apiKeyUrl: "https://router.worldclaw.ai/docs",
+    modelsUrl: "https://router.worldclaw.ai/models",
+    gatewayBaseUrl: WORLDROUTER_BASE_URL,
+    // As OpenCode Go: the Claude rows use the Anthropic Messages endpoint and the others use
+    // Chat Completions, so each row pins its own client_type.
   },
   {
     id: "zhipu",
@@ -2087,6 +2100,75 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: false,
     clientType: "openai-chat",
     baseUrl: RUNCRATE_BASE_URL,
+  },
+  // -- WorldRouter (gateway: one key for both protocols, preset base URLs). Read 2026-12-02 from
+  // the public model pages (https://router.worldclaw.ai/models/<id>; 100 credits = 1 USD):
+  // context windows and the default-route USD prices per million tokens (cache read, input,
+  // output). The Claude rows use the `:value-lite` route suffix, which selects the gateway's
+  // 0.55x route for the same model, and that route's prices; they use the Anthropic Messages
+  // endpoint, as with OpenCode Go. The others use Chat Completions. The DeepSeek rows carry the peak price and DEEPSEEK_OFF_PEAK, which
+  // matches the gateway's published half-price hours.
+  {
+    modelId: "claude-opus-5-5:value-lite",
+    displayName: "Claude Opus 5.5",
+    provider: "worldrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.11, 2.2, 11),
+    supportsVision: true,
+    clientType: "ant-messages",
+    baseUrl: WORLDROUTER_MESSAGES_BASE_URL,
+  },
+  {
+    modelId: "claude-sonnet-4-6:value-lite",
+    displayName: "Claude Sonnet 4.6",
+    provider: "worldrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.165, 1.65, 8.25),
+    supportsVision: true,
+    clientType: "ant-messages",
+    baseUrl: WORLDROUTER_MESSAGES_BASE_URL,
+  },
+  {
+    modelId: "deepseek-v4-flash",
+    displayName: "DeepSeek V4 Flash",
+    provider: "worldrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.0098, 0.308, 0.924),
+    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: WORLDROUTER_BASE_URL,
+  },
+  {
+    modelId: "deepseek-v4-pro",
+    displayName: "DeepSeek V4 Pro",
+    provider: "worldrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.0308, 0.924, 2.772),
+    offPeakDiscount: DEEPSEEK_OFF_PEAK,
+    supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: WORLDROUTER_BASE_URL,
+  },
+  {
+    modelId: "glm-5.3",
+    displayName: "GLM-5.3",
+    provider: "worldrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.182, 0.98, 3.08),
+    supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: WORLDROUTER_BASE_URL,
+  },
+  {
+    modelId: "kimi-k3",
+    displayName: "Kimi K3",
+    provider: "worldrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.21, 2.1, 10.5),
+    supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: WORLDROUTER_BASE_URL,
   },
   // -- TokenDance (gateway: OpenAI-compatible protocol, preset base URL). Re-read in full on
   // 2026-10-10 from two public APIs that need no credential: the gateway's catalog (GET

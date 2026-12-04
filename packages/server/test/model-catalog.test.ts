@@ -941,12 +941,14 @@ describe("MMSP's clients as the catalog reads them", () => {
         continue;
       }
       if (
-        (m.provider === "opencode-go" || m.provider === "tokendance") &&
+        (m.provider === "opencode-go" ||
+          m.provider === "tokendance" ||
+          m.provider === "worldrouter") &&
         m.clientType === "ant-messages"
       ) {
-        // OpenCode Go's and TokenDance's group pair is the OPENAI_* one their Chat Completions
-        // and Responses rows read; their Messages rows read the Anthropic client's pair, the
-        // same split as custom.
+        // OpenCode Go's, TokenDance's and WorldRouter's group pair is the OPENAI_* one their
+        // Chat Completions and Responses rows read; their Messages rows read the Anthropic
+        // client's pair, the same split as custom.
         expect(env!.envKey, m.modelId).toBe("ANTHROPIC_API_KEY");
         expect(env!.envBaseUrlKey, m.modelId).toBe("ANTHROPIC_BASE_URL");
         continue;
