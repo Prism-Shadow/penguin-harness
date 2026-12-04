@@ -1,0 +1,67 @@
+{
+  "name": "@prismshadow/penguin-library-runtime-electron",
+  "version": "0.2.20",
+  "description": "PRFC-0012 Electron GUI Runtime: signed Electron binary shell with built-in library/bootloader/electron, dynamic bootloader bootstrap, embedded server-runtime provider, and node-pty payload staging.",
+  "homepage": "https://github.com/Prism-Shadow/penguin-harness",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/runtime/electron"
+  },
+  "type": "module",
+  "main": "./dist/main.js",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./provider": {
+      "types": "./dist/provider.d.ts",
+      "import": "./dist/provider.js"
+    },
+    "./bootstrap": {
+      "types": "./dist/bootstrap.d.ts",
+      "import": "./dist/bootstrap.js"
+    },
+    "./pty-payload": {
+      "types": "./dist/pty-payload.d.ts",
+      "import": "./dist/pty-payload.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup && node scripts/build-runtime-assets.mjs",
+    "pack": "electron-builder",
+    "pack:linux": "electron-builder --linux",
+    "pack:mac": "electron-builder --mac",
+    "pack:win": "electron-builder --win"
+  },
+  "dependencies": {
+    "@prismshadow/penguin-library-runtime-node": "workspace:*",
+    "semver": "^7.8.6"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-bootloader-electron": "workspace:*",
+    "@types/node": "^24",
+    "@types/semver": "^7.8.0",
+    "electron": "^43.7.6",
+    "electron-builder": "^26.16.1",
+    "tar": "^7.5.13",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "yaml": "^2.5.0"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

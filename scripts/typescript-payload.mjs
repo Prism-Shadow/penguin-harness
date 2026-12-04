@@ -18,11 +18,15 @@
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const TSC_RUNTIME_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "library", "runtime", "typescript", "tsc");
 
 /** `[{ rel, abs }]` for the compiler resolved from `serverDir`, `rel` relative to the package. */
 export function typescriptPayload(serverDir) {
+  const baseDir = fs.existsSync(path.join(TSC_RUNTIME_DIR, "package.json")) ? TSC_RUNTIME_DIR : serverDir;
   const dir = path.dirname(
-    createRequire(path.resolve(serverDir, "package.json")).resolve("typescript/package.json"),
+    createRequire(path.resolve(baseDir, "package.json")).resolve("typescript/package.json"),
   );
   const lib = fs
     .readdirSync(path.join(dir, "lib"))

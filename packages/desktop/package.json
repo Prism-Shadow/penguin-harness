@@ -3,7 +3,12 @@
   "version": "0.2.20",
   "private": true,
   "type": "module",
-  "description": "PenguinHarness desktop app: Electron shell running @prismshadow/penguin-server as a utilityProcess, window on http://localhost (same-origin HTTP/SSE; the only IPC is the window-controls bridge).",
+  "description": "All-in-one offline Electron desktop installer for PenguinHarness: runs library/runtime/electron (with built-in library/bootloader/electron) plus bundled server, CLI, web UI, and plugins.",
+  "homepage": "https://github.com/Prism-Shadow/penguin-harness",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
   "main": "dist/main.js",
   "scripts": {
     "build": "tsup && node scripts/build-assets.mjs && node ../../scripts/stage-release-library.mjs",
@@ -43,6 +48,8 @@
     "@penguinharness/use-firecrawl": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/use-firecrawl-0.2.19.tgz",
     "@prismshadow/penguin-cli": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-bootloader-electron": "workspace:*",
+    "@prismshadow/penguin-library-runtime-electron": "workspace:*",
     "@prismshadow/penguin-server": "workspace:*",
     "@types/node": "^24.0.0",
     "electron": "^43.7.6",

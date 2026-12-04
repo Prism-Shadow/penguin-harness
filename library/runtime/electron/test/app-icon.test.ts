@@ -11,7 +11,7 @@ import {
   trayIconRelPath,
   WINDOW_ICON_RELPATH,
   windowIconPathFor,
-} from "../src/app-icon.js";
+} from "@prismshadow/penguin-library-bootloader-electron/app-icon";
 
 describe("windowIconPathFor", () => {
   it("is null on macOS (window icons are ignored; the bundle icns owns the Dock)", () => {
@@ -84,7 +84,7 @@ describe("resolveTrayIcon", () => {
 });
 
 describe("committed tray masters", () => {
-  const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const trayDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "bootloader", "electron", "assets", "tray");
 
   /** Width and height out of a PNG's IHDR chunk, which starts at a fixed offset. */
   function pngSize(file: string): [number, number] {
@@ -98,14 +98,14 @@ describe("committed tray masters", () => {
     ["trayTemplate.png", 16],
     ["trayTemplate@2x.png", 32],
   ])("ships %s at %ipx for scripts/build-assets.mjs to stage", (name, size) => {
-    expect(pngSize(path.join(pkgDir, "build", "tray", name))).toEqual([size, size]);
+    expect(pngSize(path.join(trayDir, name))).toEqual([size, size]);
   });
 
   it.each(["trayTemplate.png", "trayTemplate@2x.png"])("draws %s as a template image", (name) => {
     // A template image is a mask: the menu bar paints every non-transparent pixel in its own
     // colour and throws the original away. Colour in one is not merely ignored, it is a sign the
     // file was rendered down the wrong path — and the result on screen is a black blob.
-    expect(colouredPixels(readPixels(path.join(pkgDir, "build", "tray", name)))).toBe(0);
+    expect(colouredPixels(readPixels(path.join(trayDir, name)))).toBe(0);
   });
 
   it.each(["trayTemplate.png", "trayTemplate@2x.png"])("gives %s enough weight to read", (name) => {
@@ -120,6 +120,6 @@ describe("committed tray masters", () => {
     // so a third of the canvas is about all this outline can cover. The floor sits below the
     // measured 35% by enough not to trip on an antialiasing difference, and far enough above the
     // old 19% to catch a return to the flattened illustration.
-    expect(inkCoverage(readPixels(path.join(pkgDir, "build", "tray", name)))).toBeGreaterThan(0.3);
+    expect(inkCoverage(readPixels(path.join(trayDir, name)))).toBeGreaterThan(0.3);
   });
 });

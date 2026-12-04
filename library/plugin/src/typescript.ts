@@ -22,6 +22,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { pluginPlatformPorts } from "./ports.js";
+import { DEFAULT_LIBRARIES } from "@prismshadow/penguin-library-runtime-tsc/payload";
+import { checkNodeTypesCompat, type NodeTypesWarning } from "@prismshadow/penguin-library-runtime-tsc/types-compat";
 
 export type TypeScript = typeof import("typescript");
 
@@ -32,12 +34,7 @@ export class TypeScriptUnavailable extends Error {}
  * its entry's own directory: the interface check names `lib.es2022.d.ts`, a workbench's
  * target (ES2022) brings `lib.es2022.full.d.ts`, and its TSX pages name the DOM's two.
  */
-export const DEFAULT_LIBRARIES = [
-  "lib.es2022.d.ts",
-  "lib.es2022.full.d.ts",
-  "lib.dom.d.ts",
-  "lib.dom.iterable.d.ts",
-] as const;
+export { DEFAULT_LIBRARIES };
 
 let loading: Promise<TypeScript> | null = null;
 
@@ -124,6 +121,7 @@ export function loadTypeScript(assets: string | null = null): Promise<TypeScript
 }
 
 let nodeTypes: string | null | undefined;
+let lastNodeTypesWarnings: NodeTypesWarning[] = [];
 
 /**
  * The `@types` folder holding a complete `@types/node` that one place resolves, or why that
@@ -132,7 +130,7 @@ let nodeTypes: string | null | undefined;
  * `undici-types` it references: a package.json alone makes the compiler fail every program
  * with TS2688, and a packaging step that keeps manifests but drops `*.d.ts` leaves exactly that.
  */
-function nodeTypesAt(from: () => string): { root: string } | { why: string } {
+function nodeTypesAt(from: () => string): { root: string; warnings: NodeTypesWarning[] } | { why: string } {
   // A variable, not a literal, as for the compiler: nothing for the bundler to follow.
   const specifier = "@types/node/package.json";
   let base = "(unknown)";
@@ -140,8 +138,12 @@ function nodeTypesAt(from: () => string): { root: string } | { why: string } {
     base = from();
     const manifest = createRequire(base).resolve(specifier);
     const dir = path.dirname(manifest);
-    const declared = (JSON.parse(readFileSync(manifest, "utf8")) as { types?: unknown }).types;
-    const entry = typeof declared === "string" ? declared : "index.d.ts";
+    const typesNodePkg = JSON.parse(readFileSync(manifest, "utf8")) as {
+      types?: unknown;
+      version?: string;
+      dependencies?: Record<string, string>;
+    };
+    const entry = typeof typesNodePkg.types === "string" ? typesNodePkg.types : "index.d.ts";
     if (!existsSync(path.join(dir, entry))) {
       return { why: `${base}: ${dir} has no ${entry}` };
     }
@@ -149,18 +151,36 @@ function nodeTypesAt(from: () => string): { root: string } | { why: string } {
     if (!existsSync(path.join(path.dirname(undici), "index.d.ts"))) {
       return { why: `${base}: ${path.dirname(undici)} has no index.d.ts` };
     }
-    return { root: path.dirname(dir) };
+    const undiciPkg = JSON.parse(readFileSync(undici, "utf8")) as { version?: string };
+    const compat = checkNodeTypesCompat({
+      typesNodeVersion: typesNodePkg.version,
+      undiciTypesVersion: undiciPkg.version,
+      undiciDepRange: typesNodePkg.dependencies?.["undici-types"],
+    });
+    return { root: path.dirname(dir), warnings: compat.warnings };
   } catch (err) {
     return { why: `${base}: ${said(err)}` };
   }
 }
 
 /** The first complete `@types/node` among `bases`' `@types` folders; null when no place has one. */
+/** Warnings recorded by the most recent `nodeTypesFrom` / `nodeTypesRoot` resolution. */
+export function nodeTypesWarnings(): readonly NodeTypesWarning[] {
+  return lastNodeTypesWarnings;
+}
+
 export function nodeTypesFrom(bases: readonly (() => string)[]): string | null {
   for (const from of bases) {
     const found = nodeTypesAt(from);
-    if ("root" in found) return found.root;
+    if ("root" in found) {
+      lastNodeTypesWarnings = found.warnings;
+      for (const w of found.warnings) {
+        console.warn(`[typescript] ${w.message}`);
+      }
+      return found.root;
+    }
   }
+  lastNodeTypesWarnings = [];
   return null;
 }
 

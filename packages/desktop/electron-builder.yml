@@ -1,73 +1,20 @@
-# electron-builder config for the desktop shell installers.
-#
-# The app directory is this package itself: `pnpm build` emits self-contained bundles of
-# the shell, the server and the CLI into dist/ (see tsup.config.ts). The one dependency tree
-# electron-builder collects is the @penguinharness/* plugin packages this package.json
-# declares — data-only directories the bundled server's plugin loader resolves by name from
-# the app's node_modules (never imported, so bundling has nothing to absorb). Everything
-# else inside an installer is described by `files` below.
-#
-# asar is off on purpose: the shell forks the server as a child process, the skill
-# library reads its .md files from disk, and agent commands spawn real shells — plain
-# files sidestep every asar edge (fork-from-archive, unpacked-tree resolution splits)
-# at the cost of some inodes.
-#
-# macOS release artifacts are Developer ID signed and notarized in CI when the build requires
-# signing. Windows release artifacts are Authenticode-signed through EVSign during packaging
-# so update metadata is generated from the final signed bytes. A desktop-build.yml dry run,
-# which does not require signing, is unsigned.
-appId: com.prismshadow.penguinharness
+# Full offline desktop installer extending library/runtime/electron/electron-builder.yml.
+# Inherits appId, publish, notarization, TCC permissions, and signing defaults from
+# library/runtime/electron — adding only the offline server/cli/web/plugins/minigit payload.
+extends: ../../library/runtime/electron/electron-builder.yml
 productName: PenguinHarness
-# Declaring the publish target is what makes electron-builder emit the update metadata
-# (latest.yml / latest-mac.yml / latest-linux.yml and the .blockmap files) next to the
-# installers; nothing is uploaded from here — the release workflow attaches the artifacts
-# it collected. electron-updater reads the same metadata from the Release.
-publish:
-  provider: github
-  owner: Prism-Shadow
-  repo: penguin-harness
 directories:
   output: out
-# Everything the app runs, and nothing else. The mapped entry is the web build, which the
-# bundled server looks up relative to its own location and which comes straight from the web
-# package. No build order between the two packages guarantees it exists before this one
-# builds, and electron-builder skips an absent `from:` source in silence, so the pack scripts
-# run scripts/preflight.mjs first and verify-packed-cli.mjs checks the packed tree for it —
-# and for the collected plugin packages, whose absence would fail nothing else either.
+  buildResources: ../../library/runtime/electron/build
 files:
-  # dist/ includes install-image.gz, written by the `image` script that every pack runs after
-  # the build: the harness, in the hot push's format, that the Machines page installs on other
-  # machines (packages/server/src/machines/shipped-image.ts).
   - dist/**/*
   - "!dist/**/*.map"
-  # The staged node-pty package (scripts/build-assets.mjs, src/pty-payload.ts). electron-builder
-  # adds a `!**/node_modules/**` of its own: at the head of this list when no non-negated
-  # pattern names node_modules, or immediately BEFORE the first one that does. Naming it here
-  # is what moves that exclusion behind `dist/**/*` — last match wins, so this one node_modules
-  # ships and any other that appears under dist/ does not. The plugin packages are not listed:
-  # they arrive as collected dependencies, at the app root's node_modules.
   - dist/node_modules/**/*
   - bin/**/*
-  # The builtin plugins (scripts/build-assets.mjs → build-plugins.mjs): a second node_modules
-  # that must ship, named for the same reason dist/node_modules is above.
   - plugins/**/*
   - package.json
-  # A `from:` entry is a file set of its own, and electron-builder adds its default exclusions
-  # (`!**/node_modules/**`, every `*.d.ts`) only to the set rooted at the app directory. That is
-  # what ships workbench-runtime/types/ — the declarations TSX workbench pages are checked
-  # against, laid out under a node_modules root — so keep this an entry, never a pattern.
   - from: ../web/dist
     to: web-dist
-# The compiler's default library files (scripts/build-assets.mjs stages them beside its entry,
-# in dist/node_modules/typescript/lib). They are `.d.ts`, and electron-builder appends an
-# exclusion of every `*.d.ts` AFTER the `files` patterns above, so nothing there can keep them:
-# the packed app would carry `typescript.js` alone, and every workflow would fail for want of
-# `lib.es2022.full.d.ts`. Extra resources are not filtered that way; asar is off, so `app/…`
-# under the resources directory is the app's own tree and they land beside the entry again.
-# The same goes for the Node declarations workbench code is checked with (@types/node and the
-# undici-types it references, staged by the same script): without their `*.d.ts` the packed app
-# holds a package.json with nothing behind it, and every workbench fails to load with TS2688.
-# Their package.json files ride along in `files` (dist/node_modules/**/*).
 extraResources:
   - from: dist/node_modules/typescript/lib
     to: app/dist/node_modules/typescript/lib
@@ -81,62 +28,18 @@ extraResources:
     to: app/dist/node_modules/undici-types
     filter:
       - "**/*.d.ts"
-# The app's own metadata, which the workspace package.json cannot carry: deb and AppImage
-# derive package and executable names from `name`, where "@prismshadow/…" is invalid, and
-# fpm refuses to build without a homepage. It does NOT decide the app data directory: the
-# shell calls app.setName() before anything reads userData, so that keeps the name
-# src/app-identity.ts chooses per form.
-extraMetadata:
-  name: penguin-harness-desktop
-  homepage: https://github.com/Prism-Shadow/penguin-harness
 asar: false
-# Nothing to rebuild: the only native module is node-pty, staged into dist/node_modules as
-# the binaries its npm tarball prebuilds (darwin, win32) or as the binding pnpm's install
-# already compiled on this host (Linux) — which a release build replaces with the portable
-# Linux ones (scripts/stage-linux-pty.mjs, glibc 2.28). All are N-API, so Electron's Node
-# loads them as published — scripts/terminal-smoke.mjs is what proves it.
-npmRebuild: false
-nodeGypRebuild: false
-
+# Sync each platform/arch's PRFC-0027 conditional plugin deps in plugins/ before signing
+# (build/plugin-deps.cjs) and run the shared runtime hook (Windows program file inventory).
+afterPack: build/after-pack.cjs
 mac:
-  category: public.app-category.developer-tools
-  # macOS-specific 1024px master: scripts/render-icon.mjs centres the brand artwork in
-  # Apple's 824px safe area so it has the same optical size as neighbouring Dock and
-  # Launchpad icons. electron-builder converts the committed PNG to icns.
-  icon: build/icon-mac.png
-  hardenedRuntime: true
-  entitlements: build/entitlements.mac.plist
-  entitlementsInherit: build/entitlements.mac.inherit.plist
-  notarize: true
-  # macOS guards Desktop, Documents, Downloads and removable/network volumes behind TCC, and it
-  # only ASKS the user on behalf of an app that says why it wants them: without these purpose
-  # strings a read is refused silently, so a Workspace chosen under ~/Downloads looks empty to
-  # every agent and nothing ever explains why. The server and the agents' shells run as
-  # descendants of this app, so the one prompt the user answers covers all of them.
-  extendInfo:
-    NSMicrophoneUsageDescription: PenguinHarness uses your microphone when you choose to dictate a chat message.
-    NSDesktopFolderUsageDescription: PenguinHarness needs access to your Desktop when an agent's workspace is a folder on it.
-    NSDocumentsFolderUsageDescription: PenguinHarness needs access to your Documents when an agent's workspace is a folder in it.
-    NSDownloadsFolderUsageDescription: PenguinHarness needs access to your Downloads when an agent's workspace is a folder in it.
-    NSRemovableVolumesUsageDescription: PenguinHarness needs access to removable volumes when an agent's workspace is on one.
-    NSNetworkVolumesUsageDescription: PenguinHarness needs access to network volumes when an agent's workspace is on one.
-  # Version-less artifact names, following the CLI bundles (penguin-darwin-arm64.tar.gz):
-  # the version lives in the Release tag and SHA256SUMS.desktop, so the download page and
-  # the OSS mirror manifest can address every installer by a stable name — and GitHub's
-  # `releases/latest/download/<name>` stays a working static link across releases.
+  icon: ../../library/runtime/electron/build/icon-mac.png
+  entitlements: ../../library/runtime/electron/build/entitlements.mac.plist
+  entitlementsInherit: ../../library/runtime/electron/build/entitlements.mac.inherit.plist
   artifactName: penguin-desktop-darwin-${arch}.${ext}
-  target:
-    - target: dmg
-      arch: [arm64, x64]
-    - target: zip
-      arch: [arm64, x64]
-
 win:
-  # Same source PNG; electron-builder converts it to the multi-size ico embedded in the
-  # exe (>=256px required).
-  icon: build/icon.png
+  icon: ../../library/runtime/electron/build/icon.png
   artifactName: penguin-desktop-win32-${arch}.${ext}
-  verifyUpdateCodeSignature: true
   signExts:
     - PenguinHarness.exe
     - elevate.exe
@@ -144,59 +47,22 @@ win:
     - .__uninstaller.exe
     - "!.exe"
   signtoolOptions:
-    sign: build/evsign.cjs
+    sign: ../../library/runtime/electron/build/evsign.cjs
     signingHashAlgorithms:
       - sha256
-    # Never compared: WindowsUpdater verifies Authenticode validity itself. Non-empty keeps
-    # electron-updater's own verify call on fresh downloads.
     publisherName:
       - CN=Keroro Software Ltd, O=Keroro Software Ltd
       - Keroro Software Ltd
-  target:
-    - target: nsis
-      arch: [x64]
-  # MinGit, downloaded by the CI job into build/minigit (empty for local non-Windows
-  # builds, hence the committed .gitkeep — an extraResources source must always exist):
-  # lands under resources/git, and the shell advertises git/usr/bin/sh.exe as
-  # PENGUIN_BUNDLED_SHELL so the agent shell behaves like the npm-installed package.
   extraResources:
     - from: build/minigit
       to: git
-
-# One hook, two steps: sync each platform/arch's PRFC-0027 conditional plugin deps in plugins/
-# before signing (build/plugin-deps.cjs); on Windows write the uninstaller's list of program
-# files (build/windows-program-inventory.cjs).
-afterPack: build/after-pack.cjs
-
 nsis:
   oneClick: false
-  # The custom program directory page shows the final path before installation.
-  include: build/windows-installer.nsh
-
+  include: ../../library/runtime/electron/build/windows-installer.nsh
 linux:
-  # Pre-rendered freedesktop icon set (scripts/render-icon.mjs): a directory of NxN.png
-  # files is used as-is for AppImage/deb, no conversion step.
-  icon: build/icons
-  # Pinned rather than derived from the app name, which the deb postinst templates also
-  # interpolate (build/linux/*.tpl).
+  icon: ../../library/runtime/electron/build/icons
   executableName: penguin-harness
-  # ${arch} expands to each Linux target's own convention — x86_64 for AppImage, amd64
-  # for deb — so the published names are penguin-desktop-linux-x86_64.AppImage and
-  # penguin-desktop-linux-amd64.deb; the OSS mirror manifest and the landing download
-  # page name them accordingly.
   artifactName: penguin-desktop-linux-${arch}.${ext}
-  category: Development
-  maintainer: Prism Shadow <zheng@prismshadow.com>
-  target:
-    - target: AppImage
-      arch: [x64]
-    - target: deb
-      arch: [x64]
-
 deb:
-  # Extended copies of electron-builder's default scripts (overriding REPLACES them):
-  # they additionally create/remove the /usr/bin/penguin symlink to the bundled CLI
-  # launcher (resources/app/bin/penguin), so a deb install gets the `penguin` command
-  # on PATH without the in-app install flow the other formats use.
   afterInstall: build/linux/after-install.tpl
   afterRemove: build/linux/after-remove.tpl

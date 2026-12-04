@@ -18,7 +18,7 @@ import {
   shellQuote,
   WIN_EXECUTABLE,
   windowsLauncherScript,
-} from "../src/launcher.js";
+} from "@prismshadow/penguin-library-bootloader-electron/launcher";
 
 describe("windowsLauncherScript", () => {
   const script = windowsLauncherScript();

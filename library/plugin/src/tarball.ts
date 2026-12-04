@@ -407,6 +407,7 @@ export async function extractTarballToDirectory(
         ws.on("finish", () => {
           openStreams.delete(ws);
           pendingWrites -= 1;
+          if (!settled) fileStream.resume();
           maybeFinish();
         });
 

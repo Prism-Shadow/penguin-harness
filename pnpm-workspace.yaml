@@ -4,6 +4,9 @@ packages:
   # which packages/server imports. One-directional: a library package never imports
   # the server.
   - "library/*"
+  - "library/runtime/*"
+  - "library/runtime/typescript/*"
+  - "library/bootloader/*"
   # Plugin packages a Project asks for (the [plugins] table of its config). They sit at the top
   # level, outside packages/, because they are not part of the harness: the platform bundle
   # carries none of their code — what ships a server half is scripts/build-plugins.mjs, which

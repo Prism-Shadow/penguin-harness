@@ -84,6 +84,7 @@ export default defineConfig({
     "@prismshadow/penguin-library-messaging",
     "@prismshadow/penguin-library-organization",
     "@prismshadow/penguin-library-plugin",
+    "@prismshadow/penguin-library-runtime-tsc",
     "@prismshadow/penguin-library-agent",
     "@prismshadow/penguin-library-agent-api",
     "@prismshadow/penguin-library-http",

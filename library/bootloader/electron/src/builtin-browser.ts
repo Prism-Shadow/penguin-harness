@@ -56,8 +56,16 @@ import {
 } from "./builtin-browser-rules.js";
 import type { GuestMenuAction, GuestUserAgents } from "./builtin-browser-rules.js";
 import { runEditAction } from "./edit-menu.js";
-import type { TrayLocale } from "./tray-menu.js";
-import { urlForLog } from "./util.js";
+type TrayLocale = "en" | "zh";
+function urlForLog(raw: string): string {
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "file:") return "a file: URL";
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return "an unparsable URL";
+  }
+}
 
 export interface BuiltinBrowserShellOptions {
   /** Sends one frame to the embedded server; dropped while none is running. */

@@ -37,16 +37,22 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const distDir = path.join(pkgDir, "dist");
+const runtimeElectronDist = path.resolve(pkgDir, "..", "..", "library", "runtime", "electron", "dist");
 
-const launcherModule = path.join(distDir, "launcher.js");
-for (const required of [launcherModule, path.join(distDir, "pty-payload.js")]) {
-  if (!fs.existsSync(required)) {
-    console.error(
-      `[build-assets] dist/${path.basename(required)} is missing — run \`tsup\` first.`,
-    );
+// Reuse the built Electron runtime shell (main.js, preload.cjs, launcher.js, icon.png, tray/, node-pty)
+// directly from library/runtime/electron so packages/desktop only adds plugins & offline server/cli/web payload.
+fs.mkdirSync(distDir, { recursive: true });
+for (const rel of ["main.js", "preload.cjs", "launcher.js", "icon.png", "tray", "node_modules/node-pty"]) {
+  const src = path.join(runtimeElectronDist, rel);
+  if (!fs.existsSync(src)) {
+    console.error(`[build-assets] library/runtime/electron/dist/${rel} is missing — build runtime-electron first.`);
     process.exit(1);
   }
+  const dest = path.join(distDir, rel);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.cpSync(src, dest, { recursive: true, force: true });
 }
+const launcherModule = path.join(distDir, "launcher.js");
 
 // The builtin plugins, as the npm prefix the bundled server resolves from
 // (`<app>/plugins/package.json` + `plugins/node_modules/<name>/…`; the server's
@@ -77,53 +83,7 @@ const { copyMarketCovers } = await import(
 );
 copyMarketCovers(repoRoot, distDir);
 
-const iconSrc = path.join(pkgDir, "build", "icon.png");
-if (!fs.existsSync(iconSrc)) {
-  console.error("[build-assets] build/icon.png is missing — run `node scripts/render-icon.mjs`.");
-  process.exit(1);
-}
-fs.copyFileSync(iconSrc, path.join(distDir, "icon.png"));
-
-// The tray set travels whole: each icon has an @2x sibling the image loader picks up on a
-// high-DPI display, and macOS takes the template variant instead of the colour one.
-const traySrcDir = path.join(pkgDir, "build", "tray");
-const trayIcons = fs.existsSync(traySrcDir)
-  ? fs.readdirSync(traySrcDir).filter((name) => name.endsWith(".png"))
-  : [];
-if (trayIcons.length === 0) {
-  console.error("[build-assets] build/tray/ has no icons — run `node scripts/render-icon.mjs`.");
-  process.exit(1);
-}
-const trayDistDir = path.join(distDir, "tray");
-fs.mkdirSync(trayDistDir, { recursive: true });
-for (const name of trayIcons) {
-  fs.copyFileSync(path.join(traySrcDir, name), path.join(trayDistDir, name));
-}
-
-// node-pty, resolved from the package that depends on it: under pnpm it is installed into
-// packages/server/node_modules, out of reach of any lookup anchored in this package.
-const serverRequire = createRequire(path.resolve(pkgDir, "..", "server", "package.json"));
-let ptySrc;
-try {
-  ptySrc = path.dirname(serverRequire.resolve("node-pty/package.json"));
-} catch {
-  console.error("[build-assets] node-pty is not installed — run `pnpm install` at the repo root.");
-  process.exit(1);
-}
-const { stageNodePty, nativeBindings, hostBinding, NODE_PTY_RELDIR } = await import(
-  pathToFileURL(path.join(distDir, "pty-payload.js")).href
-);
-const ptyFiles = stageNodePty(ptySrc, path.join(pkgDir, ...NODE_PTY_RELDIR));
-const bindings = nativeBindings(ptyFiles);
-// A pty.node for some other platform is not a payload: node-pty prebuilds darwin and win32,
-// so a Linux install whose node-gyp step was skipped still stages three of them.
-if (hostBinding(ptyFiles) === undefined) {
-  const carried = bindings.length === 0 ? "none at all" : `only ${bindings.join(", ")}`;
-  console.error(
-    `[build-assets] the node-pty install at ${ptySrc} has no pty.node for ${process.platform}-${process.arch} (${carried}) — reinstall it so its build script runs (pnpm-workspace.yaml allows it).`,
-  );
-  process.exit(1);
-}
+// Icons, tray, and node-pty were copied above from library/runtime/electron/dist.
 
 // The compiler plugin interfaces and workflows are checked with, beside the server bundle for the same reason
 // node-pty is: the bundle has no node_modules of its own, and the server resolves
@@ -157,6 +117,4 @@ fs.writeFileSync(path.join(binDir, "penguin"), posixLauncherScript(), { mode: 0o
 fs.chmodSync(path.join(binDir, "penguin"), 0o755);
 fs.writeFileSync(path.join(binDir, "penguin.cmd"), windowsLauncherScript());
 
-console.log(
-  `[build-assets] done: plugins/ (${builtPlugins.plugins.length} builtin plugins), dist/icon.png, dist/tray/ (${trayIcons.length} icons), dist/install.{sh,ps1}, bin/, ${NODE_PTY_RELDIR.join("/")} (${ptyFiles.length} files, bindings: ${bindings.join(", ")})`,
-);
+console.log(`[build-assets] done: reused library/runtime/electron shell + staged plugins/, dist/install.{sh,ps1}, bin/`);

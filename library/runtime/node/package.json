@@ -1,0 +1,61 @@
+{
+  "name": "@prismshadow/penguin-library-runtime-node",
+  "version": "0.2.20",
+  "description": "PRFC-0012 Node Server Runtime: managed/system/embedded providers, active runtime pointer, active-only materialization, Scheme A handoff, and pure-binary packaging.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/runtime/node"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./pointer": {
+      "types": "./dist/pointer.d.ts",
+      "import": "./dist/pointer.js"
+    },
+    "./providers": {
+      "types": "./dist/providers.d.ts",
+      "import": "./dist/providers.js"
+    },
+    "./store": {
+      "types": "./dist/store.d.ts",
+      "import": "./dist/store.js"
+    },
+    "./handoff": {
+      "types": "./dist/handoff.d.ts",
+      "import": "./dist/handoff.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup"
+  },
+  "dependencies": {
+    "@prismshadow/penguin-library-plugin": "workspace:*",
+    "semver": "^7.8.6"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/semver": "^7.8.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
+    "tar": "^7.5.13"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

@@ -1,0 +1,87 @@
+{
+  "name": "@prismshadow/penguin-library-bootloader-electron",
+  "version": "0.2.20",
+  "description": "PRFC-0013 Electron GUI Bootloader library: windowing, tray, menu, updater, CLI launchers, and embedded server supervision over @prismshadow/penguin-library-runtime-electron.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/bootloader/electron"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./main": {
+      "types": "./dist/main.d.ts",
+      "import": "./dist/main.js"
+    },
+    "./preload": {
+      "types": "./dist/preload.d.ts",
+      "import": "./dist/preload.js"
+    },
+    "./launcher": {
+      "types": "./dist/launcher.d.ts",
+      "import": "./dist/launcher.js"
+    },
+    "./app-icon": {
+      "types": "./dist/app-icon.d.ts",
+      "import": "./dist/app-icon.js"
+    },
+    "./app-identity": {
+      "types": "./dist/app-identity.d.ts",
+      "import": "./dist/app-identity.js"
+    },
+    "./server-process": {
+      "types": "./dist/server-process.d.ts",
+      "import": "./dist/server-process.js"
+    },
+    "./web-dist": {
+      "types": "./dist/web-dist.d.ts",
+      "import": "./dist/web-dist.js"
+    },
+    "./builtin-browser": {
+      "types": "./dist/builtin-browser.d.ts",
+      "import": "./dist/builtin-browser.js"
+    },
+    "./builtin-browser-rules": {
+      "types": "./dist/builtin-browser-rules.d.ts",
+      "import": "./dist/builtin-browser-rules.js"
+    },
+    "./edit-menu": {
+      "types": "./dist/edit-menu.d.ts",
+      "import": "./dist/edit-menu.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup"
+  },
+  "dependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-bootloader-node": "workspace:*",
+    "@prismshadow/penguin-library-runtime-node": "workspace:*",
+    "@prismshadow/penguin-server": "workspace:*",
+    "electron-updater": "^6.8.9"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "electron": "^43.7.6",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

@@ -335,7 +335,7 @@ export function planCI({ cwd = process.cwd(), base, full = false } = {}) {
     // The app electron-builder packs is the desktop with the dependencies it resolves.
     runtime:
       full ||
-      files.some((file) => file.startsWith("packages/desktop/")) ||
+      files.some((file) => file.startsWith("packages/desktop/") || file.startsWith("library/bootloader/electron/") || file.startsWith("library/runtime/electron/")) ||
       relocked.has(`${prefix}desktop`),
     runtime_matrix: {
       include: [

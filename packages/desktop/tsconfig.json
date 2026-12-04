@@ -3,5 +3,7 @@
   "compilerOptions": {
     "rootDir": "."
   },
-  "include": ["src", "test"]
+  "include": [
+    "test"
+  ]
 }

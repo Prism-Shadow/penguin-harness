@@ -23,7 +23,7 @@ const apps = [
   ["penguin_support", "support", shipped("penguin-support", "support")],
 ] as const;
 const modelControl = join(root, "plugins/use-bento-slides/workbenches/slides/ui/model-control.tsx");
-const png = join(root, "packages/desktop/build/icons/256x256.png");
+const png = join(root, "library/runtime/electron/build/icons/256x256.png");
 const css = join(root, "packages/web/public/workbench-ui.css");
 
 /** Keep the document beside its ordinary API mount, even when it uses a historical asset set. */

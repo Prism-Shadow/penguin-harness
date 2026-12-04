@@ -16,8 +16,7 @@ import type {
   DesktopBrowserCookie,
 } from "@prismshadow/penguin-server/api";
 import { editMenuItems } from "./edit-menu.js";
-import type { EditMenuAction } from "./edit-menu.js";
-import type { TrayLocale } from "./tray-menu.js";
+import type { EditMenuAction, EditMenuLocale } from "./edit-menu.js";
 
 /** The guests' own session: independent sign-ins and profile, persisted under userData. */
 export const BUILTIN_BROWSER_PARTITION = "persist:penguin-browser";
@@ -536,7 +535,7 @@ export interface GuestMenuItem {
 
 /** What the menu is built from: Electron's ContextMenuParams, reduced to what it reads, plus the tab's history. */
 export interface GuestMenuInput {
-  locale: TrayLocale;
+  locale: EditMenuLocale;
   x: number;
   y: number;
   linkURL: string;
@@ -565,7 +564,7 @@ interface GuestMenuLabels {
  * tray-menu.ts): the shell cannot import from packages/web. The wording is Chrome's own in
  * both languages, since that is the menu people know.
  */
-export const GUEST_MENU_LABELS: Record<TrayLocale, GuestMenuLabels> = {
+export const GUEST_MENU_LABELS: Record<EditMenuLocale, GuestMenuLabels> = {
   en: {
     back: "Back",
     forward: "Forward",

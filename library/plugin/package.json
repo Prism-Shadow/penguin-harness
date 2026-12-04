@@ -263,7 +263,8 @@
     "safe-regex": "^2.1.1",
     "smol-toml": "^1.9.1",
     "tar": "^7.5.21",
-    "which": "^5.0.0"
+    "which": "^5.0.0",
+    "@prismshadow/penguin-library-runtime-tsc": "workspace:*"
   },
   "devDependencies": {
     "@prismshadow/penguin-ui": "workspace:*",

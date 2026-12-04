@@ -10,6 +10,7 @@ const SIGNED_BASENAMES = new Set([
   "PenguinHarness.exe",
   "elevate.exe",
   "penguin-desktop-win32-x64.exe",
+  "penguin-runtime-electron-win32-x64.exe",
 ]);
 
 function isGitBundleExecutable(file) {

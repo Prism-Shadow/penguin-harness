@@ -9,6 +9,11 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { app, utilityProcess } from "electron";
+import {
+  parseGuiSupervisorTransferNotice,
+  type GuiSupervisorTransferNotice,
+} from "@prismshadow/penguin-library-runtime-node/handoff";
+import { writeActiveRuntimePointer } from "@prismshadow/penguin-library-runtime-node/pointer";
 import type { UtilityProcess } from "electron";
 import type { Profile } from "./app-identity.js";
 import { embeddedCliEntry } from "./launcher.js";
@@ -23,6 +28,8 @@ export interface EmbeddedServer {
   origin: string;
   /** This launch's PENGUIN_DESKTOP_TOKEN: one-shot for the claim link, reusable for the shutdown endpoint. */
   token: string;
+  /** PRFC-0012 §5: non-null when the server transferred lifecycle to a verified handoff successor. */
+  transferredTo: () => GuiSupervisorTransferNotice | null;
 }
 
 /** How long the server gets to announce its port / answer HTTP before startup fails. */
@@ -135,6 +142,13 @@ export async function startEmbeddedServer(opts: {
   const token = randomBytes(32).toString("base64url");
   fs.rmSync(opts.portFile, { force: true });
   const requestedPort = await choosePort(readPreferredPort(opts.preferredPortFile));
+  // PRFC-0012 §3.3: publish Electron's embedded Node runtime pointer for bootloader/CLI discovery.
+  writeActiveRuntimePointer(opts.dataRoot, {
+    provider: "embedded",
+    runtime: "electron",
+    version: process.versions.node,
+    binaryPath: process.execPath,
+  });
   const child = utilityProcess.fork(serverEntryPath(), [], {
     serviceName: "penguin-server",
     stdio: "pipe",
@@ -184,7 +198,12 @@ export async function startEmbeddedServer(opts: {
   rememberPreferredPort(opts.preferredPortFile, port);
   const origin = appOriginFor(port);
   await waitForHttp(origin, () => exited);
-  return { child, origin, token };
+  let transferNotice: GuiSupervisorTransferNotice | null = null;
+  child.on("message", (msg: unknown) => {
+    const parsed = parseGuiSupervisorTransferNotice(msg);
+    if (parsed) transferNotice = parsed;
+  });
+  return { child, origin, token, transferredTo: () => transferNotice };
 }
 
 /**

@@ -13,7 +13,7 @@
  * The labels are written here for the tray's reason (see tray-menu.ts): the shell cannot import
  * from packages/web. The wording is Chrome's own in both languages.
  */
-import type { TrayLocale } from "./tray-menu.js";
+export type EditMenuLocale = "en" | "zh";
 
 /** What an edit entry does when it is clicked. */
 export type EditMenuAction = "cut" | "copy" | "paste" | "select-all";
@@ -25,7 +25,7 @@ export interface EditMenuItem {
 
 /** What the group is built from: Electron's ContextMenuParams, reduced to what it reads. */
 export interface EditMenuInput {
-  locale: TrayLocale;
+  locale: EditMenuLocale;
   isEditable: boolean;
   selectionText: string;
   editFlags: { canCut: boolean; canCopy: boolean; canPaste: boolean; canSelectAll: boolean };
@@ -38,7 +38,7 @@ interface EditMenuLabels {
   selectAll: string;
 }
 
-const EDIT_MENU_LABELS: Record<TrayLocale, EditMenuLabels> = {
+const EDIT_MENU_LABELS: Record<EditMenuLocale, EditMenuLabels> = {
   en: { cut: "Cut", copy: "Copy", paste: "Paste", selectAll: "Select all" },
   zh: { cut: "剪切", copy: "复制", paste: "粘贴", selectAll: "全选" },
 };

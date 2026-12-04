@@ -1,0 +1,52 @@
+{
+  "name": "@prismshadow/penguin-library-runtime-tsc",
+  "version": "0.2.20",
+  "description": "PRFC-0012 TypeScript (tsc) compiler runtime: minimal compiler payload, node.js <-> @types/node and undici <-> undici-types version matching, and upstream npm index entry generation.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/runtime/typescript/tsc"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./payload": {
+      "types": "./dist/payload.d.ts",
+      "import": "./dist/payload.js"
+    },
+    "./types-compat": {
+      "types": "./dist/types-compat.d.ts",
+      "import": "./dist/types-compat.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup",
+    "generate:types-index": "node scripts/generate-types-index.mjs"
+  },
+  "dependencies": {
+    "semver": "^7.8.6",
+    "typescript": "^5.9.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/semver": "^7.8.0",
+    "tsup": "^8.3.0",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

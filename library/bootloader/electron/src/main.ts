@@ -77,7 +77,7 @@ import { installedWindowsDataLocation, resolveRoot } from "@prismshadow/penguin-
 import { mintApiToken } from "@prismshadow/penguin-server/auth-token";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
 import type { ServerLock } from "@prismshadow/penguin-server/lock";
-import { appIdentity, desktopDataRoot, resolveProfile } from "./app-identity.js";
+import { appIdentity, desktopDataRoot, resolveProfile, type Profile } from "./app-identity.js";
 import {
   createSignInGuard,
   isLoginPageUrl,
@@ -147,19 +147,17 @@ import {
 } from "./util.js";
 import { registerWindowsAumid } from "./win-aumid.js";
 
-// Identity first: the name decides the userData directory, which also keys the
-// single-instance lock requested below — the dev profile takes a dev-suffixed identity
-// so it runs beside an installed release build instead of quitting into its window
-// (#292; see app-identity.ts).
-const profile = resolveProfile({ argv: process.argv, isPackaged: app.isPackaged });
-const identity = appIdentity(profile);
-app.setName(identity.name);
-// Windows toasts (the web app's notifications) are attributed to this AppUserModelID:
-// electron-builder stamps it (the appId) on the installed shortcuts, and win-aumid.ts
-// registers it under HKCU at startup. Keep the release value in sync with
-// electron-builder.yml. Dev runs stamp the dev-suffixed id so their taskbar/toast
-// identity never claims the installed app's.
-if (process.platform === "win32") app.setAppUserModelId(identity.appUserModelId);
+export interface ElectronBootloaderContext {
+  bootloaderDir?: string;
+  preloadPath?: string;
+  bootloaderVersion?: string;
+  source?: "bundled" | "external";
+}
+
+let profile: Profile = "release";
+let identity = appIdentity(profile);
+let bootloaderCtx: ElectronBootloaderContext = {};
+let bootloaderStarted = false;
 
 let win: BrowserWindow | null = null;
 let tray: TrayHandle | null = null;
@@ -302,7 +300,7 @@ function createWindow(url: string): void {
     webPreferences: {
       // The window is a plain browser: no Node — the minimal attack surface. The preload is
       // the window-controls bridge alone, isolated and sandboxed like the page (preload.ts).
-      preload: path.join(app.getAppPath(), "dist", "preload.cjs"),
+      preload: bootloaderCtx.preloadPath ?? path.join(app.getAppPath(), "dist", "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -634,7 +632,7 @@ function openTray(): void {
   if (quitting || !showTrayIcon || tray !== null) return;
   tray = installTray({
     userDataDir: app.getPath("userData"),
-    iconPath: resolveTrayIcon(app.getAppPath(), process.platform),
+    iconPath: resolveTrayIcon(bootloaderCtx.bootloaderDir ?? app.getAppPath(), process.platform),
     appName: app.name,
     locale: trayLocale,
     onShowWindow: showMainWindow,
@@ -798,6 +796,12 @@ async function startServerAndWindow(dataRoot: string): Promise<void> {
   }, 60_000);
   started.child.on("exit", (code) => {
     clearTimeout(healthyTimer);
+    const transferred = started.transferredTo();
+    if (transferred !== null) {
+      logLine(`[shell] server handed off lifecycle to successor pid ${transferred.toPid} (runtime ${transferred.runtimeVersion})`);
+      server = null;
+      return;
+    }
     void handleServerExit(dataRoot, code);
   });
   const url = desktopLoginUrl(started.origin, started.token);
@@ -880,7 +884,26 @@ function useInstalledProfile(): boolean {
   }
 }
 
-if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
+/**
+ * Starts the PRFC-0013 Electron bootloader. Invoked by `library/runtime/electron`'s static
+ * runtime bootstrap — either from an upgraded external JS bundle in `<dataRoot>` (without
+ * replacing Electron) or from the installer-bundled fallback.
+ */
+export function startElectronBootloader(ctx: ElectronBootloaderContext = {}): void {
+  if (bootloaderStarted) return;
+  bootloaderStarted = true;
+  bootloaderCtx = ctx;
+
+  // Identity first: the name decides the userData directory, which also keys the
+  // single-instance lock requested below — the dev profile takes a dev-suffixed identity
+  // so it runs beside an installed release build instead of quitting into its window
+  // (#292; see app-identity.ts).
+  profile = resolveProfile({ argv: process.argv, isPackaged: app.isPackaged });
+  identity = appIdentity(profile);
+  app.setName(identity.name);
+  if (process.platform === "win32") app.setAppUserModelId(identity.appUserModelId);
+
+  if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   // The log file is this instance's from here: a second launch quits above without touching it.
@@ -1003,6 +1026,7 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       }
     })().catch((err) => fatal(`${app.name} failed to start.`, err)),
   );
+  }
 }
 
 // --- smoke hook ------------------------------------------------------------

@@ -45,7 +45,7 @@ if (!process.versions.electron) {
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-bb-smoke-"));
   const bundle = path.join(outDir, "builtin-browser.mjs");
   await build({
-    entryPoints: [path.join(pkgDir, "src", "builtin-browser.ts")],
+    entryPoints: [path.resolve(pkgDir, "..", "..", "library", "bootloader", "electron", "src", "builtin-browser.ts")],
     bundle: true,
     platform: "node",
     format: "esm",

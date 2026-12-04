@@ -33,11 +33,11 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG_DIR = path.resolve(HERE, "..");
-const REPO_ROOT = path.resolve(PKG_DIR, "..", "..");
+const REPO_ROOT = path.resolve(PKG_DIR, "..", "..", "..");
 const SVG_PATH = path.join(REPO_ROOT, "packages", "web", "public", "penguin-logo.svg");
 const BUILD_DIR = path.join(PKG_DIR, "build");
 const ICON_SET_DIR = path.join(BUILD_DIR, "icons");
-const TRAY_DIR = path.join(BUILD_DIR, "tray");
+const TRAY_DIR = path.resolve(PKG_DIR, "..", "..", "bootloader", "electron", "assets", "tray");
 
 // Resolve @playwright/test from the landing package's context (it is not a dependency
 // of this package, and must not become one).
