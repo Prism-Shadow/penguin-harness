@@ -9,17 +9,7 @@ import {
   toPosixRel,
 } from "./ast-utils.js";
 
-const HTTP_METHODS = new Set([
-  "GET",
-  "POST",
-  "PUT",
-  "PATCH",
-  "DELETE",
-  "ALL",
-  "HEAD",
-  "OPTIONS",
-  "USE",
-]);
+const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "ALL", "HEAD", "OPTIONS"]);
 
 export function extractEndpointsFromNode(
   root: ts.Node,
