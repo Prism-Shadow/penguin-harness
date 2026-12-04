@@ -340,6 +340,24 @@ describe("theme packs", () => {
     expect((await admin.get("/api/themes/nothing-here/export")).status).toBe(404);
   });
 
+  it("answers 400 theme_invalid for non-zip, traversal, and invalid-id uploads", async () => {
+    const invalidId = packFiles("paper-invalid");
+    invalidId["pack.json"] = JSON.stringify({ ...PACK_MANIFEST, id: "../outside" });
+    const uploads = [
+      text("not a zip"),
+      zipOf({ ...packFiles("paper-traversal"), "../outside.txt": "x" }),
+      zipOf(invalidId),
+    ];
+
+    for (const upload of uploads) {
+      const res = await admin.upload("/api/themes", upload);
+      expect(res.status).toBe(400);
+      const { error } = (await res.json()) as { error: { code: string; message: string } };
+      expect(error.code).toBe("theme_invalid");
+      expect(error.message).toBeTruthy();
+    }
+  });
+
   it("refuses a pack the validator refuses, naming where, and stores nothing", async () => {
     const res = await admin.upload(
       "/api/themes",
