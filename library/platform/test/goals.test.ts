@@ -45,11 +45,11 @@ import type { AmspRecord, TokenCounts } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "../src/runtime/channel.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
-import { SessionManager, createCoreSessionLoader } from "../src/runtime/session-manager.js";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
-import { SessionSources } from "../src/runtime/session-sources.js";
+import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import { SessionManager, createCoreSessionLoader } from "../src/session-manager.js";
+import type { RuntimeSession } from "../src/session-manager.js";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { fakeSession } from "./fixtures/session.js";
 import { makeTempRoot, removeTempRoot, waitFor } from "./helpers.js";
 import {

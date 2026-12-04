@@ -74,18 +74,18 @@ import type {
   AmspRecord,
   TextPayload,
 } from "@prismshadow/penguin-core";
-import type { ServerEvent } from "../src/api/types.js";
+import type { ServerEvent } from "@prismshadow/penguin-library-project";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "../src/runtime/channel.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
-import type { ErrorSink } from "../src/runtime/error-recorder.js";
-import { SessionManager, FOLLOW_UP_QUEUE_LIMIT } from "../src/runtime/session-manager.js";
-import type { RuntimeSession, SessionLoader } from "../src/runtime/session-manager.js";
-import { SessionSources } from "../src/runtime/session-sources.js";
-import type { TitleRequest } from "../src/runtime/title-generator.js";
+import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { ErrorSink } from "@prismshadow/penguin-library-session/runtime/error-recorder";
+import { SessionManager, FOLLOW_UP_QUEUE_LIMIT } from "../src/session-manager.js";
+import type { RuntimeSession, SessionLoader } from "../src/session-manager.js";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import type { TitleRequest } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { fakeSession } from "./fixtures/session.js";
 import { waitFor } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
