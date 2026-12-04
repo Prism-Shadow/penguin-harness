@@ -13,7 +13,7 @@ import {
   type ProjectConfig,
 } from "@prismshadow/penguin-core";
 
-import { modelEnvPreviewKey } from "../../model-catalog/env-keys.js";
+import { modelEnvPreviewKey } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
 import { maskApiKey } from "../i18n.js";
 
 function alignColumns<K extends string>(

@@ -53,8 +53,8 @@ import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sess
 import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import type { RuntimeSession, SessionLoader } from "../src/runtime/session-manager.js";
-import { HttpError } from "../src/http/errors.js";
-import { compactionThresholdFor } from "../src/services/context-breakdown.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { compactionThresholdFor } from "@prismshadow/penguin-library-trace/context-breakdown";
 import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 

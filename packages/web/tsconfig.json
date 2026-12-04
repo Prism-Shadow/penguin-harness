@@ -47,12 +47,24 @@
       "@prismshadow/penguin-server/model-catalog": [
         "../../library/model/src/model-catalog/index.ts"
       ],
-      "@prismshadow/penguin-web/features/ai-create": ["./src/features/ai-create/index.ts"],
       "@prismshadow/penguin-web/features/semantic-id": ["./src/features/semantic-id/index.ts"],
-      "@prismshadow/penguin-web/features/skills": ["./src/features/skills/index.ts"],
       "@prismshadow/penguin-web/internal": ["./src/internal.ts"],
-      "@prismshadow/penguin-web/internal-hub": ["./src/internal-hub.ts"]
+      "@prismshadow/penguin-web/internal-hub": ["./src/internal-hub.ts"],
+      "@prismshadow/penguin-library-auth/web": ["../../library/auth/src/web/index.ts"],
+      "@prismshadow/penguin-library-auth/web/*": ["../../library/auth/src/web/*"],
+      "@prismshadow/penguin-web/test-helpers/*": ["./test/helpers/*"],
+      "@prismshadow/penguin-web/test/socket-stand-in": ["./test/socket-stand-in.ts"],
+      "@prismshadow/penguin-web/test/reply-link": ["./src/lib/reply-link.ts"],
+      "@prismshadow/penguin-web/test/sse": ["./src/api/sse.ts"],
+      "@prismshadow/penguin-web/test/machines": ["./src/state/machines.tsx"]
     }
   },
-  "include": ["src", "test", "scripts", "vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "test",
+    "scripts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "../../library/*/src/web/test"
+  ]
 }

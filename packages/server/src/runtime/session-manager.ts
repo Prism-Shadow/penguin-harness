@@ -104,7 +104,11 @@ import type {
 } from "@prismshadow/penguin-core";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import { cliShimDir } from "../services/cli-shim.js";
-import { HttpError, isMissingCredential, modelCredentialMissing } from "../http/errors.js";
+import {
+  HttpError,
+  isMissingCredential,
+  modelCredentialMissing,
+} from "@prismshadow/penguin-library-http/errors";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ApprovalRegistry, makeApprove } from "./approvals.js";
 import { goalOutcomeOf, goalProgressOf } from "./goal-events.js";
@@ -119,7 +123,7 @@ import { AgentStateStore } from "./agent-state.js";
 import type { LiveRun, LiveTail } from "./live-tail.js";
 import { unrunSource } from "./session-sources.js";
 import { StreamErrorWatcher } from "./stream-error-watcher.js";
-import { decodeCursor } from "../services/message-window.js";
+import { decodeCursor } from "@prismshadow/penguin-library-trace/message-window";
 import type { TitleNotifier } from "./title-generator.js";
 import {
   Component,
@@ -146,7 +150,7 @@ import {
   type SessionListOrder,
   type SessionListPaging,
   type SessionService as SessionServiceImpl,
-} from "../services/session-service.js";
+} from "@prismshadow/penguin-library-session/session-service";
 import { ModelScopeAuth } from "../services/modelscope-auth-service.js";
 import { TitleGenerator } from "./title-generator.js";
 import { loopbackHostRoles } from "../services/preview-token.js";
@@ -168,7 +172,7 @@ import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
-import { MODELSCOPE_PROVIDER_ID } from "../model-catalog/catalog.js";
+import { MODELSCOPE_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 
 /**
  * 409 for when there's nothing to compact: give the specific reason rather than a
