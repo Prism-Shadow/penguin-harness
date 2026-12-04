@@ -26,7 +26,7 @@ import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { SEMANTIC_ID_RULES } from "../../services/semantic-id.js";
 import { suggestSemanticId } from "../../services/semantic-id-suggest.js";
-import { isNewSemanticId } from "../../services/ids.js";
+import { isNewSemanticId } from "@prismshadow/penguin-library-agent/ids";
 import { OrganizationService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type {
   OrgScheduler,

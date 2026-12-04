@@ -4,7 +4,7 @@
  * fired" shown as two stacked rows) with the split create button at its head —
  * "Create with AI" describes the task to the Project's default agent in a new
  * conversation (AiCreateModal), "Set up manually" opens the shared form
- * (features/schedules/schedule-form-modal.tsx, also the panel's and the row menu's) —
+ * (library/session/src/web/schedules/schedule-form-modal.tsx, also the panel's and the row menu's) —
  * and the everyday-schedule suggestions in place of an empty table.
  * Wrapping is controlled per column: compact cells (status, period, fire times,
  * queue, actions) are nowrap, long text cells (name, target) truncate with the

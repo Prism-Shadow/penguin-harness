@@ -33,6 +33,6 @@
       "@prismshadow/penguin-library-trace/repos/trace-index": ["./src/repos/trace-index.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "test"],
   "exclude": ["src/web"]
 }

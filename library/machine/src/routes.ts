@@ -159,17 +159,24 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
    * the offending field when the entry would not survive as one line each; 409 when the
    * alias is already declared — ssh would take the earlier block and ignore this one.
    */
-  /** A host entry as a request body carries it; the port may arrive as a string from a form. */
+  /** Read a host entry from the JSON request body, including decimal-string form ports. */
   const hostBody = (body: Record<string, unknown>) => {
     const str = (key: string) =>
       typeof body[key] === "string" ? (body[key] as string) : undefined;
-    const portRaw = body.port;
-    const port =
-      typeof portRaw === "number"
-        ? portRaw
-        : typeof portRaw === "string" && portRaw.trim() !== ""
-          ? Number(portRaw)
-          : undefined;
+    let port = body.port;
+    if (typeof port === "string") {
+      const trimmed = port.trim();
+      if (trimmed !== "" && !/^\d+$/.test(trimmed)) {
+        throw invalid({ field: "port", why: "invalid" });
+      }
+      port = trimmed === "" ? undefined : Number(trimmed);
+    }
+    if (
+      port !== undefined &&
+      (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535)
+    ) {
+      throw invalid({ field: "port", why: "invalid" });
+    }
     return {
       alias: str("alias") ?? "",
       hostName: str("hostName") ?? "",
@@ -181,12 +188,15 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
   /** The password a body sets: a string stores it, null deletes it, anything else leaves it. */
   const passwordBody = (body: Record<string, unknown>): string | null | undefined =>
     typeof body.password === "string" ? body.password : body.password === null ? null : undefined;
-  const invalid = (problem: { field: string; why: string }) =>
-    new HttpError(
-      400,
-      "ssh_host_invalid",
-      `${problem.field}: ${problem.why === "required" ? "required" : "must be one word, with no space or #"}`,
-    );
+  const invalid = (problem: { field: string; why: string }) => {
+    const message =
+      problem.why === "required"
+        ? "required"
+        : problem.field === "port"
+          ? "must be an integer between 1 and 65535"
+          : "must be one word without invalid characters; aliases, host names, and users cannot start with a dash";
+    return new HttpError(400, "ssh_host_invalid", `${problem.field}: ${message}`);
+  };
   /** The refusals a host write and its password share. */
   const hostRefused = (
     refused:

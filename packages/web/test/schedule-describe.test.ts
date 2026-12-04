@@ -1,5 +1,5 @@
 /**
- * The human schedule line (src/features/schedules/schedule-describe.ts): periods folded into
+ * The human schedule line (library/session/src/web/schedules/schedule-describe.ts): periods folded into
  * everyday words, a one-off's fire time relative to today, the next trigger of an armed
  * repeating task, and the settled states named up front — in both dictionaries.
  *
@@ -11,7 +11,7 @@ import {
   describeInstant,
   describeSchedule,
   periodMinutes,
-} from "../src/features/schedules/schedule-describe";
+} from "@prismshadow/penguin-library-session/web/schedules/schedule-describe";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 

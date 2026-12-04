@@ -34,7 +34,7 @@ import {
   syncModelsToMachine,
 } from "@prismshadow/penguin-library-machine/models-sync";
 import type { LocalModels } from "@prismshadow/penguin-library-machine/models-sync";
-import { catalogEntryFor } from "../src/model-catalog/catalog.js";
+import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { machineApi } from "@prismshadow/penguin-library-machine/machine-api";
 import type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
 import { createTestApp } from "./helpers.js";

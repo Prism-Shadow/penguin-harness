@@ -47,7 +47,7 @@ import {
 import { AlertTriangleIcon } from "@prismshadow/penguin-ui/icons";
 import { ICON_SIZE, InstallRing } from "@prismshadow/penguin-ui/primitives";
 import { S, toneInk } from "@prismshadow/penguin-web/internal";
-import { skillTileColor } from "@prismshadow/penguin-web/features/skills";
+import { skillTileColor } from "@prismshadow/penguin-library-agent/web/skills";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
 

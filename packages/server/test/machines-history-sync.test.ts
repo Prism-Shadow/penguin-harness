@@ -68,7 +68,7 @@ import { LinkActivity } from "@prismshadow/penguin-library-machine/link-activity
 import { machinesProxy } from "@prismshadow/penguin-library-machine/proxy";
 import type { ProxyTarget } from "@prismshadow/penguin-library-machine/proxy";
 import { TraceCache, dirNameOf } from "@prismshadow/penguin-library-machine/trace-cache";
-import { decodeHistoryHave } from "../src/services/history-wire.js";
+import { decodeHistoryHave } from "@prismshadow/penguin-library-trace/history-wire";
 import {
   CACHE_SWEEP_MS,
   HistorySync,

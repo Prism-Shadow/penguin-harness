@@ -35,7 +35,7 @@ import fs from "node:fs/promises";
 import { agentsDir, buildScheduledMessage, userText } from "@prismshadow/penguin-core";
 import type { PageSource } from "@prismshadow/penguin-core";
 import type { ScheduleStateRow } from "@prismshadow/penguin-library-session/repos/schedules";
-import { cacheable, statMtime } from "../internal/mtime-gate.js";
+import { cacheable, statMtime } from "@prismshadow/penguin-library-session/mtime-gate";
 import type { ErrorSink } from "./error-recorder.js";
 import type { ScheduleDefinition } from "@prismshadow/penguin-library-session/schedule-file";
 import { latestSlotAt, slotInWindow } from "@prismshadow/penguin-library-session/schedule-file";

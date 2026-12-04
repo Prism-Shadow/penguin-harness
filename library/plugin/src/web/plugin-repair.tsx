@@ -18,8 +18,8 @@ import {
   AlertDialogFooter,
   toastError,
 } from "@prismshadow/penguin-ui/primitives";
-import { S } from "@prismshadow/penguin-web/internal";
-import { useAiBridge, pickDefaultAgent } from "@prismshadow/penguin-web/internal-hub";
+import { S, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
+import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import type { AiChatRequest } from "@prismshadow/penguin-web/internal-hub";
 
 /** The plugin to repair, as its row has it. */

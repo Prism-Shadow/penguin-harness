@@ -18,7 +18,7 @@
  *   minimizing it comes back here.
  * - A workbench without a page has no window to show what its load said, so its row does: the
  *   load error, else the first hint, with every hint in the row's hint. While its files do not
- *   load, the More menu also offers "Fix with AI" (features/ai-create/workbench-repair.tsx) and the
+ *   load, the More menu also offers "Fix with AI" (library/agent/src/web/ai-create/workbench-repair.tsx) and the
  *   error's report.
  *
  * Everything but the Enable switch is member-level, matching the workbench routes, and goes to

@@ -32,7 +32,7 @@ export interface ModelOauthRouteDeps extends ModelsRouteDeps {
   modelOAuth: ModelOAuth;
   access: Access;
 }
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 import { badRequest, readJson, requireString, requireValidId } from "../validate.js";
 import { modelConfigChanged } from "./models.js";
