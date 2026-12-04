@@ -411,8 +411,9 @@ function renderHttpMd(g: HttpContribRecord): string {
 }
 
 function renderCliMd(c: CliCommandRecord): string {
+  const cmdDisplay = c.name.split(".").join(" ");
   const lines = [
-    `# \`penguin ${c.name}\``,
+    `# \`penguin ${cmdDisplay}\``,
     "",
     `**Package:** \`${c.pkg}\` · **Slot:** \`${c.slot}\` · **Source:** \`${c.file}:${c.line}\``,
     "",
@@ -422,24 +423,20 @@ function renderCliMd(c: CliCommandRecord): string {
   const body = docBody(c.doc);
   if (body && body !== c.brief) lines.push(body, "");
   if (c.subcommands.length > 0) {
-    lines.push(
-      "## Subcommands",
-      "",
-      c.subcommands.map((s) => `- \`penguin ${c.name} ${s}\``).join("\n"),
-      "",
-    );
+    lines.push("## Subcommands", "", c.subcommands.map((s) => `- \`penguin ${s}\``).join("\n"), "");
   }
   if (c.options.length > 0) {
+    const hasDesc = c.options.some((o) => o.desc.trim().length > 0);
     lines.push(
       "## Options",
       "",
       mdTable(
-        ["Flag", "Command", "Required", "Description"],
+        hasDesc ? ["Flag", "Command", "Required", "Description"] : ["Flag", "Command", "Required"],
         c.options.map((o) => [
           `\`${escCell(o.flag)}\``,
           o.command ? `\`${escCell(o.command)}\`` : "—",
           o.required ? "yes" : "no",
-          escCell(o.desc),
+          ...(hasDesc ? [escCell(o.desc)] : []),
         ]),
       ),
       "",

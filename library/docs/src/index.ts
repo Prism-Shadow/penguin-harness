@@ -821,7 +821,7 @@ function renderDynamicIndexes(
       mdTable(
         ["Command", "Package", "Subcommands", "Summary"],
         allCli.map((c) => [
-          `[\`penguin ${escCell(c.name)}\`](../${c.relPath})`,
+          `[\`penguin ${escCell(c.name.split(".").join(" "))}\`](../${c.relPath})`,
           `\`${escCell(c.pkg)}\``,
           String(c.subcommandCount),
           escCell(c.brief),

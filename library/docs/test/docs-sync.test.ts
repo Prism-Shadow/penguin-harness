@@ -300,7 +300,11 @@ describe("syncHomeDocs (library/docs)", () => {
   it("refuses to write into a symlinked docs directory", async () => {
     const bundleDir = createBaseBundle();
     const root = mkTmp("penguin-home-sym-");
-    fs.symlinkSync(mkTmp("penguin-outside-"), path.join(root, "docs"));
+    fs.symlinkSync(
+      mkTmp("penguin-outside-"),
+      path.join(root, "docs"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
     await expect(
       syncHomeDocs({ root, bundleDir, host: new PluginHost(), library: { list: () => [] } }),
     ).rejects.toThrow(/symlink/i);

@@ -389,34 +389,77 @@ function extractEndpoints(
 function extractCliDetails(
   tsMod: Ts,
   root: ts.Node,
+  checker: ts.TypeChecker,
+  rootSegments: readonly string[],
+  visited = new Set<string>(),
+  depth = 0,
 ): { subcommands: string[]; options: Array<{ flag: string; desc: string; required?: boolean }> } {
+  if (depth > 5) return { subcommands: [], options: [] };
+  const sf = root.getSourceFile();
+  const visitKey = `${sf.fileName}:${root.pos}:${rootSegments.join("\0")}`;
+  if (visited.has(visitKey)) return { subcommands: [], options: [] };
+  visited.add(visitKey);
+
   const subcommands: string[] = [];
   const options: Array<{ flag: string; desc: string; required?: boolean }> = [];
+  const seenOpts = new Set<string>();
+  const prefix = rootSegments.join(" ");
+
+  const pushSub = (raw: string) => {
+    const clean = raw.trim();
+    if (!clean) return;
+    const full =
+      prefix && clean !== prefix && !clean.startsWith(`${prefix} `) ? `${prefix} ${clean}` : clean;
+    if (!subcommands.includes(full)) subcommands.push(full);
+  };
+
   const visit = (node: ts.Node) => {
-    if (tsMod.isCallExpression(node) && tsMod.isPropertyAccessExpression(node.expression)) {
-      const name = node.expression.name.text;
-      const a0 = node.arguments[0];
-      const a1 = node.arguments[1];
-      if (
-        name === "command" &&
-        a0 &&
-        (tsMod.isStringLiteral(a0) || tsMod.isNoSubstitutionTemplateLiteral(a0))
-      ) {
-        if (!subcommands.includes(a0.text)) subcommands.push(a0.text);
-      } else if (
-        (name === "option" || name === "requiredOption") &&
-        a0 &&
-        (tsMod.isStringLiteral(a0) || tsMod.isNoSubstitutionTemplateLiteral(a0))
-      ) {
-        const desc =
-          a1 && (tsMod.isStringLiteral(a1) || tsMod.isNoSubstitutionTemplateLiteral(a1))
-            ? a1.text
-            : "";
-        options.push({
-          flag: a0.text,
-          desc,
-          ...(name === "requiredOption" ? { required: true } : {}),
-        });
+    if (tsMod.isCallExpression(node)) {
+      if (tsMod.isPropertyAccessExpression(node.expression)) {
+        // Visit receiver chain first so chained `.command().option()` calls record in source order.
+        visit(node.expression.expression);
+        for (const a of node.arguments) visit(a);
+        const name = node.expression.name.text;
+        const a0 = node.arguments[0];
+        const a1 = node.arguments[1];
+        if (
+          name === "command" &&
+          a0 &&
+          (tsMod.isStringLiteral(a0) || tsMod.isNoSubstitutionTemplateLiteral(a0))
+        ) {
+          pushSub(a0.text);
+        } else if (
+          (name === "option" || name === "requiredOption") &&
+          a0 &&
+          (tsMod.isStringLiteral(a0) || tsMod.isNoSubstitutionTemplateLiteral(a0))
+        ) {
+          const desc =
+            a1 && (tsMod.isStringLiteral(a1) || tsMod.isNoSubstitutionTemplateLiteral(a1))
+              ? a1.text
+              : "";
+          if (!seenOpts.has(a0.text)) {
+            seenOpts.add(a0.text);
+            options.push({
+              flag: a0.text,
+              desc,
+              ...(name === "requiredOption" ? { required: true } : {}),
+            });
+          }
+        }
+        return;
+      }
+      if (tsMod.isIdentifier(node.expression) && node.arguments.length > 0) {
+        const target = resolveIdentDecl(tsMod, node.expression, checker);
+        if (target && !target.getSourceFile().isDeclarationFile) {
+          const sub = extractCliDetails(tsMod, target, checker, rootSegments, visited, depth + 1);
+          for (const s of sub.subcommands) if (!subcommands.includes(s)) subcommands.push(s);
+          for (const o of sub.options) {
+            if (!seenOpts.has(o.flag)) {
+              seenOpts.add(o.flag);
+              options.push(o);
+            }
+          }
+        }
       }
     }
     tsMod.forEachChild(node, visit);
@@ -829,7 +872,7 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
             const brief = typeof sum === "string" ? sum : (sum?.en ?? node.doc.summary);
             const briefZh = typeof sum === "object" && sum ? (sum.zh ?? "") : "";
             const details = clsDecl
-              ? extractCliDetails(tsMod, sf)
+              ? extractCliDetails(tsMod, clsDecl, checker, cmdName.split(".").filter(Boolean))
               : { subcommands: [], options: [] };
             cliByKey.set(cmdName, {
               name: cmdName,
@@ -941,26 +984,28 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
     emitted.set(`apis/http/${g.slug}.md`, `${lines.join("\n").trimEnd()}\n`);
   }
   for (const c of cli) {
+    const cmdDisplay = c.name.split(".").join(" ");
+    const hasOptDesc = c.options.some((o) => o.desc.trim().length > 0);
     const lines = [
-      `# \`penguin ${c.name}\``,
+      `# \`penguin ${cmdDisplay}\``,
       "",
       `**Package:** \`${pkg}\` · **Slot:** \`${c.slot}\` · **Source:** \`${c.file}:${c.line}\``,
       "",
       ...(c.brief ? [c.brief, ""] : []),
       ...(c.briefZh ? [`> ${c.briefZh}`, ""] : []),
       ...(c.subcommands.length > 0
-        ? ["## Subcommands", "", ...c.subcommands.map((s) => `- \`penguin ${c.name} ${s}\``), ""]
+        ? ["## Subcommands", "", ...c.subcommands.map((s) => `- \`penguin ${s}\``), ""]
         : []),
       ...(c.options.length > 0
         ? [
             "## Options",
             "",
             mdTable(
-              ["Flag", "Required", "Description"],
+              hasOptDesc ? ["Flag", "Required", "Description"] : ["Flag", "Required"],
               c.options.map((o) => [
                 `\`${escCell(o.flag)}\``,
                 o.required ? "yes" : "no",
-                escCell(o.desc),
+                ...(hasOptDesc ? [escCell(o.desc)] : []),
               ]),
             ),
             "",
