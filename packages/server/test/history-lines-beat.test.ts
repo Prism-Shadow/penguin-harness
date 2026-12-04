@@ -14,8 +14,8 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { historyLinesRoutes } from "@prismshadow/penguin-library-trace/routes";
 import type { HistoryLinesRouteDeps } from "@prismshadow/penguin-library-trace/routes";
-import { HISTORY_LINES_BEAT_MS } from "../src/services/history-lines.js";
-import { initialScanState } from "../src/services/message-window.js";
+import { HISTORY_LINES_BEAT_MS } from "@prismshadow/penguin-library-trace/history-lines";
+import { initialScanState } from "@prismshadow/penguin-library-trace/message-window";
 import type { HistoryWindowRead } from "@prismshadow/penguin-library-trace";
 import { sessionRow } from "./fixtures/session.js";
 

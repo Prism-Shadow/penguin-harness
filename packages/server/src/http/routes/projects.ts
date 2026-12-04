@@ -17,7 +17,7 @@ import {
 } from "../validate.js";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Desktop } from "../../hmr/capabilities.js";
-import type { DesktopService } from "../../services/desktop-service.js";
+import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import { membersRoutes } from "./members.js";
 import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
 import type { Machines } from "../../machines/service.js";

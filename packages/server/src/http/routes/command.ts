@@ -26,7 +26,7 @@ import { Hono } from "hono";
 import { Component, Bind, Use } from "@prismshadow/penguin-core/kernel";
 import type { HostCommand, HostCommandOffer, HostCommandsResponse } from "../../api/types.js";
 import { LEGACY_HOST_COMMANDS } from "../../api/types.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { Desktop } from "../../hmr/capabilities.js";
 import type { ShellFrames } from "../../hmr/capabilities.js";

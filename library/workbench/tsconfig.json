@@ -16,6 +16,6 @@
       "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "test"],
   "exclude": ["src/web"]
 }

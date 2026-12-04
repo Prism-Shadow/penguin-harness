@@ -39,8 +39,8 @@ import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sess
 import { Channel } from "../src/runtime/channel.js";
 import { LiveTailTracker } from "../src/runtime/live-tail.js";
 import type { RuntimeSession } from "../src/runtime/session-manager.js";
-import { sessionMessages } from "../src/services/session-history.js";
-import type { SessionHistoryDeps } from "../src/services/session-history.js";
+import { sessionMessages } from "@prismshadow/penguin-library-trace/session-history";
+import type { SessionHistoryDeps } from "@prismshadow/penguin-library-trace/session-history";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

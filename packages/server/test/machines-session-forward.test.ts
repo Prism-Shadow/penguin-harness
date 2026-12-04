@@ -30,7 +30,10 @@ import type { WebSocket } from "ws";
 import { ADMIN_USER_ID } from "../src/auth/service.js";
 import type { Http } from "../src/http/app.js";
 import { machineApi } from "@prismshadow/penguin-library-machine/machine-api";
-import { StreamAnswer, carryStreamAnswer } from "../src/socket/stream-answer.js";
+import {
+  StreamAnswer,
+  carryStreamAnswer,
+} from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { apiClient, createTestApp, loginAdmin, provisionUser, tokenClient } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { fakeMachinesNode } from "./fixtures/machines.js";

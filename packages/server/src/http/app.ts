@@ -14,7 +14,7 @@ import {
   sameOriginWrites,
 } from "@prismshadow/penguin-library-auth/middleware";
 import { AMSP_PREFIX, amspAllowOrigin } from "../amsp/cors.js";
-import { HttpError, handleError } from "./errors.js";
+import { HttpError, handleError } from "@prismshadow/penguin-library-http/errors";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { ownOriginPrefixes } from "./own-origin.js";
 import { adoptGroup } from "./foreign-groups.js";

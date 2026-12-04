@@ -1,5 +1,7 @@
 # CI selects changed packages and their dependents with pnpm.
-# Release calls the same workflow with full=true at the exact release ref.
+# Release calls the same workflow with full=true at the exact release ref, and the nightly
+# workflow calls it the same way against the latest default branch: together with the push runs
+# on main they are the cross-OS floor that pull requests refine (see the plan's summary).
 name: CI
 
 on:
@@ -7,6 +9,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # Adding the ci:full label is handled by ci-full-label.yml so unrelated PR labels never
+    # cancel or restart an active CI run.
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       full:
@@ -27,7 +32,7 @@ on:
         required: false
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ inputs.ref || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ inputs.ref != '' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -52,6 +57,7 @@ jobs:
       installer: ${{ steps.plan.outputs.installer }}
       runtime: ${{ steps.plan.outputs.runtime }}
       e2e: ${{ steps.plan.outputs.e2e }}
+      live_provider: ${{ steps.plan.outputs.live_provider }}
       runtime_matrix: ${{ steps.plan.outputs.runtime_matrix }}
     steps:
       - uses: actions/checkout@v5
@@ -72,12 +78,31 @@ jobs:
         with:
           workflow-id: ci.yml
           error-on-no-successful-workflow: true
+      # When called from Nightly against an older inputs.ref, check out this workflow
+      # revision's planner scripts separately so older commits are planned with the current
+      # workflow contract (e.g., live_provider) and pass the current ci-gate.mjs cleanly.
+      - uses: actions/checkout@v5
+        if: ${{ inputs.ref != '' }}
+        with:
+          path: .ci-workflow-scripts
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: false
       - name: Select affected packages and jobs
         id: plan
         env:
           CI_BASE: ${{ steps.base.outcome == 'success' && steps.base.outputs.base || '' }}
-          CI_FULL: ${{ inputs.full || false }}
-        run: node scripts/ci-plan.mjs
+          # The ci:full label forces a full run the way the dispatch input does.
+          CI_FULL: ${{ inputs.full || contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          # Pull requests keep macOS and Windows for OS-sensitive input alone; pushes run affected
+          # cross-OS checks, while releases and the nightly workflow run full cross-OS coverage.
+          CI_EVENT: ${{ github.event_name }}
+        run: |
+          if [ -n "${{ inputs.ref }}" ]; then
+            mv .ci-workflow-scripts "$RUNNER_TEMP/ci-workflow-scripts"
+            node "$RUNNER_TEMP/ci-workflow-scripts/scripts/ci-plan.mjs"
+          else
+            node scripts/ci-plan.mjs
+          fi
 
   # Prettier reads sources, so this needs no build at all — the cheapest job in the run.
   style:
@@ -89,7 +114,26 @@ jobs:
           ref: ${{ inputs.ref || '' }}
       - uses: ./.github/actions/setup
       - name: CI and packaging script regressions
-        run: node --test scripts/test/ci-plan.test.mjs scripts/test/ci-gate.test.mjs scripts/test/offline-archives.test.mjs scripts/test/build-plugins.test.mjs scripts/test/check-native-glibc.test.mjs scripts/test/stage-linux-pty.test.mjs
+        run: |
+          all=(
+            scripts/test/ci-plan.test.mjs
+            scripts/test/ci-gate.test.mjs
+            scripts/test/offline-archives.test.mjs
+            scripts/test/build-plugins.test.mjs
+            scripts/test/check-native-glibc.test.mjs
+            scripts/test/stage-linux-pty.test.mjs
+          )
+          if [ -n "${{ inputs.ref }}" ]; then
+            present=()
+            for f in "${all[@]}"; do [ -f "$f" ] && present+=("$f"); done
+            if [ "${#present[@]}" -gt 0 ]; then
+              node --test "${present[@]}"
+            else
+              echo "No CI regression tests present at ${{ inputs.ref }}; skipping"
+            fi
+          else
+            node --test "${all[@]}"
+          fi
       - name: Code style (Prettier)
         run: pnpm format:check
 
@@ -173,7 +217,12 @@ jobs:
           name: linux-pty-ci
           path: linux-pty
       - name: Stage the portable Linux node-pty bindings
-        run: node scripts/stage-linux-pty.mjs linux-pty
+        run: |
+          if [ -n "${{ inputs.ref }}" ] && [ ! -f scripts/stage-linux-pty.mjs ]; then
+            echo "Skipping portable node-pty staging: scripts/stage-linux-pty.mjs absent in older ref"
+          else
+            node scripts/stage-linux-pty.mjs linux-pty
+          fi
       # --registry also asks npm which published names do not exist yet. A new package is
       # legitimate, so that is a warning rather than a failure -- but it has to be seen before the
       # tag, because the release's OIDC exchange cannot create a name npm has never seen.
@@ -219,6 +268,10 @@ jobs:
       # Linux node-pty bindings, fails here rather than on a user's machine (issue #1900).
       - name: The carried store's Linux native modules load on glibc 2.28
         run: |
+          if [ -n "${{ inputs.ref }}" ] && [ ! -f scripts/check-native-glibc.mjs ]; then
+            echo "Skipping glibc check: scripts/check-native-glibc.mjs absent in older ref"
+            exit 0
+          fi
           node scripts/check-native-glibc.mjs \
             --expect 'archives/node-pty.tgz!node_modules/node-pty/prebuilds/linux-x64/pty.node' \
             --expect 'archives/node-pty.tgz!node_modules/node-pty/prebuilds/linux-arm64/pty.node' \
@@ -329,10 +382,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The installer bundle and the live-LLM e2e, together because both want a full build and
-  # neither is long. The secret is exposed only in its own step (step-level env), so earlier
-  # steps and third-party actions cannot see it; the secrets context is not usable in `if`,
-  # so the skip happens inside the shell for forks, where it is absent.
+  # The installer exercises the bundle the app ships: scripts/test-installer.sh reads the
+  # landing download page's rules (the source it offers) and the CLI the app packs.
   installer-e2e:
     needs: plan
     if: needs.plan.outputs.installer == 'true'
@@ -346,6 +397,24 @@ jobs:
           build: "@prismshadow/penguin-cli...,@prismshadow/penguin-server..."
       - name: Installer bundle and POSIX installer tests
         run: sh scripts/test-installer.sh
+
+  # The live LLM e2e (packages/core's GenerativeModel suite, run by the root `test:e2e`):
+  # real API calls that cost credits, so it runs only when the core sources speaking to the
+  # providers changed — not for packages that merely resolve core. The secret is exposed
+  # only in its own step (step-level env), so earlier steps and third-party actions cannot
+  # see it; the secrets context is not usable in `if`, so the skip happens inside the shell
+  # for forks, where it is absent.
+  live-provider-e2e:
+    needs: plan
+    if: needs.plan.outputs.live_provider == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || '' }}
+      - uses: ./.github/actions/setup
+        with:
+          build: "@prismshadow/penguin-core..."
       - name: E2E (live LLM via DeepSeek)
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
@@ -629,10 +698,12 @@ jobs:
         style,
         browser-smoke,
         plugin-versions,
+        linux-pty,
         npm-packaging,
         typecheck,
         test,
         installer-e2e,
+        live-provider-e2e,
         test-macos,
         test-windows,
         installer-windows,
@@ -640,9 +711,9 @@ jobs:
       ]
     runs-on: ubuntu-latest
     steps:
+      # Always check out this workflow revision's gate script (never an older inputs.ref) so
+      # Nightly runs targeting older commits cannot silently bypass newly added gates.
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.ref || '' }}
       - name: Every selected gate passed
         env:
           CI_NEEDS: ${{ toJSON(needs) }}

@@ -69,7 +69,9 @@
     "./web/*": "./src/web/*"
   },
   "scripts": {
-    "build": "tsup"
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
@@ -84,7 +86,9 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
-    "react-router": "^8.3.0"
+    "react-router": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
   },
   "private": true
 }

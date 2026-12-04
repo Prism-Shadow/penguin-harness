@@ -9,7 +9,7 @@ import { createInterface } from "node:readline";
 import type { ApprovalDecision, ApproveFn } from "@prismshadow/penguin-core";
 import { defaultMessages } from "./i18n.js";
 import type { Messages } from "./i18n.js";
-import { terminalInput } from "./console-input.js";
+import { terminalInput } from "@prismshadow/penguin-library-cli/console-input";
 
 /** Valid string values for the `--approve` option (includes the default allow-all, so scripts can specify it explicitly and get the default behavior). */
 const APPROVE_MODES = ["allow-all", "deny-all", "read-only", "always-ask"] as const;

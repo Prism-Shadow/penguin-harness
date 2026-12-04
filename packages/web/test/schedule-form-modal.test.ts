@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The scheduled task form (features/schedules/schedule-form-modal.tsx) as one record form under
+ * The scheduled task form (library/session/src/web/schedules/schedule-form-modal.tsx) as one record form under
  * the settings commit model.
  *
  * - Create waits for a name, a prompt and a start time; an untouched required field shows only
@@ -22,7 +22,7 @@ import type { ScheduleItem } from "@prismshadow/penguin-server/api";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { ScheduleFormModal } from "../src/features/schedules/schedule-form-modal";
+import { ScheduleFormModal } from "@prismshadow/penguin-library-session/web/schedules/schedule-form-modal";
 import {
   AGENT_ID,
   agentConfig,

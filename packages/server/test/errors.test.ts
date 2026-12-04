@@ -69,7 +69,7 @@ import type { ProjectCreateResponse, UsageErrorsPage, UsageResponse } from "../s
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import type { ErrorRecordInsert } from "@prismshadow/penguin-library-observability/repos/errors";
-import { HttpError } from "../src/http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   DEDUP_KEYS_MAX,
   DEDUP_WINDOW_MS,

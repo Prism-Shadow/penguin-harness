@@ -31,7 +31,7 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord, TokenCounts } from "@prismshadow/penguin-core";
-import { decodeCursor } from "../src/services/message-window.js";
+import { decodeCursor } from "@prismshadow/penguin-library-trace/message-window";
 import type { TraceService } from "../src/services/trace-service.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
 

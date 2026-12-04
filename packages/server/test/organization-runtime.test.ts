@@ -46,7 +46,7 @@ import { OrganizationService } from "../src/runtime/organization/service.js";
 import { ProjectConfigService } from "../src/services/project-config-service.js";
 import { SEMANTIC_ID_RULES } from "../src/services/semantic-id.js";
 import { suggestSemanticId } from "../src/services/semantic-id-suggest.js";
-import { isNewSemanticId } from "../src/services/ids.js";
+import { isNewSemanticId } from "@prismshadow/penguin-library-agent/ids";
 import type { UtilityCompletion } from "@prismshadow/penguin-library-project";
 import type { ServerEvent } from "../src/api/types.js";
 import { makeTempRoot } from "./helpers.js";
