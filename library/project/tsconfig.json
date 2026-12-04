@@ -36,8 +36,10 @@
       "@prismshadow/penguin-library-db/migrations": ["../db/src/migrations/index.ts"],
       "@prismshadow/penguin-library-db/migrations/runner": ["../db/src/migrations/runner.ts"],
       "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],
+      "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
       "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
+      "@prismshadow/penguin-library-http/heartbeat": ["../http/src/heartbeat.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-machine": ["../machine/src/index.ts"],
       "@prismshadow/penguin-library-machine/browser-extensions": [
@@ -95,9 +97,7 @@
       "@prismshadow/penguin-library-trace/repos/trace-index": ["../trace/src/repos/trace-index.ts"],
       "@prismshadow/penguin-library-trace/trace": ["../trace/src/trace.ts"],
       "@prismshadow/penguin-library-workbench": ["../workbench/src/index.ts"],
-      "@prismshadow/penguin-library-workbench/workbench": ["../workbench/src/workbench.ts"],
-      "commander": ["../../packages/cli/node_modules/commander/typings/index.d.ts"],
-      "hono": ["../http/node_modules/hono/dist/types/index.d.ts"]
+      "@prismshadow/penguin-library-workbench/workbench": ["../workbench/src/workbench.ts"]
     }
   },
   "include": ["src", "test"],
