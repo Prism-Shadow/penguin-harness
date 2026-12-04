@@ -3,13 +3,13 @@ import { runGenIfaces, type GenIfacesHost } from "./gen-ifaces/index.js";
 
 export type { GenIfacesHost } from "./gen-ifaces/index.js";
 
-const USAGE = `Usage: pec <command> [options]
+const USAGE = `Usage: penguin-kit <command> [options]  (alias: pek)
 
 Commands:
   build   Project interfaces and module manifests into ifaces.json (defaults: --project tsconfig.json --out ifaces.json)
   docs    Generate plugin Markdown reference docs (defaults: --project tsconfig.json --out docs)`;
 
-export function runPec(argv: readonly string[], host: GenIfacesHost): void {
+export function runPenguinKit(argv: readonly string[], host: GenIfacesHost): void {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "--help" || cmd === "-h") {
     console.log(USAGE);
@@ -23,6 +23,6 @@ export function runPec(argv: readonly string[], host: GenIfacesHost): void {
     runGenDocs(rest);
     return;
   }
-  console.error(`pec: unknown command '${cmd}'\n\n${USAGE}`);
+  console.error(`penguin-kit: unknown command '${cmd}'\n\n${USAGE}`);
   process.exit(2);
 }

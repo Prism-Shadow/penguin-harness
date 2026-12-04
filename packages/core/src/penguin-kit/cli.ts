@@ -1,8 +1,8 @@
 /**
- * Thin wiring shim for `pec` (`pec build` / `pec docs`): passes core's plugin-table and
- * feature-expr validators into `@prismshadow/penguin-library-toolchain/pec`.
+ * Thin wiring shim for `penguin-kit` (alias: `pek`): passes core's plugin-table and
+ * feature-expr validators into `@prismshadow/penguin-library-toolchain/penguin-kit`.
  */
-import { runPec } from "@prismshadow/penguin-library-toolchain/pec";
+import { runPenguinKit } from "@prismshadow/penguin-library-toolchain/penguin-kit";
 import { LIBRARY_SLOTS } from "../plugin/contributions.js";
 import {
   collectFeatureExprRefs,
@@ -17,7 +17,7 @@ import {
   parsePluginTable,
 } from "../plugin/table.js";
 
-runPec(process.argv.slice(2), {
+runPenguinKit(process.argv.slice(2), {
   parsePluginTable,
   librarySlots: { features: LIBRARY_SLOTS.features, deps: LIBRARY_SLOTS.deps },
   parseFeatureExpr,

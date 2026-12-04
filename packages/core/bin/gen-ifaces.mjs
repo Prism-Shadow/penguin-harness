@@ -1,4 +1,4 @@
 #!/usr/bin/env node
-/** Backward-compatible alias for `pec build`. */
+/** Backward-compatible alias for `penguin-kit build` (`pek build`). */
 process.argv.splice(2, 0, "build");
-await import("./pec.mjs");
+await import("./penguin-kit.mjs");

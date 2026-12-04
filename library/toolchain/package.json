@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-toolchain",
   "version": "0.2.20",
-  "description": "Build-time plugin & harness generators (pec build / pec docs). Private workspace library bundled into core's pec CLI.",
+  "description": "Build-time plugin & harness generators (penguin-kit build / docs; alias: pek). Private workspace library bundled into core's penguin-kit CLI.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -19,7 +19,7 @@
     "./docs-schema": "./src/docs-schema.ts",
     "./gen-ifaces": "./src/gen-ifaces/index.ts",
     "./gen-docs": "./src/gen-docs/index.ts",
-    "./pec": "./src/pec.ts"
+    "./penguin-kit": "./src/penguin-kit.ts"
   },
   "files": [
     "src",

@@ -24,7 +24,7 @@ export interface RenderedMarkdownBundle {
   baseIndex: MdBaseIndex;
 }
 
-/** Render base platform Markdown docs (kernel, core, library, server, cli, ui, and slot registry). Plugins generate and contribute their own docs via `pec docs`. */
+/** Render base platform Markdown docs (kernel, core, library, server, cli, ui, and slot registry). Plugins generate and contribute their own docs via `penguin-kit docs` (`pek docs`). */
 export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundle {
   const baseFiles = new Map<string, string>();
   const isPluginPkg = (pkg: string, area?: AreaKind): boolean =>

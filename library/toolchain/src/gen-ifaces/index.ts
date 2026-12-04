@@ -65,7 +65,7 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
       rootModulesOnly = true;
     } else if (arg === "--help" || arg === "-h") {
       console.log(
-        "usage: pec build [--project <tsconfig> ...] [--project-sources <dir>] [--out <ifaces.json>] [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
+        "usage: penguin-kit build [--project <tsconfig> ...] [--project-sources <dir>] [--out <ifaces.json>] [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
       );
       process.exit(0);
     }
@@ -78,7 +78,7 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
 
   if (projects.length === 0) {
     console.error(
-      "usage: pec build --project <tsconfig> [--project ...] [--project-sources <dir>] [--out <ifaces.json>] [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
+      "usage: penguin-kit build --project <tsconfig> [--project ...] [--project-sources <dir>] [--out <ifaces.json>] [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
     );
     process.exit(2);
   }

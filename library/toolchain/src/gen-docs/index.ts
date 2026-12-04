@@ -1,5 +1,5 @@
 /**
- * gen-docs (`pec docs`): single-package AST Markdown reference generator for PenguinHarness plugins.
+ * gen-docs (`penguin-kit docs` / `pek docs`): single-package AST Markdown reference generator for PenguinHarness plugins.
  *
  * Reads one plugin package's `package.json` and `--project` tsconfig(s), extracts `@Module`,
  * `@Component`, `@Interface`, HTTP routes, CLI commands, Workbenches, System Apps, Session
@@ -32,7 +32,7 @@ export function parseGenDocsArgs(argv: readonly string[]): GenDocsOptions {
       checkOnly = true;
     } else if (a === "--help" || a === "-h") {
       console.log(
-        "Usage: pec docs [--project <tsconfig.json> ...] [--sources <dir>] [--out <docs-dir>] [--check]",
+        "Usage: penguin-kit docs [--project <tsconfig.json> ...] [--sources <dir>] [--out <docs-dir>] [--check]",
       );
       process.exit(0);
     }
@@ -75,7 +75,7 @@ export function runGenDocs(argv: readonly string[]): {
     for (const [rel, content] of emitted) {
       const full = path.join(options.outDir, ...rel.split("/"));
       if (!fs.existsSync(full) || fs.readFileSync(full, "utf8") !== content) {
-        console.error(`pec docs: ${full} is stale`);
+        console.error(`penguin-kit docs: ${full} is stale`);
         process.exit(1);
       }
     }
@@ -101,7 +101,7 @@ export function runGenDocs(argv: readonly string[]): {
     }
   }
   console.log(
-    `pec docs: ${changed ? "wrote" : "unchanged"} ${options.outDir} (${emitted.size} files for ${pkg})`,
+    `penguin-kit docs: ${changed ? "wrote" : "unchanged"} ${options.outDir} (${emitted.size} files for ${pkg})`,
   );
   return { outDir: options.outDir, pkg, fileCount: emitted.size, changed };
 }

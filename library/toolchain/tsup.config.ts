@@ -5,7 +5,7 @@ export default defineConfig({
     "docs-schema": "src/docs-schema.ts",
     "gen-ifaces/index": "src/gen-ifaces/index.ts",
     "gen-docs/index": "src/gen-docs/index.ts",
-    pec: "src/pec.ts",
+    "penguin-kit": "src/penguin-kit.ts",
   },
   format: ["esm"],
   target: "node24",

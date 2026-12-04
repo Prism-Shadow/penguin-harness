@@ -49,7 +49,7 @@ const SKIP = new Set(["node_modules", "test", "tests", "src", "tsconfig.json", "
  */
 async function buildTables(repoRoot, dirs) {
   const run = promisify(execFile);
-  const pec = path.join(repoRoot, "scripts", "pec.mjs");
+  const penguinKit = path.join(repoRoot, "scripts", "penguin-kit.mjs");
   const windows = process.platform === "win32";
   const queue = [...dirs];
   const worker = async () => {
@@ -64,7 +64,7 @@ async function buildTables(repoRoot, dirs) {
         continue;
       }
       await run(process.execPath, [
-        pec,
+        penguinKit,
         "build",
         "--project",
         path.join(dir, "tsconfig.json"),
@@ -72,7 +72,7 @@ async function buildTables(repoRoot, dirs) {
         path.join(dir, "ifaces.json"),
       ]);
       await run(process.execPath, [
-        pec,
+        penguinKit,
         "docs",
         "--project",
         path.join(dir, "tsconfig.json"),

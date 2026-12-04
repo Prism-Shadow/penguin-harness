@@ -26,8 +26,8 @@ export default defineConfig({
     "src/llm/context-limits.ts",
     // Hot-update kernel: zero-dependency subpath so web can bundle it directly.
     "src/kernel/index.ts",
-    // The `pec` CLI (`pec build` / `pec docs`), bundled from library/toolchain.
-    "src/pec/cli.ts",
+    // The `penguin-kit` CLI (alias: `pek`) for `build` / `docs`, bundled from library/toolchain.
+    "src/penguin-kit/cli.ts",
   ],
   format: ["esm"],
   target: "node24",

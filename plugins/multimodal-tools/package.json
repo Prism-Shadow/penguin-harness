@@ -48,7 +48,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node ../../scripts/pec.mjs build --project tsconfig.json --out ifaces.json && tsup && node ../../scripts/pec.mjs docs --project tsconfig.json --out docs",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },

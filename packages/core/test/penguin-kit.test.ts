@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
-const PEC_BIN = fileURLToPath(new URL("../bin/pec.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/penguin-kit.mjs", import.meta.url));
 const SPAWN_BUDGET = 30_000;
 
 const dirs: string[] = [];
@@ -14,15 +14,15 @@ afterAll(() => {
 });
 
 function makePlugin(): string {
-  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pec-cli-")));
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "penguin-kit-")));
   dirs.push(dir);
   fs.mkdirSync(path.join(dir, "src"), { recursive: true });
   fs.writeFileSync(
     path.join(dir, "package.json"),
     JSON.stringify({
-      name: "@example/pec-demo",
+      name: "@example/kit-demo",
       version: "1.0.0",
-      description: "Demo plugin for pec CLI tests.",
+      description: "Demo plugin for penguin-kit CLI tests.",
       type: "module",
     }),
   );
@@ -36,7 +36,7 @@ function makePlugin(): string {
   fs.writeFileSync(
     path.join(dir, "src", "index.ts"),
     `declare function Module(meta?: unknown): any;
-/** Demo module for pec build & docs. */
+/** Demo module for penguin-kit build & docs. */
 @Module({})
 export class DemoModule {}
 export default { modules: [DemoModule] };
@@ -45,19 +45,19 @@ export default { modules: [DemoModule] };
   return dir;
 }
 
-describe("pec CLI (build & docs)", () => {
+describe("penguin-kit CLI (alias: pek)", () => {
   it(
-    "runs `pec build` and `pec docs` with default flags",
+    "runs `penguin-kit build` and `penguin-kit docs` with default flags",
     () => {
       const dir = makePlugin();
-      const buildRes = spawnSync(process.execPath, [PEC_BIN, "build"], {
+      const buildRes = spawnSync(process.execPath, [BIN, "build"], {
         cwd: dir,
         encoding: "utf8",
       });
       expect(buildRes.status, buildRes.stderr).toBe(0);
       expect(fs.existsSync(path.join(dir, "ifaces.json"))).toBe(true);
 
-      const docsRes = spawnSync(process.execPath, [PEC_BIN, "docs"], {
+      const docsRes = spawnSync(process.execPath, [BIN, "docs"], {
         cwd: dir,
         encoding: "utf8",
       });
@@ -71,7 +71,7 @@ describe("pec CLI (build & docs)", () => {
   it(
     "rejects unknown subcommands with exit code 2",
     () => {
-      const res = spawnSync(process.execPath, [PEC_BIN, "nope"], { encoding: "utf8" });
+      const res = spawnSync(process.execPath, [BIN, "nope"], { encoding: "utf8" });
       expect(res.status).toBe(2);
       expect(res.stderr).toContain("unknown command");
     },
