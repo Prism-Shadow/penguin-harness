@@ -7,7 +7,6 @@ import { ParetoPlot } from "./charts/pareto-chart";
 export function ComparisonResults({ comparison }: { comparison: LeaderboardComparison }) {
   const t = S.hub.leaderboards.comparison;
   const [showOutliers, setShowOutliers] = useState(false);
-  const featuredKey = comparison.rows.find((row) => row.candidate)?.id;
   const points = comparison.rows.flatMap((row) =>
     row.meanCostUsd === null
       ? []
@@ -20,7 +19,7 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
           },
         ],
   );
-  const colours = boardColours(points.filter((point) => point.key === featuredKey));
+  const colours = boardColours(points);
   // Keep the dense part of the reference plot legible, with the two high-cost points available.
   const outliers = points.filter((point) => point.cost >= 0.25);
   const visible = showOutliers ? points : points.filter((point) => !outliers.includes(point));
@@ -48,13 +47,9 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
         nameOf={(entry) => ({ method: entry.name, model: comparison.model })}
         colourOf={colours.of}
         colourPoints={false}
-        featuredKey={featuredKey}
+        comparisonLayout
       />
       <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-600 dark:text-gray-400">
-        <span className="flex items-center gap-2">
-          <span className="size-2.5 rounded-full bg-brand-600 dark:bg-brand-300" />
-          Penguin
-        </span>
         <span className="flex items-center gap-2">
           <span className="size-2 bg-gray-800 dark:bg-gray-200" />
           {S.hub.leaderboards.frontier}
