@@ -24,7 +24,7 @@ import { projectDir, readPluginTable } from "@prismshadow/penguin-core";
 import { moduleDefOf, type ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { ToolModelBindingsResponse } from "@prismshadow/penguin-library-model";
 import type { PluginCliCommandRunResponse, SessionCreateResponse } from "../src/api/types.js";
-import { PluginHost } from "../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import {
   apiClient,
   createTestApp,

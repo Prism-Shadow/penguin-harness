@@ -24,8 +24,8 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Resources, Opaque, ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { ServerConfig } from "../config.js";
 import type { CliLaunch } from "../services/cli-shim.js";
-import type { AuthRuntimeState } from "../auth/runtime-state.js";
-import { newAuthRuntimeState } from "../auth/runtime-state.js";
+import type { AuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
+import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
 import type { ChannelHub, Channel } from "../runtime/channel.js";
 import type { ProxySettings } from "../net/proxy.js";
 import type { HmrHost, Hmr as HmrControlOf } from "@prismshadow/penguin-hmr";
@@ -33,7 +33,7 @@ import type { PlatformApi } from "./platform.js";
 
 /** The control object the entry built (hmrMain): `current()` and `upgrade()`. */
 export type HmrControlApi = HmrControlOf<PlatformApi>;
-import type { DesktopService } from "../services/desktop-service.js";
+import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import { Interface, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 
 /**

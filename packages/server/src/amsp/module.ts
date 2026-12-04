@@ -13,7 +13,7 @@
  */
 import { Bind, Component, Module, Use } from "@prismshadow/penguin-core/kernel";
 import type { Hono } from "hono";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { AgentApiRepo } from "@prismshadow/penguin-library-agent-api/agent-api-repo";
 import type { Channels, Clock, Log } from "../hmr/capabilities.js";
 import { AgentApi } from "@prismshadow/penguin-library-agent-api";
@@ -24,7 +24,7 @@ import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { SessionManager, Sessions, SessionServiceIface } from "../runtime/session-manager.js";
-import type { SessionService } from "../services/session-service.js";
+import type { SessionService } from "@prismshadow/penguin-library-session/session-service";
 import { amspRoutes } from "./routes.js";
 import { agentApiTryRoutes } from "./try-route.js";
 

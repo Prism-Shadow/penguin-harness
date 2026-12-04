@@ -7,7 +7,7 @@
  * repo, and it re-exports the moved shapes for the server's own import paths.
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import { MODELSCOPE_PROVIDER_ID } from "../model-catalog/catalog.js";
+import { MODELSCOPE_PROVIDER_ID } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { normalizeModelScopeBridgeUrl } from "../config.js";
 import { Config } from "../hmr/capabilities.js";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";

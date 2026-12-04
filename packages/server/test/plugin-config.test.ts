@@ -30,9 +30,9 @@ import {
   applyUpdate,
   parsePluginConfiguration,
   resolveTable,
-} from "../src/plugin/config.js";
-import { PluginConfigPage } from "../src/plugin/config-page.js";
-import { PluginHost } from "../src/plugin/host.js";
+} from "@prismshadow/penguin-library-plugin/config";
+import { PluginConfigPage } from "@prismshadow/penguin-library-plugin/config-page";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { apiClient, createTestApp, loginAdmin, provisionUser, tokenClient } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 

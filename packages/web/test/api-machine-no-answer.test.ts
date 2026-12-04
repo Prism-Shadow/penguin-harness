@@ -138,14 +138,18 @@ describe("an unanswered read and HTTP", () => {
     expect(fetches).toEqual([]);
   });
 
-  it.each(["identity_changed", "socket_unserializable"])(
+  it.each([
+    ["identity_changed", "identity_changed"],
+    ["session_revoked", "session_revoked"],
+    ["socket_unserializable", "network_error"],
+  ] as const)(
     "does not fall back to HTTP for a local read refused with %s",
-    async (reason) => {
+    async (reason, code) => {
       hub.answer = () => new Error(reason);
       const http = vi.fn(async () => Response.json({ projects: [] }));
       vi.stubGlobal("fetch", http);
 
-      await expect(apiFetch("/api/projects")).rejects.toMatchObject({ code: "network_error" });
+      await expect(apiFetch("/api/projects")).rejects.toMatchObject({ code });
       expect(http).not.toHaveBeenCalled();
     },
   );

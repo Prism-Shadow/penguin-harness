@@ -10,8 +10,8 @@
  * - Neither, and not running: a request — never from the system.
  */
 import { describe, expect, it } from "vitest";
-import { moduleStep } from "../src/plugin/module-rule.js";
-import type { ModuleFacts, ModuleStep } from "../src/plugin/module-rule.js";
+import { moduleStep } from "@prismshadow/penguin-library-plugin/module-rule";
+import type { ModuleFacts, ModuleStep } from "@prismshadow/penguin-library-plugin/module-rule";
 
 const NONE: ModuleFacts = {
   listed: false,

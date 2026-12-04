@@ -173,16 +173,20 @@ const SRC_RULES: ScanRules = {
 };
 
 /** A library web half's spelling: its modules sit one level down, the entry `index.ts` is the composition root. */
-const libraryRules = (): ScanRules => ({
-  compositionRoot: "index.ts",
-  moduleDirOf: (file) => {
-    const match = /^([^/]+)\//.exec(file);
-    return match === null ? null : match[1]!;
-  },
-  libraryMayImport: () => false,
-  isIndexFile: (target) => /^([^/]+)\/index\.tsx?$/.test(target),
-  compositionRootMayImportIndex: true,
-});
+const libraryRules = (root: string): ScanRules => {
+  const isModuleSubdir = (name: string) =>
+    existsSync(join(root, name, "index.ts")) || existsSync(join(root, name, "index.tsx"));
+  return {
+    compositionRoot: "index.ts",
+    moduleDirOf: (file) => {
+      const match = /^([^/]+)\//.exec(file);
+      return match !== null && isModuleSubdir(match[1]!) ? match[1]! : null;
+    },
+    libraryMayImport: () => false,
+    isIndexFile: (target) => /^([^/]+)\/index\.tsx?$/.test(target),
+    compositionRootMayImportIndex: true,
+  };
+};
 
 /** Applies the rules to a set of files; `read` and `isFile` take root-relative paths. */
 function scan(
@@ -256,10 +260,13 @@ function scanLibrary(domain: string): Scan {
     }
   };
   const result = scan(
-    sourceFiles(root),
+    // The half's own test directory is a consumer, not production surface: its tests reach the
+    // host through the app's test aliases, so the module rules that keep the half's faces apart
+    // don't read it (the terminal half's test/ predated this explicit skip).
+    sourceFiles(root).filter((rel) => !rel.startsWith("test/")),
     (rel) => readFileSync(join(root, rel), "utf8"),
     isFile,
-    libraryRules(),
+    libraryRules(root),
   );
   const prefix = libraryPrefix(domain);
   return {
@@ -389,12 +396,17 @@ describe("module boundaries in packages/web/src and the library web halves", () 
   it("scans the library web halves the app compiles in", () => {
     expect(Object.keys(LIBRARY_ROOTS).sort()).toEqual([
       "agent",
+      "auth",
       "machine",
+      "messaging",
       "model",
+      "observability",
       "organization",
+      "plugin",
       "project",
       "sandbox",
       "session",
+      "setting",
       "terminal",
       "trace",
       "workbench",

@@ -92,8 +92,8 @@ import {
   installChannel,
   installFromRegistry,
   OFFICIAL_REGISTRY,
-} from "../src/plugin/direct-install.js";
-import type { WithoutNpm } from "../src/plugin/direct-install.js";
+} from "@prismshadow/penguin-library-plugin/direct-install";
+import type { WithoutNpm } from "@prismshadow/penguin-library-plugin/direct-install";
 import {
   assetFileName,
   digestOf,
@@ -101,13 +101,13 @@ import {
   npm as realNpm,
   PluginInstallError,
   type NpmRun,
-} from "../src/plugin/install.js";
-import { platformRefusal } from "../src/plugin/npm-requirement.js";
-import { NpmPluginPackages } from "../src/plugin/packages.js";
-import { placePackage, type PrefixOps } from "../src/plugin/prefix-place.js";
-import type { PluginProxyRule } from "../src/plugin/registry.js";
-import { readPackageTarball, TarballError } from "../src/plugin/tarball.js";
-import { pickRegistryVersion, savedRange } from "../src/plugin/version-pick.js";
+} from "@prismshadow/penguin-library-plugin/install";
+import { platformRefusal } from "@prismshadow/penguin-library-plugin/npm-requirement";
+import { NpmPluginPackages } from "@prismshadow/penguin-library-plugin/packages";
+import { placePackage, type PrefixOps } from "@prismshadow/penguin-library-plugin/prefix-place";
+import type { PluginProxyRule } from "@prismshadow/penguin-library-plugin/registry";
+import { readPackageTarball, TarballError } from "@prismshadow/penguin-library-plugin/tarball";
+import { pickRegistryVersion, savedRange } from "@prismshadow/penguin-library-plugin/version-pick";
 import {
   fakeFetch,
   fetchFailed,

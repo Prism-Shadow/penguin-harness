@@ -20,7 +20,7 @@ import {
   linkPluginDirectory,
   prefixDependencies,
   PluginInstallError,
-} from "../src/plugin/install.js";
+} from "@prismshadow/penguin-library-plugin/install";
 import { decorators, lower } from "./plugin-fixtures.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

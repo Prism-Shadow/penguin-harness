@@ -18,7 +18,7 @@ import fs from "node:fs/promises";
 import { parseManifest, type ModuleDef } from "@prismshadow/penguin-core/kernel";
 import { projectConfigPath } from "@prismshadow/penguin-core";
 import type { ToolModelBindingsResponse } from "@prismshadow/penguin-library-model";
-import { PluginHost } from "../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { ToolModelCandidate } from "../src/services/tool-model-bindings.js";
 import { validBindings } from "../src/services/tool-model-bindings.js";
 import type { ModelsResponse } from "../src/api/types.js";

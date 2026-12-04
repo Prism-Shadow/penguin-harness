@@ -520,3 +520,13 @@ export interface Employment {
   title: string;
   status: OrgStatus;
 }
+
+/** DELETE /api/projects/:projectId/agents/:agentId (202). */
+export interface AgentDeleteResponse {
+  deletion: AgentDeletionInfo;
+}
+
+/** GET /api/projects/:projectId/agent-deletions/:deletionId. */
+export interface AgentDeletionResponse {
+  deletion: AgentDeletionInfo;
+}

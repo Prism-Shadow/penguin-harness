@@ -33,7 +33,7 @@ import type {
 } from "@prismshadow/penguin-library-project";
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Log } from "../../hmr/capabilities.js";
 import type { AgentLifecycle } from "../../mechanisms/agents.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";
@@ -43,7 +43,7 @@ import { SEMANTIC_ID_RULES, contributedIdRule, projectIdRule } from "../../servi
 import { HOST_ID_KINDS } from "../../services/semantic-id-kinds.js";
 import type { SemanticIdKinds } from "../../services/semantic-id-kinds.js";
 import { suggestSemanticId } from "../../services/semantic-id-suggest.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   optionalStringArray,
   readJson,

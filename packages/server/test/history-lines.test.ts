@@ -47,15 +47,19 @@ import type {
   HistoryStreamError,
   HistoryWindowPart,
 } from "../src/api/types.js";
-import { assembleWindow } from "../src/services/history-layout.js";
+import { assembleWindow } from "@prismshadow/penguin-library-trace/history-layout";
 import {
   anchorOf,
   encodeHistoryHave,
   hiAnchorRange,
   historyFileKey,
   loAnchorRange,
-} from "../src/services/history-wire.js";
-import { FRAME_TEXT_BUDGET, LineCommitter, frameBytes } from "../src/socket/line-frames.js";
+} from "@prismshadow/penguin-library-trace/history-wire";
+import {
+  FRAME_TEXT_BUDGET,
+  LineCommitter,
+  frameBytes,
+} from "@prismshadow/penguin-library-http/socket-line-frames";
 import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, loginAdmin, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

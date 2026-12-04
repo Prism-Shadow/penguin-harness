@@ -1,5 +1,5 @@
 /**
- * The "Create with AI" panel (src/features/ai-create/ai-create-panel.tsx): the example whose
+ * The "Create with AI" panel (library/agent/src/web/ai-create/ai-create-panel.tsx): the example whose
  * prompt the draft still equals is the selected one, and the full-prompt fold shows what is
  * actually sent.
  */
@@ -7,8 +7,8 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { AiCreatePanel } from "../src/features/ai-create/ai-create-panel";
-import { composeAiPrompt } from "../src/features/ai-create/ai-create-prompt";
+import { AiCreatePanel } from "@prismshadow/penguin-library-agent/web/ai-create/ai-create-panel";
+import { composeAiPrompt } from "@prismshadow/penguin-library-agent/web/ai-create/ai-create-prompt";
 import { S } from "../src/lib/strings";
 
 const agents = [{ agentId: "default_agent", name: "Penguin" } as AgentSummary];

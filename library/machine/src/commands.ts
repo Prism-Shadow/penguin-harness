@@ -265,16 +265,18 @@ export function unpackStoreCommand(platform: RemotePlatform, layout: RemoteLayou
     // modules remain usable. Different files are replaced atomically after the complete transfer.
     const publish = [
       "$ErrorActionPreference = 'Stop'",
-      "$src = Join-Path $env:PENGUIN_HMR_STAGE 'store'",
+      "$rawSrc = Join-Path $env:PENGUIN_HMR_STAGE 'store'",
       "$dst = Join-Path ([IO.Path]::GetDirectoryName($env:PENGUIN_HMR_STAGE)) 'store'",
-      "if ([IO.Directory]::Exists($src)) { foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -File -Force) { " +
+      "if ([IO.Directory]::Exists($rawSrc)) { " +
+        "$src = (Get-Item -LiteralPath $rawSrc).FullName; " +
+        "foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -File -Force) { " +
         "$to = Join-Path $dst ($file.FullName.Substring($src.Length + 1)); " +
-        "$sourceHash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash; " +
-        "if ([IO.File]::Exists($to) -and ((Get-FileHash -LiteralPath $to -Algorithm SHA256).Hash -eq $sourceHash)) { continue }; " +
+        "$bytes = [IO.File]::ReadAllBytes($file.FullName); " +
+        "if ([IO.File]::Exists($to) -and [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($to), $bytes)) { continue }; " +
         "[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to)); " +
         "if ([IO.File]::Exists($to)) { [IO.File]::Replace($file.FullName, $to, [NullString]::Value) } else { " +
         "try { [IO.File]::Move($file.FullName, $to) } catch { " +
-        "if (-not ([IO.File]::Exists($to) -and ((Get-FileHash -LiteralPath $to -Algorithm SHA256).Hash -eq $sourceHash))) { throw } } } } }",
+        "if (-not ([IO.File]::Exists($to) -and [Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes($to), $bytes))) { throw } } } } }",
     ].join("; ");
     return (
       `mkdir ${cmdQuote(stage)}` +

@@ -3,6 +3,7 @@
 - **Date:** 2026-12-01
 - **Type:** fix
 - **Scope:** `library/machine`, `server`, `web`
+- **PR:** [#1995](https://github.com/Prism-Shadow/penguin-harness/pull/1995)
 
 [中文版](2026-12-01-hmr-replication-and-boot-recovery.zh.md)
 
