@@ -88,6 +88,7 @@ export interface IfaceTable {
 /** The table as functions take it: the full form, or just the interface map. */
 export type TableLike = IfaceTable | Record<string, IfaceDecl>;
 
+/** Normalizes a {@link TableLike} (full {@link IfaceTable}, bare interface map, or `undefined`) into a full {@link IfaceTable}. */
 export function tableOf(t: TableLike | undefined): IfaceTable {
   if (t === undefined) return { ifaces: {}, types: {} };
   if ("ifaces" in t && "types" in t && typeof t.ifaces === "object" && !("methods" in t.ifaces)) {
@@ -96,6 +97,7 @@ export function tableOf(t: TableLike | undefined): IfaceTable {
   return { ifaces: t as Record<string, IfaceDecl>, types: {} };
 }
 
+/** A single structural mismatch reported when an offered interface does not satisfy a required interface. */
 export interface Mismatch {
   /** The method or field. */
   method: string;

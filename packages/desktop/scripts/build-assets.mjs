@@ -76,6 +76,10 @@ const { copyMarketCovers } = await import(
   pathToFileURL(path.join(repoRoot, "scripts", "market-covers.mjs")).href
 );
 copyMarketCovers(repoRoot, distDir);
+const { copyDocsBundle } = await import(
+  pathToFileURL(path.join(repoRoot, "scripts", "docs-bundle.mjs")).href
+);
+copyDocsBundle(repoRoot, distDir);
 
 const iconSrc = path.join(pkgDir, "build", "icon.png");
 if (!fs.existsSync(iconSrc)) {

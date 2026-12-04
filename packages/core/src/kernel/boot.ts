@@ -47,6 +47,7 @@ export interface Resources {
   disposeGroup?(group: string): void;
 }
 
+/** Boot context passed to {@link Impl.create}: live resource registry and self-cleaning effect registration. */
 export interface NodeCtx {
   resources: Resources;
   /** Self-cleaning registration: collected disposers are drained at dispose. */
@@ -74,8 +75,10 @@ export interface Impl<A extends Park = Park, C extends Json = Json> {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
+/** Type-erased {@link Impl} used in heterogeneous child implementation maps. */
 export type AnyImpl = Impl<any, any>;
 
+/** Error thrown by {@link boot} when context validation, migration, child booting, or method-set verification fails. */
 export class BootError extends Error {
   constructor(message: string) {
     super(message);
@@ -108,6 +111,7 @@ function isKeyedInst(child: NodeInst | KeyedInst): child is KeyedInst {
   return "kind" in child && child.kind === "keyed";
 }
 
+/** A live booted node tree holding its runtime `api`, declaring `iface`, `park()`, and `dispose()`. */
 export interface Instance<A extends Park = Park> {
   api: A;
   iface: Iface<A, Json>;
@@ -312,6 +316,7 @@ function disposeNode(node: NodeInst): void {
   node.disposers.length = 0;
 }
 
+/** Boots an {@link Iface} tree bottom-up from a parked context document, verifying schemas, migrations, and method sets. */
 export async function boot<A extends Park, C extends Json>(
   impl: Impl<A, C>,
   iface: Iface<A, C>,

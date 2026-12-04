@@ -130,6 +130,7 @@ function backendPrefs(store: UiPrefsStore) {
   };
 }
 
+/** Built-in browser automation HTTP routes and WebSocket upgrades under `/api/builtin-browser`. */
 @Module({
   contributes: {
     "HttpModule.routes": [

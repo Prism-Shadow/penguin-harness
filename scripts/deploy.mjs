@@ -59,6 +59,7 @@ import { checkoutFacts, originUrl } from "./build-git-stamp.mjs";
 import { compilePushBundle, pushBundleOptions } from "./push-bundle.mjs";
 import { FAR_SIDE_SCRIPTS } from "./far-side-scripts.mjs";
 import { MARKET_COVERS_NAME, MARKET_COVERS_SOURCE, marketCoverFiles } from "./market-covers.mjs";
+import { DOCS_BUNDLE_NAME, DOCS_BUNDLE_SOURCE, ensureDocsBundle } from "./docs-bundle.mjs";
 import { buildBuiltinPlugins } from "./build-plugins.mjs";
 import { shippedCliPackages } from "./gen-cli-modules.mjs";
 import { archiveName, packArchive, prefixPackages } from "./asset-archives.mjs";
@@ -423,6 +424,14 @@ async function readNativeAssets() {
     marketCoverFiles(ROOT).map((rel) => ({
       rel: `${MARKET_COVERS_NAME}/${rel}`,
       abs: path.join(ROOT, MARKET_COVERS_SOURCE, ...rel.split("/")),
+      exec: false,
+    })),
+  );
+  // Pre-generated Markdown guides + AST API reference bundle for runtime $PENGUIN_HOME/docs hot-update.
+  files[`archives/${DOCS_BUNDLE_NAME}.tgz`] = await packArchive(
+    ensureDocsBundle(ROOT).map((rel) => ({
+      rel: `${DOCS_BUNDLE_NAME}/${rel}`,
+      abs: path.join(ROOT, DOCS_BUNDLE_SOURCE, ...rel.split("/")),
       exec: false,
     })),
   );

@@ -15,6 +15,7 @@ import { type } from "arktype";
 import type { Type } from "arktype";
 import type { Json } from "./json.js";
 
+/** Strict parse failure classifying unknown, missing, and invalid document paths. */
 export interface ParseFail {
   ok: false;
   /** Paths present in the document but unknown to the schema (would be discarded). */
@@ -25,8 +26,10 @@ export interface ParseFail {
   invalid: string[];
 }
 
+/** Result returned by {@link Schema.strictParse}: either a parsed context value or a {@link ParseFail}. */
 export type ParseResult<C extends Json = Json> = { ok: true; value: C } | ParseFail;
 
+/** Structural validation contract for a node's parked JSON context document. */
 export interface Schema<C extends Json = Json> {
   strictParse(doc: Json | undefined, path?: string): ParseResult<C>;
   /** Serializable self-description (the snapshot equation's "interface is data"). */
