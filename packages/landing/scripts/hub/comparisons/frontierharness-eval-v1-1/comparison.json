@@ -16,7 +16,7 @@
       "version": "0.164.0+baseten-catalog.1",
       "passed": 167,
       "trials": 248,
-      "meanCostUsd": 0.15953303,
+      "meanCostUsd": 0.159625,
       "costTrials": 247
     },
     {
@@ -25,7 +25,7 @@
       "version": "0.17.0",
       "passed": 171,
       "trials": 248,
-      "meanCostUsd": 0.15036721,
+      "meanCostUsd": 0.152923,
       "costTrials": 243
     },
     {
@@ -34,7 +34,7 @@
       "version": "2.1.308",
       "passed": 169,
       "trials": 248,
-      "meanCostUsd": 0.19063182,
+      "meanCostUsd": 0.194042,
       "costTrials": 243
     },
     {
@@ -53,7 +53,7 @@
       "version": "1.0.67",
       "passed": 164,
       "trials": 248,
-      "meanCostUsd": 0.18403154,
+      "meanCostUsd": 0.187716,
       "costTrials": 240
     },
     {
@@ -62,7 +62,7 @@
       "version": "2.2.7",
       "passed": 159,
       "trials": 248,
-      "meanCostUsd": 0.16882109,
+      "meanCostUsd": 0.173358,
       "costTrials": 248
     },
     {
@@ -71,7 +71,7 @@
       "version": "2.4.6",
       "passed": 161,
       "trials": 248,
-      "meanCostUsd": 0.13905945,
+      "meanCostUsd": 0.142399,
       "costTrials": 244
     },
     {
@@ -80,8 +80,8 @@
       "version": "2.3.1",
       "passed": 165,
       "trials": 248,
-      "meanCostUsd": 0.17190755,
-      "costTrials": 243
+      "meanCostUsd": 0.175439,
+      "costTrials": 244
     },
     {
       "id": "cline-cli",
@@ -89,7 +89,7 @@
       "version": "3.0.73",
       "passed": 157,
       "trials": 248,
-      "meanCostUsd": 0.47864471,
+      "meanCostUsd": 0.544558,
       "costTrials": 242
     },
     {
@@ -98,8 +98,8 @@
       "version": "0.2.1-rc.3",
       "passed": 158,
       "trials": 248,
-      "meanCostUsd": 0.15813053,
-      "costTrials": 243
+      "meanCostUsd": 0.162958,
+      "costTrials": 244
     },
     {
       "id": "deepseek-creator",
@@ -107,8 +107,8 @@
       "version": "0.2.1-rc.3",
       "passed": 161,
       "trials": 248,
-      "meanCostUsd": 0.17036018,
-      "costTrials": 237
+      "meanCostUsd": 0.177554,
+      "costTrials": 239
     },
     {
       "id": "deepseek-code",
@@ -116,7 +116,7 @@
       "version": "0.2.1-rc.3",
       "passed": 159,
       "trials": 248,
-      "meanCostUsd": 0.15295785,
+      "meanCostUsd": 0.155784,
       "costTrials": 244
     },
     {
@@ -125,8 +125,8 @@
       "version": "0.22.5",
       "passed": 155,
       "trials": 248,
-      "meanCostUsd": 0.18535344,
-      "costTrials": 239
+      "meanCostUsd": 0.196438,
+      "costTrials": 241
     },
     {
       "id": "deepseek-standard",
@@ -134,8 +134,8 @@
       "version": "0.2.1-rc.3",
       "passed": 154,
       "trials": 248,
-      "meanCostUsd": 0.16769641,
-      "costTrials": 237
+      "meanCostUsd": 0.181065,
+      "costTrials": 239
     },
     {
       "id": "pi",
@@ -143,7 +143,7 @@
       "version": "1.4.0",
       "passed": 152,
       "trials": 248,
-      "meanCostUsd": 0.12708802,
+      "meanCostUsd": 0.128765,
       "costTrials": 246
     },
     {
@@ -152,7 +152,7 @@
       "version": "1.19.4",
       "passed": 152,
       "trials": 248,
-      "meanCostUsd": 0.10664482,
+      "meanCostUsd": 0.108376,
       "costTrials": 244
     },
     {
@@ -161,8 +161,8 @@
       "version": "18.12.6",
       "passed": 143,
       "trials": 248,
-      "meanCostUsd": 0.13566588,
-      "costTrials": 231
+      "meanCostUsd": 0.143936,
+      "costTrials": 245
     },
     {
       "id": "alma",
@@ -170,7 +170,7 @@
       "version": "0.4.212",
       "passed": 155,
       "trials": 248,
-      "meanCostUsd": 0.1507018,
+      "meanCostUsd": 0.155502,
       "costTrials": 244
     },
     {
@@ -179,7 +179,7 @@
       "version": "0.2.2-dev.92.20261019",
       "passed": 150,
       "trials": 248,
-      "meanCostUsd": 0.11682489,
+      "meanCostUsd": 0.116825,
       "costTrials": 248
     },
     {
@@ -188,8 +188,8 @@
       "version": "0.6.13",
       "passed": 149,
       "trials": 248,
-      "meanCostUsd": 0.14859028,
-      "costTrials": 243
+      "meanCostUsd": 0.153668,
+      "costTrials": 244
     },
     {
       "id": "antigravity-cli",
@@ -197,7 +197,7 @@
       "version": "1.4.6",
       "passed": 146,
       "trials": 248,
-      "meanCostUsd": 0.16413757,
+      "meanCostUsd": 0.171634,
       "costTrials": 241
     },
     {
@@ -206,8 +206,8 @@
       "version": "1.0.103",
       "passed": 145,
       "trials": 248,
-      "meanCostUsd": 0.26891515,
-      "costTrials": 242
+      "meanCostUsd": 0.287451,
+      "costTrials": 245
     },
     {
       "id": "exo",
@@ -215,7 +215,7 @@
       "version": "825318306c0e",
       "passed": 134,
       "trials": 248,
-      "meanCostUsd": 0.18073284,
+      "meanCostUsd": 0.181438,
       "costTrials": 247
     }
   ],

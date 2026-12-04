@@ -38,6 +38,7 @@ interface PlotAxis<Entry> {
   id: Axis;
   label?: string;
   value: (entry: Entry) => number;
+  formatValue?: (value: number) => string;
 }
 
 const AXES: readonly [PlotAxis<LeaderboardEntry>, ...PlotAxis<LeaderboardEntry>[]] = [
@@ -119,22 +120,24 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
   colourPoints,
   axes,
   scoreLabel = S.hub.leaderboards.score,
-  compact = false,
+  featuredKey,
 }: PlotProps<Entry> & {
   axes: readonly [PlotAxis<Entry>, ...PlotAxis<Entry>[]];
   scoreLabel?: string;
-  compact?: boolean;
+  featuredKey?: string;
 }) {
   const t = S.hub.leaderboards;
   /** The frontier's step line: the accent beside gray points, ink beside coloured ones. */
+  const featured = featuredKey !== undefined;
   const LINE =
-    compact || colourPoints
+    featured || colourPoints
       ? "stroke-gray-700 dark:stroke-gray-300"
       : "stroke-brand-600 dark:stroke-brand-300";
   const [axisId, setAxisId] = useState<Axis>(axes[0].id);
   const selectedAxis = axes.find((option) => option.id === axisId) ?? axes[0];
   const axis = selectedAxis.id;
   const xLabel = axisName(selectedAxis);
+  const formatX = selectedAxis.formatValue ?? ((value: number) => formatAlong(axis, value));
   const [wrapRef, width] = useWidth<HTMLDivElement>();
   const [font, setFont] = useState("");
   const [active, setActive] = useState<number | null>(null);
@@ -146,6 +149,7 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
   if (entries.length === 0) return null;
 
   const labels = labelsOf(entries, nameOf);
+  const emphasized = (i: number) => entries[i]!.key === featuredKey;
   const points = entries.map((entry) => ({ x: selectedAxis.value(entry), y: entry.value }));
   const onFrontier = frontierOf(points);
   /** Point indices left to right: the keyboard's order, and the step line's. */
@@ -154,7 +158,7 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
     .sort((a, b) => points[a]!.x - points[b]!.x || points[b]!.y - points[a]!.y);
   const frontier = order.filter((i) => onFrontier[i]);
 
-  const height = compact ? 230 : width < 480 ? 260 : 320;
+  const height = width < 480 ? 260 : 320;
   const [xLo, xHi] = padded(points.map((p) => p.x));
   const xScale = niceScale(Math.max(0, xLo), xHi);
   const [yLo, yHi] = padded(points.map((p) => p.y));
@@ -207,7 +211,13 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
     // Frontier points are labelled first, then the rest from the best score down.
     const queue = points
       .map((_, i) => i)
-      .sort((a, b) => Number(onFrontier[b]) - Number(onFrontier[a]) || points[b]!.y - points[a]!.y);
+      .filter((i) => !featured || onFrontier[i] || emphasized(i))
+      .sort(
+        (a, b) =>
+          Number(emphasized(b)) - Number(emphasized(a)) ||
+          Number(onFrontier[b]) - Number(onFrontier[a]) ||
+          points[b]!.y - points[a]!.y,
+      );
     const gap = RADIUS + 4;
     for (const i of queue) {
       const p = at[i]!;
@@ -244,7 +254,7 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
   const placed = width > 0 && font ? placeLabels() : [];
 
   const pointText = (i: number) =>
-    t.paretoPoint(labels[i]!, formatScore(points[i]!.y), xLabel, formatAlong(axis, points[i]!.x));
+    t.paretoPoint(labels[i]!, formatScore(points[i]!.y), xLabel, formatX(points[i]!.x));
   const summary = t.paretoSummary(
     xLabel,
     order.map(pointText),
@@ -294,11 +304,15 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
   // Frontier points are drawn last, over the rest.
   const drawOrder = points
     .map((_, i) => i)
-    .sort((a, b) => Number(onFrontier[a]) - Number(onFrontier[b]));
+    .sort(
+      (a, b) =>
+        Number(emphasized(a)) - Number(emphasized(b)) ||
+        Number(onFrontier[a]) - Number(onFrontier[b]),
+    );
 
   return (
     <div>
-      {!compact && (
+      {!featured && (
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
           {axes.length > 1 && (
             <SiteSegmented
@@ -348,7 +362,7 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
         onFocus={onFocus}
         onKeyDown={onKeyDown}
         onBlur={() => setActive(null)}
-        className={`relative rounded-sm ${compact ? "" : "mt-4"} ${CHART_FOCUS}`}
+        className={`relative rounded-sm ${featured ? "" : "mt-4"} ${CHART_FOCUS}`}
         style={{ height }}
       >
         {width > 0 && font && (
@@ -422,8 +436,8 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
               <path
                 d={step}
                 fill="none"
-                strokeWidth={compact ? 1.5 : 2}
-                strokeDasharray={compact ? "4 4" : undefined}
+                strokeWidth={featured ? 1.5 : 2}
+                strokeDasharray={featured ? "4 4" : undefined}
                 strokeLinejoin="round"
                 strokeLinecap="round"
                 className={LINE}
@@ -434,13 +448,15 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
                 key={`${entries[i]!.key}:${i}`}
                 cx={at[i]!.x}
                 cy={at[i]!.y}
-                r={RADIUS}
+                r={emphasized(i) ? RADIUS + 2 : RADIUS}
                 strokeWidth="2"
                 className={`stroke-white dark:stroke-gray-900 ${
-                  colourPoints
+                  colourPoints || emphasized(i)
                     ? colourOf(entries[i]!).fill
                     : onFrontier[i]
-                      ? "fill-brand-600 dark:fill-brand-300"
+                      ? featured
+                        ? "fill-gray-700 dark:fill-gray-300"
+                        : "fill-brand-600 dark:fill-brand-300"
                       : "fill-gray-400 dark:fill-gray-500"
                 }`}
               />
@@ -454,9 +470,11 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
                     y={label.y}
                     textAnchor={label.anchor}
                     className={`text-xs ${
-                      onFrontier[i]
-                        ? "fill-gray-900 dark:fill-gray-100"
-                        : "fill-gray-600 dark:fill-gray-400"
+                      emphasized(i)
+                        ? "fill-brand-700 font-semibold dark:fill-brand-300"
+                        : onFrontier[i]
+                          ? "fill-gray-900 dark:fill-gray-100"
+                          : "fill-gray-600 dark:fill-gray-400"
                     }`}
                   >
                     {labels[i]}
@@ -496,7 +514,7 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
               <span>
                 {xLabel}{" "}
                 <span className="text-gray-900 dark:text-gray-100">
-                  {formatAlong(axis, points[focused]!.x)}
+                  {formatX(points[focused]!.x)}
                 </span>
               </span>
             </div>

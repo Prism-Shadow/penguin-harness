@@ -621,21 +621,8 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       /** Under the table: what the ± and the score bar's whiskers are. */
       tableNote: "± and the whiskers are one standard deviation.",
       comparison: {
-        title: "Upstream comparison",
-        scope: (taskCount: number, rounds: number) => `${taskCount} tasks × ${rounds} rounds`,
-        costNote: (covered: number, total: number) =>
-          `The plot shows ${covered} of ${total} configurations with complete token records. Costs use Baseten list prices. The dashed line marks the Pareto frontier.`,
-        methodNote:
-          "Penguin used Penguin Go in local Docker. The other configurations ran on Runta. Costs cover inference.",
         passRate: "Pass rate",
         meanCost: "Mean cost per task",
-        coverage: "Token coverage",
-        snapshot: (date: string) =>
-          `Ranked by four-round pass rate (upstream data retrieved ${date})`,
-        submitted: "Penguin submitted its own results for upstream review.",
-        scoring: "Public pass rates follow the FrontierHarness audit rules.",
-        traces: "Penguin trial traces",
-        upstream: "Upstream leaderboard",
       },
       /** A thinking level after the model's name, in the muted ink. */
       thinkingNote: (level: string) => ` (${level})`,

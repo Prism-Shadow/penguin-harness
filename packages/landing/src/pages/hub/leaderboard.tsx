@@ -288,14 +288,17 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
         {kind === "table" && shown.length > 0 && (
           <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">{t.tableNote}</p>
         )}
-        {kind === "pareto" && (
-          <ParetoChart
-            entries={shown}
-            nameOf={nameOf}
-            colourOf={colours.of}
-            colourPoints={colours.scatter}
-          />
-        )}
+        {kind === "pareto" &&
+          (board.comparison ? (
+            <ComparisonResults comparison={board.comparison} />
+          ) : (
+            <ParetoChart
+              entries={shown}
+              nameOf={nameOf}
+              colourOf={colours.of}
+              colourPoints={colours.scatter}
+            />
+          ))}
         {kind === "waffle" && (
           <WaffleChart
             entries={shown}
@@ -320,11 +323,6 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
           </div>
         )}
       </HubPanel>
-      {board.comparison && (
-        <HubPanel title={t.comparison.title} glyph="barChart" tone={TONE}>
-          <ComparisonResults comparison={board.comparison} />
-        </HubPanel>
-      )}
       <HubPanel title={t.method.title} glyph="hash" tone={TONE}>
         <MethodDetail
           entries={board.entries}

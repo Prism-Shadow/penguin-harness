@@ -787,7 +787,7 @@ describe("the hub readers", () => {
     const detail = hub.details.leaderboard["board-a"]!;
     expect(detail).toMatchObject({
       entryCount: 1,
-      comparison: { rows: [comparison.rows[0], { ...comparison.rows[1], meanCostUsd: null }] },
+      comparison: { rows: comparison.rows },
     });
     expect(detail.entries).toHaveLength(1);
     expect(detail.entries[0]?.cost).toBe(1.5);

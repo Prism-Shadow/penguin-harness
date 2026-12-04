@@ -606,20 +606,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       /** Under the table: what the ± and the score bar's whiskers are. */
       tableNote: "± 与误差棒均为 1 个标准差。",
       comparison: {
-        title: "上游评测对照",
-        scope: (taskCount: number, rounds: number) => `${taskCount} 题 × ${rounds} 轮`,
-        costNote: (covered: number, total: number) =>
-          `图中展示令牌记录完整的 ${covered}/${total} 组配置。成本按 Baseten 目录价重算，虚线为帕累托前沿。`,
-        methodNote:
-          "Penguin 用 Penguin Go 在本地 Docker 中运行，其余配置在 Runta 上运行。成本仅计推理费用。",
         passRate: "通过率",
         meanCost: "单题平均成本",
-        coverage: "令牌记录覆盖",
-        snapshot: (date: string) => `按四轮通过率排序（${date} 抓取上游数据）`,
-        submitted: "Penguin 的自测结果已提交，待上游审核。",
-        scoring: "公开成绩按 FrontierHarness 的审计规则统计。",
-        traces: "Penguin 实验 Trace",
-        upstream: "上游榜单",
       },
       /** A thinking level after the model's name, in the muted ink. */
       thinkingNote: (level: string) => `（${level}）`,

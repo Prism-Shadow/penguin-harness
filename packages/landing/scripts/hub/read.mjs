@@ -634,7 +634,7 @@ function readComparison(directory, entries) {
       version,
       passed,
       trials,
-      meanCostUsd: costTrials === trials ? meanCostUsd : null,
+      meanCostUsd,
       costTrials,
       candidate: candidate === true,
     };

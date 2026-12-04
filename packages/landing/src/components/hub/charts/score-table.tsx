@@ -92,19 +92,6 @@ export function Dot({ colour }: { colour: EntryColour }) {
   return <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${colour.dot}`} />;
 }
 
-/** The rank shown in the score table and in the upstream comparison. */
-export function RankBadge({ rank }: { rank: number }) {
-  return (
-    <span
-      className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-xs font-semibold tabular-nums ${
-        medalOf(rank) ?? "text-gray-500 dark:text-gray-400"
-      }`}
-    >
-      {rank}
-    </span>
-  );
-}
-
 export function ScoreTable({
   entries,
   all,
@@ -245,6 +232,8 @@ export function ScoreTable({
           {rows.map((entry, index) => {
             const isOpen = open.has(entry.key);
             const rowId = `${ids}-raw-${index}`;
+            const rank = rankOf(entry);
+            const medal = medalOf(rank);
             const named = (column: NameColumn, text: string, extra?: ReactNode) => (
               <span className="flex min-w-0 items-center gap-2">
                 {dotAt === column && <Dot colour={colourOf(entry)} />}
@@ -262,7 +251,13 @@ export function ScoreTable({
               <Fragment key={entry.key}>
                 <tr>
                   <td>
-                    <RankBadge rank={rankOf(entry)} />
+                    <span
+                      className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-xs font-semibold tabular-nums ${
+                        medal ?? "text-gray-500 dark:text-gray-400"
+                      }`}
+                    >
+                      {rank}
+                    </span>
                   </td>
                   {has("model") && (
                     <td>
@@ -354,7 +349,7 @@ export function ScoreTable({
 }
 
 /** A 0–100 bar for the score, with ± std as a whisker across its end. */
-export function ScoreBar({ value, std }: { value: number; std: number | null }) {
+function ScoreBar({ value, std }: { value: number; std: number | null }) {
   const clamp = (x: number) => Math.max(0, Math.min(100, x));
   const end = clamp(value);
   const lo = std === null ? end : clamp(value - std);
