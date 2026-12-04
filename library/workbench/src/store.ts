@@ -18,6 +18,7 @@
  * without a package.json is not a workbench.
  */
 import { randomBytes } from "node:crypto";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { removeLeftovers } from "./leftovers.js";
@@ -285,6 +286,69 @@ async function blockerOf(dir: string, rel: string): Promise<string | null> {
 const RESTORE_STAGING = `.restore${TMP_SUFFIX}`;
 
 /**
+ * Dot-marker inside a workbench folder recording the exact `revision` restored by an explicit
+ * `rollback()`. While the folder's source stays at that revision, automatic UI migration compiles
+ * a migrated build in `.build/<revision>/ui/` without overwriting the restored `ui/*.tsx` bytes on
+ * disk; any subsequent edit or archive import clears or supersedes the marker.
+ */
+export const PINNED_UI_REVISION_MARKER = ".pinned-ui-revision";
+
+export async function readPinnedUiRevision(dir: string): Promise<string | null> {
+  try {
+    const raw = (await fs.readFile(path.join(dir, PINNED_UI_REVISION_MARKER), "utf8")).trim();
+    return /^[0-9a-f]{12}$/.test(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writePinnedUiRevision(dir: string, revision: string | null): Promise<void> {
+  const marker = path.join(dir, PINNED_UI_REVISION_MARKER);
+  if (revision === null) {
+    await fs.rm(marker, { force: true }).catch(() => undefined);
+    return;
+  }
+  const staged = tempPath(marker);
+  try {
+    await fs.writeFile(staged, `${revision}\n`, "utf8");
+    await fs.rename(staged, marker);
+  } catch (err) {
+    await fs.rm(staged, { force: true }).catch(() => undefined);
+    throw err;
+  }
+}
+
+const dirLocks = new Map<string, Promise<unknown>>();
+
+function canonicalWorkbenchLockKey(dir: string): string {
+  const resolved = path.resolve(dir);
+  let parent = path.dirname(resolved);
+  try {
+    parent = fsSync.realpathSync.native(parent);
+  } catch {
+    // Parent directory may not exist yet before `mkdir`.
+  }
+  return path.join(parent, path.basename(resolved).normalize("NFC").toLowerCase());
+}
+
+/**
+ * Serializes source-replacing writers (`writeWorkbenchSource`, `restoreSource`, `migrateWorkbenchUi`)
+ * targeting the same workbench folder path so archive uploads, rollbacks, and on-load UI migrations
+ * never interleave file moves on one folder.
+ */
+export function withWorkbenchDirLock<T>(dir: string, run: () => Promise<T>): Promise<T> {
+  const k = canonicalWorkbenchLockKey(dir);
+  const next = (dirLocks.get(k) ?? Promise.resolve()).catch(() => undefined).then(run);
+  dirLocks.set(k, next);
+  void next
+    .finally(() => {
+      if (dirLocks.get(k) === next) dirLocks.delete(k);
+    })
+    .catch(() => undefined);
+  return next;
+}
+
+/**
  * Makes the folder's source exactly `files`, or leaves it as it was. The version's files are
  * written aside first; then every current source file, and whatever stands where a file of the
  * version goes (a file where a directory now is, or the reverse), moves aside, and the new files
@@ -297,8 +361,28 @@ export async function restoreSource(
   folder: WorkbenchFolder,
   files: readonly SourceFile[],
 ): Promise<void> {
+  return withWorkbenchDirLock(folder.dir, () => restoreSourceUnlocked(folder, files));
+}
+
+/** Restores `files` and atomically records `revision` as the pinned rollback target under one folder lock. */
+export async function restoreAndPinSource(
+  folder: WorkbenchFolder,
+  files: readonly SourceFile[],
+  revision: string,
+): Promise<void> {
+  return withWorkbenchDirLock(folder.dir, async () => {
+    await restoreSourceUnlocked(folder, files);
+    await writePinnedUiRevision(folder.dir, revision);
+  });
+}
+
+async function restoreSourceUnlocked(
+  folder: WorkbenchFolder,
+  files: readonly SourceFile[],
+): Promise<void> {
   const foreign = files.find((f) => !isSourcePath(f.rel));
   if (foreign) throw new Error(`that version holds ${foreign.rel}, which is not workbench source`);
+  const latest = (await readFolder(folder.dir, folder.id)) ?? folder;
   await removeLeftovers(folder.dir, RESTORE_STAGING);
   const staging = await fs.mkdtemp(path.join(folder.dir, RESTORE_STAGING));
   const incoming = path.join(staging, "new");
@@ -316,7 +400,7 @@ export async function restoreSource(
       await fs.writeFile(path.join(incoming, String(i)), file.body);
     }
     let set = 0;
-    for (const rel of folder.files) {
+    for (const rel of latest.files) {
       const current = path.join(folder.dir, rel);
       if (await fs.lstat(current).catch(() => null))
         await move(current, path.join(aside, String(set++)));

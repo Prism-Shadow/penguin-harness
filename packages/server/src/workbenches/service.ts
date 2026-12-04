@@ -116,8 +116,10 @@ import {
   writeLoadStatus,
 } from "@prismshadow/penguin-library-workbench/compile";
 import {
+  compilePinnedWorkbenchUi,
   compileWorkbenchUi,
   hasTsxPages,
+  migrateWorkbenchUi,
   type UiBuild,
 } from "@prismshadow/penguin-library-workbench/compile-ui";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
@@ -142,11 +144,13 @@ import {
   listFolders,
   readFolder,
   readLoadedSource,
+  readPinnedUiRevision,
   readState,
-  restoreSource,
+  restoreAndPinSource,
   STATE_FILE,
   UI_DIR,
   workbenchesDir,
+  writePinnedUiRevision,
   writeState,
   writeSwitch,
   type WorkbenchFolder,
@@ -729,14 +733,26 @@ export class WorkbenchService implements Workbenches {
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
     const folder = await this.folder(projectId, agentId, workbenchId);
+    const k = key(projectId, agentId, workbenchId);
     if (!/^[0-9a-f]{12}$/.test(revision)) throw new WorkbenchNotFound("no such version");
-    const files = await this.fromRepo(key(projectId, agentId, workbenchId), () =>
+    const files = await this.fromRepo(k, () =>
       this.repo(projectId, agentId).filesAt(repoPath(workbenchId), revision),
     );
     if (!files) throw new WorkbenchNotFound("no such version");
+    // Drain any load in flight and suppress watcher scheduling while replacing the source, then
+    // pin the restored revision so reload compiles a migrated build without re-mutating disk.
+    this.removing.add(k);
+    try {
+      const t = this.pending.get(k);
+      if (t) clearTimeout(t);
+      this.pending.delete(k);
+      await this.loading.get(k)?.catch(() => undefined);
+      await restoreAndPinSource(folder, files, revision);
+    } finally {
+      this.removing.delete(k);
+    }
     // The load this triggers records the restored files as the newest version; a workbench
     // that does not run takes the files only, and records them when it next loads.
-    await restoreSource(folder, files);
     return this.reloadIfEnabled(projectId, agentId, workbenchId, by);
   }
 
@@ -1210,8 +1226,11 @@ export class WorkbenchService implements Workbenches {
         // Checked in the queue, after the loads before it: a switch turned off since this was
         // asked for is what wins (setEnabled waits for every load queued before its marker).
         if (!(await this.runs(projectId, agentId, current))) throw new WorkbenchDisabled(folder.id);
-        if (this.loading.get(k) === run) this.loadingRevision.set(k, current.revision);
-        return this.loadNow(projectId, agentId, current, by);
+        const setOwnRevision = (rev: string) => {
+          if (this.loading.get(k) === run) this.loadingRevision.set(k, rev);
+        };
+        setOwnRevision(current.revision);
+        return this.loadNow(projectId, agentId, current, by, setOwnRevision);
       });
     this.loading.set(k, run);
     this.loadingRevision.set(k, folder.revision);
@@ -1239,6 +1258,7 @@ export class WorkbenchService implements Workbenches {
     agentId: string,
     folder: WorkbenchFolder,
     by?: VersionAuthor,
+    onRevisionChanged?: (revision: string) => void,
   ): Promise<Loaded> {
     const k = key(projectId, agentId, folder.id);
     const previous = this.loaded.get(k);
@@ -1251,10 +1271,10 @@ export class WorkbenchService implements Workbenches {
     /** Its compiled pages, emitted aside until the load has succeeded. */
     let pages: UiBuild | null = null;
     // Read whether or not the load succeeds: what the files declare is not the serving instance's.
-    const appCenter = await readAppCenterManifest(folder.dir, folder.id);
+    let appCenter = await readAppCenterManifest(folder.dir, folder.id);
     try {
-      const manifests = await readManifests(folder);
-      const tabs = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
+      let manifests = await readManifests(folder);
+      let tabs = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
       const ts = await loadTypeScript(this.hmr.assetsDir());
       // A new workbench takes its types from THIS harness; one that has them keeps them, and
       // they are its side of the comparison below.
@@ -1264,16 +1284,57 @@ export class WorkbenchService implements Workbenches {
         [HOST_IFACE, MAIN_IFACE],
         this.clock.now(),
       );
-      const entry = compileWorkbench(
+      let entry = compileWorkbench(
         ts,
         folder.dir,
         folder.revision,
         nodeTypesRoot(this.hmr.assetsDir()),
       );
       // Pages in TSX are the same load's second program, checked against the runtime this
-      // server serves them with; a folder of plain pages never touches the runtime.
+      // server serves them with; a folder of plain pages never touches the runtime. Legacy
+      // `@prismshadow/penguin-ui` pages upgrade automatically onto `/primitives` and `/icons`
+      // once the runtime carries them, requiring the pre-migration source to be recorded in
+      // `agent_state.git/` first and leaving the files untouched if pre-flight `tsc` or backup
+      // fails, or if `rollback()` pinned this exact revision.
       if (hasTsxPages(folder.files)) {
-        pages = compileWorkbenchUi(ts, folder, requireUiRuntime(this.webFiles()));
+        const runtime = requireUiRuntime(this.webFiles());
+        const pinnedRev = await readPinnedUiRevision(folder.dir);
+        if (pinnedRev !== null && pinnedRev !== folder.revision) {
+          await writePinnedUiRevision(folder.dir, null);
+        }
+        if (pinnedRev === folder.revision) {
+          pages = await compilePinnedWorkbenchUi(ts, folder, runtime);
+        } else {
+          const migrated = await migrateWorkbenchUi(ts, folder, runtime, {
+            beforeWrite: async (originalFiles) => {
+              await this.repo(projectId, agentId).commitPath(
+                repoPath(folder.id),
+                originalFiles,
+                `workbench ${folder.id} @${folder.revision}`,
+                { by },
+              );
+            },
+            log: (line) => this.log.line(`[workbenches] ${k}: ${line}`),
+          });
+          if (migrated !== null) {
+            folder = migrated.folder;
+            onRevisionChanged?.(folder.revision);
+            appCenter = await readAppCenterManifest(folder.dir, folder.id);
+            manifests = await readManifests(folder);
+            tabs = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
+            entry = compileWorkbench(
+              ts,
+              folder.dir,
+              folder.revision,
+              nodeTypesRoot(this.hmr.assetsDir()),
+            );
+            pages = compileWorkbenchUi(ts, folder, runtime);
+          } else if ((await readPinnedUiRevision(folder.dir)) === folder.revision) {
+            pages = await compilePinnedWorkbenchUi(ts, folder, runtime);
+          } else {
+            pages = compileWorkbenchUi(ts, folder, runtime);
+          }
+        }
       }
       const written = readHarnessTable(folder.dir);
       if (typeof written === "string") throw new Error(written);

@@ -28,6 +28,16 @@ import { BUILD_DIR, describe, WorkbenchCompileError } from "./compile.js";
 import { UI_DIR, type WorkbenchFolder } from "./store.js";
 import { installUiTypes, type UiRuntime } from "./ui-runtime.js";
 
+export {
+  compilePinnedWorkbenchUi,
+  migrateWorkbenchUi,
+  transformWorkbenchUiSource,
+  type MigrateWorkbenchUiOptions,
+  type MigratedWorkbenchUi,
+  type RuntimeSurface,
+  type TransformContext,
+} from "./migrate-ui.js";
+
 /** The compiler handle this module drives: the `typescript` package as the host loads it. */
 type TypeScript = typeof import("typescript");
 
