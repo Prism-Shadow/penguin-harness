@@ -167,21 +167,28 @@ export interface SshHostProblem {
   why: "required" | "invalid";
 }
 
-/** A value that fits on one config line as one token: no whitespace, no comment, no newline. */
-const isToken = (value: string) => value !== "" && !/[\s#]/.test(value);
+/** SSH config tokens cannot contain whitespace, controls, comments, or quotes. */
+const isToken = (value: string) => value !== "" && !/[\s\x00-\x1f\x7f#"']/.test(value);
+const isAlias = (value: string) =>
+  value !== "." &&
+  value !== ".." &&
+  /^(?:[\p{L}\p{N}]\p{M}*|[._+])(?:[\p{L}\p{N}]\p{M}*|[._+-])*$/u.test(value);
+// OpenSSH expands percent tokens in HostName, so literal percent signs are disallowed here.
+const isHostName = (value: string) => /^[A-Za-z0-9:][A-Za-z0-9._:-]*$/.test(value);
+const isUser = (value: string) =>
+  !value.endsWith("\\") && /^[A-Za-z0-9._][A-Za-z0-9._@\\-]*$/.test(value);
 
 /**
- * The first thing wrong with an entry, or null. Strict where ssh is lenient, because this
- * block is appended to a file a person also edits: an alias with a glob character would
- * declare a pattern, a value with a space would need quoting we do not do, and a `#` would
- * comment out the rest of its own line.
+ * The first thing wrong with an entry, or null. An alias cannot be a pattern or contain
+ * a colon, which scp treats as a host:path separator. Host and user tokens cannot start
+ * with a dash.
  */
 export function validateHostEntry(entry: SshHostEntry): SshHostProblem | null {
   if (entry.alias.trim() === "") return { field: "alias", why: "required" };
-  if (!isToken(entry.alias) || isPattern(entry.alias)) return { field: "alias", why: "invalid" };
+  if (!isAlias(entry.alias)) return { field: "alias", why: "invalid" };
   if (entry.hostName.trim() === "") return { field: "hostName", why: "required" };
-  if (!isToken(entry.hostName)) return { field: "hostName", why: "invalid" };
-  if (entry.user !== undefined && entry.user !== "" && !isToken(entry.user)) {
+  if (!isHostName(entry.hostName)) return { field: "hostName", why: "invalid" };
+  if (entry.user !== undefined && entry.user !== "" && !isUser(entry.user)) {
     return { field: "user", why: "invalid" };
   }
   if (
@@ -193,7 +200,7 @@ export function validateHostEntry(entry: SshHostEntry): SshHostProblem | null {
   if (
     entry.identityFile !== undefined &&
     entry.identityFile !== "" &&
-    !isToken(entry.identityFile)
+    (!isToken(entry.identityFile) || entry.identityFile.startsWith("="))
   ) {
     return { field: "identityFile", why: "invalid" };
   }

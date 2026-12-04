@@ -81,8 +81,8 @@ import {
   resolveSessionRef,
   sanitizeTerminalText,
   ServerClient,
-} from "../client.js";
-import { resolveConnection } from "../connection.js";
+} from "@prismshadow/penguin-library-cli/client";
+import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { getSessionInfo } from "../server-session.js";
 import { dim } from "../render.js";
 import { renderTable } from "../table.js";

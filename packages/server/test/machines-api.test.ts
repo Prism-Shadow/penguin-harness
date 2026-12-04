@@ -35,6 +35,8 @@
  *   another build, writing nothing, and one not connected; a command policy saved here reaches the
  *   Project's machines. A server still starting is waited for; one whose platform did not boot is
  *   handed nothing, and the sync says the reason that server gave.
+ * - Given an SSH host write with a port of the wrong JSON type or outside the allowed range,
+ *   the API names the port error and leaves the config unchanged.
  * - Given a connected machine, its directories are listed through the alias holding it.
  * - Given a probe, the machine's own id is learned and kept; this machine's id is minted once.
  *   A machine is adopted when this server first records it (hearing its id later changes nothing),
@@ -3506,31 +3508,103 @@ describe("machines API", () => {
     const HOSTS = "/api/projects/default_project/machines/ssh-hosts";
     const post = (body: Record<string, unknown>) => admin.post(HOSTS, body);
 
-    it("appends the block, and the list names the new host at once", async () => {
+    it.each([2222, "2222", " 2222 "])(
+      "appends a block with SSH port %j and lists the new host at once",
+      async (port) => {
+        const written: string[] = [];
+        const aliases = ["build-box", "nas"];
+        await boot({
+          listAliases: () => aliases,
+          appendHost: (block) => {
+            written.push(block);
+            aliases.push("orchid-2");
+          },
+        });
+        const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", user: "k", port });
+        expect(res.status).toBe(201);
+        expect(written).toEqual([
+          [
+            "# Added by PenguinHarness on 2026-08-24T12:00:00.000Z",
+            "Host orchid-2",
+            "  HostName 10.0.0.9",
+            "  User k",
+            "  Port 2222",
+            "  StrictHostKeyChecking accept-new",
+            "",
+          ].join("\n"),
+        ]);
+        const body = (await res.json()) as MachinesResponse;
+        expect(body.machines.some((m) => m.id === "ssh:orchid-2")).toBe(true);
+      },
+    );
+
+    it.each([undefined, "", "   "])("treats SSH port %j as omitted", async (port) => {
       const written: string[] = [];
-      const aliases = ["build-box", "nas"];
-      await boot({
-        listAliases: () => aliases,
-        appendHost: (block) => {
-          written.push(block);
-          aliases.push("orchid-2");
+      await boot({ appendHost: (block) => void written.push(block) });
+      const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", port });
+      expect(res.status).toBe(201);
+      expect(written).toHaveLength(1);
+      expect(written[0]).not.toContain("  Port ");
+    });
+
+    it.each([
+      0,
+      -1,
+      65536,
+      99999,
+      22.5,
+      false,
+      "22abc",
+      "22.5",
+      "0",
+      "65536",
+      "0x16",
+      "2e2",
+      "+22",
+      {},
+      null,
+    ])("rejects invalid SSH port %j with a range message and writes nothing", async (port) => {
+      const written: string[] = [];
+      await boot({ appendHost: (block) => void written.push(block) });
+      const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", port });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: {
+          code: "ssh_host_invalid",
+          message: "port: must be an integer between 1 and 65535",
         },
       });
-      const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", user: "k", port: "2222" });
-      expect(res.status).toBe(201);
-      expect(written).toEqual([
-        [
-          "# Added by PenguinHarness on 2026-08-24T12:00:00.000Z",
-          "Host orchid-2",
-          "  HostName 10.0.0.9",
-          "  User k",
-          "  Port 2222",
-          "  StrictHostKeyChecking accept-new",
-          "",
-        ].join("\n"),
-      ]);
-      const body = (await res.json()) as MachinesResponse;
-      expect(body.machines.some((m) => m.id === "ssh:orchid-2")).toBe(true);
+      expect(written).toEqual([]);
+    });
+
+    it("creates and edits a build+lab alias", async () => {
+      let config = "";
+      await boot({
+        listAliases: () => (config === "" ? [] : ["build+lab"]),
+        readConfig: () => config,
+        appendHost: (block) => {
+          config += block;
+        },
+        writeConfig: (text) => {
+          config = text;
+        },
+      });
+      const created = await post({ alias: "build+lab", hostName: "10.0.0.9" });
+      expect(created.status).toBe(201);
+      expect(config).toContain("Host build+lab\n");
+      const updated = await admin.put(`${HOSTS}/build+lab`, {
+        hostName: "10.0.0.10",
+        port: "2222",
+      });
+      expect(updated.status).toBe(200);
+      const host = await admin.get(`${HOSTS}/build+lab`);
+      expect(await host.json()).toMatchObject({
+        alias: "build+lab",
+        hostName: "10.0.0.10",
+        port: 2222,
+        editable: true,
+      });
+      expect(config).toContain("Host build+lab\n  HostName 10.0.0.10\n  Port 2222\n");
     });
 
     it("refuses an alias the config already declares, writing nothing", async () => {
@@ -3563,6 +3637,23 @@ describe("machines API", () => {
       expect(((await theirs.json()) as { editable: boolean }).editable).toBe(false);
       const none = await admin.get("/api/projects/default_project/machines/ssh-hosts/nope");
       expect(none.status).toBe(404);
+    });
+
+    it("rejects a null port on PUT and preserves the existing port", async () => {
+      const written: string[] = [];
+      const config = CONFIG.replace("Host nas\n", "Host nas\n  Port 2222\n");
+      await boot({ readConfig: () => config, writeConfig: (text) => void written.push(text) });
+      const res = await admin.put(`${HOSTS}/nas`, { hostName: "10.0.0.2", port: null });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: {
+          code: "ssh_host_invalid",
+          message: "port: must be an integer between 1 and 65535",
+        },
+      });
+      expect(written).toEqual([]);
+      const host = await admin.get(`${HOSTS}/nas`);
+      expect(await host.json()).toMatchObject({ port: 2222 });
     });
 
     it("rewrites a block this app wrote in place, and refuses one written by hand", async () => {

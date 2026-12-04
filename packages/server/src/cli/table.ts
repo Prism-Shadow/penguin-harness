@@ -6,7 +6,7 @@
  * a shipped plugin's CLI module reaches it too.
  */
 import { sanitizeTerminalText } from "@prismshadow/penguin-library-cli/client";
-import { formatLocalDate } from "../internal/dates.js";
+import { formatLocalDate } from "@prismshadow/penguin-library-observability/dates";
 import { parseSessionTimestampMs } from "./agents.js";
 
 export { displayWidth, renderTable } from "@prismshadow/penguin-library-cli/table";

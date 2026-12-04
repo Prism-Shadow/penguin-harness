@@ -20,7 +20,7 @@ import {
   readAgentAvatar,
   writeAgentAvatar,
 } from "@prismshadow/penguin-library-agent/agent-avatar";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest, readJson, requireValidId } from "../validate.js";
 
 /** What this route group reaches — bound by its module (services/agent-routes.ts). */

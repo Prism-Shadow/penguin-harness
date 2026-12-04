@@ -15,7 +15,7 @@
  */
 import { isEventMessage, isSessionMeta } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import { formatLocalDate } from "../internal/dates.js";
+import { formatLocalDate } from "@prismshadow/penguin-library-observability/dates";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Clock } from "../hmr/capabilities.js";
 import type {

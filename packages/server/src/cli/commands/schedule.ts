@@ -47,8 +47,8 @@ import {
   sanitizeTerminalText,
   ServerClient,
   shortSessionId,
-} from "../client.js";
-import { resolveConnection } from "../connection.js";
+} from "@prismshadow/penguin-library-cli/client";
+import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { listAgents } from "../agents.js";
 import { renderTable } from "../table.js";
 import type { Messages } from "../i18n.js";
