@@ -10,7 +10,7 @@
 ## Summary
 [summary]: #summary
 
-本 RFC 将[模型上下文协议](https://modelcontextprotocol.io/specification/)（MCP）服务器从面向模型的静态工具列表中解耦。`tools.mcpServers[]` 中新配置的条目支持可选的 `exposure` 模式（`"on-demand"` 或 `"direct"`）以及可选的字面量单行 `description`。在 `"on-demand"` 模式下，MCP 工具 Schema 不进入模型请求的 `tools` 数组与 `tool_list_ready` 事件，上下文分片打开时绝不与按需服务器握手（它们在后台或首次使用时连接，空闲时可被停止），会话中途连接、重连或刷新按需 MCP 服务器也绝不会改写当前活跃上下文分片的提示词缓存前缀。磁盘上已有的、省略 `exposure` 的条目保持 `"direct"` 行为；本特性发布后新建的条目默认为 `"on-demand"`。
+本 RFC 将[模型上下文协议](https://modelcontextprotocol.io/specification/)（MCP）服务器从面向模型的静态工具列表中解耦。`tools.mcpServers[]` 中的条目支持可选的 `exposure` 模式（`"on-demand"` 或 `"direct"`）以及可选的字面量单行 `description`。在 `"on-demand"` 模式下，MCP 工具 Schema 不进入模型请求的 `tools` 数组与 `tool_list_ready` 事件，上下文分片打开时绝不与按需服务器握手（它们在后台或首次使用时连接，空闲时可被停止），会话中途连接、重连或刷新按需 MCP 服务器也绝不会改写当前活跃上下文分片的提示词缓存前缀。省略的 `exposure` 始终表示 `"direct"`，因此已有配置与手写配置的行为与此前完全一致；产品创建的每个条目（Web App、插件安装、`penguin` CLI 与 Agent 配置 API）都显式写入 `exposure: "on-demand"`，使产品创建的一切默认为按需。
 
 PenguinHarness 不在默认内置工具集中新增 JSON 搜索或包装工具，而是通过 `# Environment` 中按分片冻结的摘要块，以及 `exec_command` 内的 `penguin mcp` CLI 暴露按需 MCP 能力，用 Shell 管道完成工具发现、Schema 查看、工具调用与资源读取。CLI 是可独立成立的入口：`codemode` 关闭时照常可用，本 RFC 不等待任何其他提案。提案中的 `codemode`（[PRFC-0044](./PRFC-0044-codemode.zh.md#summary)）是第二个使用方，待 PRFC-0044 把 MCP 工具纳入其脚本工具目录后加入，届时与 CLI 共用同一个 `McpToolProvider`、工具目录、搜索打分器、审批路径以及**统一的 MCP 调用结果契约**。两条路径均将 MCP 传输层构造与 `${KEY}` 替换留在 Session 宿主内部，在发起调用所属的源 Session `Environment` 中判定权限，在审批路由上要求独立的人工主体凭据，并强制执行默认拒绝（fail-closed）的 Session 钩子与审批闭环，同时做到零新增默认内置工具、零新增 [AMSP](./PRFC-0018-amsp.zh.md#amsp) 记录类型。
 
@@ -66,8 +66,8 @@ tools:
 
 | 有效 `exposure` | `UniConfig.tools` 与 `tool_list_ready` | 连接时机 | `# Environment` 摘要 |
 | --- | --- | --- | --- |
-| `"on-demand"`（本特性发布后新建条目的默认值） | 不纳入（零静态工具 Schema） | 分片打开时绝不连接；Session 启动时后台连接，或首次使用时单飞懒连接；空闲的 `stdio` 服务器可被停止，下次使用时再启动 | 存在可达入口时在分片打开时列入 |
-| `"direct"`（磁盘已有且省略 `exposure` 的条目保持此值） | 以 `mcp__<server>__<tool>` 注入 | 上下文分片打开前完成连接（`mcp_connect_begin` / `mcp_connect_end`）；工具列表在分片内冻结 | 省略（工具 Schema 已直接位于 `tools` 中） |
+| `"on-demand"`（产品的每个写入方在创建条目时显式写入） | 不纳入（零静态工具 Schema） | 分片打开时绝不连接；Session 启动时后台连接，或首次使用时单飞懒连接；空闲的 `stdio` 服务器可被停止，下次使用时再启动 | 存在可达入口时在分片打开时列入 |
+| `"direct"`（省略 `exposure` 时亦为此值） | 以 `mcp__<server>__<tool>` 注入 | 上下文分片打开前完成连接（`mcp_connect_begin` / `mcp_connect_end`）；工具列表在分片内冻结 | 省略（工具 Schema 已直接位于 `tools` 中） |
 
 在上下文分片打开时，宿主判定当前 Session 中哪些按需执行入口**实际可达**：
 
@@ -168,7 +168,7 @@ return checks.filter(Boolean);
 
 配置解析在执行任何 Vault、配妥检查、探测或插件替换流程之前，先一次性将每个 `tools.mcpServers[]` 条目拆分为**公开展示/暴露元数据**（`exposure`、`description`）与**传输配置**（`transport`、`command`、`args`、`env`、`cwd`、`url`、`headers`、`oauth`、`connectTimeoutMs`、`timeoutMs`、`maxOutputLength`、`permission`）：
 
-- `exposure`：取值为 `"on-demand"` 或 `"direct"`。非法取值发出警告并跳过该条目。对于本特性发布后新建的条目，省略 `exposure` 表示 `"on-demand"`；磁盘上已有且省略该字段的条目保持 `"direct"` 行为（该决定及其保留期限见下文[兼容性、已打开分片恢复与插件更新](#兼容性已打开分片恢复与插件更新)）。
+- `exposure`：取值为 `"on-demand"` 或 `"direct"`。非法取值发出警告并跳过该条目。省略 `exposure` 表示 `"direct"`，在任何文件、任何宿主上皆然；产品的写入方通过在其创建的每个条目中写入 `exposure: "on-demand"` 使按需成为默认（见下文[兼容性、已打开分片恢复与插件更新](#兼容性已打开分片恢复与插件更新)）。
 - `description`：可选字面量展示字符串。由于公开展示元数据已在入口前置分离，`description` 与 `exposure` **绝不**进入 `collectVaultRefs`、`substituteVaultRefs`、`agent-state` 配妥/缺失键检查或插件安装期 `${PLUGIN_ROOT}` 展开：写在 `description` 内的 `${KEY}` 或 `${PLUGIN_ROOT}` 序列始终保持原文字面量（防止密钥或宿主路径写入 `systemPrompt` 及持久化的 `session_meta.system_prompt`，也绝不会将该服务器标为 `needs_setup`）。校验阶段拒绝非字符串并发出警告，剔除 ASCII/Unicode 控制字符，将包含换行在内的连续空白折叠为单个空格，超过 160 个字符时截断并追加 `…`。
 
 提示词组装层在 `assembleSystemPrompt` 完成全部模板及章节占位符（`{{VAULT}}`、`{{SKILLS}}`、`{{MEMORY}}`、`{{SCHEDULES}}`）展开**之后**，以字面量方式追加 `# Environment` 按需服务器列表，按配置顺序限制在最多 32 个服务器与 2,000 个字符以内，并按实际可达入口附带溢出提示行（`(+N more configured; run penguin mcp servers)` 或 `(+N more configured; inspect ALL_TOOLS or searchTools("") in codemode for available tools)`）。
@@ -272,10 +272,10 @@ PRFC-0044 纳入 MCP 工具之后，CodeMode 成为同一套机制的第二个�
 
 1. **已打开的 Trace 分片（`!resumed.contextClosed`）。** 恢复包含已记录 `tool_list_ready` 事件的未关闭分片时，直接将该事件中记录的**完整有序 `ToolDefinition[]` 快照**（含精确的工具 Schema、描述、顺序以及 `codemode` 已编译的静态描述）原样恢复为 `UniConfig.tools`，与已记录的 `session_meta.system_prompt` 配对使用，并从 `<sessionId>.mcp.jsonl` 还原该分片持久化的别名到 `{ server, kind, remoteName }` 绑定表。若恢复出的某个别名缺少持久化绑定，且在当前 `AgentState` 中匹配零个或多个候选 `{ server, remoteName }` 目标，则该别名的派发默认拒绝（`mcp_alias_binding_mismatch`），绝不盲猜或改绑到其它服务器。运行期实际派发仍按当前 `AgentState` 权限、服务器可用性与 `SandboxPolicy` 实时校验，使已移除或收紧的工具在执行期默认拒绝，而不改写历史提示词前缀。缺少 `tool_list_ready` 快照的旧版或中断未关闭分片，只要当前 MCP 暴露设置会改变未知的旧工具前缀，即在下一次请求前主动轮换到新的 Trace 分片边界。
 2. **插件重装覆盖来源记录。** 已安装的插件 MCP 条目显式记录运维者覆盖来源（`overrides?: { exposure?: boolean; permission?: boolean }`，在运维者修改对应字段时写入）。更新插件时，带 `overrides` 的条目保留运维者锁定的字段，未锁定字段跟随新清单；缺少 `overrides` 的存量旧插件条目采用更严格的权限合并规则（旧条目与新清单之间 `"rw"` 优先于 `"auto"` 或 `"r"`，确保运维者手动收紧为 `"rw"` 或新清单收紧为 `"rw"` 都不会静默丢失），直至被显式编辑。
-3. **磁盘存量省略 `exposure` 的 `tools.mcpServers[]` 条目。**
-   - *不处理会坏什么。* 若在所有地方都把省略的 `exposure` 读作 `"on-demand"`，每个现有 Agent 都会在下一个分片从 `UniConfig.tools` 中失去全部 `mcp__<server>__<tool>`。点名这些工具的自定义提示词、钩子与无头 SDK 嵌入方、以原生方式调用它们的小模型 Agent，以及没有任何可达入口的 Agent，都会在自身未做任何改动的情况下失去这些工具。
-   - *决定。* 本特性发布时已存在于磁盘、且省略 `exposure` 的条目保持 `"direct"` 行为，现有 Agent 不受影响。发布后新建的条目（经 Web App、CLI、插件安装或手工编辑）默认为 `"on-demand"`。该规则只执行一次：包含本特性的版本首次加载本特性之前写入的 Agent State 时，为每个缺少 `exposure` 的此类条目写入显式的 `exposure: "direct"`；此后省略即表示 `"on-demand"`，不再有其他特例。被写入该值的插件条目按规则 2 视为运维者锁定了 `exposure`，之后的插件更新不会翻转它。
-   - *保留多久。* 这一次性写入步骤属于兼容代码。只要仍有受支持的升级路径可能加载本特性之前写入的 Agent State，它就在所有加载 Agent State 的宿主（服务端、CLI 与无头 SDK）上保留。由 Agent State 加载的维护者在放弃这些升级路径的版本中移除它，前提是该写入步骤已在所有此类宿主上随用户能够经过的某个版本发布。
+3. **省略 `exposure` 的条目。**
+   - *规则。* 省略的 `exposure` 表示 `"direct"`，适用于任何文件中的每个条目，无论该条目早于本特性存在，还是之后手工写入。加载配置绝不把 `exposure` 或任何其他内容写回磁盘，读取该字段时也不涉及任何迁移步骤、文件级版本标记或 Agent State 代际判断。因此，升级到包含本特性的版本后，Agent 在下一个分片发送的 `tools` 与此前相同，任何进行中的对话都不会失去其缓存前缀。
+   - *按需默认值从何而来。* 产品中每个创建 MCP 服务器条目的写入方——Web App 的 MCP 服务器对话框、插件 MCP 安装、`penguin` CLI 与 Agent 配置 API——除非调用方选择了 `"direct"`，否则都显式写入 `exposure: "on-demand"`。默认值存在于写入方产出的条目里，而不在读取方。
+   - *编辑与插件更新。* 通过上述写入方编辑已有条目时，其 `exposure` 按原样保留（包括省略的情况），除非运维者修改了该字段；把已有条目改为 `"on-demand"` 是运维者的显式选择。插件更新绝不为省略 `exposure` 的已安装条目补写该字段，因此这类条目保持 `"direct"`；由安装器写入的 `exposure` 遵循规则 2。
 
 ## Invariants
 [invariants]: #invariants
@@ -316,11 +316,18 @@ PRFC-0044 纳入 MCP 工具之后，CodeMode 成为同一套机制的第二个�
 
 按需暴露的意义在于，未使用的服务器在分片开始时不产生任何开销。若分片打开或静态目录与按需服务器握手，即便 Schema 本身不进入提示词，首字阻塞与运行全部已装服务器的内存开销也会回来。
 
+### 省略 exposure 即 direct
+
+> 无论由哪个宿主、哪个版本、读取哪个文件中省略了 `exposure` 的 MCP 服务器条目，[配置解析](./PRFC-0047-on-demand-mcp.zh.md#配置解析公开元数据与命名规则)仍然将其读作 `"direct"`，且绝不把任何值写回磁盘；条目只能通过写在其自身中的 `exposure` 成为按需。
+
+升级不得改变现有 Agent 能看到哪些工具，且条目的模式必须仅凭条目本身即可读出。加载时改写、文件级版本标记，或读取方的按需默认值，都会破坏这两点之一。
+
 ## Drawbacks
 [drawbacks]: #drawbacks
 
 - **陌生服务器的首次冷发现步骤。** 通过 `penguin mcp` 调用不熟悉的 `"on-demand"` 工具需要先运行 `search` 或 `schema`（常可在单条 Shell 管道内串联）再执行 `call`，而 `"direct"` 在第 1 轮即提供全部 Schema。针对微型固定服务器的单轮短会话在查看 Schema 上消耗的输出 Token 可能略高于 `"direct"`；此类服务器仍可逐一配置为 `exposure: "direct"`。
 - **对可达入口、注解信任与模型终端熟练度的依赖。** `"on-demand"` 服务器要求存在可达的 `exec_command` CLI 桥接层或 `codemode`，体量较小的模型拼写 Shell JSON 引号的可靠性不如原生工具调用，且 `"auto"` 权限依赖运维者信任该服务器的 `readOnlyHint` 注解（否则须设为 `permission: "rw"`）。不存在可达入口的受限 Agent 或面向小模型的 Agent 须配置 `exposure: "direct"`。
+- **手写条目得到开销更大的模式。** 手工写入且省略 `exposure` 的条目为 `"direct"`：其 Schema 出现在每次请求的 `tools` 中，服务器也在每个分片打开前完成连接。这是让省略字段在任何地方都只有一种含义、并让升级不改变任何东西的代价；手写配置的运维者可通过 `exposure: on-demand` 显式开启，产品自身的写入方则总是写出该值。
 - **严格模式下的双层审批提示。** 在 `always-ask` 模式（或 `read-only` 模式下从 `exec_command` 调用 `"rw"` MCP 工具）中，用户会先批准外层 Shell 命令，随后再收到内层 `"rw"` MCP 操作的审批卡。由于外层命令行可能将写操作隐藏在脚本或变量中，这第二道门禁不可省略。
 
 ## Rationale and alternatives
@@ -328,15 +335,16 @@ PRFC-0044 纳入 MCP 工具之后，CodeMode 成为同一套机制的第二个�
 
 | 备选方案 | 未采纳原因 |
 | --- | --- |
-| 将新增 MCP 条目的默认值保持为 `"direct"` | 安装 MCP 插件的用户极少手动调整 YAML；新增条目默认 `"direct"` 会让数万 Token 的前缀占用与第 1 轮握手阻塞在开箱状态下持续存在 |
+| 将新增 MCP 条目的默认值保持为 `"direct"` | 安装 MCP 插件的用户极少手动调整 YAML；让产品的写入方以 `"direct"` 创建条目会让数万 Token 的前缀占用与第 1 轮握手阻塞在开箱状态下持续存在 |
 | 新增内置 `mcp_search` 与 `mcp_call` JSON 工具 | 永久扩大每个 Agent 的静态内置工具菜单，且要么只能在 `tool_call_output` 历史中暴露有损裁剪或未过滤载荷，要么必须另行发明一套重复 Shell 管道与 JavaScript 能力的专用投影、分页与落盘 DSL |
 | 面向模型的 `tool_search`，在分片中途把命中的 Schema 加载进 `UniConfig.tools` | 仅在供应商原生支持延迟工具定义（`defer_loading`）时才不产生缓存未命中；在其余所有 `@prismshadow/mmsp` 供应商上，分片中途新增 Schema 会改变请求的 `tools`，使缓存前缀从头失效。逐个供应商适配会把供应商专属逻辑带进 core，而 core 必须保持供应商中立。仅当 MMSP 跨供应商原生支持延迟加载时再重新评估 |
 | 不经宿主桥接，直接在 `exec_command` 内裸起 MCP 服务器 | 需要向 Shell 暴露 MCP 服务器密钥与请求头，绕过源会话 `permission`、`pre_tool_use` / `post_tool_use` 钩子与 `ApprovalRegistry`，且每次命令均需重新冷启动 `stdio` 进程 |
 | 让 CLI 等待 CodeMode，或只通过 CodeMode 提供按需 MCP | CodeMode 需显式开启，其首版也不把 MCP 工具纳入目录；把按需 MCP 绑在它上面，会让所有未开启 CodeMode 的 Agent（即默认情况）没有任何按需路径 |
 | 当两条入口均不可达时自动将 `"on-demand"` 提升为 `"direct"` | 会把庞大 MCP Schema 集合静默注入运维者有意关闭了 Shell 与脚本执行的受限会话或子代理上下文中；发出警告并省略不可达提示更具可预期性 |
-| 对已有条目同样把省略的 `exposure` 读作 `"on-demand"`，并在文档中说明 `exposure: "direct"` | 每个现有 Agent 都会在下一个分片改变行为，没有可达入口的 Agent 会失去其 MCP 工具；见[兼容性](#兼容性已打开分片恢复与插件更新) |
-| 按 Agent State 代际永久保留对省略 `exposure` 的两种解读 | 把一次性升级变成每个配置读取方都要永远背着的分支，且没有移除条件 |
-| 只做提示（Web App 提示与 CLI 警告），由用户自行开启 | 现有 Agent 用不上新默认值，Token 开销依旧，而无头用户很少看到任何一种提示 |
+| （A）首次加载时一次性为已有条目写入 `exposure: "direct"`，此后把省略值读作 `"on-demand"` | 会改写运维者手工编辑的文件，并在每个加载 Agent State 的宿主中留下一段需要有人按期移除的迁移代码 |
+| （B）用文件级版本标记决定省略的 `exposure` 的含义 | 同一个省略字段在一个文件中表示 `"direct"`、在另一个文件中表示 `"on-demand"`，读者和被复制的配置片段都无法仅凭条目本身判断其模式 |
+| （D）对所有条目（包括已有条目）都把省略的 `exposure` 读作 `"on-demand"` | 升级后现有 MCP 工具会悄无声息地离开工具列表（点名这些工具的提示词、钩子与嵌入方，以及没有可达入口的 Agent 都会受影响），且每个进行中的对话都会在下一个分片遭遇一次提示词缓存未命中；见[兼容性](#兼容性已打开分片恢复与插件更新) |
+| 只做提示（Web App 提示与 CLI 警告），由用户自行开启 | 每个新建条目仍为 `"direct"`，Token 开销依旧，而无头用户很少看到任何一种提示 |
 
 `pi` 与 Claude Code 都会按需把延迟的 Schema 加载进模型的工具列表。`pi` 按服务器或按工具设置暴露模式（`codemode`、`deferred`、`direct`、`hidden`），通过 `tool_search` 加载 `deferred` 工具，并通过向对话追加刷新后的 `mcp_servers` 提示词段落、而非改写先前消息来保住前缀缓存。Claude Code 默认开启工具搜索，把 MCP 工具标记为 `defer_loading`，依靠 Anthropic API 让延迟的定义不进入缓存前缀。PenguinHarness 既不能假定使用 Anthropic API，也不能假定单一供应商，因此把 Schema 完全挡在 `tools` 之外。其按分片冻结、只在新分片打开时重写的 `# Environment` 摘要，在缓存效果上等价于 `pi` 的追加做法：两者都从不改写先前请求已经发送过的字节。
 
@@ -368,4 +376,4 @@ PRFC-0044 纳入 MCP 工具之后，CodeMode 成为同一套机制的第二个�
 
 ### v1.0.0
 
-- 初始版本：提出单服务器 `exposure`（`"on-demand"` 与 `"direct"`），磁盘上已有且省略该字段的条目一次性写入 `"direct"`，之后新建的条目默认为 `"on-demand"`；以 `exec_command` 内的 `penguin mcp` CLI 作为可独立成立的入口，提案中的 `PRFC-0044` CodeMode 在纳入 MCP 工具后作为第二个使用方加入；两者共用统一的 MCP 调用结果契约；分片打开时绝不与按需服务器握手、跟随其目录变化并停止空闲本地服务器的连接时机；按分片冻结的 `# Environment` 摘要中展示元数据的前置分离；分片保留的 `mcp__*` 别名及无歧义 `{ server, kind, remoteName }` / `mcp_resource__<server>` 身份；带默认拒绝钩子的单一内部 `Environment` 执行内核；子进程凭据与审批路由隔离，OAuth 登录交由 PRFC-0048；前台调用绑定的桥接令牌；对 HTTP/SSE MCP 传输层执行实时 `SandboxPolicy` 重验与套接字级回环检查；Session 级流式发现限额与可关联的 `.mcp.jsonl` 侧文件轨迹；精确还原 `tool_list_ready` 的已打开分片恢复与插件覆盖来源记录规则；以及六条概念级不变量。
+- 初始版本：提出单服务器 `exposure`（`"on-demand"` 与 `"direct"`），省略该字段始终表示 `"direct"`，产品的每个写入方都以显式的 `exposure: "on-demand"` 创建条目；以 `exec_command` 内的 `penguin mcp` CLI 作为可独立成立的入口，提案中的 `PRFC-0044` CodeMode 在纳入 MCP 工具后作为第二个使用方加入；两者共用统一的 MCP 调用结果契约；分片打开时绝不与按需服务器握手、跟随其目录变化并停止空闲本地服务器的连接时机；按分片冻结的 `# Environment` 摘要中展示元数据的前置分离；分片保留的 `mcp__*` 别名及无歧义 `{ server, kind, remoteName }` / `mcp_resource__<server>` 身份；带默认拒绝钩子的单一内部 `Environment` 执行内核；子进程凭据与审批路由隔离，OAuth 登录交由 PRFC-0048；前台调用绑定的桥接令牌；对 HTTP/SSE MCP 传输层执行实时 `SandboxPolicy` 重验与套接字级回环检查；Session 级流式发现限额与可关联的 `.mcp.jsonl` 侧文件轨迹；精确还原 `tool_list_ready` 的已打开分片恢复与插件覆盖来源记录规则；以及七条概念级不变量。
