@@ -3,6 +3,7 @@
 - **Date:** 2026-11-30
 - **Type:** fix
 - **Scope:** `library/machine`, `server`
+- **PR:** [#1993](https://github.com/Prism-Shadow/penguin-harness/pull/1993)
 
 [English](2026-11-30-ssh-host-validation.md)
 
