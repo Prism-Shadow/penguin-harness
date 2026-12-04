@@ -36,7 +36,7 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
         <ParetoPlot
           entries={points}
           axes={[{ id: "cost", label: t.meanCost, value: (entry) => entry.cost }]}
-          scoreLabel={t.passRate}
+          scoreLabel={`${t.passRate} (%)`}
           nameOf={(entry) => ({ method: entry.name, model })}
           colourOf={colours.of}
           colourPoints={colours.scatter}
@@ -70,9 +70,11 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
                 </td>
                 <th scope="row" className="font-medium">
                   {row.name}
-                  <span className="ml-1.5 text-xs text-gray-500 tabular-nums dark:text-gray-400">
-                    {row.version}
-                  </span>
+                  {!row.name.endsWith(` ${row.version}`) && (
+                    <span className="ml-1.5 text-xs text-gray-500 tabular-nums dark:text-gray-400">
+                      {row.version}
+                    </span>
+                  )}
                   {row.candidate && (
                     <ExternalLink href={comparison.candidateUrl} className={`ml-2 ${linkClass}`}>
                       {t.candidate}
