@@ -151,4 +151,38 @@ describe("codex driver", () => {
       path.join(config.codexHome, "skills"),
     );
   });
+
+  it("forwards skill evidence through pullTrace visibility filtering", async () => {
+    const { driver, config } = setup();
+    const day = path.join(config.codexHome, "sessions", "2026", "12", "02");
+    writeFileSync(
+      path.join(day, "rollout-skill-ev.jsonl"),
+      jsonLine({
+        timestamp: "2026-12-02T00:00:00.000Z",
+        type: "session_meta",
+        payload: {
+          id: "sess-skill-ev",
+          cwd: "/proj/skill",
+          timestamp: "2026-12-02T00:00:00.000Z",
+        },
+      }) +
+        jsonLine({
+          timestamp: "2026-12-02T00:00:01.000Z",
+          type: "event_msg",
+          payload: { type: "user_message", message: "Use $driver-skill please." },
+        }),
+    );
+    const pulled = await driver.pullTrace({ session_id: "sess-skill-ev" }, () => 1);
+    expect(pulled.snapshot.visibility.skill_usage).toBe("partial");
+    expect(pulled.snapshot.active_skills).toEqual(["driver-skill"]);
+    expect(pulled.snapshot.skill_evidence).toEqual([
+      {
+        name: "driver-skill",
+        layer: "used",
+        method: "explicit_invocation",
+        confidence: "heuristic",
+      },
+    ]);
+    expect(pulled.snapshot.gaps?.some((g) => g.domain === "skill_usage")).toBe(true);
+  });
 });

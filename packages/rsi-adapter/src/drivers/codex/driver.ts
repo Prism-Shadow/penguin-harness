@@ -141,6 +141,10 @@ export class CodexDriver implements HarnessDriver {
       status: "unknown",
       visibility: normalized.visibility,
       gaps: normalized.gaps,
+      ...(normalized.activeSkills !== undefined ? { activeSkills: normalized.activeSkills } : {}),
+      ...(normalized.skillEvidence !== undefined
+        ? { skillEvidence: normalized.skillEvidence }
+        : {}),
       homeRef: rollout.homeRef,
       rolloutPath: rollout.filePath,
       fileIdentity: read.fileIdentity,

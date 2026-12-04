@@ -211,4 +211,145 @@ describe("Codex app-server client, 19-type normalizer, and zstd rollout reader",
       readRolloutIncremental(zstPath, undefined, { maxDecompressedBytes: 32 }),
     ).rejects.toThrow(/maxDecompressedBytes/i);
   });
+
+  describe("skill_usage evidence from normalized records", () => {
+    const sessionMetaLine = {
+      timestamp: "2026-12-03T00:00:00.000Z",
+      type: "session_meta" as const,
+      payload: { id: "sess-skills", cwd: "/repo" },
+    };
+
+    it("detects explicit $skill-name invocation in user text", () => {
+      const normalized = normalizeRolloutEntries(
+        [
+          sessionMetaLine,
+          {
+            timestamp: "2026-12-03T00:00:01.000Z",
+            type: "event_msg",
+            payload: { type: "user_message", message: "Please use $rsi_demo for this task." },
+          },
+        ],
+        "sess-skills",
+      );
+      expect(normalized.visibility.skill_usage).toBe("partial");
+      expect(normalized.activeSkills).toEqual(["rsi_demo"]);
+      expect(normalized.skillEvidence).toEqual([
+        {
+          name: "rsi_demo",
+          layer: "used",
+          method: "explicit_invocation",
+          confidence: "heuristic",
+        },
+      ]);
+    });
+
+    it("detects SKILL.md reads via shell vs non-shell tools", () => {
+      const shellRead = normalizeRolloutEntries(
+        [
+          sessionMetaLine,
+          {
+            timestamp: "2026-12-03T00:00:01.000Z",
+            type: "response_item",
+            payload: {
+              type: "function_call",
+              id: "call-shell",
+              name: "local_shell",
+              arguments: JSON.stringify({ command: "cat ~/.codex/skills/demo-skill/SKILL.md" }),
+            },
+          },
+        ],
+        "sess-skills",
+      );
+      expect(shellRead.skillEvidence).toContainEqual({
+        name: "demo-skill",
+        layer: "loaded",
+        method: "shell_read",
+        confidence: "deterministic",
+      });
+
+      const toolRead = normalizeRolloutEntries(
+        [
+          sessionMetaLine,
+          {
+            timestamp: "2026-12-03T00:00:01.000Z",
+            type: "response_item",
+            payload: {
+              type: "function_call",
+              id: "call-read",
+              name: "read_file",
+              arguments: JSON.stringify({
+                path: "/home/dev/.cursor/skills/doc-skill/SKILL.md",
+              }),
+            },
+          },
+        ],
+        "sess-skills",
+      );
+      expect(toolRead.skillEvidence).toContainEqual({
+        name: "doc-skill",
+        layer: "loaded",
+        method: "tool_read",
+        confidence: "deterministic",
+      });
+    });
+
+    it("ignores shell-style $VAR tokens without lowercase letters", () => {
+      const normalized = normalizeRolloutEntries(
+        [
+          sessionMetaLine,
+          {
+            timestamp: "2026-12-03T00:00:01.000Z",
+            type: "event_msg",
+            payload: {
+              type: "user_message",
+              message: "Paths: $HOME $PATH $PWD arg $1 and key $API_KEY",
+            },
+          },
+        ],
+        "sess-skills",
+      );
+      expect(normalized.visibility.skill_usage).toBe("unknown");
+      expect(normalized.activeSkills).toBeUndefined();
+      expect(normalized.skillEvidence).toBeUndefined();
+    });
+
+    it("deduplicates repeated evidence for the same skill", () => {
+      const normalized = normalizeRolloutEntries(
+        [
+          sessionMetaLine,
+          {
+            timestamp: "2026-12-03T00:00:01.000Z",
+            type: "event_msg",
+            payload: { type: "user_message", message: "Run $dup-skill then $dup-skill again." },
+          },
+          {
+            timestamp: "2026-12-03T00:00:02.000Z",
+            type: "response_item",
+            payload: {
+              type: "function_call",
+              id: "call-dup",
+              name: "read_file",
+              arguments: JSON.stringify({ path: "/x/skills/dup-skill/SKILL.md" }),
+            },
+          },
+        ],
+        "sess-skills",
+      );
+      expect(normalized.activeSkills).toEqual(["dup-skill"]);
+      expect(normalized.skillEvidence).toEqual([
+        {
+          name: "dup-skill",
+          layer: "loaded",
+          method: "tool_read",
+          confidence: "deterministic",
+        },
+        {
+          name: "dup-skill",
+          layer: "used",
+          method: "explicit_invocation",
+          confidence: "heuristic",
+        },
+      ]);
+    });
+  });
 });
