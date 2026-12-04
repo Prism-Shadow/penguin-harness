@@ -29,7 +29,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json && node ../../scripts/gen-docs.mjs --project tsconfig.json --out docs"
+    "build": "node ../../scripts/pec.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/pec.mjs docs --project tsconfig.json --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*"

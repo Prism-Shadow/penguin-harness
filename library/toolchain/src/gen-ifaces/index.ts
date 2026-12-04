@@ -3,6 +3,7 @@
  * every `@Component` / `@Module` class of a package into the kernel's signature-level form
  * (`kernel/sig.ts`) and write ONE `ifaces.json` per package.
  */
+import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
 import {
@@ -62,12 +63,22 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
       checkOnly = true;
     } else if (arg === "--root-modules") {
       rootModulesOnly = true;
+    } else if (arg === "--help" || arg === "-h") {
+      console.log(
+        "usage: pec build [--project <tsconfig> ...] [--project-sources <dir>] [--out <ifaces.json>] [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
+      );
+      process.exit(0);
     }
   }
 
-  if (projects.length === 0 || outPath === null) {
+  if (projects.length === 0 && fs.existsSync(path.resolve("tsconfig.json"))) {
+    projects.push("tsconfig.json");
+  }
+  if (outPath === null) outPath = "ifaces.json";
+
+  if (projects.length === 0) {
     console.error(
-      "usage: gen-ifaces --project <tsconfig> [--project ...] [--project-sources <dir>] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
+      "usage: pec build --project <tsconfig> [--project ...] [--project-sources <dir>] [--out <ifaces.json>] [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
     );
     process.exit(2);
   }
@@ -96,8 +107,8 @@ export function runGenIfaces(argv: readonly string[], host: GenIfacesHost): void
         .replace(/(?<=^|\/)\*\*\//g, "\u0000")
         .replace(/\*\*/g, "\u0001")
         .replace(/\*/g, "[^/]*")
-        .replace(/\u0000/g, "(?:[^/]*/)*")
-        .replace(/\u0001/g, ".*");
+        .replaceAll("\u0000", "(?:[^/]*/)*")
+        .replaceAll("\u0001", ".*");
       return new RegExp(`^${pattern}$`).test(fileName);
     });
 

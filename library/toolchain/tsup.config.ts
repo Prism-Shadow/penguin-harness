@@ -5,7 +5,7 @@ export default defineConfig({
     "docs-schema": "src/docs-schema.ts",
     "gen-ifaces/index": "src/gen-ifaces/index.ts",
     "gen-docs/index": "src/gen-docs/index.ts",
-    "gen-docs/cli": "src/gen-docs/cli.ts",
+    pec: "src/pec.ts",
   },
   format: ["esm"],
   target: "node24",

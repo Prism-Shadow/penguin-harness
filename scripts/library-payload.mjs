@@ -49,8 +49,7 @@ const SKIP = new Set(["node_modules", "test", "tests", "src", "tsconfig.json", "
  */
 async function buildTables(repoRoot, dirs) {
   const run = promisify(execFile);
-  const generator = path.join(repoRoot, "scripts", "gen-ifaces.mjs");
-  const docsGenerator = path.join(repoRoot, "scripts", "gen-docs.mjs");
+  const pec = path.join(repoRoot, "scripts", "pec.mjs");
   const windows = process.platform === "win32";
   const queue = [...dirs];
   const worker = async () => {
@@ -65,14 +64,16 @@ async function buildTables(repoRoot, dirs) {
         continue;
       }
       await run(process.execPath, [
-        generator,
+        pec,
+        "build",
         "--project",
         path.join(dir, "tsconfig.json"),
         "--out",
         path.join(dir, "ifaces.json"),
       ]);
       await run(process.execPath, [
-        docsGenerator,
+        pec,
+        "docs",
         "--project",
         path.join(dir, "tsconfig.json"),
         "--out",

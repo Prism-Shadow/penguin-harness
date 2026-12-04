@@ -47,7 +47,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.server.json --sources src --out ifaces.json && node ../../scripts/gen-ifaces.mjs --project tsconfig.cli.json --sources src/cli --out cli-ifaces.json && tsup && node ../../scripts/gen-docs.mjs --project tsconfig.server.json --project tsconfig.cli.json --project tsconfig.web.json --sources src --out docs"
+    "build": "node ../../scripts/pec.mjs build --project tsconfig.server.json --sources src --out ifaces.json && node ../../scripts/pec.mjs build --project tsconfig.cli.json --sources src/cli --out cli-ifaces.json && tsup && node ../../scripts/pec.mjs docs --project tsconfig.server.json --project tsconfig.cli.json --project tsconfig.web.json --sources src --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*",

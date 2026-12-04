@@ -26,8 +26,8 @@ export default defineConfig({
     "src/llm/context-limits.ts",
     // Hot-update kernel: zero-dependency subpath so web can bundle it directly.
     "src/kernel/index.ts",
-    // The `penguin-gen-ifaces` CLI, bundled from modular TS sources under src/gen-ifaces/.
-    "src/gen-ifaces/cli.ts",
+    // The `pec` CLI (`pec build` / `pec docs`), bundled from library/toolchain.
+    "src/pec/cli.ts",
   ],
   format: ["esm"],
   target: "node24",
@@ -41,6 +41,7 @@ export default defineConfig({
     "@prismshadow/amsp",
     "@prismshadow/skills",
     "@prismshadow/penguin-library-toolchain",
+    "comment-parser",
   ],
   // `typescript` stays dynamically resolved at runtime by gen-ifaces via loadTypeScript().
   external: ["typescript"],

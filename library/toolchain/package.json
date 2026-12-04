@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-toolchain",
   "version": "0.2.20",
-  "description": "Build-time plugin & harness generators (gen-ifaces, gen-docs). Private workspace library bundled into core's bin and invoked by scripts/gen-docs.mjs.",
+  "description": "Build-time plugin & harness generators (pec build / pec docs). Private workspace library bundled into core's pec CLI.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -14,19 +14,16 @@
   },
   "type": "module",
   "main": "./dist/gen-ifaces/index.js",
-  "bin": {
-    "penguin-gen-docs": "./bin/gen-docs.mjs"
-  },
   "exports": {
     "./package.json": "./package.json",
     "./docs-schema": "./src/docs-schema.ts",
     "./gen-ifaces": "./src/gen-ifaces/index.ts",
-    "./gen-docs": "./src/gen-docs/index.ts"
+    "./gen-docs": "./src/gen-docs/index.ts",
+    "./pec": "./src/pec.ts"
   },
   "files": [
     "src",
     "dist",
-    "bin",
     "LICENSE"
   ],
   "scripts": {
