@@ -9,10 +9,17 @@ import type { SessionTitleResult } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
-import { ChannelHub } from "../src/runtime/channel.js";
-import { TitleGenerator } from "../src/runtime/title-generator.js";
-import { UsageRecorder } from "../src/runtime/usage-recorder.js";
+import { UsageRepo } from "../src/repos/usage.js";
+// The title policy and the channel hub still live in the server's runtime half. This
+// package's vitest.config.ts resolves the specifier below to the server's sources (the
+// db package's alias pattern), so the test runs the real ones; tsc does not follow — that
+// mapping would pull the server's runtime graph into this package's typecheck — and the
+// expect-error below pins exactly that, the alias being the test's own affair.
+// @ts-expect-error — resolved by the vitest alias to packages/server/src (see the config).
+import { ChannelHub } from "@prismshadow/penguin-server/src/runtime/channel.js";
+// @ts-expect-error — resolved by the vitest alias to packages/server/src (see the config).
+import { TitleGenerator } from "@prismshadow/penguin-server/src/runtime/title-generator.js";
+import { UsageRecorder } from "../src/usage-recorder.js";
 
 it.each(["main", "child"])(
   "keeps the failed %s request when its title finishes first",

@@ -10,8 +10,8 @@ import { expect, it } from "vitest";
 import { emptyTokenCounts, requestBegin, requestEnd, tokenUsage } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
-import { UsageRecorder } from "../src/runtime/usage-recorder.js";
+import { UsageRepo } from "../src/repos/usage.js";
+import { UsageRecorder } from "../src/usage-recorder.js";
 
 it("keeps a standalone failure apart from the Session's metered request", async () => {
   const db = openDatabase(":memory:");

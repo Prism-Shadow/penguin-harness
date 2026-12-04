@@ -5,10 +5,45 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
-import type { UsageResponse } from "@prismshadow/penguin-library-observability";
-import { registerCostCommand } from "../../src/cli/commands/cost.js";
-import { getMessages } from "../../src/cli/i18n.js";
-import { jsonResponse, stubFetch } from "../fixtures/fetch.js";
+import type { UsageResponse } from "../../src/observability.js";
+import { registerCostCommand } from "../../src/cli/cost.js";
+import type { CostMessages } from "../../src/cli/cost.js";
+import { costEn } from "../../src/cli/cost.messages.js";
+import { jsonResponse, stubFetch } from "../helpers/fetch.js";
+
+/**
+ * The English bundle these tests hand the command: the cost group is the real English one
+ * (it is what the assertions read); everything beside it is a placeholder the rendering
+ * paths never open — `--server http://localhost` is a loopback explicit URL, which the
+ * connection resolver answers without a word of the client group.
+ */
+const en: CostMessages = {
+  ...costEn,
+  language: "en",
+  common: { projectId: "project id", agentId: "agent id", json: "json", server: "server" },
+  error: (message) => `[error] ${message}`,
+  client: {
+    invalidServerUrl: (value) => `invalid server url: ${value}`,
+    remoteNeedsToken: (url) => `remote server needs a token: ${url}`,
+    noServer: () => "no server running",
+    autoStartUnavailable: () => "auto-start unavailable",
+    autoStartFailed: (logPath) => `auto-start failed, see ${logPath}`,
+    autoStarted: (url, logPath) => `auto-started ${url}, log at ${logPath}`,
+    noToken: (url, tokenPath) => `no token for ${url}, see ${tokenPath}`,
+    authFailed: (url) => `authentication failed for ${url}`,
+    httpError: (status, code, message) => `http error ${status} ${code} ${message}`,
+    noDefaultModel: () => "no default model",
+    sessionNotFound: (ref, projectId) => `no session ${ref} in ${projectId}`,
+    sessionAmbiguous: (ref, candidates) => `session ${ref} is ambiguous: ${candidates.join(", ")}`,
+    streamLost: (detail) => `stream lost: ${detail}`,
+    streamResynced: () => "stream resynced",
+    timeoutInvalid: (value) => `invalid timeout: ${value}`,
+    stillRunning: (shortId) => `still running: ${shortId}`,
+    callerDefaultsFailed: (sessionId) => `caller defaults failed: ${sessionId}`,
+    latestSession: (sessionId) => `latest session: ${sessionId}`,
+    noSessionsYet: (agentId, projectId) => `no sessions yet for ${agentId} in ${projectId}`,
+  },
+};
 
 function bucket(overrides: Partial<UsageResponse["summary"]["today"]> = {}) {
   return {
@@ -76,7 +111,7 @@ async function runCost(args: string[]): Promise<{ stdout: string; stderr: string
   try {
     const root = new Command().exitOverride();
     const costCmd = root.command("cost");
-    registerCostCommand(costCmd, getMessages("en"));
+    registerCostCommand(costCmd, en);
     await root.parseAsync(
       ["cost", ...args, "--server", "http://localhost", "--project-id", "test"],
       { from: "user" },
