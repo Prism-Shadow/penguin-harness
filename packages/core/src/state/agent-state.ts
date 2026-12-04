@@ -23,7 +23,12 @@ import type { IconImage } from "../plugin/icon.js";
 import { iconFileName, isIconFileName } from "../plugin/icon-format.js";
 import { parseSkillFrontmatter } from "../plugin/skill-frontmatter.js";
 import type { SkillMetadata } from "../plugin/skill-frontmatter.js";
-import type { MCPServerConfig, ToolConfig, ToolDefinitionConfig } from "../interfaces/index.js";
+import type {
+  MCPServerConfig,
+  ToolConfig,
+  ToolDefinitionConfig,
+  ToolPermission,
+} from "../interfaces/index.js";
 import {
   PLUGIN_ROOT_REF,
   collectVaultRefs,
@@ -79,6 +84,7 @@ import {
   SHELL_PLACEHOLDER,
   type SystemConfig,
 } from "./default-config.js";
+import { formatSafeConfigSyntaxWarning } from "./compaction-config.js";
 import {
   builtinProjectAgentPresets,
   SYSTEM_AGENT_ID,
@@ -180,7 +186,12 @@ export async function loadAgentState(opts?: {
 
   if (await fileExists(configPath)) {
     // Load path: the State as it is on disk.
-    const parsed = parseYaml(await fs.readFile(configPath, "utf8")) as unknown;
+    let parsed: unknown;
+    try {
+      parsed = parseYaml(await fs.readFile(configPath, "utf8")) as unknown;
+    } catch (err) {
+      throw new Error(formatSafeConfigSyntaxWarning("system_config.yaml", err));
+    }
     // Defensive check: if the file is empty/corrupted, parseYaml may return null/a non-object,
     // or system_prompt may be missing — otherwise "undefined" would get spliced into the system
     // Prompt. Throw a clear error when validation fails.
@@ -1005,6 +1016,9 @@ async function readHookManifest(dir: string): Promise<HookManifest | null> {
     stop: readHookCommands(dir, manifest.stop),
     pre_tool_use: readHookCommands(dir, manifest.pre_tool_use),
     user_prompt: readHookCommands(dir, manifest.user_prompt),
+    ...(manifest.compaction !== undefined
+      ? { compaction: readHookCommands(dir, manifest.compaction) }
+      : {}),
   };
 }
 
@@ -1080,7 +1094,11 @@ export async function listInstalledHooks(
 ): Promise<InstalledHook[]> {
   assertValidId("project_id", projectId);
   assertValidId("agent_id", agentId);
-  const base = hooksDir(root, projectId, agentId);
+  return listInstalledHooksAtDir(hooksDir(root, projectId, agentId));
+}
+
+/** Lists installed hook packages under an explicit `hooks/` directory path (read-only). */
+export async function listInstalledHooksAtDir(base: string): Promise<InstalledHook[]> {
   let entries;
   try {
     entries = await fs.readdir(base, { withFileTypes: true });
@@ -1350,6 +1368,61 @@ export function buildToolConfig(state: AgentState): ToolConfig {
     customTools: builtin.map(applyCallDescriptionToggle),
     mcpServers: systemTools?.mcpServers ?? [],
   };
+}
+
+/**
+ * Resolves the effective permission of a built-in tool (such as `read_file`) from raw parsed
+ * `system_config.yaml` `tools` config, applying the same `defaultSystemConfig().tools.builtin`
+ * fallback and `selectBuiltinToolsForModel` filtering that live `Agent` assembly uses.
+ *
+ * Returns `undefined` (failing closed) when `rawTools` is malformed or the tool is absent after
+ * model filtering.
+ */
+export function resolveEffectiveBuiltinToolPermission(
+  rawTools: unknown,
+  toolName: string,
+  modelVision: boolean,
+): ToolPermission | undefined {
+  let rawBuiltin: unknown;
+  if (rawTools === undefined || rawTools === null) {
+    rawBuiltin = defaultSystemConfig().tools?.builtin ?? [];
+  } else if (typeof rawTools === "object" && !Array.isArray(rawTools)) {
+    const obj = rawTools as Record<string, unknown>;
+    if ("builtin" in obj && obj.builtin !== undefined) {
+      if (!Array.isArray(obj.builtin)) return undefined;
+      rawBuiltin = obj.builtin;
+    } else {
+      rawBuiltin = defaultSystemConfig().tools?.builtin ?? [];
+    }
+  } else {
+    return undefined;
+  }
+
+  const defs: ToolDefinitionConfig[] = [];
+  for (const item of rawBuiltin as unknown[]) {
+    if (item === null || typeof item !== "object" || Array.isArray(item)) continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.name !== "string") continue;
+    const perm: ToolPermission | undefined =
+      rec.permission === "r" || rec.permission === "rw" ? rec.permission : undefined;
+    let forModel: ToolDefinitionConfig["forModel"] | undefined;
+    if (rec.forModel !== undefined) {
+      if (rec.forModel !== "vision" && rec.forModel !== "text-only") {
+        // Match `selectBuiltinToolsForModel` (`t.forModel === undefined || t.forModel === kind`):
+        // any unrecognized `forModel` value never matches either model class.
+        continue;
+      }
+      forModel = rec.forModel;
+    }
+    defs.push({
+      name: rec.name,
+      description: typeof rec.description === "string" ? rec.description : "",
+      ...(perm !== undefined ? { permission: perm } : {}),
+      ...(forModel !== undefined ? { forModel } : {}),
+    });
+  }
+  const selected = selectBuiltinToolsForModel(defs, modelVision);
+  return selected.find((t) => t.name === toolName)?.permission;
 }
 
 async function fileExists(filePath: string): Promise<boolean> {

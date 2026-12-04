@@ -9,7 +9,11 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { defaultSystemConfig } from "@prismshadow/penguin-core";
-import type { AgentConfigResponse, ProjectCreateResponse } from "../src/api/types.js";
+import type {
+  AgentConfigResponse,
+  CompactionConfigInspectResponse,
+  ProjectCreateResponse,
+} from "../src/api/types.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -74,7 +78,14 @@ describe("POST agent config reset", () => {
     expect(body.config.systemPrompt).toContain("App Data Dir: {{PROJECT_DIR}}");
     expect(body.config.maxTurns).toBe(defaults.max_turns);
     expect(body.config.model?.maxTokens).toBe(defaults.model?.max_tokens);
-    expect(body.config.compaction?.mode).toBe("summarize");
+    // The Agent's own compaction layer is cleared (PRFC-0046: new and reset Agents inherit the
+    // Project's policy), so the effective mode is the default one again.
+    expect(body.config.compaction?.mode).toBeUndefined();
+    const policy = (await (
+      await alice.get(`/api/projects/${projectId}/compaction?agentId=default_agent`)
+    ).json()) as CompactionConfigInspectResponse;
+    expect(policy.resolved.mode).toBe("summarize");
+    expect(policy.resolved.provenance.mode).toBe("default");
     expect(body.config.toolsBuiltin.map((tool) => tool.name)).toEqual(
       (defaults.tools?.builtin ?? []).map((tool) => tool.name),
     );

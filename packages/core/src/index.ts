@@ -126,6 +126,7 @@ export { PLUGIN_CATEGORIES, groupPlugins, loadPluginGroups } from "./plugin/cate
 export type { PluginCategory, ResolvedPluginGroup } from "./plugin/categories.js";
 
 // Runtime entry points
+export * from "./engine/compaction/index.js";
 export { ContextEngine, reconnectDelayMs } from "./engine/context-engine.js";
 export type {
   CompactAvailability,
@@ -265,3 +266,4 @@ export {
   isValidFeatureIdent,
   parsePluginTable as parsePluginIfaceTable,
 } from "./plugin/table.js";
+export { buildCarriedUserRequestBlock, extractCarriedUserRequest } from "@prismshadow/amsp/markers";

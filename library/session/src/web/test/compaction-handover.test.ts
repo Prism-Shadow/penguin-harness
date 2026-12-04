@@ -42,7 +42,7 @@ import {
   markerBlock,
   MARKER_TAGS,
 } from "@prismshadow/amsp/markers";
-import { defaultSystemConfig } from "@prismshadow/penguin-core";
+import { DEFAULT_COMPACTION_HANDOFF_NOTE } from "@prismshadow/penguin-core";
 import { CompactionHandoverBody } from "@prismshadow/penguin-library-session/web/chat/compaction-handover";
 import { MessageItem } from "@prismshadow/penguin-library-session/web/chat/message-item";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
@@ -140,8 +140,7 @@ const UNUSABLE = "the response contained no usable summary";
 
 /** The hand-off note a compaction with no summary opens the next context with: core's default template, filled. */
 const HANDOFF_NOTE = buildContextSummaryText(
-  defaultSystemConfig()
-    .compaction!.handoff_note!.replace("{{ERROR}}", `[request_error] malformed: ${UNUSABLE}`)
+  DEFAULT_COMPACTION_HANDOFF_NOTE.replace("{{ERROR}}", `[request_error] malformed: ${UNUSABLE}`)
     .replace("{{USER_MESSAGES}}", "- fix the three links in the draft")
     .replace("{{LAST_TURN}}", "two fixed, one left")
     .replace("{{TRACE_PATH}}", TRACE),

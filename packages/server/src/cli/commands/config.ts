@@ -69,6 +69,7 @@ import { terminalInput } from "@prismshadow/penguin-library-cli/console-input";
 import { resolveProjectRoot } from "../root-option.js";
 import { getMessages, maskApiKey, type Messages } from "../i18n.js";
 import { applyLanguageToRc, restartShell } from "../lang-config.js";
+import { registerConfigCompactionCommand } from "./config-compaction.js";
 import { registerConfigModelCommand } from "./config-model.js";
 
 /** The node the host located for a key, typed with this package's commander. */
@@ -76,6 +77,10 @@ const node = (command: CliCommandProgram): Command => command as Command;
 
 export function registerConfigCommand(config: Command, t: Messages): void {
   registerConfigModelCommand(config.command("model").description(t.config.modelDesc), t);
+  registerConfigCompactionCommand(
+    config.command("compaction").description(t.config.compactionDesc),
+    t,
+  );
 
   const vault = config.command("vault").description(t.config.vaultDesc);
 

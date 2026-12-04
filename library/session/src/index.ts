@@ -47,6 +47,7 @@ export type {
   QueuedFollowUp,
   RecallStore,
   RecallableFile,
+  CompactOpts,
   RunOpts,
   RunStart,
   RuntimeEntry,

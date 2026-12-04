@@ -21,6 +21,13 @@ async function seed(page, user, lang) {
       data: { defaultModel: model, models: [model] },
     }),
   ).toBeOK();
+  // A threshold above the model's window raises the composer notice these cases share the
+  // screen with; an Agent left on the automatic threshold raises none.
+  await expect(
+    await page.request.put(project + "/agents/default_agent/config", {
+      data: { config: { compaction: { maxContextLength: 256000 } } },
+    }),
+  ).toBeOK();
   const created = await page.request.post(project + "/agents/default_agent/sessions", { data: {} });
   await expect(created).toBeOK();
   const { session } = await created.json();

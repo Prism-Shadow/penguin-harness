@@ -2855,6 +2855,7 @@ describe("compaction tool rounds", () => {
       "text",
       "token_usage",
       "request_end",
+      "text",
       "compaction_end",
     ]);
 
@@ -3277,20 +3278,21 @@ describe("a request the provider refuses hands off to a new context", () => {
     const out = await collect(engine.run([userText("go")], { approve: allowAll }));
 
     const closed = await readTrace(oldPath);
-    expect(payloadTypes(closed).slice(-4)).toEqual([
+    expect(payloadTypes(closed).slice(-5)).toEqual([
       "request_begin",
       "request_end",
       "compaction_begin",
+      "text",
       "compaction_end",
     ]);
-    expect(closed.at(-3)!.payload).toMatchObject({
+    expect(closed.at(-4)!.payload).toMatchObject({
       status: "retryable",
       error_code: "rejected",
       error_message: refusal,
       attempt: 1,
       retry_in_ms: 0,
     });
-    expect(closed.at(-2)!.payload).toMatchObject({
+    expect(closed.at(-3)!.payload).toMatchObject({
       reason: "context",
       mode: "summarize",
       context: 150,

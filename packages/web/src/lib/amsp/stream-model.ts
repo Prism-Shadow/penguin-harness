@@ -480,6 +480,12 @@ export interface CompactionItem extends RequestFailureFacts {
    * `completed`, with no error pair and no times (see foldContextOpening).
    */
   handover?: CompactionHandover;
+  /**
+   * Healthy `[context_summary]` opening assembled by a zero-LLM pipeline, `restore_state`, or
+   * isolated `summarize.model` — shown in the expandable Result section without marking the row
+   * degraded (`compactionDegraded` remains reserved for genuine degraded compactions).
+   */
+  openingDetail?: CompactionHandover;
 }
 
 /** What a context opened with in a summary's place, as the compaction row it follows shows it. */
@@ -660,6 +666,8 @@ export interface StreamModel {
    * foldContextOpening).
    */
   lastHandoverText: string | null;
+  /** Last healthy `[context_summary]` text reconciled onto `CompactionItem.openingDetail`. */
+  lastOpeningText: string | null;
   /** `contextModel` as the open Task began: a switch only happens between Tasks, so this is the model the whole Task runs on (see `TaskStatsItem.model`). */
   taskModel: { provider: string; modelId: string } | null;
   /**
@@ -839,6 +847,7 @@ function newModel(
     agentState: null,
     contextModel: null,
     lastHandoverText: null,
+    lastOpeningText: null,
     taskModel: null,
     stats: createTaskStatsTracker(),
     openText: null,
@@ -2387,7 +2396,6 @@ function foldContextOpening(model: StreamModel, opening: ContextOpening): void {
     const marker = model.items[at] as ModelChangeItem;
     marker.handover = opening.tracePath !== undefined ? { tracePath: opening.tracePath } : {};
   }
-  if (model.lastHandoverText === opening.text) return;
   const handover: CompactionHandover = {
     text: opening.text,
     ...(opening.tracePath !== undefined ? { tracePath: opening.tracePath } : {}),
@@ -2395,17 +2403,31 @@ function foldContextOpening(model: StreamModel, opening: ContextOpening): void {
   let before = at - 1;
   while (before >= 0 && BETWEEN_ROW_AND_OPENING.has(model.items[before]!.kind)) before--;
   const own = model.items[before];
+
   if (
     own?.kind === "compaction" &&
     !own.running &&
     own.handover === undefined &&
     compactionDegraded(own)
   ) {
+    if (model.lastHandoverText === opening.text) return;
     own.handover = handover;
     model.lastHandoverText = opening.text;
     return;
   }
-  if (!opening.switched) return;
+
+  // Healthy `[context_summary]` opening (zero-LLM pruning skip, `restore_state`, or `summarize`):
+  // attach once to `openingDetail` without setting `handover` or triggering `compactionDegraded`.
+  if (!opening.switched) {
+    if (model.lastOpeningText === opening.text) return;
+    if (own?.kind === "compaction" && !own.running && !compactionDegraded(own)) {
+      own.openingDetail = handover;
+      model.lastOpeningText = opening.text;
+    }
+    return;
+  }
+
+  if (model.lastHandoverText === opening.text) return;
   model.lastHandoverText = opening.text;
   model.items.splice(at, 0, {
     kind: "compaction",

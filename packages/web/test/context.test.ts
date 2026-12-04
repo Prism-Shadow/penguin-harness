@@ -43,9 +43,10 @@ describe("resolveContextWindow", () => {
 });
 
 describe("configuredCompactionLimit", () => {
-  it("passes a configured threshold through and fills in core's seeded default for none", () => {
+  it("passes a configured threshold through and defaults to automatic derivation when unset", () => {
     expect(configuredCompactionLimit(120000)).toBe(120000);
-    expect(configuredCompactionLimit(undefined)).toBe(256000);
+    expect(configuredCompactionLimit("auto")).toBe("auto");
+    expect(configuredCompactionLimit(undefined)).toBe("auto");
     // "Off" is a configured value like any other and must not be replaced by the default.
     expect(configuredCompactionLimit(0)).toBe(0);
   });
@@ -75,6 +76,13 @@ describe("contextFillBasis", () => {
   it("falls back to the window when no Agent config is at hand (the subagent composer)", () => {
     expect(contextFillBasis(undefined, 200000)).toBe(200000);
     expect(contextFillBasis(undefined, undefined)).toBe(DEFAULT_CONTEXT_WINDOW);
+  });
+
+  it("prefers the server-resolved threshold when supplied", () => {
+    // The Agent inherits a Project-level manual 175k threshold the client cannot see on its own.
+    expect(contextFillBasis("auto", 1_048_576, 175_000)).toBe(175_000);
+    // Disabled (-1) falls back to the model window.
+    expect(contextFillBasis(-1, 200_000, -1)).toBe(200_000);
   });
 });
 

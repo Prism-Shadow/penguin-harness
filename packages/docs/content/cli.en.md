@@ -106,7 +106,7 @@ On a terminal, the REPL marks its prompts with OSC 133 semantic prompt sequences
 | --- | --- |
 | Any text while a Task runs, typed or pasted | Mid-run steering. Enter sends it, a multi-line paste as one message; the text is queued and reaches the model between turns as a `[user_steering]` user message, and a `»` acknowledgment echoes the text. Rendering pauses while you type, so streamed output does not overwrite the line. If the Task finishes first, the text is sent as the next normal prompt: a line already entered at once, a paste not yet entered by the next Enter. |
 | `/goal[:<budget>] <objective>` | Runs goal mode on the objective. The optional budget is a token budget, such as `/goal:500k`. Ctrl-C aborts the whole goal. See [Goal mode](/goal-mode). |
-| `/compact` | Compacts the current context now. |
+| `/compact [focus]` | Compacts the current context now. Optional `focus` text (up to 4,000 characters) guides summarization and is recorded in the opening note. |
 | `/clear` | Starts a fresh blank Session in place, on the same Workspace and model; your next message creates it. The old Session stays on the server and can be resumed with `--resume`. |
 | `/thinking` | Shows this Session's thinking level: the level pinned by `--thinking` or `/thinking`, else the agent's configured level. |
 | `/thinking <level>` | Pins the Session's thinking level (`low` / `medium` / `high` / `xhigh` / `max`); before the first message, the Session is created pinned to it. The level is never written back to the agent config. |
@@ -244,6 +244,30 @@ An explicit `session_id` always wins. When you omit it inside a Session, the com
 penguin session rename -t "Q3 release prep"              # inside a session: renames it
 penguin session rename 402a2e24 -t "Q3 release prep"     # by fragment, from outside
 penguin session rename 402a2e24 -t "Q3 release prep" --json
+```
+
+### penguin session compact
+
+Triggers manual context compaction for a Session, or runs a read-only `--dry-run` preview of what compaction would do.
+
+```bash
+penguin session compact [session_id] [--focus <text>] [--dry-run] [options]
+```
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `--focus <text>` | Optional focus instruction (up to 4,000 trimmed characters) passed to summarization and recorded in the opening note. | — |
+| `--dry-run` | Evaluates the effective compaction policy, automatic triggers, Stage 1 pruning estimate, and manual plan without making LLM calls or writing to disk. | `false` |
+| `--project-id <id>` | Scope of the fragment search. | `PENGUIN_PROJECT_ID`, else `default_project` |
+| `--agent-id <id>` | Agent whose latest Session an omitted `session_id` resolves to when `PENGUIN_SESSION_ID` is unset. | `PENGUIN_AGENT_ID`, else `default_agent` |
+| `--json` / `--server <url>` | See [Global conventions](#global-conventions). | — |
+
+Target resolution follows `session_id` → `PENGUIN_SESSION_ID` → the Agent's latest Session. When targeting an active running Session via the server, live `compact` sends `whenBusy: "queue"`, returning `{ sessionId, queued: true }` so compaction runs at the next turn boundary (and cancels automatically if the running Task aborts before reaching one). Under `--dry-run`, `compaction` hook scripts execute only when strict read-only + closed-temp + no-network sandbox confinement is available (`not_executed` otherwise), and `stop` hooks are listed statically.
+
+```bash
+penguin session compact --dry-run
+penguin session compact 402a2e24 --focus "keep database migration decisions"
+penguin session compact --dry-run --json
 ```
 
 ## penguin agent
@@ -783,6 +807,21 @@ penguin config model remove --provider <group>
 - `model list` prints the groups' connections first: each `[providers.<group>]` with its `base_url`, `client_type` and key (masked), `-` where the group stores none. The configured models follow, the default marked with `*`. Their `client_type`, `api_key` (masked) and `base_url` columns show what each model is used with, read from the file alone: a value taken from the group is marked `(provider)`, a key read from an environment variable `(env)`, and an unmarked value is the model's own.
 - `model remove` deletes a model entry together with the credential stored inline on it. It matches the `--model-id` and `--provider` pair exactly, so the same upstream id under another group is left alone, and exits non-zero when the pair is not in the config. If the removed entry was the default model or the vision model, that setting is cleared, because a setting that names a model no longer configured would make the next session fail outright. Removing the last model of a user-defined group also removes that group's connection.
 - `model remove` without `--model-id` removes the group's connection, the whole `[providers.<group>]` table, key included, and keeps the group's models: those without a value of their own then use the client's defaults. It exits non-zero when the group stores no connection.
+
+### compaction
+
+Reads and updates the two-layer compaction policy: Project defaults in `.project_config.toml` (`[compaction]`) or per-Agent overrides in `agent_state/system_config.yaml` (`compaction`).
+
+```bash
+penguin config compaction show  [--project-id <id>] [--agent-id <id>] [--provider <p> --model-id <m>] [--json] [--server <url>]
+penguin config compaction set   [--project-id <id>] [--agent-id <id>] [policy flags...] [--clear-<field>...] [--json] [--server <url>]
+penguin config compaction reset [--project-id <id>] [--agent-id <id>] [--json] [--server <url>]
+```
+
+- **Explicit scope:** `--agent-id` is never inferred from `PENGUIN_AGENT_ID`. Omitting `--agent-id` inspects or edits the Project default; passing `--agent-id <id>` inspects or edits that Agent's override.
+- **`show`** is strictly read-only (zero `.project_config.toml` write-back, zero `api_key` exposure). It prints the resolved policy with per-field provenance (`agent`, `project`, or `default`), model-aware threshold details, installed `compaction` / `stop` hooks (when `--agent-id` is given), and any lenient-parse warnings.
+- **`set`** validates strictly and exits `1` on unknown or out-of-range values. Supported value flags: `--mode <summarize|discard>`, `--max-context-length <auto|-1|N>`, `--post-turn-ratio <ratio>`, `--max-session-turns <-1|N>`, `--max-consecutive-failures <N>`, `--prune-tool-outputs <true|false>`, `--protect-recent-tokens <N>`, `--strip-old-images <true|false>`, `--retain-tokens <N>`, `--summarize-provider <p> --summarize-model-id <m>`, `--restore-state <true|false>`, `--restore-recent-files <true|false>`, `--restore-scratchpad-plan <true|false>`, `--restore-background-tasks <true|false>`, and matching `--clear-*` flags to clear individual keys back to inheritance.
+- **`reset`** removes the `[compaction]` table (Project scope) or Agent `compaction` overrides. When a server is reachable, `show`, `set`, and `reset` route through `/api/projects/:projectId/compaction` so sandboxed callers work without direct `.project_config.toml` write access.
 
 ### vault
 

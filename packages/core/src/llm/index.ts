@@ -49,8 +49,10 @@ export {
   COMPACTION_RESERVE_MAX,
   compactionReserve,
   resolveContextWindow,
+  resolveCompactionThreshold,
   approximateTokens,
   approximateMessagesTokens,
   effectiveMaxOutputTokens,
   effectiveMaxContextLength,
 } from "./context-limits.js";
+export type { CompactionThresholdMode, ResolvedCompactionThreshold } from "./context-limits.js";

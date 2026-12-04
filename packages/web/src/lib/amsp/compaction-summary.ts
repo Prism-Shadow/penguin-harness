@@ -10,37 +10,64 @@
  * mid-stream (opening tag written, closing tag not yet) therefore reads as plain text
  * rather than disappearing until the model closes the block.
  */
-import { extractSummary } from "@prismshadow/amsp/markers";
+import { extractCarriedUserRequest, extractSummary } from "@prismshadow/amsp/markers";
+import { handoverNoteText } from "./context-opening";
 import type { ChatItem, CompactionItem } from "./stream-model";
 
-/**
- * Whether the row's result section is on screen yet. It appears only once the request has
- * moved past its thinking: the first summary text lands (which is also what settles the
- * thinking section), or the compaction has completed with a summary. While the request is
- * still thinking the body shows the thinking section alone — a result row with nothing in it
- * beside a streaming thought read as two things happening at once, when only one was.
- */
+const RESTORED_OR_FOCUS_HEADING_RE =
+  /(?:^|\n)## (?:Recent user requests|Restored workspace files|Session scratchpad|Running background tasks|Compaction focus)\b/;
+
+function cleanHealthyOpeningDetail(rawOpening: string): string {
+  const { openingWithoutCarried } = extractCarriedUserRequest(rawOpening);
+  if (openingWithoutCarried.trim() === "") return "";
+  const body = handoverNoteText(openingWithoutCarried);
+  const lines = body.split("\n");
+  while (lines.length > 0) {
+    const last = lines[lines.length - 1]!.trim();
+    if (last === "" || last.startsWith("Trace file ")) {
+      lines.pop();
+      continue;
+    }
+    break;
+  }
+  return lines.join("\n").trim();
+}
+
 export function compactionResultVisible(
-  item: Pick<
-    CompactionItem,
-    | "summaryText"
-    | "summaryStartedAtMs"
-    | "running"
-    | "status"
-    | "errorCode"
-    | "errorMessage"
-    | "handover"
-  >,
+  item: Partial<Pick<CompactionItem, "mode">> &
+    Pick<
+      CompactionItem,
+      | "summaryText"
+      | "openingDetail"
+      | "summaryStartedAtMs"
+      | "running"
+      | "status"
+      | "errorCode"
+      | "errorMessage"
+      | "handover"
+    >,
 ): boolean {
   if (compactionSummaryText(item) !== "") return true;
+  if (item.mode === "discard") return false;
   if (item.summaryStartedAtMs !== undefined) return true;
   return !item.running && item.status === "completed" && !compactionDegraded(item);
 }
 
-export function compactionSummaryText(item: Pick<CompactionItem, "summaryText">): string {
-  const raw = item.summaryText;
-  if (!raw) return "";
-  return extractSummary(raw).trim();
+export function compactionSummaryText(
+  item: Pick<CompactionItem, "summaryText" | "openingDetail">,
+): string {
+  const streamed = item.summaryText ? extractSummary(item.summaryText).trim() : "";
+  if (streamed !== "") {
+    if (item.openingDetail && RESTORED_OR_FOCUS_HEADING_RE.test(item.openingDetail.text)) {
+      const enriched = cleanHealthyOpeningDetail(item.openingDetail.text);
+      if (enriched !== "") return enriched;
+    }
+    return streamed;
+  }
+  if (item.openingDetail) {
+    return cleanHealthyOpeningDetail(item.openingDetail.text);
+  }
+  return "";
 }
 
 /**

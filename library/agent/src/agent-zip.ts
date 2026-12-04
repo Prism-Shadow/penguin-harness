@@ -29,7 +29,7 @@ export const MAX_UNPACKED_BYTES = 512 * 1024 * 1024;
 export const MAX_ENTRIES = 20_000;
 
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
-const TRACE_FILE = /^([A-Za-z0-9_-]{1,128})_(\d{3})\.jsonl$/;
+const TRACE_FILE = /^([A-Za-z0-9_-]{1,128})_(\d{3,})\.jsonl$/;
 
 /** Where the workbenches' data folders sit below the Agent's directory (core's `workbenchDataDir`). */
 export const APP_DATA = ["app", "data"] as const;
@@ -123,9 +123,12 @@ export async function unpackAgentZip(
  * files named as the Trace Writer names them, in date folders that are real folders, are read: a
  * snapshot package's tar may carry anything there, links included.
  */
-export async function readPackageTraces(
-  dir: string,
-): Promise<{ sessionId: string; files: { date: string; index: number; body: string }[] }[]> {
+export async function readPackageTraces(dir: string): Promise<
+  {
+    sessionId: string;
+    files: { date: string; index: number; body: string }[];
+  }[]
+> {
   const sessions = new Map<string, { date: string; index: number; body: string }[]>();
   const dates = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
   for (const date of dates.filter((d) => d.isDirectory() && DATE_DIR.test(d.name))) {

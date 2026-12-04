@@ -2114,6 +2114,16 @@ export const en: Strings = {
     compaction: "Context compaction",
     maxContextLength: "Context token threshold",
     maxContextLengthHint: "Context threshold that triggers compaction",
+    maxContextLengthModeInherit: "Inherit Project",
+    maxContextLengthModeInheritDesc:
+      "Follow the Project default compaction threshold (or model-aware automatic when unset).",
+    maxContextLengthModeAuto: "Automatic",
+    maxContextLengthModeAutoDesc:
+      "Derive the threshold automatically from the active model's context window.",
+    maxContextLengthModeManual: "Manual",
+    maxContextLengthModeManualDesc:
+      "Use an explicit token threshold (or -1 to disable size-triggered compaction).",
+    maxContextLengthManualPlaceholder: "Positive integer, or -1 to disable",
     maxSessionTurns: "Session turn threshold",
     maxSessionTurnsHint: "Turn threshold that triggers compaction",
     compactionMode: "Compaction method",
@@ -4838,6 +4848,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdBody: (agentName: string, old: string): string =>
       `Change ${agentName}'s compaction threshold from ${old} to the value below? It takes effect immediately, including the running conversation.`,
     contextThresholdField: "Compaction threshold (tokens)",
+    contextThresholdMode: "Threshold mode",
     contextThresholdInvalid: "Must be a whole number above 0",
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
@@ -6737,6 +6748,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       model_not_configured: "That model is not in this Project's model configuration.",
       model_unavailable:
         "That model cannot be used yet (it may have no API key) — configure it on the Models page first.",
+      context_exceeds_target:
+        "The mandatory context of this conversation exceeds the target model's context window ceiling.",
       nothing_to_compact:
         "There is nothing to compact in the current context yet (no completed conversation turn).",
       already_compacted:

@@ -24,6 +24,13 @@ import type {
   ToolDefinitionConfig,
 } from "../interfaces/index.js";
 import type { CompactionMode } from "@prismshadow/amsp/records";
+import type {
+  AgentCompactionConfig,
+  CompactionMaxContextLength,
+  PruneToolOutputsConfig,
+  RestoreStateConfig,
+} from "./compaction-config.js";
+import type { ModelRef } from "./project-config.js";
 // The seeded compaction threshold is declared beside the derivation that caps it, so the
 // default and the cap cannot drift apart.
 import { DEFAULT_MAX_CONTEXT_LENGTH } from "../llm/context-limits.js";
@@ -105,22 +112,37 @@ export const SCHEDULE_LIST_PLACEHOLDER = "{{SCHEDULE_LIST}}";
 
 /**
  * Context compaction config (the `compaction` section of `system_config.yaml`).
+ * Shares the flat policy vocabulary of `.project_config.toml` `[compaction]` plus optional
+ * Agent-specific prompt/handoff overrides. Omitted on newly created Agents so Project defaults
+ * and automatic model-derived thresholds apply automatically (PRFC-0045 / PRFC-0046).
  * Docs: /docs/configuration § "Agent config".
  */
-export interface CompactionConfig {
-  /** Context Token threshold (taken from the most recent token_usage's request.total); defaults to {@link DEFAULT_MAX_CONTEXT_LENGTH}, <=0 disables. */
-  max_context_length?: number;
-  /** Session cumulative turn threshold (counted in LLM Requests, across Tasks); defaults to -1, <=0 means no limit. */
+export interface CompactionConfig extends AgentCompactionConfig {
+  /** Context token threshold (`"auto"`, positive integer, or `-1` to disable; omitted inherits Project -> automatic). */
+  max_context_length?: CompactionMaxContextLength;
+  /** Session cumulative turn threshold (`> 0` enabled, `-1` unlimited). */
   max_session_turns?: number;
-  /** Compaction mode; defaults to summarize. */
+  /** Optional post-turn soft trigger ratio in `[0.5, 1.0)` evaluated at natural Task boundaries. */
+  post_turn_ratio?: number;
+  /** Consecutive automatic compaction failure ceiling before tripping the circuit breaker (default `3`). */
+  max_consecutive_failures?: number;
+  /** Compaction mode; defaults to `"summarize"`. */
   mode?: CompactionMode;
-  /** Prompt template for summarize compaction; defaults to the built-in value (editable config, not hardcoded). */
+  /** Deterministic pre-summary tool-output pruning settings (default `true`). */
+  prune_tool_outputs?: PruneToolOutputsConfig;
+  /** Verbatim recent-turn retention token budget (default `0`). */
+  retain_tokens?: number;
+  /** Optional auxiliary summarization model `{ provider, model_id }`. */
+  summarize_model?: ModelRef;
+  /** Confined working-state restoration toggles (default `true`). */
+  restore_state?: RestoreStateConfig;
+  /** Prompt template for summarize compaction; defaults to the built-in value. */
   prompt?: string;
-  /** Replies without the summary the harness answers (tool calls, then `reminder`) before it opens the next context with `handoff_note`; defaults to {@link DEFAULT_COMPACTION_MAX_ROUNDS}, <=0 answers none. */
+  /** Tool rounds allowed during in-band summarize compaction; defaults to {@link DEFAULT_COMPACTION_MAX_ROUNDS}. */
   max_rounds?: number;
-  /** The line sent after each tool round of a summarize compaction; defaults to {@link DEFAULT_COMPACTION_REMINDER}, blank sends none. */
+  /** Reminder sent after each tool round of a summarize compaction; defaults to {@link DEFAULT_COMPACTION_REMINDER}. */
   reminder?: string;
-  /** The note a context opens with when no summary could be had; defaults to {@link DEFAULT_COMPACTION_HANDOFF_NOTE}, blank gives the quoted data alone. */
+  /** Hand-off note opened when no summary could be had; defaults to {@link DEFAULT_COMPACTION_HANDOFF_NOTE}. */
   handoff_note?: string;
 }
 
@@ -1009,16 +1031,6 @@ export function defaultSystemConfig(): SystemConfig {
       // model behind a relay that consumes the thinking stream upstream and sends nothing until
       // the answer starts. 120s, and later 300s, cut such requests off mid-thought.
       timeoutMs: 600000,
-    },
-    // Key order is the order a compaction uses them in.
-    compaction: {
-      max_context_length: DEFAULT_MAX_CONTEXT_LENGTH,
-      max_session_turns: -1,
-      mode: "summarize",
-      prompt: DEFAULT_COMPACTION_PROMPT,
-      max_rounds: DEFAULT_COMPACTION_MAX_ROUNDS,
-      reminder: DEFAULT_COMPACTION_REMINDER,
-      handoff_note: DEFAULT_COMPACTION_HANDOFF_NOTE,
     },
     memory: {
       enabled: true,

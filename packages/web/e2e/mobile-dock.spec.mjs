@@ -42,6 +42,13 @@ async function openSessionWithNotes(page, user, paths = ["notes/demo.md"]) {
     },
   });
   expect(put.ok(), "put models").toBeTruthy();
+  // A threshold above the model's window raises the compaction notice these cases share the
+  // composer with; an Agent left on the automatic threshold raises none.
+  const threshold = await page.request.put(
+    `${BASE}/api/projects/${projectId}/agents/default_agent/config`,
+    { data: { config: { compaction: { maxContextLength: 256000 } } } },
+  );
+  expect(threshold.ok(), "put compaction threshold").toBeTruthy();
 
   const sess = await (
     await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {

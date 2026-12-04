@@ -41,6 +41,7 @@ export interface LibraryHooksContribution {
   stop: HookCommand[];
   pre_tool_use: HookCommand[];
   user_prompt: HookCommand[];
+  compaction?: HookCommand[];
 }
 
 /**
@@ -326,6 +327,9 @@ function readHooks(table: PluginTable, warnings: string[]): LibraryHooksContribu
     stop: hookCommands(entry.stop, `${at}.stop`, warnings),
     pre_tool_use: hookCommands(entry.pre_tool_use, `${at}.pre_tool_use`, warnings),
     user_prompt: hookCommands(entry.user_prompt, `${at}.user_prompt`, warnings),
+    ...(entry.compaction !== undefined
+      ? { compaction: hookCommands(entry.compaction, `${at}.compaction`, warnings) }
+      : {}),
   };
 }
 

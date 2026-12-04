@@ -24,10 +24,12 @@ import { hookEvent } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ApproveFn } from "../interfaces/index.js";
 import { errorMessage, failedAnswer } from "./answer.js";
+import { normalizeHookCompactFocus } from "./compaction-hook.js";
+import type { CompactionHook } from "./compaction-hook.js";
 import type { PreToolUseHook } from "./tool-hook.js";
 import type { UserPromptHook } from "./prompt-hook.js";
 
-/** What a stop hook is told: where the Session's record is. */
+/** What a stop hook is told: where the Session's record is, plus context compaction metrics (PRFC-0046). */
 export interface StopHookInput {
   sessionId: string;
   /**
@@ -35,6 +37,16 @@ export interface StopHookInput {
    * segment (compaction rotates to a new file). Absent for a Session without a Trace.
    */
   tracePath?: string;
+  /** Absolute path of the Session's scratchpad directory, when present. */
+  scratchpadDir?: string;
+  /** Last reported main-session request token total. */
+  contextTokens?: number;
+  /** Effective hard compaction threshold in tokens (`-1` when disabled). */
+  compactionThreshold?: number;
+  /** Effective context window in tokens. */
+  contextWindow?: number;
+  /** Completed live ordinary turns on the open shard. */
+  sessionTurns?: number;
   /** The run's abort signal. */
   signal?: AbortSignal;
 }
@@ -58,6 +70,10 @@ export interface StopHookResult {
   output?: Record<string, string | number | boolean>;
   /** Work to hand off: a detached background child Session; its session id joins `output` as `session_id`. */
   subagent?: HookSubagentRequest;
+  /** Request compaction before delivering any winning `continue` input (PRFC-0046; ignored when `sessionTurns === 0`). */
+  compact?: boolean;
+  /** Optional compaction focus text when `compact` is `true` (normalized to `<= 4,000` UTF-16 code units). */
+  compactFocus?: string;
 }
 
 /** A named stop hook. The name identifies its `hook` events (e.g. `goal`, `continual-learning`). */
@@ -91,6 +107,8 @@ export interface SessionHooks {
   preToolUse?: PreToolUseHook[];
   /** Consulted every time the user submits a Prompt; the ones marked `trigger: "host"` run only through `Session.runUserPromptHook` (see prompt-hook.ts). */
   userPrompt?: UserPromptHook[];
+  /** Consulted at turn and Task compaction checkpoints when built-in triggers did not fire (see compaction-hook.ts). */
+  compaction?: CompactionHook[];
   /** How a `subagent` answer is honored; without it the request is recorded as unhonored. */
   spawnSubagent?: HookSubagentSpawner;
 }
@@ -106,6 +124,10 @@ export interface SessionHooks {
 export interface StopHooksOutcome {
   events: AmspRecord[];
   next: string | null;
+  /** True when a stop hook requested compaction before the next round (`compact: true`). */
+  compact: boolean;
+  /** Normalized `compact_focus` from the first stop hook requesting compaction. */
+  compactFocus?: string;
 }
 
 /**
@@ -123,6 +145,8 @@ export async function runStopHooks(
 ): Promise<StopHooksOutcome> {
   const events: AmspRecord[] = [];
   let next: string | null = null;
+  let compact = false;
+  let compactFocus: string | undefined;
   for (const hook of hooks) {
     let result: StopHookResult | void;
     try {
@@ -132,6 +156,10 @@ export async function runStopHooks(
     }
     if (!result) continue;
     if (result.decision === "continue" && next === null && result.input) next = result.input;
+    if (result.compact === true && !compact) {
+      compact = true;
+      compactFocus = normalizeHookCompactFocus(result.compactFocus);
+    }
     let output = result.output;
     let reason = result.reason;
     const childRecords: AmspRecord[] = [];
@@ -159,5 +187,10 @@ export async function runStopHooks(
       ...childRecords,
     );
   }
-  return { events, next };
+  return {
+    events,
+    next,
+    compact,
+    ...(compactFocus !== undefined ? { compactFocus } : {}),
+  };
 }

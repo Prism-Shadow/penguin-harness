@@ -21,12 +21,22 @@ export { runPreToolUseHooks } from "./tool-hook.js";
 export type { PreToolUseHook, PreToolUseHookInput, PreToolUseHookResult } from "./tool-hook.js";
 export { runUserPromptHooks } from "./prompt-hook.js";
 export type { UserPromptHook, UserPromptHookInput, UserPromptHookResult } from "./prompt-hook.js";
+export { normalizeHookCompactFocus, runCompactionHooks } from "./compaction-hook.js";
+export type {
+  CompactionHook,
+  CompactionHookInput,
+  CompactionHookPhase,
+  CompactionHookResult,
+  CompactionHooksOutcome,
+} from "./compaction-hook.js";
 export {
   DEFAULT_HOOK_TIMEOUT_S,
+  parseCompactionHookResult,
   parsePreToolUseResult,
   parseStopHookResult,
   parseUserPromptResult,
   runHookScript,
+  scriptCompactionHook,
   scriptPreToolUseHook,
   scriptStopHook,
   scriptUserPromptHook,

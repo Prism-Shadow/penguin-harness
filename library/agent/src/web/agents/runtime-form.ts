@@ -18,7 +18,7 @@
  * data alone), so it is sent like any other edit.
  */
 import type {
-  AgentCompactionConfigDto,
+  AgentCompactionConfigUpdateDto,
   AgentConfigDto,
   AgentConfigUpdateRequest,
   AgentModelConfigDto,
@@ -48,11 +48,16 @@ export type RuntimeDraft = Record<RuntimeNumberField, string> & {
 /** Why a number box cannot be saved: outside the numbers its field accepts, or a saved value left blank. */
 export type RuntimeNumberError = "invalid" | "cannotClear";
 
-/** Whether a box may hold `value`: the tool rounds take 0 and up, every other box > 0 or -1. */
-const accepts = (field: RuntimeNumberField, value: number): boolean =>
-  Number.isInteger(value) && (field === "maxRounds" ? value >= 0 : value > 0 || value === -1);
+/** Whether a box may hold `value`: `maxContextLength` accepts `"auto"`, > 0, or -1; `maxRounds` takes >= 0; others take > 0 or -1. */
+const accepts = (field: RuntimeNumberField, value: number | string): boolean => {
+  if (field === "maxContextLength" && value === "auto") return true;
+  if (typeof value !== "number") return false;
+  return (
+    Number.isInteger(value) && (field === "maxRounds" ? value >= 0 : value > 0 || value === -1)
+  );
+};
 
-const text = (n: number | undefined): string => (n === undefined ? "" : String(n));
+const text = (n: number | "auto" | undefined): string => (n === undefined ? "" : String(n));
 
 /** The draft a loaded config opens with. */
 export function runtimeDraftOf(config: AgentConfigDto): RuntimeDraft {
@@ -110,8 +115,13 @@ export function runtimeErrors(
   for (const field of RUNTIME_NUMBER_FIELDS) {
     if (!changed(draft, baseline, field)) continue;
     const value = runtimeNumberOf(draft[field]);
-    if (value === undefined) errors[field] = "cannotClear";
-    else if (typeof value !== "number" || !accepts(field, value)) errors[field] = "invalid";
+    if (value === undefined) {
+      // Blank `maxContextLength` means "Inherit Project" (sends a `null` patch to clear the Agent override).
+      if (field === "maxContextLength") continue;
+      errors[field] = "cannotClear";
+    } else if (!accepts(field, value)) {
+      errors[field] = "invalid";
+    }
   }
   return Object.keys(errors).length > 0 ? errors : null;
 }
@@ -143,13 +153,20 @@ export function runtimeUpdateOf(
   if (timeoutMs !== undefined) model.timeoutMs = timeoutMs;
   if (Object.keys(model).length > 0) config.model = model;
 
-  const compaction: AgentCompactionConfigDto = {};
-  const maxContextLength = number("maxContextLength");
-  if (maxContextLength !== undefined) compaction.maxContextLength = maxContextLength;
+  const compaction: AgentCompactionConfigUpdateDto = {};
+  if (changed(draft, baseline, "maxContextLength")) {
+    const rawMaxCtx = runtimeNumberOf(draft.maxContextLength);
+    if (rawMaxCtx === undefined) {
+      // Blank clears the Agent-level override so it inherits Project / built-in defaults.
+      compaction.maxContextLength = null;
+    } else if (rawMaxCtx === "auto" || typeof rawMaxCtx === "number") {
+      compaction.maxContextLength = rawMaxCtx;
+    }
+  }
   const maxSessionTurns = number("maxSessionTurns");
   if (maxSessionTurns !== undefined) compaction.maxSessionTurns = maxSessionTurns;
   if (draft.mode !== "" && draft.mode !== baseline.mode) {
-    compaction.mode = draft.mode as AgentCompactionConfigDto["mode"];
+    compaction.mode = draft.mode as AgentCompactionConfigUpdateDto["mode"];
   }
   if (draft.prompt !== baseline.prompt) compaction.prompt = draft.prompt;
   const maxRounds = number("maxRounds");

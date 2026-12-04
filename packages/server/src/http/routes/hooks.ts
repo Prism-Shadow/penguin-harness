@@ -49,7 +49,7 @@ import {
 } from "@prismshadow/penguin-library-http/skill-import-limits";
 
 /** The hook points a manifest lists commands for. */
-const HOOK_POINTS = ["stop", "pre_tool_use", "user_prompt"] as const;
+const HOOK_POINTS = ["stop", "pre_tool_use", "user_prompt", "compaction"] as const;
 
 /** A hook package decoded from an uploaded zip: its name and every file keyed by path relative to the package directory. */
 interface ArchiveHook {
@@ -98,7 +98,9 @@ function normalizeHookManifest(
       throw badRequest(`hooks.json ${key} must be a string.`);
     }
   }
-  const lists: Record<(typeof HOOK_POINTS)[number], HookCommand[]> = {
+  // `compaction` is optional (PRFC-0046): a manifest that does not list it is written back
+  // without the key, so packages made before it existed keep their bytes.
+  const lists: Partial<Record<(typeof HOOK_POINTS)[number], HookCommand[]>> = {
     stop: [],
     pre_tool_use: [],
     user_prompt: [],

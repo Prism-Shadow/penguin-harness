@@ -1058,6 +1058,7 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
   ): Promise<{ opened: OpenedContext; records: AmspRecord[] }> {
     const records: AmspRecord[] = [];
     const opened = await openerOf(session)({ emit: (msg) => records.push(msg) });
+    opened.onCommit?.();
     return { opened, records };
   }
   /** The config the most recently constructed GenerativeModel was given. */
@@ -1505,11 +1506,15 @@ describe("Session.switchModel on a real Agent (the composition layer's half)", (
       switchTarget: ModelRef | undefined;
       engine: { deps: { openNextContext: (opts: OpenContextOptions) => Promise<OpenedContext> } };
     };
-    return (target) => {
+    return async (target) => {
       internals.switchTarget = target;
-      return internals.engine.deps
-        .openNextContext({ emit: () => {} })
-        .finally(() => (internals.switchTarget = undefined));
+      try {
+        const opened = await internals.engine.deps.openNextContext({ emit: () => {} });
+        opened.onCommit?.();
+        return opened;
+      } finally {
+        internals.switchTarget = undefined;
+      }
     };
   }
 
@@ -1768,25 +1773,22 @@ describe("Session.switchModel on a real Agent (the composition layer's half)", (
       await bootstrapped(session);
       const { environment } = session as unknown as {
         environment: {
-          listTools(): Promise<unknown>;
-          reconfigure(update: { toolConfig: unknown }): void;
+          prepareTools(update: { toolConfig: unknown; vault: unknown }): Promise<unknown>;
+          toolPermission(name: string): unknown;
         };
       };
       const open = openerOf(session);
-      const reconfigure = vi.spyOn(environment, "reconfigure");
       const target = { provider: "anthropic", model_id: "claude-sonnet-4-6" };
 
       // A plain rotation first, so the running context is one this opener equipped.
       await open();
-      const running = reconfigure.mock.calls[0]![0].toolConfig;
+      const runningPerm = environment.toolPermission("read_file");
 
-      // The target assembles, the Environment is equipped for it, and then its toolset cannot
-      // be resolved: the open fails.
-      vi.spyOn(environment, "listTools").mockRejectedValueOnce(new Error("toolset unavailable"));
+      // The target assembles, and preparing its toolset fails before commit: the outgoing
+      // Environment and Session model stay untouched.
+      vi.spyOn(environment, "prepareTools").mockRejectedValueOnce(new Error("toolset unavailable"));
       await expect(open(target)).rejects.toThrow("toolset unavailable");
-      expect(reconfigure).toHaveBeenCalledTimes(3);
-      expect(reconfigure.mock.calls[1]![0].toolConfig).not.toBe(running);
-      expect(reconfigure.mock.calls[2]![0].toolConfig).toBe(running);
+      expect(environment.toolPermission("read_file")).toBe(runningPerm);
       expect(session.modelId).toBe("deepseek-flash");
 
       // The running context is still the one a rotation re-assembles.

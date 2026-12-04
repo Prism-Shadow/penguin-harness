@@ -977,6 +977,41 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
     label: S.agent.compactionModeNames[value] ?? value,
     description,
   }));
+  const trimmedMaxCtx = form.draft.maxContextLength.trim();
+  const thresholdMode: "inherit" | "auto" | "manual" =
+    trimmedMaxCtx === "" ? "inherit" : trimmedMaxCtx === "auto" ? "auto" : "manual";
+  const [lastManualThreshold, setLastManualThreshold] = useState<string>(() =>
+    trimmedMaxCtx !== "" && trimmedMaxCtx !== "auto" ? trimmedMaxCtx : "128000",
+  );
+  const thresholdModeOptions = [
+    {
+      value: "inherit",
+      triggerLabel: S.agent.maxContextLengthModeInherit,
+      label: S.agent.maxContextLengthModeInherit,
+      description: S.agent.maxContextLengthModeInheritDesc,
+    },
+    {
+      value: "auto",
+      triggerLabel: S.agent.maxContextLengthModeAuto,
+      label: S.agent.maxContextLengthModeAuto,
+      description: S.agent.maxContextLengthModeAutoDesc,
+    },
+    {
+      value: "manual",
+      triggerLabel: S.agent.maxContextLengthModeManual,
+      label: S.agent.maxContextLengthModeManual,
+      description: S.agent.maxContextLengthModeManualDesc,
+    },
+  ];
+  const handleThresholdModeChange = (nextMode: string) => {
+    if (nextMode === "inherit") {
+      setNumber("maxContextLength", "");
+    } else if (nextMode === "auto") {
+      setNumber("maxContextLength", "auto");
+    } else {
+      setNumber("maxContextLength", lastManualThreshold || "128000");
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -1031,17 +1066,31 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
         <div className={runtimeSectionHeadClass}>{S.agent.compaction}</div>
         <div className="p-3">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Input
-              label={S.agent.maxContextLength}
-              info={S.agent.maxContextLengthHint}
-              infoLabel={S.agent.maxContextLength}
-              size="sm"
-              value={form.draft.maxContextLength}
-              error={errorOf("maxContextLength")}
-              onChange={(e) => setNumber("maxContextLength", e.target.value)}
-              inputMode="numeric"
-              className="font-mono"
-            />
+            <div className="min-w-0 space-y-2">
+              <OptionMenu
+                label={S.agent.maxContextLength}
+                fullWidth
+                size="sm"
+                value={thresholdMode}
+                onChange={handleThresholdModeChange}
+                options={thresholdModeOptions}
+              />
+              {thresholdMode === "manual" && (
+                <Input
+                  aria-label={S.agent.maxContextLength}
+                  placeholder={S.agent.maxContextLengthManualPlaceholder}
+                  size="sm"
+                  value={form.draft.maxContextLength}
+                  error={errorOf("maxContextLength")}
+                  onChange={(e) => {
+                    setLastManualThreshold(e.target.value);
+                    setNumber("maxContextLength", e.target.value);
+                  }}
+                  inputMode="numeric"
+                  className="font-mono"
+                />
+              )}
+            </div>
             <Input
               label={S.agent.maxSessionTurns}
               info={S.agent.maxSessionTurnsHint}

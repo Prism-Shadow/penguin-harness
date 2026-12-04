@@ -51,6 +51,9 @@ export type {
 export type {
   AgentSummary,
   AgentsResponse,
+  CompactionConfigInspectResponse,
+  CompactionHookSummaryDto,
+  CompactionPreviewResult,
   GoalServerEvent,
   InstalledPlugin,
   InstalledPluginsResponse,
@@ -92,4 +95,5 @@ export type {
   SessionInfo,
   SessionResponse,
   SessionsResponse,
+  TaskCreateResponse,
 } from "../api/types.js";

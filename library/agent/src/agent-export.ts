@@ -13,6 +13,8 @@ import path from "node:path";
 import { zipSync } from "fflate";
 import {
   agentStateDir,
+  buildCarriedUserRequestBlock,
+  extractCarriedUserRequest,
   loadAgentVault,
   parseTraceLines,
   tracesDir,
@@ -162,21 +164,76 @@ export async function exportAgent(
 
   // Longest first, so a value holding another is replaced whole; each in its JSON spelling too.
   const vault = chosen.length > 0 ? await loadAgentVault(deps.root, projectId, agentId) : {};
-  const secrets = Object.entries(vault)
+  const rawSecrets = Object.entries(vault)
     .filter(([, value]) => value.length >= 8)
+    .sort(([, a], [, b]) => b.length - a.length);
+  const secrets = rawSecrets
     .flatMap(([key, value]) =>
       [value, JSON.stringify(value).slice(1, -1)].map((v): [string, string] => [v, key]),
     )
     .sort(([a], [b]) => b.length - a.length);
+  const scrubPlainText = (s: string): string => {
+    let out = s;
+    for (const [key, value] of rawSecrets) out = out.split(value).join(`[vault:${key}]`);
+    return out;
+  };
+  const scrubOpeningCarried = (openingText: string): string => {
+    if (rawSecrets.length === 0 || !openingText.includes("[Carried user request]")) {
+      return openingText;
+    }
+    const { openingWithoutCarried, carriedItems } = extractCarriedUserRequest(openingText);
+    if (carriedItems.length === 0) return openingText;
+    const scrubbedItems = carriedItems.map((it) => ({
+      ...it,
+      text: scrubPlainText(it.text),
+    }));
+    const block = buildCarriedUserRequestBlock(scrubbedItems);
+    if (openingWithoutCarried === "") {
+      return `[context_summary]\n${block}\n[/context_summary]`;
+    }
+    const closeTag = openingWithoutCarried.endsWith("[/model_switch_from]")
+      ? "[/model_switch_from]"
+      : "[/context_summary]";
+    const closeIdx = openingWithoutCarried.lastIndexOf(closeTag);
+    if (closeIdx === -1) return `${openingWithoutCarried}\n\n${block}`;
+    return `${openingWithoutCarried.slice(0, closeIdx).trimEnd()}\n\n${block}\n${closeTag}`;
+  };
+  const scrubTraceJsonl = (jsonl: string): string => {
+    if (rawSecrets.length === 0) return jsonl;
+    let pre = jsonl;
+    if (pre.includes("[Carried user request]")) {
+      pre = pre
+        .split("\n")
+        .map((line) => {
+          if (!line.includes("[Carried user request]")) return line;
+          try {
+            const rec = JSON.parse(line) as {
+              type?: string;
+              payload?: { type?: string; text?: string };
+            };
+            if (rec.type === "model_msg" && typeof rec.payload?.text === "string") {
+              rec.payload.text = scrubOpeningCarried(rec.payload.text);
+              return JSON.stringify(rec);
+            }
+          } catch {
+            // Fall through to raw string scrubbing.
+          }
+          return line;
+        })
+        .join("\n");
+    }
+    for (const [value, key] of secrets) pre = pre.split(value).join(`[vault:${key}]`);
+    return pre;
+  };
+  const agentTracesDir = tracesDir(deps.root, projectId, agentId);
   const taken = new Set(chosen.map((s) => s.sessionId));
   for (let s = chosen.shift(); s !== undefined; s = chosen.shift()) {
     for (const { date, index } of s.files) {
-      const name = `${s.sessionId}_${String(index).padStart(3, "0")}.jsonl`;
-      let text = await fs.readFile(
-        path.join(tracesDir(deps.root, projectId, agentId), date, name),
-        "utf8",
+      const padded = String(index).padStart(3, "0");
+      const name = `${s.sessionId}_${padded}.jsonl`;
+      const text = scrubTraceJsonl(
+        await fs.readFile(path.join(agentTracesDir, date, name), "utf8"),
       );
-      for (const [value, key] of secrets) text = text.split(value).join(`[vault:${key}]`);
       add(`traces/${date}/${name}`, new TextEncoder().encode(text));
       for (const { payload } of parseTraceLines(text)) {
         const pointer = payload as { type?: unknown; session_id?: unknown };

@@ -75,6 +75,7 @@ import {
   ContextRing,
   Input,
   Legend,
+  OptionMenu,
   usePointerDrag,
   usePortalPanel,
 } from "@prismshadow/penguin-ui";
@@ -149,6 +150,7 @@ export function ContextGauge({
   now,
   window: win,
   compactionLimit,
+  resolvedThreshold,
   unknown = false,
   sessionId,
   agentName,
@@ -162,21 +164,21 @@ export function ContextGauge({
    * what the subagent composer does: it has no Session-level Agent config at hand, and a ring
    * measured against a threshold nobody supplied would be a made-up number.
    */
-  compactionLimit?: number;
+  compactionLimit?: number | "auto";
+  /** Server-resolved effective threshold in tokens for the selected `(provider, modelId)`. */
+  resolvedThreshold?: number;
   unknown?: boolean;
   /** Enables the composition panel. Omitted where no Session-level endpoint can serve it (the subagent composer), leaving the ring a plain readout. */
   sessionId?: string;
   /** Names the Agent whose threshold the confirmation is about to change; only needed alongside `onChangeCompactionLimit`. */
   agentName?: string;
   /**
-   * Writes a new `compaction.max_context_length` to the Agent and re-reads the config this
-   * gauge was given, rejecting when the write failed (the caller reports it). Its absence
-   * leaves the cutter a readout: a composer with no Agent config to write back to must not
-   * offer to change one.
+   * Writes a new `compaction.max_context_length` (`number`, `"auto"`, or `null` to inherit Project)
+   * to the Agent and re-reads the config this gauge was given, rejecting when the write failed.
    */
-  onChangeCompactionLimit?: (maxContextLength: number) => Promise<void>;
+  onChangeCompactionLimit?: (maxContextLength: number | "auto" | null) => Promise<void>;
 }) {
-  const basis = contextFillBasis(compactionLimit, win);
+  const basis = contextFillBasis(compactionLimit, win, resolvedThreshold);
   const windowTokens = resolveContextWindow(win);
   const pct = unknown ? 0 : Math.min(1, now / basis);
   const [open, setOpen] = useState(false);
@@ -211,12 +213,19 @@ export function ContextGauge({
   // off (no trigger point to draw) or no Agent config reached this composer. A threshold the
   // window cannot reach still draws — pinned to the right edge by `thresholdFraction` — because
   // the cutter is how such a threshold gets lowered.
-  const cutAt = compactionLimit !== undefined && compactionLimit > 0 ? basis : null;
-  const confirmThreshold = async (tokens: number): Promise<void> => {
+  const cutAt =
+    resolvedThreshold !== undefined
+      ? resolvedThreshold > 0
+        ? basis
+        : null
+      : compactionLimit !== undefined && (compactionLimit === "auto" || compactionLimit > 0)
+        ? basis
+        : null;
+  const confirmThreshold = async (value: number | "auto" | null): Promise<void> => {
     if (!onChangeCompactionLimit) return;
     setSavingThreshold(true);
     try {
-      await onChangeCompactionLimit(tokens);
+      await onChangeCompactionLimit(value);
       setProposal(null);
       setReloadTick((n) => n + 1);
     } catch {
@@ -487,14 +496,31 @@ function ContextPanel({
               threshold, so without this the number the bar actually runs to appears nowhere. It
               sits with the bar rather than with the legend below, and it goes invisible — not
               away, so nothing shifts — while a threshold gesture is running, because the
-              cutter's pending value hangs into exactly this row. */}
-          <p
-            className={`mt-1 text-right font-mono text-gray-400 dark:text-gray-500 ${
-              pendingThreshold !== null ? "invisible" : ""
-            }`}
-          >
-            {S.chat.contextWindowIs(humanizeTokens(windowTokens))}
-          </p>
+              cutter's pending value hangs into exactly this row. When compaction is disabled
+              (`threshold === null`), show a direct button so the user can still open the threshold
+              dialog to switch to Inherit, Automatic, or Manual. */}
+          <div className="mt-1 flex items-center justify-between gap-2">
+            {threshold === null && editable ? (
+              <button
+                type="button"
+                onClick={() =>
+                  onProposeThreshold(snapThreshold(Math.floor(windowTokens * 0.8), windowTokens))
+                }
+                className="cursor-pointer text-xs text-gray-500 underline decoration-gray-300 underline-offset-2 transition-colors hover:text-gray-800 dark:text-gray-400 dark:decoration-gray-600 dark:hover:text-gray-200"
+              >
+                {S.chat.contextThresholdTitle}
+              </button>
+            ) : (
+              <span />
+            )}
+            <p
+              className={`text-right font-mono text-gray-400 dark:text-gray-500 ${
+                pendingThreshold !== null ? "invisible" : ""
+              }`}
+            >
+              {S.chat.contextWindowIs(humanizeTokens(windowTokens))}
+            </p>
+          </div>
 
           {/* The bar's segments sit inside its aria-hidden track and stay mouse-only, so this
               legend is the only surface pinning can be reached from at all: each row is a
@@ -758,6 +784,8 @@ function ThresholdCutter({
  * and the hint says what the window will do to it in the meantime, naming the number rather
  * than only warning that one exists.
  */
+type ThresholdDialogMode = "inherit" | "auto" | "manual";
+
 function ThresholdDialog({
   agentName,
   current,
@@ -775,13 +803,36 @@ function ThresholdDialog({
   contextWindow: number | undefined;
   busy: boolean;
   onClose: () => void;
-  onConfirm: (tokens: number) => void;
+  onConfirm: (value: number | "auto" | null) => void;
 }) {
+  const [mode, setMode] = useState<ThresholdDialogMode>("manual");
   const [text, setText] = useState(String(proposed));
   const trimmed = text.trim();
-  const valid = /^\d+$/.test(trimmed) && Number(trimmed) > 0;
-  const tokens = valid ? Number(trimmed) : 0;
-  const capped = valid ? thresholdCappedByWindow(tokens, contextWindow) : null;
+  const validManual = /^\d+$/.test(trimmed) && Number(trimmed) > 0;
+  const tokens = validManual ? Number(trimmed) : 0;
+  const capped =
+    mode === "manual" && validManual ? thresholdCappedByWindow(tokens, contextWindow) : null;
+  const canConfirm = mode !== "manual" || validManual;
+  const modeOptions = [
+    {
+      value: "inherit",
+      triggerLabel: S.agent.maxContextLengthModeInherit,
+      label: S.agent.maxContextLengthModeInherit,
+      description: S.agent.maxContextLengthModeInheritDesc,
+    },
+    {
+      value: "auto",
+      triggerLabel: S.agent.maxContextLengthModeAuto,
+      label: S.agent.maxContextLengthModeAuto,
+      description: S.agent.maxContextLengthModeAutoDesc,
+    },
+    {
+      value: "manual",
+      triggerLabel: S.agent.maxContextLengthModeManual,
+      label: S.agent.maxContextLengthModeManual,
+      description: S.agent.maxContextLengthModeManualDesc,
+    },
+  ];
   return (
     <ConfirmModal
       open
@@ -789,31 +840,43 @@ function ThresholdDialog({
       tone="primary"
       confirmLabel={S.common.save}
       cancelLabel={S.common.cancel}
-      confirmDisabled={!valid}
+      confirmDisabled={!canConfirm}
       busy={busy}
       onClose={onClose}
       onConfirm={() => {
-        if (valid) onConfirm(tokens);
+        if (mode === "inherit") onConfirm(null);
+        else if (mode === "auto") onConfirm("auto");
+        else if (validManual) onConfirm(tokens);
       }}
     >
       <p className="text-sm text-gray-600 dark:text-gray-300">
         {S.chat.contextThresholdBody(agentName, humanizeTokens(current))}
       </p>
-      <div className="mt-3">
-        <Input
+      <div className="mt-3 space-y-3">
+        <OptionMenu
+          label={S.chat.contextThresholdMode}
+          fullWidth
           size="sm"
-          label={S.chat.contextThresholdField}
-          type="text"
-          inputMode="numeric"
-          autoFocus
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          {...(valid
-            ? capped !== null
-              ? { hint: S.chat.contextThresholdCapped(humanizeTokens(capped)) }
-              : {}
-            : { error: S.chat.contextThresholdInvalid })}
+          value={mode}
+          onChange={(v) => setMode(v as ThresholdDialogMode)}
+          options={modeOptions}
         />
+        {mode === "manual" && (
+          <Input
+            size="sm"
+            label={S.chat.contextThresholdField}
+            type="text"
+            inputMode="numeric"
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            {...(validManual
+              ? capped !== null
+                ? { hint: S.chat.contextThresholdCapped(humanizeTokens(capped)) }
+                : {}
+              : { error: S.chat.contextThresholdInvalid })}
+          />
+        )}
       </div>
     </ConfirmModal>
   );

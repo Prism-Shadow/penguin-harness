@@ -25,6 +25,7 @@ import {
   LEGACY_SKILLS_SECTION,
   LEGACY_VAULT_SECTION,
   agentsMdPath,
+  applyCompactionPolicyPatch,
   applyKernelUpdate,
   atomicWriteFile,
   isKernelOutdated,
@@ -42,14 +43,17 @@ import {
   VAULT_VALUE_MAX_LENGTH,
   isValidVaultKey,
   loadAgentVault,
+  parseCompactionPolicyLenient,
   resetSystemConfigToDefaults,
   resolveMCPServer,
   saveAgentVault,
   systemConfigPath,
   THINKING_LEVEL_NAMES,
+  validateCompactionPolicyWrite,
 } from "@prismshadow/penguin-core";
 import type {
   AgentAuthor,
+  CompactionPolicyPatch,
   MCPServerConfig,
   ThinkingLevelName,
   ToolDefinitionConfig,
@@ -214,7 +218,6 @@ export class AgentConfigService implements AgentConfig {
     const systemConfigYaml = await fs.readFile(yamlPath, "utf8");
     const parsed = asRecord(parseYaml(systemConfigYaml));
     const model = asRecord(parsed.model);
-    const compaction = asRecord(parsed.compaction);
     const memory = asRecord(parsed.memory);
     const vault = asRecord(parsed.vault);
     const skills = asRecord(parsed.skills);
@@ -236,28 +239,49 @@ export class AgentConfigService implements AgentConfig {
         : {}),
       ...(typeof model.timeoutMs === "number" ? { timeoutMs: model.timeoutMs } : {}),
     };
+    const parsedCompaction = parseCompactionPolicyLenient(parsed.compaction, {
+      scope: "agent",
+    }).layer;
     const compactionDto: AgentCompactionConfigDto = {
-      ...(typeof compaction.max_context_length === "number"
-        ? { maxContextLength: compaction.max_context_length }
+      ...(parsedCompaction.max_context_length !== undefined
+        ? { maxContextLength: parsedCompaction.max_context_length }
         : {}),
-      ...(typeof compaction.max_session_turns === "number"
-        ? { maxSessionTurns: compaction.max_session_turns }
+      ...(parsedCompaction.max_session_turns !== undefined
+        ? { maxSessionTurns: parsedCompaction.max_session_turns }
         : {}),
-      ...(compaction.mode === "summarize" || compaction.mode === "discard"
-        ? { mode: compaction.mode }
+      ...(parsedCompaction.post_turn_ratio !== undefined
+        ? { postTurnRatio: parsedCompaction.post_turn_ratio }
         : {}),
-      ...(typeof compaction.prompt === "string" ? { prompt: compaction.prompt } : {}),
+      ...(parsedCompaction.max_consecutive_failures !== undefined
+        ? { maxConsecutiveFailures: parsedCompaction.max_consecutive_failures }
+        : {}),
+      ...(parsedCompaction.mode !== undefined ? { mode: parsedCompaction.mode } : {}),
+      ...(parsedCompaction.prune_tool_outputs !== undefined
+        ? { pruneToolOutputs: parsedCompaction.prune_tool_outputs }
+        : {}),
+      ...(parsedCompaction.retain_tokens !== undefined
+        ? { retainTokens: parsedCompaction.retain_tokens }
+        : {}),
+      ...(parsedCompaction.summarize_model !== undefined
+        ? { summarizeModel: parsedCompaction.summarize_model }
+        : {}),
+      ...(parsedCompaction.restore_state !== undefined
+        ? { restoreState: parsedCompaction.restore_state }
+        : {}),
+      ...(parsedCompaction.prompt !== undefined ? { prompt: parsedCompaction.prompt } : {}),
       // Effective values, not the literal YAML: a file written before these keys existed runs
       // on the built-in defaults, and an empty box would read as the blank that sends none.
       maxRounds:
-        typeof compaction.max_rounds === "number"
-          ? compaction.max_rounds
+        parsedCompaction.max_rounds !== undefined
+          ? parsedCompaction.max_rounds
           : DEFAULT_COMPACTION_MAX_ROUNDS,
       reminder:
-        typeof compaction.reminder === "string" ? compaction.reminder : DEFAULT_COMPACTION_REMINDER,
+        parsedCompaction.reminder !== undefined
+          ? parsedCompaction.reminder
+          : DEFAULT_COMPACTION_REMINDER,
       handoffNote:
-        typeof compaction.handoff_note === "string"
-          ? compaction.handoff_note
+        parsedCompaction.handoff_note !== undefined
+          ? parsedCompaction.handoff_note
           : DEFAULT_COMPACTION_HANDOFF_NOTE,
     };
     // Memory's effective state, not the literal YAML: core treats anything but an explicit
@@ -468,23 +492,93 @@ export class AgentConfigService implements AgentConfig {
       );
     }
     if (cfg.compaction !== undefined) {
-      const compaction = asRecord(cfg.compaction);
-      setIfProvided(
-        ["compaction", "max_context_length"],
-        optionalNumber(compaction, "maxContextLength", { integer: true, positiveOrMinusOne: true }),
-      );
-      setIfProvided(
-        ["compaction", "max_session_turns"],
-        optionalNumber(compaction, "maxSessionTurns", { integer: true, positiveOrMinusOne: true }),
-      );
-      setIfProvided(["compaction", "mode"], optionalEnum(compaction, "mode", COMPACTION_MODES));
-      setIfProvided(["compaction", "prompt"], optionalString(compaction, "prompt"));
-      setIfProvided(
-        ["compaction", "max_rounds"],
-        optionalNumber(compaction, "maxRounds", { integer: true, nonNegative: true }),
-      );
-      setIfProvided(["compaction", "reminder"], optionalString(compaction, "reminder"));
-      setIfProvided(["compaction", "handoff_note"], optionalString(compaction, "handoffNote"));
+      if (cfg.compaction === null) {
+        // Whole-layer reset: delete the entire `compaction` node (clearing any obsolete keys too).
+        doc.deleteIn(["compaction"]);
+      } else {
+        if (typeof cfg.compaction !== "object" || Array.isArray(cfg.compaction)) {
+          throw badRequest("compaction must be an object or null.");
+        }
+        const compaction = cfg.compaction as Record<string, unknown>;
+        const dtoToYaml: Record<string, string> = {
+          maxContextLength: "max_context_length",
+          maxSessionTurns: "max_session_turns",
+          postTurnRatio: "post_turn_ratio",
+          maxConsecutiveFailures: "max_consecutive_failures",
+          mode: "mode",
+          pruneToolOutputs: "prune_tool_outputs",
+          retainTokens: "retain_tokens",
+          summarizeModel: "summarize_model",
+          restoreState: "restore_state",
+          prompt: "prompt",
+          maxRounds: "max_rounds",
+          reminder: "reminder",
+          handoffNote: "handoff_note",
+        };
+        const existingCompaction = (doc.toJS() as Record<string, unknown> | null)?.compaction;
+        const incomingPatch: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(compaction)) {
+          const yamlKey = dtoToYaml[key];
+          if (!yamlKey) {
+            throw badRequest(`compaction contains unknown key "${key}".`);
+          }
+          if (value === undefined) continue;
+          incomingPatch[yamlKey] = value;
+        }
+        // Validate ONLY the incoming patch fields strictly against a leniently parsed existing
+        // layer so untouched legacy YAML values (such as `max_context_length: 0`) do not cause
+        // valid unrelated edits (like `--clear-prompt`) to fail with 400, while still strictly
+        // rejecting any invalid incoming field or sub-field.
+        let validatedMerged: Record<string, unknown>;
+        try {
+          validatedMerged = applyCompactionPolicyPatch(
+            existingCompaction,
+            incomingPatch as CompactionPolicyPatch,
+            { scope: "agent" },
+          ) as Record<string, unknown>;
+        } catch (err) {
+          throw badRequest(err instanceof Error ? err.message : String(err));
+        }
+
+        if (
+          existingCompaction !== undefined &&
+          (existingCompaction === null ||
+            typeof existingCompaction !== "object" ||
+            Array.isArray(existingCompaction))
+        ) {
+          doc.setIn(["compaction"], doc.createNode({}));
+        }
+
+        // Apply only the touched keys to the YAML document, preserving untouched YAML nodes
+        // (including comments and legacy fields like `max_context_length: 0`).
+        for (const [dtoKey, yamlKey] of Object.entries(dtoToYaml)) {
+          const value = compaction[dtoKey];
+          if (value === undefined) continue;
+          if (value === null) {
+            doc.deleteIn(["compaction", yamlKey]);
+          } else {
+            const nextVal = validatedMerged[yamlKey];
+            if (nextVal === undefined) {
+              doc.deleteIn(["compaction", yamlKey]);
+            } else if (typeof nextVal === "object") {
+              doc.setIn(["compaction", yamlKey], doc.createNode(nextVal));
+            } else {
+              doc.setIn(["compaction", yamlKey], nextVal);
+            }
+          }
+        }
+
+        const resultingCompaction = (doc.toJS() as Record<string, unknown> | null)?.compaction;
+        if (
+          resultingCompaction !== undefined &&
+          resultingCompaction !== null &&
+          typeof resultingCompaction === "object" &&
+          !Array.isArray(resultingCompaction) &&
+          Object.keys(resultingCompaction as Record<string, unknown>).length === 0
+        ) {
+          doc.deleteIn(["compaction"]);
+        }
+      }
     }
     if (cfg.memory !== undefined) {
       // The toggle only decides whether Memory reaches the context and whether Workspace

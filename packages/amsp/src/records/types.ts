@@ -500,6 +500,12 @@ export interface RequestBeginPayload {
    * the closed-vocabulary rule above.
    */
   thinking_level?: ThinkingLevelName;
+  /** Auxiliary compaction model provider when an isolated compaction attempt executes out-of-band. */
+  provider?: string;
+  /** Auxiliary compaction model id when an isolated compaction attempt executes out-of-band. */
+  model_id?: string;
+  /** Marks an isolated compaction attempt whose traffic never enters the main client's history. */
+  isolated?: true;
 }
 
 /**
@@ -543,8 +549,8 @@ export interface RequestEndPayload extends RetryDetail {
   status: StopReason;
 }
 
-/** Compaction trigger reason: context threshold / turn-count threshold / user-initiated request. */
-export type CompactionReason = "context" | "turns" | "manual";
+/** Compaction trigger reason: context threshold / turn-count threshold / user-initiated request / custom trigger hook. */
+export type CompactionReason = "context" | "turns" | "manual" | "hook";
 
 /** Context compaction mode: summary relay / direct discard. */
 export type CompactionMode = "summarize" | "discard";
@@ -592,26 +598,25 @@ export interface CompactionEndPayload extends RetryDetail {
   status: StopReason;
 }
 
-/** A hook's decision: at the stop point `continue` keeps the run going (its injected input follows as the next user message) and `stop` lets the run end; at the pre_tool_use point `allow` approves the call without asking and `deny` refuses it. */
-export type HookDecision = "continue" | "stop" | "allow" | "deny";
+/** A hook's decision: at the stop point `continue` keeps the run going (its injected input follows as the next user message) and `stop` lets the run end; at the pre_tool_use point `allow` approves the call without asking and `deny` refuses it; at the compaction point `compact` triggers compaction. */
+export type HookDecision = "continue" | "stop" | "allow" | "deny" | "compact";
 
 /**
  * Hook result event: one per non-void answer a hook gave at a hook point — `stop`,
- * consulted after every Task of a `run` call (see hooks/stop-hook.ts), or `pre_tool_use`,
- * consulted before each tool call's approval (see hooks/tool-hook.ts). The `user_prompt`
- * point (see hooks/prompt-hook.ts) leaves one only for a hook that failed: what a hook
- * answered there is the harness-stamped user message itself. Produced by the
- * Session, streamed live and written to the Trace best-effort. `name` is the hook's
- * registered name (`goal`, `continual-learning`, …); `decision` is absent when the hook only
- * left a record; `output` is the hook's own structured record, scalars only — the goal hook
- * writes `status` / `round` / `tokens_used` / `budget`, the continual-learning hook `session_id`
- * / `turns`. A `continue`'s injected input is not here: it is the user message that
- * follows this event on the stream and in the Trace.
+ * consulted after every Task of a `run` call (see hooks/stop-hook.ts), `pre_tool_use`,
+ * consulted before each tool call's approval (see hooks/tool-hook.ts), `compaction`,
+ * consulted at turn/Task compaction checkpoints (see hooks/compaction-hook.ts), or
+ * `user_prompt` (see hooks/prompt-hook.ts), which leaves one only for a hook that failed.
+ * Produced by the Session, streamed live and written to the Trace best-effort. `name` is
+ * the hook's registered name (`goal`, `continual-learning`, …); `decision` is absent when
+ * the hook only left a record; `output` is the hook's own structured record, scalars only.
+ * A `continue`'s injected input is not here: it is the user message that follows this event
+ * on the stream and in the Trace.
  */
 export interface HookPayload {
   type: "hook";
   /** The hook point that fired. */
-  hook: "stop" | "pre_tool_use" | "user_prompt";
+  hook: "stop" | "pre_tool_use" | "user_prompt" | "compaction";
   name: string;
   decision?: HookDecision;
   /** One line for people, as the hook wrote it. */

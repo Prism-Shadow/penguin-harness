@@ -48,12 +48,12 @@ import {
 import { hasInputImages, replaceInputImages } from "./rejected-images.js";
 import { buildCompactionHandoff } from "./compaction-carry.js";
 import {
-  buildContextSummaryText,
   buildTurnAbortedBlock,
   buildTurnRetriedBlock,
-  extractSummary,
+  extractCarriedUserRequest,
+  MARKER_TAGS,
+  startsWithMarker,
   stripRequestErrorLines,
-  summaryInTags,
   transcribeRequestError,
   transcribeText,
   transcribeThinking,
@@ -63,6 +63,7 @@ import {
   unwrapSyntheticBlock,
   userSteeringText,
 } from "@prismshadow/amsp/markers";
+import type { CarriedUserRequestItem } from "@prismshadow/amsp/markers";
 import type {
   ErrorCode,
   ApprovalDecision,
@@ -89,17 +90,81 @@ import type {
   LLMInterface,
   LLMOutcome,
   ThinkingLevelName,
+  ToolDefinition,
 } from "../interfaces/index.js";
 import { DEFAULT_MAX_TURN_ATTEMPTS, isInterruptedToolCall } from "../interfaces/llm.js";
 import { MergeQueue } from "../internal/merge-queue.js";
+import {
+  approximateMessagesTokens,
+  approximateTokens,
+  compactionReserve,
+  resolveContextWindow,
+} from "../llm/context-limits.js";
+import {
+  DEFAULT_COMPACTION_HANDOFF_NOTE,
+  DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES,
+  DEFAULT_PRUNE_PROTECT_RECENT_TOKENS,
+  DEFAULT_PRUNE_STRIP_OLD_IMAGES,
+  DEFAULT_PRUNE_TOOL_OUTPUTS_ENABLED,
+  DEFAULT_RETAIN_TOKENS,
+  DEFAULT_RESTORE_BACKGROUND_TASKS,
+  DEFAULT_RESTORE_RECENT_FILES,
+  DEFAULT_RESTORE_SCRATCHPAD_PLAN,
+  DEFAULT_ZERO_LLM_HANDOFF_NOTE,
+  resolveCompactionPolicy,
+} from "../state/compaction-config.js";
+import type {
+  ResolvedCompactionPolicy,
+  ResolvedPruneToolOutputs,
+  ResolvedRestoreState,
+} from "../state/compaction-config.js";
+import type { ModelRef } from "../state/project-config.js";
+import { runCompactionHooks } from "../hooks/compaction-hook.js";
+import type { CompactionHook } from "../hooks/compaction-hook.js";
+import {
+  applyCircuitBreakerTransition,
+  assembleHistoryAndCarryOver,
+  assembleOpeningMessage,
+  cloneCanonicalTurn,
+  collectRestoreState,
+  CompactionFocusError,
+  computeHeadroomLimits,
+  estimateFirstRequestTotalTokens,
+  evaluateToolOutputPruning,
+  executeCompactionPipeline,
+  flattenCarriedTurnsToRecords,
+  isHumanReadEpochBoundary,
+  projectTurnsForModel,
+  reconstructTrimStateFromOpening,
+  renderRestoredStateSections,
+  runIterativeHeadroomTrim,
+  validateCompactFocusInput,
+} from "./compaction/index.js";
+import type {
+  CanonicalTurn,
+  CompactionRuntimeState,
+  CompactionTurnResult,
+  ExecutePipelineResult,
+  IsolatedCompactionClientHandle,
+  IsolatedCompactionClientRequest,
+  PendingTurnOneTrimState,
+  PipelineOpenedContext,
+  RestorationPolicy,
+} from "./compaction/index.js";
 
 /** Trace sink: `write` a complete/event/meta message; `rotate` starts a new file (compaction splits files). */
 export interface TraceSink {
   write(msg: AmspRecord): Promise<void>;
   /** Optional: start a new Trace file (index+1), used to record the new model context after compaction. */
   rotate?(): Promise<void>;
+  /** Optional: atomically start a new Trace file with its complete initial header (`session_meta`, opener records, and opening). */
+  rotateWithHeader?(headerRecords: readonly AmspRecord[]): Promise<void>;
   /** Optional: absolute path of the file the next `write` lands in (what stop hooks read the conversation from). */
   currentPath?(): string;
+  /** Optional: current 1-based shard index. */
+  currentIndex?(): number;
+  /** Optional: root `traces/` directory owning this Session's shards and checkpoints. */
+  tracesRootDir?(): string;
 }
 
 /**
@@ -123,6 +188,22 @@ export interface CompactionSettings {
   reminder?: string;
   /** The hand-off note's template (see ContextEngineDeps.buildHandoff). Blank: the quoted data alone. */
   handoffNote?: string;
+  /** Optional post-turn soft trigger ratio in `[0.5, 1.0)`. */
+  postTurnRatio?: number;
+  /** Consecutive automatic failure ceiling before tripping the dual circuit breaker (default `3`). */
+  maxConsecutiveFailures?: number;
+  /** Deterministic pre-summary tool-output pruning settings (Stage 1). */
+  pruneToolOutputs?: ResolvedPruneToolOutputs;
+  /** Verbatim recent-turn retention token budget (default `0`). */
+  retainTokens?: number;
+  /** Optional auxiliary summarization model `{ provider, model_id }`. */
+  summarizeModel?: ModelRef;
+  /** Confined working-state restoration toggles (Stage 3). */
+  restoreState?: ResolvedRestoreState;
+  /** Full resolved two-layer compaction policy when supplied by `Agent`. */
+  policy?: ResolvedCompactionPolicy;
+  /** Deterministic SHA-256 digest of the resolved compaction policy. */
+  configDigest?: string;
 }
 
 /** What the gate answers for one call (see ContextEngineDeps.compactionToolGate). */
@@ -141,10 +222,16 @@ export type CompactionToolGate = (toolCall: AmspRecord<ToolCallPayload>) => Comp
 export interface OpenedContext {
   llm: LLMInterface;
   sessionMeta?: AmspRecord;
+  /** Whether this context's model accepts image inputs (`false` strips images during retained-tail projection). */
+  modelHasVision?: boolean;
   /** Maximum LLM turns per Task in this context; -1 removes the cap. */
   maxTurns?: number;
   /** Compaction settings of this context (thresholds, mode, Prompt). */
   compaction?: CompactionSettings;
+  /** Commits staged target resources (environment/hooks/meta) once durable closure succeeds. */
+  onCommit?: () => void;
+  /** Discards staged target resources if compaction aborts or fails before closure. */
+  onAbort?: () => void;
 }
 
 /** What {@link ContextEngineDeps.openNextContext} is called with. */
@@ -161,29 +248,6 @@ export interface OpenContextOptions {
   emit: (msg: AmspRecord) => void;
 }
 
-/** How a summarize compaction ended (see summarizeContext): only `completed` replaces it. */
-type CompactionResult =
-  | {
-      status: "completed";
-      /** The next context's first input: one user text, carried as a summary is. */
-      opening: AmspRecord;
-      /** Text input the compaction held and did not absorb (a hand-off absorbs nothing): it rides on behind `opening`. */
-      residual: AmspRecord[];
-    }
-  | {
-      status: "aborted" | "fatal";
-      /**
-       * What the kept context is still owed, which every caller holds as its carry-over (issue
-       * #85): the folded input when no compaction response was committed (only a `completed`
-       * request commits), else the outputs answering the latest committed response's calls —
-       * the folded input then lives in the old LLM object's history and must never be resent,
-       * since strict providers reject the duplicates as stale tool_results.
-       */
-      pending: AmspRecord[];
-      /** Why the next context could not be opened (`fatal`). */
-      errorMessage?: string;
-    };
-
 /**
  * Options for `run`.
  * Docs: /docs/agent-loop § "Inputs and outputs".
@@ -197,6 +261,8 @@ export interface RunOptions {
   preToolUse?: PreToolUseFn;
   /** User-prompt hook consult, called once with this call's Prompt after it is written and before the first request — never for a call with no new input, which has no Prompt; its records follow the Prompt on the stream and in the Trace, and the user texts among them join the request input (see {@link UserPromptFn}). */
   userPrompt?: UserPromptFn;
+  /** Compaction trigger hooks consulted at turn/Task checkpoints when built-in triggers did not fire (PRFC-0046). */
+  compactionHooks?: readonly CompactionHook[];
 }
 
 /**
@@ -226,6 +292,16 @@ export interface EngineInitialState {
   lastRequestTotal?: number;
   /** Recovered from a completed compaction: the context is already closed, so rotate the Trace file (index+1, writing session_meta) before the first write. */
   pendingTraceRotation?: boolean;
+  /** Carried pre-open turns recovered from the shard. */
+  retainedTurns?: CanonicalTurn[];
+  /** Local committed canonical turns recovered from the open shard. */
+  localTurns?: CanonicalTurn[];
+  /** Extracted shard-head opening without `[Carried user request]` items. */
+  priorOpening?: AmspRecord | null;
+  /** Recovered dual circuit-breaker state from Trace records. */
+  compactionState?: CompactionRuntimeState;
+  /** Whether the resumed context's active model accepts image inputs (`true` unless explicitly `false`). */
+  modelHasVision?: boolean;
 }
 
 export interface ContextEngineDeps {
@@ -295,7 +371,10 @@ export interface ContextEngineDeps {
    * filling `template` (CompactionSettings.handoffNote) when one is given. Absent or throwing,
    * the engine writes a bare note of its own.
    */
-  buildHandoff?: (template?: string) => AmspRecord | Promise<AmspRecord>;
+  buildHandoff?: (
+    template?: string,
+    error?: { errorCode?: ErrorCode; errorMessage?: string },
+  ) => AmspRecord | Promise<AmspRecord>;
   /**
    * Live compaction settings, re-read at every point the engine consults them for a decision:
    * the post-request checkpoint (threshold and turn count), and the start of a compaction
@@ -367,6 +446,20 @@ export interface ContextEngineDeps {
    * embedders).
    */
   backgroundNotices?: { drain(): AmspRecord[]; pending(): number };
+  /** Workspace root directory for `prune_tool_outputs` file-read dedup and `restore_state`. */
+  workspaceDir?: string;
+  /** Session-scoped scratchpad directory (`<agentDir>/scratchpad/<sessionId>`) for `restore_state.scratchpad_plan`. */
+  sessionScratchpadDir?: string;
+  /** Live getter returning the Session's current confined restoration policy (`denyAll`, `maskPaths`, `protectedPaths`). */
+  restorationPolicy?: () => RestorationPolicy | undefined;
+  /** Optional builder for isolated compaction clients (`summarize_model` and `overflow_trim_head` retries). */
+  createIsolatedCompactionClient?: (
+    req: IsolatedCompactionClientRequest,
+  ) => Promise<IsolatedCompactionClientHandle | null>;
+  /** Optional clock override (ms) for deterministic `pre_turn` idle-window testing; defaults to `Date.now`. */
+  nowMs?: () => number;
+  /** Whether the initial context's model accepts image inputs (`false` strips images on projection). */
+  modelHasVision?: boolean;
 }
 
 const isImageMessage = (m: AmspRecord): boolean =>
@@ -417,6 +510,8 @@ interface TurnResult {
   toolCalls: AmspRecord<ToolCallPayload>[];
   /** Complete thinking/text segments produced by the model this turn (including partial segments finalized on interruption), for carry-over flattening. */
   assistantSegments: AmspRecord[];
+  /** Complete non-interrupted model messages produced by this turn (`thinking`, `text`, `tool_call`), for canonical turn tracking. */
+  committedAssistant: AmspRecord[];
   /**
    * Whether this attempt received anything at all from the LLM stream. It is what the
    * reconnect loop resets its ladder on: one message is proof the connection was established
@@ -546,10 +641,105 @@ export class ContextEngine {
   private steeringQueue: AmspRecord[][] = [];
   /** Whether a `run` is currently in flight (gates `steer`; compaction does not count). */
   private taskRunning = false;
+  /** Carried pre-open canonical turns inherited by the active context. */
+  private retainedTurns: CanonicalTurn[] = [];
+  /** Committed local canonical turns recorded on the active shard. */
+  private localTurns: CanonicalTurn[] = [];
+  /** Shard-head opening record (`openingWithoutCarried`) active across this shard's turns. */
+  private activePriorOpening: AmspRecord | null = null;
+  /** Dual circuit-breaker and `no_reclaim` state across the Session. */
+  private compactionState: CompactionRuntimeState;
+  /** Queued on-demand compaction (`penguin session compact` or deferred discard-mode hook), cancelled on Task abort. */
+  private queuedCompact: { reason: "manual" | "hook"; focus?: string } | null = null;
+  /** Mandatory minimal token floor when `noReclaimArmed` is set. */
+  private noReclaimFloor = 0;
+  /** Compaction settings returned by the latest `openNextContext`, applied at `adoptContext`. */
+  private pendingOpenedCompaction: CompactionSettings | undefined;
+  /** Whether the active model accepts image inputs (`true` unless explicitly `false`). */
+  private currentModelHasVision = true;
+  /** Structured opening state held while `pendingTraceRotation` is armed for deferred Turn-1 headroom re-trim. */
+  private pendingTrimState: PendingTurnOneTrimState | null = null;
+  /** Progress cursor (`-1` before `rotate()`, `0..N` during header writes) for custom `TraceSink`s without `rotateWithHeader`. */
+  private legacyRotateHeaderProgress = -1;
 
   /** Whether a `run` is in flight (the Session's notice routing keys on this: a running task delivers notices at the next boundary; an idle one goes through the host). */
   get isTaskRunning(): boolean {
     return this.taskRunning;
+  }
+
+  /** Current circuit-breaker and `no_reclaim` state snapshot. */
+  getCompactionRuntimeState(): CompactionRuntimeState {
+    return { ...this.compactionState };
+  }
+
+  /** Queues an on-demand compaction for the next turn checkpoint (replacing any earlier queued focus). */
+  queueCompact(focus?: string): void {
+    const normalized = validateCompactFocusInput(focus);
+    this.queuedCompact =
+      normalized !== undefined ? { reason: "manual", focus: normalized } : { reason: "manual" };
+  }
+
+  /** Cancels any pending queued compaction (e.g. when a running Task aborts before reaching a checkpoint). */
+  cancelQueuedCompact(): void {
+    this.queuedCompact = null;
+  }
+
+  /** Whether an on-demand compaction is currently queued on the running Task. */
+  hasQueuedCompact(): boolean {
+    return this.queuedCompact !== null;
+  }
+
+  /** Live snapshot of Task/queue/steering/notice state for dry-run preview consistency. */
+  liveCheckpointState(): {
+    taskRunning: boolean;
+    hasQueuedCompact: boolean;
+    queuedCompactReason?: "manual" | "hook";
+    queuedCompactFocus?: string;
+    hasSteering: boolean;
+    hasPendingNotices: boolean;
+  } {
+    return {
+      taskRunning: this.taskRunning,
+      hasQueuedCompact: this.queuedCompact !== null,
+      ...(this.queuedCompact !== null ? { queuedCompactReason: this.queuedCompact.reason } : {}),
+      ...(this.queuedCompact?.focus !== undefined
+        ? { queuedCompactFocus: this.queuedCompact.focus }
+        : {}),
+      hasSteering: this.steeringQueue.length > 0,
+      hasPendingNotices: this.pendingNoticeCount() > 0,
+    };
+  }
+
+  /** Current compaction metrics snapshot for `stop` hooks and diagnostics. */
+  compactionMetrics(): {
+    contextTokens: number;
+    compactionThreshold: number;
+    contextWindow: number;
+    sessionTurns: number;
+    mode: CompactionMode | undefined;
+  } {
+    const window =
+      resolveContextWindow(
+        this.contextMeta && isSessionMeta(this.contextMeta)
+          ? this.contextMeta.payload.model_context_window
+          : undefined,
+      ) ?? 128_000;
+    return {
+      contextTokens: this.lastRequestTotal,
+      compactionThreshold: this.compaction?.maxContextLength ?? -1,
+      contextWindow: window,
+      sessionTurns: this.sessionTurns,
+      mode: this.compaction?.mode,
+    };
+  }
+
+  /** Resets circuit-breaker counters and `no_reclaim` (e.g., on `session_update`). */
+  async notifyModelUpdated(): Promise<void> {
+    this.compactionState.consecutiveSummarizeFailures = 0;
+    delete this.compactionState.lastSummarizeErrorCode;
+    this.compactionState.consecutiveFatalRotations = 0;
+    this.compactionState.noReclaimArmed = false;
+    this.noReclaimFloor = 0;
   }
 
   /**
@@ -594,20 +784,42 @@ export class ContextEngine {
     this.llm = deps.llm;
     this.contextMeta = deps.sessionMeta;
     this.contextRecords = deps.toolList ? [deps.toolList] : [];
-    // Session resumption: apply the initial state derived from replay.
     const init = deps.initialState;
+    this.compactionState = init?.compactionState
+      ? {
+          ...init.compactionState,
+          ...(init.compactionState.configDigest === undefined &&
+          deps.compaction?.configDigest !== undefined
+            ? { configDigest: deps.compaction.configDigest }
+            : {}),
+        }
+      : {
+          consecutiveSummarizeFailures: 0,
+          consecutiveFatalRotations: 0,
+          noReclaimArmed: false,
+          ...(deps.compaction?.configDigest !== undefined
+            ? { configDigest: deps.compaction.configDigest }
+            : {}),
+        };
+    // Session resumption: apply the initial state derived from replay.
     if (init) {
       this.pendingCarryOver = init.carryOver ?? [];
       this.pendingSummary = init.pendingSummary ?? null;
-      // A resumed context that has not completed a turn still opens with its summary: the one
-      // already on its own file, or the one a closed file left pending.
       this.openingSummary = init.openingSummary ?? this.pendingSummary;
       this.sessionTurns = init.sessionTurns ?? 0;
       this.fromCompaction = init.fromCompaction ?? false;
       this.lastSessionTokens = init.sessionTokens ?? emptyTokenCounts();
       this.lastRequestTotal = init.lastRequestTotal ?? 0;
       this.pendingTraceRotation = init.pendingTraceRotation ?? false;
+      this.retainedTurns = (init.retainedTurns ?? []).map(cloneCanonicalTurn);
+      this.localTurns = (init.localTurns ?? []).map(cloneCanonicalTurn);
+      this.activePriorOpening =
+        init.priorOpening !== undefined ? init.priorOpening : (this.openingSummary ?? null);
+      this.noReclaimFloor = this.compactionState.noReclaimArmed
+        ? (this.compactionState.noReclaimFloor ?? init.lastRequestTotal ?? 0)
+        : 0;
     }
+    this.currentModelHasVision = (init?.modelHasVision ?? deps.modelHasVision) !== false;
   }
 
   /** Moves the Session's thinking level mid-context (see the `thinkingLevel` field); applies from the next request, turn or compaction. */
@@ -647,6 +859,7 @@ export class ContextEngine {
     } finally {
       this.taskRunning = false;
       this.steeringQueue = [];
+      this.queuedCompact = null;
     }
   }
 
@@ -773,6 +986,45 @@ export class ContextEngine {
     // this is the backstop.
     if (input.length === 0 && this.pendingNoticeCount() === 0) return null;
 
+    // Consult user-prompt hooks in memory ahead of `openPendingContext` when a Prompt is present,
+    // so Turn-1 headroom checks see hook-injected model records before `_002.jsonl` publishes its
+    // header while preserving the exact `session_meta -> newMessages -> hook records` stream/Trace order.
+    let hookExpanded: UserPromptOutcome | null = null;
+    const hookContexts: AmspRecord[] = [];
+    if (opts?.userPrompt && newMessages.length > 0 && !signal?.aborted) {
+      try {
+        hookExpanded = await opts.userPrompt(newMessages, signal);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`[penguin] userPrompt consult threw: ${message}; ignoring.\n`);
+      }
+      for (const record of hookExpanded?.records ?? []) {
+        if (isModelMessage(record)) hookContexts.push(record);
+      }
+    }
+
+    // Drain idle background notices before Turn-1 sizing so deferred `_002.jsonl` header sizing
+    // sees `newMessages` + `hookContexts` + `queuedNotices` together without duplicating `hookContexts`.
+    const queuedNotices = this.deps.backgroundNotices ? this.deps.backgroundNotices.drain() : [];
+    let hookContextsAppended = false;
+    if (
+      this.pendingTraceRotation &&
+      this.fromCompaction &&
+      this.localTurns.length === 0 &&
+      (this.retainedTurns.length > 0 || this.openingSummary !== null)
+    ) {
+      const adjusted = this.retrimPendingTurnOneBeforeOpen([
+        ...carryOver,
+        ...newMessages,
+        ...hookContexts,
+        ...queuedNotices,
+      ]);
+      if (adjusted !== null) {
+        input = adjusted;
+        hookContextsAppended = true;
+      }
+    }
+
     // Input is written to Trace (Prompt record, incl. audit trail) but not replayed to
     // the render layer. carry-over is not written to Trace: real messages (tool outputs etc.)
     // are already written when produced; synthetic content (flatten text, backfilled
@@ -785,27 +1037,12 @@ export class ContextEngine {
     // has them.
     yield* this.openPendingContext();
     for (const msg of newMessages) await this.write(msg);
-    // User-prompt hooks (RunOptions.userPrompt, wired by the Session from the Agent's
-    // installed hook packages): consulted once per Prompt, here, so what they answer lands
-    // right behind the user's message — on the stream, in the Trace and in the request
-    // input alike. A throw collapses to nothing to add: a broken hook must not cost the
-    // user their Prompt. A call with no new input has no Prompt to consult on: a retry
-    // resends a turn whose own Prompt was consulted when it was first sent.
-    if (opts?.userPrompt && newMessages.length > 0 && !signal?.aborted) {
-      let expanded: UserPromptOutcome | null = null;
-      try {
-        expanded = await opts.userPrompt(newMessages, signal);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        process.stderr.write(`[penguin] userPrompt consult threw: ${message}; ignoring.\n`);
-      }
-      const contexts: AmspRecord[] = [];
-      for (const record of expanded?.records ?? []) {
+    if (hookExpanded) {
+      for (const record of hookExpanded.records) {
         yield record;
         await this.write(record);
-        if (isModelMessage(record)) contexts.push(record);
       }
-      if (contexts.length > 0) input = [...input, ...contexts];
+      if (!hookContextsAppended && hookContexts.length > 0) input = [...input, ...hookContexts];
     }
     if (this.pendingBootstrapRecords) {
       // First run only: the connect pair, then the toolset record, follow the input into
@@ -821,7 +1058,7 @@ export class ContextEngine {
       // — not flattened, so replay matches in-process behavior and
       // multimodal input isn't lost. The message is already written to Trace, so it won't be
       // rewritten on the next send.
-      this.pendingCarryOver = input;
+      this.pendingCarryOver = hookContextsAppended ? input : [...input, ...queuedNotices];
       yield* this.emitAbort("user_abort");
       return { kind: "abort", errorCode: "user_abort" };
     }
@@ -833,8 +1070,55 @@ export class ContextEngine {
     // tool outputs. Background notices that arrived while the session sat idle (and were not
     // taken by the host as their own task input) ride the first request, behind the Prompt.
     let nextInput: AmspRecord[] = input;
+    for (const notice of queuedNotices) {
+      yield notice;
+      await this.write(notice);
+    }
+    if (!hookContextsAppended && queuedNotices.length > 0) {
+      nextInput = [...nextInput, ...queuedNotices];
+    }
     const startNotices = yield* this.deliverBackgroundNotices();
     if (startNotices.length > 0) nextInput = [...nextInput, ...startNotices];
+
+    // If `_002.jsonl` was already published on an earlier failed/aborted Turn-1 attempt and new
+    // Turn-1 inputs overflow `hardLimit` while `retainedTurns` are still held, rotate append-only
+    // to `_003.jsonl` carrying the unanswered `_002.jsonl` human inputs in `[Carried user request]`.
+    const hasPendingToolOutputsAtStart = nextInput.some(
+      (m) => (m.payload as { type?: string }).type === "tool_call_output",
+    );
+    if (
+      !this.pendingTraceRotation &&
+      this.fromCompaction &&
+      this.localTurns.length === 0 &&
+      this.retainedTurns.length > 0 &&
+      this.compaction &&
+      this.compaction.mode !== "discard" &&
+      !hasPendingToolOutputsAtStart &&
+      this.deps.openNextContext
+    ) {
+      const overHard = this.exceedsActiveHardLimit(nextInput);
+      if (overHard) {
+        const rotated = yield* this.runCompactionPipeline("context", nextInput, {
+          signal,
+          approve,
+          preservePendingHumanInputs: true,
+        });
+        if (rotated.status === "completed") {
+          yield* this.openPendingContext();
+          nextInput = [
+            ...(rotated.pendingOpening ? [rotated.pendingOpening] : []),
+            ...(rotated.postRotationCarryOver ?? []),
+            ...nextInput.filter(
+              (m) => (m.payload as { type?: string }).type !== "tool_call_output",
+            ),
+          ];
+        } else if (rotated.status === "aborted") {
+          this.pendingCarryOver = nextInput;
+          yield* this.emitAbort("compaction_interrupted");
+          return { kind: "abort", errorCode: "compaction_interrupted" };
+        }
+      }
+    }
 
     for (;;) {
       // max_turns guard: end the Task with an abort coded max_turns once exceeded. A
@@ -855,18 +1139,62 @@ export class ContextEngine {
       }
       turnCount += 1;
 
-      // This turn's input. The safety invariant behind resending it: **no retryable attempt
-      // is ever committed to MMSP's history**. MMSP appends a turn to `_history` only
-      // after its stream has been consumed to the end and validated, so every abnormal exit —
-      // whether the stream was cut, the payload failed to parse, or the request was rejected
-      // outright — leaves history untouched.
-      // Nothing can therefore be duplicated or left as an unanswered tool_use by a reconnect;
-      // that is what makes it safe to resend this turn's input unchanged, appending a
-      // `[turn_retried]` block carrying what the failed attempt already produced — the model
-      // continues from there instead of re-running tools; the tag is distinct from the
-      // user-interruption `[turn_aborted]`. (The one attempt MMSP does record — a fully
-      // delivered response whose finish reason was not a normal one — is taken back out of its
-      // history by GenerativeModel before it returns `retryable`, so it holds the same way.)
+      // Deterministic finite `window_ceiling` guard before attempt 1.
+      // Never run `discard` mid-Task or while tool outputs are active: `discard` is strictly
+      // deferred to natural Task boundaries so an active tool call/result is never wiped.
+      const windowOverflow = this.checkPreDispatchWindowCeiling(nextInput);
+      if (windowOverflow.exceeded) {
+        const hasToolOuts = nextInput.some(
+          (m) => (m.payload as { type?: string }).type === "tool_call_output",
+        );
+        const allowDiscardHere =
+          this.compaction?.mode !== "discard" ||
+          (turnCount === 1 &&
+            !hasToolOuts &&
+            this.steeringQueue.length === 0 &&
+            this.pendingNoticeCount() === 0);
+        if (
+          this.retainedTurns.length + this.localTurns.length > 0 &&
+          this.compaction &&
+          allowDiscardHere &&
+          this.deps.openNextContext
+        ) {
+          const shed = yield* this.runCompactionPipeline("context", nextInput, {
+            signal,
+            approve,
+            preservePendingHumanInputs: true,
+          });
+          if (shed.status === "completed") {
+            yield* this.openPendingContext();
+            nextInput = [
+              ...(shed.pendingOpening ? [shed.pendingOpening] : []),
+              ...(shed.postRotationCarryOver ?? []),
+              ...nextInput.filter(
+                (m) => (m.payload as { type?: string }).type !== "tool_call_output",
+              ),
+            ];
+          } else if (shed.status === "aborted") {
+            this.pendingCarryOver = nextInput;
+            yield* this.emitAbort("compaction_interrupted");
+            return { kind: "abort", errorCode: "compaction_interrupted" };
+          }
+        }
+        const recheck = this.checkPreDispatchWindowCeiling(nextInput);
+        if (recheck.exceeded) {
+          const errorMessage =
+            "Input exceeds model context window ceiling with no evictable conversation history.";
+          const level = this.effectiveThinkingLevel();
+          const startEvt = requestBegin(level);
+          yield startEvt;
+          await this.write(startEvt);
+          const stopEvt = requestEnd("fatal", { errorCode: "invalid_input", errorMessage });
+          yield stopEvt;
+          await this.write(stopEvt);
+          this.pendingCarryOver = nextInput;
+          return { kind: "llm_failure", errorCode: "invalid_input", errorMessage };
+        }
+      }
+
       const failedTurns: TurnResult[] = [];
       let attemptInput = nextInput;
       // Two counters, because the ladder and the ceiling answer different questions:
@@ -877,13 +1205,6 @@ export class ContextEngine {
       let turn: TurnResult;
 
       for (;;) {
-        // Both LLM and Environment handle errors internally and guarantee a complete, closed
-        // output with no thrown exceptions; the engine doesn't handle exceptions —
-        // it decides retry/resend purely from `outcome`. The retry count so far is threaded
-        // in so the turn's request_end can announce the planned backoff (retry_in_ms) —
-        // the counter lives in this loop while the event is built inside the turn.
-        // A refusal hands off only on a context the provider has accepted a request on (never
-        // twice in a row), with a next context to open, within this run's allowance.
         const resend = attempts + 1 < this.maxTurnAttempts;
         turn = yield* this.runTurn(attemptInput, {
           approve,
@@ -907,16 +1228,14 @@ export class ContextEngine {
         // User interruption (the LLM stream was aborted, outcome=aborted, or `signal` fired
         // during tool execution): stop and hand control back to the user.
         if (signal?.aborted || turn.outcome.status === "aborted") {
-          this.pendingCarryOver = this.buildCarryOver(attemptInput, turn);
+          const carry = this.buildCarryOver(attemptInput, turn);
+          if (turn.outcome.status === "completed") {
+            this.recordCommittedLocalTurn(attemptInput, turn.committedAssistant, carry);
+          }
+          this.pendingCarryOver = carry;
           yield* this.emitAbort("user_abort");
           return { kind: "abort", errorCode: "user_abort" };
         }
-        // `fatal` stops the run: a definitive provider rejection, a dead credential, or a
-        // deterministic client-side rejection — the identical request can never succeed, so
-        // the ladder would only delay the actionable message the outcome already carries.
-        // No abort event: abort marks a user interruption, and the already-written
-        // request_end (status `fatal`, `error_message`, no `retry_in_ms`) is the terminal
-        // record frontends and observability read.
         if (turn.outcome.status === "fatal") {
           this.pendingCarryOver = this.buildCarryOver(attemptInput, turn);
           return {
@@ -928,41 +1247,26 @@ export class ContextEngine {
           };
         }
         // Completed normally.
-        if (turn.outcome.status === "completed") break;
+        if (turn.outcome.status === "completed") {
+          this.recordCommittedLocalTurn(attemptInput, turn.committedAssistant, turn.toolOutputs);
+          break;
+        }
 
-        // The provider refused the request as sent on a context it accepted requests on: what
-        // grew since — the history or this input — is refused, and would be on every later
-        // run. The context is closed with no request and the next opens with the hand-off
-        // note; the turn is sent again behind it, its text alone (tool outputs pair with calls
-        // of the closed context, and the note quotes the last turn's). The same turn: the turn
-        // cap is unaffected, the ceiling keeps counting, the retry ledger and the ladder restart.
         if (turn.handOff) {
-          const handed = yield* this.handOffContext(turn.outcome);
+          const refusedTextInputs = nextInput.filter(isTextMessage);
+          const handed = yield* this.handOffContext(turn.outcome, refusedTextInputs);
           if ("errorMessage" in handed) {
             this.pendingCarryOver = this.buildCarryOver(attemptInput, turn);
             return { kind: "compaction_failure", errorMessage: handed.errorMessage };
           }
           handoffs += 1;
-          nextInput = [handed.opening, ...nextInput.filter(isTextMessage)];
+          nextInput = [...handed.carryOver, ...refusedTextInputs];
           attemptInput = nextInput;
           failedTurns.length = 0;
           consecutive = 0;
           continue;
         }
 
-        // An image rejection is the one fatal outcome that retries: runTurn turned a provider
-        // 4xx `retryable` because this input holds images (checked again here, so an LLM that
-        // reports the code as retryable itself, with nothing to strip, takes the ordinary
-        // ladder below). The provider refused a request the engine can change, so the retry
-        // is not the identical request repeated: every image in the turn's input becomes the
-        // fixed note that tells the model the picture was dropped, and the provider's text
-        // reaches it through the `[request_error]` line of the retry block, like every other
-        // retried failure's. The stripped input replaces the turn's input from here on, not
-        // just this attempt's — an interruption, a later failure or an exhausted budget builds
-        // its carry-over from it, and resending the image would only be refused again. Nothing
-        // transient is being waited out, so there is no backoff and no rung on the ladder; the
-        // ceiling still counts the attempt. A second rejection finds no image left and ends
-        // the run through the fatal path above.
         if (
           turn.outcome.status === "retryable" &&
           turn.outcome.errorCode === "image_rejected" &&
@@ -984,33 +1288,9 @@ export class ContextEngine {
           continue;
         }
 
-        // `retryable` remains: reconnect automatically within the same run. The class is
-        // deliberately wide — the LLM interface sends every unclassifiable error here,
-        // because its fatal detector is an allowlist and a gateway phrasing a transient
-        // fault its own way (`Upstream HTTP/2 stream failed (upstream_http2_stream_error)`)
-        // must keep its retries; the concrete failure rides on errorMessage. A response cut off
-        // at its output cap (`output_truncated`, never committed) takes the same path.
-        //
-        // When retries are exhausted or the backoff is interrupted, the retry input is held
-        // as-is as carry-over (the original input is already written to Trace, so it isn't
-        // rewritten). The frontend surfaces the retry process and count via
-        // request_end(retryable) followed by the next request_begin.
         failedTurns.push(turn);
         attemptInput = this.withRetriedTurns(nextInput, failedTurns);
-        // Received content resets the ladder. An attempt the stream sent anything to had a
-        // working connection and a model writing into it, so its drop is a fresh transport
-        // fault — not the n-th piece of evidence that this endpoint is unreachable. A socket
-        // that dies twice in one turn shouldn't add up to a reason to stop while
-        // `[turn_retried]` carries the accumulated output into every retry and the turn keeps
-        // inching forward. What bounds this is the ceiling below, not the ladder: an endpoint
-        // that streams a few tokens and drops, every single time, would otherwise be retried
-        // forever. A response cut off at its output cap is no exception: it received content
-        // like any other, and the same ceiling bounds how often it is asked again.
         if (turn.receivedContent) consecutive = 0;
-        // Exhausted: give up without an abort event — abort marks a user interruption or the
-        // turn cap, and the last failure's request_end (status `retryable` with no
-        // `retry_in_ms`, since no retry is planned) is the terminal record frontends and
-        // observability read; `attempt` and `error_message` ride on it.
         if (consecutive >= this.maxReconnects || attempts >= this.maxTurnAttempts) {
           this.pendingCarryOver = attemptInput;
           return {
@@ -1029,66 +1309,193 @@ export class ContextEngine {
         }
       }
 
-      // Compaction checkpoint: after every LLM Request produces token_usage. This also
-      // applies mid-Task — when runTurn returns, all of this turn's
-      // tool results are ready and paired with their tool_call.
+      // Compaction checkpoint (PRFC-0046): evaluated after every completed ordinary turn when
+      // `sessionTurns >= 1`, in priority order:
+      // 1. Queued on-demand compaction (`reason: "manual"`)
+      // 2. Hard context threshold (`reason: "context"`)
+      // 3. Post-turn soft threshold (`reason: "context"`, natural Task boundary only)
+      // 4. Turn-count threshold (`reason: "turns"`)
+      // 5. Custom `compaction` trigger hooks (`reason: "hook"`, only when 1-4 did not fire)
+      // In `mode === "discard"`, EVERY trigger defers until a natural Task boundary.
       const midTask = turn.toolOutputs.length > 0;
-      // The checkpoint is where compaction configuration is consulted, so it is where it is
-      // re-read: the threshold and turn count `compactionTrigger` compares against, and the
-      // `mode` picked from the same settings immediately below, are the values on disk right
-      // now rather than the ones this context opened with.
       await this.refreshCompaction();
-      const compactionReason = this.compactionTrigger();
-      if (compactionReason) {
-        const mode = this.compaction!.mode;
-        if (mode === "discard") {
-          // Once discarded, the current Task can't continue: defer until the Task really
-          // ends (mid-Task, or steering/notices still queued that must continue the loop).
-          // The queues are only peeked here — delivery happens at the input assembly below.
-          if (!midTask && this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0) {
-            yield* this.discardContext(compactionReason);
-            return null;
+      const atTaskBoundary =
+        !midTask && this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0;
+      const mode = this.compaction?.mode;
+
+      let trigger: {
+        reason: CompactionReason;
+        focus?: string;
+        isPostTurnTrigger?: boolean;
+      } | null = null;
+
+      if (this.sessionTurns >= 1 && this.compaction && this.deps.openNextContext) {
+        if (this.queuedCompact !== null) {
+          if (mode !== "discard" || atTaskBoundary) {
+            const queued = this.queuedCompact;
+            this.queuedCompact = null;
+            trigger = {
+              reason: queued.reason,
+              ...(mode !== "discard" && queued.focus !== undefined ? { focus: queued.focus } : {}),
+            };
           }
         } else {
-          const result = yield* this.summarizeContext(
-            compactionReason,
+          const builtin = this.compactionTrigger(atTaskBoundary);
+          if (builtin !== null) {
+            trigger = builtin;
+          } else if (
+            opts?.compactionHooks &&
+            opts.compactionHooks.length > 0 &&
+            !(
+              this.deps.sessionMeta &&
+              isSessionMeta(this.deps.sessionMeta) &&
+              this.deps.sessionMeta.payload.source === "subagent"
+            ) &&
+            this.compactionState.consecutiveFatalRotations <
+              (this.compaction.maxConsecutiveFailures ??
+                DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES)
+          ) {
+            const metrics = this.compactionMetrics();
+            const hookOutcome = await runCompactionHooks(opts.compactionHooks, {
+              sessionId: this.currentSessionId(),
+              ...(this.deps.trace?.currentPath?.() !== undefined
+                ? { tracePath: this.deps.trace.currentPath() }
+                : {}),
+              ...(this.deps.sessionScratchpadDir !== undefined
+                ? { scratchpadDir: this.deps.sessionScratchpadDir }
+                : {}),
+              phase: atTaskBoundary ? "task_end" : "turn_end",
+              contextTokens: metrics.contextTokens,
+              compactionThreshold: metrics.compactionThreshold,
+              contextWindow: metrics.contextWindow,
+              sessionTurns: metrics.sessionTurns,
+              ...(signal !== undefined ? { signal } : {}),
+            });
+            for (const ev of hookOutcome.events) {
+              yield ev;
+              await this.write(ev);
+            }
+            const postHookBoundary =
+              !midTask && this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0;
+            // Re-check for a higher-priority manual compaction queued while awaiting the hook.
+            const liveQueued = this.queuedCompact as {
+              reason: "manual" | "hook";
+              focus?: string;
+            } | null;
+            if (liveQueued !== null && liveQueued.reason === "manual") {
+              if (mode !== "discard" || postHookBoundary) {
+                this.queuedCompact = null;
+                trigger = {
+                  reason: "manual",
+                  ...(mode !== "discard" && liveQueued.focus !== undefined
+                    ? { focus: liveQueued.focus }
+                    : {}),
+                };
+              }
+            } else if (hookOutcome.compact) {
+              if (mode === "discard" && !postHookBoundary) {
+                if (liveQueued?.reason !== "manual") {
+                  this.queuedCompact = { reason: "hook" };
+                }
+              } else {
+                trigger = {
+                  reason: "hook",
+                  ...(mode !== "discard" && hookOutcome.focus !== undefined
+                    ? { focus: hookOutcome.focus }
+                    : {}),
+                };
+              }
+            }
+          }
+        }
+      }
+
+      if (trigger) {
+        if (mode === "discard") {
+          // Re-verify natural Task boundary right before discard (steering/notices may have
+          // arrived while awaiting compaction hooks).
+          const stillAtTaskBoundary =
+            !midTask && this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0;
+          if (!stillAtTaskBoundary) {
+            if (
+              trigger.reason === "manual" ||
+              (trigger.reason === "hook" && this.queuedCompact?.reason !== "manual")
+            ) {
+              this.queuedCompact = {
+                reason: trigger.reason,
+                ...(trigger.focus !== undefined ? { focus: trigger.focus } : {}),
+              };
+            }
+          } else {
+            const result = yield* this.runCompactionPipeline(trigger.reason, [], {
+              modeOverride: "discard",
+              signal,
+              approve,
+            });
+            if (result.status === "completed") {
+              if (this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0) {
+                this.pendingSummary = result.pendingOpening ?? null;
+                this.pendingCarryOver = [...(result.postRotationCarryOver ?? [])];
+                return null;
+              }
+              // Steering or background notices arrived during the discard rotation: open the
+              // new context and drain them cleanly instead of discarding or stranding them.
+              yield* this.openPendingContext();
+              const injected = [
+                ...(yield* this.deliverBackgroundNotices()),
+                ...(yield* this.deliverSteering()),
+              ];
+              nextInput = [
+                ...(result.pendingOpening ? [result.pendingOpening] : []),
+                ...(result.postRotationCarryOver ?? []),
+                ...injected,
+              ];
+              if (nextInput.length === 0) {
+                return null;
+              }
+              continue;
+            }
+          }
+        } else {
+          const result = yield* this.runCompactionPipeline(
+            trigger.reason,
             midTask ? turn.toolOutputs : [],
-            signal,
-            approve,
+            {
+              signal,
+              approve,
+              ...(trigger.focus !== undefined ? { focus: trigger.focus } : {}),
+              ...(trigger.isPostTurnTrigger ? { isPostTurnTrigger: true } : {}),
+            },
           );
           if (result.status === "completed") {
-            // Boundary check against the **live** queues: steering or a background notice
-            // may have arrived during the multi-second compaction request and must not be
-            // swallowed (no await sits between this check and the return, so the window
-            // cannot reopen).
+            const carryOver = result.postRotationCarryOver ?? [];
             if (!midTask && this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0) {
-              // Task boundary: the opening is merged with the next user Prompt as the new
-              // context's first input.
-              this.pendingSummary = result.opening;
-              this.pendingCarryOver = result.residual;
+              this.pendingSummary = result.pendingOpening ?? null;
+              this.pendingCarryOver = [...carryOver];
               return null;
             }
-            // Mid-Task: the opening itself becomes the new LLM object's first input (this
-            // turn's tool results were already folded into the compaction request); the Task
-            // carries on from the next steps it names, with no hardcoded continuation
-            // instruction appended. Queued steering (including anything that arrived during the
-            // compaction) is delivered right after it as standalone [user_steering] user turns.
             yield* this.openPendingContext();
             const injected = [
               ...(yield* this.deliverBackgroundNotices()),
               ...(yield* this.deliverSteering()),
             ];
-            nextInput = [result.opening, ...result.residual, ...injected];
+            nextInput = [
+              ...(result.pendingOpening ? [result.pendingOpening] : []),
+              ...carryOver,
+              ...injected,
+            ];
+            if (nextInput.length === 0) {
+              nextInput = [userText("Continue from the retained context above.", "harness")];
+            }
             continue;
           }
-          // Aborted, or no next context could be opened: the original context and Trace index
-          // stay, and the next trigger compacts again. What the kept context is still owed is
-          // held as carry-over (see CompactionResult); mid-Task the run ends, and the next run
-          // resends it merged with the user's message, exactly like any interrupted turn.
-          this.pendingCarryOver = result.pending;
+          this.pendingCarryOver =
+            result.remainingCarryOver !== undefined
+              ? result.remainingCarryOver
+              : midTask
+                ? turn.toolOutputs
+                : [];
           if (midTask) {
-            // Only the user interruption is an abort; a failed compaction's terminal
-            // record is the compaction_end (status + error_message) already written.
             if (result.status === "aborted") {
               yield* this.emitAbort("compaction_interrupted");
               return { kind: "abort", errorCode: "compaction_interrupted" };
@@ -1098,32 +1505,16 @@ export class ContextEngine {
               ...(result.errorMessage !== undefined ? { errorMessage: result.errorMessage } : {}),
             };
           }
-          // Task boundary: the final reply has already streamed out. A user abort hands
-          // control straight back; a failure falls through — queued steering may still
-          // continue the loop, and the assembly below otherwise ends the run.
           if (result.status === "aborted") return null;
+          if (result.status === "fatal") return null;
         }
       }
 
-      // Next-input assembly — the injection delivery point: queued background notices
-      // (harness user messages) and steering ([user_steering] user messages) ride alongside
-      // this turn's tool outputs (or alone as the continuation input when the turn produced
-      // no tool calls, instead of ending the Task — subject to the max-turns guard at the
-      // top of the loop). Notices first; the user's own words come last. The whole batch is
-      // user-side and reaches MMSP as ONE user message (streamGenerate merges a
-      // request's input into a single UniMessage), so injections never put two adjacent
-      // user messages on the wire — the per-message granularity exists only in the
-      // AmspRecord stream and the Trace.
       const injected = [
         ...(yield* this.deliverBackgroundNotices()),
         ...(yield* this.deliverSteering()),
       ];
-      // No tool_call this turn and nothing injected -> the Task ends (the final reply has
-      // already been streamed out). A compaction stash, if any, rides the next run.
       if (!midTask && injected.length === 0) return null;
-      // Anything a boundary compaction that kept the context stashed (outputs owed to its last
-      // committed response) rides the very next request, ahead of the turn outputs so
-      // tool_results stay contiguous and first.
       const stashed = this.pendingCarryOver;
       this.pendingCarryOver = [];
       nextInput = [...stashed, ...turn.toolOutputs, ...injected];
@@ -1179,7 +1570,33 @@ export class ContextEngine {
     return this.pendingTraceRotation && this.deps.trace !== undefined;
   }
 
-  async *compact(opts?: {
+  /** Current in-memory compaction mode, or `undefined` when compaction is unconfigured. */
+  currentCompactionMode(): CompactionMode | undefined {
+    return this.compaction?.mode;
+  }
+
+  /** Refreshes and returns the active `CompactionSettings` snapshot without mutating turn state. */
+  async peekCompaction(): Promise<CompactionSettings | undefined> {
+    await this.refreshCompaction();
+    return this.compaction;
+  }
+
+  /** Validates manual `/compact` options (including live-reloaded `mode === "discard"` rejection) and returns the snapshotted settings. */
+  async validateCompact(opts?: {
+    focus?: string | undefined;
+    mode?: CompactionMode;
+  }): Promise<CompactionSettings | undefined> {
+    const normalizedFocus = validateCompactFocusInput(opts?.focus);
+    await this.refreshCompaction();
+    if (normalizedFocus !== undefined && (opts?.mode ?? this.compaction?.mode) === "discard") {
+      throw new CompactionFocusError(
+        "Compaction focus is not supported when compaction mode is discard.",
+      );
+    }
+    return this.compaction;
+  }
+
+  compact(opts?: {
     signal?: AbortSignal | undefined;
     /** Compacts in this mode whatever the settings say (a model switch always summarizes). */
     mode?: CompactionMode;
@@ -1187,42 +1604,132 @@ export class ContextEngine {
     approve?: ApproveFn | undefined;
     /** The note used at the hand-off rung instead of the in-place one (a model switch passes its own). */
     handoff?: AmspRecord | undefined;
+    /** Optional user focus instruction (`<= 4,000` chars) appended to `summarize` and recorded in the opening. */
+    focus?: string | undefined;
+    /** True when invoked from `switchContext`. */
+    isModelSwitch?: boolean | undefined;
+    /** Pre-validated compaction settings snapshot from `validateCompact` so validation and execution never drift. */
+    pinnedCompaction?: CompactionSettings | undefined;
+    /** Skip in-band summarization during model switch when the outgoing model is unreachable. */
+    skipUnreachableInBandSummarize?: boolean | undefined;
+    /** Optional hook invoked right before `opened.onCommit()` (e.g. persisting `session_update` before adopting a switched model). */
+    beforeCommit?: (() => Promise<void>) | undefined;
   }): AsyncGenerator<AmspRecord, StopReason | undefined> {
-    // The manual entry into a compaction, and the second place the live settings decide
-    // something: the `mode` below, and the prompt summarizeContext reads from them.
-    await this.refreshCompaction();
-    if (!this.compaction || !this.deps.openNextContext) return;
-    // The current context has no completed LLM turns: nothing to compact, return immediately.
-    // This also guards against two /compact calls in a row — the new context is empty right
-    // after the previous compaction, so running again would overwrite the not-yet-consumed
-    // pendingSummary with an "empty summary," permanently losing the only record of the prior
-    // conversation.
-    if (this.sessionTurns === 0) return;
-    if ((opts?.mode ?? this.compaction.mode) === "discard") {
-      const status = yield* this.discardContext("manual");
-      if (status === "completed") {
-        this.pendingCarryOver = this.pendingCarryOver.filter(
-          (m) => (m.payload as { type?: string }).type !== "tool_call_output",
-        );
-      }
-      return status;
+    const normalizedFocus = validateCompactFocusInput(opts?.focus);
+    const activeMode = opts?.mode ?? opts?.pinnedCompaction?.mode ?? this.compaction?.mode;
+    if (normalizedFocus !== undefined && activeMode === "discard") {
+      throw new CompactionFocusError(
+        "Compaction focus is not supported when compaction mode is discard.",
+      );
     }
-    // Completed: the opening is pending, the text a hand-off did not absorb behind it.
-    // Otherwise the context keeps what it is still owed (PR #87 review; see CompactionResult).
+    return this.compactGenerator(opts, normalizedFocus);
+  }
+
+  private async *compactGenerator(
+    opts:
+      | {
+          signal?: AbortSignal | undefined;
+          mode?: CompactionMode;
+          approve?: ApproveFn | undefined;
+          handoff?: AmspRecord | undefined;
+          focus?: string | undefined;
+          isModelSwitch?: boolean | undefined;
+          pinnedCompaction?: CompactionSettings | undefined;
+          skipUnreachableInBandSummarize?: boolean | undefined;
+          beforeCommit?: (() => Promise<void>) | undefined;
+        }
+      | undefined,
+    normalizedFocus: string | undefined,
+  ): AsyncGenerator<AmspRecord, StopReason | undefined> {
+    if (opts?.pinnedCompaction !== undefined) {
+      this.compaction = opts.pinnedCompaction;
+    } else {
+      await this.refreshCompaction();
+    }
+    if (normalizedFocus !== undefined && (opts?.mode ?? this.compaction?.mode) === "discard") {
+      throw new CompactionFocusError(
+        "Compaction focus is not supported when compaction mode is discard.",
+      );
+    }
+    if (!this.compaction || !this.deps.openNextContext) return;
+    if (this.sessionTurns === 0) return;
+
+    const effectiveMode = opts?.mode ?? this.compaction.mode;
     const folded = this.pendingCarryOver;
     this.pendingCarryOver = [];
-    const result = yield* this.summarizeContext(
-      "manual",
-      folded,
-      opts?.signal,
-      opts?.approve,
-      opts?.handoff,
-    );
+    const result = yield* this.runCompactionPipeline("manual", folded, {
+      modeOverride: effectiveMode,
+      signal: opts?.signal,
+      approve: opts?.approve,
+      handoff: opts?.handoff,
+      focus: normalizedFocus,
+      isModelSwitch: opts?.isModelSwitch,
+      skipUnreachableInBandSummarize: opts?.skipUnreachableInBandSummarize,
+      ...(opts?.beforeCommit !== undefined ? { beforeCommit: opts.beforeCommit } : {}),
+    });
     if (result.status === "completed") {
-      this.pendingSummary = result.opening;
-      this.pendingCarryOver = result.residual;
-    } else this.pendingCarryOver = result.pending;
+      this.pendingSummary = result.pendingOpening ?? null;
+      const fallbackTexts =
+        result.usedFallback || effectiveMode === "discard" ? folded.filter(isTextMessage) : [];
+      this.pendingCarryOver = [...(result.postRotationCarryOver ?? []), ...fallbackTexts];
+    } else {
+      this.pendingCarryOver =
+        result.remainingCarryOver !== undefined ? result.remainingCarryOver : folded;
+    }
     return result.status;
+  }
+
+  /**
+   * Hook-triggered compaction at Task end (e.g. `stop` hook returning `compact: true`).
+   * Enforces the `sessionTurns >= 1` zero-turn loop guard, fatal circuit-breaker ceiling,
+   * natural-boundary deferral for `discard` mode when steering/notices are pending, and ignores
+   * `focus` in `discard` mode.
+   */
+  async *compactForHook(opts?: {
+    focus?: string;
+    signal?: AbortSignal;
+    approve?: ApproveFn;
+  }): AsyncGenerator<AmspRecord, StopReason | undefined> {
+    await this.refreshCompaction();
+    if (!this.compaction || !this.deps.openNextContext) return;
+    if (this.sessionTurns === 0) return;
+    const maxFailures =
+      this.compaction.maxConsecutiveFailures ?? DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES;
+    if (this.compactionState.consecutiveFatalRotations >= maxFailures) return;
+    const effectiveMode = this.compaction.mode;
+    if (effectiveMode === "discard") {
+      const atTaskBoundary = this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0;
+      if (!atTaskBoundary) {
+        if (this.queuedCompact?.reason !== "manual") {
+          this.queuedCompact = { reason: "hook" };
+        }
+        return;
+      }
+    }
+    const focus = effectiveMode === "discard" ? undefined : opts?.focus;
+    const folded = this.pendingCarryOver;
+    this.pendingCarryOver = [];
+    const result = yield* this.runCompactionPipeline("hook", folded, {
+      modeOverride: effectiveMode,
+      ...(opts?.signal !== undefined ? { signal: opts.signal } : {}),
+      ...(opts?.approve !== undefined ? { approve: opts.approve } : {}),
+      ...(focus !== undefined ? { focus } : {}),
+    });
+    if (result.status === "completed") {
+      this.pendingSummary = result.pendingOpening ?? null;
+      const fallbackTexts =
+        result.usedFallback || effectiveMode === "discard" ? folded.filter(isTextMessage) : [];
+      this.pendingCarryOver = [...(result.postRotationCarryOver ?? []), ...fallbackTexts];
+    } else {
+      this.pendingCarryOver =
+        result.remainingCarryOver !== undefined ? result.remainingCarryOver : folded;
+    }
+    return result.status;
+  }
+
+  /** Refreshes the live compaction policy from disk before a model switch or checkpoint decision. */
+  async refreshCompactionPolicy(): Promise<void> {
+    await this.refreshCompaction();
   }
 
   /**
@@ -1230,31 +1737,39 @@ export class ContextEngine {
    * Which model the next context runs on is the opener's business (`openNextContext`, which
    * the Session owns); the engine only closes and opens. Callable at a Task boundary, with
    * compaction configured, like `compact()`.
-   *
-   * - A context with completed turns is closed by `compact()`, always in **summarize** mode:
-   *   the summary is what the next model continues from. It is an ordinary compaction request
-   *   on the running LLM object — the same model, prompt, toolset and parameters, one appended
-   *   user turn — so it extends the prefix the provider has cached; `approve` answers its tool
-   *   rounds' calls, and `handoff` takes the in-place note's rung.
-   *   Short of `completed`, the context stays as it was.
-   * - A context with none has nothing to summarize and is simply replaced: no request and no
-   *   event pair. Its pending text rides on in memory. Nothing is written until the next
-   *   context is open, so an opener that throws leaves the Trace as it was.
-   * - With no compaction configured there is no summary to ask for: given a `handoff`, the
-   *   context is handed over with it.
-   *
-   * The next context's Trace file opens with its first message, like any rotation's: the
-   * Session records the switch itself (a `session_update`), and asks `opensWith` whether the
-   * handoff is what the next context opens with. Returns the terminal status.
    */
   async *switchContext(
     signal?: AbortSignal,
     handoff?: AmspRecord,
     approve?: ApproveFn,
+    switchOpts?: { skipUnreachableInBandSummarize?: boolean; beforeCommit?: () => Promise<void> },
   ): AsyncGenerator<AmspRecord, StopReason> {
-    if (this.sessionTurns === 0) return yield* this.replaceContext(this.switchCarry());
-    if (!this.compaction) return handoff ? yield* this.handOverContext(handoff) : "fatal";
-    const status = yield* this.compact({ signal, mode: "summarize", approve, handoff });
+    if (this.sessionTurns === 0) {
+      return yield* this.replaceContext(this.switchCarry(), undefined, {
+        signal,
+        beforeCommit: switchOpts?.beforeCommit,
+      });
+    }
+    await this.refreshCompaction();
+    if (!this.compaction) {
+      return handoff
+        ? yield* this.handOverContext(handoff, {
+            signal,
+            beforeCommit: switchOpts?.beforeCommit,
+          })
+        : "fatal";
+    }
+    // A model switch summarizes on the reachable outgoing model's warm prefix even when the
+    // Agent's compaction policy is `mode: "discard"`: the summary is what the target continues from.
+    const status = yield* this.compact({
+      signal,
+      mode: "summarize",
+      approve,
+      handoff,
+      isModelSwitch: true,
+      skipUnreachableInBandSummarize: switchOpts?.skipUnreachableInBandSummarize,
+      ...(switchOpts?.beforeCommit !== undefined ? { beforeCommit: switchOpts.beforeCommit } : {}),
+    });
     return status ?? "fatal";
   }
 
@@ -1263,9 +1778,12 @@ export class ContextEngine {
    * no compaction pair is written. A context with completed turns is replaced by one that opens
    * with `handoff` in the summary's place; one with none is replaced as `switchContext` does.
    */
-  async *handOverContext(handoff: AmspRecord): AsyncGenerator<AmspRecord, StopReason> {
+  async *handOverContext(
+    handoff: AmspRecord,
+    opts?: { signal?: AbortSignal | undefined; beforeCommit?: (() => Promise<void>) | undefined },
+  ): AsyncGenerator<AmspRecord, StopReason> {
     const opening = this.sessionTurns > 0 ? handoff : undefined;
-    return yield* this.replaceContext(this.switchCarry(), opening);
+    return yield* this.replaceContext(this.switchCarry(), opening, opts);
   }
 
   /** A switch carries text alone: tool outputs and images stay with the context left behind. */
@@ -1282,15 +1800,99 @@ export class ContextEngine {
   private async *replaceContext(
     text: AmspRecord[],
     handoff?: AmspRecord,
+    opts?: { signal?: AbortSignal | undefined; beforeCommit?: (() => Promise<void>) | undefined },
   ): AsyncGenerator<AmspRecord, StopReason> {
-    yield* this.rotate(null, handoff && (() => handoff));
-    this.pendingCarryOver = handoff ? [handoff, ...text] : text;
+    const hadRetained = handoff === undefined && this.retainedTurns.length > 0;
+    const res = yield* this.rotate(null, handoff && (() => handoff), opts);
+    if (res.status !== "completed") return res.status;
+    if (handoff) {
+      this.activePriorOpening = handoff;
+      this.retainedTurns = [];
+      this.localTurns = [];
+      this.pendingCarryOver = [handoff, ...text];
+      return "completed";
+    }
+    if (hadRetained && typeof this.llm.setHistory === "function") {
+      const targetModel = this.activeModelFromMeta();
+      const projected = projectTurnsForModel(this.retainedTurns, [], {
+        ...(targetModel !== undefined ? { targetModel } : {}),
+        targetVision: this.currentModelHasVision,
+      });
+      // Turns held over a switch are kept as the target receives them (foreign fidelity and
+      // reasoning already stripped) and stamped with its model: that is what the next file's
+      // header records, so a resume replays exactly what the target was sent.
+      this.retainedTurns = projected.turns.map((t) => ({
+        ...t,
+        ...(targetModel !== undefined ? { model: targetModel } : {}),
+      }));
+      const { history, carryOver } = assembleHistoryAndCarryOver({
+        priorOpening: this.activePriorOpening,
+        retainedTurns: projected.turns,
+        localTurns: [],
+        pendingUserInputs: text,
+      });
+      this.llm.setHistory(history);
+      this.pendingCarryOver = carryOver;
+      return "completed";
+    }
+    this.retainedTurns = [];
+    this.localTurns = [];
+    this.pendingCarryOver = text;
     return "completed";
   }
 
   /** Whether `record` is the text the running context opens with (a model switch's handoff, written at its file's head and streamed with it). */
   opensWith(record: AmspRecord): boolean {
-    return this.openingSummary === record;
+    if (this.openingSummary === record) return true;
+    if (!this.openingSummary || this.openingSummary.type !== record.type) return false;
+    if (this.openingSummary.timestamp !== record.timestamp) return false;
+    const a = this.openingSummary.payload as { type?: string; role?: string; text?: string };
+    const b = record.payload as { type?: string; role?: string; text?: string };
+    return a.type === "text" && b.type === "text" && a.role === b.role && a.text === b.text;
+  }
+
+  /** Returns the `[model_switch_from]` opening record (`handoff` or pipeline-enriched `[model_switch_from]`) when the context opened with one. */
+  switchOpeningRecord(fallbackHandoff: AmspRecord): AmspRecord | null {
+    if (this.openingSummary === fallbackHandoff) return fallbackHandoff;
+    if (this.openingSummary && this.openingSummary.type === "model_msg") {
+      const t = (this.openingSummary.payload as { text?: string }).text;
+      if (typeof t === "string" && t.startsWith("[model_switch_from]\n")) {
+        return this.openingSummary;
+      }
+    }
+    return null;
+  }
+
+  /** Returns the current pending `openingSummary` (`null` once a turn completes or on `discard`). */
+  currentOpeningSummary(): AmspRecord | null {
+    return this.openingSummary;
+  }
+
+  /** Approximate tokens of non-tool, non-synthetic human inputs currently waiting in `pendingCarryOver`. */
+  pendingHumanInputTokens(): number {
+    const human = this.pendingCarryOver.filter((m) => {
+      const p = m.payload as { type?: string; role?: string; text?: string };
+      if (p.type === "tool_call_output") return false;
+      if (
+        p.type === "text" &&
+        typeof p.text === "string" &&
+        unwrapSyntheticBlock(p.text) !== null
+      ) {
+        return false;
+      }
+      return true;
+    });
+    return approximateMessagesTokens(human);
+  }
+
+  /** Approximate tokens of resolved tool schemas beyond the system prompt on the current LLM client. */
+  currentToolSchemaTokens(): number {
+    const base = typeof this.llm.baseInputTokens === "number" ? this.llm.baseInputTokens : 0;
+    const sp =
+      this.contextMeta && isSessionMeta(this.contextMeta)
+        ? this.contextMeta.payload.system_prompt
+        : "";
+    return Math.max(0, base - approximateTokens(sp));
   }
 
   /**
@@ -1379,41 +1981,26 @@ export class ContextEngine {
     opts: TurnOptions,
   ): AsyncGenerator<AmspRecord, TurnResult> {
     const { approve, preToolUse, signal, span = false } = opts;
-    // Which partial kinds of a compaction request carried content (see streamsInSpan).
     const partials = { text: false, thinking: false };
     const queue = new MergeQueue();
-    // Tool outputs are collected in **completion order** (for streaming yield to the frontend);
-    // the tool_calls' **original order** is recorded separately, and reordered back to original
-    // order when fed into the next LLM turn (async tool calls: feedback order is preserved).
     const toolOutputs: AmspRecord[] = [];
     const toolCalls: AmspRecord<ToolCallPayload>[] = [];
     const callOrder: string[] = [];
-    // This turn's complete thinking/text segments produced by the model (including partial
-    // segments finalized on interruption), for carry-over flatten.
     const assistantSegments: AmspRecord[] = [];
-    // This turn's LLM terminal state: taken from streamGenerate's generator return value.
+    const committedAssistant: AmspRecord[] = [];
     let outcome: LLMOutcome = { status: "completed" };
     let turnHandOff = false;
-    // Set by the first message the stream yields (see TurnResult.receivedContent).
     let receivedContent = false;
-    // Whether this attempt reported its usage (a completed request does, and so does one cut off
-    // at its output cap).
     let sawUsage = false;
+    let turnRequestTotal = 0;
 
-    // Driver task: consumes the LLM stream + approves one at a time + dispatches tool
-    // execution. It is itself a producer.
     queue.addProducer();
     const drive = (async () => {
       try {
-        // Request boundary events (replayability): start is
-        // emitted when the request is issued, stop carries the terminal state at completion —
-        // replay mechanically determines from these whether the turn was committed by MMSP.
         const level = this.effectiveThinkingLevel();
         const startEvt = requestBegin(level);
         queue.push(startEvt);
         await this.write(startEvt);
-        // Iterate manually to capture the generator's **return value** (LLMOutcome); LLM
-        // guarantees it never throws.
         const gen = this.llm.streamGenerate({
           newMessages: input,
           ...(signal ? { signal } : {}),
@@ -1425,19 +2012,16 @@ export class ContextEngine {
             outcome = res.value;
             if (!span && sawUsage && outcome.status === "completed") {
               this.sessionTurns += 1;
-              // A turn completed: the summary the context opened with is history now.
               this.openingSummary = null;
+              if (turnRequestTotal > 0) {
+                if (this.compactionState.noReclaimArmed && turnRequestTotal > this.noReclaimFloor) {
+                  this.compactionState.noReclaimArmed = false;
+                  delete this.compactionState.noReclaimFloor;
+                  this.noReclaimFloor = 0;
+                }
+                this.lastRequestTotal = turnRequestTotal;
+              }
             }
-            // A provider's 4xx on an input that holds images is taken as a rejection of the
-            // images, whatever the message says: providers word these refusals too many ways
-            // to match, and a wrong match would end the run on something a retry can fix. The
-            // reconnect loop answers it: it replaces the images with a note and sends the turn
-            // again at once, the provider's text in the retry block's `[request_error]` line
-            // for the model to judge. The rejection is recorded as what it
-            // turns out to be — a retried attempt, `retryable`, coded `image_rejected` — while
-            // the same 4xx on an input with no image stays `fatal` as `rejected`: whatever it
-            // refuses is in the committed history or the request's parameters, beyond the
-            // reach of a retry, unless a hand-off (`handOff`) answers it: a retried attempt too.
             const refused = outcome.status === "fatal" && outcome.errorCode === "rejected";
             const imageRetry = refused && hasInputImages(input);
             const handOff = refused && !imageRetry && opts.handOff === true;
@@ -1450,12 +2034,6 @@ export class ContextEngine {
                   : {}),
               };
             }
-            // Non-completed outcomes carry the failure detail onto the event: a retried
-            // request never produces an abort, so this is the only place observability
-            // (the errors panel) can learn the real reason (e.g. a quota code). When the
-            // engine will retry in-run, the planned backoff rides along as retry_in_ms
-            // (the frontend's live countdown); absent on final failures and completions. An
-            // image retry and a hand-off wait for nothing.
             const retryInMs =
               opts.resend === false
                 ? undefined
@@ -1466,11 +2044,6 @@ export class ContextEngine {
             const stopEvt = requestEnd(outcome.status, {
               ...(outcome.errorCode !== undefined ? { errorCode: outcome.errorCode } : {}),
               ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
-              // The authoritative attempt ordinal (1-based, within this retry run): the
-              // turn's TOTAL attempt count, which never rewinds when received content resets
-              // the backoff ladder — hosts render "attempt N", and a counter that went
-              // backwards mid-turn would read as a lost attempt. A clean first-try completion
-              // stays unstamped so the common case adds no noise.
               ...(outcome.status !== "completed" || opts.attempts > 0
                 ? { attempt: opts.attempts + 1 }
                 : {}),
@@ -1482,45 +2055,34 @@ export class ContextEngine {
           }
           const msg = res.value;
           receivedContent = true;
-          // token_usage reports a Request the provider finished (completed, or cut off at its
-          // output cap and billed all the same): record the context usage / Session cumulative counts —
-          // stamped onto the message BEFORE it is yielded or written, so the stream and the
-          // Trace carry the Session series rather than the LLM's per-request stand-in. The
-          // Session turn count (per committed LLM Request, across Tasks; used for compaction
-          // threshold checks) waits for the outcome: an attempt cut off at its cap is no turn.
-          // Every attempt's usage rides the stream (failed attempts burn real tokens, #170).
-          const usage = this.observeTokenUsage(msg);
-          if (usage) sawUsage = true;
+          const reqTotal = this.observeTokenUsage(msg);
+          const usage = reqTotal !== null;
+          if (usage) {
+            sawUsage = true;
+            if (reqTotal > 0) turnRequestTotal = reqTotal;
+          }
           if (!span || usage || streamsInSpan(msg, partials)) queue.push(msg);
           await this.write(msg);
-          // Collect complete thinking/text segments (including partial segments finalized on
-          // interruption), for carry-over flatten.
+          if (
+            isCompleteModelMessage(msg) &&
+            (msg.payload as { role?: string }).role !== "user" &&
+            !isInterruptedToolCall(msg)
+          ) {
+            committedAssistant.push(msg);
+          }
           if (
             isCompleteModelMessage(msg) &&
             (msg.payload.type === "thinking" || msg.payload.type === "text")
           ) {
             assistantSegments.push(msg);
           }
-          // Approve as soon as each complete tool_call finishes streaming. A tool call the LLM
-          // closed early — its request was interrupted, failed or cut off before the call's
-          // own end arrived — is written whole with the arguments that arrived, but marked (see
-          // markInterruptedToolCall): it is never dispatched, isn't added to this turn's ledger,
-          // and gets no paired output, since the request holding it is never committed. Its
-          // Request's request_end says so; the reconnect (retryable) resends the
-          // flattened carry-over, and the run-ending outcomes (aborted / fatal) exit directly.
           if (isCompleteModelMessage(msg) && msg.payload.type === "tool_call") {
             if (isInterruptedToolCall(msg)) continue;
             const tc = msg as AmspRecord<ToolCallPayload>;
             const toolCallId = tc.payload.tool_call_id;
             callOrder.push(toolCallId);
             toolCalls.push(tc);
-            // Already interrupted: stop dispatching new tools, but keep consuming until the LLM
-            // returns its outcome (the LLM will close out quickly and return aborted).
             if (span || signal?.aborted) continue;
-            // Pre-tool-use hooks (RunOptions.preToolUse, wired by the Session from the
-            // Agent's installed hook packages): consulted before the approval boundary,
-            // every answer recorded as a `hook` event in stream order. A throw collapses
-            // to no opinion — a broken hook must not decide anything.
             let hooked: PreToolUseOutcome | null = null;
             if (preToolUse) {
               try {
@@ -1537,8 +2099,6 @@ export class ContextEngine {
               }
               if (signal?.aborted) continue;
             }
-            // Approved calls run concurrently, without blocking further consumption of the
-            // LLM stream or approval of the next tool.
             await this.decideAndRun(tc, queue, toolOutputs, approve, signal, hooked);
           }
         }
@@ -1547,18 +2107,13 @@ export class ContextEngine {
       }
     })();
 
-    // Single consumer: yield merged messages one at a time until all producers are done and
-    // the queue is drained.
     for (;;) {
       const msg = await queue.next();
       if (msg === null) break;
       yield msg;
     }
-    // Wait for the driver task to fully finish (state settles).
     await drive;
 
-    // Feed into the next turn: reordered to the original tool_call order (each tool_call has
-    // exactly one output, see the executeOne invariant).
     const orderedOutputs = outputsByCall(callOrder, toolOutputs).filter(
       (out): out is AmspRecord => out !== undefined,
     );
@@ -1566,9 +2121,90 @@ export class ContextEngine {
       toolOutputs: orderedOutputs,
       toolCalls,
       assistantSegments,
+      committedAssistant,
       receivedContent,
       outcome,
       handOff: turnHandOff,
+    };
+  }
+
+  /**
+   * Executes an out-of-band isolated compaction request (`summarize_model` or `overflow_trim_head`)
+   * without touching the active model client's history, `lastRequestTotal`, or `lastProviderDispatchEndMs`.
+   */
+  private async *runIsolatedTurn(
+    isolatedLlm: LLMInterface,
+    input: AmspRecord[],
+    opts: {
+      attempt: number;
+      stream: boolean;
+      provider?: string;
+      modelId?: string;
+      signal?: AbortSignal;
+    },
+  ): AsyncGenerator<AmspRecord, CompactionTurnResult> {
+    const partials = { text: false, thinking: false };
+    const toolCalls: AmspRecord<ToolCallPayload>[] = [];
+    const assistantRecords: AmspRecord[] = [];
+    let text = "";
+    let outcome: LLMOutcome = { status: "completed" };
+
+    // Persist `request_begin(isolated: true)` BEFORE any isolated prompt record so a crash
+    // mid-write never leaves an untagged prompt in pending input (PRFC-0046).
+    const level = isolatedLlm.defaultThinkingLevel ?? this.effectiveThinkingLevel();
+    const startEvt = requestBegin(level, {
+      ...(opts.provider !== undefined ? { provider: opts.provider } : {}),
+      ...(opts.modelId !== undefined ? { modelId: opts.modelId } : {}),
+      isolated: true,
+    });
+    yield startEvt;
+    await this.write(startEvt);
+
+    const gen = isolatedLlm.streamGenerate({
+      newMessages: input,
+      ...(opts.signal ? { signal: opts.signal } : {}),
+      ...(level !== undefined ? { thinkingLevel: level } : {}),
+    });
+    for (;;) {
+      const res = await gen.next();
+      if (res.done) {
+        outcome = res.value;
+        const stopEvt = requestEnd(outcome.status, {
+          ...(outcome.errorCode !== undefined ? { errorCode: outcome.errorCode } : {}),
+          ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
+          ...(outcome.status !== "completed" || opts.attempt > 1 ? { attempt: opts.attempt } : {}),
+        });
+        yield stopEvt;
+        await this.write(stopEvt);
+        break;
+      }
+      const msg = res.value;
+      const usage = this.observeTokenUsage(msg) !== null;
+      if (usage || (opts.stream && streamsInSpan(msg, partials))) {
+        yield msg;
+      }
+      await this.write(msg);
+      if (isCompleteModelMessage(msg)) {
+        if (msg.payload.type === "text") {
+          text += msg.payload.text;
+          assistantRecords.push(msg);
+        } else if (msg.payload.type === "thinking" || msg.payload.type === "inline_thinking") {
+          assistantRecords.push(msg);
+        } else if (msg.payload.type === "tool_call") {
+          if (isInterruptedToolCall(msg)) continue;
+          toolCalls.push(msg as AmspRecord<ToolCallPayload>);
+          assistantRecords.push(msg);
+        }
+      }
+    }
+
+    return {
+      status: outcome.status,
+      ...(outcome.errorCode !== undefined ? { errorCode: outcome.errorCode } : {}),
+      ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
+      text,
+      toolCalls,
+      assistantRecords,
     };
   }
 
@@ -1717,7 +2353,22 @@ export class ContextEngine {
   private async refreshCompaction(): Promise<void> {
     if (!this.compaction || !this.deps.readCompaction) return;
     try {
-      this.compaction = await this.deps.readCompaction();
+      const next = await this.deps.readCompaction();
+      if (next.configDigest !== undefined) {
+        if (this.compactionState.configDigest === undefined) {
+          // First refresh after initialization/resume: record baseline digest without
+          // clearing recovered circuit-breaker counters.
+          this.compactionState.configDigest = next.configDigest;
+        } else if (next.configDigest !== this.compactionState.configDigest) {
+          this.compactionState.consecutiveSummarizeFailures = 0;
+          delete this.compactionState.lastSummarizeErrorCode;
+          this.compactionState.consecutiveFatalRotations = 0;
+          this.compactionState.noReclaimArmed = false;
+          this.noReclaimFloor = 0;
+          this.compactionState.configDigest = next.configDigest;
+        }
+      }
+      this.compaction = next;
     } catch (e) {
       if (this.compactionReadWarned) return;
       this.compactionReadWarned = true;
@@ -1729,248 +2380,625 @@ export class ContextEngine {
   }
 
   /**
-   * Checks the compaction threshold: triggers once context usage (the most recent
-   * token_usage's request.total) or the Session cumulative turn count **reaches** the threshold
-   * (>=) — e.g. maxSessionTurns=1 compacts as soon as turn 1 completes, without waiting for the
-   * next Task; when both are configured, either reaching its threshold triggers compaction.
-   * Never triggers when compaction is not configured.
-   * Docs: /docs/agent-loop § "Compaction".
+   * Checks built-in post-turn compaction thresholds in PRFC-0046 priority order:
+   * hard context threshold -> post-turn soft threshold (Task boundary only) -> turn count.
+   * Paused when `consecutiveFatalRotations >= maxConsecutiveFailures`.
    */
-  private compactionTrigger(): CompactionReason | null {
+  private compactionTrigger(
+    atTaskBoundary: boolean,
+  ): { reason: CompactionReason; isPostTurnTrigger?: boolean } | null {
     const settings = this.compaction;
     if (!settings || !this.deps.openNextContext) return null;
-    if (settings.maxContextLength > 0 && this.lastRequestTotal >= settings.maxContextLength) {
-      return "context";
+    const maxFailures =
+      settings.maxConsecutiveFailures ?? DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES;
+    if (this.compactionState.consecutiveFatalRotations >= maxFailures) return null;
+
+    if (settings.maxContextLength > 0 && !this.compactionState.noReclaimArmed) {
+      if (this.lastRequestTotal >= settings.maxContextLength) {
+        return { reason: "context" };
+      }
+      if (atTaskBoundary && settings.postTurnRatio !== undefined) {
+        const postTurnThreshold = Math.max(
+          1,
+          Math.floor(settings.postTurnRatio * settings.maxContextLength),
+        );
+        if (this.lastRequestTotal >= postTurnThreshold) {
+          return { reason: "context", isPostTurnTrigger: true };
+        }
+      }
     }
     if (settings.maxSessionTurns > 0 && this.sessionTurns >= settings.maxSessionTurns) {
-      return "turns";
+      return { reason: "turns" };
     }
     return null;
   }
 
   /**
-   * Records context usage from a token_usage event and stamps the engine-authored session
-   * series onto it; returns whether the message is a token_usage. The engine is the single
-   * author of `token_usage.session`: the LLM reports per-request usage only (its lifetime is
-   * one model context), and this method — on the turn path and the compaction path alike —
-   * accumulates the request counts and overwrites the payload's `session` before the
-   * message is yielded or written.
+   * Accumulates `token_usage.request` into `lastSessionTokens` and stamps `token_usage.session`;
+   * returns `request.total` (`0` when `request` is absent) or `null` when `msg` is not `token_usage`.
+   * Callers update `lastRequestTotal` strictly on completed ordinary turns outside compaction spans.
    */
-  private observeTokenUsage(msg: AmspRecord): boolean {
-    if (msg.type !== "event_msg") return false;
+  private observeTokenUsage(msg: AmspRecord): number | null {
+    if (msg.type !== "event_msg") return null;
     const payload = msg.payload as Partial<TokenUsagePayload>;
-    if (payload.type !== "token_usage") return false;
+    if (payload.type !== "token_usage") return null;
     if (payload.request) {
-      this.lastRequestTotal = payload.request.total;
       this.lastSessionTokens = addTokenCounts(this.lastSessionTokens, payload.request);
       (payload as TokenUsagePayload).session = this.lastSessionTokens;
+      return payload.request.total;
     }
-    return true;
+    return 0;
   }
 
   /**
-   * `discard` compaction: sends no compaction request, simply discards the old context —
-   * swaps in a new LLM object and splits a new Trace file, with the next turn's input used
-   * unchanged as the new object's first input. Only runs at a Task boundary (deferred by the
-   * caller while mid-Task).
-   */
-  private async *discardContext(
-    reason: CompactionReason,
-  ): AsyncGenerator<AmspRecord, "completed" | "fatal"> {
-    yield* this.emitCompactionBegin(reason, "discard");
-    return (yield* this.rotate({ reason, mode: "discard" })).status;
-  }
-
-  /**
-   * A refused request's answer (see the turn loop), whatever the mode says: the context is
-   * closed by a span that holds no request and ends `completed` with the provider's error, and
-   * the next opens with the hand-off note, built from the closing file (its refusal section
-   * reads that end).
+   * Refused ordinary-request hand-off (PRFC-0046 corner case):
+   * Always overrides `discard` so mid-Task refusal never wipes task context.
+   * When `prune_tool_outputs` is enabled and deterministic pruning shrinks the projected payload
+   * within the post-pruning window budget while reclaiming at least `compactionReserve(W)` tokens,
+   * preserves the pruned turns alongside the refusal hand-off note and authorized `restore_state`
+   * in zero LLM calls; otherwise rotates with the refusal hand-off note + bounded `restore_state`.
    */
   private async *handOffContext(
     outcome: LLMOutcome,
-  ): AsyncGenerator<AmspRecord, { opening: AmspRecord } | { errorMessage: string }> {
+    refusedTextInputs: readonly AmspRecord[],
+  ): AsyncGenerator<AmspRecord, { carryOver: AmspRecord[] } | { errorMessage: string }> {
     await this.refreshCompaction();
-    yield* this.emitCompactionBegin("context", "summarize");
-    const rotated = yield* this.rotate(
-      {
-        reason: "context",
-        mode: "summarize",
-        error: {
+    const settings = this.compaction!;
+    const policy = this.toResolvedPolicy(settings);
+
+    const beginTs = yield* this.emitCompactionBegin("context", "summarize");
+    if (beginTs === undefined) {
+      const errorMessage = "Failed to persist compaction_begin to Trace.";
+      this.compactionState.consecutiveFatalRotations += 1;
+      return { errorMessage };
+    }
+
+    const allCommitted = [...this.retainedTurns, ...this.localTurns];
+    const closingTracePath = this.deps.trace?.currentPath?.();
+    const restoredState =
+      policy.restoreState.recentFiles ||
+      policy.restoreState.scratchpadPlan ||
+      policy.restoreState.backgroundTasks
+        ? await collectRestoreState({
+            config: policy.restoreState,
+            evictedPrefix: allCommitted,
+            allTurns: allCommitted,
+            workspaceDir: this.currentWorkspaceDir(),
+            ...(this.deps.sessionScratchpadDir !== undefined
+              ? { sessionScratchpadDir: this.deps.sessionScratchpadDir }
+              : {}),
+            sessionId: this.currentSessionId(),
+            env: this.deps.environment,
+            ...(this.deps.restorationPolicy?.() !== undefined
+              ? { restorationPolicy: this.deps.restorationPolicy() }
+              : {}),
+          })
+        : null;
+
+    const openerRecords: AmspRecord[] = [];
+    let opened: OpenedContext;
+    try {
+      opened = await this.deps.openNextContext!({ emit: (msg) => openerRecords.push(msg) });
+    } catch (err) {
+      const errorMessage = messageOf(err);
+      this.compactionState.consecutiveFatalRotations += 1;
+      yield* this.emitCompactionEnd("context", "summarize", "fatal", { errorMessage });
+      return { errorMessage };
+    }
+
+    const effectiveMeta = opened.sessionMeta ?? this.contextMeta;
+    const effectiveCompaction = opened.compaction ?? settings;
+    const targetWindow =
+      effectiveMeta &&
+      isSessionMeta(effectiveMeta) &&
+      typeof effectiveMeta.payload.model_context_window === "number"
+        ? effectiveMeta.payload.model_context_window
+        : undefined;
+    const targetLimits = computeHeadroomLimits({
+      ...(targetWindow !== undefined ? { contextWindow: targetWindow } : {}),
+      effectiveThreshold: effectiveCompaction.maxContextLength,
+      ...(effectiveCompaction.postTurnRatio !== undefined
+        ? { postTurnRatio: effectiveCompaction.postTurnRatio }
+        : {}),
+    });
+    const targetBaseTokens = this.estimateBaseTokens(opened.llm, effectiveMeta, openerRecords);
+
+    const carriedItems: CarriedUserRequestItem[] = [];
+    const syntheticRefusedInputs: AmspRecord[] = [];
+    for (const m of refusedTextInputs) {
+      const p = m.payload as Partial<TextPayload>;
+      if (typeof p.text !== "string") {
+        syntheticRefusedInputs.push(m);
+        continue;
+      }
+      const isOpeningBlock =
+        startsWithMarker(p.text, MARKER_TAGS.contextSummary) ||
+        startsWithMarker(p.text, MARKER_TAGS.modelSwitchFrom);
+      if (!isOpeningBlock) {
+        carriedItems.push({
+          text: p.text,
+          ...(p.sender !== undefined ? { sender: p.sender } : {}),
+        });
+      } else {
+        syntheticRefusedInputs.push(m);
+      }
+    }
+
+    // Check if deterministic pruning reclaims >= reserve(W) and fits within post-pruning window budget.
+    let preservedPrunedTurns: CanonicalTurn[] = [];
+    if (
+      policy.pruneToolOutputs.enabled &&
+      allCommitted.length > 0 &&
+      typeof opened.llm.setHistory === "function" &&
+      Number.isFinite(targetLimits.usableWindow)
+    ) {
+      const pruned = evaluateToolOutputPruning(allCommitted, policy.pruneToolOutputs, {
+        workspaceDir: this.currentWorkspaceDir(),
+        ...(closingTracePath !== undefined ? { tracePath: closingTracePath } : {}),
+      });
+      const minReclaim = compactionReserve(targetLimits.usableWindow);
+      const preCheckOpening = assembleOpeningMessage({
+        outcome: "fallback_error",
+        ...(settings.handoffNote !== undefined
+          ? { customHandoffTemplate: settings.handoffNote }
+          : {}),
+        defaultZeroLlmTemplate: DEFAULT_ZERO_LLM_HANDOFF_NOTE,
+        defaultErrorTemplate: policy.handoffNote,
+        errorCode: "rejected",
+        ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
+        evictedPrefix: [],
+        retainedTail: pruned.turns,
+        restoredState: null,
+        carriedItems,
+        ...(closingTracePath !== undefined ? { tracePath: closingTracePath } : {}),
+        workspaceDir: this.currentWorkspaceDir(),
+      });
+      const projectedPayload = estimateFirstRequestTotalTokens({
+        targetBaseTokens,
+        openingMessage: preCheckOpening,
+        retainedTail: pruned.turns,
+        extraPendingInputs: syntheticRefusedInputs,
+      });
+      if (pruned.savedTokens >= minReclaim && projectedPayload <= targetLimits.windowCeiling) {
+        preservedPrunedTurns = pruned.turns;
+      }
+    }
+
+    const restoredSectionsCount = renderRestoredStateSections(
+      restoredState,
+      preservedPrunedTurns.length > 0 ? [] : allCommitted,
+      preservedPrunedTurns,
+      this.currentWorkspaceDir(),
+    ).sections.length;
+
+    let finalOpening: AmspRecord | null;
+    let finalRetainedTail: CanonicalTurn[];
+    let exceededHardLimit = false;
+    let exceededWindowCeiling = false;
+    let minimalTotal = 0;
+
+    if (
+      preservedPrunedTurns.length === 0 &&
+      restoredSectionsCount === 0 &&
+      carriedItems.length === 0
+    ) {
+      const legacyOpening = await this.inPlaceHandoff(settings.handoffNote, closingTracePath, {
+        errorCode: "rejected",
+        ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
+      });
+      const legacyTotal = estimateFirstRequestTotalTokens({
+        targetBaseTokens,
+        openingMessage: legacyOpening,
+        retainedTail: [],
+        extraPendingInputs: syntheticRefusedInputs,
+      });
+      const legacyOverHard =
+        Number.isFinite(targetLimits.hardLimit) && legacyTotal > targetLimits.hardLimit;
+      const legacyOverWindow =
+        Number.isFinite(targetLimits.windowCeiling) && legacyTotal > targetLimits.windowCeiling;
+      if (!legacyOverHard && !legacyOverWindow) {
+        finalOpening = legacyOpening;
+        finalRetainedTail = [];
+        minimalTotal = legacyTotal;
+      } else {
+        const trimResult = runIterativeHeadroomTrim({
+          limits: targetLimits,
+          targetBaseTokens,
+          assembly: {
+            outcome: "fallback_error",
+            ...(settings.handoffNote !== undefined
+              ? { customHandoffTemplate: settings.handoffNote }
+              : {}),
+            defaultZeroLlmTemplate: DEFAULT_ZERO_LLM_HANDOFF_NOTE,
+            defaultErrorTemplate: policy.handoffNote,
+            errorCode: "rejected",
+            ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
+            evictedPrefix: allCommitted,
+            retainedTail: [],
+            restoredState: null,
+            carriedItems: [],
+            ...(closingTracePath !== undefined ? { tracePath: closingTracePath } : {}),
+            workspaceDir: this.currentWorkspaceDir(),
+          },
+          summarizeRanOnEvicted: false,
+          extraPendingInputs: syntheticRefusedInputs,
+          protectRetainedTail: true,
+        });
+        finalOpening = trimResult.openingMessage;
+        finalRetainedTail = [];
+        exceededHardLimit = trimResult.exceededHardLimit;
+        exceededWindowCeiling = trimResult.exceededWindowCeiling;
+        minimalTotal = trimResult.minimalTotal;
+      }
+    } else {
+      const trimResult = runIterativeHeadroomTrim({
+        limits: targetLimits,
+        targetBaseTokens,
+        assembly: {
+          outcome: "fallback_error",
+          ...(settings.handoffNote !== undefined
+            ? { customHandoffTemplate: settings.handoffNote }
+            : {}),
+          defaultZeroLlmTemplate: DEFAULT_ZERO_LLM_HANDOFF_NOTE,
+          defaultErrorTemplate: policy.handoffNote,
           errorCode: "rejected",
           ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
+          evictedPrefix: preservedPrunedTurns.length > 0 ? [] : allCommitted,
+          retainedTail: preservedPrunedTurns,
+          restoredState,
+          carriedItems,
+          ...(closingTracePath !== undefined ? { tracePath: closingTracePath } : {}),
+          workspaceDir: this.currentWorkspaceDir(),
         },
-      },
-      () => this.inPlaceHandoff(this.compaction?.handoffNote, this.deps.trace?.currentPath?.()),
-    );
-    if (rotated.status === "fatal") return { errorMessage: rotated.errorMessage };
+        summarizeRanOnEvicted: false,
+        extraPendingInputs: syntheticRefusedInputs,
+        protectRetainedTail: true,
+      });
+      finalOpening = trimResult.openingMessage;
+      finalRetainedTail = trimResult.retainedTail;
+      exceededHardLimit = trimResult.exceededHardLimit;
+      exceededWindowCeiling = trimResult.exceededWindowCeiling;
+      minimalTotal = trimResult.minimalTotal;
+    }
+
+    // Enforce destination window ceiling before committing `compaction_end(completed)`.
+    if (exceededWindowCeiling) {
+      opened.onAbort?.();
+      const errorMessage =
+        "Refusal hand-off opening exceeds destination model context window ceiling.";
+      applyCircuitBreakerTransition(this.compactionState, {
+        kind: "compaction_end",
+        reason: "context",
+        mode: "summarize",
+        status: "fatal",
+      });
+      yield* this.emitCompactionEnd("context", "summarize", "fatal", {
+        errorCode: "invalid_input",
+        errorMessage,
+      });
+      return { errorMessage };
+    }
+
+    const prevStateSnapshot = { ...this.compactionState };
+    applyCircuitBreakerTransition(this.compactionState, {
+      kind: "compaction_end",
+      reason: "context",
+      mode: "summarize",
+      status: "completed",
+      errorCode: "rejected",
+    });
+    this.compactionState.noReclaimArmed = exceededHardLimit;
+    this.noReclaimFloor = exceededHardLimit ? minimalTotal : 0;
+    if (this.noReclaimFloor > 0) {
+      this.compactionState.noReclaimFloor = this.noReclaimFloor;
+    } else {
+      delete this.compactionState.noReclaimFloor;
+    }
+
+    try {
+      if (this.deps.trace) {
+        if (finalOpening !== null) {
+          const ok = await this.writeStrict(finalOpening);
+          if (!ok) throw new Error("Failed to persist refusal hand-off opening to Trace.");
+        }
+        for (const rec of flattenCarriedTurnsToRecords(finalRetainedTail)) {
+          const ok = await this.writeStrict(rec);
+          if (!ok) throw new Error("Failed to persist carried turn record to Trace.");
+        }
+      }
+      const endMsg = compactionEnd({
+        reason: "context",
+        mode: "summarize",
+        status: "completed",
+        errorCode: "rejected",
+        ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
+      });
+      if (this.deps.trace) {
+        const ok = await this.writeStrict(endMsg);
+        if (!ok) throw new Error("Failed to persist compaction_end to Trace.");
+      }
+      yield endMsg;
+    } catch (err) {
+      opened.onAbort?.();
+      const errorMessage = messageOf(err);
+      Object.assign(this.compactionState, prevStateSnapshot);
+      applyCircuitBreakerTransition(this.compactionState, {
+        kind: "compaction_end",
+        reason: "context",
+        mode: "summarize",
+        status: "fatal",
+      });
+      yield* this.emitCompactionEnd("context", "summarize", "fatal", { errorMessage });
+      return { errorMessage };
+    }
+
+    yield* this.adoptContext(opened, openerRecords);
+    this.openingSummary = finalOpening;
+    const wireOpening = this.extractWirePriorOpening(finalOpening);
+    this.activePriorOpening = wireOpening;
+    this.retainedTurns = finalRetainedTail;
+    this.localTurns = [];
+    let refusalCarryOver: AmspRecord[] = wireOpening !== null ? [wireOpening] : [];
+    if (finalRetainedTail.length > 0 && typeof this.llm.setHistory === "function") {
+      const { history, carryOver } = assembleHistoryAndCarryOver({
+        priorOpening: wireOpening,
+        retainedTurns: finalRetainedTail,
+        localTurns: [],
+        pendingUserInputs: [],
+      });
+      this.llm.setHistory(history);
+      refusalCarryOver = carryOver;
+    }
     yield* this.openPendingContext();
-    return { opening: rotated.opening! };
+    return { carryOver: refusalCarryOver };
   }
 
   /**
-   * `summarize` compaction: appends the compaction Prompt to the **old** LLM object — behind
-   * `folded` (this turn's tool results mid-Task, or the carry-over), as one user turn: an
-   * unanswered tool_use would get the compaction request itself rejected (issue #33) — and
-   * opens the next context with what it got. The requests go through `runTurn` like a turn's,
-   * so they carry the session's toolset **unchanged** (issue #84), and each only appends to the
-   * history the one before it left.
-   *
-   * A committed reply that holds the summary (compactionSummary) opens the next context with it.
-   * Any other has its calls answered — run while a round is left (`maxRounds`) and the gate and
-   * the approval allow — and gets the `reminder` line, at most `maxRounds` times. Once they are
-   * used up, or a request fails for good (refused, cut at the output limit, or transient past the
-   * `compactionMaxReconnects` ladder), the next context opens with `handoff` or the hand-off
-   * note, and the `compaction_end` carries the error pair saying why. A refusal over images is
-   * sent again with the images replaced.
-   *
-   * It ends `completed`, `aborted` (a stop before the next context opens) or `fatal` (none could
-   * be opened). Between the paired events the stream carries each request as runTurn streams a
-   * span (issue #290) and every call with its decision and output; the Prompt and the reminders
-   * stay Trace-only.
-   * Docs: /docs/agent-loop § "Compaction".
+   * Runs the fixed 4-stage session compaction pipeline (PRFC-0046).
    */
-  private async *summarizeContext(
+  private async *runCompactionPipeline(
     reason: CompactionReason,
-    folded: AmspRecord[],
-    signal?: AbortSignal,
-    approve: ApproveFn = async () => "deny",
-    handoff?: AmspRecord,
-  ): AsyncGenerator<AmspRecord, CompactionResult> {
-    // Already refreshed: both entries into a compaction — the post-request checkpoint and
-    // `compact()` — re-read the live settings before choosing the mode that lands here, so the
-    // prompt below comes from the same read as that decision rather than a second one.
+    pendingBatch: readonly AmspRecord[],
+    opts?: {
+      modeOverride?: CompactionMode;
+      isPostTurnTrigger?: boolean;
+      signal?: AbortSignal;
+      approve?: ApproveFn;
+      handoff?: AmspRecord;
+      focus?: string;
+      isModelSwitch?: boolean;
+      preservePendingHumanInputs?: boolean;
+      skipUnreachableInBandSummarize?: boolean;
+      beforeCommit?: () => Promise<void>;
+    },
+  ): AsyncGenerator<AmspRecord, ExecutePipelineResult> {
     const settings = this.compaction!;
-    const gate = this.deps.compactionToolGate;
-    const maxRounds = settings.maxRounds ?? 0;
-    let requests = 0;
-    let pending = folded;
-    let rounds = 0;
-    let transport = 0;
-    let end: { summary: string } | { errorCode: ErrorCode; errorMessage?: string } | "aborted";
-    // Tool results were written when executed; carry-over's synthetic content (flatten text,
-    // placeholders) is never written; the Prompt and every reminder are written now, to the
-    // old Trace only.
-    const line = async (text: string): Promise<AmspRecord> => {
-      const msg = userText(text);
-      await this.write(msg);
-      return msg;
-    };
-    // A failure the ladder waits out: a cut reply is final.
-    const transient = (o: LLMOutcome): boolean =>
-      o.status === "retryable" && o.errorCode !== "output_truncated";
-    yield* this.emitCompactionBegin(reason, "summarize");
-    let input = [...folded, await line(settings.prompt)];
-    for (;;) {
-      if (signal?.aborted) {
-        end = "aborted";
-        break;
-      }
-      const turn = yield* this.runTurn(input, {
-        approve,
-        signal,
-        attempts: requests - rounds,
-        retryInMs: (o) =>
-          transient(o) ? this.retryDelayMs(transport + 1, this.compactionMaxReconnects) : undefined,
-        span: true,
-      });
-      const r = turn.outcome;
-      requests += 1;
-      if (r.status === "aborted") {
-        end = "aborted";
-        break;
-      }
-      if (r.status === "completed") {
-        const text = turn.assistantSegments
-          .filter(isTextMessage)
-          .map((m) => (m.payload as TextPayload).text)
-          .join("");
-        const called = turn.toolCalls.length > 0;
-        const open = rounds < maxRounds;
-        const summary = compactionSummary(text, called);
-        pending = called
-          ? yield* this.answerCompactionCalls(
-              turn.toolCalls,
-              open ? gate : undefined,
-              approve,
-              signal,
-            )
-          : [];
-        // A stop while the calls are answered counts the reply as a round, not an attempt.
-        if (signal?.aborted) {
-          rounds += 1;
-          end = "aborted";
-          break;
-        }
-        if (summary !== null) {
-          end = { summary };
-          break;
-        }
-        const reminder =
-          open && settings.reminder?.trim()
-            ? fillReminder(settings.reminder, rounds + 1, maxRounds)
-            : "";
-        // Nothing more is sent: the allowance is used up, or there is nothing to send.
-        if (!open || (pending.length === 0 && reminder === "")) {
-          end = {
-            errorCode: "malformed",
-            errorMessage: called
-              ? "the response called tools instead of writing a summary"
-              : "the response contained no usable summary",
-          };
-          break;
-        }
-        rounds += 1;
-        input = reminder === "" ? pending : [...pending, await line(reminder)];
-        continue;
-      }
-      // Not committed: the input is still owed in full, so every resend below starts from it.
-      end = {
-        errorCode: r.errorCode ?? "malformed",
-        ...(r.errorMessage !== undefined ? { errorMessage: r.errorMessage } : {}),
-      };
-      if (r.errorCode === "image_rejected" && hasInputImages(input)) {
-        input = replaceInputImages(input);
-        continue;
-      }
-      if (!transient(r) || transport >= this.compactionMaxReconnects) break;
-      transport += 1;
-      if (!(await this.backoff(transport, signal))) {
-        end = "aborted";
-        break;
-      }
-    }
-    // A stop that lands before the fallback is a stop.
-    if (end !== "aborted" && !("summary" in end) && signal?.aborted) end = "aborted";
-    const attempts = requests - rounds;
+    const approve: ApproveFn = opts?.approve ?? (async () => "deny");
+    const policy = this.toResolvedPolicy(settings);
 
-    if (end === "aborted") {
-      yield* this.emitCompactionEnd(
-        reason,
-        "summarize",
-        "aborted",
-        attempts > 0 ? { attempt: attempts } : undefined,
-      );
-      return { status: "aborted", pending };
+    const foldedToolOutputs: AmspRecord[] = [];
+    const pendingHumanInputs: AmspRecord[] = [];
+    const syntheticResiduals: AmspRecord[] = [];
+    for (const m of pendingBatch) {
+      const p = m.payload as { type?: string; role?: string; text?: string };
+      if (p.type === "tool_call_output") {
+        foldedToolOutputs.push(m);
+      } else if (
+        p.type === "text" &&
+        p.role === "user" &&
+        typeof p.text === "string" &&
+        unwrapSyntheticBlock(p.text) !== null
+      ) {
+        syntheticResiduals.push(m);
+      } else {
+        pendingHumanInputs.push(m);
+      }
     }
-    const summary = "summary" in end ? end.summary : null;
-    // The opening names the file being closed: the rotation is armed only by the adopt.
-    const tracePath = this.deps.trace?.currentPath?.();
-    const rotated = yield* this.rotate(
-      { reason, mode: "summarize", attempt: attempts, ...("summary" in end ? {} : { error: end }) },
-      async () =>
-        summary !== null
-          ? userText(buildContextSummaryText(summary, tracePath))
-          : (handoff ?? (await this.inPlaceHandoff(settings.handoffNote, tracePath))),
-    );
-    if (rotated.status === "fatal") {
-      return { status: "fatal", pending, errorMessage: rotated.errorMessage };
+
+    this.pendingOpenedCompaction = undefined;
+    let deferredOpenerRecords: AmspRecord[] = [];
+
+    const result = yield* executeCompactionPipeline({
+      reason,
+      policy,
+      ...(opts?.modeOverride !== undefined ? { modeOverride: opts.modeOverride } : {}),
+      ...(opts?.isPostTurnTrigger ? { isPostTurnTrigger: true } : {}),
+      priorOpening: this.activePriorOpening,
+      committedTurns: [...this.retainedTurns, ...this.localTurns],
+      foldedToolOutputs,
+      pendingHumanInputs,
+      syntheticResiduals,
+      ...(opts?.focus !== undefined ? { focus: opts.focus } : {}),
+      ...(opts?.isModelSwitch !== undefined ? { isModelSwitch: opts.isModelSwitch } : {}),
+      ...(opts?.preservePendingHumanInputs !== undefined
+        ? { preservePendingHumanInputs: opts.preservePendingHumanInputs }
+        : {}),
+      ...(opts?.skipUnreachableInBandSummarize !== undefined
+        ? { skipUnreachableInBandSummarize: opts.skipUnreachableInBandSummarize }
+        : {}),
+      ...(opts?.signal !== undefined ? { signal: opts.signal } : {}),
+      approve,
+      compactionState: this.compactionState,
+      sessionTokens: this.lastSessionTokens,
+      sessionId: this.currentSessionId(),
+      ...(this.deps.trace?.currentPath?.() !== undefined
+        ? { closingTracePath: this.deps.trace.currentPath() }
+        : {}),
+      workspaceDir: this.currentWorkspaceDir(),
+      ...(this.deps.sessionScratchpadDir !== undefined
+        ? { sessionScratchpadDir: this.deps.sessionScratchpadDir }
+        : {}),
+      ...(this.contextMeta && isSessionMeta(this.contextMeta)
+        ? { activeContextMeta: this.contextMeta.payload }
+        : {}),
+      activeBaseTokens: this.estimateBaseTokens(this.llm, this.contextMeta, this.contextRecords),
+      activeTools: await this.currentTools(),
+      env: this.deps.environment,
+      ...(this.deps.restorationPolicy !== undefined
+        ? { resolveRestorationPolicy: this.deps.restorationPolicy }
+        : {}),
+      ...(opts?.handoff !== undefined ? { handoffOverride: opts.handoff } : {}),
+      ...(settings.handoffNote !== undefined ? { rawHandoffTemplate: settings.handoffNote } : {}),
+      callbacks: {
+        emitCompactionBegin: (r, m) => this.emitCompactionBegin(r, m),
+        emitCompactionEnd: (r, m, s, d) => this.emitCompactionEnd(r, m, s, d),
+        ...(this.deps.trace !== undefined
+          ? {
+              writeTraceStrict: (m) => this.writeStrict(m),
+              commitCompactionEndStrict: async (r, m, d) => {
+                const msg = compactionEnd({ reason: r, mode: m, status: "completed", ...d });
+                const ok = await this.writeStrict(msg);
+                return ok ? msg : null;
+              },
+            }
+          : {}),
+        writeTrace: (msg) => this.write(msg),
+        runInBandTurn: (input, turnOpts) => this.runInBandCompactionTurn(input, turnOpts, approve),
+        runIsolatedTurn: (llm, input, turnOpts) => this.runIsolatedTurn(llm, input, turnOpts),
+        answerCompactionCalls: (toolCalls, allowRound, app, sig) =>
+          this.answerCompactionCalls(
+            toolCalls,
+            allowRound ? this.deps.compactionToolGate : undefined,
+            app,
+            sig,
+          ),
+        retryDelayMs: (attempt) => this.retryDelayMs(attempt, this.compactionMaxReconnects),
+        backoff: (attempt, sig) => this.backoff(attempt, sig),
+        openNextContext: async (): Promise<PipelineOpenedContext> => {
+          const emitted: AmspRecord[] = [];
+          const opened = await this.deps.openNextContext!({ emit: (msg) => emitted.push(msg) });
+          this.pendingOpenedCompaction = opened.compaction;
+          deferredOpenerRecords = emitted;
+          return {
+            llm: opened.llm,
+            ...(opened.sessionMeta && isSessionMeta(opened.sessionMeta)
+              ? { sessionMeta: opened.sessionMeta.payload }
+              : {}),
+            ...(opened.modelHasVision !== undefined
+              ? { modelHasVision: opened.modelHasVision }
+              : {}),
+            ...(opened.maxTurns !== undefined ? { maxTurns: opened.maxTurns } : {}),
+            ...(opened.compaction?.maxContextLength !== undefined
+              ? { maxContextLength: opened.compaction.maxContextLength }
+              : {}),
+            ...(opened.compaction?.postTurnRatio !== undefined
+              ? { postTurnRatio: opened.compaction.postTurnRatio }
+              : {}),
+            records: emitted,
+            ...(opened.onCommit !== undefined ? { onCommit: opened.onCommit } : {}),
+            ...(opened.onAbort !== undefined ? { onAbort: opened.onAbort } : {}),
+          };
+        },
+        buildLegacyHandoff: (template, tracePath, error) =>
+          this.inPlaceHandoff(template, tracePath, error),
+        ...(this.deps.createIsolatedCompactionClient !== undefined
+          ? { createIsolatedClient: this.deps.createIsolatedCompactionClient }
+          : {}),
+        ...(opts?.beforeCommit !== undefined ? { beforeCommit: opts.beforeCommit } : {}),
+        onWarning: (msg) => {
+          process.stderr.write(`[penguin] ${msg}\n`);
+        },
+      },
+    });
+
+    if (result.status === "completed") {
+      const openedCtx: OpenedContext = {
+        llm: result.opened.llm,
+        ...(this.pendingOpenedCompaction !== undefined
+          ? { compaction: this.pendingOpenedCompaction }
+          : {}),
+        ...(result.opened.modelHasVision !== undefined
+          ? { modelHasVision: result.opened.modelHasVision }
+          : {}),
+        ...(result.opened.maxTurns !== undefined ? { maxTurns: result.opened.maxTurns } : {}),
+        ...(result.opened.sessionMeta !== undefined
+          ? {
+              sessionMeta: {
+                timestamp: new Date().toISOString(),
+                type: "session_meta",
+                payload: result.opened.sessionMeta,
+              } as AmspRecord,
+            }
+          : {}),
+      };
+      yield* this.adoptContext(openedCtx, deferredOpenerRecords);
+      this.pendingTrimState = result.pendingTrimState ?? null;
+      this.openingSummary = result.traceOpening;
+      this.activePriorOpening =
+        result.wirePendingOpening ?? this.extractWirePriorOpening(result.traceOpening);
+      this.retainedTurns = result.carriedTurns;
+      this.localTurns = [];
+      this.noReclaimFloor = result.noReclaimFloor;
+    } else if (result.inBandCommittedTurns.length > 0) {
+      for (const committed of result.inBandCommittedTurns) {
+        this.recordCommittedLocalTurn(
+          committed.userInputs,
+          committed.assistant,
+          committed.toolOutputs,
+        );
+      }
     }
-    // A hand-off absorbed nothing: the text input the compaction held rides on behind the note.
+
+    return result;
+  }
+
+  private toResolvedPolicy(settings: CompactionSettings): ResolvedCompactionPolicy {
+    if (settings.policy) return settings.policy;
+    const base = resolveCompactionPolicy({
+      agent: {
+        mode: settings.mode,
+        max_context_length: settings.maxContextLength <= 0 ? -1 : settings.maxContextLength,
+        max_session_turns: settings.maxSessionTurns <= 0 ? -1 : settings.maxSessionTurns,
+        ...(settings.postTurnRatio !== undefined
+          ? { post_turn_ratio: settings.postTurnRatio }
+          : {}),
+        ...(settings.maxConsecutiveFailures !== undefined
+          ? { max_consecutive_failures: settings.maxConsecutiveFailures }
+          : {}),
+        ...(settings.pruneToolOutputs !== undefined
+          ? {
+              prune_tool_outputs: {
+                enabled: settings.pruneToolOutputs.enabled,
+                protect_recent_tokens: settings.pruneToolOutputs.protectRecentTokens,
+                strip_old_images: settings.pruneToolOutputs.stripOldImages,
+              },
+            }
+          : {
+              prune_tool_outputs: {
+                enabled: DEFAULT_PRUNE_TOOL_OUTPUTS_ENABLED,
+                protect_recent_tokens: DEFAULT_PRUNE_PROTECT_RECENT_TOKENS,
+                strip_old_images: DEFAULT_PRUNE_STRIP_OLD_IMAGES,
+              },
+            }),
+        retain_tokens: settings.retainTokens ?? DEFAULT_RETAIN_TOKENS,
+        ...(settings.summarizeModel !== undefined
+          ? { summarize_model: settings.summarizeModel }
+          : {}),
+        restore_state: settings.restoreState
+          ? {
+              recent_files: settings.restoreState.recentFiles,
+              scratchpad_plan: settings.restoreState.scratchpadPlan,
+              background_tasks: settings.restoreState.backgroundTasks,
+            }
+          : {
+              recent_files: DEFAULT_RESTORE_RECENT_FILES,
+              scratchpad_plan: DEFAULT_RESTORE_SCRATCHPAD_PLAN,
+              background_tasks: DEFAULT_RESTORE_BACKGROUND_TASKS,
+            },
+        prompt: settings.prompt,
+        ...(settings.maxRounds !== undefined ? { max_rounds: settings.maxRounds } : {}),
+        ...(settings.reminder !== undefined ? { reminder: settings.reminder } : {}),
+        ...(settings.handoffNote !== undefined ? { handoff_note: settings.handoffNote } : {}),
+      },
+      contextWindow: this.contextWindowFromCurrentMeta(),
+      ...(this.deps.sessionScratchpadDir !== undefined
+        ? { scratchpadDir: this.deps.sessionScratchpadDir }
+        : {}),
+    });
     return {
-      status: "completed",
-      opening: rotated.opening!,
-      residual: summary !== null ? [] : folded.filter(isTextMessage),
+      ...base,
+      maxContextLength: settings.maxContextLength,
+      ...(settings.configDigest !== undefined ? { configDigest: settings.configDigest } : {}),
     };
   }
 
@@ -1982,10 +3010,11 @@ export class ContextEngine {
   private async inPlaceHandoff(
     template: string | undefined,
     tracePath: string | undefined,
+    error?: { errorCode?: ErrorCode; errorMessage?: string },
   ): Promise<AmspRecord> {
     if (this.deps.buildHandoff) {
       try {
-        return await this.deps.buildHandoff(template);
+        return await this.deps.buildHandoff(template, error);
       } catch (err) {
         process.stderr.write(
           `[penguin] the compaction hand-off note could not be built: ${messageOf(err)}; using the bare note.\n`,
@@ -1997,6 +3026,7 @@ export class ContextEngine {
         ...(tracePath !== undefined ? { tracePath } : {}),
         ...(template !== undefined ? { template } : {}),
       }),
+      "harness",
     );
   }
 
@@ -2013,7 +3043,6 @@ export class ContextEngine {
     approve: ApproveFn,
     signal?: AbortSignal,
   ): AsyncGenerator<AmspRecord, AmspRecord[]> {
-    // One output per tool_call_id (a provider reusing an id is answered once, as in runTurn).
     const ids = toolCalls.map((tc) => tc.payload.tool_call_id);
     const calls = toolCalls.filter((tc, i) => ids.indexOf(tc.payload.tool_call_id) === i);
     const queue = new MergeQueue();
@@ -2065,38 +3094,50 @@ export class ContextEngine {
     return answered;
   }
 
-  /**
-   * Closes the running context and opens the next. The opener runs first; then the span's
-   * `compaction_end` is written (when there is a span), then `opening` is built — it may read
-   * the closing file, end included: the rotation is armed only by the adopt — then the context
-   * is adopted and opens with it. An opener that throws ends the span `fatal` with its message
-   * and keeps the context; with no span (a switch with nothing to record) it propagates, with
-   * nothing written.
-   */
   private async *rotate(
     span: {
       reason: CompactionReason;
       mode: CompactionMode;
       attempt?: number;
-      /** Why a completion had no full summary: the error pair its `compaction_end` carries. */
       error?: { errorCode: ErrorCode; errorMessage?: string };
     } | null,
     opening?: () => AmspRecord | Promise<AmspRecord>,
+    opts?: { signal?: AbortSignal | undefined; beforeCommit?: (() => Promise<void>) | undefined },
   ): AsyncGenerator<
     AmspRecord,
-    { status: "completed"; opening?: AmspRecord } | { status: "fatal"; errorMessage: string }
+    | { status: "completed"; opening?: AmspRecord }
+    | { status: "aborted" }
+    | { status: "fatal"; errorMessage: string }
   > {
     const attempt = span?.attempt !== undefined ? { attempt: span.attempt } : {};
-    // What the opener publishes while opening is held for adoptContext.
+    if (opts?.signal?.aborted) {
+      if (span !== null) {
+        yield* this.emitCompactionEnd(span.reason, span.mode, "aborted", attempt);
+      }
+      return { status: "aborted" };
+    }
     const records: AmspRecord[] = [];
     let opened: OpenedContext;
     try {
       opened = await this.deps.openNextContext!({ emit: (msg) => records.push(msg) });
     } catch (err) {
+      if (opts?.signal?.aborted) {
+        if (span !== null) {
+          yield* this.emitCompactionEnd(span.reason, span.mode, "aborted", attempt);
+        }
+        return { status: "aborted" };
+      }
       if (span === null) throw err;
       const errorMessage = messageOf(err);
       yield* this.emitCompactionEnd(span.reason, span.mode, "fatal", { ...attempt, errorMessage });
       return { status: "fatal", errorMessage };
+    }
+    if (opts?.signal?.aborted) {
+      opened.onAbort?.();
+      if (span !== null) {
+        yield* this.emitCompactionEnd(span.reason, span.mode, "aborted", attempt);
+      }
+      return { status: "aborted" };
     }
     if (span !== null) {
       yield* this.emitCompactionEnd(span.reason, span.mode, "completed", {
@@ -2105,63 +3146,71 @@ export class ContextEngine {
       });
     }
     const built = opening ? await opening() : undefined;
+    if (opts?.beforeCommit) {
+      try {
+        await opts.beforeCommit();
+      } catch (err) {
+        opened.onAbort?.();
+        throw err;
+      }
+    }
     yield* this.adoptContext(opened, records);
-    // A compaction span replaces the opening or clears it (a discard has none); a replacement
-    // with no handoff keeps the opening the replaced context had.
     this.openingSummary = built ?? (span === null ? this.openingSummary : null);
     if (!built) return { status: "completed" };
     return { status: "completed", opening: built };
   }
 
-  /**
-   * Makes an opened context the running one: swaps in its LLM object, adopts
-   * whatever the opened context brings — its session_meta and toolset records for the rotated
-   * Trace file's head, its engine settings — and resets the Session turn count and context
-   * usage counter, then yields the records the opener published (after the compaction_end,
-   * which must land in the old file).
-   * Trace **does not** split files immediately — that's deferred until the next message that
-   * needs writing, when it rotates and opens with the context's session_meta and records,
-   * streaming the meta (see `openPendingContext`), avoiding an empty file if no further messages
-   * follow the compaction or the switch.
-   */
   private async *adoptContext(
     opened: OpenedContext,
     records: AmspRecord[],
   ): AsyncGenerator<AmspRecord> {
+    opened.onCommit?.();
     this.pendingTraceRotation = true;
+    this.pendingTrimState = null;
+    this.legacyRotateHeaderProgress = -1;
     this.llm = opened.llm;
     if (opened.sessionMeta) this.contextMeta = opened.sessionMeta;
+    if (opened.modelHasVision !== undefined) this.currentModelHasVision = opened.modelHasVision;
     if (records.length > 0) this.contextRecords = records;
     if (opened.maxTurns !== undefined) this.maxTurns = opened.maxTurns;
-    // The new context's baseline. A `readCompaction` provider re-reads the same file at the
-    // next checkpoint and agrees with it; what this settles is the Session that has no
-    // provider, where the rotation is still the only way compaction settings change.
-    if (opened.compaction) this.compaction = opened.compaction;
+    if (opened.compaction) {
+      if (
+        opened.compaction.configDigest !== undefined &&
+        opened.compaction.configDigest !== this.compactionState.configDigest
+      ) {
+        this.compactionState.consecutiveSummarizeFailures = 0;
+        delete this.compactionState.lastSummarizeErrorCode;
+        this.compactionState.consecutiveFatalRotations = 0;
+        this.compactionState.noReclaimArmed = false;
+        this.noReclaimFloor = 0;
+        this.compactionState.configDigest = opened.compaction.configDigest;
+      }
+      this.compaction = opened.compaction;
+    }
     this.sessionTurns = 0;
     this.lastRequestTotal = 0;
-    // First-run records no run has written yet describe the context this one replaces: they
-    // are dropped with it rather than written into this context's file.
     this.pendingBootstrapRecords = null;
-    // Lets compactability() distinguish "just compacted" from "hasn't chatted yet" — both have
-    // sessionTurns === 0, but they mean two completely different things to the user (being told
-    // "no completed conversation turns yet" right after compacting is as good as saying nothing).
     this.fromCompaction = true;
     yield* records;
   }
 
-  /** Yields and records a compaction start event (carrying reason/mode/current context usage/Session cumulative turns). */
+  /** Yields and strictly records a compaction start event; returns undefined if strict Trace persistence fails. */
   private async *emitCompactionBegin(
     reason: CompactionReason,
     mode: CompactionMode,
-  ): AsyncGenerator<AmspRecord> {
+  ): AsyncGenerator<AmspRecord, string | undefined> {
     const msg = compactionBegin({
       reason,
       mode,
       context: this.lastRequestTotal,
       turns: this.sessionTurns,
     });
+    if (this.deps.trace) {
+      const ok = await this.writeStrict(msg);
+      if (!ok) return undefined;
+    }
     yield msg;
-    await this.write(msg);
+    return msg.timestamp;
   }
 
   /** Yields and records a compaction stop event: the result status — `completed` replaced the context, and with an error pair it did so without a full summary — plus its share of the RetryDetail block (final attempt ordinal, error detail). */
@@ -2319,26 +3368,40 @@ export class ContextEngine {
   private async rotateIfPending(): Promise<AmspRecord | null> {
     const trace = this.deps.trace;
     if (!trace || !this.pendingTraceRotation) return null;
-    this.pendingTraceRotation = false;
     try {
-      if (trace.rotate) await trace.rotate();
-      if (this.contextMeta) await trace.write(this.contextMeta);
-      for (const record of this.contextRecords) await trace.write(record);
-      if (this.openingSummary) await trace.write(this.openingSummary);
+      const headerRecords: AmspRecord[] = [
+        ...(this.contextMeta ? [this.contextMeta] : []),
+        ...this.contextRecords,
+        ...(this.openingSummary ? [this.openingSummary] : []),
+        ...flattenCarriedTurnsToRecords(this.retainedTurns),
+      ];
+      if (trace.rotateWithHeader) {
+        await trace.rotateWithHeader(headerRecords);
+      } else {
+        if (this.legacyRotateHeaderProgress < 0) {
+          if (trace.rotate) await trace.rotate();
+          this.legacyRotateHeaderProgress = 0;
+        }
+        while (this.legacyRotateHeaderProgress < headerRecords.length) {
+          await trace.write(headerRecords[this.legacyRotateHeaderProgress]!);
+          this.legacyRotateHeaderProgress += 1;
+        }
+      }
+      this.pendingTraceRotation = false;
+      this.pendingTrimState = null;
+      this.legacyRotateHeaderProgress = -1;
+      return this.contextMeta ?? null;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       process.stderr.write(`[trace] rotate failed: ${message}\n`);
+      return null;
     }
-    return this.contextMeta ?? null;
   }
 
   /**
    * Opens the file a compaction or a switch left pending, when one is, and streams its
    * session_meta: the main Session's every session_meta is on the stream exactly once, at the
-   * moment it is written. Called right before the write that opens the file — the run's input (a Task's
-   * first write, after its `task_begin`; the Session calls it before yielding a continued
-   * Task's input) and a mid-Task summary. The records the opener emitted were streamed when the
-   * context opened and are only written here.
+   * moment it is written.
    */
   async *openPendingContext(): AsyncGenerator<AmspRecord> {
     const opened = await this.rotateIfPending();
@@ -2347,20 +3410,407 @@ export class ContextEngine {
 
   /**
    * Trace writes are **best-effort**: observability should never interrupt the ReAct
-   * loop, so write failures only warn rather than throw. The first write after compaction first
-   * performs the deferred Trace rotation (see `rotateIfPending`) — a backstop: the two writes
-   * that come first after a compaction (a run's input, a mid-Task summary) open the file through
-   * `openPendingContext`, which streams its session_meta.
+   * loop, so write failures only warn rather than throw.
    */
   private async write(msg: AmspRecord): Promise<void> {
     await this.rotateIfPending();
-    if (!this.deps.trace) return;
+    if (!this.deps.trace || this.pendingTraceRotation) return;
     try {
       await this.deps.trace.write(msg);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       process.stderr.write(`[trace] write failed: ${message}\n`);
     }
+  }
+
+  /**
+   * Strict Trace write used for isolated compaction `request_begin` and closure commits:
+   * returns `true` when confirmed on disk, `false` if rotation or write failed.
+   */
+  private async writeStrict(msg: AmspRecord): Promise<boolean> {
+    if (!this.deps.trace) return true;
+    await this.rotateIfPending();
+    if (this.pendingTraceRotation) return false;
+    try {
+      await this.deps.trace.write(msg);
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`[trace] strict write failed: ${message}\n`);
+      return false;
+    }
+  }
+
+  private async *runInBandCompactionTurn(
+    input: AmspRecord[],
+    turnOpts: {
+      attempt: number;
+      stream: boolean;
+      signal?: AbortSignal;
+      resend?: boolean;
+    },
+    approve: ApproveFn,
+  ): AsyncGenerator<AmspRecord, CompactionTurnResult> {
+    const t = yield* this.runTurn(input, {
+      approve,
+      signal: turnOpts.signal,
+      attempts: Math.max(0, turnOpts.attempt - 1),
+      ...(turnOpts.resend !== undefined ? { resend: turnOpts.resend } : {}),
+      retryInMs: (o) =>
+        o.errorCode === "output_truncated"
+          ? undefined
+          : o.status === "retryable"
+            ? this.retryDelayMs(turnOpts.attempt, this.compactionMaxReconnects)
+            : undefined,
+      span: true,
+    });
+    let text = "";
+    for (const seg of t.committedAssistant) {
+      if (isCompleteModelMessage(seg) && seg.payload.type === "text") {
+        text += seg.payload.text;
+      }
+    }
+    return {
+      status: t.outcome.status,
+      ...(t.outcome.errorCode !== undefined ? { errorCode: t.outcome.errorCode } : {}),
+      ...(t.outcome.errorMessage !== undefined ? { errorMessage: t.outcome.errorMessage } : {}),
+      text,
+      toolCalls: t.toolCalls,
+      assistantRecords: t.committedAssistant,
+    };
+  }
+
+  private currentSessionId(): string {
+    if (this.contextMeta && isSessionMeta(this.contextMeta)) {
+      return this.contextMeta.payload.session_id;
+    }
+    const p = this.deps.trace?.currentPath?.();
+    if (p) {
+      const base = p.split(/[\\/]/).pop() ?? "";
+      const m = /^(.+)_\d{3,}\.jsonl$/.exec(base);
+      if (m?.[1]) return m[1];
+    }
+    return "session";
+  }
+
+  private currentShardIndex(): number {
+    if (this.deps.trace?.currentIndex) {
+      return this.deps.trace.currentIndex();
+    }
+    const p = this.deps.trace?.currentPath?.();
+    if (p) {
+      const base = p.split(/[\\/]/).pop() ?? "";
+      const m = /^.+_(\d{3,})\.jsonl$/.exec(base);
+      if (m?.[1]) return Number(m[1]);
+    }
+    return 1;
+  }
+
+  private currentShardFilename(): string {
+    const p = this.deps.trace?.currentPath?.();
+    if (p) {
+      const base = p.split(/[\\/]/).pop();
+      if (base) return base;
+    }
+    return `${this.currentSessionId()}_${String(this.currentShardIndex()).padStart(3, "0")}.jsonl`;
+  }
+
+  private currentWorkspaceDir(): string {
+    if (this.deps.workspaceDir) return this.deps.workspaceDir;
+    if (this.contextMeta && isSessionMeta(this.contextMeta)) {
+      return this.contextMeta.payload.workspace;
+    }
+    return "";
+  }
+
+  private async currentTools(): Promise<ToolDefinition[]> {
+    for (let i = this.contextRecords.length - 1; i >= 0; i--) {
+      const rec = this.contextRecords[i]!;
+      const p = rec.payload as { type?: string; tools?: ToolDefinition[] };
+      if (p.type === "tool_list_ready" && Array.isArray(p.tools)) {
+        return p.tools;
+      }
+    }
+    return this.deps.environment.listTools();
+  }
+
+  private activeModelFromMeta(): { provider: string; modelId: string } | undefined {
+    if (this.contextMeta && isSessionMeta(this.contextMeta)) {
+      const m = this.contextMeta.payload;
+      return { provider: m.provider, modelId: m.model_id };
+    }
+    return undefined;
+  }
+
+  private estimateBaseTokens(
+    llm: LLMInterface,
+    meta?: AmspRecord,
+    records?: readonly AmspRecord[],
+  ): number {
+    if (typeof llm.baseInputTokens === "number" && llm.baseInputTokens > 0) {
+      return llm.baseInputTokens;
+    }
+    const sp = meta && isSessionMeta(meta) ? meta.payload.system_prompt : "";
+    let toolsTokens = 0;
+    const sourceRecords = records && records.length > 0 ? records : this.contextRecords;
+    for (const r of sourceRecords) {
+      if (r.type === "event_msg") {
+        const p = r.payload as { type?: string; tools?: unknown };
+        if (p.type === "tool_list_ready" && Array.isArray(p.tools) && p.tools.length > 0) {
+          toolsTokens = approximateTokens(JSON.stringify(p.tools));
+          break;
+        }
+      }
+    }
+    return approximateTokens(sp) + toolsTokens;
+  }
+
+  private extractWirePriorOpening(traceOpening: AmspRecord | null): AmspRecord | null {
+    if (!traceOpening) return null;
+    const p = traceOpening.payload as { type?: string; text?: string; sender?: TextSender };
+    if (p.type !== "text" || typeof p.text !== "string") return traceOpening;
+    if (p.sender !== "harness") return traceOpening;
+    const { openingWithoutCarried, carriedItems } = extractCarriedUserRequest(p.text);
+    if (carriedItems.length === 0) return traceOpening;
+    return openingWithoutCarried !== "" ? userText(openingWithoutCarried, "harness") : null;
+  }
+
+  private recordCommittedLocalTurn(
+    attemptInput: readonly AmspRecord[],
+    committedAssistant: readonly AmspRecord[],
+    toolOutputs: readonly AmspRecord[],
+  ): void {
+    const isFirstTurnWithoutRetained =
+      this.localTurns.length === 0 && this.retainedTurns.length === 0;
+    const userInputs: AmspRecord[] = [];
+    for (const item of attemptInput) {
+      if (isFirstTurnWithoutRetained && item === this.activePriorOpening) {
+        continue;
+      }
+      const p = item.payload as { type?: string; role?: string; text?: string };
+      if (p.type === "tool_call_output") continue;
+      if (
+        p.type === "text" &&
+        p.role === "user" &&
+        typeof p.text === "string" &&
+        unwrapSyntheticBlock(p.text) !== null
+      ) {
+        continue;
+      }
+      userInputs.push(item);
+    }
+    const ordinal = this.localTurns.length;
+    const activeModel = this.activeModelFromMeta();
+    this.localTurns.push({
+      shardFilename: this.currentShardFilename(),
+      ordinal,
+      ...(activeModel !== undefined ? { model: activeModel } : {}),
+      startsNewReadEpoch: ordinal === 0 || isHumanReadEpochBoundary(userInputs),
+      userInputs,
+      assistant: [...committedAssistant],
+      toolOutputs: [...toolOutputs],
+    });
+  }
+
+  private contextWindowFromCurrentMeta(): number | undefined {
+    if (!this.contextMeta || !isSessionMeta(this.contextMeta)) return undefined;
+    return typeof this.contextMeta.payload.model_context_window === "number"
+      ? this.contextMeta.payload.model_context_window
+      : undefined;
+  }
+
+  /**
+   * Re-checks Turn-1 headroom when new user messages or hook records arrive while `pendingTraceRotation`
+   * is armed (`_002.jsonl` not yet opened), running the iterative headroom trim ladder in memory
+   * before publishing `_002.jsonl`'s header.
+   */
+  private retrimPendingTurnOneBeforeOpen(
+    combinedPendingAndNew: readonly AmspRecord[],
+  ): AmspRecord[] | null {
+    const settings = this.compaction;
+    if (!settings) return null;
+    const limits = computeHeadroomLimits({
+      contextWindow: this.contextWindowFromCurrentMeta(),
+      effectiveThreshold: settings.maxContextLength,
+      postTurnRatio: settings.postTurnRatio,
+    });
+    if (!Number.isFinite(limits.softLimit)) return null;
+    const baseTokens = this.estimateBaseTokens(this.llm, this.contextMeta);
+    const trimState =
+      this.pendingTrimState ??
+      reconstructTrimStateFromOpening({
+        opening: this.openingSummary,
+        retainedTail: this.retainedTurns,
+        limits,
+        targetBaseTokens: baseTokens,
+        workspaceDir: this.currentWorkspaceDir(),
+        sessionId: this.currentSessionId(),
+        ...(this.deps.trace?.currentPath?.() !== undefined
+          ? { tracePath: this.deps.trace.currentPath() }
+          : {}),
+      });
+    if (!trimState || trimState.outcome === "discard") return null;
+
+    const nonToolExtras: AmspRecord[] = [];
+    for (const m of combinedPendingAndNew) {
+      if (m === this.activePriorOpening || m === this.openingSummary) continue;
+      const mp = m.payload as { type?: string };
+      if (mp.type === "tool_call_output") continue;
+      nonToolExtras.push(m);
+    }
+    const currentEst = estimateFirstRequestTotalTokens({
+      targetBaseTokens: baseTokens,
+      openingMessage: this.openingSummary,
+      retainedTail: this.retainedTurns,
+      extraPendingInputs: nonToolExtras,
+    });
+    if (currentEst <= limits.softLimit) return null;
+
+    const hasTrimmableRestored =
+      trimState.restoredState !== null &&
+      (trimState.restoredState.fileCandidates.length > 0 ||
+        trimState.restoredState.userMessages.length > 0 ||
+        Boolean(trimState.restoredState.scratchpad?.planContent) ||
+        (trimState.restoredState.scratchpad?.fileListing.length ?? 0) > 0 ||
+        Boolean(trimState.restoredState.backgroundTasksSection));
+    const hasOversizedBody =
+      currentEst > limits.hardLimit &&
+      ((trimState.summaryBody?.length ?? 0) > 400 ||
+        (trimState.customHandoffTemplate?.length ?? 0) > 400 ||
+        (trimState.focus?.length ?? 0) > 256);
+    if (this.retainedTurns.length === 0 && !hasTrimmableRestored && !hasOversizedBody) {
+      return null;
+    }
+
+    const trimRes = runIterativeHeadroomTrim({
+      limits,
+      targetBaseTokens: baseTokens,
+      assembly: {
+        outcome: trimState.outcome,
+        ...(trimState.summaryBody !== undefined ? { summaryBody: trimState.summaryBody } : {}),
+        ...(trimState.customHandoffTemplate !== undefined
+          ? { customHandoffTemplate: trimState.customHandoffTemplate }
+          : {}),
+        ...(trimState.defaultZeroLlmTemplate !== undefined
+          ? { defaultZeroLlmTemplate: trimState.defaultZeroLlmTemplate }
+          : {}),
+        ...(trimState.defaultErrorTemplate !== undefined
+          ? { defaultErrorTemplate: trimState.defaultErrorTemplate }
+          : {}),
+        ...(trimState.errorCode !== undefined ? { errorCode: trimState.errorCode } : {}),
+        ...(trimState.errorMessage !== undefined ? { errorMessage: trimState.errorMessage } : {}),
+        evictedPrefix: [...trimState.evictedPrefix],
+        retainedTail:
+          typeof this.llm.setHistory === "function"
+            ? projectTurnsForModel(this.retainedTurns, [], {
+                ...(this.activeModelFromMeta() !== undefined
+                  ? { targetModel: this.activeModelFromMeta()! }
+                  : {}),
+                targetVision: this.currentModelHasVision,
+              }).turns
+            : [],
+        restoredState: trimState.restoredState,
+        ...(trimState.focus !== undefined ? { focus: trimState.focus } : {}),
+        carriedItems: trimState.carriedItems,
+        ...(trimState.tracePath !== undefined ? { tracePath: trimState.tracePath } : {}),
+        workspaceDir: this.currentWorkspaceDir(),
+        ...(trimState.modelSwitchOrigin !== undefined
+          ? { modelSwitchOrigin: trimState.modelSwitchOrigin }
+          : {}),
+      },
+      summarizeRanOnEvicted: trimState.summarizeRanOnEvicted,
+      extraPendingInputs: nonToolExtras,
+    });
+
+    this.pendingTrimState = {
+      ...trimState,
+      evictedPrefix: trimRes.evictedPrefix,
+      retainedTail: trimRes.retainedTail,
+      restoredState: trimRes.restoredState,
+    };
+    this.openingSummary = trimRes.openingMessage;
+    this.activePriorOpening = this.extractWirePriorOpening(trimRes.openingMessage);
+    this.retainedTurns = trimRes.retainedTail;
+
+    if (trimRes.retainedTail.length > 0 && typeof this.llm.setHistory === "function") {
+      const { history, carryOver } = assembleHistoryAndCarryOver({
+        priorOpening: this.activePriorOpening,
+        retainedTurns: trimRes.retainedTail,
+        localTurns: [],
+        pendingUserInputs: nonToolExtras,
+      });
+      this.llm.setHistory(history);
+      return carryOver;
+    }
+    if (typeof this.llm.setHistory === "function") {
+      this.llm.setHistory([]);
+    }
+    return [...(this.activePriorOpening ? [this.activePriorOpening] : []), ...nonToolExtras];
+  }
+
+  private exceedsActiveHardLimit(nextInput: readonly AmspRecord[]): boolean {
+    const settings = this.compaction;
+    if (!settings) return false;
+    const limits = computeHeadroomLimits({
+      contextWindow: this.contextWindowFromCurrentMeta(),
+      effectiveThreshold: settings.maxContextLength,
+      postTurnRatio: settings.postTurnRatio,
+    });
+    if (!Number.isFinite(limits.hardLimit)) return false;
+    const baseTokens = this.estimateBaseTokens(this.llm, this.contextMeta);
+    const nonTool = nextInput.filter(
+      (m) => (m.payload as { type?: string }).type !== "tool_call_output",
+    );
+    const est = estimateFirstRequestTotalTokens({
+      targetBaseTokens: baseTokens,
+      openingMessage: this.activePriorOpening,
+      retainedTail: this.retainedTurns,
+      extraPendingInputs: nonTool,
+    });
+    return est > limits.hardLimit;
+  }
+
+  private checkPreDispatchWindowCeiling(nextInput: readonly AmspRecord[]): {
+    exceeded: boolean;
+    total: number;
+    ceiling: number;
+  } {
+    const contextWindow = this.contextWindowFromCurrentMeta();
+    const limits = computeHeadroomLimits({
+      contextWindow,
+      effectiveThreshold: this.compaction?.maxContextLength ?? 0,
+      postTurnRatio: this.compaction?.postTurnRatio,
+    });
+    if (!Number.isFinite(limits.windowCeiling)) {
+      return { exceeded: false, total: 0, ceiling: Number.POSITIVE_INFINITY };
+    }
+    const baseTokens = this.estimateBaseTokens(this.llm, this.contextMeta);
+    const allTurns = [...this.retainedTurns, ...this.localTurns];
+    const trailingToolOutputs = nextInput.filter(
+      (m) => (m.payload as { type?: string }).type === "tool_call_output",
+    );
+    const nonToolInputs = nextInput.filter(
+      (m) => (m.payload as { type?: string }).type !== "tool_call_output",
+    );
+    const lastTurnOuts = allTurns.length > 0 ? allTurns[allTurns.length - 1]!.toolOutputs : [];
+    const extraToolTokens =
+      trailingToolOutputs.length > 0 && lastTurnOuts.length === 0
+        ? approximateMessagesTokens(trailingToolOutputs)
+        : 0;
+    const historyTokens =
+      allTurns.length > 0
+        ? estimateFirstRequestTotalTokens({
+            targetBaseTokens: baseTokens,
+            openingMessage: this.activePriorOpening,
+            retainedTail: allTurns,
+            extraPendingInputs: nonToolInputs,
+          }) + extraToolTokens
+        : baseTokens + approximateMessagesTokens([...nextInput]);
+    return {
+      exceeded: historyTokens > limits.windowCeiling,
+      total: historyTokens,
+      ceiling: limits.windowCeiling,
+    };
   }
 }
 
@@ -2380,26 +3830,6 @@ function compactionRefusal(
   } catch (err) {
     return messageOf(err);
   }
-}
-
-/**
- * The summary a committed compaction reply holds, or null. Text only: whatever extracts
- * non-empty — the lenient rule, which takes a tagless reply. Beside tool calls only a closed,
- * non-empty `[summary]` block is one; the text is then a preamble.
- */
-function compactionSummary(text: string, calledTools: boolean): string | null {
-  if (calledTools) {
-    const tagged = summaryInTags(text);
-    if (!tagged?.closed || tagged.text === "") return null;
-  }
-  return extractSummary(text) || null;
-}
-
-/** The reminder line, `{{ROUNDS_USED}}` and `{{ROUNDS_LEFT}}` filled. */
-function fillReminder(template: string, used: number, max: number): string {
-  return template
-    .replaceAll("{{ROUNDS_USED}}", String(used))
-    .replaceAll("{{ROUNDS_LEFT}}", String(max - used));
 }
 
 /**

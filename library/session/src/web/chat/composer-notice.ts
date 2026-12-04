@@ -22,7 +22,7 @@ export function composerNotice(state: {
   refusalHandoff: { occurrence: string; message?: string } | null | undefined;
   /** The model's context window, and the Agent's configured compaction threshold. */
   contextWindow: number | undefined;
-  compactionLimit: number | undefined;
+  compactionLimit: number | "auto" | undefined;
   dismissed: ReadonlySet<string>;
 }): ComposerNotice | null {
   const { sessionId, model, contextWindow, compactionLimit, dismissed } = state;
@@ -35,6 +35,7 @@ export function composerNotice(state: {
     model &&
     contextWindow !== undefined &&
     compactionLimit !== undefined &&
+    compactionLimit !== "auto" &&
     modelWindowBelowCompactionLimit(contextWindow, compactionLimit)
   ) {
     const key = `${sessionId}\u0000${model.provider}\u0000${model.modelId}`;

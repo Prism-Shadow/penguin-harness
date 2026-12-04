@@ -440,6 +440,7 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 | DELETE | `/api/projects/:projectId/members/:userId` | 移除成员 |
 | GET / PUT | `/api/projects/:projectId/chat-defaults` | 读取 / 替换新建对话的默认值 |
 | GET / PUT | `/api/projects/:projectId/command-policy` | 读取 / 替换沙箱命令策略 |
+| GET / PUT / DELETE | `/api/projects/:projectId/compaction` | 查看、更新或重置 Project 压缩策略（支持 `?agentId&provider&modelId` 联合解析） |
 | POST | `/api/projects/:projectId/suggest-id` | 为正在创建的对象的显示名提议一个语义化 id |
 
 - `PATCH /api/projects/:projectId` 仅限所有者，且只能修改显示名称（1–100 个字符）。Project id 就是它的目录名，永不改变。
@@ -1046,7 +1047,8 @@ interface RunFormLive {
 | POST | `/abort` | 中断当前 Task：触发时返回 202，空闲时返回 204 |
 | POST | `/retry-now` | 跳过重连倒计时：→ 200 `{skipped}` |
 | POST | `/retry` | 重试失败的运行，重新发出失败那一轮的输入：202 |
-| POST | `/compact` | 开始上下文压缩：202 |
+| POST | `/compact` | 开始或排队上下文压缩：202 `{sessionId, queued?}` |
+| POST | `/compact/preview` | 只读压缩演练预览（零模型调用、零磁盘写入）：200 |
 | POST | `/switch-model` | 在本 Session 内切换模型：202；从未运行过的 Session 返回 200 与更新后的 Session |
 
 - `POST /tasks` 响应 `{sessionId, queued?, steered?}`。带 `queueIfBusy` 时，忙碌的 Session 会把输入存为后续 Task（`queued: true`），等 Session 空闲后作为普通的下一个 Task 启动；`task_state` 事件报告排队的数量。`file` 输入部分写入 Session 暂存区，并以 `[attached file: <path>]` 行的形式交给模型（见[请求体](#请求体)）。
@@ -1063,8 +1065,9 @@ interface RunFormLive {
 - `POST /subagents/:childSessionId/abort` 只停止子 Agent 当前的运行；子 Session 仍可用于插话和后续 Task。成功停止一次运行时返回 202；子 Agent 已空闲或未知时返回 204。
 - `POST /retry-now` 对应重连倒计时上的**立即重试**按钮。它跳过当前的退避等待，立即发起下一次重试，不改动尝试计数。`skipped: false` 表示当时没有等待在进行，这不是错误。
 - `POST /retry` 对应运行出错或被用户中断后的**重试**按钮。运行以 `fatal` 结束、放弃重连或被中断后，没跑完的那一轮输入会连同模型已产出的内容一起留给下一次运行；服务器重启后恢复的 Session 会从自己的 Trace 重建它。这个路由以空输入启动一个 Task，只把那份输入重新发出：不发布或记录新的用户消息，也不运行 `user_prompt` 钩子。响应 202 `{sessionId, queued: false}`；Session 忙碌时返回 409 `task_in_progress` / `compacting`，没有留存的输入时返回 409 `nothing_to_retry`，例如后来的消息已经把它补发出去。
-- `POST /compact` 在没有可压缩内容时返回 409，原因写在错误码里：`compaction_not_configured`（Agent 没有配置压缩）、`nothing_to_compact`（上下文还没有完整的对话轮次）或 `already_compacted`（上次压缩之后没有新内容）。服务器重启后恢复的 Session 会从自己的 Trace 推导出这些状态，所以已有对话无需先跑一个 Task 也能压缩。
-- `POST /switch-model` 接收 `{provider, modelId}`，必须是完整的一对（只给一半返回 400）。它先用当前模型压缩上下文（总是 summarize 模式），再在目标模型上开启下一个上下文。返回 202 并像 `/compact` 一样流式进行，Session 状态为 `compacting`：上下文有完成的轮可总结时，流上先是一对普通的 manual `compaction_begin` / `compaction_end`（否则没有：刚压缩过，或首个请求没有完成），随后是新上下文的开档记录和一条 `session_update`，其 `provider` / `model_id` 就是 Session 此后所用的模型；从这条记录起 `GET /` 返回新的模型组合。新上下文的 `session_meta` 随下一条消息、在其 Trace 文件开出时上流。拿不到摘要时切换照样完成，改为交接 Trace 路径：紧跟 `session_update` 的是一条整条为 `[model_switch_from]` 块的用户文本，其 `session` 为本 Session，点名被离开的上下文的 Trace 文件。压缩以 `completed` 与 `aborted` 之外的状态结束，或当前模型已不在配置中、缺少凭据时都是如此；后一种情形不推压缩事件对，也不向该模型发任何请求。只有压缩以 `aborted` 结束才没有切换：不会跟随 `session_update`，Session 保持原模型。从未运行过的 Session 没有可压缩的上下文，切换在请求内完成，返回 200 与更新后的 `{session}`，不产生任何事件。拒绝返回 409，原因写在错误码里：`task_in_progress` / `compacting`（忙）、`same_model`、`model_not_configured`（目标不在 Project 的模型表中）、`model_unavailable`（目标无法构造，例如缺少凭据）。这两个码都只针对目标：本 Session 自己的模型已不在配置中或缺少凭据时，服务器照样为切换加载它，交接其历史。切换的压缩请求计入原模型的用量，之后的 Task 计入新模型。
+- `POST /compact` 接受空请求体或 `{focus?: string, whenBusy?: "reject" | "queue"}`（`focus` 去除首尾空白后至多 4,000 字符；JSON 格式非法、超出长度、`whenBusy` 非法，或在生效压缩模式为 `discard` 时传入非空 `focus`，均返回 400 `invalid_request`）。有 Task 正在运行时，`whenBusy: "queue"` 将压缩排队至下一个轮次边界并返回 `202 {sessionId, queued: true}`（若运行中的 Task 在到达检查点前中止则自动取消）；缺省的 `whenBusy: "reject"` 返回 `409 task_in_progress`。空闲但没有可压缩内容时返回 409，错误码为 `compaction_not_configured`、`nothing_to_compact` 或 `already_compacted`。服务器重启后恢复的 Session 会从自己的 Trace 推导出这些状态，所以已有对话无需先跑一个 Task 也能压缩。
+- `POST /compact/preview` 接受 `{focus?: string}` 并返回只读演练报告（`automatic_checkpoint`、`manual_compact_plan`、带逐字段来源的生效策略、阶段 1 裁剪预估与钩子状态），不发起模型调用也不写入磁盘。已安装的 `compaction` 钩子脚本仅在具备只读 + 封闭临时目录 + 无网络沙盒隔离时执行（否则标记 `not_executed`）；`stop` 钩子仅作静态列出。
+- `POST /switch-model` 接收 `{provider, modelId}`，必须是完整的一对（只给一半返回 400）。它先用当前模型压缩上下文（总是 summarize 模式），再在目标模型上开启下一个上下文。返回 202 并像 `/compact` 一样流式进行，Session 状态为 `compacting`：上下文有完成的轮可总结时，流上先是一对普通的 manual `compaction_begin` / `compaction_end`（否则没有：刚压缩过，或首个请求没有完成），随后是新上下文的开档记录和一条 `session_update`，其 `provider` / `model_id` 就是 Session 此后所用的模型；从这条记录起 `GET /` 返回新的模型组合。新上下文的 `session_meta` 随下一条消息、在其 Trace 文件开出时上流。拿不到摘要时切换照样完成，改为交接 Trace 路径：紧跟 `session_update` 的是一条整条为 `[model_switch_from]` 块的用户文本，其 `session` 为本 Session，点名被离开的上下文的 Trace 文件。压缩以 `completed` 与 `aborted` 之外的状态结束，或当前模型已不在配置中、缺少凭据时都是如此；后一种情形不推压缩事件对，也不向该模型发任何请求。只有压缩以 `aborted` 结束才没有切换：不会跟随 `session_update`，Session 保持原模型。从未运行过的 Session 没有可压缩的上下文，切换在请求内完成，返回 200 与更新后的 `{session}`，不产生任何事件。拒绝返回 409，原因写在错误码里：`task_in_progress` / `compacting`（忙）、`same_model`、`model_not_configured`（目标不在 Project 的模型表中）、`model_unavailable`（目标无法构造，例如缺少凭据）与 `context_exceeds_target`（当前必须保留的待发上下文超出目标模型的窗口上限）。这些目标校验码只针对目标：本 Session 自己的模型已不在配置中或缺少凭据时，服务器照样为切换加载它，交接其历史。切换的压缩请求计入实际执行它的模型用量，之后的 Task 计入新模型。
 
 ### 请求体
 

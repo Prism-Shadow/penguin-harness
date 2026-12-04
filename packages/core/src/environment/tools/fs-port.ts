@@ -38,12 +38,29 @@ export interface FsFetchResult {
   bytes: Buffer;
 }
 
+export interface FsConfinedSliceOptions {
+  rootDir: string;
+  targetPath: string;
+  maxBytes: number;
+  maskRoots: readonly string[];
+  protectedPaths: readonly string[];
+  rejectSymlinkRoot?: boolean;
+}
+
+export interface FsConfinedSliceResult {
+  canonicalPath: string;
+  bytes: Buffer;
+  totalBytes: number;
+}
+
 export interface FsPort {
   stat(target: string): Promise<FsStat>;
   /** The whole file; the caller has checked the size. */
   readFile(target: string): Promise<Buffer>;
   /** Up to `length` bytes from `position`; fewer at the end of the file, none past it. */
   readRange(target: string, position: number, length: number): Promise<Buffer>;
+  /** Descriptor-verified confined slice read for `restore_state` inside a sandboxed worker. */
+  readConfinedSlice?(opts: FsConfinedSliceOptions): Promise<FsConfinedSliceResult | null>;
   readdir(target: string): Promise<FsDirent[]>;
   realpath(target: string): Promise<string>;
   readlink(target: string): Promise<string>;
@@ -119,6 +136,10 @@ export function lazyToolFs(resolve: () => ToolFs): ToolFs {
     stat: (target) => get().stat(target),
     readFile: (target) => get().readFile(target),
     readRange: (target, position, length) => get().readRange(target, position, length),
+    readConfinedSlice: (opts) => {
+      const port = get();
+      return port.readConfinedSlice ? port.readConfinedSlice(opts) : Promise.resolve(null);
+    },
     readdir: (target) => get().readdir(target),
     realpath: (target) => get().realpath(target),
     readlink: (target) => get().readlink(target),

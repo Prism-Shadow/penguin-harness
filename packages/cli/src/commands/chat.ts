@@ -1001,7 +1001,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             out.write(`${verbose ? t.verboseOn() : t.verboseOff()}\n`);
             continue;
           }
-          if ((text === "/compact" || text === "/clear") && session === null) {
+          const compactMatch = /^\/compact(?:\s+([\s\S]*))?$/.exec(text);
+          if ((compactMatch !== null || text === "/clear") && session === null) {
             out.write(`${t.chatNoConversation()}\n`);
             continue;
           }
@@ -1040,23 +1041,32 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             pinAfterCreate: ThinkingLevelName | null;
           } | null = session === null ? { pending, pinAfterCreate } : null;
           try {
-            if (text === "/compact") {
-              // Proactive context compaction: POST /compact and render its paired events
-              // from the stream; a 409 (nothing to compact / just compacted) prints one
-              // line of feedback. endCompact settles the renderer's counters afterwards.
-              const startedAt = Date.now();
-              const sessionId = live().sessionId;
-              try {
-                await runTurn(() => client.request("POST", `/api/sessions/${sessionId}/compact`));
-                resumable = true;
-              } catch (err) {
-                if (err instanceof ApiError && err.status === 409) {
-                  out.write(`${t.compactNothing()}\n`);
-                } else {
-                  throw err;
+            if (compactMatch !== null) {
+              // Proactive context compaction (`/compact [focus]`): POST /compact and render its
+              // paired events from the stream; a 409 (nothing to compact / just compacted) prints
+              // one line of feedback. endCompact settles the renderer's counters afterwards.
+              const focusArg = compactMatch[1]?.trim() ?? "";
+              if (focusArg.length > 4000) {
+                out.write(`${t.error("Compaction focus must be at most 4,000 characters.")}\n`);
+                failed = true;
+              } else {
+                const startedAt = Date.now();
+                const sessionId = live().sessionId;
+                const compactBody = focusArg !== "" ? { focus: focusArg } : undefined;
+                try {
+                  await runTurn(() =>
+                    client.request("POST", `/api/sessions/${sessionId}/compact`, compactBody),
+                  );
+                  resumable = true;
+                } catch (err) {
+                  if (err instanceof ApiError && err.status === 409) {
+                    out.write(`${t.compactNothing()}\n`);
+                  } else {
+                    throw err;
+                  }
+                } finally {
+                  renderer.endCompact(Date.now() - startedAt);
                 }
-              } finally {
-                renderer.endCompact(Date.now() - startedAt);
               }
             } else if (switchTarget !== null) {
               await switchModel(switchTarget);

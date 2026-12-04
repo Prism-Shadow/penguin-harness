@@ -192,6 +192,15 @@ export function isInterruptedToolCall(record: AmspRecord): boolean {
 export interface LLMInterface {
   streamGenerate(parameters: GenerativeModelParameters): AsyncGenerator<AmspRecord, LLMOutcome>;
   /**
+   * Replaces the client's stateful conversation history (alternating user and assistant blocks,
+   * starting on user and ending on assistant when non-empty). Optional: implementations without
+   * stateful history seeding omit it, in which case `retain_tokens` retention is skipped while
+   * in-band summarization and state restoration proceed.
+   */
+  setHistory?(history: AmspRecord[]): void;
+  /** Estimated fixed request prefix tokens (system prompt + tool schemas), when known by the client. */
+  readonly baseInputTokens?: number;
+  /**
    * The level this object sends when a request names none (its construction default). The
    * engine reads it to resolve each request's effective level once — pin, else this — and
    * both sends that value and records it on the request's `request_begin`, so the record

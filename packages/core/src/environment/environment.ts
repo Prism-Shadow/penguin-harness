@@ -252,8 +252,11 @@ export class Environment implements EnvironmentInterface {
       backgroundForward: (msg: AmspRecord) => this.emitBackgroundForward(msg),
     };
     this.equip(config.toolConfig);
-    this.mcp = this.newMcpProvider(config.toolConfig.mcpServers, config.vault ?? {});
+    this.currentVault = { ...(config.vault ?? {}) };
+    this.mcp = this.newMcpProvider(config.toolConfig.mcpServers, this.currentVault);
   }
+
+  private currentVault: Record<string, string> = {};
 
   /**
    * Assembles the builtin half of a model context's toolset from its configuration: the
@@ -303,7 +306,7 @@ export class Environment implements EnvironmentInterface {
    * the tools then work in this process; any other answer names the sandboxed helper to
    * work through, started from that very answer (see fs-worker.ts).
    */
-  private fileSystem(): ToolFs {
+  fileSystem(): ToolFs {
     const confiner = this.confineSpawn?.() ?? null;
     if (confiner === null) return localFsPort;
     const argv = fsWorkerArgv();
@@ -356,7 +359,87 @@ export class Environment implements EnvironmentInterface {
       else this.services.visionDescriber = config.visionDescriber;
     }
     this.equip(config.toolConfig);
+    this.currentVault = { ...config.vault };
     this.commandSessions.setVault(config.vault);
+  }
+
+  /**
+   * Prepares the tool definitions for a candidate next context WITHOUT mutating the live
+   * outgoing Environment (tools, vault, vision describer, or MCP provider). Callers invoke
+   * `commit(visionDescriber)` ONLY once compaction commits durably, or `abort()` to discard
+   * any staged MCP provider cleanly without disturbing the running context.
+   */
+  async prepareTools(config: { toolConfig: ToolConfig; vault: Record<string, string> }): Promise<{
+    pendingServers: string[];
+    tools: ToolDefinition[];
+    mcpResults: McpServerConnectResult[];
+    commit: (visionDescriber?: VisionDescriberService | null) => void;
+    abort: () => void;
+  }> {
+    const builtin: ToolDefinition[] = config.toolConfig.customTools
+      .filter((tool) => BUILTIN_TOOL_FACTORIES[tool.name] !== undefined)
+      .map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        ...(tool.parameters !== undefined ? { parameters: tool.parameters } : {}),
+      }));
+
+    const servers = config.toolConfig.mcpServers;
+    const sameMcp =
+      JSON.stringify(servers) === JSON.stringify(this.toolConfig.mcpServers) &&
+      JSON.stringify(config.vault) === JSON.stringify(this.currentVault);
+
+    let stagedMcp: McpToolProvider | null = null;
+    let pendingServers: string[] = [];
+    let mcpTools: ToolDefinition[] = [];
+    let mcpResults: McpServerConnectResult[] = [];
+
+    if (servers.length > 0) {
+      if (sameMcp && this.mcp) {
+        pendingServers = this.mcp.pendingServerNames();
+        mcpTools = await this.mcp.listTools();
+        mcpResults = this.mcp.connectResults();
+      } else {
+        stagedMcp = this.newMcpProvider(servers, config.vault);
+        if (stagedMcp) {
+          pendingServers = stagedMcp.pendingServerNames();
+          try {
+            mcpTools = await stagedMcp.listTools();
+            mcpResults = stagedMcp.connectResults();
+          } catch (err) {
+            stagedMcp.closeQuietly();
+            throw err;
+          }
+        }
+      }
+    }
+
+    let settled = false;
+    return {
+      pendingServers,
+      tools: [...builtin, ...mcpTools],
+      mcpResults,
+      commit: (visionDescriber) => {
+        if (settled) return;
+        settled = true;
+        if (!sameMcp) {
+          this.mcp?.closeQuietly();
+          this.mcp = stagedMcp;
+        }
+        if (visionDescriber !== undefined) {
+          if (visionDescriber === null) delete this.services.visionDescriber;
+          else this.services.visionDescriber = visionDescriber;
+        }
+        this.equip(config.toolConfig);
+        this.currentVault = { ...config.vault };
+        this.commandSessions.setVault(config.vault);
+      },
+      abort: () => {
+        if (settled) return;
+        settled = true;
+        stagedMcp?.closeQuietly();
+      },
+    };
   }
 
   /** Configured MCP servers the next listTools() will contact — those without a live connection (never connected, failed, or changed by `reconfigure`); empty once every configured server is connected. Concrete-class surface for the composition layer's connect events. */

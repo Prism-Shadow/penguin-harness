@@ -21,7 +21,14 @@ import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import readline from "node:readline";
 import type { ConfinedSpawn } from "../../interfaces/index.js";
-import type { FsDirent, FsFetchResult, FsStat, ToolFs } from "./fs-port.js";
+import type {
+  FsConfinedSliceOptions,
+  FsConfinedSliceResult,
+  FsDirent,
+  FsFetchResult,
+  FsStat,
+  ToolFs,
+} from "./fs-port.js";
 
 /**
  * The helper's program (CommonJS, builtin modules only — the same shape a hook script
@@ -30,6 +37,7 @@ import type { FsDirent, FsFetchResult, FsStat, ToolFs } from "./fs-port.js";
  */
 export const FS_WORKER_SOURCE = String.raw`
 const fs = require("node:fs/promises");
+const fsConstants = require("node:fs").constants;
 const path = require("node:path");
 const readline = require("node:readline");
 const linux = process.platform !== "win32";
@@ -88,6 +96,127 @@ const ops = {
       return buf.subarray(0, bytesRead).toString("base64");
     } finally {
       await fh.close();
+    }
+  },
+  async readConfinedSlice({ rootDir, targetPath, maxBytes, maskRoots, protectedPaths, rejectSymlinkRoot }) {
+    const normCmp = (v) => (process.platform === "win32" || process.platform === "darwin" ? v.toLowerCase() : v);
+    const strictlyInside = (child, root) => {
+      const rel = path.relative(normCmp(root), normCmp(child));
+      return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+    };
+    const insideOrEq = (child, root) => {
+      const rel = path.relative(normCmp(root), normCmp(child));
+      return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+    };
+    const hasSecret = (p) => p.split(/[\\/]+/).some((seg) => {
+      const low = seg.toLowerCase();
+      return low === ".vault.toml" || low === ".project_config.toml" || low === "agent_state" || low.startsWith(".env");
+    });
+    try {
+      const localRoot = path.resolve(toLocal(rootDir));
+      const localTarget = path.resolve(localRoot, toLocal(targetPath));
+      if (hasSecret(targetPath) || hasSecret(localTarget) || !strictlyInside(localTarget, localRoot)) return null;
+      let rootLst = null;
+      let parentLst = null;
+      if (rejectSymlinkRoot) {
+        rootLst = await fs.lstat(localRoot).catch(() => null);
+        if (!rootLst || rootLst.isSymbolicLink() || !rootLst.isDirectory()) return null;
+        parentLst = await fs.lstat(path.dirname(localRoot)).catch(() => null);
+        if (!parentLst || parentLst.isSymbolicLink() || !parentLst.isDirectory()) return null;
+      }
+      const canonicalRoot = await fs.realpath(localRoot);
+      const relFromRoot = path.relative(localRoot, localTarget);
+      if (relFromRoot.startsWith("..") || path.isAbsolute(relFromRoot)) return null;
+      const relParts = relFromRoot.split(path.sep).filter((s) => s !== "" && s !== ".");
+      const rootStatBefore = await fs.lstat(canonicalRoot).catch(() => null);
+      if (!rootStatBefore || rootStatBefore.isSymbolicLink() || !rootStatBefore.isDirectory()) return null;
+      if (rootLst && (rootStatBefore.dev !== rootLst.dev || rootStatBefore.ino !== rootLst.ino)) return null;
+      const dirChain = [
+        ...(parentLst ? [{ path: path.dirname(localRoot), dev: parentLst.dev, ino: parentLst.ino }] : []),
+        ...(rootLst ? [{ path: localRoot, dev: rootLst.dev, ino: rootLst.ino }] : []),
+        { path: canonicalRoot, dev: rootStatBefore.dev, ino: rootStatBefore.ino },
+      ];
+      let cursor = canonicalRoot;
+      for (let i = 0; i < relParts.length; i++) {
+        cursor = path.join(cursor, relParts[i]);
+        const lst = await fs.lstat(cursor).catch(() => null);
+        if (!lst || lst.isSymbolicLink()) return null;
+        if (i < relParts.length - 1) {
+          if (!lst.isDirectory()) return null;
+          dirChain.push({ path: cursor, dev: lst.dev, ino: lst.ino });
+        } else if (!lst.isFile()) {
+          return null;
+        }
+      }
+      const canonicalTarget = await fs.realpath(localTarget);
+      if (hasSecret(canonicalTarget) || !strictlyInside(canonicalTarget, canonicalRoot)) return null;
+      const resolvedMasks = [];
+      for (const mr of maskRoots || []) {
+        const lm = path.resolve(localRoot, toLocal(mr));
+        resolvedMasks.push(lm);
+        const rm = await fs.realpath(lm).catch(() => null);
+        if (rm) resolvedMasks.push(rm);
+      }
+      for (const m of resolvedMasks) {
+        if (insideOrEq(localTarget, m) || insideOrEq(canonicalTarget, m)) return null;
+      }
+      const protPaths = new Set();
+      const protDevInos = new Set();
+      const visitedDirs = new Set();
+      const walkProt = async (cur) => {
+        const st = await fs.stat(cur).catch(() => null);
+        if (!st) return;
+        const key = st.dev + ":" + st.ino;
+        protDevInos.add(key);
+        const rp = await fs.realpath(cur).catch(() => null);
+        if (rp) protPaths.add(rp);
+        if (st.isDirectory() && !visitedDirs.has(key)) {
+          visitedDirs.add(key);
+          const ents = await fs.readdir(cur, { withFileTypes: true }).catch(() => []);
+          for (const e of ents) {
+            if (!e.isSymbolicLink()) await walkProt(path.join(cur, e.name));
+          }
+        }
+      };
+      for (const pp of protectedPaths || []) {
+        const lp = path.resolve(toLocal(pp));
+        protPaths.add(lp);
+        await walkProt(lp);
+      }
+      for (const pp of protPaths) {
+        if (insideOrEq(canonicalTarget, pp)) return null;
+      }
+      const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW || 0) | (fsConstants.O_NONBLOCK || 0);
+      const fh = await fs.open(canonicalTarget, flags);
+      try {
+        const fdStat = await fh.stat();
+        if (!fdStat.isFile() || fdStat.nlink !== 1 || protDevInos.has(fdStat.dev + ":" + fdStat.ino)) return null;
+        for (const d of dirChain) {
+          const stAfter = await fs.lstat(d.path).catch(() => null);
+          if (!stAfter || stAfter.isSymbolicLink() || !stAfter.isDirectory() || stAfter.dev !== d.dev || stAfter.ino !== d.ino) return null;
+        }
+        const postRoot = await fs.realpath(localRoot).catch(() => null);
+        const postTarget = await fs.realpath(localTarget).catch(() => null);
+        if (postRoot !== canonicalRoot || postTarget !== canonicalTarget) return null;
+        const pathStat = await fs.lstat(canonicalTarget);
+        if (pathStat.isSymbolicLink() || pathStat.nlink !== 1 || pathStat.dev !== fdStat.dev || pathStat.ino !== fdStat.ino) return null;
+        if (process.platform === "linux") {
+          const procTarget = await fs.readlink("/proc/self/fd/" + fh.fd).catch(() => null);
+          if (procTarget !== null && procTarget !== canonicalTarget) return null;
+        }
+        const toRead = Math.min(fdStat.size, maxBytes);
+        const buf = Buffer.alloc(toRead);
+        const { bytesRead } = await fh.read(buf, 0, toRead, 0);
+        return {
+          canonicalPath: fromLocal(canonicalTarget, rootDir),
+          bytes: buf.subarray(0, bytesRead).toString("base64"),
+          totalBytes: fdStat.size,
+        };
+      } finally {
+        await fh.close();
+      }
+    } catch {
+      return null;
     }
   },
   async readdir({ p }) {
@@ -182,6 +311,22 @@ export class SandboxedFsHost {
       stat: (p) => request("stat", { p }) as Promise<FsStat>,
       readFile: (p) => buffer("readFile", { p }),
       readRange: (p, position, length) => buffer("readRange", { p, position, length }),
+      readConfinedSlice: async (opts: FsConfinedSliceOptions) => {
+        const res = (await request("readConfinedSlice", {
+          rootDir: opts.rootDir,
+          targetPath: opts.targetPath,
+          maxBytes: opts.maxBytes,
+          maskRoots: opts.maskRoots,
+          protectedPaths: opts.protectedPaths,
+          rejectSymlinkRoot: opts.rejectSymlinkRoot === true,
+        })) as { canonicalPath: string; bytes: string; totalBytes: number } | null;
+        if (!res) return null;
+        return {
+          canonicalPath: res.canonicalPath,
+          bytes: Buffer.from(res.bytes, "base64"),
+          totalBytes: res.totalBytes,
+        } satisfies FsConfinedSliceResult;
+      },
       readdir: (p) => request("readdir", { p }) as Promise<FsDirent[]>,
       realpath: (p) => request("realpath", { p }) as Promise<string>,
       readlink: (p) => request("readlink", { p }) as Promise<string>,

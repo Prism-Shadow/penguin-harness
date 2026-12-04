@@ -40,6 +40,7 @@ import type {
   ChatDefaultsDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
+  CompactionConfigInspectResponse,
   DefaultModelResponse,
   DefaultModelUpdateRequest,
   DesktopPrivacyPane,
@@ -901,6 +902,26 @@ export const getAgentConfig = (projectId: string, agentId: string, machineId: st
     { server: machineId },
   );
 
+/** Scoped resolved compaction policy and provenance (Project default + Agent override + built-in defaults). */
+export const getCompactionConfig = (
+  projectId: string,
+  agentId: string | undefined,
+  machineId: string | null,
+  model?: { provider: string; modelId: string } | null,
+) => {
+  const params = new URLSearchParams();
+  if (agentId) params.set("agentId", agentId);
+  if (model?.provider && model?.modelId) {
+    params.set("provider", model.provider);
+    params.set("modelId", model.modelId);
+  }
+  const qs = params.toString();
+  return apiFetch<CompactionConfigInspectResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/compaction${qs ? `?${qs}` : ""}`,
+    { server: machineId },
+  );
+};
+
 export const putAgentConfig = (
   projectId: string,
   agentId: string,
@@ -1564,11 +1585,11 @@ export const postInterrupt = (sessionId: string, body: InterruptRequest) =>
     body,
   });
 
-export const postCompact = (sessionId: string) =>
+export const postCompact = (sessionId: string, focus?: string) =>
   // Same shape as tasks: the response carries the actual current session_id (a new id after self-healing; the frontend updates its route accordingly).
   apiFetch<TaskCreateResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/compact`, {
     method: "POST",
-    body: {},
+    body: focus !== undefined && focus.trim() !== "" ? { focus: focus.trim() } : {},
   });
 
 /**

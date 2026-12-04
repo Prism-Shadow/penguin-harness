@@ -2,6 +2,7 @@ export { Writer, readTrace } from "./writer.js";
 export type { WriterOptions } from "./writer.js";
 export {
   findLatestTraceFile,
+  findSessionTraceFiles,
   latestSessionId,
   parseTraceLines,
   readTraceTolerant,

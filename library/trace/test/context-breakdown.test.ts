@@ -386,8 +386,9 @@ describe("compactionThresholdFor", () => {
     expect(compactionThresholdFor(100_000, 1_000_000)).toBe(100_000);
   });
 
-  it("falls back to the seeded threshold when the Agent configures none", () => {
+  it("derives the automatic threshold, capped at 256,000, when the Agent configures none", () => {
     expect(compactionThresholdFor(undefined, 1_000_000)).toBe(256_000);
+    expect(compactionThresholdFor(undefined, 200_000)).toBe(175_000);
   });
 
   it("derives from the assumed window when the model configures none", () => {

@@ -356,8 +356,14 @@ enabled = false
 | `model.max_tokens` | `32000` | 每次 Request 的输出 Token 上限 |
 | `model.thinking_level` | `medium` | 每个模型上下文开启时使用的思考等级，除非 Session 钉住了等级 |
 | `model.timeoutMs` | `600000` | 每次 Request 的**空闲**时间预算，单位毫秒 |
-| `compaction.max_context_length` | `256000` | 触发压缩的上下文 Token 阈值 |
+| `compaction.max_context_length` | `"auto"` | 手动 Token 上限、`"auto"` 自动模型感知推导，或 `-1` 关闭 |
 | `compaction.max_session_turns` | `-1` | Session 累计轮数阈值 |
+| `compaction.post_turn_ratio` | — | 可选的自然 Task 结束软阈值比例（`[0.5, 1.0)`） |
+| `compaction.max_consecutive_failures` | `3` | 自动摘要或致命轮转连续失败的熔断上限 |
+| `compaction.prune_tool_outputs` | `{ enabled: true, protect_recent_tokens: 40000, strip_old_images: false }` | 阶段 1 确定性工具输出裁剪与重复 `read_file` 去重 |
+| `compaction.retain_tokens` | `0` | 轮转时原样保留的近期工具闭合轮次 Token 预算 |
+| `compaction.summarize_model` | — | 可选的 `{ provider, model_id }` 单次摘要辅助模型 |
+| `compaction.restore_state` | `{ recent_files: true, scratchpad_plan: true, background_tasks: true }` | 阶段 3 工作状态恢复开关 |
 | `compaction.mode` | `summarize` | `summarize` / `discard` |
 | `compaction.prompt` | 内置模板 | summarize 模式压缩使用的提示词 |
 | `compaction.max_rounds` | `8` | 摘要之前 harness 至多再问几次 |
@@ -386,7 +392,10 @@ enabled = false
 - `model.timeoutMs`：等待下一个上游事件的最长时长，每收到一个事件就重新计时。它限制的不是请求总时长，而是两段等待：从建立连接到收到第一个事件，以及事件之间的空档。有的模型在思考阶段不向网络输出任何内容，整个思考期都落在第一段空档里；有的中转站会在上游消费掉思考内容，直到开始作答才发出数据，经由它访问的模型也是如此。默认值已为这两种情况留出余量。
 - `compaction.max_context_length`：实际阈值取此值与「模型 `context_window` − 预留」中较小的一个。预留为窗口的八分之一，至少 8192、至多 32768 Token，为压缩自己的请求和摘要留出空间。因此窗口小的模型会在自己的窗口内触发压缩（32k 窗口在 24,576 处，200k 窗口在 175,000 处）；窗口不小于 288,768 的模型则按此数值触发。没有 `context_window` 的模型条目按 128000 窗口处理，即 112,000。设为 `0` 或更小会关闭这一触发方式；请求被供应商拒绝时，上下文仍会交接（见[供应商拒绝请求时](#供应商拒绝请求时)）。
 - `compaction.max_session_turns`：`-1` 表示不限制。
-- `compaction.max_rounds`：这是上限，不是计划。轮数由 harness 计数，而不是由模型计数；默认 Prompt 要求约三轮内完成，不写上限。`0` 或更小时不再问，第一个不是摘要的回复即转入交接说明，宜搭配只要求纯文本摘要的 Prompt。每轮按缓存读价重读已缓存的上下文，250k 的上下文走三轮，每次压缩约多出 0.75 M 缓存读 Token。
+- `compaction.post_turn_ratio`：`0.50` 到 `1.0` 之间的数字。Task 进行中的检查点仍按完整的 `max_context_length` 判断；Task 边界（刚完成的这一轮没有工具调用、插话队列为空且没有待投递的后台通知）在 `lastRequestTotal >= floor(effective_threshold * post_turn_ratio)` 时提前完成压缩。
+- `compaction.max_consecutive_failures`：正整数（默认 `3`）。自动触发的 `summarize` 连续失败达到该次数且中间没有成功产出摘要时，后续自动轮转跳过 `summarize`，直接执行其余无需调用模型的步骤；手动执行 `/compact` 或修改 `compaction` 配置会重置计数。
+- `compaction.prune_tool_outputs`、`compaction.retain_tokens`、`compaction.summarize_model` 与 `compaction.restore_state`：见[压缩策略与触发条件](#压缩策略与触发条件)。
+- `compaction.max_rounds`：这是上限，不是计划。轮数由 harness 计数，而不是由模型计数；默认 Prompt 要求约三轮内完成，不写上限。设为 `0` 时不再追问，未自定义 `prompt` 时会自动补上一句直接输出摘要的指令，第一个不是摘要的回复即转入交接说明。每轮按缓存读价重读已缓存的上下文，250k 的上下文走三轮，每次压缩约多出 0.75 M 缓存读 Token。
 - `compaction.prompt`、`compaction.reminder`、`compaction.handoff_note`：见 [summarize 压缩的流程](#summarize-压缩的流程)。
 - `*.prompt`：各小节的提示词都能在对应的设置标签页编辑：两段记忆提示词在 **记忆**，`vault.prompt` 在 **密钥保险柜**，`skills.prompt` 在 **插件** 的 **技能** 子页面，`schedules.prompt` 在 **定时任务**。
 - `vault.enabled`：关闭时，值仍会注入子进程环境，只是模型看不到键名列表。
@@ -396,7 +405,7 @@ enabled = false
 - `tools.builtin`：每个条目包含 `name` / `description` / `parameters` / `permission`（`r` 或 `rw`）/ `forModel` / `timeoutMs` / `maxOutputLength` / `call_description`。`call_description` 是按工具控制调用参数 `description` 的开关；开启时调用必须带上这个参数；字段缺失则视为保留。
 - `tools.mcpServers`：传输方式为 `stdio`、`http` 或 `sse`，发现的工具以 `mcp__<server>__<tool>` 的形式加入工具集。`config.permission`（`auto` / `r` / `rw`，默认 `auto`）为对应 Server 的所有工具固定审批等级，不再采信它们的 `readOnlyHint`。`config` 中的字符串值可以写指向 Vault 键的 `${KEY}` 引用，在 Server 连接时填入，见 [Vault 引用](/tools#vault-引用)。`plugin` 是写入该条目的那次安装所属的插件：重新安装或卸载这个插件，只动带它名字的条目；不带这个字段的条目归你自己。删掉这个字段，条目就归你所有，此后该插件读作未安装，而且名称被占用期间无法再安装它。见 [MCP Server](/tools#mcp-server)。
 
-七个 `compaction.*` 字段是本文件中唯一即时生效的部分，运行中的对话无需等待。引擎会在每个压缩检查点重新读取这一节（每次请求上报 Token 用量之后，以及手动执行 `/compact` 时），因此保存的修改对已在运行的 Session 同样生效；一次压缩始终使用开始它时读到的这一节，压缩进行中保存的修改从下一次压缩起生效。其余内容都在模型上下文开启时读取，修改要到下一次压缩才生效。在 Web App 里，你还可以在上下文面板中拖动条上的虚线切刀来[修改阈值](/chat#修改压缩阈值)。
+`compaction.*` 字段是本文件中唯一即时生效的部分，运行中的对话无需等待。引擎会在每个压缩检查点重新读取 Project 的 `[compaction]` 表与 Agent 的 `compaction` 一节（每次请求上报 Token 用量之后、自然 Task 结束评估 `post_turn_ratio` 与钩子时，以及手动执行 `/compact` 时），因此保存的修改对已在运行的 Session 同样生效；一次压缩始终使用开始它时读到的策略，压缩进行中保存的修改从下一次压缩起生效。其余内容都在模型上下文开启时读取，修改要到下一次压缩才生效。在 Web App 里，你还可以在上下文面板中拖动条上的虚线切刀来[修改阈值](/chat#修改压缩阈值)。
 
 工具权限与审批语义见[工具与审批](/tools)。
 
@@ -447,6 +456,64 @@ harness 填入以下占位符：
 | `{{TRACE_PATH}}` | `handoff_note` | 被关闭的 Trace 文件的绝对路径 |
 
 没有内容可引的占位符读作 `(not recorded)`。空白即 harness 不发这段文字：空白的 `reminder` 只发一轮的工具输出，空响应此时没有可发的内容，即转入交接说明；空白的 `handoff_note` 只留四项引述，各占一行。文件中缺少的键读作默认值：没有 `max_rounds`、`reminder` 与 `handoff_note` 的旧文件按默认值运行，其中编辑过的 `prompt` 照常保留；这几个键要等[内核更新](#内核更新)或还原默认改写这一节，或在 Agent 的**运行参数**标签页保存其中一项之后，才出现在文件里；三项都在该标签页与 `prompt` 一起编辑。
+
+### 压缩策略与触发条件
+
+压缩配置采用扁平的两层结构：`.project_config.toml` 的 `[compaction]` 表保存 Project 默认值，`agent_state/system_config.yaml` 的 `compaction` 一节保存单个 Agent 的覆盖值。每个字段与子字段按 **Agent 覆盖 → Project 默认 → 内置模型感知默认值** 独立解析；新建 Project 与 Agent 默认省略两层配置，仅在改动设置后写入。
+
+| 键 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `mode` | `"summarize"` \| `"discard"` | `"summarize"` | 压缩触发时关闭旧上下文的方式 |
+| `max_context_length` | 整数 \| `"auto"` | `"auto"` | 手动 Token 上限；`"auto"` 按模型上下文窗口自动推导阈值（在 Agent 层写 `"auto"` 可把 Project 层的手动整数覆盖回自动）；`-1` 关闭按 Token 阈值自动触发 |
+| `post_turn_ratio` | 小数（`[0.5, 1.0)`） | 未设置 | 可选的软阈值，仅在自然 Task 结束时评估（零工具调用、插话队列为空、无待投递后台通知） |
+| `max_session_turns` | 整数 | `-1`（不限） | 正整数限制实时对话轮数上限；`-1` 或省略表示不限轮数 |
+| `max_consecutive_failures` | 整数（`>= 1`） | `3` | 连续摘要失败或连续致命轮转失败的熔断上限 |
+| `prune_tool_outputs` | 布尔 \| 表 | `{ enabled: true, protect_recent_tokens: 40000, strip_old_images: false }` | 阶段 1 确定性裁剪较早的大体积 `tool_call_output` 与同一只读区段内被后续覆盖的相同 `read_file` 输出；设为 `false` 关闭 |
+| `retain_tokens` | 整数（`>= 0`） | `0` | 当目标模型客户端支持 `setHistory` 时，原样带入下一上下文的近期工具闭合轮次 Token 预算；切换模型时不带入 |
+| `summarize_model` | `{ provider, model_id }` | 未设置 | 可选的独立摘要模型，以单次调用（`max_rounds: 0`）生成摘要；条目缺失、缺凭证或调用失败时发出警告并回退到当前活跃模型 |
+| `restore_state` | 布尔 \| 表 | `{ recent_files: true, scratchpad_plan: true, background_tasks: true }` | 阶段 3 工作状态恢复；仅在允许无人值守读取时读盘（`deny-all` 与 `always-ask` 下跳过），并排除 `.project_config.toml`、`.vault.toml`、`agent_state`、`.env*` 与当前 `maskPaths` |
+
+Agent 的 `system_config.yaml` 还接受 `summarize` 专用的 `prompt`、`max_rounds`、`reminder` 与 `handoff_note`。经由 `penguin config compaction set` 或 HTTP API 写入时严格校验（未知键、类型错误或越界数值返回 `400`）；运行时读取逐字段宽容解析，对非法或弃用键给出警告并安全回退，且绝不回写磁盘文件。
+
+每次 `summarize` 压缩都按固定的四阶段流程执行：
+
+1. **阶段 1（`retain_tokens` + `prune_tool_outputs`）**：先拟合原样保留的尾部轮次，保护 `max(protect_recent_tokens, tokens(retained_tail))`，裁剪较早的大体积工具输出与重复 `read_file` 视图。在支持 `setHistory` 的客户端上，若因自动上下文压力触发（`reason: "context"`，或无 `focus` 的 `reason: "hook"`）且裁剪后预估上下文降到 `<= floor(0.75 * active_trigger)` 并低于模型窗口上限，则跳过阶段 2 的模型摘要调用。
+2. **阶段 2（`summarize`）**：配置了 `summarize_model` 时在辅助模型上单次生成摘要，否则直接在活跃模型的热前缀上原地总结，并在上下文超长被拒时做有界的隔离头部裁剪重试。会话内切换模型时，即使 `mode: "discard"` 也会在原模型的热前缀上总结全部历史，且不使用 `summarize_model`。
+3. **阶段 3（`restore_state`）**：在开篇文本中追加有界的近期工作区文件、暂存区计划与运行中后台任务小节。
+4. **阶段 4（首轮余量与持久化 Trace）**：将组装好的开篇文本裁剪至首轮余量内，并在写出 `compaction_end(status: "completed")` 之前，把开篇文本与保留轮次持久化写入当前分片的关闭区段。
+
+已安装的钩子包还可在 `hooks.json` 中声明 `compaction` 命令（在 `turn_end` 与 `task_end` 执行，标准输入传入上下文 Token 指标，标准输出返回 `{ decision: "compact" | "skip", focus?, reason? }`）；`stop` 钩子也可通过 `compact: true` 与 `compact_focus` 在继续之前请求压缩。`hooks.enabled` 为 `false`、`session_turns === 0` 或处于子 Agent 中时会跳过压缩钩子；在 `mode: "discard"` 下，钩子触发会推迟到自然 Task 边界。
+
+`.project_config.toml` 中的 Project 默认配置：
+
+```toml
+[compaction]
+mode = "summarize"
+max_context_length = "auto"
+post_turn_ratio = 0.85
+retain_tokens = 12000
+
+[compaction.prune_tool_outputs]
+enabled = true
+protect_recent_tokens = 40000
+strip_old_images = false
+
+[compaction.restore_state]
+recent_files = true
+scratchpad_plan = true
+background_tasks = true
+```
+
+`agent_state/system_config.yaml` 中的 Agent 覆盖配置：
+
+```yaml
+compaction:
+  max_context_length: auto
+  summarize_model:
+    provider: openai
+    model_id: gpt-5-mini
+  retain_tokens: 16000
+```
 
 ### 供应商拒绝请求时
 

@@ -256,6 +256,11 @@ export interface SwitchModelOpts extends RunOpts {
   modelId: string;
 }
 
+/** Manual compaction options (`approve` answers the compaction's tool rounds; `focus` guides summarization). */
+export interface CompactOpts extends RunOpts {
+  focus?: string;
+}
+
 /**
  * A queued message's file attachment as held for recall: the scratchpad path it was written
  * to, plus what is needed to rebuild the composer-shaped part — the submitted name and media
@@ -457,7 +462,25 @@ export interface RuntimeSession {
   /** Core's current context header, available even when a CLI attaches after its first Task. */
   readonly metaMessage?: AmspRecord;
   run(newMessages: AmspRecord[], opts: RunOpts): AsyncGenerator<AmspRecord>;
-  compact(opts: RunOpts): AsyncGenerator<AmspRecord>;
+  compact(opts: CompactOpts): AsyncGenerator<AmspRecord>;
+  /** Validates manual `/compact` options (such as rejecting `focus` on a `discard` pipeline) before starting a run. */
+  validateCompact?(opts?: { focus?: string }): Promise<void>;
+  /** Queues an on-demand manual compaction to fire at the active Task's next turn checkpoint (PRFC-0046). */
+  queueCompact?(focus?: string): boolean;
+  /** Cancels any queued on-demand compaction. */
+  cancelQueuedCompact?(): void;
+  /** Current compaction runtime state (circuit breaker / no-reclaim) for read-only dry-run preview. */
+  compactionRuntimeState?(): import("@prismshadow/penguin-core").CompactionRuntimeState | undefined;
+  /** Live Task/queue/steering/notice checkpoint state for read-only dry-run preview. */
+  liveCompactionCheckpointState?(): {
+    taskRunning: boolean;
+    hasQueuedCompact: boolean;
+    queuedCompactFocus?: string;
+    hasSteering: boolean;
+    hasPendingNotices: boolean;
+  };
+  /** Active Environment instance for read-only dry-run preview (background tasks). */
+  getEnvironment?(): import("@prismshadow/penguin-core").EnvironmentInterface | undefined;
   /**
    * The running context's model (core `Session.provider` / `Session.modelId`, getters over
    * the context's session_meta): the row's pair at creation, moved by each in-session switch

@@ -19,25 +19,26 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
+  agentStateDir,
+  agentVaultPath,
   assertValidId,
   assembleSystemPrompt,
   buildToolConfig,
   selectBuiltinToolsForModel,
-  COMPACTION_SCRATCHPAD_PLACEHOLDER,
-  DEFAULT_COMPACTION_HANDOFF_NOTE,
-  DEFAULT_COMPACTION_MAX_ROUNDS,
-  DEFAULT_COMPACTION_PROMPT,
-  DEFAULT_COMPACTION_REMINDER,
   ensureDataRootLayout,
   formatModelRef,
+  formatSafeConfigSyntaxWarning,
   getModel,
   listInstalledSkills,
   listScheduleNames,
   loadAgentState,
   loadAgentVault,
   loadProjectConfig,
+  loadProjectConfigReadOnly,
   listInstalledHooks,
+  projectConfigPath,
   projectDir,
+  resolveCompactionPolicy,
   resolveSessionMemory,
   providerConnectionShape,
   resolveEntryCredential,
@@ -57,23 +58,30 @@ import {
   type ProjectConfig,
   type SystemConfig,
 } from "./state/index.js";
-import {
-  DEFAULT_MAX_CONTEXT_LENGTH,
-  GenerativeModel,
-  ToolCallIdAllocator,
-  effectiveMaxContextLength,
-} from "./llm/index.js";
+import { approximateTokens, GenerativeModel, ToolCallIdAllocator } from "./llm/index.js";
 import { unreachableModel } from "./llm/unreachable-model.js";
 import { Environment } from "./environment/index.js";
 import {
   Writer,
   findLatestTraceFile,
+  findSessionTraceFiles,
   latestSessionId as latestTraceSessionId,
   readTraceTolerant,
   resumeTrace,
 } from "./trace/index.js";
+import { computeHeadroomLimits } from "./engine/compaction/index.js";
+import type {
+  IsolatedCompactionClientHandle,
+  IsolatedCompactionClientRequest,
+  RestorationPolicy,
+} from "./engine/compaction/index.js";
 import { ModelSwitchRefusedError, Session } from "./session.js";
-import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
+import {
+  scriptCompactionHook,
+  scriptPreToolUseHook,
+  scriptStopHook,
+  scriptUserPromptHook,
+} from "./hooks/script-hook.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
@@ -94,6 +102,8 @@ import { compactionToolGate } from "./internal/compaction-tool-gate.js";
 import { modelVisiblePath } from "./internal/model-visible-path.js";
 import {
   compactionEnd,
+  emptyTokenCounts,
+  isEventMessage,
   isSessionMeta,
   mcpConnectBegin,
   mcpConnectEnd,
@@ -108,6 +118,8 @@ import type {
   AmspRecord,
   SessionMetaPayload,
   SessionSource,
+  TokenCounts,
+  TokenUsagePayload,
 } from "@prismshadow/amsp/records";
 import { SUBAGENT_NAME } from "./environment/tools/run-subagent.js";
 import { INPUT_SUBAGENT_NAME } from "./environment/tools/input-subagent.js";
@@ -176,6 +188,11 @@ export interface CreateAgentOptions {
    * keep a policy per Session. Absent = commands spawn unconfined.
    */
   confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
+  /**
+   * Live confined restoration policy (`denyAll`, `maskPaths`, `protectedPaths`) per Session for
+   * `restore_state`, inherited by child Agents like `confineSpawn`.
+   */
+  restorationPolicy?: (ctx: ControlEnvContext) => RestorationPolicy | undefined;
   /**
    * What a host adds to every Session this Agent assembles — see {@link AgentAssembly}.
    * Host policy like
@@ -278,6 +295,10 @@ export interface CreateSessionOptions {
    * resumed with `resumeSession`, never created again.
    */
   sessionId?: string;
+  /** Optional per-Session confined restoration policy override (`denyAll`, `maskPaths`, `protectedPaths`). */
+  restorationPolicy?: () => RestorationPolicy | undefined;
+  /** Optional clock override (ms) for deterministic `pre_turn` idle-window testing. */
+  nowMs?: () => number;
 }
 
 export interface ResumeSessionOptions {
@@ -295,6 +316,10 @@ export interface ResumeSessionOptions {
    * and a Session that is run on it instead ends every request `fatal` with that reason.
    */
   allowUnreachableModel?: boolean;
+  /** Optional per-Session confined restoration policy override (`denyAll`, `maskPaths`, `protectedPaths`). */
+  restorationPolicy?: () => RestorationPolicy | undefined;
+  /** Optional clock override (ms) for deterministic `pre_turn` idle-window testing. */
+  nowMs?: () => number;
 }
 
 /**
@@ -352,8 +377,12 @@ interface SessionRuntime {
   openNextContext: (opts: SessionOpenContextOptions) => Promise<SessionOpenedContext>;
   /** The running context's command policy — follows the rotation (see SessionConfig.commandPolicy). */
   commandPolicy: () => CommandPolicyConfig | undefined;
-  /** The running context's model window — follows the rotation, so the live compaction reader caps the threshold against the model that is running (see `compactionReader`). */
-  contextWindow: () => number | undefined;
+  /** The running context's model entry — follows the rotation (see `compactionReader`). */
+  modelEntry: () => ModelEntry | undefined;
+  /** Builds isolated compaction clients for `summarize_model` and `overflow_trim_head`. */
+  createIsolatedCompactionClient: (
+    req: IsolatedCompactionClientRequest,
+  ) => Promise<IsolatedCompactionClientHandle | null>;
   /** The composition layer's half of an in-session model switch (see SessionConfig.modelSwitch). */
   modelSwitch: ModelSwitchSupport;
 
@@ -408,27 +437,36 @@ interface AssembledContext {
  * have chosen.
  */
 function resolveCompaction(
-  config: CompactionConfig | undefined,
-  contextWindow: number | undefined,
+  projectCompaction: unknown,
+  agentCompaction: CompactionConfig | undefined,
+  modelEntry: ModelEntry | undefined,
   scratchpadDir: string,
 ): CompactionSettings {
-  // The texts' placeholder is substituted here, where the settings are read: each is user text
-  // outside any cached prefix, so what it says costs none. An absent key reads as the default;
-  // a blank one stays blank (no harness line).
   const scratchpad = modelVisiblePath(scratchpadDir);
-  const text = (value: string | undefined, fallback: string): string =>
-    (value ?? fallback).replaceAll(COMPACTION_SCRATCHPAD_PLACEHOLDER, scratchpad);
+  const resolved = resolveCompactionPolicy({
+    project: projectCompaction,
+    agent: agentCompaction,
+    ...(modelEntry?.context_window !== undefined
+      ? { contextWindow: modelEntry.context_window }
+      : {}),
+    scratchpadDir: scratchpad,
+  });
   return {
-    maxContextLength: effectiveMaxContextLength(
-      config?.max_context_length ?? DEFAULT_MAX_CONTEXT_LENGTH,
-      contextWindow,
-    ),
-    maxSessionTurns: config?.max_session_turns ?? -1,
-    mode: config?.mode === "discard" ? "discard" : "summarize",
-    prompt: text(config?.prompt, DEFAULT_COMPACTION_PROMPT),
-    maxRounds: config?.max_rounds ?? DEFAULT_COMPACTION_MAX_ROUNDS,
-    reminder: text(config?.reminder, DEFAULT_COMPACTION_REMINDER),
-    handoffNote: text(config?.handoff_note, DEFAULT_COMPACTION_HANDOFF_NOTE),
+    maxContextLength: resolved.maxContextLength,
+    maxSessionTurns: resolved.maxSessionTurns,
+    mode: resolved.mode,
+    prompt: resolved.prompt,
+    maxRounds: resolved.maxRounds,
+    reminder: resolved.reminder,
+    handoffNote: resolved.handoffNote,
+    ...(resolved.postTurnRatio !== undefined ? { postTurnRatio: resolved.postTurnRatio } : {}),
+    maxConsecutiveFailures: resolved.maxConsecutiveFailures,
+    pruneToolOutputs: resolved.pruneToolOutputs,
+    retainTokens: resolved.retainTokens,
+    ...(resolved.summarizeModel !== undefined ? { summarizeModel: resolved.summarizeModel } : {}),
+    restoreState: resolved.restoreState,
+    policy: resolved,
+    configDigest: resolved.configDigest,
   };
 }
 
@@ -514,6 +552,7 @@ export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent>
     opts.pathPrepend,
     opts.confineSpawn,
     opts.assembly,
+    opts.restorationPolicy,
   );
 }
 
@@ -532,6 +571,8 @@ export class Agent {
     private readonly confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null,
     /** See {@link CreateAgentOptions.assembly}; read at every Session creation. */
     private readonly assembly?: AgentAssembly,
+    /** See {@link CreateAgentOptions.restorationPolicy}; evaluated per Session with that Session's coordinates. */
+    private readonly restorationPolicy?: (ctx: ControlEnvContext) => RestorationPolicy | undefined,
   ) {}
 
   /**
@@ -604,6 +645,7 @@ export class Agent {
     // policy this context runs under (and the Project half of the thinking-level chain) is
     // the one on disk at its open.
     const projectConfig = await loadProjectConfig(root, projectId);
+    const projectReadOnly = await loadProjectConfigReadOnly(root, projectId).catch(() => null);
     const commandPolicy = projectConfig.command_policy;
     // Hook packages are not part of the request prefix, and are read on the same schedule
     // all the same: a package the model wrote during one context is consulted from the next.
@@ -679,12 +721,12 @@ export class Agent {
     const thinkingLevel =
       pin === null ? undefined : (pin ?? this.configuredThinkingLevel(state, projectConfig));
 
-    // Compaction config: this context's baseline. It is no longer the last word — the engine
-    // re-reads the section at every compaction checkpoint through `compactionReader` — but a
-    // context still opens on the configuration that was on disk when it opened.
+    // Compaction config: this context's baseline (Agent override > Project default > model-aware
+    // built-in defaults). Re-read live at every compaction checkpoint through `compactionReader`.
     const compaction = resolveCompaction(
+      projectReadOnly?.rawCompaction ?? projectConfig.compaction,
       state.systemConfig.compaction,
-      modelEntry.context_window,
+      modelEntry,
       sessionScratchpadDir(root, projectId, agentId, spec.sessionId),
     );
 
@@ -824,7 +866,12 @@ export class Agent {
       sessionId,
     });
 
-    return this.newSession(spec, context, rt, trace);
+    return this.newSession(spec, context, rt, trace, {
+      ...(opts.restorationPolicy !== undefined
+        ? { restorationPolicy: this.wrapRestorationPolicy(sessionId, opts.restorationPolicy) }
+        : {}),
+      ...(opts.nowMs !== undefined ? { nowMs: opts.nowMs } : {}),
+    });
   }
 
   /**
@@ -868,22 +915,90 @@ export class Agent {
   async resumeSession(opts: ResumeSessionOptions): Promise<Session> {
     const { sessionId } = opts;
     const dir = tracesDir(this.state.root, this.state.projectId, this.state.agentId);
-    const located = await findLatestTraceFile(dir, sessionId);
+    const allShards = await findSessionTraceFiles(dir, sessionId);
+    const located = allShards.length > 0 ? allShards[allShards.length - 1]! : null;
     if (!located) {
       throw new Error(
         `Session does not exist: ${sessionId} (no matching Trace file found under ${dir}).`,
       );
     }
+
+    // Load the active shard, the immediate predecessor shard (for verifying pre-open carried turns
+    // and predecessor closure spans), and at most the newest predecessor shard carrying a
+    // `token_usage` record when the active shard has none.
+    const latestMessages = await readTraceTolerant(located.path);
+
+    const shardByIndex = new Map<number, (typeof allShards)[number]>();
+    for (const s of allShards) shardByIndex.set(s.index, s);
+
+    let predecessorMessages: AmspRecord[] | undefined;
+    const immPred = shardByIndex.get(located.index - 1);
+    if (immPred) {
+      try {
+        predecessorMessages = await readTraceTolerant(immPred.path);
+      } catch {
+        // Missing/unreadable immediate predecessor degrades cleanly via standalone replay rules.
+      }
+    }
+
+    const findLastUsageIn = (msgs: readonly AmspRecord[]): TokenCounts | null => {
+      for (let k = msgs.length - 1; k >= 0; k--) {
+        const rec = msgs[k]!;
+        if (isEventMessage(rec)) {
+          const p = rec.payload as Partial<TokenUsagePayload>;
+          if (p.type === "token_usage" && p.session) return p.session;
+        }
+      }
+      return null;
+    };
+
+    let fallbackSessionTokens: TokenCounts = emptyTokenCounts();
+    const shardCache = new Map<number, AmspRecord[]>();
+    shardCache.set(located.index, latestMessages);
+    if (predecessorMessages !== undefined && located.index > 1) {
+      shardCache.set(located.index - 1, predecessorMessages);
+    }
+    const allShardMessages: AmspRecord[][] = [];
+    for (const sh of allShards) {
+      let recs = shardCache.get(sh.index);
+      if (recs === undefined) {
+        recs = await readTraceTolerant(sh.path).catch(() => []);
+        shardCache.set(sh.index, recs);
+      }
+      allShardMessages.push(recs);
+    }
+    if (findLastUsageIn(latestMessages) === null) {
+      for (let i = allShards.length - 2; i >= 0; i--) {
+        const found = findLastUsageIn(allShardMessages[i]!);
+        if (found !== null) {
+          fallbackSessionTokens = found;
+          break;
+        }
+      }
+    }
+
     // A file a compaction closed opens its next context here, so a hand-off note it ended with
-    // is built from the template on disk now.
-    const { handoffNote } = await this.compactionReader(
-      () => undefined,
-      sessionScratchpadDir(this.state.root, this.state.projectId, this.state.agentId, sessionId),
-    )();
-    const resumed = resumeTrace(await readTraceTolerant(located.path), {
+    // is built from the template on disk now (gracefully falling back if system_config.yaml is temporarily broken).
+    let handoffNote: string | undefined;
+    try {
+      ({ handoffNote } = await this.compactionReader(
+        () => undefined,
+        sessionScratchpadDir(this.state.root, this.state.projectId, this.state.agentId, sessionId),
+      )());
+    } catch {
+      handoffNote = undefined;
+    }
+
+    const baseResumeOpts = {
       tracePath: located.path,
+      sessionId,
+      shardIndex: located.index,
+      ...(predecessorMessages !== undefined ? { predecessorMessages } : {}),
+      ...(allShardMessages.length > 1 ? { allShardMessages } : {}),
+      ...(fallbackSessionTokens.total > 0 ? { fallbackSessionTokens } : {}),
       ...(handoffNote !== undefined ? { handoffNote } : {}),
-    });
+    };
+    let resumed = resumeTrace(latestMessages, baseResumeOpts);
     if (!resumed.meta) {
       throw new Error(`Trace is missing session_meta and cannot be resumed: ${located.path}`);
     }
@@ -943,6 +1058,14 @@ export class Agent {
         ? { context_window: meta.model_context_window }
         : {}),
     };
+    if (
+      modelEntry.vision === false &&
+      (resumed.history.length > 0 ||
+        (resumed.retainedTurns?.length ?? 0) > 0 ||
+        (resumed.localTurns?.length ?? 0) > 0)
+    ) {
+      resumed = resumeTrace(latestMessages, { ...baseResumeOpts, targetVision: false });
+    }
 
     // No level at resume: the host re-applies its stored value (Session.thinkingLevel) when it holds one,
     // and contexts opened without a pin read the Agent config's chain (the same chain
@@ -1044,6 +1167,10 @@ export class Agent {
     const session = this.newSession(spec, context, rt, trace, {
       bootstrap,
       ...standIn,
+      ...(opts.restorationPolicy !== undefined
+        ? { restorationPolicy: this.wrapRestorationPolicy(sessionId, opts.restorationPolicy) }
+        : {}),
+      ...(opts.nowMs !== undefined ? { nowMs: opts.nowMs } : {}),
       // session_meta is already in the original Trace file, so it isn't rewritten; on the first write after a compaction-triggered rotation, the file is split first.
       metaAlreadyWritten: true,
       initialEngineState: {
@@ -1054,64 +1181,133 @@ export class Agent {
         sessionTokens: resumed.sessionTokens,
         lastRequestTotal: resumed.lastRequestTotal,
         pendingTraceRotation: resumed.contextClosed,
-        // A closed context is one a completed compaction (or switch) opened: the same fact drives
-        // the deferred Trace rotation above and the "just compacted" compaction reason, but they
-        // are separate meanings and stay separate fields. A file past the first was opened by
-        // a compaction too, so one with no completed turn yet — a file an older harness opened
-        // eagerly for a switch, or any new context the process died in before its first
-        // answer — is just as freshly compacted (read structurally, from the index, never from
-        // its records).
         fromCompaction: resumed.contextClosed || (located.index > 1 && resumed.sessionTurns === 0),
+        ...(resumed.retainedTurns !== undefined ? { retainedTurns: resumed.retainedTurns } : {}),
+        ...(resumed.localTurns !== undefined ? { localTurns: resumed.localTurns } : {}),
+        ...(resumed.priorOpening !== undefined ? { priorOpening: resumed.priorOpening } : {}),
+        ...(resumed.compactionState !== undefined
+          ? { compactionState: resumed.compactionState }
+          : {}),
+        modelHasVision: context.modelEntry.vision !== false,
       },
       resumedHistory: resumed.renderMessages,
     });
     return session;
   }
 
-  /**
-   * The Session's live compaction reader: what takes `compaction` out of the set of settings
-   * a model context freezes when it opens. The engine calls it at every compaction checkpoint,
-   * so a threshold, turn count, mode or prompt saved to the Agent's `system_config.yaml`
-   * reaches the conversation that is running instead of waiting for the next rotation.
-   *
-   * Cached by the file's identity on disk, so an unchanged file costs one `stat` per checkpoint
-   * and nothing else. Three fields, because no one of them is enough: the inode number changes
-   * whenever the config is saved through `atomicWriteFile` (a temp file renamed over the name,
-   * which is also why a reader never sees a half-written config), while an in-place rewrite
-   * keeps the inode and is caught by the nanosecond mtime — `mtimeMs` alone cannot separate two
-   * saves inside the same millisecond, and a threshold dragged in the Web App can produce
-   * exactly that. Size is the cheap third opinion for a filesystem with a coarse clock.
-   *
-   * Only the `compaction` section is honoured here. Everything else in the config is strict
-   * tier and belongs to the context that was assembled from it; reading the file is not
-   * licence to apply the rest of it mid-context.
-   *
-   * The model's context window comes from the running context's entry (`contextWindow`, a
-   * getter because an in-session model switch moves it), so one reader serves every context
-   * the Session opens and caps the threshold against the model that is running. A parse that
-   * fails throws: the engine keeps the settings in force and warns once, which is the right
-   * answer for a file being rewritten badly.
-   */
   private compactionReader(
-    contextWindow: () => number | undefined,
+    modelEntryGetter: () => ModelEntry | undefined,
     scratchpadDir: string,
   ): () => Promise<CompactionSettings> {
     const { root, projectId, agentId } = this.state;
     const configPath = systemConfigPath(root, projectId, agentId);
+    const projConfigPath = projectConfigPath(root, projectId);
     let cachedKey: string | null = null;
     let cached: CompactionSettings | null = null;
-    return async (): Promise<CompactionSettings> => {
-      const stat = await fs.stat(configPath, { bigint: true });
-      const window = contextWindow();
-      const key = `${stat.mtimeNs}:${stat.size}:${stat.ino}:${window ?? "unknown"}`;
-      if (cached !== null && key === cachedKey) return cached;
-      const parsed = parseYaml(await fs.readFile(configPath, "utf8")) as unknown;
-      if (parsed === null || typeof parsed !== "object") {
-        throw new Error(`Invalid Agent State config: ${configPath} is empty or corrupted.`);
+    let lastErrorWarning: string | null = null;
+    const statSig = async (file: string): Promise<string> => {
+      try {
+        const s = await fs.stat(file, { bigint: true });
+        return `${s.mtimeNs}:${s.size}:${s.ino}`;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return "missing";
+        throw err;
       }
-      cached = resolveCompaction((parsed as SystemConfig).compaction, window, scratchpadDir);
-      cachedKey = key;
-      return cached;
+    };
+    return async (): Promise<CompactionSettings> => {
+      const [agentSig, projectSig] = await Promise.all([
+        statSig(configPath),
+        statSig(projConfigPath),
+      ]);
+      const entry = modelEntryGetter();
+      const modelKey = entry ? `${entry.provider}\0${entry.model_id}` : "";
+      const window = entry?.context_window;
+      const key = `${agentSig}|${projectSig}|${modelKey}|${window ?? "unknown"}`;
+      if (cached !== null && key === cachedKey) return cached;
+      try {
+        let agentRaw: string;
+        try {
+          agentRaw = await fs.readFile(configPath, "utf8");
+        } catch (err) {
+          throw new Error(
+            `Failed to read system_config.yaml: ${(err as NodeJS.ErrnoException).code ?? "io_error"}.`,
+          );
+        }
+        let parsed: unknown;
+        try {
+          parsed = parseYaml(agentRaw) as unknown;
+        } catch (yamlErr) {
+          throw new Error(formatSafeConfigSyntaxWarning("system_config.yaml", yamlErr));
+        }
+        if (parsed === null || typeof parsed !== "object") {
+          throw new Error("Invalid Agent State config: system_config.yaml is empty or corrupted.");
+        }
+        let projReadOnly: Awaited<ReturnType<typeof loadProjectConfigReadOnly>>;
+        try {
+          projReadOnly = await loadProjectConfigReadOnly(root, projectId);
+        } catch (tomlErr) {
+          throw new Error(formatSafeConfigSyntaxWarning(".project_config.toml", tomlErr));
+        }
+        const liveEntry =
+          entry !== undefined ? (getModel(projReadOnly.config, entry) ?? entry) : undefined;
+        cached = resolveCompaction(
+          projReadOnly.rawCompaction,
+          (parsed as SystemConfig).compaction,
+          liveEntry,
+          scratchpadDir,
+        );
+        cachedKey = key;
+        lastErrorWarning = null;
+        return cached;
+      } catch (err) {
+        const detail = err instanceof Error ? err.message : "configuration error";
+        if (cached !== null) {
+          if (lastErrorWarning !== detail) {
+            lastErrorWarning = detail;
+            process.stderr.write(
+              `[compaction] failed to reload compaction policy (${detail}); keeping previous valid policy.\n`,
+            );
+          }
+          return cached;
+        }
+        throw err;
+      }
+    };
+  }
+
+  private defaultProtectedPaths(): string[] {
+    const { root, projectId, agentId } = this.state;
+    return [
+      projectConfigPath(root, projectId),
+      agentVaultPath(root, projectId, agentId),
+      agentStateDir(root, projectId, agentId),
+    ];
+  }
+
+  private wrapRestorationPolicy(
+    sessionId: string,
+    explicit?: () => RestorationPolicy | undefined,
+  ): () => RestorationPolicy {
+    const { projectId, agentId } = this.state;
+    const ctx: ControlEnvContext = { projectId, agentId, sessionId };
+    return (): RestorationPolicy => {
+      const base = explicit ? explicit() : this.restorationPolicy?.(ctx);
+      const baseProtected = base?.protectedPaths ?? [];
+      return {
+        ...(base?.denyAll !== undefined ? { denyAll: base.denyAll } : {}),
+        ...(base?.readDisabled !== undefined ? { readDisabled: base.readDisabled } : {}),
+        ...(base?.interactiveApproval !== undefined
+          ? { interactiveApproval: base.interactiveApproval }
+          : {}),
+        ...(base?.readOnlyApproval !== undefined
+          ? { readOnlyApproval: base.readOnlyApproval }
+          : {}),
+        ...(base?.unattendedReadAllowed !== undefined
+          ? { unattendedReadAllowed: base.unattendedReadAllowed }
+          : {}),
+        ...(base?.maskPaths !== undefined ? { maskPaths: base.maskPaths } : {}),
+        protectedPaths: [...this.defaultProtectedPaths(), ...baseProtected],
+      };
     };
   }
 
@@ -1137,26 +1333,19 @@ export class Agent {
       environment: rt.environment,
       trace,
       openNextContext: rt.openNextContext,
-      // The first context's hooks; each context `openNextContext` opens brings its own.
       hooks: this.sessionHooks(rt.subagentRunner, context.hookPackages, spec),
 
       createBareLLM: rt.createBareLLM,
       compaction: context.compaction,
-      // Live tier: the baseline above is what this context opened on, and this is how every
-      // checkpoint after it asks the disk again.
-      readCompaction: this.compactionReader(rt.contextWindow, scratchpad),
+      readCompaction: this.compactionReader(rt.modelEntry, scratchpad),
       compactionToolGate: compactionToolGate(scratchpad),
-      // Where an input image lands when it becomes a path line (see SessionConfig.imagesDir).
       imagesDir: scratchpad,
       modelHasVision: context.modelEntry.vision !== false,
       modelSwitch: rt.modelSwitch,
       ...(context.maxTurns !== undefined ? { maxTurns: context.maxTurns } : {}),
-      // Sandbox command policy, strict-tier like the rest of the context (though
-      // Project-owned, never Agent State): read from disk when each context opens, so an
-      // edit applies at the Session's next rotation. Absent config means the factory rule
-      // set, on. Tool permissions need no seam of their own: Session.toolPermission
-      // answers from the Environment's toolset, which each rotation re-equips.
       commandPolicy: rt.commandPolicy,
+      restorationPolicy: this.wrapRestorationPolicy(spec.sessionId),
+      createIsolatedCompactionClient: rt.createIsolatedCompactionClient,
       ...extras,
     });
   }
@@ -1259,6 +1448,9 @@ export class Agent {
                 ...(parentAgent.controlEnv ? { controlEnv: parentAgent.controlEnv } : {}),
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
+                ...(parentAgent.restorationPolicy
+                  ? { restorationPolicy: parentAgent.restorationPolicy }
+                  : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
               })
             : parentAgent;
@@ -1310,6 +1502,9 @@ export class Agent {
                 ...(parentAgent.controlEnv ? { controlEnv: parentAgent.controlEnv } : {}),
                 ...(parentAgent.pathPrepend ? { pathPrepend: parentAgent.pathPrepend } : {}),
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
+                ...(parentAgent.restorationPolicy
+                  ? { restorationPolicy: parentAgent.restorationPolicy }
+                  : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
               });
         const childSession = await childAgent.resumeSession({ sessionId });
@@ -1636,23 +1831,47 @@ export class Agent {
       try {
         next = await this.assembleContext(spec, entry);
       } catch (err) {
-        if (modelRef) throw err;
-        const message = err instanceof Error ? err.message : String(err);
+        const safeErr =
+          err instanceof Error && err.name === "YAMLParseError"
+            ? new Error(formatSafeConfigSyntaxWarning("system_config.yaml", err))
+            : err;
+        if (modelRef) throw safeErr;
+        const message = safeErr instanceof Error ? safeErr.message : String(safeErr);
         next = current;
         process.stderr.write(
           `[penguin] the next context could not be assembled from the Agent State: ${message}; reopening the configuration in force.\n`,
         );
       }
-      equip(next);
+      // Prepare target tools and LLM WITHOUT mutating the outgoing Environment or `current`.
+      // Commit adopts the staged environment/context only once durable closure succeeds; abort
+      // discards any staged resources while leaving the running context completely intact.
+      const prepared = await environment.prepareTools({
+        toolConfig: next.toolConfig,
+        vault: next.vault,
+      });
+      if (prepared.pendingServers.length > 0) emit(mcpConnectBegin(prepared.pendingServers));
+      if (prepared.pendingServers.length > 0) {
+        emit(mcpConnectEnd(mcpConnectOutcome(prepared.mcpResults)));
+      }
+      emit(toolListReady(prepared.tools));
       let llm: GenerativeModel;
       try {
-        ({ llm } = await openAssembled(next, emit));
+        llm = buildLLM(next, prepared.tools);
       } catch (err) {
-        equip(current);
+        prepared.abort();
         throw err;
       }
-      current = next;
-      return { llm, ...contextFacts(next) };
+      return {
+        llm,
+        ...contextFacts(next),
+        onCommit: () => {
+          prepared.commit(visionDescriberFor(next.modelEntry) ?? null);
+          current = next;
+        },
+        onAbort: () => {
+          prepared.abort();
+        },
+      };
     };
 
     // Bare LLM for one-off out-of-band requests (meta requests like generateTitle): the
@@ -1711,6 +1930,107 @@ export class Agent {
         current = next;
         return contextFacts(next);
       },
+      checkTargetHeadroom: async (ref, mandatoryPayloadTokens) => {
+        const entry = await this.modelEntryOnDisk(ref);
+        if (!entry || entry.context_window === undefined) return;
+        const targetCtx = await this.assembleContext(spec, entry).catch(() => null);
+        const targetThreshold = targetCtx
+          ? (targetCtx.compaction?.maxContextLength ?? 0)
+          : (current.compaction?.maxContextLength ?? 0);
+        const targetPostRatio = targetCtx
+          ? targetCtx.compaction?.postTurnRatio
+          : current.compaction?.postTurnRatio;
+        const limits = computeHeadroomLimits({
+          contextWindow: entry.context_window,
+          effectiveThreshold: targetThreshold,
+          ...(targetPostRatio !== undefined ? { postTurnRatio: targetPostRatio } : {}),
+        });
+        if (!Number.isFinite(limits.windowCeiling)) return;
+        const approxSysTokens = approximateTokens((targetCtx ?? current).systemPrompt);
+        const targetTools = (targetCtx ?? current).toolConfig.customTools ?? [];
+        const approxTargetToolTokens =
+          targetTools.length > 0 ? approximateTokens(JSON.stringify(targetTools)) : 0;
+        if (
+          approxSysTokens + approxTargetToolTokens + mandatoryPayloadTokens >
+          limits.windowCeiling
+        ) {
+          throw new ModelSwitchRefusedError(
+            "context_exceeds_target",
+            `Conversation mandatory payload exceeds target model ${formatModelRef(ref)} context window ceiling.`,
+          );
+        }
+      },
+      rollbackOpenedContext: () => {
+        // Staged target preparation (`environment.prepareTools`) never mutates `current` or
+        // `environment` until `onCommit()`, so aborting a switch leaves the outgoing context intact.
+      },
+    };
+
+    const createIsolatedCompactionClient = async (
+      req: IsolatedCompactionClientRequest,
+    ): Promise<IsolatedCompactionClientHandle | null> => {
+      if (req.model !== undefined) {
+        const auxRef: ModelRef = {
+          provider: req.model.provider,
+          model_id: req.model.modelId,
+        };
+        const auxEntry = await this.modelEntryOnDisk(auxRef);
+        if (!auxEntry) {
+          return null;
+        }
+        try {
+          const llm = new GenerativeModel({
+            modelId: auxEntry.model_id,
+            toolCallIds,
+            ...credentialsFor(auxEntry),
+            tools: [],
+            systemPrompt:
+              "You are a context compaction assistant. Produce a faithful, concise summary wrapped in [summary]...[/summary] tags.",
+            ...(auxEntry.context_window !== undefined
+              ? { contextWindow: auxEntry.context_window }
+              : {}),
+            ...(auxEntry.max_tokens !== undefined ? { maxTokens: auxEntry.max_tokens } : {}),
+            thinkingLevel: "none",
+            sessionId,
+            ...(current.requestTimeoutMs !== undefined
+              ? { requestTimeoutMs: current.requestTimeoutMs }
+              : {}),
+          });
+          return {
+            llm,
+            provider: auxEntry.provider,
+            modelId: auxEntry.model_id,
+            vision: auxEntry.vision !== false,
+          };
+        } catch {
+          return null;
+        }
+      }
+
+      // Ephemeral isolated client on the active model (`overflow_trim_head`).
+      const activeEntry = current.modelEntry;
+      const llm = new GenerativeModel({
+        modelId: activeEntry.model_id,
+        toolCallIds,
+        ...credentialsFor(activeEntry),
+        tools: [...req.tools],
+        systemPrompt: current.systemPrompt,
+        ...(activeEntry.context_window !== undefined
+          ? { contextWindow: activeEntry.context_window }
+          : {}),
+        ...(current.maxTokens !== undefined ? { maxTokens: current.maxTokens } : {}),
+        ...(current.thinkingLevel !== undefined ? { thinkingLevel: current.thinkingLevel } : {}),
+        sessionId,
+        ...(current.requestTimeoutMs !== undefined
+          ? { requestTimeoutMs: current.requestTimeoutMs }
+          : {}),
+      });
+      return {
+        llm,
+        provider: activeEntry.provider,
+        modelId: activeEntry.model_id,
+        vision: activeEntry.vision !== false,
+      };
     };
 
     return {
@@ -1718,7 +2038,8 @@ export class Agent {
       bootstrap,
       openNextContext,
       commandPolicy: () => current.commandPolicy,
-      contextWindow: () => current.modelEntry.context_window,
+      modelEntry: () => current.modelEntry,
+      createIsolatedCompactionClient,
       modelSwitch,
 
       createBareLLM,
@@ -1780,10 +2101,16 @@ export class Agent {
         }),
       );
     });
+    const compaction = installed.flatMap((hook) =>
+      (hook.compaction ?? []).map((cmd) =>
+        scriptCompactionHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+      ),
+    );
     return {
       stop,
       preToolUse,
       userPrompt,
+      compaction,
       spawnSubagent: async (request: HookSubagentRequest, approve?: ApproveFn) => {
         const handle = await runner.spawn({
           ...(request.agentId !== undefined ? { agentId: request.agentId } : {}),

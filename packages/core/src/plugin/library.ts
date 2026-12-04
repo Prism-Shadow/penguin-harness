@@ -111,6 +111,7 @@ export interface HookPackageContribution {
   stop?: HookCommand[];
   pre_tool_use?: HookCommand[];
   user_prompt?: HookCommand[];
+  compaction?: HookCommand[];
 }
 
 /** One vault key a plugin's MCP server needs before it can connect. */

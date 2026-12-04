@@ -36,12 +36,19 @@ import type {
 } from "../interfaces/index.js";
 import { SUBAGENT_THINKING_LEVELS } from "../interfaces/index.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
+import { fileLockKey, withFileLock } from "../internal/file-lock.js";
 import { NPM_PACKAGE_NAME } from "../plugin/package-json.js";
 import { isValidFeatureIdent } from "../plugin/table.js";
 import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
+import {
+  applyCompactionPolicyPatch,
+  parseCompactionPolicyLenient,
+  validateCompactionPolicyWrite,
+} from "./compaction-config.js";
+import type { CompactionPolicyLayer, CompactionPolicyPatch } from "./compaction-config.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
-import { projectConfigPath } from "./paths.js";
+import { legacyProjectDir, projectConfigPath, projectDir } from "./paths.js";
 
 /** Model reference: a `(provider, model_id)` pair (never string-concatenated anywhere). */
 export interface ModelRef {
@@ -246,6 +253,12 @@ export interface ProjectConfig {
    * key, and dropping `enabled` falls back to on.
    */
   command_policy?: CommandPolicyConfig;
+  /**
+   * Project-wide session compaction policy defaults (`[compaction]`): inherited per field by
+   * every Agent in the Project unless overridden in `agent_state/system_config.yaml` (PRFC-0046).
+   * Omitted by default (`defaultProjectConfig()` never seeds it). Loaded tolerantly per field.
+   */
+  compaction?: CompactionPolicyLayer;
   /**
    * The plugin packages this Project asks its deployment to run: the `[plugins]` table,
    * keyed by package name, in the shape of Cargo's `[dependencies]` —
@@ -870,6 +883,14 @@ export function projectConfigFromTable(
   const tools = parseToolModelTable(parsed.tools);
   const defaultChat = parseDefaultChat(parsed.default_chat);
   const commandPolicy = parseCommandPolicy(parsed.command_policy);
+  const compactionParsed =
+    parsed.compaction !== undefined
+      ? parseCompactionPolicyLenient(parsed.compaction, { scope: "project" }).layer
+      : undefined;
+  const compaction =
+    compactionParsed !== undefined && Object.keys(compactionParsed).length > 0
+      ? compactionParsed
+      : undefined;
   const plugins = parsePluginTables(parsed.plugins);
   const providers = parseProviderTable(parsed.providers);
   return {
@@ -879,9 +900,79 @@ export function projectConfigFromTable(
     ...(tools !== undefined ? { tools } : {}),
     ...(defaultChat !== undefined ? { default_chat: defaultChat } : {}),
     ...(commandPolicy !== undefined ? { command_policy: commandPolicy } : {}),
+    ...(compaction !== undefined ? { compaction } : {}),
     ...(plugins !== undefined ? { plugins } : {}),
     ...(providers !== undefined ? { providers } : {}),
     models: ((parsed.models as unknown[] | undefined) ?? []).map((m) => assertModelEntry(file, m)),
+  };
+}
+
+/**
+ * Pure read-only resolver for a Project's directory on disk: returns `<root>/projects/<id>`
+ * when it exists, falling back to the unmigrated legacy `<root>/<id>` when that directory
+ * exists on disk, without performing any migration or disk writes.
+ */
+export async function resolveProjectDirReadOnly(
+  root: string,
+  projectId: string,
+): Promise<{ dir: string; exists: boolean }> {
+  const current = projectDir(root, projectId);
+  try {
+    await fs.access(current);
+    return { dir: current, exists: true };
+  } catch {
+    // Fall through to check legacy `<root>/<projectId>` layout read-only.
+  }
+  const legacy = legacyProjectDir(root, projectId);
+  try {
+    await fs.access(legacy);
+    return { dir: legacy, exists: true };
+  } catch {
+    return { dir: current, exists: false };
+  }
+}
+
+/**
+ * Pure read-only loader for `.project_config.toml` that NEVER performs write-back migrations and
+ * also returns raw lenient `[compaction]` warnings for read-only
+ * inspection (`penguin config compaction show`, `penguin session compact --dry-run`).
+ * Inspects `<root>/projects/<id>` first and falls back read-only to legacy `<root>/<id>`.
+ */
+export async function loadProjectConfigReadOnly(
+  root: string,
+  projectId: string,
+): Promise<{
+  config: ProjectConfig;
+  rawCompaction: unknown;
+  compactionWarnings: string[];
+  exists: boolean;
+}> {
+  const resolved = await resolveProjectDirReadOnly(root, projectId);
+  const file = path.join(resolved.dir, ".project_config.toml");
+  let raw: string;
+  try {
+    raw = await fs.readFile(file, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      return {
+        config: defaultProjectConfig(),
+        rawCompaction: undefined,
+        compactionWarnings: [],
+        exists: false,
+      };
+    }
+    throw err;
+  }
+  const table = parseProjectConfigToml(raw);
+  const compactionWarnings =
+    table.compaction !== undefined
+      ? parseCompactionPolicyLenient(table.compaction, { scope: "project" }).warnings
+      : [];
+  return {
+    config: projectConfigFromTable(file, table),
+    rawCompaction: table.compaction,
+    compactionWarnings,
+    exists: true,
   };
 }
 
@@ -890,10 +981,33 @@ export function projectConfigFromTable(
  * which core's typed loader (loadProjectConfig) drops. Consumers that read and rewrite the
  * complete file (the server's project config store) parse through this so every reader of the
  * file shares one TOML parser without each declaring its own.
+ *
+ * Syntax errors are sanitized to strip source-line code frames so neighboring `api_key` values
+ * never leak into CLI stderr, logs, or API error responses.
  */
 export function parseProjectConfigToml(text: string): Record<string, unknown> {
-  // Defensive: parseToml may return null/undefined for an empty file, and destructuring it would throw a TypeError.
-  return (parseToml(text) ?? {}) as Record<string, unknown>;
+  try {
+    // Defensive: parseToml may return null/undefined for an empty file, and destructuring it would throw a TypeError.
+    return (parseToml(text) ?? {}) as Record<string, unknown>;
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const headline = rawMsg.split(/\r?\n/, 1)[0]?.trim() || "Invalid TOML document";
+    const line =
+      err && typeof err === "object" && typeof (err as { line?: unknown }).line === "number"
+        ? (err as { line: number }).line
+        : undefined;
+    const column =
+      err && typeof err === "object" && typeof (err as { column?: unknown }).column === "number"
+        ? (err as { column: number }).column
+        : undefined;
+    const location =
+      line !== undefined
+        ? column !== undefined
+          ? ` (line ${line}, column ${column})`
+          : ` (line ${line})`
+        : "";
+    throw new Error(`${headline}${location}`);
+  }
 }
 
 /**
@@ -992,6 +1106,36 @@ function renderPluginsToml(plugins: Record<string, unknown>): string {
   return blocks.join("\n\n");
 }
 
+function renderCompactionToml(compaction: Record<string, unknown>): string {
+  const scalarLines: string[] = [];
+  const subTables: string[] = [];
+  for (const [key, val] of Object.entries(compaction)) {
+    if (val === undefined) continue;
+    if (key === "summarize_model" && isModelRefShape(val)) {
+      scalarLines.push(`summarize_model = ${tomlInlineRef(val)}`);
+      continue;
+    }
+    if (isTable(val) && !(val instanceof Date)) {
+      const entries = Object.entries(val).filter(([, v]) => v !== undefined);
+      if (entries.length === 0) continue;
+      subTables.push(
+        [
+          `[compaction.${tomlKey(key)}]`,
+          ...entries.map(([k, v]) => `${tomlKey(k)} = ${tomlInlineValue(v)}`),
+        ].join("\n"),
+      );
+      continue;
+    }
+    scalarLines.push(`${tomlKey(key)} = ${tomlInlineValue(val)}`);
+  }
+  const blocks: string[] = [];
+  if (scalarLines.length > 0) {
+    blocks.push(["[compaction]", ...scalarLines].join("\n"));
+  }
+  blocks.push(...subTables);
+  return blocks.join("\n\n");
+}
+
 /**
  * Renders the full text of `.project_config.toml` — the **single source of the write format
  * site-wide** (shared by core's saveProjectConfig and the interface layer's full-table write, to
@@ -1038,6 +1182,11 @@ export function renderProjectConfigToml(data: Record<string, unknown>): string {
     }
     if (key === "plugins" && isTable(value)) {
       tables.push(renderPluginsToml(value));
+      continue;
+    }
+    if (key === "compaction" && isTable(value)) {
+      const renderedCompaction = renderCompactionToml(value);
+      if (renderedCompaction !== "") tables.push(renderedCompaction);
       continue;
     }
     const rendered = stringifyToml({ [key]: value }).trim();
@@ -1350,6 +1499,134 @@ export async function removeModel(
   }
   await saveProjectConfig(root, projectId, cfg);
   return cfg;
+}
+
+/**
+ * Cross-process + in-process exclusive lock for `.project_config.toml` read-modify-write updates
+ * (uses both `withFileLock` in-process and an exclusive `.lock` sidecar file across processes).
+ */
+async function withProjectConfigLock<T>(file: string, fn: () => Promise<T>): Promise<T> {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const key = await fileLockKey(file);
+  return withFileLock(key, async () => {
+    const lockPath = `${file}.lock`;
+    const maxAttempts = 200;
+    const staleMs = 30_000;
+    let handle: fs.FileHandle | null = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        handle = await fs.open(lockPath, "wx", 0o600);
+        await handle.writeFile(`${process.pid}\n`, "utf8");
+        break;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+        try {
+          const st = await fs.stat(lockPath);
+          if (Date.now() - st.mtimeMs > staleMs) {
+            await fs.unlink(lockPath).catch(() => undefined);
+            continue;
+          }
+        } catch {
+          continue;
+        }
+        await new Promise((r) => setTimeout(r, Math.min(50, 5 + attempt * 2)));
+      }
+    }
+    if (!handle) {
+      throw new Error(`Timed out waiting for lock on ${file}.`);
+    }
+    try {
+      return await fn();
+    } finally {
+      await handle.close().catch(() => undefined);
+      await fs.unlink(lockPath).catch(() => undefined);
+    }
+  });
+}
+
+/**
+ * Updates `.project_config.toml` `[compaction]` via a strict validated patch, preserving all
+ * unrelated TOML tables and secrets on disk. Drops `[compaction]` if empty.
+ */
+export async function updateProjectCompactionConfig(
+  root: string,
+  projectId: string,
+  patch: CompactionPolicyPatch,
+): Promise<CompactionPolicyLayer | undefined> {
+  const file = projectConfigPath(root, projectId);
+  return withProjectConfigLock(file, async () => {
+    let table: Record<string, unknown> = {};
+    try {
+      const raw = await fs.readFile(file, "utf8");
+      table = parseProjectConfigToml(raw);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    const next = applyCompactionPolicyPatch(table.compaction, patch, { scope: "project" });
+    if (Object.keys(next).length === 0) {
+      delete table.compaction;
+    } else {
+      table.compaction = next;
+    }
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await atomicWriteFile(file, renderProjectConfigToml(table), {
+      mode: 0o600,
+      followSymlinks: true,
+    });
+    return Object.keys(next).length > 0 ? next : undefined;
+  });
+}
+
+/** Replaces `.project_config.toml` `[compaction]` with a strictly validated whole policy (or clears it when empty). */
+export async function setProjectCompactionConfig(
+  root: string,
+  projectId: string,
+  rawCompaction: unknown,
+): Promise<CompactionPolicyLayer | undefined> {
+  const validated =
+    rawCompaction === undefined || rawCompaction === null
+      ? {}
+      : validateCompactionPolicyWrite(rawCompaction, { scope: "project" });
+  const file = projectConfigPath(root, projectId);
+  return withProjectConfigLock(file, async () => {
+    let table: Record<string, unknown> = {};
+    try {
+      const raw = await fs.readFile(file, "utf8");
+      table = parseProjectConfigToml(raw);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    if (Object.keys(validated).length === 0) {
+      delete table.compaction;
+    } else {
+      table.compaction = validated;
+    }
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await atomicWriteFile(file, renderProjectConfigToml(table), {
+      mode: 0o600,
+      followSymlinks: true,
+    });
+    return Object.keys(validated).length > 0 ? validated : undefined;
+  });
+}
+
+/** Removes `[compaction]` from `.project_config.toml`, preserving all unrelated tables and secrets. */
+export async function resetProjectCompactionConfig(root: string, projectId: string): Promise<void> {
+  const file = projectConfigPath(root, projectId);
+  let table: Record<string, unknown>;
+  try {
+    const raw = await fs.readFile(file, "utf8");
+    table = parseProjectConfigToml(raw);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw err;
+  }
+  if (table.compaction === undefined) return;
+  delete table.compaction;
+  await atomicWriteFile(file, renderProjectConfigToml(table), {
+    mode: 0o600,
+    followSymlinks: true,
+  });
 }
 
 /** Whether two paired references name the same entry. Both halves must match — the pair is the config's unique key. */

@@ -30,6 +30,7 @@ import {
   shortSessionId,
 } from "@prismshadow/penguin-server/cli";
 import { checkSessionTitle, renameSession, resolveSessionTarget } from "../server-session.js";
+import { registerCompactCommand } from "./compact.js";
 import { registerInputCommand } from "./input.js";
 import { registerLogCommand } from "./log.js";
 import { registerLsCommand } from "./ls.js";
@@ -43,6 +44,7 @@ export function registerSessionCommand(session: Command, t: Messages): void {
   registerLsCommand(session, t);
   registerLogCommand(session, t);
   registerInputCommand(session, t);
+  registerCompactCommand(session, t);
   session
     .command("rename")
     .description(t.session.renameDesc)

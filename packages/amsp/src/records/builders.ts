@@ -262,14 +262,27 @@ export function sessionUpdate(
   return event({ type: "session_update", ...update });
 }
 
+export interface RequestBeginOptions {
+  provider?: string;
+  modelId?: string;
+  isolated?: true;
+}
+
 /**
  * request begin event: marks the start of one LLM Request, stamped with the effective thinking
- * level the request goes out at (omitted when none is sent).
+ * level the request goes out at (omitted when none is sent) and optional isolated compaction
+ * model attribution.
  */
-export function requestBegin(thinkingLevel?: ThinkingLevelName): AmspRecord<RequestBeginPayload> {
+export function requestBegin(
+  thinkingLevel?: ThinkingLevelName,
+  options: RequestBeginOptions = {},
+): AmspRecord<RequestBeginPayload> {
   return event({
     type: "request_begin",
     ...(thinkingLevel !== undefined ? { thinking_level: thinkingLevel } : {}),
+    ...(options.provider !== undefined ? { provider: options.provider } : {}),
+    ...(options.modelId !== undefined ? { model_id: options.modelId } : {}),
+    ...(options.isolated === true ? { isolated: true } : {}),
   });
 }
 

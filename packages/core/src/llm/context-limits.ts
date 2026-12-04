@@ -231,3 +231,39 @@ export function effectiveMaxContextLength(configured: number, contextWindow: unk
   const window = resolveContextWindow(contextWindow) ?? DEFAULT_CONTEXT_WINDOW;
   return Math.min(configured, window - compactionReserve(window));
 }
+
+export type CompactionThresholdMode = "automatic" | "manual" | "disabled";
+
+export interface ResolvedCompactionThreshold {
+  mode: CompactionThresholdMode;
+  /** Effective compaction trigger in tokens (`> 0` when enabled, `-1` when disabled). */
+  threshold: number;
+  /** Usable integer context window `W` (or assumed `DEFAULT_CONTEXT_WINDOW`). */
+  window: number;
+}
+
+/**
+ * Resolves the effective compaction threshold (PRFC-0045 / PRFC-0046):
+ * - `maxContextLength === undefined || maxContextLength === "auto"` -> automatic
+ *   `min(DEFAULT_MAX_CONTEXT_LENGTH, W - reserve(W))`
+ * - `typeof maxContextLength === "number" && maxContextLength <= 0` -> disabled (`-1`)
+ * - `typeof maxContextLength === "number" && maxContextLength > 0` -> manual `min(n, W - reserve(W))`
+ */
+export function resolveCompactionThreshold(
+  maxContextLength: number | "auto" | undefined,
+  contextWindow: unknown,
+): ResolvedCompactionThreshold {
+  const window = Math.floor(resolveContextWindow(contextWindow) ?? DEFAULT_CONTEXT_WINDOW);
+  if (typeof maxContextLength === "number" && maxContextLength <= 0) {
+    return { mode: "disabled", threshold: -1, window };
+  }
+  const windowCap = Math.max(1, window - compactionReserve(window));
+  if (typeof maxContextLength === "number") {
+    return { mode: "manual", threshold: Math.min(Math.floor(maxContextLength), windowCap), window };
+  }
+  return {
+    mode: "automatic",
+    threshold: Math.min(DEFAULT_MAX_CONTEXT_LENGTH, windowCap),
+    window,
+  };
+}

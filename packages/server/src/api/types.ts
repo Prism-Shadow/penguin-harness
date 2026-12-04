@@ -1366,6 +1366,7 @@ export { HOST_COMMANDS, LEGACY_HOST_COMMANDS } from "@prismshadow/penguin-librar
 export type {
   AgentArchiveQuery,
   AgentCompactionConfigDto,
+  AgentCompactionConfigUpdateDto,
   AgentConfigDto,
   AgentConfigResponse,
   AgentConfigUpdateRequest,
@@ -2164,6 +2165,13 @@ export interface GoalResponse {
  *   the target: a Session whose own model can no longer be reached is loaded for the switch
  *   anyway, and hands its history over.
  */
+export interface SessionCompactRequest {
+  /** Optional focus instruction (`<= 4,000` trimmed chars) guiding `summarize` and recorded in the opening. */
+  focus?: string;
+  /** What to do when the Session is currently running a Task (`"reject"` returns 409; `"queue"` queues for the next turn boundary). */
+  whenBusy?: "reject" | "queue";
+}
+
 export interface SessionSwitchModelRequest {
   /** Provider group of the target model. */
   provider: string;
@@ -2176,11 +2184,39 @@ export interface SessionSwitchModelRequest {
 export interface TaskCreateResponse {
   /** Current actual session_id: a Trace-less invalid Session self-heals and returns a new id; the frontend updates its route accordingly. */
   sessionId: string;
-  /** True when `queueIfBusy`, `interrupt` or `steerIfBusy` enqueued the input instead of starting it (absent/false: the task started). */
+  /** True when `queueIfBusy`, `interrupt`, `steerIfBusy`, or `whenBusy: "queue"` enqueued instead of starting immediately. */
   queued?: boolean;
   /** True when `steerIfBusy` gave the input to the running Task as steering (no new Task). */
   steered?: boolean;
 }
+
+export interface CompactionHookSummaryDto {
+  packageName: string;
+  command: string;
+  timeout?: number;
+}
+
+export interface CompactionConfigInspectResponse {
+  scope: "project" | "agent";
+  projectId: string;
+  agentId?: string;
+  model?: {
+    provider: string;
+    modelId: string;
+    contextWindow?: number;
+  };
+  projectLayer: import("@prismshadow/penguin-core").CompactionPolicyLayer;
+  agentLayer?: Record<string, unknown>;
+  resolved: import("@prismshadow/penguin-core").ResolvedCompactionPolicy;
+  hooks?: {
+    enabled: boolean;
+    compaction: CompactionHookSummaryDto[];
+    stop: CompactionHookSummaryDto[];
+  };
+  warnings: string[];
+}
+
+export type { CompactionPreviewResult } from "@prismshadow/penguin-core";
 
 /**
  * POST /api/sessions/:id/interrupt: send one waiting message now — the queued follow-up

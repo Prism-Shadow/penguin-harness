@@ -71,11 +71,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   CHAT_APPROVAL_MODES,
+  applyCompactionPolicyPatch,
   atomicWriteFile,
   DEFAULT_CHAT_THINKING_LEVELS,
   DEFAULT_COMMAND_POLICY_RULES,
   commandPolicyPatternError,
   effectiveCommandPolicyRules,
+  loadProjectConfigReadOnly,
   parseCommandPolicy,
   parsePluginTables,
   pluginTablesToToml,
@@ -98,6 +100,7 @@ import {
   renderProjectConfigToml,
   resolveEntryCredential,
   userText,
+  validateCompactionPolicyWrite,
 } from "@prismshadow/penguin-core";
 import {
   MODELSCOPE_PROVIDER_ID,
@@ -122,6 +125,8 @@ import {
 } from "@prismshadow/penguin-library-model/model-catalog/seed";
 import { sameClientType, sameEndpoint } from "@prismshadow/penguin-core/model-connection";
 import type {
+  CompactionPolicyLayer,
+  CompactionPolicyPatch,
   PluginTables,
   CommandPolicyRule,
   GenerativeModelConfig,
@@ -1278,6 +1283,103 @@ export class ProjectConfigService implements ProjectConfigStore {
     const raw = await this.readRaw(projectId);
     await this.writeRaw(projectId, { ...raw, plugins: pluginTablesToToml(tables) });
     return this.getPluginTables(projectId);
+  }
+
+  /**
+   * Pure read-only inspection of Project `[compaction]` and model metadata: never runs write-back
+   * migrations and never exposes `api_key` or provider credentials.
+   */
+  async getCompactionReadOnly(projectId: string): Promise<{
+    rawCompaction: unknown;
+    compactionWarnings: string[];
+    defaultModel?: ModelRef;
+    models: Array<{
+      provider: string;
+      model_id: string;
+      context_window?: number;
+    }>;
+  }> {
+    const loaded = await loadProjectConfigReadOnly(this.root, projectId);
+    return {
+      rawCompaction: loaded.rawCompaction,
+      compactionWarnings: loaded.compactionWarnings,
+      ...(loaded.config.default_model !== undefined
+        ? { defaultModel: loaded.config.default_model }
+        : {}),
+      models: loaded.config.models.map((m) => ({
+        provider: m.provider,
+        model_id: m.model_id,
+        ...(m.context_window !== undefined ? { context_window: m.context_window } : {}),
+      })),
+    };
+  }
+
+  /** Strictly validates and applies a partial patch to Project `[compaction]` under the per-project write lock. */
+  async updateCompaction(
+    projectId: string,
+    patch: CompactionPolicyPatch,
+  ): Promise<CompactionPolicyLayer | undefined> {
+    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
+      // Validate against a pure read-only load of the latest file FIRST so a rejected 400 patch
+      // never triggers `readRaw()` migration write-backs on `.project_config.toml`, while running
+      // under the lock so concurrent patches never overwrite each other.
+      const latest = await loadProjectConfigReadOnly(this.root, projectId);
+      let nextCompaction: CompactionPolicyLayer;
+      try {
+        nextCompaction = applyCompactionPolicyPatch(latest.rawCompaction, patch, {
+          scope: "project",
+        });
+      } catch (err) {
+        throw badRequest(err instanceof Error ? err.message : String(err));
+      }
+      const raw = await this.readRaw(projectId);
+      const next: RawTable = { ...raw };
+      if (Object.keys(nextCompaction).length === 0) {
+        delete next.compaction;
+      } else {
+        next.compaction = nextCompaction;
+      }
+      await this.writeRaw(projectId, next);
+      return Object.keys(nextCompaction).length > 0 ? nextCompaction : undefined;
+    });
+  }
+
+  /** Strictly validates and replaces Project `[compaction]` whole (or clears when empty/null) under the per-project write lock. */
+  async setCompaction(
+    projectId: string,
+    rawCompaction: unknown,
+  ): Promise<CompactionPolicyLayer | undefined> {
+    return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
+      let validated: CompactionPolicyLayer;
+      try {
+        validated =
+          rawCompaction === undefined || rawCompaction === null
+            ? {}
+            : validateCompactionPolicyWrite(rawCompaction, { scope: "project" });
+      } catch (err) {
+        throw badRequest(err instanceof Error ? err.message : String(err));
+      }
+      const raw = await this.readRaw(projectId);
+      const next: RawTable = { ...raw };
+      if (Object.keys(validated).length === 0) {
+        delete next.compaction;
+      } else {
+        next.compaction = validated;
+      }
+      await this.writeRaw(projectId, next);
+      return Object.keys(validated).length > 0 ? validated : undefined;
+    });
+  }
+
+  /** Removes `[compaction]` from `.project_config.toml`, preserving all unrelated tables and secrets. */
+  async resetCompaction(projectId: string): Promise<void> {
+    await this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
+      const raw = await this.readRaw(projectId);
+      if (raw.compaction === undefined) return;
+      const next: RawTable = { ...raw };
+      delete next.compaction;
+      await this.writeRaw(projectId, next);
+    });
   }
 
   /**

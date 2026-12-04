@@ -82,6 +82,8 @@ export interface HookManifest {
   pre_tool_use: HookCommand[];
   /** User-prompt expansion commands: run on every Prompt the user submits, or — `trigger: "host"` — only when the host starts the flow the package owns (goal mode's start). */
   user_prompt: HookCommand[];
+  /** Compaction trigger commands, consulted at turn and Task checkpoints (PRFC-0046). */
+  compaction?: HookCommand[];
 }
 
 /** A plugin's hook package as read from the library: the manifest to install and its directory's files (relative path → text). */
@@ -412,6 +414,9 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
           stop: declaredHooks.stop,
           pre_tool_use: declaredHooks.pre_tool_use,
           user_prompt: declaredHooks.user_prompt,
+          ...(declaredHooks.compaction && declaredHooks.compaction.length > 0
+            ? { compaction: declaredHooks.compaction }
+            : {}),
         },
         files,
       };

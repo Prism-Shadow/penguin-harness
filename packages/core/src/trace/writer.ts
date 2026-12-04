@@ -21,6 +21,7 @@ import { dirname, join } from "node:path";
 
 import { isCompleteModelMessage, isEventMessage, isSessionMeta } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
+import { atomicWriteFile } from "../internal/atomic-write.js";
 import { formatLocalDate } from "../internal/dates.js";
 
 export interface WriterOptions {
@@ -127,6 +128,16 @@ export class Writer {
   currentPath(): string {
     const fileName = `${this.sessionId}_${formatIndex(this.index)}.jsonl`;
     return join(this.tracesDir, this.dateDir, fileName);
+  }
+
+  /** Current 1-based shard index. */
+  currentIndex(): number {
+    return this.index;
+  }
+
+  /** Root `traces` directory owning this Session's date folders. */
+  tracesRootDir(): string {
+    return this.tracesDir;
   }
 
   /**
@@ -245,6 +256,29 @@ export class Writer {
       // No torn-tail bookkeeping here: the first write to the new index re-probes and
       // reassigns the flag, so the previous shard's state cannot leak into the next file.
       this.index += 1;
+    });
+  }
+
+  /**
+   * Atomically advances to the next shard and publishes its complete initial header (`session_meta`,
+   * opener records, and any shard-head opening) via temp-file write + rename so a crash can never
+   * leave a half-written shard header on disk.
+   */
+  async rotateWithHeader(headerRecords: readonly AmspRecord[]): Promise<void> {
+    return this.enqueue(async () => {
+      const nextIndex = this.index + 1;
+      const nextPath = join(
+        this.tracesDir,
+        this.dateDir,
+        `${this.sessionId}_${formatIndex(nextIndex)}.jsonl`,
+      );
+      const recordable = headerRecords.filter(isRecordable);
+      await mkdir(dirname(nextPath), { recursive: true });
+      const content = recordable.map((m) => `${JSON.stringify(m)}\n`).join("");
+      await atomicWriteFile(nextPath, content);
+      this.index = nextIndex;
+      this.preparedIndex = nextIndex;
+      this.tornTail = false;
     });
   }
 }
