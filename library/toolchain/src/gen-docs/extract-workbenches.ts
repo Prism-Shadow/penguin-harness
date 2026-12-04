@@ -162,7 +162,7 @@ export function extractWorkbenches(
           tabs[0]?.title ||
           name,
         version,
-        appCenter: appCenterObj.show === true,
+        appCenter: appCenterObj.show !== false,
         onboarding: onboardingName === name,
         doc,
         tabs,

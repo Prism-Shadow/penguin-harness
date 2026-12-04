@@ -53,6 +53,39 @@ export {
 export type { ActivePluginRecord, DocsSyncPorts, DocsSyncResult, DocsSyncSlots };
 
 const MANAGED_MARKER = ".penguin-docs-managed.json";
+const syncChainsByRoot = new Map<string, Promise<unknown>>();
+
+function serializeByDir<T>(dir: string, fn: () => Promise<T>): Promise<T> {
+  const key = path.resolve(dir);
+  const prev = syncChainsByRoot.get(key) ?? Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  const settled = next
+    .then(
+      () => {},
+      () => {},
+    )
+    .finally(() => {
+      if (syncChainsByRoot.get(key) === settled) syncChainsByRoot.delete(key);
+    });
+  syncChainsByRoot.set(key, settled);
+  return next;
+}
+
+function statDocsTree(docsDir: string): Array<[string, number, number]> | null {
+  try {
+    const out: Array<[string, number, number]> = [];
+    for (const entry of fs.readdirSync(docsDir, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile() || entry.isSymbolicLink()) continue;
+      const abs = path.join(entry.parentPath, entry.name);
+      const st = fs.lstatSync(abs);
+      if (!st.isFile() || st.isSymbolicLink()) continue;
+      out.push([path.relative(docsDir, abs).split(path.sep).join("/"), st.size, st.mtimeMs]);
+    }
+    return out.sort((a, b) => a[0].localeCompare(b[0]));
+  } catch {
+    return null;
+  }
+}
 
 function isSymlinkSync(target: string): boolean {
   try {
@@ -94,7 +127,8 @@ function readPreviousMarker(outDir: string): ManagedMarker | null {
       parsed.version === 1 &&
       typeof parsed.fingerprint === "string" &&
       typeof parsed.bundleHash === "string" &&
-      Array.isArray(parsed.files)
+      Array.isArray(parsed.files) &&
+      parsed.files.every((f) => typeof f === "string")
     ) {
       return parsed as ManagedMarker;
     }
@@ -121,10 +155,14 @@ function pruneEmptyDirs(rootDir: string, relFile: string): void {
 
 /**
  * Synchronizes `<root>/docs` (`$PENGUIN_HOME/docs`) from the base `docs-bundle/` + the currently
- * active plugins' contributed `docs/` directories. Idempotent, atomic per file, symlink-safe, and
- * strictly bounded to managed files listed in `.penguin-docs-managed.json`.
+ * active plugins' contributed `docs/` directories.
+ *
+ * Trust model: `$PENGUIN_HOME/docs` is a server-managed directory for its emitted paths
+ * (`index.md`, `guides/`, `reference/`, `.penguin-docs-managed.json`). Unmanaged sibling files
+ * outside those paths are left untouched; stale managed files recorded in the marker are pruned.
+ * All writes to the same output directory are serialized across HMR generations.
  */
-export async function syncHomeDocs(options: {
+export function syncHomeDocs(options: {
   root: string;
   bundleDir?: string | null;
   assetsDir?: string | null;
@@ -135,6 +173,22 @@ export async function syncHomeDocs(options: {
   activePlugins?: ActivePluginRecord[];
 }): Promise<DocsSyncResult> {
   const outDir = path.join(options.root, "docs");
+  return serializeByDir(outDir, () => syncHomeDocsUnlocked(options, outDir));
+}
+
+async function syncHomeDocsUnlocked(
+  options: {
+    root: string;
+    bundleDir?: string | null;
+    assetsDir?: string | null;
+    serverPkgDir?: string | null;
+    host?: PluginHost | null;
+    library?: Pick<PluginLibrary, "list"> | null;
+    contributed?: readonly Contributed[];
+    activePlugins?: ActivePluginRecord[];
+  },
+  outDir: string,
+): Promise<DocsSyncResult> {
   const bundleDir =
     options.bundleDir ?? resolveDocsBundleDir(options.assetsDir, options.serverPkgDir);
   if (!bundleDir) {
@@ -171,15 +225,7 @@ export async function syncHomeDocs(options: {
           p: a.packageName,
           v: a.version,
           d: a.docsDir ?? null,
-          dm: a.docsDir
-            ? (() => {
-                try {
-                  return fs.statSync(path.join(a.docsDir, "plugin-index.json")).mtimeMs;
-                } catch {
-                  return null;
-                }
-              })()
-            : null,
+          df: a.docsDir ? statDocsTree(a.docsDir) : null,
           m: a.serverModules,
           s: a.skills,
           h: a.hooks,
@@ -195,7 +241,16 @@ export async function syncHomeDocs(options: {
     .slice(0, 24);
 
   const prev = readPreviousMarker(outDir);
-  if (prev && prev.fingerprint === fingerprint && fs.existsSync(path.join(outDir, "index.md"))) {
+  if (
+    prev &&
+    prev.fingerprint === fingerprint &&
+    prev.files.length > 0 &&
+    prev.files.every((rel) => {
+      if (!isSafeRel(rel)) return false;
+      const p = path.join(outDir, ...rel.split("/"));
+      return fs.existsSync(p) && !isSymlinkSync(p);
+    })
+  ) {
     return {
       updated: false,
       outDir,
@@ -241,30 +296,43 @@ export async function syncHomeDocs(options: {
   }
 
   // 2. Active plugins: contributed docs/ dir (DocsModule.entries or PluginLibraryModule.docs),
-  //    else minimal runtime overview page.
+  //    else minimal runtime overview page (also fallback when a plugin's docs dir is corrupt).
   const pluginIndices: MdPluginIndex[] = [];
   for (const rec of active) {
-    const docsDir =
-      rec.docsDir && fs.existsSync(path.join(rec.docsDir, "plugin-index.json"))
-        ? rec.docsDir
-        : null;
-    if (docsDir) {
-      const pIndex = JSON.parse(
-        fs.readFileSync(path.join(docsDir, "plugin-index.json"), "utf8"),
-      ) as MdPluginIndex;
-      pluginIndices.push(pIndex);
-      for (const entry of fs.readdirSync(docsDir, { recursive: true, withFileTypes: true })) {
-        if (!entry.isFile() || entry.name === "plugin-index.json") continue;
-        const abs = path.join(entry.parentPath, entry.name);
-        const rel = path.relative(docsDir, abs).split(path.sep).join("/");
-        const outRel = `reference/plugins/${rec.slug}/${rel}`;
-        const raw = fs.readFileSync(abs, "utf8");
-        await writeDynamic(
-          outRel,
-          rel === "index.md" ? `${raw.trimEnd()}\n${renderActiveStatusSection(rec)}` : raw,
-        );
+    let loadedContributed = false;
+    if (rec.docsDir) {
+      const idxPath = path.join(rec.docsDir, "plugin-index.json");
+      try {
+        const idxStat = fs.lstatSync(idxPath);
+        if (idxStat.isFile() && !idxStat.isSymbolicLink()) {
+          const pIndex = JSON.parse(fs.readFileSync(idxPath, "utf8")) as MdPluginIndex;
+          const entries: Array<[string, string]> = [];
+          for (const entry of fs.readdirSync(rec.docsDir, {
+            recursive: true,
+            withFileTypes: true,
+          })) {
+            if (!entry.isFile() || entry.isSymbolicLink() || entry.name === "plugin-index.json")
+              continue;
+            const abs = path.join(entry.parentPath, entry.name);
+            const st = fs.lstatSync(abs);
+            if (!st.isFile() || st.isSymbolicLink()) continue;
+            const rel = path.relative(rec.docsDir, abs).split(path.sep).join("/");
+            if (!isSafeRel(rel)) continue;
+            const raw = fs.readFileSync(abs, "utf8");
+            entries.push([
+              `reference/plugins/${rec.slug}/${rel}`,
+              rel === "index.md" ? `${raw.trimEnd()}\n${renderActiveStatusSection(rec)}` : raw,
+            ]);
+          }
+          pluginIndices.push(pIndex);
+          for (const [outRel, content] of entries) await writeDynamic(outRel, content);
+          loadedContributed = true;
+        }
+      } catch {
+        // fall back to minimal runtime overview if contributed docs are unreadable or malformed
       }
-    } else {
+    }
+    if (!loadedContributed) {
       const overview = renderMinimalPluginOverview(rec);
       pluginIndices.push(overview.index);
       await writeDynamic(`reference/plugins/${rec.slug}/index.md`, overview.markdown);
@@ -318,14 +386,29 @@ export function createDocsSync(ports: DocsSyncPorts): DocsSync {
   let rerunRequested = false;
 
   const runSerialized = async (): Promise<DocsSyncResult> => {
+    if (ports.isDisposed?.()) {
+      return {
+        updated: false,
+        skippedReason: "disposed",
+        outDir: path.join(ports.config.root, "docs"),
+        fileCount: 0,
+        activePlugins: [],
+      };
+    }
     if (inflight) {
       rerunRequested = true;
       return inflight;
     }
     const run = async (): Promise<DocsSyncResult> => {
-      let last: DocsSyncResult;
+      let last: DocsSyncResult = {
+        updated: false,
+        outDir: path.join(ports.config.root, "docs"),
+        fileCount: 0,
+        activePlugins: [],
+      };
       do {
         rerunRequested = false;
+        if (ports.isDisposed?.()) break;
         last = await syncHomeDocs({
           root: ports.config.root,
           assetsDir: ports.hmr.assetsDir(),
@@ -339,7 +422,7 @@ export function createDocsSync(ports: DocsSyncPorts): DocsSync {
             `[docs] updated ${last.outDir} (${last.fileCount} files, ${last.activePlugins.length} active plugins)`,
           );
         }
-      } while (rerunRequested);
+      } while (rerunRequested && !ports.isDisposed?.());
       return last;
     };
     inflight = run().finally(() => {

@@ -49,6 +49,10 @@ export class DocsModule {
   @Provide() docsSync!: DocsSync;
 
   setup(ctx: ClassCtx) {
+    let disposed = false;
+    ctx.effect(() => () => {
+      disposed = true;
+    });
     this.docsSync = createDocsSync({
       config: this.config,
       hmr: this.hmr,
@@ -56,6 +60,7 @@ export class DocsModule {
       log: this.log,
       serverPackageDir,
       contributed: ctx.contributions.entries ?? [],
+      isDisposed: () => disposed,
     });
   }
 }

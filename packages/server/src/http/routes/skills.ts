@@ -32,11 +32,14 @@ import type { AgentSkillsResponse } from "../../api/types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ServerConfig } from "../../config.js";
 
+import type { DocsSync } from "../../services/docs-sync.js";
+
 /** What this route group reaches — bound by its module (src/modules). */
 export interface SkillsRouteDeps {
   agentConfigService: AgentConfig;
   config: ServerConfig;
   access: Access;
+  docsSync?: DocsSync;
 }
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest, readJson, requireString, requireValidId } from "../validate.js";
@@ -308,6 +311,7 @@ export function agentSkillsRoutes(deps: SkillsRouteDeps): Hono<AppEnv> {
       throw new HttpError(404, "not_found", `Skill is not installed: ${name}`);
     }
     await removeSkill(deps.config.root, projectId, agentId, name);
+    void deps.docsSync?.sync().catch(() => {});
     return c.body(null, 204);
   });
 

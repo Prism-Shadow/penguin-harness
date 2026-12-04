@@ -34,6 +34,7 @@ export interface DocsSyncPorts {
   log: { line(text: string): void };
   serverPackageDir?: () => string | null;
   contributed?: readonly Contributed[];
+  isDisposed?: () => boolean;
 }
 
 export interface CustomWorkbenchRecord {

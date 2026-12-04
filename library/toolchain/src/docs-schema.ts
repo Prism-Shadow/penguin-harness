@@ -118,6 +118,8 @@ export interface MdPluginIndex {
   systemApps?: MdSystemAppSummary[];
   sessionWorkbenches?: MdSessionWorkbenchSummary[];
   slotContribs: Record<string, MdSlotContributorSummary[]>;
+  /** Relative paths of generated Markdown files owned by this docs directory. */
+  files?: string[];
 }
 
 export interface MdGuidePageEntry {
@@ -151,25 +153,54 @@ const WINDOWS_RESERVED = new Set([
   ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`),
 ]);
 
-/** Canonical kebab-case slug matching `packages/docs/references/src/jsdoc.ts`. */
+function fnv1aHex(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+function guardWindowsReserved(slug: string): string {
+  return WINDOWS_RESERVED.has(slug.split(".")[0]?.toLowerCase() ?? "") ? `_${slug}` : slug;
+}
+
+/** Canonical kebab-case, Windows-safe slug matching `packages/docs/references/src/jsdoc.ts`. */
 export function slugOf(text: string): string {
-  return (
+  const base =
     text
       .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
       .replace(/[^a-zA-Z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
-      .toLowerCase() || "item"
-  );
+      .toLowerCase() || "item";
+  return guardWindowsReserved(base);
 }
 
-/** Deterministic, path-safe directory slug for a plugin npm package name. */
+const SAFE_NPM_SEG = /^[a-z0-9][a-z0-9._-]*$/;
+
+/**
+ * Deterministic, collision-free, cross-platform directory slug for a plugin npm package name.
+ *
+ * - Built-in `@penguinharness/<name>` -> `<name>` (clean slug, never contains `@` or `+`)
+ * - Other scoped `@<scope>/<name>` -> `@<scope>+<name>` (`@` and `+` are valid on POSIX & Windows)
+ * - Unscoped `<name>` -> `npm+<name>`
+ * - Non-standard specifiers -> sanitized prefix + 8-hex FNV-1a hash
+ */
 export function pluginSlugOf(pkgName: string): string {
-  const stripped = pkgName.startsWith("@penguinharness/")
-    ? pkgName.slice("@penguinharness/".length)
-    : pkgName.replace(/^@/, "").replaceAll("/", "-");
-  let slug = slugOf(stripped) || "plugin";
-  if (WINDOWS_RESERVED.has(slug.split(".")[0]?.toLowerCase() ?? "")) slug = `_${slug}`;
-  return slug;
+  if (pkgName.startsWith("@penguinharness/")) {
+    const name = pkgName.slice("@penguinharness/".length);
+    if (SAFE_NPM_SEG.test(name)) return guardWindowsReserved(name);
+  } else if (pkgName.startsWith("@")) {
+    const parts = pkgName.slice(1).split("/");
+    if (parts.length === 2 && SAFE_NPM_SEG.test(parts[0]!) && SAFE_NPM_SEG.test(parts[1]!)) {
+      return `@${parts[0]}+${parts[1]}`;
+    }
+  } else if (SAFE_NPM_SEG.test(pkgName)) {
+    return `npm+${pkgName}`;
+  }
+  const clean = slugOf(pkgName.replace(/^@/, "").replaceAll("/", "-"));
+  return `pkg+${clean}-${fnv1aHex(pkgName)}`;
 }
 
 export function escCell(raw: string): string {

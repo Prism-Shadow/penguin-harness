@@ -7,7 +7,7 @@ import type {
   MdGuidesNav,
 } from "@prismshadow/penguin-library-toolchain/docs-schema";
 import { parseFrontmatter } from "@prismshadow/penguin-ui/site-text";
-import { DOCS_NAV } from "../../src/lib/nav.js";
+import { DOC_SLUGS, DOCS_NAV } from "../../src/lib/nav.js";
 import { extractAll } from "./extract/index.js";
 import { renderMarkdownBundle } from "./markdown.js";
 
@@ -34,6 +34,26 @@ function readGuideMeta(contentDir: string, slug: string): { title: string; descr
     title: meta.title?.trim() || slug,
     description: meta.description?.trim() ?? "",
   };
+}
+
+const KNOWN_GUIDE_SLUGS = new Set(DOC_SLUGS);
+
+/** Rewrite website-root guide links (`](/slug)` / `](/slug#anchor)`) to local relative `.md` links outside fenced code blocks. */
+function rewriteLocalGuideLinks(markdown: string): string {
+  let inFence = false;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (/^\s*(```|~~~)/.test(line)) {
+        inFence = !inFence;
+        return line;
+      }
+      if (inFence) return line;
+      return line.replace(/\]\(\/([a-z0-9-]+)(#[^)\s]+)?\)/g, (full, slug: string, hash = "") =>
+        KNOWN_GUIDE_SLUGS.has(slug) ? `](./${slug}.md${hash})` : full,
+      );
+    })
+    .join("\n");
 }
 
 function buildGuidesNav(contentDir: string): MdGuidesNav {
@@ -96,7 +116,8 @@ export function buildDocsBundle(options: { repo?: string; bundleOut?: string } =
         .filter((f) => f.endsWith(".en.md"))
         .sort()) {
         const outName = `${file.slice(0, -".en.md".length)}.md`;
-        emitFile(`guides/${outName}`, fs.readFileSync(path.join(contentDir, file)));
+        const raw = fs.readFileSync(path.join(contentDir, file), "utf8");
+        emitFile(`guides/${outName}`, rewriteLocalGuideLinks(raw));
         guideFileCount++;
       }
     }

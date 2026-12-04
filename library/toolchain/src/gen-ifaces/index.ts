@@ -96,8 +96,8 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
 }
 
 export function runGenIfaces(argv: readonly string[], host: GenIfacesHost): void {
-  const tsMod = loadTypeScript();
   const options = parseCliArgs(argv);
+  const tsMod = loadTypeScript();
   const names = createNameResolvers();
 
   const excluded = (fileName: string): boolean =>

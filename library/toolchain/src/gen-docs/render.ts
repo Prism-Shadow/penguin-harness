@@ -1,4 +1,4 @@
-import { escCell, mdTable, shortSummary, slugOf } from "../docs-schema.js";
+import { escCell, mdTable, shortSummary } from "../docs-schema.js";
 import type { MdPluginIndex } from "../docs-schema.js";
 import type { ExtractedNode, ExtractedPackageDocs } from "./types.js";
 
@@ -63,7 +63,7 @@ function renderNodeMd(node: ExtractedNode, pkg: string): string {
           "",
           ...contribEntries.map(([slot, list]) => {
             const count = Array.isArray(list) ? list.length : 1;
-            return `- [\`${slot}\`](../../../contributions.md#${slugOf(slot)}) (${count} ${count === 1 ? "entry" : "entries"})`;
+            return `- \`${slot}\` (${count} ${count === 1 ? "entry" : "entries"})`;
           }),
           "",
         ]
@@ -345,7 +345,7 @@ export function renderPackageDocs(data: ExtractedPackageDocs): Map<string, strin
           "",
           ...slotKeys.map(
             (sk) =>
-              `- [\`${sk}\`](../../contributions.md#${slugOf(sk)}): ${(slotContribs[sk] ?? [])
+              `- \`${sk}\`: ${(slotContribs[sk] ?? [])
                 .map((x) => `\`${x.name}\` (${x.count})`)
                 .join(", ")}`,
           ),
@@ -403,6 +403,7 @@ export function renderPackageDocs(data: ExtractedPackageDocs): Map<string, strin
     systemApps,
     sessionWorkbenches,
     slotContribs,
+    files: [...emitted.keys()].sort(),
   };
   emitted.set("plugin-index.json", `${JSON.stringify(pluginIndex, null, 2)}\n`);
 

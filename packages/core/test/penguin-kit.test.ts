@@ -64,6 +64,28 @@ describe("penguin-kit CLI (alias: pek)", () => {
       expect(docsRes.status, docsRes.stderr).toBe(0);
       expect(fs.existsSync(path.join(dir, "docs", "plugin-index.json"))).toBe(true);
       expect(fs.readFileSync(path.join(dir, "docs", "index.md"), "utf8")).toContain("DemoModule");
+
+      // Hand-written files in docs/ must be preserved across regenerations
+      const customNote = path.join(dir, "docs", "ARCHITECTURE.md");
+      fs.writeFileSync(customNote, "# Custom Note\n");
+      const docsRes2 = spawnSync(process.execPath, [BIN, "docs"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+      expect(docsRes2.status, docsRes2.stderr).toBe(0);
+      expect(fs.existsSync(customNote)).toBe(true);
+
+      // Refuses --out . (package root) and missing option operands
+      expect(
+        spawnSync(process.execPath, [BIN, "docs", "--out", "."], { cwd: dir, encoding: "utf8" })
+          .status,
+      ).toBe(2);
+      expect(
+        spawnSync(process.execPath, [BIN, "docs", "--out", "--check"], {
+          cwd: dir,
+          encoding: "utf8",
+        }).status,
+      ).toBe(2);
     },
     SPAWN_BUDGET,
   );

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { hooksDir } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { syncHomeDocs } from "../src/index.js";
+import { pluginSlugOf, syncHomeDocs } from "../src/index.js";
 
 const tmpDirs: string[] = [];
 const mkTmp = (p: string) => {
@@ -288,10 +288,29 @@ describe("syncHomeDocs (library/docs)", () => {
     ).toContain("default_project/default_agent");
     expect(
       fs.readFileSync(
-        path.join(docsDir, "reference", "plugins", "acme-custom", "index.md"),
+        path.join(docsDir, "reference", "plugins", pluginSlugOf("@acme/custom"), "index.md"),
         "utf8",
       ),
     ).toContain("AcmeModule");
+    // Ensure distinct npm scopes never collide
+    expect(pluginSlugOf("@penguinharness/browser-automation")).not.toBe(
+      pluginSlugOf("@browser/automation"),
+    );
+    expect(pluginSlugOf("@penguinharness/browser-automation")).not.toBe(
+      pluginSlugOf("browser-automation"),
+    );
+    // Deleting a managed page is healed on the next sync even when inputs are unchanged
+    const healedPath = path.join(docsDir, "reference", "modules", "index.md");
+    fs.unlinkSync(healedPath);
+    const healed = await syncHomeDocs({
+      root,
+      bundleDir,
+      host: activeHost,
+      library,
+      contributed: [{ id: "storage.docs", from: "StorageModule", data: { path: "docs" } }],
+    });
+    expect(healed.updated).toBe(true);
+    expect(fs.existsSync(healedPath)).toBe(true);
     expect(fs.readFileSync(path.join(docsDir, "reference", "contributions.md"), "utf8")).toContain(
       "storageModule",
     );

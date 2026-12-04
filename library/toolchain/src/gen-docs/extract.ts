@@ -5,7 +5,7 @@ import type { MdSlotContributorSummary } from "../docs-schema.js";
 import {
   createLiteralReaders,
   decoratorCall,
-  hasInterfaceDecorator,
+  isInterfaceClassDecl,
 } from "../gen-ifaces/literals.js";
 import { readInterfaceProject } from "../gen-ifaces/project.js";
 import type { Ts } from "../gen-ifaces/types.js";
@@ -125,7 +125,7 @@ export function extractPackageDocs(
         classDecls.set(name, st);
         const modCall = decoratorCall(tsMod, st, "Module");
         const compCall = decoratorCall(tsMod, st, "Component");
-        const isIface = hasInterfaceDecorator(tsMod, st);
+        const isIface = isInterfaceClassDecl(tsMod, st);
 
         if (modCall || compCall) {
           const isModule = Boolean(modCall);
@@ -242,48 +242,59 @@ export function extractPackageDocs(
             }
           };
           if (clsDecl) {
-            const boundFields = new Set(node.binds.map((b) => b.field));
-            const visitedTargets = new Set<ts.Declaration>();
+            const bindIdByField = new Map(node.binds.map((b) => [b.field, b.id]));
+            const entryById = new Map(entries.map((e) => [e.id, e]));
+            const fallbackEntry = entries.length === 1 ? entries[0] : undefined;
+            const visitedTargets: Array<{
+              decl: ts.Declaration;
+              entry: (typeof entries)[number];
+            }> = [];
+            const seenTargets = new Set<string>();
             const findTargets = (n: ts.Node) => {
               if (
                 tsMod.isBinaryExpression(n) &&
                 n.operatorToken.kind === tsMod.SyntaxKind.EqualsToken &&
                 tsMod.isPropertyAccessExpression(n.left) &&
-                n.left.expression.kind === tsMod.SyntaxKind.ThisKeyword &&
-                boundFields.has(n.left.name.text)
+                n.left.expression.kind === tsMod.SyntaxKind.ThisKeyword
               ) {
-                const rhs = tsMod.isCallExpression(n.right) ? n.right.expression : n.right;
-                if (tsMod.isIdentifier(rhs)) {
-                  const d = resolveIdentDecl(tsMod, rhs, checker);
-                  if (d) visitedTargets.add(d);
+                const bindId = bindIdByField.get(n.left.name.text);
+                if (bindId !== undefined) {
+                  const mountEntry = entryById.get(bindId) ?? fallbackEntry;
+                  const rhs = tsMod.isCallExpression(n.right) ? n.right.expression : n.right;
+                  if (mountEntry && tsMod.isIdentifier(rhs)) {
+                    const d = resolveIdentDecl(tsMod, rhs, checker);
+                    const tk = d ? `${mountEntry.id}:${d.getSourceFile().fileName}:${d.pos}` : "";
+                    if (d && !seenTargets.has(tk)) {
+                      seenTargets.add(tk);
+                      visitedTargets.push({ decl: d, entry: mountEntry });
+                    }
+                  }
                 }
               }
               tsMod.forEachChild(n, findTargets);
             };
             findTargets(clsDecl);
-            const firstPrefix = entries[0]?.prefix;
-            const firstAuth = entries[0]?.auth;
-            for (const d of visitedTargets) {
+            for (const { decl: d, entry } of visitedTargets) {
               const dSf = d.getSourceFile();
               pushEps(
                 extractEndpoints(tsMod, d, dSf, readers.contributionLiteral),
-                firstPrefix,
-                firstAuth,
+                entry.prefix,
+                entry.auth,
                 path.relative(pkgRoot, dSf.fileName).split(path.sep).join("/"),
               );
             }
-            if (endpoints.length === 0) {
+            if (endpoints.length === 0 && fallbackEntry) {
               pushEps(
                 extractEndpoints(tsMod, clsDecl, sf, readers.contributionLiteral),
-                firstPrefix,
-                firstAuth,
+                fallbackEntry.prefix,
+                fallbackEntry.auth,
               );
             }
-            if (endpoints.length === 0 && fileNodes.length === 1) {
+            if (endpoints.length === 0 && fallbackEntry && fileNodes.length === 1) {
               pushEps(
                 extractEndpoints(tsMod, sf, sf, readers.contributionLiteral),
-                firstPrefix,
-                firstAuth,
+                fallbackEntry.prefix,
+                fallbackEntry.auth,
               );
             }
           }
@@ -361,13 +372,11 @@ export function extractPackageDocs(
     })),
   );
 
-  const cardComp = components.find((c) =>
-    Array.isArray(c.contributes["PluginLibraryModule.cards"]),
-  );
+  const cardNode = allNodes.find((n) => Array.isArray(n.contributes["PluginLibraryModule.cards"]));
   const card = (
-    (cardComp?.contributes["PluginLibraryModule.cards"] ?? []) as Array<Record<string, unknown>>
+    (cardNode?.contributes["PluginLibraryModule.cards"] ?? []) as Array<Record<string, unknown>>
   )[0];
-  const workbenches = extractWorkbenches(tsMod, pkgRoot, components, card, (raw) =>
+  const workbenches = extractWorkbenches(tsMod, pkgRoot, allNodes, card, (raw) =>
     allocSlug(usedSlugs.wb, raw),
   );
 

@@ -495,10 +495,20 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
     ...(onboarding !== undefined ? { onboarding } : {}),
     // From the table already read and the entry's existence: no extra read of any Skill.
     modules: shipsServerModules(dir, table),
-    ...(contributions.docs !== undefined &&
-    isDirectory(path.join(dir, ...contributions.docs.split("/")))
-      ? { docsDir: path.join(dir, ...contributions.docs.split("/")) }
-      : {}),
+    ...((): { docsDir?: string } => {
+      if (contributions.docs === undefined) return {};
+      const candidate = path.join(dir, ...contributions.docs.split("/"));
+      if (!isDirectory(candidate)) return {};
+      try {
+        const realRoot = fs.realpathSync(dir);
+        const realCandidate = fs.realpathSync(candidate);
+        const rel = path.relative(realRoot, realCandidate);
+        if (!rel || rel === "." || rel.startsWith("..") || path.isAbsolute(rel)) return {};
+        return { docsDir: realCandidate };
+      } catch {
+        return {};
+      }
+    })(),
   };
 }
 

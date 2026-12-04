@@ -72,7 +72,12 @@ function resolveInsideDir(pkgDir: string, relPath: string): string | null {
   const full = path.join(pkgDir, ...relPath.split("/"));
   try {
     const st = fs.lstatSync(full);
-    return st.isDirectory() && !st.isSymbolicLink() ? full : null;
+    if (!st.isDirectory() || st.isSymbolicLink()) return null;
+    const realRoot = fs.realpathSync(pkgDir);
+    const realTarget = fs.realpathSync(full);
+    const rel = path.relative(realRoot, realTarget);
+    if (!rel || rel === "." || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+    return realTarget;
   } catch {
     return null;
   }
@@ -156,7 +161,7 @@ function readCustomWorkbench(
           : typeof pkg.version === "string"
             ? pkg.version
             : "",
-      appCenter: appCenterObj.show === true,
+      appCenter: appCenterObj.show !== false,
       tabCount,
     };
   } catch {
