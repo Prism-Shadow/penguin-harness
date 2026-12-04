@@ -74,6 +74,29 @@ export interface PluginDocsWorkbenchSummary {
   relPath: string;
 }
 
+export interface PluginDocsSystemAppSummary {
+  key: string;
+  title: string;
+  path: string;
+  order: number;
+  admin: boolean;
+  pkg: string;
+  moduleName: string;
+  relPath: string;
+  summary: string;
+}
+
+export interface PluginDocsSessionWorkbenchSummary {
+  kind: string;
+  title: string;
+  order: number;
+  appCenterDirectory: boolean;
+  pkg: string;
+  moduleName: string;
+  relPath: string;
+  summary: string;
+}
+
 export interface PluginDocsIndex {
   version: 1;
   pkg: string;
@@ -84,6 +107,8 @@ export interface PluginDocsIndex {
   http: PluginDocsHttpSummary[];
   cli: PluginDocsCliSummary[];
   workbenches: PluginDocsWorkbenchSummary[];
+  systemApps: PluginDocsSystemAppSummary[];
+  sessionWorkbenches: PluginDocsSessionWorkbenchSummary[];
   slotContribs: Record<string, PluginDocsSlotContributor[]>;
 }
 
@@ -975,13 +1000,16 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
               else if (dn === "Bind") binds.push({ field, id: String(arg0 ?? ""), type });
             }
           }
+          const baseSlugName =
+            isModule && name.endsWith("Module") ? name.slice(0, -6) || name : name;
+          const slugCandidate =
+            rel.includes("/web/") && !baseSlugName.toLowerCase().endsWith("web")
+              ? `${baseSlugName}-web`
+              : baseSlugName;
           const rec: ExtractedNode = {
             kind: isModule ? "module" : "component",
             name,
-            slug: allocSlug(
-              isModule ? usedSlugs.mod : usedSlugs.comp,
-              isModule && name.endsWith("Module") ? name.slice(0, -6) || name : name,
-            ),
+            slug: allocSlug(isModule ? usedSlugs.mod : usedSlugs.comp, slugCandidate),
             file: rel,
             line: lineOf(sf, st.getStart(sf)),
             doc: extractJsDoc(tsMod, st, sf),
@@ -1439,6 +1467,97 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
       "",
     );
   }
+  const APP_CENTER_DOCK_KINDS = new Set(["terminal", "builtin-browser"]);
+  const systemApps: PluginDocsSystemAppSummary[] = [];
+  const sessionWorkbenches: PluginDocsSessionWorkbenchSummary[] = [];
+  for (const n of allNodes) {
+    const relPath =
+      n.kind === "module"
+        ? `plugins/${pSlug}/modules/${n.slug}.md`
+        : `plugins/${pSlug}/components/${n.slug}.md`;
+    const rawPages = n.contributes["WebAppModule.pages"];
+    if (Array.isArray(rawPages)) {
+      for (const raw of rawPages) {
+        if (!raw || typeof raw !== "object") continue;
+        const p = raw as Record<string, unknown>;
+        const app = p.app && typeof p.app === "object" ? (p.app as Record<string, unknown>) : null;
+        const order = typeof app?.order === "number" ? app.order : Number.NaN;
+        const title = typeof p.title === "string" ? p.title.trim() : "";
+        const key = typeof p.key === "string" ? p.key.trim() : "";
+        const routePath = typeof p.path === "string" ? p.path.trim() : "";
+        if (!Number.isFinite(order) || !title || !key || p.released === false) continue;
+        systemApps.push({
+          key,
+          title,
+          path: routePath,
+          order,
+          admin: p.admin === true,
+          pkg,
+          moduleName: n.name,
+          relPath,
+          summary: shortSummary(n.doc.summary),
+        });
+      }
+    }
+    const rawPanels = n.contributes["DockModule.panels"];
+    if (Array.isArray(rawPanels)) {
+      for (const raw of rawPanels) {
+        if (!raw || typeof raw !== "object") continue;
+        const d = raw as Record<string, unknown>;
+        const kind = typeof d.kind === "string" ? d.kind.trim() : "";
+        const title = typeof d.title === "string" ? d.title.trim() : kind;
+        const order = typeof d.order === "number" ? d.order : 100;
+        if (!kind) continue;
+        sessionWorkbenches.push({
+          kind,
+          title,
+          order,
+          appCenterDirectory: APP_CENTER_DOCK_KINDS.has(kind),
+          pkg,
+          moduleName: n.name,
+          relPath,
+          summary: shortSummary(n.doc.summary),
+        });
+      }
+    }
+  }
+  systemApps.sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
+  sessionWorkbenches.sort((a, b) => a.order - b.order || a.kind.localeCompare(b.kind));
+
+  if (systemApps.length > 0) {
+    overview.push(
+      "## System Apps",
+      "",
+      mdTable(
+        ["Key", "Title", "Route", "Visibility", "Module"],
+        systemApps.map((a) => [
+          `\`${escCell(a.key)}\``,
+          escCell(a.title),
+          a.path ? `\`${escCell(a.path)}\`` : "—",
+          a.admin ? "admin" : "everyone",
+          `[\`${escCell(a.moduleName)}\`](./${a.relPath.slice(`plugins/${pSlug}/`.length)})`,
+        ]),
+      ),
+      "",
+    );
+  }
+  if (sessionWorkbenches.length > 0) {
+    overview.push(
+      "## Session Workbenches (Dock Panels)",
+      "",
+      mdTable(
+        ["Kind", "Title", "App Center Directory", "Module"],
+        sessionWorkbenches.map((d) => [
+          `\`${escCell(d.kind)}\``,
+          escCell(d.title),
+          d.appCenterDirectory ? "yes" : "no",
+          `[\`${escCell(d.moduleName)}\`](./${d.relPath.slice(`plugins/${pSlug}/`.length)})`,
+        ]),
+      ),
+      "",
+    );
+  }
+
   const slotKeys = Object.keys(slotContribs).sort();
   if (slotKeys.length > 0) {
     overview.push(
@@ -1500,6 +1619,8 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
       summary: shortSummary(wb.doc.summary),
       relPath: `plugins/${pSlug}/workbenches/${wb.slug}.md`,
     })),
+    systemApps,
+    sessionWorkbenches,
     slotContribs,
   };
   emitted.set("plugin-index.json", `${JSON.stringify(pluginIndex, null, 2)}\n`);

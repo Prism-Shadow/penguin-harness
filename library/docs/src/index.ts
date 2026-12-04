@@ -122,6 +122,29 @@ interface MdSlotSummary {
   contributors: MdSlotContributorSummary[];
 }
 
+interface MdSystemAppSummary {
+  key: string;
+  title: string;
+  path: string;
+  order: number;
+  admin: boolean;
+  pkg: string;
+  moduleName: string;
+  relPath: string;
+  summary: string;
+}
+
+interface MdSessionWorkbenchSummary {
+  kind: string;
+  title: string;
+  order: number;
+  appCenterDirectory: boolean;
+  pkg: string;
+  moduleName: string;
+  relPath: string;
+  summary: string;
+}
+
 interface MdBaseIndex {
   version: 1;
   git: { sha: string; shortDate: string };
@@ -131,6 +154,8 @@ interface MdBaseIndex {
   http: MdHttpSummary[];
   cli: MdCliSummary[];
   slots: MdSlotSummary[];
+  systemApps?: MdSystemAppSummary[];
+  sessionWorkbenches?: MdSessionWorkbenchSummary[];
 }
 
 interface MdWorkbenchSummary {
@@ -154,6 +179,8 @@ interface MdPluginIndex {
   http: MdHttpSummary[];
   cli: MdCliSummary[];
   workbenches?: MdWorkbenchSummary[];
+  systemApps?: MdSystemAppSummary[];
+  sessionWorkbenches?: MdSessionWorkbenchSummary[];
   slotContribs: Record<string, MdSlotContributorSummary[]>;
 }
 
@@ -844,10 +871,22 @@ function renderDynamicIndexes(
   const allCli = [...base.cli, ...plugins.flatMap((p) => p.cli)].sort((a, b) =>
     a.name.localeCompare(b.name),
   );
+  const allSystemApps = [
+    ...(base.systemApps ?? []),
+    ...plugins.flatMap((p) => p.systemApps ?? []),
+  ].sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
+  const allSessionWorkbenches = [
+    ...(base.sessionWorkbenches ?? []),
+    ...plugins.flatMap((p) => p.sessionWorkbenches ?? []),
+  ].sort((a, b) => a.order - b.order || a.kind.localeCompare(b.kind));
   const allPluginWorkbenches = plugins
     .flatMap((p) => p.workbenches ?? [])
     .sort((a, b) => a.name.localeCompare(b.name));
-  const totalWorkbenches = allPluginWorkbenches.length + customWorkbenches.length;
+  const totalWorkbenches =
+    allSystemApps.length +
+    allSessionWorkbenches.length +
+    allPluginWorkbenches.length +
+    customWorkbenches.length;
 
   const guideLines = ["# PenguinHarness Guides", ""];
   for (const sec of nav.sections) {
@@ -974,9 +1013,46 @@ function renderDynamicIndexes(
   );
 
   const wbLines = [
-    "# Workbenches Reference",
+    "# Workbenches & System Apps Reference",
     "",
-    `Active plugin workbenches: **${allPluginWorkbenches.length}** · Custom agent workbenches: **${customWorkbenches.length}**`,
+    `System apps: **${allSystemApps.length}** · Session workbenches: **${allSessionWorkbenches.length}** · Plugin workbenches: **${allPluginWorkbenches.length}** · Custom agent workbenches: **${customWorkbenches.length}**`,
+    "",
+    "## System Apps (App Center)",
+    "",
+    allSystemApps.length === 0
+      ? "_No system apps registered._"
+      : mdTable(
+          ["Key", "Title", "Route", "Visibility", "Package", "Module", "Summary"],
+          allSystemApps.map((a) => [
+            `\`${escCell(a.key)}\``,
+            escCell(a.title),
+            a.path ? `\`${escCell(a.path)}\`` : "—",
+            a.admin ? "admin" : "everyone",
+            `\`${escCell(a.pkg)}\``,
+            a.relPath
+              ? `[\`${escCell(a.moduleName)}\`](../${a.relPath})`
+              : `\`${escCell(a.moduleName)}\``,
+            escCell(a.summary),
+          ]),
+        ),
+    "",
+    "## Session Workbenches (Dock Panels)",
+    "",
+    allSessionWorkbenches.length === 0
+      ? "_No session workbenches registered._"
+      : mdTable(
+          ["Kind", "Title", "App Center Directory", "Package", "Module", "Summary"],
+          allSessionWorkbenches.map((d) => [
+            `\`${escCell(d.kind)}\``,
+            escCell(d.title),
+            d.appCenterDirectory ? "yes" : "no",
+            `\`${escCell(d.pkg)}\``,
+            d.relPath
+              ? `[\`${escCell(d.moduleName)}\`](../${d.relPath})`
+              : `\`${escCell(d.moduleName)}\``,
+            escCell(d.summary),
+          ]),
+        ),
     "",
     "## Active Plugin Workbenches",
     "",
@@ -1046,7 +1122,7 @@ function renderDynamicIndexes(
       `- [Modules](./modules/index.md) — ${allMods.length} active modules`,
       `- [Interfaces](./interfaces/index.md) — ${allIfaces.length} active interfaces`,
       `- [External APIs (HTTP & CLI)](./apis/index.md) — ${allHttp.length} HTTP route groups, ${allCli.length} CLI commands`,
-      `- [Workbenches](./workbenches/index.md) — ${totalWorkbenches} active workbenches`,
+      `- [Workbenches & System Apps](./workbenches/index.md) — ${allSystemApps.length} system apps, ${allSessionWorkbenches.length} session workbenches, ${allPluginWorkbenches.length + customWorkbenches.length} agent workbenches`,
       `- [Contribution Slots](./contributions.md) — ${base.slots.length} slots`,
       `- [Active Plugins](./plugins/index.md) — ${active.length} active plugins`,
       "",
@@ -1068,7 +1144,7 @@ function renderDynamicIndexes(
       "",
       `- [Guides](./guides/index.md) — ${guideCount} guides`,
       `- [API Reference](./reference/index.md) — AST-generated reference for Kernel (${base.kernelCount}), Modules, Interfaces, HTTP/CLI APIs, Workbenches, and Slots`,
-      `- [Workbenches](./reference/workbenches/index.md) — ${totalWorkbenches} active workbenches`,
+      `- [Workbenches & System Apps](./reference/workbenches/index.md) — ${totalWorkbenches} active entries (${allSystemApps.length} system apps, ${allSessionWorkbenches.length} session workbenches, ${allPluginWorkbenches.length + customWorkbenches.length} agent workbenches)`,
       `- [Active Plugins](./reference/plugins/index.md) — ${active.length} active plugins synchronized with this server`,
       ...(active.length > 0
         ? [

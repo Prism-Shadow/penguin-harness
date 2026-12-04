@@ -68,6 +68,29 @@ export interface MdSlotSummary {
   contributors: MdSlotContributorSummary[];
 }
 
+export interface MdSystemAppSummary {
+  key: string;
+  title: string;
+  path: string;
+  order: number;
+  admin: boolean;
+  pkg: string;
+  moduleName: string;
+  relPath: string;
+  summary: string;
+}
+
+export interface MdSessionWorkbenchSummary {
+  kind: string;
+  title: string;
+  order: number;
+  appCenterDirectory: boolean;
+  pkg: string;
+  moduleName: string;
+  relPath: string;
+  summary: string;
+}
+
 export interface MdBaseIndex {
   version: 1;
   git: { sha: string; shortDate: string };
@@ -77,6 +100,8 @@ export interface MdBaseIndex {
   http: MdHttpSummary[];
   cli: MdCliSummary[];
   slots: MdSlotSummary[];
+  systemApps: MdSystemAppSummary[];
+  sessionWorkbenches: MdSessionWorkbenchSummary[];
 }
 
 export interface MdGuidePageEntry {
@@ -557,6 +582,60 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
     };
   });
 
+  const APP_CENTER_DOCK_KINDS = new Set(["terminal", "builtin-browser"]);
+  const baseSystemApps: MdSystemAppSummary[] = [];
+  const baseSessionWorkbenches: MdSessionWorkbenchSummary[] = [];
+  for (const n of [...baseModules, ...baseComponents]) {
+    const relPath = nodeRefPath.get(n) ?? "";
+    const rawPages = n.contributes["WebAppModule.pages"];
+    if (Array.isArray(rawPages)) {
+      for (const raw of rawPages) {
+        if (!raw || typeof raw !== "object") continue;
+        const p = raw as Record<string, unknown>;
+        const app = p.app && typeof p.app === "object" ? (p.app as Record<string, unknown>) : null;
+        const order = typeof app?.order === "number" ? app.order : Number.NaN;
+        const title = typeof p.title === "string" ? p.title.trim() : "";
+        const key = typeof p.key === "string" ? p.key.trim() : "";
+        const routePath = typeof p.path === "string" ? p.path.trim() : "";
+        if (!Number.isFinite(order) || !title || !key || p.released === false) continue;
+        baseSystemApps.push({
+          key,
+          title,
+          path: routePath,
+          order,
+          admin: p.admin === true,
+          pkg: n.pkg,
+          moduleName: n.name,
+          relPath,
+          summary: shortSummary(n.doc.summary),
+        });
+      }
+    }
+    const rawPanels = n.contributes["DockModule.panels"];
+    if (Array.isArray(rawPanels)) {
+      for (const raw of rawPanels) {
+        if (!raw || typeof raw !== "object") continue;
+        const d = raw as Record<string, unknown>;
+        const kind = typeof d.kind === "string" ? d.kind.trim() : "";
+        const title = typeof d.title === "string" ? d.title.trim() : kind;
+        const order = typeof d.order === "number" ? d.order : 100;
+        if (!kind) continue;
+        baseSessionWorkbenches.push({
+          kind,
+          title,
+          order,
+          appCenterDirectory: APP_CENTER_DOCK_KINDS.has(kind),
+          pkg: n.pkg,
+          moduleName: n.name,
+          relPath,
+          summary: shortSummary(n.doc.summary),
+        });
+      }
+    }
+  }
+  baseSystemApps.sort((a, b) => a.order - b.order || a.key.localeCompare(b.key));
+  baseSessionWorkbenches.sort((a, b) => a.order - b.order || a.kind.localeCompare(b.kind));
+
   const baseIndex: MdBaseIndex = {
     version: 1,
     git: data.git,
@@ -592,6 +671,8 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
       relPath: `apis/cli/${c.slug}.md`,
     })),
     slots: baseSlots,
+    systemApps: baseSystemApps,
+    sessionWorkbenches: baseSessionWorkbenches,
   };
 
   return { baseFiles, baseIndex };
