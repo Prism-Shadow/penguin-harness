@@ -3,7 +3,11 @@ import { defineConfig } from "tsup";
 export default defineConfig({
   entry: [
     "src/account-data.ts",
+    "src/account-settings.ts",
+    "src/admin-routes.ts",
+    "src/admin-service.ts",
     "src/api-token.ts",
+    "src/auth-routes.ts",
     "src/auth.ts",
     "src/auth-token.ts",
     "src/cli/index.ts",
@@ -11,8 +15,10 @@ export default defineConfig({
     "src/index.ts",
     "src/initial-password.ts",
     "src/live-streams.ts",
+    "src/me-routes.ts",
     "src/middleware.ts",
     "src/password.ts",
+    "src/ports.ts",
     "src/require-human.ts",
     "src/reset-admin-password.ts",
     "src/runtime-state.ts",

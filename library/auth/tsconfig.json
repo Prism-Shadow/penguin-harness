@@ -4,6 +4,8 @@
     "jsx": "react-jsx",
     "paths": {
       "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
+      "@prismshadow/penguin-library-agent/ids": ["../agent/src/ids.ts"],
+      "@prismshadow/penguin-library-agent/types": ["../agent/src/types.ts"],
       "@prismshadow/penguin-library-cli/server-lock": ["../cli/src/server-lock.ts"],
       "@prismshadow/penguin-library-db": ["../db/src/index.ts"],
       "@prismshadow/penguin-library-db/database": ["../db/src/database.ts"],
@@ -13,8 +15,14 @@
       "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
       "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
+      "@prismshadow/penguin-library-http/host-ports": ["../http/src/host-ports.ts"],
       "@prismshadow/penguin-library-http/media-type": ["../http/src/media-type.ts"],
       "@prismshadow/penguin-library-http/public-origin": ["../http/src/public-origin.ts"],
+      "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
+      "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
+      "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"],
+      "@prismshadow/penguin-library-setting/desktop-service": ["../setting/src/desktop-service.ts"],
+      "@prismshadow/penguin-library-setting/types": ["../setting/src/types.ts"],
       "@prismshadow/penguin-library-trace/history-stream": ["../trace/src/history-stream.ts"]
     }
   },

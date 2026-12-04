@@ -3,7 +3,13 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "paths": {
+      "@prismshadow/penguin-hmr": ["../../packages/hmr/src/index.ts"],
+      "@prismshadow/penguin-library-setting": ["./src/index.ts"],
+      "@prismshadow/penguin-library-setting/repos": ["./src/repos/index.ts"],
+      "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
+      "@prismshadow/penguin-library-agent/workbench-dirs": ["../agent/src/workbench-dirs.ts"],
       "@prismshadow/penguin-library-auth": ["../auth/src/index.ts"],
+      "@prismshadow/penguin-library-auth/middleware": ["../auth/src/middleware.ts"],
       "@prismshadow/penguin-library-auth/repos/users": ["../auth/src/repos/users.ts"],
       "@prismshadow/penguin-library-db": ["../db/src/index.ts"],
       "@prismshadow/penguin-library-db/database": ["../db/src/database.ts"],
@@ -12,6 +18,25 @@
       "@prismshadow/penguin-library-db/migrations/runner": ["../db/src/migrations/runner.ts"],
       "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
       "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
+      "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
+      "@prismshadow/penguin-library-http/host-ports": ["../http/src/host-ports.ts"],
+      "@prismshadow/penguin-library-http/media-type": ["../http/src/media-type.ts"],
+      "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
+      "@prismshadow/penguin-library-messaging/mask": ["../messaging/src/mask.ts"],
+      "@prismshadow/penguin-library-model/model-catalog/catalog": [
+        "../model/src/model-catalog/catalog.ts"
+      ],
+      "@prismshadow/penguin-library-plugin/loader": ["../plugin/src/loader.ts"],
+      "@prismshadow/penguin-library-plugin/plugin-tables": ["../plugin/src/plugin-tables.ts"],
+      "@prismshadow/penguin-library-plugin/system-app-modules": [
+        "../plugin/src/system-app-modules.ts"
+      ],
+      "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
+      "@prismshadow/penguin-library-project/project-config-migrations": [
+        "../project/src/project-config-migrations.ts"
+      ],
+      "@prismshadow/penguin-library-trace/harness-history": ["../trace/src/harness-history.ts"],
+      "@prismshadow/penguin-library-workbench/data-dirs": ["../workbench/src/data-dirs.ts"],
       "@prismshadow/penguin-theme-pack": ["../../packages/theme-pack/src/index.ts"]
     }
   },
