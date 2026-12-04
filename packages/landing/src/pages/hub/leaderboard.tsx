@@ -162,6 +162,7 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
   // Every control stays mounted in every view, the columns greyed out where there is no table:
   // the toolbar keeps one width, so switching views moves nothing on it. On a phone it takes its
   // own row under the title, the views at its start and the buttons at its end.
+  const comparison = kind === "pareto" ? board.comparison : undefined;
   const toolbar = (
     <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
       <SiteSegmented
@@ -172,7 +173,7 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
         onChange={showChart}
       />
       <div className="flex items-center gap-1">
-        {filters.length > 0 && (
+        {!comparison && filters.length > 0 && (
           <SiteMenuButton
             label={t.filter}
             icon={<SiteGlyph name="slidersHorizontal" />}
@@ -289,8 +290,8 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
           <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">{t.tableNote}</p>
         )}
         {kind === "pareto" &&
-          (board.comparison ? (
-            <ComparisonResults comparison={board.comparison} />
+          (comparison ? (
+            <ComparisonResults comparison={comparison} />
           ) : (
             <ParetoChart
               entries={shown}
@@ -310,7 +311,7 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
             colourOf={colours.of}
           />
         )}
-        {kind !== "table" && shown.length === 0 && (
+        {!comparison && kind !== "table" && shown.length === 0 && (
           <div className="py-10 text-center text-sm text-gray-600 dark:text-gray-400">
             <p>{t.noMatch}</p>
             <button

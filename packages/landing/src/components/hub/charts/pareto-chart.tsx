@@ -157,18 +157,29 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
     .map((_, i) => i)
     .sort((a, b) => points[a]!.x - points[b]!.x || points[b]!.y - points[a]!.y);
   const frontier = order.filter((i) => onFrontier[i]);
+  const referencePoints = order.filter((i) => !emphasized(i));
+  const referenceFrontier = featured
+    ? frontierOf(referencePoints.map((i) => points[i]!)).flatMap((on, i) =>
+        on ? [referencePoints[i]!] : [],
+      )
+    : frontier;
+  const labeledFrontier = featured ? new Set(referenceFrontier) : new Set(frontier);
 
-  const height = width < 480 ? 260 : 320;
+  const height = width < 480 ? 260 : featured ? 420 : 320;
   const [xLo, xHi] = padded(points.map((p) => p.x));
-  const xScale = niceScale(Math.max(0, xLo), xHi);
+  const xScale = niceScale(Math.max(0, xLo), xHi, featured && width >= 480 ? 7 : 4);
   const [yLo, yHi] = padded(points.map((p) => p.y));
   const scores = points.every((p) => p.y >= 0 && p.y <= 100);
-  const yScale = scores ? niceScale(Math.max(0, yLo), Math.min(100, yHi)) : niceScale(yLo, yHi);
+  const yScale = featured
+    ? niceScale(Math.max(0, Math.floor(yLo / 5) * 5), Math.min(100, Math.ceil(yHi / 5) * 5), 6)
+    : scores
+      ? niceScale(Math.max(0, yLo), Math.min(100, yHi))
+      : niceScale(yLo, yHi);
   const measure = (text: string) => (font ? textWidth(text, font) : text.length * 7);
 
   const yTicks = yScale.ticks.map((tick) => ({
     tick,
-    text: tick.toFixed(decimalsOf(yScale.step)),
+    text: `${tick.toFixed(decimalsOf(yScale.step))}${featured ? "%" : ""}`,
   }));
   const left = Math.ceil(Math.max(...yTicks.map(({ text }) => measure(text)))) + 10;
   const plotW = Math.max(1, width - left - MARGIN.right);
@@ -189,6 +200,15 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
     .map((i, k) => (k === 0 ? `M${at[i]!.x},${at[i]!.y}` : `H${at[i]!.x}V${at[i]!.y}`))
     .join("");
 
+  const polyline = (indices: number[]) => indices.map((i) => `${at[i]!.x},${at[i]!.y}`).join(" ");
+  const frontierIndex = frontier.findIndex(emphasized);
+  const featuredSegments =
+    frontierIndex >= 0 ? frontier.slice(Math.max(0, frontierIndex - 1), frontierIndex + 2) : [];
+  const topRight = `${width - MARGIN.right},${MARGIN.top}`;
+  const topLeft = `${left},${MARGIN.top}`;
+  const firstReference = at[referenceFrontier[0] ?? 0]!;
+  const lastReference = at[referenceFrontier.at(-1) ?? 0]!;
+
   /** A label beside each point where one fits clear of the points, the step line, the axis text and the labels already placed. */
   const placeLabels = () => {
     const obstacles: Box[] = at.map((p) => ({
@@ -197,11 +217,13 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
       w: 2 * RADIUS + 4,
       h: 2 * RADIUS + 4,
     }));
-    for (let k = 1; k < frontier.length; k++) {
-      const a = at[frontier[k - 1]!]!;
-      const b = at[frontier[k]!]!;
-      obstacles.push({ x: a.x, y: a.y - 2, w: b.x - a.x, h: 4 });
-      obstacles.push({ x: b.x - 2, y: b.y, w: 4, h: a.y - b.y });
+    if (!featured) {
+      for (let k = 1; k < frontier.length; k++) {
+        const a = at[frontier[k - 1]!]!;
+        const b = at[frontier[k]!]!;
+        obstacles.push({ x: a.x, y: a.y - 2, w: b.x - a.x, h: 4 });
+        obstacles.push({ x: b.x - 2, y: b.y, w: 4, h: a.y - b.y });
+      }
     }
     obstacles.push({ x: 0, y: 0, w: measure(scoreLabel) + 6, h: 16 });
     for (const { tick, text } of yTicks) {
@@ -211,7 +233,7 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
     // Frontier points are labelled first, then the rest from the best score down.
     const queue = points
       .map((_, i) => i)
-      .filter((i) => !featured || onFrontier[i] || emphasized(i))
+      .filter((i) => !featured || labeledFrontier.has(i) || emphasized(i))
       .sort(
         (a, b) =>
           Number(emphasized(b)) - Number(emphasized(a)) ||
@@ -379,6 +401,32 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
               if (event.pointerType === "mouse") setActive(null);
             }}
           >
+            {featured && (
+              <>
+                <polygon
+                  points={`${topLeft} ${topRight} ${width - MARGIN.right},${lastReference.y} ${polyline([...referenceFrontier].reverse())} ${firstReference.x},${baseline} ${left},${baseline}`}
+                  className="fill-gray-100/70 dark:fill-gray-800/40"
+                />
+                {xTicks.map(({ tick }) => (
+                  <line
+                    key={tick}
+                    x1={sx(tick)}
+                    x2={sx(tick)}
+                    y1={MARGIN.top}
+                    y2={baseline}
+                    strokeDasharray="3 5"
+                    className="stroke-gray-200 dark:stroke-gray-800"
+                  />
+                ))}
+                <line
+                  x1={left}
+                  x2={left}
+                  y1={MARGIN.top}
+                  y2={baseline}
+                  className="stroke-gray-300 dark:stroke-gray-700"
+                />
+              </>
+            )}
             {yTicks.map(({ tick, text }) => (
               <g key={tick}>
                 <line
@@ -388,7 +436,12 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
                   y2={sy(tick)}
                   strokeWidth="1"
                   shapeRendering="crispEdges"
-                  className="stroke-gray-100 dark:stroke-gray-800"
+                  strokeDasharray={featured ? "3 5" : undefined}
+                  className={
+                    featured
+                      ? "stroke-gray-200 dark:stroke-gray-800"
+                      : "stroke-gray-100 dark:stroke-gray-800"
+                  }
                 />
                 <text
                   x={left - 10}
@@ -432,35 +485,67 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
               {xLabel}
             </text>
 
-            {frontier.length > 1 && (
-              <path
-                d={step}
-                fill="none"
-                strokeWidth={featured ? 1.5 : 2}
-                strokeDasharray={featured ? "4 4" : undefined}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-                className={LINE}
-              />
+            {featured ? (
+              <>
+                <polyline
+                  points={polyline(referenceFrontier)}
+                  fill="none"
+                  strokeWidth="1.5"
+                  className={LINE}
+                />
+                {featuredSegments.length > 1 && (
+                  <polyline
+                    points={polyline(featuredSegments)}
+                    fill="none"
+                    strokeWidth="1.5"
+                    strokeDasharray="4 4"
+                    className="stroke-brand-600 dark:stroke-brand-300"
+                  />
+                )}
+              </>
+            ) : (
+              frontier.length > 1 && (
+                <path
+                  d={step}
+                  fill="none"
+                  strokeWidth="2"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  className={LINE}
+                />
+              )
             )}
-            {drawOrder.map((i) => (
-              <circle
-                key={`${entries[i]!.key}:${i}`}
-                cx={at[i]!.x}
-                cy={at[i]!.y}
-                r={emphasized(i) ? RADIUS + 2 : RADIUS}
-                strokeWidth="2"
-                className={`stroke-white dark:stroke-gray-900 ${
-                  colourPoints || emphasized(i)
-                    ? colourOf(entries[i]!).fill
-                    : onFrontier[i]
-                      ? featured
-                        ? "fill-gray-700 dark:fill-gray-300"
-                        : "fill-brand-600 dark:fill-brand-300"
-                      : "fill-gray-400 dark:fill-gray-500"
-                }`}
-              />
-            ))}
+            {drawOrder.map((i) =>
+              featured && !emphasized(i) ? (
+                <rect
+                  key={`${entries[i]!.key}:${i}`}
+                  x={at[i]!.x - 3.5}
+                  y={at[i]!.y - 3.5}
+                  width="7"
+                  height="7"
+                  className={
+                    labeledFrontier.has(i)
+                      ? "fill-gray-800 dark:fill-gray-200"
+                      : "fill-gray-300 dark:fill-gray-600"
+                  }
+                />
+              ) : (
+                <circle
+                  key={`${entries[i]!.key}:${i}`}
+                  cx={at[i]!.x}
+                  cy={at[i]!.y}
+                  r={emphasized(i) ? RADIUS + 2 : RADIUS}
+                  strokeWidth="2"
+                  className={`stroke-white dark:stroke-gray-900 ${
+                    colourPoints || emphasized(i)
+                      ? colourOf(entries[i]!).fill
+                      : onFrontier[i]
+                        ? "fill-brand-600 dark:fill-brand-300"
+                        : "fill-gray-400 dark:fill-gray-500"
+                  }`}
+                />
+              ),
+            )}
             {placed.map(
               (label, i) =>
                 label && (
@@ -472,7 +557,7 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
                     className={`text-xs ${
                       emphasized(i)
                         ? "fill-brand-700 font-semibold dark:fill-brand-300"
-                        : onFrontier[i]
+                        : labeledFrontier.has(i)
                           ? "fill-gray-900 dark:fill-gray-100"
                           : "fill-gray-600 dark:fill-gray-400"
                     }`}

@@ -608,6 +608,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       comparison: {
         passRate: "通过率",
         meanCost: "单题平均成本",
+        otherHarnesses: "其他 Harness",
+        showOutliers: "显示高成本配置（Copilot / Cline）",
       },
       /** A thinking level after the model's name, in the muted ink. */
       thinkingNote: (level: string) => `（${level}）`,

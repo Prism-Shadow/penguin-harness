@@ -623,6 +623,8 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       comparison: {
         passRate: "Pass rate",
         meanCost: "Mean cost per task",
+        otherHarnesses: "Other harnesses",
+        showOutliers: "Show high-cost configurations (Copilot / Cline)",
       },
       /** A thinking level after the model's name, in the muted ink. */
       thinkingNote: (level: string) => ` (${level})`,
