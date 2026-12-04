@@ -63,6 +63,17 @@ export interface PluginDocsSlotContributor {
   count: number;
 }
 
+export interface PluginDocsWorkbenchSummary {
+  name: string;
+  pkg: string;
+  title: string;
+  version: string;
+  appCenter: boolean;
+  tabCount: number;
+  summary: string;
+  relPath: string;
+}
+
 export interface PluginDocsIndex {
   version: 1;
   pkg: string;
@@ -72,6 +83,7 @@ export interface PluginDocsIndex {
   ifaces: PluginDocsIfaceSummary[];
   http: PluginDocsHttpSummary[];
   cli: PluginDocsCliSummary[];
+  workbenches: PluginDocsWorkbenchSummary[];
   slotContribs: Record<string, PluginDocsSlotContributor[]>;
 }
 
@@ -143,10 +155,38 @@ interface ExtractedCli {
   file: string;
   line: number;
   brief: string;
-  briefZh: string;
   doc: ParsedJsDoc;
   subcommands: string[];
   options: Array<{ flag: string; desc: string; required?: boolean }>;
+}
+
+interface ExtractedWorkbenchTab {
+  id: string;
+  key: string;
+  title: string;
+  renderer: string;
+}
+
+interface ExtractedWorkbenchModule {
+  name: string;
+  requires: string[];
+  provides: string[];
+  contributes: string[];
+}
+
+interface ExtractedWorkbench {
+  name: string;
+  slug: string;
+  relDir: string;
+  packageName: string;
+  title: string;
+  version: string;
+  appCenter: boolean;
+  onboarding: boolean;
+  doc: ParsedJsDoc;
+  tabs: ExtractedWorkbenchTab[];
+  modules: ExtractedWorkbenchModule[];
+  routes: Array<{ method: string; path: string }>;
 }
 
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "ALL", "HEAD", "OPTIONS"]);
@@ -466,6 +506,216 @@ function extractCliDetails(
   };
   visit(root);
   return { subcommands, options };
+}
+
+function extractWorkbenchRoutes(
+  tsMod: Ts,
+  sf: ts.SourceFile,
+): Array<{ method: string; path: string }> {
+  const routes: Array<{ method: string; path: string }> = [];
+  const seen = new Set<string>();
+  const add = (method: string, routePath: string) => {
+    const m = method.toUpperCase();
+    if (!HTTP_METHODS.has(m) || !routePath.startsWith("/")) return;
+    const k = `${m} ${routePath}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      routes.push({ method: m, path: routePath });
+    }
+  };
+  const strLit = (n: ts.Expression): string | null =>
+    tsMod.isStringLiteral(n) || tsMod.isNoSubstitutionTemplateLiteral(n) ? n.text : null;
+  const isMethodExpr = (n: ts.Expression): boolean =>
+    (tsMod.isIdentifier(n) && n.text === "method") ||
+    (tsMod.isPropertyAccessExpression(n) && n.name.text === "method");
+  const isPathExpr = (n: ts.Expression): boolean =>
+    (tsMod.isIdentifier(n) && (n.text === "route" || n.text === "pathname")) ||
+    (tsMod.isPropertyAccessExpression(n) && n.name.text === "path");
+
+  const collectEq = (expr: ts.Expression, methods: string[], paths: string[]): void => {
+    if (tsMod.isParenthesizedExpression(expr)) {
+      collectEq(expr.expression, methods, paths);
+      return;
+    }
+    if (tsMod.isBinaryExpression(expr)) {
+      const op = expr.operatorToken.kind;
+      if (op === tsMod.SyntaxKind.AmpersandAmpersandToken || op === tsMod.SyntaxKind.BarBarToken) {
+        collectEq(expr.left, methods, paths);
+        collectEq(expr.right, methods, paths);
+        return;
+      }
+      if (
+        op === tsMod.SyntaxKind.EqualsEqualsEqualsToken ||
+        op === tsMod.SyntaxKind.EqualsEqualsToken
+      ) {
+        const lStr = strLit(expr.left);
+        const rStr = strLit(expr.right);
+        if (isMethodExpr(expr.left) && rStr) methods.push(rStr);
+        else if (isMethodExpr(expr.right) && lStr) methods.push(lStr);
+        else if (isPathExpr(expr.left) && rStr) paths.push(rStr);
+        else if (isPathExpr(expr.right) && lStr) paths.push(lStr);
+      }
+    }
+  };
+
+  const visit = (node: ts.Node) => {
+    if (tsMod.isIfStatement(node)) {
+      const methods: string[] = [];
+      const paths: string[] = [];
+      collectEq(node.expression, methods, paths);
+      for (const m of methods) {
+        for (const p of paths) add(m, p);
+      }
+    }
+    tsMod.forEachChild(node, visit);
+  };
+  visit(sf);
+  return routes;
+}
+
+function extractWorkbenches(
+  tsMod: Ts,
+  pkgRoot: string,
+  components: readonly ExtractedNode[],
+  card: Record<string, unknown> | undefined,
+  allocSlug: (raw: string) => string,
+): ExtractedWorkbench[] {
+  const out: ExtractedWorkbench[] = [];
+  const seen = new Set<string>();
+  const onboardingName = typeof card?.onboarding === "string" ? card.onboarding : "";
+
+  for (const comp of components) {
+    const rawList = comp.contributes["PluginLibraryModule.workbenches"];
+    if (!Array.isArray(rawList)) continue;
+    for (const raw of rawList) {
+      const entry = (raw ?? {}) as Record<string, unknown>;
+      const name = typeof entry.name === "string" ? entry.name.trim() : "";
+      const relDir =
+        typeof entry.path === "string" ? entry.path.replace(/\\/g, "/").replace(/\/+$/, "") : "";
+      if (!name || !relDir || seen.has(name)) continue;
+      seen.add(name);
+
+      const absDir = path.join(pkgRoot, ...relDir.split("/"));
+      const wbPkgPath = path.join(absDir, "package.json");
+      let wbPkg: Record<string, unknown> = {};
+      if (fs.existsSync(wbPkgPath)) {
+        try {
+          wbPkg = JSON.parse(fs.readFileSync(wbPkgPath, "utf8")) as Record<string, unknown>;
+        } catch {
+          wbPkg = {};
+        }
+      }
+      const penguin =
+        wbPkg.penguin && typeof wbPkg.penguin === "object"
+          ? (wbPkg.penguin as Record<string, unknown>)
+          : {};
+      const appCenterObj =
+        penguin.appCenter && typeof penguin.appCenter === "object"
+          ? (penguin.appCenter as Record<string, unknown>)
+          : {};
+      const version =
+        typeof penguin.version === "string"
+          ? penguin.version
+          : typeof wbPkg.version === "string"
+            ? wbPkg.version
+            : "";
+      const appCenter = appCenterObj.show === true;
+      const packageName = typeof wbPkg.name === "string" ? wbPkg.name : name;
+
+      const tabs: ExtractedWorkbenchTab[] = [];
+      const wbModules: ExtractedWorkbenchModule[] = [];
+      const rawMods = Array.isArray(penguin.modules) ? penguin.modules : [];
+      for (const rm of rawMods) {
+        if (!rm || typeof rm !== "object") continue;
+        const m = rm as Record<string, unknown>;
+        const mName = typeof m.name === "string" ? m.name : "Workbench";
+        const reqs =
+          m.requires && typeof m.requires === "object"
+            ? Object.entries(m.requires as Record<string, unknown>).map(([k, v]) => {
+                const iface =
+                  v && typeof v === "object" && typeof (v as { iface?: unknown }).iface === "string"
+                    ? (v as { iface: string }).iface
+                    : "";
+                return iface ? `${k}: ${iface}` : k;
+              })
+            : [];
+        const provs =
+          m.provides && typeof m.provides === "object"
+            ? Object.entries(m.provides as Record<string, unknown>).map(([k, v]) =>
+                typeof v === "string" ? `${k}: ${v}` : k,
+              )
+            : [];
+        const contribObj =
+          m.contributes && typeof m.contributes === "object"
+            ? (m.contributes as Record<string, unknown>)
+            : {};
+        wbModules.push({
+          name: mName,
+          requires: reqs,
+          provides: provs,
+          contributes: Object.keys(contribObj),
+        });
+        const sessionTabs = Array.isArray(contribObj["WebModule.sessionTabs"])
+          ? (contribObj["WebModule.sessionTabs"] as Array<Record<string, unknown>>)
+          : [];
+        for (const t of sessionTabs) {
+          const rendererObj =
+            t.renderer && typeof t.renderer === "object"
+              ? (t.renderer as Record<string, unknown>)
+              : {};
+          const iframeSrc =
+            rendererObj.iframe &&
+            typeof rendererObj.iframe === "object" &&
+            typeof (rendererObj.iframe as { src?: unknown }).src === "string"
+              ? `iframe: ${(rendererObj.iframe as { src: string }).src}`
+              : Object.keys(rendererObj).join(", ") || "—";
+          tabs.push({
+            id: typeof t.id === "string" ? t.id : "",
+            key: typeof t.key === "string" ? t.key : "",
+            title: typeof t.title === "string" ? t.title : name,
+            renderer: iframeSrc,
+          });
+        }
+      }
+
+      const title =
+        (typeof appCenterObj.title === "string" && appCenterObj.title.trim()) ||
+        tabs[0]?.title ||
+        name;
+
+      let doc: ParsedJsDoc = { summary: "", markdown: "" };
+      let routes: Array<{ method: string; path: string }> = [];
+      for (const entryRel of ["index.ts", "src/index.ts", "index.js"]) {
+        const entryFile = path.join(absDir, ...entryRel.split("/"));
+        if (!fs.existsSync(entryFile)) continue;
+        try {
+          const text = fs.readFileSync(entryFile, "utf8");
+          const wbSf = tsMod.createSourceFile(entryFile, text, tsMod.ScriptTarget.Latest, true);
+          doc = extractFileTopJsDoc(tsMod, wbSf);
+          routes = extractWorkbenchRoutes(tsMod, wbSf);
+        } catch {
+          // ignore parse failure on workbench entry
+        }
+        break;
+      }
+
+      out.push({
+        name,
+        slug: allocSlug(name),
+        relDir,
+        packageName,
+        title,
+        version,
+        appCenter,
+        onboarding: onboardingName === name,
+        doc,
+        tabs,
+        modules: wbModules,
+        routes,
+      });
+    }
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 function extractMembers(
@@ -868,9 +1118,8 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
             const e = (raw ?? {}) as Record<string, unknown>;
             const cmdName = String(e.key ?? e.name ?? node.name);
             if (cliByKey.has(cmdName)) continue;
-            const sum = e.summary as { en?: string; zh?: string } | string | undefined;
+            const sum = e.summary as { en?: string } | string | undefined;
             const brief = typeof sum === "string" ? sum : (sum?.en ?? node.doc.summary);
-            const briefZh = typeof sum === "object" && sum ? (sum.zh ?? "") : "";
             const details = clsDecl
               ? extractCliDetails(tsMod, clsDecl, checker, cmdName.split(".").filter(Boolean))
               : { subcommands: [], options: [] };
@@ -881,7 +1130,6 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
               file: node.file,
               line: node.line,
               brief,
-              briefZh,
               doc: node.doc,
               ...details,
             });
@@ -992,7 +1240,6 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
       `**Package:** \`${pkg}\` · **Slot:** \`${c.slot}\` · **Source:** \`${c.file}:${c.line}\``,
       "",
       ...(c.brief ? [c.brief, ""] : []),
-      ...(c.briefZh ? [`> ${c.briefZh}`, ""] : []),
       ...(c.subcommands.length > 0
         ? ["## Subcommands", "", ...c.subcommands.map((s) => `- \`penguin ${s}\``), ""]
         : []),
@@ -1022,11 +1269,75 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
   const card = (
     (cardComp?.contributes["PluginLibraryModule.cards"] ?? []) as Array<Record<string, unknown>>
   )[0];
+  const wbSlugs = new Set<string>();
+  const workbenches = extractWorkbenches(tsMod, pkgRoot, components, card, (raw) =>
+    allocSlug(wbSlugs, raw),
+  );
+  for (const wb of workbenches) {
+    const meta = [
+      `**Plugin:** \`${pkg}\``,
+      ...(wb.version ? [`**Version:** \`${wb.version}\``] : []),
+      `**Source:** \`${wb.relDir}\``,
+      `**App Center:** ${wb.appCenter ? "yes" : "no"}`,
+      ...(wb.onboarding ? ["**Onboarding:** yes"] : []),
+    ];
+    const lines = [
+      `# Workbench: ${wb.title} (\`${wb.name}\`)`,
+      "",
+      meta.join(" · "),
+      "",
+      ...(wb.doc.markdown ? [wb.doc.markdown, ""] : wb.doc.summary ? [wb.doc.summary, ""] : []),
+      ...(wb.tabs.length > 0
+        ? [
+            "## Session Tabs",
+            "",
+            mdTable(
+              ["ID", "Key", "Title", "Renderer"],
+              wb.tabs.map((t) => [
+                `\`${escCell(t.id)}\``,
+                `\`${escCell(t.key)}\``,
+                escCell(t.title),
+                `\`${escCell(t.renderer)}\``,
+              ]),
+            ),
+            "",
+          ]
+        : []),
+      ...(wb.modules.length > 0
+        ? [
+            "## Declared Modules",
+            "",
+            mdTable(
+              ["Module", "Requires", "Provides", "Contributes"],
+              wb.modules.map((m) => [
+                `\`${escCell(m.name)}\``,
+                m.requires.map((r) => `\`${escCell(r)}\``).join(", ") || "—",
+                m.provides.map((p) => `\`${escCell(p)}\``).join(", ") || "—",
+                m.contributes.map((s) => `\`${escCell(s)}\``).join(", ") || "—",
+              ]),
+            ),
+            "",
+          ]
+        : []),
+      ...(wb.routes.length > 0
+        ? [
+            "## Handler Routes",
+            "",
+            mdTable(
+              ["Method", "Path"],
+              wb.routes.map((r) => [`\`${r.method}\``, `\`${escCell(r.path)}\``]),
+            ),
+            "",
+          ]
+        : []),
+    ];
+    emitted.set(`workbenches/${wb.slug}.md`, `${lines.join("\n").trimEnd()}\n`);
+  }
+
   const overview = [`# Plugin: \`${pkg}\``, ""];
   if (card) {
     const meta = [
       ...(typeof card.title === "string" ? [`**Title:** ${card.title}`] : []),
-      ...(typeof card.titleZh === "string" ? [`**中文:** ${card.titleZh}`] : []),
       ...(typeof card.category === "string" ? [`**Category:** \`${card.category}\``] : []),
     ];
     if (meta.length > 0) overview.push(meta.join(" · "), "");
@@ -1034,8 +1345,23 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
   const lead =
     pkgDesc || (typeof card?.shortDescription === "string" ? card.shortDescription.trim() : "");
   if (lead) overview.push(lead, "");
-  if (typeof card?.descriptionZh === "string" && card.descriptionZh.trim()) {
-    overview.push(`> ${card.descriptionZh.trim()}`, "");
+  if (workbenches.length > 0) {
+    overview.push(
+      "## Workbenches",
+      "",
+      mdTable(
+        ["Workbench", "Title", "Version", "App Center", "Tabs", "Summary"],
+        workbenches.map((wb) => [
+          `[\`${escCell(wb.name)}\`](./workbenches/${wb.slug}.md)`,
+          escCell(wb.title),
+          wb.version ? `\`${escCell(wb.version)}\`` : "—",
+          wb.appCenter ? "yes" : "no",
+          String(wb.tabs.length),
+          shortSummary(wb.doc.summary),
+        ]),
+      ),
+      "",
+    );
   }
   if (modules.length > 0) {
     overview.push(
@@ -1163,6 +1489,16 @@ export function runGenDocs(argv: readonly string[] = process.argv.slice(2)): {
       subcommandCount: c.subcommands.length,
       brief: shortSummary(c.brief),
       relPath: `plugins/${pSlug}/apis/cli/${c.slug}.md`,
+    })),
+    workbenches: workbenches.map((wb) => ({
+      name: wb.name,
+      pkg,
+      title: wb.title,
+      version: wb.version,
+      appCenter: wb.appCenter,
+      tabCount: wb.tabs.length,
+      summary: shortSummary(wb.doc.summary),
+      relPath: `plugins/${pSlug}/workbenches/${wb.slug}.md`,
     })),
     slotContribs,
   };

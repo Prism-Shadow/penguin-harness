@@ -35,14 +35,12 @@ function createBaseBundle(): string {
     sections: [
       {
         id: "start",
-        titleEn: "Start",
-        titleZh: "开始",
-        pages: [{ slug: "intro", titleEn: "Intro", titleZh: "简介", descriptionEn: "Overview." }],
+        title: "Start",
+        pages: [{ slug: "intro", title: "Intro", description: "Overview." }],
       },
     ],
   });
-  write(path.join(b, "guides", "intro.en.md"), "# Intro\n");
-  write(path.join(b, "guides", "intro.zh.md"), "# 简介\n");
+  write(path.join(b, "guides", "intro.md"), "# Intro\n");
   write(path.join(b, "reference", "base-index.json"), {
     version: 1,
     git: { sha: "abc1234", shortDate: "2026-12-04" },
@@ -147,6 +145,18 @@ function createPluginPackageWithDocs(
       },
     ],
     cli: [],
+    workbenches: [
+      {
+        name: `${name}-wb`,
+        pkg,
+        title: `${name} Studio`,
+        version: "2026.12.04.1",
+        appCenter: true,
+        tabCount: 1,
+        summary: `${name} workbench.`,
+        relPath: `plugins/${name}/workbenches/${name}-wb.md`,
+      },
+    ],
     slotContribs: {
       "HttpModule.routes": [
         { name: `${name}Module`, pkg, relPath: `plugins/${name}/modules/${name}.md`, count: 1 },
@@ -159,6 +169,7 @@ function createPluginPackageWithDocs(
   );
   write(path.join(docsDir, "modules", `${name}.md`), `# ${name}Module\n`);
   write(path.join(docsDir, "apis", "http", `${name}.md`), `# ${name}Routes\n`);
+  write(path.join(docsDir, "workbenches", `${name}-wb.md`), `# Workbench: ${name} Studio\n`);
   return { pkgDir, entryFile, docsDir };
 }
 
@@ -284,6 +295,14 @@ describe("syncHomeDocs (library/docs)", () => {
     expect(fs.readFileSync(path.join(docsDir, "reference", "contributions.md"), "utf8")).toContain(
       "storageModule",
     );
+    expect(
+      fs.readFileSync(path.join(docsDir, "reference", "workbenches", "index.md"), "utf8"),
+    ).toContain("storage-wb");
+    expect(
+      fs.existsSync(
+        path.join(docsDir, "reference", "plugins", "storage", "workbenches", "storage-wb.md"),
+      ),
+    ).toBe(true);
 
     // 3. Deactivate server module plugins -> pruned cleanly while goal & user file remain
     const r3 = await syncHomeDocs({ root, bundleDir, host: emptyHost, library, contributed: [] });

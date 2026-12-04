@@ -13,45 +13,38 @@ const DEFAULT_REPO = process.env.PENGUIN_REFS_REPO || path.resolve(REFS_ROOT, ".
 const DEFAULT_BUNDLE_OUT =
   process.env.PENGUIN_DOCS_BUNDLE_OUT || path.join(REFS_ROOT, "dist", "docs-bundle");
 
-const SECTION_LABELS: Record<string, { en: string; zh: string }> = {
-  start: { en: "Getting Started", zh: "开始使用" },
-  guides: { en: "Guides", zh: "使用指南" },
-  advanced: { en: "Advanced", zh: "进阶" },
-  design: { en: "Design", zh: "设计" },
-  reference: { en: "Reference", zh: "参考" },
+const SECTION_LABELS: Record<string, string> = {
+  start: "Getting Started",
+  guides: "Guides",
+  advanced: "Advanced",
+  design: "Design",
+  reference: "Reference",
 };
 
 function readGuideMeta(
   contentDir: string,
   slug: string,
 ): {
-  titleEn: string;
-  titleZh: string;
-  descriptionEn: string;
+  title: string;
+  description: string;
 } {
-  const readOne = (lang: "en" | "zh") => {
-    const file = path.join(contentDir, `${slug}.${lang}.md`);
-    if (!fs.existsSync(file)) return { title: "", description: "" };
-    const lines = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n").split("\n");
-    if (lines[0]?.trim() !== "---") return { title: "", description: "" };
-    const meta: Record<string, string> = {};
-    for (let i = 1; i < lines.length && lines[i]?.trim() !== "---"; i++) {
-      const idx = lines[i]!.indexOf(":");
-      if (idx === -1) continue;
-      const k = lines[i]!.slice(0, idx).trim();
-      const v = lines[i]!.slice(idx + 1)
-        .trim()
-        .replace(/^(['"])(.*)\1$/, "$2");
-      if (k) meta[k] = v;
-    }
-    return { title: meta.title ?? "", description: meta.description ?? "" };
-  };
-  const en = readOne("en");
-  const zh = readOne("zh");
+  const file = path.join(contentDir, `${slug}.en.md`);
+  if (!fs.existsSync(file)) return { title: slug, description: "" };
+  const lines = fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n").split("\n");
+  if (lines[0]?.trim() !== "---") return { title: slug, description: "" };
+  const meta: Record<string, string> = {};
+  for (let i = 1; i < lines.length && lines[i]?.trim() !== "---"; i++) {
+    const idx = lines[i]!.indexOf(":");
+    if (idx === -1) continue;
+    const k = lines[i]!.slice(0, idx).trim();
+    const v = lines[i]!.slice(idx + 1)
+      .trim()
+      .replace(/^(['"])(.*)\1$/, "$2");
+    if (k) meta[k] = v;
+  }
   return {
-    titleEn: en.title || zh.title || slug,
-    titleZh: zh.title || en.title || slug,
-    descriptionEn: en.description || zh.description,
+    title: meta.title || slug,
+    description: meta.description ?? "",
   };
 }
 
@@ -59,7 +52,7 @@ function buildGuidesNav(contentDir: string): MdGuidesNav {
   return {
     version: 1,
     sections: DOCS_NAV.map((section) => {
-      const label = SECTION_LABELS[section.id] ?? { en: section.id, zh: section.id };
+      const title = SECTION_LABELS[section.id] ?? section.id;
       const pages: MdGuidePageEntry[] = section.pages.map((p) => {
         const meta = readGuideMeta(contentDir, p.slug);
         const children = p.children?.map((childSlug) => ({
@@ -72,7 +65,7 @@ function buildGuidesNav(contentDir: string): MdGuidesNav {
           ...(children && children.length > 0 ? { children } : {}),
         };
       });
-      return { id: section.id, titleEn: label.en, titleZh: label.zh, pages };
+      return { id: section.id, title, pages };
     }),
   };
 }
@@ -112,9 +105,10 @@ export function buildDocsBundle(options: { repo?: string; bundleOut?: string } =
     if (fs.existsSync(contentDir)) {
       for (const file of fs
         .readdirSync(contentDir)
-        .filter((f) => f.endsWith(".md"))
+        .filter((f) => f.endsWith(".en.md"))
         .sort()) {
-        emitFile(`guides/${file}`, fs.readFileSync(path.join(contentDir, file)));
+        const outName = `${file.slice(0, -".en.md".length)}.md`;
+        emitFile(`guides/${outName}`, fs.readFileSync(path.join(contentDir, file)));
         guideFileCount++;
       }
     }

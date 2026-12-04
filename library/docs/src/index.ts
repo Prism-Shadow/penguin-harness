@@ -20,6 +20,7 @@ import {
   listInstalledSkills,
   listInstalledWorkbenches,
   projectsDir,
+  workbenchesDir,
 } from "@prismshadow/penguin-core";
 import type { InstalledMcpServer, LibraryPlugin } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
@@ -132,6 +133,17 @@ interface MdBaseIndex {
   slots: MdSlotSummary[];
 }
 
+interface MdWorkbenchSummary {
+  name: string;
+  pkg: string;
+  title: string;
+  version: string;
+  appCenter: boolean;
+  tabCount: number;
+  summary: string;
+  relPath: string;
+}
+
 interface MdPluginIndex {
   version: 1;
   pkg: string;
@@ -141,20 +153,29 @@ interface MdPluginIndex {
   ifaces: MdIfaceSummary[];
   http: MdHttpSummary[];
   cli: MdCliSummary[];
+  workbenches?: MdWorkbenchSummary[];
   slotContribs: Record<string, MdSlotContributorSummary[]>;
+}
+
+interface CustomWorkbenchRecord {
+  name: string;
+  agent: string;
+  title: string;
+  version: string;
+  appCenter: boolean;
+  tabCount: number;
 }
 
 interface MdGuidePageEntry {
   slug: string;
-  titleEn: string;
-  titleZh: string;
-  descriptionEn: string;
+  title: string;
+  description: string;
   children?: MdGuidePageEntry[];
 }
 
 interface MdGuidesNav {
   version: 1;
-  sections: Array<{ id: string; titleEn: string; titleZh: string; pages: MdGuidePageEntry[] }>;
+  sections: Array<{ id: string; title: string; pages: MdGuidePageEntry[] }>;
 }
 
 interface BundleMeta {
@@ -728,11 +749,86 @@ function synthesizeExternalPluginDocs(rec: ActivePluginRecord): {
   };
 }
 
+async function collectCustomWorkbenches(root: string): Promise<CustomWorkbenchRecord[]> {
+  const out: CustomWorkbenchRecord[] = [];
+  const pRoot = projectsDir(root);
+  if (!fs.existsSync(pRoot)) return out;
+  const projects = await fsp.readdir(pRoot, { withFileTypes: true }).catch(() => []);
+  for (const pEnt of projects) {
+    if (!pEnt.isDirectory()) continue;
+    const agents = await fsp
+      .readdir(agentsDir(root, pEnt.name), { withFileTypes: true })
+      .catch(() => []);
+    for (const aEnt of agents) {
+      if (!aEnt.isDirectory()) continue;
+      const agentRef = `${pEnt.name}/${aEnt.name}`;
+      const wbRoot = workbenchesDir(root, pEnt.name, aEnt.name);
+      if (!fs.existsSync(wbRoot)) continue;
+      const entries = await fsp.readdir(wbRoot, { withFileTypes: true }).catch(() => []);
+      for (const wbEnt of entries) {
+        if (!wbEnt.isDirectory() || wbEnt.name.startsWith(".")) continue;
+        const wbDir = path.join(wbRoot, wbEnt.name);
+        // Skip plugin-owned workbenches (those carry a `.plugin.json` receipt and are listed under plugin workbenches).
+        if (fs.existsSync(path.join(wbDir, ".plugin.json"))) continue;
+        const pkgFile = path.join(wbDir, "package.json");
+        if (!fs.existsSync(pkgFile)) continue;
+        try {
+          const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, unknown>;
+          const penguin =
+            pkg.penguin && typeof pkg.penguin === "object"
+              ? (pkg.penguin as Record<string, unknown>)
+              : {};
+          const appCenterObj =
+            penguin.appCenter && typeof penguin.appCenter === "object"
+              ? (penguin.appCenter as Record<string, unknown>)
+              : {};
+          const rawMods = Array.isArray(penguin.modules) ? penguin.modules : [];
+          let tabCount = 0;
+          let firstTabTitle = "";
+          for (const rm of rawMods) {
+            const contribs =
+              rm && typeof rm === "object" && (rm as { contributes?: unknown }).contributes;
+            if (contribs && typeof contribs === "object") {
+              const tabs = (contribs as Record<string, unknown>)["WebModule.sessionTabs"];
+              if (Array.isArray(tabs)) {
+                tabCount += tabs.length;
+                if (!firstTabTitle && typeof tabs[0]?.title === "string") {
+                  firstTabTitle = tabs[0].title;
+                }
+              }
+            }
+          }
+          out.push({
+            name: wbEnt.name,
+            agent: agentRef,
+            title:
+              (typeof appCenterObj.title === "string" && appCenterObj.title.trim()) ||
+              firstTabTitle ||
+              wbEnt.name,
+            version:
+              typeof penguin.version === "string"
+                ? penguin.version
+                : typeof pkg.version === "string"
+                  ? pkg.version
+                  : "",
+            appCenter: appCenterObj.show === true,
+            tabCount,
+          });
+        } catch {
+          // ignore unreadable custom workbench package.json
+        }
+      }
+    }
+  }
+  return out.sort((a, b) => `${a.agent}/${a.name}`.localeCompare(`${b.agent}/${b.name}`));
+}
+
 function renderDynamicIndexes(
   nav: MdGuidesNav,
   base: MdBaseIndex,
   plugins: readonly MdPluginIndex[],
   active: readonly ActivePluginRecord[],
+  customWorkbenches: readonly CustomWorkbenchRecord[],
   meta: BundleMeta,
 ): Map<string, string> {
   const out = new Map<string, string>();
@@ -748,26 +844,20 @@ function renderDynamicIndexes(
   const allCli = [...base.cli, ...plugins.flatMap((p) => p.cli)].sort((a, b) =>
     a.name.localeCompare(b.name),
   );
+  const allPluginWorkbenches = plugins
+    .flatMap((p) => p.workbenches ?? [])
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const totalWorkbenches = allPluginWorkbenches.length + customWorkbenches.length;
 
   const guideLines = ["# PenguinHarness Guides", ""];
   for (const sec of nav.sections) {
     const rows: string[][] = [];
     const pushPage = (p: MdGuidePageEntry, indent: string) => {
-      rows.push([
-        `${indent}${escCell(p.titleEn)}`,
-        `[en](./${p.slug}.en.md)`,
-        `[zh](./${p.slug}.zh.md)`,
-        escCell(p.descriptionEn),
-      ]);
+      rows.push([`${indent}[${escCell(p.title)}](./${p.slug}.md)`, escCell(p.description)]);
       for (const ch of p.children ?? []) pushPage(ch, "↳ ");
     };
     for (const p of sec.pages) pushPage(p, "");
-    guideLines.push(
-      `## ${sec.titleEn} / ${sec.titleZh}`,
-      "",
-      mdTable(["Page", "English", "中文", "Description"], rows),
-      "",
-    );
+    guideLines.push(`## ${sec.title}`, "", mdTable(["Page", "Description"], rows), "");
   }
   out.set("guides/index.md", `${guideLines.join("\n").trimEnd()}\n`);
 
@@ -883,6 +973,68 @@ function renderDynamicIndexes(
     `# Active Plugins\n\nActive plugins: **${active.length}**\n\n${pluginBody}\n`,
   );
 
+  const wbLines = [
+    "# Workbenches Reference",
+    "",
+    `Active plugin workbenches: **${allPluginWorkbenches.length}** · Custom agent workbenches: **${customWorkbenches.length}**`,
+    "",
+    "## Active Plugin Workbenches",
+    "",
+    allPluginWorkbenches.length === 0
+      ? "_No plugin workbenches are currently active._"
+      : mdTable(
+          ["Workbench", "Title", "Plugin", "Version", "App Center", "Tabs", "Summary"],
+          allPluginWorkbenches.map((wb) => [
+            `[\`${escCell(wb.name)}\`](../${wb.relPath})`,
+            escCell(wb.title),
+            `\`${escCell(wb.pkg)}\``,
+            wb.version ? `\`${escCell(wb.version)}\`` : "—",
+            wb.appCenter ? "yes" : "no",
+            String(wb.tabCount),
+            escCell(wb.summary),
+          ]),
+        ),
+    "",
+    ...(customWorkbenches.length > 0
+      ? [
+          "## Custom Agent Workbenches",
+          "",
+          mdTable(
+            ["Workbench", "Title", "Agent", "Version", "App Center", "Tabs"],
+            customWorkbenches.map((wb) => [
+              `\`${escCell(wb.name)}\``,
+              escCell(wb.title),
+              `\`${escCell(wb.agent)}\``,
+              wb.version ? `\`${escCell(wb.version)}\`` : "—",
+              wb.appCenter ? "yes" : "no",
+              String(wb.tabCount),
+            ]),
+          ),
+          "",
+        ]
+      : []),
+    "## Workbench Platform Surface",
+    "",
+    "- Guide: [Self-Evolution Workbench](../../guides/self-evolution-workbench.md)",
+    ...(base.modules.some((m) => m.relPath === "modules/workbenches.md")
+      ? ["- Server module: [`WorkbenchesModule`](../modules/workbenches.md)"]
+      : []),
+    ...(base.http.some((h) => h.relPath === "apis/http/workbench-routes.md")
+      ? ["- HTTP API: [`WorkbenchRoutes`](../apis/http/workbench-routes.md)"]
+      : []),
+    ...(base.ifaces.some((i) => i.relPath === "interfaces/workbench-host.md")
+      ? ["- Host contract: [`WorkbenchHost`](../interfaces/workbench-host.md)"]
+      : []),
+    ...(base.ifaces.some((i) => i.relPath === "interfaces/workbench-main.md")
+      ? ["- Handler contract: [`WorkbenchMain`](../interfaces/workbench-main.md)"]
+      : []),
+    ...(base.ifaces.some((i) => i.relPath === "interfaces/workbenches.md")
+      ? ["- Service contract: [`Workbenches`](../interfaces/workbenches.md)"]
+      : []),
+    "",
+  ];
+  out.set("reference/workbenches/index.md", `${wbLines.join("\n").trimEnd()}\n`);
+
   out.set(
     "reference/index.md",
     [
@@ -894,6 +1046,7 @@ function renderDynamicIndexes(
       `- [Modules](./modules/index.md) — ${allMods.length} active modules`,
       `- [Interfaces](./interfaces/index.md) — ${allIfaces.length} active interfaces`,
       `- [External APIs (HTTP & CLI)](./apis/index.md) — ${allHttp.length} HTTP route groups, ${allCli.length} CLI commands`,
+      `- [Workbenches](./workbenches/index.md) — ${totalWorkbenches} active workbenches`,
       `- [Contribution Slots](./contributions.md) — ${base.slots.length} slots`,
       `- [Active Plugins](./plugins/index.md) — ${active.length} active plugins`,
       "",
@@ -913,8 +1066,9 @@ function renderDynamicIndexes(
       "",
       "## Sections",
       "",
-      `- [Guides](./guides/index.md) — ${guideCount} bilingual guides`,
-      `- [API Reference](./reference/index.md) — AST-generated reference for Kernel (${base.kernelCount}), Modules, Interfaces, HTTP/CLI APIs, and Slots`,
+      `- [Guides](./guides/index.md) — ${guideCount} guides`,
+      `- [API Reference](./reference/index.md) — AST-generated reference for Kernel (${base.kernelCount}), Modules, Interfaces, HTTP/CLI APIs, Workbenches, and Slots`,
+      `- [Workbenches](./reference/workbenches/index.md) — ${totalWorkbenches} active workbenches`,
       `- [Active Plugins](./reference/plugins/index.md) — ${active.length} active plugins synchronized with this server`,
       ...(active.length > 0
         ? [
@@ -1010,6 +1164,7 @@ export async function syncHomeDocs(options: {
       library: options.library,
       contributed: options.contributed,
     }));
+  const customWorkbenches = await collectCustomWorkbenches(options.root);
 
   const fingerprint = createHash("sha256")
     .update(
@@ -1036,6 +1191,7 @@ export async function syncHomeDocs(options: {
           a: a.agents,
           t: a.loaded?.stamp ?? null,
         })),
+        customWorkbenches,
       }),
     )
     .digest("hex")
@@ -1131,6 +1287,7 @@ export async function syncHomeDocs(options: {
     baseIndex,
     pluginIndices,
     active,
+    customWorkbenches,
     meta,
   )) {
     writeDynamic(rel, content);

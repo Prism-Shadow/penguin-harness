@@ -81,9 +81,8 @@ export interface MdBaseIndex {
 
 export interface MdGuidePageEntry {
   slug: string;
-  titleEn: string;
-  titleZh: string;
-  descriptionEn: string;
+  title: string;
+  description: string;
   children?: MdGuidePageEntry[];
 }
 
@@ -91,8 +90,7 @@ export interface MdGuidesNav {
   version: 1;
   sections: Array<{
     id: string;
-    titleEn: string;
-    titleZh: string;
+    title: string;
     pages: MdGuidePageEntry[];
   }>;
 }
@@ -419,7 +417,6 @@ function renderCliMd(c: CliCommandRecord): string {
     "",
   ];
   if (c.brief) lines.push(c.brief, "");
-  if (c.briefZh) lines.push(`> ${c.briefZh}`, "");
   const body = docBody(c.doc);
   if (body && body !== c.brief) lines.push(body, "");
   if (c.subcommands.length > 0) {
