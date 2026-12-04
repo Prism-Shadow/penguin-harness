@@ -133,6 +133,10 @@
       "types": "./dist/plugin-modules.d.ts",
       "import": "./dist/plugin-modules.js"
     },
+    "./plugin-modules-service": {
+      "types": "./dist/plugin-modules-service.d.ts",
+      "import": "./dist/plugin-modules-service.js"
+    },
     "./plugin-server-uninstall": {
       "types": "./dist/plugin-server-uninstall.d.ts",
       "import": "./dist/plugin-server-uninstall.js"
@@ -160,6 +164,26 @@
     "./preinstall-once": {
       "types": "./dist/preinstall-once.d.ts",
       "import": "./dist/preinstall-once.js"
+    },
+    "./routes/hooks": {
+      "types": "./dist/routes/hooks.d.ts",
+      "import": "./dist/routes/hooks.js"
+    },
+    "./routes/plugin-market": {
+      "types": "./dist/routes/plugin-market.d.ts",
+      "import": "./dist/routes/plugin-market.js"
+    },
+    "./routes/plugin-modules": {
+      "types": "./dist/routes/plugin-modules.d.ts",
+      "import": "./dist/routes/plugin-modules.js"
+    },
+    "./routes/plugins": {
+      "types": "./dist/routes/plugins.d.ts",
+      "import": "./dist/routes/plugins.js"
+    },
+    "./routes/skills": {
+      "types": "./dist/routes/skills.d.ts",
+      "import": "./dist/routes/skills.js"
     },
     "./registry": {
       "types": "./dist/registry.d.ts",

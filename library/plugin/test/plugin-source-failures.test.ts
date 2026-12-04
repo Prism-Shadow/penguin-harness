@@ -17,15 +17,15 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import type { PluginIndexResponse } from "../src/api/types.js";
-import { fetchFailureText } from "../src/net/fetch-error.js";
+import type { PluginIndexResponse } from "@prismshadow/penguin-library-plugin/types";
+import { fetchFailureText } from "@prismshadow/penguin-library-plugin/fetch-error";
 import {
   httpPluginRegistry,
   indexChannelOf,
   parsePluginIndex,
   type IndexDocumentEntry,
 } from "@prismshadow/penguin-library-plugin/registry";
-import { pluginRegistryRoutes } from "../src/http/routes/plugins.js";
+import { pluginRegistryRoutes } from "@prismshadow/penguin-library-plugin/routes/plugins";
 import { fakeFetch, jsonResponse } from "./fixtures/fetch.js";
 
 const INTEGRITY = `sha512-${"A".repeat(86)}==`;
