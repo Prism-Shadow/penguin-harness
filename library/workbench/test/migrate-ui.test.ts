@@ -545,13 +545,17 @@ describe("migrateWorkbenchUi staging, atomicity, concurrency, and permissions", 
       expect(await fs.readFile(aPath, "utf8")).toBe(origA);
       await fs.rm(path.join(wbDir, "ui", "a.js"));
 
-      // 3. Clean run preserves group-writable file mode `0o664` despite default process umask!
+      // 3. Clean run preserves the file's mode despite the process umask. POSIX records the
+      //    group-writable `0o664` set above; Windows has no group/other bits and reports `0o666`
+      //    for any writable file, so compare against what the filesystem actually recorded.
+      const modeBefore = (await fs.stat(aPath)).mode & 0o777;
+      if (process.platform !== "win32") expect(modeBefore).toBe(0o664);
       const folder3 = (await readFolder(wbDir, "demo"))!;
       const ok = await migrateWorkbenchUi(ts, folder3, mockRuntime(), {
         beforeWrite: async () => {},
       });
       expect(ok).not.toBeNull();
-      expect((await fs.stat(aPath)).mode & 0o777).toBe(0o664);
+      expect((await fs.stat(aPath)).mode & 0o777).toBe(modeBefore);
       expect(await fs.readFile(aPath, "utf8")).toContain("AlertStrip");
     } finally {
       await fs.rm(tmpRoot, { recursive: true, force: true });
