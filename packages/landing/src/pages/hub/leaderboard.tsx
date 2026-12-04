@@ -270,60 +270,59 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
         </HubPanel>
       }
     >
-      {board.comparison ? (
-        <HubPanel title={t.results} glyph="barChart" tone={TONE}>
+      <HubPanel title={t.results} glyph="barChart" tone={TONE} actions={toolbar}>
+        {kind === "table" && (
+          <ScoreTable
+            entries={shown}
+            all={board.entries}
+            hidden={hidden}
+            nameColumn={nameColumn}
+            algorithmOf={algorithmOf}
+            colourOf={colours.of}
+            benchmarkTitle={benchmarkTitle}
+            benchmarkListed={benchmarkListed}
+            filtered={active > 0}
+            onClearFilters={() => setChosen({})}
+          />
+        )}
+        {kind === "table" && shown.length > 0 && (
+          <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">{t.tableNote}</p>
+        )}
+        {kind === "pareto" && (
+          <ParetoChart
+            entries={shown}
+            nameOf={nameOf}
+            colourOf={colours.of}
+            colourPoints={colours.scatter}
+          />
+        )}
+        {kind === "waffle" && (
+          <WaffleChart
+            entries={shown}
+            grid={grid}
+            nameOf={nameOf}
+            taskTitles={board.taskTitles}
+            benchmarkTitle={benchmarkTitle}
+            benchmarkListed={benchmarkListed}
+            colourOf={colours.of}
+          />
+        )}
+        {kind !== "table" && shown.length === 0 && (
+          <div className="py-10 text-center text-sm text-gray-600 dark:text-gray-400">
+            <p>{t.noMatch}</p>
+            <button
+              type="button"
+              onClick={() => setChosen({})}
+              className="mt-2 text-brand-700 hover:underline dark:text-brand-300"
+            >
+              {S.hub.clearFilters}
+            </button>
+          </div>
+        )}
+      </HubPanel>
+      {board.comparison && (
+        <HubPanel title={t.comparison.title} glyph="barChart" tone={TONE}>
           <ComparisonResults comparison={board.comparison} />
-        </HubPanel>
-      ) : (
-        <HubPanel title={t.results} glyph="barChart" tone={TONE} actions={toolbar}>
-          {kind === "table" && (
-            <ScoreTable
-              entries={shown}
-              all={board.entries}
-              hidden={hidden}
-              nameColumn={nameColumn}
-              algorithmOf={algorithmOf}
-              colourOf={colours.of}
-              benchmarkTitle={benchmarkTitle}
-              benchmarkListed={benchmarkListed}
-              filtered={active > 0}
-              onClearFilters={() => setChosen({})}
-            />
-          )}
-          {kind === "table" && shown.length > 0 && (
-            <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">{t.tableNote}</p>
-          )}
-          {kind === "pareto" && (
-            <ParetoChart
-              entries={shown}
-              nameOf={nameOf}
-              colourOf={colours.of}
-              colourPoints={colours.scatter}
-            />
-          )}
-          {kind === "waffle" && (
-            <WaffleChart
-              entries={shown}
-              grid={grid}
-              nameOf={nameOf}
-              taskTitles={board.taskTitles}
-              benchmarkTitle={benchmarkTitle}
-              benchmarkListed={benchmarkListed}
-              colourOf={colours.of}
-            />
-          )}
-          {kind !== "table" && shown.length === 0 && (
-            <div className="py-10 text-center text-sm text-gray-600 dark:text-gray-400">
-              <p>{t.noMatch}</p>
-              <button
-                type="button"
-                onClick={() => setChosen({})}
-                className="mt-2 text-brand-700 hover:underline dark:text-brand-300"
-              >
-                {S.hub.clearFilters}
-              </button>
-            </div>
-          )}
         </HubPanel>
       )}
       <HubPanel title={t.method.title} glyph="hash" tone={TONE}>

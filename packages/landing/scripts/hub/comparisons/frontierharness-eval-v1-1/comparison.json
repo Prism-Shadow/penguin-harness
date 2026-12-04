@@ -1,0 +1,231 @@
+{
+  "model": "DeepSeek-V4.1-Flash-1017",
+  "effort": "max",
+  "taskCount": 62,
+  "rounds": 4,
+  "snapshot": "2026-12-03",
+  "sourceVersion": "1xhh2cu",
+  "sourceSha256": "03465cdb1b8cdeeee334e2b5be337b34112c432ff4cc068f44dc396c63b37ad8",
+  "sourceUrl": "https://frontierharness.org/live/",
+  "evidenceUrl": "https://github.com/lzh368/penguin-eval/releases/tag/penguinharness-v1.1-ds1017-evidence",
+  "candidateUrl": "https://github.com/frontier-harness-eval/eval/pull/43",
+  "rows": [
+    {
+      "id": "codex",
+      "name": "Codex CLI",
+      "version": "0.164.0+baseten-catalog.1",
+      "passed": 172,
+      "trials": 248,
+      "meanCostUsd": 0.15953303,
+      "costTrials": 247
+    },
+    {
+      "id": "zcode",
+      "name": "ZCode",
+      "version": "0.17.0",
+      "passed": 171,
+      "trials": 248,
+      "meanCostUsd": 0.15036721,
+      "costTrials": 243
+    },
+    {
+      "id": "claude-code",
+      "name": "Claude Code",
+      "version": "2.1.308",
+      "passed": 171,
+      "trials": 248,
+      "meanCostUsd": 0.19063182,
+      "costTrials": 243
+    },
+    {
+      "id": "penguin",
+      "name": "Penguin",
+      "version": "0.2.18",
+      "passed": 170,
+      "trials": 248,
+      "meanCostUsd": 0.14070774,
+      "costTrials": 248,
+      "candidate": true
+    },
+    {
+      "id": "grok-build",
+      "name": "Grok Build",
+      "version": "1.0.67",
+      "passed": 169,
+      "trials": 248,
+      "meanCostUsd": 0.18403154,
+      "costTrials": 240
+    },
+    {
+      "id": "opencode-2.2.7",
+      "name": "OpenCode 2.2.7",
+      "version": "2.2.7",
+      "passed": 168,
+      "trials": 248,
+      "meanCostUsd": 0.16882109,
+      "costTrials": 248
+    },
+    {
+      "id": "mini-swe-agent",
+      "name": "mini-SWE-agent",
+      "version": "2.4.6",
+      "passed": 166,
+      "trials": 248,
+      "meanCostUsd": 0.13905945,
+      "costTrials": 244
+    },
+    {
+      "id": "kimi-code",
+      "name": "KimiCode",
+      "version": "2.3.1",
+      "passed": 166,
+      "trials": 248,
+      "meanCostUsd": 0.17190755,
+      "costTrials": 243
+    },
+    {
+      "id": "cline-cli",
+      "name": "Cline CLI",
+      "version": "3.0.73",
+      "passed": 165,
+      "trials": 248,
+      "meanCostUsd": 0.47864471,
+      "costTrials": 242
+    },
+    {
+      "id": "deepseek-minimal",
+      "name": "DeepSeek Harness: Minimal",
+      "version": "0.2.1-rc.3",
+      "passed": 161,
+      "trials": 248,
+      "meanCostUsd": 0.15813053,
+      "costTrials": 243
+    },
+    {
+      "id": "deepseek-creator",
+      "name": "DeepSeek Harness: Creator",
+      "version": "0.2.1-rc.3",
+      "passed": 161,
+      "trials": 248,
+      "meanCostUsd": 0.17036018,
+      "costTrials": 237
+    },
+    {
+      "id": "deepseek-code",
+      "name": "DeepSeek Harness: Code",
+      "version": "0.2.1-rc.3",
+      "passed": 160,
+      "trials": 248,
+      "meanCostUsd": 0.15295785,
+      "costTrials": 244
+    },
+    {
+      "id": "hermes",
+      "name": "Hermes Agent",
+      "version": "0.22.5",
+      "passed": 160,
+      "trials": 248,
+      "meanCostUsd": 0.18535344,
+      "costTrials": 239
+    },
+    {
+      "id": "deepseek-standard",
+      "name": "DeepSeek Harness: Standard",
+      "version": "0.2.1-rc.3",
+      "passed": 159,
+      "trials": 248,
+      "meanCostUsd": 0.16769641,
+      "costTrials": 237
+    },
+    {
+      "id": "pi",
+      "name": "Pi",
+      "version": "1.4.0",
+      "passed": 158,
+      "trials": 248,
+      "meanCostUsd": 0.12708802,
+      "costTrials": 246
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode 1.19.4",
+      "version": "1.19.4",
+      "passed": 157,
+      "trials": 248,
+      "meanCostUsd": 0.10664482,
+      "costTrials": 244
+    },
+    {
+      "id": "oh-my-pi",
+      "name": "Oh My Pi",
+      "version": "18.12.6",
+      "passed": 156,
+      "trials": 248,
+      "meanCostUsd": 0.13566588,
+      "costTrials": 231
+    },
+    {
+      "id": "alma",
+      "name": "Alma",
+      "version": "0.4.212",
+      "passed": 156,
+      "trials": 248,
+      "meanCostUsd": 0.1507018,
+      "costTrials": 244
+    },
+    {
+      "id": "maka",
+      "name": "Maka",
+      "version": "0.2.2-dev.92.20261019",
+      "passed": 150,
+      "trials": 248,
+      "meanCostUsd": 0.11682489,
+      "costTrials": 248
+    },
+    {
+      "id": "minimax-code",
+      "name": "MiniMax Code",
+      "version": "0.6.13",
+      "passed": 149,
+      "trials": 248,
+      "meanCostUsd": 0.14859028,
+      "costTrials": 243
+    },
+    {
+      "id": "antigravity-cli",
+      "name": "Antigravity CLI",
+      "version": "1.4.6",
+      "passed": 146,
+      "trials": 248,
+      "meanCostUsd": 0.16413757,
+      "costTrials": 241
+    },
+    {
+      "id": "copilot-cli",
+      "name": "GitHub Copilot CLI",
+      "version": "1.0.103",
+      "passed": 146,
+      "trials": 248,
+      "meanCostUsd": 0.26891515,
+      "costTrials": 242
+    },
+    {
+      "id": "exo",
+      "name": "Exo",
+      "version": "825318306c0e",
+      "passed": 135,
+      "trials": 248,
+      "meanCostUsd": 0.18073284,
+      "costTrials": 247
+    }
+  ],
+  "costBasis": {
+    "source": "Baseten list price · deepseek-ai/DeepSeek-V4.1-Flash-1017",
+    "checkedOn": "2026-10-29",
+    "usdPerMillion": {
+      "uncachedInput": 0.3,
+      "cachedInput": 0.007,
+      "output": 1.2
+    }
+  }
+}

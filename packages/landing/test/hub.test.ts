@@ -763,8 +763,8 @@ describe("the hub readers", () => {
           version: "1.0.0",
           passed: 1,
           trials: 2,
-          meanCostUsd: null,
-          costTrials: 0,
+          meanCostUsd: 0.21,
+          costTrials: 1,
         },
       ],
     };
@@ -778,22 +778,29 @@ describe("the hub readers", () => {
         1.5,
       ),
       ...board("  - { experiment_id: comparison-run, phase: test }\n"),
-      "leaderboards/board-a/comparison.json": JSON.stringify(comparison),
-      "leaderboards/board-a/mean-cost-per-task.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    });
+    const comparisonRoot = repo({
+      "board-a/comparison.json": JSON.stringify(comparison),
+      "board-a/mean-cost-per-task.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>',
     });
     const pluginDir = plugins();
-    const hub = load({ repo: root, pluginsDir: pluginDir });
+    const hub = load({ repo: root, pluginsDir: pluginDir, comparisonRoot });
     const detail = hub.details.leaderboard["board-a"]!;
-    expect(detail).toMatchObject({ entryCount: 2, comparison: { rows: comparison.rows } });
+    expect(detail).toMatchObject({
+      entryCount: 1,
+      comparison: { rows: [comparison.rows[0], { ...comparison.rows[1], meanCostUsd: null }] },
+    });
     expect(detail.entries).toHaveLength(1);
     expect(detail.entries[0]?.cost).toBe(1.5);
     expect(detail.comparison?.chartUrl).toMatch(/^data:image\/svg\+xml;base64,/);
     comparison.rows[0]!.passed = 2;
     writeFileSync(
-      join(root, "leaderboards", "board-a", "comparison.json"),
+      join(comparisonRoot, "board-a", "comparison.json"),
       JSON.stringify(comparison),
     );
-    expect(() => load({ repo: root, pluginsDir: pluginDir })).toThrow("candidate does not match");
+    expect(() => load({ repo: root, pluginsDir: pluginDir, comparisonRoot })).toThrow(
+      "candidate does not match",
+    );
   });
 
   it("averages a value's experiments, takes the std across attempt composites and sums one run", () => {

@@ -634,7 +634,7 @@ function readComparison(directory, entries) {
       version,
       passed,
       trials,
-      meanCostUsd,
+      meanCostUsd: costTrials === trials ? meanCostUsd : null,
       costTrials,
       candidate: candidate === true,
     };
@@ -654,7 +654,7 @@ function readComparison(directory, entries) {
 }
 
 /** Every published leaderboard under `<repo>/leaderboards`, one `leaderboard.yaml` each. */
-export function readLeaderboards(repo) {
+export function readLeaderboards(repo, comparisonRoot) {
   const root = join(repo, "leaderboards");
   const cache = new Map();
   const leaderboards = [];
@@ -674,7 +674,9 @@ export function readLeaderboards(repo) {
     }
     const ctx = { repo, leaderboardId: dirName, cache, file };
     const entries = config.values.map((value) => entryFor(value, ctx));
-    const comparison = readComparison(join(root, dirName), entries);
+    const comparison = comparisonRoot
+      ? readComparison(join(comparisonRoot, dirName), entries)
+      : undefined;
     leaderboards.push({
       ...(comparison && { comparison }),
       id: dirName,

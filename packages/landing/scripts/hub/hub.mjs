@@ -50,6 +50,7 @@ export function loadHub({
   refresh = false,
   repo = benchmarkRepo({ refresh }),
   pluginsDir = PLUGINS_DIR,
+  comparisonRoot = join(HERE, "comparisons"),
   published = readPublished(),
 } = {}) {
   const library = readPlugins(
@@ -73,7 +74,7 @@ export function loadHub({
     };
   });
   const benchmarks = readBenchmarks(repo, dataFiles(repo));
-  const leaderboards = readLeaderboards(repo);
+  const leaderboards = readLeaderboards(repo, comparisonRoot);
   const pluginById = new Map(plugins.map((plugin) => [plugin.id, plugin]));
   const benchmarkById = new Map(benchmarks.map((benchmark) => [benchmark.id, benchmark]));
 
@@ -107,7 +108,7 @@ export function loadHub({
         board.id,
         {
           ...rest,
-          entryCount: board.comparison?.rows.length ?? entries.length,
+          entryCount: entries.length,
           benchmarkCount: used.length,
           benchmarks: used.map((id) => link(benchmarkById.get(id) ?? { id, title: id })),
           algorithms,
