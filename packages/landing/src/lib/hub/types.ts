@@ -269,7 +269,6 @@ export interface LeaderboardComparison {
   taskCount: number;
   rounds: number;
   snapshot: string;
-  chartUrl: string;
   sourceUrl: string;
   evidenceUrl: string;
   candidateUrl: string;

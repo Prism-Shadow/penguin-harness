@@ -22,11 +22,10 @@ import {
 } from "./chart-kit";
 import type { Scale } from "./chart-kit";
 import type { EntryColour } from "./entry-colour";
-import type { NameOf } from "./entry-name";
+import type { EntryName } from "./entry-name";
 import { Dot } from "./score-table";
 
 type Axis = "cost" | "duration" | "tokens";
-const AXES: readonly Axis[] = ["cost", "duration", "tokens"];
 
 const HOUR_MS = 3_600_000;
 const RADIUS = 5;
@@ -35,10 +34,20 @@ const LABEL_HEIGHT = 14;
 const HIT_RADIUS = 24;
 const MARGIN = { top: 28, right: 4, bottom: 46 };
 
-const along = (entry: LeaderboardEntry, axis: Axis): number =>
-  axis === "cost" ? entry.cost : axis === "duration" ? entry.durationMs / HOUR_MS : entry.tokens;
+interface PlotAxis<Entry> {
+  id: Axis;
+  label?: string;
+  value: (entry: Entry) => number;
+}
 
-const axisName = (axis: Axis): string => S.hub.leaderboards[axis];
+const AXES: readonly [PlotAxis<LeaderboardEntry>, ...PlotAxis<LeaderboardEntry>[]] = [
+  { id: "cost", value: (entry) => entry.cost },
+  { id: "duration", value: (entry) => entry.durationMs / HOUR_MS },
+  { id: "tokens", value: (entry) => entry.tokens },
+];
+
+const axisName = <Entry,>(axis: PlotAxis<Entry>): string =>
+  axis.label ?? S.hub.leaderboards[axis.id];
 
 /** A value along the axis at a point's precision. */
 function formatAlong(axis: Axis, value: number): string {
@@ -90,24 +99,39 @@ const overlaps = (a: Box, b: Box) =>
 
 type TextAnchor = "start" | "middle" | "end";
 
-export function ParetoChart({
+interface PlotProps<Entry> {
+  entries: readonly Entry[];
+  nameOf: (entry: Entry) => EntryName;
+  colourOf: (entry: Entry) => EntryColour;
+  /** Whether each point takes its entry's colour (the board is small enough to tell them apart). */
+  colourPoints: boolean;
+}
+
+export function ParetoChart(props: PlotProps<LeaderboardEntry>) {
+  return <ParetoPlot {...props} axes={AXES} />;
+}
+
+/** The shared plot. Comparisons can supply fewer axes when their data has fewer resources. */
+export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">>({
   entries,
   nameOf,
   colourOf,
   colourPoints,
-}: {
-  entries: readonly LeaderboardEntry[];
-  nameOf: NameOf;
-  colourOf: (entry: LeaderboardEntry) => EntryColour;
-  /** Whether each point takes its entry's colour (the board is small enough to tell them apart). */
-  colourPoints: boolean;
+  axes,
+  scoreLabel = S.hub.leaderboards.score,
+}: PlotProps<Entry> & {
+  axes: readonly [PlotAxis<Entry>, ...PlotAxis<Entry>[]];
+  scoreLabel?: string;
 }) {
   const t = S.hub.leaderboards;
   /** The frontier's step line: the accent beside gray points, ink beside coloured ones. */
   const LINE = colourPoints
     ? "stroke-gray-700 dark:stroke-gray-300"
     : "stroke-brand-600 dark:stroke-brand-300";
-  const [axis, setAxis] = useState<Axis>("cost");
+  const [axisId, setAxisId] = useState<Axis>(axes[0].id);
+  const selectedAxis = axes.find((option) => option.id === axisId) ?? axes[0];
+  const axis = selectedAxis.id;
+  const xLabel = axisName(selectedAxis);
   const [wrapRef, width] = useWidth<HTMLDivElement>();
   const [font, setFont] = useState("");
   const [active, setActive] = useState<number | null>(null);
@@ -119,7 +143,7 @@ export function ParetoChart({
   if (entries.length === 0) return null;
 
   const labels = labelsOf(entries, nameOf);
-  const points = entries.map((entry) => ({ x: along(entry, axis), y: entry.value }));
+  const points = entries.map((entry) => ({ x: selectedAxis.value(entry), y: entry.value }));
   const onFrontier = frontierOf(points);
   /** Point indices left to right: the keyboard's order, and the step line's. */
   const order = points
@@ -172,7 +196,7 @@ export function ParetoChart({
       obstacles.push({ x: a.x, y: a.y - 2, w: b.x - a.x, h: 4 });
       obstacles.push({ x: b.x - 2, y: b.y, w: 4, h: a.y - b.y });
     }
-    obstacles.push({ x: 0, y: 0, w: measure(t.score) + 6, h: 16 });
+    obstacles.push({ x: 0, y: 0, w: measure(scoreLabel) + 6, h: 16 });
     for (const { tick, text } of yTicks) {
       obstacles.push({ x: 0, y: sy(tick) - 8, w: measure(text) + 14, h: 16 });
     }
@@ -217,14 +241,9 @@ export function ParetoChart({
   const placed = width > 0 && font ? placeLabels() : [];
 
   const pointText = (i: number) =>
-    t.paretoPoint(
-      labels[i]!,
-      formatScore(points[i]!.y),
-      axisName(axis),
-      formatAlong(axis, points[i]!.x),
-    );
+    t.paretoPoint(labels[i]!, formatScore(points[i]!.y), xLabel, formatAlong(axis, points[i]!.x));
   const summary = t.paretoSummary(
-    axisName(axis),
+    xLabel,
     order.map(pointText),
     frontier.map((i) => labels[i]!),
   );
@@ -277,13 +296,15 @@ export function ParetoChart({
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <SiteSegmented
-          role="radiogroup"
-          label={t.axisLabel}
-          options={AXES.map((id) => ({ id, label: axisName(id) }))}
-          value={axis}
-          onChange={setAxis}
-        />
+        {axes.length > 1 && (
+          <SiteSegmented
+            role="radiogroup"
+            label={t.axisLabel}
+            options={axes.map((option) => ({ id: option.id, label: axisName(option) }))}
+            value={axis}
+            onChange={setAxisId}
+          />
+        )}
         <div
           aria-hidden
           className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-600 dark:text-gray-400"
@@ -365,7 +386,7 @@ export function ParetoChart({
               className="stroke-gray-200 dark:stroke-gray-800"
             />
             <text x={0} y={12} className="fill-gray-500 text-xs dark:fill-gray-400">
-              {t.score}
+              {scoreLabel}
             </text>
             {xTicks.map(({ tick, text, x }) => (
               <text
@@ -384,7 +405,7 @@ export function ParetoChart({
               textAnchor="end"
               className="fill-gray-500 text-xs dark:fill-gray-400"
             >
-              {axisName(axis)}
+              {xLabel}
             </text>
 
             {frontier.length > 1 && (
@@ -456,13 +477,13 @@ export function ParetoChart({
             <div className="font-medium text-gray-900 dark:text-gray-100">{labels[focused]}</div>
             <div className="flex gap-3 tabular-nums">
               <span>
-                {t.score}{" "}
+                {scoreLabel}{" "}
                 <span className="text-gray-900 dark:text-gray-100">
                   {formatScore(points[focused]!.y)}
                 </span>
               </span>
               <span>
-                {axisName(axis)}{" "}
+                {xLabel}{" "}
                 <span className="text-gray-900 dark:text-gray-100">
                   {formatAlong(axis, points[focused]!.x)}
                 </span>

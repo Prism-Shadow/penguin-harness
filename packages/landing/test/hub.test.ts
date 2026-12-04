@@ -781,7 +781,6 @@ describe("the hub readers", () => {
     });
     const comparisonRoot = repo({
       "board-a/comparison.json": JSON.stringify(comparison),
-      "board-a/mean-cost-per-task.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>',
     });
     const pluginDir = plugins();
     const hub = load({ repo: root, pluginsDir: pluginDir, comparisonRoot });
@@ -792,7 +791,6 @@ describe("the hub readers", () => {
     });
     expect(detail.entries).toHaveLength(1);
     expect(detail.entries[0]?.cost).toBe(1.5);
-    expect(detail.comparison?.chartUrl).toMatch(/^data:image\/svg\+xml;base64,/);
     comparison.rows[0]!.passed = 2;
     writeFileSync(join(comparisonRoot, "board-a", "comparison.json"), JSON.stringify(comparison));
     expect(() => load({ repo: root, pluginsDir: pluginDir, comparisonRoot })).toThrow(

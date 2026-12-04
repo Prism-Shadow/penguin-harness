@@ -1,11 +1,31 @@
-import { S } from "../../lib/strings";
 import type { LeaderboardComparison } from "../../lib/hub/types";
+import { S } from "../../lib/strings";
+import { ExternalLink } from "../external-link";
+import { boardColours } from "./charts/entry-colour";
+import { ParetoPlot } from "./charts/pareto-chart";
+import { RankBadge, ScoreBar } from "./charts/score-table";
 
 const linkClass = "text-brand-700 hover:underline dark:text-brand-300";
 
 export function ComparisonResults({ comparison }: { comparison: LeaderboardComparison }) {
-  const { model, effort, taskCount, rounds, rows } = comparison;
+  const { model, effort, taskCount, rounds } = comparison;
   const t = S.hub.leaderboards.comparison;
+  const rows = comparison.rows
+    .map((row) => ({ ...row, passRate: (100 * row.passed) / row.trials }))
+    .sort((a, b) => b.passRate - a.passRate);
+  const points = rows.flatMap((row) =>
+    row.meanCostUsd === null || row.costTrials !== row.trials
+      ? []
+      : [
+          {
+            key: row.id,
+            value: row.passRate,
+            cost: row.meanCostUsd,
+            name: row.candidate ? `${row.name} (${t.candidate})` : row.name,
+          },
+        ],
+  );
+  const colours = boardColours(points);
 
   return (
     <div className="space-y-5">
@@ -13,59 +33,67 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
         {model} ({effort}), {t.scope(taskCount, rounds)}
       </p>
       <figure>
-        <img
-          src={comparison.chartUrl}
-          width={840}
-          height={420}
-          alt={t.chart}
-          className="h-auto w-full rounded-lg border border-gray-200 dark:border-gray-700"
+        <ParetoPlot
+          entries={points}
+          axes={[{ id: "cost", label: t.meanCost, value: (entry) => entry.cost }]}
+          scoreLabel={t.passRate}
+          nameOf={(entry) => ({ method: entry.name, model })}
+          colourOf={colours.of}
+          colourPoints={colours.scatter}
         />
         <figcaption className="mt-2 text-sm text-gray-600 dark:text-gray-300">{t.note}</figcaption>
       </figure>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm tabular-nums">
-          <thead className="border-b border-gray-200 text-gray-600 dark:border-gray-700 dark:text-gray-300">
+      <div className="relative overflow-x-auto">
+        <table className="site-table">
+          <thead>
             <tr>
-              <th scope="col" className="px-2 py-2">
-                Harness
+              <th scope="col" className="w-px">
+                {S.hub.leaderboards.rank}
               </th>
-              <th scope="col" className="px-2 py-2 text-right">
-                {t.passRate}
-              </th>
-              <th scope="col" className="px-2 py-2 text-right">
+              <th scope="col">{S.hub.leaderboards.columnNames.harness}</th>
+              <th scope="col">{t.passRate}</th>
+              <th scope="col" data-num>
                 {t.meanCost}
               </th>
-              <th scope="col" className="px-2 py-2 text-right">
+              <th scope="col" data-num>
                 {t.coverage}
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+          <tbody>
             {rows.map((row) => (
-              <tr
-                key={row.id}
-                className={row.candidate ? "bg-brand-50 dark:bg-brand-950/30" : undefined}
-              >
-                <th scope="row" className="px-2 py-2 font-medium">
-                  {row.name}{" "}
-                  {row.candidate ? (
-                    <a href={comparison.candidateUrl} className={linkClass}>
+              <tr key={row.id}>
+                <td>
+                  <RankBadge
+                    rank={1 + rows.filter((other) => other.passRate > row.passRate).length}
+                  />
+                </td>
+                <th scope="row" className="font-medium">
+                  {row.name}
+                  <span className="ml-1.5 text-xs text-gray-500 tabular-nums dark:text-gray-400">
+                    {row.version}
+                  </span>
+                  {row.candidate && (
+                    <ExternalLink href={comparison.candidateUrl} className={`ml-2 ${linkClass}`}>
                       {t.candidate}
-                    </a>
-                  ) : (
-                    <span className="text-gray-500 dark:text-gray-400">{row.version}</span>
+                    </ExternalLink>
                   )}
                 </th>
-                <td className="whitespace-nowrap px-2 py-2 text-right">
-                  {((100 * row.passed) / row.trials).toFixed(2)}%{" "}
-                  <span className="text-gray-500 dark:text-gray-400">
-                    {row.passed}/{row.trials}
-                  </span>
+                <td>
+                  <div className="flex items-center gap-2.5 tabular-nums">
+                    <span className="font-semibold">{row.passRate.toFixed(2)}%</span>
+                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                      {row.passed}/{row.trials}
+                    </span>
+                    <ScoreBar value={row.passRate} std={null} />
+                  </div>
                 </td>
-                <td className="whitespace-nowrap px-2 py-2 text-right">
-                  {row.meanCostUsd === null ? "—" : "$" + row.meanCostUsd.toFixed(4)}
+                <td data-num>
+                  {row.meanCostUsd !== null && row.costTrials === row.trials
+                    ? "$" + row.meanCostUsd.toFixed(4)
+                    : "—"}
                 </td>
-                <td className="whitespace-nowrap px-2 py-2 text-right">
+                <td data-num>
                   {row.costTrials}/{row.trials}
                 </td>
               </tr>
@@ -74,12 +102,12 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
         </table>
       </div>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        <a className={linkClass} href={comparison.evidenceUrl}>
+        <ExternalLink className={linkClass} href={comparison.evidenceUrl}>
           {t.traces}
-        </a>
-        <a className={linkClass} href={comparison.sourceUrl}>
+        </ExternalLink>
+        <ExternalLink className={linkClass} href={comparison.sourceUrl}>
           {t.upstream} ({comparison.snapshot})
-        </a>
+        </ExternalLink>
       </p>
     </div>
   );

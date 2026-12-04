@@ -623,7 +623,6 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       comparison: {
         title: "Upstream comparison",
         scope: (taskCount: number, rounds: number) => `${taskCount} tasks × ${rounds} rounds`,
-        chart: "Pareto chart of mean inference cost per task and pass rate",
         note: "Penguin ran through Penguin Go in local Docker. Other configurations ran on Runta. Inference costs use the same Baseten list prices applied to token counts, with no sandbox costs. Cost per task and Pareto points require complete token coverage. Pass rates include all scored trials.",
         passRate: "Pass rate",
         meanCost: "Mean cost per task",

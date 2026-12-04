@@ -608,7 +608,6 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       comparison: {
         title: "上游评测对照",
         scope: (taskCount: number, rounds: number) => `${taskCount} 题 × ${rounds} 轮`,
-        chart: "单题平均推理成本与通过率的 Pareto 图",
         note: "Penguin 通过 Penguin Go 在本地 Docker 中运行，其他配置在 Runta 上运行。推理成本统一按 Baseten 公开价格和令牌数重算，不含容器费用。只有令牌记录完整的配置才展示单题成本和 Pareto 点。通过率统计全部有效试验。",
         passRate: "通过率",
         meanCost: "单题平均成本",

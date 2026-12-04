@@ -85,14 +85,16 @@ const FULL = [
   SLOT.red,
 ];
 
+type EntryKey = Pick<LeaderboardEntry, "key">;
+
 export interface BoardColours {
-  of: (entry: LeaderboardEntry) => EntryColour;
+  of: (entry: EntryKey) => EntryColour;
   /** Whether the scatter may tell its points apart by colour (every pair clears the checks). */
   scatter: boolean;
 }
 
 /** The colours of a board's entries, by their order in leaderboard.yaml. */
-export function boardColours(entries: readonly LeaderboardEntry[]): BoardColours {
+export function boardColours(entries: readonly EntryKey[]): BoardColours {
   const set = entries.length <= 3 ? SMALL : entries.length === 4 ? FOUR : FULL;
   const byKey = new Map(entries.map((entry, index) => [entry.key, set[index] ?? OTHER]));
   return { of: (entry) => byKey.get(entry.key) ?? OTHER, scatter: entries.length <= 4 };

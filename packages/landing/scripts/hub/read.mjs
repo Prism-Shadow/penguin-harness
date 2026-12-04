@@ -640,7 +640,6 @@ function readComparison(directory, entries) {
     };
   });
 
-  const chart = readFileSync(join(directory, "mean-cost-per-task.svg")).toString("base64");
   return {
     ...links,
     model,
@@ -649,7 +648,6 @@ function readComparison(directory, entries) {
     rounds: data.rounds,
     snapshot: data.snapshot,
     rows,
-    chartUrl: "data:image/svg+xml;base64," + chart,
   };
 }
 
