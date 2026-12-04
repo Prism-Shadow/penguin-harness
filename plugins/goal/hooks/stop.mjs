@@ -84,7 +84,7 @@ if (goal.status === "complete" || goal.status === "blocked") {
 } else if (goal.status !== "active" && goal.status !== "wrapping_up") {
   // Anything else in `status` is outside the protocol the model was given: a broken channel.
   stop(goal, "blocked", true);
-} else if (stopReasonOf(round) !== "completed") {
+} else if (stopReasonOf(round, input.cutoff) !== "completed") {
   stop(goal, "aborted", true);
 } else if (goal.status === "wrapping_up") {
   stop(goal, "budget_limited", true);

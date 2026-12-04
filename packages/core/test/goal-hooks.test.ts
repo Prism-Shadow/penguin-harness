@@ -7,12 +7,32 @@
  * - A later round starts at its own injected input, without recounting the preceding round.
  * - Missing or foreign preceding shards preserve the available current-round usage.
  * - Unrecognized Trace names retain single-file accounting.
+ * - A failed summarization request inside a `compaction_begin`..`compaction_end` span that
+ *   still completed via hand-off does not abort the goal (and bills truncated summary usage),
+ *   post-compaction turns in a rotated shard govern the round outcome without double-charging,
+ *   and a failed, aborted, or unclosed compaction span or unclosed request in Trace-only mode
+ *   stops it.
+ * - On a live Session, aborting inside fallback `openNextContext` ends the goal at round 1
+ *   without reviving on a later plain prompt, and an advisory Task-boundary opener failure
+ *   continues the goal while the same opener failure mid-Task ends it as `aborted`.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  Session,
+  Writer,
+  assistantText,
+  scriptStopHook,
+  scriptUserPromptHook,
+  tokenUsage,
+  toolCall,
+  toolCallOutput,
+  userText,
+} from "../src/index.js";
+import type { AmspRecord, EnvironmentInterface, LLMInterface, LLMOutcome } from "../src/index.js";
 
 const hooksDir = path.resolve(import.meta.dirname, "../../../plugins/goal/hooks");
 
@@ -54,7 +74,8 @@ const start = (prompt: string, budget = -1) =>
     prompt,
     budget,
   });
-const stop = () => run("stop.mjs", { hook: "stop", session_id: "s1", trace_path: tracePath });
+const stop = (extra: Record<string, unknown> = {}) =>
+  run("stop.mjs", { hook: "stop", session_id: "s1", trace_path: tracePath, ...extra });
 
 const meta = () => ({
   type: "session_meta",
@@ -81,9 +102,21 @@ const usage = (total: number, cacheRead = 0) => ({
     request: { total, cache_read: cacheRead, cache_write: 0, output: 0 },
   },
 });
+const requestBegin = () => ({
+  type: "event_msg",
+  payload: { type: "request_begin" },
+});
 const requestEnd = (status: string) => ({
   type: "event_msg",
   payload: { type: "request_end", status },
+});
+const compactionBegin = (reason = "context") => ({
+  type: "event_msg",
+  payload: { type: "compaction_begin", reason, mode: "summarize", context: 900, turns: 1 },
+});
+const compactionEnd = (status: string, extra: Record<string, unknown> = {}) => ({
+  type: "event_msg",
+  payload: { type: "compaction_end", reason: "context", mode: "summarize", status, ...extra },
 });
 const abort = () => ({ type: "event_msg", payload: { type: "abort", error_code: "user_abort" } });
 
@@ -220,6 +253,175 @@ describe("stop.mjs", () => {
       requestEnd("completed"),
     ]);
     expect(stop().out).toMatchObject({ decision: "continue", output: { round: 2 } });
+  });
+
+  it("continues when a compaction summarization request fails but compaction_end completes via hand-off, counting billed summary tokens", async () => {
+    const { out: started } = start("obj", 1000);
+    await writeTrace([
+      meta(),
+      harness((started as { context: string }).context),
+      assistant("finished round work"),
+      usage(80, 20),
+      requestEnd("completed"),
+      compactionBegin(),
+      requestEnd("fatal"),
+      compactionEnd("completed", {
+        error_code: "rejected",
+        error_message: "summary rejected",
+      }),
+    ]);
+    expect(stop().out).toMatchObject({
+      decision: "continue",
+      output: { status: "active", round: 2, tokens_used: 60 },
+    });
+    expect(await readGoal()).toMatchObject({ status: "active", round: 2, tokens_used: 60 });
+
+    // A recovered output_truncated summary still bills its tokens and can push the goal into wrapping_up.
+    const { out: budgetStarted } = start("obj", 115);
+    await writeTrace([
+      meta(),
+      harness((budgetStarted as { context: string }).context),
+      assistant("finished round work"),
+      usage(100),
+      requestEnd("completed"),
+      compactionBegin(),
+      usage(30),
+      requestEnd("fatal"),
+      compactionEnd("completed", {
+        error_code: "output_truncated",
+        error_message: "truncated summary",
+      }),
+    ]);
+    expect(stop().out).toMatchObject({
+      decision: "continue",
+      output: { status: "wrapping_up", round: 2, tokens_used: 130, budget: 115 },
+    });
+    expect(await readGoal()).toMatchObject({
+      status: "wrapping_up",
+      round: 2,
+      tokens_used: 130,
+      budget: 115,
+    });
+  });
+
+  it("aborts in Trace-only mode when a compaction span ends fatal, aborted, or unclosed", async () => {
+    for (const tail of [
+      [compactionBegin(), requestEnd("fatal"), compactionEnd("fatal")],
+      [
+        compactionBegin(),
+        requestEnd("completed"),
+        compactionEnd("fatal", { error_message: "no client" }),
+      ],
+      [compactionBegin(), requestEnd("aborted"), compactionEnd("aborted")],
+      [compactionBegin(), requestEnd("fatal")],
+      [compactionBegin()],
+      [compactionBegin(), requestEnd("completed")],
+    ]) {
+      const { out: started } = start("obj");
+      await writeTrace([
+        meta(),
+        harness((started as { context: string }).context),
+        assistant("finished round work"),
+        usage(10),
+        requestEnd("completed"),
+        ...tail,
+      ]);
+      expect(stop().out).toMatchObject({ decision: "stop", output: { status: "aborted" } });
+      expect(await readGoal()).toMatchObject({ status: "aborted", ended: true });
+    }
+  });
+
+  it("lets post-compaction turns in a rotated shard govern the round outcome, preserves round-2 accounting, and survives single dropped Trace events", async () => {
+    const dir = path.dirname(tracePath);
+    const { out: started } = start("obj", 1000);
+    await writeTrace(
+      [
+        meta(),
+        harness((started as { context: string }).context),
+        assistant("part 1"),
+        usage(40),
+        requestEnd("completed"),
+        compactionBegin(),
+        requestEnd("fatal"),
+        compactionEnd("completed", { error_code: "rejected" }),
+      ],
+      path.join(dir, "s1_001.jsonl"),
+    );
+    tracePath = path.join(dir, "s1_002.jsonl");
+    const shard2Round1 = [
+      meta(),
+      assistant("part 2"),
+      usage(25),
+      requestEnd("completed"),
+      { ...requestEnd("fatal"), origin: ["sub-1"] },
+    ];
+    await writeTrace(shard2Round1);
+    const round1Stop = stop().out as {
+      decision: string;
+      input: string;
+      output: Record<string, unknown>;
+    };
+    expect(round1Stop).toMatchObject({
+      decision: "continue",
+      output: { status: "active", round: 2, tokens_used: 65 },
+    });
+
+    await writeTrace([
+      ...shard2Round1,
+      harness(round1Stop.input),
+      requestBegin(),
+      assistant("part 3 failed"),
+      usage(10),
+      requestEnd("fatal"),
+    ]);
+    expect(stop().out).toMatchObject({
+      decision: "stop",
+      output: { status: "aborted", round: 2, tokens_used: 75 },
+    });
+    expect(await readGoal()).toMatchObject({
+      status: "aborted",
+      round: 2,
+      tokens_used: 75,
+      ended: true,
+    });
+
+    // Trace-only fallback: dropping old shard's compaction_end resets at rotated session_meta,
+    // while dropping new shard's fatal request_end leaves request_begin open and aborts.
+    const { out: droppedStart } = start("obj", 1000);
+    await writeTrace(
+      [
+        meta(),
+        harness((droppedStart as { context: string }).context),
+        usage(20),
+        requestEnd("completed"),
+        compactionBegin(),
+        requestEnd("fatal"),
+      ],
+      path.join(dir, "s1_001.jsonl"),
+    );
+    await writeTrace([meta(), requestBegin(), assistant("ok"), usage(15), requestEnd("completed")]);
+    expect(stop().out).toMatchObject({
+      decision: "continue",
+      output: { status: "active", round: 2, tokens_used: 35 },
+    });
+
+    const { out: droppedFatalStart } = start("obj", 1000);
+    await writeTrace(
+      [
+        meta(),
+        harness((droppedFatalStart as { context: string }).context),
+        usage(20),
+        requestEnd("completed"),
+        compactionBegin(),
+        compactionEnd("completed"),
+      ],
+      path.join(dir, "s1_001.jsonl"),
+    );
+    await writeTrace([meta(), requestBegin(), assistant("died mid-request"), usage(10)]);
+    expect(stop().out).toMatchObject({
+      decision: "stop",
+      output: { status: "aborted", round: 1, tokens_used: 30 },
+    });
   });
 
   it("runs one wrap-up round once the budget is reached, then ends as budget_limited", async () => {
@@ -370,5 +572,233 @@ describe("stop.mjs", () => {
     await expect(fs.access(`${goalFile}.broken`)).resolves.toBeUndefined();
     // And the next stop is silent again.
     expect(stop().out).toBeUndefined();
+  });
+
+  it("ends the goal at round 1 when aborted inside fallback openNextContext and does not revive on a later plain prompt", async () => {
+    const sessionId = "s-abort-opener";
+    const sessionScratch = path.join(root, "agents", "a1", "scratchpad", sessionId);
+    const tracesDir = path.join(root, "agents", "a1", "traces");
+    const writer = new Writer({ tracesDir, sessionId, dateDir: "2026-08-29" });
+    const ac = new AbortController();
+    let call = 0;
+    const llm1: LLMInterface = {
+      async *streamGenerate() {
+        call += 1;
+        if (call === 1) {
+          yield assistantText("round 1 reply");
+          yield tokenUsage(
+            { total: 900, cache_read: 0, cache_write: 0, output: 10 },
+            { total: 900, cache_read: 0, cache_write: 0, output: 10 },
+          );
+          return { status: "completed" } satisfies LLMOutcome;
+        }
+        return {
+          status: "fatal",
+          errorCode: "rejected",
+          errorMessage: "summary refused",
+        } satisfies LLMOutcome;
+      },
+    };
+    const plainInputs: string[] = [];
+    const llm2: LLMInterface = {
+      async *streamGenerate({ newMessages }) {
+        for (const m of newMessages) {
+          const text = (m.payload as { text?: string }).text;
+          if (text) plainInputs.push(text);
+        }
+        yield assistantText("plain answer");
+        yield tokenUsage(
+          { total: 50, cache_read: 0, cache_write: 0, output: 5 },
+          { total: 50, cache_read: 0, cache_write: 0, output: 5 },
+        );
+        return { status: "completed" } satisfies LLMOutcome;
+      },
+    };
+    const env: EnvironmentInterface = {
+      listTools: async () => [],
+      executeTool: async function* ({ toolCall: tc }) {
+        yield toolCallOutput({
+          output: "ok",
+          toolCallId: tc.payload.tool_call_id,
+          status: "completed",
+        });
+      },
+      toolPermission: () => "r",
+    };
+    const session = new Session({
+      meta: {
+        session_id: sessionId,
+        provider: "custom",
+        model_id: "m1",
+        model_context_window: 1000,
+        system_prompt: "sp",
+        agent_state: path.join(root, "agents", "a1", "agent_state"),
+        workspace: root,
+        source: "user",
+      },
+      bootstrap: async () => ({ llm: llm1 }),
+      openNextContext: async () => {
+        ac.abort();
+        return { llm: llm2 };
+      },
+      compaction: {
+        mode: "summarize",
+        maxContextLength: 500,
+        maxSessionTurns: -1,
+        prompt: "summarize",
+      },
+      environment: env,
+      imagesDir: sessionScratch,
+      modelHasVision: true,
+      trace: writer,
+      hooks: {
+        userPrompt: [scriptUserPromptHook("goal", hooksDir, "start.mjs", { trigger: "host" })],
+        stop: [scriptStopHook("goal", hooksDir, "stop.mjs", { timeoutS: 5 })],
+      },
+    });
+
+    const started = await session.runUserPromptHook("goal", "ship feature", { budget: 2000 });
+    const events: AmspRecord[] = [];
+    for await (const msg of session.run(
+      [userText("ship feature"), userText(started!.context!, "harness")],
+      { signal: ac.signal },
+    )) {
+      events.push(msg);
+    }
+
+    const persisted = JSON.parse(
+      await fs.readFile(path.join(sessionScratch, "GOAL.json"), "utf8"),
+    ) as Record<string, unknown>;
+    expect(persisted).toMatchObject({ status: "aborted", round: 1, ended: true });
+
+    const followUp: AmspRecord[] = [];
+    for await (const msg of session.run([userText("unrelated question")])) {
+      followUp.push(msg);
+    }
+    expect(
+      followUp.some(
+        (m) => m.type === "event_msg" && (m.payload as { type?: string }).type === "hook",
+      ),
+    ).toBe(false);
+    expect(
+      followUp.some(
+        (m) => m.type === "model_msg" && (m.payload as { sender?: string }).sender === "harness",
+      ),
+    ).toBe(false);
+    expect(plainInputs.at(-1)).toBe("unrelated question");
+  });
+
+  it("distinguishes advisory Task-boundary opener failure from fatal mid-Task opener failure against the same throwing opener", async () => {
+    const runGoalWithThrowingOpener = async (midTask: boolean) => {
+      const sessionId = midTask ? "s-midtask-opener" : "s-boundary-opener";
+      const sessionScratch = path.join(root, "agents", "a1", "scratchpad", sessionId);
+      const tracesDir = path.join(root, "agents", "a1", "traces");
+      const writer = new Writer({ tracesDir, sessionId, dateDir: "2026-08-29" });
+      const goalPath = path.join(sessionScratch, "GOAL.json");
+      let turn = 0;
+      const llm: LLMInterface = {
+        async *streamGenerate() {
+          turn += 1;
+          if (midTask && turn === 1) {
+            yield toolCall({ name: "noop", arguments: "{}", toolCallId: "tc1" });
+            yield tokenUsage(
+              { total: 900, cache_read: 0, cache_write: 0, output: 10 },
+              { total: 900, cache_read: 0, cache_write: 0, output: 10 },
+            );
+            return { status: "completed" } satisfies LLMOutcome;
+          }
+          if (!midTask && turn === 1) {
+            yield assistantText("round 1 done");
+            yield tokenUsage(
+              { total: 900, cache_read: 0, cache_write: 0, output: 10 },
+              { total: 900, cache_read: 0, cache_write: 0, output: 10 },
+            );
+            return { status: "completed" } satisfies LLMOutcome;
+          }
+          if (turn === 2) {
+            yield assistantText("[summary]short summary[/summary]");
+            yield tokenUsage(
+              { total: 50, cache_read: 0, cache_write: 0, output: 5 },
+              { total: 950, cache_read: 0, cache_write: 0, output: 15 },
+            );
+            return { status: "completed" } satisfies LLMOutcome;
+          }
+          // Round 2 (only reached when advisory boundary compaction failure continued the goal):
+          const current = JSON.parse(await fs.readFile(goalPath, "utf8")) as Record<
+            string,
+            unknown
+          >;
+          await fs.writeFile(goalPath, JSON.stringify({ ...current, status: "complete" }), "utf8");
+          yield assistantText("round 2 complete");
+          yield tokenUsage(
+            { total: 40, cache_read: 0, cache_write: 0, output: 5 },
+            { total: 100, cache_read: 0, cache_write: 0, output: 5 },
+          );
+          return { status: "completed" } satisfies LLMOutcome;
+        },
+      };
+      const env: EnvironmentInterface = {
+        listTools: async () => [],
+        executeTool: async function* ({ toolCall: tc }) {
+          yield toolCallOutput({
+            output: "ok",
+            toolCallId: tc.payload.tool_call_id,
+            status: "completed",
+          });
+        },
+        toolPermission: () => "r",
+      };
+      const session = new Session({
+        meta: {
+          session_id: sessionId,
+          provider: "custom",
+          model_id: "m1",
+          model_context_window: 1000,
+          system_prompt: "sp",
+          agent_state: path.join(root, "agents", "a1", "agent_state"),
+          workspace: root,
+          source: "user",
+        },
+        bootstrap: async () => ({ llm }),
+        openNextContext: async () => {
+          throw new Error("no client for next context");
+        },
+        compaction: {
+          mode: "summarize",
+          maxContextLength: 500,
+          maxSessionTurns: -1,
+          prompt: "summarize",
+        },
+        environment: env,
+        imagesDir: sessionScratch,
+        modelHasVision: true,
+        trace: writer,
+        hooks: {
+          userPrompt: [scriptUserPromptHook("goal", hooksDir, "start.mjs", { trigger: "host" })],
+          stop: [scriptStopHook("goal", hooksDir, "stop.mjs", { timeoutS: 5 })],
+        },
+      });
+      const started = await session.runUserPromptHook("goal", "finish work", { budget: 5000 });
+      for await (const _ of session.run(
+        [userText("finish work"), userText(started!.context!, "harness")],
+        { approve: async () => "allow" },
+      )) {
+        // drain stream
+      }
+      return JSON.parse(await fs.readFile(goalPath, "utf8")) as Record<string, unknown>;
+    };
+
+    // Task-boundary opener failure is advisory (cutoff === null): goal continues into round 2 and completes.
+    expect(await runGoalWithThrowingOpener(false)).toMatchObject({
+      status: "complete",
+      round: 2,
+      ended: true,
+    });
+    // Mid-Task opener failure cuts off the Task (cutoff.kind === "compaction_failure"): goal stops at round 1 as aborted.
+    expect(await runGoalWithThrowingOpener(true)).toMatchObject({
+      status: "aborted",
+      round: 1,
+      ended: true,
+    });
   });
 });
