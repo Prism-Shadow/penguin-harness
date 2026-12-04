@@ -77,12 +77,11 @@ function buildGuidesNav(contentDir: string): MdGuidesNav {
   };
 }
 
-/** Build the portable `docs-bundle/` directory containing guides, base reference Markdown, and per-plugin reference bundles. */
+/** Build the portable `docs-bundle/` directory containing guides and base platform reference Markdown. */
 export function buildDocsBundle(options: { repo?: string; bundleOut?: string } = {}): {
   bundleOut: string;
   hash: string;
   baseFileCount: number;
-  pluginCount: number;
   guideFileCount: number;
 } {
   const repo = path.resolve(options.repo ?? DEFAULT_REPO);
@@ -125,14 +124,6 @@ export function buildDocsBundle(options: { repo?: string; bundleOut?: string } =
       emitFile(`reference/base/${rel}`, rendered.baseFiles.get(rel)!);
     }
 
-    for (const slug of [...rendered.plugins.keys()].sort()) {
-      const entry = rendered.plugins.get(slug)!;
-      emitFile(`reference/plugins/${slug}/plugin-index.json`, `${JSON.stringify(entry.index)}\n`);
-      for (const rel of [...entry.files.keys()].sort()) {
-        emitFile(`reference/plugins/${slug}/${rel}`, entry.files.get(rel)!);
-      }
-    }
-
     const hash = hasher.digest("hex").slice(0, 16);
     fs.writeFileSync(
       path.join(stageDir, "bundle-meta.json"),
@@ -147,7 +138,6 @@ export function buildDocsBundle(options: { repo?: string; bundleOut?: string } =
       bundleOut,
       hash,
       baseFileCount: rendered.baseFiles.size,
-      pluginCount: rendered.plugins.size,
       guideFileCount,
     };
   } catch (err) {
@@ -167,6 +157,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     bundleOut: argVal("--bundle-out") ?? DEFAULT_BUNDLE_OUT,
   });
   console.log(
-    `Built docs-bundle (${res.hash}): ${res.guideFileCount} guides, ${res.baseFileCount} base refs, ${res.pluginCount} plugins -> ${res.bundleOut}`,
+    `Built docs-bundle (${res.hash}): ${res.guideFileCount} guides, ${res.baseFileCount} base refs -> ${res.bundleOut}`,
   );
 }

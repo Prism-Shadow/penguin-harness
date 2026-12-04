@@ -701,7 +701,7 @@ async function createInner(
   // at the commit so a create() that threw leaves the previous App's host in place.
   ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
   // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
-  const docsSync = business?.api<DocsSync>("DocsSyncService", "docsSync") ?? null;
+  const docsSync = business?.api<DocsSync>("DocsModule", "docsSync") ?? null;
   if (docsSync !== null) {
     void docsSync.sync().catch((err) => {
       console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);

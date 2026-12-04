@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { hooksDir } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { syncHomeDocs } from "../src/services/docs-sync.js";
+import { syncHomeDocs } from "../src/index.js";
 
 const tmpDirs: string[] = [];
 const mkTmp = (p: string) => {
@@ -22,13 +22,13 @@ const write = (file: string, content: string | object) => {
   );
 };
 
-function createFixtureBundle(): string {
-  const b = mkTmp("penguin-docs-bundle-");
+function createBaseBundle(): string {
+  const b = mkTmp("penguin-docs-base-");
   write(path.join(b, "bundle-meta.json"), {
     version: 1,
     gitSha: "abc1234",
     shortDate: "2026-12-04",
-    hash: "deadbeef01234567",
+    hash: "basehash01234567",
   });
   write(path.join(b, "guides", "nav.json"), {
     version: 1,
@@ -105,96 +105,76 @@ function createFixtureBundle(): string {
   write(path.join(b, "reference", "base", "interfaces", "config.md"), "# Config\n");
   write(path.join(b, "reference", "base", "apis", "http", "health.md"), "# HealthRoutes\n");
   write(path.join(b, "reference", "base", "apis", "cli", "server.md"), "# server\n");
+  return b;
+}
 
-  write(path.join(b, "reference", "plugins", "storage", "plugin-index.json"), {
+function createPluginPackageWithDocs(
+  name: string,
+  pkg: string,
+): { pkgDir: string; entryFile: string; docsDir: string } {
+  const pkgDir = mkTmp(`penguin-plugin-${name}-`);
+  write(path.join(pkgDir, "package.json"), {
+    name: pkg,
+    version: "0.2.20",
+    description: `${name} plugin.`,
+  });
+  const entryFile = path.join(pkgDir, "dist", "index.js");
+  write(entryFile, "export default {};\n");
+  const docsDir = path.join(pkgDir, "docs");
+  write(path.join(docsDir, "plugin-index.json"), {
     version: 1,
-    pkg: "@penguinharness/storage",
-    slug: "storage",
+    pkg,
+    slug: name,
     componentCount: 1,
     modules: [
       {
-        name: "StorageModule",
-        pkg: "@penguinharness/storage",
+        name: `${name}Module`,
+        pkg,
         area: "plugin",
-        summary: "Storage.",
-        relPath: "plugins/storage/modules/storage.md",
+        summary: `${name} module.`,
+        relPath: `plugins/${name}/modules/${name}.md`,
       },
     ],
     ifaces: [],
     http: [
       {
-        cls: "StorageModule",
-        pkg: "@penguinharness/storage",
-        prefixes: ["/api/me/storage"],
-        endpointCount: 6,
-        summary: "Storage API.",
-        relPath: "plugins/storage/apis/http/storage.md",
+        cls: `${name}Routes`,
+        pkg,
+        prefixes: [`/api/${name}`],
+        endpointCount: 2,
+        summary: `${name} API.`,
+        relPath: `plugins/${name}/apis/http/${name}.md`,
       },
     ],
-    cli: [
-      {
-        name: "storage",
-        pkg: "@penguinharness/storage",
-        subcommandCount: 2,
-        brief: "Storage CLI.",
-        relPath: "plugins/storage/apis/cli/storage.md",
-      },
-    ],
+    cli: [],
     slotContribs: {
       "HttpModule.routes": [
-        {
-          name: "StorageModule",
-          pkg: "@penguinharness/storage",
-          relPath: "plugins/storage/modules/storage.md",
-          count: 1,
-        },
+        { name: `${name}Module`, pkg, relPath: `plugins/${name}/modules/${name}.md`, count: 1 },
       ],
     },
   });
   write(
-    path.join(b, "reference", "plugins", "storage", "index.md"),
-    "# Plugin: `@penguinharness/storage`\n",
+    path.join(docsDir, "index.md"),
+    `# Plugin: \`${pkg}\`\n\nGenerated via penguin-gen-docs.\n`,
   );
-  write(
-    path.join(b, "reference", "plugins", "storage", "modules", "storage.md"),
-    "# StorageModule\n",
-  );
-  write(
-    path.join(b, "reference", "plugins", "storage", "apis", "http", "storage.md"),
-    "# Storage HTTP\n",
-  );
-  write(
-    path.join(b, "reference", "plugins", "storage", "apis", "cli", "storage.md"),
-    "# Storage CLI\n",
-  );
-
-  write(path.join(b, "reference", "plugins", "goal", "plugin-index.json"), {
-    version: 1,
-    pkg: "@penguinharness/goal",
-    slug: "goal",
-    componentCount: 1,
-    modules: [],
-    ifaces: [],
-    http: [],
-    cli: [],
-    slotContribs: {},
-  });
-  write(
-    path.join(b, "reference", "plugins", "goal", "index.md"),
-    "# Plugin: `@penguinharness/goal`\n",
-  );
-  return b;
+  write(path.join(docsDir, "modules", `${name}.md`), `# ${name}Module\n`);
+  write(path.join(docsDir, "apis", "http", `${name}.md`), `# ${name}Routes\n`);
+  return { pkgDir, entryFile, docsDir };
 }
 
 afterEach(() => {
   while (tmpDirs.length > 0) fs.rmSync(tmpDirs.pop()!, { recursive: true, force: true });
 });
 
-describe("syncHomeDocs", () => {
-  it("materializes guides + base reference, preserves canonical slot anchors, hot-updates active plugins, and keeps user files", async () => {
-    const bundleDir = createFixtureBundle();
+describe("syncHomeDocs (library/docs)", () => {
+  it("collects plugin docs via DocsModule.entries and PluginLibraryModule.docs contributions, hot-updates, and preserves user files", async () => {
+    const bundleDir = createBaseBundle();
     const root = mkTmp("penguin-home-");
     const docsDir = path.join(root, "docs");
+
+    const storagePkg = createPluginPackageWithDocs("storage", "@penguinharness/storage");
+    const goalPkg = createPluginPackageWithDocs("goal", "@penguinharness/goal");
+
     const library = {
       list: (): LibraryPlugin[] => [
         {
@@ -207,10 +187,12 @@ describe("syncHomeDocs", () => {
           skills: [],
           mcpServers: [],
           modules: false,
+          docsDir: goalPkg.docsDir,
         },
       ],
     };
 
+    // 1. Cold start with 0 active plugins
     const emptyHost = new PluginHost();
     const r1 = await syncHomeDocs({ root, bundleDir, host: emptyHost, library });
     expect(r1.updated).toBe(true);
@@ -218,18 +200,16 @@ describe("syncHomeDocs", () => {
     expect(fs.readFileSync(path.join(docsDir, "reference", "contributions.md"), "utf8")).toContain(
       '<a id="http-module-routes"></a>',
     );
-    expect(fs.existsSync(path.join(docsDir, "reference", "plugins", "storage"))).toBe(false);
-
-    // Fingerprint hit -> no-op
     expect((await syncHomeDocs({ root, bundleDir, host: emptyHost, library })).updated).toBe(false);
 
     const userNote = path.join(docsDir, "user-notes.md");
     write(userNote, "# Keep me\n");
 
-    // Activate module plugin, external plugin, and agent hook plugin
+    // 2. Activate storage via DocsModule.entries slot, goal via PluginLibraryModule.docs (agent hook), and legacy @acme/custom without docs/
     const activeHost = new PluginHost();
     activeHost.use({
       specifier: "@penguinharness/storage",
+      file: storagePkg.entryFile,
       modules: [
         {
           manifest: {
@@ -252,7 +232,7 @@ describe("syncHomeDocs", () => {
             name: "AcmeModule",
             requires: {},
             provides: { AcmeApi: "@acme/custom#AcmeApi" },
-            contributes: { "HttpModule.routes": [{ id: "acme", prefix: "/api/acme" }] },
+            contributes: {},
             children: [],
           },
           create: () => ({ api: {} }),
@@ -276,7 +256,13 @@ describe("syncHomeDocs", () => {
       stop: [],
     });
 
-    const r2 = await syncHomeDocs({ root, bundleDir, host: activeHost, library });
+    const r2 = await syncHomeDocs({
+      root,
+      bundleDir,
+      host: activeHost,
+      library,
+      contributed: [{ id: "storage.docs", from: "StorageModule", data: { path: "docs" } }],
+    });
     expect(r2.updated).toBe(true);
     expect(r2.activePlugins).toEqual([
       "@acme/custom",
@@ -285,7 +271,7 @@ describe("syncHomeDocs", () => {
     ]);
     expect(
       fs.readFileSync(path.join(docsDir, "reference", "plugins", "storage", "index.md"), "utf8"),
-    ).toContain("server modules");
+    ).toContain("Generated via penguin-gen-docs.");
     expect(
       fs.readFileSync(path.join(docsDir, "reference", "plugins", "goal", "index.md"), "utf8"),
     ).toContain("default_project/default_agent");
@@ -296,11 +282,11 @@ describe("syncHomeDocs", () => {
       ),
     ).toContain("ping()");
     expect(fs.readFileSync(path.join(docsDir, "reference", "contributions.md"), "utf8")).toContain(
-      "StorageModule",
+      "storageModule",
     );
 
-    // Deactivate server module plugins -> pruned cleanly while user file & goal hook remain
-    const r3 = await syncHomeDocs({ root, bundleDir, host: emptyHost, library });
+    // 3. Deactivate server module plugins -> pruned cleanly while goal & user file remain
+    const r3 = await syncHomeDocs({ root, bundleDir, host: emptyHost, library, contributed: [] });
     expect(r3.updated).toBe(true);
     expect(r3.activePlugins).toEqual(["@penguinharness/goal"]);
     expect(fs.existsSync(path.join(docsDir, "reference", "plugins", "storage"))).toBe(false);
@@ -312,7 +298,7 @@ describe("syncHomeDocs", () => {
   });
 
   it("refuses to write into a symlinked docs directory", async () => {
-    const bundleDir = createFixtureBundle();
+    const bundleDir = createBaseBundle();
     const root = mkTmp("penguin-home-sym-");
     fs.symlinkSync(mkTmp("penguin-outside-"), path.join(root, "docs"));
     await expect(

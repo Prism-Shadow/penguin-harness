@@ -37,7 +37,11 @@ export default defineConfig({
   // from "@prismshadow/penguin-core"` would not link. Bundling the package keeps every name a
   // static export of core; it has no dependency of its own and holds no state, so the copy in
   // core's dist and the one a host imports beside it are the same pure functions.
-  noExternal: ["@prismshadow/amsp", "@prismshadow/skills"],
+  noExternal: [
+    "@prismshadow/amsp",
+    "@prismshadow/skills",
+    "@prismshadow/penguin-library-toolchain",
+  ],
   // `typescript` stays dynamically resolved at runtime by gen-ifaces via loadTypeScript().
   external: ["typescript"],
   // Declarations stay on in every build: the packages built after core in a runtime build

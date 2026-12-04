@@ -1,0 +1,49 @@
+{
+  "name": "@prismshadow/penguin-library-toolchain",
+  "version": "0.2.20",
+  "description": "Build-time plugin & harness generators (gen-ifaces, gen-docs). Private workspace library bundled into core's bin and invoked by scripts/gen-docs.mjs.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/toolchain"
+  },
+  "type": "module",
+  "main": "./dist/gen-ifaces/index.js",
+  "bin": {
+    "penguin-gen-docs": "./bin/gen-docs.mjs"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    "./gen-ifaces": "./src/gen-ifaces/index.ts",
+    "./gen-docs": "./src/gen-docs/index.ts"
+  },
+  "files": [
+    "src",
+    "dist",
+    "bin",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true,
+  "dependencies": {
+    "comment-parser": "^1.4.1"
+  }
+}

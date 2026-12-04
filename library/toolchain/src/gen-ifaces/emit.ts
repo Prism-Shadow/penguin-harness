@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { parsePluginTable } from "../plugin/table.js";
-import type { GenState } from "./types.js";
+import type { GenIfacesHost, GenState } from "./types.js";
 
 const SLOT_KEY = "CliCommandsModule.commands";
 
@@ -76,13 +75,16 @@ export function formatComponentsTs(state: GenState, componentsOut: string): stri
   return `${lines.join("\n")}\n`;
 }
 
-export function writeOrCheckOutputs(state: GenState): void {
+export function writeOrCheckOutputs(
+  state: GenState,
+  host: Pick<GenIfacesHost, "parsePluginTable">,
+): void {
   const { outPath, componentsOut, checkOnly } = state.options;
   const text = formatTableJson(state);
 
   // Self-check every emitted table with the runtime reader so writer and reader cannot drift.
   try {
-    parsePluginTable(text, outPath);
+    host.parsePluginTable(text, outPath);
   } catch (err) {
     console.error(`gen-ifaces: emitted table failed reader validation: ${(err as Error).message}`);
     process.exit(1);

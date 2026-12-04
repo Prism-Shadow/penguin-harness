@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import path from "node:path";
 import type {
   AreaKind,
   CliCommandRecord,
@@ -81,18 +79,6 @@ export interface MdBaseIndex {
   slots: MdSlotSummary[];
 }
 
-export interface MdPluginIndex {
-  version: 1;
-  pkg: string;
-  slug: string;
-  componentCount: number;
-  modules: MdModuleSummary[];
-  ifaces: MdIfaceSummary[];
-  http: MdHttpSummary[];
-  cli: MdCliSummary[];
-  slotContribs: Record<string, MdSlotContributorSummary[]>;
-}
-
 export interface MdGuidePageEntry {
   slug: string;
   titleEn: string;
@@ -114,26 +100,6 @@ export interface MdGuidesNav {
 export interface RenderedMarkdownBundle {
   baseFiles: Map<string, string>;
   baseIndex: MdBaseIndex;
-  plugins: Map<string, { index: MdPluginIndex; files: Map<string, string> }>;
-}
-
-const WINDOWS_RESERVED = new Set([
-  "con",
-  "prn",
-  "aux",
-  "nul",
-  ...Array.from({ length: 9 }, (_, i) => `com${i + 1}`),
-  ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`),
-]);
-
-/** Deterministic, path-safe directory slug for a plugin npm package name. */
-export function pluginSlugOf(pkgName: string): string {
-  const stripped = pkgName.startsWith("@penguinharness/")
-    ? pkgName.slice("@penguinharness/".length)
-    : pkgName.replace(/^@/, "").replaceAll("/", "-");
-  let slug = slugOf(stripped) || "plugin";
-  if (WINDOWS_RESERVED.has(slug.split(".")[0]?.toLowerCase() ?? "")) slug = `_${slug}`;
-  return slug;
 }
 
 function escCell(raw: string): string {
@@ -502,199 +468,17 @@ function renderModuleWithChildrenMd(
   return `${base.trimEnd()}\n\n## Children\n\n${mdTable(["Name", "Kind", "Via", "Summary"], rows)}\n`;
 }
 
-function readPluginPkgDescription(repo: string, subDir: string): string {
-  try {
-    const raw = JSON.parse(
-      fs.readFileSync(path.join(repo, "plugins", subDir, "package.json"), "utf8"),
-    ) as { description?: unknown };
-    return typeof raw.description === "string" ? raw.description.trim() : "";
-  } catch {
-    return "";
-  }
-}
-
-function renderPluginOverviewMd(params: {
-  repo: string;
-  pkg: string;
-  pkgSub: string;
-  modules: readonly ModuleRecord[];
-  components: readonly ComponentRecord[];
-  ifaces: readonly IfaceRecord[];
-  http: readonly HttpContribRecord[];
-  cli: readonly CliCommandRecord[];
-  slotContribs: Record<string, MdSlotContributorSummary[]>;
-}): string {
-  const { repo, pkg, pkgSub, modules, components, ifaces, http, cli, slotContribs } = params;
-  const lines = [`# Plugin: \`${pkg}\``, ""];
-
-  // Lead with real user-facing package/card metadata rather than internal build comments on *Plugin declaration classes.
-  const cardComp = components.find((c) =>
-    Array.isArray(c.contributes["PluginLibraryModule.cards"]),
-  );
-  const card = (
-    (cardComp?.contributes["PluginLibraryModule.cards"] ?? []) as Array<Record<string, unknown>>
-  )[0];
-  if (card) {
-    const meta: string[] = [];
-    if (typeof card.title === "string") meta.push(`**Title:** ${card.title}`);
-    if (typeof card.titleZh === "string") meta.push(`**中文:** ${card.titleZh}`);
-    if (typeof card.category === "string") meta.push(`**Category:** \`${card.category}\``);
-    if (meta.length > 0) lines.push(meta.join(" · "), "");
-  }
-  const pkgDesc = readPluginPkgDescription(repo, pkgSub);
-  const shortDesc = typeof card?.shortDescription === "string" ? card.shortDescription.trim() : "";
-  const lead = pkgDesc || shortDesc;
-  if (lead) lines.push(lead, "");
-  if (typeof card?.descriptionZh === "string" && card.descriptionZh.trim()) {
-    lines.push(`> ${card.descriptionZh.trim()}`, "");
-  }
-
-  if (modules.length > 0) {
-    lines.push(
-      "## Modules",
-      "",
-      mdTable(
-        ["Module", "Source", "Summary"],
-        modules.map((m) => [
-          `[\`${escCell(m.name)}\`](./modules/${m.slug}.md)`,
-          `\`${escCell(m.file)}:${m.line}\``,
-          shortSummary(m.doc.summary),
-        ]),
-      ),
-      "",
-    );
-  }
-  if (components.length > 0) {
-    lines.push(
-      "## Components",
-      "",
-      mdTable(
-        ["Component", "Source", "Contributes"],
-        components.map((c) => [
-          `[\`${escCell(c.name)}\`](./components/${c.slug}.md)`,
-          `\`${escCell(c.file)}:${c.line}\``,
-          Object.keys(c.contributes)
-            .map((k) => `\`${k}\``)
-            .join(", ") || "—",
-        ]),
-      ),
-      "",
-    );
-  }
-  if (ifaces.length > 0) {
-    lines.push(
-      "## Interfaces",
-      "",
-      mdTable(
-        ["Interface", "Members", "Summary"],
-        ifaces.map((it) => [
-          `[\`${escCell(it.name)}\`](./interfaces/${it.slug}.md)`,
-          String(it.members.length),
-          shortSummary(it.doc.summary),
-        ]),
-      ),
-      "",
-    );
-  }
-  if (http.length > 0) {
-    lines.push(
-      "## HTTP APIs",
-      "",
-      mdTable(
-        ["Route Group", "Prefixes", "Endpoints"],
-        http.map((g) => [
-          `[\`${escCell(g.cls)}\`](./apis/http/${g.slug}.md)`,
-          g.entries.map((e) => `\`${e.prefix || "/"}\``).join(", ") || "—",
-          String(g.endpoints.length),
-        ]),
-      ),
-      "",
-    );
-  }
-  if (cli.length > 0) {
-    lines.push(
-      "## CLI Commands",
-      "",
-      mdTable(
-        ["Command", "Summary"],
-        cli.map((c) => [
-          `[\`penguin ${escCell(c.name)}\`](./apis/cli/${c.slug}.md)`,
-          shortSummary(c.brief),
-        ]),
-      ),
-      "",
-    );
-  }
-  const contribSlots = Object.keys(slotContribs).sort();
-  if (contribSlots.length > 0) {
-    lines.push(
-      "## Slot Contributions",
-      "",
-      ...contribSlots.map(
-        (sk) =>
-          `- [\`${sk}\`](../../contributions.md#${slugOf(sk)}): ${(slotContribs[sk] ?? [])
-            .map((x) => `\`${x.name}\` (${x.count})`)
-            .join(", ")}`,
-      ),
-      "",
-    );
-  }
-  return `${lines.join("\n").trimEnd()}\n`;
-}
-
-/** Partition `ExtractedData` into base platform Markdown docs + per-plugin Markdown bundles. */
+/** Render base platform Markdown docs (kernel, core, library, server, cli, ui, and slot registry). Plugins generate and contribute their own docs via `penguin-gen-docs`. */
 export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundle {
   const baseFiles = new Map<string, string>();
-  const pluginBuckets = new Map<
-    string,
-    {
-      pkg: string;
-      pkgSub: string;
-      slug: string;
-      modules: ModuleRecord[];
-      components: ComponentRecord[];
-      ifaces: IfaceRecord[];
-      http: HttpContribRecord[];
-      cli: CliCommandRecord[];
-    }
-  >();
-
-  const getBucket = (pkg: string, pkgSub?: string) => {
-    let b = pluginBuckets.get(pkg);
-    if (!b) {
-      b = {
-        pkg,
-        pkgSub: pkgSub ?? (pkg.includes("/") ? pkg.slice(pkg.indexOf("/") + 1) : pkg),
-        slug: pluginSlugOf(pkg),
-        modules: [],
-        components: [],
-        ifaces: [],
-        http: [],
-        cli: [],
-      };
-      pluginBuckets.set(pkg, b);
-    }
-    return b;
-  };
-
   const isPluginPkg = (pkg: string, area?: AreaKind): boolean =>
     area === "plugin" || pkg.startsWith("@penguinharness/");
 
-  const baseModules: ModuleRecord[] = [];
-  const baseComponents: ComponentRecord[] = [];
-  const baseIfaces: IfaceRecord[] = [];
-  const baseHttp: HttpContribRecord[] = [];
-  const baseCli: CliCommandRecord[] = [];
-
-  for (const m of data.modules)
-    (isPluginPkg(m.pkg, m.area) ? getBucket(m.pkg, m.pkgSub).modules : baseModules).push(m);
-  for (const c of data.components)
-    (isPluginPkg(c.pkg, c.area) ? getBucket(c.pkg, c.pkgSub).components : baseComponents).push(c);
-  for (const it of data.ifaces)
-    (isPluginPkg(it.pkg, it.area) ? getBucket(it.pkg, it.pkgSub).ifaces : baseIfaces).push(it);
-  for (const h of data.httpContribs)
-    (isPluginPkg(h.pkg) ? getBucket(h.pkg).http : baseHttp).push(h);
-  for (const c of data.cliCommands) (isPluginPkg(c.pkg) ? getBucket(c.pkg).cli : baseCli).push(c);
+  const baseModules = data.modules.filter((m) => !isPluginPkg(m.pkg, m.area));
+  const baseComponents = data.components.filter((c) => !isPluginPkg(c.pkg, c.area));
+  const baseIfaces = data.ifaces.filter((it) => !isPluginPkg(it.pkg, it.area));
+  const baseHttp = data.httpContribs.filter((h) => !isPluginPkg(h.pkg));
+  const baseCli = data.cliCommands.filter((c) => !isPluginPkg(c.pkg));
 
   const nodeRefPath = new Map<ModuleRecord | ComponentRecord, string>();
   for (const m of baseModules) nodeRefPath.set(m, `modules/${m.slug}.md`);
@@ -703,10 +487,6 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
       c,
       `modules/${c.primaryParent ? c.primaryParent.slug : "standalone"}/components/${c.slug}.md`,
     );
-  }
-  for (const b of pluginBuckets.values()) {
-    for (const m of b.modules) nodeRefPath.set(m, `plugins/${b.slug}/modules/${m.slug}.md`);
-    for (const c of b.components) nodeRefPath.set(c, `plugins/${b.slug}/components/${c.slug}.md`);
   }
 
   const relFromTo = (fromFile: string, toFile: string): string => {
@@ -753,28 +533,21 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
   for (const c of baseCli) baseFiles.set(`apis/cli/${c.slug}.md`, renderCliMd(c));
 
   const nodeByFileAndName = new Map<string, ModuleRecord | ComponentRecord>();
-  for (const n of [...data.modules, ...data.components])
+  for (const n of [...baseModules, ...baseComponents]) {
     nodeByFileAndName.set(`${n.file}#${n.name}`, n);
+  }
 
-  const pluginSlotContribsByPkg = new Map<string, Record<string, MdSlotContributorSummary[]>>();
   const baseSlots: MdSlotSummary[] = data.slots.map((s) => {
     const baseContribs: MdSlotContributorSummary[] = [];
     for (const c of s.contributors) {
       const node = nodeByFileAndName.get(`${c.file}#${c.name}`);
-      const pkg = node?.pkg ?? s.pkg;
-      const entry: MdSlotContributorSummary = {
+      if (!node) continue;
+      baseContribs.push({
         name: c.name,
-        pkg,
-        relPath: (node ? nodeRefPath.get(node) : undefined) ?? "",
+        pkg: node.pkg,
+        relPath: nodeRefPath.get(node) ?? "",
         count: c.count,
-      };
-      if (isPluginPkg(pkg, node?.area)) {
-        const map = pluginSlotContribsByPkg.get(pkg) ?? {};
-        pluginSlotContribsByPkg.set(pkg, map);
-        (map[s.key] ??= []).push(entry);
-      } else {
-        baseContribs.push(entry);
-      }
+      });
     }
     return {
       key: s.key,
@@ -785,14 +558,14 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
       line: s.line,
       data: s.data,
       code: s.code,
-      summary: shortSummary(s.doc.summary, 200),
+      summary: shortSummary(s.doc.summary),
       contributors: baseContribs,
     };
   });
 
   const baseIndex: MdBaseIndex = {
     version: 1,
-    git: { sha: data.git.sha, shortDate: data.git.shortDate },
+    git: data.git,
     kernelCount: data.kernel.exports.length,
     modules: baseModules.map((m) => ({
       name: m.name,
@@ -827,91 +600,5 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
     slots: baseSlots,
   };
 
-  const plugins = new Map<string, { index: MdPluginIndex; files: Map<string, string> }>();
-  for (const b of [...pluginBuckets.values()].sort((x, y) => x.slug.localeCompare(y.slug))) {
-    const files = new Map<string, string>();
-    const pSlotContribs = pluginSlotContribsByPkg.get(b.pkg) ?? {};
-    for (const m of b.modules) {
-      const thisPath = `plugins/${b.slug}/modules/${m.slug}.md`;
-      files.set(
-        `modules/${m.slug}.md`,
-        renderModuleWithChildrenMd(m, "../../../", (t) => {
-          const dst = nodeRefPath.get(t);
-          return dst ? relFromTo(thisPath, dst) : null;
-        }),
-      );
-    }
-    for (const c of b.components) {
-      const thisPath = `plugins/${b.slug}/components/${c.slug}.md`;
-      const parentDst = c.primaryParent ? nodeRefPath.get(c.primaryParent) : undefined;
-      const parentLink =
-        c.primaryParent && parentDst
-          ? `**Host / Parent Module:** [\`${c.primaryParent.name}\`](${relFromTo(thisPath, parentDst)})`
-          : "";
-      files.set(
-        `components/${c.slug}.md`,
-        renderNodeCommonMd(c, "Component", "../../../", parentLink ? [parentLink] : []),
-      );
-    }
-    for (const it of b.ifaces) files.set(`interfaces/${it.slug}.md`, renderIfaceMd(it));
-    for (const h of b.http) files.set(`apis/http/${h.slug}.md`, renderHttpMd(h));
-    for (const c of b.cli) files.set(`apis/cli/${c.slug}.md`, renderCliMd(c));
-    files.set(
-      "index.md",
-      renderPluginOverviewMd({
-        repo: data.repo,
-        pkg: b.pkg,
-        pkgSub: b.pkgSub,
-        modules: b.modules,
-        components: b.components,
-        ifaces: b.ifaces,
-        http: b.http,
-        cli: b.cli,
-        slotContribs: pSlotContribs,
-      }),
-    );
-
-    plugins.set(b.slug, {
-      files,
-      index: {
-        version: 1,
-        pkg: b.pkg,
-        slug: b.slug,
-        componentCount: b.components.length,
-        modules: b.modules.map((m) => ({
-          name: m.name,
-          pkg: m.pkg,
-          area: m.area,
-          summary: shortSummary(m.doc.summary),
-          relPath: `plugins/${b.slug}/modules/${m.slug}.md`,
-        })),
-        ifaces: b.ifaces.map((it) => ({
-          name: it.name,
-          pkg: it.pkg,
-          area: it.area,
-          memberCount: it.members.length,
-          summary: shortSummary(it.doc.summary),
-          relPath: `plugins/${b.slug}/interfaces/${it.slug}.md`,
-        })),
-        http: b.http.map((h) => ({
-          cls: h.cls,
-          pkg: h.pkg,
-          prefixes: h.entries.map((e) => e.prefix || "/"),
-          endpointCount: h.endpoints.length,
-          summary: shortSummary(h.doc.summary),
-          relPath: `plugins/${b.slug}/apis/http/${h.slug}.md`,
-        })),
-        cli: b.cli.map((c) => ({
-          name: c.name,
-          pkg: c.pkg,
-          subcommandCount: c.subcommands.length,
-          brief: shortSummary(c.brief),
-          relPath: `plugins/${b.slug}/apis/cli/${c.slug}.md`,
-        })),
-        slotContribs: pSlotContribs,
-      },
-    });
-  }
-
-  return { baseFiles, baseIndex, plugins };
+  return { baseFiles, baseIndex };
 }

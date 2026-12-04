@@ -17,6 +17,8 @@ import { TaskManagerModule } from "./server/module.js";
  */
 @Component({
   contributes: {
+    "PluginLibraryModule.docs": [{ id: "task-manager.docs", path: "docs" }],
+    "DocsModule.entries": [{ id: "task-manager.server.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "task-manager.card",

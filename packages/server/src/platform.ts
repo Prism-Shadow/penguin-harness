@@ -76,7 +76,7 @@ import {
 } from "./services/update-check-service.js";
 import { UpdateJobService } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
-import { DocsSyncService } from "./services/docs-sync.js";
+import { DocsModule } from "./services/docs-sync.js";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
@@ -682,7 +682,7 @@ export class PluginModulesModule {}
     ApiModule,
     PluginLibraryModule,
     PluginModulesModule,
-    DocsSyncService,
+    DocsModule,
     SandboxModule,
     SandboxSettingsModule,
     TerminalModule,

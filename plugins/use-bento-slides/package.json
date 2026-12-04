@@ -28,14 +28,15 @@
     "ifaces.json",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
-    "README.zh.md"
+    "README.zh.md",
+    "docs"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
     "test": "vitest run",
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json"
+    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json && node ../../scripts/gen-docs.mjs --project tsconfig.json --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*",

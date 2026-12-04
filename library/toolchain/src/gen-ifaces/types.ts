@@ -1,5 +1,35 @@
 import type ts from "typescript";
-import type { PluginTableDep, PluginTableFeature } from "../plugin/table.js";
+
+export interface PluginTableFeature {
+  readonly kind: "additive" | "config";
+  readonly default?: boolean;
+  readonly title?: string;
+  readonly titleZh?: string;
+}
+
+export interface PluginTableDep {
+  readonly package: string;
+  readonly range?: string;
+  readonly when?: string;
+  readonly features?: readonly string[];
+  readonly optional?: boolean;
+}
+
+/** Host-provided validators and schema helpers injected by `@prismshadow/penguin-core`. */
+export interface GenIfacesHost {
+  parsePluginTable(text: string, source: string): unknown;
+  readonly librarySlots: { readonly features: string; readonly deps: string };
+  parseFeatureExpr(input: string | readonly string[]): unknown;
+  collectFeatureExprRefs(expr: unknown): {
+    additives: Set<string>;
+    partitions: Array<{ ns: string; value: string }>;
+  };
+  formatFeatureExpr(expr: unknown): string;
+  isFeatureExprError(err: unknown): err is Error;
+  readonly builtinPartitionValidators: Readonly<Record<string, (value: string) => boolean>>;
+  isValidDepPackageSpecifier(spec: string): boolean;
+  isValidFeatureIdent(name: string): boolean;
+}
 
 export type Ts = typeof ts;
 
