@@ -2075,7 +2075,7 @@ export class SessionApiRoutes {
       access,
       config: this.config,
     });
-    this.vaultRoutes = vaultRoutes({ agentConfigService, manager, access });
+    this.vaultRoutes = vaultRoutes({ agentConfigService, access });
     this.agentSessionsRoutes = agentSessionsRoutes(sessionsDeps);
     this.sessionsBatchRoutes = sessionsBatchRoutes(sessionsDeps);
     this.sessionsArchiveRoutes = sessionsArchiveRoutes(sessionsDeps);

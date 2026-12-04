@@ -74,3 +74,50 @@ export abstract class IdSuggestOrgService {
     req: { name: string; kind: "org" | "channel"; taken?: string[] },
   ): Promise<{ id: string; source: "model" | "fallback" | "placeholder"; reason?: string }>;
 }
+
+/**
+ * The desktop shell's frames, as the project-admin port carries them: the last frame in, a
+ * way to send one out (the server's `ShellFrames` satisfies this structurally). Carried only
+ * so the port's two-method shape matches the one Desktop capability — a bare `current()` would
+ * also match other services that carry that method.
+ */
+export interface ProjectAdminShellFrames {
+  /** The last `host-commands` frame, exactly as the shell sent it. Unparsed on purpose. */
+  hostCommands: unknown;
+  /** Sends one frame to the shell; null when this process has no shell port. */
+  post: ((frame: unknown) => void) | null;
+}
+
+/**
+ * The desktop shell's service member the member routes gate on. Presence alone matters: the
+ * desktop app is single-user, so a non-null service closes the member-management surface, and
+ * nothing else about the service is reached. The full shape stays the setting domain's
+ * (`@prismshadow/penguin-library-setting/desktop-service`), which this package does not
+ * depend on — the member-free shape keeps this package's declarations (and its cold DTS
+ * build) independent of that package.
+ */
+export interface ProjectAdminDesktopService {}
+
+/**
+ * The desktop shell's service, as the project-admin component reaches it (the server's
+ * `Desktop` capability satisfies this structurally; the assembly binds it). Null `current()`
+ * means this server was not started by the desktop shell. Both methods, so no other service
+ * matches.
+ */
+@Interface()
+export abstract class ProjectAdminDesktop {
+  abstract current(): ProjectAdminDesktopService | null;
+  /** The host's message port as state: the last frame in, a way to send one out. */
+  abstract shell(): ProjectAdminShellFrames;
+}
+
+/**
+ * The machines this Project uses, as the rename and command-policy saves reach them: the one
+ * member they ask is that every machine's copy of the Project's config follows the save
+ * (machines/service.ts). The server's `Machines` satisfies this structurally (the assembly
+ * binds it); the member's name is its own, so no other provider matches.
+ */
+@Interface()
+export abstract class ProjectMachines {
+  abstract syncConfigEverywhere(projectId: string): Promise<void>;
+}

@@ -16,6 +16,7 @@ export default defineConfig({
     "src/dir-places.ts",
     "src/dirs-routes.ts",
     "src/directory-skills-routes.ts",
+    "src/workspace-files-routes.ts",
   ],
   format: ["esm"],
   target: "node24",

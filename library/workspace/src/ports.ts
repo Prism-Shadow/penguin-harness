@@ -69,3 +69,13 @@ export abstract class DirsDesktop {
   /** The host's message port as state: the last frame in, a way to send one out. */
   abstract shell(): DirsShellFrames;
 }
+
+/**
+ * Opening a path in the machine's file manager, as the workspace-files reveal route reaches
+ * it (the server's `FileReveal` mechanism satisfies this structurally; the assembly binds it).
+ * Nothing else about the mechanism is reached — the route resolves the path itself and only
+ * asks for the window beside the file.
+ */
+export interface WorkspaceFileReveal {
+  reveal(filePath: string): Promise<void>;
+}
