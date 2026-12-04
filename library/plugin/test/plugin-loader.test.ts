@@ -19,8 +19,24 @@ import {
   readPluginClosure,
   readProjectPluginList,
   listProjectIds,
-} from "../src/plugin/loader.js";
-import { writeClassPackage } from "./plugin-fixtures.js";
+} from "@prismshadow/penguin-library-plugin/loader";
+import {
+  bindPluginPlatformPorts,
+  type PluginPlatformPorts,
+} from "@prismshadow/penguin-library-plugin/ports";
+import { writeClassPackage } from "./fixtures/plugin-fixtures.js";
+
+/**
+ * The loader reads the platform's facts (a push's assets, the platform's interface table)
+ * through the ports; the server's plugin import paths bind them at boot, and a test binds
+ * its own: the assets dir stands in as is, and the interface table stays empty — a fixture
+ * package's ifaces are its own, so the loader asks the platform nothing.
+ */
+bindPluginPlatformPorts({
+  unpackedAssetsDir: (dir) => dir,
+  platformIfaceTable: { ifaces: {}, types: {} },
+  isDevProfile: () => false,
+} satisfies PluginPlatformPorts);
 
 let root: string;
 
@@ -56,7 +72,7 @@ async function writePluginModule(name: string, body: string): Promise<string> {
  * The decorators, as a plugin's bundle would carry them — here imported from this
  * checkout's built SDK by file URL, since a package under a temp dir resolves nothing.
  */
-const decorators = new URL("../../core/dist/plugin/index.js", import.meta.url).href;
+const decorators = new URL("../../../packages/core/dist/plugin/index.js", import.meta.url).href;
 
 /** Plugin source as a plugin author writes it, lowered the way its build would lower it. */
 function lower(source: string): string {

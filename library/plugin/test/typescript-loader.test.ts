@@ -8,12 +8,25 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { bindPluginPlatformPorts } from "@prismshadow/penguin-library-plugin/ports";
 import {
   DEFAULT_LIBRARIES,
   TypeScriptUnavailable,
   compilerFile,
   nodeTypesFrom,
-} from "../src/plugin/typescript.js";
+} from "@prismshadow/penguin-library-plugin/typescript";
+
+/**
+ * The compiler's pushed-assets base reads the assets dir through the ports; the server's
+ * plugin import paths bind them at boot, and a test binds its own: the assets dir stands
+ * in as is. These suites hand `compilerFile` and `nodeTypesFrom` their bases directly, so
+ * the binding only keeps the module's own resolution safe to touch.
+ */
+bindPluginPlatformPorts({
+  unpackedAssetsDir: (dir) => dir,
+  platformIfaceTable: { ifaces: {}, types: {} },
+  isDevProfile: () => false,
+});
 
 describe("the compiler the server takes", () => {
   let root: string;

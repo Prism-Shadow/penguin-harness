@@ -17,9 +17,25 @@ import {
   PluginHost,
   pluginHostFrom,
 } from "@prismshadow/penguin-library-plugin/host";
-import { writeClassPackage } from "./plugin-fixtures.js";
-import { loadPluginHost } from "../src/plugin/loader.js";
+import { loadPluginHost } from "@prismshadow/penguin-library-plugin/loader";
+import {
+  bindPluginPlatformPorts,
+  type PluginPlatformPorts,
+} from "@prismshadow/penguin-library-plugin/ports";
+import { writeClassPackage } from "./fixtures/plugin-fixtures.js";
 import type { LoadedPlugin } from "@prismshadow/penguin-library-plugin/host";
+
+/**
+ * The loader reads the platform's facts (a push's assets, the platform's interface table)
+ * through the ports; the server's plugin import paths bind them at boot, and a test binds
+ * its own: the assets dir stands in as is, and the interface table stays empty — a fixture
+ * package's ifaces are its own, so the loader asks the platform nothing.
+ */
+bindPluginPlatformPorts({
+  unpackedAssetsDir: (dir) => dir,
+  platformIfaceTable: { ifaces: {}, types: {} },
+  isDevProfile: () => false,
+} satisfies PluginPlatformPorts);
 
 /** A data root whose one Project asks for these specifiers. */
 async function rootAsking(specifiers: string[]): Promise<string> {
