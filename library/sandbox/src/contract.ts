@@ -82,10 +82,11 @@ export function sandboxPluginHostFrom(resources: Resources): SandboxPluginHost {
   if (typeof claimed.entries !== "function") {
     return { entries: () => new Map<string, SandboxLoadedPlugin>() };
   }
-  // The generation's own host: hand it back whole — its entries are what the walks read, asked
-  // per read. Detaching the method would drop the receiver, and the host's own `entries` reads
-  // its instance state.
-  return claimed;
+  // The generation's own host: its entries are what the walks read, asked per read. Bound, not
+  // detached — the host's own entries() reads its instance state, and a bare reference would
+  // drop the receiver and find nothing there.
+  const generationEntries = claimed.entries.bind(claimed);
+  return { entries: () => generationEntries() };
 }
 
 /**
