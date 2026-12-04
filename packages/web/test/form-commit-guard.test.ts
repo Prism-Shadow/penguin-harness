@@ -48,7 +48,7 @@ const appKey = (file: SourceFile) => appKeyOf(file.id);
 /** [module, component, why its dialog closes without the guard]. */
 const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
   [
-    "features/admin/admin-users-page.tsx",
+    "library/auth/src/web/admin-users-page.tsx",
     "DeleteUserDialog",
     "a two-step confirmation with nothing typed",
   ],

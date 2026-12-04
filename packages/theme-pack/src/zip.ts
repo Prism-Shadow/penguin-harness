@@ -11,7 +11,7 @@
 import { unzipSync, zipSync } from "fflate";
 import { MANIFEST_FILE } from "./manifest.js";
 import { THEME_PACK_LIMITS } from "./limits.js";
-import { invalid, tooLarge } from "./problem.js";
+import { invalid, isThemePackError, tooLarge } from "./problem.js";
 
 /** A pack's files by their path in the pack, `/`-separated. */
 export type PackFiles = Map<string, Uint8Array>;
@@ -126,7 +126,7 @@ export function readPackArchive(bytes: Uint8Array): PackFiles {
       },
     });
   } catch (err) {
-    if (err instanceof Error && err.name === "ThemePackError") throw err;
+    if (isThemePackError(err)) throw err;
     throw invalid(
       "(zip)",
       `the zip does not read (${err instanceof Error ? err.message : String(err)})`,

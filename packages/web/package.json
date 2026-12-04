@@ -7,9 +7,6 @@
     "./internal": "./src/internal.ts"
   },
   "description": "PenguinHarness web frontend SPA: React + Vite + Tailwind CSS, rendering conversations streamed as AMSP records, plus Agent configuration, model configuration, usage stats, and Traces.",
-  "exports": {
-    "./internal": "./src/internal.ts"
-  },
   "scripts": {
     "dev": "pnpm gen:ifaces && vite",
     "build": "pnpm gen:ifaces && vite build",
@@ -25,6 +22,7 @@
     "@penguinharness/task-manager": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-messaging": "workspace:*",
     "@prismshadow/penguin-library-observability": "workspace:*",
     "@prismshadow/penguin-library-plugin": "workspace:*",

@@ -12,7 +12,7 @@
  * is too short for all three, the strip gives way first, then the dock's own minimum; the composer
  * never does. The explicit fullscreen control can cover it.
  */
-import { LAUNCHER_BODY_MIN_HEIGHT } from "./dock-launcher-state";
+import { LAUNCHER_BODY_MIN_HEIGHT } from "./launcher-geometry";
 
 /** The share of the chat page column the stored height ratio may reach. */
 export const DOCK_RATIO_MAX = 0.85;

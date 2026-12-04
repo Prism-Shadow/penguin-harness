@@ -16,7 +16,7 @@ import {
 } from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { readJson, requireString } from "../validate.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ServerConfig } from "../../config.js";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";

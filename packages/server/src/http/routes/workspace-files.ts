@@ -25,8 +25,8 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { FileReveal, WorkspaceFiles } from "../../mechanisms/workspace.js";
 import { MAX_UPLOAD_BYTES } from "@prismshadow/penguin-library-workspace/workspace-files-service";
-import { assertWorkspaceAllowed } from "../../services/workspace-guard.js";
-import { HttpError } from "../errors.js";
+import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,
   optionalString,
