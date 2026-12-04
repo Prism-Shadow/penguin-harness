@@ -49,6 +49,7 @@ import { randomUUID } from "node:crypto";
 import {
   attachedFileLine,
   attachedImageLine,
+  findPreOpenCarriedRecordIndices,
   findSuppressedCarriedRecordIndices,
   isSessionMeta,
   isSteeredBackgroundNotice,
@@ -1043,8 +1044,10 @@ export class TraceService implements Traces {
           ? Math.min(endOrdinal, messages.length)
           : messages.length;
       const closingDurabilityIndices = findClosingSpanDurabilityIndices(messages);
+      // Earlier shards are read only when this one opens with carried records to match: a tail
+      // read of a shard without any stays on that shard.
       const suppressedCarried =
-        pos > 0
+        pos > 0 && findPreOpenCarriedRecordIndices(messages).size > 0
           ? findSuppressedCarriedRecordIndices(messages, await ensureEarlierShards(pos))
           : new Set<number>();
       for (let i = from; i < to; i++) {

@@ -7,7 +7,8 @@
  * - A blank text is kept blank, as the prompt's is: it means "no line" for the reminder and the
  *   quoted data alone for the note, so it never reads back as the default.
  * - Tool rounds are an integer of 0 or more; anything else is refused with nothing written.
- * - Restoring the defaults brings the built-in values back.
+ * - Restoring the defaults brings the built-in values back, and leaves the file with no
+ *   compaction section of its own: a new or reset Agent inherits the Project's policy (PRFC-0046).
  */
 import fs from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -29,8 +30,8 @@ describe("the compaction's rounds and texts on the Agent config route", () => {
   let projectId: string;
   const configUrl = () => `/api/projects/${projectId}/agents/default_agent/config`;
   const configFile = () => systemConfigPath(t.root, projectId, "default_agent");
-  const storedCompaction = async (): Promise<Record<string, unknown>> =>
-    (parseYaml(await fs.readFile(configFile(), "utf8")) as { compaction: Record<string, unknown> })
+  const storedCompaction = async (): Promise<Record<string, unknown> | undefined> =>
+    (parseYaml(await fs.readFile(configFile(), "utf8")) as { compaction?: Record<string, unknown> })
       .compaction;
   const read = async (): Promise<AgentConfigResponse> =>
     (await (await alice.get(configUrl())).json()) as AgentConfigResponse;
@@ -59,12 +60,15 @@ describe("the compaction's rounds and texts on the Agent config route", () => {
 
   /** Rewrites the Agent's file into the shape written before the three keys existed. */
   async function dropTheKeys(): Promise<void> {
+    // A section written before the three keys existed, with the other keys it had then.
     const config = parseYaml(await fs.readFile(configFile(), "utf8")) as {
-      compaction: Record<string, unknown>;
+      compaction?: Record<string, unknown>;
     };
-    delete config.compaction.max_rounds;
-    delete config.compaction.reminder;
-    delete config.compaction.handoff_note;
+    config.compaction = {
+      max_session_turns: -1,
+      mode: "summarize",
+      prompt: DEFAULT_COMPACTION_PROMPT,
+    };
     await fs.writeFile(configFile(), stringifyYaml(config), "utf8");
   }
 
@@ -150,10 +154,6 @@ describe("the compaction's rounds and texts on the Agent config route", () => {
       reminder: DEFAULT_COMPACTION_REMINDER,
       handoffNote: DEFAULT_COMPACTION_HANDOFF_NOTE,
     });
-    expect(await storedCompaction()).toMatchObject({
-      max_rounds: DEFAULT_COMPACTION_MAX_ROUNDS,
-      reminder: DEFAULT_COMPACTION_REMINDER,
-      handoff_note: DEFAULT_COMPACTION_HANDOFF_NOTE,
-    });
+    expect(await storedCompaction()).toBeUndefined();
   });
 });

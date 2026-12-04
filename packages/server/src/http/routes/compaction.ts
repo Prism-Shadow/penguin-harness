@@ -36,7 +36,7 @@ import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-pr
 import type { AgentConfig } from "../../mechanisms/agents.js";
 import type { Machines } from "../../machines/service.js";
 import type { CompactionConfigInspectResponse, CompactionHookSummaryDto } from "../../api/types.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest, readJson, requireValidId } from "../validate.js";
 
 export type { CompactionConfigInspectResponse, CompactionHookSummaryDto };

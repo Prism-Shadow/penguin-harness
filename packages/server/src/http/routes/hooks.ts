@@ -98,11 +98,12 @@ function normalizeHookManifest(
       throw badRequest(`hooks.json ${key} must be a string.`);
     }
   }
-  const lists: Record<(typeof HOOK_POINTS)[number], HookCommand[]> = {
+  // `compaction` is optional (PRFC-0046): a manifest that does not list it is written back
+  // without the key, so packages made before it existed keep their bytes.
+  const lists: Partial<Record<(typeof HOOK_POINTS)[number], HookCommand[]>> = {
     stop: [],
     pre_tool_use: [],
     user_prompt: [],
-    compaction: [],
   };
   let commands = 0;
   for (const point of HOOK_POINTS) {

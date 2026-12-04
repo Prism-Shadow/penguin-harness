@@ -40,8 +40,8 @@ import type {
   ModelRef,
 } from "@prismshadow/penguin-core";
 import type { CompactionConfigInspectResponse } from "../../http/routes/compaction.js";
-import { ServerClient } from "../client.js";
-import { resolveConnection } from "../connection.js";
+import { ServerClient } from "@prismshadow/penguin-library-cli/client";
+import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import type { Messages } from "../i18n.js";
 import { resolveProjectRoot, resolveRootOption } from "../root-option.js";
 

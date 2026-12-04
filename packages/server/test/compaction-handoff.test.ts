@@ -16,13 +16,15 @@
  *   before anything runs, and the model is told what it may do.
  *
  * On the whole app (the same loopback model; the real usage recorder, error watcher and routes):
- * - Given a model that refuses the compaction request (HTTP 400) mid-Task, the Task still reaches
+ * - Given a model that refuses the compaction request (HTTP 400, prompt too long) mid-Task,
+ *   including the bounded head-trimmed retries on an isolated client, the Task still reaches
  *   its end: the compaction completes with the error pair, the next Trace file opens with the
  *   harness's hand-off note naming the file it closed, and the errors panel holds one expected
  *   `context_refused` row — no `compaction_failed`, no LLM row.
  * - Given a model that refuses an ordinary request (HTTP 400) mid-Task, the Task carries on: the
- *   refused request is a retried attempt, the span after it holds no request, the next Trace file
- *   opens with the hand-off note quoting the provider's error, the turn is sent again behind it,
+ *   refused request is a retried attempt, the span after it holds no request (only the durable
+ *   copy of the opening), the next Trace file opens with the hand-off note quoting the
+ *   provider's error, the turn is sent again behind it,
  *   and the errors panel holds one `context_refused` row and one `llm_retried` row, no
  *   `llm_fatal`.
  * - Given an Agent config broken before a model switch, the target's context cannot be opened:
@@ -438,23 +440,31 @@ describe("a compaction's outcome on the whole app", { timeout: 30_000 }, () => {
       if (n <= 2) {
         return { toolUse: { id: `toolu_r${n}`, name: "read_file", input: { file_path: notes } } };
       }
-      if (n === 3) return { refuse: { message: "prompt is too long: 201000 tokens > 200000" } };
+      if (requestText(mock.requests[n - 1]!).includes("[summary]")) {
+        return { refuse: { message: "prompt is too long: 201000 tokens > 200000" } };
+      }
       return "Tagged.";
     };
     const sessionId = await openSession();
     await runTask(sessionId, "tag the release");
 
-    // The Task's two requests, the refused compaction request, and the Task's next request — on
-    // the new context, which holds the note and nothing of the old one.
-    expect(mock.requests).toHaveLength(4);
+    // The Task's two requests, the refused compaction request and its bounded head-trimmed
+    // retries on an isolated client (a context-length refusal, PRFC-0046), and the Task's next
+    // request — on the new context, which holds the note and nothing of the old one.
+    expect(mock.requests).toHaveLength(6);
+    for (const r of mock.requests.slice(2, 5)) expect(requestText(r)).toContain("[summary]");
     const files = await traceFiles(sessionId);
     expect(files).toHaveLength(2);
+    const isolated = files[0]!.records.filter(
+      (r) => kindOf(r) === "request_begin" && (r.payload as { isolated?: boolean }).isolated,
+    );
+    expect(isolated).toHaveLength(2);
     const end = lastCompactionEnd(files[0]!.records)!;
-    expect(end).toMatchObject({ status: "completed", attempt: 1, error_code: "rejected" });
+    expect(end).toMatchObject({ status: "completed", attempt: 3, error_code: "rejected" });
     expect(end.error_message).toContain("prompt is too long");
     const note = openingOf(files[1]!.records)!;
     expect(note).toContain(files[0]!.path);
-    const next = mock.requests[3]!;
+    const next = mock.requests[5]!;
     expect(next.messages).toHaveLength(1);
     expect(requestText(next)).toContain(JSON.stringify(note).slice(1, -1));
     // The Task ended there, on the model's reply.
@@ -501,13 +511,17 @@ describe("a compaction's outcome on the whole app", { timeout: 30_000 }, () => {
       error_code: "rejected",
       retry_in_ms: 0,
     });
-    expect(kinds.slice(begin + 1, kinds.indexOf("compaction_end"))).toEqual([]);
+    const span = closed.slice(begin + 1, kinds.indexOf("compaction_end"));
+    expect(span.map(kindOf)).not.toContain("request_begin");
     const end = lastCompactionEnd(closed)!;
     expect(end).toMatchObject({ status: "completed", error_code: "rejected" });
     expect(end).not.toHaveProperty("attempt");
     // The note names the file it closed and quotes the provider's words; the resend carries it
     // and nothing of the old context.
     const note = openingOf(files[1]!.records)!;
+    // The span holds only the durable copy of that opening (PRFC-0046), so a restart before the
+    // next file is written reopens on the same note.
+    expect(span.map((r) => (r.payload as { text?: string }).text)).toEqual([note]);
     expect(note).toContain(files[0]!.path);
     expect(note).toContain(refusal);
     const next = mock.requests[2]!;

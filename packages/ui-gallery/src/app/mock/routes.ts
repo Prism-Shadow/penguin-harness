@@ -19,6 +19,7 @@ import type {
   AgentApiResponse,
   AgentApiSettings,
   AgentConfigResponse,
+  CompactionConfigInspectResponse,
   AgentCreateResponse,
   AgentDeleteResponse,
   AgentDeletionInfo,
@@ -696,6 +697,80 @@ const agentOf = ({ store, params }: Ctx) => {
   if (!agent) notFound("Agent");
   return agent;
 };
+/** The window the demo's models are taken to have when the Agent leaves the threshold automatic. */
+const DEMO_CONTEXT_WINDOW = 200_000;
+
+/**
+ * GET …/compaction as the server answers it for a demo Agent: its own layer over the built-in
+ * policy (the demo's Projects set none). An automatic threshold sits at 80% of the window.
+ */
+function compactionInspect(
+  projectId: string,
+  agentId: string | undefined,
+  agent: AgentConfigResponse["config"]["compaction"] | undefined,
+): CompactionConfigInspectResponse {
+  const from = (set: boolean) => (set ? ("agent" as const) : ("default" as const));
+  const setting = agent?.maxContextLength ?? "auto";
+  const threshold =
+    setting === "auto"
+      ? Math.floor(DEMO_CONTEXT_WINDOW * 0.8)
+      : setting > 0
+        ? Math.min(setting, DEMO_CONTEXT_WINDOW)
+        : -1;
+  return {
+    scope: agentId !== undefined ? "agent" : "project",
+    projectId,
+    ...(agentId !== undefined ? { agentId, agentLayer: { ...agent } } : {}),
+    projectLayer: {},
+    resolved: {
+      mode: agent?.mode ?? "summarize",
+      maxContextLengthSetting: setting,
+      threshold: {
+        mode: setting === "auto" ? "automatic" : threshold > 0 ? "manual" : "disabled",
+        threshold,
+        window: DEMO_CONTEXT_WINDOW,
+        ceiling: DEMO_CONTEXT_WINDOW,
+      },
+      maxContextLength: threshold,
+      maxSessionTurns: agent?.maxSessionTurns ?? -1,
+      maxConsecutiveFailures: 3,
+      pruneToolOutputs: { enabled: true, protectRecentTokens: 40_000, stripOldImages: false },
+      retainTokens: 0,
+      restoreState: { recentFiles: true, scratchpadPlan: true, backgroundTasks: true },
+      prompt: agent?.prompt ?? "",
+      maxRounds: agent?.maxRounds ?? 8,
+      reminder: agent?.reminder ?? "",
+      handoffNote: agent?.handoffNote ?? "",
+      provenance: {
+        mode: from(agent?.mode !== undefined),
+        max_context_length: from(agent?.maxContextLength !== undefined),
+        post_turn_ratio: "default",
+        max_session_turns: from(agent?.maxSessionTurns !== undefined),
+        max_consecutive_failures: "default",
+        prune_tool_outputs: {
+          enabled: "default",
+          protect_recent_tokens: "default",
+          strip_old_images: "default",
+        },
+        retain_tokens: "default",
+        summarize_model: "default",
+        restore_state: {
+          recent_files: "default",
+          scratchpad_plan: "default",
+          background_tasks: "default",
+        },
+        prompt: from(agent?.prompt !== undefined),
+        max_rounds: from(agent?.maxRounds !== undefined),
+        reminder: from(agent?.reminder !== undefined),
+        handoff_note: from(agent?.handoffNote !== undefined),
+      },
+      warnings: [],
+      configDigest: "demo",
+    },
+    warnings: [],
+  };
+}
+
 const configOf = (ctx: Ctx): AgentConfigResponse => {
   const config = ctx.store.f.agentConfigs[agentOf(ctx).agentId];
   if (!config) notFound("Agent config");
@@ -962,6 +1037,18 @@ router
   })
   .get("/api/projects/:projectId/agents/:agentId/config", (ctx): AgentConfigResponse =>
     configOf(ctx),
+  )
+  .get(
+    "/api/projects/:projectId/compaction",
+    ({ store, params, query }): CompactionConfigInspectResponse => {
+      const agentId = query.get("agentId") ?? undefined;
+      if (agentId !== undefined && !store.f.agentConfigs[agentId]) notFound("Agent config");
+      return compactionInspect(
+        params.projectId!,
+        agentId,
+        agentId !== undefined ? store.f.agentConfigs[agentId]!.config.compaction : undefined,
+      );
+    },
   )
   .put("/api/projects/:projectId/agents/:agentId/config", (ctx): AgentConfigResponse => {
     const current = configOf(ctx);
