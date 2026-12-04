@@ -2253,9 +2253,16 @@ export class SessionManager {
           `This Session already runs on ${ref.provider} / ${ref.modelId}.`,
         );
       }
-      const entry = await this.ensureEntry(sessionId, { switchTo: ref });
-      this.assertIdle(entry);
-      return this.switchUnderLock(entry, ref);
+      // Pinned until the switch has claimed the entry (its run set) or been refused: a stranded
+      // entry left unpinned in between would be dropped as soon as the runtime it replaced
+      // finished disposing, and the switch would then drive a runtime no longer in the table.
+      const entry = await this.ensureEntry(sessionId, { switchTo: ref, retain: true });
+      try {
+        this.assertIdle(entry);
+        return await this.switchUnderLock(entry, ref);
+      } finally {
+        this.releaseEntry(entry);
+      }
     });
   }
 
@@ -3345,8 +3352,15 @@ export class SessionManager {
 
   private async ensureEntry(
     sessionId: string,
-    loadOpts?: { switchTo?: ModelRefDto },
+    loadOpts?: { switchTo?: ModelRefDto; retain?: boolean },
   ): Promise<RuntimeEntry> {
+    // `retain` pins the entry before it is handed back, with no await in between: a retired
+    // runtime's cleanup settling in the gap before the caller resumes must not drop a stranded
+    // entry the caller is about to drive. The caller releases the pin.
+    const handOut = (entry: RuntimeEntry): RuntimeEntry => {
+      if (loadOpts?.retain) this.retainEntry(entry);
+      return entry;
+    };
     const resolvedKey = this.healedIds.get(sessionId) ?? sessionId;
     return this.withChain(this.loadLocks, resolvedKey, async () => {
       const targetId = this.healedIds.get(sessionId) ?? resolvedKey;
@@ -3401,14 +3415,14 @@ export class SessionManager {
             !(existing.stranded && !loadOpts?.switchTo && !busy)
           ) {
             existing.lastActivityMs = Date.now();
-            return existing;
+            return handOut(existing);
           }
           // Built before the last credential change: discard once idle and fall through to a
           // fresh load (resume re-reads the Project config). A busy entry is returned as-is — the
           // in-flight run keeps its values and assertIdle rejects the new Task anyway;
           // it is rebuilt on the first access after it finishes.
           if (busy) {
-            return existing;
+            return handOut(existing);
           }
           // Keep the old runtime reachable if loading fails or deletion begins during the load.
           discardedBackgroundTasks = existing.backgroundTasks;
@@ -3502,7 +3516,7 @@ export class SessionManager {
             if (!refusal) delete atTarget.stranded;
             this.syncEntryModel(atTarget);
             this.assertOpen();
-            return atTarget;
+            return handOut(atTarget);
           }
 
           // Defensive invariant before mutating `this.entries`: inspect whatever live entries occupy
@@ -3621,7 +3635,7 @@ export class SessionManager {
         this.syncEntryModel(entry);
         if (discardedBackgroundTasks !== undefined) this.publishBackgroundTasks(entry.sessionId);
         this.assertOpen();
-        return entry;
+        return handOut(entry);
       } finally {
         finishInflight();
         this.inflightLoads.delete(inflight);

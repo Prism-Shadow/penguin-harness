@@ -34,7 +34,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { HttpError } from "../src/http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { AgentStateStore } from "../src/runtime/agent-state.js";
 import { ChannelHub } from "../src/runtime/channel.js";
 import { SessionSources } from "../src/runtime/session-sources.js";
