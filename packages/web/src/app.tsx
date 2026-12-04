@@ -93,7 +93,7 @@ export function App({
                   <ErrorBoundary fallback={() => null}>
                     <RescuePalette />
                   </ErrorBoundary>
-                  {/* Top toast overlay: portaled to body on the `toast` layer, above dialogs, shared site-wide. */}
+                  {/* Toasts are portaled to the body above dialogs and shared site-wide. */}
                   <Toaster />
                   {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
                   <ReportHost />

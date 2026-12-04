@@ -1,8 +1,7 @@
 /**
  * Segmented (src/components/forms/segmented/segmented.tsx): options in a well, the chosen one a
- * pressed chip. A badge rides out of flow and reaches the option's name as ` · <name>`; the
- * web app's `company-beta.test.ts` covers the beta tag the work-mode switch hangs on it. An
- * option with a short label shows it on a phone and keeps its full label as its name.
+ * pressed chip. An option with a short label shows it on a phone and keeps its full name.
+ * Given a badged option, its accessible name includes the badge once.
  */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -59,10 +58,10 @@ describe("Segmented", () => {
     expect(html).toContain(">2026-09</span>");
   });
 
-  it("folds a badge into the option's name and keeps it out of flow", () => {
+  it("folds a badge into the option's name once", () => {
     const html = render(3, true);
     expect(html).toContain('aria-label="Dark · Beta"');
-    expect(html).toMatch(/<span aria-hidden="true" class="absolute[^"]*"><sup>beta<\/sup>/);
+    expect(html).toMatch(/<span aria-hidden="true"><sup>beta<\/sup>/);
     expect(render()).not.toContain("aria-label");
   });
 });
