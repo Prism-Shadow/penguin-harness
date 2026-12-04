@@ -30,16 +30,12 @@
  */
 import { describe, expect, it } from "vitest";
 import { attachedFileLine } from "@prismshadow/penguin-core";
-import { MESSAGING_TEXT_CHUNK_CHARS } from "@prismshadow/penguin-library-messaging/bridge";
-import {
-  chunkMarkdown,
-  isSafeUrl,
-  parseMarkdown,
-} from "@prismshadow/penguin-library-messaging/markdown";
-import { feishuCardOf, feishuMarkdownOf } from "@prismshadow/penguin-library-messaging/feishu-card";
-import { qqMarkdownOf } from "@prismshadow/penguin-library-messaging/qq-markdown";
-import { telegramHtmlOf } from "@prismshadow/penguin-library-messaging/telegram-html";
-import { wechatMarkdownOf } from "@prismshadow/penguin-library-messaging/wechat-markdown";
+import { MESSAGING_TEXT_CHUNK_CHARS } from "../src/bridge.js";
+import { chunkMarkdown, isSafeUrl, parseMarkdown } from "../src/markdown.js";
+import { feishuCardOf, feishuMarkdownOf } from "../src/feishu-card.js";
+import { qqMarkdownOf } from "../src/qq-markdown.js";
+import { telegramHtmlOf } from "../src/telegram-html.js";
+import { wechatMarkdownOf } from "../src/wechat-markdown.js";
 
 describe("parseMarkdown", () => {
   it("reads GFM, so tables and task lists are constructs rather than punctuation", () => {

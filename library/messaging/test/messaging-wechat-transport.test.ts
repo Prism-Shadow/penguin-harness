@@ -32,14 +32,13 @@
  *   its download parameter is fetched from the CDN base under it.
  *
  * Nothing here opens a socket: the global fetch is the suite's fetch fake, restored after
- * every case — a stub rather than a module mock, because this suite shares one module
- * registry across files and `vi.mock` would leak into every later one (see vitest.config.ts).
+ * every case — a stub rather than a module mock.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { messagingErrorKind } from "@prismshadow/penguin-library-messaging/error-kind";
-import { MessagingMediaTooLargeError } from "@prismshadow/penguin-library-messaging/media";
-import type { WeChatCredentials } from "@prismshadow/penguin-library-messaging/wechat-api";
+import { messagingErrorKind } from "../src/error-kind.js";
+import { MessagingMediaTooLargeError } from "../src/media.js";
+import type { WeChatCredentials } from "../src/wechat-api.js";
 import {
   WECHAT_API_BASE,
   WECHAT_CDN_BASE,
@@ -49,9 +48,9 @@ import {
   createWeChatTransport,
   normalizeWeChatMessage,
   parseWeChatAesKey,
-} from "@prismshadow/penguin-library-messaging/wechat-api";
-import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
-import type { FetchCall } from "./fixtures/fetch.js";
+} from "../src/wechat-api.js";
+import { jsonResponse, stubFetch } from "./helpers.js";
+import type { FetchCall } from "./helpers.js";
 
 const CREDS: WeChatCredentials = {
   botId: "bot_9001",

@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  employeeNameProblem,
-  employeeNames,
-  findMentions,
-} from "@prismshadow/penguin-library-organization/names";
-import type { MentionHandle } from "@prismshadow/penguin-library-organization/names";
+import { employeeNameProblem, employeeNames, findMentions } from "../src/names.js";
+import type { MentionHandle } from "../src/names.js";
 
 const e = (agentId: string, name?: string) => ({
   agentId,

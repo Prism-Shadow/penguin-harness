@@ -37,22 +37,13 @@ import { Readable } from "node:stream";
 import { Agent, getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import type { Dispatcher } from "undici";
 import { describe, expect, it } from "vitest";
-import { FeishuApiError, createLarkSdk } from "@prismshadow/penguin-library-messaging/feishu-sdk";
-import { feishuCardOf } from "@prismshadow/penguin-library-messaging/feishu-card";
-import { messagingErrorKind } from "@prismshadow/penguin-library-messaging/error-kind";
-import {
-  TelegramApiError,
-  createTelegramTransport,
-} from "@prismshadow/penguin-library-messaging/telegram-api";
-import type {
-  TelegramTransport,
-  TelegramTransportOpts,
-} from "@prismshadow/penguin-library-messaging/telegram-api";
-import {
-  MessagingMediaTooLargeError,
-  MessagingPermissionError,
-} from "@prismshadow/penguin-library-messaging/media";
-import { fakeFetch } from "./fixtures/fetch.js";
+import { FeishuApiError, createLarkSdk } from "../src/feishu-sdk.js";
+import { feishuCardOf } from "../src/feishu-card.js";
+import { messagingErrorKind } from "../src/error-kind.js";
+import { TelegramApiError, createTelegramTransport } from "../src/telegram-api.js";
+import type { TelegramTransport, TelegramTransportOpts } from "../src/telegram-api.js";
+import { MessagingMediaTooLargeError, MessagingPermissionError } from "../src/media.js";
+import { fakeFetch } from "./helpers.js";
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01, 0x02, 0x03]);
 const CREDS = { appId: "cli_wire", appSecret: "secret", baseDomain: "https://open.feishu.cn" };

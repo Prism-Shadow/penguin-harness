@@ -4,11 +4,11 @@
  * (nothing is sent when a ticket changes) is exercised in `organization-runtime.test.ts`.
  */
 import { describe, expect, it } from "vitest";
-import type { OrgTicketChange } from "@prismshadow/penguin-library-organization";
-import type { OrgDeskNoticeRow } from "@prismshadow/penguin-library-organization/organizations";
-import type { TicketDoc } from "@prismshadow/penguin-library-organization/files";
-import { deskDigest } from "@prismshadow/penguin-library-organization/runtime/digest";
-import type { DigestTicket } from "@prismshadow/penguin-library-organization/runtime/digest";
+import type { OrgTicketChange } from "../src/index.js";
+import type { OrgDeskNoticeRow } from "../src/organizations.js";
+import type { TicketDoc } from "../src/files.js";
+import { deskDigest } from "../src/runtime/digest.js";
+import type { DigestTicket } from "../src/runtime/digest.js";
 
 let seq = 0;
 

@@ -13,18 +13,15 @@
  * wechat transport suites).
  */
 import { describe, expect, it } from "vitest";
-import {
-  MessagingChannelError,
-  MessagingConnectionClosedError,
-} from "@prismshadow/penguin-library-messaging/connector";
-import { messagingErrorKind } from "@prismshadow/penguin-library-messaging/error-kind";
+import { MessagingChannelError, MessagingConnectionClosedError } from "../src/connector.js";
+import { messagingErrorKind } from "../src/error-kind.js";
 import {
   MessagingMediaTooLargeError,
   MessagingOutboundCapError,
   MessagingPermissionError,
   MessagingUnsupportedError,
-} from "@prismshadow/penguin-library-messaging/media";
-import { TelegramApiError } from "@prismshadow/penguin-library-messaging/telegram-api";
+} from "../src/media.js";
+import { TelegramApiError } from "../src/telegram-api.js";
 
 /** Feishu's 99991672, which every one of its calls throws alike — the point of the code half. */
 const scopeDenial = (): MessagingPermissionError =>

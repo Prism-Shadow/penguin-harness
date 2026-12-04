@@ -5,10 +5,7 @@
  * carried as written rather than rejected.
  */
 import { describe, expect, it } from "vitest";
-import {
-  parseChannelMessageLine,
-  serializeChannelMessageLine,
-} from "@prismshadow/penguin-library-organization/files";
+import { parseChannelMessageLine, serializeChannelMessageLine } from "../src/files.js";
 import {
   budgetPaused,
   budgetWarned,
@@ -19,7 +16,7 @@ import {
   employeeJoined,
   employeeLeft,
   systemMessage,
-} from "@prismshadow/penguin-library-organization/runtime/notices";
+} from "../src/runtime/notices.js";
 
 const ID = "msg-2026-09-01-10-00-00-0000000a";
 

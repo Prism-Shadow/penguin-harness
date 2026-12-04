@@ -22,32 +22,22 @@
  *
  * Nothing here opens a socket: the global fetch is the suite's fetch fake, restored after
  * every case, and the gateway runs on a fake socket passed through
- * `QQTransportOpts.createSocket` — hooks rather than module mocks, because this suite shares
- * one module registry across files and `vi.mock` would leak into every later one (see
- * vitest.config.ts).
+ * `QQTransportOpts.createSocket` — hooks rather than module mocks.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-  QQCredentials,
-  QQGatewayFrame,
-  QQInboundEvent,
-  QQSocket,
-} from "@prismshadow/penguin-library-messaging/qq-api";
+import type { QQCredentials, QQGatewayFrame, QQInboundEvent, QQSocket } from "../src/qq-api.js";
 import {
   QQ_API_BASE,
   QQ_INTENT_GROUP_AND_C2C,
   QQApiError,
   createQQTransport,
-} from "@prismshadow/penguin-library-messaging/qq-api";
-import {
-  MessagingChannelError,
-  MessagingConnectionClosedError,
-} from "@prismshadow/penguin-library-messaging/connector";
+} from "../src/qq-api.js";
+import { MessagingChannelError, MessagingConnectionClosedError } from "../src/connector.js";
 import { createHash } from "node:crypto";
-import { MessagingMediaTooLargeError } from "@prismshadow/penguin-library-messaging/media";
-import { messagingErrorKind } from "@prismshadow/penguin-library-messaging/error-kind";
-import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
-import type { FetchCall } from "./fixtures/fetch.js";
+import { MessagingMediaTooLargeError } from "../src/media.js";
+import { messagingErrorKind } from "../src/error-kind.js";
+import { jsonResponse, stubFetch } from "./helpers.js";
+import type { FetchCall } from "./helpers.js";
 import { waitFor } from "./helpers.js";
 
 const CREDS: QQCredentials = { appId: "102000001", appSecret: "qq-app-secret-ABCD-1234" };
