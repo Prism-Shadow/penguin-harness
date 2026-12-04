@@ -38,7 +38,7 @@ export interface ClientText {
   /** Invalid --timeout value (names the accepted shapes). */
   timeoutInvalid(value: string): string;
   /** Soft-yield detach: the wait budget expired, the task keeps running server-side. */
-  stillRunning(shortId: string): string;
+  stillRunning(shortId: string, scopeFlags?: string): string;
   /** Caller-context lookup failed (PENGUIN_SESSION_ID names a session this server cannot answer for): plain defaults apply. */
   callerDefaultsFailed(sessionId: string): string;
   /** Dim stderr note naming the session a bare `session log` / `input` / `rename` resolved to (the agent's most recent). */

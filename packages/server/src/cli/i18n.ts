@@ -42,8 +42,31 @@ import { orgEn } from "./commands/org-en.messages.js";
 import { orgZh } from "./commands/org-zh.messages.js";
 
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
+import {
+  decodeExactSessionId,
+  decodeFragmentSessionRef,
+  fragmentSessionRef,
+  sanitizeTerminalText,
+} from "@prismshadow/penguin-library-cli/client";
 import type { ClientText } from "@prismshadow/penguin-library-cli/messages";
 import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
+
+const SAFE_BARE_FRAGMENT_RE = /^[\p{L}\p{N}_.:+-][\p{L}\p{M}\p{N}_.:+-]*$/u;
+
+function formatStillRunningRef(shortId: string): { label: string; arg: string } {
+  const decoded = decodeExactSessionId(shortId) ?? decodeFragmentSessionRef(shortId);
+  if (decoded !== null) {
+    return { label: sanitizeTerminalText(decoded), arg: shortId };
+  }
+  const label = sanitizeTerminalText(shortId);
+  // Direct callers passing a fragment (`"deadbeef"`, `"Mün"`, `"draft one"`, `"O’Brien"`) keep
+  // fragment semantics: safe letter/digit tokens stay bare (or `-- <id>` for leading `-`), while
+  // spaces, control chars, or shell/PowerShell quote characters encode as `frag/<payload>`.
+  if (!SAFE_BARE_FRAGMENT_RE.test(shortId)) {
+    return { label, arg: fragmentSessionRef(shortId) };
+  }
+  return { label, arg: shortId.startsWith("-") ? `-- ${shortId}` : shortId };
+}
 
 /**
  * The selectable thinking tiers as each language lists them, built from the list the flag and
@@ -134,6 +157,8 @@ export interface Messages
     optionMissingArgument(flags: string): string;
     unknownOption(flag: string): string;
     unknownCommand(name: string): string;
+    /** A single-valued option was given more than once (e.g. a leading-dash session id swallowed as a flag). */
+    duplicateOption(flags: string): string;
     /** Everything else commander rejects: its own detail rides verbatim, so nothing is swallowed. */
     other(detail: string): string;
     /** Second line of a usage error: how the command is spelled, and where its full option list is. */
@@ -187,6 +212,8 @@ const en: Messages = {
     optionMissingArgument: (flags) => `option ${flags} needs a value`,
     unknownOption: (flag) => `unknown option ${flag}`,
     unknownCommand: (name) => `unknown command ${name}`,
+    duplicateOption: (flags) =>
+      `option ${flags} cannot be specified more than once (pass -- before a session id that starts with "-", or use the id/... ref shown by \`penguin session ls\`)`,
     other: (detail) => detail,
     hint: (command, usage) =>
       `Usage: ${command} ${usage}  (run \`${command} --help\` for every option)`,
@@ -218,11 +245,14 @@ const en: Messages = {
       "[stream] reconnected past the server's replay buffer; some output may be missing here (penguin session log shows the full history)",
     timeoutInvalid: (value) =>
       `Invalid --timeout value "${value}": expected 30s, 5m, 2h, or a bare number of seconds.`,
-    stillRunning: (shortId) =>
-      `[still running] session ${shortId} continues on the server — follow with \`penguin session log -f ${shortId}\` or poll with \`penguin session input ${shortId}\``,
+    stillRunning: (shortId, scopeFlags = "") => {
+      const flags = scopeFlags ? ` ${scopeFlags}` : "";
+      const { label, arg } = formatStillRunningRef(shortId);
+      return `[still running] session ${label} continues on the server — follow with \`penguin session log -f${flags} ${arg}\` or poll with \`penguin session input${flags} ${arg}\``;
+    },
     callerDefaultsFailed: (sessionId) =>
-      `[caller context] could not read calling session ${sessionId}; using the plain defaults`,
-    latestSession: (sessionId) => `[latest] session ${sessionId}`,
+      `[caller context] could not read calling session ${sanitizeTerminalText(sessionId)}; using the plain defaults`,
+    latestSession: (sessionId) => `[latest] session ${sanitizeTerminalText(sessionId)}`,
     noSessionsYet: (agentId, projectId) =>
       `Agent ${agentId} has no sessions in project ${projectId} yet: start one with \`penguin run -m "..."\` or \`penguin chat\`.`,
   },
@@ -284,6 +314,8 @@ const zh: Messages = {
     optionMissingArgument: (flags) => `选项 ${flags} 缺少取值`,
     unknownOption: (flag) => `未知选项 ${flag}`,
     unknownCommand: (name) => `未知命令 ${name}`,
+    duplicateOption: (flags) =>
+      `选项 ${flags} 不能重复指定（以 - 开头的 session id 请前置 --，或使用 \`penguin session ls\` 显示的 id/... 引用）`,
     other: (detail) => detail,
     hint: (command, usage) =>
       `用法：${command} ${usage}（运行 \`${command} --help\` 查看全部选项）`,
@@ -313,11 +345,14 @@ const zh: Messages = {
     streamResynced: () =>
       "[stream] 重连时已超出服务端回放缓冲，此处可能缺少部分输出（penguin session log 可查看完整历史）",
     timeoutInvalid: (value) => `--timeout 值「${value}」无效：应为 30s、5m、2h 或纯数字秒数。`,
-    stillRunning: (shortId) =>
-      `[仍在运行] 会话 ${shortId} 继续在服务端执行——可用 \`penguin session log -f ${shortId}\` 跟随，或 \`penguin session input ${shortId}\` 轮询`,
+    stillRunning: (shortId, scopeFlags = "") => {
+      const flags = scopeFlags ? ` ${scopeFlags}` : "";
+      const { label, arg } = formatStillRunningRef(shortId);
+      return `[仍在运行] 会话 ${label} 继续在服务端执行——可用 \`penguin session log -f${flags} ${arg}\` 跟随，或 \`penguin session input${flags} ${arg}\` 轮询`;
+    },
     callerDefaultsFailed: (sessionId) =>
-      `[调用方上下文] 无法读取调用方会话 ${sessionId}，改用普通缺省值`,
-    latestSession: (sessionId) => `[latest] 会话 ${sessionId}`,
+      `[调用方上下文] 无法读取调用方会话 ${sanitizeTerminalText(sessionId)}，改用普通缺省值`,
+    latestSession: (sessionId) => `[latest] 会话 ${sanitizeTerminalText(sessionId)}`,
     noSessionsYet: (agentId, projectId) =>
       `Agent ${agentId} 在 Project ${projectId} 下还没有任何会话：先用 \`penguin run -m "..."\` 或 \`penguin chat\` 开始一个。`,
   },

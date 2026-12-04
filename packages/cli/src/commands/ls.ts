@@ -16,11 +16,16 @@
 import type { Command } from "commander";
 import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
 import {
+  ApiError,
+  formatSessionRef,
+  parseSessionTimestampMs,
   resolveAgentId,
   resolveConnection,
   resolveProjectId,
+  sanitizeTerminalText,
   ServerClient,
   shortSessionId,
+  compareSessionActivityDesc,
   cutText,
   listAgents,
   listAgentSessions,
@@ -55,19 +60,39 @@ export function registerLsCommand(session: Command, t: Messages): void {
       }
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
       const projectId = resolveProjectId(opts.projectId);
-      const agentIds =
-        opts.agentId !== undefined
-          ? [resolveAgentId(opts.agentId)]
-          : (await listAgents(client, projectId)).map((a) => a.agentId);
+      const explicitAgent = opts.agentId !== undefined;
+      const agentIds = explicitAgent
+        ? [resolveAgentId(opts.agentId)]
+        : (await listAgents(client, projectId)).map((a) => a.agentId);
 
-      const all: SessionInfo[] = [];
+      const rawFetched: SessionInfo[] = [];
       for (const agentId of agentIds) {
-        all.push(...(await listAgentSessions(client, projectId, agentId)));
+        try {
+          rawFetched.push(
+            ...(await listAgentSessions(
+              client,
+              projectId,
+              agentId,
+              opts.json === true || explicitAgent ? undefined : { includeInternal: true },
+            )),
+          );
+        } catch (err) {
+          if (
+            !explicitAgent &&
+            err instanceof ApiError &&
+            err.status === 404 &&
+            err.code === "agent_not_found"
+          ) {
+            continue;
+          }
+          throw err;
+        }
       }
-      const rows = all
+      const rows = rawFetched
+        .filter((s) => s.source !== "subagent" && s.source !== "company")
         .filter((s) => opts.all === true || !s.archived)
-        .filter((s) => sinceMs === undefined || Date.parse(s.lastActiveAt) >= sinceMs)
-        .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
+        .filter((s) => sinceMs === undefined || parseSessionTimestampMs(s.lastActiveAt) >= sinceMs)
+        .sort(compareSessionActivityDesc);
 
       if (opts.json === true) {
         process.stdout.write(`${JSON.stringify(rows)}\n`);
@@ -77,6 +102,17 @@ export function registerLsCommand(session: Command, t: Messages): void {
         process.stdout.write(`${t.ls.empty(projectId)}\n`);
         return;
       }
+      // `resolveSessionRef` searches every session of every agent in the project (hidden
+      // subagent/company and archived rows included). Project-wide listings already hold every
+      // session ID across the project, so unique 8-hex tails shorten safely; when `--agent-id`
+      // narrows the listing to one agent, project-wide uniqueness is unknown without downloading
+      // the remaining agents' session lists, so full IDs are printed instead.
+      const uniqueShorts = explicitAgent
+        ? new Set<string>()
+        : uniqueShortSessionIds(
+            rows,
+            rawFetched.map((s) => s.sessionId),
+          );
       const stateText = (s: SessionInfo): string =>
         s.status === "idle" ? t.ls.stateIdle() : t.ls.stateRunning();
       process.stdout.write(
@@ -89,17 +125,67 @@ export function registerLsCommand(session: Command, t: Messages): void {
             t.ls.colLast(),
             t.ls.colWorkspace(),
           ],
-          rows.map((s) => [
-            shortSessionId(s.sessionId),
-            s.agentId,
-            cutText(s.title ?? "", 40),
-            stateText(s),
-            relativeTime(s.lastActiveAt),
-            workspaceTail(s.workspace),
-          ]),
+          rows.map((s) => {
+            const short = shortSessionId(s.sessionId);
+            const displayedId = uniqueShorts.has(short) ? short : formatSessionRef(s.sessionId);
+            return [
+              displayedId,
+              sanitizeTerminalText(s.agentId),
+              cutText(sanitizeTerminalText(s.title ?? ""), 40),
+              stateText(s),
+              relativeTime(s.lastActiveAt),
+              sanitizeTerminalText(workspaceTail(s.workspace)),
+            ];
+          }),
         ),
       );
     });
+}
+
+/**
+ * Computes in a single linear pass which displayed 8-hex shorthands appear in exactly one
+ * session ID across the whole project. Standard `session-YYYY-MM-DD-HH-mm-ss-<8hex>` IDs can
+ * only match an `[0-9a-f]{8}` fragment at their 8-character tail (every earlier 8-char window
+ * contains `s` or `-`), while non-standard imported IDs (<= 128 chars) are scanned with an
+ * 8-char sliding window.
+ */
+function uniqueShortSessionIds(
+  rows: readonly SessionInfo[],
+  projectSessionIds: readonly string[],
+): Set<string> {
+  const counts = new Map<string, number>();
+  for (const r of rows) {
+    const short = shortSessionId(r.sessionId);
+    if (short !== r.sessionId) counts.set(short, 0);
+  }
+  if (counts.size === 0) return new Set();
+  for (const id of projectSessionIds) {
+    if (shortSessionId(id) !== id) {
+      const tail = id.slice(-8);
+      const prev = counts.get(tail);
+      if (prev !== undefined) counts.set(tail, prev + 1);
+      continue;
+    }
+    if (id.length < 8) continue;
+    let seenSingle: string | undefined;
+    let seenMany: Set<string> | undefined;
+    for (let i = 0; i <= id.length - 8; i++) {
+      const sub = id.slice(i, i + 8);
+      const prev = counts.get(sub);
+      if (prev === undefined || sub === seenSingle || seenMany?.has(sub)) continue;
+      if (seenSingle === undefined) seenSingle = sub;
+      else {
+        seenMany ??= new Set([seenSingle]);
+        seenMany.add(sub);
+      }
+      counts.set(sub, prev + 1);
+    }
+  }
+  const unique = new Set<string>();
+  for (const [short, count] of counts) {
+    if (count === 1) unique.add(short);
+  }
+  return unique;
 }
 
 /** Last path segment of the workspace (enough to tell rows apart at a glance). */

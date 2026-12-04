@@ -5,6 +5,7 @@
  */
 import path from "node:path";
 import type {
+  Connection,
   MessagesResponse,
   ModelRefDto,
   ModelsResponse,
@@ -16,9 +17,12 @@ import type {
 } from "@prismshadow/penguin-server/cli";
 import {
   getSessionInfo,
+  isStandardSessionId,
   listAgentSessions,
+  resolveProjectId,
   resolveSessionRef,
   ServerClient,
+  shellQuoteServerOrigin,
 } from "@prismshadow/penguin-server/cli";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 
@@ -48,10 +52,14 @@ export function resolveWorkspace(flag: string | undefined, fallback = process.cw
 export async function callerSessionContext(
   client: ServerClient,
   t: Messages,
+  opts?: { projectId?: string; enforceProject?: boolean },
 ): Promise<SessionInfo | null> {
-  const sessionId = process.env.PENGUIN_SESSION_ID?.trim();
-  if (!sessionId) return null;
+  const sessionId = process.env.PENGUIN_SESSION_ID || "";
+  if (sessionId === "") return null;
   try {
+    if (!isStandardSessionId(sessionId) || opts?.enforceProject === true) {
+      client.bindSessionProject(sessionId, opts?.projectId ?? resolveProjectId(undefined));
+    }
     return await getSessionInfo(client, sessionId);
   } catch {
     process.stderr.write(`${dim(t.client.callerDefaultsFailed(sessionId))}\n`);
@@ -81,6 +89,7 @@ export async function createServerSession(
     `/api/projects/${enc(projectId)}/agents/${enc(agentId)}/sessions`,
     { ...body, client: "cli" },
   );
+  client.bindSessionProject(res.session.sessionId, projectId);
   return res.session;
 }
 
@@ -152,11 +161,76 @@ export async function renameSession(
 
 export { getSessionInfo };
 
+const SCOPE_ID_RE = /^[A-Za-z0-9_-]+$/;
+
+function formatScopeIdFlag(flag: "--project-id" | "--agent-id", raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!SCOPE_ID_RE.test(trimmed)) return null;
+  return trimmed.startsWith("-") ? `${flag}=${trimmed}` : `${flag} ${trimmed}`;
+}
+
+/**
+ * Formats validated `--project-id` / `--agent-id` (`[A-Za-z0-9_-]+` only, so an unvalidated
+ * string like `QA$stage` can never trigger PowerShell interpolation) and normalized `--server`
+ * flags for copy-pastable CLI hints.
+ */
+export function sessionScopeFlags(opts: {
+  projectId?: unknown;
+  agentId?: unknown;
+  server?: string;
+}): string {
+  const parts: string[] = [];
+  if (typeof opts.projectId === "string") {
+    const flag = formatScopeIdFlag("--project-id", opts.projectId);
+    if (flag !== null) parts.push(flag);
+  }
+  if (typeof opts.agentId === "string") {
+    const flag = formatScopeIdFlag("--agent-id", opts.agentId);
+    if (flag !== null) parts.push(flag);
+  }
+  if (typeof opts.server === "string" && opts.server !== "") {
+    const quoted = shellQuoteServerOrigin(opts.server);
+    if (quoted !== null) parts.push(`--server ${quoted}`);
+  }
+  return parts.join(" ");
+}
+
+/** Whether a command invocation selected a project explicitly via `--project-id` or `PENGUIN_PROJECT_ID`. */
+export function hasExplicitProjectScope(opts: { projectId?: unknown }): boolean {
+  return opts.projectId !== undefined || Boolean(process.env.PENGUIN_PROJECT_ID?.trim());
+}
+
+/**
+ * Computes the scope flags to carry forward on `[still running]` and `chat --resume` hints,
+ * retaining scope chosen via `--project-id` / `PENGUIN_PROJECT_ID`, `--agent-id` /
+ * `PENGUIN_AGENT_ID`, and `--server` / `PENGUIN_API_URL` (`!conn.fromRoot`). When `conn.fromRoot`
+ * is true, `--server` is intentionally omitted because `<root>/api-token` authentication requires
+ * the same data root (`PENGUIN_HOME`), and `session`/`chat` carry no `--root` flag.
+ */
+export function activeSessionScopeFlags(
+  opts: { projectId?: unknown; agentId?: unknown },
+  conn: Pick<Connection, "baseUrl" | "fromRoot">,
+  resolved: { projectId: string; agentId?: string; boundProject?: string },
+): string {
+  const hasProject =
+    hasExplicitProjectScope(opts) ||
+    (resolved.boundProject !== undefined && resolved.boundProject !== "default_project");
+  const hasAgent =
+    resolved.agentId !== undefined &&
+    (opts.agentId !== undefined || Boolean(process.env.PENGUIN_AGENT_ID?.trim()));
+  return sessionScopeFlags({
+    ...(hasProject ? { projectId: resolved.boundProject ?? resolved.projectId } : {}),
+    ...(hasAgent ? { agentId: resolved.agentId } : {}),
+    ...(!conn.fromRoot ? { server: conn.baseUrl } : {}),
+  });
+}
+
 /**
  * The session `session log` / `input` / `rename` act on: an explicit reference (full id or
  * unique fragment) resolves as everywhere else, and omitting it means the agent's most
- * recent session — the same default `chat --resume` carries, off the same newest-first
- * listing. (`rename` passes PENGUIN_SESSION_ID as the reference when it is set.)
+ * recently active user-facing session — the same default `chat --resume` carries, off
+ * `listAgentSessions` (activity-ordered, internal `subagent` and `company` sessions excluded).
+ * (`rename` passes PENGUIN_SESSION_ID as the reference when it is set.)
  * The chosen id is announced on stderr as a dim `[latest]` line so the target is never
  * ambiguous and `--json` on stdout stays parseable.
  *

@@ -114,10 +114,13 @@ export class SessionStream {
     for (;;) {
       if (this.closed) return null;
       if (this.iterator === null) {
-        this.iterator = this.client.sse(`/api/sessions/${this.sessionId}/stream`, {
-          ...(this.lastEventId !== undefined ? { lastEventId: this.lastEventId } : {}),
-          signal: this.abort.signal,
-        });
+        this.iterator = this.client.sse(
+          `/api/sessions/${encodeURIComponent(this.sessionId)}/stream`,
+          {
+            ...(this.lastEventId !== undefined ? { lastEventId: this.lastEventId } : {}),
+            signal: this.abort.signal,
+          },
+        );
       }
       try {
         const { done, value } = await this.iterator.next();
@@ -264,7 +267,7 @@ export async function watchTask(
       try {
         await opts.client.request(
           "POST",
-          `/api/sessions/${opts.sessionId}/approvals/${encodeURIComponent(tc.payload.tool_call_id)}`,
+          `/api/sessions/${encodeURIComponent(opts.sessionId)}/approvals/${encodeURIComponent(tc.payload.tool_call_id)}`,
           { decision },
         );
       } catch {

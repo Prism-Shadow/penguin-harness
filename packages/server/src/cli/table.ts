@@ -5,7 +5,9 @@
  * point so zh titles keep the grid aligned. The renderer itself lives in the CLI face, where
  * a shipped plugin's CLI module reaches it too.
  */
+import { sanitizeTerminalText } from "@prismshadow/penguin-library-cli/client";
 import { formatLocalDate } from "@prismshadow/penguin-library-observability/dates";
+import { parseSessionTimestampMs } from "./agents.js";
 
 export { displayWidth, renderTable } from "@prismshadow/penguin-library-cli/table";
 
@@ -16,8 +18,8 @@ export { displayWidth, renderTable } from "@prismshadow/penguin-library-cli/tabl
  * names the UTC day — a row last active at 07:00 on the 31st in UTC+8 would read as the 30th.
  */
 export function relativeTime(iso: string, now: Date = new Date()): string {
-  const then = Date.parse(iso);
-  if (Number.isNaN(then)) return iso;
+  const then = parseSessionTimestampMs(iso);
+  if (Number.isNaN(then)) return sanitizeTerminalText(iso);
   const seconds = Math.floor((now.getTime() - then) / 1000);
   if (seconds < 60) return "now";
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;

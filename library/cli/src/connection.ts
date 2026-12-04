@@ -58,7 +58,9 @@ export function isLoopbackUrl(url: URL): boolean {
   return LOOPBACK_HOSTS.has(url.hostname.toLowerCase());
 }
 
-/** Strips trailing slashes and validates the scheme; throws a localized error on junk. */
+const SAFE_URL_HOSTNAME_RE = /^(?:[A-Za-z0-9._~-]+|\[[0-9A-Fa-f:.]+\])$/;
+
+/** Strips trailing slashes and validates the scheme and RFC-safe host; throws a localized error on junk. */
 export function normalizeServerUrl(raw: string, t: ClientMessages): URL {
   let url: URL;
   try {
@@ -66,7 +68,10 @@ export function normalizeServerUrl(raw: string, t: ClientMessages): URL {
   } catch {
     throw new Error(t.client.invalidServerUrl(raw));
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
+  if (
+    (url.protocol !== "http:" && url.protocol !== "https:") ||
+    !SAFE_URL_HOSTNAME_RE.test(url.hostname)
+  ) {
     throw new Error(t.client.invalidServerUrl(raw));
   }
   return url;

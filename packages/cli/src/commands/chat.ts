@@ -55,10 +55,12 @@ import {
   resolveApprovalMode,
   ApiError,
   connectionLabel,
+  hintSessionRef,
   resolveAgentId,
   resolveConnection,
   resolveProjectId,
   resolveSessionRef,
+  sanitizeTerminalText,
   ServerClient,
   listAgentSessions,
   terminalInput,
@@ -78,9 +80,11 @@ import {
 import { LineComposer, PasteFilter } from "../input.js";
 
 import {
+  activeSessionScopeFlags,
   callerSessionContext,
   createServerSession,
   getSessionInfo,
+  hasExplicitProjectScope,
   pinThinkingLevel,
   projectDefaultModel,
   resolveWorkspace,
@@ -199,7 +203,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         if (typeof opts.resume === "string") {
           sessionId = await resolveSessionRef(client, projectId, opts.resume, t);
         } else {
-          // Most recent Session of the agent (the list is newest-first).
+          // Most recently active user-facing Session of the agent (listAgentSessions is
+          // activity-ordered and excludes internal subagent/company sessions).
           sessionId = (await listAgentSessions(client, projectId, agentId))[0]?.sessionId;
         }
         if (!sessionId) {
@@ -209,7 +214,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         }
         let resumed = await getSessionInfo(client, sessionId);
         if (opts.approve !== undefined) {
-          await client.request("PATCH", `/api/sessions/${resumed.sessionId}`, {
+          await client.request("PATCH", `/api/sessions/${encodeURIComponent(resumed.sessionId)}`, {
             approvalMode: mode,
           });
         }
@@ -231,7 +236,10 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         // later request of this Session; a subagent it spawns inherits the level its
         // parent's context opened with, not the pin — run_subagent's own argument sets a
         // child's level).
-        const caller = await callerSessionContext(client, t);
+        const caller = await callerSessionContext(client, t, {
+          projectId,
+          enforceProject: hasExplicitProjectScope(opts),
+        });
         const thinking = flagThinking ?? caller?.thinkingLevel;
         pending = {
           workspace: resolveWorkspace(opts.workspace, caller?.workspace),
@@ -317,7 +325,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       if (opts.resume !== undefined && session !== null) {
         const { view: joinedView, joined } = await SessionView.join(viewOptions(session.sessionId));
         view = joinedView;
-        out.write(`${t.resumedBanner(session.sessionId, joined.count)}\n`);
+        out.write(`${t.resumedBanner(sanitizeTerminalText(session.sessionId), joined.count)}\n`);
         renderHistory(joined.messages, out, t, { collapseToolOutput: !verbose });
         if (joined.running) {
           if (joined.legacy) out.write(`${dim(t.chatServerTooOld())}\n`);
@@ -506,7 +514,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         try {
           const response = await client.request<TaskCreateResponse>(
             "POST",
-            `/api/sessions/${live().sessionId}/tasks`,
+            `/api/sessions/${encodeURIComponent(live().sessionId)}/tasks`,
             {
               input: [{ type: "text", text }],
               steerIfBusy: true,
@@ -753,7 +761,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           if (aborted) return;
           aborted = true;
           void client
-            .request("POST", `/api/sessions/${current.sessionId}/abort`)
+            .request("POST", `/api/sessions/${encodeURIComponent(current.sessionId)}/abort`)
             .catch(() => undefined);
         };
         try {
@@ -820,7 +828,11 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         try {
           streamed = await runTurn(
             () =>
-              client.request("POST", `/api/sessions/${previous.sessionId}/switch-model`, target),
+              client.request(
+                "POST",
+                `/api/sessions/${encodeURIComponent(previous.sessionId)}/switch-model`,
+                target,
+              ),
             // 200 SessionResponse vs 202 TaskCreateResponse: only the former has `session`.
             {
               inline: (response) => {
@@ -844,8 +856,12 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         if (streamed) resumable = true;
         const now = switched ?? (await getSessionInfo(client, previous.sessionId));
         session = now;
-        // Rebuilt under a new id: the chat follows that Session from here.
-        if (now.sessionId !== previous.sessionId) await viewOn(now);
+        // Rebuilt under a new id: preserve any host-project binding and follow the new Session.
+        if (now.sessionId !== previous.sessionId) {
+          const boundProj = client.boundSessionProject(previous.sessionId);
+          if (boundProj !== undefined) client.bindSessionProject(now.sessionId, boundProj);
+          await viewOn(now);
+        }
         if (now.provider !== previous.provider || now.modelId !== previous.modelId) {
           out.write(
             `${t.switchModelDone(
@@ -906,12 +922,20 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         }
       };
 
-      // The copy-pastable resume command for one Session: includes this run's Project /
-      // Agent options so it works as-is.
-      const resumeCommand = (sessionId: string): string =>
-        `penguin chat --resume ${sessionId}` +
-        (opts.projectId ? ` --project-id ${opts.projectId}` : "") +
-        (opts.agentId ? ` --agent-id ${opts.agentId}` : "");
+      // The copy-pastable resume command for one Session: uses an exact option-safe session ref
+      // and carries this run's Project / Agent / Server scope so replaying it opens the same Session.
+      const resumeCommand = (targetSession: SessionInfo): string => {
+        const boundProject = client.boundSessionProject(targetSession.sessionId);
+        const refArg = hintSessionRef(targetSession.sessionId, {
+          enforceProject: boundProject !== undefined,
+        });
+        const scope = activeSessionScopeFlags(opts, client.conn, {
+          projectId: targetSession.projectId,
+          agentId: targetSession.agentId,
+          ...(boundProject !== undefined ? { boundProject } : {}),
+        });
+        return `penguin chat --resume ${refArg}${scope ? ` ${scope}` : ""}`;
+      };
 
       try {
         // The resumed Session's view draws the run under way, if any, and follows from here.
@@ -1013,7 +1037,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             const previous = live();
             composerModes.clear();
             const level = previous.thinkingLevel ?? pinAfterCreate ?? undefined;
-            if (resumable) out.write(`${dim(t.resumeHint(resumeCommand(previous.sessionId)))}\n`);
+            if (resumable) out.write(`${dim(t.resumeHint(resumeCommand(previous)))}\n`);
             pending = {
               workspace: previous.workspace,
               modelId: previous.modelId,
@@ -1047,7 +1071,9 @@ export function registerChatCommand(chat: Command, t: Messages): void {
               const startedAt = Date.now();
               const sessionId = live().sessionId;
               try {
-                await runTurn(() => client.request("POST", `/api/sessions/${sessionId}/compact`));
+                await runTurn(() =>
+                  client.request("POST", `/api/sessions/${encodeURIComponent(sessionId)}/compact`),
+                );
                 resumable = true;
               } catch (err) {
                 if (err instanceof ApiError && err.status === 409) {
@@ -1078,10 +1104,14 @@ export function registerChatCommand(chat: Command, t: Messages): void {
                   renderer.expectInput(parsed.objective);
                   await runTurn(
                     () =>
-                      client.request("POST", `/api/sessions/${current.sessionId}/tasks`, {
-                        input: [{ type: "text", text: parsed.objective }],
-                        goal: { budget: parsed.budget },
-                      }),
+                      client.request(
+                        "POST",
+                        `/api/sessions/${encodeURIComponent(current.sessionId)}/tasks`,
+                        {
+                          input: [{ type: "text", text: parsed.objective }],
+                          goal: { budget: parsed.budget },
+                        },
+                      ),
                     { goal: true },
                   );
                 }
@@ -1127,7 +1157,9 @@ export function registerChatCommand(chat: Command, t: Messages): void {
               const refused = session.sessionId;
               view?.close();
               view = null;
-              await client.request("DELETE", `/api/sessions/${refused}`).catch(() => undefined);
+              await client
+                .request("DELETE", `/api/sessions/${encodeURIComponent(refused)}`)
+                .catch(() => undefined);
               session = null;
               ({ pending, pinAfterCreate } = unstarted);
               resumable = false;
@@ -1150,7 +1182,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         // Session itself lives on the server.
         if (resumable && session !== null) {
           // Through the renderer, which ends a line a run left open (`/exit` mid-reply).
-          renderer.printLine(dim(t.resumeHint(resumeCommand(session.sessionId))));
+          renderer.printLine(dim(t.resumeHint(resumeCommand(session))));
         }
       }
     });

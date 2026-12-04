@@ -74,9 +74,12 @@ import type {
   OrganizationsResponse,
 } from "../../api/types.js";
 import {
+  exactSessionRef,
+  isStandardSessionId,
   resolveAgentId,
   resolveProjectId,
   resolveSessionRef,
+  sanitizeTerminalText,
   ServerClient,
 } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
@@ -192,7 +195,7 @@ function scoped(cmd: Command, t: Messages): Command {
 
 /** The calling session (the control environment's PENGUIN_SESSION_ID), when the CLI runs inside one. */
 function callerSessionId(): string | undefined {
-  return process.env.PENGUIN_SESSION_ID?.trim() || undefined;
+  return process.env.PENGUIN_SESSION_ID || undefined;
 }
 
 /**
@@ -244,12 +247,13 @@ function channelOf(raw: unknown): string {
  * derives from the `sessionId` {@link actorFields} sends — and outside one the signed-in
  * person, whom only the server knows.
  */
-async function callerPrincipal(client: ServerClient): Promise<string> {
+async function callerPrincipal(scope: OrgScope): Promise<string> {
   const sessionId = callerSessionId();
   if (sessionId !== undefined) {
-    return `agent:${(await getSessionInfo(client, sessionId)).agentId}`;
+    scope.client.bindSessionProject(sessionId, scope.projectId);
+    return `agent:${(await getSessionInfo(scope.client, sessionId)).agentId}`;
   }
-  const me = await client.request<MeResponse>("GET", "/api/me");
+  const me = await scope.client.request<MeResponse>("GET", "/api/me");
   return `user:${me.user.userId}`;
 }
 
@@ -435,7 +439,7 @@ function renderTicket(d: OrgTicketDetail, t: Messages): string {
     ...(d.blockedBy !== undefined && d.blockedBy !== ""
       ? [field(label.blockedBy, d.blockedBy)]
       : []),
-    field(label.sessions, d.sessions.join(", ")),
+    field(label.sessions, d.sessions.map(sanitizeTerminalText).join(", ")),
   ];
   // The section headings are the file's own: what `show` prints and what an employee edits
   // with its file tools have to read as the same document.
@@ -447,7 +451,8 @@ function renderTicket(d: OrgTicketDetail, t: Messages): string {
   ].map((section) => section.trimEnd());
   // The actions stay in English: they are field values, like the column and the priority.
   const history = d.history.map(
-    (h) => `${h.at} ${h.by} ${h.action}${h.note !== undefined ? `: ${h.note}` : ""}`,
+    (h) =>
+      `${sanitizeTerminalText(h.at)} ${sanitizeTerminalText(h.by)} ${sanitizeTerminalText(h.action)}${h.note !== undefined ? `: ${sanitizeTerminalText(h.note)}` : ""}`,
   );
   const blocks = [
     head.join("\n"),
@@ -862,7 +867,15 @@ export function registerOrgCommand(org: Command, t: Messages): void {
       );
       if (opts.json === true) printJson(res);
       else {
-        printLine(t.org.desk(res.agentId, res.sessionId, res.workspace, res.openedAt, res.created));
+        printLine(
+          t.org.desk(
+            res.agentId,
+            sanitizeTerminalText(res.sessionId),
+            res.workspace,
+            res.openedAt,
+            res.created,
+          ),
+        );
       }
     },
   );
@@ -877,7 +890,7 @@ export function registerOrgCommand(org: Command, t: Messages): void {
         `${scope.base}/employees/${enc(agentId)}/desk`,
       );
       if (opts.json === true) printJson(res);
-      else printLine(t.org.deskRenewed(res.agentId, res.sessionId));
+      else printLine(t.org.deskRenewed(res.agentId, sanitizeTerminalText(res.sessionId)));
     },
   );
 
@@ -1294,7 +1307,7 @@ export function registerOrgCommand(org: Command, t: Messages): void {
     );
     // Like `run --background`: the bare session id is what `penguin session input` / `penguin session log` address later.
     if (opts.json === true) printJson({ sessionId: res.sessionId });
-    else printLine(res.sessionId);
+    else printLine(sanitizeTerminalText(res.sessionId));
   });
 
   scoped(
@@ -1304,14 +1317,21 @@ export function registerOrgCommand(org: Command, t: Messages): void {
       .option("--session <session_id>", t.org.attachSession),
     t,
   ).action(async (ticketId: string, opts) => {
-    const ref = opts.session !== undefined ? String(opts.session) : callerSessionId();
-    if (ref === undefined) {
+    const caller = callerSessionId();
+    if (opts.session === undefined && caller === undefined) {
       fail(t, t.org.attachSessionMissing());
       return;
     }
     const scope = await orgScope(opts, t);
     if (scope === null) return;
-    const sessionId = await resolveSessionRef(scope.client, scope.projectId, ref, t);
+    const sessionId =
+      opts.session !== undefined
+        ? await resolveSessionRef(scope.client, scope.projectId, String(opts.session), t)
+        : !isStandardSessionId(caller!) ||
+            opts.projectId !== undefined ||
+            Boolean(process.env.PENGUIN_PROJECT_ID?.trim())
+          ? await resolveSessionRef(scope.client, scope.projectId, exactSessionRef(caller!), t)
+          : caller!;
     // `sessionId` here is the Session to attach, not the caller's — so only the Agent id of
     // {@link actorFields} rides along, and it is what the history entry is recorded under.
     const { agentId } = actorFields();
@@ -1321,7 +1341,7 @@ export function registerOrgCommand(org: Command, t: Messages): void {
       { sessionId, ...(agentId !== undefined ? { agentId } : {}) },
     );
     if (opts.json === true) printJson(detail);
-    else printLine(t.org.ticketAttached(detail.ticketId, sessionId));
+    else printLine(t.org.ticketAttached(detail.ticketId, sanitizeTerminalText(sessionId)));
   });
 
   // ---- channels ----
@@ -1432,7 +1452,7 @@ export function registerOrgCommand(org: Command, t: Messages): void {
       // The principal is the caller's own, so joining is never an invitation of someone
       // else: a person adds itself, and an employee asks for itself and is refused — an
       // employee reaches a channel only when a member invites it.
-      const principal = await callerPrincipal(scope.client);
+      const principal = await callerPrincipal(scope);
       const detail = await scope.client.request<OrgChannelDetail>(
         "POST",
         `${scope.base}/channels/${enc(channelId)}/members`,
@@ -1448,7 +1468,7 @@ export function registerOrgCommand(org: Command, t: Messages): void {
       if (refuseDotSegments(channelId, t)) return;
       const scope = await orgScope(opts, t);
       if (scope === null) return;
-      const principal = await callerPrincipal(scope.client);
+      const principal = await callerPrincipal(scope);
       await scope.client.request(
         "DELETE",
         `${scope.base}/channels/${enc(channelId)}/members/${enc(principal)}${query(actorQuery())}`,

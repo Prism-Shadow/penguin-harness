@@ -189,7 +189,7 @@ export function normalizeUrl(raw: string): string {
 
 /** The calling session (PENGUIN_SESSION_ID), for a request body. */
 export function session(): { sessionId?: string } {
-  const id = process.env.PENGUIN_SESSION_ID?.trim();
+  const id = process.env.PENGUIN_SESSION_ID;
   return id ? { sessionId: id } : {};
 }
 

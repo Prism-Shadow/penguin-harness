@@ -44,6 +44,7 @@ import type { ScheduleItem, SchedulesResponse } from "../../api/types.js";
 import {
   resolveAgentId,
   resolveProjectId,
+  sanitizeTerminalText,
   ServerClient,
   shortSessionId,
 } from "@prismshadow/penguin-library-cli/client";
@@ -118,7 +119,9 @@ export function registerScheduleCommand(schedule: Command, t: Messages): void {
             s.enabled ? t.schedule.enabled() : t.schedule.disabled(),
             s.startAt,
             s.period ?? t.schedule.oneShot(),
-            s.sessionId !== undefined ? shortSessionId(s.sessionId) : t.schedule.newSession(),
+            s.sessionId !== undefined
+              ? sanitizeTerminalText(shortSessionId(s.sessionId))
+              : t.schedule.newSession(),
             s.lastFiredAt ?? "-",
             s.status === "active" ? "" : s.status,
           ]);
