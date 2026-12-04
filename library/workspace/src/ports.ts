@@ -8,21 +8,31 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { DesktopFolderAccessResult } from "@prismshadow/penguin-library-setting/types";
-import type { ProjectRow } from "@prismshadow/penguin-library-project/repos/projects";
-import type { ProjectRole, ProjectSummary } from "@prismshadow/penguin-library-project";
+/** Project row shape returned by DirsAccess (structurally matches DirsProjectRow in library/project). */
+export interface DirsProjectRow {
+  projectId: string;
+  ownerUserId: string;
+  createdAt: string;
+}
+
+/** Project membership role (same union as ProjectRole in library/project). */
+export type DirsProjectRole = "owner" | "member";
 
 /** Project access checks (the server's `Access` mechanism satisfies this structurally; the assembly binds it). */
 @Interface()
 export abstract class DirsAccess {
-  abstract find(userId: string, projectId: string): (ProjectRow & { role: ProjectRole }) | null;
+  abstract find(
+    userId: string,
+    projectId: string,
+  ): (DirsProjectRow & { role: DirsProjectRole }) | null;
   abstract requireProjectAccess(
     userId: string,
     projectId: string,
-  ): ProjectRow & { role: ProjectRole };
+  ): DirsProjectRow & { role: DirsProjectRole };
   abstract canAccess(userId: string, projectId: string): boolean;
-  abstract requireProjectOwner(userId: string, projectId: string): ProjectRow;
+  abstract requireProjectOwner(userId: string, projectId: string): DirsProjectRow;
   abstract accessibleProjectIds(userId: string): string[];
-  abstract listProjects(userId: string): Promise<ProjectSummary[]>;
+  abstract listProjects(userId: string): Promise<unknown[]>;
 }
 
 /**

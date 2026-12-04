@@ -13,14 +13,11 @@
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-machine/contract": ["../machine/src/contract.ts"],
       "@prismshadow/penguin-library-plugin/types": ["../plugin/src/types.ts"],
-      "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
-      "@prismshadow/penguin-library-project/repos/projects": ["../project/src/repos/projects.ts"],
       "@prismshadow/penguin-library-setting/types": ["../setting/src/types.ts"],
       "@prismshadow/penguin-library-session": ["../session/src/index.ts"],
       "@prismshadow/penguin-library-session/repos/sessions": ["../session/src/repos/sessions.ts"],
       "@prismshadow/penguin-library-session/listing": ["../session/src/listing.ts"],
-      "@prismshadow/penguin-library-trace": ["../trace/src/trace.ts"],
-      "@prismshadow/penguin-library-workbench": ["../workbench/src/index.ts"]
+      "@prismshadow/penguin-library-trace": ["../trace/src/trace.ts"]
     }
   },
   "include": ["src", "test"],
