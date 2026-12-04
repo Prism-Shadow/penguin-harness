@@ -3,6 +3,7 @@
 - **Date:** 2026-12-04
 - **Type:** fix
 - **Scope:** `web`, `ui`, `browser`, `terminal`
+- **PR:** [#2048](https://github.com/Prism-Shadow/penguin-harness/pull/2048)
 
 [中文版](2026-12-04-dock-icon-style.zh.md)
 
