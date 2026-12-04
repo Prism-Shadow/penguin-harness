@@ -15,14 +15,8 @@ export interface CanonicalTurn {
   shardFilename: string;
   /** 0-based turn ordinal within its defining sequence. */
   ordinal: number;
-  /** Model identity active when this turn committed, when known and verified. */
+  /** Model identity active when this turn committed, when known. */
   model?: { provider: string; modelId: string };
-  /**
-   * False when this turn was replayed as a carried pre-open turn from a standalone shard without
-   * verified origin metadata; cross-model wire projection then strips unverified foreign `fidelity`
-   * and opaque reasoning blocks.
-   */
-  originVerified?: boolean;
   /** True when a human prompt or Task boundary starts a fresh `read_file` deduplication epoch on this turn. */
   startsNewReadEpoch: boolean;
   /** Non-`tool_call_output` `role: "user"` items sent on this turn. */

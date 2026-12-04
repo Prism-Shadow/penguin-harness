@@ -295,7 +295,6 @@ export function parseCarriedTurnsFromRecords(
   opts: {
     shardFilename: string;
     model?: { provider: string; modelId: string };
-    originVerified?: boolean;
   },
 ): { carriedTurns: CanonicalTurn[]; trailingUserInputs: AmspRecord[] } {
   const carriedTurns: CanonicalTurn[] = [];
@@ -316,7 +315,6 @@ export function parseCarriedTurnsFromRecords(
       shardFilename: opts.shardFilename,
       ordinal: idx,
       ...(opts.model !== undefined ? { model: { ...opts.model } } : {}),
-      ...(opts.originVerified !== undefined ? { originVerified: opts.originVerified } : {}),
       startsNewReadEpoch: idx === 0 || isHumanReadEpochBoundary(userInputs),
       userInputs: [...userInputs],
       assistant: [...assistant],
@@ -571,8 +569,6 @@ export function materializeShard(
     const parsed = parseCarriedTurnsFromRecords(preOpenRecords, {
       shardFilename: opts.shardFilename,
       ...(activeModel !== null ? { model: { ...activeModel } } : {}),
-      // Standalone shard carried turns carry unverified origin until verified against predecessor shards.
-      originVerified: false,
     });
     carriedTurns = parsed.carriedTurns;
     if (parsed.trailingUserInputs.length > 0) {
@@ -687,7 +683,6 @@ export function materializeShard(
           const parsedCarried = parseCarriedTurnsFromRecords(carriedSlice, {
             shardFilename: opts.shardFilename,
             ...(activeModel !== null ? { model: { ...activeModel } } : {}),
-            originVerified: true,
           });
           closingCompaction = {
             reason: ce.reason,
@@ -944,7 +939,6 @@ export function materializeShard(
         shardFilename: opts.shardFilename,
         ordinal: idx,
         ...(raw.model !== undefined ? { model: raw.model } : {}),
-        originVerified: true,
         startsNewReadEpoch: idx === 0 || isHumanReadEpochBoundary(userInputs),
         userInputs,
         assistant: [...raw.assistant],

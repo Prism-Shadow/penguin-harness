@@ -156,7 +156,7 @@ export interface ResolvedCompactionPolicy {
   mode: CompactionMode;
   /** Raw resolved `max_context_length` (`"auto"`, positive integer, or `-1`). */
   maxContextLengthSetting: CompactionMaxContextLength;
-  /** Resolved threshold details (mode, integer trigger, window, surcharge tier, ceiling). */
+  /** Resolved threshold details (mode, integer trigger, window). */
   threshold: ResolvedCompactionThreshold;
   /** Effective hard context token threshold (`> 0` enabled, `-1` disabled). */
   maxContextLength: number;
@@ -728,8 +728,6 @@ export interface ResolveCompactionPolicyOptions {
   agent?: unknown;
   /** Active model entry's `context_window` (optional). */
   contextWindow?: unknown;
-  /** Active model entry's raw `pricing` table (optional, for PRFC-0045 tier derivation). */
-  pricing?: unknown;
   /** Optional Session scratchpad path for substituting `{{SCRATCHPAD_DIR}}` in prompt templates. */
   scratchpadDir?: string;
 }
@@ -817,7 +815,7 @@ export function resolveCompactionPolicy(
   const reminderPick = pickField(a.reminder, undefined, DEFAULT_COMPACTION_REMINDER);
   const handoffPick = pickField(a.handoff_note, undefined, DEFAULT_COMPACTION_HANDOFF_NOTE);
 
-  const threshold = resolveCompactionThreshold(maxCtxPick.value, opts.contextWindow, opts.pricing);
+  const threshold = resolveCompactionThreshold(maxCtxPick.value, opts.contextWindow);
 
   const postTurnThreshold =
     postTurnPick.value !== undefined && threshold.threshold > 0

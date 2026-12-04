@@ -232,24 +232,6 @@ export function effectiveMaxContextLength(configured: number, contextWindow: unk
   return Math.min(configured, window - compactionReserve(window));
 }
 
-/** Shape of a model pricing rate tier (PRFC-0041 / PRFC-0045). */
-export interface PricingTierLike {
-  above_prompt_tokens?: unknown;
-  input?: unknown;
-  cache_read?: unknown;
-  cache_write?: unknown;
-  output?: unknown;
-}
-
-/** Shape of a model entry's raw pricing table (legacy 3-bucket or 4-bucket with optional tiers). */
-export interface ModelPricingLike {
-  input?: unknown;
-  cache_read?: unknown;
-  cache_write?: unknown;
-  output?: unknown;
-  tiers?: unknown;
-}
-
 export type CompactionThresholdMode = "automatic" | "manual" | "disabled";
 
 export interface ResolvedCompactionThreshold {
@@ -258,125 +240,30 @@ export interface ResolvedCompactionThreshold {
   threshold: number;
   /** Usable integer context window `W` (or assumed `DEFAULT_CONTEXT_WINDOW`). */
   window: number;
-  /** First usable surcharge tier boundary `T >= 4,096` if declared in model pricing. */
-  surchargeTier?: number;
-  /** Effective compaction ceiling (`min(W, T)` or `W`). */
-  ceiling: number;
-  /** True when automatic mode fell back to the pre-PRFC-0041 3-bucket compatibility ceiling (`256,000`). */
-  legacyThreeBucket?: boolean;
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function finiteNumber(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
 /**
- * Classifies a raw stored pricing table before read-time `input <- cache_write` normalization:
- * a legacy three-bucket row has `pricing` present, omits `input`, and declares no `tiers`.
- */
-export function isLegacyThreeBucketPricing(pricing: unknown): boolean {
-  if (!isPlainRecord(pricing)) return false;
-  const hasInput = finiteNumber(pricing.input) !== undefined;
-  const hasTiers = Array.isArray(pricing.tiers) && pricing.tiers.length > 0;
-  if (hasInput || hasTiers) return false;
-  const hasCacheBucket =
-    finiteNumber(pricing.cache_read) !== undefined ||
-    finiteNumber(pricing.cache_write) !== undefined;
-  return hasCacheBucket;
-}
-
-/**
- * Smallest usable surcharge boundary `above_prompt_tokens >= MIN_USABLE_CONTEXT_WINDOW` where at
- * least one bucket rate exceeds the corresponding base rate (PRFC-0045).
- */
-export function firstSurchargeTierBoundary(pricing: unknown): number | undefined {
-  if (!isPlainRecord(pricing) || !Array.isArray(pricing.tiers)) return undefined;
-  const baseInput = finiteNumber(pricing.input) ?? finiteNumber(pricing.cache_write) ?? 0;
-  const baseCacheRead = finiteNumber(pricing.cache_read) ?? 0;
-  const baseCacheWrite = finiteNumber(pricing.cache_write) ?? baseInput;
-  const baseOutput = finiteNumber(pricing.output) ?? 0;
-
-  let smallest: number | undefined;
-  for (const rawTier of pricing.tiers) {
-    if (!isPlainRecord(rawTier)) continue;
-    const boundary = finiteNumber(rawTier.above_prompt_tokens);
-    if (boundary === undefined || boundary < MIN_USABLE_CONTEXT_WINDOW) continue;
-    const intBoundary = Math.floor(boundary);
-    const tierInput = finiteNumber(rawTier.input);
-    const tierCacheRead = finiteNumber(rawTier.cache_read);
-    const tierCacheWrite = finiteNumber(rawTier.cache_write);
-    const tierOutput = finiteNumber(rawTier.output);
-    const raisesRate =
-      (tierInput !== undefined && tierInput > baseInput) ||
-      (tierCacheRead !== undefined && tierCacheRead > baseCacheRead) ||
-      (tierCacheWrite !== undefined && tierCacheWrite > baseCacheWrite) ||
-      (tierOutput !== undefined && tierOutput > baseOutput);
-    if (!raisesRate) continue;
-    if (smallest === undefined || intBoundary < smallest) {
-      smallest = intBoundary;
-    }
-  }
-  return smallest;
-}
-
-/**
- * Resolves the effective compaction threshold under PRFC-0045 / PRFC-0046:
- * - `maxContextLength === undefined || maxContextLength === "auto"` -> automatic derivation
+ * Resolves the effective compaction threshold (PRFC-0045 / PRFC-0046):
+ * - `maxContextLength === undefined || maxContextLength === "auto"` -> automatic
+ *   `min(DEFAULT_MAX_CONTEXT_LENGTH, W - reserve(W))`
  * - `typeof maxContextLength === "number" && maxContextLength <= 0` -> disabled (`-1`)
  * - `typeof maxContextLength === "number" && maxContextLength > 0` -> manual `min(n, W - reserve(W))`
  */
 export function resolveCompactionThreshold(
   maxContextLength: number | "auto" | undefined,
   contextWindow: unknown,
-  pricing?: unknown,
 ): ResolvedCompactionThreshold {
   const window = Math.floor(resolveContextWindow(contextWindow) ?? DEFAULT_CONTEXT_WINDOW);
-  const surchargeTier = firstSurchargeTierBoundary(pricing);
-  const ceiling = surchargeTier !== undefined ? Math.min(window, surchargeTier) : window;
-
+  if (typeof maxContextLength === "number" && maxContextLength <= 0) {
+    return { mode: "disabled", threshold: -1, window };
+  }
+  const windowCap = Math.max(1, window - compactionReserve(window));
   if (typeof maxContextLength === "number") {
-    if (maxContextLength <= 0) {
-      return {
-        mode: "disabled",
-        threshold: -1,
-        window,
-        ...(surchargeTier !== undefined ? { surchargeTier } : {}),
-        ceiling,
-      };
-    }
-    const windowCap = Math.max(1, window - compactionReserve(window));
-    return {
-      mode: "manual",
-      threshold: Math.min(Math.floor(maxContextLength), windowCap),
-      window,
-      ...(surchargeTier !== undefined ? { surchargeTier } : {}),
-      ceiling,
-    };
+    return { mode: "manual", threshold: Math.min(Math.floor(maxContextLength), windowCap), window };
   }
-
-  if (isLegacyThreeBucketPricing(pricing)) {
-    const legacyAuto = Math.min(
-      DEFAULT_MAX_CONTEXT_LENGTH,
-      Math.max(1, window - compactionReserve(window)),
-    );
-    return {
-      mode: "automatic",
-      threshold: legacyAuto,
-      window,
-      ceiling: window,
-      legacyThreeBucket: true,
-    };
-  }
-
   return {
     mode: "automatic",
-    threshold: Math.max(1, ceiling - compactionReserve(ceiling)),
+    threshold: Math.min(DEFAULT_MAX_CONTEXT_LENGTH, windowCap),
     window,
-    ...(surchargeTier !== undefined ? { surchargeTier } : {}),
-    ceiling,
   };
 }

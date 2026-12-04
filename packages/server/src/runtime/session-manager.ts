@@ -1985,7 +1985,7 @@ export class SessionManager {
         if (waiting && !first?.interrupt && (!first || !waiting.after.has(first.id))) {
           delete entry.queuedModel;
           try {
-            const result = await this.switchUnderLock(entry, waiting.target, waiting.strategy);
+            const result = await this.switchUnderLock(entry, waiting.target);
             if (!result.switched) return; // The handoff will resume this same drain.
           } catch (err) {
             this.recordModelSwitchFailure(entry, waiting.target);
@@ -2145,7 +2145,6 @@ export class SessionManager {
     const provider = activeEntry?.provider ?? row.provider;
     const modelId = activeEntry?.modelId ?? row.modelId;
     const modelEntry = getModel(projReadOnly.config, { provider, model_id: modelId });
-    const rawPricing = projReadOnly.rawPricingByModel.get(`${provider}\0${modelId}`);
     const scratchpadDir = sessionScratchpadDir(root, projectId, agentId, sessionId);
 
     const policy = resolveCompactionPolicy({
@@ -2154,7 +2153,6 @@ export class SessionManager {
       ...(modelEntry?.context_window !== undefined
         ? { contextWindow: modelEntry.context_window }
         : {}),
-      ...(rawPricing !== undefined ? { pricing: rawPricing } : {}),
       scratchpadDir,
     });
 
@@ -2328,7 +2326,6 @@ export class SessionManager {
     sessionId: string,
     ref: ModelRefDto,
     whenIdle = false,
-    strategy?: "auto" | "compact" | "handoff",
   ): Promise<{ sessionId: string; switched: boolean }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
@@ -2356,7 +2353,6 @@ export class SessionManager {
           active.queuedModel = {
             target: ref,
             after: active.queuedModel?.after ?? new Set(active.followUps.map((item) => item.id)),
-            ...(strategy !== undefined ? { strategy } : {}),
           };
         }
         this.clearModelSwitchFailure(sessionId);
@@ -2381,14 +2377,13 @@ export class SessionManager {
       }
       const entry = await this.ensureEntry(sessionId, { switchTo: ref });
       this.assertIdle(entry);
-      return this.switchUnderLock(entry, ref, strategy);
+      return this.switchUnderLock(entry, ref);
     });
   }
 
   private async switchUnderLock(
     entry: RuntimeEntry,
     ref: ModelRefDto,
-    strategy?: "auto" | "compact" | "handoff",
   ): Promise<{ sessionId: string; switched: boolean }> {
     const from = { provider: entry.provider, modelId: entry.modelId };
     if (from.provider === ref.provider && from.modelId === ref.modelId) {
@@ -2413,7 +2408,6 @@ export class SessionManager {
     const ac = new AbortController();
     const gen = entry.session.switchModel({
       ...ref,
-      ...(strategy !== undefined ? { strategy } : {}),
       approve: this.entryApprove(entry),
       signal: ac.signal,
     });
@@ -4284,7 +4278,6 @@ export abstract class Sessions {
     sessionId: string,
     ref: ModelRefDto,
     whenIdle?: boolean,
-    strategy?: "auto" | "compact" | "handoff",
   ): Promise<{ sessionId: string; switched: boolean }>;
   /**
    * Subscribes to a Session's model moving: an in-session switch completing, or a row brought

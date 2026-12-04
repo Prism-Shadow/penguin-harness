@@ -1297,7 +1297,6 @@ export class ProjectConfigService implements ProjectConfigStore {
       provider: string;
       model_id: string;
       context_window?: number;
-      pricing?: unknown;
     }>;
   }> {
     const loaded = await loadProjectConfigReadOnly(this.root, projectId);
@@ -1307,15 +1306,11 @@ export class ProjectConfigService implements ProjectConfigStore {
       ...(loaded.config.default_model !== undefined
         ? { defaultModel: loaded.config.default_model }
         : {}),
-      models: loaded.config.models.map((m) => {
-        const rawPricing = loaded.rawPricingByModel.get(`${m.provider}\0${m.model_id}`);
-        return {
-          provider: m.provider,
-          model_id: m.model_id,
-          ...(m.context_window !== undefined ? { context_window: m.context_window } : {}),
-          ...(rawPricing !== undefined ? { pricing: rawPricing } : {}),
-        };
-      }),
+      models: loaded.config.models.map((m) => ({
+        provider: m.provider,
+        model_id: m.model_id,
+        ...(m.context_window !== undefined ? { context_window: m.context_window } : {}),
+      })),
     };
   }
 

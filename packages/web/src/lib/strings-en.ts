@@ -2119,7 +2119,7 @@ export const en: Strings = {
       "Follow the Project default compaction threshold (or model-aware automatic when unset).",
     maxContextLengthModeAuto: "Automatic",
     maxContextLengthModeAutoDesc:
-      "Derive the threshold automatically from the active model's window and pricing tier.",
+      "Derive the threshold automatically from the active model's context window.",
     maxContextLengthModeManual: "Manual",
     maxContextLengthModeManualDesc:
       "Use an explicit token threshold (or -1 to disable size-triggered compaction).",

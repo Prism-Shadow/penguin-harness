@@ -59,7 +59,6 @@ import {
   type SystemConfig,
 } from "./state/index.js";
 import { approximateTokens, GenerativeModel, ToolCallIdAllocator } from "./llm/index.js";
-import type { ModelPricingLike } from "./llm/index.js";
 import { unreachableModel } from "./llm/unreachable-model.js";
 import { Environment } from "./environment/index.js";
 import {
@@ -442,17 +441,14 @@ function resolveCompaction(
   agentCompaction: CompactionConfig | undefined,
   modelEntry: ModelEntry | undefined,
   scratchpadDir: string,
-  rawPricing?: unknown,
 ): CompactionSettings {
   const scratchpad = modelVisiblePath(scratchpadDir);
-  const pricing = (rawPricing ?? modelEntry?.pricing) as ModelPricingLike | undefined;
   const resolved = resolveCompactionPolicy({
     project: projectCompaction,
     agent: agentCompaction,
     ...(modelEntry?.context_window !== undefined
       ? { contextWindow: modelEntry.context_window }
       : {}),
-    ...(pricing !== undefined ? { pricing } : {}),
     scratchpadDir: scratchpad,
   });
   return {
@@ -727,15 +723,11 @@ export class Agent {
 
     // Compaction config: this context's baseline (Agent override > Project default > model-aware
     // built-in defaults). Re-read live at every compaction checkpoint through `compactionReader`.
-    const rawModelPricing = projectReadOnly?.rawPricingByModel.get(
-      `${modelEntry.provider}\0${modelEntry.model_id}`,
-    );
     const compaction = resolveCompaction(
       projectReadOnly?.rawCompaction ?? projectConfig.compaction,
       state.systemConfig.compaction,
       modelEntry,
       sessionScratchpadDir(root, projectId, agentId, spec.sessionId),
-      rawModelPricing,
     );
 
     // session_meta: this context's runtime configuration — the assembled prompt goes both to
@@ -1230,8 +1222,7 @@ export class Agent {
       const entry = modelEntryGetter();
       const modelKey = entry ? `${entry.provider}\0${entry.model_id}` : "";
       const window = entry?.context_window;
-      const pricingKey = JSON.stringify(entry?.pricing ?? null);
-      const key = `${agentSig}|${projectSig}|${modelKey}|${window ?? "unknown"}|${pricingKey}`;
+      const key = `${agentSig}|${projectSig}|${modelKey}|${window ?? "unknown"}`;
       if (cached !== null && key === cachedKey) return cached;
       try {
         let agentRaw: string;
@@ -1259,16 +1250,11 @@ export class Agent {
         }
         const liveEntry =
           entry !== undefined ? (getModel(projReadOnly.config, entry) ?? entry) : undefined;
-        const rawPricing =
-          liveEntry !== undefined
-            ? projReadOnly.rawPricingByModel.get(`${liveEntry.provider}\0${liveEntry.model_id}`)
-            : undefined;
         cached = resolveCompaction(
           projReadOnly.rawCompaction,
           (parsed as SystemConfig).compaction,
           liveEntry,
           scratchpadDir,
-          rawPricing,
         );
         cachedKey = key;
         lastErrorWarning = null;

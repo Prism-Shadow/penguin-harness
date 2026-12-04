@@ -263,13 +263,8 @@ async function sessionCompactionThreshold(
           }
         : undefined,
       ...(entry?.context_window !== undefined ? { contextWindow: entry.context_window } : {}),
-      ...(entry?.pricing !== undefined ? { pricing: entry.pricing } : {}),
     });
-    return compactionThresholdFor(
-      resolved.maxContextLengthSetting,
-      entry?.context_window,
-      entry?.pricing as import("@prismshadow/penguin-core").ModelPricingLike | undefined,
-    );
+    return compactionThresholdFor(resolved.maxContextLengthSetting, entry?.context_window);
   } catch {
     return null;
   }
@@ -1728,8 +1723,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       modelId: requireString(body, "modelId", { minLen: 1 }),
     };
     const whenIdle = optionalBoolean(body, "whenIdle");
-    const strategy = optionalEnum(body, "strategy", ["auto", "compact", "handoff"] as const);
-    const outcome = await deps.manager.startSwitch(row.sessionId, ref, whenIdle, strategy);
+    const outcome = await deps.manager.startSwitch(row.sessionId, ref, whenIdle);
     if (!outcome.switched) {
       return c.json({ sessionId: outcome.sessionId } satisfies TaskCreateResponse, 202);
     }

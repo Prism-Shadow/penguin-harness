@@ -934,7 +934,7 @@ export async function resolveProjectDirReadOnly(
 
 /**
  * Pure read-only loader for `.project_config.toml` that NEVER performs write-back migrations and
- * also returns raw lenient `[compaction]` warnings and raw model pricing tables for read-only
+ * also returns raw lenient `[compaction]` warnings for read-only
  * inspection (`penguin config compaction show`, `penguin session compact --dry-run`).
  * Inspects `<root>/projects/<id>` first and falls back read-only to legacy `<root>/<id>`.
  */
@@ -945,7 +945,6 @@ export async function loadProjectConfigReadOnly(
   config: ProjectConfig;
   rawCompaction: unknown;
   compactionWarnings: string[];
-  rawPricingByModel: Map<string, unknown>;
   exists: boolean;
 }> {
   const resolved = await resolveProjectDirReadOnly(root, projectId);
@@ -959,7 +958,6 @@ export async function loadProjectConfigReadOnly(
         config: defaultProjectConfig(),
         rawCompaction: undefined,
         compactionWarnings: [],
-        rawPricingByModel: new Map(),
         exists: false,
       };
     }
@@ -970,25 +968,10 @@ export async function loadProjectConfigReadOnly(
     table.compaction !== undefined
       ? parseCompactionPolicyLenient(table.compaction, { scope: "project" }).warnings
       : [];
-  const rawPricingByModel = new Map<string, unknown>();
-  if (Array.isArray(table.models)) {
-    for (const entry of table.models) {
-      if (
-        isTable(entry) &&
-        typeof entry.provider === "string" &&
-        typeof entry.model_id === "string"
-      ) {
-        if (entry.pricing !== undefined) {
-          rawPricingByModel.set(`${entry.provider}\0${entry.model_id}`, entry.pricing);
-        }
-      }
-    }
-  }
   return {
     config: projectConfigFromTable(file, table),
     rawCompaction: table.compaction,
     compactionWarnings,
-    rawPricingByModel,
     exists: true,
   };
 }

@@ -729,7 +729,6 @@ function compactionInspect(
         mode: setting === "auto" ? "automatic" : threshold > 0 ? "manual" : "disabled",
         threshold,
         window: DEMO_CONTEXT_WINDOW,
-        ceiling: DEMO_CONTEXT_WINDOW,
       },
       maxContextLength: threshold,
       maxSessionTurns: agent?.maxSessionTurns ?? -1,

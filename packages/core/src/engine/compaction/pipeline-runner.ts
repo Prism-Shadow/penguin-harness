@@ -5,7 +5,7 @@
  *          (skipping Stage 2 completely on automatic pressure triggers when pruning brings
  *          projected context `<= floor(0.75 * active_trigger)` and `< window_ceiling`).
  * Stage 2: Summarization (in-band warm prefix by default, single-shot `summarize_model` with
- *          warning+fallback, PRFC-0043 model-switch preservation, overflow head-trim retry,
+ *          warning+fallback, model-switch summarization on the outgoing model, overflow head-trim retry,
  *          analysis-block stripping, and summarize-failure circuit breaker).
  * Stage 3: Authorized, confined working-state restoration (`restore_state`).
  * Stage 4: Headroom bounding & durable AMSP closing-span commit (writing the assembled opening
@@ -163,7 +163,7 @@ export interface PipelineRunnerCallbacks {
 export interface ExecutePipelineOptions {
   reason: CompactionReason;
   policy: ResolvedCompactionPolicy;
-  /** Optional mode override (e.g. PRFC-0043 explicit `"compact"` model switch). */
+  /** Optional mode override (a model switch always summarizes). */
   modeOverride?: CompactionMode;
   /** True when triggered by the post-turn soft ratio (`post_turn_threshold` is the active trigger). */
   isPostTurnTrigger?: boolean;
@@ -919,11 +919,16 @@ async function* runStage2Through4(args: {
     ? Math.max(0, partitionLimits.softLimit - partitionBaseTokens - pendingTokensEstimate - 1024)
     : undefined;
 
+  // A model switch carries no verbatim turns to the target: the whole history is summarized on
+  // the outgoing model, so every context's turns were produced on that context's own model.
   const canFitTail =
-    policy.retainTokens > 0 && opened !== undefined && typeof opened.llm?.setHistory === "function";
+    policy.retainTokens > 0 &&
+    !isModelSwitch &&
+    opened !== undefined &&
+    typeof opened.llm?.setHistory === "function";
 
   // Project candidate turns for destination sizing so `partitionRetainedTail` accounts for
-  // destination-specific wire projection (e.g. text-only image stripping or cross-model thinking).
+  // destination-specific wire projection (e.g. text-only image stripping).
   const partitionInputTurns = canFitTail
     ? projectForDestination(activeTurns, opened, opts.activeContextMeta)
     : activeTurns;
@@ -1249,8 +1254,8 @@ async function* runStage2Through4(args: {
     restoredState,
     defaultZeroLlmTemplate,
     defaultErrorTemplate: policy.handoffNote,
-    // Only wrap as `[model_switch_from]` when falling back without a summary (successful model-switch
-    // summarization opens with standard `[context_summary]` per PRFC-0043).
+    // Only wrap as `[model_switch_from]` when falling back without a summary (a successful
+    // model-switch summary opens with the standard `[context_summary]`).
     ...(outcome !== "summary" && modelSwitchOrigin !== undefined ? { modelSwitchOrigin } : {}),
     ...(usedVerbatimHandoffOverride && opts.handoffOverride !== undefined
       ? { verbatimOpening: opts.handoffOverride }

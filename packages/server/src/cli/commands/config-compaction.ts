@@ -146,9 +146,6 @@ function formatThresholdLine(res: CompactionConfigInspectResponse): string {
   if (th.window !== undefined) {
     parts.push(`window=${th.window.toLocaleString("en-US")}`);
   }
-  if (th.surchargeTier !== undefined) {
-    parts.push(`tier=${th.surchargeTier.toLocaleString("en-US")}`);
-  }
   const suffix = parts.length > 0 ? `, ${parts.join(", ")}` : "";
   return `${th.threshold.toLocaleString("en-US")} (auto${suffix}) ${prov}`;
 }
@@ -304,11 +301,6 @@ async function localInspect(opts: {
     );
   }
 
-  const rawPricing =
-    targetModel !== undefined
-      ? projReadOnly.rawPricingByModel.get(`${targetModel.provider}\0${targetModel.model_id}`)
-      : undefined;
-
   const projParsed = parseCompactionPolicyLenient(projReadOnly.rawCompaction, {
     scope: "project",
   });
@@ -323,7 +315,6 @@ async function localInspect(opts: {
     ...(targetModel?.context_window !== undefined
       ? { contextWindow: targetModel.context_window }
       : {}),
-    ...(rawPricing !== undefined ? { pricing: rawPricing } : {}),
   });
 
   return {

@@ -165,7 +165,7 @@ export function ContextGauge({
    * measured against a threshold nobody supplied would be a made-up number.
    */
   compactionLimit?: number | "auto";
-  /** Server-resolved effective threshold in tokens for the selected `(provider, modelId)` including any surcharge tier. */
+  /** Server-resolved effective threshold in tokens for the selected `(provider, modelId)`. */
   resolvedThreshold?: number;
   unknown?: boolean;
   /** Enables the composition panel. Omitted where no Session-level endpoint can serve it (the subagent composer), leaving the ring a plain readout. */

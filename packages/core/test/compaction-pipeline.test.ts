@@ -578,7 +578,167 @@ describe("Stage 2: summarize_model single-shot + fallback & model-switch warm-pr
       ),
     ).toBe(true);
   });
+
+  it("a model switch carries no verbatim turns: retain_tokens is folded into the outgoing model's summary", async () => {
+    const llm1 = new StatefulScriptedLLM([
+      { messages: [assistantText("Work on model A.")], requestTotal: 500 },
+      { messages: [assistantText("More work on model A.")], requestTotal: 700 },
+      { messages: [assistantText("[summary]Everything done on A[/summary]")], requestTotal: 600 },
+    ]);
+    const llm2 = new StatefulScriptedLLM([
+      { messages: [assistantText("Work on model B.")], requestTotal: 400 },
+    ]);
+
+    const env = makeEnv(tempDir);
+    const tracesDir = join(tempDir, "traces_switch_retain");
+    await mkdir(tracesDir, { recursive: true });
+    const trace = new Writer({ tracesDir, sessionId: "sess_switch_retain" });
+    const policy = resolveCompactionPolicy({
+      project: {
+        mode: "summarize",
+        max_context_length: 100_000,
+        retain_tokens: 50_000,
+        prune_tool_outputs: false,
+        restore_state: false,
+      },
+      contextWindow: 128_000,
+    });
+    const compaction: CompactionSettings = {
+      maxContextLength: policy.maxContextLength,
+      maxSessionTurns: -1,
+      mode: "summarize",
+      prompt: policy.prompt,
+      maxRounds: 2,
+      reminder: policy.reminder,
+      handoffNote: policy.handoffNote,
+      policy,
+    };
+    const engine = new ContextEngine({
+      llm: llm1,
+      environment: env,
+      trace,
+      sessionMeta: makeMeta("sess_switch_retain", tempDir, { provider: "provA", model_id: "modA" }),
+      compaction,
+      openNextContext: () => ({
+        llm: llm2,
+        sessionMeta: makeMeta("sess_switch_retain", tempDir, {
+          provider: "provB",
+          model_id: "modB",
+        }),
+      }),
+    });
+
+    await drain(engine.run([userText("start on A")], { approve: allowAll }));
+    await drain(engine.run([userText("keep going on A")], { approve: allowAll }));
+    await drain(
+      engine.switchContext(
+        undefined,
+        userText("[model_switch_from]fallback[/model_switch_from]", "harness"),
+      ),
+    );
+    await drain(engine.run([userText("continue on B")], { approve: allowAll }));
+
+    // The summary request went to A; B never sees A's turns verbatim, only the summary.
+    expect(llm1.calls).toHaveLength(3);
+    const sentToB = [...llm2.seededHistories.flat(), ...llm2.calls.flat()].map((m) =>
+      String((m.payload as TextPayload).text ?? ""),
+    );
+    expect(sentToB.some((t) => t.includes("Everything done on A"))).toBe(true);
+    expect(sentToB.some((t) => t.includes("work on model A."))).toBe(false);
+    expect(sentToB.some((t) => t.includes("Work on model A."))).toBe(false);
+  });
+
+  it("turns a compaction kept verbatim ride over a later switch without the old model's fidelity, in memory and in the next file", async () => {
+    const llm1 = new StatefulScriptedLLM([
+      { messages: [assistantText("Answer one.", { signature: "sig-A1" })], requestTotal: 500 },
+      { messages: [assistantText("Answer two.", { signature: "sig-A2" })], requestTotal: 2_500 },
+      { messages: [assistantText("[summary]Summary of A[/summary]")], requestTotal: 300 },
+    ]);
+    const llm2 = new StatefulScriptedLLM([]);
+    const llm3 = new StatefulScriptedLLM([
+      { messages: [assistantText("Answer on B.")], requestTotal: 400 },
+    ]);
+
+    const env = makeEnv(tempDir);
+    const tracesDir = join(tempDir, "traces_held_switch");
+    await mkdir(tracesDir, { recursive: true });
+    const trace = new Writer({ tracesDir, sessionId: "sess_held_switch" });
+    const policy = resolveCompactionPolicy({
+      project: {
+        mode: "summarize",
+        max_context_length: 2_000,
+        retain_tokens: 4_000,
+        prune_tool_outputs: false,
+        restore_state: false,
+      },
+      contextWindow: 128_000,
+    });
+    const compaction: CompactionSettings = {
+      maxContextLength: policy.maxContextLength,
+      maxSessionTurns: -1,
+      mode: "summarize",
+      prompt: policy.prompt,
+      maxRounds: 2,
+      reminder: policy.reminder,
+      handoffNote: policy.handoffNote,
+      policy,
+    };
+    const opened = [
+      { llm: llm2, model: { provider: "provA", model_id: "modA" } },
+      { llm: llm3, model: { provider: "provB", model_id: "modB" } },
+    ];
+    const engine = new ContextEngine({
+      llm: llm1,
+      environment: env,
+      trace,
+      sessionMeta: makeMeta("sess_held_switch", tempDir, { provider: "provA", model_id: "modA" }),
+      compaction,
+      openNextContext: () => {
+        const next = opened.shift()!;
+        return { llm: next.llm, sessionMeta: makeMeta("sess_held_switch", tempDir, next.model) };
+      },
+    });
+
+    await drain(engine.run([userText("first question")], { approve: allowAll }));
+    await drain(engine.run([userText("second question")], { approve: allowAll }));
+    // The automatic compaction kept turns verbatim and has not answered yet: the switch holds
+    // them over to B instead of summarizing again.
+    await drain(
+      engine.switchContext(
+        undefined,
+        userText("[model_switch_from]fallback[/model_switch_from]", "harness"),
+      ),
+    );
+    await drain(engine.run([userText("third question")], { approve: allowAll }));
+
+    const seeded = llm3.seededHistories.at(-1)!;
+    const heldAnswers = seeded.filter((m) =>
+      String((m.payload as TextPayload).text ?? "").startsWith("Answer "),
+    );
+    expect(heldAnswers.length).toBeGreaterThan(0);
+    expect(heldAnswers.every((m) => (m.payload as TextPayload).fidelity === undefined)).toBe(true);
+
+    const nextFile = await readTrace(trace.currentPath());
+    const heldInFile = nextFile.filter(
+      (m) =>
+        m.type === "model_msg" &&
+        (m.payload as TextPayload).role === "assistant" &&
+        String((m.payload as TextPayload).text ?? "").startsWith("Answer "),
+    );
+    expect(heldInFile.length).toBeGreaterThan(0);
+    expect(
+      heldInFile
+        .filter((m) => (m.payload as TextPayload).text !== "Answer on B.")
+        .every((m) => (m.payload as TextPayload).fidelity === undefined),
+    ).toBe(true);
+    expect(modelOfMeta(nextFile[0]!)).toEqual({ provider: "provB", model_id: "modB" });
+  });
 });
+
+const modelOfMeta = (m: AmspRecord): { provider: string; model_id: string } => {
+  const p = m.payload as { provider: string; model_id: string };
+  return { provider: p.provider, model_id: p.model_id };
+};
 
 describe("Stage 3: restore_state authorization & secret exclusions", () => {
   it("skips disk reads under denyAll or interactiveApproval (always-ask) and excludes sensitive config/secret paths", async () => {

@@ -254,8 +254,6 @@ export type RunOpts = {
 export interface SwitchModelOpts extends RunOpts {
   provider: string;
   modelId: string;
-  /** `"compact"` preserves warm-prefix outgoing summarization; `"handoff"` uses deterministic handoff under disabled/discard policy. */
-  strategy?: "auto" | "compact" | "handoff";
 }
 
 /** Manual compaction options (`approve` answers the compaction's tool rounds; `focus` guides summarization). */
@@ -687,11 +685,7 @@ export interface RuntimeEntry {
   /** Credential reloads may replace a runtime whose tools are still running. */
   retired?: Map<RuntimeSession, Promise<void> | null>;
   /** A confirmed choice waiting behind the inputs already queued when it was made. */
-  queuedModel?: {
-    target: { provider: string; modelId: string };
-    after: Set<string>;
-    strategy?: "auto" | "compact" | "handoff";
-  };
+  queuedModel?: { target: { provider: string; modelId: string }; after: Set<string> };
   /** The target of the handoff already in progress. */
   switchingModel?: { provider: string; modelId: string };
   /**

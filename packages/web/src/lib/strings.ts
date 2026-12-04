@@ -2239,7 +2239,7 @@ export const zh = {
     maxContextLengthModeInherit: "继承 Project",
     maxContextLengthModeInheritDesc: "遵循 Project 默认压缩阈值（未配置时按模型自动计算）。",
     maxContextLengthModeAuto: "自动",
-    maxContextLengthModeAutoDesc: "按当前模型的上下文窗口与阶梯计费档位自动推导阈值。",
+    maxContextLengthModeAutoDesc: "按当前模型的上下文窗口自动推导阈值。",
     maxContextLengthModeManual: "手动",
     maxContextLengthModeManualDesc: "指定固定的 Token 阈值（输入 -1 可关闭按长度触发）。",
     maxContextLengthManualPlaceholder: "正整数，或 -1 表示关闭",

@@ -2179,8 +2179,6 @@ export interface SessionSwitchModelRequest {
   modelId: string;
   /** Wait for an idle boundary if busy. A later confirmed pick replaces the waiting target. */
   whenIdle?: boolean;
-  /** Switch compaction strategy: `"compact"` (default), `"auto"`, or `"handoff"`. */
-  strategy?: "auto" | "compact" | "handoff";
 }
 
 export interface TaskCreateResponse {

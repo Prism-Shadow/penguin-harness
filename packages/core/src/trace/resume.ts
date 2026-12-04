@@ -13,8 +13,6 @@
  *   and any carried pre-open `model_msg` turns before the first `task_begin` / `request_begin`.
  *   Carried turns keep `sessionTurns = 0` until a live request completes on `_002.jsonl`, while
  *   remaining part of active history for subsequent compactions.
- * - On standalone shard replay without verified origin metadata from predecessor shards, foreign
- *   `fidelity` and opaque reasoning are stripped from carried turns via `projectTurnsForModel`.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -36,8 +34,6 @@ import {
 } from "../engine/compaction-carry.js";
 import {
   assembleHistoryAndCarryOver,
-  carriedRecordSourceKey,
-  cloneCanonicalTurn,
   foldCircuitBreakerEvents,
   materializeShard,
 } from "../engine/compaction/canonical-turns.js";
@@ -266,7 +262,7 @@ export interface ResumeTraceOptions {
   handoffNote?: string;
   /** Expected session ID (falls back to `session_meta.payload.session_id` or `tracePath`). */
   sessionId?: string;
-  /** Predecessor shard's records when available to verify carried turns' model origin. */
+  /** Predecessor shard's records when available (circuit-breaker folding across a rotation). */
   predecessorMessages?: readonly AmspRecord[];
   /** All available shard record lists (oldest -> latest) for multi-shard circuit-breaker folding. */
   allShardMessages?: readonly (readonly AmspRecord[])[];
@@ -356,48 +352,6 @@ function mergeBehindIntoOpening(
     wireOpening,
     allCarried,
   };
-}
-
-/**
- * Verifies carried turns' per-turn model origin against predecessor shard records when available.
- * Turns whose source records cannot be matched remain `originVerified: false` so wire projection
- * strips unverified foreign `fidelity` and opaque reasoning safely.
- */
-function verifyCarriedTurnOrigins(
-  carriedTurns: readonly CanonicalTurn[],
-  predecessorMessages: readonly AmspRecord[] | undefined,
-  sessionId: string | undefined,
-): CanonicalTurn[] {
-  if (!predecessorMessages || predecessorMessages.length === 0 || carriedTurns.length === 0) {
-    return carriedTurns.map(cloneCanonicalTurn);
-  }
-  const predShard = materializeShard(predecessorMessages, {
-    shardFilename: "predecessor.jsonl",
-    ...(sessionId !== undefined ? { sessionId } : {}),
-  });
-  const originByKey = new Map<string, { provider: string; modelId: string }>();
-  for (const turn of [...predShard.carriedTurns, ...predShard.committedTurns]) {
-    if (!turn.model) continue;
-    for (const rec of [...turn.assistant, ...turn.toolOutputs, ...turn.userInputs]) {
-      const k = carriedRecordSourceKey(rec);
-      if (k !== null) originByKey.set(k, turn.model);
-    }
-  }
-  return carriedTurns.map((turn) => {
-    const copy = cloneCanonicalTurn(turn);
-    for (const rec of copy.assistant) {
-      const k = carriedRecordSourceKey(rec);
-      if (k !== null) {
-        const verified = originByKey.get(k);
-        if (verified) {
-          copy.model = { ...verified };
-          copy.originVerified = true;
-          return copy;
-        }
-      }
-    }
-    return copy;
-  });
 }
 
 /**
@@ -514,7 +468,12 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
           sessionTurns: 0,
           renderMessages: [],
           meta,
-          retainedTurns: projected.turns,
+          // A switch pending after the compaction holds these turns over to its target, stamped
+          // with it, as the live engine does.
+          retainedTurns:
+            switched !== undefined && targetModel !== undefined
+              ? projected.turns.map((t) => ({ ...t, model: targetModel }))
+              : projected.turns,
           localTurns: [],
           priorOpening: wireOpening,
           compactionState,
@@ -643,16 +602,12 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     // from a prior compaction, preserve those retained turns (projected for the target model) so
     // restart agrees 1:1 with live `ContextEngine.replaceContext`.
     if (shard.sessionTurns === 0 && shard.carriedTurns.length > 0) {
-      const verifiedCarried = verifyCarriedTurnOrigins(
-        shard.carriedTurns,
-        opts.predecessorMessages,
-        effectiveSessionId,
-      );
       const targetModel = { provider: switched.provider, modelId: switched.model_id };
-      const projected = projectTurnsForModel(verifiedCarried, [], {
+      const projected = projectTurnsForModel(shard.carriedTurns, [], {
         targetModel,
         ...(opts.targetVision !== undefined ? { targetVision: opts.targetVision } : {}),
       });
+      const retainedTurns = projected.turns.map((t) => ({ ...t, model: targetModel }));
       if (projected.turns.length > 0) {
         const wireOpening = shard.priorOpening ?? handoff ?? null;
         const { history, carryOver } = assembleHistoryAndCarryOver({
@@ -673,7 +628,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
           sessionTurns: 0,
           renderMessages: [],
           meta,
-          retainedTurns: projected.turns,
+          retainedTurns,
           localTurns: [],
           priorOpening: wireOpening,
           compactionState,
@@ -683,19 +638,14 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     return closedResult(switchTextInputs, handoff);
   }
 
-  // Verify carried pre-open turn origins against predecessor shard when available; otherwise
-  // `originVerified: false` causes `projectTurnsForModel` to strip unverified foreign fidelity.
-  const verifiedCarried = verifyCarriedTurnOrigins(
-    shard.carriedTurns,
-    opts.predecessorMessages,
-    effectiveSessionId,
-  );
+  // Carried pre-open turns were produced on this shard's own model: a model switch never carries
+  // verbatim turns it has not already projected for the target.
   const targetModel = shard.activeModel ?? undefined;
-  const projected = projectTurnsForModel([...verifiedCarried, ...shard.replayTurns], [], {
+  const projected = projectTurnsForModel([...shard.carriedTurns, ...shard.replayTurns], [], {
     ...(targetModel !== undefined ? { targetModel } : {}),
     ...(opts.targetVision !== undefined ? { targetVision: opts.targetVision } : {}),
   });
-  const carriedLen = verifiedCarried.length;
+  const carriedLen = shard.carriedTurns.length;
   const projectedCarried = projected.turns.slice(0, carriedLen);
   const projectedReplay = projected.turns.slice(carriedLen);
   const projectedLocal =

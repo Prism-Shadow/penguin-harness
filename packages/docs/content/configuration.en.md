@@ -468,7 +468,7 @@ Compaction settings are flat and layered: `.project_config.toml` holds Project d
 | `max_session_turns` | integer | `-1` (unlimited) | Positive integer caps live turns before compaction; `-1` or omitted disables turn-count compaction |
 | `max_consecutive_failures` | integer (`>= 1`) | `3` | Circuit-breaker limit for consecutive summary failures or consecutive fatal rotation failures |
 | `prune_tool_outputs` | boolean \| table | `{ enabled: true, protect_recent_tokens: 40000, strip_old_images: false }` | Deterministic Stage 1 pruning of older oversized `tool_call_output` bodies and superseded identical `read_file` views; `false` disables it |
-| `retain_tokens` | integer (`>= 0`) | `0` | Token budget of recent tool-closed turns carried verbatim into the next context when the model client supports `setHistory` |
+| `retain_tokens` | integer (`>= 0`) | `0` | Token budget of recent tool-closed turns carried verbatim into the next context when the model client supports `setHistory`; a model switch carries none |
 | `summarize_model` | `{ provider, model_id }` | unset | Optional auxiliary model used for single-shot (`max_rounds: 0`) summarization; missing or failing entries warn and fall back to the active model |
 | `restore_state` | boolean \| table | `{ recent_files: true, scratchpad_plan: true, background_tasks: true }` | Stage 3 working-state restoration; disk re-reads run only when unattended reads are allowed (skipped under `deny-all` or `always-ask`) and exclude `.project_config.toml`, `.vault.toml`, `agent_state`, `.env*`, and active `maskPaths` |
 
@@ -477,7 +477,7 @@ Agent `system_config.yaml` also accepts the summarize-only fields `prompt`, `max
 Every summarize compaction executes the same four-stage pipeline:
 
 1. **Stage 1 (`retain_tokens` + `prune_tool_outputs`)**: fits the verbatim tail budget upfront, protects `max(protect_recent_tokens, tokens(retained_tail))`, and prunes older oversized tool outputs and duplicate `read_file` views. On automatic context pressure triggers (`reason: "context"`, or `reason: "hook"` without `focus`) when `setHistory` is supported, if post-pruning projected context drops to `<= floor(0.75 * active_trigger)` and below the model's window ceiling, Stage 2 summarization is skipped.
-2. **Stage 2 (`summarize`)**: runs single-shot on `summarize_model` when configured, or in-band on the active model's warm prefix otherwise, with bounded isolated head-trim retry on context-length rejections. In-session model switches always preserve outgoing warm-prefix summarization even under `mode: "discard"`.
+2. **Stage 2 (`summarize`)**: runs single-shot on `summarize_model` when configured, or in-band on the active model's warm prefix otherwise, with bounded isolated head-trim retry on context-length rejections. In-session model switches always summarize the whole history on the outgoing model's warm prefix, even under `mode: "discard"`, and ignore `summarize_model`.
 3. **Stage 3 (`restore_state`)**: appends bounded sections for recent workspace files, scratchpad plans, and active background tasks.
 4. **Stage 4 (headroom and durable Trace)**: clamps the assembled opening to first-request headroom and writes the opening plus any carried turns inside the closing shard before `compaction_end(status: "completed")`.
 

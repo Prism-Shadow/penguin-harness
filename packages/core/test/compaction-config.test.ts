@@ -35,22 +35,15 @@ afterEach(async () => {
 });
 
 describe("PRFC-0045 automatic threshold derivation", () => {
-  it("derives automatic threshold from declared context window and surcharge tier", () => {
+  it("derives the automatic threshold from the declared context window, capped at 256,000", () => {
     const standard = resolveCompactionThreshold("auto", 200_000);
     expect(standard.mode).toBe("automatic");
     expect(standard.threshold).toBeGreaterThan(0);
     expect(standard.threshold).toBeLessThan(200_000);
 
-    const tiered = resolveCompactionThreshold("auto", 1_000_000, {
-      input: 3,
-      cache_read: 0.3,
-      cache_write: 3.75,
-      output: 15,
-      tiers: [{ above_prompt_tokens: 200_000, input: 6, output: 22.5 }],
-    });
-    expect(tiered.mode).toBe("automatic");
-    expect(tiered.surchargeTier).toBe(200_000);
-    expect(tiered.threshold).toBeLessThan(200_000);
+    const large = resolveCompactionThreshold(undefined, 1_000_000);
+    expect(large.mode).toBe("automatic");
+    expect(large.threshold).toBe(256_000);
   });
 
   it("disables automatic compaction for -1 or legacy <= 0 and clamps manual caps below window", () => {

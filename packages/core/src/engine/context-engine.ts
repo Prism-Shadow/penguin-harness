@@ -1727,12 +1727,7 @@ export class ContextEngine {
     return result.status;
   }
 
-  /** Whether compaction policy is currently configured on this engine. */
-  hasCompactionConfig(): boolean {
-    return this.compaction !== undefined;
-  }
-
-  /** Refreshes the live compaction policy from disk before strategy/checkpoint decisions. */
+  /** Refreshes the live compaction policy from disk before a model switch or checkpoint decision. */
   async refreshCompactionPolicy(): Promise<void> {
     await this.refreshCompaction();
   }
@@ -1764,8 +1759,8 @@ export class ContextEngine {
           })
         : "fatal";
     }
-    // Explicit PRFC-0043 `"compact"` model switch summarizes on the reachable outgoing model's
-    // warm prefix even when the Agent's compaction policy is `mode: "discard"`.
+    // A model switch summarizes on the reachable outgoing model's warm prefix even when the
+    // Agent's compaction policy is `mode: "discard"`: the summary is what the target continues from.
     const status = yield* this.compact({
       signal,
       mode: "summarize",
@@ -1823,6 +1818,13 @@ export class ContextEngine {
         ...(targetModel !== undefined ? { targetModel } : {}),
         targetVision: this.currentModelHasVision,
       });
+      // Turns held over a switch are kept as the target receives them (foreign fidelity and
+      // reasoning already stripped) and stamped with its model: that is what the next file's
+      // header records, so a resume replays exactly what the target was sent.
+      this.retainedTurns = projected.turns.map((t) => ({
+        ...t,
+        ...(targetModel !== undefined ? { model: targetModel } : {}),
+      }));
       const { history, carryOver } = assembleHistoryAndCarryOver({
         priorOpening: this.activePriorOpening,
         retainedTurns: projected.turns,
@@ -3603,7 +3605,6 @@ export class ContextEngine {
       shardFilename: this.currentShardFilename(),
       ordinal,
       ...(activeModel !== undefined ? { model: activeModel } : {}),
-      originVerified: true,
       startsNewReadEpoch: ordinal === 0 || isHumanReadEpochBoundary(userInputs),
       userInputs,
       assistant: [...committedAssistant],

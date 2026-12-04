@@ -78,8 +78,8 @@ describe("contextFillBasis", () => {
     expect(contextFillBasis(undefined, undefined)).toBe(DEFAULT_CONTEXT_WINDOW);
   });
 
-  it("prefers the server-resolved threshold (including pricing surcharge tier) when supplied", () => {
-    // 1M window with a 200k surcharge tier -> server resolves 175k instead of ~943k.
+  it("prefers the server-resolved threshold when supplied", () => {
+    // The Agent inherits a Project-level manual 175k threshold the client cannot see on its own.
     expect(contextFillBasis("auto", 1_048_576, 175_000)).toBe(175_000);
     // Disabled (-1) falls back to the model window.
     expect(contextFillBasis(-1, 200_000, -1)).toBe(200_000);

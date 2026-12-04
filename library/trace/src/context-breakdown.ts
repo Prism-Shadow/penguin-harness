@@ -35,7 +35,6 @@ import {
 import type {
   AmspRecord,
   CompactionMaxContextLength,
-  ModelPricingLike,
   SessionMetaPayload,
   ToolCallOutputPayload,
   ToolCallPayload,
@@ -465,9 +464,8 @@ export function buildContextBreakdown(
 export function compactionThresholdFor(
   configured: CompactionMaxContextLength | undefined,
   contextWindow: number | undefined,
-  pricing?: ModelPricingLike | undefined,
 ): number | null {
-  const resolved = resolveCompactionThreshold(configured, contextWindow, pricing);
+  const resolved = resolveCompactionThreshold(configured, contextWindow);
   if (resolved.threshold <= 0) return null;
   return contextWindow !== undefined && resolved.threshold >= contextWindow
     ? null

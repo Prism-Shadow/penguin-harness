@@ -809,7 +809,7 @@ export function ChatInput({
    * window and the notice cannot be raised at all.
    */
   compactionLimit?: number | "auto";
-  /** Server-resolved effective compaction threshold for the selected provider and model (including pricing tier). */
+  /** Server-resolved effective compaction threshold for the selected provider and model. */
   resolvedCompactionThreshold?: number;
   /** Writes a new compaction threshold (`number`, `"auto"`, or `null` to inherit Project) to the Session's Agent and re-reads it. */
   onChangeCompactionLimit?: (maxContextLength: number | "auto" | null) => Promise<void>;

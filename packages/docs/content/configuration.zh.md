@@ -469,7 +469,7 @@ harness 填入以下占位符：
 | `max_session_turns` | 整数 | `-1`（不限） | 正整数限制实时对话轮数上限；`-1` 或省略表示不限轮数 |
 | `max_consecutive_failures` | 整数（`>= 1`） | `3` | 连续摘要失败或连续致命轮转失败的熔断上限 |
 | `prune_tool_outputs` | 布尔 \| 表 | `{ enabled: true, protect_recent_tokens: 40000, strip_old_images: false }` | 阶段 1 确定性裁剪较早的大体积 `tool_call_output` 与同一只读区段内被后续覆盖的相同 `read_file` 输出；设为 `false` 关闭 |
-| `retain_tokens` | 整数（`>= 0`） | `0` | 当目标模型客户端支持 `setHistory` 时，原样带入下一上下文的近期工具闭合轮次 Token 预算 |
+| `retain_tokens` | 整数（`>= 0`） | `0` | 当目标模型客户端支持 `setHistory` 时，原样带入下一上下文的近期工具闭合轮次 Token 预算；切换模型时不带入 |
 | `summarize_model` | `{ provider, model_id }` | 未设置 | 可选的独立摘要模型，以单次调用（`max_rounds: 0`）生成摘要；条目缺失、缺凭证或调用失败时发出警告并回退到当前活跃模型 |
 | `restore_state` | 布尔 \| 表 | `{ recent_files: true, scratchpad_plan: true, background_tasks: true }` | 阶段 3 工作状态恢复；仅在允许无人值守读取时读盘（`deny-all` 与 `always-ask` 下跳过），并排除 `.project_config.toml`、`.vault.toml`、`agent_state`、`.env*` 与当前 `maskPaths` |
 
@@ -478,7 +478,7 @@ Agent 的 `system_config.yaml` 还接受 `summarize` 专用的 `prompt`、`max_r
 每次 `summarize` 压缩都按固定的四阶段流程执行：
 
 1. **阶段 1（`retain_tokens` + `prune_tool_outputs`）**：先拟合原样保留的尾部轮次，保护 `max(protect_recent_tokens, tokens(retained_tail))`，裁剪较早的大体积工具输出与重复 `read_file` 视图。在支持 `setHistory` 的客户端上，若因自动上下文压力触发（`reason: "context"`，或无 `focus` 的 `reason: "hook"`）且裁剪后预估上下文降到 `<= floor(0.75 * active_trigger)` 并低于模型窗口上限，则跳过阶段 2 的模型摘要调用。
-2. **阶段 2（`summarize`）**：配置了 `summarize_model` 时在辅助模型上单次生成摘要，否则直接在活跃模型的热前缀上原地总结，并在上下文超长被拒时做有界的隔离头部裁剪重试。会话内切换模型时，即使 `mode: "discard"` 也保留原模型的热前缀摘要流程。
+2. **阶段 2（`summarize`）**：配置了 `summarize_model` 时在辅助模型上单次生成摘要，否则直接在活跃模型的热前缀上原地总结，并在上下文超长被拒时做有界的隔离头部裁剪重试。会话内切换模型时，即使 `mode: "discard"` 也会在原模型的热前缀上总结全部历史，且不使用 `summarize_model`。
 3. **阶段 3（`restore_state`）**：在开篇文本中追加有界的近期工作区文件、暂存区计划与运行中后台任务小节。
 4. **阶段 4（首轮余量与持久化 Trace）**：将组装好的开篇文本裁剪至首轮余量内，并在写出 `compaction_end(status: "completed")` 之前，把开篇文本与保留轮次持久化写入当前分片的关闭区段。
 

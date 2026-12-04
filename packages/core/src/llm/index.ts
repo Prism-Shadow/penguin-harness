@@ -49,17 +49,10 @@ export {
   COMPACTION_RESERVE_MAX,
   compactionReserve,
   resolveContextWindow,
-  isLegacyThreeBucketPricing,
-  firstSurchargeTierBoundary,
   resolveCompactionThreshold,
   approximateTokens,
   approximateMessagesTokens,
   effectiveMaxOutputTokens,
   effectiveMaxContextLength,
 } from "./context-limits.js";
-export type {
-  PricingTierLike,
-  ModelPricingLike,
-  CompactionThresholdMode,
-  ResolvedCompactionThreshold,
-} from "./context-limits.js";
+export type { CompactionThresholdMode, ResolvedCompactionThreshold } from "./context-limits.js";

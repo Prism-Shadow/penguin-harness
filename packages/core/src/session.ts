@@ -286,15 +286,6 @@ export interface ModelSwitchOptions {
   signal?: AbortSignal;
   /** Approves the compaction's tool-round calls (see `compactionApprove`); absent denies them all. */
   approve?: ApproveFn;
-  /**
-   * Switch compaction strategy:
-   * - `"compact"` (default): explicit compact switch preserving warm-prefix outgoing summarization.
-   * - `"auto"`: automatic fallback resolving against the current compaction policy (deterministic
-   *   handoff when `mode === "discard"`, context-size compaction is disabled, or compaction is
-   *   unconfigured; otherwise warm-prefix outgoing summarization when reachable).
-   * - `"handoff"`: deterministic `[model_switch_from]` handoff without summarization.
-   */
-  strategy?: "auto" | "compact" | "handoff";
 }
 
 /**
@@ -1241,7 +1232,8 @@ export class Session {
     }
     // A context to close needs a next one to open.
     if (!this.engineDeps.openNextContext) throw unavailable();
-    // PRFC-0043 + PRFC-0046: check reachability of the outgoing model `from`.
+    // The model the Session is on, asked the target's question: one that is no longer
+    // configured, or whose client cannot be built, is sent nothing.
     const reachable = await this.modelSwitch.validate(from).then(
       () => true,
       (err: unknown) => {
@@ -1263,15 +1255,6 @@ export class Session {
     this.switchTarget = target;
     try {
       await this.engine!.refreshCompactionPolicy();
-      const metrics = this.engine!.compactionMetrics();
-      const policyDisabledOrDiscard =
-        metrics.mode === "discard" ||
-        metrics.compactionThreshold <= 0 ||
-        !this.engine!.hasCompactionConfig();
-      const useHandoff =
-        !reachable ||
-        opts.strategy === "handoff" ||
-        (opts.strategy === "auto" && policyDisabledOrDiscard);
       const upd = sessionUpdate({ provider: target.provider, model_id: target.model_id });
       let updPersisted = false;
       const persistSessionUpdate = async (): Promise<void> => {
@@ -1280,7 +1263,8 @@ export class Session {
           updPersisted = true;
         }
       };
-      const status = !useHandoff
+      // Summary first, the handoff as the compaction's last rung; an unreachable model, at once.
+      const status = reachable
         ? yield* this.engine!.switchContext(
             opts.signal,
             handoff,

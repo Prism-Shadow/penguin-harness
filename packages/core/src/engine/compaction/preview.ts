@@ -57,7 +57,6 @@ export interface CompactionPreviewResult {
     percentage?: number;
     postTurnThreshold?: number;
     contextWindow: number;
-    surchargeTier?: number;
   };
   automatic_checkpoint: {
     context: {
@@ -688,9 +687,6 @@ export async function evaluateCompactionPreview(
       ...(threshold > 0 ? { percentage: Math.round((contextTokens / threshold) * 1000) / 10 } : {}),
       ...(postTurnThreshold !== undefined ? { postTurnThreshold } : {}),
       contextWindow,
-      ...(policy.threshold.surchargeTier !== undefined
-        ? { surchargeTier: policy.threshold.surchargeTier }
-        : {}),
     },
     automatic_checkpoint: {
       context: contextStatus,
