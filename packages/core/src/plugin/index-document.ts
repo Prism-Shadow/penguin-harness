@@ -6,6 +6,16 @@
  * index by the same rules: a row the App would refuse never reaches the site's catalog.
  */
 
+import { parsePenguinCompatibility, type PenguinCompatibility } from "./compatibility.js";
+
+export {
+  formatCompatibility,
+  isCompatibleWithPenguin,
+  isValidCompatibilityRange,
+  parsePenguinCompatibility,
+  type PenguinCompatibility,
+} from "./compatibility.js";
+
 /**
  * One place a version can be installed from, every channel serving the same bytes the row's
  * `integrity` pins. `github` is a release asset tarball at `url`; `npm` is the npm registry, which
@@ -55,6 +65,8 @@ export interface IndexDocumentEntry {
    * as its package declares them; absent, the default for none.
    */
   sandboxDefaultFor?: string[];
+  /** Host compatibility ranges (`package.json#penguin.compatible`, display filter only). */
+  compatible?: PenguinCompatibility;
   /** Unix timestamp (seconds) of the entry's last update. */
   updatedAt?: number;
   /** `sha512-<base64>` of the tarball the row's channel serves. */
@@ -142,13 +154,24 @@ function entryFault(value: unknown): string | null {
 }
 
 /** A well-formed raw entry as a row, less what only the serving machine may say. */
-function asIndexEntry(value: object): IndexDocumentEntry {
+function asIndexEntry(
+  value: object,
+  parsedCompat?: PenguinCompatibility,
+): IndexDocumentEntry {
+  const rec = value as Record<string, unknown>;
+  let out: Record<string, unknown> = rec;
   // Only the serving machine can report an installed version, even when the index is self-hosted.
-  if ("localInstall" in value) {
-    const { localInstall: _localOnly, ...entry } = value as Record<string, unknown>;
-    return entry as unknown as IndexDocumentEntry;
+  if ("localInstall" in out) {
+    const { localInstall: _localOnly, ...entry } = out;
+    out = entry;
   }
-  return value as IndexDocumentEntry;
+  if (parsedCompat !== undefined && typeof out.compatible === "object" && out.compatible !== null) {
+    out = {
+      ...out,
+      compatible: { ...(out.compatible as Record<string, unknown>), ...parsedCompat },
+    };
+  }
+  return out as unknown as IndexDocumentEntry;
 }
 
 /** The row a malformed entry claims to be, for its failure: ` (name@version)` when it says. */
@@ -184,7 +207,15 @@ export function parsePluginIndex(
         `plugin index from ${source} has a malformed entry at index ${i}${claimedRow(raw)}: ${fault}`,
       );
     }
-    const entry = asIndexEntry(raw as object);
+    const rawCompatible = (raw as Record<string, unknown>).compatible;
+    const parsedCompat =
+      rawCompatible !== undefined ? parsePenguinCompatibility(rawCompatible) : undefined;
+    if (parsedCompat?.fault) {
+      throw new Error(
+        `plugin index from ${source} has a malformed entry at index ${i}${claimedRow(raw)}: ${parsedCompat.fault}`,
+      );
+    }
+    const entry = asIndexEntry(raw as object, parsedCompat?.compatible);
     return icons === "drop" ? withoutIcon(entry) : entry;
   });
 }

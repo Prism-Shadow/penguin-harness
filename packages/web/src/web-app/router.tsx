@@ -32,6 +32,7 @@ import {
   createBrowserRouter,
   createMemoryRouter,
   createRoutesFromElements,
+  matchPath,
   useLocation,
   useRouteError,
 } from "react-router";
@@ -51,6 +52,8 @@ import { webAppDeps } from "./deps";
 function RequireAuth() {
   const { user } = useAuth();
   const location = useLocation();
+  const pages = useWebAppPages();
+  const pending = useWebAppPagesPending();
   const { sessionProviders, userEvents } = webAppDeps.useDeps();
   // Plugin-contributed grammars, adopted once for the signed-in tree (see the hook). Called
   // before the early returns, because a hook cannot be conditional; it fetches only once a user
@@ -58,6 +61,31 @@ function RequireAuth() {
   useRuntimeLanguages(user != null);
   if (user === undefined) return null; // GET /api/me is still initializing
   if (user === null) return <Navigate to="/login" replace />;
+  // Runtime plugin "bare" pages arrive via WebAppPagesProvider after browserRouter creation.
+  // Render them inside a React Router `<Routes>` before wrapping in `AppLayout` so route ranking
+  // and `useParams()` match static bare routes. Hold non-home unresolved paths while loading.
+  const barePages = pages.filter((page) => page.frame === "bare");
+  if (barePages.some((page) => matchPath(page.path, location.pathname) !== null)) {
+    return (
+      <Routes>
+        {barePages.map((page) => (
+          <Route key={page.id} path={page.path} element={<BarePage id={page.id} />} />
+        ))}
+      </Routes>
+    );
+  }
+  if (
+    pending &&
+    location.pathname !== "/" &&
+    !pages.some(
+      (page) =>
+        page.frame === "shell" &&
+        page.path !== "*" &&
+        matchPath(routePathOf(page), location.pathname) !== null,
+    )
+  ) {
+    return null;
+  }
   // The contributed providers nest outermost first, inside the session list they may read.
   const layout = sessionProviders.reduceRight<React.ReactNode>(
     (inner, { id, Component }) => <Component key={id}>{inner}</Component>,

@@ -15,6 +15,10 @@ import {
   PLUGIN_CATEGORIES,
   type PluginCategory,
 } from "@prismshadow/penguin-core/plugin-categories";
+import {
+  isCompatibleWithPenguin,
+  type PenguinCompatibility,
+} from "@prismshadow/penguin-core/plugin-index";
 import type {
   InstalledPluginsResponse,
   PluginGroupItem,
@@ -64,6 +68,40 @@ export interface PluginRow {
   category: string;
   library?: PluginItem;
   module?: ModulePart;
+}
+
+/** The declared host compatibility ranges of a row (library wins over index). */
+export function rowCompatible(row: PluginRow): PenguinCompatibility | undefined {
+  return row.library?.compatible ?? row.module?.entry?.compatible;
+}
+
+/** Whether a row declares compatibility with `penguinVersion` (unrestricted rows always return true). */
+export function isRowCompatible(row: PluginRow, penguinVersion: string | undefined): boolean {
+  return isCompatibleWithPenguin(rowCompatible(row), penguinVersion);
+}
+
+/**
+ * Filters plugin rows by `compatible.penguin` against the originating server's version when
+ * `compatibleOnly` is on. Rows from remote machines (`row.origin !== undefined`) are left
+ * unfiltered unless that remote machine's version is supplied — never evaluated against the local
+ * server's version. Display filter only: turning off `compatibleOnly` reveals every row.
+ */
+export function filterCompatibleRows(
+  rows: readonly PluginRow[],
+  localPenguinVersion: string | undefined,
+  compatibleOnly: boolean,
+  remoteVersionOf?: (machineId: string) => string | undefined,
+): { rows: PluginRow[]; hiddenCount: number } {
+  const compatible = rows.filter((row) => {
+    const hostVersion =
+      row.origin === undefined ? localPenguinVersion : remoteVersionOf?.(row.origin.machineId);
+    return isRowCompatible(row, hostVersion);
+  });
+  const hiddenCount = rows.length - compatible.length;
+  return {
+    rows: compatibleOnly ? compatible : [...rows],
+    hiddenCount,
+  };
 }
 
 /** The display name of a package: its name without the scope. */
