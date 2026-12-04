@@ -1,16 +1,13 @@
 /**
- * Window- and tier-derived request limits (llm/context-limits.ts):
+ * Window-derived request limits (llm/context-limits.ts):
  *
  * - Given a Session reaching its compaction threshold, the per-request output clamp leaves room
  *   under the context window for a summary request.
- * - Given an unset `compaction.max_context_length`, `resolveCompactionThreshold` derives an
- *   automatic threshold from the model's usable window and lowest surcharge tier (`>= 4,096`
- *   tokens with a bucket rate above base), while preserving `256,000` on legacy three-bucket
- *   entries that lack `input` and `tiers`.
- * - Given non-surcharge tiers (equal or discounted rates) or tier boundaries below `4,096`,
- *   automatic derivation ignores them; a tier omitting `cache_write` inherits that tier's `input`.
- * - Given a positive manual `max_context_length`, tier boundaries are ignored and only the window
- *   reserve caps the threshold; `<= 0` disables context-size compaction.
+ * - Given an unset `compaction.max_context_length`, `resolveCompactionThreshold` reports
+ *   `automatic` at `min(256,000, W - reserve(W))` for the model's usable window `W` (an unusable
+ *   window assumes 128,000).
+ * - Given a positive manual `max_context_length`, only the window reserve caps the threshold, even
+ *   above 256,000; `<= 0` disables context-size compaction and non-finite values read as unset.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -239,131 +236,23 @@ describe("compactionReserve on the smallest usable windows", () => {
   });
 });
 
-describe("resolveCompactionThreshold (per-model automatic and manual thresholds)", () => {
-  it("Given an unset threshold on flat-priced four-bucket, output-only, or uncosted models, When resolved, Then uses window minus reserve", () => {
-    const flatFourBucket = {
-      unit: "usd_per_mtok" as const,
-      input: 2,
-      cache_read: 0.2,
-      cache_write: 2,
-      output: 12,
-    };
-    const outputOnly = { unit: "usd_per_mtok" as const, output: 10 };
-
-    expect(resolveCompactionThreshold(undefined, 1_000_000, flatFourBucket)).toEqual({
-      mode: "automatic",
-      threshold: 967_232,
-    });
-    expect(resolveCompactionThreshold(null, 1_000_000, undefined)).toEqual({
-      mode: "automatic",
-      threshold: 967_232,
-    });
-    expect(resolveCompactionThreshold(undefined, 1_000_000, outputOnly)).toEqual({
-      mode: "automatic",
-      threshold: 967_232,
-    });
-    expect(resolveCompactionThreshold(undefined, 200_000, flatFourBucket)).toEqual({
-      mode: "automatic",
-      threshold: 175_000,
-    });
-  });
-
-  it("Given surcharge tiers on 1M-class models, When threshold is unset, Then caps ceiling at the lowest surcharge boundary and subtracts its reserve", () => {
-    // Gemini 3.1 Pro: 1,048,576 window, surcharge above 200,000 -> 175,000
-    expect(
-      resolveCompactionThreshold(undefined, 1_048_576, {
-        input: 2,
-        cache_read: 0.2,
-        cache_write: 2,
-        output: 12,
-        tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 18 }],
-      }),
-    ).toEqual({ mode: "automatic", threshold: 175_000 });
-
-    // Claude Haiku 5.5: 1,000,000 window, surcharge above 100,000 -> 87,500
-    expect(
-      resolveCompactionThreshold(undefined, 1_000_000, {
-        input: 1,
-        cache_read: 0.1,
-        cache_write: 1.25,
-        output: 5,
-        tiers: [
-          {
-            above_prompt_tokens: 100_000,
-            input: 2,
-            cache_read: 0.2,
-            cache_write: 2.5,
-            output: 10,
-          },
-        ],
-      }),
-    ).toEqual({ mode: "automatic", threshold: 87_500 });
-
-    // GPT-6.1 Sol: 1,050,000 window, surcharge above 272,000 -> 272,000 - 32,768 = 239,232
-    expect(
-      resolveCompactionThreshold(undefined, 1_050_000, {
-        input: 2.5,
-        cache_read: 0.25,
-        output: 15,
-        tiers: [{ abovePromptTokens: 272_000, input: 5, cacheRead: 0.5, output: 22.5 }],
-      }),
-    ).toEqual({ mode: "automatic", threshold: 239_232 });
-  });
-
-  it("Given boundaries above the window, below 4096, or with equal/discount rates, When resolved, Then ignores them while still detecting inherited cache_write surcharges", () => {
-    // Boundary above window: window wins (128,000 -> 112,000)
-    expect(
-      resolveCompactionThreshold(undefined, 128_000, {
-        input: 2,
-        cache_read: 0.2,
-        output: 10,
-        tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 20 }],
-      }),
-    ).toEqual({ mode: "automatic", threshold: 112_000 });
-
-    // Boundary < 4,096 and equal/discount tiers ignored; unsorted later surcharge at 200,000 wins
-    expect(
-      resolveCompactionThreshold(undefined, 1_000_000, {
-        input: 2,
-        cache_read: 0.2,
-        cache_write: 2.5,
-        output: 10,
-        tiers: [
-          { above_prompt_tokens: 2_048, input: 10, cache_read: 1, cache_write: 10, output: 50 },
-          { above_prompt_tokens: 50_000, input: 2, cache_read: 0.2, cache_write: 2.5, output: 10 },
-          { above_prompt_tokens: 80_000, input: 1.5, cache_read: 0.1, cache_write: 2, output: 8 },
-          { above_prompt_tokens: 300_000, input: 6, cache_read: 0.6, cache_write: 6, output: 30 },
-          { above_prompt_tokens: 200_000, input: 4, cache_read: 0.2, cache_write: 2.5, output: 10 },
-        ],
-      }),
-    ).toEqual({ mode: "automatic", threshold: 175_000 });
-
-    // Tier omitting cache_write inherits tier.input (3 > base cache_write 2.5 -> surcharge!)
-    expect(
-      resolveCompactionThreshold(undefined, 1_000_000, {
-        input: 3,
-        cache_read: 0.3,
-        cache_write: 2.5,
-        output: 15,
-        tiers: [{ above_prompt_tokens: 100_000, input: 3, cache_read: 0.3, output: 15 }],
-      }),
-    ).toEqual({ mode: "automatic", threshold: 87_500 });
-  });
-
-  it("Given a legacy three-bucket pricing entry without input or tiers, When threshold is unset, Then preserves the 256,000 cap", () => {
-    const legacy = { cache_read: 0.2, cache_write: 2, output: 12 };
-    expect(resolveCompactionThreshold(undefined, 1_048_576, legacy)).toEqual({
+describe("resolveCompactionThreshold (automatic, manual and disabled thresholds)", () => {
+  it("Given an unset threshold, When resolved, Then reports automatic at min(256,000, window minus reserve)", () => {
+    expect(resolveCompactionThreshold(undefined, 1_000_000)).toEqual({
       mode: "automatic",
       threshold: 256_000,
     });
-    expect(resolveCompactionThreshold(undefined, 200_000, legacy)).toEqual({
+    expect(resolveCompactionThreshold(null, 200_000)).toEqual({
       mode: "automatic",
       threshold: 175_000,
     });
-    expect(effectiveMaxContextLength(undefined, 1_048_576, legacy)).toBe(256_000);
+    expect(resolveCompactionThreshold(undefined, 32_768)).toEqual({
+      mode: "automatic",
+      threshold: 24_576,
+    });
   });
 
-  it("Given an unknown or implausibly small window, When resolved automatically, Then assumes 128,000 and still honors lower surcharge tiers", () => {
+  it("Given an unknown or implausibly small window, When resolved automatically, Then assumes 128,000", () => {
     expect(resolveCompactionThreshold(undefined, undefined)).toEqual({
       mode: "automatic",
       threshold: 112_000,
@@ -372,63 +261,43 @@ describe("resolveCompactionThreshold (per-model automatic and manual thresholds)
       mode: "automatic",
       threshold: 112_000,
     });
-    expect(
-      resolveCompactionThreshold(undefined, undefined, {
-        input: 1,
-        cache_read: 0.1,
-        output: 5,
-        tiers: [{ above_prompt_tokens: 100_000, input: 2, cache_read: 0.2, output: 10 }],
-      }),
-    ).toEqual({ mode: "automatic", threshold: 87_500 });
   });
 
-  it("Given a positive manual threshold or <= 0, When resolved, Then overrides tiers up to window reserve or disables compaction", () => {
-    const geminiPro = {
-      input: 2,
-      cache_read: 0.2,
-      output: 12,
-      tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 18 }],
-    };
-    expect(resolveCompactionThreshold(600_000, 1_048_576, geminiPro)).toEqual({
+  it("Given a positive manual threshold or <= 0, When resolved, Then caps it at the window reserve or disables compaction", () => {
+    // A manual value may sit above the automatic 256,000 bound on a roomy window.
+    expect(resolveCompactionThreshold(600_000, 1_048_576)).toEqual({
       mode: "manual",
       threshold: 600_000,
     });
-    expect(resolveCompactionThreshold(600_000, 200_000, geminiPro)).toEqual({
+    expect(resolveCompactionThreshold(600_000, 200_000)).toEqual({
       mode: "manual",
       threshold: 175_000,
     });
-    expect(resolveCompactionThreshold(-1, 1_048_576, geminiPro)).toEqual({
+    expect(resolveCompactionThreshold(1_000.7, 200_000)).toEqual({
+      mode: "manual",
+      threshold: 1_000,
+    });
+    expect(resolveCompactionThreshold(-1, 1_048_576)).toEqual({
       mode: "disabled",
       threshold: null,
     });
-    expect(resolveCompactionThreshold(0, 1_048_576, geminiPro)).toEqual({
+    expect(resolveCompactionThreshold(0, 1_048_576)).toEqual({
       mode: "disabled",
       threshold: null,
     });
-    expect(resolveCompactionThreshold(Number.NEGATIVE_INFINITY, 1_048_576, geminiPro)).toEqual({
+    expect(resolveCompactionThreshold(Number.NEGATIVE_INFINITY, 1_048_576)).toEqual({
       mode: "disabled",
       threshold: null,
     });
-    expect(resolveCompactionThreshold(Number.POSITIVE_INFINITY, 1_048_576, geminiPro)).toEqual({
-      mode: "automatic",
-      threshold: 175_000,
-    });
-    expect(resolveCompactionThreshold(Number.NaN, 1_048_576, geminiPro)).toEqual({
-      mode: "automatic",
-      threshold: 175_000,
-    });
-  });
-
-  it("Given a legacy three-bucket row with an empty tiers array, When resolved, Then preserves the legacy 256,000 cap", () => {
-    const legacyWithEmptyTiers = {
-      cache_read: 0.3,
-      cache_write: 3.75,
-      output: 15,
-      tiers: [],
-    };
-    expect(resolveCompactionThreshold(undefined, 1_000_000, legacyWithEmptyTiers)).toEqual({
+    expect(resolveCompactionThreshold(Number.POSITIVE_INFINITY, 1_048_576)).toEqual({
       mode: "automatic",
       threshold: 256_000,
     });
+    expect(resolveCompactionThreshold(Number.NaN, 1_048_576)).toEqual({
+      mode: "automatic",
+      threshold: 256_000,
+    });
+    expect(effectiveMaxContextLength(undefined, 1_048_576)).toBe(256_000);
+    expect(effectiveMaxContextLength(-1, 1_048_576)).toBe(-1);
   });
 });

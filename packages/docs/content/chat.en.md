@@ -329,7 +329,7 @@ Under **Processes**, the details card lists the background processes the convers
 
 ## Manage the context
 
-The context ring at the right of the toolbar shows how full the context is, measured against the point where compaction starts: derived automatically from the model's window and pricing tiers when unset, or the agent's manual `compaction.max_context_length` capped by what the model's window allows. It turns amber past 80% and red past 95%. Right after a compaction, the ring is empty until the next request reports the usage.
+The context ring at the right of the toolbar shows how full the context is, measured against the point where compaction starts: derived automatically from the model's window when the agent sets no threshold, or the agent's manual `compaction.max_context_length` capped by what the model's window allows. It turns amber past 80% and red past 95%. Right after a compaction, the ring is empty until the next request reports the usage.
 
 Select the ring to open the context panel:
 

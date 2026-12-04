@@ -125,7 +125,7 @@ client_type = "openai-image"
 | `vision` | 布尔 | `true` | 模型是否接受图像输入 |
 | `max_tokens` | 数字 | Agent 的 `model.max_tokens` | 单个模型的最大输出 Token；设置后覆盖 Agent 的 `model.max_tokens` |
 | `fast_mode` | 布尔 | 关闭 | 单个模型的快速模式（供应商收取溢价的快速服务档位） |
-| `pricing` | 表 | — | 价格分档（`input`、`cache_read`、`cache_write`、`output`；旧条目只存 `cache_read` / `cache_write` / `output`，另可用 `tiers` 按 `above_prompt_tokens` 声明超长上下文加价档），以美元每百万 Token 计价（`unit = "usd_per_mtok"`）。这里记的始终是牌价 |
+| `pricing` | 表 | — | 三档价格 `cache_read` / `cache_write` / `output`，以美元每百万 Token 计价（`unit = "usd_per_mtok"`）。这里记的始终是牌价 |
 | `api_key` | 字符串 | 分组密钥（以能借给该条目为限）；没有时，若解析不出 `base_url` 或解析出的是客户端缺省端点，为客户端自己的环境变量 | 该模型自己的内联凭证 |
 | `base_url` | 字符串 | 分组的；两者都没有时为客户端的缺省端点 | 该模型自己的 base URL |
 | `created_at` | 字符串 | — | `api_key` 的写入时间（ISO 8601）；由界面层维护的展示字段 |
@@ -356,7 +356,7 @@ enabled = false
 | `model.max_tokens` | `32000` | 每次 Request 的输出 Token 上限 |
 | `model.thinking_level` | `medium` | 每个模型上下文开启时使用的思考等级，除非 Session 钉住了等级 |
 | `model.timeoutMs` | `600000` | 每次 Request 的**空闲**时间预算，单位毫秒 |
-| `compaction.max_context_length` | —（自动） | 触发压缩的上下文 Token 阈值；省略时按模型的窗口与分段计价自动推导 |
+| `compaction.max_context_length` | —（自动） | 触发压缩的上下文 Token 阈值；省略时按模型窗口自动推导 |
 | `compaction.max_session_turns` | `-1` | Session 累计轮数阈值 |
 | `compaction.mode` | `summarize` | `summarize` / `discard` |
 | `compaction.prompt` | 内置模板 | summarize 模式压缩使用的提示词 |
@@ -384,7 +384,7 @@ enabled = false
 - `model.max_tokens`：`-1` 表示不设上限（使用供应商默认值）。每次请求都会把实际生效值限制在「模型 `context_window` − 估算输入」以内，因此不会向窗口小的模型要求放不下的输出量。
 - `model.thinking_level`：可选 `none` / `low` / `medium` / `high` / `xhigh` / `max`。思考等级在一个模型上下文内固定，修改要等下一次压缩才生效。没有此字段时，采用 Project `[default_chat]` 中的 `thinking_level`；若仍未设置，则为 `medium`。
 - `model.timeoutMs`：等待下一个上游事件的最长时长，每收到一个事件就重新计时。它限制的不是请求总时长，而是两段等待：从建立连接到收到第一个事件，以及事件之间的空档。有的模型在思考阶段不向网络输出任何内容，整个思考期都落在第一段空档里；有的中转站会在上游消费掉思考内容，直到开始作答才发出数据，经由它访问的模型也是如此。默认值已为这两种情况留出余量。
-- `compaction.max_context_length`：省略时（新建 Agent 的默认状态），每个 Session 按当前模型的 `context_window` 与上下文分段计价自动推导阈值。上限取可用窗口与最低加价档起点（`above_prompt_tokens` 不小于 4096 且至少一个计费桶高于基础单价）中的较小值，再减去压缩预留：上限的八分之一，至少 8192、至多 32768 Token（小窗口上不超过上限的一半），为压缩自身的请求与摘要留出空间。无分段加价的 1M 窗口模型在 967,232 处压缩，超过 200,000 加价的模型在 175,000 处压缩，32k 窗口模型在 24,576 处压缩；尚未带 `input` 单价的旧版三桶模型条目在更新计价前仍保留 256,000 上限。填写正整数会改为手动阈值，实际触发位置取该值与「模型 `context_window` − 窗口预留」中的较小值。没有可用 `context_window`（未配置或小于 4096）的模型条目按 128000 窗口处理，无分段时即 112,000。设为 `-1`（或 `0` 及更小）会关闭这一触发方式；请求被供应商拒绝时，上下文仍会交接（见[供应商拒绝请求时](#供应商拒绝请求时)）。
+- `compaction.max_context_length`：省略时（新建 Agent 的默认状态），每个 Session 按当前模型自动推导阈值：取 256,000 与「模型 `context_window` − 预留」中较小的一个。预留为窗口的八分之一，至少 8192、至多 32768 Token（小窗口上不超过窗口的一半），为压缩自己的请求和摘要留出空间。因此窗口小的模型会在自己的窗口内触发压缩（32k 窗口在 24,576 处，200k 窗口在 175,000 处）；窗口不小于 288,768 的模型则在 256,000 处触发。填写正整数会改为手动阈值，实际触发位置取该值与「模型 `context_window` − 窗口预留」中的较小值。没有可用 `context_window`（未配置或小于 4096）的模型条目按 128000 窗口处理，即 112,000。设为 `-1`（或 `0` 及更小）会关闭这一触发方式；请求被供应商拒绝时，上下文仍会交接（见[供应商拒绝请求时](#供应商拒绝请求时)）。
 - `compaction.max_session_turns`：`-1` 表示不限制。
 - `compaction.max_rounds`：这是上限，不是计划。轮数由 harness 计数，而不是由模型计数；默认 Prompt 要求约三轮内完成，不写上限。`0` 或更小时不再问，第一个不是摘要的回复即转入交接说明，宜搭配只要求纯文本摘要的 Prompt。每轮按缓存读价重读已缓存的上下文，250k 的上下文走三轮，每次压缩约多出 0.75 M 缓存读 Token。
 - `compaction.prompt`、`compaction.reminder`、`compaction.handoff_note`：见 [summarize 压缩的流程](#summarize-压缩的流程)。

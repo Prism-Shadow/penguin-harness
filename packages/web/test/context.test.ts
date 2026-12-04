@@ -60,24 +60,9 @@ describe("contextFillBasis", () => {
     expect(contextFillBasis(128000, 1000000)).toBe(128000);
   });
 
-  it("derives automatically from window and pricing tiers when compactionLimit is null", () => {
-    expect(contextFillBasis(null, 1_000_000)).toBe(967_232);
-    expect(
-      contextFillBasis(null, 1_048_576, {
-        input: 2,
-        cacheRead: 0.2,
-        cacheWrite: 2,
-        output: 12,
-        tiers: [{ abovePromptTokens: 200_000, input: 4, cacheRead: 0.4, output: 18 }],
-      }),
-    ).toBe(175_000);
-    expect(
-      contextFillBasis(null, 1_000_000, {
-        cacheRead: 0.2,
-        cacheWrite: 2,
-        output: 12,
-      }),
-    ).toBe(256_000);
+  it("derives automatically from the window when compactionLimit is null", () => {
+    expect(contextFillBasis(null, 1_000_000)).toBe(256_000);
+    expect(contextFillBasis(null, 200_000)).toBe(175_000);
   });
 
   it("is the window minus the compaction reserve when the threshold does not fit", () => {

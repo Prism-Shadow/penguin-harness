@@ -23,7 +23,6 @@ import {
 } from "@prismshadow/penguin-core";
 import type {
   AgentConfigResponse,
-  ModelsResponse,
   ProjectCreateResponse,
   SessionContextResponse,
   SessionCreateResponse,
@@ -170,98 +169,50 @@ describe("the compaction's rounds and texts on the Agent config route", () => {
     expect(initial.config.compaction?.maxContextLength).toBeUndefined();
     expect(await storedCompaction()).not.toHaveProperty("max_context_length");
 
-    // Seed a tiered 4-bucket model and a legacy 3-bucket model on disk.
+    // Seed a 1M-window model and a 200k-window model on disk.
     const proj = await loadProjectConfig(t.root, projectId);
     proj.models = [
       {
         provider: "custom",
-        model_id: "gemini-tiered",
-        base_url: "https://example.com/v1",
-        api_key: "sk-test",
-        context_window: 1_048_576,
-        pricing: {
-          unit: "usd_per_mtok",
-          input: 2,
-          cache_read: 0.2,
-          cache_write: 2,
-          output: 12,
-          tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 18 }],
-        },
-      },
-      {
-        provider: "custom",
-        model_id: "legacy-1m",
+        model_id: "wide-1m",
         client_type: "openai-chat",
         base_url: "https://example.com/v1",
         api_key: "sk-test",
         context_window: 1_000_000,
-        pricing: {
-          unit: "usd_per_mtok",
-          cache_read: 0.3,
-          cache_write: 3.75,
-          output: 15,
-        },
+      },
+      {
+        provider: "custom",
+        model_id: "narrow-200k",
+        client_type: "openai-chat",
+        base_url: "https://example.com/v1",
+        api_key: "sk-test",
+        context_window: 200_000,
       },
     ];
-    proj.default_model = { provider: "custom", model_id: "gemini-tiered" };
+    proj.default_model = { provider: "custom", model_id: "wide-1m" };
     await saveProjectConfig(t.root, projectId, proj);
 
-    // Unrelated PUT /models preserves raw 4-bucket tiers and keeps legacy 3-bucket without input.
-    const modelsRes = (await (
-      await alice.get(`/api/projects/${projectId}/models`)
-    ).json()) as ModelsResponse;
-    const putModels = await alice.put(`/api/projects/${projectId}/models`, {
-      defaultModel: { provider: "custom", modelId: "gemini-tiered" },
-      models: modelsRes.models.map((m) => ({
-        provider: m.provider,
-        modelId: m.modelId,
-        displayName: m.modelId === "legacy-1m" ? "Legacy 1M" : "Gemini Tiered",
-        ...(m.clientType !== undefined ? { clientType: m.clientType } : {}),
-        baseUrl: "https://example.com/v1",
-        apiKey: "sk-test",
-        contextWindow: m.contextWindow,
-        pricing: m.pricing,
-      })),
-    });
-    expect(putModels.status, await putModels.clone().text()).toBe(200);
-    const savedProj = await loadProjectConfig(t.root, projectId);
-    const legacySaved = savedProj.models.find((m) => m.model_id === "legacy-1m")!;
-    const tieredSaved = savedProj.models.find((m) => m.model_id === "gemini-tiered")!;
-    expect(legacySaved.pricing).not.toHaveProperty("input");
-    expect(tieredSaved.pricing).toMatchObject({
-      input: 2,
-      tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 18 }],
-    });
-
-    // Create two Sessions: one on tiered 4-bucket (auto 175,000), one on legacy 3-bucket (auto 256,000).
-    const sTieredRes = await alice.post(
-      `/api/projects/${projectId}/agents/default_agent/sessions`,
-      {
+    // Create two Sessions: one on the 1M model (auto 256,000), one on the 200k model (auto 175,000).
+    const createSession = async (modelId: string): Promise<string> => {
+      const res = await alice.post(`/api/projects/${projectId}/agents/default_agent/sessions`, {
         provider: "custom",
-        modelId: "gemini-tiered",
-      },
-    );
-    expect(sTieredRes.status, await sTieredRes.clone().text()).toBe(201);
-    const sTiered = ((await sTieredRes.json()) as SessionCreateResponse).session.sessionId;
-    const sLegacyRes = await alice.post(
-      `/api/projects/${projectId}/agents/default_agent/sessions`,
-      {
-        provider: "custom",
-        modelId: "legacy-1m",
-      },
-    );
-    expect(sLegacyRes.status, await sLegacyRes.clone().text()).toBe(201);
-    const sLegacy = ((await sLegacyRes.json()) as SessionCreateResponse).session.sessionId;
+        modelId,
+      });
+      expect(res.status, await res.clone().text()).toBe(201);
+      return ((await res.json()) as SessionCreateResponse).session.sessionId;
+    };
+    const sWide = await createSession("wide-1m");
+    const sNarrow = await createSession("narrow-200k");
 
     const readCtx = async (sid: string): Promise<SessionContextResponse> =>
       (await (await alice.get(`/api/sessions/${sid}/context`)).json()) as SessionContextResponse;
 
-    expect(await readCtx(sTiered)).toMatchObject({
-      compactionThreshold: 175_000,
+    expect(await readCtx(sWide)).toMatchObject({
+      compactionThreshold: 256_000,
       compactionThresholdMode: "automatic",
     });
-    expect(await readCtx(sLegacy)).toMatchObject({
-      compactionThreshold: 256_000,
+    expect(await readCtx(sNarrow)).toMatchObject({
+      compactionThreshold: 175_000,
       compactionThresholdMode: "automatic",
     });
 
@@ -276,8 +227,13 @@ describe("the compaction's rounds and texts on the Agent config route", () => {
       (await alice.put(configUrl(), { config: { compaction: { mode: "discard" } } })).status,
     ).toBe(200);
     expect((await read()).config.compaction?.maxContextLength).toBe(600_000);
-    expect(await readCtx(sTiered)).toMatchObject({
+    expect(await readCtx(sWide)).toMatchObject({
       compactionThreshold: 600_000,
+      compactionThresholdMode: "manual",
+    });
+    // The same manual value is capped by the 200k window's reserve.
+    expect(await readCtx(sNarrow)).toMatchObject({
+      compactionThreshold: 175_000,
       compactionThresholdMode: "manual",
     });
 
@@ -300,113 +256,18 @@ describe("the compaction's rounds and texts on the Agent config route", () => {
     const yamlAfterClear = await fs.readFile(configFile(), "utf8");
     expect(yamlAfterClear).toContain("# keep this comment");
     expect(await storedCompaction()).not.toHaveProperty("max_context_length");
-    expect(await readCtx(sTiered)).toMatchObject({
-      compactionThreshold: 175_000,
+    expect(await readCtx(sWide)).toMatchObject({
+      compactionThreshold: 256_000,
       compactionThresholdMode: "automatic",
     });
 
-    // Setting -1 disables context-size compaction (even if .project_config.toml is malformed).
+    // Setting -1 disables context-size compaction.
     expect(
       (await alice.put(configUrl(), { config: { compaction: { maxContextLength: -1 } } })).status,
     ).toBe(200);
-    expect(await readCtx(sTiered)).toMatchObject({
+    expect(await readCtx(sWide)).toMatchObject({
       compactionThreshold: null,
       compactionThresholdMode: "disabled",
-    });
-
-    // Output-only and inherited-cache_write four-bucket rows accept omitted buckets on PUT /models
-    // and round-trip through GET /models -> PUT /models without materializing omitted keys.
-    const seedSpecial = await alice.put(`/api/projects/${projectId}/models`, {
-      defaultModel: { provider: "custom", modelId: "gemini-tiered" },
-      models: [
-        ...modelsRes.models.map((m) => ({
-          provider: m.provider,
-          modelId: m.modelId,
-          ...(m.clientType !== undefined ? { clientType: m.clientType } : {}),
-          baseUrl: "https://example.com/v1",
-          apiKey: "sk-test",
-          contextWindow: m.contextWindow,
-          pricing: m.pricing,
-        })),
-        {
-          provider: "custom",
-          modelId: "inherited-cw",
-          clientType: "openai-chat",
-          baseUrl: "https://example.com/v1",
-          apiKey: "sk-test",
-          contextWindow: 1_000_000,
-          pricing: { input: 2, cacheRead: 0.2, output: 12 },
-        },
-        {
-          provider: "custom",
-          modelId: "output-only",
-          clientType: "openai-chat",
-          baseUrl: "https://example.com/v1",
-          apiKey: "sk-test",
-          contextWindow: 1_000_000,
-          pricing: { output: 15 },
-        },
-      ],
-    });
-    expect(seedSpecial.status, await seedSpecial.clone().text()).toBe(200);
-
-    const fetched = (await (
-      await alice.get(`/api/projects/${projectId}/models`)
-    ).json()) as ModelsResponse;
-    const savedAgain = await alice.put(`/api/projects/${projectId}/models`, {
-      defaultModel: { provider: "custom", modelId: "gemini-tiered" },
-      models: fetched.models.map((m) => ({
-        provider: m.provider,
-        modelId: m.modelId,
-        ...(m.clientType !== undefined ? { clientType: m.clientType } : {}),
-        baseUrl: "https://example.com/v1",
-        apiKey: "sk-test",
-        contextWindow: m.contextWindow,
-        pricing: m.pricing,
-      })),
-    });
-    expect(savedAgain.status).toBe(200);
-    const rawAfterRoundTrip = await t.deps.projectConfigService.readRaw(projectId);
-    const rawModels = rawAfterRoundTrip.models as Array<Record<string, unknown>>;
-    const rawInherited = rawModels.find((m) => m.model_id === "inherited-cw")!.pricing as Record<
-      string,
-      unknown
-    >;
-    const rawOutputOnly = rawModels.find((m) => m.model_id === "output-only")!.pricing as Record<
-      string,
-      unknown
-    >;
-    expect(rawInherited).toEqual({ unit: "usd_per_mtok", input: 2, cache_read: 0.2, output: 12 });
-    expect(rawOutputOnly).toEqual({ unit: "usd_per_mtok", output: 15 });
-
-    // An older three-bucket PUT /models client saving a displayName change preserves 4-bucket input & tiers.
-    const legacyPutOnTiered = await alice.put(`/api/projects/${projectId}/models`, {
-      defaultModel: { provider: "custom", modelId: "gemini-tiered" },
-      models: fetched.models.map((m) => ({
-        provider: m.provider,
-        modelId: m.modelId,
-        displayName: m.modelId === "gemini-tiered" ? "Gemini Renamed" : m.displayName,
-        ...(m.clientType !== undefined ? { clientType: m.clientType } : {}),
-        baseUrl: "https://example.com/v1",
-        apiKey: "sk-test",
-        contextWindow: m.contextWindow,
-        pricing: m.pricing
-          ? {
-              cacheRead: m.pricing.cacheRead,
-              cacheWrite: m.pricing.cacheWrite,
-              output: m.pricing.output,
-            }
-          : undefined,
-      })),
-    });
-    expect(legacyPutOnTiered.status).toBe(200);
-    const rawAfterLegacyPut = await t.deps.projectConfigService.readRaw(projectId);
-    const rawTieredAfterLegacyPut = (
-      rawAfterLegacyPut.models as Array<Record<string, unknown>>
-    ).find((m) => m.model_id === "gemini-tiered")!.pricing as Record<string, unknown>;
-    expect(rawTieredAfterLegacyPut).toMatchObject({
-      input: 2,
-      tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 18 }],
     });
   });
 });

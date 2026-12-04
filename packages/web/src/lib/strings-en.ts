@@ -2115,7 +2115,7 @@ export const en: Strings = {
     maxContextLength: "Context token threshold",
     maxContextLengthPlaceholder: "Automatic",
     maxContextLengthHint:
-      "Context threshold that triggers compaction. Leave blank to derive automatically from the active model's window and pricing tiers; -1 disables context-size compaction",
+      "Context threshold that triggers compaction. Leave blank to derive it automatically from the active model's window; -1 disables context-size compaction",
     maxSessionTurns: "Session turn threshold",
     maxSessionTurnsHint: "Turn threshold that triggers compaction",
     compactionMode: "Compaction method",

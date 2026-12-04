@@ -262,8 +262,8 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
  *   deliverable verification, low-cost failure narrowing, early candidate saving, unattended
  *   Debian installs, independent services and background command completion. The prompt tab moved.
  * - `2026-12-02` (current) — new Agents omit `compaction.max_context_length` so each Session
- *   derives its compaction threshold automatically from its active model's window and rate tiers.
- *   The runtime tab moved.
+ *   derives its compaction threshold automatically from its active model's window. The runtime
+ *   tab moved.
  */
 export const KERNEL_DEFAULT_TAB_HASHES: Readonly<Record<KernelTab, string>> = {
   prompt: "737cebfe1ff5a46dc7dd5670713285f09b10741f9f6fa4e42f90b569e41f180b",
@@ -305,7 +305,7 @@ export const KERNEL_SUPERSEDED_TAB_HASHES: KernelSupersededTabHashes = {
     "5dfea06a5e801950c24f44f5527e62435ae4facc311a6587e53aa69983ab0346", // model.timeoutMs was 300000, before the rise to 600000
     "83cffc520d74ff6b307a1371b8e770a1986436ef0632e9f5146fec1a3dc67134", // the compaction prompt before hand-off files and harness-counted rounds, no `max_rounds`
     "25fc6f157b7de4999b70efe3419eff984a7c4c1a650ecd8c140d51d7fea8788f", // dev builds only: `max_rounds` and hand-off files, before `reminder` and `handoff_note`
-    "9ab165938ad24e6f4471495826c0fcf941fbf706fad1d598eefe5deee80f5045", // compaction.max_context_length was seeded at 256000, before per-model automatic threshold
+    "9ab165938ad24e6f4471495826c0fcf941fbf706fad1d598eefe5deee80f5045", // compaction.max_context_length was seeded at 256000, before the automatic threshold
   ],
   tools: [
     "238440586ad2e075bde04948cf8dc9876301da538aafeb8926cd9c6a5738081b", // before run_subagent's `thinking_level` (#306)

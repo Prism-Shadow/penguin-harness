@@ -70,7 +70,6 @@ import { useSearchParams } from "react-router";
 import type {
   CredentialInfo,
   DefaultModelOffer,
-  ModelPricingDto,
   ModelProtocolDetectRequest,
   ModelRefDto,
   ModelsResponse,
@@ -486,11 +485,6 @@ export interface RowState {
   cacheWrite: string;
   output: string;
   /**
-   * The pricing object as loaded from `GET /models`, kept so saving an untouched or non-price-edited
-   * row preserves four-bucket `input` and `tiers` while editing a legacy three-bucket row upgrades it.
-   */
-  originalPricing?: ModelPricingDto;
-  /**
    * The running promotion the server reports for this row: a fraction off the list price above
    * (0.5 = half price), stored outside the config file and applied when usage is priced. Absent
    * when the row has none.
@@ -730,7 +724,6 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
   if (m.envKey !== undefined) row.envKey = m.envKey;
   if (m.envKeyMasked !== undefined) row.envKeyMasked = m.envKeyMasked;
   if (m.credential) row.credential = m.credential;
-  if (m.pricing) row.originalPricing = m.pricing;
   if (m.discount !== undefined) row.discount = m.discount;
   return row;
 }
@@ -906,43 +899,7 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
     Number.isFinite(cwr) &&
     Number.isFinite(out)
   ) {
-    const orig = row.originalPricing;
-    if (
-      orig !== undefined &&
-      cr === orig.cacheRead &&
-      cwr === orig.cacheWrite &&
-      out === orig.output
-    ) {
-      entry.pricing = {
-        ...(orig.input !== undefined ? { input: orig.input } : {}),
-        cacheRead: cr,
-        cacheWrite: cwr,
-        ...(orig.cacheWriteInherited === true ? { cacheWriteInherited: true } : {}),
-        output: out,
-        ...(orig.tiers !== undefined ? { tiers: orig.tiers } : {}),
-      };
-    } else if (orig !== undefined && (orig.input !== undefined || orig.tiers !== undefined)) {
-      const nextInput =
-        orig.input === undefined
-          ? undefined
-          : cwr === orig.cacheWrite
-            ? orig.input
-            : orig.cacheWriteInherited === true
-              ? cwr
-              : orig.input;
-      entry.pricing = {
-        ...(nextInput !== undefined ? { input: nextInput } : {}),
-        cacheRead: cr,
-        cacheWrite: cwr,
-        ...(orig.cacheWriteInherited === true ? { cacheWriteInherited: true } : {}),
-        output: out,
-        ...(orig.tiers !== undefined ? { tiers: orig.tiers } : {}),
-      };
-    } else {
-      // Newly created rows and legacy three-bucket rows whose prices were edited in the dialog
-      // save as four-bucket (`input = cacheWrite`) so they use per-model automatic derivation.
-      entry.pricing = { input: cwr, cacheRead: cr, cacheWrite: cwr, output: out };
-    }
+    entry.pricing = { cacheRead: cr, cacheWrite: cwr, output: out };
   }
   // The promotion is never sent: the server keeps the stored one unless this entry renames
   // the row or changes its price.

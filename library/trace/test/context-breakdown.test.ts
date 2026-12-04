@@ -394,31 +394,14 @@ describe("compactionThresholdFor and compactionThresholdInfoFor", () => {
     expect(compactionThresholdFor(256_000, 200_000)).toBe(175_000);
   });
 
-  it("derives an automatic threshold from window and pricing tiers, preserving 256,000 on legacy three-bucket entries", () => {
+  it("derives an automatic threshold of min(256,000, window minus reserve) when unset", () => {
     expect(compactionThresholdInfoFor(undefined, 1_000_000)).toEqual({
       mode: "automatic",
-      threshold: 967_232,
+      threshold: 256_000,
     });
-    expect(
-      compactionThresholdInfoFor(undefined, 1_048_576, {
-        input: 2,
-        cache_read: 0.2,
-        output: 12,
-        tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 18 }],
-      }),
-    ).toEqual({
+    expect(compactionThresholdInfoFor(undefined, 200_000)).toEqual({
       mode: "automatic",
       threshold: 175_000,
-    });
-    expect(
-      compactionThresholdInfoFor(undefined, 1_000_000, {
-        cache_read: 0.2,
-        cache_write: 2,
-        output: 12,
-      }),
-    ).toEqual({
-      mode: "automatic",
-      threshold: 256_000,
     });
   });
 

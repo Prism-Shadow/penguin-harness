@@ -52,7 +52,6 @@ import {
   keyStatusText,
   nextPointers,
   rowRef,
-  rowToEntry,
   toRow,
   type RowState,
 } from "@prismshadow/penguin-library-model/web/models/models-page";
@@ -342,67 +341,6 @@ describe("toRow (DTO → row edit state)", () => {
     expect(fast.fastMode).toBe(true);
     const plain = toRow(dto({ provider: "custom", modelId: "local-qwen" }));
     expect(plain.fastMode).toBe(false);
-  });
-
-  it("Given four-bucket tiered or legacy three-bucket pricing, When round-tripped or edited through rowToEntry, Then four-bucket tiers stay intact and edited legacy rows upgrade to four-bucket", () => {
-    const tiered = toRow(
-      dto({
-        provider: "google",
-        modelId: "gemini-3.1-pro",
-        pricing: {
-          input: 2,
-          cacheRead: 0.2,
-          cacheWrite: 2,
-          output: 12,
-          tiers: [{ abovePromptTokens: 200_000, input: 4, cacheRead: 0.4, output: 18 }],
-        },
-      }),
-    );
-    expect(rowToEntry({ ...tiered, displayName: "Gemini Pro" }).pricing).toEqual({
-      input: 2,
-      cacheRead: 0.2,
-      cacheWrite: 2,
-      output: 12,
-      tiers: [{ abovePromptTokens: 200_000, input: 4, cacheRead: 0.4, output: 18 }],
-    });
-    // Editing only cacheWrite on a row with explicit input = 2 and cacheWrite = 2 keeps input = 2.
-    expect(rowToEntry({ ...tiered, cacheWrite: "4" }).pricing).toEqual({
-      input: 2,
-      cacheRead: 0.2,
-      cacheWrite: 4,
-      output: 12,
-      tiers: [{ abovePromptTokens: 200_000, input: 4, cacheRead: 0.4, output: 18 }],
-    });
-    // Whereas when cache_write was inherited on disk, editing cacheWrite updates input with it.
-    const inherited = toRow(
-      dto({
-        provider: "google",
-        modelId: "gemini-inherited",
-        pricing: { input: 2, cacheRead: 0.2, cacheWrite: 2, cacheWriteInherited: true, output: 12 },
-      }),
-    );
-    expect(rowToEntry({ ...inherited, cacheWrite: "3" }).pricing).toEqual({
-      input: 3,
-      cacheRead: 0.2,
-      cacheWrite: 3,
-      cacheWriteInherited: true,
-      output: 12,
-    });
-
-    const legacy = toRow(
-      dto({
-        provider: "anthropic",
-        modelId: "claude-opus-4-6",
-        pricing: { cacheRead: 0.5, cacheWrite: 6.25, output: 25 },
-      }),
-    );
-    expect(rowToEntry(legacy).pricing).toEqual({ cacheRead: 0.5, cacheWrite: 6.25, output: 25 });
-    expect(rowToEntry({ ...legacy, output: "30" }).pricing).toEqual({
-      input: 6.25,
-      cacheRead: 0.5,
-      cacheWrite: 6.25,
-      output: 30,
-    });
   });
 });
 

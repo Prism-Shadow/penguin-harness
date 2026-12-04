@@ -58,29 +58,16 @@ export function formatModelRef(ref: ModelRef): string {
   return `(provider=${ref.provider}, model_id=${ref.model_id})`;
 }
 
-/** One context-length rate tier on a Model's pricing (`tiers` in `.project_config.toml`). */
-export interface ModelPricingTier {
-  above_prompt_tokens: number;
-  input: number;
-  cache_read: number;
-  cache_write?: number;
-  output: number;
-}
-
 /**
- * Pricing for a single Model, in USD per million tokens.
+ * Pricing for a single Model: three price buckets, in USD per million tokens.
  * Docs: /docs/configuration § "Project config".
  */
 export interface ModelPricing {
   /** Pricing unit tag; currently only `usd_per_mtok` (USD per million tokens). */
   unit: "usd_per_mtok";
-  /** Plain uncached input rate (four-bucket pricing; absent on legacy three-bucket entries). */
-  input?: number;
   cache_read: number;
   cache_write: number;
   output: number;
-  /** Optional context-length surcharge tiers ordered by `above_prompt_tokens`. */
-  tiers?: ModelPricingTier[];
 }
 
 /**
@@ -1178,43 +1165,24 @@ export async function addModel(
   if (fastMode === true) {
     modelEntry.fast_mode = true;
   }
-  // Price buckets are merged field by field: an unspecified bucket keeps its existing value
-  // (the same policy as context_window/credential), while preserving raw three-bucket vs
-  // four-bucket shape (omitted `input`, omitted `cache_write` when `input` is present, and
-  // `tiers`) across unrelated updates.
-  const existingPricing = existing?.pricing as
-    (Omit<ModelPricing, "cache_write"> & { cache_write?: number }) | undefined;
-  const mergedPricing = {
-    ...existingPricing,
+  // The three price buckets are merged field by field: an unspecified bucket keeps its existing
+  // value (the same policy as context_window/credential); the unit is fixed to usd_per_mtok, and
+  // the complete pricing is written as long as any bucket is present.
+  const mergedPricing: Partial<ModelPricing> = {
+    ...existing?.pricing,
     ...entry.pricing,
   };
   if (
-    mergedPricing.input !== undefined ||
     mergedPricing.cache_read !== undefined ||
     mergedPricing.cache_write !== undefined ||
     mergedPricing.output !== undefined
   ) {
-    const hasExplicitCacheRead =
-      entry.pricing?.cache_read !== undefined ||
-      (existingPricing !== undefined && Object.hasOwn(existingPricing, "cache_read"));
-    const hasExplicitCacheWrite =
-      entry.pricing?.cache_write !== undefined ||
-      (existingPricing !== undefined && Object.hasOwn(existingPricing, "cache_write"));
-    const isOutputOnly =
-      mergedPricing.input === undefined && !hasExplicitCacheRead && !hasExplicitCacheWrite;
-    const nextPricing: Record<string, unknown> = {
+    modelEntry.pricing = {
       unit: "usd_per_mtok",
-      ...(mergedPricing.input !== undefined ? { input: mergedPricing.input } : {}),
-      ...(!isOutputOnly ? { cache_read: mergedPricing.cache_read ?? 0 } : {}),
-      ...(!isOutputOnly && (mergedPricing.input === undefined || hasExplicitCacheWrite)
-        ? { cache_write: mergedPricing.cache_write ?? 0 }
-        : {}),
+      cache_read: mergedPricing.cache_read ?? 0,
+      cache_write: mergedPricing.cache_write ?? 0,
       output: mergedPricing.output ?? 0,
-      ...(mergedPricing.tiers !== undefined
-        ? { tiers: mergedPricing.tiers.map((tier) => ({ ...tier })) }
-        : {}),
     };
-    modelEntry.pricing = nextPricing as unknown as ModelPricing;
   }
   // Inline credential entry: fields not provided keep their existing value, cleared ones go.
   const apiKey = ownField(entry.api_key, existing?.api_key);

@@ -21,19 +21,16 @@
  * something a render test would catch.
  */
 import {
-  compactionPricingKey,
   effectiveMaxContextLength,
   resolveCompactionThreshold,
   resolveContextWindow as resolveCoreContextWindow,
 } from "@prismshadow/penguin-core/context-limits";
 import type {
-  CompactionPricingLike,
   CompactionThresholdMode,
   ResolvedCompactionThreshold,
 } from "@prismshadow/penguin-core/context-limits";
 
-export { compactionPricingKey };
-export type { CompactionPricingLike, CompactionThresholdMode, ResolvedCompactionThreshold };
+export type { CompactionThresholdMode, ResolvedCompactionThreshold };
 
 /**
  * The Agent's configured `compaction.max_context_length`: `null` when unset (automatic per-model
@@ -74,17 +71,16 @@ export function configuredCompactionLimit(
 export function resolveGaugeCompaction(
   compactionLimit: ConfiguredCompactionLimit | undefined,
   contextWindow: number | string | undefined | null,
-  pricing?: CompactionPricingLike,
 ): ResolvedCompactionThreshold | null {
   if (compactionLimit === undefined) return null;
   const windowTokens = resolveContextWindow(contextWindow);
-  return resolveCompactionThreshold(compactionLimit, windowTokens, pricing);
+  return resolveCompactionThreshold(compactionLimit, windowTokens);
 }
 
 /**
  * Upper bound the context ring, its panel header and its bar are all drawn against: the
- * effective compaction threshold — derived automatically from the model's window and pricing tiers
- * when unset (`null`), or the manual threshold capped by what the window leaves room for — so a
+ * effective compaction threshold — derived automatically from the model's window when unset
+ * (`null`), or the manual threshold capped by what the window leaves room for — so a
  * full ring means "compaction is about to fire".
  *
  * Falls back to the resolved window in the two cases where no threshold applies: compaction
@@ -94,10 +90,9 @@ export function resolveGaugeCompaction(
 export function contextFillBasis(
   compactionLimit: ConfiguredCompactionLimit | undefined,
   contextWindow: number | string | undefined | null,
-  pricing?: CompactionPricingLike,
 ): number {
   const windowTokens = resolveContextWindow(contextWindow);
-  const resolved = resolveGaugeCompaction(compactionLimit, windowTokens, pricing);
+  const resolved = resolveGaugeCompaction(compactionLimit, windowTokens);
   return resolved?.threshold ?? windowTokens;
 }
 

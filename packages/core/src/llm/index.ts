@@ -43,14 +43,12 @@ export { ToolCallIdAllocator, stripToolCallIdSuffix } from "./tool-call-ids.js";
 export {
   DEFAULT_CONTEXT_WINDOW,
   DEFAULT_MAX_CONTEXT_LENGTH,
-  LEGACY_THREE_BUCKET_MAX_CONTEXT_LENGTH,
   MIN_USABLE_CONTEXT_WINDOW,
   OUTPUT_SAFETY_MARGIN,
   MIN_OUTPUT_TOKENS,
   COMPACTION_RESERVE_MIN,
   COMPACTION_RESERVE_MAX,
   compactionReserve,
-  compactionPricingKey,
   resolveContextWindow,
   approximateTokens,
   approximateMessagesTokens,
@@ -58,9 +56,4 @@ export {
   resolveCompactionThreshold,
   effectiveMaxContextLength,
 } from "./context-limits.js";
-export type {
-  CompactionPricingLike,
-  CompactionPricingTierLike,
-  CompactionThresholdMode,
-  ResolvedCompactionThreshold,
-} from "./context-limits.js";
+export type { CompactionThresholdMode, ResolvedCompactionThreshold } from "./context-limits.js";

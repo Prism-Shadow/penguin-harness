@@ -82,7 +82,6 @@ import {
   MIN_COMPACTION_THRESHOLD,
   S,
   THRESHOLD_STEP,
-  compactionPricingKey,
   failureNode,
   formatPercent,
   getSessionContext,
@@ -93,7 +92,6 @@ import {
   thresholdCappedByWindow,
   thresholdFraction,
   thresholdFromPointer,
-  type CompactionPricingLike,
   type CompactionThresholdMode,
   type ConfiguredCompactionLimit,
 } from "@prismshadow/penguin-web/internal";
@@ -180,7 +178,6 @@ function thresholdModeLabel(
 export function ContextGauge({
   now,
   window: win,
-  pricing,
   compactionLimit,
   unknown = false,
   sessionId,
@@ -189,10 +186,9 @@ export function ContextGauge({
 }: {
   now: number;
   window?: number;
-  pricing?: CompactionPricingLike;
   /**
    * The Agent's configured `compaction.max_context_length` (`null` when unset so the threshold is
-   * derived automatically from the model's window and pricing tiers). Omitting it makes the ring
+   * derived automatically from the model's window). Omitting it makes the ring
    * fill against the model window instead — which is what the subagent composer does: it has no
    * Session-level Agent config at hand.
    */
@@ -210,7 +206,7 @@ export function ContextGauge({
   onChangeCompactionLimit?: (maxContextLength: number | null) => Promise<void>;
 }) {
   const windowTokens = resolveContextWindow(win);
-  const localResolved = resolveGaugeCompaction(compactionLimit, windowTokens, pricing);
+  const localResolved = resolveGaugeCompaction(compactionLimit, windowTokens);
   const [open, setOpen] = useState(false);
   // The threshold gesture, held here rather than inside the panel because the panel's own
   // dismissal has to stand down while one is in flight: `usePortalPanel` takes Esc on the
@@ -231,7 +227,7 @@ export function ContextGauge({
       : compactionLimit === null
         ? "auto"
         : String(compactionLimit);
-  const contextKey = `${sessionId ?? ""}|${windowTokens}|${limitKey}|${compactionPricingKey(pricing)}|${reloadTick}`;
+  const contextKey = `${sessionId ?? ""}|${windowTokens}|${limitKey}|${reloadTick}`;
   const activeReport = reported !== null && reported.key === contextKey ? reported : null;
   const cutAt = activeReport ? activeReport.threshold : (localResolved?.threshold ?? null);
   const localMode = activeReport ? activeReport.mode : (localResolved?.mode ?? null);
@@ -357,7 +353,7 @@ function ContextPanel({
   onReportCompaction,
 }: {
   sessionId: string;
-  /** Changes on Session, model window/pricing, Agent config refresh, or threshold save, triggering a fresh snapshot. */
+  /** Changes on Session, model window, Agent config refresh, or threshold save, triggering a fresh snapshot. */
   contextKey: string;
   now: number;
   /** The ring's own basis, shown until the server's reading of the threshold arrives. */

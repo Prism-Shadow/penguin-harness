@@ -124,7 +124,7 @@ client_type = "openai-image"
 | `vision` | boolean | `true` | Whether the model accepts image input |
 | `max_tokens` | number | The agent's `model.max_tokens` | Per-model max output Tokens; overrides the agent's `model.max_tokens` when set |
 | `fast_mode` | boolean | Off | Per-model fast mode (the provider's premium faster serving tier) |
-| `pricing` | table | — | Price buckets (`input`, `cache_read`, `cache_write`, `output`; legacy entries store `cache_read` / `cache_write` / `output`, and `tiers` may declare `above_prompt_tokens` surcharge tiers), in USD per million Tokens (`unit = "usd_per_mtok"`). Always the list price |
+| `pricing` | table | — | Three price buckets, `cache_read` / `cache_write` / `output`, in USD per million Tokens (`unit = "usd_per_mtok"`). Always the list price |
 | `api_key` | string | The group key, where it reaches the entry; with none, the client's own environment variable when no `base_url` resolves or it is the client's default endpoint | Inline credential, this model's own |
 | `base_url` | string | The group's; with neither, the client's default endpoint | Custom base URL, this model's own |
 | `created_at` | string | — | When `api_key` was written (ISO 8601); a display field maintained by the interface layer |
@@ -355,7 +355,7 @@ What the policy does buy: a destructive one-liner does not run without a person'
 | `model.max_tokens` | `32000` | Output Token ceiling per Request |
 | `model.thinking_level` | `medium` | The thinking level each model context opens at, unless the Session pins one |
 | `model.timeoutMs` | `600000` | **Idle** budget for a Request, in milliseconds |
-| `compaction.max_context_length` | — (automatic) | Context Token threshold that triggers compaction; omitted derives from the model's window and pricing tiers |
+| `compaction.max_context_length` | — (automatic) | Context Token threshold that triggers compaction; omitted derives it from the model's window |
 | `compaction.max_session_turns` | `-1` | Cumulative Session turn threshold |
 | `compaction.mode` | `summarize` | `summarize` / `discard` |
 | `compaction.prompt` | Built-in template | Prompt used for summarize compaction |
@@ -383,7 +383,7 @@ What the policy does buy: a destructive one-liner does not run without a person'
 - `model.max_tokens`: `-1` means no cap (the provider default). Each request clamps the effective value to the model's `context_window` minus the estimated input, so a small-window model is never asked for more than fits.
 - `model.thinking_level`: `none` / `low` / `medium` / `high` / `xhigh` / `max`. The level is fixed for a model context, so a change lands at the next compaction. Without this field, the Project's `[default_chat]` `thinking_level` applies, then `medium`.
 - `model.timeoutMs`: the longest wait for the next upstream event, reset by every event. It is not a cap on the request's total duration. It bounds the wait to connect and receive the first event, and the gaps between events. A model that keeps its reasoning off the wire spends its whole thinking phase inside that first gap, and so does a model behind a relay that consumes the thinking stream upstream and sends nothing until the answer starts. The default leaves room for both.
-- `compaction.max_context_length`: when omitted (the default for new agents), each Session derives an automatic threshold from its active model's `context_window` and context-length pricing tiers. The ceiling is the smaller of the usable window and the lowest surcharge boundary (`above_prompt_tokens` of 4096 or more where a bucket rate exceeds its base rate). Compaction subtracts a reserve from that ceiling: an eighth of the ceiling, at least 8192 and at most 32768 tokens (capped at half the ceiling on small windows), leaving room for the compaction request and summary. A flat-priced 1M-window model compacts at 967,232, a 1,048,576-window model with a surcharge above 200,000 compacts at 175,000, and a 32k-window model compacts at 24,576; legacy three-bucket model entries without an `input` price keep the earlier 256,000 cap until their pricing is updated. Setting a positive integer overrides tier boundaries and compacts at the smaller of that number and `context_window` minus the window's reserve. An entry without a usable `context_window` (unset or below 4096) assumes a 128000 window, i.e. 112,000 without tiers. `-1` (or `0` and below) turns this trigger off; a request the provider refuses as sent still hands the context off (see [When the provider refuses a request](#when-the-provider-refuses-a-request)).
+- `compaction.max_context_length`: when omitted (the default for new agents), each Session derives an automatic threshold from its active model: the smaller of 256,000 and the model's `context_window` minus a reserve of an eighth of the window, at least 8192 and at most 32768 tokens (capped at half the window on small windows), which leaves the compaction room for its own request and the summary. A small-window model therefore compacts inside its window (a 32k window at 24,576, a 200k one at 175,000), while a window of 288,768 or more fires at 256,000. A positive integer sets a manual threshold and compacts at the smaller of that number and `context_window` minus the window's reserve. An entry without a usable `context_window` (unset or below 4096) assumes a 128000 window, i.e. 112,000. `-1` (or `0` and below) turns this trigger off; a request the provider refuses as sent still hands the context off (see [When the provider refuses a request](#when-the-provider-refuses-a-request)).
 - `compaction.max_session_turns`: `-1` means unlimited.
 - `compaction.max_rounds`: a ceiling, not a plan. The harness counts the rounds, not the model; the default Prompt asks for about three and names no limit. `0` or less asks nothing again, so a first reply that is not the summary ends with the hand-off note: pair it with a Prompt that asks for text only. Each round re-reads the cached context at the cache-read price, about 0.75 M cached tokens per compaction at three rounds of a 250k context.
 - `compaction.prompt`, `compaction.reminder`, `compaction.handoff_note`: see [How a summarize compaction runs](#how-a-summarize-compaction-runs).
@@ -419,7 +419,7 @@ model:
   timeoutMs: 600000
 
 compaction:
-  # Omit max_context_length to derive automatically per model; set a positive integer to override, or -1 to disable.
+  # Omit max_context_length to derive it from each Session's model; set a positive integer to override, or -1 to disable.
   max_session_turns: -1
   mode: summarize
   max_rounds: 8

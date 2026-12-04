@@ -126,51 +126,6 @@ const refKey = (provider: string, modelId: string): string => `${provider}\u0000
 
 /** One of ours, with its credential — the whole point of the exercise. */
 function fromLocal(entry: ModelEntry): ModelUpdateEntry {
-  const rawPricing = entry.pricing;
-  const pricing = (() => {
-    if (rawPricing === undefined) return undefined;
-    const rawRecord = rawPricing as unknown as Record<string, unknown>;
-    const hasInput = typeof rawPricing.input === "number" && Number.isFinite(rawPricing.input);
-    const hasCacheRead =
-      Object.hasOwn(rawRecord, "cache_read") && typeof rawRecord.cache_read === "number";
-    const hasCacheWrite =
-      Object.hasOwn(rawRecord, "cache_write") && typeof rawRecord.cache_write === "number";
-    const rawTiers =
-      Array.isArray(rawPricing.tiers) && rawPricing.tiers.length > 0 ? rawPricing.tiers : undefined;
-    if (!hasInput && !hasCacheRead && !hasCacheWrite && rawTiers === undefined) {
-      return {
-        input: 0,
-        cacheRead: 0,
-        cacheWrite: 0,
-        outputOnly: true,
-        output: rawPricing.output,
-      };
-    }
-    const baseInput = hasInput ? rawPricing.input : undefined;
-    const baseCacheRead = hasCacheRead ? (rawRecord.cache_read as number) : 0;
-    const baseCacheWrite = hasCacheWrite ? (rawRecord.cache_write as number) : (baseInput ?? 0);
-    const tiers = rawTiers
-      ?.map((tier) => ({
-        abovePromptTokens: tier.above_prompt_tokens,
-        input: tier.input ?? baseInput ?? 0,
-        cacheRead: tier.cache_read ?? baseCacheRead,
-        ...(tier.cache_write !== undefined ? { cacheWrite: tier.cache_write } : {}),
-        output: tier.output ?? rawPricing.output,
-      }))
-      .sort((a, b) => a.abovePromptTokens - b.abovePromptTokens);
-    return {
-      ...(baseInput !== undefined ? { input: baseInput } : { legacyThreeBucket: true }),
-      cacheRead: baseCacheRead,
-      cacheWrite: baseCacheWrite,
-      ...(baseInput !== undefined && !hasCacheWrite ? { cacheWriteInherited: true } : {}),
-      output: rawPricing.output,
-      ...(tiers !== undefined && tiers.length > 0
-        ? { tiers }
-        : baseInput !== undefined
-          ? { tiers: [] }
-          : {}),
-    };
-  })();
   return {
     provider: entry.provider,
     modelId: entry.model_id,
@@ -180,7 +135,15 @@ function fromLocal(entry: ModelEntry): ModelUpdateEntry {
     ...(entry.vision !== undefined ? { vision: entry.vision } : {}),
     ...(entry.max_tokens !== undefined ? { maxTokens: entry.max_tokens } : {}),
     ...(entry.fast_mode === true ? { fastMode: true } : {}),
-    ...(pricing !== undefined ? { pricing } : {}),
+    ...(entry.pricing !== undefined
+      ? {
+          pricing: {
+            cacheRead: entry.pricing.cache_read,
+            cacheWrite: entry.pricing.cache_write,
+            output: entry.pricing.output,
+          },
+        }
+      : {}),
     // An entry with no inline key authenticates from THIS machine's environment
     // (ANTHROPIC_API_KEY and friends), and an environment variable is not ours to carry
     // anywhere. Omitted rather than cleared: the machine may have its own value for the same

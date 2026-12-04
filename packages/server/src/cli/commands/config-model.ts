@@ -173,18 +173,10 @@ export function registerConfigModelCommand(model: Command, t: Messages): void {
         return;
       }
       // Only collect explicitly given price fields, letting addModel merge them with the existing pricing per-field.
-      const existingEntry = getModel(before, ref);
       const pricing: Partial<ModelPricing> = {};
       if (opts.priceCacheRead !== undefined) pricing.cache_read = opts.priceCacheRead;
       if (opts.priceCacheWrite !== undefined) pricing.cache_write = opts.priceCacheWrite;
       if (opts.priceOutput !== undefined) pricing.output = opts.priceOutput;
-      if (Object.keys(pricing).length > 0 && existingEntry?.pricing?.input === undefined) {
-        const inferredInput =
-          opts.priceCacheWrite ??
-          existingEntry?.pricing?.cache_write ??
-          (opts.priceCacheRead !== undefined ? 0 : undefined);
-        if (inferredInput !== undefined) pricing.input = inferredInput;
-      }
       const cfg = await addModel(
         root,
         opts.projectId,

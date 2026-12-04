@@ -163,7 +163,6 @@ import {
   toggleSkillName,
 } from "@prismshadow/penguin-web/internal-hub";
 import type {
-  CompactionPricingLike,
   ComposerReference,
   ConfiguredCompactionLimit,
   DraftUploads,
@@ -621,7 +620,6 @@ export function ChatInput({
   turnThinkingLevel,
   onChangeTurnThinkingLevel,
   contextWindow,
-  modelPricing,
   compactionLimit,
   onChangeCompactionLimit,
   onOpenAgentSettings,
@@ -802,12 +800,9 @@ export function ChatInput({
   onChangeTurnThinkingLevel?: (level: string) => void;
   /** Model's context window (from models config; when not configured, the ring's cap falls back to 128000 via resolveContextWindow). */
   contextWindow?: number;
-  /** Model's pricing metadata (from models config; used to derive automatic surcharge-tier compaction thresholds). */
-  modelPricing?: CompactionPricingLike;
   /**
    * The Agent's CONFIGURED `compaction.max_context_length` (`null` when unset so the threshold is
-   * derived automatically from the model's window and pricing tiers), fetched alongside the Agent's
-   * thinking level. Absent where no Agent config is at hand (the draft and subagent composers, and
+   * derived automatically from the model's window), fetched alongside the Agent's thinking level. Absent where no Agent config is at hand (the draft and subagent composers, and
    * the moment before the fetch lands): the ring then falls back to the model window and the
    * notice cannot be raised at all.
    */
@@ -1219,9 +1214,10 @@ export function ChatInput({
   const stopAction = isStopAction(status, midRun);
   // Display-only model badge text (see the badge below): the catalog's display name when the
   // model is known, the raw id otherwise.
-  const currentModel = models?.find((x) => sameModelRef(x, modelRef));
-  const lockedModelLabel = currentModel ? modelLabel(currentModel) : (modelRef?.modelId ?? "…");
-  const activeModelPricing = modelPricing ?? currentModel?.pricing;
+  const lockedModelLabel = (() => {
+    const m = models?.find((x) => sameModelRef(x, modelRef));
+    return m ? modelLabel(m) : (modelRef?.modelId ?? "…");
+  })();
   // Read from the module set at every render, so a dismissal survives a trip away and back and
   // never suppresses another Session's or model's notice; a dismissal bumps the counter to render.
   const [, setDismissals] = useState(0);
@@ -2837,7 +2833,6 @@ export function ChatInput({
                 now={contextNow}
                 unknown={contextStale}
                 {...(contextWindow !== undefined ? { window: contextWindow } : {})}
-                {...(activeModelPricing !== undefined ? { pricing: activeModelPricing } : {})}
                 {...(compactionLimit !== undefined ? { compactionLimit } : {})}
                 {...(sessionId !== undefined ? { sessionId } : {})}
                 agentName={currentAgentName}

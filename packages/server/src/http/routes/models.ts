@@ -64,26 +64,6 @@ export function publishCredentialsUpdated(deps: ModelsRouteDeps, projectId: stri
   }
 }
 
-/**
- * EVERYTHING that follows a change to a Project's model config, in one place, so that no
- * path that writes it can forget one of the three: the whole-table PUT, the default switch,
- * and the key-minting flows all end here.
- *
- * - Effective-value semantics (mirrors the vault route): no hot swap into a Task already in
- *   flight, but every cached runtime in this Project is invalidated — the next Task on any
- *   of its Sessions re-resumes and reads the new api_key / base_url. Without this, a key
- *   edit would not reach a loaded Session until the 30-minute idle sweep or a restart.
- * - Live unlock: open tabs clear their auth-dead composer immediately (no reload needed).
- * - The machines run their own Agents against their own config, so a change here has to
- *   reach them or their Sessions keep failing on the old one — or start on the wrong default.
- *   Not awaited: the person editing is not the one who should wait for a set of ssh tunnels.
- */
-/**
- * Fingerprint of the fields in `.project_config.toml` that affect an already-loaded Session
- * runtime's client/credential/capability setup. `pricing`, `context_window`, and `display_name`
- * are re-read live from disk at compaction/rotation checkpoints without tearing down cached
- * Session runtimes.
- */
 function canonicalizeJsonValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalizeJsonValue);
   if (value !== null && typeof value === "object") {
@@ -109,6 +89,12 @@ function stripProviderTimestamps(providers: unknown): unknown {
   );
 }
 
+/**
+ * Fingerprint of the fields in `.project_config.toml` that shape an already-loaded Session
+ * runtime's client, credential and capabilities. `pricing` and `display_name` never reach a
+ * runtime, and `context_window` is re-read from disk at each compaction checkpoint and request,
+ * so an edit to only those three leaves cached Session runtimes in place.
+ */
 export function runtimeModelConfigFingerprint(table: Record<string, unknown>): string {
   const models = Array.isArray(table.models)
     ? table.models.map((entry) => {
@@ -133,6 +119,20 @@ export function runtimeModelConfigFingerprint(table: Record<string, unknown>): s
   );
 }
 
+/**
+ * EVERYTHING that follows a change to a Project's model config, in one place, so that no
+ * path that writes it can forget one of the three: the whole-table PUT, the default switch,
+ * and the key-minting flows all end here.
+ *
+ * - Effective-value semantics (mirrors the vault route): no hot swap into a Task already in
+ *   flight, but every cached runtime in this Project is invalidated — the next Task on any
+ *   of its Sessions re-resumes and reads the new api_key / base_url. Without this, a key
+ *   edit would not reach a loaded Session until the 30-minute idle sweep or a restart.
+ * - Live unlock: open tabs clear their auth-dead composer immediately (no reload needed).
+ * - The machines run their own Agents against their own config, so a change here has to
+ *   reach them or their Sessions keep failing on the old one — or start on the wrong default.
+ *   Not awaited: the person editing is not the one who should wait for a set of ssh tunnels.
+ */
 export function modelConfigChanged(
   deps: ModelsRouteDeps,
   projectId: string,
@@ -293,95 +293,17 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
       if (p === null || typeof p !== "object" || Array.isArray(p)) {
         throw badRequest(`models[${i}].pricing must be an object.`);
       }
-      if (typeof p.output !== "number" || !Number.isFinite(p.output) || p.output < 0) {
-        throw badRequest(`models[${i}].pricing.output must be a non-negative number.`);
-      }
-      if (p.input !== undefined) {
-        if (typeof p.input !== "number" || !Number.isFinite(p.input) || p.input < 0) {
-          throw badRequest(`models[${i}].pricing.input must be a non-negative number.`);
+      for (const key of ["cacheRead", "cacheWrite", "output"] as const) {
+        const v = p[key];
+        if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+          throw badRequest(`models[${i}].pricing.${key} must be a non-negative number.`);
         }
       }
-      const isOutputOnly =
-        p.outputOnly === true ||
-        (p.input === undefined &&
-          p.cacheRead === undefined &&
-          p.cacheWrite === undefined &&
-          p.tiers === undefined);
-      if (isOutputOnly) {
-        entry.pricing = {
-          input: 0,
-          cacheRead: 0,
-          cacheWrite: 0,
-          outputOnly: true,
-          output: p.output,
-        };
-      } else {
-        for (const key of ["cacheRead", "cacheWrite"] as const) {
-          const v = p[key];
-          if (v === undefined && key === "cacheWrite" && typeof p.input === "number") continue;
-          if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
-            throw badRequest(`models[${i}].pricing.${key} must be a non-negative number.`);
-          }
-        }
-        let tiers: NonNullable<ModelUpdateEntry["pricing"]>["tiers"];
-        if (p.tiers !== undefined) {
-          if (!Array.isArray(p.tiers)) {
-            throw badRequest(`models[${i}].pricing.tiers must be an array.`);
-          }
-          let prevAbove = 0;
-          tiers = p.tiers.map((rawTier, ti) => {
-            if (rawTier === null || typeof rawTier !== "object" || Array.isArray(rawTier)) {
-              throw badRequest(`models[${i}].pricing.tiers[${ti}] must be an object.`);
-            }
-            const t = rawTier as Record<string, unknown>;
-            const above = t.abovePromptTokens;
-            if (typeof above !== "number" || !Number.isInteger(above) || above <= prevAbove) {
-              throw badRequest(
-                `models[${i}].pricing.tiers[${ti}].abovePromptTokens must be a strictly increasing positive integer.`,
-              );
-            }
-            prevAbove = above;
-            for (const key of ["input", "cacheRead", "output"] as const) {
-              const v = t[key];
-              if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
-                throw badRequest(
-                  `models[${i}].pricing.tiers[${ti}].${key} must be a non-negative number.`,
-                );
-              }
-            }
-            if (t.cacheWrite !== undefined) {
-              const cw = t.cacheWrite;
-              if (typeof cw !== "number" || !Number.isFinite(cw) || cw < 0) {
-                throw badRequest(
-                  `models[${i}].pricing.tiers[${ti}].cacheWrite must be a non-negative number.`,
-                );
-              }
-            }
-            return {
-              abovePromptTokens: above,
-              input: t.input as number,
-              cacheRead: t.cacheRead as number,
-              ...(t.cacheWrite !== undefined ? { cacheWrite: t.cacheWrite as number } : {}),
-              output: t.output as number,
-            };
-          });
-        }
-        const cacheWriteInherited =
-          typeof p.input === "number" &&
-          (p.cacheWrite === undefined || p.cacheWriteInherited === true);
-        entry.pricing = {
-          ...(p.input !== undefined
-            ? { input: p.input as number }
-            : p.legacyThreeBucket === true
-              ? { legacyThreeBucket: true }
-              : {}),
-          cacheRead: p.cacheRead as number,
-          cacheWrite: (p.cacheWrite ?? p.input) as number,
-          ...(cacheWriteInherited ? { cacheWriteInherited: true } : {}),
-          output: p.output,
-          ...(tiers !== undefined ? { tiers } : {}),
-        };
-      }
+      entry.pricing = {
+        cacheRead: p.cacheRead as number,
+        cacheWrite: p.cacheWrite as number,
+        output: p.output as number,
+      };
     }
     // The promotion stored for this row (null clears it); the service checks the range.
     if (m.discount !== undefined) {

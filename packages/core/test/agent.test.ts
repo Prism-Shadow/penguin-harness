@@ -1124,31 +1124,16 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     }
   });
 
-  it("Given a newly initialized Agent without max_context_length, When model pricing or the Session's model changes, Then automatic compaction threshold updates live", async () => {
+  it("Given a newly initialized Agent without max_context_length, When the model's window or the Session's model changes, Then the automatic compaction threshold updates live", async () => {
     await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
       provider: "google",
-      model_id: "gemini-3.1-pro-preview",
-      context_window: 1_048_576,
-      pricing: {
-        unit: "usd_per_mtok",
-        input: 2,
-        cache_read: 0.2,
-        cache_write: 2,
-        output: 12,
-        tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 18 }],
-      },
+      model_id: "gemini-200k",
+      context_window: 200_000,
     });
     await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
       provider: "openai",
-      model_id: "gpt-flat-1m",
-      context_window: 1_000_000,
-      pricing: {
-        unit: "usd_per_mtok",
-        input: 2.5,
-        cache_read: 0.25,
-        cache_write: 2.5,
-        output: 15,
-      },
+      model_id: "gpt-32k",
+      context_window: 32_768,
     });
     await setProviderConnection(tmpRoot, DEFAULT_PROJECT_ID, "google", {
       api_key: "sk-google",
@@ -1170,7 +1155,7 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     const session = await agent.createSession({
       workspaceDir: ws,
       provider: "google",
-      modelId: "gemini-3.1-pro-preview",
+      modelId: "gemini-200k",
     });
     try {
       const readCompaction = (
@@ -1181,28 +1166,21 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
         }
       ).engineDeps.readCompaction!;
 
-      // Surcharge tier above 200k -> 175,000
+      // 200,000 window: window minus its 25,000 reserve.
       expect((await readCompaction()).maxContextLength).toBe(175_000);
 
-      // Editing .project_config.toml pricing tiers updates the live checkpoint reader without rotation.
+      // Editing the entry's context_window in .project_config.toml updates the live checkpoint
+      // reader without rotation; a 1M window is bounded at 256,000.
       await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
         provider: "google",
-        model_id: "gemini-3.1-pro-preview",
+        model_id: "gemini-200k",
         context_window: 1_048_576,
-        pricing: {
-          unit: "usd_per_mtok",
-          input: 2,
-          cache_read: 0.2,
-          cache_write: 2,
-          output: 12,
-          tiers: [{ above_prompt_tokens: 100_000, input: 4, cache_read: 0.4, output: 18 }],
-        },
       });
-      expect((await readCompaction()).maxContextLength).toBe(87_500);
+      expect((await readCompaction()).maxContextLength).toBe(256_000);
 
-      // Switching an empty Session to the flat-priced 1M model moves the threshold to 967,232.
-      await drain(session.switchModel({ provider: "openai", modelId: "gpt-flat-1m" }));
-      expect((await readCompaction()).maxContextLength).toBe(967_232);
+      // Switching an empty Session to the 32k model moves the threshold with it.
+      await drain(session.switchModel({ provider: "openai", modelId: "gpt-32k" }));
+      expect((await readCompaction()).maxContextLength).toBe(24_576);
     } finally {
       session.dispose();
     }

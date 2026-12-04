@@ -30,42 +30,11 @@ export interface PlatformCatalogPricing {
   output: number;
 }
 
-/** One context-length rate tier on a model's stored pricing. */
-export interface ModelPricingTierDto {
-  abovePromptTokens: number;
-  input: number;
-  cacheRead: number;
-  cacheWrite?: number;
-  output: number;
-}
-
-/** One model's stored price (from .project_config.toml's `[[models]]` `pricing`). */
+/** One model's stored price (from .project_config.toml's `[models.<id>]`). */
 export interface ModelPricingDto {
-  /** Present on four-bucket (and output-only) entries; absent on legacy three-bucket entries. */
-  input?: number;
   cacheRead: number;
   cacheWrite: number;
-  /** True when `cache_write` is omitted on disk and inherited from `input`. */
-  cacheWriteInherited?: boolean;
   output: number;
-  /** Optional context-length surcharge tiers ordered by `abovePromptTokens`. */
-  tiers?: ModelPricingTierDto[];
-}
-
-/**
- * One model's price update in `PUT /api/projects/:p/models`: accepts four-bucket (`input` set,
- * optional `cacheWrite` inheriting `input`, optional `tiers`), legacy three-bucket (`cacheRead`,
- * `cacheWrite`, `output`), or output-only (`output` alone).
- */
-export interface ModelPricingUpdateDto {
-  input?: number;
-  cacheRead?: number;
-  cacheWrite?: number;
-  cacheWriteInherited?: boolean;
-  outputOnly?: boolean;
-  legacyThreeBucket?: boolean;
-  output: number;
-  tiers?: ModelPricingTierDto[];
 }
 
 // ---------------------------------------------------------------------------
@@ -257,7 +226,7 @@ export interface ModelUpdateEntry {
   maxTokens?: number;
   /** Per-model fast mode: only `true` is persisted; omitted or `false` clears the annotation (absent = off). */
   fastMode?: boolean;
-  pricing?: ModelPricingUpdateDto;
+  pricing?: ModelPricingDto;
   /**
    * Promotion to store for this row, a fraction in (0, 1) off `pricing`; `null` clears it. Omitted
    * keeps the stored promotion — unless this entry renames the row or changes its pricing, which

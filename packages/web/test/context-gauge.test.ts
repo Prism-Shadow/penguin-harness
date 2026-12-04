@@ -2,10 +2,10 @@
 /**
  * ContextGauge, ContextPanel, and ThresholdDialog (library/session/src/web/chat/context-gauge.tsx):
  *
- * - Given an Agent with an unset compaction threshold (`compactionLimit: null`) on a tiered 1M
- *   model, when the composer ring renders and its panel opens, the ring fills against the
- *   automatic tier threshold (`175k`) and the panel shows `Auto 175k` alongside `Max context 1M`.
- * - Given an Agent with a manual threshold (`256k`), when the user opens the threshold dialog from
+ * - Given an Agent with an unset compaction threshold (`compactionLimit: null`) on a 1M model,
+ *   when the composer ring renders and its panel opens, the ring fills against the automatic
+ *   threshold (`256k`) and the panel shows `Auto 256k` alongside `Max context 1M`.
+ * - Given an Agent with a manual threshold (`400k`), when the user opens the threshold dialog from
  *   the panel and clicks "Use automatic" (or clears the field and saves), `onChangeCompactionLimit`
  *   is called with `null` and the panel reloads into automatic mode.
  * - Given a server context report with `compactionThreshold: null` (`disabled` or `null`), even if
@@ -20,14 +20,6 @@ import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { button, click, dialogs, field, mount, type, unmountAll, waitFor } from "./helpers/dom";
 import { json, stubFetch } from "./helpers/fetch";
-
-const TIERED_PRICING = {
-  input: 2,
-  cacheRead: 0.2,
-  cacheWrite: 2,
-  output: 12,
-  tiers: [{ abovePromptTokens: 200_000, input: 4, cacheRead: 0.4, output: 18 }],
-};
 
 function contextPayload(
   overrides: Partial<
@@ -45,7 +37,7 @@ function contextPayload(
     topTools: [],
     topFiles: [],
     contextClosed: false,
-    compactionThreshold: 175_000,
+    compactionThreshold: 256_000,
     compactionThresholdMode: "automatic",
     ...overrides,
   };
@@ -58,19 +50,18 @@ describe("ContextGauge and ThresholdDialog", () => {
     await unmountAll();
   });
 
-  it("Given automatic mode on a tiered 1M model, When the panel opens, Then ring and panel report Auto 175k", async () => {
+  it("Given automatic mode on a 1M model, When the panel opens, Then ring and panel report Auto 256k", async () => {
     stubFetch((req) =>
       req.path === "/api/sessions/s-auto/context"
         ? json(
-            contextPayload({ compactionThreshold: 175_000, compactionThresholdMode: "automatic" }),
+            contextPayload({ compactionThreshold: 256_000, compactionThresholdMode: "automatic" }),
           )
         : json({}, 404),
     );
     await mount(
       h(ContextGauge, {
-        now: 87_500,
+        now: 128_000,
         window: 1_000_000,
-        pricing: TIERED_PRICING,
         compactionLimit: null,
         sessionId: "s-auto",
         agentName: "Helper",
@@ -79,12 +70,12 @@ describe("ContextGauge and ThresholdDialog", () => {
 
     const ring = document.querySelector<HTMLButtonElement>("button[aria-controls]")!;
     expect(ring.getAttribute("aria-label")).toContain("50%");
-    expect(ring.getAttribute("aria-label")).toContain("87.5k/175k");
+    expect(ring.getAttribute("aria-label")).toContain("128k/256k");
 
     await click(ring);
-    await waitFor(() => document.body.textContent?.includes("Auto 175k") === true);
-    expect(document.body.textContent).toContain("87.5k / 175k");
-    expect(document.body.textContent).toContain("Auto 175k");
+    await waitFor(() => document.body.textContent?.includes("Auto 256k") === true);
+    expect(document.body.textContent).toContain("128k / 256k");
+    expect(document.body.textContent).toContain("Auto 256k");
     expect(document.body.textContent).toContain("Max context 1M");
   });
 
@@ -94,9 +85,9 @@ describe("ContextGauge and ThresholdDialog", () => {
       req.path === "/api/sessions/s-manual/context"
         ? json(
             mode === "manual"
-              ? contextPayload({ compactionThreshold: 256_000, compactionThresholdMode: "manual" })
+              ? contextPayload({ compactionThreshold: 400_000, compactionThresholdMode: "manual" })
               : contextPayload({
-                  compactionThreshold: 175_000,
+                  compactionThreshold: 256_000,
                   compactionThresholdMode: "automatic",
                 }),
           )
@@ -107,8 +98,7 @@ describe("ContextGauge and ThresholdDialog", () => {
       h(ContextGauge, {
         now: 64_000,
         window: 1_000_000,
-        pricing: TIERED_PRICING,
-        compactionLimit: 256_000,
+        compactionLimit: 400_000,
         sessionId: "s-manual",
         agentName: "Helper",
         onChangeCompactionLimit: async (val) => {
@@ -120,17 +110,17 @@ describe("ContextGauge and ThresholdDialog", () => {
 
     const ring = document.querySelector<HTMLButtonElement>("button[aria-controls]")!;
     await click(ring);
-    await waitFor(() => document.body.textContent?.includes("Manual 256k") === true);
+    await waitFor(() => document.body.textContent?.includes("Manual 400k") === true);
 
-    await click(button("Manual 256k"));
+    await click(button("Manual 400k"));
     expect(dialogs()).toHaveLength(1);
     await click(button(en.chat.contextThresholdUseAutomatic));
     await waitFor(() => dialogs().length === 0);
     expect(savedValues).toEqual([null]);
-    await waitFor(() => document.body.textContent?.includes("Auto 175k") === true);
+    await waitFor(() => document.body.textContent?.includes("Auto 256k") === true);
 
     // Clearing the number input and clicking Save also commits null.
-    await click(button("Auto 175k"));
+    await click(button("Auto 256k"));
     expect(dialogs()).toHaveLength(1);
     const input = field(en.chat.contextThresholdField);
     await type(input, "");
@@ -155,7 +145,6 @@ describe("ContextGauge and ThresholdDialog", () => {
         h(ContextGauge, {
           now: 50_000,
           window: 1_000_000,
-          pricing: TIERED_PRICING,
           compactionLimit: 175_000,
           sessionId: "s-off",
           agentName: "Helper",
@@ -187,7 +176,6 @@ describe("ContextGauge and ThresholdDialog", () => {
       h(ContextGauge, {
         now: 50_000,
         window: 200_000,
-        pricing: TIERED_PRICING,
         compactionLimit: 600_000,
         sessionId: "s-capped",
         agentName: "Helper",

@@ -205,17 +205,7 @@ function modelsServer(
             ...(entry.displayName !== undefined ? { displayName: entry.displayName } : {}),
             ...(entry.contextWindow !== undefined ? { contextWindow: entry.contextWindow } : {}),
             ...(entry.clientType !== undefined ? { clientType: entry.clientType } : {}),
-            ...(entry.pricing !== undefined
-              ? {
-                  pricing: {
-                    ...(entry.pricing.input !== undefined ? { input: entry.pricing.input } : {}),
-                    cacheRead: entry.pricing.cacheRead ?? 0,
-                    cacheWrite: entry.pricing.cacheWrite ?? entry.pricing.input ?? 0,
-                    output: entry.pricing.output,
-                    ...(entry.pricing.tiers !== undefined ? { tiers: entry.pricing.tiers } : {}),
-                  },
-                }
-              : {}),
+            ...(entry.pricing !== undefined ? { pricing: entry.pricing } : {}),
             ...(keepsPromotion ? { discount: before.discount } : {}),
             ...(typeof entry.baseUrl === "string"
               ? { credential: { baseUrl: entry.baseUrl } }

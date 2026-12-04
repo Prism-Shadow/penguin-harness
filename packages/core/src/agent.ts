@@ -58,12 +58,7 @@ import {
   type ProjectConfig,
   type SystemConfig,
 } from "./state/index.js";
-import {
-  GenerativeModel,
-  ToolCallIdAllocator,
-  compactionPricingKey,
-  effectiveMaxContextLength,
-} from "./llm/index.js";
+import { GenerativeModel, ToolCallIdAllocator, effectiveMaxContextLength } from "./llm/index.js";
 import { unreachableModel } from "./llm/unreachable-model.js";
 import { Environment } from "./environment/index.js";
 import {
@@ -410,7 +405,7 @@ interface AssembledContext {
  */
 function resolveCompaction(
   config: CompactionConfig | undefined,
-  modelEntry: Pick<ModelEntry, "context_window" | "pricing"> | undefined,
+  modelEntry: Pick<ModelEntry, "context_window"> | undefined,
   scratchpadDir: string,
 ): CompactionSettings {
   // The texts' placeholder is substituted here, where the settings are read: each is user text
@@ -423,7 +418,6 @@ function resolveCompaction(
     maxContextLength: effectiveMaxContextLength(
       config?.max_context_length,
       modelEntry?.context_window,
-      modelEntry?.pricing,
     ),
     maxSessionTurns: config?.max_session_turns ?? -1,
     mode: config?.mode === "discard" ? "discard" : "summarize",
@@ -1089,7 +1083,7 @@ export class Agent {
    * tier and belongs to the context that was assembled from it; reading the file is not
    * licence to apply the rest of it mid-context.
    *
-   * The model's window and pricing shape come from the running context's `(provider, model_id)`
+   * The model's window comes from the running context's `(provider, model_id)`
    * entry (`modelEntry`, a getter because an in-session model switch moves it), refreshed from
    * `.project_config.toml` when that file changes on disk without touching any model-visible
    * prompt or tool schema. A parse that fails throws: the engine keeps the settings in force
@@ -1159,7 +1153,6 @@ export class Agent {
         effectiveEntry?.provider ?? "",
         effectiveEntry?.model_id ?? "",
         effectiveEntry?.context_window ?? "unknown",
-        compactionPricingKey(effectiveEntry?.pricing),
       ].join("|");
       if (cached !== null && key === cachedKey) return cached;
       cached = resolveCompaction(cachedAgentConfig.compaction, effectiveEntry, scratchpadDir);

@@ -264,7 +264,7 @@ async function sessionCompactionThreshold(
     const entry = (project.models ?? []).find(
       (m) => m.provider === row.provider && m.model_id === row.modelId,
     );
-    const info = compactionThresholdInfoFor(configured, entry?.context_window, entry?.pricing);
+    const info = compactionThresholdInfoFor(configured, entry?.context_window);
     return { compactionThreshold: info.threshold, compactionThresholdMode: info.mode };
   } catch {
     return { compactionThreshold: null, compactionThresholdMode: null };

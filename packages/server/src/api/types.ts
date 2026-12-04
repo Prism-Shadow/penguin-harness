@@ -156,8 +156,6 @@ import type {
   ModelProtocolDetectResponse,
   ModelProtocolProbeDto,
   ModelPricingDto,
-  ModelPricingTierDto,
-  ModelPricingUpdateDto,
   ModelTestRequest,
   ModelTestResponse,
   ModelUpdateEntry,
@@ -1618,8 +1616,6 @@ export type {
   ModelProtocolDetectResponse,
   ModelProtocolProbeDto,
   ModelPricingDto,
-  ModelPricingTierDto,
-  ModelPricingUpdateDto,
   ModelTestRequest,
   ModelTestResponse,
   ModelUpdateEntry,
@@ -2372,8 +2368,8 @@ export type {
 export interface SessionContextResponse extends SessionContextParts {
   /**
    * Occupancy (tokens) at which this Session's next Request triggers context compaction: derived
-   * automatically from the active model's `context_window` and `pricing` when
-   * `compaction.max_context_length` is unset, or the Agent's manual threshold capped by what the
+   * automatically from the active model's `context_window` when `compaction.max_context_length`
+   * is unset, or the Agent's manual threshold capped by what the
    * model's window leaves room for. Null when compaction is disabled (`<= 0`) or when the Agent's
    * config could not be read.
    */

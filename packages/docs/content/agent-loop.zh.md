@@ -377,7 +377,7 @@ interface CompactionSettings {
 
 请求被拒后的交接同样记为 reason `context`，但它不由这些设置触发：无论设置如何都会发生，阈值关闭与 `discard` 模式也不例外（见[请求被拒时的交接](#请求被拒时的交接)）。
 
-省略 `compaction.max_context_length` 时（新建 Agent 的默认状态），`context` 触发的生效阈值按当前模型的 `context_window` 与上下文分段计价自动推导：`ceiling - reserve(ceiling)`，其中 `ceiling` 取可用窗口与最低加价档起点（`above_prompt_tokens` 不小于 4096 且单价高于基础档）中的较小值，`reserve` 为 `ceiling` 的八分之一，限制在 8192–32768 Token 且不超过 `ceiling` 的一半（尚未带 `input` 单价的旧版三桶模型条目在更新计价前仍保留 256,000 上限）。预留是压缩本身在上限下方需要的空间：触发压缩那一轮尚未发出的输出、压缩 Prompt、模型写出的摘要，以及一段余量。无分段加价的 1M 窗口模型在 967,232 处压缩，超过 200,000 加价的模型在 175,000 处压缩，32k 的本地 vLLM 在 24,576 处压缩。填写正数 `compaction.max_context_length` 时改为手动阈值，上限为 `context_window - reserve(context_window)`；`0` 或更小关闭该触发方式。条目没有可用的 `context_window`（未配置或小于 4096）时，按 128000 的假定窗口推导，无分段时即 112,000。
+省略 `compaction.max_context_length` 时（新建 Agent 的默认状态），`context` 触发的生效阈值为自动阈值：取 256,000 与「当前模型 `context_window` − 预留」中的较小者。预留为窗口的八分之一，至少 8192、至多 32768 Token（且不超过窗口的一半），是压缩本身在窗口下方需要的空间：触发压缩那一轮尚未发出的输出、压缩 Prompt、模型写出的摘要，以及一段余量。32k 的本地 vLLM 因此在 24,576 处压缩，200k 窗口的模型在 175,000 处压缩；窗口不小于 288,768 的模型则在 256,000 处触发。填写正数 `compaction.max_context_length` 时改为手动阈值，上限为「`context_window` − 同一预留」；`0` 或更小关闭该触发方式。条目没有可用的 `context_window`（未配置或小于 4096）时，按 128000 的假定窗口推导，即 112,000。
 
 两种模式：
 

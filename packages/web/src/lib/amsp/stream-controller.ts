@@ -734,7 +734,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       }
       case "credentials_updated":
         // The Project's model table or credentials changed (Models page / API save): notify open
-        // views so cached model metadata (`contextWindow`, `pricing.tiers`) refreshes without reload.
+        // views so cached model metadata (`contextWindow`) refreshes without reload.
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("penguin-credentials-updated"));
         }

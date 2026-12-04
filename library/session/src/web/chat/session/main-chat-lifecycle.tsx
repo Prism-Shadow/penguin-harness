@@ -842,7 +842,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
 
   // Refetch model metadata in place (without blanking `models` first) when the Project's model
   // table changes in this tab (`onModelsChanged`), via SSE (`credentials_updated`), or on window
-  // focus so edited `contextWindow` or `pricing.tiers` updates the composer gauge immediately.
+  // focus so an edited `contextWindow` updates the composer gauge immediately.
   useEffect(() => {
     if (!projectId) return;
     let cancelled = false;

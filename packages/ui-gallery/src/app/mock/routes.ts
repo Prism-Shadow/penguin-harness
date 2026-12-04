@@ -1778,7 +1778,6 @@ router
     const info = resolveCompactionThreshold(
       agentConfig?.compaction?.maxContextLength,
       model?.contextWindow,
-      model?.pricing,
     );
     return {
       ...store.f.context,

@@ -103,7 +103,7 @@ export function formatModelRows(
         ? `client_type=${effective.clientType}${sourceMark(effective.clientTypeSource)}`
         : "",
       pricing: entry.pricing
-        ? `price=${entry.pricing.cache_read ?? 0}/${entry.pricing.cache_write ?? entry.pricing.input ?? 0}/${entry.pricing.output}`
+        ? `price=${entry.pricing.cache_read}/${entry.pricing.cache_write}/${entry.pricing.output}`
         : "",
       api_key: `api_key=${displayedKey(entry, effective, cfg.providers?.[entry.provider], env)}`,
       base_url: effective.baseUrl

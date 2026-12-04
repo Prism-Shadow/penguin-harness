@@ -31,7 +31,6 @@ import {
 } from "@prismshadow/penguin-core";
 import type {
   AmspRecord,
-  CompactionPricingLike,
   ResolvedCompactionThreshold,
   SessionMetaPayload,
   ToolCallOutputPayload,
@@ -256,14 +255,13 @@ export function buildContextBreakdown(messages: AmspRecord[]): SessionContextPar
  * threshold is automatic, manually configured, or disabled.
  *
  * Delegates directly to core's {@link resolveCompactionThreshold}, using the same `4,096`
- * usable-window floor (`128,000` fallback) and pricing-tier derivation as the Agent runtime.
+ * usable-window floor (`128,000` fallback) and automatic cap as the Agent runtime.
  */
 export function compactionThresholdInfoFor(
   configured: number | null | undefined,
   contextWindow: number | undefined,
-  pricing?: CompactionPricingLike,
 ): ResolvedCompactionThreshold {
-  return resolveCompactionThreshold(configured, contextWindow, pricing);
+  return resolveCompactionThreshold(configured, contextWindow);
 }
 
 /**
@@ -273,7 +271,6 @@ export function compactionThresholdInfoFor(
 export function compactionThresholdFor(
   configured: number | null | undefined,
   contextWindow: number | undefined,
-  pricing?: CompactionPricingLike,
 ): number | null {
-  return compactionThresholdInfoFor(configured, contextWindow, pricing).threshold;
+  return compactionThresholdInfoFor(configured, contextWindow).threshold;
 }
