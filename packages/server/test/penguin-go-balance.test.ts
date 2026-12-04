@@ -16,8 +16,8 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MODEL_CATALOG } from "../src/model-catalog/index.js";
-import { ModelBalances, readBalance } from "../src/services/model-balance.js";
-import type { ModelBalanceDeps } from "../src/services/model-balance.js";
+import { ModelBalances, readBalance } from "@prismshadow/penguin-library-model/model-balance";
+import type { ModelBalanceDeps } from "@prismshadow/penguin-library-model/model-balance";
 import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import type { FetchFake } from "./fixtures/fetch.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";

@@ -209,6 +209,19 @@
     "./web/session-list/pinned-sessions": "./src/web/session-list/pinned-sessions.ts",
     "./web/session-list/row-actions": "./src/web/session-list/row-actions.ts",
     "./web/session-list/workspace-registry": "./src/web/session-list/workspace-registry.ts",
+    "./web/schedules": "./src/web/schedules/index.ts",
+    "./web/schedules/main-dock-panel": "./src/web/schedules/main-dock-panel.tsx",
+    "./web/schedules/module": "./src/web/schedules/module.ts",
+    "./web/schedules/schedule-ai-modal": "./src/web/schedules/schedule-ai-modal.tsx",
+    "./web/schedules/schedule-describe": "./src/web/schedules/schedule-describe.ts",
+    "./web/schedules/schedule-dock-panel": "./src/web/schedules/schedule-dock-panel.tsx",
+    "./web/schedules/schedule-form-modal": "./src/web/schedules/schedule-form-modal.tsx",
+    "./web/schedules/schedule-panel": "./src/web/schedules/schedule-panel.tsx",
+    "./web/schedules/schedule-panel-state": "./src/web/schedules/schedule-panel-state.ts",
+    "./web/schedules/schedule-store": "./src/web/schedules/schedule-store.ts",
+    "./web/schedules/schedule-suggestions": "./src/web/schedules/schedule-suggestions.tsx",
+    "./web/schedules/schedule-upsert": "./src/web/schedules/schedule-upsert.ts",
+    "./web/schedules/session-row-mark": "./src/web/schedules/session-row-mark.ts",
     "./web/*": "./src/web/*"
   },
   "scripts": {
@@ -220,6 +233,7 @@
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
     "hono": "4.13.13",
     "smol-toml": "^1.9.1"

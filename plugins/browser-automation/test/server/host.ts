@@ -4,5 +4,5 @@
  * own copy throws included), and the host's generic fake of the desktop shell's port. The
  * plugin's code never imports either.
  */
-export { handleError } from "../../../../packages/server/src/http/errors.js";
+export { handleError } from "@prismshadow/penguin-library-http/errors";
 export { FakePort } from "../../../../packages/server/test/helpers/fake-shell-port.js";

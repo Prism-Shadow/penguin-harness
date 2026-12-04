@@ -52,7 +52,7 @@ import {
   buildModelSwitchMessage,
 } from "@prismshadow/amsp/markers";
 import type { AmspRecord, SessionMetaPayload, TokenCounts } from "@prismshadow/penguin-core";
-import { decodeCursor, encodeCursor } from "../src/services/message-window.js";
+import { decodeCursor, encodeCursor } from "@prismshadow/penguin-library-trace/message-window";
 import { MESSAGES_PAGE_MAX_BYTES } from "../src/services/trace-service.js";
 import type { TraceService } from "../src/services/trace-service.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
