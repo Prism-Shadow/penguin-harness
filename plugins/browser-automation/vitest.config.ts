@@ -13,11 +13,17 @@ import { defineConfig } from "vitest/config";
 const server = (file: string) =>
   fileURLToPath(new URL(`../../packages/server/src/${file}`, import.meta.url));
 
+const library = (file: string) => fileURLToPath(new URL(`../../library/${file}`, import.meta.url));
+
 export default defineConfig({
   resolve: {
     alias: {
       "@prismshadow/penguin-server/plugin": server("plugin/index.ts"),
       "@prismshadow/penguin-server/api": server("api/types.ts"),
+      // The server-half suites borrow the App's error handler through host.ts, which imports
+      // the library subpath the way the host does; the plugin does not depend on that
+      // package (it reaches it only through the host), so the subpath points at its source.
+      "@prismshadow/penguin-library-http/errors": library("http/src/errors.ts"),
     },
   },
   // The server's margins, which these suites had there (packages/server/vitest.config.ts): the

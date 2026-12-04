@@ -54,8 +54,6 @@ import {
   useUpdateBadges,
   dismissTodo,
   refreshProjectTodos,
-} from "@prismshadow/penguin-web/internal-hub";
-import {
   S,
   useDocumentTitle,
   formatMoney,

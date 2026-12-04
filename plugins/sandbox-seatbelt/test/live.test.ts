@@ -9,10 +9,10 @@
  * same behavioral bar.
  */
 import { afterAll, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
-import { CommandSessionManager } from "@prismshadow/penguin-core";
+import { CommandSessionManager, bundledRipgrepDir } from "@prismshadow/penguin-core";
 import type { SandboxPolicy } from "@prismshadow/penguin-core/plugin";
 import { canonicalPath, createSeatbeltProvider } from "../src/index.js";
 import { mustRun } from "../../../scripts/must-run.mjs";
@@ -110,6 +110,44 @@ describe.skipIf(!usable)("penguin-seatbelt live enforcement (host-gated)", () =>
       expect(masked.out).toMatch(DENIED);
     } finally {
       rmSync(secretDir, { recursive: true, force: true });
+    }
+  });
+
+  it("bundled rg: a bare `rg` runs from the PATH fallback under read-only and workspace-write", async () => {
+    // A login profile and vault whose PATH holds only a shell, so `rg` can come from nowhere
+    // but the bundled directory core appends to the end of PATH.
+    expect(bundledRipgrepDir()).not.toBeNull();
+    const home = canonicalPath(mkdtempSync(path.join(tmpdir(), "penguin-seatbelt-rg-")));
+    try {
+      const shellOnly = path.join(home, ".shell-bin");
+      mkdirSync(shellOnly);
+      for (const tool of ["bash", "sh"]) symlinkSync(`/bin/${tool}`, path.join(shellOnly, tool));
+      for (const rc of [".bash_profile", ".profile", ".zprofile"]) {
+        writeFileSync(path.join(home, rc), `export PATH='${shellOnly}'\n`);
+      }
+      writeFileSync(path.join(home, "needle.txt"), "alpha\nbeta- bundled-needle -gamma\n");
+      for (const mode of ["read-only", "workspace-write"] as const) {
+        const confined = new CommandSessionManager({
+          vault: { HOME: home, ZDOTDIR: home, PATH: shellOnly },
+          confineSpawn: () => (argv, opts) =>
+            provider.confine(argv, { mode, workspaceRoot: canonicalPath(opts.workspaceDir) }),
+          workspaceDir: home,
+        });
+        try {
+          const session = confined.spawn({
+            cmd: "rg --no-config -n bundled-needle needle.txt",
+            cwd: home,
+          });
+          let out = "";
+          for await (const chunk of session.collect(15000)) out += chunk;
+          if (session.running) session.kill();
+          expect(out, mode).toContain("2:beta- bundled-needle -gamma");
+        } finally {
+          confined.dispose();
+        }
+      }
+    } finally {
+      rmSync(home, { recursive: true, force: true });
     }
   });
 

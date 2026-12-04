@@ -16,17 +16,17 @@ import type { ModuleTree, ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { DatabaseSync } from "node:sqlite";
 import type { ServerHmrHost } from "../src/hmr/platform.js";
 import type { ChannelHub } from "../src/runtime/channel.js";
-import type { DesktopService } from "../src/services/desktop-service.js";
+import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AuthService } from "../src/auth/service.js";
 import type { AdminService } from "../src/services/admin-service.js";
 import type { ProjectService } from "../src/services/project-service.js";
-import type { ProjectAccess } from "../src/services/project-access.js";
+import type { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import type { ProjectConfigService } from "../src/services/project-config-service.js";
 import type { ModelOAuthService } from "../src/services/model-oauth-service.js";
 import type { AgentService } from "../src/services/agent-service.js";
 import type { AgentConfigService } from "../src/services/agent-config-service.js";
 import type { MemoryService } from "../src/services/memory-service.js";
-import type { SessionService } from "../src/services/session-service.js";
+import type { SessionService } from "@prismshadow/penguin-library-session/session-service";
 import type {
   PricingLookup,
   UsageService,

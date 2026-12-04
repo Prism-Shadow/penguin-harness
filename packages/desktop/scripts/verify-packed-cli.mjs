@@ -146,7 +146,11 @@ const requiredTargets =
         .filter(Boolean)
     : verifyArgv.includes("--desktop-pack")
       ? desktopPackTargets(process.platform)
-      : [];
+      : verifyArgv.includes("--host-pack")
+        ? // `electron-builder --dir` without an arch flag (CI's runtime job) packs this host's
+          // architecture only, even on macOS where a release packs both.
+          [`${process.platform}-${process.arch}`]
+        : [];
 
 const problems = [];
 const verifiedTargets = new Set();

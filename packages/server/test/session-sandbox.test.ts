@@ -14,7 +14,10 @@ import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/session
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionSandbox } from "../src/api/types.js";
 import { SandboxService } from "../src/sandbox/index.js";
-import { applySandboxPick, sessionSandboxOf } from "../src/services/session-service.js";
+import {
+  applySandboxPick,
+  sessionSandboxOf,
+} from "@prismshadow/penguin-library-session/session-service";
 
 const sqlite = process.getBuiltinModule("node:sqlite");
 

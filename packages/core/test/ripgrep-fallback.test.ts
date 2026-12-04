@@ -10,8 +10,8 @@
  *   install directories into a validated absolute cache root outside `/tmp` (falling back to the
  *   home cache when a configured cache root is relative or under `/tmp`).
  * - `exec_command` invokes bare `rg` against a controlled `.bash_profile`, resolving bundled `rg`
- *   when absent on PATH, yielding to a profile-installed host `rg`, and running inside real
- *   `createSeatbeltProvider` `read-only` and `workspace-write` sandboxes on macOS.
+ *   when absent on PATH, and yielding to a profile-installed host `rg`. Running it inside real
+ *   Seatbelt sandboxes is the `sandbox-seatbelt` plugin's live suite.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
@@ -31,8 +31,7 @@ import {
   resolveBundledRipgrepDir,
   setRipgrepAssetsSource,
 } from "../src/environment/tools/command/index.js";
-import type { SpawnConfiner, ToolConfig } from "../src/interfaces/index.js";
-import type { SandboxProvider } from "../src/plugin/index.js";
+import type { ToolConfig } from "../src/interfaces/index.js";
 
 const POSIX = process.platform !== "win32";
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -54,6 +53,15 @@ function execConfig(): ToolConfig {
     ],
     mcpServers: [],
   };
+}
+
+/**
+ * The command's `$PATH`, read between markers: a login shell may write host profile noise (an
+ * `/etc/profile` line naming a tool the stripped PATH lacks) into the same output.
+ */
+async function execPath(env: Environment): Promise<string> {
+  const out = await runExec(env, 'printf "<<PATH:%s:PATH>>" "$PATH"');
+  return /<<PATH:(.*):PATH>>/s.exec(out)?.[1] ?? out;
 }
 
 async function runExec(env: Environment, cmd: string): Promise<string> {
@@ -234,7 +242,10 @@ describe("resolveBundledRipgrepDir & ensureSafeRipgrepDir", () => {
         }),
       );
 
-      const member = "node_modules/@vscode/ripgrep-linux-s390x/bin/rg";
+      // The host's own platform (so the staged path is absolute for it) with an arch no host
+      // carries, so the only way to find `rg` is the store's archive.
+      const binName = process.platform === "win32" ? "rg.exe" : "rg";
+      const member = `node_modules/@vscode/ripgrep-${process.platform}-s390x/bin/${binName}`;
       const payload = Buffer.from("#!/bin/sh\necho hmr-store-rg\n");
       await writeFile(path.join(archivesDir, "ripgrep.tgz"), makeSingleMemberTgz(member, payload));
 
@@ -243,7 +254,6 @@ describe("resolveBundledRipgrepDir & ensureSafeRipgrepDir", () => {
       await writeFile(emptyEntry, "");
 
       const resolved = resolveBundledRipgrepDir({
-        platform: "linux",
         arch: "s390x",
         selfUrl: pathToFileURL(cliBundle).href,
         argv1: emptyEntry,
@@ -252,7 +262,7 @@ describe("resolveBundledRipgrepDir & ensureSafeRipgrepDir", () => {
       });
       expect(resolved).not.toBeNull();
       expect(resolved!.startsWith(safeCacheRoot)).toBe(true);
-      expect(existsSync(path.join(resolved!, "rg"))).toBe(true);
+      expect(existsSync(path.join(resolved!, binName))).toBe(true);
     } finally {
       await rm(isolated, { recursive: true, force: true });
     }
@@ -315,8 +325,8 @@ describe.skipIf(!POSIX)("exec_command integration with bare `rg`", () => {
       vault: { HOME: ws, ZDOTDIR: ws, PATH: shellOnlyBin },
     });
     try {
-      const pathOut = await runExec(envWithoutHostRg, 'printf "%s" "$PATH"');
-      expect(pathOut.trim()).toBe(`${shimDir}:${shellOnlyBin}:${bundledRipgrepDir()}`);
+      const pathOut = await execPath(envWithoutHostRg);
+      expect(pathOut).toBe(`${shimDir}:${shellOnlyBin}:${bundledRipgrepDir()}`);
 
       const matchOut = await runExec(
         envWithoutHostRg,
@@ -327,8 +337,8 @@ describe.skipIf(!POSIX)("exec_command integration with bare `rg`", () => {
       for (const rc of [".bash_profile", ".profile", ".zprofile"]) {
         await writeFile(path.join(ws, rc), 'export PATH=""\n');
       }
-      const emptyProfilePath = await runExec(envWithoutHostRg, 'printf "%s" "$PATH"');
-      expect(emptyProfilePath.trim()).toBe(`${shimDir}:${bundledRipgrepDir()}`);
+      const emptyProfilePath = await execPath(envWithoutHostRg);
+      expect(emptyProfilePath).toBe(`${shimDir}:${bundledRipgrepDir()}`);
       const emptyMatch = await runExec(
         envWithoutHostRg,
         "rg --no-config -n bundled-needle needle.txt",
@@ -362,55 +372,10 @@ describe.skipIf(!POSIX)("exec_command integration with bare `rg`", () => {
     });
     try {
       const out = await runExec(envWithHostRg, "rg bundled-needle needle.txt");
-      expect(out.trim()).toBe("host-rg-wins");
+      expect(out).toContain("host-rg-wins");
+      expect(out).not.toContain("bundled-needle");
     } finally {
       envWithHostRg.dispose();
     }
   });
-
-  it.skipIf(process.platform !== "darwin")(
-    "executes bare bundled `rg` inside real `createSeatbeltProvider` `read-only` and `workspace-write` sandboxes",
-    async (ctx) => {
-      const seatbelt = "/usr/bin/sandbox-exec";
-      const probe = spawnSync(
-        seatbelt,
-        ["-p", "(version 1) (allow default) (deny file-write*)", "--", "true"],
-        { stdio: "ignore" },
-      );
-      if (probe.status !== 0) {
-        ctx.skip();
-        return;
-      }
-
-      for (const rc of [".bash_profile", ".profile", ".zprofile"]) {
-        await writeFile(path.join(ws, rc), `export PATH='${shellOnlyBin}'\n`);
-      }
-      const seatbeltMod = (await import(
-        pathToFileURL(path.join(REPO_ROOT, "plugins", "sandbox-seatbelt", "dist", "index.js")).href
-      )) as { createSeatbeltProvider: (opts: { runner: string }) => SandboxProvider };
-      const provider = seatbeltMod.createSeatbeltProvider({ runner: seatbelt });
-
-      for (const mode of ["read-only", "workspace-write"] as const) {
-        const confiner: SpawnConfiner = (argv, opts) => ({
-          argv: provider.confine(argv, {
-            mode,
-            workspaceRoot: opts.workspaceDir,
-            writableTemp: true,
-          }).argv,
-        });
-        const confinedEnv = new Environment({
-          workspaceDir: ws,
-          toolConfig: execConfig(),
-          vault: { HOME: ws, ZDOTDIR: ws, PATH: shellOnlyBin },
-          confineSpawn: () => confiner,
-        });
-        try {
-          const out = await runExec(confinedEnv, "rg --no-config -n bundled-needle needle.txt");
-          expect(out, mode).toContain("2:beta- bundled-needle -gamma");
-        } finally {
-          confinedEnv.dispose();
-        }
-      }
-    },
-  );
 });

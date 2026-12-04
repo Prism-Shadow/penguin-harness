@@ -16,7 +16,7 @@ import type {
   ActivityCursor,
   SessionListOrder,
   SessionListPaging,
-} from "../services/session-service.js";
+} from "@prismshadow/penguin-library-session/session-service";
 
 export {
   badRequest,

@@ -86,8 +86,8 @@ import {
   useAgentAvatarSrc,
 } from "@prismshadow/penguin-web/internal";
 
-import { AiCreateButtons, AiCreateModal } from "@prismshadow/penguin-web/features/ai-create";
-import type { AiExample } from "@prismshadow/penguin-web/features/ai-create";
+import { AiCreateButtons, AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
+import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
 
 import { appTriggerId, AppTile, FolderTile, MENU_PX, type TileMark } from "./app-tile";
 import {

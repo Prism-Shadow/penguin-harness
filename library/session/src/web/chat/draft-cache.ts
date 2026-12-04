@@ -64,7 +64,7 @@ export interface DraftCache {
   /** The composer's switches on in this draft (prompt-modes.ts); on send they move to the Session it creates. */
   promptHooks?: string[];
   /**
-   * This text was composed by a "Create with AI" surface (features/ai-create/ai-bridge.ts), not
+   * This text was composed by a "Create with AI" surface (library/agent/src/web/ai-create/ai-bridge.ts), not
    * typed by anyone: it seeds exactly one draft and dies with it. The mark rides in the cache
    * because the draft page must survive a reload, and it makes the two owners of the slot treat
    * the prompt differently from user content — parkActiveDraft drops it instead of parking it as
