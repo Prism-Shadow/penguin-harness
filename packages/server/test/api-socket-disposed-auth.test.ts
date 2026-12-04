@@ -10,7 +10,7 @@ import { serve } from "@hono/node-server";
 import { WebSocket } from "ws";
 import { expect, it } from "vitest";
 import { apiClient, createTestApp, loginAdmin, loginUser, provisionUser } from "./helpers.js";
-import { attachTerminalWebSocket } from "../src/terminal/ws.js";
+import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { apiSocketPath } from "../src/socket/ref.js";
 import type { Reassembly } from "../src/hmr/capabilities.js";
 

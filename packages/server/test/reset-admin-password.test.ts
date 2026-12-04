@@ -8,7 +8,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { hashPassword, verifyPassword } from "../src/auth/password.js";
+import { hashPassword, verifyPassword } from "@prismshadow/penguin-library-auth/password";
 import { ADMIN_USER_ID } from "../src/auth/service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";

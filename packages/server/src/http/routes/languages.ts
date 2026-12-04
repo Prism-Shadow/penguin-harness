@@ -10,7 +10,7 @@
  */
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { LanguageIndexResponse } from "../../api/types.js";
 import type { Languages } from "../../languages/service.js";
 

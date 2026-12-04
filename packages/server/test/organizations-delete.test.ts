@@ -32,9 +32,9 @@ import type {
   OrganizationDeleteResponse,
   OrganizationsResponse,
 } from "../src/api/types.js";
-import { ORG_CONFIG_DEFAULTS } from "../src/organization/files.js";
-import { orgChartPath } from "../src/organization/paths.js";
-import { OrgStore, TRASH_DIR } from "../src/organization/store.js";
+import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
+import { orgChartPath } from "@prismshadow/penguin-library-organization/paths";
+import { OrgStore, TRASH_DIR } from "@prismshadow/penguin-library-organization/store";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 

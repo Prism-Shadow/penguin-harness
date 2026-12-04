@@ -10,7 +10,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { AgentAvatarResponse } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { AgentConfig } from "../../mechanisms/agents.js";
 import type { Access } from "@prismshadow/penguin-library-project";
 import { parseAvatarDataUrl } from "@prismshadow/penguin-library-agent/avatar-file";
@@ -20,7 +20,7 @@ import {
   readAgentAvatar,
   writeAgentAvatar,
 } from "@prismshadow/penguin-library-agent/agent-avatar";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest, readJson, requireValidId } from "../validate.js";
 
 /** What this route group reaches — bound by its module (services/agent-routes.ts). */

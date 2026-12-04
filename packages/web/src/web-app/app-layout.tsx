@@ -16,14 +16,16 @@ import type { Location } from "react-router";
 import type { ReactNode } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
-import * as dock from "../features/dock";
-import { PageArea } from "../features/page-workspace";
+import * as dock from "@prismshadow/penguin-library-session/web";
+import { PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
 import { AppShell, Drawer, MobileTopBar, Notice, UpdateDot } from "@prismshadow/penguin-ui";
 import * as api from "../api/endpoints";
 import { nagsAboutInitialPassword } from "../lib/account-menu";
 import { useSidebarWidth } from "../lib/sidebar-width";
 import { S } from "../lib/strings";
 import { onCommand } from "../lib/shortcuts/dispatcher";
+import { onAiChatRequested } from "@prismshadow/penguin-web/internal";
+import { useAiBridge } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { useWebAppLayers } from "./index";
 import { webAppDeps } from "./deps";
 import { useAuth } from "../state/auth";
@@ -58,6 +60,8 @@ export function AppLayout(props: LayoutProps) {
 }
 function ShellLayout({ renderRoute }: LayoutProps) {
   const fullScreen = !!usePageWorkspace()?.exitFullScreen;
+  const { openAiChat } = useAiBridge();
+  useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
   const background = useBackground();
   const { user, desktopMode, sessionVia } = useAuth();
   const { sidebar, drafts } = webAppDeps.useDeps();

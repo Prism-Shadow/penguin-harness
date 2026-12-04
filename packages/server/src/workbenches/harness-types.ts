@@ -26,7 +26,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
-import { renderDts } from "../plugin/iface-check.js";
+import { renderDts } from "@prismshadow/penguin-library-plugin/iface-check";
 import { IDLE_RELEASE_MS } from "./subscribe.js";
 
 export const HARNESS_DIR = ".harness";
@@ -42,6 +42,8 @@ export type WorkbenchRequest = Parameters<WorkbenchMain["handle"]>[0];
 export type WorkbenchResponse = Awaited<ReturnType<WorkbenchMain["handle"]>>;
 export interface WorkbenchModuleCtx<Use> {
   use: Use;
+  /** This workbench's page id (\`page-YYYY-MM-DD-HH-mm-ss-<8 hex>\`), which its Sessions record as their \`source\`. */
+  readonly pageId: string;
   /** Runs when the tree is disposed (a reload, a removal, the platform going away). */
   effect(dispose: () => void): void;
 }
@@ -108,8 +110,8 @@ headers, declare its return type (\`Promise<WorkbenchResponse>\`) so they are no
 \`\`\`
 
 One entry per tab, beside the chat of this Agent; \`key\` is unique in the workbench; \`src\` is a
-file under \`ui/\`. \`"contributes": {}\` is a server-only workbench with no UI — also how a UI is
-taken away again.
+file under \`ui/\`. The renderer is always \`iframe\`: a tab naming any other fails the load.
+\`"contributes": {}\` is a server-only workbench with no UI — also how a UI is taken away again.
 
 ## Pages in TSX
 

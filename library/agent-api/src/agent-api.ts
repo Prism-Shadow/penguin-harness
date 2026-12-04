@@ -8,10 +8,13 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
-import type { ApprovalMode } from "@prismshadow/penguin-library-session";
+import type { ApprovalMode, ModelRefDto } from "@prismshadow/penguin-library-session";
 
 /** The default for API admission, preserved for Agents configured before this setting existed. */
 export const DEFAULT_API_CONCURRENT_RUNS = 4;
+
+/** Where the public group is mounted; the wire version is in the path. */
+export const AMSP_PREFIX = "/api/amsp/v1";
 
 /** One Agent's API settings row. */
 export interface AgentApiRow extends Omit<AgentApiSettings, "keys"> {
@@ -39,11 +42,12 @@ export interface AgentApiKeyRow {
 export type AgentApiPatch = AgentApiUpdateRequest;
 
 /** AgentApi: the mechanism AgentApiRepo implements. */
-/** From packages/server (api/types.ts): a provider+model pair. */
-export interface ModelRefDto {
-  provider: string;
-  modelId: string;
-}
+/**
+ * From packages/server (api/types.ts): a provider+model pair. The definition lives with the
+ * session contract (SessionInfo names it, services+http+cli restack S14); re-exported here
+ * unchanged.
+ */
+export { type ModelRefDto } from "@prismshadow/penguin-library-session";
 
 /** From packages/server (api/types.ts): the agent API tab's settings and the patch the
  * admin PATCH takes. The contract names them, so the types live with the contract. */

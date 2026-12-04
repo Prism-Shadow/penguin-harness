@@ -47,7 +47,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { HistoryFileFact } from "../src/api/types.js";
-import { TraceCache, dirNameOf, traceCacheAt } from "../src/machines/trace-cache.js";
+import {
+  TraceCache,
+  dirNameOf,
+  traceCacheAt,
+} from "@prismshadow/penguin-library-machine/trace-cache";
 import {
   HAVE_MAX_CHARS,
   anchorOf,
@@ -55,7 +59,7 @@ import {
   encodeHistoryHave,
   hiAnchorRange,
   loAnchorRange,
-} from "../src/services/history-wire.js";
+} from "@prismshadow/penguin-library-trace/history-wire";
 import { makeTempRoot, removeTempRoot } from "./helpers.js";
 
 const DAY = 24 * 60 * 60 * 1000;

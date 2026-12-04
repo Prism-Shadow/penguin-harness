@@ -8,32 +8,31 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { Hono } from "hono";
-import type { AmspRecord, BuiltinBenchmark } from "@prismshadow/penguin-core";
+import type { AmspRecord } from "@prismshadow/penguin-core";
+import { usePreinstallExclusions } from "@prismshadow/penguin-core";
 import { bootAppDeps, createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
 import type { ModuleTree, ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { DatabaseSync } from "node:sqlite";
 import type { ServerHmrHost } from "../src/hmr/platform.js";
 import type { ChannelHub } from "../src/runtime/channel.js";
-import type { DesktopService } from "../src/services/desktop-service.js";
+import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AuthService } from "../src/auth/service.js";
 import type { AdminService } from "../src/services/admin-service.js";
 import type { ProjectService } from "../src/services/project-service.js";
-import { ShippedBuiltinBenchmarkSeeds } from "../src/services/project-service.js";
-import type { ProjectAccess } from "../src/services/project-access.js";
+import type { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import type { ProjectConfigService } from "../src/services/project-config-service.js";
 import type { ModelOAuthService } from "../src/services/model-oauth-service.js";
 import type { AgentService } from "../src/services/agent-service.js";
 import type { AgentConfigService } from "../src/services/agent-config-service.js";
 import type { MemoryService } from "../src/services/memory-service.js";
-import type { SessionService } from "../src/services/session-service.js";
+import type { SessionService } from "@prismshadow/penguin-library-session/session-service";
 import type {
   PricingLookup,
   UsageService,
 } from "@prismshadow/penguin-library-observability/usage-service";
 import type { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/workspace-files-service";
 import type { PreviewTokenSigner } from "../src/services/preview-token.js";
-import type { BenchmarkService } from "@prismshadow/penguin-library-benchmark/benchmark-service";
 import type { SnapshotService } from "../src/services/snapshot-service.js";
 import type { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
@@ -55,21 +54,21 @@ import { SessionSources } from "../src/runtime/session-sources.js";
 import { TraceIndexService } from "../src/services/trace-index.js";
 import { TraceService } from "../src/services/trace-service.js";
 import type { TraceSessionIndex } from "../src/services/trace-service.js";
-import type { AppEnv } from "../src/auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { ADMIN_USER_ID } from "../src/auth/service.js";
 import type { ServerConfig } from "../src/config.js";
 import type { UserInfo } from "@prismshadow/penguin-library-auth";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import type { PluginHost } from "../src/plugin/host.js";
+import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { Replacements, ShellFrames } from "../src/hmr/capabilities.js";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
-import { hashPassword, ScryptHasher } from "../src/auth/password.js";
+import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
 import { CoreSessionLoaders, DefaultTitleGenerators } from "../src/runtime/session-manager.js";
 import type { TitleNotifier } from "../src/runtime/title-generator.js";
 import { UpdateCheckService } from "../src/services/update-check-service.js";
 import { RevealService } from "../src/services/reveal-path.js";
-import { NpmPluginPackages } from "../src/plugin/packages.js";
-import type { PluginPackages } from "../src/mechanisms/plugins.js";
+import { NpmPluginPackages } from "@prismshadow/penguin-library-plugin/packages";
+import type { PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { DefaultMessagingTuning } from "../src/runtime/messaging/module.js";
 import { FeishuSdkProvider } from "@prismshadow/penguin-library-messaging/feishu-connector";
 import type { FeishuSdk } from "@prismshadow/penguin-library-messaging/feishu-sdk";
@@ -84,13 +83,13 @@ import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messag
 import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { MachinesModule, machinesServerProxyRoutes } from "../src/machines/service.js";
 import { OrganizationModule } from "../src/runtime/organization/service.js";
-import { machinesRoutes } from "../src/http/routes/machines.js";
-import { MachineEventHub } from "../src/machines/event-hub.js";
-import { MachineSockets } from "../src/machines/machine-sockets.js";
+import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
+import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
+import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
 import { machineSessionForward } from "../src/machines/session-forward.js";
-import { machineHistory } from "../src/machines/history-routes.js";
-import type { HistorySync } from "../src/machines/history-sync.js";
-import { TraceCache } from "../src/machines/trace-cache.js";
+import { machineHistory } from "@prismshadow/penguin-library-machine/history-routes";
+import type { HistorySync } from "@prismshadow/penguin-library-machine/history-sync";
+import { TraceCache } from "@prismshadow/penguin-library-machine/trace-cache";
 import type { Access } from "@prismshadow/penguin-library-project";
 
 /** The roots {@link makeTempRoot} handed out that nothing has removed yet. */
@@ -228,7 +227,6 @@ export interface TestDeps {
   updateCheck: UpdateCheckService;
   workspaceFiles: WorkspaceFilesService;
   previewTokens: PreviewTokenSigner;
-  benchmarks: BenchmarkService;
   snapshots: SnapshotService;
   schedulesRepo: SchedulesRepo;
   errorsRepo: ErrorsRepo;
@@ -276,7 +274,6 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     updateCheck: api("ApiModule", "UpdateCheck"),
     workspaceFiles: api("WorkspaceModule", "WorkspaceFiles"),
     previewTokens: api("WorkspaceModule", "PreviewTokens"),
-    benchmarks: api("AgentsModule", "Benchmarks"),
     snapshots: api("AgentsModule", "Snapshots"),
     schedulesRepo: api("SessionRuntimeModule", "Schedules"),
     errorsRepo: api("ObservabilityModule", "ErrorLog"),
@@ -355,17 +352,16 @@ export interface TestAppOptions {
   nodes?: ReadonlyArray<readonly [ModuleClass, object]>;
   /** Test double: the password work factor (scrypt at full strength is seconds per hash). */
   passwordHashCost?: number;
-  /**
-   * Write the shipped built-in Benchmarks into every Project the app creates, as production
-   * does. Off by default: they are several hundred files and directories per Project — most
-   * of what a boot or a provisioned user writes — and only the scenarios about them read them.
-   * A list stands in for the shipped catalog: the packages a scenario wrote itself.
-   */
-  builtinBenchmarks?: boolean | readonly BuiltinBenchmark[];
   log?: (line: string) => void;
   now?: () => Date;
   /** The plugins this app boots with (their modules and replacements), as the runtime would have loaded them. */
   plugins?: PluginHost;
+  /**
+   * Preinstall `rsi-workbench` on each new Project's default_agent, as production does. Off by
+   * default: the host type-checks its workbench per Project (~1.1 s, ~415 MB RSS). TODO: a
+   * server-side compile cache keyed by workbench revision (needs design) would make this free.
+   */
+  preinstallRsiWorkbench?: boolean;
   /**
    * What a hot push carried, as the runtime reports it (`hmr.assetsDir()`): its `plugins/` prefix
    * is what makes a package built in. Set before the admin is seeded, so the adoption of
@@ -412,9 +408,6 @@ export function replacementsFor(
   const out: Array<readonly [ModuleClass, object]> = [];
   if (o.log) out.push([ConsoleLog, { line: o.log }]);
   if (o.now) out.push([SystemClock, { now: o.now }]);
-  if (o.builtinBenchmarks !== true) {
-    out.push([ShippedBuiltinBenchmarkSeeds, { benchmarks: o.builtinBenchmarks || [] }]);
-  }
   if (o.passwordHashCost !== undefined) {
     const cost = o.passwordHashCost;
     out.push([ScryptHasher, { hash: (password: string) => hashPassword(password, cost) }]);
@@ -498,6 +491,12 @@ export function replacementsFor(
   return out;
 }
 
+/**
+ * The budget of a hook that boots apps with `preinstallRsiWorkbench`: every Project they create
+ * installs and type-checks the workbench, about 13 s each on the Windows runner (see the option).
+ */
+export const PRESET_WORKBENCH_HOOK_MS = process.platform === "win32" ? 180_000 : 30_000;
+
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const { beforeSeed, config, durableDatabase, ...rest } = options;
   const root = await makeTempRoot();
@@ -546,7 +545,9 @@ async function bootTestApp(
   root: string,
   options: Omit<TestAppOptions, "beforeSeed" | "config" | "durableDatabase">,
 ): Promise<TestApp> {
-  const { plugins, assetsDir, ...overrides } = options;
+  const { plugins, assetsDir, preinstallRsiWorkbench, ...overrides } = options;
+  // Library-wide, so it also covers the Projects this app creates later.
+  usePreinstallExclusions(preinstallRsiWorkbench === true ? [] : ["rsi-workbench"]);
   let boot: ServerBoot | undefined;
   try {
     boot = await bootAppDeps(

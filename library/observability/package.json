@@ -14,7 +14,9 @@
   },
   "files": [
     "dist",
-    "LICENSE"
+    "LICENSE",
+    "src/web",
+    "tsconfig.web.json"
   ],
   "type": "module",
   "main": "./dist/index.js",
@@ -47,7 +49,13 @@
     "./repos": {
       "types": "./dist/repos/index.d.ts",
       "import": "./dist/repos/index.js"
-    }
+    },
+    "./web": "./src/web/index.ts",
+    "./web/usage/errors-panel": "./src/web/usage/errors-panel.tsx",
+    "./web/usage/module": "./src/web/usage/module.ts",
+    "./web/usage/usage-charts": "./src/web/usage/usage-charts.tsx",
+    "./web/usage/usage-page": "./src/web/usage/usage-page.tsx",
+    "./web/usage/trend-chart": "./src/web/usage/trend-chart.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -64,6 +72,11 @@
     "@prismshadow/penguin-library-trace": "workspace:*"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-ui": "workspace:*",
+    "@types/react": "^19.1.0",
+    "react": "^19.1.0",
+    "react-router": "^8.3.0",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"

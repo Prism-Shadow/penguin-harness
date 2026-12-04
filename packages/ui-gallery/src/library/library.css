@@ -7,6 +7,11 @@
  */
 @import "../../../web/src/styles.css";
 @source "../../../web/src";
+/* The moved library web halves' markup the boards read carries class strings too. */
+@source "../../../../library/machine/src/web";
+@source "../../../../library/sandbox/src/web";
+@source "../../../../library/terminal/src/web";
+@source "../../../../library/workspace/src/web";
 @import "../foundations/foundations.css";
 /* The public sites' components and prose, for the 公开站点 board: scoped to their own classes. */
 @import "@prismshadow/penguin-ui/site.css";

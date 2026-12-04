@@ -75,6 +75,7 @@ import {
   readLibraryPackage,
   readPluginIcon,
   useInstalledPluginPrefix,
+  usePreinstallExclusions,
   usePushedPluginLibrary,
   workspacePluginRoot,
   type LibraryPlugin,
@@ -462,6 +463,27 @@ describe("the library's reading, on a fixture library", () => {
     expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["auto"]);
   });
 
+  it("leaves a plugin an embedder excluded out of the preinstalled set until the exclusion is lifted", async () => {
+    await library({
+      kept: {
+        content: { skills: ["kept"] },
+        files: { "skills/kept/SKILL.md": skillFile("kept", "2026.10.01.1") },
+      },
+      heavy: {
+        content: { skills: ["heavy"] },
+        files: { "skills/heavy/SKILL.md": skillFile("heavy", "2026.10.01.1") },
+      },
+    });
+    try {
+      usePreinstallExclusions(["heavy"]);
+      expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["kept"]);
+      expect(loadLibraryPlugins().map((p) => p.name)).toEqual(["heavy", "kept"]);
+    } finally {
+      usePreinstallExclusions([]);
+    }
+    expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["heavy", "kept"]);
+  });
+
   it("puts a plugin whose card sets defaultInstall: true, and only it, in the set every new Agent gets", async () => {
     await library({
       plain: {
@@ -691,7 +713,15 @@ describe("packages the operator installed on the server", () => {
     });
     const bare = libraryPlugin("bare")!;
     expect(bare).toMatchObject({ name: "bare", version: "0.1.0", description: "" });
-    for (const key of ["title", "shortDescription", "category", "icon", "quickStart", "hooks"]) {
+    for (const key of [
+      "title",
+      "shortDescription",
+      "category",
+      "icon",
+      "quickStart",
+      "onboarding",
+      "hooks",
+    ]) {
       expect(bare, key).not.toHaveProperty(key);
     }
     expect(bare.skills.map((s) => s.name)).toEqual(["bare"]);
@@ -712,6 +742,7 @@ describe("packages the operator installed on the server", () => {
           category: ["office-productivity"],
           title: "Notes",
           quickStart: { prompt: "Take a note.", skills: ["notes", "elsewhere"] },
+          onboarding: "missing-wb",
         },
       }),
     });
@@ -720,7 +751,9 @@ describe("packages the operator installed on the server", () => {
     expect(plugin).not.toHaveProperty("category");
     expect(plugin.quickStart).toEqual({ prompt: "Take a note.", skills: ["notes"] });
     expect(logged(warn)).toContain(".category must be a string; ignored");
+    expect(plugin).not.toHaveProperty("onboarding");
     expect(logged(warn)).toContain("names skills the package does not ship (elsewhere)");
+    expect(logged(warn)).toContain("names a workbench the package does not ship (missing-wb)");
   });
 
   it("lists the skills of a package whose hook package has no dated version, and no hook package", async () => {
