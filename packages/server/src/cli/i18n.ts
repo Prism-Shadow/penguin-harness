@@ -17,17 +17,17 @@ import {
   sessionruntimeZh,
 } from "./session-runtime.messages.js";
 import { type RenderText, renderEn, renderZh } from "./render.messages.js";
-import { type AgentText, agentEn, agentZh } from "./commands/agent.messages.js";
+import { type AgentText, agentEn, agentZh } from "@prismshadow/penguin-library-agent/cli";
 import { type AuthText, authEn, authZh } from "@prismshadow/penguin-library-auth/cli";
 import { type ChatText, chatEn, chatZh } from "./commands/chat.messages.js";
-import { type ConfigText, configEn, configZh } from "./commands/config.messages.js";
+import { type ConfigText, configEn, configZh } from "@prismshadow/penguin-library-project/cli";
 import { type CostText, costEn, costZh } from "./commands/cost.messages.js";
 import { type ExecText, execEn, execZh } from "./commands/exec.messages.js";
 import { type InputText, inputEn, inputZh } from "./commands/input.messages.js";
 import { type LogText, logEn, logZh } from "./commands/log.messages.js";
 import { type LsText, lsEn, lsZh } from "./commands/ls.messages.js";
 import { type PluginText, pluginEn, pluginZh } from "@prismshadow/penguin-library-plugin/cli";
-import { type ProjectText, projectEn, projectZh } from "./commands/project.messages.js";
+import { type ProjectText, projectEn, projectZh } from "@prismshadow/penguin-library-project/cli";
 import {
   type ResetPasswordText,
   resetpasswordEn,

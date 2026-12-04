@@ -61,6 +61,7 @@
       "types": "./dist/contract.d.ts",
       "import": "./dist/contract.js"
     },
+    "./cli": "./src/cli/index.ts",
     "./ports": {
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"

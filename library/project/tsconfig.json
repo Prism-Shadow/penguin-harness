@@ -78,7 +78,28 @@
       "@prismshadow/penguin-library-trace/repos/trace-index": ["../trace/src/repos/trace-index.ts"],
       "@prismshadow/penguin-library-trace/repos": ["../trace/src/repos/index.ts"],
       "@prismshadow/penguin-library-workbench": ["../workbench/src/index.ts"],
-      "@prismshadow/penguin-library-workbench/workbench": ["../workbench/src/workbench.ts"]
+      "@prismshadow/penguin-library-workbench/workbench": ["../workbench/src/workbench.ts"],
+      "@prismshadow/penguin-library-agent/contract": ["../agent/src/contract.ts"],
+      "@prismshadow/penguin-library-cli/client": ["../cli/src/client.ts"],
+      "@prismshadow/penguin-library-cli/connection": ["../cli/src/connection.ts"],
+      "@prismshadow/penguin-library-cli/console-input": ["../cli/src/console-input.ts"],
+      "@prismshadow/penguin-library-cli/i18n": ["../cli/src/i18n.ts"],
+      "@prismshadow/penguin-library-cli/messages": ["../cli/src/messages.ts"],
+      "@prismshadow/penguin-library-cli/root-option": ["../cli/src/root-option.ts"],
+      "@prismshadow/penguin-library-cli/table": ["../cli/src/table.ts"],
+      "@prismshadow/penguin-library-model/model-catalog/client-protocols": [
+        "../model/src/model-catalog/client-protocols.ts"
+      ],
+      "@prismshadow/penguin-library-model/model-catalog/env-keys": [
+        "../model/src/model-catalog/env-keys.ts"
+      ],
+      "@prismshadow/penguin-library-session/cli": ["../session/src/cli/index.ts"],
+      "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"],
+      "@prismshadow/penguin-library-setting/cli/lang-config": ["../setting/src/cli/lang-config.ts"],
+      "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
+      "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
+      "hono": ["../http/node_modules/hono/dist/types/index.d.ts"],
+      "commander": ["../../packages/cli/node_modules/commander/typings/index.d.ts"]
     }
   },
   "include": ["src", "test"],

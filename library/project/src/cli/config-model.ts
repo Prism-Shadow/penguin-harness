@@ -27,8 +27,8 @@ import {
   unaddableModel,
   unroutableVendorModel,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
-import type { Messages } from "../i18n.js";
-import { resolveProjectRoot } from "../root-option.js";
+import type { ConfigMessages } from "./config.messages.js";
+import { resolveProjectRoot } from "@prismshadow/penguin-library-cli/root-option";
 import {
   type ConnectionFlags,
   addGroupConnection,
@@ -55,7 +55,7 @@ function parseFloatArg(value: string): number {
 }
 
 /** The model subcommands of `penguin config`, registered under the given `model` node. */
-export function registerConfigModelCommand(model: Command, t: Messages): void {
+export function registerConfigModelCommand(model: Command, t: ConfigMessages): void {
   model
     .command("add")
     .description(t.config.addDesc)

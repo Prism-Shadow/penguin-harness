@@ -14,6 +14,7 @@ export default defineConfig({
     "src/agent-vocab.ts",
     "src/agent-zip.ts",
     "src/avatar-file.ts",
+    "src/cli/index.ts",
     "src/contract.ts",
     "src/ids.ts",
     "src/index.ts",

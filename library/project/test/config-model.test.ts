@@ -18,9 +18,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { parse as parseToml } from "smol-toml";
 import { DEFAULT_PROJECT_ID, projectConfigPath } from "@prismshadow/penguin-core";
-import { registerConfigCommand } from "../../src/cli/commands/config.js";
-import { getMessages } from "../../src/cli/i18n.js";
+import { registerConfigCommand } from "../src/cli/config.js";
+import { configEn, type ConfigMessages } from "../src/cli/config.messages.js";
 import { seedProject } from "./seeded-project.js";
+
+/** The config command's bundle in English: the locale, the shared options it registers, and its own groups. */
+const messages: ConfigMessages = {
+  language: "en",
+  common: {
+    projectId: "Project id",
+    agentId: "Agent id",
+    root: "Data root directory (overrides PENGUIN_HOME and ~/.penguin/data)",
+  },
+  error: (message) => `[error] ${message}`,
+  ...configEn,
+};
 
 let tmpHome: string;
 let tmpRoot: string;
@@ -56,7 +68,7 @@ interface TomlModelRef {
 async function runModel(args: string[]): Promise<{ out: string; err: string; code: number }> {
   const program = new Command();
   program.exitOverride();
-  registerConfigCommand(program.command("config"), getMessages("en"));
+  registerConfigCommand(program.command("config"), messages);
   const out: string[] = [];
   const err: string[] = [];
   const outSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {

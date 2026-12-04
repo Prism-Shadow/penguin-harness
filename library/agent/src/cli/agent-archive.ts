@@ -22,11 +22,11 @@ import type { Command } from "commander";
 import type {
   AgentArchiveImportResponse,
   AgentArchiveQuery,
-} from "@prismshadow/penguin-server/api";
+} from "../types.js";
 import { ApiError, resolveProjectId, ServerClient } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
-import { zipFolder } from "../zip-folder.js";
-import type { Messages } from "../i18n.js";
+import { zipFolder } from "@prismshadow/penguin-library-cli/zip-folder";
+import type { AgentMessages } from "./agent.messages.js";
 
 /** The server's caps on an Agent package (the agent domain library's agent-zip). */
 const AGENT_CAPS = {
@@ -40,7 +40,7 @@ const AGENT_CAPS = {
 const agentsPath = (projectId: string) => `/api/projects/${encodeURIComponent(projectId)}/agents`;
 const bit = (on: unknown): "0" | "1" => (on === false || on === undefined ? "0" : "1");
 
-export function registerAgentArchiveCommands(agent: Command, t: Messages): void {
+export function registerAgentArchiveCommands(agent: Command, t: AgentMessages): void {
   agent
     .command("export <agent-id>")
     .description(t.agent.exportDesc)
