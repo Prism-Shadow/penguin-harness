@@ -24,9 +24,11 @@
     "README.zh.md"
   ],
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run",
+    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json"
   },
   "devDependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
     "vitest": "^4.1.12"
   }
 }
