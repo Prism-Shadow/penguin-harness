@@ -12,7 +12,7 @@ import {
   projectConfigPath,
   renderProjectConfigToml,
 } from "@prismshadow/penguin-core";
-import { ProjectConfigService } from "../src/services/project-config-service.js";
+import { ProjectConfigService } from "../src/project-config-service.js";
 import { makeTempRoot } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 

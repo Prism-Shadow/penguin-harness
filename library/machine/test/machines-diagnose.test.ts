@@ -33,11 +33,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import type { MachineCheck } from "../src/api/types.js";
+import type { MachineCheck } from "../src/contract.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
-import { MachinesService } from "../src/machines/service.js";
-import type { MachinesEffects } from "../src/machines/service.js";
+import { MachinesService } from "../src/service.js";
+import type { MachinesEffects } from "../src/service.js";
 import { remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
 import {
   INSTALL_NEEDS_MB,
@@ -47,7 +47,8 @@ import {
   parseDiagnosis,
 } from "@prismshadow/penguin-library-machine/diagnose";
 import type { ExecResult } from "@prismshadow/penguin-library-machine/transport";
-import { makeTempRoot, waitFor } from "./helpers.js";
+import { makeTempRoot } from "./helpers/temp-roots.js";
+import { waitFor } from "./helpers/wait-for.js";
 
 const DEV = remoteLayoutFor("dev");
 const LINUX_PROBE = "Linux x86_64\n---penguin---\n---penguin---\n";

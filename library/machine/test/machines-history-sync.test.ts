@@ -57,7 +57,7 @@ import zlib from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
-import type { HistoryLinesWindow, HistoryProgress, TraceEventsResponse } from "../src/api/types.js";
+import type { HistoryLinesWindow, HistoryProgress, TraceEventsResponse } from "@prismshadow/penguin-library-trace";
 import { machineHistory } from "@prismshadow/penguin-library-machine/history-routes";
 import {
   MachineSockets,
@@ -77,7 +77,8 @@ import {
   SESSION_CONFIRM_TTL_MS,
 } from "@prismshadow/penguin-library-machine/history-sync";
 import { eventReader, manualClock, traceLine, windowRecords } from "./fixtures/history-stream.js";
-import { makeTempRoot, removeTempRoot, waitFor } from "./helpers.js";
+import { makeTempRoot, removeTempRoot } from "./helpers/temp-roots.js";
+import { waitFor } from "./helpers/wait-for.js";
 
 const MACHINE = "QS7J4YVgSovi-Z2c";
 const SID = "session-2026-10-29-09-00-00-00000001";

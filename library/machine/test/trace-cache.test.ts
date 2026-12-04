@@ -46,7 +46,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { HistoryFileFact } from "../src/api/types.js";
+import type { HistoryFileFact } from "@prismshadow/penguin-library-trace";
 import {
   TraceCache,
   dirNameOf,
@@ -60,7 +60,7 @@ import {
   hiAnchorRange,
   loAnchorRange,
 } from "@prismshadow/penguin-library-trace/history-wire";
-import { makeTempRoot, removeTempRoot } from "./helpers.js";
+import { makeTempRoot, removeTempRoot } from "./helpers/temp-roots.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const M = "machine-a";
