@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-plugin",
-  "version": "0.2.18",
+  "version": "0.2.21",
   "description": "The plugin domain: the plugin library, its install and uninstall paths, the market and registry readers, and the plugin host loader. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -207,6 +207,7 @@
     "./web/agent-plugin-writes": "./src/web/agent-plugin-writes.ts",
     "./web/install-progress": "./src/web/install-progress.ts",
     "./web/lib/link-segments": "./src/web/lib/link-segments.ts",
+    "./web/lib/plugin-source-assist": "./src/web/lib/plugin-source-assist.ts",
     "./web/market-rows": "./src/web/market-rows.ts",
     "./web/plugin-card": "./src/web/plugin-card.tsx",
     "./web/plugin-detail": "./src/web/plugin-detail.tsx",
@@ -224,6 +225,10 @@
     "./workspace-prefix": {
       "types": "./dist/workspace-prefix.d.ts",
       "import": "./dist/workspace-prefix.js"
+    },
+    "./web-compile": {
+      "types": "./dist/web-compile.d.ts",
+      "import": "./dist/web-compile.js"
     },
     "./vet": {
       "types": "./dist/vet.d.ts",
