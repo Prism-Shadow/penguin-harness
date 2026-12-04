@@ -75,7 +75,58 @@ describe("the host's own runtime", () => {
   it("refuses a host script by name instead of handing the distro a path it cannot see", () => {
     const script = "C:\\Users\\k\\.penguin\\data\\p\\a\\agent_state\\hooks\\goal\\start.mjs";
     expect(() => job([APP, script])).toThrow(`penguin-wsl cannot run ${script}`);
+    expect(() => job([APP, "--no-warnings", script])).toThrow(`penguin-wsl cannot run ${script}`);
     expect(job(["bash", "-c", "pwd"]).command).toEqual(["/bin/bash", "-c", "pwd"]);
+    expect(job(["bash", "-c", "echo 'C:\\Users\\k\\out'"]).command).toEqual([
+      "/bin/bash",
+      "-c",
+      "echo 'C:\\Users\\k\\out'",
+    ]);
+  });
+
+  it("refuses a plugin MCP server script outside the sandbox even when launched via bare node (#1990)", () => {
+    const pluginScript =
+      "C:\\Users\\k\\.penguin\\data\\plugins\\node_modules\\windows-desktop-control/mcp/launch.mjs";
+    expect(() => job(["node", pluginScript])).toThrow(`penguin-wsl cannot run ${pluginScript}`);
+    expect(() => job(["node", "--no-warnings", pluginScript])).toThrow(
+      `penguin-wsl cannot run ${pluginScript}`,
+    );
+    expect(() => job(["node.exe", `--config=${pluginScript}`])).toThrow(
+      `penguin-wsl cannot run ${pluginScript}`,
+    );
+    const hostExe = "C:\\Users\\k\\.penguin\\data\\plugins\\bin\\desktop-helper.exe";
+    expect(() => job([hostExe, "--stdio"])).toThrow(`penguin-wsl cannot run ${hostExe}`);
+    const escaped = `${WS}\\..\\.penguin\\data\\plugins\\launch.mjs`;
+    expect(() => job(["node", escaped])).toThrow(`penguin-wsl cannot run ${escaped}`);
+    const share = "\\\\server\\share\\mcp\\launch.mjs";
+    expect(() => job(["node", share])).toThrow(`penguin-wsl cannot run ${share}`);
+  });
+
+  it("translates Windows path arguments inside mounted roots to Linux paths", () => {
+    const inWorkspace = `${WS}\\mcp/server.mjs`;
+    expect(job(["node", inWorkspace, "--flag"]).command).toEqual([
+      "node",
+      "/mnt/c/Users/k/ws/mcp/server.mjs",
+      "--flag",
+    ]);
+    expect(job(["node", `--config=${WS}\\cfg.json`]).command).toEqual([
+      "node",
+      "--config=/mnt/c/Users/k/ws/cfg.json",
+    ]);
+
+    // With exposeWindowsDrives enabled (or full access with network cut), drive paths map cleanly.
+    const pluginScript = "C:\\Users\\k\\.penguin\\data\\plugins\\node_modules\\demo/mcp/launch.mjs";
+    const exposed = launchJob(
+      ["node", pluginScript],
+      { mode: "danger-full-access", workspaceRoot: WS, network: "none" },
+      wslSettingsOf({}),
+      STATE,
+      APP,
+    );
+    expect(exposed.command).toEqual([
+      "node",
+      "/mnt/c/Users/k/.penguin/data/plugins/node_modules/demo/mcp/launch.mjs",
+    ]);
   });
 });
 
