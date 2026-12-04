@@ -49,7 +49,8 @@ import { KIND_TONE } from "../../lib/hub/tones";
 import type { ChartKind, LeaderboardDetail, LeaderboardEntry } from "../../lib/hub/types";
 import { S } from "../../lib/strings";
 
-const KINDS: ChartKind[] = ["table", "pareto", "waffle"];
+const KINDS: readonly ChartKind[] = ["table", "pareto", "waffle"];
+const COMPARISON_KINDS: readonly ChartKind[] = ["table", "waffle"];
 const TONE = KIND_TONE.leaderboard;
 
 type FilterKey = "model" | "harness" | "algorithm" | "thinking";
@@ -83,7 +84,8 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
   const { state } = useLocation();
   const title = titleOf(locale, board);
   useDocumentMeta(S.hub.pageTitle(title), t.description);
-  const kind = KINDS.find((candidate) => candidate === params.get("chart")) ?? KINDS[0]!;
+  const kinds = board.comparison ? COMPARISON_KINDS : KINDS;
+  const kind = kinds.find((candidate) => candidate === params.get("chart")) ?? "table";
 
   const pluginTitles = new Map(plugins.map((plugin) => [plugin.id, titleOf(locale, plugin)]));
   const algorithmOf = (entry: LeaderboardEntry) =>
@@ -151,7 +153,7 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
-        if (chart === KINDS[0]) next.delete("chart");
+        if (chart === "table") next.delete("chart");
         else next.set("chart", chart);
         return next;
       },
@@ -162,13 +164,13 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
   // Every control stays mounted in every view, the columns greyed out where there is no table:
   // the toolbar keeps one width, so switching views moves nothing on it. On a phone it takes its
   // own row under the title, the views at its start and the buttons at its end.
-  const comparison = kind === "pareto" ? board.comparison : undefined;
+  const comparison = kind === "table" ? board.comparison : undefined;
   const toolbar = (
     <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
       <SiteSegmented
         role="tablist"
         label={t.chartsLabel}
-        options={KINDS.map((id) => ({ id, label: t.charts[id] }))}
+        options={kinds.map((id) => ({ id, label: t.charts[id] }))}
         value={kind}
         onChange={showChart}
       />
@@ -208,22 +210,24 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
             )}
           </SiteMenuButton>
         )}
-        <SiteMenuButton
-          label={t.columns}
-          icon={<SiteGlyph name="tiles" />}
-          disabled={kind !== "table"}
-          hint={t.columnsTableOnly}
-        >
-          {OPTIONAL.map((column) => (
-            <SiteMenuCheck
-              key={column}
-              checked={!hidden.has(column)}
-              onChange={() => toggleColumn(column)}
-            >
-              {column === "model" ? t.model : t.columnNames[column]}
-            </SiteMenuCheck>
-          ))}
-        </SiteMenuButton>
+        {!board.comparison && (
+          <SiteMenuButton
+            label={t.columns}
+            icon={<SiteGlyph name="tiles" />}
+            disabled={kind !== "table"}
+            hint={t.columnsTableOnly}
+          >
+            {OPTIONAL.map((column) => (
+              <SiteMenuCheck
+                key={column}
+                checked={!hidden.has(column)}
+                onChange={() => toggleColumn(column)}
+              >
+                {column === "model" ? t.model : t.columnNames[column]}
+              </SiteMenuCheck>
+            ))}
+          </SiteMenuButton>
+        )}
       </div>
     </div>
   );
@@ -272,7 +276,8 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
       }
     >
       <HubPanel title={t.results} glyph="barChart" tone={TONE} actions={toolbar}>
-        {kind === "table" && (
+        {comparison && <ComparisonResults comparison={comparison} />}
+        {kind === "table" && !comparison && (
           <ScoreTable
             entries={shown}
             all={board.entries}
@@ -286,20 +291,17 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
             onClearFilters={() => setChosen({})}
           />
         )}
-        {kind === "table" && shown.length > 0 && (
+        {kind === "table" && !comparison && shown.length > 0 && (
           <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">{t.tableNote}</p>
         )}
-        {kind === "pareto" &&
-          (comparison ? (
-            <ComparisonResults comparison={comparison} />
-          ) : (
-            <ParetoChart
-              entries={shown}
-              nameOf={nameOf}
-              colourOf={colours.of}
-              colourPoints={colours.scatter}
-            />
-          ))}
+        {kind === "pareto" && (
+          <ParetoChart
+            entries={shown}
+            nameOf={nameOf}
+            colourOf={colours.of}
+            colourPoints={colours.scatter}
+          />
+        )}
         {kind === "waffle" && (
           <WaffleChart
             entries={shown}
@@ -311,7 +313,7 @@ function LeaderboardView({ board }: { board: LeaderboardDetail }) {
             colourOf={colours.of}
           />
         )}
-        {!comparison && kind !== "table" && shown.length === 0 && (
+        {kind !== "table" && shown.length === 0 && (
           <div className="py-10 text-center text-sm text-gray-600 dark:text-gray-400">
             <p>{t.noMatch}</p>
             <button

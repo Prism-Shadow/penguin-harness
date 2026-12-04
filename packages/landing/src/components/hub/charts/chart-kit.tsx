@@ -6,7 +6,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { LeaderboardEntry } from "../../../lib/hub/types";
 import { S } from "../../../lib/strings";
-import type { EntryName } from "./entry-name";
+import type { NameOf } from "./entry-name";
 
 /** The element's content width, kept current; 0 until the first layout. */
 export function useWidth<T extends HTMLElement>() {
@@ -88,10 +88,7 @@ export function byValue(entries: readonly LeaderboardEntry[]): LeaderboardEntry[
 }
 
 /** One label per entry: its method, with the model added where two entries share a method. */
-export function labelsOf<Entry>(
-  entries: readonly Entry[],
-  nameOf: (entry: Entry) => EntryName,
-): string[] {
+export function labelsOf(entries: readonly LeaderboardEntry[], nameOf: NameOf): string[] {
   const names = entries.map(nameOf);
   const count = new Map<string, number>();
   for (const name of names) count.set(name.method, (count.get(name.method) ?? 0) + 1);

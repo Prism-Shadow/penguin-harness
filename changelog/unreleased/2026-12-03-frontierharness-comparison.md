@@ -8,9 +8,4 @@
 
 [中文版](2026-12-03-frontierharness-comparison.zh.md)
 
-Added the FrontierHarness Eval v1.1 comparison to the leaderboard. It showed pass rate and mean inference cost per task, identified the Penguin candidate, and linked its trial traces.
-
-## Details
-
-- Displayed cost coverage alongside each Harness.
-- Kept the public comparison snapshot and the archived Penguin experiment linked from the same leaderboard.
+Added a sortable table for FrontierHarness Eval v1.1. It shows pass rates and mean inference cost per task for Penguin and 22 public comparison configurations. The results panel links to FrontierHarness and Penguin’s trial traces.

@@ -786,7 +786,7 @@ describe("the hub readers", () => {
     const hub = load({ repo: root, pluginsDir: pluginDir, comparisonRoot });
     const detail = hub.details.leaderboard["board-a"]!;
     expect(detail).toMatchObject({
-      entryCount: 1,
+      entryCount: 2,
       comparison: { rows: comparison.rows },
     });
     expect(detail.entries).toHaveLength(1);

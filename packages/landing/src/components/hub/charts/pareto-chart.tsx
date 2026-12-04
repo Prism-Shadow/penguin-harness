@@ -22,10 +22,11 @@ import {
 } from "./chart-kit";
 import type { Scale } from "./chart-kit";
 import type { EntryColour } from "./entry-colour";
-import type { EntryName } from "./entry-name";
+import type { NameOf } from "./entry-name";
 import { Dot } from "./score-table";
 
 type Axis = "cost" | "duration" | "tokens";
+const AXES: readonly Axis[] = ["cost", "duration", "tokens"];
 
 const HOUR_MS = 3_600_000;
 const RADIUS = 5;
@@ -34,21 +35,10 @@ const LABEL_HEIGHT = 14;
 const HIT_RADIUS = 24;
 const MARGIN = { top: 28, right: 4, bottom: 46 };
 
-interface PlotAxis<Entry> {
-  id: Axis;
-  label?: string;
-  value: (entry: Entry) => number;
-  formatValue?: (value: number) => string;
-}
+const along = (entry: LeaderboardEntry, axis: Axis): number =>
+  axis === "cost" ? entry.cost : axis === "duration" ? entry.durationMs / HOUR_MS : entry.tokens;
 
-const AXES: readonly [PlotAxis<LeaderboardEntry>, ...PlotAxis<LeaderboardEntry>[]] = [
-  { id: "cost", value: (entry) => entry.cost },
-  { id: "duration", value: (entry) => entry.durationMs / HOUR_MS },
-  { id: "tokens", value: (entry) => entry.tokens },
-];
-
-const axisName = <Entry,>(axis: PlotAxis<Entry>): string =>
-  axis.label ?? S.hub.leaderboards[axis.id];
+const axisName = (axis: Axis): string => S.hub.leaderboards[axis];
 
 /** A value along the axis at a point's precision. */
 function formatAlong(axis: Axis, value: number): string {
@@ -100,43 +90,24 @@ const overlaps = (a: Box, b: Box) =>
 
 type TextAnchor = "start" | "middle" | "end";
 
-interface PlotProps<Entry> {
-  entries: readonly Entry[];
-  nameOf: (entry: Entry) => EntryName;
-  colourOf: (entry: Entry) => EntryColour;
-  /** Whether each point takes its entry's colour (the board is small enough to tell them apart). */
-  colourPoints: boolean;
-}
-
-export function ParetoChart(props: PlotProps<LeaderboardEntry>) {
-  return <ParetoPlot {...props} axes={AXES} />;
-}
-
-/** The shared plot. Comparisons can supply fewer axes when their data has fewer resources. */
-export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">>({
+export function ParetoChart({
   entries,
   nameOf,
   colourOf,
   colourPoints,
-  axes,
-  scoreLabel = S.hub.leaderboards.score,
-  comparisonLayout = false,
-}: PlotProps<Entry> & {
-  axes: readonly [PlotAxis<Entry>, ...PlotAxis<Entry>[]];
-  scoreLabel?: string;
-  comparisonLayout?: boolean;
+}: {
+  entries: readonly LeaderboardEntry[];
+  nameOf: NameOf;
+  colourOf: (entry: LeaderboardEntry) => EntryColour;
+  /** Whether each point takes its entry's colour (the board is small enough to tell them apart). */
+  colourPoints: boolean;
 }) {
   const t = S.hub.leaderboards;
   /** The frontier's step line: the accent beside gray points, ink beside coloured ones. */
-  const LINE =
-    comparisonLayout || colourPoints
-      ? "stroke-gray-700 dark:stroke-gray-300"
-      : "stroke-brand-600 dark:stroke-brand-300";
-  const [axisId, setAxisId] = useState<Axis>(axes[0].id);
-  const selectedAxis = axes.find((option) => option.id === axisId) ?? axes[0];
-  const axis = selectedAxis.id;
-  const xLabel = axisName(selectedAxis);
-  const formatX = selectedAxis.formatValue ?? ((value: number) => formatAlong(axis, value));
+  const LINE = colourPoints
+    ? "stroke-gray-700 dark:stroke-gray-300"
+    : "stroke-brand-600 dark:stroke-brand-300";
+  const [axis, setAxis] = useState<Axis>("cost");
   const [wrapRef, width] = useWidth<HTMLDivElement>();
   const [font, setFont] = useState("");
   const [active, setActive] = useState<number | null>(null);
@@ -148,28 +119,25 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
   if (entries.length === 0) return null;
 
   const labels = labelsOf(entries, nameOf);
-  const points = entries.map((entry) => ({ x: selectedAxis.value(entry), y: entry.value }));
+  const points = entries.map((entry) => ({ x: along(entry, axis), y: entry.value }));
   const onFrontier = frontierOf(points);
   /** Point indices left to right: the keyboard's order, and the step line's. */
   const order = points
     .map((_, i) => i)
     .sort((a, b) => points[a]!.x - points[b]!.x || points[b]!.y - points[a]!.y);
   const frontier = order.filter((i) => onFrontier[i]);
-  const height = width < 480 ? 260 : comparisonLayout ? 420 : 320;
+
+  const height = width < 480 ? 260 : 320;
   const [xLo, xHi] = padded(points.map((p) => p.x));
-  const xScale = niceScale(Math.max(0, xLo), xHi, comparisonLayout && width >= 480 ? 7 : 4);
+  const xScale = niceScale(Math.max(0, xLo), xHi);
   const [yLo, yHi] = padded(points.map((p) => p.y));
   const scores = points.every((p) => p.y >= 0 && p.y <= 100);
-  const yScale = comparisonLayout
-    ? niceScale(Math.max(0, Math.floor(yLo / 5) * 5), Math.min(100, Math.ceil(yHi / 5) * 5), 6)
-    : scores
-      ? niceScale(Math.max(0, yLo), Math.min(100, yHi))
-      : niceScale(yLo, yHi);
+  const yScale = scores ? niceScale(Math.max(0, yLo), Math.min(100, yHi)) : niceScale(yLo, yHi);
   const measure = (text: string) => (font ? textWidth(text, font) : text.length * 7);
 
   const yTicks = yScale.ticks.map((tick) => ({
     tick,
-    text: `${tick.toFixed(decimalsOf(yScale.step))}${comparisonLayout ? "%" : ""}`,
+    text: tick.toFixed(decimalsOf(yScale.step)),
   }));
   const left = Math.ceil(Math.max(...yTicks.map(({ text }) => measure(text)))) + 10;
   const plotW = Math.max(1, width - left - MARGIN.right);
@@ -190,12 +158,6 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
     .map((i, k) => (k === 0 ? `M${at[i]!.x},${at[i]!.y}` : `H${at[i]!.x}V${at[i]!.y}`))
     .join("");
 
-  const polyline = (indices: number[]) => indices.map((i) => `${at[i]!.x},${at[i]!.y}`).join(" ");
-  const topRight = `${width - MARGIN.right},${MARGIN.top}`;
-  const topLeft = `${left},${MARGIN.top}`;
-  const firstFrontier = at[frontier[0]!]!;
-  const lastFrontier = at[frontier.at(-1)!]!;
-
   /** A label beside each point where one fits clear of the points, the step line, the axis text and the labels already placed. */
   const placeLabels = () => {
     const obstacles: Box[] = at.map((p) => ({
@@ -204,17 +166,13 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
       w: 2 * RADIUS + 4,
       h: 2 * RADIUS + 4,
     }));
-    const segments = frontier.slice(1).map((i, k) => ({
-      a: at[frontier[k]!]!,
-      b: at[i]!,
-    }));
-    if (!comparisonLayout) {
-      for (const { a, b } of segments) {
-        obstacles.push({ x: a.x, y: a.y - 2, w: b.x - a.x, h: 4 });
-        obstacles.push({ x: b.x - 2, y: b.y, w: 4, h: a.y - b.y });
-      }
+    for (let k = 1; k < frontier.length; k++) {
+      const a = at[frontier[k - 1]!]!;
+      const b = at[frontier[k]!]!;
+      obstacles.push({ x: a.x, y: a.y - 2, w: b.x - a.x, h: 4 });
+      obstacles.push({ x: b.x - 2, y: b.y, w: 4, h: a.y - b.y });
     }
-    obstacles.push({ x: 0, y: 0, w: measure(scoreLabel) + 6, h: 16 });
+    obstacles.push({ x: 0, y: 0, w: measure(t.score) + 6, h: 16 });
     for (const { tick, text } of yTicks) {
       obstacles.push({ x: 0, y: sy(tick) - 8, w: measure(text) + 14, h: 16 });
     }
@@ -222,7 +180,6 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
     // Frontier points are labelled first, then the rest from the best score down.
     const queue = points
       .map((_, i) => i)
-      .filter((i) => !comparisonLayout || onFrontier[i])
       .sort((a, b) => Number(onFrontier[b]) - Number(onFrontier[a]) || points[b]!.y - points[a]!.y);
     const gap = RADIUS + 4;
     for (const i of queue) {
@@ -246,19 +203,6 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
         const box = { x, y, w, h: LABEL_HEIGHT };
         if (x < 0 || x + w > width || y < 0 || y + LABEL_HEIGHT > baseline) continue;
         if (obstacles.some((other) => overlaps(box, other))) continue;
-        if (
-          comparisonLayout &&
-          segments.some(({ a, b }) => {
-            const start = Math.max(x, a.x);
-            const end = Math.min(x + w, b.x);
-            if (start >= end) return false;
-            const slope = (b.y - a.y) / (b.x - a.x);
-            const yAt = (x: number) => a.y + slope * (x - a.x);
-            return yAt(end) < y + LABEL_HEIGHT + 2 && yAt(start) > y - 2;
-          })
-        )
-          continue;
-
         placed[i] = {
           x: anchor === "start" ? x : anchor === "end" ? x + w : x + w / 2,
           y: y + 11,
@@ -273,9 +217,14 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
   const placed = width > 0 && font ? placeLabels() : [];
 
   const pointText = (i: number) =>
-    t.paretoPoint(labels[i]!, formatScore(points[i]!.y), xLabel, formatX(points[i]!.x));
+    t.paretoPoint(
+      labels[i]!,
+      formatScore(points[i]!.y),
+      axisName(axis),
+      formatAlong(axis, points[i]!.x),
+    );
   const summary = t.paretoSummary(
-    xLabel,
+    axisName(axis),
     order.map(pointText),
     frontier.map((i) => labels[i]!),
   );
@@ -327,47 +276,38 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
 
   return (
     <div>
-      {!comparisonLayout && (
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          {axes.length > 1 && (
-            <SiteSegmented
-              role="radiogroup"
-              label={t.axisLabel}
-              options={axes.map((option) => ({ id: option.id, label: axisName(option) }))}
-              value={axis}
-              onChange={setAxisId}
-            />
-          )}
-          <div
-            aria-hidden
-            className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-600 dark:text-gray-400"
-          >
-            {colourPoints &&
-              entries.map((entry, i) => (
-                <span key={`${entry.key}:${i}`} className="flex min-w-0 items-center gap-1.5">
-                  <Dot colour={colourOf(entry)} />
-                  <span title={labels[i]} className="max-w-40 truncate">
-                    {labels[i]}
-                  </span>
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <SiteSegmented
+          role="radiogroup"
+          label={t.axisLabel}
+          options={AXES.map((id) => ({ id, label: axisName(id) }))}
+          value={axis}
+          onChange={setAxis}
+        />
+        <div
+          aria-hidden
+          className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-gray-600 dark:text-gray-400"
+        >
+          {colourPoints &&
+            entries.map((entry, i) => (
+              <span key={`${entry.key}:${i}`} className="flex min-w-0 items-center gap-1.5">
+                <Dot colour={colourOf(entry)} />
+                <span title={labels[i]} className="max-w-40 truncate">
+                  {labels[i]}
                 </span>
-              ))}
-            <span className="flex items-center gap-2">
-              <svg width="20" height="10" viewBox="0 0 20 10" className="shrink-0">
-                <path d="M1 5H19" strokeWidth="2" strokeLinecap="round" className={LINE} />
-                {!colourPoints && (
-                  <circle
-                    cx="10"
-                    cy="5"
-                    r={RADIUS}
-                    className="fill-brand-600 dark:fill-brand-300"
-                  />
-                )}
-              </svg>
-              {t.frontier}
-            </span>
-          </div>
+              </span>
+            ))}
+          <span className="flex items-center gap-2">
+            <svg width="20" height="10" viewBox="0 0 20 10" className="shrink-0">
+              <path d="M1 5H19" strokeWidth="2" strokeLinecap="round" className={LINE} />
+              {!colourPoints && (
+                <circle cx="10" cy="5" r={RADIUS} className="fill-brand-600 dark:fill-brand-300" />
+              )}
+            </svg>
+            {t.frontier}
+          </span>
         </div>
-      )}
+      </div>
 
       <div
         ref={wrapRef}
@@ -377,7 +317,7 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
         onFocus={onFocus}
         onKeyDown={onKeyDown}
         onBlur={() => setActive(null)}
-        className={`relative rounded-sm ${comparisonLayout ? "" : "mt-4"} ${CHART_FOCUS}`}
+        className={`relative mt-4 rounded-sm ${CHART_FOCUS}`}
         style={{ height }}
       >
         {width > 0 && font && (
@@ -394,31 +334,6 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
               if (event.pointerType === "mouse") setActive(null);
             }}
           >
-            {comparisonLayout && (
-              <>
-                <polygon
-                  points={`${topLeft} ${topRight} ${width - MARGIN.right},${lastFrontier.y} ${polyline([...frontier].reverse())} ${firstFrontier.x},${baseline} ${left},${baseline}`}
-                  className="fill-gray-100/70 dark:fill-gray-800/40"
-                />
-                {xTicks.map(({ tick }) => (
-                  <line
-                    key={tick}
-                    x1={sx(tick)}
-                    x2={sx(tick)}
-                    y1={MARGIN.top}
-                    y2={baseline}
-                    className="stroke-gray-200 dark:stroke-gray-800"
-                  />
-                ))}
-                <line
-                  x1={left}
-                  x2={left}
-                  y1={MARGIN.top}
-                  y2={baseline}
-                  className="stroke-gray-300 dark:stroke-gray-700"
-                />
-              </>
-            )}
             {yTicks.map(({ tick, text }) => (
               <g key={tick}>
                 <line
@@ -428,11 +343,7 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
                   y2={sy(tick)}
                   strokeWidth="1"
                   shapeRendering="crispEdges"
-                  className={
-                    comparisonLayout
-                      ? "stroke-gray-200 dark:stroke-gray-800"
-                      : "stroke-gray-100 dark:stroke-gray-800"
-                  }
+                  className="stroke-gray-100 dark:stroke-gray-800"
                 />
                 <text
                   x={left - 10}
@@ -454,7 +365,7 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
               className="stroke-gray-200 dark:stroke-gray-800"
             />
             <text x={0} y={12} className="fill-gray-500 text-xs dark:fill-gray-400">
-              {scoreLabel}
+              {t.score}
             </text>
             {xTicks.map(({ tick, text, x }) => (
               <text
@@ -473,58 +384,35 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
               textAnchor="end"
               className="fill-gray-500 text-xs dark:fill-gray-400"
             >
-              {xLabel}
+              {axisName(axis)}
             </text>
 
-            {frontier.length > 1 &&
-              (comparisonLayout ? (
-                <polyline
-                  points={polyline(frontier)}
-                  fill="none"
-                  strokeWidth="1.5"
-                  className={LINE}
-                />
-              ) : (
-                <path
-                  d={step}
-                  fill="none"
-                  strokeWidth="2"
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  className={LINE}
-                />
-              ))}
-            {drawOrder.map((i) =>
-              comparisonLayout ? (
-                <rect
-                  key={`${entries[i]!.key}:${i}`}
-                  x={at[i]!.x - 3.5}
-                  y={at[i]!.y - 3.5}
-                  width="7"
-                  height="7"
-                  className={
-                    onFrontier[i]
-                      ? "fill-gray-800 dark:fill-gray-200"
-                      : "fill-gray-300 dark:fill-gray-600"
-                  }
-                />
-              ) : (
-                <circle
-                  key={`${entries[i]!.key}:${i}`}
-                  cx={at[i]!.x}
-                  cy={at[i]!.y}
-                  r={RADIUS}
-                  strokeWidth="2"
-                  className={`stroke-white dark:stroke-gray-900 ${
-                    colourPoints
-                      ? colourOf(entries[i]!).fill
-                      : onFrontier[i]
-                        ? "fill-brand-600 dark:fill-brand-300"
-                        : "fill-gray-400 dark:fill-gray-500"
-                  }`}
-                />
-              ),
+            {frontier.length > 1 && (
+              <path
+                d={step}
+                fill="none"
+                strokeWidth="2"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                className={LINE}
+              />
             )}
+            {drawOrder.map((i) => (
+              <circle
+                key={`${entries[i]!.key}:${i}`}
+                cx={at[i]!.x}
+                cy={at[i]!.y}
+                r={RADIUS}
+                strokeWidth="2"
+                className={`stroke-white dark:stroke-gray-900 ${
+                  colourPoints
+                    ? colourOf(entries[i]!).fill
+                    : onFrontier[i]
+                      ? "fill-brand-600 dark:fill-brand-300"
+                      : "fill-gray-400 dark:fill-gray-500"
+                }`}
+              />
+            ))}
             {placed.map(
               (label, i) =>
                 label && (
@@ -568,15 +456,15 @@ export function ParetoPlot<Entry extends Pick<LeaderboardEntry, "key" | "value">
             <div className="font-medium text-gray-900 dark:text-gray-100">{labels[focused]}</div>
             <div className="flex gap-3 tabular-nums">
               <span>
-                {scoreLabel}{" "}
+                {t.score}{" "}
                 <span className="text-gray-900 dark:text-gray-100">
                   {formatScore(points[focused]!.y)}
                 </span>
               </span>
               <span>
-                {xLabel}{" "}
+                {axisName(axis)}{" "}
                 <span className="text-gray-900 dark:text-gray-100">
-                  {formatX(points[focused]!.x)}
+                  {formatAlong(axis, points[focused]!.x)}
                 </span>
               </span>
             </div>

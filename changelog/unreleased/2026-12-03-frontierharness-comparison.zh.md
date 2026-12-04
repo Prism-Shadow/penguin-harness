@@ -8,9 +8,4 @@
 
 [English](2026-12-03-frontierharness-comparison.md)
 
-在榜单中加入了 FrontierHarness Eval v1.1 的对照结果，展示通过率与单题平均推理成本，标出 Penguin 候选成绩，并附上逐题运行记录。
-
-## 细节
-
-- 各 Harness 同时显示成本记录的覆盖情况。
-- 榜单关联了公开对照快照和归档的 Penguin 实验。
+新增 FrontierHarness Eval v1.1 对照表，展示 Penguin 和 22 个公开配置的通过率与单题平均推理成本，两列都可排序。结果区附有 FrontierHarness 和 Penguin 逐题运行记录入口。

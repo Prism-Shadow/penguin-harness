@@ -1,75 +1,131 @@
 import { useState } from "react";
+import { SiteGlyph } from "@prismshadow/penguin-ui/site";
 import type { LeaderboardComparison } from "../../lib/hub/types";
 import { S } from "../../lib/strings";
-import { boardColours } from "./charts/entry-colour";
-import { ParetoPlot } from "./charts/pareto-chart";
+import { ExternalLink } from "../external-link";
+import { medalOf } from "./charts/entry-colour";
+
+type ComparisonRow = LeaderboardComparison["rows"][number];
+type SortKey = "passRate" | "meanCost";
+
+const compareCost = (a: ComparisonRow, b: ComparisonRow, descending = false): number => {
+  if (a.meanCostUsd === null || b.meanCostUsd === null) {
+    return Number(a.meanCostUsd === null) - Number(b.meanCostUsd === null);
+  }
+  return (descending ? -1 : 1) * (a.meanCostUsd - b.meanCostUsd);
+};
 
 export function ComparisonResults({ comparison }: { comparison: LeaderboardComparison }) {
-  const t = S.hub.leaderboards.comparison;
-  const [showOutliers, setShowOutliers] = useState(false);
-  const points = comparison.rows.flatMap((row) =>
-    row.meanCostUsd === null
-      ? []
-      : [
-          {
-            key: row.id,
-            value: (100 * row.passed) / row.trials,
-            cost: row.meanCostUsd,
-            name: row.name,
-          },
-        ],
-  );
-  const colours = boardColours(points);
-  // Keep the dense part of the reference plot legible, with the two high-cost points available.
-  const outliers = points.filter((point) => point.cost >= 0.25);
-  const visible = showOutliers ? points : points.filter((point) => !outliers.includes(point));
-  return (
-    <figure className="rounded-lg border border-gray-200 px-4 py-5 dark:border-gray-800 sm:px-6">
-      <figcaption className="mb-4 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <span className="text-lg font-semibold tracking-tight text-gray-900 dark:text-gray-100">
-          {S.hub.leaderboards.frontier}
-        </span>
-        <span className="text-sm text-gray-500 dark:text-gray-400">
-          {comparison.model} ({comparison.effort})
-        </span>
-      </figcaption>
-      <ParetoPlot
-        entries={visible}
-        axes={[
-          {
-            id: "cost",
-            label: t.meanCost,
-            value: (entry) => entry.cost,
-            formatValue: (cost) => `$${cost.toFixed(4)}`,
-          },
-        ]}
-        scoreLabel={`${t.passRate} (%)`}
-        nameOf={(entry) => ({ method: entry.name, model: comparison.model })}
-        colourOf={colours.of}
-        colourPoints={false}
-        comparisonLayout
-      />
-      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-600 dark:text-gray-400">
-        <span className="flex items-center gap-2">
-          <span className="size-2 bg-gray-800 dark:bg-gray-200" />
-          {S.hub.leaderboards.frontier}
-        </span>
-        <span className="flex items-center gap-2">
-          <span className="size-2 bg-gray-300 dark:bg-gray-600" />
-          {t.otherHarnesses}
-        </span>
-      </div>
-      {outliers.length > 0 && (
-        <label className="mt-4 flex w-fit items-center gap-2 text-xs text-gray-600 dark:text-gray-400">
-          <input
-            type="checkbox"
-            checked={showOutliers}
-            onChange={(event) => setShowOutliers(event.currentTarget.checked)}
-            className="accent-brand-600 dark:accent-brand-300"
+  const t = S.hub.leaderboards;
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({
+    key: "passRate",
+    desc: true,
+  });
+  const ranked = comparison.rows
+    .map((row) => ({ ...row, passRate: (100 * row.passed) / row.trials }))
+    .sort((a, b) => b.passRate - a.passRate || compareCost(a, b) || a.name.localeCompare(b.name));
+  const rows = ranked.map((row) => ({
+    ...row,
+    rank: 1 + ranked.findIndex((entry) => entry.passRate === row.passRate),
+  }));
+  if (sort.key === "meanCost") {
+    rows.sort((a, b) => compareCost(a, b, sort.desc));
+  } else if (!sort.desc) {
+    rows.sort((a, b) => a.passRate - b.passRate);
+  }
+
+  const header = (key: SortKey) => {
+    const selected = sort.key === key;
+    const label = t.comparison[key];
+    return (
+      <th
+        scope="col"
+        data-num
+        aria-sort={selected ? (sort.desc ? "descending" : "ascending") : undefined}
+      >
+        <button
+          type="button"
+          onClick={() => setSort({ key, desc: selected ? !sort.desc : key === "passRate" })}
+          title={t.sortBy(label)}
+          className={`inline-flex items-center gap-1 rounded hover:text-gray-900 dark:hover:text-gray-100 ${selected ? "text-gray-900 dark:text-gray-100" : ""}`}
+        >
+          {label}
+          <SiteGlyph
+            name={selected ? (sort.desc ? "arrowDown" : "arrowUp") : "arrowUpDown"}
+            className="size-3 shrink-0"
           />
-          {t.showOutliers}
-        </label>
-      )}
-    </figure>
+        </button>
+      </th>
+    );
+  };
+
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+        <span className="text-sm text-gray-600 dark:text-gray-400">
+          {t.modelThinking(comparison.model, comparison.effort)}
+        </span>
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-brand-700 dark:text-brand-300">
+          <ExternalLink href={comparison.sourceUrl} className="hover:underline">
+            FrontierHarness
+          </ExternalLink>
+          <ExternalLink href={comparison.evidenceUrl} className="hover:underline">
+            {t.comparison.traces}
+          </ExternalLink>
+        </div>
+      </div>
+      <div className="relative overflow-x-auto">
+        <table className="site-table" aria-label={t.results}>
+          <thead>
+            <tr>
+              <th scope="col" className="w-px">
+                {t.rank}
+              </th>
+              <th scope="col">{t.columnNames.harness}</th>
+              {header("passRate")}
+              {header("meanCost")}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <td>
+                  <span
+                    className={`inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1 text-xs font-semibold tabular-nums ${medalOf(row.rank) ?? "text-gray-500 dark:text-gray-400"}`}
+                  >
+                    {row.rank}
+                  </span>
+                </td>
+                <td>
+                  <span
+                    className="block max-w-[36vw] truncate font-medium text-gray-900 dark:text-gray-100 sm:inline-block sm:max-w-none sm:align-middle"
+                    title={row.name}
+                  >
+                    {row.name}
+                  </span>
+                  {!row.name.endsWith(` ${row.version}`) && (
+                    <span
+                      className="block max-w-[36vw] truncate text-xs text-gray-500 tabular-nums dark:text-gray-400 sm:ml-1.5 sm:inline-block sm:max-w-none sm:align-middle"
+                      title={row.version}
+                    >
+                      {row.version}
+                    </span>
+                  )}
+                </td>
+                <td data-num>
+                  <span className="font-semibold">{row.passRate.toFixed(2)}%</span>
+                  <span className="block text-xs text-gray-500 dark:text-gray-400 sm:ml-2 sm:inline">
+                    {row.passed}/{row.trials}
+                  </span>
+                </td>
+                <td data-num>
+                  {row.meanCostUsd === null ? "—" : `$${row.meanCostUsd.toFixed(4)}`}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
