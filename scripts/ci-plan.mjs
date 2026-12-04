@@ -948,11 +948,19 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     const builds = new Set(names.map((name) => (name === web ? `${name}^...` : `${name}...`)));
     return [...builds, ...testBuildExclusions].join(",");
   };
+  // A package built against the server's sources reads files only the server's build generates
+  // (its src/ifaces.json, from gen:ifaces), and no package.json edge brings the server into its
+  // `^...`. Unbuilt, its tsc finds them missing, or runs before the server's own typecheck
+  // generates them; so whenever one is checked, the server is built first.
+  const serverPackage = `${prefix}server`;
   const typecheckBuild = (names) =>
     names.length === 0
       ? ""
       : [
           ...names.map((name) => `${name}^...`),
+          ...(byName.has(serverPackage) && names.some((name) => serverSourceReaders.includes(name))
+            ? [`${serverPackage}...`]
+            : []),
           ...projects.filter((p) => isBundle(p.name) || p.name === ui).map((p) => `!${p.name}`),
         ].join(",");
   /** `split` ("1/2") runs half of every package's test files: vitest's `--shard`. */
