@@ -3,6 +3,7 @@
 - **Date:** 2026-12-01
 - **Type:** fix
 - **Scope:** `core`
+- **PR:** [#2006](https://github.com/Prism-Shadow/penguin-harness/pull/2006)
 
 [English](2026-12-01-serialize-skill-directory-replace.md)
 
