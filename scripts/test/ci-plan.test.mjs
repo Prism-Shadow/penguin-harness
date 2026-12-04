@@ -688,6 +688,11 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(members(plan.linux).has(name("ui")));
   });
 
+  it("changing the docs' Plugins page selects the server suite that checks its plugin table", () => {
+    const plan = changed("packages/docs/content/plugins.zh.md");
+    assert.ok(members(plan.linux).has(name("server")));
+  });
+
   it("a new consumer of an implicit dependency is checked without adding another manual edge", () => {
     addPackage("site-consumer", ["landing"]);
     const consumerBase = commit();

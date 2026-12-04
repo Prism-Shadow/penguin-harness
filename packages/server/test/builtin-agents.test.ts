@@ -1,7 +1,8 @@
 /**
  * Project built-in Agent provisioning: the only built-in Agent is default_agent
  * (pre-installed with the library's preinstalled Skill set — `preinstall: false` skills
- * excluded — empty AGENTS.md, cannot be deleted).
+ * excluded, Continual Learning and Firecrawl among them; the multimodal-tools Skill always on
+ * it — empty AGENTS.md, cannot be deleted).
  * Specialized capabilities are now carried by Skills — agent_creator / agent_optimizer
  * are no longer built-in Agents: neither provisioned nor deletion-protected.
  */
@@ -81,6 +82,8 @@ describe("built-in Agent provisioning", () => {
     expect(preinstalled.map((plugin) => plugin.name)).not.toContain("penguin-support");
     // Its stop hook starts a background Session after a long Task: a person installs it.
     expect(preinstalled.map((plugin) => plugin.name)).not.toContain("continual-learning");
+    // It needs a Firecrawl API key of the person's own: a person installs it.
+    expect(preinstalled.map((plugin) => plugin.name)).not.toContain("use-firecrawl");
     const installedWorkbenches = path.join(
       t.root,
       "projects",
@@ -114,6 +117,8 @@ describe("built-in Agent provisioning", () => {
     expect(await skillsOf("default_agent")).toEqual(
       preinstalled.flatMap((plugin) => plugin.skills.map((skill) => skill.name)).sort(),
     );
+    // The Skill that teaches the agent `penguin tools`, read from the disk rather than the set.
+    expect(await skillsOf("default_agent")).toContain("multimodal-tools");
     // The preinstalled plugins' hook packages land beside the skills, and no other plugin's.
     const hooksDir = path.join(
       t.root,
