@@ -19,10 +19,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Command } from "commander";
-import type {
-  AgentArchiveImportResponse,
-  AgentArchiveQuery,
-} from "../types.js";
+import type { AgentArchiveImportResponse, AgentArchiveQuery } from "../types.js";
 import { ApiError, resolveProjectId, ServerClient } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { zipFolder } from "@prismshadow/penguin-library-cli/zip-folder";

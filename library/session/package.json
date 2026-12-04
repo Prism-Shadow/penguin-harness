@@ -239,25 +239,27 @@
     "build": "tsup"
   },
   "dependencies": {
+    "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
-    "@prismshadow/amsp": "workspace:*",
     "hono": "4.13.13",
     "smol-toml": "^1.9.1"
   },
   "devDependencies": {
-    "tsup": "^8.3.0",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.12",
     "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "commander": "^13.0.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router": "^8.3.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
     "zustand": "^5.0.15"
   },
   "engines": {

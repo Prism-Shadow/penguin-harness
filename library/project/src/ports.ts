@@ -63,24 +63,6 @@ export abstract class IdSuggestLog {
 }
 
 /**
- * One dead end of an id proposal, for the log and the errors panel. The observability domain's
- * `Errors` mechanism satisfies this structurally (its record takes the wider
- * `ErrorRecordArgs`: any error source, any context keys); this package sits below that domain
- * in the DAG, so the route names the slice it files, and the assembly binds the mechanism.
- */
-@Interface()
-export abstract class IdSuggestErrors {
-  abstract record(args: {
-    source: "id_suggest";
-    code: string;
-    kind: "expected" | "unexpected";
-    ctx?: { projectId: string };
-    err: unknown;
-    status?: number;
-  }): void;
-}
-
-/**
  * The organization service's suggestion half, as the suggest-id route reaches it: the
  * organization domain sits above this package in the DAG, so the route takes the shape, and
  * the server's `OrgService` satisfies it structurally (the assembly binds it).

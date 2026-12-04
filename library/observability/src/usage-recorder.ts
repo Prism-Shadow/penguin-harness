@@ -17,12 +17,7 @@ import { isEventMessage, isSessionMeta } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { formatLocalDate } from "./dates.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type {
-  UsageContext,
-  UsageClock,
-  UsageRecording,
-  UsageStore,
-} from "./observability.js";
+import type { UsageContext, UsageClock, UsageRecording, UsageStore } from "./observability.js";
 import type { Projects } from "@prismshadow/penguin-library-project";
 
 /** Attribution context for one record (top-level Session scope). */

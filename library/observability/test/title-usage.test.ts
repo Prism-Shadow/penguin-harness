@@ -50,7 +50,7 @@ it.each(["main", "child"])(
     const model = new Promise<SessionTitleResult>((resolve) => (finishModel = resolve));
     let titleFinished!: () => void;
     const finished = new Promise<void>((resolve) => (titleFinished = resolve));
-    channels.get(titleCtx.sessionId).subscribe((event) => {
+    channels.get(titleCtx.sessionId).subscribe((event: { event?: string; data: string }) => {
       if (event.event === "server_event" && JSON.parse(event.data).title === "Generated title")
         titleFinished();
     });

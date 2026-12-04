@@ -26,10 +26,7 @@ export interface DirectorySkillsRouteDeps {
 }
 import { iconRef, iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import {
-  directorySkillIcon,
-  discoverDirectorySkills,
-} from "./directory-skills.js";
+import { directorySkillIcon, discoverDirectorySkills } from "./directory-skills.js";
 import type { DirsAccess } from "./ports.js";
 
 /**
