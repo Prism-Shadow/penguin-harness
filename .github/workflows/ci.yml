@@ -241,6 +241,11 @@ jobs:
         run: EVENT_NAME=ci GITHUB_SHA="$(git rev-parse HEAD)" bash scripts/release-npm.sh stamp "v$(node -p 'require("./package.json").version')"
       - name: Build the publishable dependency chain and Web UI
         run: pnpm --filter '@prismshadow/penguin-cli...' --filter '@prismshadow/penguin-web...' build
+      # The server's bundle inlines these packages and its tsconfig maps them to src/, so a missing
+      # export or build entry passes every other job and breaks only a process that resolves the
+      # package by its exports (the dev server under tsx).
+      - name: Library packages export what is built and what the sources import
+        run: node scripts/check-library-exports.mjs
       - name: Stamped version and plugin-registry regressions
         run: bash scripts/release-npm.sh test-smoke
       # The plugins that carry their own version, packed as the release packs them for its
