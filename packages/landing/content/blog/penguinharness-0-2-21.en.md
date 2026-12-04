@@ -1,11 +1,41 @@
 ---
-title: "PenguinHarness 0.2.21: terminals on Linux, a steadier server, and offline machines"
-date: 2026-11-27
+title: "PenguinHarness 0.2.21: your own browser on remote machines, the Self-Evolution Workbench as a plugin, and a download dock"
+date: 2026-12-04
 category: news
-excerpt: "A fix release: terminals open again on Linux systems with glibc older than 2.42, the server no longer exits on a socket that arrives while it starts, a conversation on an unreachable machine stays readable with its status on the input box, Memory opened from Shortcuts loads, the Browser panel opens its first tab by itself, closing a dock's last tab leaves it on its start page, and a QQ bot carries images, files and voice messages."
+excerpt: "A conversation on a remote machine uses your own browser, the agent browser takes a page size the page really becomes, the Self-Evolution Workbench ships as a built-in plugin with Benchmarks kept per Agent, and plugin downloads show their bytes in one download dock. Plus the fixes: terminals on older Linux systems, a steadier server, and conversations on unreachable machines that stay readable."
 ---
 
-PenguinHarness 0.2.21 is out — a fix release on top of 0.2.20. **Terminals open again on Linux systems with glibc older than 2.42.** 0.2.19 and 0.2.20 broke them for servers, the Linux desktop app and remote machines alike. The server no longer exits when a socket arrives while it starts. A conversation on an unreachable machine stays readable, with the machine's status on its input box. Memory opened from Shortcuts loads. The Browser panel opens its first tab by itself, and closing a dock's last tab leaves it on its start page. A QQ bot connected through Remote control now carries images, files and voice messages in both directions. Images and files sent to WeChat arrive again. For everything new since 0.2.17, see [the 0.2.20 post](/blog/penguinharness-0-2-20).
+PenguinHarness 0.2.21 is out. **A conversation on a remote machine now uses your own browser**: the desktop app's built-in browser, or the Chrome you paired, relayed to the machine over this server's connection. The agent browser takes a fixed page size, and the page really becomes that size. The Self-Evolution Workbench ships as the built-in plugin `@penguinharness/rsi-workbench`, with its Benchmarks kept per Agent. Plugin downloads show their bytes in one download dock and start only when you ask. The release also carries the fixes first prepared as a hotfix: terminals open again on Linux systems with glibc older than 2.42, the server no longer exits on a socket that arrives while it starts, and a conversation on an unreachable machine stays readable. For everything new since 0.2.17, see [the 0.2.20 post](/blog/penguinharness-0-2-20).
+
+## A conversation on a remote machine uses your own browser
+
+**A conversation that runs on a remote machine now has a browser: the one you use on this server.** In the desktop app that is the built-in browser, or your paired Chrome when you chose it. The Browser panel lists the conversation's pages and lets you open, use and close them, as for a conversation on this computer. The machine's agents drive the same pages, and the panel shows them at work.
+
+This server relays your browser to the machine over the ssh connection it already holds. The pages belong to the machine's conversation, in its Project's partition, and the machine's agents reach only their own pages: commands that would read your cookies or stores, or navigate anywhere but a web page, are refused on this server. Pages you open in a new conversation's draft go with it to the machine once your first message creates it there. When this server is closed, `penguin browser status` on the machine tells you to keep PenguinHarness open on the computer the machine was added from.
+
+## The agent browser takes a page size, and the page really becomes it
+
+**A tab of the agent browser can now be given a fixed page size, and the page is laid out at that size.** The page size button in the Browser panel's tool row offers **Fit to panel**, 1280 × 800, 1440 × 900, 1920 × 1080 and **Custom size…**; an agent uses `penguin browser resize`.
+
+![The Browser panel in a conversation's dock with react.dev laid out at 1440 × 900 in its desktop layout and drawn at 44% on a grey ground, under the page size button's tooltip "Page size: 1440 × 900 (44%)"](/blog-assets/penguinharness-0-2-21-page-size-en.png)
+
+The panel draws the page scaled, centred and never enlarged, so dragging or closing the dock changes only the zoom, which the button's tooltip shows alongside the size. The command answers once the page reports the new size, so a screenshot right after is at that size. With your Chrome, the extension moves the tab into a window of its own and sizes it, leaving your own windows alone. Previously, the only way was CDP emulation that left the visible page cut off at the panel's size.
+
+## The Self-Evolution Workbench is a built-in plugin
+
+**The Self-Evolution Workbench, formerly the Evaluation Center, now comes from the built-in plugin `@penguinharness/rsi-workbench` 0.2.1, and the in-repo Evaluation Center is gone.** It is a workbench of the default Agent, a page in an iframe opened in the App Center window like any other Agent workbench, and its two Skills, `benchmark-design` and `agent-evaluation`, come with it.
+
+![The Self-Evolution Workbench in the App Center window of a fresh Project: Import benchmark, Create with AI and Create manually, the Create, Evaluate and Optimize steps, and the seeded Benchmarks, the Example Benchmark scored 85 above four GDPEVO Essential Train and Test sets not evaluated yet](/blog-assets/penguinharness-0-2-21-self-evolution-workbench-en.png)
+
+Benchmarks now belong to the Agent the workbench is on, in the workbench's data folder: removing the workbench deletes them, and exporting the Agent with its workbench data carries them. On its first load the workbench seeds the example, PenguinHarness Benchmark Sec A–E and GDPEVO Essential's six Train/Test pairs from one archive in the package. A later plugin version adds only the seeds you never had, and a newer version of a seed you have shows an update icon on its card. The first start of 0.2.21 moves each Project's Benchmarks into its default Agent's workbench and leaves a link at the old place; old `/benchmark` links open the window at the same place.
+
+## Plugin downloads show their progress in one download dock
+
+**Installing plugins now shows its progress in one download dock at the bottom right instead of blocking the page.** The dock gives each install's reason and live byte count, groups installs by machine, folds into one progress bar, and offers **Retry**, the plugin sources or a hand-off to an agent when one fails.
+
+![The Plugins page with the download dock open at the bottom right: "Downloading 2/3 plugins…" at 50%, @penguinharness/aurora-drift done, @penguinharness/latex-desk at 258KB/563.8KB and @penguinharness/pelican-post pending, each "Selected manually"](/blog-assets/penguinharness-0-2-21-download-dock-en.png)
+
+The server downloads release assets itself, through its own proxy and CA settings, so installs on an npm-backed server report their bytes too. A download is cut only after 30 s without a byte and moves to the next mirror, so a large plugin on a slow link finishes. Nothing downloads unasked: creating an Agent no longer installs the library's default plugins unless you ask for them (`penguin agent create --default-plugins`), and the organization's periodic pass reports available updates instead of applying them.
 
 ## Terminals open again on Linux
 
@@ -23,51 +53,26 @@ The release now checks this on what it ships. `scripts/check-native-glibc.mjs` r
 
 When the machine drops while the conversation is open, the transcript keeps its scroll position and turns read-only. The input box keeps its text, attachments and picked Skills. Opening such a conversation no longer retries without end: after five retries that move nothing (1, 2, 4, 8 and 16 s), the page shows this server's cached copy, and reopening the conversation does not start a new round. When the machine is back, the page reads the live history again by itself, without polling, and the input box returns.
 
-## Memory opened from Shortcuts loads
-
-**Since 0.2.19, Memory opened from a conversation's Shortcuts menu stuck on its loading state; it now reads the Agent's memory as soon as it opens.** That was true for a conversation on this server and for one on a machine alike. Memory now reads from the machine the conversation is on, and a listing that cannot be read shows its failure with **[Report]** instead of waiting.
-
-![A real glm-5.3-flash answer built from the Agent's memory, with Memory opened from Shortcuts beside it listing three topics of User memory](/blog-assets/penguinharness-0-2-21-memory-en.png)
-
-The **Files**, **Memory** and **Agents** jumps opened from **Shortcuts** also reset when their tool closes, so reopening one no longer replays the last jump.
-
-## The Browser panel opens its first tab
-
-**Opening the Browser panel with no tab now creates one new tab, the way the terminal panel starts its first shell.** It happens once each time the panel is shown, and not when tabs exist or when the built-in browser is unavailable. Closing the last tab leaves the **New tab** button rather than opening another.
-
-![The Browser panel with the first tab it opened by itself: New tab with its blue globe icon in the tab strip, the address bar and the start page of common sites](/blog-assets/penguinharness-0-2-21-browser-tab-en.png)
-
-A new tab's globe icon takes the theme's link colour instead of the faint secondary text colour, so it is legible in all four themes and in dark mode.
-
-## Closing a dock's last tab leaves it on its start page
-
-**Closing the last tab in a conversation's dock no longer puts the dock away.** The dock stays where it is, at the same size, and shows its start page: everything its **+** menu offers, in the same order, as App Center tiles.
-
-![A real glm-5.3-flash conversation whose right dock stayed open after its last tab closed, on its start page: App Center, Agents panel, Terminal, Files, Memory, Trajectories, Remote control and Scheduled tasks as tiles](/blog-assets/penguinharness-0-2-21-dock-start-page-en.png)
-
-In a conversation's right dock, the tiles are its Shortcuts: **App Center** first, then the panels. Arrow keys move between tiles and Enter opens one. The empty dock the toolbar buttons pull open shows the same page. Only the dock's own controls put it away: its ×, the toolbar button and its keyboard shortcuts.
-
-## A QQ bot carries images, files and voice messages
-
-**A conversation connected to a QQ bot through Remote control no longer carries text only.** The images and files an Agent writes in its reply reach QQ. The images, files and voice messages you send reach the Agent. A voice message arrives as QQ's own transcript. A quoted message's text appears above the reply as a blockquote.
-
-Files go through QQ's rich-media upload and are sent as a passive reply, so the server needs no public URL. Each file takes one of the replies QQ allows for your message, and only while no text is waiting for the last one. A file that has no reply left, or that QQ refuses, leaves a one-line note in the chat. A picture in a format QQ refuses is sent again as a file.
-
 ## Also in this release
 
-- **Server**: A socket that arrived while the server was starting or swapping its running modules could end the process — for example a browser tab still open on a previous server that reconnected while a fresh data root started. Until startup has finished, the server answers every request with 503 and `retry-after`, and closes a WebSocket handshake at once with 1013 (Try Again Later). A malformed WebSocket request could stop a running server; it is now refused with 400. A failed handshake of a terminal stream or the API socket is logged and refused, and none of these ends the process.
-- **Remote machines**: In the desktop app, the browser in a conversation that runs on a remote machine says the conversation runs on another machine, which has no desktop app, so conversations there cannot use the browser. It no longer asks you to open the desktop app you are already in. On the machine, `penguin browser status` says the session's browser is in PenguinHarness on the computer the machine was added from.
-- **Workbenches**: An Agent workbench window or full page keeps its place inside the page in the address (`at`), so Back, Forward, a pasted address and full screen return to it. Workbench authors use the `penguin:location` and `penguin:navigate` messages, described in the `penguin-plugin` Skill and the Workbench plugins docs.
-- **WeChat**: Sending an image or file to a WeChat chat no longer fails with "the upload URL was not returned". Images arrive viewable in the WeChat client instead of showing as unavailable.
-- **Interface**: The dock's **+** menu no longer lists **Hide launcher**. The entry stays on the floating launcher's own menu, and **Shortcuts launcher** under **Settings › Appearance** shows a hidden launcher again.
-- **Interface**: Opening an app no longer highlights the **App Center** row in the sidebar alongside the app's own row.
-- **Interface**: A notice that wraps, or has a title over its body, keeps its tone dot on the first line in all four themes.
+- **Server**: A socket that arrived while the server was starting or swapping its running modules could end the process. Until startup has finished, the server answers every request with 503 and `retry-after`, and closes a WebSocket handshake at once with 1013 (Try Again Later). A malformed WebSocket request could stop a running server; it is now refused with 400.
+- **Remote control**: A QQ bot carries images, files and voice messages in both directions; a voice message arrives as QQ's own transcript. Images and files sent to WeChat no longer fail with "the upload URL was not returned", and arrive viewable.
+- **Chat**: Session ids in conversation text, tool output and Markdown are links that open that conversation.
+- **Interface**: **Memory** opened from a conversation's **Shortcuts** menu loads again. The **Browser** panel opens its first tab by itself. Closing the last tab in a dock leaves it on its start page, with everything its **+** menu offers as App Center tiles.
+- **Workbenches**: An Agent workbench window or full page keeps its place inside the page in the address (`at`), so Back, Forward, a pasted address and full screen return to it.
+- **Models**: Gemini Nano Banana 2.1 joins the Penguin Go group; existing Projects add it with **Add new models**.
+- **Plugins**: Every contributed surface is an iframe page; the `builtin` renderers were removed. A plugin card can name an onboarding workbench that opens after the plugin is installed on an Agent.
+- **Docs**: The docs site has an API reference generated from the source, at `penguin.ooo/docs/reference/`.
+- **Interface**: The dock's **+** menu no longer lists **Hide launcher**, opening an app no longer highlights the **App Center** row, and a notice that wraps keeps its tone dot on the first line.
 
 ## Upgrading
 
+- **Remote machines.** First update the desktop app or server they were added from. Then **Update** each machine on the **Machines** page, or **Update all**. A machine gets your browser — and, on Linux, working terminals — once it runs 0.2.21.
 - **Linux desktop app.** Update the app from its About dialog. A `.deb` install updates through the package manager.
-- **Linux server or CLI install.** Run `penguin update`, or the install script again.
-- **Remote Linux machines.** First update the desktop app or server they were added from. Then **Update** each machine on the **Machines** page, or **Update all**. Terminals there open once the machine runs 0.2.21.
-- **npm installs and the Docker image** compile node-pty where they are installed and were not affected.
+- **Linux server or CLI install.** Run `penguin update`, or the install script again. npm installs and the Docker image compile node-pty where they are installed and were not affected.
+- **Self-Evolution Workbench.** The move happens at the first start. If an administrator installed `@penguinharness/rsi-workbench` from the plugin market before upgrading, that copy shadows the built-in one: stop the server, delete `<root>/plugins/node_modules/@penguinharness/rsi-workbench` and its line in `<root>/plugins/package.json`, and start the server again. A Benchmark whose id the target already holds stays where it is, and a log line names it.
+- **HTTP API.** `/api/projects/:projectId/benchmarks…` was removed; call `/api/projects/:projectId/agents/default_agent/workbenches/benchmark/api/benchmarks…` instead.
+- **Plugin authors.** A workbench tab, server page or Agent settings tab that names a `builtin` renderer no longer loads; contribute an iframe page instead.
+- **Scripts that create Agents.** `penguin agent create` installs the library's default plugins only with `--default-plugins`.
 
 Installers are available at [penguin.ooo/download](https://penguin.ooo/download). Full details are in the [0.2.21 changelog](https://github.com/Prism-Shadow/penguin-harness/tree/main/changelog/0.2.21).

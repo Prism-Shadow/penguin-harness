@@ -15,7 +15,7 @@ export const en: Strings = {
     prev: "Previous announcement",
     next: "Next announcement",
     release0221:
-      "PenguinHarness 0.2.21: terminals work again on Linux, a steadier server — see release notes",
+      "PenguinHarness 0.2.21: your own browser on remote machines, the Self-Evolution Workbench as a plugin — see release notes",
     penguinGo: "Penguin Go official Token packs are live: 50% off every Gemini model",
   },
 
