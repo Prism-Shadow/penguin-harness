@@ -10,7 +10,7 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
   return (
     <div className="space-y-5">
       <p className="text-sm text-gray-600 dark:text-gray-300">
-        {model} ({effort}) · {t.scope(taskCount, rounds)}
+        {model} ({effort}), {t.scope(taskCount, rounds)}
       </p>
       <figure>
         <img
@@ -78,7 +78,7 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
           {t.traces}
         </a>
         <a className={linkClass} href={comparison.sourceUrl}>
-          {t.upstream} · {comparison.snapshot}
+          {t.upstream} ({comparison.snapshot})
         </a>
       </p>
     </div>
