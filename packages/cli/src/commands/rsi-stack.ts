@@ -55,12 +55,8 @@ export interface RsiStackEffects {
     args: string[];
     env: NodeJS.ProcessEnv;
     logFile: string;
-  }) => void;
-  runCommand: (req: {
-    command: string;
-    args: string[];
-    env: NodeJS.ProcessEnv;
-  }) => Promise<{ code: number; stderr: string }>;
+    shell?: boolean;
+  }) => Promise<{ ok: true } | { ok: false; error: string }>;
   killPid: (pid: number, signal?: NodeJS.Signals | 0) => void;
   isPidAlive: (pid: number) => boolean;
   sleep: (ms: number) => Promise<void>;
@@ -68,6 +64,7 @@ export interface RsiStackEffects {
   resolveBinary: (kind: "server" | "adapter") => { command: string; prefixArgs: string[] };
   env: NodeJS.ProcessEnv;
   homedir: () => string;
+  platform: NodeJS.Platform;
   readTextFile: (filePath: string) => Promise<string | null>;
   writeFileAtomic: (filePath: string, content: string) => Promise<void>;
   mkdir: (dir: string) => Promise<void>;
@@ -82,8 +79,8 @@ export interface RsiUpResult {
   agent_id: string | null;
   driver: "codex" | "penguin";
   handoff_file: string;
-  l3: { status: "already_running" | "started"; healthy: boolean };
-  l2: { status: "already_running" | "started"; healthy: boolean };
+  l3: { status: "already_running" | "started" | "not_started"; healthy: boolean };
+  l2: { status: "already_running" | "started" | "not_started"; healthy: boolean };
   hooks?: { status: "installed" | "skipped" | "failed"; detail?: string };
   active_skills?: number;
   detail?: string;
@@ -212,19 +209,46 @@ function readAdapterLockPid(text: string): number | null {
   return pid;
 }
 
-async function probeHealth(url: string, fx: RsiStackEffects): Promise<boolean> {
+type ExpectedServiceHealth =
+  { service: "rsi-server" } | { service: "rsi-adapter"; harnessType?: "codex" | "penguin" };
+
+const DEFAULT_HOOK_INSTALLS = [
+  { hook_id: "stop", event: "Stop", delivery: { mode: "local_buffer" as const } },
+  { hook_id: "session-end", event: "SessionEnd", delivery: { mode: "local_buffer" as const } },
+] as const;
+
+async function probeServiceHealth(
+  url: string,
+  expected: ExpectedServiceHealth,
+  fx: RsiStackEffects,
+): Promise<"healthy" | "wrong_service" | "down"> {
   try {
     const res = await fx.fetch(url, { signal: AbortSignal.timeout(2_000) });
-    return res.ok;
+    if (!res.ok) return "down";
+    const body = (await res.json()) as {
+      ok?: boolean;
+      service?: string;
+      harness_type?: string;
+    };
+    if (body.ok !== true) return "down";
+    if (body.service !== expected.service) return "wrong_service";
+    if (expected.service === "rsi-adapter" && expected.harnessType !== undefined) {
+      if (body.harness_type !== expected.harnessType) return "wrong_service";
+    }
+    return "healthy";
   } catch {
-    return false;
+    return "down";
   }
 }
 
-async function waitForHealth(url: string, fx: RsiStackEffects): Promise<boolean> {
+async function waitForServiceHealth(
+  url: string,
+  expected: ExpectedServiceHealth,
+  fx: RsiStackEffects,
+): Promise<boolean> {
   const deadline = fx.now().getTime() + HEALTH_TIMEOUT_MS;
   while (fx.now().getTime() < deadline) {
-    if (await probeHealth(url, fx)) return true;
+    if ((await probeServiceHealth(url, expected, fx)) === "healthy") return true;
     await fx.sleep(250);
   }
   return false;
@@ -255,6 +279,44 @@ async function consoleFetch(
   return fx.fetch(url, { ...init, headers });
 }
 
+async function controlFetch(
+  fx: RsiStackEffects,
+  url: string,
+  controlToken: string,
+  init: RequestInit,
+): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${controlToken}`);
+  if (init.body !== undefined && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  return fx.fetch(url, { ...init, headers });
+}
+
+async function installDefaultHooks(
+  fx: RsiStackEffects,
+  l2Url: string,
+  controlToken: string,
+): Promise<{ status: "installed" } | { status: "failed"; detail: string }> {
+  const errors: string[] = [];
+  for (const body of DEFAULT_HOOK_INSTALLS) {
+    try {
+      const res = await controlFetch(fx, `${l2Url}/v1/hooks`, controlToken, {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        errors.push(`${body.hook_id}: HTTP ${res.status} ${text.trim()}`);
+      }
+    } catch (err) {
+      errors.push(`${body.hook_id}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  if (errors.length === 0) return { status: "installed" };
+  return { status: "failed", detail: errors.join("; ") };
+}
+
 function buildSpawnArgs(
   binary: { command: string; prefixArgs: string[] },
   args: string[],
@@ -267,16 +329,29 @@ async function ensureL3Running(
   l3Port: number,
   l3DataDir: string,
   fx: RsiStackEffects,
-): Promise<{ ok: boolean; status: "already_running" | "started"; detail?: string }> {
+): Promise<{
+  ok: boolean;
+  status: "already_running" | "started" | "not_started";
+  detail?: string;
+}> {
   const healthUrl = `${l3Url}/healthz`;
-  if (await probeHealth(healthUrl, fx)) {
+  const expected = { service: "rsi-server" as const };
+  const initial = await probeServiceHealth(healthUrl, expected, fx);
+  if (initial === "healthy") {
     return { ok: true, status: "already_running" };
+  }
+  if (initial === "wrong_service") {
+    return {
+      ok: false,
+      status: "not_started",
+      detail: `Port ${l3Port} is in use by another service (expected rsi-server)`,
+    };
   }
   const lockPath = path.join(l3DataDir, "server.lock");
   const lockText = await fx.readTextFile(lockPath);
   const lock = lockText === null ? null : parseServerLock(lockText);
   if (lock !== null && fx.isPidAlive(lock.pid)) {
-    const ready = await waitForHealth(healthUrl, fx);
+    const ready = await waitForServiceHealth(healthUrl, expected, fx);
     return ready
       ? { ok: true, status: "already_running" }
       : {
@@ -288,7 +363,7 @@ async function ensureL3Running(
   await fx.mkdir(l3DataDir);
   const binary = fx.resolveBinary("server");
   const logFile = path.join(l3DataDir, "rsi-server.log");
-  fx.spawnDetached({
+  const spawned = await fx.spawnDetached({
     command: binary.command,
     args: buildSpawnArgs(binary, [
       "serve",
@@ -301,8 +376,12 @@ async function ensureL3Running(
     ]),
     env: { ...fx.env },
     logFile,
+    shell: binary.prefixArgs.length === 0 && fx.platform === "win32",
   });
-  const ready = await waitForHealth(healthUrl, fx);
+  if (!spawned.ok) {
+    return { ok: false, status: "not_started", detail: spawned.error };
+  }
+  const ready = await waitForServiceHealth(healthUrl, expected, fx);
   return ready
     ? { ok: true, status: "started" }
     : { ok: false, status: "started", detail: "timed out waiting for rsi-server /healthz" };
@@ -324,16 +403,29 @@ async function ensureL2Running(
     controlToken: string;
   },
   fx: RsiStackEffects,
-): Promise<{ ok: boolean; status: "already_running" | "started"; detail?: string }> {
+): Promise<{
+  ok: boolean;
+  status: "already_running" | "started" | "not_started";
+  detail?: string;
+}> {
   const healthUrl = `${opts.l2Url}/healthz`;
-  if (await probeHealth(healthUrl, fx)) {
+  const expected = { service: "rsi-adapter" as const, harnessType: opts.driver };
+  const initial = await probeServiceHealth(healthUrl, expected, fx);
+  if (initial === "healthy") {
     return { ok: true, status: "already_running" };
+  }
+  if (initial === "wrong_service") {
+    return {
+      ok: false,
+      status: "not_started",
+      detail: `Port ${opts.l2Port} is in use by another service (expected rsi-adapter)`,
+    };
   }
   const lockPath = path.join(opts.l2StateDir, "adapter.lock");
   const lockText = await fx.readTextFile(lockPath);
   const pid = lockText === null ? null : readAdapterLockPid(lockText);
   if (pid !== null && fx.isPidAlive(pid)) {
-    const ready = await waitForHealth(healthUrl, fx);
+    const ready = await waitForServiceHealth(healthUrl, expected, fx);
     return ready
       ? { ok: true, status: "already_running" }
       : {
@@ -369,7 +461,7 @@ async function ensureL2Running(
     serveArgs.push("--trusted-proof-keys-file", opts.trustedKeysPath);
   }
   const logFile = path.join(opts.l2StateDir, "rsi-adapter.log");
-  fx.spawnDetached({
+  const spawned = await fx.spawnDetached({
     command: binary.command,
     args: buildSpawnArgs(binary, serveArgs),
     env: {
@@ -378,8 +470,12 @@ async function ensureL2Running(
       RSI_CONTROL_TOKEN: opts.controlToken,
     },
     logFile,
+    shell: binary.prefixArgs.length === 0 && fx.platform === "win32",
   });
-  const ready = await waitForHealth(healthUrl, fx);
+  if (!spawned.ok) {
+    return { ok: false, status: "not_started", detail: spawned.error };
+  }
+  const ready = await waitForServiceHealth(healthUrl, expected, fx);
   return ready
     ? { ok: true, status: "started" }
     : { ok: false, status: "started", detail: "timed out waiting for rsi-adapter /healthz" };
@@ -763,19 +859,21 @@ export async function rsiUp(
       ...base,
       ok: false,
       l3: { status: l3.status, healthy: false },
-      l2: { status: "started", healthy: false },
+      l2: { status: "not_started", healthy: false },
       detail: l3.detail,
     };
   }
 
-  const adminTokenText = await fx.readTextFile(path.join(resolved.l3DataDir, "admin-token"));
-  const adminToken = adminTokenText?.trim() ?? "";
+  const adminToken =
+    fx.env.RSI_ADMIN_TOKEN?.trim() ||
+    (await fx.readTextFile(path.join(resolved.l3DataDir, "admin-token")))?.trim() ||
+    "";
   if (adminToken === "") {
     return {
       ...base,
       ok: false,
       l3: { status: l3.status, healthy: true },
-      l2: { status: "started", healthy: false },
+      l2: { status: "not_started", healthy: false },
       detail: "admin token file is missing or empty",
     };
   }
@@ -801,7 +899,7 @@ export async function rsiUp(
       ...base,
       ok: false,
       l3: { status: l3.status, healthy: true },
-      l2: { status: "started", healthy: false },
+      l2: { status: "not_started", healthy: false },
       detail: err instanceof Error ? err.message : String(err),
     };
   }
@@ -824,7 +922,7 @@ export async function rsiUp(
       ...base,
       ok: false,
       l3: { status: l3.status, healthy: true },
-      l2: { status: "started", healthy: false },
+      l2: { status: "not_started", healthy: false },
       detail: err instanceof Error ? err.message : String(err),
     };
   }
@@ -858,35 +956,7 @@ export async function rsiUp(
 
   let hooks: RsiUpResult["hooks"];
   if (resolved.driver === "codex" && resolved.installHooks) {
-    const binary = fx.resolveBinary("adapter");
-    const hookArgs = [
-      "install-hooks",
-      "--driver",
-      "codex",
-      "--state-dir",
-      resolved.l2StateDir,
-      "--source-id",
-      resolved.sourceId,
-    ];
-    if (resolved.codexHome) {
-      hookArgs.push("--codex-home", resolved.codexHome);
-    }
-    try {
-      const run = await fx.runCommand({
-        command: binary.command,
-        args: buildSpawnArgs(binary, hookArgs),
-        env: { ...fx.env },
-      });
-      hooks =
-        run.code === 0
-          ? { status: "installed" }
-          : { status: "failed", detail: run.stderr.trim() || `exit ${run.code}` };
-    } catch (err) {
-      hooks = {
-        status: "failed",
-        detail: err instanceof Error ? err.message : String(err),
-      };
-    }
+    hooks = await installDefaultHooks(fx, l2Url, controlToken);
   } else if (resolved.driver === "codex" && !resolved.installHooks) {
     hooks = { status: "skipped", detail: "installHooks disabled" };
   }
@@ -921,8 +991,14 @@ export async function rsiStatus(
   const resolved = resolveUpOptions(options, fx);
   const l3Url = loopbackL3Url(resolved.l3Port);
   const l2Url = loopbackL2Url(resolved.l2Port);
-  const l3Healthy = await probeHealth(`${l3Url}/healthz`, fx);
-  const l2Healthy = await probeHealth(`${l2Url}/healthz`, fx);
+  const l3Healthy =
+    (await probeServiceHealth(`${l3Url}/healthz`, { service: "rsi-server" }, fx)) === "healthy";
+  const l2Healthy =
+    (await probeServiceHealth(
+      `${l2Url}/healthz`,
+      { service: "rsi-adapter", harnessType: resolved.driver },
+      fx,
+    )) === "healthy";
 
   const l3LockText = await fx.readTextFile(path.join(resolved.l3DataDir, "server.lock"));
   const l3Lock = l3LockText === null ? null : parseServerLock(l3LockText);
@@ -969,15 +1045,18 @@ export async function rsiStatus(
     }
   }
 
+  const l3AlivePid = l3Lock !== null && fx.isPidAlive(l3Lock.pid) ? l3Lock.pid : null;
+  const l2AlivePid = l2Pid !== null && fx.isPidAlive(l2Pid) ? l2Pid : null;
+
   return {
     l3: {
       healthy: l3Healthy,
-      pid: l3Lock?.pid ?? null,
-      port: l3Lock?.port ?? (l3Healthy ? resolved.l3Port : null),
+      pid: l3AlivePid,
+      port: l3AlivePid !== null ? l3Lock!.port : l3Healthy ? resolved.l3Port : null,
     },
     l2: {
       healthy: l2Healthy,
-      pid: l2Pid,
+      pid: l2AlivePid,
       port: l2Healthy ? resolved.l2Port : null,
     },
     handoff: { present: handoffPresent, valid: handoffValid },
@@ -1005,10 +1084,19 @@ async function stopByLockPid(lockPath: string, fx: RsiStackEffects): Promise<boo
   if (pid === null || !fx.isPidAlive(pid)) return true;
 
   try {
-    if (process.platform === "win32") {
+    if (fx.platform === "win32") {
       fx.killPid(pid);
     } else {
-      fx.killPid(pid, "SIGTERM");
+      try {
+        fx.killPid(-pid, "SIGTERM");
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === "ESRCH" || code === "EPERM") {
+          fx.killPid(pid, "SIGTERM");
+        } else {
+          throw err;
+        }
+      }
     }
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
@@ -1029,14 +1117,45 @@ export async function rsiDown(
   fx: RsiStackEffects = realEffects,
 ): Promise<RsiDownResult> {
   const resolved = resolveUpOptions(options, fx);
-  const l2Stopped = await stopByLockPid(path.join(resolved.l2StateDir, "adapter.lock"), fx);
-  const l3Stopped = await stopByLockPid(path.join(resolved.l3DataDir, "server.lock"), fx);
+  const l3Url = loopbackL3Url(resolved.l3Port);
+  const l2Url = loopbackL2Url(resolved.l2Port);
+  let l2Stopped = await stopByLockPid(path.join(resolved.l2StateDir, "adapter.lock"), fx);
+  let l3Stopped = await stopByLockPid(path.join(resolved.l3DataDir, "server.lock"), fx);
+
+  if ((await probeServiceHealth(`${l3Url}/healthz`, { service: "rsi-server" }, fx)) === "healthy") {
+    l3Stopped = false;
+  }
+  if (
+    (await probeServiceHealth(
+      `${l2Url}/healthz`,
+      { service: "rsi-adapter", harnessType: resolved.driver },
+      fx,
+    )) === "healthy"
+  ) {
+    l2Stopped = false;
+  }
+
   const ok = l2Stopped && l3Stopped;
+  let detail: string | undefined;
+  if (!ok) {
+    const parts: string[] = [];
+    if (!l3Stopped) {
+      parts.push(`rsi-server still healthy on port ${resolved.l3Port}`);
+    }
+    if (!l2Stopped) {
+      parts.push(`rsi-adapter still healthy on port ${resolved.l2Port}`);
+    }
+    if (parts.length === 0) {
+      detail = "one or more processes did not stop within the timeout";
+    } else {
+      detail = parts.join("; ");
+    }
+  }
   return {
     ok,
     l2_stopped: l2Stopped,
     l3_stopped: l3Stopped,
-    ...(ok ? {} : { detail: "one or more processes did not stop within the timeout" }),
+    ...(detail === undefined ? {} : { detail }),
   };
 }
 
@@ -1053,31 +1172,38 @@ function writeOwnerOnlyAtomic(filePath: string, content: string): void {
 
 export const realEffects: RsiStackEffects = {
   fetch: globalThis.fetch.bind(globalThis),
-  spawnDetached: ({ command, args, env, logFile }) => {
-    fs.mkdirSync(path.dirname(logFile), { recursive: true });
-    const fd = fs.openSync(logFile, "a");
-    const child = spawn(command, args, {
-      detached: true,
-      windowsHide: true,
-      stdio: ["ignore", fd, fd],
-      env,
-    });
-    child.unref();
-    try {
-      fs.closeSync(fd);
-    } catch {
-      // The child keeps the log fd open.
-    }
-  },
-  runCommand: ({ command, args, env }) =>
+  spawnDetached: ({ command, args, env, logFile, shell }) =>
     new Promise((resolve) => {
-      let stderr = "";
-      const child = spawn(command, args, { env, stdio: ["ignore", "ignore", "pipe"] });
-      child.stderr?.on("data", (chunk: Buffer) => {
-        stderr += chunk.toString();
+      fs.mkdirSync(path.dirname(logFile), { recursive: true });
+      const fd = fs.openSync(logFile, "a");
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finish = (result: { ok: true } | { ok: false; error: string }) => {
+        if (settled) return;
+        settled = true;
+        if (timer !== undefined) clearTimeout(timer);
+        resolve(result);
+      };
+      const child = spawn(command, args, {
+        detached: true,
+        windowsHide: true,
+        stdio: ["ignore", fd, fd],
+        env,
+        ...(shell ? { shell: true } : {}),
       });
-      child.on("close", (code) => resolve({ code: code ?? 1, stderr }));
-      child.on("error", (err) => resolve({ code: 1, stderr: err.message }));
+      child.once("error", (err) => finish({ ok: false, error: err.message }));
+      child.once("spawn", () => finish({ ok: true }));
+      child.on("error", () => {
+        // Late errors after settlement must not crash the parent process.
+      });
+      child.unref();
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // The child keeps the log fd open.
+      }
+      timer = setTimeout(() => finish({ ok: true }), 50);
+      timer.unref();
     }),
   killPid: (pid, signal) => {
     if (signal === undefined) {
@@ -1100,6 +1226,7 @@ export const realEffects: RsiStackEffects = {
   resolveBinary: resolveRsiBinary,
   env: process.env,
   homedir: () => os.homedir(),
+  platform: process.platform,
   readTextFile: async (filePath) => {
     try {
       return await fs.promises.readFile(filePath, "utf8");
