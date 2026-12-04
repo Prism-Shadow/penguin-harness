@@ -2659,7 +2659,7 @@ export const zh = {
       "只保留 API key，其他模型设置全部恢复为内置默认，你添加的模型和分组都会被删除。此操作不可撤销。",
     restoredDefaults: "已恢复默认模型设置",
     thinkingLevels: "思考等级",
-    thinkingLevelsHint: "该模型可选的思考等级；未自定义时沿用协议默认配置",
+    thinkingLevelsHint: "该模型提供的思考等级；未自定义时沿用协议默认配置",
     thinkingLevelsInherited: "协议默认",
     thinkingLevelsCustom: "自定义",
     thinkingLevelsNoneSupported: "无（不提供可配置思考等级）",

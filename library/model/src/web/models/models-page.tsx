@@ -184,7 +184,7 @@ import {
   type ModelProviderBridgeAuth,
   type ModelProviderInfo,
 } from "../../model-catalog/index";
-import { THINKING_LEVELS } from "../model-picker/thinking-level";
+import { THINKING_LEVELS } from "../model-picker";
 
 import { canonicalClientType, groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
 import { protocolPathForModel } from "./protocol-path";
@@ -4310,9 +4310,7 @@ function ModelDialog({
         {showThinkingCapability && (
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-                {S.models.thinkingLevels}
-              </span>
+              <FieldLabel block={false}>{S.models.thinkingLevels}</FieldLabel>
               <InfoPopover label={S.models.thinkingLevels}>
                 {S.models.thinkingLevelsHint}
               </InfoPopover>
