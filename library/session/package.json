@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-session",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "description": "The sessions domain: the SessionIndex, SessionDrivers, SessionOrigins and Schedules mechanisms, the ApprovalMode vocabulary, the SessionInfo view, the session index/deletion/archive-page services and the listing rule. A library package - the server imports it; nothing here imports the server. The domain's web half (the chat, session-list and dock pages) lives under src/web/, compiled by the Web App's build.",
   "license": "Apache-2.0",
   "author": {

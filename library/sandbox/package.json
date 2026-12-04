@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-sandbox",
-  "version": "0.2.18",
+  "version": "0.2.21",
   "description": "The sandbox domain: the service that routes each spawn's policy to a backend that implements it, the dimensions vocabulary, the settings document's policy reads, the settings card's live status reads, and the non-admin ceiling. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {

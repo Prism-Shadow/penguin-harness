@@ -12,7 +12,7 @@
  * 2026.11.21.1 and the integer versions before them).
  *
  * BACKWARD COMPATIBILITY. Kept until 1.0 with the migration that calls it; whoever prepares 1.0
- * removes this file with it (changelog/unreleased/2026-11-26-backward-compatibility.md).
+ * removes this file with it (changelog/0.2.21/2026-11-26-backward-compatibility.md).
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";

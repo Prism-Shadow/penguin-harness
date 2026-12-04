@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-machine",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "description": "The machines domain: the ssh fleet's transport, the install and connect jobs, the machines service and its routes, the machines page's wire vocabulary, and the browser-extension pairing store. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
