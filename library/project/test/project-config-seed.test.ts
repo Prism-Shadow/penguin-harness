@@ -8,7 +8,10 @@
  */
 import { describe, expect, it } from "vitest";
 import { effectiveConnection, providerConnectionShape } from "@prismshadow/penguin-core";
-import { MODEL_CATALOG, presetProviderTable } from "@prismshadow/penguin-library-model/model-catalog";
+import {
+  MODEL_CATALOG,
+  presetProviderTable,
+} from "@prismshadow/penguin-library-model/model-catalog";
 import { presetProjectConfig } from "@prismshadow/penguin-library-project/project-config-seed";
 
 describe("the seed of a new Project", () => {
