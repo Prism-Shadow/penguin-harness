@@ -3,6 +3,7 @@
 - **Date:** 2026-12-04
 - **Type:** fix
 - **Scope:** `cli`, `server`, `library/cli`, `browser-automation`
+- **PR:** [#2052](https://github.com/Prism-Shadow/penguin-harness/pull/2052)
 
 [中文版](2026-12-04-cli-list-zh-column-width.zh.md)
 
