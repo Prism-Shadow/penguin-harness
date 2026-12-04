@@ -198,6 +198,9 @@
       "@prismshadow/penguin-library-machine/diagnose": ["../../library/machine/src/diagnose.ts"],
       "@prismshadow/penguin-library-machine/event-hub": ["../../library/machine/src/event-hub.ts"],
       "@prismshadow/penguin-library-machine/handshake": ["../../library/machine/src/handshake.ts"],
+      "@prismshadow/penguin-library-machine/handshake-route": [
+        "../../library/machine/src/handshake-route.ts"
+      ],
       "@prismshadow/penguin-library-machine/history-paths": [
         "../../library/machine/src/history-paths.ts"
       ],
@@ -781,6 +784,9 @@
       "@prismshadow/penguin-library-setting/attachment-limits": [
         "../../library/setting/src/attachment-limits.ts"
       ],
+      "@prismshadow/penguin-library-setting/cli/lang-config": [
+        "../../library/setting/src/cli/lang-config.ts"
+      ],
       "@prismshadow/penguin-library-setting/desktop-service": [
         "../../library/setting/src/desktop-service.ts"
       ],
@@ -789,6 +795,12 @@
       ],
       "@prismshadow/penguin-library-setting/keybindings": [
         "../../library/setting/src/keybindings.ts"
+      ],
+      "@prismshadow/penguin-library-setting/languages-routes": [
+        "../../library/setting/src/languages-routes.ts"
+      ],
+      "@prismshadow/penguin-library-setting/languages-service": [
+        "../../library/setting/src/languages-service.ts"
       ],
       "@prismshadow/penguin-library-setting/plugin-module-preinstalls": [
         "../../library/setting/src/plugin-module-preinstalls.ts"
