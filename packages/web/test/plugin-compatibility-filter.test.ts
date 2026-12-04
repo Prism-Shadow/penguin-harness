@@ -49,4 +49,14 @@ describe("Plugins page compatibility filter (display-only)", () => {
       penguin: [">v0.2.20,<v0.2.21", ">=v0.2.22-rc.1,<v0.2.24"],
     });
   });
+
+  it("does not filter remote-machine rows against the local server version", () => {
+    const remoteRow: PluginRow = {
+      ...makeRow("remote-future", [">=v0.3.0"]),
+      origin: { machineId: "remote-1", label: "Remote", live: true },
+    };
+    const filtered = filterCompatibleRows([remoteRow, rows[2]!], "0.2.22", true);
+    expect(filtered.rows.map((r) => r.name)).toEqual(["remote-future"]);
+    expect(filtered.hiddenCount).toBe(1);
+  });
 });

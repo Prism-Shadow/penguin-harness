@@ -74,7 +74,6 @@ export function BlankAgentDialog({
   projectId,
   source,
   onClose,
-  onCreatedAgent,
 }: {
   plugin: Pick<PluginItem, "name">;
   /** The plugin's title in the UI language: the new Agent's name until the user changes it. */
@@ -82,8 +81,6 @@ export function BlankAgentDialog({
   projectId: string | null;
   source: BlankAgentSource;
   onClose: () => void;
-  /** Called after the new Agent has joined the list and the dialog has closed. */
-  onCreatedAgent?: (agent: AgentSummary) => void;
 }) {
   return (
     <CreateAgentDialog
@@ -98,7 +95,6 @@ export function BlankAgentDialog({
         await source.onCreated(agent);
         toastSuccess(S.plugins.blankAgentCreatedToast(agentDisplayName(agent)));
         onClose();
-        onCreatedAgent?.(agent);
       }}
     />
   );

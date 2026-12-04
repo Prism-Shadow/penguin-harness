@@ -100,7 +100,6 @@ import {
   isConversationAgent,
   apiErrorText,
   useDocumentTitle,
-  usePaneFocus,
   bulkOutcome,
   failedList,
   firstFailure,
@@ -255,7 +254,6 @@ export function pluginUpdatePlan(
 
 export function PluginsPage() {
   useDocumentTitle(S.nav.plugins);
-  const paneFocused = usePaneFocus();
   const navigate = useNavigate();
   const { locale } = useLocale();
   const { user } = useAuth();
@@ -1216,6 +1214,17 @@ export function PluginsPage() {
     usedBy: (row) => usages.get(row.key)?.usedBy.length ?? 0,
     popularity,
   });
+  // Only attribute an empty result to compatibility when an excluded row matches this tab + query.
+  const hiddenMatchingHere =
+    visible.length === 0 && tab.elsewhere === 0 && compatibleOnly && hiddenIncompatible > 0
+      ? (() => {
+          const shownKeys = new Set(rows.map((r) => r.key));
+          const excluded = allRows.filter((r) => !shownKeys.has(r.key));
+          const excludedSections =
+            groupBy === "none" ? [] : groupRows(excluded, statusOf, groupBy, categories);
+          return tabRows(excludedSections, tabParam, excluded, query).rows.length;
+        })()
+      : 0;
   const categoryTitle = (id: string) => categories.find((c) => c.id === id)?.title ?? id;
   /**
    * The row a link's `?plugin=` names; its detail opens even when its card is not in the grid.
@@ -1251,14 +1260,11 @@ export function PluginsPage() {
       layout: layout === "list" ? "row" : "cover",
       currentAgentId: current?.key,
       // The first row of that name, should two packages share one: one detail at a time.
-      // Only open while this page owns focus: `<PageSlot>` hides inactive pages inside React
-      // `<Activity mode="hidden">`, which does not hide modals portaled to `document.body`.
-      detailOpen: paneFocused && row === openRow,
+      detailOpen: row === openRow,
       onDetailOpenChange: (open) => (open ? openDetail(row) : closeDetail()),
       art: artOf(market, row),
       selected: isSelected(market, row),
-      onOpenApp: (appId) =>
-        void navigate(appWindowPath(appId), { replace: openName !== null && openedHere }),
+      onOpenApp: (appId) => void navigate(appWindowPath(appId)),
       row,
       status: statusOf(row),
       usage: usages.get(row.key) ?? null,
@@ -1721,9 +1727,9 @@ export function PluginsPage() {
             {S.plugins.showAllResults}
           </Button>
         </p>
-      ) : compatibleOnly && hiddenIncompatible > 0 ? (
+      ) : compatibleOnly && hiddenMatchingHere > 0 ? (
         <p className="flex flex-wrap items-center gap-x-2 px-1 text-sm text-fg-muted">
-          <span>{S.plugins.hiddenByCompatibility(hiddenIncompatible)}</span>
+          <span>{S.plugins.hiddenByCompatibility(hiddenMatchingHere)}</span>
           <Button size="sm" variant="link" onClick={() => setCompatibleOnly(false)}>
             {S.plugins.showIncompatible}
           </Button>
@@ -1736,7 +1742,7 @@ export function PluginsPage() {
         </p>
       )}
       {/* The plugin a link names, when its card is not in the grid: its dialogs alone. */}
-      {paneFocused && openRow !== undefined && !visible.includes(openRow) && (
+      {openRow !== undefined && !visible.includes(openRow) && (
         <PluginCard key={`open:${openRow.key}`} {...cardProps(openRow)} surface="none" />
       )}
 

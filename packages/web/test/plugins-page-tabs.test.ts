@@ -20,10 +20,9 @@ import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
 import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
-import { PaneFocus } from "../src/lib/page-focus";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { AGENT_ID, agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
+import { agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
 import { button, click, dialogs, field, run, type, unmountAll, waitFor } from "./helpers/dom";
 
 const CHARTS = {
@@ -168,54 +167,5 @@ describe("the market's tabs", () => {
     await click(button(en.plugins.showAllResults));
     expect(cards()).toEqual(["charts"]);
     expect(whereIs(router)).toBe("/plugins");
-  });
-
-  it("hides the detail modal when the page pane is unfocused", async () => {
-    serve();
-    await mountAgentApp(h(PaneFocus.Provider, { value: false }, h(PluginsPage)), {
-      route: "/plugins",
-      at: "/plugins?plugin=charts",
-    });
-    await waitFor(() => cards().length === 2, 40);
-    expect(details()).toEqual([]);
-  });
-
-  it("replaces a pushed detail entry when opening a workbench so Back returns to the market", async () => {
-    const PET = {
-      name: "pet",
-      description: "Desktop pet",
-      version: "1.0.0",
-      package: "@penguinharness/pet",
-      source: "builtin",
-      title: "Pet",
-      skills: [],
-      hooks: [],
-      mcpServers: [],
-      workbenches: [{ name: "pet-onboarding", title: "Pet Setup", onboarding: true }],
-    } as unknown as PluginItem;
-    agentServer(undefined, {
-      library: [PET],
-      parts: {
-        receipts: [{ name: "pet-onboarding", plugin: "pet", version: "1.0.0" }],
-      },
-    });
-    const router = await mountAgentApp(h(PluginsPage), {
-      route: "/plugins",
-      at: "/plugins",
-      extra: [{ path: "/apps", element: h("div", null, "apps") }],
-    });
-    await waitFor(() => cards().length === 1, 40);
-    await click(document.querySelector('[data-plugin="pet"] button')!);
-    expect(details()).toEqual(["Pet"]);
-    expect(whereIs(router)).toBe("/plugins?plugin=pet");
-
-    await waitFor(() => document.querySelector(`[aria-label="${en.plugins.openApp} pet"]`) !== null, 40);
-    await click(button(`${en.plugins.openApp} pet`));
-    await waitFor(() => whereIs(router) === `/apps?app=${AGENT_ID}%2Fpet-onboarding`, 20);
-    expect(details()).toEqual([]);
-
-    await run(() => router.navigate(-1));
-    await waitFor(() => whereIs(router) === "/plugins", 20);
-    expect(details()).toEqual([]);
   });
 });

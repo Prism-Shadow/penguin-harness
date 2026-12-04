@@ -118,10 +118,6 @@ function entryFault(value: unknown): string | null {
   for (const key of ["keywords", "categories", "sandboxDefaultFor"] as const) {
     if (e[key] !== undefined && !isStringArray(e[key])) return `"${key}" is not a list of strings`;
   }
-  if (e.compatible !== undefined) {
-    const compatFault = parsePenguinCompatibility(e.compatible).fault;
-    if (compatFault !== null) return compatFault;
-  }
   if (e.updatedAt !== undefined && typeof e.updatedAt !== "number") {
     return `"updatedAt" is not a number`;
   }
@@ -158,7 +154,10 @@ function entryFault(value: unknown): string | null {
 }
 
 /** A well-formed raw entry as a row, less what only the serving machine may say. */
-function asIndexEntry(value: object): IndexDocumentEntry {
+function asIndexEntry(
+  value: object,
+  parsedCompat?: PenguinCompatibility,
+): IndexDocumentEntry {
   const rec = value as Record<string, unknown>;
   let out: Record<string, unknown> = rec;
   // Only the serving machine can report an installed version, even when the index is self-hosted.
@@ -166,14 +165,11 @@ function asIndexEntry(value: object): IndexDocumentEntry {
     const { localInstall: _localOnly, ...entry } = out;
     out = entry;
   }
-  if (out.compatible !== undefined) {
-    const parsed = parsePenguinCompatibility(out.compatible);
-    if (parsed.compatible !== undefined) {
-      out = {
-        ...out,
-        compatible: { ...(out.compatible as Record<string, unknown>), ...parsed.compatible },
-      };
-    }
+  if (parsedCompat !== undefined && typeof out.compatible === "object" && out.compatible !== null) {
+    out = {
+      ...out,
+      compatible: { ...(out.compatible as Record<string, unknown>), ...parsedCompat },
+    };
   }
   return out as unknown as IndexDocumentEntry;
 }
@@ -211,7 +207,15 @@ export function parsePluginIndex(
         `plugin index from ${source} has a malformed entry at index ${i}${claimedRow(raw)}: ${fault}`,
       );
     }
-    const entry = asIndexEntry(raw as object);
+    const rawCompatible = (raw as Record<string, unknown>).compatible;
+    const parsedCompat =
+      rawCompatible !== undefined ? parsePenguinCompatibility(rawCompatible) : undefined;
+    if (parsedCompat?.fault) {
+      throw new Error(
+        `plugin index from ${source} has a malformed entry at index ${i}${claimedRow(raw)}: ${parsedCompat.fault}`,
+      );
+    }
+    const entry = asIndexEntry(raw as object, parsedCompat?.compatible);
     return icons === "drop" ? withoutIcon(entry) : entry;
   });
 }

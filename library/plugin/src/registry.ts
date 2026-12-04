@@ -41,7 +41,6 @@ import {
   libraryParts,
   MAX_ICON_BYTES,
   normalizeVersion,
-  parsePenguinCompatibility,
   readPackageCard,
   userAgent,
 } from "@prismshadow/penguin-core";
@@ -161,13 +160,7 @@ export function sandboxDefaultsFor(
 /** The display fields an index entry may carry, which a package can also carry itself: its card's, and its icon. */
 export type PluginDisplay = Pick<
   PluginIndexEntry,
-  | "title"
-  | "titleZh"
-  | "descriptionZh"
-  | "shortDescription"
-  | "shortDescriptionZh"
-  | "localInstall"
-  | "compatible"
+  "title" | "titleZh" | "descriptionZh" | "shortDescription" | "shortDescriptionZh" | "localInstall"
 > & { icon?: IconImage };
 
 /**
@@ -410,17 +403,11 @@ export async function localPluginDisplay(
   if (found === null) return {};
   const { card, icon } = readPackageCard(found.dir);
   const display: PluginDisplay = {};
-  try {
-    const rawPkg = JSON.parse(await fs.readFile(found.manifest, "utf8")) as {
-      version?: unknown;
-      penguin?: { compatible?: unknown };
-    };
-    const parsedCompat = parsePenguinCompatibility(rawPkg.penguin?.compatible);
-    if (parsedCompat.compatible !== undefined) {
-      display.compatible = parsedCompat.compatible;
-    }
-    if (available && !found.base.builtin && !found.base.program) {
-      const { version } = rawPkg;
+  if (available && !found.base.builtin && !found.base.program) {
+    try {
+      const { version } = JSON.parse(await fs.readFile(found.manifest, "utf8")) as {
+        version?: unknown;
+      };
       const entry = path.join(path.dirname(found.base.file), "node_modules", name);
       if (typeof version === "string" && !(await fs.lstat(entry)).isSymbolicLink()) {
         const parts = libraryParts(found.dir);
@@ -435,9 +422,9 @@ export async function localPluginDisplay(
             compareSemver(available.version, version) > 0,
         };
       }
+    } catch {
+      // The package can disappear during a registry read. Its index entry still lists.
     }
-  } catch {
-    // The package can disappear during a registry read. Its index entry still lists.
   }
   if (card.title !== undefined) display.title = card.title;
   if (card.titleZh !== undefined) display.titleZh = card.titleZh;

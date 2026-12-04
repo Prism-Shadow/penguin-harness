@@ -875,13 +875,6 @@ export function PluginCard(props: PluginCardProps) {
           projectId={props.projectId}
           source={props.blankAgent}
           onClose={() => setBlankOpen(false)}
-          onCreatedAgent={(agent) => {
-            const onboarding = onboardingWorkbench(plugin);
-            if (onboarding !== null && props.onOpenApp !== undefined) {
-              closeInstall();
-              props.onOpenApp(locatedAppKey(agent.agentId, onboarding));
-            }
-          }}
         />
       )}
       {plugin !== undefined && pendingUpdate !== null && (
