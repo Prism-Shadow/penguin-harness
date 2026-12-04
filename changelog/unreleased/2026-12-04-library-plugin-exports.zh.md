@@ -3,6 +3,7 @@
 - **Date:** 2026-12-04
 - **Type:** fix
 - **Scope:** `library`
+- **PR:** [#2047](https://github.com/Prism-Shadow/penguin-harness/pull/2047)
 
 [English](2026-12-04-library-plugin-exports.md)
 
