@@ -1,8 +1,10 @@
 /**
  * The CLI's text internationalization (i18n), hosted by the server package: the host's
- * own groups live below; every contribution's groups spread in from its message file. A
- * shipped plugin's CLI module brings its groups with it instead: the CLI adds them to the
- * bundle its commands receive (packages/cli's cli-modules.ts), so this table never names them.
+ * own groups live below; every contribution's groups spread in from its message file — the
+ * server-backed domains' from their packages' `./cli` face, the CLI host's own commands'
+ * from the CLI package (packages/cli's messages/index.ts). A shipped plugin's CLI module
+ * brings its groups with it instead: the CLI adds them to the bundle its commands receive
+ * (packages/cli's cli-modules.ts), so this table never names them.
  *
  * Language comes from the `PENGUIN_LANG` env var (`en` / `zh`), defaulting to English (en) —
  * independent of Project config or CLI options. This module centralizes all user-visible text:
@@ -16,7 +18,7 @@ import {
 } from "./session-runtime.messages.js";
 import { type RenderText, renderEn, renderZh } from "./render.messages.js";
 import { type AgentText, agentEn, agentZh } from "./commands/agent.messages.js";
-import { type AuthText, authEn, authZh } from "./commands/auth.messages.js";
+import { type AuthText, authEn, authZh } from "@prismshadow/penguin-library-auth/cli";
 import { type ChatText, chatEn, chatZh } from "./commands/chat.messages.js";
 import { type ConfigText, configEn, configZh } from "./commands/config.messages.js";
 import { type CostText, costEn, costZh } from "./commands/cost.messages.js";
@@ -24,26 +26,28 @@ import { type ExecText, execEn, execZh } from "./commands/exec.messages.js";
 import { type InputText, inputEn, inputZh } from "./commands/input.messages.js";
 import { type LogText, logEn, logZh } from "./commands/log.messages.js";
 import { type LsText, lsEn, lsZh } from "./commands/ls.messages.js";
-import { type PluginText, pluginEn, pluginZh } from "./commands/plugin.messages.js";
+import { type PluginText, pluginEn, pluginZh } from "@prismshadow/penguin-library-plugin/cli";
 import { type ProjectText, projectEn, projectZh } from "./commands/project.messages.js";
 import {
   type ResetPasswordText,
   resetpasswordEn,
   resetpasswordZh,
-} from "./commands/reset-password.messages.js";
+} from "@prismshadow/penguin-library-auth/cli";
 import { type RunText, runEn, runZh } from "./commands/run.messages.js";
-import { type ServeText, serveEn, serveZh } from "./commands/serve.messages.js";
 import { type SessionText, sessionEn, sessionZh } from "./commands/session.messages.js";
 import { type ScheduleText, scheduleEn, scheduleZh } from "./commands/schedule.messages.js";
-import { type UpdateText, updateEn, updateZh } from "./commands/update.messages.js";
-import { type VersionText, versionEn, versionZh } from "./commands/version.messages.js";
 import type { OrgText } from "./commands/org.messages.js";
 import { orgEn } from "./commands/org-en.messages.js";
 import { orgZh } from "./commands/org-zh.messages.js";
 
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
 import type { ClientText } from "@prismshadow/penguin-library-cli/messages";
+import { maskApiKey, resolveLanguage, type Language } from "@prismshadow/penguin-library-cli/i18n";
 import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
+
+// The language primitives and the masking helper moved to the CLI face; re-exported so this
+// table's existing consumers, and the `@prismshadow/penguin-server/cli` subpath, keep their spelling.
+export { maskApiKey, resolveLanguage, type Language };
 
 /**
  * The selectable thinking tiers as each language lists them, built from the list the flag and
@@ -53,22 +57,6 @@ const listLevels = (separator: string, last: string): string =>
   `${DEFAULT_CHAT_THINKING_LEVELS.slice(0, -1).join(separator)}${last}${DEFAULT_CHAT_THINKING_LEVELS.at(-1)}`;
 const EN_LEVELS = listLevels(", ", ", or ");
 const ZH_LEVELS = listLevels("、", " 或 ");
-
-/** UI language. */
-export type Language = "en" | "zh";
-
-/** Installer locations are localized at the message boundary, not embedded in update logic. */
-export type InstallerSource = "configured" | "oss" | "github";
-
-/** Readiness probe failure classes; selects which hint `webProbeFailed` appends. */
-export type WebProbeFailureKind =
-  "timeout" | "refused" | "reset" | "permission" | "dns" | "unknown";
-
-/** Resolve the language from the env var; `zh` matches exactly, everything else falls back to English (see comment #2). */
-export function resolveLanguage(): Language {
-  const v = (process.env.PENGUIN_LANG ?? "").trim().toLowerCase();
-  return v === "zh" ? "zh" : "en";
-}
 
 /**
  * The whole CLI message table, composed from the per-contribution files: the host's own
@@ -91,11 +79,8 @@ export interface Messages
     ProjectText,
     ResetPasswordText,
     RunText,
-    ServeText,
     SessionText,
     ScheduleText,
-    UpdateText,
-    VersionText,
     OrgText,
     CliCommandMessages {
   // —— Command/option help descriptions ——
@@ -249,11 +234,8 @@ const en: Messages = {
   ...projectEn,
   ...resetpasswordEn,
   ...runEn,
-  ...serveEn,
   ...sessionEn,
   ...scheduleEn,
-  ...updateEn,
-  ...versionEn,
   org: orgEn.org,
 };
 
@@ -343,11 +325,8 @@ const zh: Messages = {
   ...projectZh,
   ...resetpasswordZh,
   ...runZh,
-  ...serveZh,
   ...sessionZh,
   ...scheduleZh,
-  ...updateZh,
-  ...versionZh,
   org: orgZh.org,
 };
 
@@ -359,12 +338,4 @@ export function getMessages(language: Language): Messages {
 /** Resolve the language from the env var and return its message set (the default used when no explicit `t` is given). */
 export function defaultMessages(): Messages {
   return getMessages(resolveLanguage());
-}
-
-/** Mask an API key: keep only a few trailing characters; return `-` when unconfigured. */
-export function maskApiKey(apiKey: string | undefined): string {
-  if (!apiKey) return "-";
-  // Mask the whole thing when ≤12 chars: `****last4` reveals too much of a short secret (same threshold as the server-side mask).
-  if (apiKey.length <= 12) return "***";
-  return `****${apiKey.slice(-4)}`;
 }

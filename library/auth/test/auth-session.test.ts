@@ -1,5 +1,5 @@
 /**
- * `penguin auth login`'s moving parts (src/auth-session.ts).
+ * `penguin auth login`'s moving parts (src/cli/auth-session.ts).
  *
  * The command itself is thin; what is easy to get wrong lives here, and each of these has a
  * failure that only shows up on somebody's machine:
@@ -25,7 +25,7 @@ import {
   readSession,
   tokenFromSetCookie,
   writeSession,
-} from "../../src/cli/auth-session.js";
+} from "../src/cli/auth-session.js";
 
 describe("tokenFromSetCookie", () => {
   it("takes the session cookie and not its neighbours", () => {

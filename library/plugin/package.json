@@ -29,6 +29,10 @@
       "types": "./dist/checkout-root.d.ts",
       "import": "./dist/checkout-root.js"
     },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
+    },
     "./cli-command-caller": {
       "types": "./dist/cli-command-caller.d.ts",
       "import": "./dist/cli-command-caller.js"

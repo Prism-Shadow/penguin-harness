@@ -1,9 +1,11 @@
 /**
- * The messages of the serve command, split out of the CLI's message table (hosted whole by the server
-package). Field names and shapes are unchanged; the host's table spreads this file in.
+ * The messages of the serve command, split out of the CLI's message table. Field names and
+ * shapes are unchanged; the CLI's own table (messages/index.ts) spreads this file in.
  */
 
-import type { WebProbeFailureKind } from "../i18n.js";
+/** Readiness probe failure classes; selects which hint `webProbeFailed` appends. */
+export type WebProbeFailureKind =
+  "timeout" | "refused" | "reset" | "permission" | "dns" | "unknown";
 
 export interface ServeText {
   serve: {
