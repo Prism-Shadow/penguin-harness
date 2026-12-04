@@ -64,30 +64,38 @@ import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/session
 import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import { authMiddleware, jsonOnlyWrites, sameOriginWrites } from "./auth/middleware.js";
+import {
+  authMiddleware,
+  jsonOnlyWrites,
+  sameOriginWrites,
+} from "@prismshadow/penguin-library-auth/middleware";
 import type { Http } from "./http/app.js";
 import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
 import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
-import { mintApiToken, storeApiToken } from "./auth/api-token.js";
+import { mintApiToken, storeApiToken } from "@prismshadow/penguin-library-auth/api-token";
 import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
 import type { TerminalManager } from "./terminal/manager.js";
-import { PLUGINS_RESOURCE_ID, pluginHostFrom, type PluginHost } from "./plugin/host.js";
+import {
+  PLUGINS_RESOURCE_ID,
+  pluginHostFrom,
+  type PluginHost,
+} from "@prismshadow/penguin-library-plugin/host";
 import {
   getCachedPluginWebState,
   MODULES_MANIFEST_PATH,
   MODULES_STATIC_PREFIX,
   parsePluginStaticPath,
   resolveStaticModuleFile,
-} from "./plugin/web-compile.js";
-import type { AppEnv } from "./auth/middleware.js";
+} from "@prismshadow/penguin-library-plugin/web-compile";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { AuthService } from "./auth/service.js";
-import { newAuthRuntimeState } from "./auth/runtime-state.js";
+import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { ensureInstallId } from "./install-id.js";
-import { handleError, HttpError, errorBody } from "./http/errors.js";
+import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
 import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
 import { installRoutes } from "./http/routes/install.js";
@@ -102,12 +110,12 @@ import { SessionSources } from "./runtime/session-sources.js";
 import { Scheduler } from "./runtime/scheduler.js";
 import { TitleGenerator, TitleNotifier } from "./runtime/title-generator.js";
 import { AdminService } from "./services/admin-service.js";
-import { DesktopService } from "./services/desktop-service.js";
+import { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import { AgentService } from "./services/agent-service.js";
 import { SnapshotService } from "./services/snapshot-service.js";
 import { ProjectConfigService } from "./services/project-config-service.js";
 import { ProjectService } from "./services/project-service.js";
-import { SessionService } from "./services/session-service.js";
+import { SessionService } from "@prismshadow/penguin-library-session/session-service";
 import { UpdateCheckService } from "./services/update-check-service.js";
 import { UpdateJobService } from "./services/update-job.js";
 import { HmrHost, hmrControl } from "@prismshadow/penguin-hmr";
@@ -150,7 +158,7 @@ import { agentsRoutes } from "./http/routes/agents.js";
 import { dirsRoutes } from "./http/routes/dirs.js";
 import { directorySkillsRoutes } from "./http/routes/directory-skills.js";
 import { agentConfigRoutes } from "./http/routes/agent-config.js";
-import { agentTracesRoutes } from "./http/routes/agent-traces.js";
+import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
 import { usageRoutes } from "./http/routes/usage.js";
 import { agentSessionsRoutes, sessionsRoutes } from "./http/routes/sessions.js";
 import { versionRoutes } from "./http/routes/version.js";

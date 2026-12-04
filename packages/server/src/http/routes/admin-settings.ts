@@ -32,9 +32,9 @@ import type {
   ProxyProbeTargetsResponse,
   ServerSettingsResponse,
 } from "../../api/types.js";
-import { HttpError } from "../errors.js";
-import { requireHuman } from "../../auth/middleware.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { optionalBoolean, readJson } from "../validate.js";
 import type { ProxyControl } from "../../hmr/capabilities.js";
 

@@ -8,8 +8,8 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import { LiveStreamRegistry } from "../src/auth/live-streams.js";
-import { SESSION_COOKIE } from "../src/auth/middleware.js";
+import { LiveStreamRegistry } from "@prismshadow/penguin-library-auth/live-streams";
+import { SESSION_COOKIE } from "@prismshadow/penguin-library-auth/middleware";
 import { sessionTokenHash } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { Channel } from "../src/runtime/channel.js";
 import { sseEndpoint } from "../src/http/sse.js";

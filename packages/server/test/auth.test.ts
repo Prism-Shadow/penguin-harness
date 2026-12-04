@@ -31,18 +31,18 @@ import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/w
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentApiKeyCreateResponse, MeResponse, ProjectsResponse } from "../src/api/types.js";
 import { bootAppDeps } from "../src/app.js";
-import { hashPassword, ScryptHasher } from "../src/auth/password.js";
+import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
 import {
   isOwnOrigin,
   parseCookieHeader,
   sessionCookieName,
   sameOriginWrites,
   jsonOnlyWrites,
-} from "../src/auth/middleware.js";
+} from "@prismshadow/penguin-library-auth/middleware";
 import { Hono } from "hono";
 import { identityFrom } from "@prismshadow/penguin-library-terminal/identity";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
-import { handleError } from "../src/http/errors.js";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { generateInitialAdminPassword } from "../src/auth/service.js";
 import {
   apiClient,

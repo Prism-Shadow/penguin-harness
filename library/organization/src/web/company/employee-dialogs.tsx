@@ -70,8 +70,8 @@ import {
   removeSkillNames,
   toggleSkillName,
   type PickableItem,
-} from "@prismshadow/penguin-web/features/skills";
-import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-web/features/plugins";
+} from "@prismshadow/penguin-library-agent/web/skills";
+import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-library-plugin/web";
 
 import { useCompany } from "./company-state";
 

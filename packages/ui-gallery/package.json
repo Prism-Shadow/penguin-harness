@@ -14,6 +14,7 @@
     "shots": "node scripts/shots.mjs"
   },
   "dependencies": {
+    "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
@@ -40,6 +41,9 @@
     "@prismshadow/a2ui": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-observability": "workspace:*",
+    "@prismshadow/penguin-library-plugin": "workspace:*",
+    "@prismshadow/penguin-library-messaging": "workspace:*",
     "@prismshadow/penguin-web": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@prismshadow/skills": "workspace:*",

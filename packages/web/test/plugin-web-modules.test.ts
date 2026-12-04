@@ -80,7 +80,7 @@ import {
   contributedSections,
   setContributedSections,
   shownSections,
-} from "../src/features/settings/contributed-sections";
+} from "@prismshadow/penguin-library-setting/web/contributed-sections";
 import {
   linkActionRows,
   setLinkActions,

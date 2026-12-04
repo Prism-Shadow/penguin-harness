@@ -19,7 +19,7 @@ import { Hono } from "hono";
 import { ICON_CONTENT_TYPES } from "@prismshadow/penguin-core";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Config, Hmr, Log } from "../../hmr/capabilities.js";
 import {
   embeddedMarketDocument,
@@ -28,13 +28,23 @@ import {
   marketSource,
   parseMarketDocument,
   resolvePluginMarketUrl,
-} from "../../plugin/market.js";
-import type { MarketDocument, MarketSnapshot, MarketSource } from "../../plugin/market.js";
-import { marketPictureDir, marketPictures } from "../../plugin/market-pictures.js";
-import type { MarketPicture, MarketPictures } from "../../plugin/market-pictures.js";
+} from "@prismshadow/penguin-library-plugin/market";
+import type {
+  MarketDocument,
+  MarketSnapshot,
+  MarketSource,
+} from "@prismshadow/penguin-library-plugin/market";
+import {
+  marketPictureDir,
+  marketPictures,
+} from "@prismshadow/penguin-library-plugin/market-pictures";
+import type {
+  MarketPicture,
+  MarketPictures,
+} from "@prismshadow/penguin-library-plugin/market-pictures";
 import { bundledCoversDir, readBundledPicture } from "../../plugin/market-covers.js";
-import { indexMirrorRules } from "../../plugin/mirror-settings.js";
-import { errorBody } from "../errors.js";
+import { indexMirrorRules } from "@prismshadow/penguin-library-plugin/mirror-settings";
+import { errorBody } from "@prismshadow/penguin-library-http/errors";
 
 /** The headers a picture is answered with, beside its content type. */
 const PICTURE_HEADERS: Readonly<Record<string, string>> = {
@@ -53,31 +63,14 @@ function pictureResponse(picture: MarketPicture, fallback: boolean): Response {
   });
 }
 
-/** Reuse each immutable market document's thumbnail map across asset requests. */
-const thumbnailSourcesByDocument = new WeakMap<MarketDocument, Map<string, string>>();
-
-/** Only paths used exclusively as thumbnails of one source can fall back to that source. */
-function thumbnailSources(document: MarketDocument): Map<string, string> {
-  const cached = thumbnailSourcesByDocument.get(document);
-  if (cached !== undefined) return cached;
-
-  const sources = new Map<string, string>();
-  const excluded = new Set<string>();
+/** The source image behind a declared thumbnail path, if the document pairs it as one. */
+function thumbnailFallback(document: MarketDocument, path: string): string | null {
   for (const plugin of Object.values(document.plugins)) {
-    if (plugin.icon !== undefined) excluded.add(plugin.icon);
     for (const image of [plugin.cover, ...(plugin.screenshots ?? [])]) {
-      if (image === undefined) continue;
-      const { src, thumb } = image;
-      excluded.add(src);
-      if (thumb === undefined) continue;
-      const previous = sources.get(thumb);
-      if (previous !== undefined && previous !== src) excluded.add(thumb);
-      else sources.set(thumb, src);
+      if (image?.thumb === path && image.src !== path) return image.src;
     }
   }
-  for (const path of excluded) sources.delete(path);
-  thumbnailSourcesByDocument.set(document, sources);
-  return sources;
+  return null;
 }
 
 /**
@@ -103,12 +96,11 @@ export function pluginMarketRoutes({
       return c.json(errorBody("bad_request", "path is required"), 400);
     }
     const { document } = await source.read();
-    const paths = marketPicturePaths(document);
-    if (!paths.has(path)) {
+    if (!marketPicturePaths(document).has(path)) {
       return c.json(errorBody("not_found", "The plugin market names no such picture."), 404);
     }
-    const original = thumbnailSources(document).get(path);
-    const candidates = original === undefined ? [path] : [path, original];
+    const original = thumbnailFallback(document, path);
+    const candidates = original === null ? [path] : [path, original];
     // A path the embedded document names may be a cover this build ships: served as shipped,
     // with no fetch, which is what holds offline and with the published document off.
     for (const candidate of candidates) {
@@ -118,8 +110,8 @@ export function pluginMarketRoutes({
         const shipped = dir === null ? null : await readBundledPicture(dir, candidate);
         if (shipped !== null) return pictureResponse(shipped, fallback);
       }
-      // Either document's paths sit beside the published one, of which the embedded is a copy.
-      // With the published document off there is nowhere to fetch from, and nothing was kept.
+      // Either document's paths sit beside the published one, of which the embedded is a copy. With
+      // the published document off there is nowhere to fetch from, and nothing was ever kept.
       let url: string | null = null;
       if (source.url !== null) {
         try {

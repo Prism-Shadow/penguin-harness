@@ -99,7 +99,7 @@ import type {
 import nodeFs from "node:fs";
 import git from "isomorphic-git";
 import type { AgentStateEngine, AgentStateEngineSource } from "@prismshadow/penguin-core/plugin";
-import { PluginHost } from "../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { builtinEngine } from "@prismshadow/penguin-library-workbench/repo";
 import {
   apiClient,

@@ -25,5 +25,12 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // The db-upgrade and database-read-only suites build real SQLite files and walk the whole
+    // migration ladder; the Windows CI runners' I/O variance (Defender first-touch scans, slow
+    // handle release) pushed individually fast tests and their cleanup hooks past the 5 s/10 s
+    // defaults once the suites moved out of the server's run, which budgets win32 the same way.
+    // Larger deadlines change nothing for passing tests; POSIX keeps the server's own defaults.
+    testTimeout: process.platform === "win32" ? 30_000 : 5_000,
+    hookTimeout: process.platform === "win32" ? 30_000 : 10_000,
   },
 });

@@ -30,8 +30,8 @@ import type {
   ScanFlowStart,
 } from "@prismshadow/penguin-library-messaging/scan-flow";
 import type { MessagingScanFlow } from "@prismshadow/penguin-library-messaging/scan-routes";
-import type { AppEnv } from "../src/auth/middleware.js";
-import { handleError } from "../src/http/errors.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { sessionRow } from "./fixtures/session.js";
 import { createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

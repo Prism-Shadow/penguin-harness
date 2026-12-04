@@ -3,6 +3,7 @@
 - **Date:** 2026-12-01
 - **Type:** fix
 - **Scope:** `server`
+- **PR:** [#1997](https://github.com/Prism-Shadow/penguin-harness/pull/1997)
 
 [中文版](2026-12-01-plugin-archive-admission-and-market-thumbs.zh.md)
 

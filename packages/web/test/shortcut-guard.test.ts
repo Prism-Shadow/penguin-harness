@@ -76,7 +76,7 @@ function modifierReads(): { allowed: string[]; elsewhere: string[] } {
       code.split("\n").forEach((line, i) => {
         if (!/\.(ctrlKey|metaKey)\b/.test(line)) return;
         // The app's shortcut library is the one place a read belongs; nothing else is.
-        const inShortcuts = base === "" && rel.startsWith(ALLOWED_DIR);
+        const inShortcuts = rel.startsWith(ALLOWED_DIR);
         (inShortcuts ? allowed : elsewhere).push(`${key}:${i + 1}`);
       });
     }

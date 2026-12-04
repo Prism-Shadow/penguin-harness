@@ -23,8 +23,8 @@ import type {
   AgentArchiveImportResponse,
   AgentArchiveQuery,
 } from "@prismshadow/penguin-server/api";
-import { ApiError, resolveProjectId, ServerClient } from "../client.js";
-import { resolveConnection } from "../connection.js";
+import { ApiError, resolveProjectId, ServerClient } from "@prismshadow/penguin-library-cli/client";
+import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { zipFolder } from "../zip-folder.js";
 import type { Messages } from "../i18n.js";
 

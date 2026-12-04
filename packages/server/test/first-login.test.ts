@@ -22,7 +22,7 @@
  */
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SESSION_COOKIE } from "../src/auth/middleware.js";
+import { SESSION_COOKIE } from "@prismshadow/penguin-library-auth/middleware";
 import { apiClient, cookieFrom, createTestApp, loginAdmin, makeTempRoot } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 

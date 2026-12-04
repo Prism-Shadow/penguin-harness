@@ -28,8 +28,6 @@
  * - Given a path the document names, the picture is fetched from beside the published document and
  *   served typed by its bytes, with nosniff, same-origin CORP and a day's private cache.
  * - Given a missing thumbnail with one declared source, that source can stand in for a minute.
- * - Given a missing thumbnail with conflicting sources, or a path also used as a source or icon,
- *   no image stands in for it: the route returns 404.
  * - Given a path the document does not name, it is 404 and nothing is fetched.
  * - Given bytes that are not a WebP, PNG or JPEG picture of 2 MB or less, they are refused (404)
  *   and nothing is kept.
@@ -52,17 +50,20 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { PluginMarketResponse } from "../src/api/types.js";
 import { resolveServerConfig } from "../src/config.js";
 import { pluginMarketRoutes } from "../src/http/routes/plugin-market.js";
-import builtinMarket from "../src/plugin/builtin-market.json" with { type: "json" };
+import builtinMarket from "../../../library/plugin/src/builtin-market.json" with { type: "json" };
 import {
   MARKET_DOCUMENT_URL,
   embeddedMarketDocument,
   marketSource,
   parseMarketDocument,
-} from "../src/plugin/market.js";
-import type { MarketSnapshot } from "../src/plugin/market.js";
-import { MARKET_PICTURE_FRESH_MS, marketPictures } from "../src/plugin/market-pictures.js";
-import type { MarketPictures } from "../src/plugin/market-pictures.js";
-import type { PluginProxyRule } from "../src/plugin/registry.js";
+} from "@prismshadow/penguin-library-plugin/market";
+import type { MarketSnapshot } from "@prismshadow/penguin-library-plugin/market";
+import {
+  MARKET_PICTURE_FRESH_MS,
+  marketPictures,
+} from "@prismshadow/penguin-library-plugin/market-pictures";
+import type { MarketPictures } from "@prismshadow/penguin-library-plugin/market-pictures";
+import type { PluginProxyRule } from "@prismshadow/penguin-library-plugin/registry";
 import { fakeFetch, fetchFailed, jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import type { FetchCall, FetchFake } from "./fixtures/fetch.js";
 import { createTestApp, loginAdmin } from "./helpers.js";
@@ -438,26 +439,6 @@ describe("the plugin market", () => {
       expect(res.headers.get("content-type")).toBe("image/png");
       expect(res.headers.get("cache-control")).toBe("private, max-age=60");
       expect(remote.calls.map((call) => call.url)).toEqual([DOC_URL, THUMB, original]);
-    });
-
-    const thumbPath = "alpha/cover-640.webp";
-    const otherSrc = "beta/shot.webp";
-    it.each([
-      ["paired with different sources", { screenshots: [{ src: otherSrc, thumb: thumbPath }] }],
-      ["also a direct source", { screenshots: [{ src: thumbPath }] }],
-      ["also an icon", { icon: thumbPath }],
-    ])("returns 404 when a missing thumbnail path is %s", async (_use, entry) => {
-      const document = { ...DOC, plugins: { ...DOC.plugins, "@example/beta": entry } };
-      const remote = fakeFetch(
-        site(document, {
-          [COVER]: () => picture(WEBP),
-          [new URL(otherSrc, DOC_URL).href]: () => picture(PNG),
-        }),
-      );
-      const res = await asset(market(remote), thumbPath);
-      expect(res.status).toBe(404);
-      expect(await res.json()).toMatchObject({ error: { code: "market_picture_unavailable" } });
-      expect(remote.calls.map((call) => call.url)).toEqual([DOC_URL, THUMB]);
     });
 
     it("returns 404 when both a named thumbnail and its original image are unavailable", async () => {

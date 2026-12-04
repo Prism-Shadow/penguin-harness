@@ -16,8 +16,11 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
-import { installPluginSource, setNpmRegistry } from "../src/plugin/install.js";
-import { npmRegistryOf, PLUGIN_SOURCES_GROUP } from "../src/plugin/source-settings.js";
+import { installPluginSource, setNpmRegistry } from "@prismshadow/penguin-library-plugin/install";
+import {
+  npmRegistryOf,
+  PLUGIN_SOURCES_GROUP,
+} from "@prismshadow/penguin-library-plugin/source-settings";
 
 const execFileAsync = promisify(execFile);
 

@@ -50,14 +50,14 @@ import path from "node:path";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
-import { authMiddleware, type AppEnv } from "../src/auth/middleware.js";
-import { handleError } from "../src/http/errors.js";
+import { authMiddleware, type AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type {
   InstalledPluginsResponse,
   PluginLibraryResponse,
   PluginIndexResponse,
 } from "../src/api/types.js";
-import { installPluginFiles } from "../src/plugin/install.js";
+import { installPluginFiles } from "@prismshadow/penguin-library-plugin/install";
 import { contentTable, writeClassPackage } from "./plugin-fixtures.js";
 import { fakeNpm, type Files } from "./fake-npm.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, tokenClient } from "./helpers.js";

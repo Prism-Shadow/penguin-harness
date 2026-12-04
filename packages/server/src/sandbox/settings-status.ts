@@ -15,9 +15,13 @@
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { PluginConfigNotice, PluginStatusCheck, PluginStatusReport } from "../api/types.js";
-import { resolveTable } from "../plugin/config.js";
-import { pluginHostFrom, pluginTitleOf, type PluginHost } from "../plugin/host.js";
-import { sandboxDefaultsFor } from "../plugin/registry.js";
+import { resolveTable } from "@prismshadow/penguin-library-plugin/config";
+import {
+  pluginHostFrom,
+  pluginTitleOf,
+  type PluginHost,
+} from "@prismshadow/penguin-library-plugin/host";
+import { sandboxDefaultsFor } from "@prismshadow/penguin-library-plugin/registry";
 import { Sandbox, SandboxModule } from "./service.js";
 import { requestedDimensions } from "@prismshadow/penguin-library-sandbox/dimensions";
 import {
@@ -32,7 +36,7 @@ import {
   unavailableClosedTemp,
   unavailableNetworks,
 } from "@prismshadow/penguin-library-sandbox/status";
-import type { SettingsGroupStatus } from "../plugin/config-page.js";
+import type { SettingsGroupStatus } from "@prismshadow/penguin-library-plugin/config-page";
 
 export { enforcementNotice, unavailableClosedTemp, unavailableNetworks };
 

@@ -10,6 +10,8 @@ export interface CliOptions {
   readonly checkOnly: boolean;
   readonly rootModulesOnly: boolean;
   readonly sourceRoots: string[];
+  /** `--project-sources <dir>`: directories whose source files are projected although they sit under node_modules. */
+  readonly projectSourceRoots: string[];
   readonly excludeGlobs: string[];
 }
 
