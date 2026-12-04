@@ -169,10 +169,12 @@ export interface SshHostProblem {
 
 /** SSH config tokens cannot contain whitespace, controls, comments, or quotes. */
 const isToken = (value: string) => value !== "" && !/[\s\x00-\x1f\x7f#"']/.test(value);
-const isAlias = (value: string) => /^[A-Za-z0-9._+][A-Za-z0-9._+-]*$/.test(value);
-// OpenSSH expands percent tokens in HostName, so a literal zone ID is not safe here.
+const isAlias = (value: string) =>
+  value !== "." && value !== ".." && /^[\p{L}\p{N}._+][\p{L}\p{N}._+-]*$/u.test(value);
+// OpenSSH expands percent tokens in HostName, so literal percent signs are disallowed here.
 const isHostName = (value: string) => /^[A-Za-z0-9:][A-Za-z0-9._:-]*$/.test(value);
-const isUser = (value: string) => /^[A-Za-z0-9._][A-Za-z0-9._@\\-]*$/.test(value);
+const isUser = (value: string) =>
+  !value.endsWith("\\") && /^[A-Za-z0-9._][A-Za-z0-9._@\\-]*$/.test(value);
 
 /**
  * The first thing wrong with an entry, or null. An alias cannot be a pattern or contain

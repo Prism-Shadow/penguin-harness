@@ -11,6 +11,7 @@ describe("SSH host validation", () => {
   it("accepts safe aliases, IPv6 host names, domain usernames, and identity paths", () => {
     for (const override of [
       { alias: "build+lab" },
+      { alias: "café" },
       { hostName: "::1" },
       { hostName: "2001:db8::1" },
       { user: "team@build-box" },
