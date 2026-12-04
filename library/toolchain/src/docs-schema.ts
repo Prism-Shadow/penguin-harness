@@ -118,8 +118,6 @@ export interface MdPluginIndex {
   systemApps?: MdSystemAppSummary[];
   sessionWorkbenches?: MdSessionWorkbenchSummary[];
   slotContribs: Record<string, MdSlotContributorSummary[]>;
-  /** Relative paths of generated Markdown files owned by this docs directory. */
-  files?: string[];
 }
 
 export interface MdGuidePageEntry {
@@ -177,7 +175,7 @@ export function slugOf(text: string): string {
   return guardWindowsReserved(base);
 }
 
-const SAFE_NPM_SEG = /^[a-z0-9][a-z0-9._-]*$/;
+const SAFE_NPM_SEG = /^[a-z0-9][a-z0-9_-]*$/;
 
 /**
  * Deterministic, collision-free, cross-platform directory slug for a plugin npm package name.

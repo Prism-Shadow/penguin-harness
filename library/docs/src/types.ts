@@ -52,6 +52,8 @@ export interface ManagedMarker {
   bundleHash: string;
   activePlugins: string[];
   files: string[];
+  /** True when at least one active plugin's contributed docs failed to read; forces retry on next sync. */
+  degraded?: boolean;
 }
 
 export interface ActivePluginRecord {

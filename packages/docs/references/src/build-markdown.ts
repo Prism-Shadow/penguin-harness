@@ -40,15 +40,28 @@ const KNOWN_GUIDE_SLUGS = new Set(DOC_SLUGS);
 
 /** Rewrite website-root guide links (`](/slug)` / `](/slug#anchor)`) to local relative `.md` links outside fenced code blocks. */
 function rewriteLocalGuideLinks(markdown: string): string {
-  let inFence = false;
+  let fenceChar = "";
+  let fenceLen = 0;
   return markdown
     .split("\n")
     .map((line) => {
-      if (/^\s*(```|~~~)/.test(line)) {
-        inFence = !inFence;
+      const m = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+      if (m) {
+        const ch = m[1]![0]!;
+        const len = m[1]!.length;
+        const rest = m[2]!;
+        if (!fenceChar) {
+          if (!(ch === "`" && rest.includes("`"))) {
+            fenceChar = ch;
+            fenceLen = len;
+          }
+        } else if (ch === fenceChar && len >= fenceLen && rest.trim() === "") {
+          fenceChar = "";
+          fenceLen = 0;
+        }
         return line;
       }
-      if (inFence) return line;
+      if (fenceChar) return line;
       return line.replace(/\]\(\/([a-z0-9-]+)(#[^)\s]+)?\)/g, (full, slug: string, hash = "") =>
         KNOWN_GUIDE_SLUGS.has(slug) ? `](./${slug}.md${hash})` : full,
       );

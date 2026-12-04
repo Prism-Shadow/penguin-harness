@@ -67,12 +67,25 @@ export function extractWorkbenches(
       } catch {
         // optional or malformed workbench package.json
       }
-      const penguin =
-        wbPkg.penguin && typeof wbPkg.penguin === "object"
-          ? (wbPkg.penguin as Record<string, unknown>)
-          : {};
+      const hasPenguin = Boolean(
+        wbPkg.penguin && typeof wbPkg.penguin === "object" && !Array.isArray(wbPkg.penguin),
+      );
+      const penguin = hasPenguin ? (wbPkg.penguin as Record<string, unknown>) : {};
+      const hasRawAppCenter = penguin.appCenter !== undefined;
+      const appCenterValid =
+        !hasRawAppCenter ||
+        (Boolean(
+          penguin.appCenter &&
+          typeof penguin.appCenter === "object" &&
+          !Array.isArray(penguin.appCenter),
+        ) &&
+          ((penguin.appCenter as Record<string, unknown>).show === undefined ||
+            typeof (penguin.appCenter as Record<string, unknown>).show === "boolean"));
       const appCenterObj =
-        penguin.appCenter && typeof penguin.appCenter === "object"
+        hasRawAppCenter &&
+        penguin.appCenter &&
+        typeof penguin.appCenter === "object" &&
+        !Array.isArray(penguin.appCenter)
           ? (penguin.appCenter as Record<string, unknown>)
           : {};
       const version =
@@ -162,7 +175,7 @@ export function extractWorkbenches(
           tabs[0]?.title ||
           name,
         version,
-        appCenter: appCenterObj.show !== false,
+        appCenter: hasPenguin && appCenterValid && appCenterObj.show !== false,
         onboarding: onboardingName === name,
         doc,
         tabs,

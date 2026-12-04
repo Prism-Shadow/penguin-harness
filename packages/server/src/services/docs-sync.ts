@@ -50,7 +50,7 @@ export class DocsModule {
 
   setup(ctx: ClassCtx) {
     let disposed = false;
-    ctx.effect(() => () => {
+    ctx.effect(() => {
       disposed = true;
     });
     this.docsSync = createDocsSync({

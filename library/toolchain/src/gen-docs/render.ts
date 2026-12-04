@@ -403,7 +403,6 @@ export function renderPackageDocs(data: ExtractedPackageDocs): Map<string, strin
     systemApps,
     sessionWorkbenches,
     slotContribs,
-    files: [...emitted.keys()].sort(),
   };
   emitted.set("plugin-index.json", `${JSON.stringify(pluginIndex, null, 2)}\n`);
 

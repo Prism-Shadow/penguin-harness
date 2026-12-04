@@ -17,6 +17,7 @@ import type { Contributed, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { LoadedPlugin, PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import { pluginSlugOf } from "@prismshadow/penguin-library-toolchain/docs-schema";
+import type { MdPluginIndex } from "@prismshadow/penguin-library-toolchain/docs-schema";
 import { isSafeRel } from "./types.js";
 import type { ActivePluginRecord, CustomWorkbenchRecord } from "./types.js";
 
@@ -76,7 +77,14 @@ function resolveInsideDir(pkgDir: string, relPath: string): string | null {
     const realRoot = fs.realpathSync(pkgDir);
     const realTarget = fs.realpathSync(full);
     const rel = path.relative(realRoot, realTarget);
-    if (!rel || rel === "." || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+    if (
+      !rel ||
+      rel === "." ||
+      rel === ".." ||
+      rel.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(rel)
+    )
+      return null;
     return realTarget;
   } catch {
     return null;
@@ -127,12 +135,25 @@ function readCustomWorkbench(
   if (!fs.existsSync(pkgFile)) return null;
   try {
     const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, unknown>;
-    const penguin =
-      pkg.penguin && typeof pkg.penguin === "object"
-        ? (pkg.penguin as Record<string, unknown>)
-        : {};
+    const hasPenguin = Boolean(
+      pkg.penguin && typeof pkg.penguin === "object" && !Array.isArray(pkg.penguin),
+    );
+    const penguin = hasPenguin ? (pkg.penguin as Record<string, unknown>) : {};
+    const hasRawAppCenter = penguin.appCenter !== undefined;
+    const appCenterValid =
+      !hasRawAppCenter ||
+      (Boolean(
+        penguin.appCenter &&
+        typeof penguin.appCenter === "object" &&
+        !Array.isArray(penguin.appCenter),
+      ) &&
+        ((penguin.appCenter as Record<string, unknown>).show === undefined ||
+          typeof (penguin.appCenter as Record<string, unknown>).show === "boolean"));
     const appCenterObj =
-      penguin.appCenter && typeof penguin.appCenter === "object"
+      hasRawAppCenter &&
+      penguin.appCenter &&
+      typeof penguin.appCenter === "object" &&
+      !Array.isArray(penguin.appCenter)
         ? (penguin.appCenter as Record<string, unknown>)
         : {};
     let tabCount = 0;
@@ -161,7 +182,7 @@ function readCustomWorkbench(
           : typeof pkg.version === "string"
             ? pkg.version
             : "",
-      appCenter: appCenterObj.show !== false,
+      appCenter: hasPenguin && appCenterValid && appCenterObj.show !== false,
       tabCount,
     };
   } catch {
@@ -348,4 +369,63 @@ export async function collectActivePlugins(options: {
   contributed?: readonly Contributed[];
 }): Promise<ActivePluginRecord[]> {
   return (await collectRuntimeState(options)).activePlugins;
+}
+
+/** Validates a loaded `plugin-index.json` shape and rebases any `plugins/<oldSlug>/` links to `targetSlug`. */
+export function validateAndRebasePluginIndex(
+  raw: unknown,
+  targetSlug: string,
+): MdPluginIndex | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const o = raw as Record<string, unknown>;
+  if (
+    o.version !== 1 ||
+    !Array.isArray(o.modules) ||
+    !Array.isArray(o.ifaces) ||
+    !Array.isArray(o.http) ||
+    !Array.isArray(o.cli) ||
+    !o.slotContribs ||
+    typeof o.slotContribs !== "object" ||
+    Array.isArray(o.slotContribs) ||
+    (o.workbenches !== undefined && !Array.isArray(o.workbenches)) ||
+    (o.systemApps !== undefined && !Array.isArray(o.systemApps)) ||
+    (o.sessionWorkbenches !== undefined && !Array.isArray(o.sessionWorkbenches))
+  ) {
+    return null;
+  }
+  const idx = raw as MdPluginIndex;
+  const oldPrefix = typeof o.slug === "string" && o.slug ? `plugins/${o.slug}/` : null;
+  const newPrefix = `plugins/${targetSlug}/`;
+  const rebase = (p: string): string =>
+    oldPrefix && oldPrefix !== newPrefix && p.startsWith(oldPrefix)
+      ? `${newPrefix}${p.slice(oldPrefix.length)}`
+      : p;
+  const slotContribs: MdPluginIndex["slotContribs"] = {};
+  for (const [k, list] of Object.entries(idx.slotContribs)) {
+    if (!Array.isArray(list)) return null;
+    slotContribs[k] = list.map((c) => ({ ...c, relPath: rebase(c.relPath) }));
+  }
+  return {
+    ...idx,
+    slug: targetSlug,
+    modules: idx.modules.map((m) => ({ ...m, relPath: rebase(m.relPath) })),
+    ifaces: idx.ifaces.map((i) => ({ ...i, relPath: rebase(i.relPath) })),
+    http: idx.http.map((h) => ({ ...h, relPath: rebase(h.relPath) })),
+    cli: idx.cli.map((c) => ({ ...c, relPath: rebase(c.relPath) })),
+    ...(idx.workbenches
+      ? { workbenches: idx.workbenches.map((w) => ({ ...w, relPath: rebase(w.relPath) })) }
+      : {}),
+    ...(idx.systemApps
+      ? { systemApps: idx.systemApps.map((a) => ({ ...a, relPath: rebase(a.relPath) })) }
+      : {}),
+    ...(idx.sessionWorkbenches
+      ? {
+          sessionWorkbenches: idx.sessionWorkbenches.map((d) => ({
+            ...d,
+            relPath: rebase(d.relPath),
+          })),
+        }
+      : {}),
+    slotContribs,
+  };
 }

@@ -292,13 +292,15 @@ describe("syncHomeDocs (library/docs)", () => {
         "utf8",
       ),
     ).toContain("AcmeModule");
-    // Ensure distinct npm scopes never collide
+    // Ensure distinct npm scopes & reserved bundle names never collide
     expect(pluginSlugOf("@penguinharness/browser-automation")).not.toBe(
       pluginSlugOf("@browser/automation"),
     );
     expect(pluginSlugOf("@penguinharness/browser-automation")).not.toBe(
       pluginSlugOf("browser-automation"),
     );
+    expect(pluginSlugOf("@penguinharness/index.md")).not.toBe("index.md");
+    expect(pluginSlugOf("@example/demo")).not.toBe(pluginSlugOf("@example/demo."));
     // Deleting a managed page is healed on the next sync even when inputs are unchanged
     const healedPath = path.join(docsDir, "reference", "modules", "index.md");
     fs.unlinkSync(healedPath);

@@ -230,7 +230,7 @@ export function extractPackageDocs(
             file?: string,
           ) => {
             for (const ep of list) {
-              const k = `${mountPrefix ?? ""} ${ep.method} ${ep.path}`;
+              const k = `${mountPrefix ?? ""} ${auth ?? ""} ${ep.method} ${ep.path}`;
               if (seen.has(k)) continue;
               seen.add(k);
               endpoints.push({
@@ -246,8 +246,10 @@ export function extractPackageDocs(
             const entryById = new Map(entries.map((e) => [e.id, e]));
             const fallbackEntry = entries.length === 1 ? entries[0] : undefined;
             const visitedTargets: Array<{
-              decl: ts.Declaration;
+              node: ts.Node;
+              sf: ts.SourceFile;
               entry: (typeof entries)[number];
+              relFile?: string;
             }> = [];
             const seenTargets = new Set<string>();
             const findTargets = (n: ts.Node) => {
@@ -260,13 +262,29 @@ export function extractPackageDocs(
                 const bindId = bindIdByField.get(n.left.name.text);
                 if (bindId !== undefined) {
                   const mountEntry = entryById.get(bindId) ?? fallbackEntry;
-                  const rhs = tsMod.isCallExpression(n.right) ? n.right.expression : n.right;
-                  if (mountEntry && tsMod.isIdentifier(rhs)) {
-                    const d = resolveIdentDecl(tsMod, rhs, checker);
-                    const tk = d ? `${mountEntry.id}:${d.getSourceFile().fileName}:${d.pos}` : "";
-                    if (d && !seenTargets.has(tk)) {
+                  if (mountEntry) {
+                    const rhs = tsMod.isCallExpression(n.right) ? n.right.expression : n.right;
+                    const resolved = tsMod.isIdentifier(rhs)
+                      ? resolveIdentDecl(tsMod, rhs, checker)
+                      : null;
+                    const targetNode: ts.Node = resolved ?? n.right;
+                    const targetSf = targetNode.getSourceFile();
+                    const tk = `${mountEntry.id}:${targetSf.fileName}:${targetNode.pos}`;
+                    if (!seenTargets.has(tk)) {
                       seenTargets.add(tk);
-                      visitedTargets.push({ decl: d, entry: mountEntry });
+                      visitedTargets.push({
+                        node: targetNode,
+                        sf: targetSf,
+                        entry: mountEntry,
+                        ...(resolved
+                          ? {
+                              relFile: path
+                                .relative(pkgRoot, targetSf.fileName)
+                                .split(path.sep)
+                                .join("/"),
+                            }
+                          : {}),
+                      });
                     }
                   }
                 }
@@ -274,13 +292,12 @@ export function extractPackageDocs(
               tsMod.forEachChild(n, findTargets);
             };
             findTargets(clsDecl);
-            for (const { decl: d, entry } of visitedTargets) {
-              const dSf = d.getSourceFile();
+            for (const { node: targetNode, sf: targetSf, entry, relFile } of visitedTargets) {
               pushEps(
-                extractEndpoints(tsMod, d, dSf, readers.contributionLiteral),
+                extractEndpoints(tsMod, targetNode, targetSf, readers.contributionLiteral),
                 entry.prefix,
                 entry.auth,
-                path.relative(pkgRoot, dSf.fileName).split(path.sep).join("/"),
+                relFile,
               );
             }
             if (endpoints.length === 0 && fallbackEntry) {
@@ -372,7 +389,11 @@ export function extractPackageDocs(
     })),
   );
 
-  const cardNode = allNodes.find((n) => Array.isArray(n.contributes["PluginLibraryModule.cards"]));
+  const cardNode = allNodes.find(
+    (n) =>
+      Array.isArray(n.contributes["PluginLibraryModule.cards"]) &&
+      n.contributes["PluginLibraryModule.cards"].length > 0,
+  );
   const card = (
     (cardNode?.contributes["PluginLibraryModule.cards"] ?? []) as Array<Record<string, unknown>>
   )[0];

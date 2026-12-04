@@ -503,7 +503,14 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
         const realRoot = fs.realpathSync(dir);
         const realCandidate = fs.realpathSync(candidate);
         const rel = path.relative(realRoot, realCandidate);
-        if (!rel || rel === "." || rel.startsWith("..") || path.isAbsolute(rel)) return {};
+        if (
+          !rel ||
+          rel === "." ||
+          rel === ".." ||
+          rel.startsWith(`..${path.sep}`) ||
+          path.isAbsolute(rel)
+        )
+          return {};
         return { docsDir: realCandidate };
       } catch {
         return {};
