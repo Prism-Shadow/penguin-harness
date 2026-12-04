@@ -82,7 +82,7 @@ import {
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { getSessionInfo } from "../server-session.js";
 import { dim } from "../render.js";
-import { renderTable } from "../table.js";
+import { formatUsd, renderTable } from "../table.js";
 import type { Messages } from "../i18n.js";
 
 const enc = encodeURIComponent;
@@ -314,14 +314,13 @@ function parseCount(raw: string, t: Messages): number | null {
   return value;
 }
 
-/** Costs print with four decimals (cents matter at these magnitudes), budgets with two. */
-const usd = (cost: number): string => `$${cost.toFixed(4)}`;
+/** Costs print through formatUsd (cents matter at these magnitudes), budgets with two decimals. */
 const usdBudget = (budget: number): string => `$${budget.toFixed(2)}`;
 
 /** `$cost / $budget (ratio%)`, or the bare cost without a budget. */
 function spendText(spend: { cost: number; budget?: number; ratio?: number }): string {
-  if (spend.budget === undefined) return usd(spend.cost);
-  return `${usd(spend.cost)} / ${usdBudget(spend.budget)}${ratioText(spend.ratio)}`;
+  if (spend.budget === undefined) return formatUsd(spend.cost);
+  return `${formatUsd(spend.cost)} / ${usdBudget(spend.budget)}${ratioText(spend.ratio)}`;
 }
 
 /** Budget cell: `$budget (ratio%)`, or `-` when unbounded. */
@@ -409,8 +408,8 @@ function renderChart(res: OrgChartResponse, t: Messages): string {
       e.name,
       e.title,
       e.state,
-      usd(e.spend.own),
-      usd(e.spend.cumulative),
+      formatUsd(e.spend.own),
+      formatUsd(e.spend.cumulative),
       budgetText(e.budget, e.spend.ratio),
       e.invalid !== undefined ? t.org.invalid(e.invalid) : "",
     ]),
@@ -423,7 +422,12 @@ function renderTicket(d: OrgTicketDetail, t: Messages): string {
   const field = (key: string, value: string): string => `${key}: ${value}`;
   const head = [
     t.org.ticketHead(d.ticketId, d.status, d.running, isBlocked(d) ? d.blocked : undefined),
-    t.org.ticketFigures(usd(d.cost), usd(d.rolledUpCost), d.sessions.length, d.children.length),
+    t.org.ticketFigures(
+      formatUsd(d.cost),
+      formatUsd(d.rolledUpCost),
+      d.sessions.length,
+      d.children.length,
+    ),
     ...(d.invalid !== undefined ? [t.org.invalid(d.invalid)] : []),
     field(label.title, d.title),
     field(label.owner, d.owner),
@@ -471,8 +475,8 @@ function renderFinance(res: OrgFinanceResponse, t: Messages): string {
     treeOrder(res.employees).map(({ item: e, depth }) => [
       indent(depth, e.agentId),
       e.title,
-      usd(e.own),
-      usd(e.cumulative),
+      formatUsd(e.own),
+      formatUsd(e.cumulative),
       budgetText(e.budget, e.ratio),
       e.paused ? "paused" : e.warned ? "warned" : "",
     ]),
@@ -488,9 +492,15 @@ function renderFinance(res: OrgFinanceResponse, t: Messages): string {
             t.org.colRolledUp(),
             t.org.colTitle(),
           ],
-          res.tickets.map((x) => [x.ticketId, x.status, usd(x.cost), usd(x.rolledUp), x.title]),
+          res.tickets.map((x) => [
+            x.ticketId,
+            x.status,
+            formatUsd(x.cost),
+            formatUsd(x.rolledUp),
+            x.title,
+          ]),
         )}`;
-  return `${employees}${tickets}\n${t.org.financeTotal(res.period, usd(res.total))}\n`;
+  return `${employees}${tickets}\n${t.org.financeTotal(res.period, formatUsd(res.total))}\n`;
 }
 
 /**

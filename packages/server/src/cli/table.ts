@@ -26,6 +26,23 @@ export function relativeTime(iso: string, now: Date = new Date()): string {
   return formatLocalDate(new Date(then));
 }
 
+/**
+ * A dollar amount with four decimals, except that a non-zero amount below a tenth of a cent keeps
+ * four significant digits, as Web's formatMoney does. Four fixed decimals would round a real
+ * charge (a search, a short audio clip) to `$0.0000`.
+ */
+export function formatUsd(cost: number): string {
+  const abs = Math.abs(cost);
+  const figure =
+    abs > 0 && abs < 0.001
+      ? Number(cost.toPrecision(4)).toLocaleString("en-US", {
+          maximumSignificantDigits: 4,
+          useGrouping: false,
+        })
+      : cost.toFixed(4);
+  return `$${figure}`;
+}
+
 /** Converts a token count to a human-readable abbreviation: 1234->1.2k, 1500000->1.5M, 2e9->2B, <1000 unchanged. */
 export function humanizeTokens(n: number): string {
   const abs = Math.abs(n);
