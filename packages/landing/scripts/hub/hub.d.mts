@@ -25,6 +25,7 @@ export declare function loadHub(options?: {
   refresh?: boolean;
   repo?: string;
   pluginsDir?: string;
+  comparisonRoot?: string;
   /** What the network gave this build; by default the copies `fetchPublished` kept. */
   published?: Published;
 }): Hub;
