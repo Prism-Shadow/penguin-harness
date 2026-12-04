@@ -134,10 +134,15 @@ export type {
 } from "./lib/amsp/stream-controller";
 export {
   approvalKey,
+  agentIdFromStatePath,
+  buildDedupIndex,
   createStreamModel,
+  discardFragmentFor,
   elidedRecordsOf,
   finalizeHistory,
+  findToolCard,
   hasPendingWithinOrigin,
+  isDuplicate,
   localWorkTime,
   pushMessage,
   pushMessages,
@@ -154,11 +159,13 @@ export type {
   NestedSessionMeta,
   ReconnectItem,
   StreamModel,
+  SubagentItem,
   ThinkingItem,
   ToolCallItem,
 } from "./lib/amsp/stream-model";
 export {
   bucketCostUsd,
+  createTaskStatsTracker,
   formatTaskStats,
   liveSessionElapsedMs,
   mergedIntervalMs,
@@ -235,14 +242,18 @@ export * from "./lib/canvas-view";
 export * from "./lib/page-slot";
 export * from "./lib/page-workspace-context";
 export {
+  BUILTIN_PRESETS,
   PERMISSION_LEVEL_GLYPH,
   PERMISSION_LEVEL_TONE,
   UNCONFINED,
   approvalModePick,
   draftSandboxAfter,
   firstUnavailableBackend,
+  fsModeBlock,
   matchPreset,
+  menuPresets,
   menuRowLevel,
+  networkBlock,
   permissionLevel,
   permissionMenu,
   presetBlock,
@@ -251,7 +262,12 @@ export {
   presetsOf,
   sandboxSwitchOff,
 } from "./lib/permission-level";
-export type { PermissionLevel, PermissionPick, PresetBlock } from "./lib/permission-level";
+export type {
+  PermissionLevel,
+  PermissionMenuRow,
+  PermissionPick,
+  PresetBlock,
+} from "./lib/permission-level";
 export * from "./lib/plugin-config-event";
 export { randomHex } from "./lib/random-id";
 export * from "./lib/reply-link";
@@ -376,3 +392,9 @@ export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";
 export * from "@prismshadow/penguin-library-project/web";
 export * from "@prismshadow/penguin-library-trace/web";
+
+// Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
+export * from "./lib/install-scope";
+export { ReportEnvironmentSync } from "./lib/report-environment";
+export * from "./lib/strings-en";
+export * from "./lib/unsaved/unsaved-prompt";

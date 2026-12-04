@@ -11,6 +11,22 @@ export { SessionListModule } from "./session-list/module";
 
 export { DockModule } from "./dock/module";
 
+export { SchedulesModule } from "./schedules/module";
+
+// The scheduled tasks' public face: the store the session list's alarm-clock marks and the
+// dock's panel read, the panel and its dialog, and the row actions the module binds.
+export {
+  ScheduleFormModal,
+  SchedulePanel,
+  ScheduleSuggestions,
+  noteScheduleEvent,
+  pendingScheduleSessions,
+  scheduleExamples,
+  toggleBody,
+  useProjectSchedules,
+  useSchedulesAcross,
+} from "./schedules";
+
 // The chat page's public face: the drafts interface the sidebar and the session list `@Use`,
 // the draft cache a channel composer or a plugin surface shares, and the keys the app's own
 // preference storage reads.

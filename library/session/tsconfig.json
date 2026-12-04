@@ -28,6 +28,6 @@
       "@prismshadow/penguin-library-session/mtime-gate": ["./src/mtime-gate.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "test"],
   "exclude": ["src/web"]
 }

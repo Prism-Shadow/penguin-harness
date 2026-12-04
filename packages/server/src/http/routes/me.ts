@@ -40,9 +40,9 @@ import { toUserInfo } from "../../auth/service.js";
 import { cookieOptions, sessionCookieName } from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { badRequest, readJson, requireString } from "../validate.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ServerConfig } from "../../config.js";
-import type { DesktopService } from "../../services/desktop-service.js";
+import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface MeRouteDeps {
@@ -75,14 +75,14 @@ export interface MeRoutesSlots {
   ownedPrefs: OwnedPref;
 }
 import { resolvePreviewTarget } from "../../services/preview-token.js";
-import { validateDraftShortcuts } from "../../services/draft-shortcuts.js";
+import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
 import { validateKeybindings } from "@prismshadow/penguin-library-setting/keybindings";
 import { validateAccountSettings } from "../../services/account-settings.js";
 import {
   DRAFTS_MAX_COUNT,
   DRAFTS_MAX_TOTAL_CHARS,
   parseDraftsPatch,
-} from "../../services/user-drafts.js";
+} from "@prismshadow/penguin-library-workspace/user-drafts";
 import {
   INLINE_IMAGE_MAX_MB,
   MAX_ATTACHMENT_COUNT,

@@ -65,7 +65,7 @@ import {
   setVaultEntry,
 } from "@prismshadow/penguin-core";
 import { parseApprovalAnswer } from "../approval.js";
-import { terminalInput } from "../console-input.js";
+import { terminalInput } from "@prismshadow/penguin-library-cli/console-input";
 import { resolveProjectRoot } from "../root-option.js";
 import { getMessages, maskApiKey, type Messages } from "../i18n.js";
 import { applyLanguageToRc, restartShell } from "../lang-config.js";

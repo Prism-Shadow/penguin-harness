@@ -20,8 +20,8 @@ const node = (command: CliCommandProgram): Command => command as Command;
 
 import type { UsageResponse } from "@prismshadow/penguin-library-observability";
 import { humanizeTokens, renderTable } from "../table.js";
-import { resolveProjectId, ServerClient } from "../client.js";
-import { resolveConnection } from "../connection.js";
+import { resolveProjectId, ServerClient } from "@prismshadow/penguin-library-cli/client";
+import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 
 import type { Messages } from "../i18n.js";
 

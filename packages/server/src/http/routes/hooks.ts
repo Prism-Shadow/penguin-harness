@@ -36,7 +36,7 @@ import type { HookCommand, HookManifest } from "@prismshadow/penguin-core";
 import type { AgentHooksResponse, HookItem } from "../../api/types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { PluginsRouteDeps } from "./plugins.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest, readJson, requireString, requireValidId } from "../validate.js";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { agentHookIconRoute, toHookItem } from "@prismshadow/penguin-library-plugin/plugin-library";

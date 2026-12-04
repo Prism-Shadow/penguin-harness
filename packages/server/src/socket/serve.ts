@@ -26,9 +26,13 @@
 import type { WebSocket } from "ws";
 import { API_SOCKET_PATH, sessionKindPath } from "../api/types.js";
 import { declined } from "../hmr/hono-seam.js";
-import { CALL_HEADERS, CREDIT_FLOW, parseClientFrame } from "./frames.js";
-import type { CallFrame, ServerFrame } from "./frames.js";
-import { StreamAnswer } from "./stream-answer.js";
+import {
+  CALL_HEADERS,
+  CREDIT_FLOW,
+  parseClientFrame,
+} from "@prismshadow/penguin-library-http/socket-frames";
+import type { CallFrame, ServerFrame } from "@prismshadow/penguin-library-http/socket-frames";
+import { StreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { HEARTBEAT_MS } from "@prismshadow/penguin-library-http/heartbeat";
 
 /** Same cadence as the SSE heartbeat: a peer that answers no ping within two beats is gone. */

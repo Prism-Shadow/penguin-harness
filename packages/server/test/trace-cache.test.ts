@@ -59,7 +59,7 @@ import {
   encodeHistoryHave,
   hiAnchorRange,
   loAnchorRange,
-} from "../src/services/history-wire.js";
+} from "@prismshadow/penguin-library-trace/history-wire";
 import { makeTempRoot, removeTempRoot } from "./helpers.js";
 
 const DAY = 24 * 60 * 60 * 1000;
