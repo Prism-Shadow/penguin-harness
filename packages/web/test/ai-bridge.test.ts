@@ -1,10 +1,13 @@
 /**
- * The pure half of the "Create with AI" bridge (src/features/ai-create/ai-bridge.ts): what the
+ * The pure half of the "Create with AI" bridge (library/agent/src/web/ai-create/ai-bridge.ts): what the
  * draft cache and the route state hold once a surface hands its prompt to the draft page — for a
  * machine's agent, a Workspace on that machine, since its agent runs nowhere else.
  */
 import { describe, expect, it } from "vitest";
-import { aiChatRouteState, buildAiDraft } from "../src/features/ai-create/ai-bridge";
+import {
+  aiChatRouteState,
+  buildAiDraft,
+} from "@prismshadow/penguin-library-agent/web/ai-create/ai-bridge";
 
 describe("buildAiDraft", () => {
   it("merges over the cached draft, so the model carry-over survives", () => {

@@ -16,7 +16,7 @@ export * from "./i18n.js";
 export * from "./approval.js";
 export * from "./agents.js";
 export * from "./auth-session.js";
-export * from "./console-input.js";
+export * from "@prismshadow/penguin-library-cli/console-input";
 export {
   type Connection,
   connectionLabel,
@@ -25,10 +25,10 @@ export {
   autoStartEntry,
   autoStartServer,
   resolveConnection,
-} from "./connection.js";
-export * from "./client.js";
+} from "@prismshadow/penguin-library-cli/connection";
+export * from "@prismshadow/penguin-library-cli/client";
 export * from "./table.js";
-export * from "./cut-text.js";
+export * from "@prismshadow/penguin-library-cli/cut-text";
 export * from "./zip-folder.js";
 export { resolveRootOption } from "./root-option.js";
 export * from "./lang-config.js";

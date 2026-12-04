@@ -51,8 +51,8 @@
  * whole table is cleared — better to miss some dedup than let it grow unbounded across
  * different error codes.
  */
-import { formatLocalDate } from "../internal/dates.js";
-import { isHttpError } from "../http/errors.js";
+import { formatLocalDate } from "@prismshadow/penguin-library-observability/dates";
+import { isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Clock } from "../hmr/capabilities.js";
 import {

@@ -9,8 +9,8 @@ import { useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { ConfirmModal, ICONS, toastError } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
-import { useAiBridge, pickDefaultAgent } from "@prismshadow/penguin-web/internal-hub";
+import { S, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
+import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import type { AiChatRequest } from "@prismshadow/penguin-web/internal-hub";
 
 /** The plugin to repair, as its row has it. */
