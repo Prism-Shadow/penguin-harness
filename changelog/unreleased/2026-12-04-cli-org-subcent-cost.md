@@ -3,6 +3,7 @@
 - **Date:** 2026-12-04
 - **Type:** fix
 - **Scope:** `cli`, `server`
+- **PR:** [#2051](https://github.com/Prism-Shadow/penguin-harness/pull/2051)
 
 [中文版](2026-12-04-cli-org-subcent-cost.zh.md)
 
