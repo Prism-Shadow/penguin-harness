@@ -82,8 +82,9 @@ export function sandboxPluginHostFrom(resources: Resources): SandboxPluginHost {
   if (typeof claimed.entries !== "function") {
     return { entries: () => new Map<string, SandboxLoadedPlugin>() };
   }
+  const entriesOf = claimed.entries;
   // The generation's own host: its entries are what the walks read, asked per read.
-  return { entries: () => claimed.entries() };
+  return { entries: () => entriesOf() };
 }
 
 /**
