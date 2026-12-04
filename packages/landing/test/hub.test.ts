@@ -794,10 +794,7 @@ describe("the hub readers", () => {
     expect(detail.entries[0]?.cost).toBe(1.5);
     expect(detail.comparison?.chartUrl).toMatch(/^data:image\/svg\+xml;base64,/);
     comparison.rows[0]!.passed = 2;
-    writeFileSync(
-      join(comparisonRoot, "board-a", "comparison.json"),
-      JSON.stringify(comparison),
-    );
+    writeFileSync(join(comparisonRoot, "board-a", "comparison.json"), JSON.stringify(comparison));
     expect(() => load({ repo: root, pluginsDir: pluginDir, comparisonRoot })).toThrow(
       "candidate does not match",
     );
