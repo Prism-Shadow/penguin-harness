@@ -21,7 +21,7 @@ import {
   resolveProjectId,
   ServerClient,
   shortSessionId,
-  cutText,
+  cutToWidth,
   listAgents,
   listAgentSessions,
   relativeTime,
@@ -92,7 +92,7 @@ export function registerLsCommand(session: Command, t: Messages): void {
           rows.map((s) => [
             shortSessionId(s.sessionId),
             s.agentId,
-            cutText(s.title ?? "", 40),
+            cutToWidth(s.title ?? "", 40),
             stateText(s),
             relativeTime(s.lastActiveAt),
             workspaceTail(s.workspace),

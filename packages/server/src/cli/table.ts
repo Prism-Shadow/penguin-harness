@@ -7,7 +7,7 @@
  */
 import { formatLocalDate } from "@prismshadow/penguin-library-observability/dates";
 
-export { displayWidth, renderTable } from "@prismshadow/penguin-library-cli/table";
+export { cutToWidth, displayWidth, renderTable } from "@prismshadow/penguin-library-cli/table";
 
 /**
  * Compact relative time for list rows ("now", "5m", "3h", "2d", else yyyy-mm-dd) —
