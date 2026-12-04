@@ -707,11 +707,22 @@
       ],
       "@prismshadow/penguin-library-sandbox": ["../../library/sandbox/src/service.ts"],
       "@prismshadow/penguin-library-sandbox/ceiling": ["../../library/sandbox/src/ceiling.ts"],
+      "@prismshadow/penguin-library-sandbox/contract": ["../../library/sandbox/src/contract.ts"],
       "@prismshadow/penguin-library-sandbox/dimensions": [
         "../../library/sandbox/src/dimensions.ts"
       ],
+      "@prismshadow/penguin-library-sandbox/module": ["../../library/sandbox/src/module.ts"],
       "@prismshadow/penguin-library-sandbox/policy": ["../../library/sandbox/src/policy.ts"],
       "@prismshadow/penguin-library-sandbox/service": ["../../library/sandbox/src/service.ts"],
+      "@prismshadow/penguin-library-sandbox/settings-policy": [
+        "../../library/sandbox/src/settings-policy.ts"
+      ],
+      "@prismshadow/penguin-library-sandbox/settings-status": [
+        "../../library/sandbox/src/settings-status.ts"
+      ],
+      "@prismshadow/penguin-library-sandbox/settings-store": [
+        "../../library/sandbox/src/settings-store.ts"
+      ],
       "@prismshadow/penguin-library-sandbox/status": ["../../library/sandbox/src/status.ts"],
       "@prismshadow/penguin-library-session": ["../../library/session/src/index.ts"],
       "@prismshadow/penguin-library-session/access": ["../../library/session/src/access.ts"],
