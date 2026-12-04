@@ -13,7 +13,7 @@ import { Hono } from "hono";
 import { agentDir, isValidId } from "@prismshadow/penguin-core";
 import type { AgentArchiveImportResponse, AgentArchiveQuery } from "../../api/types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import { formatLocalDate } from "../../internal/dates.js";
+import { formatLocalDate } from "@prismshadow/penguin-library-observability/dates";
 import type { AgentConfig, AgentLifecycle, Snapshots } from "../../mechanisms/agents.js";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Traces } from "@prismshadow/penguin-library-trace";
@@ -25,10 +25,10 @@ import {
   readPackageTraces,
   zipTopDirectory,
 } from "@prismshadow/penguin-library-agent/agent-zip";
-import { refuseSystemAgentChange } from "../../services/system-agent.js";
+import { refuseSystemAgentChange } from "@prismshadow/penguin-library-agent/system-agent";
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import { ensureWorkbenchLinkTarget } from "@prismshadow/penguin-library-workbench/migrate-state";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest, requireValidId } from "../validate.js";
 
 /** What this route group reaches — bound by its module (src/modules). */

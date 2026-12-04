@@ -48,10 +48,46 @@ const socketStandInPlugin: Plugin = {
   },
 };
 
+/**
+ * Test-only aliases, on top of the app build's table: a moved half's test reads the host's test
+ * helpers and the socket stand-in through the app's package name, never through a fragile
+ * relative path out of the library tree. The leaf seams (reply-link, sse, machines) are what a
+ * moved suite mocks: a vi.mock of the app package name only rewrites the test's own import, so
+ * the mock has to name the leaf file for the whole transformed graph to see it.
+ */
+const testOnlyAliases = [
+  {
+    find: /^@prismshadow\/penguin-web\/test-helpers\/(.*)$/,
+    replacement: fileURLToPath(new URL("./test/helpers/$1", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/socket-stand-in$/,
+    replacement: socketStandIn,
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/reply-link$/,
+    replacement: fileURLToPath(new URL("./src/lib/reply-link.ts", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/sse$/,
+    replacement: fileURLToPath(new URL("./src/api/sse.ts", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/machines$/,
+    replacement: fileURLToPath(new URL("./src/state/machines.tsx", import.meta.url)),
+  },
+];
+
 export default defineConfig({
   // The library web halves' faces resolve to their TypeScript source, like the app build's
   // (vite.config.ts, which owns the table; keep the two in step through that export).
-  resolve: { alias: libraryWebAliases },
+  // dedupe, like the app build's: the moved suites render components whose react and react-dom
+  // resolve through their own package trees, and without it those trees answer with a second
+  // copy — a react-dom the test's own mock never sees, and two portals of one renderer.
+  resolve: {
+    alias: [...libraryWebAliases, ...testOnlyAliases],
+    dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
+  },
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",
@@ -63,6 +99,7 @@ export default defineConfig({
       "test/**/*.test.ts",
       "src/features/*/test/**/*.test.ts",
       "../../library/terminal/src/web/test/**/*.test.ts",
+      "../../library/*/src/web/test/**/*.test.ts",
     ],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,

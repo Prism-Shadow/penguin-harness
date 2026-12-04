@@ -76,7 +76,7 @@ import type {
 } from "@prismshadow/penguin-core";
 import type { ServerEvent } from "../src/api/types.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { HttpError } from "../src/http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "../src/runtime/channel.js";
