@@ -49,7 +49,6 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Command } from "commander";
 import type {
-  MeResponse,
   OrgCalendarItem,
   OrgCalendarResponse,
   OrgCalendarWriteResponse,
@@ -72,7 +71,7 @@ import type {
   OrgTicketsResponse,
   OrganizationDetail,
   OrganizationsResponse,
-} from "../../api/types.js";
+} from "../types.js";
 import {
   resolveAgentId,
   resolveProjectId,
@@ -80,10 +79,10 @@ import {
   ServerClient,
 } from "@prismshadow/penguin-library-cli/client";
 import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
-import { getSessionInfo } from "../server-session.js";
-import { dim } from "../render.js";
-import { renderTable } from "../table.js";
-import type { Messages } from "../i18n.js";
+import { renderTable } from "@prismshadow/penguin-library-cli/table";
+import type { UserInfo } from "@prismshadow/penguin-library-auth";
+import { dim, getSessionInfo } from "@prismshadow/penguin-library-session/cli";
+import type { OrgMessages } from "./org.messages.js";
 
 const enc = encodeURIComponent;
 
@@ -140,7 +139,7 @@ function imageMime(bytes: Buffer): "image/png" | "image/jpeg" | "image/webp" | n
 }
 
 /** Prints a localized error line and marks the exit code; the caller returns. */
-function fail(t: Messages, message: string): void {
+function fail(t: OrgMessages, message: string): void {
   process.stderr.write(`${t.error(message)}\n`);
   process.exitCode = 1;
 }
@@ -151,7 +150,7 @@ function fail(t: Messages, message: string): void {
  * `employees/..` addresses the organization itself rather than one employee. True after the
  * error, and the caller returns.
  */
-function refuseDotSegments(value: string, t: Messages): boolean {
+function refuseDotSegments(value: string, t: OrgMessages): boolean {
   if (!value.split("/").some((segment) => segment === "." || segment === "..")) return false;
   fail(t, t.org.pathSegmentInvalid(value));
   return true;
@@ -164,7 +163,7 @@ function refuseDotSegments(value: string, t: Messages): boolean {
  */
 async function orgScope(
   opts: { orgId?: string; projectId?: string; server?: string },
-  t: Messages,
+  t: OrgMessages,
 ): Promise<OrgScope | null> {
   const orgId = opts.orgId?.trim() || process.env.PENGUIN_ORG_ID?.trim() || "";
   if (orgId === "") {
@@ -182,7 +181,7 @@ async function orgScope(
 }
 
 /** The options every organization-scoped leaf command takes, appended after its own. */
-function scoped(cmd: Command, t: Messages): Command {
+function scoped(cmd: Command, t: OrgMessages): Command {
   return cmd
     .option("--org-id <id>", t.org.orgId)
     .option("--project-id <id>", t.common.projectId)
@@ -249,7 +248,9 @@ async function callerPrincipal(client: ServerClient): Promise<string> {
   if (sessionId !== undefined) {
     return `agent:${(await getSessionInfo(client, sessionId)).agentId}`;
   }
-  const me = await client.request<MeResponse>("GET", "/api/me");
+  // `/api/me`'s shape is the auth domain's contract; only the user id is read here, so the
+  // payload is typed locally (UserInfo is the auth package's view of the signed-in person).
+  const me = await client.request<{ user: UserInfo }>("GET", "/api/me");
   return `user:${me.user.userId}`;
 }
 
@@ -281,7 +282,7 @@ function commaList(raw: unknown): string[] | undefined {
 }
 
 /** A budget flag (`--budget`, `--ceo-budget`): a non-negative number. Null after the error, which names the flag. */
-function parseBudget(flag: string, raw: string, t: Messages): number | null {
+function parseBudget(flag: string, raw: string, t: OrgMessages): number | null {
   const value = Number(raw);
   if (raw.trim() === "" || !Number.isFinite(value) || value < 0) {
     fail(t, t.org.budgetInvalid(flag, raw));
@@ -291,21 +292,21 @@ function parseBudget(flag: string, raw: string, t: Messages): number | null {
 }
 
 /** A kanban column name (`--status`, `--to`). Null after the error. */
-function parseColumn(raw: string, t: Messages): OrgTicketStatus | null {
+function parseColumn(raw: string, t: OrgMessages): OrgTicketStatus | null {
   if ((TICKET_COLUMNS as readonly string[]).includes(raw)) return raw as OrgTicketStatus;
   fail(t, t.org.statusInvalid(raw));
   return null;
 }
 
 /** `--priority`: P0 / P1 / P2. Null after the error. */
-function parsePriority(raw: string, t: Messages): OrgTicketPriority | null {
+function parsePriority(raw: string, t: OrgMessages): OrgTicketPriority | null {
   if ((PRIORITIES as readonly string[]).includes(raw)) return raw as OrgTicketPriority;
   fail(t, t.org.priorityInvalid(raw));
   return null;
 }
 
 /** `-n <count>`: a positive integer. Null after the error. */
-function parseCount(raw: string, t: Messages): number | null {
+function parseCount(raw: string, t: OrgMessages): number | null {
   const value = Number(raw);
   if (!Number.isInteger(value) || value <= 0) {
     fail(t, t.org.countInvalid(raw));
@@ -372,7 +373,7 @@ const indent = (depth: number, text: string): string => `${"  ".repeat(depth)}${
 // ---------------------------------------------------------------------------
 
 /** `show`: one line per fact — identity, mission, people, board, money, what waits for the caller. */
-function renderDetail(d: OrganizationDetail, t: Messages): string {
+function renderDetail(d: OrganizationDetail, t: OrgMessages): string {
   const board = TICKET_COLUMNS.map((column) => `${column} ${d.board[column]}`).join(", ");
   const lines = [
     t.org.showHead(d.name, d.orgId, d.status),
@@ -392,7 +393,7 @@ function renderDetail(d: OrganizationDetail, t: Messages): string {
 }
 
 /** `chart`: the tree as a table whose first column is indented by depth. */
-function renderChart(res: OrgChartResponse, t: Messages): string {
+function renderChart(res: OrgChartResponse, t: OrgMessages): string {
   return renderTable(
     [
       t.agent.colId(),
@@ -418,7 +419,7 @@ function renderChart(res: OrgChartResponse, t: Messages): string {
 }
 
 /** `ticket show`: the derived figures, the ticket's fields, its prose sections, then its history. */
-function renderTicket(d: OrgTicketDetail, t: Messages): string {
+function renderTicket(d: OrgTicketDetail, t: OrgMessages): string {
   const label = t.org.ticketFields();
   const field = (key: string, value: string): string => `${key}: ${value}`;
   const head = [
@@ -458,7 +459,7 @@ function renderTicket(d: OrgTicketDetail, t: Messages): string {
 }
 
 /** `finance`: employees along the reporting line, then tickets, then the total. */
-function renderFinance(res: OrgFinanceResponse, t: Messages): string {
+function renderFinance(res: OrgFinanceResponse, t: OrgMessages): string {
   const employees = renderTable(
     [
       t.agent.colId(),
@@ -498,12 +499,12 @@ function renderFinance(res: OrgFinanceResponse, t: Messages): string {
  * A `system` line the server wrote with a structured notice is rendered in the reader's
  * language from that notice; a kind this build does not know falls back to the English text.
  */
-function messageLine(m: OrgChannelMessage, t: Messages): string {
+function messageLine(m: OrgChannelMessage, t: OrgMessages): string {
   return `${m.time}  ${m.sender}  ${noticeText(m, t)}`;
 }
 
 /** The notice's sentence in the reader's language, or the message's own text. */
-function noticeText(m: OrgChannelMessage, t: Messages): string {
+function noticeText(m: OrgChannelMessage, t: OrgMessages): string {
   const notice = m.notice;
   if (notice === undefined) return m.text;
   // Not every kind is one this build knows: a line a newer server wrote keeps its English.
@@ -512,12 +513,12 @@ function noticeText(m: OrgChannelMessage, t: Messages): string {
 }
 
 /** A channel's display name: the all-hands channel is labelled here, its stored name never shown. */
-function channelLabel(item: { everyone: boolean; name: string }, t: Messages): string {
+function channelLabel(item: { everyone: boolean; name: string }, t: OrgMessages): string {
   return item.everyone ? t.org.allHands() : item.name;
 }
 
 /** `channel ls`: one row per channel, the caller's unread counts in the last two columns. */
-function renderChannels(items: readonly OrgChannelItem[], t: Messages): string {
+function renderChannels(items: readonly OrgChannelItem[], t: OrgMessages): string {
   return renderTable(
     [
       t.agent.colId(),
@@ -539,7 +540,7 @@ function renderChannels(items: readonly OrgChannelItem[], t: Messages): string {
 }
 
 /** `channel show`: the facts the channel carries, then its members. */
-function renderChannelDetail(d: OrgChannelDetail, t: Messages): string {
+function renderChannelDetail(d: OrgChannelDetail, t: OrgMessages): string {
   const lines = [
     t.org.channelHead(channelLabel(d, t), d.channelId, d.memberCount, d.archived),
     ...(d.purpose !== "" ? [t.org.channelPurposeLine(d.purpose)] : []),
@@ -557,7 +558,7 @@ function renderChannelDetail(d: OrgChannelDetail, t: Messages): string {
 // Registration
 // ---------------------------------------------------------------------------
 
-export function registerOrgCommand(org: Command, t: Messages): void {
+export function registerOrgCommand(org: Command, t: OrgMessages): void {
   org
     .command("ls")
     .description(t.org.lsDesc)
@@ -1660,7 +1661,7 @@ export function registerOrgCommand(org: Command, t: Messages): void {
  * moment the event is written rather than at the month's bill. The warnings stay in the
  * server's English; only the label is localized.
  */
-function printCalendarWrite(t: Messages, item: OrgCalendarWriteResponse): void {
+function printCalendarWrite(t: OrgMessages, item: OrgCalendarWriteResponse): void {
   printLine(
     t.org.calendarWritten(
       item.agentId,

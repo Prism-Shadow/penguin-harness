@@ -7,9 +7,20 @@
  */
 import { createInterface } from "node:readline";
 import type { ApprovalDecision, ApproveFn } from "@prismshadow/penguin-core";
-import { defaultMessages } from "./i18n.js";
-import type { Messages } from "./i18n.js";
+import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
+import {
+  type SessionRuntimeText,
+  sessionruntimeEn,
+  sessionruntimeZh,
+} from "./session-runtime.messages.js";
 import { terminalInput } from "@prismshadow/penguin-library-cli/console-input";
+
+/**
+ * The bundle the approval helpers read: the locale the host resolved plus the session-runtime
+ * group, whose `approvePrompt` / `approveModeInvalid` are the only members they mention. A
+ * host whose table carries these satisfies it.
+ */
+export type ApprovalMessages = CliCommandMessages & SessionRuntimeText;
 
 /** Valid string values for the `--approve` option (includes the default allow-all, so scripts can specify it explicitly and get the default behavior). */
 const APPROVE_MODES = ["allow-all", "deny-all", "read-only", "always-ask"] as const;
@@ -27,7 +38,7 @@ export type ApprovalMode = (typeof APPROVE_MODES)[number];
  * Resolve the approval mode from the CLI: read `--approve`, default `allow-all`; print a
  * message and exit if the value is invalid.
  */
-export function resolveApprovalMode(approve: string | undefined, t: Messages): ApprovalMode {
+export function resolveApprovalMode(approve: string | undefined, t: ApprovalMessages): ApprovalMode {
   if (approve === undefined) return "allow-all";
   const v = approve.trim().toLowerCase();
   if ((APPROVE_MODES as readonly string[]).includes(v)) {
@@ -70,7 +81,7 @@ export function makeApprove(args: {
 
 export interface PromptApprovalOptions {
   /** Message set; resolved from the env var by default. */
-  t?: Messages;
+  t?: ApprovalMessages;
   /**
    * Stream to read the approval answer from; defaults to the terminal (`process.stdin`, or the
    * console where the runtime was given no stdin, console-input.ts).
@@ -95,6 +106,16 @@ export function denyActivePrompt(): boolean {
 }
 
 /**
+ * The approval prompt in the invocation's language — the host table's own language resolve
+ * (`PENGUIN_LANG`, `zh` matching exactly, everything else English), scoped to the group this
+ * module reads: the only member `promptApproval` mentions is `approvePrompt`.
+ */
+function defaultApprovalMessages(): ApprovalMessages {
+  const zh = (process.env.PENGUIN_LANG ?? "").trim().toLowerCase() === "zh";
+  return { language: zh ? "zh" : "en", ...(zh ? sessionruntimeZh : sessionruntimeEn) };
+}
+
+/**
  * One-off interactive approval Q&A (for non-persistent REPL scenarios like `run`). The pending
  * tool call has already been streamed above. Input-stream EOF/close is treated as a deny;
  * Ctrl-C while waiting is collapsed to a deny by the caller (run) via `denyActivePrompt`. The
@@ -105,7 +126,7 @@ export function promptApproval(opts: PromptApprovalOptions = {}): Promise<Approv
   const terminal = opts.input === undefined ? terminalInput() : null;
   const input: NodeJS.ReadableStream = terminal?.stream ?? opts.input ?? process.stdin;
   const output = opts.output ?? process.stdout;
-  const t = opts.t ?? defaultMessages();
+  const t = opts.t ?? defaultApprovalMessages();
   const rl = createInterface({ input, output });
   return new Promise<ApprovalDecision>((resolve) => {
     let resolved = false;

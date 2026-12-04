@@ -1,13 +1,13 @@
 /**
- * The server's own CLI commands, as contributions: one `@Component` per command, whose
- * `contributes["CompanyCommandsModule.commands"]` entry is the command's data half (its key and
- * one-line summary) and whose `@Bind(entry.id)` field is its code half. `CompanyCommandsModule`
- * owns the slot and collects them — other packages can contribute their own commands to
- * the same slot the same way.
+ * The organization package's CLI commands, as contributions: one `@Component` per command,
+ * whose `contributes["CompanyCommandsModule.commands"]` entry is the command's data half (its
+ * key and one-line summary) and whose `@Bind(entry.id)` field is its code half.
+ * `CompanyCommandsModule` owns the slot and collects them — other packages can contribute
+ * their own commands to the same slot the same way.
  *
- * The host boots this module once per invocation, turns each key into its command node,
- * writes the summary as the node's description, then calls the bound register with that
- * node. A register never names its own path.
+ * The host boots this module once per invocation with its generated interface table, turns
+ * each key into its command node, writes the summary as the node's description, then calls
+ * the bound register with that node. A register never names its own path.
  */
 import {
   Bind,
@@ -32,9 +32,8 @@ import type {
   CliCommandSummary,
 } from "@prismshadow/penguin-core/cli";
 import type { Command } from "commander";
-import type { Messages } from "./i18n.js";
-import table from "../ifaces.json" with { type: "json" };
-import { registerOrgCommand } from "./commands/org.js";
+import type { OrgMessages } from "./org.messages.js";
+import { registerOrgCommand } from "./org.js";
 
 /** The node the host located for a key, typed with this package's commander. */
 const node = (command: CliCommandProgram): Command => command as Command;
@@ -55,7 +54,7 @@ const node = (command: CliCommandProgram): Command => command as Command;
   },
 })
 export class OrgCommand {
-  @Bind("company.org") command!: CliCommandCode<Messages>;
+  @Bind("company.org") command!: CliCommandCode<OrgMessages>;
   setup() {
     this.command = {
       register: (command, ctx) => {
@@ -70,10 +69,10 @@ export interface CompanyCommand {
   readonly id: string;
   readonly key: string;
   readonly summary: CliCommandSummary;
-  readonly code: CliCommandCode<Messages>;
+  readonly code: CliCommandCode<OrgMessages>;
 }
 
-/** The collector's face: the server's commands, in contribution order (the order help lists them in). */
+/** The collector's face: the contributed commands, in contribution order (the order help lists them in). */
 @Interface()
 export abstract class CompanyCommands {
   abstract list(): readonly CompanyCommand[];
@@ -81,10 +80,10 @@ export abstract class CompanyCommands {
 
 /** The slot `CompanyCommandsModule` owns: a command's key and summary, and the code half it binds. */
 export interface CompanyCommandsSlots {
-  commands: Slot<CliCommandData, CliCommandCode<Messages>>;
+  commands: Slot<CliCommandData, CliCommandCode<OrgMessages>>;
 }
 
-/** Owns the `commands` slot; its children are the server's commands. */
+/** Owns the `commands` slot; its children are the package's contributed commands. */
 @Module({
   children: [OrgCommand],
 })
@@ -97,7 +96,7 @@ export class CompanyCommandsModule {
       id: c.id,
       key: c.data.key as string,
       summary: c.data.summary as unknown as CliCommandSummary,
-      code: c.code as CliCommandCode<Messages>,
+      code: c.code as CliCommandCode<OrgMessages>,
     }));
     this.companyCommands = { list: () => commands };
   }
@@ -109,9 +108,14 @@ const noResources: Resources = {
   claim: () => undefined,
 };
 
-/** Boots `CompanyCommandsModule` against this package's generated table and returns what it collected. */
-export async function bootCompanyCommands(): Promise<readonly CompanyCommand[]> {
-  const ifaces = table as unknown as IfaceTable & { modules: ManifestTable };
+/**
+ * Boots `CompanyCommandsModule` against the host's generated interface table and returns what
+ * it collected. `table` is the host's `gen:ifaces` JSON (the manifest table it was generated
+ * with carries this module's children); the kernel checks the entries against the slot's data
+ * type at boot.
+ */
+export async function bootCompanyCommands(table: unknown): Promise<readonly CompanyCommand[]> {
+  const ifaces = table as IfaceTable & { modules: ManifestTable };
   const root = moduleDefOf(CompanyCommandsModule, { manifests: ifaces.modules });
   const tree = await bootModules(root, { ifaces, resources: noResources });
   try {

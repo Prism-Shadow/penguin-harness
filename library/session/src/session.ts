@@ -451,6 +451,11 @@ export interface SessionInfo {
   backgroundTasks?: SessionBackgroundTasks;
 }
 
+/** The single-session GET's response: one Session (the server's api/types.ts re-exports it so the API contract keeps spelling it). */
+export interface SessionResponse {
+  session: SessionInfo;
+}
+
 /** Minimal interface for a runtime Session (satisfied by core Session; tests may inject a fake implementation). */
 export interface RuntimeSession {
   readonly sessionId: string;
