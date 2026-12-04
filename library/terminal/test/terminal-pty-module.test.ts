@@ -21,7 +21,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { loadNodePtyFrom, nodePtySources } from "../src/terminal/pty-module.js";
+import { loadNodePtyFrom, nodePtySources } from "../src/pty-module.js";
 import { makeTempRoot } from "./helpers.js";
 
 const roots: string[] = [];

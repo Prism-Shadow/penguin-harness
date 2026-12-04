@@ -8,13 +8,13 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { hashPassword, verifyPassword } from "@prismshadow/penguin-library-auth/password";
-import { ADMIN_USER_ID } from "../src/auth/service.js";
+import { hashPassword, verifyPassword } from "../src/password.js";
+import { ADMIN_USER_ID } from "../src/service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
-import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
+import { UsersRepo } from "../src/repos/users.js";
+import { AuthSessionsRepo } from "../src/repos/auth-sessions.js";
 import { initialAdminPasswordPath } from "../src/initial-password.js";
-import { acquireServerLock } from "../src/lock.js";
+import { serverLockPath } from "@prismshadow/penguin-library-cli/server-lock";
 import { resetAdminPassword } from "../src/reset-admin-password.js";
 import { makeTempRoot } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
@@ -114,7 +114,12 @@ describe("resetAdminPassword", () => {
       srv.listen(0, "127.0.0.1", () => resolve((srv.address() as net.AddressInfo).port));
     });
     try {
-      acquireServerLock(root, { pid: process.pid, port, startedAt: "2026-01-01T00:00:00Z" });
+      // The lock's writer lives in the server package; this test writes the same JSON the
+      // server's acquireServerLock would, at the path the CLI face's reader knows.
+      fs.writeFileSync(
+        serverLockPath(root),
+        JSON.stringify({ pid: process.pid, port, startedAt: "2026-01-01T00:00:00Z" }) + "\n",
+      );
       const result = await resetAdminPassword(root);
       expect(result).toMatchObject({ outcome: "server_running", lock: { port } });
       const db = openDatabase(dbPath);

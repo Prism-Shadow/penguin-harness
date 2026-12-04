@@ -18,6 +18,6 @@
       "@prismshadow/penguin-library-trace/history-stream": ["../trace/src/history-stream.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "test"],
   "exclude": ["src/web"]
 }

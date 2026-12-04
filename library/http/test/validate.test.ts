@@ -22,8 +22,8 @@ import {
   optionalPagingQuery,
   paginationQuery,
   positiveIntParam,
-} from "../src/http/validate.js";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+} from "../src/validate.js";
+import { HttpError } from "../src/errors.js";
 
 /** Minimal Context stub exposing a single path parameter. */
 function ctxWithParam(name: string, value: string | undefined): Context {

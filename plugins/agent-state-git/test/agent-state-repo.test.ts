@@ -1,5 +1,5 @@
 /**
- * The server's Agent State suite (packages/server/test/helpers/agent-state-repo-scenarios.ts),
+ * The Agent State suite (library/workbench/test/helpers/agent-state-repo-scenarios.ts),
  * run with this plugin's engine instead of the built-in one: every scenario the harness holds
  * its repository to — first commit, no-op loads, edits, history caps, removals, refused names,
  * untrustworthy refs, who a version is by — and, last, the same commits as the built-in engine,
@@ -17,7 +17,10 @@ const live = await liveGit();
 
 const { agentStateRepoScenarios } = (await import(
   fileURLToPath(
-    new URL("../../../packages/server/test/helpers/agent-state-repo-scenarios.ts", import.meta.url),
+    new URL(
+      "../../../library/workbench/test/helpers/agent-state-repo-scenarios.ts",
+      import.meta.url,
+    ),
   )
 )) as {
   agentStateRepoScenarios: (
