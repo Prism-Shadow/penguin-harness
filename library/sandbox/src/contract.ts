@@ -46,6 +46,13 @@ export interface SandboxPluginHost {
   entries(): ReadonlyMap<string, SandboxLoadedPlugin>;
 }
 
+/** What the runtime parks under the registry key, as far as recognizing it needs. */
+type ClaimedHost = {
+  modules?(): readonly ModuleDef[];
+  replacements?(): ReadonlyMap<string, ModuleDef>;
+  entries?(): ReadonlyMap<string, SandboxLoadedPlugin>;
+};
+
 /** Registry key of the loaded plugin host: the same entry the platform's runtime parks it under. */
 export const SANDBOX_PLUGINS_RESOURCE_ID = "platform.plugins";
 
@@ -61,7 +68,7 @@ export const SANDBOX_PLUGINS_RESOURCE_ID = "platform.plugins";
  * seam says so rather than crashing.
  */
 export function sandboxPluginHostFrom(resources: Resources): SandboxPluginHost {
-  const claimed = resources.claim<Partial<SandboxPluginHost> | null>(SANDBOX_PLUGINS_RESOURCE_ID);
+  const claimed = resources.claim<ClaimedHost | null>(SANDBOX_PLUGINS_RESOURCE_ID);
   if (claimed === null || claimed === undefined || typeof claimed.modules !== "function") {
     return { entries: () => new Map<string, SandboxLoadedPlugin>() };
   }
@@ -72,7 +79,11 @@ export function sandboxPluginHostFrom(resources: Resources): SandboxPluginHost {
     }
     return { entries: () => plugins };
   }
-  return claimed as SandboxPluginHost;
+  if (typeof claimed.entries !== "function") {
+    return { entries: () => new Map<string, SandboxLoadedPlugin>() };
+  }
+  // The generation's own host: its entries are what the walks read, asked per read.
+  return { entries: () => claimed.entries() };
 }
 
 /**
