@@ -4,7 +4,7 @@
  * DTO shapes come from this package's api types.
  */
 import type { AgentSummary, AgentsResponse, SessionInfo, SessionsResponse } from "../api/types.js";
-import type { ServerClient } from "./client.js";
+import type { ServerClient } from "@prismshadow/penguin-library-cli/client";
 
 const enc = encodeURIComponent;
 
