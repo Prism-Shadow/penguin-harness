@@ -4,14 +4,14 @@
  */
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import { sseEndpoint, streamRevocation } from "../../../../packages/server/src/http/sse.js";
-import type { ChannelHub } from "../../../../packages/server/src/runtime/channel.js";
+import { sseEndpoint, streamRevocation } from "@prismshadow/penguin-server/http/sse";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { Channels } from "../../../../packages/server/src/hmr/capabilities.js";
+import { Channels } from "@prismshadow/penguin-server/hmr/capabilities";
 import { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { Auth } from "@prismshadow/penguin-library-auth";
-import { userChannelKey } from "../../../../packages/server/src/http/user-channel.js";
+import { userChannelKey } from "@prismshadow/penguin-server/http/user-channel";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface EventsRouteDeps {

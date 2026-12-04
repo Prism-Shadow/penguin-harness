@@ -1,7 +1,4 @@
 /**
- * The user event stream's old address: the route and its EventsRoutes module moved to
- * library/platform/src/routes/events.ts (with the platform assembly), and this file only
- * re-exports them at the path app.ts, the runtime services and the tests have always
- * found.
+ * Compat shim: the user event stream route now lives in @prismshadow/penguin-library-platform/routes/events.
  */
-export * from "../../../../../library/platform/src/routes/events.js";
+export * from "@prismshadow/penguin-library-platform/routes/events";

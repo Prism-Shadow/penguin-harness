@@ -27,7 +27,29 @@
     "./session-manager": {
       "types": "./dist/session-manager.d.ts",
       "import": "./dist/session-manager.js"
-    }
+    },
+    "./scheduler": "./src/scheduler.ts",
+    "./messaging/module": "./src/messaging/module.ts",
+    "./organization/module": "./src/organization/module.ts",
+    "./preview-token": "./src/preview-token.ts",
+    "./routes/sessions": "./src/routes/sessions.ts",
+    "./routes/archived-sessions": "./src/routes/archived-sessions.ts",
+    "./routes/chat-defaults": "./src/routes/chat-defaults.ts",
+    "./routes/preview": "./src/routes/preview.ts",
+    "./routes/events": "./src/routes/events.ts",
+    "./routes/contributions": "./src/routes/contributions.ts",
+    "./platform": "./src/platform.ts",
+    "./amsp/admission": "./src/amsp/admission.ts",
+    "./amsp/approvals": "./src/amsp/approvals.ts",
+    "./amsp/cors": "./src/amsp/cors.ts",
+    "./amsp/gate": "./src/amsp/gate.ts",
+    "./amsp/keys": "./src/amsp/keys.ts",
+    "./amsp/module": "./src/amsp/module.ts",
+    "./amsp/routes": "./src/amsp/routes.ts",
+    "./amsp/run-input": "./src/amsp/run-input.ts",
+    "./amsp/run-stream": "./src/amsp/run-stream.ts",
+    "./amsp/session-stream": "./src/amsp/session-stream.ts",
+    "./amsp/try-route": "./src/amsp/try-route.ts"
   },
   "scripts": {
     "build": "tsup",
@@ -35,18 +57,30 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-agent": "workspace:*",
+    "@prismshadow/penguin-library-agent-api": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-machine": "workspace:*",
     "@prismshadow/penguin-library-messaging": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
+    "@prismshadow/penguin-library-observability": "workspace:*",
+    "@prismshadow/penguin-library-organization": "workspace:*",
     "@prismshadow/penguin-library-plugin": "workspace:*",
+    "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-sandbox": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-terminal": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
-    "@prismshadow/penguin-library-workbench": "workspace:*"
+    "@prismshadow/penguin-library-workbench": "workspace:*",
+    "@prismshadow/penguin-library-workspace": "workspace:*",
+    "hono": "4.13.13"
   },
   "devDependencies": {
-    "@prismshadow/amsp": "workspace:*",
     "@types/node": "^24",
     "tsup": "^8",
     "typescript": "^5.9.3",

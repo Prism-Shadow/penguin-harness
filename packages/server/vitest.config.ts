@@ -81,11 +81,18 @@ export default defineConfig({
   // into src/plugin-index and src/model-connection, which do not exist.
   resolve: {
     alias: {
+      "@prismshadow/penguin-server/plugin/": fileURLToPath(
+        new URL("./src/plugin/", import.meta.url),
+      ),
       "@prismshadow/penguin-server/plugin": fileURLToPath(
         new URL("./src/plugin/index.ts", import.meta.url),
       ),
       "@prismshadow/penguin-server/api": fileURLToPath(
         new URL("./src/api/types.ts", import.meta.url),
+      ),
+      "@prismshadow/penguin-server": fileURLToPath(new URL("./src", import.meta.url)),
+      "@prismshadow/penguin-library-platform": fileURLToPath(
+        new URL("../../library/platform/src", import.meta.url),
       ),
       "@prismshadow/penguin-core/plugin-index": fileURLToPath(
         new URL("../../packages/core/src/plugin/index-document.ts", import.meta.url),

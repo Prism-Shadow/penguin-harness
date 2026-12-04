@@ -8,7 +8,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { Interface, Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type { Hmr } from "../../../../packages/server/src/hmr/capabilities.js";
+import type { Hmr } from "@prismshadow/penguin-server/hmr/capabilities";
 import { pluginHostFrom, runningPluginModules } from "@prismshadow/penguin-library-plugin/host";
 import type {
   ContributionsResponse,
@@ -21,7 +21,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import type { WorkbenchTabRenderer } from "@prismshadow/penguin-library-workbench";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import type { StartPage } from "../../../../packages/server/src/http/routes/start-page.js";
+import type { StartPage } from "@prismshadow/penguin-server/http/routes/start-page";
 
 export interface ContributionsRouteDeps {
   web: WebShell;
