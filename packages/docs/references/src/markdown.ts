@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import type {
   AreaKind,
   CliCommandRecord,
@@ -14,70 +16,52 @@ import type {
 import { slugOf } from "./jsdoc.js";
 import { mergeHonoPath } from "./render/pages.js";
 
-/** Summary record persisted in `base-index.json` / `plugin-index.json` for fast runtime index generation. */
 export interface MdModuleSummary {
   name: string;
-  slug: string;
   pkg: string;
   area: AreaKind;
-  file: string;
-  line: number;
   summary: string;
   relPath: string;
-  childCount: number;
-  provides: string[];
 }
 
 export interface MdIfaceSummary {
   name: string;
-  slug: string;
   pkg: string;
   area: AreaKind;
-  file: string;
-  line: number;
+  memberCount: number;
   summary: string;
   relPath: string;
-  memberCount: number;
 }
 
 export interface MdHttpSummary {
   cls: string;
-  slug: string;
   pkg: string;
-  file: string;
-  line: number;
-  summary: string;
-  relPath: string;
   prefixes: string[];
   endpointCount: number;
+  summary: string;
+  relPath: string;
 }
 
 export interface MdCliSummary {
   name: string;
-  slug: string;
   pkg: string;
-  file: string;
-  line: number;
+  subcommandCount: number;
   brief: string;
   relPath: string;
-  subcommandCount: number;
 }
 
 export interface MdSlotContributorSummary {
   name: string;
-  kind: "module" | "component";
   pkg: string;
   relPath: string;
   count: number;
-  file: string;
-  line: number;
 }
 
 export interface MdSlotSummary {
   key: string;
+  anchor: string;
   host: string;
   pkg: string;
-  area: AreaKind;
   file: string;
   line: number;
   data: string;
@@ -86,7 +70,22 @@ export interface MdSlotSummary {
   contributors: MdSlotContributorSummary[];
 }
 
-export interface MdIndexPart {
+export interface MdBaseIndex {
+  version: 1;
+  git: { sha: string; shortDate: string };
+  kernelCount: number;
+  modules: MdModuleSummary[];
+  ifaces: MdIfaceSummary[];
+  http: MdHttpSummary[];
+  cli: MdCliSummary[];
+  slots: MdSlotSummary[];
+}
+
+export interface MdPluginIndex {
+  version: 1;
+  pkg: string;
+  slug: string;
+  componentCount: number;
   modules: MdModuleSummary[];
   ifaces: MdIfaceSummary[];
   http: MdHttpSummary[];
@@ -94,46 +93,27 @@ export interface MdIndexPart {
   slotContribs: Record<string, MdSlotContributorSummary[]>;
 }
 
-export interface MdBaseIndex extends MdIndexPart {
-  version: 1;
-  git: { sha: string; date: string; shortDate: string; subject: string };
-  kernelCount: number;
-  slots: MdSlotSummary[];
-}
-
-export interface MdPluginIndex extends MdIndexPart {
-  version: 1;
-  pkg: string;
-  slug: string;
-  componentCount: number;
-}
-
 export interface MdGuidePageEntry {
   slug: string;
   titleEn: string;
   titleZh: string;
   descriptionEn: string;
-  descriptionZh: string;
   children?: MdGuidePageEntry[];
-}
-
-export interface MdGuideSectionEntry {
-  id: string;
-  titleEn: string;
-  titleZh: string;
-  pages: MdGuidePageEntry[];
 }
 
 export interface MdGuidesNav {
   version: 1;
-  sections: MdGuideSectionEntry[];
+  sections: Array<{
+    id: string;
+    titleEn: string;
+    titleZh: string;
+    pages: MdGuidePageEntry[];
+  }>;
 }
 
 export interface RenderedMarkdownBundle {
-  /** Base platform reference files, relative to `reference/base/`. */
   baseFiles: Map<string, string>;
   baseIndex: MdBaseIndex;
-  /** Per-plugin reference files, keyed by plugin slug; inner paths relative to `reference/plugins/<slug>/`. */
   plugins: Map<string, { index: MdPluginIndex; files: Map<string, string> }>;
 }
 
@@ -142,24 +122,8 @@ const WINDOWS_RESERVED = new Set([
   "prn",
   "aux",
   "nul",
-  "com1",
-  "com2",
-  "com3",
-  "com4",
-  "com5",
-  "com6",
-  "com7",
-  "com8",
-  "com9",
-  "lpt1",
-  "lpt2",
-  "lpt3",
-  "lpt4",
-  "lpt5",
-  "lpt6",
-  "lpt7",
-  "lpt8",
-  "lpt9",
+  ...Array.from({ length: 9 }, (_, i) => `com${i + 1}`),
+  ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`),
 ]);
 
 /** Deterministic, path-safe directory slug for a plugin npm package name. */
@@ -168,56 +132,60 @@ export function pluginSlugOf(pkgName: string): string {
     ? pkgName.slice("@penguinharness/".length)
     : pkgName.replace(/^@/, "").replaceAll("/", "-");
   let slug = slugOf(stripped) || "plugin";
-  const stem = slug.split(".")[0]?.toLowerCase() ?? "";
-  if (WINDOWS_RESERVED.has(stem)) slug = `_${slug}`;
+  if (WINDOWS_RESERVED.has(slug.split(".")[0]?.toLowerCase() ?? "")) slug = `_${slug}`;
   return slug;
 }
 
-/** Escape text for safe inclusion inside a single Markdown table cell. */
-export function escapeMdCell(raw: string): string {
+function escCell(raw: string): string {
   return raw
     .replace(/\r?\n+/g, " ")
     .replace(/\|/g, "\\|")
     .trim();
 }
 
+function shortSummary(raw: string, max = 140): string {
+  const clean = escCell(raw);
+  return clean.length <= max ? clean : `${clean.slice(0, max - 1).trimEnd()}…`;
+}
+
+function mdTable(headers: string[], rows: string[][]): string {
+  if (rows.length === 0) return "";
+  return [
+    `| ${headers.join(" | ")} |`,
+    `| ${headers.map(() => "---").join(" | ")} |`,
+    ...rows.map((r) => `| ${r.join(" | ")} |`),
+  ].join("\n");
+}
+
 function docBody(doc: ParsedDoc): string {
-  const md = doc.markdown.trim();
-  if (md) return md;
-  return doc.summary.trim();
+  return doc.markdown.trim() || doc.summary.trim();
 }
 
 function renderJsDocTags(doc: ParsedDoc): string {
-  const tags = doc.tags.filter((t) => t.markdown.trim().length > 0);
-  if (tags.length === 0) return "";
-  const lines: string[] = [];
-  for (const t of tags) {
-    const label = t.name ? `\`@${t.tag} ${t.name}\`` : `\`@${t.tag}\``;
-    lines.push(`- ${label}: ${t.markdown.trim()}`);
-  }
-  return lines.join("\n");
+  const tags = doc.tags.filter((t) => t.markdown.trim());
+  return tags
+    .map((t) => `- ${t.name ? `\`@${t.tag} ${t.name}\`` : `\`@${t.tag}\``}: ${t.markdown.trim()}`)
+    .join("\n");
 }
 
 function renderMembersMd(members: readonly MemberItem[]): string {
   if (members.length === 0) return "";
-  const lines: string[] = [];
-  lines.push("## Members", "");
-  lines.push("| Name | Kind | Signature | Summary |");
-  lines.push("| --- | --- | --- | --- |");
+  const lines = [
+    "## Members",
+    "",
+    mdTable(
+      ["Name", "Kind", "Signature", "Summary"],
+      members.map((m) => [
+        `\`${escCell(m.name)}\``,
+        m.kind,
+        `\`${escCell(m.sig)}\``,
+        shortSummary(m.doc.summary),
+      ]),
+    ),
+  ];
   for (const m of members) {
-    lines.push(
-      `| \`${escapeMdCell(m.name)}\` | ${m.kind} | \`${escapeMdCell(m.sig)}\` | ${escapeMdCell(m.doc.summary)} |`,
-    );
-  }
-  const detailed = members.filter(
-    (m) => m.doc.markdown.trim().length > m.doc.summary.trim().length,
-  );
-  if (detailed.length > 0) {
-    lines.push("");
-    for (const m of detailed) {
-      lines.push(`### \`${m.name}\``, "");
-      lines.push("```ts", m.sig, "```", "");
-      lines.push(docBody(m.doc), "");
+    if (m.doc.markdown.trim().length > m.doc.summary.trim().length) {
+      lines.push("", `### \`${m.name}\``, "", "```ts", m.sig, "```", "", docBody(m.doc));
     }
   }
   return lines.join("\n");
@@ -229,272 +197,288 @@ function renderNodeCommonMd(
   relToRefRoot: string,
   extraMeta: string[] = [],
 ): string {
-  const lines: string[] = [];
-  lines.push(`# ${node.name}`, "");
-  const metaParts = [
-    `**Kind:** ${kindLabel}`,
-    `**Package:** \`${node.pkg}\``,
-    `**Area:** \`${node.area}\``,
-    `**Source:** \`${node.file}:${node.line}\``,
-    ...extraMeta,
+  const lines: string[] = [
+    `# ${node.name}`,
+    "",
+    [
+      `**Kind:** ${kindLabel}`,
+      `**Package:** \`${node.pkg}\``,
+      `**Area:** \`${node.area}\``,
+      `**Source:** \`${node.file}:${node.line}\``,
+      ...extraMeta,
+    ].join(" · "),
+    "",
   ];
-  lines.push(metaParts.join(" · "), "");
-
   const body = docBody(node.doc);
   if (body) lines.push(body, "");
   const tags = renderJsDocTags(node.doc);
   if (tags) lines.push(tags, "");
-
-  if (node.rawDecl.trim()) {
+  if (node.rawDecl.trim())
     lines.push("## Declaration", "", "```ts", node.rawDecl.trim(), "```", "");
-  }
-
   if (node.uses.length > 0) {
-    lines.push("## Dependencies (`@Use`)", "");
-    lines.push("| Field | Interface / Type | From |");
-    lines.push("| --- | --- | --- |");
-    for (const u of node.uses) {
-      lines.push(
-        `| \`${escapeMdCell(u.field)}\` | \`${escapeMdCell(u.type)}\` | ${u.from ? `\`${escapeMdCell(u.from)}\`` : "—"} |`,
-      );
-    }
-    lines.push("");
-  }
-
-  if (node.provides.length > 0) {
-    lines.push("## Provides (`@Provide`)", "");
-    lines.push("| Field | Interface / Type |");
-    lines.push("| --- | --- |");
-    for (const p of node.provides) {
-      lines.push(`| \`${escapeMdCell(p.field)}\` | \`${escapeMdCell(p.type)}\` |`);
-    }
-    lines.push("");
-  }
-
-  if (node.binds.length > 0) {
-    lines.push("## Bindings (`@Bind`)", "");
-    lines.push("| Field | Slot Contribution ID | Type |");
-    lines.push("| --- | --- | --- |");
-    for (const b of node.binds) {
-      lines.push(
-        `| \`${escapeMdCell(b.field)}\` | \`${escapeMdCell(b.id)}\` | \`${escapeMdCell(b.type)}\` |`,
-      );
-    }
-    lines.push("");
-  }
-
-  if (node.exports.length > 0) {
-    lines.push("## Exports", "");
-    lines.push(node.exports.map((e) => `- \`${e}\``).join("\n"), "");
-  }
-
-  const slotKeys = Object.keys(node.contributes);
-  if (slotKeys.length > 0) {
-    lines.push("## Contributes", "");
     lines.push(
-      `Target slots: ${slotKeys.map((sk) => `[\`${sk}\`](${relToRefRoot}contributions.md#${slugOf(sk)})`).join(" · ")}`,
+      "## Dependencies (`@Use`)",
+      "",
+      mdTable(
+        ["Field", "Interface / Type", "From"],
+        node.uses.map((u) => [
+          `\`${escCell(u.field)}\``,
+          `\`${escCell(u.type)}\``,
+          u.from ? `\`${escCell(u.from)}\`` : "—",
+        ]),
+      ),
       "",
     );
-    lines.push("```json", JSON.stringify(node.contributes, null, 2), "```", "");
   }
-
-  if (node.methods.length > 0) {
-    lines.push(renderMembersMd(node.methods), "");
+  if (node.provides.length > 0) {
+    lines.push(
+      "## Provides (`@Provide`)",
+      "",
+      mdTable(
+        ["Field", "Interface / Type"],
+        node.provides.map((p) => [`\`${escCell(p.field)}\``, `\`${escCell(p.type)}\``]),
+      ),
+      "",
+    );
   }
-
+  if (node.binds.length > 0) {
+    lines.push(
+      "## Bindings (`@Bind`)",
+      "",
+      mdTable(
+        ["Field", "Slot Contribution ID", "Type"],
+        node.binds.map((b) => [
+          `\`${escCell(b.field)}\``,
+          `\`${escCell(b.id)}\``,
+          `\`${escCell(b.type)}\``,
+        ]),
+      ),
+      "",
+    );
+  }
+  if (node.exports.length > 0) {
+    lines.push("## Exports", "", node.exports.map((e) => `- \`${e}\``).join("\n"), "");
+  }
+  const slotKeys = Object.keys(node.contributes);
+  if (slotKeys.length > 0) {
+    lines.push(
+      "## Contributes",
+      "",
+      `Target slots: ${slotKeys.map((sk) => `[\`${sk}\`](${relToRefRoot}contributions.md#${slugOf(sk)})`).join(" · ")}`,
+      "",
+      "```json",
+      JSON.stringify(node.contributes, null, 2),
+      "```",
+      "",
+    );
+  }
+  if (node.methods.length > 0) lines.push(renderMembersMd(node.methods), "");
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
 function renderKernelIndexMd(exports: readonly KernelExport[]): string {
-  const lines: string[] = [];
-  lines.push("# `@prismshadow/penguin-core/kernel` Reference", "");
-  lines.push(`Total exported symbols: **${exports.length}**`, "");
-  const kinds: Array<{ kind: KernelExport["kind"]; title: string }> = [
-    { kind: "decorator", title: "Decorators" },
-    { kind: "function", title: "Functions" },
-    { kind: "class", title: "Classes" },
-    { kind: "interface", title: "Interfaces" },
-    { kind: "type_alias", title: "Type Aliases" },
+  const lines = [
+    "# `@prismshadow/penguin-core/kernel` Reference",
+    "",
+    `Total exported symbols: **${exports.length}**`,
+    "",
   ];
-  for (const { kind, title } of kinds) {
-    const group = exports.filter((e) => e.kind === kind);
-    if (group.length === 0) continue;
-    lines.push(`## ${title}`, "");
-    lines.push("| Symbol | Summary |");
-    lines.push("| --- | --- |");
-    for (const k of group) {
-      lines.push(
-        `| [\`${escapeMdCell(k.name)}\`](./${k.slug}.md) | ${escapeMdCell(k.doc.summary)} |`,
-      );
-    }
-    lines.push("");
+  const groups: Array<[KernelExport["kind"], string]> = [
+    ["decorator", "Decorators"],
+    ["function", "Functions"],
+    ["class", "Classes"],
+    ["interface", "Interfaces"],
+    ["type_alias", "Type Aliases"],
+  ];
+  for (const [kind, title] of groups) {
+    const items = exports.filter((e) => e.kind === kind);
+    if (items.length === 0) continue;
+    lines.push(
+      `## ${title}`,
+      "",
+      mdTable(
+        ["Symbol", "Summary"],
+        items.map((k) => [`[\`${escCell(k.name)}\`](./${k.slug}.md)`, shortSummary(k.doc.summary)]),
+      ),
+      "",
+    );
   }
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
 function renderKernelSymbolMd(k: KernelExport): string {
-  const lines: string[] = [];
-  lines.push(`# ${k.name}`, "");
-  lines.push(
+  const lines = [
+    `# ${k.name}`,
+    "",
     [
       `**Kind:** \`${k.kind}\``,
       k.isTypeOnly ? "**Type-only export**" : "**Value export**",
       `**Source:** \`${k.file}:${k.line}\``,
     ].join(" · "),
     "",
-  );
-
+  ];
   const body = docBody(k.doc);
   if (body) lines.push(body, "");
   const tags = renderJsDocTags(k.doc);
   if (tags) lines.push(tags, "");
-
-  lines.push("## Import", "", "```ts", k.importStmt, "```", "");
-  lines.push("## Signature", "", "```ts", k.sig, "```", "");
-
+  lines.push(
+    "## Import",
+    "",
+    "```ts",
+    k.importStmt,
+    "```",
+    "",
+    "## Signature",
+    "",
+    "```ts",
+    k.sig,
+    "```",
+    "",
+  );
   if (k.params.length > 0) {
-    lines.push("## Parameters", "");
-    lines.push("| Name | Type | Optional | Default |");
-    lines.push("| --- | --- | --- | --- |");
-    for (const p of k.params) {
-      lines.push(
-        `| \`${p.rest ? "..." : ""}${escapeMdCell(p.name)}\` | \`${escapeMdCell(p.type)}\` | ${p.optional ? "yes" : "no"} | ${p.defaultVal ? `\`${escapeMdCell(p.defaultVal)}\`` : "—"} |`,
-      );
-    }
-    lines.push("");
+    lines.push(
+      "## Parameters",
+      "",
+      mdTable(
+        ["Name", "Type", "Optional", "Default"],
+        k.params.map((p) => [
+          `\`${p.rest ? "..." : ""}${escCell(p.name)}\``,
+          `\`${escCell(p.type)}\``,
+          p.optional ? "yes" : "no",
+          p.defaultVal ? `\`${escCell(p.defaultVal)}\`` : "—",
+        ]),
+      ),
+      "",
+    );
   }
-
   if (k.expandedOptions && k.expandedOptions.members.length > 0) {
     lines.push(
       `## Options (\`${k.expandedOptions.paramName}: ${k.expandedOptions.typeName}\`)`,
       "",
+      mdTable(
+        ["Option", "Signature", "Summary"],
+        k.expandedOptions.members.map((m) => [
+          `\`${escCell(m.name)}\``,
+          `\`${escCell(m.sig)}\``,
+          shortSummary(m.doc.summary),
+        ]),
+      ),
+      "",
     );
-    lines.push("| Option | Signature | Summary |");
-    lines.push("| --- | --- | --- |");
-    for (const m of k.expandedOptions.members) {
-      lines.push(
-        `| \`${escapeMdCell(m.name)}\` | \`${escapeMdCell(m.sig)}\` | ${escapeMdCell(m.doc.summary)} |`,
-      );
-    }
-    lines.push("");
   }
-
-  if (k.members.length > 0) {
-    lines.push(renderMembersMd(k.members), "");
-  }
-
+  if (k.members.length > 0) lines.push(renderMembersMd(k.members), "");
   if (k.variants.length > 0) {
-    lines.push("## Variants", "");
-    for (const v of k.variants) {
-      const desc = v.doc.summary.trim() ? ` — ${v.doc.summary.trim()}` : "";
-      lines.push(`- \`${v.type}\`${desc}`);
-    }
-    lines.push("");
+    lines.push(
+      "## Variants",
+      "",
+      ...k.variants.map(
+        (v) => `- \`${v.type}\`${v.doc.summary.trim() ? ` — ${v.doc.summary.trim()}` : ""}`,
+      ),
+      "",
+    );
   }
-
   if (k.references.length > 0) {
-    lines.push("## Related Symbols", "");
-    lines.push(k.references.map((r) => `\`${r}\``).join(" · "), "");
+    lines.push("## Related Symbols", "", k.references.map((r) => `\`${r}\``).join(" · "), "");
   }
-
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
 function renderIfaceMd(it: IfaceRecord): string {
-  const lines: string[] = [];
-  lines.push(`# ${it.name}`, "");
-  lines.push(
-    [
-      "**Kind:** `@Interface`",
-      `**Package:** \`${it.pkg}\``,
-      `**Area:** \`${it.area}\``,
-      `**Source:** \`${it.file}:${it.line}\``,
-    ].join(" · "),
+  const lines = [
+    `# ${it.name}`,
     "",
-  );
+    `**Kind:** \`@Interface\` · **Package:** \`${it.pkg}\` · **Area:** \`${it.area}\` · **Source:** \`${it.file}:${it.line}\``,
+    "",
+  ];
   const body = docBody(it.doc);
   if (body) lines.push(body, "");
   const tags = renderJsDocTags(it.doc);
   if (tags) lines.push(tags, "");
-
-  if (it.rawDecl.trim()) {
-    lines.push("## Declaration", "", "```ts", it.rawDecl.trim(), "```", "");
-  }
-  if (it.members.length > 0) {
-    lines.push(renderMembersMd(it.members), "");
-  }
+  if (it.rawDecl.trim()) lines.push("## Declaration", "", "```ts", it.rawDecl.trim(), "```", "");
+  if (it.members.length > 0) lines.push(renderMembersMd(it.members), "");
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
 function renderHttpMd(g: HttpContribRecord): string {
-  const lines: string[] = [];
-  lines.push(`# ${g.cls} (HTTP API)`, "");
-  lines.push([`**Package:** \`${g.pkg}\``, `**Source:** \`${g.file}:${g.line}\``].join(" · "), "");
+  const lines = [
+    `# ${g.cls} (HTTP API)`,
+    "",
+    `**Package:** \`${g.pkg}\` · **Source:** \`${g.file}:${g.line}\``,
+    "",
+  ];
   const body = docBody(g.doc);
   if (body) lines.push(body, "");
-
   if (g.entries.length > 0) {
-    lines.push("## Mounts (`HttpModule.routes`)", "");
-    lines.push("| ID | Prefix | Auth | Order | Origin |");
-    lines.push("| --- | --- | --- | --- | --- |");
-    for (const e of g.entries) {
-      lines.push(
-        `| \`${escapeMdCell(e.id)}\` | \`${escapeMdCell(e.prefix || "/")}\` | \`${escapeMdCell(e.auth || "—")}\` | ${escapeMdCell(String(e.order ?? "—"))} | ${e.origin ? `\`${escapeMdCell(e.origin)}\`` : "—"} |`,
-      );
-    }
-    lines.push("");
+    lines.push(
+      "## Mounts (`HttpModule.routes`)",
+      "",
+      mdTable(
+        ["ID", "Prefix", "Auth", "Order", "Origin"],
+        g.entries.map((e) => [
+          `\`${escCell(e.id)}\``,
+          `\`${escCell(e.prefix || "/")}\``,
+          `\`${escCell(e.auth || "—")}\``,
+          escCell(String(e.order ?? "—")),
+          e.origin ? `\`${escCell(e.origin)}\`` : "—",
+        ]),
+      ),
+      "",
+    );
   }
-
   if (g.endpoints.length > 0) {
-    lines.push("## Endpoints", "");
-    lines.push("| Method | Path | Auth | Source |");
-    lines.push("| --- | --- | --- | --- |");
-    for (const ep of g.endpoints) {
-      const fullPath = mergeHonoPath(ep.mountPrefix, ep.path);
-      const src = `${ep.file ?? g.file}:${ep.line}`;
-      lines.push(
-        `| \`${escapeMdCell(ep.method)}\` | \`${escapeMdCell(fullPath)}\` | ${ep.auth ? `\`${escapeMdCell(ep.auth)}\`` : "—"} | \`${escapeMdCell(src)}\` |`,
-      );
-    }
-    lines.push("");
+    lines.push(
+      "## Endpoints",
+      "",
+      mdTable(
+        ["Method", "Path", "Auth", "Source"],
+        g.endpoints.map((ep) => [
+          `\`${escCell(ep.method)}\``,
+          `\`${escCell(mergeHonoPath(ep.mountPrefix, ep.path))}\``,
+          ep.auth ? `\`${escCell(ep.auth)}\`` : "—",
+          `\`${escCell(`${ep.file ?? g.file}:${ep.line}`)}\``,
+        ]),
+      ),
+      "",
+    );
   }
-
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
 function renderCliMd(c: CliCommandRecord): string {
-  const lines: string[] = [];
-  lines.push(`# \`penguin ${c.name}\``, "");
-  lines.push(
-    [
-      `**Package:** \`${c.pkg}\``,
-      `**Slot:** \`${c.slot}\``,
-      `**Source:** \`${c.file}:${c.line}\``,
-    ].join(" · "),
+  const lines = [
+    `# \`penguin ${c.name}\``,
     "",
-  );
+    `**Package:** \`${c.pkg}\` · **Slot:** \`${c.slot}\` · **Source:** \`${c.file}:${c.line}\``,
+    "",
+  ];
   if (c.brief) lines.push(c.brief, "");
   if (c.briefZh) lines.push(`> ${c.briefZh}`, "");
   const body = docBody(c.doc);
   if (body && body !== c.brief) lines.push(body, "");
-
   if (c.subcommands.length > 0) {
-    lines.push("## Subcommands", "");
-    lines.push(c.subcommands.map((s) => `- \`penguin ${c.name} ${s}\``).join("\n"), "");
+    lines.push(
+      "## Subcommands",
+      "",
+      c.subcommands.map((s) => `- \`penguin ${c.name} ${s}\``).join("\n"),
+      "",
+    );
   }
-
   if (c.options.length > 0) {
-    lines.push("## Options", "");
-    lines.push("| Flag | Command | Required | Description |");
-    lines.push("| --- | --- | --- | --- |");
-    for (const o of c.options) {
-      lines.push(
-        `| \`${escapeMdCell(o.flag)}\` | ${o.command ? `\`${escapeMdCell(o.command)}\`` : "—"} | ${o.required ? "yes" : "no"} | ${escapeMdCell(o.desc)} |`,
-      );
-    }
-    lines.push("");
+    lines.push(
+      "## Options",
+      "",
+      mdTable(
+        ["Flag", "Command", "Required", "Description"],
+        c.options.map((o) => [
+          `\`${escCell(o.flag)}\``,
+          o.command ? `\`${escCell(o.command)}\`` : "—",
+          o.required ? "yes" : "no",
+          escCell(o.desc),
+        ]),
+      ),
+      "",
+    );
   }
-
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
@@ -505,26 +489,34 @@ function renderModuleWithChildrenMd(
 ): string {
   const base = renderNodeCommonMd(m, "Module", relToRefRoot);
   if (m.resolvedChildren.length === 0) return base;
-  const lines: string[] = [base.trimEnd(), "", "## Children", ""];
-  lines.push("| Name | Kind | Via | Summary |");
-  lines.push("| --- | --- | --- | --- |");
-  for (const ch of m.resolvedChildren) {
+  const rows = m.resolvedChildren.map((ch) => {
     const link = ch.target ? childLinkOf(ch.target) : null;
-    const nameCell = link
-      ? `[\`${escapeMdCell(ch.name)}\`](${link})`
-      : `\`${escapeMdCell(ch.name)}\``;
-    const summary = ch.target ? escapeMdCell(ch.target.doc.summary) : "";
-    lines.push(
-      `| ${nameCell} | ${ch.kind} | ${ch.viaSlot ? `\`${escapeMdCell(ch.viaSlot)}\`` : "children"} | ${summary} |`,
-    );
+    const nameCell = link ? `[\`${escCell(ch.name)}\`](${link})` : `\`${escCell(ch.name)}\``;
+    return [
+      nameCell,
+      ch.kind,
+      ch.viaSlot ? `\`${escCell(ch.viaSlot)}\`` : "children",
+      ch.target ? shortSummary(ch.target.doc.summary) : "",
+    ];
+  });
+  return `${base.trimEnd()}\n\n## Children\n\n${mdTable(["Name", "Kind", "Via", "Summary"], rows)}\n`;
+}
+
+function readPluginPkgDescription(repo: string, subDir: string): string {
+  try {
+    const raw = JSON.parse(
+      fs.readFileSync(path.join(repo, "plugins", subDir, "package.json"), "utf8"),
+    ) as { description?: unknown };
+    return typeof raw.description === "string" ? raw.description.trim() : "";
+  } catch {
+    return "";
   }
-  lines.push("");
-  return `${lines.join("\n").trimEnd()}\n`;
 }
 
 function renderPluginOverviewMd(params: {
+  repo: string;
   pkg: string;
-  slug: string;
+  pkgSub: string;
   modules: readonly ModuleRecord[];
   components: readonly ComponentRecord[];
   ifaces: readonly IfaceRecord[];
@@ -532,125 +524,132 @@ function renderPluginOverviewMd(params: {
   cli: readonly CliCommandRecord[];
   slotContribs: Record<string, MdSlotContributorSummary[]>;
 }): string {
-  const { pkg, modules, components, ifaces, http, cli, slotContribs } = params;
-  const lines: string[] = [];
-  lines.push(`# Plugin: \`${pkg}\``, "");
+  const { repo, pkg, pkgSub, modules, components, ifaces, http, cli, slotContribs } = params;
+  const lines = [`# Plugin: \`${pkg}\``, ""];
 
-  const leadDoc =
-    components.find((c) => c.contributes["PluginLibraryModule.cards"])?.doc ??
-    modules[0]?.doc ??
-    components[0]?.doc;
-  const leadSummary = leadDoc ? docBody(leadDoc) : "";
-  if (leadSummary) lines.push(leadSummary, "");
-
-  // Extract card metadata if contributed
+  // Lead with real user-facing package/card metadata rather than internal build comments on *Plugin declaration classes.
   const cardComp = components.find((c) =>
     Array.isArray(c.contributes["PluginLibraryModule.cards"]),
   );
-  const cards = (cardComp?.contributes["PluginLibraryModule.cards"] ?? []) as Array<
-    Record<string, unknown>
-  >;
-  if (cards.length > 0) {
-    const card = cards[0]!;
+  const card = (
+    (cardComp?.contributes["PluginLibraryModule.cards"] ?? []) as Array<Record<string, unknown>>
+  )[0];
+  if (card) {
     const meta: string[] = [];
     if (typeof card.title === "string") meta.push(`**Title:** ${card.title}`);
-    if (typeof card.titleZh === "string") meta.push(`**中文标题:** ${card.titleZh}`);
+    if (typeof card.titleZh === "string") meta.push(`**中文:** ${card.titleZh}`);
     if (typeof card.category === "string") meta.push(`**Category:** \`${card.category}\``);
     if (meta.length > 0) lines.push(meta.join(" · "), "");
-    if (typeof card.shortDescription === "string") lines.push(card.shortDescription, "");
-    if (typeof card.descriptionZh === "string") lines.push(`> ${card.descriptionZh}`, "");
+  }
+  const pkgDesc = readPluginPkgDescription(repo, pkgSub);
+  const shortDesc = typeof card?.shortDescription === "string" ? card.shortDescription.trim() : "";
+  const lead = pkgDesc || shortDesc;
+  if (lead) lines.push(lead, "");
+  if (typeof card?.descriptionZh === "string" && card.descriptionZh.trim()) {
+    lines.push(`> ${card.descriptionZh.trim()}`, "");
   }
 
   if (modules.length > 0) {
-    lines.push("## Modules", "");
-    lines.push("| Module | Source | Summary |");
-    lines.push("| --- | --- | --- |");
-    for (const m of modules) {
-      lines.push(
-        `| [\`${escapeMdCell(m.name)}\`](./modules/${m.slug}.md) | \`${escapeMdCell(m.file)}:${m.line}\` | ${escapeMdCell(m.doc.summary)} |`,
-      );
-    }
-    lines.push("");
+    lines.push(
+      "## Modules",
+      "",
+      mdTable(
+        ["Module", "Source", "Summary"],
+        modules.map((m) => [
+          `[\`${escCell(m.name)}\`](./modules/${m.slug}.md)`,
+          `\`${escCell(m.file)}:${m.line}\``,
+          shortSummary(m.doc.summary),
+        ]),
+      ),
+      "",
+    );
   }
-
   if (components.length > 0) {
-    lines.push("## Components", "");
-    lines.push("| Component | Source | Contributes | Summary |");
-    lines.push("| --- | --- | --- | --- |");
-    for (const c of components) {
-      const slots =
-        Object.keys(c.contributes)
-          .map((k) => `\`${k}\``)
-          .join(", ") || "—";
-      lines.push(
-        `| [\`${escapeMdCell(c.name)}\`](./components/${c.slug}.md) | \`${escapeMdCell(c.file)}:${c.line}\` | ${escapeMdCell(slots)} | ${escapeMdCell(c.doc.summary)} |`,
-      );
-    }
-    lines.push("");
+    lines.push(
+      "## Components",
+      "",
+      mdTable(
+        ["Component", "Source", "Contributes"],
+        components.map((c) => [
+          `[\`${escCell(c.name)}\`](./components/${c.slug}.md)`,
+          `\`${escCell(c.file)}:${c.line}\``,
+          Object.keys(c.contributes)
+            .map((k) => `\`${k}\``)
+            .join(", ") || "—",
+        ]),
+      ),
+      "",
+    );
   }
-
   if (ifaces.length > 0) {
-    lines.push("## Interfaces", "");
-    lines.push("| Interface | Members | Summary |");
-    lines.push("| --- | --- | --- |");
-    for (const it of ifaces) {
-      lines.push(
-        `| [\`${escapeMdCell(it.name)}\`](./interfaces/${it.slug}.md) | ${it.members.length} | ${escapeMdCell(it.doc.summary)} |`,
-      );
-    }
-    lines.push("");
+    lines.push(
+      "## Interfaces",
+      "",
+      mdTable(
+        ["Interface", "Members", "Summary"],
+        ifaces.map((it) => [
+          `[\`${escCell(it.name)}\`](./interfaces/${it.slug}.md)`,
+          String(it.members.length),
+          shortSummary(it.doc.summary),
+        ]),
+      ),
+      "",
+    );
   }
-
   if (http.length > 0) {
-    lines.push("## HTTP APIs", "");
-    lines.push("| Route Group | Prefixes | Endpoints | Summary |");
-    lines.push("| --- | --- | --- | --- |");
-    for (const g of http) {
-      const prefixes = g.entries.map((e) => `\`${e.prefix || "/"}\``).join(", ") || "—";
-      lines.push(
-        `| [\`${escapeMdCell(g.cls)}\`](./apis/http/${g.slug}.md) | ${escapeMdCell(prefixes)} | ${g.endpoints.length} | ${escapeMdCell(g.doc.summary)} |`,
-      );
-    }
-    lines.push("");
+    lines.push(
+      "## HTTP APIs",
+      "",
+      mdTable(
+        ["Route Group", "Prefixes", "Endpoints"],
+        http.map((g) => [
+          `[\`${escCell(g.cls)}\`](./apis/http/${g.slug}.md)`,
+          g.entries.map((e) => `\`${e.prefix || "/"}\``).join(", ") || "—",
+          String(g.endpoints.length),
+        ]),
+      ),
+      "",
+    );
   }
-
   if (cli.length > 0) {
-    lines.push("## CLI Commands", "");
-    lines.push("| Command | Summary |");
-    lines.push("| --- | --- |");
-    for (const c of cli) {
-      lines.push(
-        `| [\`penguin ${escapeMdCell(c.name)}\`](./apis/cli/${c.slug}.md) | ${escapeMdCell(c.brief)} |`,
-      );
-    }
-    lines.push("");
+    lines.push(
+      "## CLI Commands",
+      "",
+      mdTable(
+        ["Command", "Summary"],
+        cli.map((c) => [
+          `[\`penguin ${escCell(c.name)}\`](./apis/cli/${c.slug}.md)`,
+          shortSummary(c.brief),
+        ]),
+      ),
+      "",
+    );
   }
-
   const contribSlots = Object.keys(slotContribs).sort();
   if (contribSlots.length > 0) {
-    lines.push("## Slot Contributions", "");
-    for (const sk of contribSlots) {
-      const items = slotContribs[sk] ?? [];
-      lines.push(
-        `- [\`${sk}\`](../../contributions.md#${slugOf(sk)}): ${items.map((x) => `\`${x.name}\` (${x.count})`).join(", ")}`,
-      );
-    }
-    lines.push("");
+    lines.push(
+      "## Slot Contributions",
+      "",
+      ...contribSlots.map(
+        (sk) =>
+          `- [\`${sk}\`](../../contributions.md#${slugOf(sk)}): ${(slotContribs[sk] ?? [])
+            .map((x) => `\`${x.name}\` (${x.count})`)
+            .join(", ")}`,
+      ),
+      "",
+    );
   }
-
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
-/**
- * Partition `ExtractedData` into base platform Markdown docs + per-plugin Markdown docs,
- * emitting both the rendered Markdown files and compact JSON indexes used by runtime hot-update.
- */
+/** Partition `ExtractedData` into base platform Markdown docs + per-plugin Markdown bundles. */
 export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundle {
   const baseFiles = new Map<string, string>();
   const pluginBuckets = new Map<
     string,
     {
       pkg: string;
+      pkgSub: string;
       slug: string;
       modules: ModuleRecord[];
       components: ComponentRecord[];
@@ -660,11 +659,12 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
     }
   >();
 
-  const getBucket = (pkg: string) => {
+  const getBucket = (pkg: string, pkgSub?: string) => {
     let b = pluginBuckets.get(pkg);
     if (!b) {
       b = {
         pkg,
+        pkgSub: pkgSub ?? (pkg.includes("/") ? pkg.slice(pkg.indexOf("/") + 1) : pkg),
         slug: pluginSlugOf(pkg),
         modules: [],
         components: [],
@@ -686,33 +686,23 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
   const baseHttp: HttpContribRecord[] = [];
   const baseCli: CliCommandRecord[] = [];
 
-  for (const m of data.modules) {
-    if (isPluginPkg(m.pkg, m.area)) getBucket(m.pkg).modules.push(m);
-    else baseModules.push(m);
-  }
-  for (const c of data.components) {
-    if (isPluginPkg(c.pkg, c.area)) getBucket(c.pkg).components.push(c);
-    else baseComponents.push(c);
-  }
-  for (const it of data.ifaces) {
-    if (isPluginPkg(it.pkg, it.area)) getBucket(it.pkg).ifaces.push(it);
-    else baseIfaces.push(it);
-  }
-  for (const h of data.httpContribs) {
-    if (isPluginPkg(h.pkg)) getBucket(h.pkg).http.push(h);
-    else baseHttp.push(h);
-  }
-  for (const c of data.cliCommands) {
-    if (isPluginPkg(c.pkg)) getBucket(c.pkg).cli.push(c);
-    else baseCli.push(c);
-  }
+  for (const m of data.modules)
+    (isPluginPkg(m.pkg, m.area) ? getBucket(m.pkg, m.pkgSub).modules : baseModules).push(m);
+  for (const c of data.components)
+    (isPluginPkg(c.pkg, c.area) ? getBucket(c.pkg, c.pkgSub).components : baseComponents).push(c);
+  for (const it of data.ifaces)
+    (isPluginPkg(it.pkg, it.area) ? getBucket(it.pkg, it.pkgSub).ifaces : baseIfaces).push(it);
+  for (const h of data.httpContribs)
+    (isPluginPkg(h.pkg) ? getBucket(h.pkg).http : baseHttp).push(h);
+  for (const c of data.cliCommands) (isPluginPkg(c.pkg) ? getBucket(c.pkg).cli : baseCli).push(c);
 
-  // Build path lookup (relative to `reference/`) for cross-linking
   const nodeRefPath = new Map<ModuleRecord | ComponentRecord, string>();
   for (const m of baseModules) nodeRefPath.set(m, `modules/${m.slug}.md`);
   for (const c of baseComponents) {
-    const parentSlug = c.primaryParent ? c.primaryParent.slug : "standalone";
-    nodeRefPath.set(c, `modules/${parentSlug}/components/${c.slug}.md`);
+    nodeRefPath.set(
+      c,
+      `modules/${c.primaryParent ? c.primaryParent.slug : "standalone"}/components/${c.slug}.md`,
+    );
   }
   for (const b of pluginBuckets.values()) {
     for (const m of b.modules) nodeRefPath.set(m, `plugins/${b.slug}/modules/${m.slug}.md`);
@@ -725,17 +715,13 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
     let i = 0;
     while (i < fromParts.length && i < toParts.length - 1 && fromParts[i] === toParts[i]) i++;
     const up = fromParts.length - i;
-    const prefix = up === 0 ? "./" : "../".repeat(up);
-    return `${prefix}${toParts.slice(i).join("/")}`;
+    return `${up === 0 ? "./" : "../".repeat(up)}${toParts.slice(i).join("/")}`;
   };
 
-  // 1. Kernel docs (base)
   baseFiles.set("kernel/index.md", renderKernelIndexMd(data.kernel.exports));
-  for (const k of data.kernel.exports) {
+  for (const k of data.kernel.exports)
     baseFiles.set(`kernel/${k.slug}.md`, renderKernelSymbolMd(k));
-  }
 
-  // 2. Base modules & base components (only link base children from base module pages so deactivated plugins never leave broken links!)
   const baseNodeSet = new Set<ModuleRecord | ComponentRecord>([...baseModules, ...baseComponents]);
   for (const m of baseModules) {
     const thisPath = `modules/${m.slug}.md`;
@@ -745,15 +731,14 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
     };
     baseFiles.set(
       thisPath,
-      renderModuleWithChildrenMd(filteredMod, "../", (target) => {
-        const dst = nodeRefPath.get(target);
+      renderModuleWithChildrenMd(filteredMod, "../", (t) => {
+        const dst = nodeRefPath.get(t);
         return dst ? relFromTo(thisPath, dst) : null;
       }),
     );
   }
   for (const c of baseComponents) {
-    const parentSlug = c.primaryParent ? c.primaryParent.slug : "standalone";
-    const thisPath = `modules/${parentSlug}/components/${c.slug}.md`;
+    const thisPath = nodeRefPath.get(c)!;
     const parentLink =
       c.primaryParent && baseNodeSet.has(c.primaryParent)
         ? `**Parent Module:** [\`${c.primaryParent.name}\`](${relFromTo(thisPath, `modules/${c.primaryParent.slug}.md`)})`
@@ -763,134 +748,95 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
       renderNodeCommonMd(c, "Component", "../../../", parentLink ? [parentLink] : []),
     );
   }
+  for (const it of baseIfaces) baseFiles.set(`interfaces/${it.slug}.md`, renderIfaceMd(it));
+  for (const h of baseHttp) baseFiles.set(`apis/http/${h.slug}.md`, renderHttpMd(h));
+  for (const c of baseCli) baseFiles.set(`apis/cli/${c.slug}.md`, renderCliMd(c));
 
-  // 3. Base interfaces, HTTP, CLI
-  for (const it of baseIfaces) {
-    baseFiles.set(`interfaces/${it.slug}.md`, renderIfaceMd(it));
-  }
-  for (const h of baseHttp) {
-    baseFiles.set(`apis/http/${h.slug}.md`, renderHttpMd(h));
-  }
-  for (const c of baseCli) {
-    baseFiles.set(`apis/cli/${c.slug}.md`, renderCliMd(c));
-  }
-
-  // Build contributor package lookup for slots
   const nodeByFileAndName = new Map<string, ModuleRecord | ComponentRecord>();
-  for (const n of [...data.modules, ...data.components]) {
+  for (const n of [...data.modules, ...data.components])
     nodeByFileAndName.set(`${n.file}#${n.name}`, n);
-  }
 
-  const baseSlotContribs: Record<string, MdSlotContributorSummary[]> = {};
   const pluginSlotContribsByPkg = new Map<string, Record<string, MdSlotContributorSummary[]>>();
-  const baseSlots: MdSlotSummary[] = [];
-
-  for (const s of data.slots) {
+  const baseSlots: MdSlotSummary[] = data.slots.map((s) => {
     const baseContribs: MdSlotContributorSummary[] = [];
     for (const c of s.contributors) {
       const node = nodeByFileAndName.get(`${c.file}#${c.name}`);
       const pkg = node?.pkg ?? s.pkg;
-      const relPath = (node ? nodeRefPath.get(node) : undefined) ?? "";
       const entry: MdSlotContributorSummary = {
         name: c.name,
-        kind: c.kind,
         pkg,
-        relPath,
+        relPath: (node ? nodeRefPath.get(node) : undefined) ?? "",
         count: c.count,
-        file: c.file,
-        line: c.line,
       };
       if (isPluginPkg(pkg, node?.area)) {
-        let map = pluginSlotContribsByPkg.get(pkg);
-        if (!map) {
-          map = {};
-          pluginSlotContribsByPkg.set(pkg, map);
-        }
+        const map = pluginSlotContribsByPkg.get(pkg) ?? {};
+        pluginSlotContribsByPkg.set(pkg, map);
         (map[s.key] ??= []).push(entry);
       } else {
         baseContribs.push(entry);
       }
     }
-    baseSlotContribs[s.key] = baseContribs;
-    baseSlots.push({
+    return {
       key: s.key,
+      anchor: slugOf(s.key),
       host: s.host,
       pkg: s.pkg,
-      area: s.area,
       file: s.file,
       line: s.line,
       data: s.data,
       code: s.code,
-      summary: s.doc.summary,
+      summary: shortSummary(s.doc.summary, 200),
       contributors: baseContribs,
-    });
-  }
+    };
+  });
 
   const baseIndex: MdBaseIndex = {
     version: 1,
-    git: data.git,
+    git: { sha: data.git.sha, shortDate: data.git.shortDate },
     kernelCount: data.kernel.exports.length,
     modules: baseModules.map((m) => ({
       name: m.name,
-      slug: m.slug,
       pkg: m.pkg,
       area: m.area,
-      file: m.file,
-      line: m.line,
-      summary: m.doc.summary,
+      summary: shortSummary(m.doc.summary),
       relPath: `modules/${m.slug}.md`,
-      childCount: m.resolvedChildren.filter((ch) => !ch.target || baseNodeSet.has(ch.target))
-        .length,
-      provides: m.provides.map((p) => p.type),
     })),
     ifaces: baseIfaces.map((it) => ({
       name: it.name,
-      slug: it.slug,
       pkg: it.pkg,
       area: it.area,
-      file: it.file,
-      line: it.line,
-      summary: it.doc.summary,
-      relPath: `interfaces/${it.slug}.md`,
       memberCount: it.members.length,
+      summary: shortSummary(it.doc.summary),
+      relPath: `interfaces/${it.slug}.md`,
     })),
     http: baseHttp.map((h) => ({
       cls: h.cls,
-      slug: h.slug,
       pkg: h.pkg,
-      file: h.file,
-      line: h.line,
-      summary: h.doc.summary,
-      relPath: `apis/http/${h.slug}.md`,
       prefixes: h.entries.map((e) => e.prefix || "/"),
       endpointCount: h.endpoints.length,
+      summary: shortSummary(h.doc.summary),
+      relPath: `apis/http/${h.slug}.md`,
     })),
     cli: baseCli.map((c) => ({
       name: c.name,
-      slug: c.slug,
       pkg: c.pkg,
-      file: c.file,
-      line: c.line,
-      brief: c.brief,
-      relPath: `apis/cli/${c.slug}.md`,
       subcommandCount: c.subcommands.length,
+      brief: shortSummary(c.brief),
+      relPath: `apis/cli/${c.slug}.md`,
     })),
-    slotContribs: baseSlotContribs,
     slots: baseSlots,
   };
 
-  // 4. Per-plugin docs
   const plugins = new Map<string, { index: MdPluginIndex; files: Map<string, string> }>();
   for (const b of [...pluginBuckets.values()].sort((x, y) => x.slug.localeCompare(y.slug))) {
     const files = new Map<string, string>();
     const pSlotContribs = pluginSlotContribsByPkg.get(b.pkg) ?? {};
-
     for (const m of b.modules) {
       const thisPath = `plugins/${b.slug}/modules/${m.slug}.md`;
       files.set(
         `modules/${m.slug}.md`,
-        renderModuleWithChildrenMd(m, "../../../", (target) => {
-          const dst = nodeRefPath.get(target);
+        renderModuleWithChildrenMd(m, "../../../", (t) => {
+          const dst = nodeRefPath.get(t);
           return dst ? relFromTo(thisPath, dst) : null;
         }),
       );
@@ -907,21 +853,15 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
         renderNodeCommonMd(c, "Component", "../../../", parentLink ? [parentLink] : []),
       );
     }
-    for (const it of b.ifaces) {
-      files.set(`interfaces/${it.slug}.md`, renderIfaceMd(it));
-    }
-    for (const h of b.http) {
-      files.set(`apis/http/${h.slug}.md`, renderHttpMd(h));
-    }
-    for (const c of b.cli) {
-      files.set(`apis/cli/${c.slug}.md`, renderCliMd(c));
-    }
-
+    for (const it of b.ifaces) files.set(`interfaces/${it.slug}.md`, renderIfaceMd(it));
+    for (const h of b.http) files.set(`apis/http/${h.slug}.md`, renderHttpMd(h));
+    for (const c of b.cli) files.set(`apis/cli/${c.slug}.md`, renderCliMd(c));
     files.set(
       "index.md",
       renderPluginOverviewMd({
+        repo: data.repo,
         pkg: b.pkg,
-        slug: b.slug,
+        pkgSub: b.pkgSub,
         modules: b.modules,
         components: b.components,
         ifaces: b.ifaces,
@@ -931,59 +871,46 @@ export function renderMarkdownBundle(data: ExtractedData): RenderedMarkdownBundl
       }),
     );
 
-    const pIndex: MdPluginIndex = {
-      version: 1,
-      pkg: b.pkg,
-      slug: b.slug,
-      componentCount: b.components.length,
-      modules: b.modules.map((m) => ({
-        name: m.name,
-        slug: m.slug,
-        pkg: m.pkg,
-        area: m.area,
-        file: m.file,
-        line: m.line,
-        summary: m.doc.summary,
-        relPath: `plugins/${b.slug}/modules/${m.slug}.md`,
-        childCount: m.resolvedChildren.length,
-        provides: m.provides.map((p) => p.type),
-      })),
-      ifaces: b.ifaces.map((it) => ({
-        name: it.name,
-        slug: it.slug,
-        pkg: it.pkg,
-        area: it.area,
-        file: it.file,
-        line: it.line,
-        summary: it.doc.summary,
-        relPath: `plugins/${b.slug}/interfaces/${it.slug}.md`,
-        memberCount: it.members.length,
-      })),
-      http: b.http.map((h) => ({
-        cls: h.cls,
-        slug: h.slug,
-        pkg: h.pkg,
-        file: h.file,
-        line: h.line,
-        summary: h.doc.summary,
-        relPath: `plugins/${b.slug}/apis/http/${h.slug}.md`,
-        prefixes: h.entries.map((e) => e.prefix || "/"),
-        endpointCount: h.endpoints.length,
-      })),
-      cli: b.cli.map((c) => ({
-        name: c.name,
-        slug: c.slug,
-        pkg: c.pkg,
-        file: c.file,
-        line: c.line,
-        brief: c.brief,
-        relPath: `plugins/${b.slug}/apis/cli/${c.slug}.md`,
-        subcommandCount: c.subcommands.length,
-      })),
-      slotContribs: pSlotContribs,
-    };
-
-    plugins.set(b.slug, { index: pIndex, files });
+    plugins.set(b.slug, {
+      files,
+      index: {
+        version: 1,
+        pkg: b.pkg,
+        slug: b.slug,
+        componentCount: b.components.length,
+        modules: b.modules.map((m) => ({
+          name: m.name,
+          pkg: m.pkg,
+          area: m.area,
+          summary: shortSummary(m.doc.summary),
+          relPath: `plugins/${b.slug}/modules/${m.slug}.md`,
+        })),
+        ifaces: b.ifaces.map((it) => ({
+          name: it.name,
+          pkg: it.pkg,
+          area: it.area,
+          memberCount: it.members.length,
+          summary: shortSummary(it.doc.summary),
+          relPath: `plugins/${b.slug}/interfaces/${it.slug}.md`,
+        })),
+        http: b.http.map((h) => ({
+          cls: h.cls,
+          pkg: h.pkg,
+          prefixes: h.entries.map((e) => e.prefix || "/"),
+          endpointCount: h.endpoints.length,
+          summary: shortSummary(h.doc.summary),
+          relPath: `plugins/${b.slug}/apis/http/${h.slug}.md`,
+        })),
+        cli: b.cli.map((c) => ({
+          name: c.name,
+          pkg: c.pkg,
+          subcommandCount: c.subcommands.length,
+          brief: shortSummary(c.brief),
+          relPath: `plugins/${b.slug}/apis/cli/${c.slug}.md`,
+        })),
+        slotContribs: pSlotContribs,
+      },
+    });
   }
 
   return { baseFiles, baseIndex, plugins };

@@ -1,11 +1,10 @@
 /**
  * Hot-updates `$PENGUIN_HOME/docs` to reflect the running build's guides, base API reference,
- * and currently active plugins (both loaded server module plugins from `PluginHost` and
- * Agent-installed Skill / Hook / Workbench / MCP plugins).
+ * and currently active plugins (loaded server module plugins from `PluginHost` + Agent-installed
+ * Skill / Hook / Workbench / MCP plugins).
  *
- * Platform layer — never modifies `packages/hmr`. Runs on every platform boot / re-assembly
- * (cold start, hot push, module plugin enable/disable/upgrade) and whenever an Agent or server
- * plugin install/uninstall completes.
+ * Platform layer — never modifies `packages/hmr`. Triggered on platform boot / re-assembly and
+ * after Agent plugin mutations.
  */
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -49,67 +48,50 @@ export interface DocsSyncResult {
 
 interface MdModuleSummary {
   name: string;
-  slug: string;
   pkg: string;
   area: string;
-  file: string;
-  line: number;
   summary: string;
   relPath: string;
-  childCount: number;
-  provides: string[];
 }
 
 interface MdIfaceSummary {
   name: string;
-  slug: string;
   pkg: string;
   area: string;
-  file: string;
-  line: number;
+  memberCount: number;
   summary: string;
   relPath: string;
-  memberCount: number;
 }
 
 interface MdHttpSummary {
   cls: string;
-  slug: string;
   pkg: string;
-  file: string;
-  line: number;
-  summary: string;
-  relPath: string;
   prefixes: string[];
   endpointCount: number;
+  summary: string;
+  relPath: string;
 }
 
 interface MdCliSummary {
   name: string;
-  slug: string;
   pkg: string;
-  file: string;
-  line: number;
+  subcommandCount: number;
   brief: string;
   relPath: string;
-  subcommandCount: number;
 }
 
 interface MdSlotContributorSummary {
   name: string;
-  kind: "module" | "component";
   pkg: string;
   relPath: string;
   count: number;
-  file: string;
-  line: number;
 }
 
 interface MdSlotSummary {
   key: string;
+  anchor: string;
   host: string;
   pkg: string;
-  area: string;
   file: string;
   line: number;
   data: string;
@@ -120,13 +102,12 @@ interface MdSlotSummary {
 
 interface MdBaseIndex {
   version: 1;
-  git: { sha: string; date: string; shortDate: string; subject: string };
+  git: { sha: string; shortDate: string };
   kernelCount: number;
   modules: MdModuleSummary[];
   ifaces: MdIfaceSummary[];
   http: MdHttpSummary[];
   cli: MdCliSummary[];
-  slotContribs: Record<string, MdSlotContributorSummary[]>;
   slots: MdSlotSummary[];
 }
 
@@ -147,18 +128,12 @@ interface MdGuidePageEntry {
   titleEn: string;
   titleZh: string;
   descriptionEn: string;
-  descriptionZh: string;
   children?: MdGuidePageEntry[];
 }
 
 interface MdGuidesNav {
   version: 1;
-  sections: Array<{
-    id: string;
-    titleEn: string;
-    titleZh: string;
-    pages: MdGuidePageEntry[];
-  }>;
+  sections: Array<{ id: string; titleEn: string; titleZh: string; pages: MdGuidePageEntry[] }>;
 }
 
 interface BundleMeta {
@@ -198,54 +173,46 @@ const WINDOWS_RESERVED = new Set([
   "prn",
   "aux",
   "nul",
-  "com1",
-  "com2",
-  "com3",
-  "com4",
-  "com5",
-  "com6",
-  "com7",
-  "com8",
-  "com9",
-  "lpt1",
-  "lpt2",
-  "lpt3",
-  "lpt4",
-  "lpt5",
-  "lpt6",
-  "lpt7",
-  "lpt8",
-  "lpt9",
+  ...Array.from({ length: 9 }, (_, i) => `com${i + 1}`),
+  ...Array.from({ length: 9 }, (_, i) => `lpt${i + 1}`),
 ]);
 
-function slugOf(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
+/** Deterministic, path-safe directory slug for a plugin npm package name. */
 export function pluginSlugOf(pkgName: string): string {
   const stripped = pkgName.startsWith("@penguinharness/")
     ? pkgName.slice("@penguinharness/".length)
     : pkgName.replace(/^@/, "").replaceAll("/", "-");
-  let slug = slugOf(stripped) || "plugin";
-  const stem = slug.split(".")[0]?.toLowerCase() ?? "";
-  if (WINDOWS_RESERVED.has(stem)) slug = `_${slug}`;
+  let slug =
+    stripped
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "plugin";
+  if (WINDOWS_RESERVED.has(slug.split(".")[0]?.toLowerCase() ?? "")) slug = `_${slug}`;
   return slug;
 }
 
-function escapeMdCell(raw: string): string {
+function escCell(raw: string): string {
   return raw
     .replace(/\r?\n+/g, " ")
     .replace(/\|/g, "\\|")
     .trim();
 }
 
+function mdTable(headers: string[], rows: string[][]): string {
+  if (rows.length === 0) return "";
+  return [
+    `| ${headers.join(" | ")} |`,
+    `| ${headers.map(() => "---").join(" | ")} |`,
+    ...rows.map((r) => `| ${r.join(" | ")} |`),
+  ].join("\n");
+}
+
 function isSafeRel(rel: string): boolean {
-  if (!rel || path.isAbsolute(rel)) return false;
-  const parts = rel.split("/");
-  return parts.every((seg) => seg !== "" && seg !== "." && seg !== ".." && !seg.includes("\\"));
+  return (
+    rel.length > 0 &&
+    !path.isAbsolute(rel) &&
+    rel.split("/").every((s) => s !== "" && s !== "." && s !== ".." && !s.includes("\\"))
+  );
 }
 
 function isSymlinkSync(target: string): boolean {
@@ -264,9 +231,8 @@ function assertNoSymlinkUnder(rootDir: string, targetPath: string): void {
   let cur = rootDir;
   for (const seg of rel.split(path.sep).filter(Boolean)) {
     cur = path.join(cur, seg);
-    if (isSymlinkSync(cur)) {
+    if (isSymlinkSync(cur))
       throw new Error(`Refusing to traverse symlink inside docs root: ${cur}`);
-    }
   }
 }
 
@@ -284,7 +250,7 @@ function writeAtomicSafe(rootDir: string, rel: string, content: string | Buffer)
     try {
       fs.unlinkSync(tmp);
     } catch {
-      // ignore cleanup error
+      // best effort cleanup
     }
     throw err;
   }
@@ -292,57 +258,57 @@ function writeAtomicSafe(rootDir: string, rel: string, content: string | Buffer)
 
 /** Locate the pre-generated `docs-bundle/` directory shipped beside the server or hot push assets. */
 export function resolveDocsBundleDir(assetsDir?: string | null): string | null {
-  const candidates: string[] = [];
-  if (assetsDir) {
-    candidates.push(path.join(assetsDir, DOCS_BUNDLE_NAME));
-    candidates.push(path.join(assetsDir, ".unpacked", DOCS_BUNDLE_NAME));
-  }
   const here = path.dirname(fileURLToPath(import.meta.url));
-  candidates.push(path.join(here, DOCS_BUNDLE_NAME));
-  candidates.push(path.join(here, "..", DOCS_BUNDLE_NAME));
-  try {
-    const pkgDir = serverPackageDir();
-    if (pkgDir) {
-      candidates.push(path.join(pkgDir, "dist", DOCS_BUNDLE_NAME));
-      candidates.push(path.join(pkgDir, "..", "docs", "references", "dist", DOCS_BUNDLE_NAME));
+  const pkgDir = (() => {
+    try {
+      return serverPackageDir();
+    } catch {
+      return null;
     }
-  } catch {
-    // ignore if serverPackageDir cannot resolve
-  }
-  for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, "bundle-meta.json"))) return dir;
-  }
-  return null;
+  })();
+  const candidates = [
+    ...(assetsDir
+      ? [
+          path.join(assetsDir, DOCS_BUNDLE_NAME),
+          path.join(assetsDir, ".unpacked", DOCS_BUNDLE_NAME),
+        ]
+      : []),
+    path.join(here, DOCS_BUNDLE_NAME),
+    path.join(here, "..", DOCS_BUNDLE_NAME),
+    ...(pkgDir
+      ? [
+          path.join(pkgDir, "dist", DOCS_BUNDLE_NAME),
+          path.join(pkgDir, "..", "docs", "references", "dist", DOCS_BUNDLE_NAME),
+        ]
+      : []),
+  ];
+  return candidates.find((dir) => fs.existsSync(path.join(dir, "bundle-meta.json"))) ?? null;
 }
 
-function packageDirAbove(file: string): string | null {
-  for (let dir = path.dirname(file); ;) {
-    if (fs.existsSync(path.join(dir, "package.json"))) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
-
-function readPackageMeta(dir: string | null): {
-  name?: string;
+function readPackageMetaFromEntry(file: string | null | undefined): {
   version?: string;
   description?: string;
 } {
-  if (!dir) return {};
-  try {
-    const raw = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as {
-      name?: unknown;
-      version?: unknown;
-      description?: unknown;
-    };
-    return {
-      ...(typeof raw.name === "string" ? { name: raw.name } : {}),
-      ...(typeof raw.version === "string" ? { version: raw.version } : {}),
-      ...(typeof raw.description === "string" ? { description: raw.description } : {}),
-    };
-  } catch {
-    return {};
+  if (!file) return {};
+  for (let dir = path.dirname(file); ;) {
+    const manifest = path.join(dir, "package.json");
+    if (fs.existsSync(manifest)) {
+      try {
+        const raw = JSON.parse(fs.readFileSync(manifest, "utf8")) as {
+          version?: unknown;
+          description?: unknown;
+        };
+        return {
+          ...(typeof raw.version === "string" ? { version: raw.version } : {}),
+          ...(typeof raw.description === "string" ? { description: raw.description } : {}),
+        };
+      } catch {
+        return {};
+      }
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return {};
+    dir = parent;
   }
 }
 
@@ -359,38 +325,32 @@ export async function collectActivePlugins(options: {
   const { root, host, library } = options;
   const byPkg = new Map<string, ActivePluginRecord>();
 
-  const libPlugins = library ? library.list() : [];
   const libByName = new Map<string, LibraryPlugin>();
   const libByPkg = new Map<string, LibraryPlugin>();
   const libBySkill = new Map<string, LibraryPlugin[]>();
-  for (const lp of libPlugins) {
+  for (const lp of library ? library.list() : []) {
     libByName.set(lp.name, lp);
     libByPkg.set(lp.packageName, lp);
-    for (const sk of lp.skills ?? []) {
-      const list = libBySkill.get(sk.name);
-      if (list) list.push(lp);
-      else libBySkill.set(sk.name, [lp]);
-    }
+    for (const sk of lp.skills ?? [])
+      (libBySkill.get(sk.name) ?? libBySkill.set(sk.name, []).get(sk.name)!).push(lp);
   }
 
-  const ensureRecord = (
+  const ensure = (
     pkgName: string,
     lp?: LibraryPlugin,
     loaded?: LoadedPlugin,
   ): ActivePluginRecord => {
     let rec = byPkg.get(pkgName);
     if (!rec) {
-      const pkgDir = loaded?.file ? packageDirAbove(loaded.file) : null;
-      const pkgMeta = readPackageMeta(pkgDir);
-      const shortName =
-        lp?.name ?? (pkgName.includes("/") ? pkgName.slice(pkgName.indexOf("/") + 1) : pkgName);
+      const meta = readPackageMetaFromEntry(loaded?.file);
       rec = {
         packageName: pkgName,
         slug: pluginSlugOf(pkgName),
-        name: shortName,
-        version: lp?.version || pkgMeta.version || "",
+        name:
+          lp?.name ?? (pkgName.includes("/") ? pkgName.slice(pkgName.indexOf("/") + 1) : pkgName),
+        version: lp?.version || meta.version || "",
         ...(lp?.title ? { title: lp.title } : {}),
-        description: lp?.description || pkgMeta.description || "",
+        description: lp?.description || meta.description || "",
         serverModules: false,
         skills: [],
         hooks: false,
@@ -413,85 +373,65 @@ export async function collectActivePlugins(options: {
     return rec;
   };
 
-  // 1. Server module plugins active in PluginHost
   if (host) {
-    const disabledSet = new Set<string>();
+    const disabled = new Set<string>();
     if (typeof host.unsatisfied === "function") {
-      for (const [spec, info] of host.unsatisfied()) {
-        if (info.disabled) disabledSet.add(spec);
-      }
+      for (const [spec, info] of host.unsatisfied()) if (info.disabled) disabled.add(spec);
     }
     for (const [spec, loaded] of host.entries()) {
-      if (disabledSet.has(spec)) continue;
+      if (disabled.has(spec)) continue;
       const lp = libByPkg.get(spec) ?? libByName.get(spec);
-      const pkgName = lp?.packageName ?? spec;
-      const rec = ensureRecord(pkgName, lp, loaded);
-      rec.serverModules = true;
+      ensure(lp?.packageName ?? spec, lp, loaded).serverModules = true;
     }
   }
 
-  // 2. Agent-installed Skill / Hook / Workbench / MCP plugins across all Projects & Agents
   const pRoot = projectsDir(root);
   if (fs.existsSync(pRoot)) {
-    const projectEntries = await fsp.readdir(pRoot, { withFileTypes: true }).catch(() => []);
-    for (const pEnt of projectEntries) {
+    const projects = await fsp.readdir(pRoot, { withFileTypes: true }).catch(() => []);
+    for (const pEnt of projects) {
       if (!pEnt.isDirectory()) continue;
-      const projectId = pEnt.name;
-      const aRoot = agentsDir(root, projectId);
-      const agentEntries = await fsp.readdir(aRoot, { withFileTypes: true }).catch(() => []);
-      for (const aEnt of agentEntries) {
+      const agents = await fsp
+        .readdir(agentsDir(root, pEnt.name), { withFileTypes: true })
+        .catch(() => []);
+      for (const aEnt of agents) {
         if (!aEnt.isDirectory()) continue;
-        const agentId = aEnt.name;
-        const agentRef = `${projectId}/${agentId}`;
-
+        const agentRef = `${pEnt.name}/${aEnt.name}`;
         const [skills, hooks, mcpServers, workbenches] = await Promise.all([
-          listInstalledSkills(root, projectId, agentId).catch(() => []),
-          listInstalledHooks(root, projectId, agentId).catch(() => []),
-          listInstalledMcpServers(root, projectId, agentId).catch((): InstalledMcpServer[] => []),
-          listInstalledWorkbenches(root, projectId, agentId).catch(() => []),
+          listInstalledSkills(root, pEnt.name, aEnt.name).catch(() => []),
+          listInstalledHooks(root, pEnt.name, aEnt.name).catch(() => []),
+          listInstalledMcpServers(root, pEnt.name, aEnt.name).catch((): InstalledMcpServer[] => []),
+          listInstalledWorkbenches(root, pEnt.name, aEnt.name).catch(() => []),
         ]);
-
-        const markAgent = (rec: ActivePluginRecord) => {
-          if (!rec.agents.includes(agentRef)) rec.agents.push(agentRef);
+        const add = (arr: string[], v: string) => {
+          if (!arr.includes(v)) arr.push(v);
         };
-        const pushUnique = (arr: string[], val: string) => {
-          if (!arr.includes(val)) arr.push(val);
-        };
-
         for (const wb of workbenches) {
           if (!wb.plugin) continue;
           const lp = libByName.get(wb.plugin) ?? libByPkg.get(wb.plugin);
-          const pkgName = lp?.packageName ?? wb.plugin;
-          const rec = ensureRecord(pkgName, lp);
-          pushUnique(rec.workbenches, wb.name);
-          markAgent(rec);
+          const rec = ensure(lp?.packageName ?? wb.plugin, lp);
+          add(rec.workbenches, wb.name);
+          add(rec.agents, agentRef);
         }
-
         for (const srv of mcpServers) {
-          const pluginName = srv.entry.plugin;
-          if (!pluginName) continue;
-          const lp = libByName.get(pluginName) ?? libByPkg.get(pluginName);
-          const pkgName = lp?.packageName ?? pluginName;
-          const rec = ensureRecord(pkgName, lp);
-          pushUnique(rec.mcpServers, srv.entry.name);
-          markAgent(rec);
+          const pn = srv.entry.plugin;
+          if (!pn) continue;
+          const lp = libByName.get(pn) ?? libByPkg.get(pn);
+          const rec = ensure(lp?.packageName ?? pn, lp);
+          add(rec.mcpServers, srv.entry.name);
+          add(rec.agents, agentRef);
         }
-
         for (const hook of hooks) {
           const lp = libByName.get(hook.name) ?? libByPkg.get(hook.name);
           if (!lp) continue;
-          const rec = ensureRecord(lp.packageName, lp);
+          const rec = ensure(lp.packageName, lp);
           rec.hooks = true;
-          markAgent(rec);
+          add(rec.agents, agentRef);
         }
-
         for (const sk of skills) {
-          const owners = libBySkill.get(sk.name);
-          if (!owners) continue;
-          for (const lp of owners) {
-            const rec = ensureRecord(lp.packageName, lp);
-            pushUnique(rec.skills, sk.name);
-            markAgent(rec);
+          for (const lp of libBySkill.get(sk.name) ?? []) {
+            const rec = ensure(lp.packageName, lp);
+            add(rec.skills, sk.name);
+            add(rec.agents, agentRef);
           }
         }
       }
@@ -504,49 +444,42 @@ export async function collectActivePlugins(options: {
     rec.mcpServers.sort();
     rec.agents.sort();
   }
-
   return [...byPkg.values()].sort((a, b) => a.packageName.localeCompare(b.packageName));
 }
 
 function renderActiveStatusSection(rec: ActivePluginRecord): string {
-  const lines: string[] = ["", "## Active Runtime Status", ""];
-  const surfaces: string[] = [];
-  if (rec.serverModules) surfaces.push("server modules");
-  if (rec.skills.length > 0) surfaces.push(`skills (${rec.skills.join(", ")})`);
-  if (rec.hooks) surfaces.push("hooks");
-  if (rec.workbenches.length > 0) surfaces.push(`workbenches (${rec.workbenches.join(", ")})`);
-  if (rec.mcpServers.length > 0) surfaces.push(`MCP servers (${rec.mcpServers.join(", ")})`);
-  if (rec.version) lines.push(`- **Version:** \`${rec.version}\``);
-  lines.push(`- **Active surfaces:** ${surfaces.join(" · ") || "loaded"}`);
-  if (rec.agents.length > 0) {
-    lines.push(`- **Installed on agents:** ${rec.agents.map((a) => `\`${a}\``).join(", ")}`);
-  }
-  lines.push("");
-  return lines.join("\n");
+  const surfaces = [
+    ...(rec.serverModules ? ["server modules"] : []),
+    ...(rec.skills.length > 0 ? [`skills (${rec.skills.join(", ")})`] : []),
+    ...(rec.hooks ? ["hooks"] : []),
+    ...(rec.workbenches.length > 0 ? [`workbenches (${rec.workbenches.join(", ")})`] : []),
+    ...(rec.mcpServers.length > 0 ? [`MCP servers (${rec.mcpServers.join(", ")})`] : []),
+  ];
+  return [
+    "",
+    "## Active Runtime Status",
+    "",
+    ...(rec.version ? [`- **Version:** \`${rec.version}\``] : []),
+    `- **Active surfaces:** ${surfaces.join(" · ") || "loaded"}`,
+    ...(rec.agents.length > 0
+      ? [`- **Installed on agents:** ${rec.agents.map((a) => `\`${a}\``).join(", ")}`]
+      : []),
+    "",
+  ].join("\n");
 }
 
-function collectRuntimeModules(defs: readonly ModuleDef[]): ModuleDef[] {
-  const out: ModuleDef[] = [];
-  const walk = (def: ModuleDef) => {
-    out.push(def);
-    for (const ch of def.children ?? []) walk(ch);
-  };
-  for (const d of defs) walk(d);
-  return out;
-}
-
-/** Synthesize Markdown reference & index for an active external/third-party plugin not pre-built into `docs-bundle`. */
 function synthesizeExternalPluginDocs(rec: ActivePluginRecord): {
   index: MdPluginIndex;
   markdown: string;
 } {
-  const lines: string[] = [];
-  lines.push(`# Plugin: \`${rec.packageName}\``, "");
-  const metaParts: string[] = [];
-  if (rec.title) metaParts.push(`**Title:** ${rec.title}`);
-  if (rec.version) metaParts.push(`**Version:** \`${rec.version}\``);
-  if (rec.library?.category) metaParts.push(`**Category:** \`${rec.library.category}\``);
-  if (metaParts.length > 0) lines.push(metaParts.join(" · "), "");
+  const relPath = `plugins/${rec.slug}/index.md`;
+  const lines = [`# Plugin: \`${rec.packageName}\``, ""];
+  const meta = [
+    ...(rec.title ? [`**Title:** ${rec.title}`] : []),
+    ...(rec.version ? [`**Version:** \`${rec.version}\``] : []),
+    ...(rec.library?.category ? [`**Category:** \`${rec.library.category}\``] : []),
+  ];
+  if (meta.length > 0) lines.push(meta.join(" · "), "");
   if (rec.description) lines.push(rec.description, "");
 
   const modules: MdModuleSummary[] = [];
@@ -555,56 +488,59 @@ function synthesizeExternalPluginDocs(rec: ActivePluginRecord): {
   const cli: MdCliSummary[] = [];
   const slotContribs: Record<string, MdSlotContributorSummary[]> = {};
 
-  const runtimeDefs = rec.loaded
-    ? collectRuntimeModules([...rec.loaded.modules, ...rec.loaded.replaces])
-    : [];
+  const defs: ModuleDef[] = [];
+  const walk = (d: ModuleDef) => {
+    defs.push(d);
+    for (const ch of d.children ?? []) walk(ch);
+  };
+  for (const d of [...(rec.loaded?.modules ?? []), ...(rec.loaded?.replaces ?? [])]) walk(d);
 
-  if (runtimeDefs.length > 0) {
-    lines.push("## Runtime Modules", "");
-    lines.push("| Module | Provides | Requires | Contributes |");
-    lines.push("| --- | --- | --- | --- |");
-    for (const def of runtimeDefs) {
-      const m = def.manifest;
-      const provides = Object.keys(m.provides ?? {});
-      const requires = Object.keys(m.requires ?? {});
-      const slots = Object.keys(m.contributes ?? {});
-      lines.push(
-        `| \`${escapeMdCell(m.name)}\` | ${provides.map((p) => `\`${p}\``).join(", ") || "—"} | ${requires.map((r) => `\`${r}\``).join(", ") || "—"} | ${slots.map((s) => `\`${s}\``).join(", ") || "—"} |`,
-      );
+  if (defs.length > 0) {
+    lines.push(
+      "## Runtime Modules",
+      "",
+      mdTable(
+        ["Module", "Provides", "Requires", "Contributes"],
+        defs.map((d) => [
+          `\`${escCell(d.manifest.name)}\``,
+          Object.keys(d.manifest.provides ?? {})
+            .map((p) => `\`${p}\``)
+            .join(", ") || "—",
+          Object.keys(d.manifest.requires ?? {})
+            .map((r) => `\`${r}\``)
+            .join(", ") || "—",
+          Object.keys(d.manifest.contributes ?? {})
+            .map((s) => `\`${s}\``)
+            .join(", ") || "—",
+        ]),
+      ),
+      "",
+    );
+    for (const d of defs) {
+      const m = d.manifest;
       modules.push({
         name: m.name,
-        slug: slugOf(m.name),
         pkg: rec.packageName,
         area: "plugin",
-        file: rec.loaded?.file ? path.basename(rec.loaded.file) : "runtime",
-        line: 1,
         summary: rec.description,
-        relPath: `plugins/${rec.slug}/index.md`,
-        childCount: def.children?.length ?? 0,
-        provides,
+        relPath,
       });
       for (const [slotKey, entries] of Object.entries(m.contributes ?? {})) {
         const list = Array.isArray(entries) ? entries : [];
         (slotContribs[slotKey] ??= []).push({
           name: m.name,
-          kind: "module",
           pkg: rec.packageName,
-          relPath: `plugins/${rec.slug}/index.md`,
+          relPath,
           count: list.length,
-          file: "runtime",
-          line: 1,
         });
         if (slotKey === "HttpModule.routes" && list.length > 0) {
           http.push({
             cls: m.name,
-            slug: slugOf(m.name),
             pkg: rec.packageName,
-            file: "runtime",
-            line: 1,
-            summary: rec.description,
-            relPath: `plugins/${rec.slug}/index.md`,
             prefixes: list.map((e) => String((e as Record<string, unknown>)?.prefix ?? "/")),
             endpointCount: 0,
+            summary: rec.description,
+            relPath,
           });
         }
         if (
@@ -615,83 +551,75 @@ function synthesizeExternalPluginDocs(rec: ActivePluginRecord): {
         ) {
           for (const raw of list) {
             const e = raw as Record<string, unknown>;
-            const cmdName = String(e.key ?? e.name ?? m.name);
             const sum = e.summary as { en?: string } | string | undefined;
-            const brief = typeof sum === "string" ? sum : (sum?.en ?? rec.description);
             cli.push({
-              name: cmdName,
-              slug: slugOf(cmdName),
+              name: String(e.key ?? e.name ?? m.name),
               pkg: rec.packageName,
-              file: "runtime",
-              line: 1,
-              brief,
-              relPath: `plugins/${rec.slug}/index.md`,
               subcommandCount: 0,
+              brief: typeof sum === "string" ? sum : (sum?.en ?? rec.description),
+              relPath,
             });
           }
         }
       }
     }
-    lines.push("");
   }
 
-  // Own interfaces from loaded plugin's ifaces.json
   const table: IfaceTable | undefined = rec.loaded?.ifaces;
-  if (table?.ifaces) {
-    const ownIfaces = Object.entries(table.ifaces).filter(([k]) =>
-      k.startsWith(`${rec.packageName}#`),
+  const ownIfaces = Object.entries(table?.ifaces ?? {}).filter(([k]) =>
+    k.startsWith(`${rec.packageName}#`),
+  );
+  if (ownIfaces.length > 0) {
+    lines.push(
+      "## Interfaces (`ifaces.json`)",
+      "",
+      mdTable(
+        ["Interface", "Methods", "Fields"],
+        ownIfaces.map(([, decl]) => {
+          const methods = Object.keys(decl.methods ?? {});
+          const fields = Object.keys(decl.fields ?? {});
+          ifaces.push({
+            name: decl.name,
+            pkg: rec.packageName,
+            area: "plugin",
+            memberCount: methods.length + fields.length,
+            summary: "",
+            relPath,
+          });
+          return [
+            `\`${escCell(decl.name)}\``,
+            methods.map((m) => `\`${m}()\``).join(", ") || "—",
+            fields.map((f) => `\`${f}\``).join(", ") || "—",
+          ];
+        }),
+      ),
+      "",
     );
-    if (ownIfaces.length > 0) {
-      lines.push("## Interfaces (`ifaces.json`)", "");
-      lines.push("| Interface | Methods | Fields |");
-      lines.push("| --- | --- | --- |");
-      for (const [, decl] of ownIfaces) {
-        const methods = Object.keys(decl.methods ?? {});
-        const fields = Object.keys(decl.fields ?? {});
-        lines.push(
-          `| \`${escapeMdCell(decl.name)}\` | ${methods.map((m) => `\`${m}()\``).join(", ") || "—"} | ${fields.map((f) => `\`${f}\``).join(", ") || "—"} |`,
-        );
-        ifaces.push({
-          name: decl.name,
-          slug: slugOf(decl.name),
-          pkg: rec.packageName,
-          area: "plugin",
-          file: "ifaces.json",
-          line: 1,
-          summary: "",
-          relPath: `plugins/${rec.slug}/index.md`,
-          memberCount: methods.length + fields.length,
-        });
-      }
-      lines.push("");
-    }
   }
 
-  // Library contributions (Skills / Hooks / Workbenches / MCP)
-  if (rec.library) {
-    if (rec.library.skills && rec.library.skills.length > 0) {
-      lines.push("## Skills", "");
-      for (const sk of rec.library.skills) {
-        lines.push(`- \`${sk.name}\`${sk.description ? ` — ${sk.description}` : ""}`);
-      }
-      lines.push("");
-    }
-    if (rec.library.workbenches && rec.library.workbenches.length > 0) {
-      lines.push("## Workbenches", "");
-      for (const wb of rec.library.workbenches) {
-        lines.push(`- \`${wb.name}\`${wb.version ? ` (v${wb.version})` : ""}`);
-      }
-      lines.push("");
-    }
-    if (rec.library.mcpServers && rec.library.mcpServers.length > 0) {
-      lines.push("## MCP Servers", "");
-      for (const srv of rec.library.mcpServers) {
-        lines.push(`- \`${srv.name}\``);
-      }
-      lines.push("");
-    }
+  if (rec.library?.skills.length) {
+    lines.push(
+      "## Skills",
+      "",
+      ...rec.library.skills.map(
+        (s) => `- \`${s.name}\`${s.description ? ` — ${s.description}` : ""}`,
+      ),
+      "",
+    );
   }
-
+  if (rec.library?.workbenches?.length) {
+    lines.push(
+      "## Workbenches",
+      "",
+      ...rec.library.workbenches.map(
+        (w) => `- \`${w.name}\`${w.version ? ` (v${w.version})` : ""}`,
+      ),
+      "",
+    );
+  }
+  if (rec.library?.mcpServers.length) {
+    lines.push("## MCP Servers", "", ...rec.library.mcpServers.map((s) => `- \`${s.name}\``), "");
+  }
   lines.push(renderActiveStatusSection(rec).trimEnd(), "");
 
   return {
@@ -710,204 +638,225 @@ function synthesizeExternalPluginDocs(rec: ActivePluginRecord): {
   };
 }
 
-function renderGuidesIndex(nav: MdGuidesNav): string {
-  const lines = ["# PenguinHarness Guides", ""];
+function renderDynamicIndexes(
+  nav: MdGuidesNav,
+  base: MdBaseIndex,
+  plugins: readonly MdPluginIndex[],
+  active: readonly ActivePluginRecord[],
+  meta: BundleMeta,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  const allMods = [...base.modules, ...plugins.flatMap((p) => p.modules)].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  const allIfaces = [...base.ifaces, ...plugins.flatMap((p) => p.ifaces)].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  const allHttp = [...base.http, ...plugins.flatMap((p) => p.http)].sort((a, b) =>
+    a.cls.localeCompare(b.cls),
+  );
+  const allCli = [...base.cli, ...plugins.flatMap((p) => p.cli)].sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+
+  // guides/index.md
+  const guideLines = ["# PenguinHarness Guides", ""];
   for (const sec of nav.sections) {
-    lines.push(`## ${sec.titleEn} / ${sec.titleZh}`, "");
-    lines.push("| Page | English | 中文 | Description |");
-    lines.push("| --- | --- | --- | --- |");
+    const rows: string[][] = [];
     const pushPage = (p: MdGuidePageEntry, indent: string) => {
-      lines.push(
-        `| ${indent}${escapeMdCell(p.titleEn)} | [en](./${p.slug}.en.md) | [zh](./${p.slug}.zh.md) | ${escapeMdCell(p.descriptionEn)} |`,
-      );
+      rows.push([
+        `${indent}${escCell(p.titleEn)}`,
+        `[en](./${p.slug}.en.md)`,
+        `[zh](./${p.slug}.zh.md)`,
+        escCell(p.descriptionEn),
+      ]);
       for (const ch of p.children ?? []) pushPage(ch, "↳ ");
     };
     for (const p of sec.pages) pushPage(p, "");
-    lines.push("");
-  }
-  return `${lines.join("\n").trimEnd()}\n`;
-}
-
-function renderModulesIndex(base: MdBaseIndex, plugins: readonly MdPluginIndex[]): string {
-  const all = [...base.modules, ...plugins.flatMap((p) => p.modules)].sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-  const lines = ["# Modules Reference", "", `Total active modules: **${all.length}**`, ""];
-  lines.push("| Module | Area | Package | Summary |");
-  lines.push("| --- | --- | --- | --- |");
-  for (const m of all) {
-    lines.push(
-      `| [\`${escapeMdCell(m.name)}\`](../${m.relPath}) | \`${m.area}\` | \`${escapeMdCell(m.pkg)}\` | ${escapeMdCell(m.summary)} |`,
-    );
-  }
-  return `${lines.join("\n")}\n`;
-}
-
-function renderInterfacesIndex(base: MdBaseIndex, plugins: readonly MdPluginIndex[]): string {
-  const all = [...base.ifaces, ...plugins.flatMap((p) => p.ifaces)].sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-  const lines = ["# Interfaces Reference", "", `Total active interfaces: **${all.length}**`, ""];
-  lines.push("| Interface | Area | Package | Members | Summary |");
-  lines.push("| --- | --- | --- | --- | --- |");
-  for (const it of all) {
-    lines.push(
-      `| [\`${escapeMdCell(it.name)}\`](../${it.relPath}) | \`${it.area}\` | \`${escapeMdCell(it.pkg)}\` | ${it.memberCount} | ${escapeMdCell(it.summary)} |`,
-    );
-  }
-  return `${lines.join("\n")}\n`;
-}
-
-function renderApisIndex(base: MdBaseIndex, plugins: readonly MdPluginIndex[]): string {
-  const http = [...base.http, ...plugins.flatMap((p) => p.http)].sort((a, b) =>
-    a.cls.localeCompare(b.cls),
-  );
-  const cli = [...base.cli, ...plugins.flatMap((p) => p.cli)].sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-  const lines = [
-    "# External APIs Reference (HTTP & CLI)",
-    "",
-    `HTTP route groups: **${http.length}** · CLI commands: **${cli.length}**`,
-    "",
-    "## HTTP Route Groups",
-    "",
-    "| Route Group | Package | Prefixes | Endpoints | Summary |",
-    "| --- | --- | --- | --- | --- |",
-  ];
-  for (const h of http) {
-    const prefixes = h.prefixes.map((p) => `\`${p}\``).join(", ") || "—";
-    lines.push(
-      `| [\`${escapeMdCell(h.cls)}\`](../${h.relPath}) | \`${escapeMdCell(h.pkg)}\` | ${escapeMdCell(prefixes)} | ${h.endpointCount} | ${escapeMdCell(h.summary)} |`,
-    );
-  }
-  lines.push(
-    "",
-    "## CLI Commands",
-    "",
-    "| Command | Package | Subcommands | Summary |",
-    "| --- | --- | --- | --- |",
-  );
-  for (const c of cli) {
-    lines.push(
-      `| [\`penguin ${escapeMdCell(c.name)}\`](../${c.relPath}) | \`${escapeMdCell(c.pkg)}\` | ${c.subcommandCount} | ${escapeMdCell(c.brief)} |`,
-    );
-  }
-  return `${lines.join("\n")}\n`;
-}
-
-function renderContributionsIndex(base: MdBaseIndex, plugins: readonly MdPluginIndex[]): string {
-  const lines = ["# Contribution Slots", "", `Total slots: **${base.slots.length}**`, ""];
-  for (const slot of base.slots) {
-    const pluginContribs = plugins.flatMap((p) => p.slotContribs[slot.key] ?? []);
-    const allContribs = [...slot.contributors, ...pluginContribs];
-    lines.push(`<a id="${slugOf(slot.key)}"></a>`, `## \`${slot.key}\``, "");
-    lines.push(
-      `**Host:** \`${slot.host}\` · **Package:** \`${slot.pkg}\` · **Source:** \`${slot.file}:${slot.line}\``,
+    guideLines.push(
+      `## ${sec.titleEn} / ${sec.titleZh}`,
+      "",
+      mdTable(["Page", "English", "中文", "Description"], rows),
       "",
     );
-    if (slot.summary) lines.push(slot.summary, "");
-    lines.push(`- **Data type:** \`${slot.data}\``);
-    if (slot.code) lines.push(`- **Bound code type:** \`${slot.code}\``);
-    if (allContribs.length > 0) {
-      lines.push(
-        `- **Active contributors (${allContribs.length}):** ${allContribs
-          .map((c) => (c.relPath ? `[\`${c.name}\`](./${c.relPath})` : `\`${c.name}\``))
-          .join(", ")}`,
-      );
-    } else {
-      lines.push("- **Active contributors:** none");
-    }
-    lines.push("");
   }
-  return `${lines.join("\n").trimEnd()}\n`;
-}
+  out.set("guides/index.md", `${guideLines.join("\n").trimEnd()}\n`);
 
-function renderPluginsIndex(active: readonly ActivePluginRecord[]): string {
-  const lines = ["# Active Plugins", "", `Active plugins: **${active.length}**`, ""];
-  if (active.length === 0) {
-    lines.push("_No plugins are currently active._", "");
-    return `${lines.join("\n").trimEnd()}\n`;
-  }
-  lines.push("| Plugin | Version | Surfaces | Agents | Summary |");
-  lines.push("| --- | --- | --- | --- | --- |");
-  for (const rec of active) {
-    const surfaces: string[] = [];
-    if (rec.serverModules) surfaces.push("server");
-    if (rec.skills.length > 0) surfaces.push(`skills(${rec.skills.length})`);
-    if (rec.hooks) surfaces.push("hooks");
-    if (rec.workbenches.length > 0) surfaces.push(`workbenches(${rec.workbenches.length})`);
-    if (rec.mcpServers.length > 0) surfaces.push(`mcp(${rec.mcpServers.length})`);
-    lines.push(
-      `| [\`${escapeMdCell(rec.packageName)}\`](./${rec.slug}/index.md) | ${rec.version ? `\`${escapeMdCell(rec.version)}\`` : "—"} | ${escapeMdCell(surfaces.join(", ") || "loaded")} | ${rec.agents.length} | ${escapeMdCell(rec.description)} |`,
+  // reference/modules/index.md & reference/interfaces/index.md
+  out.set(
+    "reference/modules/index.md",
+    `# Modules Reference\n\nTotal active modules: **${allMods.length}**\n\n${mdTable(
+      ["Module", "Area", "Package", "Summary"],
+      allMods.map((m) => [
+        `[\`${escCell(m.name)}\`](../${m.relPath})`,
+        `\`${m.area}\``,
+        `\`${escCell(m.pkg)}\``,
+        escCell(m.summary),
+      ]),
+    )}\n`,
+  );
+  out.set(
+    "reference/interfaces/index.md",
+    `# Interfaces Reference\n\nTotal active interfaces: **${allIfaces.length}**\n\n${mdTable(
+      ["Interface", "Area", "Package", "Members", "Summary"],
+      allIfaces.map((it) => [
+        `[\`${escCell(it.name)}\`](../${it.relPath})`,
+        `\`${it.area}\``,
+        `\`${escCell(it.pkg)}\``,
+        String(it.memberCount),
+        escCell(it.summary),
+      ]),
+    )}\n`,
+  );
+
+  // reference/apis/index.md
+  out.set(
+    "reference/apis/index.md",
+    [
+      "# External APIs Reference (HTTP & CLI)",
+      "",
+      `HTTP route groups: **${allHttp.length}** · CLI commands: **${allCli.length}**`,
+      "",
+      "## HTTP Route Groups",
+      "",
+      mdTable(
+        ["Route Group", "Package", "Prefixes", "Endpoints", "Summary"],
+        allHttp.map((h) => [
+          `[\`${escCell(h.cls)}\`](../${h.relPath})`,
+          `\`${escCell(h.pkg)}\``,
+          h.prefixes.map((p) => `\`${p}\``).join(", ") || "—",
+          String(h.endpointCount),
+          escCell(h.summary),
+        ]),
+      ),
+      "",
+      "## CLI Commands",
+      "",
+      mdTable(
+        ["Command", "Package", "Subcommands", "Summary"],
+        allCli.map((c) => [
+          `[\`penguin ${escCell(c.name)}\`](../${c.relPath})`,
+          `\`${escCell(c.pkg)}\``,
+          String(c.subcommandCount),
+          escCell(c.brief),
+        ]),
+      ),
+      "",
+    ].join("\n"),
+  );
+
+  // reference/contributions.md (uses canonical slot.anchor built by jsdoc.ts — zero anchor drift)
+  const slotLines = ["# Contribution Slots", "", `Total slots: **${base.slots.length}**`, ""];
+  for (const slot of base.slots) {
+    const contribs = [
+      ...slot.contributors,
+      ...plugins.flatMap((p) => p.slotContribs[slot.key] ?? []),
+    ];
+    slotLines.push(
+      `<a id="${slot.anchor}"></a>`,
+      `## \`${slot.key}\``,
+      "",
+      `**Host:** \`${slot.host}\` · **Package:** \`${slot.pkg}\` · **Source:** \`${slot.file}:${slot.line}\``,
+      "",
+      ...(slot.summary ? [slot.summary, ""] : []),
+      `- **Data type:** \`${slot.data}\``,
+      ...(slot.code ? [`- **Bound code type:** \`${slot.code}\``] : []),
+      contribs.length > 0
+        ? `- **Active contributors (${contribs.length}):** ${contribs
+            .map((c) => (c.relPath ? `[\`${c.name}\`](./${c.relPath})` : `\`${c.name}\``))
+            .join(", ")}`
+        : "- **Active contributors:** none",
+      "",
     );
   }
-  return `${lines.join("\n")}\n`;
-}
+  out.set("reference/contributions.md", `${slotLines.join("\n").trimEnd()}\n`);
 
-function renderReferenceIndex(
-  base: MdBaseIndex,
-  plugins: readonly MdPluginIndex[],
-  activeCount: number,
-): string {
-  const modCount = base.modules.length + plugins.reduce((n, p) => n + p.modules.length, 0);
-  const ifaceCount = base.ifaces.length + plugins.reduce((n, p) => n + p.ifaces.length, 0);
-  const httpCount = base.http.length + plugins.reduce((n, p) => n + p.http.length, 0);
-  const cliCount = base.cli.length + plugins.reduce((n, p) => n + p.cli.length, 0);
-  return [
-    "# PenguinHarness API Reference",
-    "",
-    `Generated from commit \`${base.git.sha}\` (${base.git.shortDate}) · Active plugins: **${activeCount}**`,
-    "",
-    `- [Kernel (\`@prismshadow/penguin-core/kernel\`)](./kernel/index.md) — ${base.kernelCount} exported symbols`,
-    `- [Modules](./modules/index.md) — ${modCount} active modules`,
-    `- [Interfaces](./interfaces/index.md) — ${ifaceCount} active interfaces`,
-    `- [External APIs (HTTP & CLI)](./apis/index.md) — ${httpCount} HTTP route groups, ${cliCount} CLI commands`,
-    `- [Contribution Slots](./contributions.md) — ${base.slots.length} slots`,
-    `- [Active Plugins](./plugins/index.md) — ${activeCount} active plugins`,
-    "",
-  ].join("\n");
-}
+  // reference/plugins/index.md
+  const pluginBody =
+    active.length === 0
+      ? "_No plugins are currently active._"
+      : mdTable(
+          ["Plugin", "Version", "Surfaces", "Agents", "Summary"],
+          active.map((rec) => {
+            const surfaces = [
+              ...(rec.serverModules ? ["server"] : []),
+              ...(rec.skills.length > 0 ? [`skills(${rec.skills.length})`] : []),
+              ...(rec.hooks ? ["hooks"] : []),
+              ...(rec.workbenches.length > 0 ? [`workbenches(${rec.workbenches.length})`] : []),
+              ...(rec.mcpServers.length > 0 ? [`mcp(${rec.mcpServers.length})`] : []),
+            ];
+            return [
+              `[\`${escCell(rec.packageName)}\`](./${rec.slug}/index.md)`,
+              rec.version ? `\`${escCell(rec.version)}\`` : "—",
+              escCell(surfaces.join(", ") || "loaded"),
+              String(rec.agents.length),
+              escCell(rec.description),
+            ];
+          }),
+        );
+  out.set(
+    "reference/plugins/index.md",
+    `# Active Plugins\n\nActive plugins: **${active.length}**\n\n${pluginBody}\n`,
+  );
 
-function renderRootIndex(
-  nav: MdGuidesNav,
-  base: MdBaseIndex,
-  active: readonly ActivePluginRecord[],
-  meta: BundleMeta,
-): string {
+  // reference/index.md
+  out.set(
+    "reference/index.md",
+    [
+      "# PenguinHarness API Reference",
+      "",
+      `Generated from commit \`${base.git.sha}\` (${base.git.shortDate}) · Active plugins: **${active.length}**`,
+      "",
+      `- [Kernel (\`@prismshadow/penguin-core/kernel\`)](./kernel/index.md) — ${base.kernelCount} exported symbols`,
+      `- [Modules](./modules/index.md) — ${allMods.length} active modules`,
+      `- [Interfaces](./interfaces/index.md) — ${allIfaces.length} active interfaces`,
+      `- [External APIs (HTTP & CLI)](./apis/index.md) — ${allHttp.length} HTTP route groups, ${allCli.length} CLI commands`,
+      `- [Contribution Slots](./contributions.md) — ${base.slots.length} slots`,
+      `- [Active Plugins](./plugins/index.md) — ${active.length} active plugins`,
+      "",
+    ].join("\n"),
+  );
+
+  // index.md
   const guideCount = nav.sections.reduce(
     (sum, s) => sum + s.pages.reduce((ps, p) => ps + 1 + (p.children?.length ?? 0), 0),
     0,
   );
-  const lines = [
-    "# PenguinHarness Local Documentation (`$PENGUIN_HOME/docs`)",
-    "",
-    `Build: \`${meta.gitSha}\` (${meta.shortDate}) · Active plugins: **${active.length}**`,
-    "",
-    "## Sections",
-    "",
-    `- [Guides](./guides/index.md) — ${guideCount} bilingual guides (user, design, and configuration docs)`,
-    `- [API Reference](./reference/index.md) — AST-generated reference for Kernel (${base.kernelCount}), Modules, Interfaces, HTTP/CLI APIs, and Contribution Slots`,
-    `- [Active Plugins](./reference/plugins/index.md) — ${active.length} active plugins synchronized with this server`,
-    "",
-  ];
-  if (active.length > 0) {
-    lines.push("## Currently Active Plugins", "");
-    for (const rec of active) {
-      lines.push(
-        `- [\`${rec.packageName}\`](./reference/plugins/${rec.slug}/index.md)${rec.description ? ` — ${rec.description}` : ""}`,
-      );
-    }
-    lines.push("");
-  }
-  return `${lines.join("\n").trimEnd()}\n`;
+  out.set(
+    "index.md",
+    [
+      "# PenguinHarness Local Documentation (`$PENGUIN_HOME/docs`)",
+      "",
+      `Build: \`${meta.gitSha}\` (${meta.shortDate}) · Active plugins: **${active.length}**`,
+      "",
+      "## Sections",
+      "",
+      `- [Guides](./guides/index.md) — ${guideCount} bilingual guides`,
+      `- [API Reference](./reference/index.md) — AST-generated reference for Kernel (${base.kernelCount}), Modules, Interfaces, HTTP/CLI APIs, and Slots`,
+      `- [Active Plugins](./reference/plugins/index.md) — ${active.length} active plugins synchronized with this server`,
+      ...(active.length > 0
+        ? [
+            "",
+            "## Currently Active Plugins",
+            "",
+            ...active.map(
+              (r) =>
+                `- [\`${r.packageName}\`](./reference/plugins/${r.slug}/index.md)${r.description ? ` — ${r.description}` : ""}`,
+            ),
+          ]
+        : []),
+      "",
+    ].join("\n"),
+  );
+
+  return out;
 }
 
 function readPreviousMarker(outDir: string): ManagedMarker | null {
-  const markerPath = path.join(outDir, MANAGED_MARKER);
-  if (!fs.existsSync(markerPath) || isSymlinkSync(markerPath)) return null;
+  const p = path.join(outDir, MANAGED_MARKER);
+  if (!fs.existsSync(p) || isSymlinkSync(p)) return null;
   try {
-    const parsed = JSON.parse(fs.readFileSync(markerPath, "utf8")) as Partial<ManagedMarker>;
+    const parsed = JSON.parse(fs.readFileSync(p, "utf8")) as Partial<ManagedMarker>;
     if (
       parsed.version === 1 &&
       typeof parsed.fingerprint === "string" &&
@@ -917,7 +866,7 @@ function readPreviousMarker(outDir: string): ManagedMarker | null {
       return parsed as ManagedMarker;
     }
   } catch {
-    // treat corrupt marker as stale
+    // ignore corrupt marker
   }
   return null;
 }
@@ -928,8 +877,7 @@ function pruneEmptyDirs(rootDir: string, relFile: string): void {
   while (dir !== canonicalRoot && dir.startsWith(canonicalRoot + path.sep)) {
     if (isSymlinkSync(dir)) break;
     try {
-      const entries = fs.readdirSync(dir);
-      if (entries.length > 0) break;
+      if (fs.readdirSync(dir).length > 0) break;
       fs.rmdirSync(dir);
     } catch {
       break;
@@ -940,8 +888,8 @@ function pruneEmptyDirs(rootDir: string, relFile: string): void {
 
 /**
  * Synchronizes `<root>/docs` (`$PENGUIN_HOME/docs`) from `docs-bundle/` + the currently active
- * plugins. Idempotent (short-circuits on matching SHA-256 fingerprint), atomic per file, and
- * strictly bounded to managed files listed in `.penguin-docs-managed.json`.
+ * plugins. Idempotent (short-circuits on SHA-256 fingerprint), atomic per file, and strictly
+ * bounded to managed files listed in `.penguin-docs-managed.json`.
  */
 export async function syncHomeDocs(options: {
   root: string;
@@ -962,7 +910,6 @@ export async function syncHomeDocs(options: {
       activePlugins: [],
     };
   }
-
   if (isSymlinkSync(outDir)) {
     throw new Error(`Refusing to write into symlinked docs directory: ${outDir}`);
   }
@@ -978,21 +925,26 @@ export async function syncHomeDocs(options: {
       library: options.library,
     }));
 
-  const fpInput = JSON.stringify({
-    bundleHash: meta.hash,
-    active: active.map((a) => ({
-      packageName: a.packageName,
-      version: a.version,
-      serverModules: a.serverModules,
-      skills: a.skills,
-      hooks: a.hooks,
-      workbenches: a.workbenches,
-      mcpServers: a.mcpServers,
-      agents: a.agents,
-      stamp: a.loaded?.stamp ?? null,
-    })),
-  });
-  const fingerprint = createHash("sha256").update(fpInput).digest("hex").slice(0, 24);
+  const fingerprint = createHash("sha256")
+    .update(
+      JSON.stringify({
+        bundleHash: meta.hash,
+        active: active.map((a) => ({
+          p: a.packageName,
+          v: a.version,
+          m: a.serverModules,
+          s: a.skills,
+          h: a.hooks,
+          w: a.workbenches,
+          c: a.mcpServers,
+          a: a.agents,
+          t: a.loaded?.stamp ?? null,
+        })),
+      }),
+    )
+    .digest("hex")
+    .slice(0, 24);
+
   const prev = readPreviousMarker(outDir);
   if (prev && prev.fingerprint === fingerprint && fs.existsSync(path.join(outDir, "index.md"))) {
     return {
@@ -1013,54 +965,52 @@ export async function syncHomeDocs(options: {
 
   const sameBundle = prev?.bundleHash === meta.hash;
   const nextFiles = new Set<string>();
-  const copyStaticIfNeeded = (rel: string, srcPath: string): void => {
+  const copyStatic = (rel: string, srcPath: string) => {
     nextFiles.add(rel);
     const dest = path.join(outDir, ...rel.split("/"));
     if (sameBundle && fs.existsSync(dest) && !isSymlinkSync(dest)) return;
     writeAtomicSafe(outDir, rel, fs.readFileSync(srcPath));
   };
-  const writeDynamic = (rel: string, content: string): void => {
+  const writeDynamic = (rel: string, content: string) => {
     nextFiles.add(rel);
     writeAtomicSafe(outDir, rel, content);
   };
 
-  // 1. Guides
+  // 1. Guides & Base API Reference
   const guidesDir = path.join(bundleDir, "guides");
   for (const file of fs
     .readdirSync(guidesDir)
     .filter((f) => f.endsWith(".md"))
     .sort()) {
-    copyStaticIfNeeded(`guides/${file}`, path.join(guidesDir, file));
+    copyStatic(`guides/${file}`, path.join(guidesDir, file));
   }
-
-  // 2. Base API Reference
   const baseDir = path.join(bundleDir, "reference", "base");
   for (const entry of fs.readdirSync(baseDir, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const abs = path.join(entry.parentPath, entry.name);
-    const rel = path.relative(baseDir, abs).split(path.sep).join("/");
-    copyStaticIfNeeded(`reference/${rel}`, abs);
+    copyStatic(`reference/${path.relative(baseDir, abs).split(path.sep).join("/")}`, abs);
   }
 
-  // 3. Active plugins (pre-generated AST bundle or runtime-synthesized fallback)
+  // 2. Active plugins
   const pluginIndices: MdPluginIndex[] = [];
   const bundlePluginsDir = path.join(bundleDir, "reference", "plugins");
   for (const rec of active) {
     const prebuiltDir = path.join(bundlePluginsDir, rec.slug);
     const prebuiltIndex = path.join(prebuiltDir, "plugin-index.json");
     if (fs.existsSync(prebuiltIndex)) {
-      const pIndex = JSON.parse(fs.readFileSync(prebuiltIndex, "utf8")) as MdPluginIndex;
-      pluginIndices.push(pIndex);
+      pluginIndices.push(JSON.parse(fs.readFileSync(prebuiltIndex, "utf8")) as MdPluginIndex);
       for (const entry of fs.readdirSync(prebuiltDir, { recursive: true, withFileTypes: true })) {
         if (!entry.isFile() || entry.name === "plugin-index.json") continue;
         const abs = path.join(entry.parentPath, entry.name);
         const rel = path.relative(prebuiltDir, abs).split(path.sep).join("/");
         const outRel = `reference/plugins/${rec.slug}/${rel}`;
         if (rel === "index.md") {
-          const baseOverview = fs.readFileSync(abs, "utf8").trimEnd();
-          writeDynamic(outRel, `${baseOverview}\n${renderActiveStatusSection(rec)}`);
+          writeDynamic(
+            outRel,
+            `${fs.readFileSync(abs, "utf8").trimEnd()}\n${renderActiveStatusSection(rec)}`,
+          );
         } else {
-          copyStaticIfNeeded(outRel, abs);
+          copyStatic(outRel, abs);
         }
       }
     } else {
@@ -1070,41 +1020,37 @@ export async function syncHomeDocs(options: {
     }
   }
 
-  // 4. Dynamic indexes (reflecting base + active plugins)
-  writeDynamic("guides/index.md", renderGuidesIndex(guidesNav));
-  writeDynamic("reference/modules/index.md", renderModulesIndex(baseIndex, pluginIndices));
-  writeDynamic("reference/interfaces/index.md", renderInterfacesIndex(baseIndex, pluginIndices));
-  writeDynamic("reference/apis/index.md", renderApisIndex(baseIndex, pluginIndices));
-  writeDynamic("reference/contributions.md", renderContributionsIndex(baseIndex, pluginIndices));
-  writeDynamic("reference/plugins/index.md", renderPluginsIndex(active));
-  writeDynamic("reference/index.md", renderReferenceIndex(baseIndex, pluginIndices, active.length));
-  writeDynamic("index.md", renderRootIndex(guidesNav, baseIndex, active, meta));
+  // 3. Dynamic indexes
+  for (const [rel, content] of renderDynamicIndexes(
+    guidesNav,
+    baseIndex,
+    pluginIndices,
+    active,
+    meta,
+  )) {
+    writeDynamic(rel, content);
+  }
 
-  // 5. Prune stale managed files (e.g. deactivated plugins) without ever touching unmanaged files
-  if (prev) {
-    for (const oldRel of prev.files) {
-      if (nextFiles.has(oldRel) || !isSafeRel(oldRel)) continue;
-      const full = path.join(outDir, ...oldRel.split("/"));
-      if (fs.existsSync(full) && !isSymlinkSync(full)) {
-        try {
-          assertNoSymlinkUnder(outDir, full);
-          fs.unlinkSync(full);
-          pruneEmptyDirs(outDir, oldRel);
-        } catch {
-          // ignore individual unlink failures
-        }
+  // 4. Prune stale managed files without touching unmanaged user files
+  for (const oldRel of prev?.files ?? []) {
+    if (nextFiles.has(oldRel) || !isSafeRel(oldRel)) continue;
+    const full = path.join(outDir, ...oldRel.split("/"));
+    if (fs.existsSync(full) && !isSymlinkSync(full)) {
+      try {
+        assertNoSymlinkUnder(outDir, full);
+        fs.unlinkSync(full);
+        pruneEmptyDirs(outDir, oldRel);
+      } catch {
+        // ignore individual unlink failures
       }
     }
   }
 
-  const marker: ManagedMarker = {
-    version: 1,
-    fingerprint,
-    bundleHash: meta.hash,
-    activePlugins: active.map((a) => a.packageName),
-    files: [...nextFiles].sort(),
-  };
-  writeAtomicSafe(outDir, MANAGED_MARKER, `${JSON.stringify(marker, null, 2)}\n`);
+  writeAtomicSafe(
+    outDir,
+    MANAGED_MARKER,
+    `${JSON.stringify({ version: 1, fingerprint, bundleHash: meta.hash, activePlugins: active.map((a) => a.packageName), files: [...nextFiles].sort() } satisfies ManagedMarker, null, 2)}\n`,
+  );
 
   return {
     updated: true,
@@ -1127,9 +1073,7 @@ export class DocsSyncService {
   private rerunRequested = false;
 
   setup(): void {
-    this.docsSync = {
-      sync: () => this.runSerialized(),
-    };
+    this.docsSync = { sync: () => this.runSerialized() };
   }
 
   private async runSerialized(): Promise<DocsSyncResult> {
@@ -1141,11 +1085,10 @@ export class DocsSyncService {
       let last: DocsSyncResult;
       do {
         this.rerunRequested = false;
-        const host = pluginHostFrom(this.hmr.resources);
         last = await syncHomeDocs({
           root: this.config.root,
           assetsDir: this.hmr.assetsDir(),
-          host,
+          host: pluginHostFrom(this.hmr.resources),
           library: this.library,
         });
         if (last.updated) {
