@@ -272,7 +272,6 @@ export interface LeaderboardComparison {
   sourceUrl: string;
   evidenceUrl: string;
   candidateUrl: string;
-  submissionComparison?: { date: string; rank: number };
   rows: {
     id: string;
     name: string;

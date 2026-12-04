@@ -630,10 +630,10 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         passRate: "Pass rate",
         meanCost: "Mean cost per task",
         coverage: "Token coverage",
-        snapshot: (date: string) => `Ranked by four-round pass rate (upstream snapshot ${date})`,
+        snapshot: (date: string) =>
+          `Ranked by four-round pass rate (upstream data retrieved ${date})`,
         submitted: "Penguin submitted its own results for upstream review.",
-        submissionRank: (date: string, rank: number) =>
-          `Rank ${rank} in the ${date} submission comparison`,
+        scoring: "Public pass rates follow the FrontierHarness audit rules.",
         traces: "Penguin trial traces",
         upstream: "Upstream leaderboard",
       },

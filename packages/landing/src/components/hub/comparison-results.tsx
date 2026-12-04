@@ -8,7 +8,7 @@ import { RankBadge, ScoreBar } from "./charts/score-table";
 const linkClass = "text-brand-700 hover:underline dark:text-brand-300";
 
 export function ComparisonResults({ comparison }: { comparison: LeaderboardComparison }) {
-  const { model, effort, taskCount, rounds, submissionComparison } = comparison;
+  const { model, effort, taskCount, rounds } = comparison;
   const t = S.hub.leaderboards.comparison;
   const rows = comparison.rows
     .map((row) => ({ ...row, passRate: (100 * row.passed) / row.trials }))
@@ -34,12 +34,9 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
           {model} ({effort}), {t.scope(taskCount, rounds)}
         </p>
         <p className="text-xs text-gray-600 dark:text-gray-400">
-          {t.submitted}{" "}
-          {submissionComparison && (
-            <ExternalLink className={linkClass} href={comparison.candidateUrl}>
-              {t.submissionRank(submissionComparison.date, submissionComparison.rank)}
-            </ExternalLink>
-          )}
+          <ExternalLink className={linkClass} href={comparison.candidateUrl}>
+            {t.submitted}
+          </ExternalLink>
         </p>
       </div>
       {points.length > 0 && (
@@ -122,7 +119,9 @@ export function ComparisonResults({ comparison }: { comparison: LeaderboardCompa
         </table>
       </div>
       <div className="space-y-1 text-xs text-gray-600 dark:text-gray-400">
-        <p>{t.methodNote}</p>
+        <p>
+          {t.scoring} {t.methodNote}
+        </p>
         <p className="flex flex-wrap gap-x-4 gap-y-1">
           <ExternalLink className={linkClass} href={comparison.evidenceUrl}>
             {t.traces}
