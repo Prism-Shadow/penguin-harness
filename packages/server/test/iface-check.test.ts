@@ -11,7 +11,11 @@ import ts from "typescript";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import platformTable from "../src/ifaces.json" with { type: "json" };
-import { checkIfaces, ifaceQuestions, renderDts } from "../src/plugin/iface-check.js";
+import {
+  checkIfaces,
+  ifaceQuestions,
+  renderDts,
+} from "@prismshadow/penguin-library-plugin/iface-check";
 
 const platform = platformTable as unknown as IfaceTable;
 const LOG = "@prismshadow/penguin-server#Log";

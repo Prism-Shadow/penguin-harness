@@ -21,7 +21,7 @@ import type { ChatDrafts } from "@prismshadow/penguin-library-session/web/chat";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { MainSidebarBadgesModule } from "@prismshadow/penguin-library-model/web/models/main-sidebar-badges.module";
-import { UsagePage } from "../src/features/usage/usage-page";
+import { UsagePage } from "@prismshadow/penguin-library-observability/web/usage/usage-page";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";

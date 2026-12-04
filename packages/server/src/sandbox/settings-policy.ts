@@ -6,7 +6,7 @@
  * the signatures a caller inside the server has always used.
  */
 import type { PluginConfigNotice, PluginConfiguration } from "../api/types.js";
-import { resolveTable } from "../plugin/config.js";
+import { resolveTable } from "@prismshadow/penguin-library-plugin/config";
 import {
   DEFAULT_PRESET,
   prePresetNotice as libraryPrePresetNotice,

@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { effectiveConnection, providerConnectionShape } from "@prismshadow/penguin-core";
 import { MODEL_CATALOG, presetProviderTable } from "../src/model-catalog/index.js";
-import { presetProjectConfig } from "../src/services/project-config-seed.js";
+import { presetProjectConfig } from "@prismshadow/penguin-library-project/project-config-seed";
 
 describe("the seed of a new Project", () => {
   it("a new Project gets the whole catalog with no default model: every preset row on the file alone, the group tables and no key", () => {

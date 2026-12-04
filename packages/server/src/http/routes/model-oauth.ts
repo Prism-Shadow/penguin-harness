@@ -21,7 +21,7 @@ import type {
   ModelOAuthStartResponse,
   ModelOAuthStatusResponse,
 } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ServerConfig } from "../../config.js";
 import type { SessionManager } from "../../runtime/session-manager.js";
 
@@ -32,7 +32,7 @@ export interface ModelOauthRouteDeps extends ModelsRouteDeps {
   modelOAuth: ModelOAuth;
   access: Access;
 }
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 import { badRequest, readJson, requireString, requireValidId } from "../validate.js";
 import { modelConfigChanged } from "./models.js";

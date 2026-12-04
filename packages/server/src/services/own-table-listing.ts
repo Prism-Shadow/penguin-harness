@@ -14,8 +14,8 @@ import {
   projectConfigPath,
   renderProjectConfigToml,
 } from "@prismshadow/penguin-core";
-import { withOwnListing } from "./plugin-tables.js";
-import { migratePenguinGoRoutes } from "./project-config-migrations.js";
+import { withOwnListing } from "@prismshadow/penguin-library-plugin/plugin-tables";
+import { migratePenguinGoRoutes } from "@prismshadow/penguin-library-project/project-config-migrations";
 
 /** A Project config that is not TOML, unlike a file that cannot be read or written. */
 export class UnparseableConfig extends Error {}

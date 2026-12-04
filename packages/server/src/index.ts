@@ -34,7 +34,7 @@ import { ADMIN_USER_ID } from "./auth/service.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
-import { PluginHost } from "./plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { loadPlugins } from "./plugin/loader.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";

@@ -47,7 +47,7 @@ import { createCompanyStore } from "@prismshadow/penguin-library-organization/we
 import { useMemoryListing } from "@prismshadow/penguin-library-session/web/chat/use-memory-listing";
 import { useMachineAgents } from "../src/lib/machine-agent-lists";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
-import { UsagePage } from "../src/features/usage/usage-page";
+import { UsagePage } from "@prismshadow/penguin-library-observability/web/usage/usage-page";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import {
   AGENT_ID,

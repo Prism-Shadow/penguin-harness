@@ -1,11 +1,11 @@
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import type { Clock, Config, Paths } from "../hmr/capabilities.js";
 import { memoryRoutes } from "../http/routes/memory.js";
 import { agentSkillsRoutes } from "../http/routes/skills.js";
 import { agentArchiveRoutes } from "../http/routes/agent-archive.js";
-import { agentTracesRoutes } from "../http/routes/agent-traces.js";
+import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
 import { agentApiRoutes } from "../http/routes/agent-api.js";
 import { agentAvatarRoutes } from "../http/routes/agent-avatar.js";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";

@@ -21,10 +21,10 @@ import {
   currentItemFraction,
   mergeBatchItems,
   type BatchPluginItem,
-} from "../src/features/plugins/plugin-batch-install";
-import { pluginSourceConfigRequest } from "../src/features/plugins/plugin-source-assist";
-import { setActiveStrings } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+} from "@prismshadow/penguin-library-plugin/web/plugin-batch-install";
+import { pluginSourceConfigRequest } from "@prismshadow/penguin-library-plugin/web/plugin-source-assist";
+import { setActiveStrings } from "@prismshadow/penguin-web/internal";
+import { en } from "../src/lib/strings-en"; // host-side dictionary
 import { click, mount, settle, unmountAll } from "./helpers/dom";
 
 beforeEach(() => {

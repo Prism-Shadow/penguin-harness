@@ -26,6 +26,7 @@ import type { CliOptions, GenState, SlotCompanion } from "./types.js";
 function parseCliArgs(argv: readonly string[]): CliOptions {
   const projects: string[] = [];
   const sourceRoots: string[] = [];
+  const projectSourceRoots: string[] = [];
   const excludeGlobs: string[] = [];
   let outPath: string | null = null;
   let componentsOut: string | null = null;
@@ -50,6 +51,10 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
       componentsOut = takeOperand(arg, argv[++i]);
     } else if (arg === "--sources") {
       sourceRoots.push(`${path.resolve(takeOperand(arg, argv[++i])).split(path.sep).join("/")}/`);
+    } else if (arg === "--project-sources") {
+      projectSourceRoots.push(
+        `${path.resolve(takeOperand(arg, argv[++i])).split(path.sep).join("/")}/`,
+      );
     } else if (arg === "--exclude") {
       excludeGlobs.push(path.resolve(takeOperand(arg, argv[++i])).split(path.sep).join("/"));
     } else if (arg === "--check") {
@@ -61,7 +66,7 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
 
   if (projects.length === 0 || outPath === null) {
     console.error(
-      "usage: gen-ifaces --project <tsconfig> [--project ...] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
+      "usage: gen-ifaces --project <tsconfig> [--project ...] [--project-sources <dir>] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
     );
     process.exit(2);
   }
@@ -73,6 +78,7 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
     checkOnly,
     rootModulesOnly,
     sourceRoots,
+    projectSourceRoots,
     excludeGlobs,
   };
 }
@@ -96,7 +102,8 @@ function runGenIfaces(argv: readonly string[] = process.argv.slice(2)): void {
 
   const projectsFile = (sf: ts.SourceFile): boolean =>
     !sf.isDeclarationFile &&
-    !sf.fileName.includes("/node_modules/") &&
+    (!sf.fileName.includes("/node_modules/") ||
+      options.projectSourceRoots.some((root) => sf.fileName.startsWith(root))) &&
     (options.sourceRoots.length === 0 ||
       options.sourceRoots.some((root) => sf.fileName.startsWith(root))) &&
     !excluded(sf.fileName);

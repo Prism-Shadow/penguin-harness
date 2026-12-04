@@ -20,8 +20,8 @@ import {
   hashPassword,
   verifyAccountPassword,
   verifyPassword,
-} from "../src/auth/password.js";
-import type { PasswordCheck } from "../src/auth/password.js";
+} from "@prismshadow/penguin-library-auth/password";
+import type { PasswordCheck } from "@prismshadow/penguin-library-auth/password";
 
 describe("password", () => {
   it("stores an unparameterized hash at the production cost, verifying only its own password", async () => {

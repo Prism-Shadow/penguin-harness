@@ -3,6 +3,7 @@
 - **Date:** 2026-11-30
 - **Type:** fix
 - **Scope:** `server`, `web`
+- **PR:** [#1996](https://github.com/Prism-Shadow/penguin-harness/pull/1996)
 
 [English](2026-11-30-server-concurrency-and-session-lifecycle.md)
 

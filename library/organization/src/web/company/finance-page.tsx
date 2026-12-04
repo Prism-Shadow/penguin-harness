@@ -78,7 +78,7 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
-import { TrendChart } from "@prismshadow/penguin-web/features/usage";
+import { TrendChart } from "@prismshadow/penguin-library-observability/web";
 
 import { useCompany } from "./company-state";
 
