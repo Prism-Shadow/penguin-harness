@@ -68,22 +68,34 @@ function referencedStoreEntries(
   }
   if (manifest === null || typeof manifest !== "object") return null;
 
+  const storeRoot = path.resolve(hmrDir, "store");
+  const insideStore = (root: string, target: string): string | null => {
+    const rel = path.relative(root, target);
+    if (rel === "" || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      return null;
+    }
+    return rel;
+  };
   const entries = new Set<string>();
   const addArtifact = (field: string, rel: unknown, directory = false): string => {
-    if (
-      typeof rel !== "string" ||
-      !rel.startsWith("store/") ||
-      rel.includes("\\") ||
-      rel.split("/").includes("..")
-    ) {
+    if (typeof rel !== "string" || rel === "" || rel.includes("\0") || rel.includes("\\")) {
       throw new Error(`harness.json ${field} must be a store path: ${JSON.stringify(rel)}`);
     }
-    const stat = fs.statSync(path.join(hmrDir, rel), { throwIfNoEntry: false });
+    const resolved = path.resolve(hmrDir, rel);
+    const inside = insideStore(storeRoot, resolved);
+    if (inside === null) {
+      throw new Error(`harness.json ${field} must be a store path: ${JSON.stringify(rel)}`);
+    }
+    const stat = fs.statSync(resolved, { throwIfNoEntry: false });
     if (stat === undefined || (directory ? !stat.isDirectory() : !stat.isFile())) {
       throw new Error(`harness.json ${field} is missing from the store: ${JSON.stringify(rel)}`);
     }
-    entries.add(rel);
-    return rel;
+    if (insideStore(fs.realpathSync(storeRoot), fs.realpathSync(resolved)) === null) {
+      throw new Error(`harness.json ${field} must be a store path: ${JSON.stringify(rel)}`);
+    }
+    const canonical = `store/${inside.split(path.sep).join("/")}`;
+    entries.add(canonical);
+    return canonical;
   };
 
   if (manifest.platform !== undefined) addArtifact("platform.bundle", manifest.platform?.bundle);

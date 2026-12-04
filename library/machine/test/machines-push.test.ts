@@ -762,7 +762,42 @@ describe("installOnRemote", () => {
     expect(files).toContain(`${assetsDir}/archives/node-pty.tgz`);
     expect(files).toContain(`${assetsDir}/plugins/my-plugin/.unpacked/runtime.js`);
     expect(files).not.toContain(`${assetsDir}/.unpacked/node-pty/pty.node`);
+
+    // Trailing slash in assets.dir normalizes cleanly and still excludes top-level .unpacked/
+    const manifestTrailing = JSON.stringify({ assets: { dir: `${assetsDir}/` } });
+    fs.writeFileSync(path.join(hmrDir, "harness.json"), manifestTrailing);
+    const packedTrailing = await packHmrState(hmrDir, manifestTrailing);
+    const trailingArchive = path.join(work, "unpacked-trailing.tgz");
+    fs.writeFileSync(trailingArchive, packedTrailing);
+    const trailingFiles: string[] = [];
+    await tar.t({
+      file: trailingArchive,
+      onReadEntry: (entry) => {
+        if (entry.type === "File") trailingFiles.push(entry.path);
+      },
+    });
+    expect(trailingFiles).toContain(`${assetsDir}/archives/node-pty.tgz`);
+    expect(trailingFiles).not.toContain(`${assetsDir}/.unpacked/node-pty/pty.node`);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "rejects store root, dot, and symlink paths escaping store/",
+    async () => {
+      const hmrDir = path.join(work, "hmr-escape-src");
+      fs.mkdirSync(path.join(hmrDir, "store", "platform"), { recursive: true });
+      const outside = path.join(work, "outside.mjs");
+      fs.writeFileSync(outside, "secret");
+      fs.symlinkSync(outside, path.join(hmrDir, "store", "platform", "escape.mjs"));
+
+      for (const bad of ["store/", "store/.", "store/platform/escape.mjs"]) {
+        fs.writeFileSync(
+          path.join(hmrDir, "harness.json"),
+          JSON.stringify({ platform: { bundle: bad } }),
+        );
+        await expect(packHmrState(hmrDir)).rejects.toThrow("must be a store path");
+      }
+    },
+  );
 
   it.skipIf(process.platform === "win32")(
     "unpackStoreCommand leaves existing harness.json untouched when the tar stream is truncated",
