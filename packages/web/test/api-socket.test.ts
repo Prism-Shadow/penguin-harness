@@ -154,6 +154,20 @@ describe("calls", () => {
     await expect(answer).rejects.toThrow("session_revoked");
   });
 
+  it("stops reconnecting and surfaces host_upgrade_required when the server closes with 4026", async () => {
+    const h = handlers();
+    socket.stream("/api/events", h);
+    const answer = socket.call("GET", "/api/projects");
+    await settle();
+    const opened = FakeSocket.instances.length;
+    last().drop({ code: 4026, reason: "API socket requires a host upgrade", wasClean: true });
+    await expect(answer).rejects.toThrow("host_upgrade_required");
+    expect(h.errors).toEqual([true]);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.instances).toHaveLength(opened);
+    await expect(socket.call("GET", "/api/projects")).rejects.toThrow("host_upgrade_required");
+  });
+
   it("sends two or more queued calls in the order they were made, every answer reaching its own caller", async () => {
     const first = socket.call("GET", "/api/a");
     const second = socket.call("POST", "/api/b", { body: { n: 2 } });

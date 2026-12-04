@@ -252,17 +252,24 @@ export function runInstallScriptCommand(
  * `<root>/hmr` — and the machine goes on answering with whatever it held before, so the
  * replication reports success and achieves nothing.
  */
-export function unpackStoreCommand(platform: RemotePlatform, layout: RemoteLayout): string {
+export function unpackStoreCommand(
+  platform: RemotePlatform,
+  layout: RemoteLayout,
+  stageName = "harness.json.next",
+): string {
+  if (!/^[A-Za-z0-9._-]+$/.test(stageName)) {
+    throw new Error(`invalid staged manifest name: ${JSON.stringify(stageName)}`);
+  }
   if (platform === "win32") {
     const root = `${layout.dataRoot.win}\\hmr`;
     return (
       `(if not exist ${cmdQuote(root)} mkdir ${cmdQuote(root)})` +
-      ` & tar -xzf - -C ${cmdQuote(root)}` +
-      ` && move /Y ${cmdQuote(`${root}\\harness.json.next`)} ${cmdQuote(`${root}\\harness.json`)} >nul`
+      ` & tar -xzmf - -C ${cmdQuote(root)}` +
+      ` && move /Y ${cmdQuote(`${root}\\${stageName}`)} ${cmdQuote(`${root}\\harness.json`)} >nul`
     );
   }
   const root = `${layout.dataRoot.posix}/hmr`;
-  return `mkdir -p "${root}" && tar -xzf - -C "${root}" && mv -f "${root}/harness.json.next" "${root}/harness.json"`;
+  return `mkdir -p "${root}" && tar -xzmf - -C "${root}" && mv -f "${root}/${stageName}" "${root}/harness.json"`;
 }
 
 /**

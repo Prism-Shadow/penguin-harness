@@ -76,7 +76,7 @@ describe("the API socket across a swap", () => {
     );
 
     expect(ws.closed).toMatchObject({
-      code: 1008,
+      code: 4026,
       reason: expect.stringContaining("host upgrade"),
     });
     ws.call(1, "/api/projects");

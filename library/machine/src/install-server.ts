@@ -117,25 +117,40 @@ function referencedStoreEntries(hmrDir: string, harnessText: string): string[] |
   return [...entries].sort();
 }
 
-export async function packHmrState(hmrDir: string, expectedHarness?: string): Promise<Buffer> {
+export async function packHmrState(
+  hmrDir: string,
+  expectedHarness?: string,
+  stageName = "harness.json.next",
+): Promise<Buffer> {
   const harnessText = fs.readFileSync(path.join(hmrDir, "harness.json"), "utf8");
   if (expectedHarness !== undefined && harnessText.trim() !== expectedHarness.trim()) {
     throw new Error("harness.json changed after the push was planned");
   }
   const entries = referencedStoreEntries(hmrDir, harnessText) ?? [];
   const chunks: Buffer[] = [];
-  const stream = tar.c(
-    {
-      gzip: true,
-      cwd: hmrDir,
-      portable: true,
-      filter: (entryPath) => !entryPath.endsWith(".tmp"),
-      onWriteEntry: (entry) => {
-        if (entry.path === "harness.json") entry.path = "harness.json.next";
-      },
-    },
-    [...(entries.length > 0 ? entries : ["store"]), "harness.json"],
+  // Emit the exact harness.json bytes read above (never re-open the live file) and omit
+  // runtime-extracted `.unpacked/` caches so targets rebuild their own native binaries.
+  const stream = new tar.Pack({
+    gzip: true,
+    cwd: hmrDir,
+    portable: true,
+    filter: (entryPath) =>
+      !entryPath.endsWith(".tmp") && !entryPath.split(/[\\/]/).includes(".unpacked"),
+  });
+  for (const item of entries.length > 0 ? entries : ["store"]) stream.add(item);
+  const harnessBuf = Buffer.from(harnessText, "utf8");
+  const harnessEntry = new tar.ReadEntry(
+    new tar.Header({
+      path: stageName,
+      type: "File",
+      size: harnessBuf.byteLength,
+      mode: 0o644,
+      mtime: new Date(),
+    }),
   );
+  harnessEntry.end(harnessBuf);
+  stream.add(harnessEntry);
+  stream.end();
   for await (const chunk of stream) chunks.push(Buffer.from(chunk as Uint8Array));
   return Buffer.concat(chunks);
 }
@@ -753,9 +768,10 @@ export async function installOnRemote(opts: {
       say("Replicating the pushed version…");
       // harness.json and store/ only: uploads/ is this machine's scratch, not state. Packed
       // here, then handed to the machine's tar on the session's stdin.
+      const stageName = `harness.json.${randomBytes(6).toString("hex")}.next`;
       let packed: Buffer;
       try {
-        packed = await packHmrState(plan.hmrDir, plan.harness ?? undefined);
+        packed = await packHmrState(plan.hmrDir, plan.harness ?? undefined, stageName);
       } catch (err) {
         return {
           kind: "failed",
@@ -764,7 +780,7 @@ export async function installOnRemote(opts: {
         };
       }
       say(`Sending it (${(packed.byteLength / 1048576).toFixed(1)} MB)…`);
-      const unpack = unpackStoreCommand(identity.platform, layout);
+      const unpack = unpackStoreCommand(identity.platform, layout, stageName);
       const sync =
         identity.platform === "win32"
           ? await conn.oneShot(unpack, { input: packed })

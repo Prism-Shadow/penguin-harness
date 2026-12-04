@@ -20,6 +20,7 @@ import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 import * as api from "../api/endpoints";
 import { ApiError } from "../api/client";
+import { apiSocket } from "../api/socket";
 import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/project-scope";
 import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
 import { S } from "../lib/strings";
@@ -114,10 +115,11 @@ function createProjectStore(initialProjectId?: string) {
 
     reloadProjects: async () => {
       const ask = ++projectsAsked;
+      const gen = apiSocket.generation;
       set({ projectsLoading: true });
       try {
         const res = await api.listProjects();
-        if (ask !== projectsAsked) return;
+        if (ask !== projectsAsked || apiSocket.generation !== gen) return;
         const wanted = get().currentProjectId ?? localStorage.getItem(PROJECT_KEY);
         const found = res.projects.find((p) => p.projectId === wanted);
         const next = (found ?? res.projects[0])?.projectId ?? null;
@@ -152,13 +154,16 @@ function createProjectStore(initialProjectId?: string) {
       const projectId = get().currentProjectId;
       if (!projectId) return;
       const ask = ++agentsAsked;
+      const gen = apiSocket.generation;
       // The answer is applied only while it is the newest ask and its Project is still the
       // current one. A list of the Project just left that answers after the switch — slow
       // network, slow machine, a reload fired by the turn that just ended there — would
       // otherwise land as the new Project's Agents, and every page would then pair the new
       // Project with Agents it does not have.
       const applies = () =>
-        ask === agentsAsked && isCurrentProject(projectId, get().currentProjectId);
+        ask === agentsAsked &&
+        apiSocket.generation === gen &&
+        isCurrentProject(projectId, get().currentProjectId);
       // Loading means no list of this Project yet. A reload (after a delete, a create, a kernel
       // update, a finished turn) keeps the list it has on screen until the new one lands: raising
       // the flag would swap every page that waits on it for its skeleton and back.
@@ -242,8 +247,10 @@ function retryBootRead(
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let retries = 0;
+  const startGeneration = apiSocket.generation;
+  const stale = () => cancelled || apiSocket.generation !== startGeneration;
   const load = async (initial = false) => {
-    if (cancelled || !needsList()) return;
+    if (stale() || !needsList()) return;
     if (!initial && isLoading()) {
       timer = setTimeout(() => void load(), 1_000);
       return;
@@ -255,13 +262,14 @@ function retryBootRead(
         err instanceof ApiError &&
         (err.code === "identity_changed" ||
           err.code === "session_revoked" ||
+          err.code === "host_upgrade_required" ||
           err.status === 401 ||
           err.status === 403)
       ) {
         return;
       }
     }
-    if (cancelled || !needsList() || retries >= MAX_BOOT_RETRIES) return;
+    if (stale() || !needsList() || retries >= MAX_BOOT_RETRIES) return;
     timer = setTimeout(() => void load(), 1_000 * 2 ** retries++);
   };
   void load(true);

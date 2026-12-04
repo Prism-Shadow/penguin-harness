@@ -141,6 +141,7 @@ describe("an unanswered read and HTTP", () => {
   it.each([
     ["identity_changed", "identity_changed"],
     ["session_revoked", "session_revoked"],
+    ["host_upgrade_required", "host_upgrade_required"],
     ["socket_unserializable", "network_error"],
   ] as const)(
     "does not fall back to HTTP for a local read refused with %s",

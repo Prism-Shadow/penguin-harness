@@ -360,6 +360,13 @@ async function callOverSocket(
     // For other failures, only a closed or unavailable socket permits local read fallback.
     // A call refused on identity change or session revocation must not be reissued over HTTP.
     if (err instanceof Error) {
+      if (err.message === "host_upgrade_required") {
+        throw new ApiError(
+          0,
+          "host_upgrade_required",
+          "API socket requires a host upgrade; update the Desktop app or server",
+        );
+      }
       if (err.message === "identity_changed" || err.message === "session_revoked") {
         throw new ApiError(0, err.message, S.errors.networkError);
       }

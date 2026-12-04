@@ -557,7 +557,11 @@ describe("machines API", () => {
         expect(t.deps.machines.job()?.result).toMatchObject(
           platform === "win32"
             ? { ok: true, installed: "installed", version: "9.9.9" }
-            : { ok: false, step: "restart its server" },
+            : {
+                ok: false,
+                step: "restart its server",
+                message: expect.stringContaining("restart was not attempted"),
+              },
         );
         expect(machinesRepo.get("ssh:nas")).toMatchObject({
           platform,

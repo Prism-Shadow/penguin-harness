@@ -1779,7 +1779,7 @@ export class MachinesService {
       return {
         ok: false,
         step: "restart its server",
-        message: `installed, but ${restarted.detail} The old process is still serving; restart it.`,
+        message: restarted.message,
       };
     }
     return {
@@ -3540,7 +3540,7 @@ export class MachinesService {
     address: string,
     target: RemoteTarget,
     say: Say,
-  ): Promise<{ ok: true } | { ok: false; detail: string }> {
+  ): Promise<{ ok: true } | { ok: false; message: string }> {
     const platform = this.repo.get(address)?.platform ?? null;
     const before = await this.#effects.probe(target, this.#layout, this.#effects.runOn, platform);
     if (before.state.kind === "unreachable") {
@@ -3548,7 +3548,10 @@ export class MachinesService {
         say("The Windows build is installed. Server status is unavailable over this connection.");
         return { ok: true };
       }
-      return { ok: false, detail: before.state.detail };
+      return {
+        ok: false,
+        message: `installed, but could not check server status (${before.state.detail}); restart was not attempted.`,
+      };
     }
     if (before.state.kind !== "running") {
       say("Its server was not running; the new build will be used when it next starts.");
@@ -3559,7 +3562,10 @@ export class MachinesService {
       say(`Restarted on port ${done.port}.`);
       return { ok: true };
     }
-    return { ok: false, detail: done.detail };
+    return {
+      ok: false,
+      message: `installed, but ${done.detail} The old process is still serving; restart it.`,
+    };
   }
 
   // --- the automatic sweeps, run when an App boots ----------------------------------------------

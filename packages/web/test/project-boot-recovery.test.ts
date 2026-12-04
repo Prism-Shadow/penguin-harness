@@ -6,6 +6,7 @@
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createProject } from "../src/api/endpoints";
+import { apiSocket } from "./socket-stand-in";
 import { ProjectProvider, useProject } from "../src/state/project";
 import { mount, unmountAll } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
@@ -161,5 +162,26 @@ describe("ProjectProvider boot recovery", () => {
     await unmount();
     await flush(5_000);
     expect(calls).toBe(before);
+  });
+
+  it("cancels pending boot retry when the socket identity switches during backoff", async () => {
+    apiSocket.identityIs("alice");
+    let calls = 0;
+    stubFetch(({ path }) => {
+      if (path === "/api/projects") {
+        calls += 1;
+        if (calls === 1) throw new TypeError("Failed to fetch");
+        return json({ projects: [{ ...DEFAULT_PROJECT, projectId: "bob_project" }] });
+      }
+      return json({});
+    });
+    const { view } = await mountProject();
+    await flush();
+    expect(calls).toBe(1);
+    apiSocket.identityIs("bob");
+    await flush(10_000);
+    expect(calls).toBe(1);
+    expect(view().projects).toEqual([]);
+    apiSocket.identityChanged();
   });
 });

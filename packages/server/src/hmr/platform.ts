@@ -909,10 +909,11 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
       terminals: () => inner.api.terminals(),
       attachStream: (ws, ref, url, log) => {
         if (!isApiSocketRef(ref)) {
-          // A malformed API ref must not fall through to terminal handling.
+          // A malformed API ref must not fall through to terminal handling; 4026 signals host
+          // upgrade required distinctly from 1008 (session revoked) so clients stop reconnecting.
           if ("apiSocket" in ref && ref.apiSocket === true) {
             return ws.close(
-              1008,
+              4026,
               "API socket requires a host upgrade; update the Desktop app or server",
             );
           }

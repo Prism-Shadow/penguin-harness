@@ -72,7 +72,7 @@ function scripted(script: Script): MachineChannel & { calls: Call[] } {
         : ok(identity());
     }
     if (command.includes("PROCESSOR_ARCHITECTURE")) return ok(identity());
-    if (command.includes("tar -xzf -")) {
+    if (command.includes("tar -xzmf -")) {
       ran = true;
       return ok("");
     }
@@ -164,9 +164,9 @@ describe("installOnRemote", () => {
     expect(calls[1]!.input?.toString("utf8").startsWith("#!/")).toBe(true);
     // The hmr state crosses the same stdin as a tarball, into the hmr directory it was
     // tarred from.
-    expect(calls[2]!.command).toContain('tar -xzf - -C "$HOME/.penguin/data/hmr"');
-    expect(calls[2]!.command).toContain(
-      'mv -f "$HOME/.penguin/data/hmr/harness.json.next" "$HOME/.penguin/data/hmr/harness.json"',
+    expect(calls[2]!.command).toContain('tar -xzmf - -C "$HOME/.penguin/data/hmr"');
+    expect(calls[2]!.command).toMatch(
+      /mv -f "\$HOME\/\.penguin\/data\/hmr\/harness\.json\.[0-9a-f]{12}\.next" "\$HOME\/\.penguin\/data\/hmr\/harness\.json"/,
     );
     expect(calls[2]!.input?.subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b])); // gzip
     // And the machine is asked what it ended up with, which is the only step that can tell
@@ -288,7 +288,7 @@ describe("installOnRemote", () => {
     expect(calls[3]!.command).toContain("& del /q");
     // The store, as stdin to a one-shot tar.
     expect(calls[4]).toMatchObject({ verb: "oneShot" });
-    expect(calls[4]!.command).toContain("tar -xzf -");
+    expect(calls[4]!.command).toContain("tar -xzmf -");
     expect(calls[4]!.input?.subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b]));
   });
 
@@ -333,7 +333,7 @@ describe("installOnRemote", () => {
     expect(outcome).toMatchObject({ kind: "installed" });
     const commands = channel.calls.map((c) => c.command);
     expect(commands.some((c) => c.includes("sh -s"))).toBe(false);
-    expect(commands.filter((c) => c.includes("tar -xzf -"))).toHaveLength(1);
+    expect(commands.filter((c) => c.includes("tar -xzmf -"))).toHaveLength(1);
     expect(commands.at(-1)).toContain("uname -s -m");
   });
 
@@ -483,7 +483,7 @@ describe("installOnRemote", () => {
       channel,
     });
     expect(outcome).toMatchObject({ kind: "installed" });
-    expect(channel.calls.some((c) => c.command.includes("tar -xzf -"))).toBe(false);
+    expect(channel.calls.some((c) => c.command.includes("tar -xzmf -"))).toBe(false);
   });
 
   it("reports the installer's own output on failure", async () => {
@@ -728,7 +728,32 @@ describe("installOnRemote", () => {
       forceInstaller: true,
     });
     expect(outcome).toMatchObject({ kind: "installed" });
-    expect(channel.calls.some((c) => c.command.includes("tar -xzf -"))).toBe(true);
+    expect(channel.calls.some((c) => c.command.includes("tar -xzmf -"))).toBe(true);
+  });
+
+  it("excludes runtime .unpacked/ caches from packed assets and packs in-memory harness bytes", async () => {
+    const hmrDir = path.join(work, "hmr-unpacked-src");
+    const assetsDir = "store/assets/aa11";
+    fs.mkdirSync(path.join(hmrDir, assetsDir, "archives"), { recursive: true });
+    fs.mkdirSync(path.join(hmrDir, assetsDir, ".unpacked", "node-pty"), { recursive: true });
+    fs.writeFileSync(path.join(hmrDir, assetsDir, "archives", "node-pty.tgz"), "archive");
+    fs.writeFileSync(path.join(hmrDir, assetsDir, ".unpacked", "node-pty", "pty.node"), "locked");
+    const manifestA = JSON.stringify({ assets: { dir: assetsDir } });
+    fs.writeFileSync(path.join(hmrDir, "harness.json"), manifestA);
+
+    const packed = await packHmrState(hmrDir, manifestA, "harness.json.deadbeef1234.next");
+    const archive = path.join(work, "unpacked-filter.tgz");
+    fs.writeFileSync(archive, packed);
+    const files: string[] = [];
+    await tar.t({
+      file: archive,
+      onReadEntry: (entry) => {
+        if (entry.type === "File") files.push(entry.path);
+      },
+    });
+    expect(files).toContain("harness.json.deadbeef1234.next");
+    expect(files).toContain(`${assetsDir}/archives/node-pty.tgz`);
+    expect(files.some((f) => f.includes(".unpacked"))).toBe(false);
   });
 
   it.skipIf(process.platform === "win32")(

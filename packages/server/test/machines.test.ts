@@ -488,13 +488,13 @@ describe("ssh / scp invocations", () => {
     // hmr/host.ts reads them: the machine keeps answering with whatever it already had, and
     // the replication reports success while achieving nothing.
     expect(unpackStoreCommand("linux", RELEASE)).toBe(
-      'mkdir -p "$HOME/.penguin/data/hmr" && tar -xzf - -C "$HOME/.penguin/data/hmr" && mv -f "$HOME/.penguin/data/hmr/harness.json.next" "$HOME/.penguin/data/hmr/harness.json"',
+      'mkdir -p "$HOME/.penguin/data/hmr" && tar -xzmf - -C "$HOME/.penguin/data/hmr" && mv -f "$HOME/.penguin/data/hmr/harness.json.next" "$HOME/.penguin/data/hmr/harness.json"',
     );
     expect(unpackStoreCommand("linux", DEV)).toBe(
-      'mkdir -p "$HOME/.penguin-dev/data/hmr" && tar -xzf - -C "$HOME/.penguin-dev/data/hmr" && mv -f "$HOME/.penguin-dev/data/hmr/harness.json.next" "$HOME/.penguin-dev/data/hmr/harness.json"',
+      'mkdir -p "$HOME/.penguin-dev/data/hmr" && tar -xzmf - -C "$HOME/.penguin-dev/data/hmr" && mv -f "$HOME/.penguin-dev/data/hmr/harness.json.next" "$HOME/.penguin-dev/data/hmr/harness.json"',
     );
     expect(unpackStoreCommand("win32", RELEASE)).toBe(
-      '(if not exist "%USERPROFILE%\\.penguin\\data\\hmr" mkdir "%USERPROFILE%\\.penguin\\data\\hmr") & tar -xzf - -C "%USERPROFILE%\\.penguin\\data\\hmr" && move /Y "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json.next" "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json" >nul',
+      '(if not exist "%USERPROFILE%\\.penguin\\data\\hmr" mkdir "%USERPROFILE%\\.penguin\\data\\hmr") & tar -xzmf - -C "%USERPROFILE%\\.penguin\\data\\hmr" && move /Y "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json.next" "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json" >nul',
     );
   });
 
