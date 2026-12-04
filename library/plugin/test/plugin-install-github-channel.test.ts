@@ -45,7 +45,7 @@ import {
   type IndexChannel,
   type IndexDocumentEntry,
 } from "@prismshadow/penguin-library-plugin/registry";
-import { installNamedOrChanneled } from "../src/http/routes/plugins-installed.js";
+import { installNamedOrChanneled } from "../src/routes/plugins-installed.js";
 
 const execFileAsync = promisify(execFile);
 
