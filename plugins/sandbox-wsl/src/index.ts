@@ -52,14 +52,7 @@ import type { TaskKind, WslSettings } from "./tasks.js";
 import { wslReport } from "./report.js";
 import type { WslReport } from "./report.js";
 
-export {
-  bwrapArgs,
-  chdirRoots,
-  isWindowsPath,
-  linuxProgram,
-  mapGuestCommand,
-  toLinuxPath,
-} from "./profile.js";
+export { bwrapArgs, chdirRoots, linuxProgram, toLinuxPath } from "./profile.js";
 export { wslReport } from "./report.js";
 export {
   launchJob,
