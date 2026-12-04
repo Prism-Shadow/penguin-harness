@@ -197,6 +197,8 @@ export class ApiSocket {
    * under Bob's authorization (see `#identityMoved`).
    */
   #generation = 0;
+  /** Server closed with 4026: this host build cannot serve the API socket until upgraded. */
+  #hostUpgradeRequired = false;
   /** The user the current socket was opened for. */
   #openedFor: string | null = null;
   /** This client is closing the socket itself (identity changed, watchdog): not a refusal. */
@@ -250,6 +252,11 @@ export class ApiSocket {
     return this.#state === "unavailable";
   }
 
+  /** Monotonic counter bumped whenever the page's authenticated identity moves. */
+  get generation(): number {
+    return this.#generation;
+  }
+
   /**
    * The API client saw a `/api/me` answer: the identity is known without asking. A socket
    * open for someone else (the cookie was replaced under this tab) is closed, and the calls
@@ -260,7 +267,7 @@ export class ApiSocket {
     this.#identity = Promise.resolve(userId);
     this.#identityUser = userId;
     if (settled !== undefined && settled !== userId) this.#identityMoved();
-    if (this.#ws !== null && this.#openedFor !== userId) this.#closeOnPurpose();
+    if (this.#ws !== null && this.#openedFor !== userId) this.#closeOnPurpose("identity_changed");
   }
 
   /**
@@ -272,7 +279,7 @@ export class ApiSocket {
     this.#identity = null;
     this.#identityUser = undefined;
     this.#identityMoved();
-    this.#closeOnPurpose();
+    this.#closeOnPurpose("identity_changed");
   }
 
   /**
@@ -286,8 +293,11 @@ export class ApiSocket {
     this.#refuseQueued("identity_changed");
   }
 
-  #closeOnPurpose(): void {
+  #closeOnPurpose(reason?: "identity_changed"): void {
     if (this.#ws === null) return;
+    // Do not wait for the close event: an old call's deadline could trigger HTTP fallback.
+    if (reason !== undefined) this.#refuseCalls(reason);
+    if (this.#closingOnPurpose) return;
     this.#closingOnPurpose = true;
     this.#ws.close();
   }
@@ -301,6 +311,10 @@ export class ApiSocket {
    * retried, and what waits for it keeps waiting.
    */
   async ready(): Promise<boolean> {
+    if (this.#hostUpgradeRequired) {
+      this.#refuseQueued("host_upgrade_required");
+      return false;
+    }
     if (this.#state === "open") return true;
     if (this.#state === "unavailable") return this.#noSocket();
     if (this.#state === "closed") {
@@ -351,7 +365,7 @@ export class ApiSocket {
    * way (a fresh client, or a drop that left nothing to carry), the ask opens at once.
    */
   #wake(): void {
-    if (this.#state !== "closed" || this.#reconnect !== null) return;
+    if (this.#hostUpgradeRequired || this.#state !== "closed" || this.#reconnect !== null) return;
     void this.ready();
   }
 
@@ -388,11 +402,9 @@ export class ApiSocket {
    * already arranged: a call arriving during a reconnect's backoff waits for that attempt
    * rather than starting one of its own. A call is never the reason a fetch is opened beside
    * the socket, because every one of those is a browser connection to this origin and a page
-   * has six. Rejects with `socket_closed` when there is no socket to be had at all (this page
-   * has no WebSocket, nobody is signed in, the server cannot be reached), with
-   * `identity_changed` when the page's identity moved before it was sent, or when the socket
-   * drops after the frame was sent — the caller decides what a lost answer means for its
-   * method.
+   * has six. Rejects with `socket_closed` if no socket is available or it drops before
+   * answering, and with `identity_changed` if the page's identity moves while the call is
+   * waiting to be sent or answered.
    */
   call(
     method: string,
@@ -408,8 +420,12 @@ export class ApiSocket {
         reject,
         generation: this.#generation,
       };
-      if (this.#state === "open" && this.#ws !== null) {
+      if (this.#state === "open" && this.#ws !== null && !this.#closingOnPurpose) {
         this.#send(entry);
+        return;
+      }
+      if (this.#hostUpgradeRequired) {
+        reject(new Error("host_upgrade_required"));
         return;
       }
       if (this.#state === "unavailable") {
@@ -534,6 +550,10 @@ export class ApiSocket {
    * socket it waits for one, in silence — there is no second transport for a stream.
    */
   stream(path: string, handlers: StreamHandlers, options: StreamOptions = {}): StreamConnection {
+    if (this.#hostUpgradeRequired) {
+      handlers.onError?.(true);
+      return { close: () => undefined };
+    }
     const entry: StreamEntry = {
       path,
       handlers,
@@ -598,6 +618,7 @@ export class ApiSocket {
     }
     this.#ws = ws;
     this.#openedFor = userId;
+    const generation = this.#generation;
     this.#handshakeDeadline = setTimeout(() => {
       this.#handshakeDeadline = null;
       if (this.#ws !== ws || this.#state !== "connecting") return;
@@ -609,7 +630,7 @@ export class ApiSocket {
       ws.close();
     }, HANDSHAKE_TIMEOUT_MS);
     ws.onopen = () => {
-      if (this.#ws !== ws) return;
+      if (this.#ws !== ws || this.#closingOnPurpose) return;
       this.#handshakeDeadline = this.#clearTimer(this.#handshakeDeadline);
       this.#state = "open";
       this.#attempts = 0;
@@ -641,21 +662,28 @@ export class ApiSocket {
       const opened = this.#state === "open";
       const onPurpose = this.#closingOnPurpose;
       this.#closingOnPurpose = false;
+      const upgradeRequired = event?.code === 4026;
       this.#ws = null;
       this.#openedFor = null;
       this.#state = "closed";
+      if (upgradeRequired) this.#hostUpgradeRequired = true;
       if (this.#watchdog !== null) clearTimeout(this.#watchdog);
       this.#watchdog = null;
-      if (!opened && !onPurpose) {
+      if (!opened && !onPurpose && !upgradeRequired) {
         // A handshake that never opened: forgetting the identity makes the next attempt probe
         // the server over HTTP first, so a server that is down does not read as a server
         // without a socket. The attempt itself is retried on the backoff like any other drop:
         // nothing counts these up, and nothing ends them.
         console.warn(`[api-socket] the handshake did not open: ${this.#lastClose} — ${url}`);
-        this.#identity = null;
       }
+      // A revoked session needs the same probe: the next handshake uses the current cookie.
+      const revoked = event?.code === 1008 && generation === this.#generation;
+      if ((!opened && !onPurpose && !upgradeRequired) || revoked) this.#identity = null;
       this.#settleReady(false);
-      this.#dropped();
+      // Calls queued after an identity change do not belong to this closing socket.
+      this.#dropped(
+        upgradeRequired ? "host_upgrade_required" : revoked ? "session_revoked" : undefined,
+      );
     };
     ws.onerror = () => {
       // onclose follows; nothing to do here that it will not do.
@@ -860,13 +888,33 @@ export class ApiSocket {
     }
   }
 
-  /** The socket is gone: fail the calls, park the streams, and come back on the backoff. */
-  #dropped(): void {
+  #refuseCalls(reason: string): void {
     for (const pending of this.#calls.values()) {
       clearTimeout(pending.deadline);
-      pending.reject(new Error("socket_closed"));
+      pending.reject(new Error(reason));
     }
     this.#calls.clear();
+  }
+
+  /** The socket is gone: fail the calls, park the streams, and come back on the backoff. */
+  #dropped(reason = "socket_closed"): void {
+    if (reason === "host_upgrade_required") {
+      this.#reconnect = this.#clearTimer(this.#reconnect);
+      this.#refuseQueued(reason);
+      this.#refuseCalls(reason);
+      for (const entry of [...this.#streams.values(), ...this.#waiting]) {
+        entry.retry = this.#clearTimer(entry.retry);
+        entry.openDeadline = this.#clearTimer(entry.openDeadline);
+        entry.streamDeadline = this.#clearTimer(entry.streamDeadline);
+        entry.id = null;
+        entry.handlers.onError?.(true);
+      }
+      this.#streams.clear();
+      this.#waiting.clear();
+      return;
+    }
+    if (reason !== "socket_closed") this.#refuseQueued(reason);
+    this.#refuseCalls(reason);
     for (const entry of this.#streams.values()) {
       entry.openDeadline = this.#clearTimer(entry.openDeadline);
       // The stream is off the socket, so its silence is no longer a fact about it: the drop
