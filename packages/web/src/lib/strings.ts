@@ -4564,6 +4564,12 @@ export const zh = {
       custom: "自定义",
       advancedActive: "高级设置生效中",
       advancedHint: "本会话另有屏蔽路径或只读的临时目录，来自沙盒卡片；选择预设会保留它们。",
+      readOnlyApprovalNote: "「放行只读」模式下运行命令需要批准",
+      readOnlyApprovalRule: "「放行只读」仅自动放行只读工具，exec_command 需要手动批准。",
+      readOnlyPickPresetHint: (presetName: string, reopensNetwork: boolean) =>
+        `「放行只读」仅自动放行只读工具，exec_command 需要手动批准。改选「${presetName}」可由沙盒限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
+      readOnlyAdminEnableHint: (presetName: string, reopensNetwork: boolean) =>
+        `「放行只读」仅自动放行只读工具，exec_command 需要手动批准。管理员可在「更多…」中启用「Agent 运行沙箱」并改选「${presetName}」，由沙盒限制文件写入并自动放行工具调用${reopensNetwork ? "（同时会开放网络访问）" : ""}。`,
       blocks: "封住",
       allows: "放开",
       nothing: "无",

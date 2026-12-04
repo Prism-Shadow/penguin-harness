@@ -31,7 +31,13 @@ import type { ConfinedSpawn } from "../../../interfaces/index.js";
 import { runnerLineFilter } from "./runner-lines.js";
 import { CappedTextBuffer, WakeSignal } from "../background/index.js";
 import { sessionShell } from "./shell.js";
-import { pathPrependPrefix } from "./path-prepend.js";
+import {
+  appendPathEnv,
+  pathAppendPrefix,
+  pathPrependPrefix,
+  pathShellPrefix,
+  prependPathEnv,
+} from "./path-prepend.js";
 import { ServiceUrlScanner } from "./service-url.js";
 import { probeGroupListenPorts } from "./port-probe.js";
 
@@ -83,6 +89,14 @@ export interface SpawnOptions {
    */
   pathPrepend?: readonly string[];
   /**
+   * Fallback directories to put at the END of PATH from INSIDE the shell, after the login
+   * profile has assembled PATH (see {@link pathAppendPrefix}), so host tools always win while
+   * bundled tools (such as `rg`) remain reachable when missing from the host PATH. When the
+   * shell has no statement dialect (`fish`, custom `PENGUIN_SHELL`), the directories fall back
+   * to the child environment's PATH tail instead.
+   */
+  pathAppend?: readonly string[];
+  /**
    * Sandbox-confinement seam: receives the exact argv about to be spawned and returns
    * the argv to spawn instead. A throw aborts the spawn — fail-closed — and surfaces as
    * the command's spawn error. The manager binds the Session-level context (the
@@ -120,7 +134,27 @@ export class ManagedSession {
     // `cmd` above keeps the command as the caller wrote it — it is what the host lists and
     // what the model is shown; only the string actually handed to the shell carries the
     // PATH statement in front of it.
-    const prefix = pathPrependPrefix(shell.name, opts.pathPrepend ?? []);
+    const prependDirs = opts.pathPrepend ?? [];
+    const appendDirs = opts.pathAppend ?? [];
+    const prefix = pathShellPrefix(shell.name, prependDirs, appendDirs);
+    // Login shells with a statement dialect (`bash`/`sh`/`zsh`/…, `fish`, `nu`) assemble the
+    // final PATH inside the shell AFTER the login profile runs; non-profile shells (`pwsh`,
+    // `powershell`, `cmd`) and custom basenames assemble PATH directly in `baseEnv` after vault
+    // and control overrides so install paths are never interpolated into shell source text.
+    let baseEnv: NodeJS.ProcessEnv = opts.env;
+    if (prefix === "") {
+      if (prependDirs.length > 0) baseEnv = prependPathEnv(baseEnv, prependDirs);
+      if (appendDirs.length > 0) baseEnv = appendPathEnv(baseEnv, appendDirs);
+    }
+    // Native Windows `cmd.exe` searches the working directory (the model-writable Workspace)
+    // before PATH unless `NoDefaultCurrentDirectoryInExePath` is set in its environment.
+    if (
+      process.platform === "win32" &&
+      shell.name === "cmd" &&
+      !Object.keys(baseEnv).some((k) => k.toUpperCase() === "NODEFAULTCURRENTDIRECTORYINEXEPATH")
+    ) {
+      baseEnv = { ...baseEnv, NoDefaultCurrentDirectoryInExePath: "1" };
+    }
     // The confinement seam runs BEFORE spawn on the exact argv (shell included), so a
     // confiner that cannot enforce its policy aborts the spawn by throwing (fail-closed)
     // rather than letting the command run unconfined. The rewritten argv is spawned in
@@ -134,7 +168,7 @@ export class ManagedSession {
     }
     this.child = spawn(program, confined.argv.slice(1), {
       cwd: opts.cwd,
-      env: confined.env === undefined ? opts.env : { ...opts.env, ...confined.env },
+      env: confined.env === undefined ? baseEnv : { ...baseEnv, ...confined.env },
       detached: SUPPORTS_PROCESS_GROUP, // Become the process-group leader, so the whole group can be signaled
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true, // No flashing console window on Windows (ignored elsewhere)

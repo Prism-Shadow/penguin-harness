@@ -42,8 +42,14 @@ const tar = createRequire(path.join(ROOT, "packages", "server", "package.json"))
 export const GLIBC_FLOOR = "2.28";
 
 const isTar = (name) => /\.(tgz|tar\.gz|tar)$/.test(name);
-/** A file that is, or may carry, a native module: a binding, an archive, an install image. */
-const readable = (name) => name.endsWith(".node") || name.endsWith(".gz") || isTar(name);
+const isLinuxRipgrepPath = (where) =>
+  /(?:^|[/!])(?:@vscode\/)?ripgrep-linux-(?:x64|arm64|ia32|arm)\/bin\/rg$/.test(where);
+/** A file that is, or may carry, a native module or bundled Linux executable. */
+const readable = (name) =>
+  name.endsWith(".node") ||
+  path.posix.basename(name) === "rg" ||
+  name.endsWith(".gz") ||
+  isTar(name);
 
 /** The members of a tar archive (gzipped or not) worth reading here, with their bytes. */
 async function tarMembers(bytes) {
@@ -105,14 +111,33 @@ export async function checkNativeGlibc(paths, { floor = GLIBC_FLOOR, expect = []
         `${where} needs glibc ${newest}, newer than the ${floor} a release supports: ${detail}. It was compiled against a newer glibc than that; build it against ${floor} (node-pty's bindings: scripts/build-linux-pty.sh).`,
       );
     }
-    const dir = /(?:^|[/!])linux-(x64|arm64|ia32|arm)\/[^/!]+$/.exec(where)?.[1];
+    const dir =
+      /(?:^|[/!])linux-(x64|arm64|ia32|arm)\/[^/!]+$/.exec(where)?.[1] ??
+      /(?:^|[/!])(?:@vscode\/)?ripgrep-linux-(x64|arm64|ia32|arm)\/bin\/rg$/.exec(where)?.[1];
     if (dir !== undefined && dir !== elf.machine) {
       problems.push(`${where} sits under linux-${dir} but is built for ${elf.machine}.`);
+    }
+    if (isLinuxRipgrepPath(where)) {
+      if (elf.hasInterp || elf.needed.length > 0) {
+        problems.push(
+          `${where} is dynamically linked (${[elf.hasInterp ? "PT_INTERP" : "", ...elf.needed].filter(Boolean).join(", ")}); bundled Linux rg must remain statically linked.`,
+        );
+      }
+      if (!elf.hasExecutableEntry) {
+        problems.push(`${where} has no executable PT_LOAD segment containing its entry point.`);
+      }
     }
   };
 
   const file = async (where, name, bytes) => {
     if (name.endsWith(".node")) return binding(where, bytes);
+    if (isLinuxRipgrepPath(where)) {
+      if (!isElf(bytes)) {
+        problems.push(`${where}: expected a Linux ELF executable for rg.`);
+        return;
+      }
+      return binding(where, bytes);
+    }
     if (isTar(name)) {
       let members;
       try {

@@ -68,6 +68,7 @@
     "@napi-rs/triples": "^2.2.1",
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/mmsp": "^0.5.12",
+    "@vscode/ripgrep": "^1.18.0",
     "arktype": "^2.2.3",
     "chevrotain": "^13.2.0",
     "detect-libc": "^2.1.2",

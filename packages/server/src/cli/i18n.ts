@@ -171,7 +171,7 @@ const en: Messages = {
     root: "Data root directory (overrides PENGUIN_HOME and ~/.penguin/data)",
     workspace: "Workspace directory; must already exist (defaults to the current directory)",
     approve:
-      "Approval mode: allow-all (auto-approve, default), deny-all (auto-reject), read-only (auto-approve read-only tools, prompt for the rest), always-ask (prompt per tool)",
+      "Approval mode: allow-all (auto-approve, default), deny-all (auto-reject), read-only (auto-approve read-only tools; exec_command still requires approval), always-ask (prompt per tool)",
     thinking: `Thinking level for this session: ${EN_LEVELS} (defaults to the Agent's configured level)`,
     json: "Print raw JSON instead of the rendered output",
     server:
@@ -269,7 +269,7 @@ const zh: Messages = {
     root: "数据根目录（优先于 PENGUIN_HOME 与 ~/.penguin/data）",
     workspace: "Workspace 目录，须为已存在目录（默认当前目录）",
     approve:
-      "审批模式：allow-all（全部放行，缺省）、deny-all（全部拒绝）、read-only（自动放行只读工具，其余仍逐个询问）、always-ask（逐个询问）",
+      "审批模式：allow-all（全部放行，缺省）、deny-all（全部拒绝）、read-only（自动放行只读工具；exec_command 仍需批准）、always-ask（逐个询问）",
     thinking: `本会话的思考等级：${ZH_LEVELS}（缺省用 Agent 配置的等级）`,
     json: "输出原始 JSON，不做渲染",
     server: "要连接的服务器地址（缺省依次取 PENGUIN_API_URL、本机运行中的服务器、自动拉起）",

@@ -147,6 +147,19 @@ for (const { rel, abs } of nodeTypesPayload(path.resolve(pkgDir, "..", "server")
   fs.copyFileSync(abs, dest);
 }
 
+// Bundled ripgrep (`rg`), resolved from `packages/core` and staged beside the server/CLI bundles
+// so `exec_command` finds its PATH fallback inside both a source desktop run and a packaged app.
+const { ripgrepPayload } = await import(
+  pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "ripgrep-payload.mjs")).href
+);
+fs.rmSync(path.join(pkgDir, "dist", "node_modules", "@vscode"), { recursive: true, force: true });
+for (const { rel, abs, exec } of ripgrepPayload(path.resolve(pkgDir, "..", "core"))) {
+  const dest = path.join(pkgDir, "dist", "node_modules", ...rel.split("/"));
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(abs, dest);
+  if (exec) fs.chmodSync(dest, 0o755);
+}
+
 const { posixLauncherScript, windowsLauncherScript } = await import(
   pathToFileURL(launcherModule).href
 );

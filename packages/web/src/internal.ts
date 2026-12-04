@@ -260,6 +260,7 @@ export {
   presetEffects,
   presetPick,
   presetsOf,
+  readOnlyApprovalGuidance,
   sandboxSwitchOff,
 } from "./lib/permission-level";
 export type {
@@ -267,6 +268,7 @@ export type {
   PermissionMenuRow,
   PermissionPick,
   PresetBlock,
+  ReadOnlyApprovalGuidance,
 } from "./lib/permission-level";
 export * from "./lib/plugin-config-event";
 export { randomHex } from "./lib/random-id";

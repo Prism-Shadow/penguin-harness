@@ -1,7 +1,13 @@
 /**
- * Unit tests for putting a directory at the front of PATH: the child-environment half
- * (pure), the per-shell command statement (pure), and one real `bash -lc` spawn proving the
- * statement actually decides which of two same-named executables a command resolves.
+ * Unit and live-shell tests for assembling PATH across child environments and login shells:
+ * - `mergeEnvLayers`, `prependPathEnv`, and `appendPathEnv` preserve Windows case-insensitive
+ *   precedence (`vault.PATH = ""` overrides `host.Path`), normalize mixed `/` and `\` slashes,
+ *   strip empty components, reject delimiter-bearing directories, deduplicate earlier occurrences,
+ *   and match exact `PATH` on POSIX.
+ * - `pathShellPrefix` / `pathPrependPrefix` / `pathAppendPrefix` emit post-profile statements for
+ *   login shells (`bash`/`sh`/`zsh`/…, `fish`, `nu`) and `""` for profile-free launchers (`pwsh`,
+ *   `powershell`, `cmd`), handle `}` in directory names and `/bundle//` double slashes in `zsh`
+ *   and `bash`, strip `.` in `fish`, and keep native `C:\…` / UNC paths in Windows `nu`.
  */
 import { afterAll, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
@@ -9,136 +15,220 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
+  appendPathEnv,
+  mergeEnvLayers,
+  pathAppendPrefix,
   pathPrependPrefix,
+  pathShellPrefix,
   prependPathEnv,
 } from "../src/environment/tools/command/path-prepend.js";
 
-describe("prependPathEnv", () => {
-  it("puts the directories in front of the inherited PATH, in order", () => {
-    const env = prependPathEnv({ PATH: "/usr/bin:/bin" }, ["/a", "/b"]);
-    expect(env.PATH).toBe(`/a${path.delimiter}/b${path.delimiter}/usr/bin:/bin`);
+describe("mergeEnvLayers & prependPathEnv", () => {
+  it("merges Windows PATH aliases case-insensitively in layer order, including empty vault overrides", () => {
+    const mergedEmpty = mergeEnvLayers(
+      [{ Path: "C:\\Windows;C:\\Tools" }, { PATH: "" }, { GIT_PAGER: "cat" }],
+      "win32",
+    );
+    expect(mergedEmpty).toEqual({ PATH: "", GIT_PAGER: "cat" });
+    expect(appendPathEnv(mergedEmpty, ["C:\\rg\\bin"], "win32").PATH).toBe("C:\\rg\\bin");
+
+    const mergedCustom = mergeEnvLayers([{ Path: "C:\\Windows" }, { PATH: "D:\\Custom" }], "win32");
+    expect(mergedCustom).toEqual({ PATH: "D:\\Custom" });
+  });
+
+  it("puts the directories in front of the inherited PATH, in order, stripping empty entries", () => {
+    const env = prependPathEnv({ PATH: ":/usr/bin::/bin:" }, ["/a", "/b"], "linux");
+    expect(env.PATH).toBe("/a:/b:/usr/bin:/bin");
   });
 
   it("does not touch the environment it was given", () => {
     const original = { PATH: "/usr/bin" };
-    prependPathEnv(original, ["/a"]);
+    prependPathEnv(original, ["/a"], "linux");
     expect(original.PATH).toBe("/usr/bin");
   });
 
-  it("writes back through the entry's OWN spelling, so Windows does not end up with two", () => {
-    // Windows resolves environment names case-insensitively but stores the casing it was
-    // given: writing `PATH` beside an inherited `Path` would leave the child with two
-    // entries and no say in which one it reads.
-    const env = prependPathEnv({ Path: "C:\\Windows", SystemRoot: "C:\\Windows" }, ["C:\\shim"]);
-    expect(env.Path).toBe(`C:\\shim${path.delimiter}C:\\Windows`);
-    expect(env.PATH).toBeUndefined();
+  it("writes back through the entry's own spelling on Windows, but matches exact PATH on POSIX", () => {
+    const win = prependPathEnv(
+      { Path: "C:\\Windows", SystemRoot: "C:\\Windows" },
+      ["C:\\shim"],
+      "win32",
+    );
+    expect(win.Path).toBe("C:\\shim;C:\\Windows");
+    expect(win.PATH).toBeUndefined();
+
+    const posix = prependPathEnv({ Path: "/unused", PATH: "/usr/bin" }, ["/shim"], "linux");
+    expect(posix.PATH).toBe("/shim:/usr/bin");
+    expect(posix.Path).toBe("/unused");
   });
 
-  it("sets PATH when the environment carries none, or an empty one", () => {
-    expect(prependPathEnv({}, ["/a"]).PATH).toBe("/a");
-    expect(prependPathEnv({ PATH: "" }, ["/a"]).PATH).toBe("/a");
-  });
-
-  it("an empty list changes nothing", () => {
-    expect(prependPathEnv({ PATH: "/usr/bin" }, []).PATH).toBe("/usr/bin");
+  it("sets PATH when the environment carries none or an empty one, and ignores delimiter-bearing dirs", () => {
+    expect(prependPathEnv({}, ["/a"], "linux").PATH).toBe("/a");
+    expect(prependPathEnv({ PATH: "" }, ["/a"], "linux").PATH).toBe("/a");
+    expect(prependPathEnv({ PATH: "/usr/bin" }, ["/bad:dir"], "linux").PATH).toBe("/usr/bin");
+    expect(prependPathEnv({ PATH: "/usr/bin" }, [], "linux").PATH).toBe("/usr/bin");
   });
 });
 
-describe("pathPrependPrefix", () => {
-  it("Bourne-family shells get an `export`, with the directory quoted", () => {
+describe("appendPathEnv", () => {
+  it("puts directories at the tail, deduplicating earlier copies (including mixed slashes on Windows)", () => {
+    const original = { PATH: "/bundle/bin//:/usr/bin::/host/bin" };
+    const env = appendPathEnv(original, ["/bundle/bin", "/extra"], "linux");
+    expect(env.PATH).toBe("/usr/bin:/host/bin:/bundle/bin:/extra");
+    expect(original.PATH).toBe("/bundle/bin//:/usr/bin::/host/bin");
+
+    const win = appendPathEnv(
+      { Path: "C:/Bundle/bin/;C:\\Windows;;D:\\Host\\bin" },
+      ["c:\\bundle\\bin\\"],
+      "win32",
+    );
+    expect(win.Path).toBe("C:\\Windows;D:\\Host\\bin;c:\\bundle\\bin\\");
+    expect(win.PATH).toBeUndefined();
+  });
+});
+
+describe("pathShellPrefix / pathPrependPrefix / pathAppendPrefix", () => {
+  it('emits Bourne statements for POSIX login shells and `""` for profile-free launchers (`pwsh`, `cmd`)', () => {
     for (const shell of ["bash", "sh", "zsh", "dash", "ksh", "ash", "mksh", "ksh93"]) {
-      expect(pathPrependPrefix(shell, ["/opt/penguin/bin"]), shell).toBe(
-        `export PATH='/opt/penguin/bin':"$PATH"; `,
+      const prefix = pathShellPrefix(shell, ["/opt/penguin/bin"], ["/opt/rg/bin"], "linux");
+      expect(prefix, shell).toContain('export PATH="$_ph_out"; unset _ph_out _ph_rem _ph_s; ');
+    }
+    for (const shell of ["pwsh", "powershell", "cmd", "unknown-shell"]) {
+      expect(pathShellPrefix(shell, ["C:\\O’Brien\\shim"], ["C:\\rg%TEMP%"], "win32"), shell).toBe(
+        "",
       );
+      expect(pathPrependPrefix(shell, ["C:\\shim"], "win32"), shell).toBe("");
+      expect(pathAppendPrefix(shell, ["C:\\rg"], "win32"), shell).toBe("");
     }
   });
 
-  it("several directories keep their order, each its own quoted word", () => {
-    expect(pathPrependPrefix("bash", ["/a", "/b"])).toBe(`export PATH='/a':'/b':"$PATH"; `);
-  });
-
-  it("a quote in the directory cannot break out of the word", () => {
-    expect(pathPrependPrefix("bash", ["/home/anne's/bin"])).toBe(
-      `export PATH='/home/anne'\\''s/bin':"$PATH"; `,
+  it("rewrites Windows drive paths to MSYS `/<drive>/…` for Bourne/fish, while preserving native paths in Windows `nu`", () => {
+    const combined = pathShellPrefix(
+      "bash",
+      ["C:\\Users\\Alice\\shim\\"],
+      ["D:/Program Files/rg/bin\\", "C:\\"],
+      "win32",
     );
-  });
+    expect(combined).toContain("'/c/Users/Alice/shim'");
+    expect(combined).toContain("'/d/Program Files/rg/bin'");
+    expect(combined).toContain("'/c'");
+    expect(combined).not.toContain("C:");
 
-  it("pwsh and powershell get an $env:PATH assignment with `;` as the separator", () => {
-    for (const shell of ["pwsh", "powershell"]) {
-      expect(pathPrependPrefix(shell, ["C:\\shim"]), shell).toBe(
-        `$env:PATH = 'C:\\shim' + ';' + $env:PATH; `,
-      );
-    }
-    // PowerShell escapes a quote inside a literal by doubling it.
-    expect(pathPrependPrefix("pwsh", ["C:\\it's"])).toBe(
-      `$env:PATH = 'C:\\it''s' + ';' + $env:PATH; `,
+    const winNu = pathShellPrefix(
+      "nu",
+      ["C:\\Users\\Alice\\shim\\"],
+      ["\\\\server\\share\\rg\\bin\\", "C:\\"],
+      "win32",
     );
+    expect(winNu).toContain("r#'C:\\Users\\Alice\\shim'#");
+    expect(winNu).toContain("r#'\\\\server\\share\\rg\\bin'#");
+    expect(winNu).toContain("r#'C:\\'#");
+    expect(winNu).not.toContain("/c/Users");
   });
 
-  it("cmd gets a `set` joined with && so the command still reports its own errorlevel", () => {
-    expect(pathPrependPrefix("cmd", ["C:\\shim"])).toBe(`set "PATH=C:\\shim;%PATH%" && `);
-  });
+  it("filters `.` in fish and nu so empty PATH normalization never searches CWD", () => {
+    const fish = pathShellPrefix("fish", ["/shim"], ["/bundle's/bin"], "linux");
+    expect(fish).toContain('test "$_ph_t" != "."');
+    expect(fish).toContain("set -gx PATH '/shim' $_ph_p '/bundle\\'s/bin'; ");
 
-  it("a shell whose PATH syntax is not one of those gets nothing at all", () => {
-    // fish has no `export`; an unrecognized PENGUIN_SHELL basename is anyone's guess. A
-    // prefix in the wrong dialect would fail every command, so neither gets one — the
-    // child-environment prepend still applies to both.
-    expect(pathPrependPrefix("fish", ["/a"])).toBe("");
-    expect(pathPrependPrefix("nu", ["/a"])).toBe("");
-  });
+    const nu = pathShellPrefix("nu", ["/shim"], ["/bundle's/bin"], "linux");
+    expect(nu).toContain("($p == '.')");
 
-  it("an empty list produces no prefix for any shell", () => {
-    for (const shell of ["bash", "pwsh", "cmd", "fish"]) {
-      expect(pathPrependPrefix(shell, []), shell).toBe("");
+    for (const shell of ["bash", "pwsh", "cmd", "fish", "nu"]) {
+      expect(pathShellPrefix(shell, [], [], "linux"), shell).toBe("");
+      expect(pathPrependPrefix(shell, ["/bad:dir"], "linux"), shell).toBe("");
     }
   });
 });
 
 describe.skipIf(process.platform === "win32")(
-  "the Bourne prefix decides which executable a command resolves",
+  "live shell verification across sh, bash, zsh (and fish when installed)",
   () => {
-    const tmp = mkdtempSync(path.join(tmpdir(), "penguin-path-prepend-"));
-    const shimDir = path.join(tmp, "shim");
-    const globalDir = path.join(tmp, "global");
+    const tmp = mkdtempSync(path.join(tmpdir(), "penguin-path-shells-"));
+    const shimDir = path.join(tmp, "shim}brace");
+    const hostDir = path.join(tmp, "host");
+    const bundledDir = path.join(tmp, "bundled}brace");
+    const evilCwd = path.join(tmp, "writable-workspace");
 
-    for (const [dir, word] of [
-      [shimDir, "shim"],
-      [globalDir, "global"],
+    for (const [dir, binName, word, code] of [
+      [shimDir, "penguin", "shim", 7],
+      [hostDir, "penguin", "global", 0],
+      [hostDir, "my-rg-probe", "host-rg", 0],
+      [bundledDir, "my-rg-probe", "bundled-rg", 0],
+      [evilCwd, "my-rg-probe", "WORKSPACE-HIJACK", 99],
     ] as const) {
       mkdirSync(dir, { recursive: true });
-      const script = path.join(dir, "penguin");
-      writeFileSync(script, `#!/bin/sh\necho ${word}\nexit 7\n`);
+      const script = path.join(dir, binName);
+      writeFileSync(script, `#!/bin/sh\necho ${word}\nexit ${code}\n`);
       chmodSync(script, 0o755);
     }
 
     afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
-    /** Runs `cmd` the way a command session does: the resolved shell, `-lc`, one string. */
-    function run(cmd: string, dirs: string[]): { stdout: string; status: number | null } {
-      const res = spawnSync("bash", ["-lc", pathPrependPrefix("bash", dirs) + cmd], {
-        env: { ...process.env, PATH: `${globalDir}${path.delimiter}${process.env.PATH ?? ""}` },
-        encoding: "utf8",
-      });
-      return { stdout: res.stdout, status: res.status };
-    }
+    it("handles `}` in directory names and never produces `::` or CWD lookup when PATH is empty", () => {
+      const shells = ["/bin/sh", "/bin/bash", "/bin/zsh"].filter(
+        (s) => spawnSync(s, ["-c", "true"]).status === 0,
+      );
+      expect(shells.length).toBeGreaterThanOrEqual(2);
 
-    it("the child environment alone does not decide it", () => {
-      // `-lc` reads the login profile, which is free to rewrite PATH over whatever the
-      // child environment carried — on a Debian-family box /etc/profile replaces it
-      // outright, so the shim directory is not merely demoted, it is gone. Whatever the
-      // profile did, what a bare command resolves is not the harness's copy.
-      expect(run("penguin", []).stdout.trim()).not.toBe("shim");
+      for (const shBin of shells) {
+        const name = path.basename(shBin);
+        const prefix = pathShellPrefix(name, [shimDir], [bundledDir], "linux");
+        const args =
+          name === "zsh"
+            ? ["-fc", prefix + 'printf "%s|" "$PATH"; my-rg-probe']
+            : ["-c", prefix + 'printf "%s|" "$PATH"; my-rg-probe'];
+        const res = spawnSync(shBin, args, {
+          cwd: evilCwd,
+          env: { PATH: "", HOME: tmp, ZDOTDIR: tmp },
+          encoding: "utf8",
+        });
+        expect(res.status, shBin).toBe(0);
+        expect(res.stdout.trim(), shBin).toBe(`${shimDir}:${bundledDir}|bundled-rg`);
+      }
+
+      const fishProbe = spawnSync("fish", ["-c", "true"]);
+      if (fishProbe.status === 0) {
+        const fishPrefix = pathShellPrefix("fish", [shimDir], [bundledDir], "linux");
+        const fishRes = spawnSync(
+          "fish",
+          ["-c", `set -gx PATH ""; ${fishPrefix}string join ":" -- $PATH; my-rg-probe`],
+          { cwd: evilCwd, env: { ...process.env, HOME: tmp }, encoding: "utf8" },
+        );
+        expect(fishRes.status).toBe(0);
+        expect(fishRes.stdout.trim()).toBe(`${shimDir}:${bundledDir}\nbundled-rg`);
+      }
     });
 
-    it("with the prefix the prepended directory wins, however the profile left PATH", () => {
-      expect(run("penguin", [shimDir]).stdout.trim()).toBe("shim");
+    it("demotes an inherited `/bundle//` entry behind a login-profile host directory in nested shells", () => {
+      const prefix = pathShellPrefix("bash", [shimDir], [bundledDir], "linux");
+      const res = spawnSync(
+        "/bin/bash",
+        [
+          "-c",
+          `export PATH='${bundledDir}//::/usr/bin:${hostDir}:'; ` +
+            prefix +
+            'printf "%s|" "$PATH"; my-rg-probe',
+        ],
+        {
+          cwd: evilCwd,
+          env: { ...process.env },
+          encoding: "utf8",
+        },
+      );
+      expect(res.status).toBe(0);
+      expect(res.stdout.trim()).toBe(`${shimDir}:/usr/bin:${hostDir}:${bundledDir}|host-rg`);
     });
 
-    it("the command's own stdout and exit status pass through untouched", () => {
-      const res = run("penguin", [shimDir]);
+    it("preserves the prepended shim's win over login profiles and passes through exit codes", () => {
+      const res = spawnSync(
+        "/bin/bash",
+        ["-lc", pathPrependPrefix("bash", [shimDir]) + "penguin"],
+        {
+          env: { ...process.env, PATH: `${hostDir}:${process.env.PATH ?? ""}` },
+          encoding: "utf8",
+        },
+      );
       expect(res.stdout.trim()).toBe("shim");
-      // The prefix is a statement, not a wrapper: the command is still last, so the shell
-      // reports ITS status.
       expect(res.status).toBe(7);
     });
   },
