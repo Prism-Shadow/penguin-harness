@@ -12,8 +12,8 @@ import { stampThrough } from "../../../library/db/test/db-migrations-fixtures.js
 import { SCHEMA_SQL } from "@prismshadow/penguin-library-db/schema";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { SessionSandbox } from "../src/api/types.js";
-import { SandboxService } from "../src/sandbox/index.js";
+import type { SessionSandbox } from "@prismshadow/penguin-library-session";
+import { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
 import {
   applySandboxPick,
   sessionSandboxOf,
@@ -212,7 +212,8 @@ type ApiSession = { sessionId: string; approvalMode: string; sandbox: SessionSan
 
 /** A fresh app, an admin, and an owner's Project with a model, to create Sessions in. */
 async function ownerProject(id: string) {
-  const { apiClient, createTestApp, loginAdmin, provisionUser } = await import("./helpers.js");
+  const { apiClient, createTestApp, loginAdmin, provisionUser } =
+    await import("@prismshadow/penguin-server/test-helpers");
   const t = await createTestApp();
   const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
   const owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
