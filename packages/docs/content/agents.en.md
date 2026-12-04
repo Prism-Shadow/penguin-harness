@@ -226,7 +226,7 @@ The switches and prompts for the vault, Skills, memory and scheduled tasks secti
 | `model.max_tokens` | The output token limit per request |
 | `model.thinking_level` | `low`, `medium`, `high`, `xhigh` or `max`. A new agent uses `medium`. `xhigh` and `max` behave like the tier below them on some models. An agent that stored the old `none` tier keeps it, but it is no longer offered |
 | `model.timeoutMs` | How long to wait between events from the model provider, in milliseconds; not a limit on the whole request |
-| `max_context_length` | The context size that triggers compaction |
+| `max_context_length` | The context size that triggers compaction; leave empty ("Automatic") to derive it from each Session's model window, or set `-1` to turn it off |
 | `max_session_turns` | The number of turns that triggers compaction |
 | `mode` | `summarize` (the default) has the model summarize the old context and continues from the summary in a fresh window; `discard` drops the old context without a summary |
 | `prompt` | The prompt used to summarize the context |

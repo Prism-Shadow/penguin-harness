@@ -195,6 +195,7 @@ import type {
   StorageUsage,
 } from "@penguinharness/storage/types";
 import type { AmspRecord } from "./types";
+import { resolveCompactionThreshold } from "@prismshadow/penguin-core/context-limits";
 
 type Ctx = RequestContext;
 
@@ -974,14 +975,22 @@ router
       const next = { ...current.config } as Record<string, unknown>;
       for (const [key, value] of Object.entries(config)) {
         const previous = next[key];
-        next[key] =
-          typeof value === "object" &&
-          value !== null &&
-          !Array.isArray(value) &&
-          typeof previous === "object" &&
-          previous !== null
-            ? { ...(previous as Record<string, unknown>), ...(value as Record<string, unknown>) }
-            : value;
+        if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+          const base =
+            typeof previous === "object" && previous !== null && !Array.isArray(previous)
+              ? (previous as Record<string, unknown>)
+              : {};
+          const merged: Record<string, unknown> = {
+            ...base,
+            ...(value as Record<string, unknown>),
+          };
+          if (key === "compaction" && merged.maxContextLength === null) {
+            delete merged.maxContextLength;
+          }
+          next[key] = merged;
+        } else {
+          next[key] = value;
+        }
       }
       current.config = next as unknown as AgentConfigResponse["config"];
       const agent = agentOf(ctx);
@@ -1759,7 +1768,23 @@ router
     if (!session) notFound("Session");
     return { session };
   })
-  .get("/api/sessions/:sessionId/context", ({ store }): SessionContextResponse => store.f.context);
+  .get("/api/sessions/:sessionId/context", ({ store, params }): SessionContextResponse => {
+    const session = store.session(params.sessionId!);
+    if (!session) return store.f.context;
+    const agentConfig = store.f.agentConfigs[session.agentId]?.config;
+    const model = store.f.models.models.find(
+      (m) => m.provider === session.provider && m.modelId === session.modelId,
+    );
+    const info = resolveCompactionThreshold(
+      agentConfig?.compaction?.maxContextLength,
+      model?.contextWindow,
+    );
+    return {
+      ...store.f.context,
+      compactionThreshold: info.threshold,
+      compactionThresholdMode: info.mode,
+    };
+  });
 
 // ---------------------------------------------------------------------------------------------
 // Traces

@@ -2061,6 +2061,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     ],
     contextClosed: false,
     compactionThreshold: 800_000,
+    compactionThresholdMode: "manual",
   };
 
   // Thirty days of usage: the docs Agent most days on the default model, the notes Agent on

@@ -7,6 +7,7 @@ import {
   latestConversation,
   machineForSession,
   noteSessionSeen,
+  onModelsChanged,
   scoped,
   toastApiError,
   withoutOrgSessions,
@@ -226,14 +227,14 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // judged against. A failed fetch leaves both unset (the picker shows an em dash until picked;
   // the ring falls back to the model window and the notice stays down).
   const [agentThinkingLevel, setAgentThinkingLevel] = useState("");
-  const [compactionLimit, setCompactionLimit] = useState<number | undefined>(undefined);
+  const [compactionLimit, setCompactionLimit] = useState<number | null | undefined>(undefined);
   // Cleared on an Agent switch only. A plain refresh must not blank values that are about to
   // come back unchanged: doing that inside the fetch effect would flash the thinking picker's
   // em dash and drop the ring to the window basis on every refetch.
   useEffect(() => {
     setAgentThinkingLevel("");
     setCompactionLimit(undefined);
-  }, [projectId, selectedAgentId]);
+  }, [projectId, selectedAgentId, selectedAgentMachine]);
   // Re-read on focus as well as on an Agent switch: the threshold is edited on another page, so
   // the value this composer holds can go stale under it. Routing to the settings page and back
   // remounts this page and refetches anyway; the focus listener covers the other tab editing the
@@ -249,17 +250,21 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     if (!projectId || !selectedAgentId) return;
     let cancelled = false;
     api
-      .getAgentConfig(projectId, selectedAgentId, null)
+      .getAgentConfig(projectId, selectedAgentId, selectedAgentMachine)
       .then((res) => {
         if (cancelled) return;
         setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
         setCompactionLimit(configuredCompactionLimit(res.config.compaction?.maxContextLength));
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (cancelled) return;
+        setAgentThinkingLevel("");
+        setCompactionLimit(undefined);
+      });
     return () => {
       cancelled = true;
     };
-  }, [projectId, selectedAgentId, agentConfigTick]);
+  }, [projectId, selectedAgentId, selectedAgentMachine, agentConfigTick]);
   /**
    * Commits the threshold the context panel's cutter proposed, then re-reads the Agent config
    * this page holds so the ring, the cutter and the small-window notice all move together.
@@ -270,14 +275,14 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
    * the value the user typed.
    */
   const onChangeCompactionLimit = useCallback(
-    async (maxContextLength: number): Promise<void> => {
+    async (maxContextLength: number | null): Promise<void> => {
       if (!projectId || !selectedAgentId) return;
       try {
         await api.putAgentConfig(
           projectId,
           selectedAgentId,
           { config: { compaction: { maxContextLength } } },
-          null,
+          selectedAgentMachine,
         );
       } catch (e) {
         toastApiError(e);
@@ -285,9 +290,13 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       }
       setCompactionLimit(configuredCompactionLimit(maxContextLength));
       setAgentConfigTick((n) => n + 1);
-      toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
+      toastSuccess(
+        maxContextLength === null
+          ? S.chat.contextThresholdSavedAuto
+          : S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)),
+      );
     },
-    [projectId, selectedAgentId],
+    [projectId, selectedAgentId, selectedAgentMachine],
   );
 
   // The Session list is paged: a deep-linked Session (old bookmark, cross-page jump) may sit
@@ -828,6 +837,33 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     return () => {
       cancelled = true;
       window.removeEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
+    };
+  }, [projectId]);
+
+  // Refetch model metadata in place (without blanking `models` first) when the Project's model
+  // table changes in this tab (`onModelsChanged`), via SSE (`credentials_updated`), or on window
+  // focus so an edited `contextWindow` updates the composer gauge immediately.
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    const refreshModels = () => {
+      api
+        .getModels(projectId, null)
+        .then((res) => {
+          if (!cancelled) setModels(scoped(projectId, res));
+        })
+        .catch(() => undefined);
+    };
+    const stopModelsChanged = onModelsChanged((changedId) => {
+      if (changedId === projectId) refreshModels();
+    });
+    window.addEventListener("penguin-credentials-updated", refreshModels);
+    window.addEventListener("focus", refreshModels);
+    return () => {
+      cancelled = true;
+      stopModelsChanged();
+      window.removeEventListener("penguin-credentials-updated", refreshModels);
+      window.removeEventListener("focus", refreshModels);
     };
   }, [projectId]);
 

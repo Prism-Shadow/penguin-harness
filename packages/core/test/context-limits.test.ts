@@ -1,7 +1,13 @@
 /**
- * Window-derived request limits (llm/context-limits.ts, issue #218): the per-request
- * output-cap arithmetic, the input-size estimator it feeds on, and the window-derived
- * compaction threshold. All pure functions — no timers, no network.
+ * Window-derived request limits (llm/context-limits.ts):
+ *
+ * - Given a Session reaching its compaction threshold, the per-request output clamp leaves room
+ *   under the context window for a summary request.
+ * - Given an unset `compaction.max_context_length`, `resolveCompactionThreshold` reports
+ *   `automatic` at `min(256,000, W - reserve(W))` for the model's usable window `W` (an unusable
+ *   window assumes 128,000).
+ * - Given a positive manual `max_context_length`, only the window reserve caps the threshold, even
+ *   above 256,000; `<= 0` disables context-size compaction and non-finite values read as unset.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -14,6 +20,7 @@ import {
   approximateTokens,
   effectiveMaxContextLength,
   effectiveMaxOutputTokens,
+  resolveCompactionThreshold,
   resolveContextWindow,
 } from "../src/llm/context-limits.js";
 import { toolCallOutput, userText } from "@prismshadow/amsp/records";
@@ -226,5 +233,71 @@ describe("compactionReserve on the smallest usable windows", () => {
     expect(effectiveMaxContextLength(256000, 4096)).toBe(2048);
     expect(effectiveMaxContextLength(256000, 8192)).toBe(4096);
     expect(effectiveMaxContextLength(256000, 16384)).toBe(8192);
+  });
+});
+
+describe("resolveCompactionThreshold (automatic, manual and disabled thresholds)", () => {
+  it("Given an unset threshold, When resolved, Then reports automatic at min(256,000, window minus reserve)", () => {
+    expect(resolveCompactionThreshold(undefined, 1_000_000)).toEqual({
+      mode: "automatic",
+      threshold: 256_000,
+    });
+    expect(resolveCompactionThreshold(null, 200_000)).toEqual({
+      mode: "automatic",
+      threshold: 175_000,
+    });
+    expect(resolveCompactionThreshold(undefined, 32_768)).toEqual({
+      mode: "automatic",
+      threshold: 24_576,
+    });
+  });
+
+  it("Given an unknown or implausibly small window, When resolved automatically, Then assumes 128,000", () => {
+    expect(resolveCompactionThreshold(undefined, undefined)).toEqual({
+      mode: "automatic",
+      threshold: 112_000,
+    });
+    expect(resolveCompactionThreshold(undefined, 2_048)).toEqual({
+      mode: "automatic",
+      threshold: 112_000,
+    });
+  });
+
+  it("Given a positive manual threshold or <= 0, When resolved, Then caps it at the window reserve or disables compaction", () => {
+    // A manual value may sit above the automatic 256,000 bound on a roomy window.
+    expect(resolveCompactionThreshold(600_000, 1_048_576)).toEqual({
+      mode: "manual",
+      threshold: 600_000,
+    });
+    expect(resolveCompactionThreshold(600_000, 200_000)).toEqual({
+      mode: "manual",
+      threshold: 175_000,
+    });
+    expect(resolveCompactionThreshold(1_000.7, 200_000)).toEqual({
+      mode: "manual",
+      threshold: 1_000,
+    });
+    expect(resolveCompactionThreshold(-1, 1_048_576)).toEqual({
+      mode: "disabled",
+      threshold: null,
+    });
+    expect(resolveCompactionThreshold(0, 1_048_576)).toEqual({
+      mode: "disabled",
+      threshold: null,
+    });
+    expect(resolveCompactionThreshold(Number.NEGATIVE_INFINITY, 1_048_576)).toEqual({
+      mode: "disabled",
+      threshold: null,
+    });
+    expect(resolveCompactionThreshold(Number.POSITIVE_INFINITY, 1_048_576)).toEqual({
+      mode: "automatic",
+      threshold: 256_000,
+    });
+    expect(resolveCompactionThreshold(Number.NaN, 1_048_576)).toEqual({
+      mode: "automatic",
+      threshold: 256_000,
+    });
+    expect(effectiveMaxContextLength(undefined, 1_048_576)).toBe(256_000);
+    expect(effectiveMaxContextLength(-1, 1_048_576)).toBe(-1);
   });
 });

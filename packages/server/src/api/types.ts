@@ -120,6 +120,8 @@ import type {
   ThinkingLevelName,
   ToolDefinitionConfig,
 } from "@prismshadow/penguin-core/interfaces";
+import type { CompactionThresholdMode } from "@prismshadow/penguin-core/context-limits";
+export type { CompactionThresholdMode };
 // Build/harness identity is not an interface contract — it ships from the barrel (core's version-info.ts).
 import type { HarnessInfo, VersionReport, HarnessHistory } from "@prismshadow/penguin-core";
 import type { IfacesDiff } from "@prismshadow/penguin-hmr";
@@ -2365,12 +2367,20 @@ export type {
 /** `GET /api/sessions/:id/context`: the message-derived composition plus where compaction will fire. */
 export interface SessionContextResponse extends SessionContextParts {
   /**
-   * Occupancy (tokens) at which this Session's next Request triggers context compaction: the
-   * Agent's configured `compaction.max_context_length`, capped by what the model's context window
-   * leaves room for. Null when compaction is disabled, when the Agent's config could not be read,
-   * or when the derived threshold is not below the window — nothing to mark inside the gauge.
+   * Occupancy (tokens) at which this Session's next Request triggers context compaction: derived
+   * automatically from the active model's `context_window` when `compaction.max_context_length`
+   * is unset, or the Agent's manual threshold capped by what the
+   * model's window leaves room for. Null when compaction is disabled (`<= 0`) or when the Agent's
+   * config could not be read.
    */
   compactionThreshold: number | null;
+  /**
+   * How `compactionThreshold` was resolved: `"automatic"` when `compaction.max_context_length` is
+   * unset, `"manual"` when a positive threshold is configured, `"disabled"` when `<= 0`, or `null`
+   * when the Agent's config could not be read. Optional for backward compatibility with older
+   * servers or test fixtures.
+   */
+  compactionThresholdMode?: CompactionThresholdMode | null;
 }
 
 /** Duration span of a single LLM Request (request_begin/request_end paired by proximity). */

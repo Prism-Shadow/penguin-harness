@@ -644,13 +644,48 @@ function lastSessionTokens(messages: AmspRecord[]): TokenCounts {
   return emptyTokenCounts();
 }
 
-/** The request.total from the last token_usage (context usage figure; 0 if none). */
+/**
+ * The `request.total` from the last completed ordinary request's `token_usage` (`> 0`), ignoring
+ * compaction-span requests, failed/retried attempts, and zero reports (0 if none).
+ */
 function lastRequestTotalOf(messages: AmspRecord[]): number {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const msg = messages[i]!;
+  let lastTotal = 0;
+  let inCompaction = false;
+  let inRequest = false;
+  let pendingTotal: number | null = null;
+  for (const msg of messages) {
     if (!isEventMessage(msg)) continue;
-    const p = msg.payload as Partial<TokenUsagePayload>;
-    if (p.type === "token_usage" && p.request) return p.request.total;
+    const p = msg.payload as {
+      type?: string;
+      status?: string;
+      request?: { total?: number };
+    };
+    if (p.type === "compaction_begin") {
+      inCompaction = true;
+      pendingTotal = null;
+    } else if (p.type === "compaction_end") {
+      inCompaction = false;
+      pendingTotal = null;
+    } else if (p.type === "request_begin") {
+      if (!inCompaction) {
+        inRequest = true;
+        pendingTotal = null;
+      }
+    } else if (p.type === "token_usage" && !inCompaction) {
+      const total = p.request?.total;
+      if (typeof total === "number" && Number.isFinite(total) && total > 0) {
+        if (inRequest) pendingTotal = total;
+        else lastTotal = total;
+      }
+    } else if (p.type === "request_end") {
+      if (!inCompaction && inRequest) {
+        if (p.status === "completed" && pendingTotal !== null) {
+          lastTotal = pendingTotal;
+        }
+        inRequest = false;
+        pendingTotal = null;
+      }
+    }
   }
-  return 0;
+  return lastTotal;
 }

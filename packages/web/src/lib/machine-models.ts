@@ -17,6 +17,7 @@
 import { useEffect, useState } from "react";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
+import { onModelsChanged } from "./default-models-request";
 import { machineLink } from "./machine-link";
 import { useMachines } from "../state/machines";
 
@@ -37,6 +38,22 @@ export function useMachineModels(
   const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
   const key = projectId === null || machineId === null ? null : keyOf(projectId, machineId);
   const [latest, setLatest] = useState<{ key: string; models: ModelsResponse } | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  useEffect(() => {
+    if (projectId === null || machineId === null) return;
+    const bump = () => setRefreshTick((n) => n + 1);
+    const stopModelsChanged = onModelsChanged((changedId) => {
+      if (changedId === projectId) bump();
+    });
+    window.addEventListener("penguin-credentials-updated", bump);
+    window.addEventListener("focus", bump);
+    return () => {
+      stopModelsChanged();
+      window.removeEventListener("penguin-credentials-updated", bump);
+      window.removeEventListener("focus", bump);
+    };
+  }, [projectId, machineId]);
 
   useEffect(() => {
     if (key === null || projectId === null || machineId === null || link !== "connected") return;
@@ -53,7 +70,7 @@ export function useMachineModels(
     return () => {
       cancelled = true;
     };
-  }, [key, projectId, machineId, link]);
+  }, [key, projectId, machineId, link, refreshTick]);
 
   if (key === null) return null;
   return latest?.key === key ? latest.models : (answered.get(key) ?? null);

@@ -64,6 +64,61 @@ export function publishCredentialsUpdated(deps: ModelsRouteDeps, projectId: stri
   }
 }
 
+function canonicalizeJsonValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeJsonValue);
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => [k, canonicalizeJsonValue(v)]);
+    return Object.fromEntries(entries);
+  }
+  return value;
+}
+
+function stripProviderTimestamps(providers: unknown): unknown {
+  if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
+    return providers;
+  }
+  return Object.fromEntries(
+    Object.entries(providers as Record<string, unknown>).map(([k, v]) => {
+      if (v === null || typeof v !== "object" || Array.isArray(v)) return [k, v];
+      const { created_at: _createdAt, ...rest } = v as Record<string, unknown>;
+      return [k, rest];
+    }),
+  );
+}
+
+/**
+ * Fingerprint of the fields in `.project_config.toml` that shape an already-loaded Session
+ * runtime's client, credential and capabilities. `pricing` and `display_name` never reach a
+ * runtime, and `context_window` is re-read from disk at each compaction checkpoint and request,
+ * so an edit to only those three leaves cached Session runtimes in place.
+ */
+export function runtimeModelConfigFingerprint(table: Record<string, unknown>): string {
+  const models = Array.isArray(table.models)
+    ? table.models.map((entry) => {
+        if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return entry;
+        const {
+          pricing: _pricing,
+          context_window: _contextWindow,
+          display_name: _displayName,
+          created_at: _createdAt,
+          ...rest
+        } = entry as Record<string, unknown>;
+        return rest;
+      })
+    : table.models;
+  return JSON.stringify(
+    canonicalizeJsonValue([
+      models,
+      stripProviderTimestamps(table.providers),
+      table.default_model,
+      table.vision_model,
+    ]),
+  );
+}
+
 /**
  * EVERYTHING that follows a change to a Project's model config, in one place, so that no
  * path that writes it can forget one of the three: the whole-table PUT, the default switch,
@@ -78,8 +133,14 @@ export function publishCredentialsUpdated(deps: ModelsRouteDeps, projectId: stri
  *   reach them or their Sessions keep failing on the old one — or start on the wrong default.
  *   Not awaited: the person editing is not the one who should wait for a set of ssh tunnels.
  */
-export function modelConfigChanged(deps: ModelsRouteDeps, projectId: string): void {
-  deps.manager.invalidateProjectRuntimes(projectId);
+export function modelConfigChanged(
+  deps: ModelsRouteDeps,
+  projectId: string,
+  opts?: { invalidateRuntimes?: boolean },
+): void {
+  if (opts?.invalidateRuntimes !== false) {
+    deps.manager.invalidateProjectRuntimes(projectId);
+  }
   publishCredentialsUpdated(deps, projectId);
   void deps.machines.syncConfigEverywhere(projectId);
 }
@@ -327,8 +388,14 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
     const req = parseModelsUpdate(await readJson(c));
+    const before = await deps.projectConfigService.readRaw?.(projectId).catch(() => undefined);
     const res = await deps.projectConfigService.updateModels(projectId, req);
-    modelConfigChanged(deps, projectId);
+    const after = await deps.projectConfigService.readRaw?.(projectId).catch(() => undefined);
+    const invalidateRuntimes =
+      before === undefined ||
+      after === undefined ||
+      runtimeModelConfigFingerprint(before) !== runtimeModelConfigFingerprint(after);
+    modelConfigChanged(deps, projectId, { invalidateRuntimes });
     return c.json(res);
   });
 

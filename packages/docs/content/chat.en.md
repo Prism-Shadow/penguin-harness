@@ -329,7 +329,7 @@ Under **Processes**, the details card lists the background processes the convers
 
 ## Manage the context
 
-The context ring at the right of the toolbar shows how full the context is, measured against the point where compaction starts: the agent's `compaction.max_context_length`, capped by what the model's window allows. It turns amber past 80% and red past 95%. Right after a compaction, the ring is empty until the next request reports the usage.
+The context ring at the right of the toolbar shows how full the context is, measured against the point where compaction starts: derived automatically from the model's window when the agent sets no threshold, or the agent's manual `compaction.max_context_length` capped by what the model's window allows. It turns amber past 80% and red past 95%. Right after a compaction, the ring is empty until the next request reports the usage.
 
 Select the ring to open the context panel:
 
@@ -341,11 +341,11 @@ The dashed marker on the bar is the compaction threshold. The hatched stretch pa
 
 ### Change the compaction threshold
 
-1. Drag the dashed marker, or focus it and press the left and right arrow keys: each press moves 1,000 Tokens, or 10,000 with Shift.
-2. Release, or press Enter. The **Change the compaction threshold** dialog opens, and you can still edit the number. Esc cancels.
-3. Confirm. The threshold is saved to the agent and applies to this conversation at once, even mid-run.
+1. Drag the dashed marker, focus it and press the left and right arrow keys (1,000 Tokens per press, or 10,000 with Shift), or select the threshold readout below the bar.
+2. Release, or press Enter. The **Change the compaction threshold** dialog opens, where you can edit the number, clear the field, or select **Use automatic** when a manual value is stored (or size compaction is off). Esc cancels.
+3. Select **Save** after editing or clearing the field (**Use automatic** saves right away). The change is saved to the agent and applies to this conversation at once, even mid-run.
 
-A value above the model's window is accepted, with a note that the window's size is what takes effect. When the model's window is already smaller than the agent's threshold, a notice above the composer says so, with **Open agent settings** and **Dismiss**. The same place tells you when the provider refused a request and the conversation went on from a Trace hand-off note: the model's context window is probably set larger than the provider serves, so correct it or lower the threshold (see [When the provider refuses a request](/configuration#when-the-provider-refuses-a-request)). Only one of the two notices shows at a time.
+A manual value above the model's usable window limit is accepted, with a note naming the threshold that takes effect after the window's reserve. When the model's window is smaller than a manual threshold on the agent, a notice above the composer says so, with **Open agent settings** and **Dismiss** (automatic thresholds fit the window and raise no notice). The same place tells you when the provider refused a request and the conversation went on from a Trace hand-off note: the model's context window is probably set larger than the provider serves, so correct it or lower the threshold (see [When the provider refuses a request](/configuration#when-the-provider-refuses-a-request)). Only one of the two notices shows at a time.
 
 ## Organize the conversation list
 

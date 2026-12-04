@@ -2235,7 +2235,9 @@ export const zh = {
     timeoutMsHint: "等待上游下一个事件的空闲上限，毫秒；不是整次请求的总时长上限",
     compaction: "上下文压缩",
     maxContextLength: "上下文 Token 阈值",
-    maxContextLengthHint: "触发压缩的上下文阈值",
+    maxContextLengthPlaceholder: "自动",
+    maxContextLengthHint:
+      "触发压缩的上下文阈值。留空则按当前模型的上下文窗口自动推导；设为 -1 关闭按上下文大小触发的压缩",
     maxSessionTurns: "会话轮数阈值",
     maxSessionTurnsHint: "触发压缩的轮数阈值",
     compactionMode: "压缩方式",
@@ -5042,8 +5044,11 @@ export const zh = {
     contextPartToolRequests: "工具请求",
     contextPartToolResults: "工具结果",
     contextTopTools: "工具用量 Top 5",
-    /** Under the bar: the model window the bar is scaled to. */
+    /** Under the bar: the active compaction threshold mode and the model window the bar is scaled to. */
     contextWindowIs: (n: string): string => `最大上下文 ${n}`,
+    contextThresholdAutoIs: (n: string): string => `自动 ${n}`,
+    contextThresholdManualIs: (n: string): string => `手动 ${n}`,
+    contextThresholdDisabled: "按大小压缩已关闭",
     contextTopToolsHint: "按每个工具的调用与结果所占上下文排序（工具定义计入「工具定义」一项）",
     contextTopFiles: "文件用量 Top 5",
     contextTopFilesHint:
@@ -5059,19 +5064,24 @@ export const zh = {
     /** The dashed cutter on the panel's bar: its accessible name, and its tooltip naming the threshold it stands on. */
     contextThresholdCutter: "压缩阈值",
     contextThresholdHover: (n: string): string => `压缩阈值 ${n}（拖动可调整）`,
+    contextThresholdHoverAuto: (n: string): string => `自动压缩阈值 ${n}（拖动改为手动）`,
     /** Tooltip of the hatched stretch of the bar past the cutter: room the model has, unusable before compaction fires. */
     contextBeyondThreshold: "压缩阈值之上的空间：压缩会先触发，这部分暂时用不到",
     /** Confirmation for a dragged (or arrowed) threshold: dialog name, body (agent name + the threshold being replaced), the editable field and its rejection, the note when the model window will cut the typed value down, and the toast on success. */
     contextThresholdTitle: "修改压缩阈值",
     contextThresholdBody: (agentName: string, old: string): string =>
       `把 ${agentName} 的压缩阈值从 ${old} 改为下面的值？立即生效，包括正在进行的对话。`,
+    contextThresholdBodyAuto: (agentName: string, current: string): string =>
+      `把 ${agentName} 的压缩阈值设为手动值（当前模型自动推导为 ${current}）？留空则保持自动，立即生效，包括正在进行的对话。`,
+    contextThresholdUseAutomatic: "恢复自动",
     contextThresholdField: "压缩阈值（token）",
     contextThresholdInvalid: "必须是大于 0 的整数",
-    contextThresholdCapped: (n: string): string => `超出模型窗口，实际生效的阈值是 ${n}`,
+    contextThresholdCapped: (n: string): string => `超出窗口可用上限，实际生效的阈值是 ${n}`,
     contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
+    contextThresholdSavedAuto: "压缩阈值已恢复为自动，立即生效",
     /** Composer notice: the model's window is below the Agent's configured compaction threshold; n = window, m = threshold. */
     contextWindowUnderThreshold: (n: string, m: string): string =>
-      `当前模型的上下文窗口 ${n} 小于本 Agent 的压缩阈值 ${m}，压缩实际会在窗口边缘触发。拖动上下文面板里的虚线或在 Agent 设置中把阈值调到窗口以下，立即生效。`,
+      `当前模型的上下文窗口 ${n} 小于本 Agent 的压缩阈值 ${m}，压缩实际会在窗口预留以内触发。拖动上下文面板里的虚线或在 Agent 设置中把阈值调到窗口以下，立即生效。`,
     contextWindowUnderThresholdAction: "打开 Agent 设置",
     contextWindowUnderThresholdDismiss: "忽略",
     /**

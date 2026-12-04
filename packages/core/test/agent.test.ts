@@ -1124,6 +1124,68 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     }
   });
 
+  it("Given a newly initialized Agent without max_context_length, When the model's window or the Session's model changes, Then the automatic compaction threshold updates live", async () => {
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "google",
+      model_id: "gemini-200k",
+      context_window: 200_000,
+    });
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "openai",
+      model_id: "gpt-32k",
+      context_window: 32_768,
+    });
+    await setProviderConnection(tmpRoot, DEFAULT_PROJECT_ID, "google", {
+      api_key: "sk-google",
+      base_url: "http://127.0.0.1:9",
+    });
+    await setProviderConnection(tmpRoot, DEFAULT_PROJECT_ID, "openai", {
+      api_key: "sk-openai",
+      base_url: "http://127.0.0.1:9",
+    });
+
+    const agent = await createAgent();
+    const rawYaml = parseYaml(
+      await fs.readFile(systemConfigPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "utf8"),
+    ) as SystemConfig;
+    expect(rawYaml.compaction?.max_context_length).toBeUndefined();
+
+    const ws = path.join(tmpRoot, "ws-auto-compaction");
+    await fs.mkdir(ws, { recursive: true });
+    const session = await agent.createSession({
+      workspaceDir: ws,
+      provider: "google",
+      modelId: "gemini-200k",
+    });
+    try {
+      const readCompaction = (
+        session as unknown as {
+          engineDeps: {
+            readCompaction?: () => Promise<{ maxContextLength: number; mode: string }>;
+          };
+        }
+      ).engineDeps.readCompaction!;
+
+      // 200,000 window: window minus its 25,000 reserve.
+      expect((await readCompaction()).maxContextLength).toBe(175_000);
+
+      // Editing the entry's context_window in .project_config.toml updates the live checkpoint
+      // reader without rotation; a 1M window is bounded at 256,000.
+      await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+        provider: "google",
+        model_id: "gemini-200k",
+        context_window: 1_048_576,
+      });
+      expect((await readCompaction()).maxContextLength).toBe(256_000);
+
+      // Switching an empty Session to the 32k model moves the threshold with it.
+      await drain(session.switchModel({ provider: "openai", modelId: "gpt-32k" }));
+      expect((await readCompaction()).maxContextLength).toBe(24_576);
+    } finally {
+      session.dispose();
+    }
+  });
+
   it("the compaction texts reach the engine with the Session's scratchpad filled in: keys the file lacks read as the defaults, and an edit on disk is what the next checkpoint reads", async () => {
     const agent = await createAgent();
     const ws = path.join(tmpRoot, "ws-compaction-texts");

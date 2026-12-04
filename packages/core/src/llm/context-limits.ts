@@ -1,26 +1,13 @@
 /**
  * Window-derived request limits (issue #218) — pure arithmetic shared by the per-request
- * output-token clamp (GenerativeModel) and the compaction-threshold derivation (Agent).
+ * output-token clamp (GenerativeModel) and the compaction-threshold derivation (Agent,
+ * server context reports, and Web gauges).
  *
- * The problem both solve: a model entry's `max_tokens` and the Agent's
- * `compaction.max_context_length` are fixed numbers, while the space they must fit into is
- * the model's `context_window` minus whatever the input already occupies. Small-window
- * models (a local vLLM with `--max-model-len 32768`, say) reject any request whose
- * `input + max_tokens` exceeds the window with a non-retryable 400 — with the seeded
- * per-Agent `max_tokens` of 32000 that is *every* request, before compaction ever gets a
- * chance to run. Everything here is derived at use from the configured values; stored
- * config is never rewritten.
- *
- * `OUTPUT_SAFETY_MARGIN` is the tunable of the per-request margin: the output floor is derived
- * from it (PR #235 review), so the floor cannot drift above the margin. The compaction room
- * under the window ({@link compactionReserve}) is its own fact, as are
- * `DEFAULT_CONTEXT_WINDOW`, `DEFAULT_MAX_CONTEXT_LENGTH` and `IMAGE_TOKEN_ESTIMATE`.
- *
- * Thinking-level interaction (considered, out of scope): on a high-reasoning session a
- * small derived cap can be consumed by thinking tokens before any visible answer, ending
- * the request as length -> failed. The arithmetic has no notion of the thinking level;
- * the compaction threshold firing the reserve below the window keeps caps from staying
- * small for long, which bounds the exposure.
+ * Per-request output clamping fits `estimated input + max_tokens` inside `context_window`.
+ * Context-size compaction fires at `min(DEFAULT_MAX_CONTEXT_LENGTH, W − compactionReserve(W))`
+ * when `compaction.max_context_length` is unset (automatic), or caps an explicit positive
+ * manual threshold at `W − compactionReserve(W)`. Everything here is derived at use from the
+ * configured values; stored config is never rewritten.
  */
 import type { AmspRecord } from "@prismshadow/amsp/records";
 
@@ -32,34 +19,34 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
  * output clamp is disabled without a configured window (see effectiveMaxOutputTokens).
  * Models with a *smaller* real window still need `context_window` set on their entry —
  * no derivation can protect a window it doesn't know about.
- *
- * Not {@link DEFAULT_MAX_CONTEXT_LENGTH}, the compaction-threshold default below — a separate
- * number that happens to concern the same axis. The seeded threshold sits above this
- * assumption, so an entry without a usable `context_window` effectively compacts at
- * `DEFAULT_CONTEXT_WINDOW − compactionReserve(DEFAULT_CONTEXT_WINDOW)` (112000).
  */
 export const DEFAULT_CONTEXT_WINDOW = 128000;
 
 /**
- * Seeded `compaction.max_context_length`: the context-token threshold newly created Agents
- * start with, and the value {@link effectiveMaxContextLength}'s callers substitute for an Agent
- * whose config carries none. Set high on purpose, because the model's own `context_window` is
- * the backstop: the effective threshold is the smaller of this value and the window minus
- * {@link compactionReserve}, taken at use. A window with no room for this value plus that
- * reserve therefore decides the trigger point, so a small-window model still compacts inside
- * its window rather than never; on a roomier window (288768 tokens and up) this value is what
- * fires. A model entry with no usable `context_window` falls back to
- * {@link DEFAULT_CONTEXT_WINDOW}, which is a different number from this one and must not be
- * conflated with it.
+ * Upper bound of the automatic compaction threshold: an Agent that sets no
+ * `compaction.max_context_length` compacts at `min(DEFAULT_MAX_CONTEXT_LENGTH, W −
+ * compactionReserve(W))` for the window `W` of the model serving its running context. Newly
+ * created Agents no longer store this number; an Agent whose config still carries it (the
+ * former seed) reads it as a manual threshold, which resolves to the same value.
  *
- * Lives beside the derivation rather than with the rest of the seeded config, so that both
- * halves of the threshold rule — the default and the cap applied to it — reach a browser
- * bundle through one dependency-free module: the web app draws the composer's context ring
- * against this same effective threshold and must not re-derive either number.
- *
- * Persisted per-agent in system_config.yaml — existing agents keep their stored value.
+ * Not {@link DEFAULT_CONTEXT_WINDOW} — a separate number on the same axis. Lives beside the
+ * derivation so the web app's composer ring draws against the same rule without re-deriving it.
  */
 export const DEFAULT_MAX_CONTEXT_LENGTH = 256000;
+
+/**
+ * How a Session's context-size compaction threshold was resolved:
+ * - `automatic`: `compaction.max_context_length` is unset; derived from the active model's window.
+ * - `manual`: `compaction.max_context_length` is a positive integer; capped at `W - reserve(W)`.
+ * - `disabled`: `compaction.max_context_length` is non-positive (`<= 0`).
+ */
+export type CompactionThresholdMode = "automatic" | "manual" | "disabled";
+
+export interface ResolvedCompactionThreshold {
+  mode: CompactionThresholdMode;
+  /** Resolved integer token threshold when enabled, or `null` when `disabled`. */
+  threshold: number | null;
+}
 
 /**
  * Smallest `context_window` value taken at face value. Anything below is treated as
@@ -98,7 +85,7 @@ export const COMPACTION_RESERVE_MAX = 32768;
  * Room under the window a compaction needs: the turn's pending outputs, the Prompt, the margin,
  * and output for a sectioned summary and hand-off files rather than the floor (the compaction
  * request runs through the same per-request clamp as any other). On a 32768 window this makes
- * compaction fire at 24576 instead of never — the seeded default threshold
+ * compaction fire at 24576 instead of never — the automatic threshold's upper bound
  * ({@link DEFAULT_MAX_CONTEXT_LENGTH}, 256000) sits far outside such a window, so without this cap
  * the window's hard limit would always be hit first.
  */
@@ -120,8 +107,8 @@ export function compactionReserve(window: number): number {
 const IMAGE_TOKEN_ESTIMATE = 1600;
 
 /**
- * Resolves a model entry's `context_window` to a usable number: a finite number at or
- * above {@link MIN_USABLE_CONTEXT_WINDOW} wins; anything else — unset, non-numeric,
+ * Resolves a model entry's `context_window` to a usable integer: a finite number at or
+ * above {@link MIN_USABLE_CONTEXT_WINDOW} is floored; anything else — unset, non-numeric,
  * non-positive, or implausibly small — is `undefined` ("unconfigured"). Callers decide
  * what unconfigured means for them: the output clamp switches itself off, the compaction
  * derivation falls back to {@link DEFAULT_CONTEXT_WINDOW}.
@@ -130,7 +117,7 @@ export function resolveContextWindow(contextWindow: unknown): number | undefined
   return typeof contextWindow === "number" &&
     Number.isFinite(contextWindow) &&
     contextWindow >= MIN_USABLE_CONTEXT_WINDOW
-    ? contextWindow
+    ? Math.floor(contextWindow)
     : undefined;
 }
 
@@ -214,20 +201,40 @@ export function effectiveMaxOutputTokens(
 }
 
 /**
- * Effective compaction threshold: the configured `compaction.max_context_length` capped at
- * `context_window − compactionReserve(context_window)` — the threshold must stay below the
- * hard window limit by enough to fit the compaction itself, otherwise small-window models get
- * rejected by the provider (a non-retryable 400) before compaction even triggers, or their
- * summary is clamped to a stub. An unconfigured window (unset, or below
- * {@link MIN_USABLE_CONTEXT_WINDOW}) derives from {@link DEFAULT_CONTEXT_WINDOW}: unlike
- * the output clamp, a threshold derived from the assumption is harmless-to-helpful — it
- * only makes compaction fire by the assumed mark. Not clamped when `<=0` (compaction
- * disabled — the value keeps its "off" meaning); with every usable window at least
- * `MIN_USABLE_CONTEXT_WINDOW`, the derived threshold is always positive and can never
- * silently flip into the "disabled" contract.
+ * Resolves both the compaction threshold mode (`automatic`, `manual`, or `disabled`) and the
+ * integer token threshold for a Session's active model window `W` (an unusable window derives
+ * from {@link DEFAULT_CONTEXT_WINDOW}):
+ * - `configured <= 0`: `disabled` (`threshold: null`);
+ * - `configured > 0`: `manual` (`min(floor(configured), W - reserve(W))`);
+ * - `configured` unset (`undefined` or `null`): `automatic`
+ *   (`min(DEFAULT_MAX_CONTEXT_LENGTH, W - reserve(W))`).
  */
-export function effectiveMaxContextLength(configured: number, contextWindow: unknown): number {
-  if (configured <= 0) return configured;
+export function resolveCompactionThreshold(
+  configured: number | null | undefined,
+  contextWindow: unknown,
+): ResolvedCompactionThreshold {
+  if (typeof configured === "number" && !Number.isNaN(configured) && configured <= 0) {
+    return { mode: "disabled", threshold: null };
+  }
   const window = resolveContextWindow(contextWindow) ?? DEFAULT_CONTEXT_WINDOW;
-  return Math.min(configured, window - compactionReserve(window));
+  const cap = window - compactionReserve(window);
+  if (typeof configured === "number" && Number.isFinite(configured) && configured > 0) {
+    return { mode: "manual", threshold: Math.min(Math.max(1, Math.floor(configured)), cap) };
+  }
+  return { mode: "automatic", threshold: Math.min(DEFAULT_MAX_CONTEXT_LENGTH, cap) };
+}
+
+/**
+ * Effective compaction threshold for the engine's `context` trigger: returns a non-positive
+ * `configured` value verbatim (compaction disabled), or the resolved positive integer token
+ * threshold from {@link resolveCompactionThreshold} when automatic or manual.
+ */
+export function effectiveMaxContextLength(
+  configured: number | null | undefined,
+  contextWindow: unknown,
+): number {
+  if (typeof configured === "number" && !Number.isNaN(configured) && configured <= 0) {
+    return configured;
+  }
+  return resolveCompactionThreshold(configured, contextWindow).threshold!;
 }

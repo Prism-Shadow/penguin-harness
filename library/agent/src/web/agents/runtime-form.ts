@@ -8,10 +8,10 @@
  * which differs from every stored value, so an unparsable box is dirty (and invalid) rather than
  * slipping past the leave guard as "no change".
  *
- * The server takes each number as an integer that is > 0 or exactly -1, except the compaction's
- * tool rounds, which are any integer of 0 or more (0 allows none). It cannot drop a stored
- * override: blanking a box that holds a saved value is therefore an error, not a request to go
- * back to the default.
+ * The server takes each number as a safe integer that is > 0 or exactly -1, except the compaction's
+ * tool rounds, which are any safe integer of 0 or more (0 allows none). `maxContextLength` may be
+ * cleared back to blank to delete `compaction.max_context_length` (returning the Agent to automatic
+ * per-model derivation); blanking any other box that holds a saved value is an error.
  *
  * The three texts — the compaction prompt, the per-round reminder and the hand-off note — compare
  * exactly, whitespace included, and a blank one is a value of its own (no reminder; the quoted
@@ -48,9 +48,17 @@ export type RuntimeDraft = Record<RuntimeNumberField, string> & {
 /** Why a number box cannot be saved: outside the numbers its field accepts, or a saved value left blank. */
 export type RuntimeNumberError = "invalid" | "cannotClear";
 
+/**
+ * The server takes each number as a safe integer that is > 0 or exactly -1, except the compaction's
+ * tool rounds, which are any safe integer of 0 or more (0 allows none). `maxContextLength` may also
+ * be cleared back to blank, which sends `null` to delete `compaction.max_context_length` and return
+ * the Agent to per-model automatic derivation; every other number box reports `cannotClear` when
+ * blanked over a saved value.
+ */
 /** Whether a box may hold `value`: the tool rounds take 0 and up, every other box > 0 or -1. */
 const accepts = (field: RuntimeNumberField, value: number): boolean =>
-  Number.isInteger(value) && (field === "maxRounds" ? value >= 0 : value > 0 || value === -1);
+  (field === "maxContextLength" ? Number.isSafeInteger(value) : Number.isInteger(value)) &&
+  (field === "maxRounds" ? value >= 0 : value > 0 || value === -1);
 
 const text = (n: number | undefined): string => (n === undefined ? "" : String(n));
 
@@ -110,8 +118,11 @@ export function runtimeErrors(
   for (const field of RUNTIME_NUMBER_FIELDS) {
     if (!changed(draft, baseline, field)) continue;
     const value = runtimeNumberOf(draft[field]);
-    if (value === undefined) errors[field] = "cannotClear";
-    else if (typeof value !== "number" || !accepts(field, value)) errors[field] = "invalid";
+    if (value === undefined) {
+      if (field !== "maxContextLength") errors[field] = "cannotClear";
+    } else if (typeof value !== "number" || !accepts(field, value)) {
+      errors[field] = "invalid";
+    }
   }
   return Object.keys(errors).length > 0 ? errors : null;
 }
@@ -143,9 +154,12 @@ export function runtimeUpdateOf(
   if (timeoutMs !== undefined) model.timeoutMs = timeoutMs;
   if (Object.keys(model).length > 0) config.model = model;
 
-  const compaction: AgentCompactionConfigDto = {};
-  const maxContextLength = number("maxContextLength");
-  if (maxContextLength !== undefined) compaction.maxContextLength = maxContextLength;
+  const compaction: NonNullable<NonNullable<AgentConfigUpdateRequest["config"]>["compaction"]> = {};
+  if (changed(draft, baseline, "maxContextLength")) {
+    const value = runtimeNumberOf(draft.maxContextLength);
+    if (value === undefined) compaction.maxContextLength = null;
+    else if (typeof value === "number") compaction.maxContextLength = value;
+  }
   const maxSessionTurns = number("maxSessionTurns");
   if (maxSessionTurns !== undefined) compaction.maxSessionTurns = maxSessionTurns;
   if (draft.mode !== "" && draft.mode !== baseline.mode) {

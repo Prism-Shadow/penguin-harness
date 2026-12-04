@@ -2113,7 +2113,9 @@ export const en: Strings = {
     timeoutMsHint: "Idle budget between upstream events, ms — not a cap on the whole request",
     compaction: "Context compaction",
     maxContextLength: "Context token threshold",
-    maxContextLengthHint: "Context threshold that triggers compaction",
+    maxContextLengthPlaceholder: "Automatic",
+    maxContextLengthHint:
+      "Context threshold that triggers compaction. Leave blank to derive it automatically from the active model's window; -1 disables context-size compaction",
     maxSessionTurns: "Session turn threshold",
     maxSessionTurnsHint: "Turn threshold that triggers compaction",
     compactionMode: "Compaction method",
@@ -4816,6 +4818,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextPartToolResults: "Tool results",
     contextTopTools: "Top 5 tools",
     contextWindowIs: (n: string): string => `Max context ${n}`,
+    contextThresholdAutoIs: (n: string): string => `Auto ${n}`,
+    contextThresholdManualIs: (n: string): string => `Manual ${n}`,
+    contextThresholdDisabled: "Size compaction off",
     contextTopToolsHint:
       "Ranked by the context each tool's calls and results occupy (definitions count under “Tool definitions”)",
     contextTopFiles: "Top 5 files",
@@ -4831,20 +4836,26 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextBreakdownFailed: "Could not read the context composition",
     contextThresholdCutter: "Compaction threshold",
     contextThresholdHover: (n: string): string => `Compaction threshold ${n} (drag to adjust)`,
+    contextThresholdHoverAuto: (n: string): string =>
+      `Automatic compaction threshold ${n} (drag to set manually)`,
     /** Tooltip of the hatched stretch of the bar past the cutter: room the model has, unusable before compaction fires. */
     contextBeyondThreshold:
       "Room past the compaction threshold: compaction fires first, so this part is not usable yet",
     contextThresholdTitle: "Change the compaction threshold",
     contextThresholdBody: (agentName: string, old: string): string =>
       `Change ${agentName}'s compaction threshold from ${old} to the value below? It takes effect immediately, including the running conversation.`,
+    contextThresholdBodyAuto: (agentName: string, current: string): string =>
+      `Set ${agentName}'s compaction threshold to a manual value (currently automatic at ${current} on this model)? Leave blank to keep automatic. It takes effect immediately, including the running conversation.`,
+    contextThresholdUseAutomatic: "Use automatic",
     contextThresholdField: "Compaction threshold (tokens)",
     contextThresholdInvalid: "Must be a whole number above 0",
     contextThresholdCapped: (n: string): string =>
-      `Above the model window — the threshold in force will be ${n}`,
+      `Above the window's usable limit: the threshold in force will be ${n}`,
     contextThresholdSaved: (n: string): string =>
       `Compaction threshold changed to ${n}; it applies immediately`,
+    contextThresholdSavedAuto: "Compaction threshold set to automatic; it applies immediately",
     contextWindowUnderThreshold: (n: string, m: string): string =>
-      `This model's context window ${n} is smaller than this agent's compaction threshold ${m}, so compaction actually fires at the edge of the window. Drag the dashed mark in the context panel, or set the threshold below the window in the agent settings — it applies immediately.`,
+      `This model's context window ${n} is smaller than this agent's compaction threshold ${m}, so compaction actually fires within the window's reserve. Drag the dashed mark in the context panel, or set the threshold below the window in the agent settings; it applies immediately.`,
     contextWindowUnderThresholdAction: "Open agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {

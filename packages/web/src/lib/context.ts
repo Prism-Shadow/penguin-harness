@@ -21,72 +21,103 @@
  * something a render test would catch.
  */
 import {
-  DEFAULT_MAX_CONTEXT_LENGTH,
   effectiveMaxContextLength,
+  resolveCompactionThreshold,
+  resolveContextWindow as resolveCoreContextWindow,
 } from "@prismshadow/penguin-core/context-limits";
+import type {
+  CompactionThresholdMode,
+  ResolvedCompactionThreshold,
+} from "@prismshadow/penguin-core/context-limits";
+
+export type { CompactionThresholdMode, ResolvedCompactionThreshold };
+
+/**
+ * The Agent's configured `compaction.max_context_length`: `null` when unset (automatic per-model
+ * derivation), a positive integer when manually configured, or `<= 0` when compaction is disabled.
+ */
+export type ConfiguredCompactionLimit = number | null;
 
 /** Default upper bound when a model has no configured context window. */
 export const DEFAULT_CONTEXT_WINDOW = 128000;
 
-/** Resolves the context window upper bound: uses the value if positive (or a string parseable as positive), otherwise falls back to 128000. */
+/**
+ * Resolves the context window upper bound: floors finite values at or above core's usable-window
+ * floor (4,096 tokens, accepting numeric strings from Trace records), otherwise falls back to
+ * 128,000.
+ */
 export function resolveContextWindow(x: number | string | undefined | null): number {
-  const n = typeof x === "string" ? Number(x) : x;
-  return typeof n === "number" && Number.isFinite(n) && n > 0 ? n : DEFAULT_CONTEXT_WINDOW;
+  const n = typeof x === "string" ? (x.trim() === "" ? Number.NaN : Number(x)) : x;
+  return resolveCoreContextWindow(n) ?? DEFAULT_CONTEXT_WINDOW;
 }
 
 /**
- * The Agent's configured compaction threshold, filling in the seeded default for a config that
- * carries no `compaction.max_context_length` of its own — the same substitution core makes when
- * it builds a Session's compaction settings, so the composer never reasons from a threshold the
- * Agent does not actually run at.
- *
- * This is the CONFIGURED value, not the effective one: it is what the Agent settings page edits,
- * and the only value the small-window notice below can be judged against.
+ * Normalizes the Agent's `compaction.max_context_length` from its config DTO: finite numbers stay
+ * as configured (`> 0` manual, `<= 0` disabled), while an omitted key becomes `null` (automatic).
  */
-export function configuredCompactionLimit(maxContextLength: number | undefined): number {
-  return maxContextLength ?? DEFAULT_MAX_CONTEXT_LENGTH;
+export function configuredCompactionLimit(
+  maxContextLength: number | null | undefined,
+): ConfiguredCompactionLimit {
+  return typeof maxContextLength === "number" && Number.isFinite(maxContextLength)
+    ? maxContextLength
+    : null;
+}
+
+/**
+ * Resolves the gauge's threshold and mode for the active model when Agent config has loaded, or
+ * `null` when no Agent config is at hand (the subagent composer, and the moment before the config
+ * fetch settles).
+ */
+export function resolveGaugeCompaction(
+  compactionLimit: ConfiguredCompactionLimit | undefined,
+  contextWindow: number | string | undefined | null,
+): ResolvedCompactionThreshold | null {
+  if (compactionLimit === undefined) return null;
+  const windowTokens = resolveContextWindow(contextWindow);
+  return resolveCompactionThreshold(compactionLimit, windowTokens);
 }
 
 /**
  * Upper bound the context ring, its panel header and its bar are all drawn against: the
- * effective compaction threshold — the configured threshold capped by what the model's window
- * leaves room for — so a full ring means "compaction is about to fire".
+ * effective compaction threshold — derived automatically from the model's window when unset
+ * (`null`), or the manual threshold capped by what the window leaves room for — so a
+ * full ring means "compaction is about to fire".
  *
  * Falls back to the resolved window in the two cases where no threshold applies: compaction
  * switched off (`<= 0`), and a caller with no Agent config at hand (the subagent composer,
  * and the moment before the config arrives), which passes `undefined`.
  */
 export function contextFillBasis(
-  compactionLimit: number | undefined,
+  compactionLimit: ConfiguredCompactionLimit | undefined,
   contextWindow: number | string | undefined | null,
 ): number {
-  // Resolve first, then derive: core's own resolution only accepts a number, so a Trace-shaped
-  // numeric string would reach it as "unconfigured" and silently derive from 128000 instead.
   const windowTokens = resolveContextWindow(contextWindow);
-  if (compactionLimit === undefined) return windowTokens;
-  const threshold = effectiveMaxContextLength(compactionLimit, windowTokens);
-  return threshold > 0 ? threshold : windowTokens;
+  const resolved = resolveGaugeCompaction(compactionLimit, windowTokens);
+  return resolved?.threshold ?? windowTokens;
 }
 
 /**
- * Whether the selected model cannot hold what the Agent is configured to compact at: the model
- * declares a window smaller than the Agent's configured `compaction.max_context_length`.
+ * Whether the selected model cannot hold what the Agent is manually configured to compact at: the
+ * model declares a usable window smaller than a positive `compaction.max_context_length`.
  *
- * Judged on the CONFIGURED threshold, never the effective one — the effective value is already
- * capped by the window, so it can never exceed it and the question would never be asked. The
- * situation is not fatal (compaction still fires at the capped point), but it means the
- * threshold the user set is not the threshold in force, and lowering it below the window is
- * what makes their number real again.
- *
- * False when the model has no configured window (nothing to compare) and when compaction is
- * off (`<= 0`), where no threshold is in force to disagree with.
+ * Automatic mode (`null`) never raises this notice because an automatic threshold is derived
+ * inside the active model's window. Also false when the model has no usable configured window or
+ * when compaction is off (`<= 0`).
  */
 export function modelWindowBelowCompactionLimit(
   modelContextWindow: number | undefined,
-  compactionLimit: number | undefined,
+  compactionLimit: ConfiguredCompactionLimit | undefined,
 ): boolean {
-  if (modelContextWindow === undefined || compactionLimit === undefined) return false;
-  return compactionLimit > 0 && modelContextWindow < compactionLimit;
+  if (
+    modelContextWindow === undefined ||
+    compactionLimit === undefined ||
+    compactionLimit === null
+  ) {
+    return false;
+  }
+  const usableWindow = resolveCoreContextWindow(modelContextWindow);
+  if (usableWindow === undefined) return false;
+  return compactionLimit > 0 && usableWindow < compactionLimit;
 }
 
 /**

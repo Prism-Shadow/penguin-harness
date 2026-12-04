@@ -164,6 +164,7 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import type {
   ComposerReference,
+  ConfiguredCompactionLimit,
   DraftUploads,
   PermissionPick,
 } from "@prismshadow/penguin-web/internal";
@@ -800,16 +801,14 @@ export function ChatInput({
   /** Model's context window (from models config; when not configured, the ring's cap falls back to 128000 via resolveContextWindow). */
   contextWindow?: number;
   /**
-   * The Agent's CONFIGURED `compaction.max_context_length` (its seeded default when the config
-   * carries none), fetched by the parent alongside the Agent's thinking level. It gives the
-   * context ring the threshold it fills against, and it is the number the small-window notice
-   * below is judged against. Absent where no Agent config is at hand (the draft and subagent
-   * composers, and the moment before the fetch lands): the ring then falls back to the model
-   * window and the notice cannot be raised at all.
+   * The Agent's CONFIGURED `compaction.max_context_length` (`null` when unset so the threshold is
+   * derived automatically from the model's window), fetched alongside the Agent's thinking level. Absent where no Agent config is at hand (the draft and subagent composers, and
+   * the moment before the fetch lands): the ring then falls back to the model window and the
+   * notice cannot be raised at all.
    */
-  compactionLimit?: number;
-  /** Writes a new compaction threshold to the Session's Agent and re-reads `compactionLimit` from it: what the context panel's threshold cutter commits through. Absent wherever no Agent config is at hand, leaving the cutter a readout. */
-  onChangeCompactionLimit?: (maxContextLength: number) => Promise<void>;
+  compactionLimit?: ConfiguredCompactionLimit;
+  /** Writes a new compaction threshold (`null` returns to automatic) to the Session's Agent and re-reads `compactionLimit` from it. Absent wherever no Agent config is at hand, leaving the cutter a readout. */
+  onChangeCompactionLimit?: (maxContextLength: number | null) => Promise<void>;
   /** Opens the Session Agent's settings, where the compaction threshold is edited: the attention notice's action. */
   onOpenAgentSettings?: () => void;
   /**

@@ -59,7 +59,7 @@ import type {
   RetryNowResponse,
   TaskCreateResponse,
 } from "../../api/types.js";
-import { compactionThresholdFor } from "@prismshadow/penguin-library-trace/context-breakdown";
+import { compactionThresholdInfoFor } from "@prismshadow/penguin-library-trace/context-breakdown";
 import {
   sessionMessages,
   sessionTraceImage,
@@ -180,6 +180,7 @@ import type { Machines } from "../../machines/service.js";
 import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import { parse as parseYaml } from "yaml";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
 import type { OrgService } from "../../runtime/organization/service.js";
@@ -225,9 +226,9 @@ export const APPROVAL_MODES: readonly ApprovalMode[] = [
 ];
 
 /**
- * Where compaction will fire for one Session, in tokens of occupancy: the Agent's configured
- * threshold capped by what its model's context window leaves room for. Both halves are read from
- * config rather than from a running engine, so an idle Session answers as well as a busy one.
+ * Where compaction will fire for one Session, in tokens of occupancy, and whether that threshold is
+ * automatic, manual, or disabled. Both the Agent config and the Project model table are read from
+ * disk rather than from a running engine, so an idle Session answers as well as a busy one.
  *
  * Fail-soft: this is one mark on a gauge, and an Agent deleted out from under a still-indexed
  * Session (or a config that will not parse) must not take the whole composition down with it.
@@ -235,18 +236,38 @@ export const APPROVAL_MODES: readonly ApprovalMode[] = [
 async function sessionCompactionThreshold(
   deps: SessionsRouteDeps,
   row: SessionRow,
-): Promise<number | null> {
+): Promise<Pick<SessionContextResponse, "compactionThreshold" | "compactionThresholdMode">> {
   try {
-    const [agent, project] = await Promise.all([
-      deps.agentConfigService.getConfig(row.projectId, row.agentId),
-      deps.projectConfigService.loadConfig(row.projectId),
-    ]);
+    const agent = await deps.agentConfigService.getConfig(row.projectId, row.agentId);
+    const parsed = parseYaml(agent.systemConfigYaml);
+    if (
+      parsed === null ||
+      typeof parsed !== "object" ||
+      Array.isArray(parsed) ||
+      typeof (parsed as Record<string, unknown>).system_prompt !== "string"
+    ) {
+      return { compactionThreshold: null, compactionThresholdMode: null };
+    }
+    const rawCompaction = (parsed as Record<string, unknown>).compaction;
+    const rawMax =
+      rawCompaction !== null && typeof rawCompaction === "object" && !Array.isArray(rawCompaction)
+        ? (rawCompaction as Record<string, unknown>).max_context_length
+        : undefined;
+    const configured =
+      typeof rawMax === "number" && !Number.isNaN(rawMax)
+        ? rawMax
+        : agent.config.compaction?.maxContextLength;
+    if (typeof configured === "number" && !Number.isNaN(configured) && configured <= 0) {
+      return { compactionThreshold: null, compactionThresholdMode: "disabled" };
+    }
+    const project = await deps.projectConfigService.loadConfig(row.projectId);
     const entry = (project.models ?? []).find(
       (m) => m.provider === row.provider && m.model_id === row.modelId,
     );
-    return compactionThresholdFor(agent.config.compaction?.maxContextLength, entry?.context_window);
+    const info = compactionThresholdInfoFor(configured, entry?.context_window);
+    return { compactionThreshold: info.threshold, compactionThresholdMode: info.mode };
   } catch {
-    return null;
+    return { compactionThreshold: null, compactionThresholdMode: null };
   }
 }
 
@@ -1751,14 +1772,13 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
    */
   app.get("/:sessionId/context", async (c) => {
     const row = resolveSession(c);
-    const parts = await deps.traceService.contextBreakdown(
-      row.projectId,
-      row.agentId,
-      row.sessionId,
-    );
+    const [parts, threshold] = await Promise.all([
+      deps.traceService.contextBreakdown(row.projectId, row.agentId, row.sessionId),
+      sessionCompactionThreshold(deps, row),
+    ]);
     return c.json({
       ...parts,
-      compactionThreshold: await sessionCompactionThreshold(deps, row),
+      ...threshold,
     } satisfies SessionContextResponse);
   });
 

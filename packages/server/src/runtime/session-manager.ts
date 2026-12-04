@@ -1474,12 +1474,46 @@ export class SessionManager {
     const table = await this.deps.projectConfig?.readRaw(projectId).catch(() => undefined);
     const seen = this.modelConfigSeen.get(projectId);
     if (table === undefined || table === seen?.table) return;
-    const models = JSON.stringify([
-      table.models,
-      table.providers,
-      table.default_model,
-      table.vision_model,
-    ]);
+    const strippedModels = Array.isArray(table.models)
+      ? table.models.map((entry) => {
+          if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return entry;
+          const {
+            pricing: _pricing,
+            context_window: _contextWindow,
+            display_name: _displayName,
+            created_at: _createdAt,
+            ...rest
+          } = entry as Record<string, unknown>;
+          return rest;
+        })
+      : table.models;
+    const strippedProviders =
+      table.providers !== null &&
+      typeof table.providers === "object" &&
+      !Array.isArray(table.providers)
+        ? Object.fromEntries(
+            Object.entries(table.providers as Record<string, unknown>).map(([k, v]) => {
+              if (v === null || typeof v !== "object" || Array.isArray(v)) return [k, v];
+              const { created_at: _createdAt, ...rest } = v as Record<string, unknown>;
+              return [k, rest];
+            }),
+          )
+        : table.providers;
+    const canonicalize = (value: unknown): unknown => {
+      if (Array.isArray(value)) return value.map(canonicalize);
+      if (value !== null && typeof value === "object") {
+        return Object.fromEntries(
+          Object.entries(value as Record<string, unknown>)
+            .filter(([, v]) => v !== undefined)
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .map(([k, v]) => [k, canonicalize(v)]),
+        );
+      }
+      return value;
+    };
+    const models = JSON.stringify(
+      canonicalize([strippedModels, strippedProviders, table.default_model, table.vision_model]),
+    );
     this.modelConfigSeen.set(projectId, { table, models });
     if (seen !== undefined && seen.models !== models) this.invalidateProjectRuntimes(projectId);
   }

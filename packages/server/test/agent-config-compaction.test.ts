@@ -17,9 +17,16 @@ import {
   DEFAULT_COMPACTION_MAX_ROUNDS,
   DEFAULT_COMPACTION_PROMPT,
   DEFAULT_COMPACTION_REMINDER,
+  loadProjectConfig,
+  saveProjectConfig,
   systemConfigPath,
 } from "@prismshadow/penguin-core";
-import type { AgentConfigResponse, ProjectCreateResponse } from "../src/api/types.js";
+import type {
+  AgentConfigResponse,
+  ProjectCreateResponse,
+  SessionContextResponse,
+  SessionCreateResponse,
+} from "../src/api/types.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -154,6 +161,113 @@ describe("the compaction's rounds and texts on the Agent config route", () => {
       max_rounds: DEFAULT_COMPACTION_MAX_ROUNDS,
       reminder: DEFAULT_COMPACTION_REMINDER,
       handoff_note: DEFAULT_COMPACTION_HANDOFF_NOTE,
+    });
+  });
+
+  it("Given a newly created Agent, When maxContextLength is set, omitted, cleared with null, or disabled, Then system_config.yaml and GET /api/sessions/:id/context reflect automatic, manual, and disabled modes", async () => {
+    const initial = await read();
+    expect(initial.config.compaction?.maxContextLength).toBeUndefined();
+    expect(await storedCompaction()).not.toHaveProperty("max_context_length");
+
+    // Seed a 1M-window model and a 200k-window model on disk.
+    const proj = await loadProjectConfig(t.root, projectId);
+    proj.models = [
+      {
+        provider: "custom",
+        model_id: "wide-1m",
+        client_type: "openai-chat",
+        base_url: "https://example.com/v1",
+        api_key: "sk-test",
+        context_window: 1_000_000,
+      },
+      {
+        provider: "custom",
+        model_id: "narrow-200k",
+        client_type: "openai-chat",
+        base_url: "https://example.com/v1",
+        api_key: "sk-test",
+        context_window: 200_000,
+      },
+    ];
+    proj.default_model = { provider: "custom", model_id: "wide-1m" };
+    await saveProjectConfig(t.root, projectId, proj);
+
+    // Create two Sessions: one on the 1M model (auto 256,000), one on the 200k model (auto 175,000).
+    const createSession = async (modelId: string): Promise<string> => {
+      const res = await alice.post(`/api/projects/${projectId}/agents/default_agent/sessions`, {
+        provider: "custom",
+        modelId,
+      });
+      expect(res.status, await res.clone().text()).toBe(201);
+      return ((await res.json()) as SessionCreateResponse).session.sessionId;
+    };
+    const sWide = await createSession("wide-1m");
+    const sNarrow = await createSession("narrow-200k");
+
+    const readCtx = async (sid: string): Promise<SessionContextResponse> =>
+      (await (await alice.get(`/api/sessions/${sid}/context`)).json()) as SessionContextResponse;
+
+    expect(await readCtx(sWide)).toMatchObject({
+      compactionThreshold: 256_000,
+      compactionThresholdMode: "automatic",
+    });
+    expect(await readCtx(sNarrow)).toMatchObject({
+      compactionThreshold: 175_000,
+      compactionThresholdMode: "automatic",
+    });
+
+    // Add a YAML comment, set manual 600,000, verify partial PUT omitting maxContextLength keeps it.
+    const rawBefore = await fs.readFile(configFile(), "utf8");
+    await fs.writeFile(configFile(), `# keep this comment\n${rawBefore}`, "utf8");
+    expect(
+      (await alice.put(configUrl(), { config: { compaction: { maxContextLength: 600_000 } } }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await alice.put(configUrl(), { config: { compaction: { mode: "discard" } } })).status,
+    ).toBe(200);
+    expect((await read()).config.compaction?.maxContextLength).toBe(600_000);
+    expect(await readCtx(sWide)).toMatchObject({
+      compactionThreshold: 600_000,
+      compactionThresholdMode: "manual",
+    });
+    // The same manual value is capped by the 200k window's reserve.
+    expect(await readCtx(sNarrow)).toMatchObject({
+      compactionThreshold: 175_000,
+      compactionThresholdMode: "manual",
+    });
+
+    // Invalid maxContextLength values fail with 400 and leave disk untouched.
+    const snapshot = await fs.readFile(configFile(), "utf8");
+    for (const bad of [0, -2, 1.5, 1e21, "auto"]) {
+      const badRes = await alice.put(configUrl(), {
+        config: { compaction: { maxContextLength: bad } },
+      });
+      expect(badRes.status, `maxContextLength=${String(bad)}`).toBe(400);
+    }
+    expect(await fs.readFile(configFile(), "utf8")).toBe(snapshot);
+
+    // Clearing via maxContextLength: null deletes max_context_length, keeps comments, returns to automatic.
+    const cleared = await alice.put(configUrl(), {
+      config: { compaction: { maxContextLength: null } },
+    });
+    expect(cleared.status, await cleared.clone().text()).toBe(200);
+    expect((await read()).config.compaction?.maxContextLength).toBeUndefined();
+    const yamlAfterClear = await fs.readFile(configFile(), "utf8");
+    expect(yamlAfterClear).toContain("# keep this comment");
+    expect(await storedCompaction()).not.toHaveProperty("max_context_length");
+    expect(await readCtx(sWide)).toMatchObject({
+      compactionThreshold: 256_000,
+      compactionThresholdMode: "automatic",
+    });
+
+    // Setting -1 disables context-size compaction.
+    expect(
+      (await alice.put(configUrl(), { config: { compaction: { maxContextLength: -1 } } })).status,
+    ).toBe(200);
+    expect(await readCtx(sWide)).toMatchObject({
+      compactionThreshold: null,
+      compactionThresholdMode: "disabled",
     });
   });
 });

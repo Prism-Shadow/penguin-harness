@@ -1399,6 +1399,7 @@ export class ContextEngine {
     // Whether this attempt reported its usage (a completed request does, and so does one cut off
     // at its output cap).
     let sawUsage = false;
+    let attemptRequestTotal: number | null = null;
 
     // Driver task: consumes the LLM stream + approves one at a time + dispatches tool
     // execution. It is itself a producer.
@@ -1424,6 +1425,9 @@ export class ContextEngine {
           if (res.done) {
             outcome = res.value;
             if (!span && sawUsage && outcome.status === "completed") {
+              if (attemptRequestTotal !== null && attemptRequestTotal > 0) {
+                this.lastRequestTotal = attemptRequestTotal;
+              }
               this.sessionTurns += 1;
               // A turn completed: the summary the context opened with is history now.
               this.openingSummary = null;
@@ -1489,8 +1493,12 @@ export class ContextEngine {
           // Session turn count (per committed LLM Request, across Tasks; used for compaction
           // threshold checks) waits for the outcome: an attempt cut off at its cap is no turn.
           // Every attempt's usage rides the stream (failed attempts burn real tokens, #170).
-          const usage = this.observeTokenUsage(msg);
-          if (usage) sawUsage = true;
+          const usageTotal = this.observeTokenUsage(msg);
+          const usage = usageTotal !== null;
+          if (usage) {
+            sawUsage = true;
+            attemptRequestTotal = usageTotal;
+          }
           if (!span || usage || streamsInSpan(msg, partials)) queue.push(msg);
           await this.write(msg);
           // Collect complete thinking/text segments (including partial segments finalized on
@@ -1756,16 +1764,17 @@ export class ContextEngine {
    * accumulates the request counts and overwrites the payload's `session` before the
    * message is yielded or written.
    */
-  private observeTokenUsage(msg: AmspRecord): boolean {
-    if (msg.type !== "event_msg") return false;
+  private observeTokenUsage(msg: AmspRecord): number | null {
+    if (msg.type !== "event_msg") return null;
     const payload = msg.payload as Partial<TokenUsagePayload>;
-    if (payload.type !== "token_usage") return false;
+    if (payload.type !== "token_usage") return null;
+    let requestTotal = 0;
     if (payload.request) {
-      this.lastRequestTotal = payload.request.total;
+      requestTotal = payload.request.total;
       this.lastSessionTokens = addTokenCounts(this.lastSessionTokens, payload.request);
       (payload as TokenUsagePayload).session = this.lastSessionTokens;
     }
-    return true;
+    return requestTotal;
   }
 
   /**

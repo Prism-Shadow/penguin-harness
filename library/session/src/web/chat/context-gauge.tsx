@@ -82,16 +82,18 @@ import {
   MIN_COMPACTION_THRESHOLD,
   S,
   THRESHOLD_STEP,
-  contextFillBasis,
   failureNode,
   formatPercent,
   getSessionContext,
   humanizeTokens,
   resolveContextWindow,
+  resolveGaugeCompaction,
   snapThreshold,
   thresholdCappedByWindow,
   thresholdFraction,
   thresholdFromPointer,
+  type CompactionThresholdMode,
+  type ConfiguredCompactionLimit,
 } from "@prismshadow/penguin-web/internal";
 
 import { contextComposition, type ContextPartKey } from "./context-parts";
@@ -145,6 +147,34 @@ const RANKING_VIEWS: readonly { view: RankingView; label: () => string }[] = [
   { view: "files", label: () => S.chat.contextRankFiles },
 ];
 
+interface ThresholdProposal {
+  proposed: string;
+  current: number | null;
+  mode: CompactionThresholdMode | null;
+}
+
+interface ReportedCompaction {
+  key: string;
+  threshold: number | null;
+  mode: CompactionThresholdMode | null;
+}
+
+function thresholdModeLabel(
+  mode: CompactionThresholdMode | null,
+  threshold: number | null,
+): string | null {
+  if (mode === "automatic" && threshold !== null) {
+    return S.chat.contextThresholdAutoIs(humanizeTokens(threshold));
+  }
+  if (mode === "manual" && threshold !== null) {
+    return S.chat.contextThresholdManualIs(humanizeTokens(threshold));
+  }
+  if (mode === "disabled") {
+    return S.chat.contextThresholdDisabled;
+  }
+  return null;
+}
+
 export function ContextGauge({
   now,
   window: win,
@@ -157,28 +187,26 @@ export function ContextGauge({
   now: number;
   window?: number;
   /**
-   * The Agent's configured `compaction.max_context_length` (its seeded default when the config
-   * carries none). Omitting it makes the ring fill against the model window instead — which is
-   * what the subagent composer does: it has no Session-level Agent config at hand, and a ring
-   * measured against a threshold nobody supplied would be a made-up number.
+   * The Agent's configured `compaction.max_context_length` (`null` when unset so the threshold is
+   * derived automatically from the model's window). Omitting it makes the ring
+   * fill against the model window instead — which is what the subagent composer does: it has no
+   * Session-level Agent config at hand.
    */
-  compactionLimit?: number;
+  compactionLimit?: ConfiguredCompactionLimit;
   unknown?: boolean;
   /** Enables the composition panel. Omitted where no Session-level endpoint can serve it (the subagent composer), leaving the ring a plain readout. */
   sessionId?: string;
   /** Names the Agent whose threshold the confirmation is about to change; only needed alongside `onChangeCompactionLimit`. */
   agentName?: string;
   /**
-   * Writes a new `compaction.max_context_length` to the Agent and re-reads the config this
-   * gauge was given, rejecting when the write failed (the caller reports it). Its absence
-   * leaves the cutter a readout: a composer with no Agent config to write back to must not
-   * offer to change one.
+   * Writes a new `compaction.max_context_length` (`null` returns to automatic) to the Agent and
+   * re-reads the config this gauge was given, rejecting when the write failed (the caller reports
+   * it). Its absence leaves the cutter a readout.
    */
-  onChangeCompactionLimit?: (maxContextLength: number) => Promise<void>;
+  onChangeCompactionLimit?: (maxContextLength: number | null) => Promise<void>;
 }) {
-  const basis = contextFillBasis(compactionLimit, win);
   const windowTokens = resolveContextWindow(win);
-  const pct = unknown ? 0 : Math.min(1, now / basis);
+  const localResolved = resolveGaugeCompaction(compactionLimit, windowTokens);
   const [open, setOpen] = useState(false);
   // The threshold gesture, held here rather than inside the panel because the panel's own
   // dismissal has to stand down while one is in flight: `usePortalPanel` takes Esc on the
@@ -186,12 +214,25 @@ export function ContextGauge({
   // otherwise close the panel first, and the dialog's overlay is an outside click as far as
   // the panel is concerned.
   const [pendingThreshold, setPendingThreshold] = useState<number | null>(null);
-  const [proposal, setProposal] = useState<number | null>(null);
+  const [proposal, setProposal] = useState<ThresholdProposal | null>(null);
   const [savingThreshold, setSavingThreshold] = useState(false);
   // Bumped after a successful write: the panel's data is a snapshot from when it opened, and
   // its `compactionThreshold` would otherwise keep overriding the fresher value the config
   // refetch just produced.
   const [reloadTick, setReloadTick] = useState(0);
+  const [reported, setReported] = useState<ReportedCompaction | null>(null);
+  const limitKey =
+    compactionLimit === undefined
+      ? "loading"
+      : compactionLimit === null
+        ? "auto"
+        : String(compactionLimit);
+  const contextKey = `${sessionId ?? ""}|${windowTokens}|${limitKey}|${reloadTick}`;
+  const activeReport = reported !== null && reported.key === contextKey ? reported : null;
+  const cutAt = activeReport ? activeReport.threshold : (localResolved?.threshold ?? null);
+  const localMode = activeReport ? activeReport.mode : (localResolved?.mode ?? null);
+  const basis = cutAt ?? windowTokens;
+  const pct = unknown ? 0 : Math.min(1, now / basis);
   const gesture = pendingThreshold !== null || proposal !== null;
   const panelId = useId();
   // A gesture must not outlive the panel it was made in: an adjustment left pending would keep
@@ -207,12 +248,7 @@ export function ContextGauge({
     estimatedHeight: PANEL_HEIGHT,
     panelWidth: PANEL_WIDTH,
   });
-  // What the cutter stands on: the effective threshold, and nothing at all when compaction is
-  // off (no trigger point to draw) or no Agent config reached this composer. A threshold the
-  // window cannot reach still draws — pinned to the right edge by `thresholdFraction` — because
-  // the cutter is how such a threshold gets lowered.
-  const cutAt = compactionLimit !== undefined && compactionLimit > 0 ? basis : null;
-  const confirmThreshold = async (tokens: number): Promise<void> => {
+  const confirmThreshold = async (tokens: number | null): Promise<void> => {
     if (!onChangeCompactionLimit) return;
     setSavingThreshold(true);
     try {
@@ -267,16 +303,19 @@ export function ContextGauge({
           >
             <ContextPanel
               sessionId={sessionId}
+              contextKey={contextKey}
               now={now}
               fallbackBasis={basis}
               windowTokens={windowTokens}
+              compactionLimit={compactionLimit}
               unknown={unknown}
               cutAt={cutAt}
-              reloadTick={reloadTick}
+              fallbackMode={localMode}
               editable={onChangeCompactionLimit !== undefined}
               pendingThreshold={pendingThreshold}
               onPendingThreshold={setPendingThreshold}
-              onProposeThreshold={(tokens) => setProposal(tokens)}
+              onProposeThreshold={setProposal}
+              onReportCompaction={setReported}
             />
           </div>,
           document.body,
@@ -284,8 +323,9 @@ export function ContextGauge({
       {proposal !== null && (
         <ThresholdDialog
           agentName={agentName ?? ""}
-          current={cutAt ?? basis}
-          proposed={proposal}
+          current={proposal.current}
+          currentMode={proposal.mode}
+          proposed={proposal.proposed}
           contextWindow={win}
           busy={savingThreshold}
           onClose={() => setProposal(null)}
@@ -298,39 +338,45 @@ export function ContextGauge({
 
 function ContextPanel({
   sessionId,
+  contextKey,
   now,
   fallbackBasis,
   windowTokens,
+  compactionLimit,
   unknown,
   cutAt,
-  reloadTick,
+  fallbackMode,
   editable,
   pendingThreshold,
   onPendingThreshold,
   onProposeThreshold,
+  onReportCompaction,
 }: {
   sessionId: string;
+  /** Changes on Session, model window, Agent config refresh, or threshold save, triggering a fresh snapshot. */
+  contextKey: string;
   now: number;
   /** The ring's own basis, shown until the server's reading of the threshold arrives. */
   fallbackBasis: number;
   /** The model's resolved context window: the bar's scale, and named beside the ratio when it is larger than the basis. */
   windowTokens: number;
+  compactionLimit: ConfiguredCompactionLimit | undefined;
   unknown: boolean;
   /** The client's reading of the effective compaction threshold, or null when there is no cutter to draw. */
   cutAt: number | null;
-  /** Changes when a threshold write lands, re-running the fetch so the snapshot below stops being older than the config. */
-  reloadTick: number;
+  /** The client's reading of the threshold mode until the server's context report arrives. */
+  fallbackMode: CompactionThresholdMode | null;
   /** Whether the cutter accepts a gesture at all. */
   editable: boolean;
   /** The value the cutter is being dragged (or arrowed) to, held by the gauge above. */
   pendingThreshold: number | null;
   onPendingThreshold: (tokens: number | null) => void;
-  onProposeThreshold: (tokens: number) => void;
+  onProposeThreshold: (proposal: ThresholdProposal) => void;
+  onReportCompaction: (report: ReportedCompaction) => void;
 }) {
-  // A snapshot taken when the panel opens (it only mounts while open), not a live counter: the
-  // endpoint re-reads a whole Trace shard, so polling it through a streaming run is not free.
-  // The figures in the header above stay live — they come from the ring's own props — so what
-  // holds still is the composition breakdown, for as long as the panel is left open.
+  // A snapshot taken when the panel opens (and refreshed when model/config inputs change), not a
+  // live per-token counter: the endpoint re-reads a whole Trace shard, so polling it through a
+  // streaming run is not free. The figures in the header stay live from the ring's props.
   const [state, setState] = useState<PanelState>({ status: "loading" });
   // Row id under the pointer — a part key, or `tool:<name>` / `file:<path>` for the ranking
   // below. One piece of state for both lists, so a hovered ranking row cannot also dim the bar
@@ -353,7 +399,13 @@ function ContextPanel({
     setState({ status: "loading" });
     getSessionContext(sessionId).then(
       (data) => {
-        if (!cancelled) setState({ status: "ready", data });
+        if (cancelled) return;
+        setState({ status: "ready", data });
+        onReportCompaction({
+          key: contextKey,
+          threshold: data.compactionThreshold,
+          mode: data.compactionThresholdMode ?? null,
+        });
       },
       (err: unknown) => {
         if (!cancelled) {
@@ -370,23 +422,21 @@ function ContextPanel({
     return () => {
       cancelled = true;
     };
-  }, [sessionId, reloadTick]);
+  }, [sessionId, contextKey, onReportCompaction]);
 
   const data = state.status === "ready" ? state.data : null;
-  // The server re-reads the Agent's config from disk when the panel opens, so its threshold is
-  // the fresher of the two; the client's is the same derivation over the config this page
-  // loaded with. Null means no threshold is in force (compaction off), and then the ring's own
-  // fallback — the window — is what both the header and the bar are drawn against.
-  const basis = data?.compactionThreshold ?? fallbackBasis;
+  // Once the server's context report arrives, its reading of both `compactionThreshold` and
+  // `compactionThresholdMode` is authoritative: when compaction is disabled or the config is
+  // unavailable (`compactionThreshold === null`), we never substitute a stale local `cutAt` or
+  // `fallbackBasis`. Before the report settles, the gauge's own local derivation stands in.
+  const threshold = data === null ? cutAt : data.compactionThreshold;
+  const basis = data === null ? fallbackBasis : (data.compactionThreshold ?? windowTokens);
+  const mode: CompactionThresholdMode | null =
+    data === null ? fallbackMode : (data.compactionThresholdMode ?? null);
+  const modeLabel = thresholdModeLabel(mode, threshold);
   const pct = Math.min(1, now / basis);
   // The bar's own scale is the window, so its filled run is a different ratio from the header's.
   const fill = Math.min(1, now / windowTokens);
-  // The server re-read the config when the panel opened, so its threshold is the fresher of the
-  // two — but it reports null both for "compaction off" and for "at or past the window", and the
-  // second of those still needs a cutter (pinned to the right edge) to lower it with. The
-  // client's value settles that case, and a write bumps `reloadTick` so this can never be the
-  // stale one.
-  const threshold = data?.compactionThreshold ?? cutAt;
   const barRef = useRef<HTMLDivElement>(null);
   // `contextClosed` is the server seeing what `unknown` reports from the stream: a completed
   // compaction, and no measurement of the new context yet. Both say the occupancy is unknown
@@ -401,6 +451,50 @@ function ContextPanel({
   const shownThreshold = pendingThreshold ?? threshold;
   const beyondFraction =
     shownThreshold === null ? null : thresholdFraction(shownThreshold, windowTokens);
+  const openThresholdDialog = (proposed: number, fromGesture: boolean): void => {
+    if (threshold === null) return;
+    const initialText =
+      !fromGesture &&
+      mode === "manual" &&
+      typeof compactionLimit === "number" &&
+      compactionLimit > 0
+        ? String(compactionLimit)
+        : String(proposed);
+    onProposeThreshold({ proposed: initialText, current: threshold, mode });
+  };
+  const openFromReadout = (): void => {
+    if (mode === "disabled") {
+      onProposeThreshold({ proposed: "", current: null, mode: "disabled" });
+      return;
+    }
+    if (threshold !== null) {
+      openThresholdDialog(threshold, false);
+    }
+  };
+  const scaleRow = (hideWhileDragging: boolean) => (
+    <div
+      className={`mt-1 flex items-baseline justify-between gap-2 font-mono text-gray-400 dark:text-gray-500 ${
+        hideWhileDragging && pendingThreshold !== null ? "invisible" : ""
+      }`}
+    >
+      {modeLabel !== null ? (
+        editable && (threshold !== null || mode === "disabled") ? (
+          <button
+            type="button"
+            onClick={openFromReadout}
+            className="rounded px-0.5 text-left font-mono text-xs leading-4 text-gray-400 transition-colors duration-150 outline-none hover:text-gray-600 focus-visible:ring-2 focus-visible:ring-gray-400/60 dark:text-gray-500 dark:hover:text-gray-300"
+          >
+            {modeLabel}
+          </button>
+        ) : (
+          <span>{modeLabel}</span>
+        )
+      ) : (
+        <span />
+      )}
+      <span>{S.chat.contextWindowIs(humanizeTokens(windowTokens))}</span>
+    </div>
+  );
 
   return (
     <>
@@ -417,15 +511,21 @@ function ContextPanel({
       </div>
 
       {unmeasured ? (
-        <p className="mt-2 leading-relaxed text-gray-400 dark:text-gray-500">
-          {S.chat.contextUnknownHint}
-        </p>
+        <>
+          <p className="mt-2 leading-relaxed text-gray-400 dark:text-gray-500">
+            {S.chat.contextUnknownHint}
+          </p>
+          {state.status === "ready" && modeLabel !== null && scaleRow(false)}
+        </>
       ) : state.status === "loading" ? (
         <p className="mt-2 text-gray-400 dark:text-gray-500">{S.common.loading}</p>
       ) : state.status === "failed" ? (
         <p className="mt-2 text-gray-400 dark:text-gray-500">{state.failure}</p>
       ) : composition === null ? (
-        <p className="mt-2 text-gray-400 dark:text-gray-500">{S.chat.contextBreakdownEmpty}</p>
+        <>
+          <p className="mt-2 text-gray-400 dark:text-gray-500">{S.chat.contextBreakdownEmpty}</p>
+          {modeLabel !== null && scaleRow(false)}
+        </>
       ) : (
         <>
           {/* The bar's scale is the model window: the filled run is the occupancy, the rest is
@@ -475,26 +575,16 @@ function ContextPanel({
               <ThresholdCutter
                 barRef={barRef}
                 threshold={threshold}
+                mode={mode}
                 windowTokens={windowTokens}
                 editable={editable}
                 pending={pendingThreshold}
                 onPending={onPendingThreshold}
-                onPropose={onProposeThreshold}
+                onPropose={openThresholdDialog}
               />
             )}
           </div>
-          {/* The bar's scale, spelled out: the header's ratio is measured against the compaction
-              threshold, so without this the number the bar actually runs to appears nowhere. It
-              sits with the bar rather than with the legend below, and it goes invisible — not
-              away, so nothing shifts — while a threshold gesture is running, because the
-              cutter's pending value hangs into exactly this row. */}
-          <p
-            className={`mt-1 text-right font-mono text-gray-400 dark:text-gray-500 ${
-              pendingThreshold !== null ? "invisible" : ""
-            }`}
-          >
-            {S.chat.contextWindowIs(humanizeTokens(windowTokens))}
-          </p>
+          {scaleRow(true)}
 
           {/* The bar's segments sit inside its aria-hidden track and stay mouse-only, so this
               legend is the only surface pinning can be reached from at all: each row is a
@@ -617,6 +707,7 @@ function ContextPanel({
 function ThresholdCutter({
   barRef,
   threshold,
+  mode,
   windowTokens,
   editable,
   pending,
@@ -625,11 +716,12 @@ function ThresholdCutter({
 }: {
   barRef: RefObject<HTMLDivElement | null>;
   threshold: number;
+  mode: CompactionThresholdMode | null;
   windowTokens: number;
   editable: boolean;
   pending: number | null;
   onPending: (tokens: number | null) => void;
-  onPropose: (tokens: number) => void;
+  onPropose: (tokens: number, fromGesture: boolean) => void;
 }) {
   const [focused, setFocused] = useState(false);
   const shown = pending ?? threshold;
@@ -654,7 +746,7 @@ function ThresholdCutter({
       const proposed = pendingRef.current;
       if (!dragged || proposed === null) return;
       onPending(null);
-      onPropose(proposed);
+      onPropose(proposed, true);
     },
     onCancel: () => onPending(null),
   });
@@ -667,10 +759,10 @@ function ThresholdCutter({
       onPending(snapThreshold(from + (event.key === "ArrowRight" ? step : -step), windowTokens));
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const proposed = pendingRef.current;
-      if (proposed === null) return;
+      const fromGesture = pendingRef.current !== null;
+      const proposed = pendingRef.current ?? threshold;
       onPending(null);
-      onPropose(proposed);
+      onPropose(proposed, fromGesture);
     } else if (event.key === "Escape" && pendingRef.current !== null) {
       event.preventDefault();
       onPending(null);
@@ -679,6 +771,10 @@ function ThresholdCutter({
 
   const fraction = thresholdFraction(shown, windowTokens);
   const active = pending !== null;
+  const hoverText =
+    mode === "automatic" && pending === null
+      ? S.chat.contextThresholdHoverAuto(humanizeTokens(shown))
+      : S.chat.contextThresholdHover(humanizeTokens(shown));
   const lineColor =
     active || focused
       ? "border-gray-900 dark:border-gray-100"
@@ -698,15 +794,11 @@ function ThresholdCutter({
           role="slider"
           tabIndex={0}
           aria-label={S.chat.contextThresholdCutter}
-          aria-valuemin={MIN_COMPACTION_THRESHOLD}
-          // A bogus `context_window` — small enough that core reads it as unconfigured and
-          // derives the threshold from the assumed default instead — can leave the threshold
-          // above the bar's own scale. The mark pins to the right edge; the announced range has
-          // to hold the announced value all the same.
+          aria-valuemin={Math.min(MIN_COMPACTION_THRESHOLD, shown)}
           aria-valuemax={Math.max(windowTokens, shown)}
           aria-valuenow={shown}
           aria-valuetext={humanizeTokens(shown)}
-          data-tooltip={S.chat.contextThresholdHover(humanizeTokens(shown))}
+          data-tooltip={hoverText}
           onFocus={() => setFocused(true)}
           onBlur={() => {
             setFocused(false);
@@ -724,7 +816,7 @@ function ThresholdCutter({
         // decorative, naming the threshold on hover, and nothing to focus.
         <div
           aria-hidden
-          data-tooltip={S.chat.contextThresholdHover(humanizeTokens(shown))}
+          data-tooltip={hoverText}
           style={box}
           className="absolute flex justify-center"
         >
@@ -751,16 +843,18 @@ function ThresholdCutter({
 
 /**
  * The confirmation a released cutter opens: what the threshold is now, what it would become,
- * and an editable number in case the drag landed near the intended value rather than on it.
+ * an editable number in case the drag landed near the intended value rather than on it, and a
+ * one-click return to automatic per-model derivation when a manual override is currently stored.
  *
- * The field validates only what a threshold has to be — a whole number above zero. A value
- * above the model window is accepted on purpose (the Agent may move to a roomier model later),
- * and the hint says what the window will do to it in the meantime, naming the number rather
- * than only warning that one exists.
+ * Clearing the field or clicking "Use automatic" submits `null`, deleting `max_context_length`
+ * from `system_config.yaml`. Otherwise the field validates a safe whole number above zero. A
+ * value above the model window is accepted on purpose (the Agent may move to a roomier model
+ * later), and the hint says what the window will do to it in the meantime.
  */
 function ThresholdDialog({
   agentName,
   current,
+  currentMode,
   proposed,
   contextWindow,
   busy,
@@ -768,20 +862,23 @@ function ThresholdDialog({
   onConfirm,
 }: {
   agentName: string;
-  /** The threshold being replaced, as it stands right now. */
-  current: number;
-  /** What the gesture proposed; the field opens on it and stays editable. */
-  proposed: number;
+  /** The threshold being replaced, as it stands right now (`null` when size compaction is off). */
+  current: number | null;
+  currentMode: CompactionThresholdMode | null;
+  /** Initial text for the field; blank stands for automatic derivation. */
+  proposed: string;
   contextWindow: number | undefined;
   busy: boolean;
   onClose: () => void;
-  onConfirm: (tokens: number) => void;
+  onConfirm: (tokens: number | null) => void;
 }) {
-  const [text, setText] = useState(String(proposed));
+  const [text, setText] = useState(proposed);
   const trimmed = text.trim();
-  const valid = /^\d+$/.test(trimmed) && Number(trimmed) > 0;
-  const tokens = valid ? Number(trimmed) : 0;
-  const capped = valid ? thresholdCappedByWindow(tokens, contextWindow) : null;
+  const blank = trimmed === "";
+  const numeric = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+  const validNumber = Number.isSafeInteger(numeric) && numeric > 0;
+  const valid = blank || validNumber;
+  const capped = validNumber ? thresholdCappedByWindow(numeric, contextWindow) : null;
   return (
     <ConfirmModal
       open
@@ -789,20 +886,33 @@ function ThresholdDialog({
       tone="primary"
       confirmLabel={S.common.save}
       cancelLabel={S.common.cancel}
+      {...(currentMode === "manual" || currentMode === "disabled"
+        ? {
+            secondaryLabel: S.chat.contextThresholdUseAutomatic,
+            onSecondary: () => onConfirm(null),
+          }
+        : {})}
       confirmDisabled={!valid}
       busy={busy}
       onClose={onClose}
       onConfirm={() => {
-        if (valid) onConfirm(tokens);
+        if (blank) onConfirm(null);
+        else if (validNumber) onConfirm(numeric);
       }}
     >
       <p className="text-sm text-gray-600 dark:text-gray-300">
-        {S.chat.contextThresholdBody(agentName, humanizeTokens(current))}
+        {currentMode === "automatic" && current !== null
+          ? S.chat.contextThresholdBodyAuto(agentName, humanizeTokens(current))
+          : S.chat.contextThresholdBody(
+              agentName,
+              current !== null ? humanizeTokens(current) : S.chat.contextThresholdDisabled,
+            )}
       </p>
       <div className="mt-3">
         <Input
           size="sm"
           label={S.chat.contextThresholdField}
+          placeholder={S.agent.maxContextLengthPlaceholder}
           type="text"
           inputMode="numeric"
           autoFocus
