@@ -11,10 +11,10 @@
 
 ## 条目
 
-上下文窗口与默认线路价格于 2026-12-02 读自公开的模型页面（`https://router.worldclaw.ai/models/<id>`，100 credits = 1 美元），按每百万 Token 美元存储。DeepSeek 条目记录高峰价并带上 `DEEPSEEK_OFF_PEAK`，与该网关公布的半价时段一致。
+上下文窗口与默认线路价格于 2026-12-02 读自公开的模型页面（`https://router.worldclaw.ai/models/<id>`，100 credits = 1 美元），按每百万 Token 美元存储。Claude 条目使用 `:value-lite` 线路后缀（同一模型的 0.55 倍线路）及该线路的价格。DeepSeek 条目记录高峰价并带上 `DEEPSEEK_OFF_PEAK`，与该网关公布的半价时段一致。
 
-- `claude-sonnet-5-5`（**Claude Sonnet 5.5**），Anthropic Messages，上下文窗口 1,000,000 Token，支持图片输入。
-- `claude-opus-5-5`（**Claude Opus 5.5**），Anthropic Messages，上下文窗口 1,000,000 Token，支持图片输入。
+- `claude-opus-5-5:value-lite`（**Claude Opus 5.5**），Anthropic Messages，上下文窗口 1,000,000 Token，支持图片输入。
+- `claude-sonnet-4-6:value-lite`（**Claude Sonnet 4.6**），Anthropic Messages，上下文窗口 1,000,000 Token，支持图片输入。
 - `deepseek-v4-flash`（**DeepSeek V4 Flash**），Chat Completions，上下文窗口 1,000,000 Token，纯文本。
 - `deepseek-v4-pro`（**DeepSeek V4 Pro**），Chat Completions，上下文窗口 1,000,000 Token，纯文本。
 - `glm-5.3`（**GLM-5.3**），Chat Completions，上下文窗口 1,000,000 Token，纯文本。

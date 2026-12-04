@@ -11,10 +11,10 @@
 
 ## Rows
 
-Context windows and default-route prices were read from the public model pages (`https://router.worldclaw.ai/models/<id>`, 100 credits = 1 USD) on 2026-12-02 and stored in USD per million tokens. The DeepSeek rows carry the peak price and `DEEPSEEK_OFF_PEAK`, which matches the gateway's published half-price hours.
+Context windows and default-route prices were read from the public model pages (`https://router.worldclaw.ai/models/<id>`, 100 credits = 1 USD) on 2026-12-02 and stored in USD per million tokens. The Claude rows use the `:value-lite` route suffix (the gateway's 0.55x route for the same model) and that route's prices. The DeepSeek rows carry the peak price and `DEEPSEEK_OFF_PEAK`, which matches the gateway's published half-price hours.
 
-- `claude-sonnet-5-5` (**Claude Sonnet 5.5**), Anthropic Messages, 1,000,000-token context window, image input.
-- `claude-opus-5-5` (**Claude Opus 5.5**), Anthropic Messages, 1,000,000-token context window, image input.
+- `claude-opus-5-5:value-lite` (**Claude Opus 5.5**), Anthropic Messages, 1,000,000-token context window, image input.
+- `claude-sonnet-4-6:value-lite` (**Claude Sonnet 4.6**), Anthropic Messages, 1,000,000-token context window, image input.
 - `deepseek-v4-flash` (**DeepSeek V4 Flash**), Chat Completions, 1,000,000-token context window, text only.
 - `deepseek-v4-pro` (**DeepSeek V4 Pro**), Chat Completions, 1,000,000-token context window, text only.
 - `glm-5.3` (**GLM-5.3**), Chat Completions, 1,000,000-token context window, text only.

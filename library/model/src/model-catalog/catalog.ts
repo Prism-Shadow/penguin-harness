@@ -2104,25 +2104,26 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // -- WorldRouter (gateway: one key for both protocols, preset base URLs). Read 2026-12-02 from
   // the public model pages (https://router.worldclaw.ai/models/<id>; 100 credits = 1 USD):
   // context windows and the default-route USD prices per million tokens (cache read, input,
-  // output). Claude rows use the Anthropic Messages endpoint, as with OpenCode Go; the others
-  // use Chat Completions. The DeepSeek rows carry the peak price and DEEPSEEK_OFF_PEAK, which
+  // output). The Claude rows use the `:value-lite` route suffix, which selects the gateway's
+  // 0.55x route for the same model, and that route's prices; they use the Anthropic Messages
+  // endpoint, as with OpenCode Go. The others use Chat Completions. The DeepSeek rows carry the peak price and DEEPSEEK_OFF_PEAK, which
   // matches the gateway's published half-price hours.
   {
-    modelId: "claude-sonnet-5-5",
-    displayName: "Claude Sonnet 5.5",
+    modelId: "claude-opus-5-5:value-lite",
+    displayName: "Claude Opus 5.5",
     provider: "worldrouter",
     contextWindow: 1000000,
-    pricing: usd(0.14, 1.4, 7),
+    pricing: usd(0.11, 2.2, 11),
     supportsVision: true,
     clientType: "ant-messages",
     baseUrl: WORLDROUTER_MESSAGES_BASE_URL,
   },
   {
-    modelId: "claude-opus-5-5",
-    displayName: "Claude Opus 5.5",
+    modelId: "claude-sonnet-4-6:value-lite",
+    displayName: "Claude Sonnet 4.6",
     provider: "worldrouter",
     contextWindow: 1000000,
-    pricing: usd(0.28, 2.8, 14),
+    pricing: usd(0.165, 1.65, 8.25),
     supportsVision: true,
     clientType: "ant-messages",
     baseUrl: WORLDROUTER_MESSAGES_BASE_URL,
