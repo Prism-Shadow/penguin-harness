@@ -64,6 +64,7 @@ async function shippedPlugin(): Promise<PluginHost> {
 interface UsageRow {
   session_id: string;
   purpose: string;
+  input: number;
   cache_write: number;
   output: number;
 }
@@ -76,7 +77,7 @@ describe("the shipped multimodal tools plugin", () => {
   const usage = (): UsageRow[] =>
     t.deps.db
       .prepare(
-        "SELECT session_id, purpose, cache_write, output FROM usage_records WHERE purpose IS NOT NULL ORDER BY id",
+        "SELECT session_id, purpose, input, cache_write, output FROM usage_records WHERE purpose IS NOT NULL ORDER BY id",
       )
       .all() as unknown as UsageRow[];
   const run = async (client: ReturnType<typeof apiClient>, args: string[], session?: string) => {
@@ -163,7 +164,8 @@ describe("the shipped multimodal tools plugin", () => {
     expect(usage().at(-1)).toEqual({
       session_id: sessionId,
       purpose: `${PACKAGE}:t2i`,
-      cache_write: 12,
+      input: 12,
+      cache_write: 0,
       output: 4096,
     });
     const listed = (await (

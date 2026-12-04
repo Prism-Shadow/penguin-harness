@@ -100,6 +100,7 @@ interface UsageRow {
   session_id: string;
   agent_id: string;
   purpose: string | null;
+  input: number;
   cache_read: number;
   cache_write: number;
   output: number;
@@ -114,7 +115,7 @@ describe("requests to a Project model outside a chat turn", () => {
   const rows = (): UsageRow[] =>
     t.deps.db
       .prepare(
-        "SELECT session_id, agent_id, purpose, cache_read, cache_write, output, status FROM usage_records WHERE purpose IS NOT NULL ORDER BY id",
+        "SELECT session_id, agent_id, purpose, input, cache_read, cache_write, output, status FROM usage_records WHERE purpose IS NOT NULL ORDER BY id",
       )
       .all() as unknown as UsageRow[];
   const lastRow = (): UsageRow | undefined => rows().at(-1);
@@ -176,8 +177,9 @@ describe("requests to a Project model outside a chat turn", () => {
         session_id: sessionId,
         agent_id: "default_agent",
         purpose: "@acme/tools:t2t",
+        input: 200,
         cache_read: 10,
-        cache_write: 200,
+        cache_write: 0,
         output: 70,
         status: "completed",
       },
@@ -188,6 +190,7 @@ describe("requests to a Project model outside a chat turn", () => {
       "2000-01-01T00:00:00.000Z",
       "2100-01-01T00:00:00.000Z",
     );
+    // A legacy three-bucket price bills uncached input at its cache_write rate:
     // (10 × 1 + 200 × 2 + 70 × 4) / 1e6
     expect(cost.bySession.get(sessionId)).toBeCloseTo(690 / 1e6, 12);
   });
@@ -199,14 +202,19 @@ describe("requests to a Project model outside a chat turn", () => {
 
   it("a response rejected after it was paid for reaches the reader, and its usage is billed", async () => {
     expect(await run({ sessionId, text: "rejected" })).toMatchObject({ error: "UpstreamError" });
-    expect(lastRow()).toMatchObject({ session_id: sessionId, cache_write: 200, output: 70 });
+    expect(lastRow()).toMatchObject({
+      session_id: sessionId,
+      input: 200,
+      cache_write: 0,
+      output: 70,
+    });
   });
 
   it("a model that goes silent past the idle timeout fails the request with nothing billed", async () => {
     expect(await run({ sessionId, text: "silent", idleTimeoutMs: 100 })).toMatchObject({
       error: "ModelIdleTimeoutError",
     });
-    expect(lastRow()).toMatchObject({ cache_write: 0, output: 0, status: "fatal" });
+    expect(lastRow()).toMatchObject({ input: 0, cache_write: 0, output: 0, status: "fatal" });
   });
 
   it("a reader that stops after the first event leaves an aborted row", async () => {

@@ -1,7 +1,7 @@
 ---
 name: task-manager
 description: "See the tree of what runs right now in a Project — the pages, the Sessions each page opened and their Token cost, and each process's CPU and memory — through the server's own /api/me/tasks. Use it when the user asks what is running, what an app costs, or which process is taking memory."
-version: 2026.11.23.1
+version: 2026.12.04.1
 ---
 
 # Task Manager

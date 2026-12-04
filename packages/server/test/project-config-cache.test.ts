@@ -46,8 +46,11 @@ describe("project-config read cache", () => {
     await fs.rm(root, { recursive: true, force: true });
   });
 
-  /** This fixture's model has no schedule, so both tiers are the one price it stores. */
-  const RATES = { cacheRead: 1, cacheWrite: 2, output: 3 };
+  /**
+   * This fixture's model has no schedule, so both tiers are the one price it stores; its legacy
+   * three-bucket price reads with uncached input at the cache_write rate.
+   */
+  const RATES = { input: 2, cacheRead: 1, cacheWrite: 2, output: 3 };
 
   it("repeat reads cost one readFile: pricing, name and the typed loadConfig view share the cached parse", async () => {
     const reads = vi.spyOn(fs, "readFile");
