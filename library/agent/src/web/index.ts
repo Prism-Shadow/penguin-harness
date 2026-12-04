@@ -9,4 +9,9 @@ import type { ModuleClass } from "@prismshadow/penguin-core/kernel";
 export { AgentsWebModule } from "./agents/module";
 export * from "./agents";
 
+// The skills vocabulary's widgets and the "Create with AI" kit: what the sibling domains'
+// surfaces import (the settings dialog's skill tiles, the workbench's repair button).
+export * from "./skills";
+export * from "./ai-create";
+
 export default { modules: [] as readonly ModuleClass[] };

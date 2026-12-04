@@ -67,8 +67,8 @@ import type {
   PluginModuleStatus,
   UnsatisfiedPlugin,
 } from "../../api/types.js";
-import { HttpError } from "../errors.js";
-import { eventStream } from "../event-stream.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { eventStream } from "@prismshadow/penguin-library-http/event-stream";
 import { readJson, requireString, requireValidId } from "../validate.js";
 import type { DatabaseSync } from "node:sqlite";
 import {

@@ -19,14 +19,14 @@ import {
   setProviderConnection,
   setVisionModel,
 } from "@prismshadow/penguin-core";
-import { fastModeProtocol } from "../../model-catalog/client-protocols.js";
+import { fastModeProtocol } from "@prismshadow/penguin-library-model/model-catalog/client-protocols";
 import {
   fixedClientType,
   fixedClientTypeRefuses,
   providerInfo,
   unaddableModel,
   unroutableVendorModel,
-} from "../../model-catalog/catalog.js";
+} from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import type { Messages } from "../i18n.js";
 import { resolveProjectRoot } from "../root-option.js";
 import {

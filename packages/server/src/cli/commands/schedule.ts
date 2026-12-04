@@ -41,8 +41,13 @@ import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-cor
 const node = (command: CliCommandProgram): Command => command as Command;
 
 import type { ScheduleItem, SchedulesResponse } from "../../api/types.js";
-import { resolveAgentId, resolveProjectId, ServerClient, shortSessionId } from "../client.js";
-import { resolveConnection } from "../connection.js";
+import {
+  resolveAgentId,
+  resolveProjectId,
+  ServerClient,
+  shortSessionId,
+} from "@prismshadow/penguin-library-cli/client";
+import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
 import { listAgents } from "../agents.js";
 import { renderTable } from "../table.js";
 import type { Messages } from "../i18n.js";

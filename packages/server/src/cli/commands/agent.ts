@@ -60,9 +60,9 @@ import type {
   AgentApiUpdateRequest,
 } from "@prismshadow/penguin-library-agent-api";
 import { resolveApprovalMode } from "../approval.js";
-import { ApiError, resolveProjectId, ServerClient } from "../client.js";
-import { resolveConnection } from "../connection.js";
-import { cutText } from "../cut-text.js";
+import { ApiError, resolveProjectId, ServerClient } from "@prismshadow/penguin-library-cli/client";
+import { resolveConnection } from "@prismshadow/penguin-library-cli/connection";
+import { cutText } from "@prismshadow/penguin-library-cli/cut-text";
 import { listAgents } from "../agents.js";
 import { registerAgentArchiveCommands } from "./agent-archive.js";
 import { displayWidth, renderTable } from "../table.js";

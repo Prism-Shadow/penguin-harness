@@ -31,7 +31,11 @@
  */
 import { isValidId, RESERVED_PROJECT_IDS } from "@prismshadow/penguin-core";
 import type { SemanticIdKind } from "../api/types.js";
-import { isNewSemanticId, PROJECT_ID_MAX_LENGTH, PROJECT_SUFFIX_PATTERN } from "./ids.js";
+import {
+  isNewSemanticId,
+  PROJECT_ID_MAX_LENGTH,
+  PROJECT_SUFFIX_PATTERN,
+} from "@prismshadow/penguin-library-agent/ids";
 
 /** What a kind's id looks like: everything the generator, the sanitizer and the prompt need. */
 export interface SemanticIdRule {

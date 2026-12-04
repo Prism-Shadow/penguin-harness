@@ -168,18 +168,18 @@ export function remotePenguin(
   return `env PENGUIN_HOME="${layout.dataRoot.posix}" PENGUIN_PROFILE=${layout.profile}${extra} "${dir}/node/bin/node" "${dir}/lib/dist/penguin-hmr.js"`;
 }
 
-/** `ssh <options> <alias> <remote command>`. */
+/** `ssh <options> -- <alias> <remote command>`. */
 export function sshArgs(target: RemoteTarget, remoteCommand: string): string[] {
-  return [...connectionOptions(target), target.alias, remoteCommand];
+  return [...connectionOptions(target), "--", target.alias, remoteCommand];
 }
 
 /**
- * `scp <options> <files…> <alias>:<dir>`. The remote path is NOT quoted: current OpenSSH
+ * `scp <options> -- <files…> <alias>:<dir>`. The remote path is NOT quoted: current OpenSSH
  * transfers over SFTP, where the path is taken literally and quotes would become part of the
  * name. Scratch directories are chosen without quotes or shell metacharacters for that reason.
  */
 export function scpArgs(target: RemoteTarget, localFiles: string[], remoteDir: string): string[] {
-  return [...connectionOptions(target), ...localFiles, `${target.alias}:${remoteDir}`];
+  return [...connectionOptions(target), "--", ...localFiles, `${target.alias}:${remoteDir}`];
 }
 
 /**
@@ -357,6 +357,7 @@ export function sessionArgs(target: RemoteTarget, socksPort: number): string[] {
     "ServerAliveCountMax=4",
     "-D",
     `127.0.0.1:${socksPort}`,
+    "--",
     target.alias,
     "sh",
   ];
