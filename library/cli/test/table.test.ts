@@ -4,8 +4,8 @@
  * switched per case: on a UTC runner a local-vs-UTC slip would be invisible.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { relativeTime } from "../../src/cli/table.js";
-import { switchTimeZone } from "../helpers/time-zone.js";
+import { relativeTime } from "../src/table.js";
+import { switchTimeZone } from "./helpers/time-zone.js";
 
 const NOW = new Date("2026-10-30T04:00:00.000Z");
 
