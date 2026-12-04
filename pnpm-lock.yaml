@@ -1189,6 +1189,9 @@ importers:
       '@penguinharness/plan':
         specifier: workspace:*
         version: link:../../plugins/plan
+      '@penguinharness/rsi-experiment-workbench':
+        specifier: workspace:*
+        version: link:../../plugins/rsi-experiment-workbench
       '@penguinharness/software-development':
         specifier: workspace:*
         version: link:../../plugins/software-development
@@ -1380,6 +1383,9 @@ importers:
       '@penguinharness/plan':
         specifier: workspace:*
         version: link:../../plugins/plan
+      '@penguinharness/rsi-experiment-workbench':
+        specifier: workspace:*
+        version: link:../../plugins/rsi-experiment-workbench
       '@penguinharness/software-development':
         specifier: workspace:*
         version: link:../../plugins/software-development
@@ -1548,6 +1554,9 @@ importers:
       '@prismshadow/penguin-ui':
         specifier: workspace:*
         version: link:../ui
+      '@prismshadow/rsi-protocol':
+        specifier: workspace:*
+        version: link:../rsi-protocol
       artspec:
         specifier: https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz
         version: https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz
@@ -1718,6 +1727,103 @@ importers:
         specifier: ^2.5.0
         version: 2.9.0
 
+  packages/rsi-adapter:
+    dependencies:
+      '@hono/node-server':
+        specifier: '>=2.0.5'
+        version: 2.0.12(hono@4.13.13)
+      '@prismshadow/amsp':
+        specifier: workspace:*
+        version: link:../amsp
+      '@prismshadow/rsi-eval-cell':
+        specifier: workspace:*
+        version: link:../rsi-eval-cell
+      '@prismshadow/rsi-protocol':
+        specifier: workspace:*
+        version: link:../rsi-protocol
+      hono:
+        specifier: 4.13.13
+        version: 4.13.13
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
+      tsup:
+        specifier: ^8.3.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
+
+  packages/rsi-eval-cell:
+    dependencies:
+      '@prismshadow/rsi-protocol':
+        specifier: workspace:*
+        version: link:../rsi-protocol
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
+      tsup:
+        specifier: ^8.3.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
+
+  packages/rsi-protocol:
+    dependencies:
+      '@prismshadow/amsp':
+        specifier: workspace:*
+        version: link:../amsp
+    devDependencies:
+      tsup:
+        specifier: ^8.3.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
+
+  packages/rsi-server:
+    dependencies:
+      '@hono/node-server':
+        specifier: '>=2.0.5'
+        version: 2.0.12(hono@4.13.13)
+      '@prismshadow/amsp':
+        specifier: workspace:*
+        version: link:../amsp
+      '@prismshadow/rsi-eval-cell':
+        specifier: workspace:*
+        version: link:../rsi-eval-cell
+      '@prismshadow/rsi-protocol':
+        specifier: workspace:*
+        version: link:../rsi-protocol
+      hono:
+        specifier: 4.13.13
+        version: 4.13.13
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
+      tsup:
+        specifier: ^8.3.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
+
   packages/server:
     dependencies:
       '@hono/node-server':
@@ -1759,6 +1865,9 @@ importers:
       '@penguinharness/plan':
         specifier: workspace:*
         version: link:../../plugins/plan
+      '@penguinharness/rsi-experiment-workbench':
+        specifier: workspace:*
+        version: link:../../plugins/rsi-experiment-workbench
       '@penguinharness/software-development':
         specifier: workspace:*
         version: link:../../plugins/software-development
@@ -2641,6 +2750,15 @@ importers:
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: file:packages/core(ws@8.21.0)
+
+  plugins/rsi-experiment-workbench:
+    devDependencies:
+      '@prismshadow/penguin-core':
+        specifier: workspace:*
+        version: file:packages/core(ws@8.21.0)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
 
   plugins/sandbox-bwrap:
     devDependencies:
@@ -3896,6 +4014,9 @@ packages:
   '@penguinharness/rrsi-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rrsi-rsi-toolkit-0.2.19-rc.2.tgz':
     resolution: {integrity: sha512-Tc5Fq+Ij+7v+LqHWeNh3+ACmgOiJRnd6yUNFjk1kqj9YJ+SG+scLGCaXXXsirHsKdH0quzE18ur3YwIs1KDvqA==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rrsi-rsi-toolkit-0.2.19-rc.2.tgz}
     version: 0.2.19-rc.2
+
+  '@penguinharness/rsi-experiment-workbench@file:plugins/rsi-experiment-workbench':
+    resolution: {directory: plugins/rsi-experiment-workbench, type: directory}
 
   '@penguinharness/rsi-workbench@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz':
     resolution: {integrity: sha512-VNNjVdX2Mk0V64+ZM9y1R7d5Af2KQunC5RJRS4DtJp3WeHthZfjawZzPhfXZRf4rBJeAlhnRsUSspFY/q1iz9g==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz}
@@ -8856,6 +8977,8 @@ snapshots:
 
   '@penguinharness/rrsi-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rrsi-rsi-toolkit-0.2.19-rc.2.tgz': {}
 
+  '@penguinharness/rsi-experiment-workbench@file:plugins/rsi-experiment-workbench': {}
+
   '@penguinharness/rsi-workbench@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz': {}
 
   '@penguinharness/skill-porting@https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/skill-porting-0.2.19.tgz': {}
@@ -8948,6 +9071,7 @@ snapshots:
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
       '@penguinharness/penguin-support': file:plugins/penguin-support
       '@penguinharness/plan': file:plugins/plan
+      '@penguinharness/rsi-experiment-workbench': file:plugins/rsi-experiment-workbench
       '@penguinharness/software-development': file:plugins/software-development
       '@penguinharness/storage': file:plugins/storage
       '@penguinharness/task-manager': file:plugins/task-manager
@@ -8990,6 +9114,7 @@ snapshots:
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
       '@penguinharness/penguin-support': file:plugins/penguin-support
       '@penguinharness/plan': file:plugins/plan
+      '@penguinharness/rsi-experiment-workbench': file:plugins/rsi-experiment-workbench
       '@penguinharness/software-development': file:plugins/software-development
       '@penguinharness/storage': file:plugins/storage
       '@penguinharness/task-manager': file:plugins/task-manager
@@ -10763,6 +10888,7 @@ snapshots:
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
       '@penguinharness/penguin-support': file:plugins/penguin-support
       '@penguinharness/plan': file:plugins/plan
+      '@penguinharness/rsi-experiment-workbench': file:plugins/rsi-experiment-workbench
       '@penguinharness/software-development': file:plugins/software-development
       '@penguinharness/storage': file:plugins/storage
       '@penguinharness/task-manager': file:plugins/task-manager
@@ -10827,6 +10953,7 @@ snapshots:
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
       '@penguinharness/penguin-support': file:plugins/penguin-support
       '@penguinharness/plan': file:plugins/plan
+      '@penguinharness/rsi-experiment-workbench': file:plugins/rsi-experiment-workbench
       '@penguinharness/software-development': file:plugins/software-development
       '@penguinharness/storage': file:plugins/storage
       '@penguinharness/task-manager': file:plugins/task-manager
@@ -10891,6 +11018,7 @@ snapshots:
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
       '@penguinharness/penguin-support': file:plugins/penguin-support
       '@penguinharness/plan': file:plugins/plan
+      '@penguinharness/rsi-experiment-workbench': file:plugins/rsi-experiment-workbench
       '@penguinharness/software-development': file:plugins/software-development
       '@penguinharness/storage': file:plugins/storage
       '@penguinharness/task-manager': file:plugins/task-manager

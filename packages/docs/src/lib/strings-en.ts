@@ -13,6 +13,7 @@ export const en: Strings = {
     leaderboards: "Leaderboards",
     rfcs: "RFCs",
     amsp: "AMSP",
+    rsiApi: "RSI API",
     docs: "Docs",
     gallery: "Theme Packs",
     more: "More",

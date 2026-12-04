@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Penguin RSI 实验工作台</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/workbench-ui.css" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="./index.html"
+        ><img src="./icon.svg" alt="" width="28" height="28" /><span
+          >Penguin RSI 实验工作台</span
+        ></a
+      >
+      <div id="header-meta" class="header-meta"></div>
+    </header>
+
+    <div class="shell">
+      <aside id="environment" class="environment" aria-label="L3 与执行来源">
+        <div class="panel loading">载入 L3 连接与来源信息…</div>
+      </aside>
+      <main id="workbench" aria-label="RSI 实验控制台">
+        <div class="panel loading" role="status">载入实验工作台…</div>
+      </main>
+    </div>
+
+    <div id="notice" class="notice" role="status" hidden></div>
+
+    <!-- L3 Connection Dialog -->
+    <dialog id="l3-dialog" class="config-dialog" aria-labelledby="l3-title">
+      <div class="drawer-header">
+        <h2 id="l3-title">连接 L3 RSI Server</h2>
+        <form method="dialog"><button class="button quiet" id="close-l3">关闭</button></form>
+      </div>
+      <form id="l3-form" class="config-form">
+        <fieldset id="l3-fields">
+          <label class="label"
+            >L3 服务地址 (非本机需 https://)
+            <input
+              id="l3-url"
+              type="url"
+              required
+              maxlength="2048"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="http://127.0.0.1:7373"
+            />
+          </label>
+          <label class="label"
+            >Console Bearer Token
+            <input
+              id="l3-token"
+              type="password"
+              maxlength="4096"
+              autocomplete="new-password"
+              placeholder="rsi_console_..."
+            />
+          </label>
+          <p id="l3-help" class="muted">
+            由 L3 <code>POST /admin/v1/console-tokens</code> 签发的作用域令牌。工作台后端会以 0600
+            权限保存在当前 Agent stateDir，不会传给浏览器。
+          </p>
+          <p id="l3-error" class="callout error" role="alert" hidden></p>
+          <div class="config-footer">
+            <span id="l3-status" class="muted" role="status"></span>
+            <button type="submit" class="button primary">验证并保存</button>
+          </div>
+        </fieldset>
+      </form>
+    </dialog>
+
+    <!-- Source Dialog -->
+    <dialog id="source-dialog" class="config-dialog" aria-labelledby="source-title">
+      <div class="drawer-header">
+        <h2 id="source-title">注册 / 更新 L3 Source</h2>
+        <form method="dialog"><button class="button quiet" id="close-source">关闭</button></form>
+      </div>
+      <form id="source-form" class="config-form">
+        <fieldset id="source-fields">
+          <div class="field-pair">
+            <label class="label"
+              >Source ID
+              <input
+                id="src-id"
+                type="text"
+                required
+                pattern="[A-Za-z0-9][A-Za-z0-9._:-]{0,127}"
+                placeholder="src-codex-local"
+              />
+            </label>
+            <label class="label"
+              >Harness 类型
+              <select id="src-harness">
+                <option value="codex">codex</option>
+                <option value="penguin">penguin</option>
+                <option value="claude_code">claude_code</option>
+                <option value="opencode">opencode</option>
+                <option value="custom">custom</option>
+              </select>
+            </label>
+          </div>
+          <div class="field-pair">
+            <label class="label"
+              >访问级别 (access_level)
+              <select id="src-access">
+                <option value="gray_box">gray_box (灰盒镜像)</option>
+                <option value="white_box">white_box (白盒)</option>
+                <option value="black_box">black_box (黑盒)</option>
+              </select>
+            </label>
+            <label class="label"
+              >Agent ID (可选)
+              <input id="src-agent-id" type="text" placeholder="default_agent" />
+            </label>
+          </div>
+          <div class="label">
+            连接模式 (connection_modes)
+            <div class="check-row">
+              <label><input type="checkbox" id="src-mode-push" checked />push</label>
+              <label><input type="checkbox" id="src-mode-pull" checked />pull</label>
+            </div>
+          </div>
+          <label class="label" id="src-endpoint-wrap"
+            >L2 Adapter Endpoint URL (pull 模式必填)
+            <input
+              id="src-endpoint"
+              type="url"
+              spellcheck="false"
+              placeholder="http://127.0.0.1:7374"
+            />
+          </label>
+          <label class="label" id="src-token-wrap"
+            >L2 Control Bearer Token
+            <input
+              id="src-control-token"
+              type="password"
+              autocomplete="new-password"
+              placeholder="地址不变时留空沿用"
+            />
+          </label>
+          <p id="source-error" class="callout error" role="alert" hidden></p>
+          <div class="config-footer">
+            <span id="source-status" class="muted" role="status"></span>
+            <button type="submit" class="button primary">保存 Source</button>
+          </div>
+        </fieldset>
+      </form>
+    </dialog>
+
+    <!-- Benchmark Import Dialog -->
+    <dialog id="benchmark-dialog" class="config-dialog" aria-labelledby="bench-title">
+      <div class="drawer-header">
+        <h2 id="bench-title">导入 Benchmark 题库</h2>
+        <form method="dialog"><button class="button quiet" id="close-bench">关闭</button></form>
+      </div>
+      <form id="benchmark-form" class="config-form">
+        <fieldset id="bench-fields">
+          <div class="file-picker">
+            <div class="actions">
+              <button type="button" class="button" data-action="pick-folder">
+                选择题库文件夹 (PR48 格式)
+              </button>
+              <button type="button" class="button link" data-action="pick-json">
+                选择 JSON 文件 (PR48 / Official)
+              </button>
+            </div>
+            <p class="muted" id="bench-file-name" role="status">
+              支持包含 case.json / prompt.md / workspace 的文件夹，或官方 / PR48 JSON。
+            </p>
+          </div>
+          <label class="label"
+            >Benchmark ID (可选覆盖)
+            <input
+              id="bench-id"
+              type="text"
+              pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
+              placeholder="例如 office-bench-v1"
+            />
+          </label>
+          <p id="bench-error" class="callout error" role="alert" hidden></p>
+          <div class="config-footer">
+            <span id="bench-status" class="muted" role="status"></span>
+            <button type="submit" class="button primary" id="bench-submit" disabled>
+              导入题库
+            </button>
+          </div>
+        </fieldset>
+      </form>
+    </dialog>
+
+    <!-- Create Experiment Dialog -->
+    <dialog id="exp-dialog" class="config-dialog" aria-labelledby="exp-title">
+      <div class="drawer-header">
+        <h2 id="exp-title">新建 RSI 实验</h2>
+        <form method="dialog"><button class="button quiet">关闭</button></form>
+      </div>
+      <form id="exp-form" class="config-form">
+        <fieldset id="exp-fields">
+          <div class="field-pair">
+            <label class="label"
+              >目标 Source
+              <select id="exp-source" required></select>
+            </label>
+            <label class="label"
+              >Benchmark 题库
+              <select id="exp-benchmark" required></select>
+            </label>
+          </div>
+          <div class="field-pair">
+            <div class="stack">
+              <label class="label"
+                >被测 Skill
+                <select id="exp-skill-select"></select>
+              </label>
+              <label class="label" id="exp-skill-custom-wrap" hidden
+                >自定义 Skill 名称
+                <input id="exp-skill-custom" type="text" placeholder="手动输入 Skill 名称…" />
+              </label>
+            </div>
+            <label class="label"
+              >评测环境 (eval_environment)
+              <select id="exp-env">
+                <option value="target_harness">target_harness (目标 Adapter 黑盒)</option>
+                <option value="platform_mirror">platform_mirror (L3 灰盒镜像)</option>
+              </select>
+            </label>
+          </div>
+          <div class="field-pair">
+            <label class="label"
+              >门禁策略 (gate_policy)
+              <select id="exp-gate">
+                <option value="score_strict">score_strict (严禁退步)</option>
+                <option value="pareto">pareto (帕累托门禁)</option>
+              </select>
+            </label>
+            <label class="label"
+              >每题运行次数 (runs_per_case, 2..50)
+              <input id="exp-runs" type="number" min="2" max="50" value="2" />
+            </label>
+          </div>
+          <p id="exp-error" class="callout error" role="alert" hidden></p>
+          <div class="config-footer">
+            <span id="exp-status" class="muted" role="status"></span>
+            <button type="submit" class="button primary">创建实验</button>
+          </div>
+        </fieldset>
+      </form>
+    </dialog>
+
+    <!-- Extract Benchmark from Sessions -->
+    <dialog id="extract-bench-dialog" class="config-dialog" aria-labelledby="extract-bench-title">
+      <div class="drawer-header">
+        <h2 id="extract-bench-title">从会话提取 Benchmark</h2>
+        <form method="dialog"><button class="button quiet">关闭</button></form>
+      </div>
+      <form id="extract-bench-form" class="config-form">
+        <fieldset id="extract-bench-fields">
+          <label class="label"
+            >Benchmark ID
+            <input
+              id="extract-bench-id"
+              type="text"
+              required
+              pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
+            />
+          </label>
+          <label class="label"
+            >标题
+            <input id="extract-bench-title-input" type="text" required maxlength="256" />
+          </label>
+          <div id="extract-cases-list" class="extract-cases stack"></div>
+          <p id="extract-bench-error" class="callout error" role="alert" hidden></p>
+          <div class="config-footer">
+            <span id="extract-bench-status" class="muted" role="status"></span>
+            <button type="submit" class="button primary">导入题库</button>
+          </div>
+        </fieldset>
+      </form>
+    </dialog>
+
+    <!-- Override Deploy Dialog -->
+    <dialog id="override-dialog" class="config-dialog" aria-labelledby="override-title">
+      <div class="drawer-header">
+        <h2 id="override-title">门禁未通过 · 强制覆盖写回</h2>
+        <form method="dialog"><button class="button quiet">关闭</button></form>
+      </div>
+      <form id="override-form" class="config-form">
+        <fieldset id="override-fields">
+          <p id="override-summary" class="callout warn"></p>
+          <label class="label"
+            >覆盖理由 (写入 L3 审计日志，必填)
+            <textarea
+              id="override-reason"
+              required
+              maxlength="1000"
+              placeholder="说明为何在门禁未通过的情况下仍批准写回…"
+            ></textarea>
+          </label>
+          <p id="override-error" class="callout error" role="alert" hidden></p>
+          <div class="config-footer">
+            <button type="submit" class="button danger">确认强制写回</button>
+          </div>
+        </fieldset>
+      </form>
+    </dialog>
+
+    <!-- Case Detail Drawer -->
+    <dialog id="case-drawer" aria-labelledby="drawer-title">
+      <div class="drawer-header">
+        <div>
+          <p class="eyebrow">题目与运行详情</p>
+          <h2 id="drawer-title">加载中…</h2>
+        </div>
+        <form method="dialog">
+          <button class="button quiet" aria-label="关闭题目详情">关闭</button>
+        </form>
+      </div>
+      <div id="drawer-content" class="drawer-content"></div>
+    </dialog>
+
+    <input id="import-json" type="file" accept=".json,application/json" hidden />
+    <input id="import-folder" type="file" webkitdirectory multiple hidden />
+  </body>
+</html>

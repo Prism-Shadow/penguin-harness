@@ -33,7 +33,7 @@ const POLICY: DeslopPolicy = {
 const RULES: readonly DeslopRule[] = [2, 8, 13, 14, 21, 23, 24];
 
 /** Drawn marks whose letters are artwork, sized with the drawing: the AMSP logo's initials. */
-const ARTWORK = new Set(["components/amsp-mark.tsx"]);
+const ARTWORK = new Set(["components/amsp-mark.tsx", "components/rsi-api-mark.tsx"]);
 const FILES = SCAN.files.filter((file) => !ARTWORK.has(file.rel));
 
 describe("de-slop rules over packages/landing/src", () => {

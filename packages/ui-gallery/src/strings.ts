@@ -57,6 +57,7 @@ export const zh = {
       leaderboards: "榜单",
       rfcs: "RFCs",
       amsp: "AMSP",
+      rsiApi: "RSI API",
       docs: "文档",
       gallery: "主题包",
       more: "更多",

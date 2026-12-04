@@ -1,0 +1,227 @@
+{
+  "id": "thr_codex_0172_golden",
+  "cwd": "/repo/golden",
+  "cliVersion": "0.172.0",
+  "createdAt": 1764547200,
+  "updatedAt": 1764547260,
+  "modelProvider": "openai",
+  "model": "gpt-5.3-codex",
+  "turns": [
+    {
+      "id": "turn_1",
+      "startedAt": "2026-12-01T00:00:01.000Z",
+      "completedAt": "2026-12-01T00:00:30.000Z",
+      "items": [
+        {
+          "id": "u1",
+          "type": "userMessage",
+          "content": [
+            { "type": "text", "text": "Inspect repo" },
+            { "type": "image", "url": "https://example.invalid/arch.png" },
+            { "type": "input_image", "path": "/local/secret-unattached.png" }
+          ]
+        },
+        {
+          "id": "hp1",
+          "type": "hookPrompt",
+          "hook": "user_prompt",
+          "name": "repo-context",
+          "reason": "inject workspace guide"
+        },
+        {
+          "id": "hp_bare",
+          "type": "hookPrompt",
+          "text": "injected text only"
+        },
+        {
+          "id": "rs_vis",
+          "type": "reasoning",
+          "summary": ["Check files first"]
+        },
+        {
+          "id": "rs_opaque",
+          "type": "reasoning",
+          "encrypted_content": "opaque_blob"
+        },
+        {
+          "id": "plan_1",
+          "type": "plan",
+          "steps": ["step 1"]
+        },
+        {
+          "id": "cmd_1",
+          "type": "commandExecution",
+          "command": "git status",
+          "cwd": "/repo/golden",
+          "exitCode": 0,
+          "status": "completed",
+          "aggregatedOutput": "clean"
+        },
+        {
+          "id": "fco_dup",
+          "type": "functionCallOutput",
+          "call_id": "cmd_1",
+          "status": "completed",
+          "output": "clean"
+        },
+        {
+          "id": "fco_orphan",
+          "type": "functionCallOutput",
+          "status": "completed",
+          "output": "missing call id"
+        },
+        {
+          "id": "fc_1",
+          "type": "fileChange",
+          "changes": [{ "path": "src/a.ts", "kind": "update" }],
+          "status": "completed",
+          "summary": "updated a.ts"
+        },
+        {
+          "id": "mcp_1",
+          "type": "mcpToolCall",
+          "server": "docs",
+          "tool": "search",
+          "arguments": { "q": "rsi" },
+          "status": "completed",
+          "result": { "hits": 1 }
+        },
+        {
+          "id": "dyn_1",
+          "type": "dynamicToolCall",
+          "tool": "run_lint",
+          "arguments": { "fix": false },
+          "status": "completed",
+          "contentItems": [{ "type": "inputText", "text": "ok" }]
+        },
+        {
+          "id": "a1",
+          "type": "agentMessage",
+          "text": "Status clean."
+        }
+      ],
+      "tokenUsage": {
+        "total_token_usage": {
+          "input_tokens": 100,
+          "cached_input_tokens": 20,
+          "output_tokens": 30,
+          "total_tokens": 130
+        },
+        "last_token_usage": {
+          "input_tokens": 100,
+          "cached_input_tokens": 20,
+          "output_tokens": 30,
+          "total_tokens": 130
+        }
+      }
+    },
+    {
+      "id": "turn_2",
+      "startedAt": "2026-12-01T00:00:31.000Z",
+      "completedAt": "2026-12-01T00:01:00.000Z",
+      "items": [
+        {
+          "id": "collab_spawn",
+          "type": "collabAgentToolCall",
+          "tool": "spawn_agent",
+          "action": "spawn",
+          "prompt": "review module",
+          "spawnedThreadId": "thr_child_1",
+          "status": "completed",
+          "agentsStates": { "thr_child_1": "completed" }
+        },
+        {
+          "id": "collab_ping",
+          "type": "collabAgentToolCall",
+          "tool": "send_input",
+          "action": "send",
+          "receiverThreadIds": ["thr_peer_not_child"]
+        },
+        {
+          "id": "sub_dup",
+          "type": "subAgentActivity",
+          "childThreadId": "thr_child_1"
+        },
+        {
+          "id": "sub_orphan",
+          "type": "subAgentActivity",
+          "isDirectChild": false
+        },
+        {
+          "id": "ws_1",
+          "type": "webSearch",
+          "query": "codex app server",
+          "action": { "type": "search" },
+          "status": "completed",
+          "results": [{ "title": "doc" }]
+        },
+        {
+          "id": "iv_1",
+          "type": "imageView",
+          "source": "artifact://shot-1",
+          "status": "completed",
+          "result": "viewed"
+        },
+        {
+          "id": "slp_1",
+          "type": "sleep"
+        },
+        {
+          "id": "ig_1",
+          "type": "imageGeneration",
+          "prompt": "diagram",
+          "status": "completed",
+          "result": "data:image/png;base64,iVBORw0KGgo="
+        },
+        {
+          "id": "rev_enter",
+          "type": "enteredReviewMode"
+        },
+        {
+          "id": "rev_exit",
+          "type": "exitedReviewMode"
+        },
+        {
+          "id": "cmp_begin",
+          "type": "contextCompaction",
+          "phase": "begin",
+          "reason": "context",
+          "mode": "summarize",
+          "context": 8000,
+          "turns": 2
+        },
+        {
+          "id": "cmp_end",
+          "type": "contextCompaction",
+          "phase": "end",
+          "reason": "context",
+          "mode": "summarize",
+          "status": "completed"
+        },
+        {
+          "id": "cmp_bare",
+          "type": "contextCompaction"
+        },
+        {
+          "id": "future_x",
+          "type": "futureQuantumWidget",
+          "secretCommand": "do-not-leak-me"
+        }
+      ],
+      "tokenUsage": {
+        "total_token_usage": {
+          "input_tokens": 100,
+          "cached_input_tokens": 20,
+          "output_tokens": 30,
+          "total_tokens": 130
+        },
+        "last_token_usage": {
+          "input_tokens": 100,
+          "cached_input_tokens": 20,
+          "output_tokens": 30,
+          "total_tokens": 130
+        }
+      }
+    }
+  ]
+}

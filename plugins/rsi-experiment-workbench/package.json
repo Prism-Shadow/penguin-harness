@@ -1,0 +1,34 @@
+{
+  "name": "@penguinharness/rsi-experiment-workbench",
+  "version": "0.2.0",
+  "description": "Run a controlled Skill improvement experiment against an independent L3 RSI Server (/console/v1).",
+  "license": "Apache-2.0",
+  "keywords": [
+    "penguin-plugin",
+    "penguinharness",
+    "workbench",
+    "rsi",
+    "rsi-api"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "plugins/rsi-experiment-workbench"
+  },
+  "files": [
+    "icon.svg",
+    "workbenches",
+    "ifaces.json",
+    "LICENSE",
+    "README.md",
+    "README.zh.md"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json"
+  },
+  "devDependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "vitest": "^4.1.12"
+  }
+}

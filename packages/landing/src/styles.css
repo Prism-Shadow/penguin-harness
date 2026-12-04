@@ -697,3 +697,49 @@ html.dark .post-tree-harm {
 .anim-rise:has(.prose-figure-diagram) {
   animation-fill-mode: backwards;
 }
+
+/* ---------- Animated 3-layer architecture flow diagram (/rsi-api#architecture) ---------- */
+.rsi-arch-dash {
+  stroke-dasharray: 6 6;
+  animation: rsi-edge-flow 1.6s linear infinite;
+}
+.rsi-arch-dash-slow {
+  stroke-dasharray: 4 6;
+  animation: rsi-edge-flow 2.8s linear infinite;
+}
+.rsi-arch-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.rsi-arch-node,
+.rsi-arch-edge {
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rsi-arch-dim {
+  opacity: 0.28;
+}
+.rsi-arch-paused .rsi-arch-dash,
+.rsi-arch-paused .rsi-arch-dash-slow,
+.rsi-arch-paused .rsi-arch-pulse {
+  animation-play-state: paused;
+}
+@keyframes rsi-edge-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rsi-arch-node,
+  .rsi-arch-edge {
+    transition: none;
+  }
+  .rsi-arch-dash,
+  .rsi-arch-dash-slow {
+    animation: none;
+    stroke-dasharray: none;
+  }
+  .rsi-arch-pulse {
+    display: none;
+    animation: none;
+  }
+}

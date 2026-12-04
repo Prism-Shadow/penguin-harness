@@ -28,6 +28,7 @@
     "@penguinharness/multimodal-tools": "workspace:*",
     "@penguinharness/model-development": "workspace:*",
     "@penguinharness/penguin-support": "workspace:*",
+    "@penguinharness/rsi-experiment-workbench": "workspace:*",
     "@penguinharness/software-development": "workspace:*",
     "@penguinharness/storage": "workspace:*",
     "@penguinharness/task-manager": "workspace:*",

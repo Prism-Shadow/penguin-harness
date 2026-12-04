@@ -1,0 +1,49 @@
+{
+  "name": "@prismshadow/rsi-adapter",
+  "version": "0.2.20",
+  "private": true,
+  "type": "module",
+  "description": "RSI API v1 L2 adapter: a harness-pluggable source process with the Penguin disk driver, atomic Skill write-back, and an outbound traces.push client. No dependency on the Penguin server, database, or core.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "packages/rsi-adapter"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "penguin-rsi-adapter": "./dist/bin.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.0.5",
+    "@prismshadow/amsp": "workspace:*",
+    "@prismshadow/rsi-eval-cell": "workspace:*",
+    "@prismshadow/rsi-protocol": "workspace:*",
+    "hono": "4.13.13"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}
