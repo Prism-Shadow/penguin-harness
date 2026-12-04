@@ -3,6 +3,7 @@
 - **Date:** 2026-12-04
 - **Type:** fix
 - **Scope:** `web`, `web-plugin`, `task-manager`
+- **PR:** [#2053](https://github.com/Prism-Shadow/penguin-harness/pull/2053)
 
 [中文版](2026-12-04-task-manager-currency.zh.md)
 
