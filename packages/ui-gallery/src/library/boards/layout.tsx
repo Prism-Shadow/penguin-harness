@@ -50,18 +50,19 @@ import { useGallery } from "../../state";
 
 /**
  * The start page's choices, as a conversation's right dock offers them: the App Center, then the
- * panels by their order. A Session tool wears the art the App Center gives it.
+ * panels by their order. Each is its "+" row's glyph on the neutral tile, Session tools included:
+ * the start page is the dock's chrome, and only the App Center draws an app's own art.
  */
 const LAUNCH = [
   { key: "appCenter", glyph: ICONS.tiles },
   { key: "agents", glyph: ICONS.robotPair },
-  { key: "terminal", glyph: ICONS.terminalWindow, art: "session-tools-terminal" },
-  { key: "files", glyph: ICONS.folder, art: "session-tools-workspace" },
+  { key: "terminal", glyph: ICONS.terminalWindow },
+  { key: "files", glyph: ICONS.folder },
   { key: "memory", glyph: ICONS.brain },
   { key: "trace", glyph: ICONS.eye },
   { key: "remote", glyph: ICONS.paperPlane },
   { key: "schedules", glyph: ICONS.alarmClock },
-  { key: "browser", glyph: ICONS.globe, art: "session-tools-builtin-browser" },
+  { key: "browser", glyph: ICONS.globe },
 ] as const;
 
 /** Model ids are the same in both languages: they are data, not copy. */
@@ -355,13 +356,7 @@ export function LayoutBoard() {
                   choices={LAUNCH.map((choice) => ({
                     key: choice.key,
                     name: t.launchNames[choice.key],
-                    icon: (size) => (
-                      <GlyphAppIcon
-                        {...("art" in choice ? { appKey: choice.art } : {})}
-                        d={choice.glyph}
-                        size={size}
-                      />
-                    ),
+                    icon: (size) => <GlyphAppIcon d={choice.glyph} size={size} />,
                     ...(choice.key === "terminal"
                       ? { hint: `${t.launchNames.terminal} (${t.launchShortcut})` }
                       : {}),

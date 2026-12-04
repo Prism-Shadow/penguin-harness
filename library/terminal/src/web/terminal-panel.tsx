@@ -129,8 +129,9 @@ export function TerminalPanel({
   const items: PanelTabItem[] = shells.map((info, index) => ({
     key: info.id,
     label: shellLabel(info, index + 1),
+    // In the tab's own ink, as the dock's tab strip draws its glyphs.
     icon: (
-      <span aria-hidden className="shrink-0 text-fg-subtle">
+      <span aria-hidden className="shrink-0">
         <GlyphIcon d={NAV_ICONS.terminal} size={ICON_SIZE.inlineGlyph} />
       </span>
     ),

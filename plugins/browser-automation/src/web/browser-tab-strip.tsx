@@ -19,7 +19,9 @@ import { faviconSrc, isBlankUrl, tabLabel } from "./address";
 import { formatMemory } from "./load";
 
 function TabIcon({ tab }: { tab: BuiltinBrowserTab }) {
-  // A favicon that fails to load falls back to the globe, and stays there for that address.
+  // A favicon that fails to load falls back to the globe, and stays there for that address. The
+  // favicon is the site's own picture and keeps its colours; the globe is the strip's chrome and
+  // draws in the tab's ink, like the terminal's shell marks in the same strip.
   const [failed, setFailed] = useState<string | null>(null);
   if (tab.crashed !== undefined) {
     return (
@@ -38,7 +40,7 @@ function TabIcon({ tab }: { tab: BuiltinBrowserTab }) {
   const src = faviconSrc(tab.favicon, window.location.origin);
   if (src === null || src === failed) {
     return (
-      <span aria-hidden className="shrink-0 text-link">
+      <span aria-hidden className="shrink-0">
         <GlyphIcon d={ICONS.globe} size={ICON_SIZE.inlineGlyph} />
       </span>
     );

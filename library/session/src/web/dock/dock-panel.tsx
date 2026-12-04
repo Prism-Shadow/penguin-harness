@@ -69,10 +69,8 @@ import {
   SessionAppDockBody,
   confirmClose,
   dockPageId,
-  isSessionWorkbenchKind,
   pageSessionId,
   sessionAppPair,
-  sessionWorkbenchAppKey,
   sessionWorkbenchKindAt,
   shortcutTitle,
   useCoarsePointer,
@@ -563,20 +561,14 @@ export function DockPanel({
 
   // An open dock with no tabs shows its start page: the "+" menu's choices as launch tiles, in
   // its order (the terminal only with a Session to own its shells, the built-in browser only
-  // where it can be shown: the desktop app's own window). A Session tool wears the icon the App
-  // Center gives it; a tile whose panel names a command says that command's keys in its hint.
+  // where it can be shown: the desktop app's own window). Every tile is the "+" row's glyph on
+  // the neutral tile, Session tools included: the start page is the dock's own chrome, drawn in
+  // one ink, while the App Center keeps each app's own mark. A tile whose panel names a command
+  // says that command's keys in its hint.
   const startChoices: DockPickerChoice[] = actions.map((action) => ({
     key: action.key,
     name: action.name,
-    icon: (size) => (
-      <GlyphAppIcon
-        {...(isSessionWorkbenchKind(action.key)
-          ? { appKey: sessionWorkbenchAppKey(action.key) }
-          : {})}
-        d={action.glyph}
-        size={size}
-      />
-    ),
+    icon: (size) => <GlyphAppIcon d={action.glyph} size={size} />,
     ...(action.shortcut !== undefined ? { hint: shortcutTitle(action.name, action.shortcut) } : {}),
     onLaunch: action.choose,
   }));

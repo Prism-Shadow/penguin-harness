@@ -2088,7 +2088,7 @@ export const en: GalleryStrings = {
       appsSettings: "View in agent settings",
       launch: "Launch tiles",
       launchHint:
-        "What things are opened with: the app's icon over its name, two lines at most, shared by the dock's start page and the App Center. The grid takes its columns from its own width and fills its rows as evenly as it can; a short bottom dock sets icon and name side by side in rows. The arrow keys move the focus across the grid, and Enter opens.",
+        "What things are opened with: the app's icon over its name, two lines at most, shared by the dock's start page and the App Center. On the start page every tile is the theme glyph on the neutral tile, as in the \"+\" menu; an app's own icon appears only in the App Center. The grid takes its columns from its own width and fills its rows as evenly as it can; a short bottom dock sets icon and name side by side in rows. The arrow keys move the focus across the grid, and Enter opens.",
       launchDock: "The right dock's start page",
       launchBand: "The bottom dock's start page",
       launchLabel: "Start page",
