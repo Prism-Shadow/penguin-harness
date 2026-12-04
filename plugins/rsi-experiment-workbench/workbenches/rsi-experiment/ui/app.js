@@ -17,8 +17,14 @@ const expDialog = document.getElementById("exp-dialog");
 const expForm = document.getElementById("exp-form");
 const overrideDialog = document.getElementById("override-dialog");
 const overrideForm = document.getElementById("override-form");
+const extractBenchDialog = document.getElementById("extract-bench-dialog");
+const extractBenchForm = document.getElementById("extract-bench-form");
 const jsonInput = document.getElementById("import-json");
 const folderInput = document.getElementById("import-folder");
+
+const UI_STORE_KEY = "rsi-wb-ui";
+const RSI_UP_CMD = "penguin rsi up --driver codex";
+const CODEX_SMOKE_PROMPT = "请检查当前工作目录的主要文件并给出三行总结。";
 
 const field = (id) => document.getElementById(id);
 const escape = (v) =>
@@ -74,6 +80,166 @@ let sseEvents = [];
 let toastTimer = null;
 let pollTimer = null;
 let actionPending = false;
+let activeView = "experiments";
+let sessionsSkillFilter = "";
+const selectedSessionKeys = new Set();
+
+function loadUiState() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(UI_STORE_KEY) || "{}");
+    if (raw.activeView === "sessions" || raw.activeView === "experiments") {
+      activeView = raw.activeView;
+    }
+  } catch {
+    // ignore
+  }
+}
+
+function saveUiState() {
+  try {
+    localStorage.setItem(UI_STORE_KEY, JSON.stringify({ activeView }));
+  } catch {
+    // ignore
+  }
+}
+
+function skillNameOf(entry) {
+  if (typeof entry === "string") return entry.trim();
+  if (entry && typeof entry.name === "string") return entry.name.trim();
+  return "";
+}
+
+function collectSkillNames(extraSessions = []) {
+  const names = new Set();
+  for (const s of state?.active_source_health?.active_skills ?? []) {
+    const n = skillNameOf(s);
+    if (n) names.add(n);
+  }
+  for (const sess of extraSessions) {
+    for (const sk of sess.active_skills ?? []) {
+      const n = skillNameOf(sk);
+      if (n) names.add(n);
+    }
+  }
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+function skillTestPrompt(name) {
+  return `请使用 $${name} 完成一个小任务，并在最后简要总结你的执行步骤。`;
+}
+
+function shortSessionId(id) {
+  const s = String(id ?? "");
+  if (s.length <= 14) return s;
+  return `${s.slice(0, 8)}…${s.slice(-4)}`;
+}
+
+function sessionRowKey(sess) {
+  return `${sess.source_id}::${sess.session_id}`;
+}
+
+function detailRowDomId(key) {
+  return `detail-${String(key).replace(/[^A-Za-z0-9._-]/g, "_")}`;
+}
+
+async function copyText(text) {
+  const value = String(text ?? "");
+  try {
+    await navigator.clipboard.writeText(value);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = value;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  }
+  announce("已复制到剪贴板");
+}
+
+function benchStampId() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `bench-sessions-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+}
+
+function firstUserStatementFromRecords(records) {
+  if (!Array.isArray(records)) return "";
+  for (const rec of records) {
+    if (!rec || typeof rec !== "object") continue;
+    const body = rec.payload ?? rec.body ?? rec;
+    if (typeof body !== "object" || body === null) continue;
+    const kind = rec.type ?? body.type;
+    if (kind === "model_msg" || body.role === "user") {
+      const role = body.role;
+      if (role === "user" || role === undefined) {
+        if (typeof body.text === "string" && body.text.trim()) return body.text.trim();
+        if (typeof body.content === "string" && body.content.trim()) return body.content.trim();
+      }
+    }
+  }
+  return "";
+}
+
+function starterRubricFromSession(detail, statement) {
+  const records = detail?.records ?? [];
+  let toolCount = 0;
+  let assistantSnip = "";
+  for (const rec of records) {
+    const body = rec?.payload ?? rec?.body ?? rec;
+    if (!body || typeof body !== "object") continue;
+    const kind = rec?.type ?? body.type;
+    if (kind === "model_msg" && body.type === "tool_call") toolCount += 1;
+    if (kind === "model_msg" && body.role === "assistant" && typeof body.text === "string") {
+      assistantSnip = body.text.trim().slice(0, 120);
+    }
+  }
+  let rubric = "根据用户需求准确完成任务，输出清晰、无多余破坏性改动。";
+  if (toolCount > 0) rubric += `\n（观测到约 ${toolCount} 次工具调用。）`;
+  if (assistantSnip) rubric += `\n助手摘要摘录：${assistantSnip}`;
+  if (!statement) rubric += "\n（未能提取首条用户消息，请根据会话 ID 手工完善题干。）";
+  return rubric;
+}
+
+function syncExpSkillFields(presetSkill) {
+  const skills = collectSkillNames();
+  const select = field("exp-skill-select");
+  const custom = field("exp-skill-custom");
+  const useCustomOnly = skills.length === 0;
+  select.innerHTML = [
+    ...skills.map((n) => option(n, n)),
+    option("__custom__", "手动输入其他 Skill 名称…"),
+  ].join("");
+  const want =
+    presetSkill && (skills.includes(presetSkill) || presetSkill !== "")
+      ? presetSkill
+      : skills[0] || "__custom__";
+  if (want === "__custom__" || useCustomOnly) {
+    select.value = "__custom__";
+    custom.hidden = false;
+    custom.required = true;
+    select.required = false;
+    if (presetSkill && presetSkill !== "__custom__") custom.value = presetSkill;
+    else if (!custom.value.trim()) custom.value = "";
+  } else {
+    select.value = want;
+    custom.hidden = true;
+    custom.required = false;
+    select.required = true;
+    custom.value = "";
+  }
+}
+
+function resolvedExpSkillName() {
+  const select = field("exp-skill-select");
+  if (select && select.value === "__custom__") {
+    return field("exp-skill-custom").value.trim();
+  }
+  return (select?.value || field("exp-skill-custom").value || "").trim();
+}
 
 function announce(msg) {
   notice.textContent = msg;
@@ -179,11 +345,27 @@ function renderHeader() {
     headerMeta.innerHTML = `${badge(conn?.l3_url || "L3", "bad")} ${badge(conn?.error || "连接失败", "bad")}`;
     return;
   }
+  const handoffBadge = conn.source === "local_handoff" ? badge("本机自动连接", "info") : "";
+  const health = state.active_source_health;
+  const skillCount = collectSkillNames().length;
+  const sessionCount = (state.recent_sessions ?? []).length;
+  let harnessLine = "";
+  if (health?.ok) {
+    const src =
+      state.sources?.find((s) => s.source_id === state.selection?.selected_source_id) ??
+      state.sources?.[0];
+    const ht = src?.harness_type || "Adapter";
+    harnessLine = badge(`${ht} 在线 · ${skillCount} Skills · ${sessionCount} 会话`, "ok");
+  }
   headerMeta.innerHTML = [
     badge(`L3: ${conn.l3_url}`, "ok"),
+    handoffBadge,
+    harnessLine,
     badge(`Project: ${sess.project_id}`, "info"),
     sess.agent_id ? badge(`Agent: ${sess.agent_id}`) : badge("Project 级控制台"),
-  ].join("");
+  ]
+    .filter(Boolean)
+    .join("");
 }
 
 function renderEnvironment() {
@@ -243,8 +425,21 @@ function renderEnvironment() {
         ${spec("访问级别", code(activeSource.access_level))}
         ${spec("模式", code((activeSource.connection_modes || []).join(", ")))}
         ${activeSource.endpoint_url ? spec("Adapter URL", code(activeSource.endpoint_url)) : ""}
-        ${activeSkills.length ? spec("已安装 Skills", activeSkills.map((s) => `<code>${escape(s.name)}</code>`).join(" · ")) : ""}
-      </dl>`
+      </dl>
+      ${
+        activeSkills.length
+          ? `<div class="label">已安装 Skills<div class="skill-chips">${activeSkills
+              .map((s) => {
+                const name = skillNameOf(s);
+                if (!name) return "";
+                return `<span class="skill-chip">
+            <button type="button" class="button link chip-action" data-action="pick-skill" data-skill="${escape(name)}">${escape(name)}</button>
+            <button type="button" class="button quiet chip-action" data-action="copy-skill-prompt" data-skill="${escape(name)}" title="复制测试提示词">复制</button>
+          </span>`;
+              })
+              .join("")}</div></div>`
+          : ""
+      }`
           : ""
       }
       ${health && !health.ok && health.error ? `<p class="callout error">${escape(health.error.message)}</p>` : ""}
@@ -287,8 +482,23 @@ function renderUnconfigured() {
         本工作台通过作用域 <code>console</code> 令牌连接独立的 L3 <code>rsi-server</code>（默认 <code>http://127.0.0.1:7373</code>），
         支持题库冻结、四阶段进化编排（基准评测 → 缺陷诊断 → 候选生成 → 盲测门禁）、SSE 实时流、Ed25519 证明校验与 Skill 写回/回滚。
       </p>
-      <div class="actions">
-        ${button("配置 L3 连接", "open-l3", { style: "primary" })}
+      <div class="quickstart-steps">
+        <article class="quickstart-step">
+          <h3>步骤 1 · 在本机启动 Codex RSI</h3>
+          <p class="muted">在项目目录执行以下命令，工作台将通过本机 handoff 文件自动连接（无需粘贴 Token）。</p>
+          <div class="copy-box">
+            <code class="cmd-block">${escape(RSI_UP_CMD)}</code>
+            ${button("复制命令", "copy-rsi-up-cmd", { style: "quiet" })}
+          </div>
+        </article>
+        <article class="quickstart-step">
+          <h3>步骤 2 · 重新检测本机连接</h3>
+          <p class="muted">待 <code>penguin rsi up</code> 就绪后点击刷新，即可自动连上 L3。</p>
+          <div class="actions">
+            ${button("重新检测本机连接", "refresh-state", { style: "primary" })}
+            ${button("手动配置 / 连接远程 L3", "open-l3", { style: "quiet" })}
+          </div>
+        </article>
       </div>
     </section>`;
 }
@@ -488,9 +698,102 @@ function renderSplitPanel(exp) {
     </details>`;
 }
 
+function renderViewTabs() {
+  const sessions = state.recent_sessions ?? [];
+  const sessionBadge =
+    sessions.length > 0 ? ` <span class="badge info">${sessions.length}</span>` : "";
+  return `<nav class="view-tabs" aria-label="主视图">
+    <button type="button" class="view-tab${activeView === "experiments" ? " active" : ""}" data-view="experiments">实验控制台</button>
+    <button type="button" class="view-tab${activeView === "sessions" ? " active" : ""}" data-view="sessions">会话与题库提取${sessionBadge}</button>
+  </nav>`;
+}
+
+function renderSessionsView() {
+  const sessions = state.recent_sessions ?? [];
+  const skillFilter = sessionsSkillFilter;
+  const skillNames = collectSkillNames(sessions);
+  const filtered = sessions.filter((sess) => {
+    if (!skillFilter) return true;
+    return (sess.active_skills ?? []).some((sk) => skillNameOf(sk) === skillFilter);
+  });
+  const selectedCount = [...selectedSessionKeys].filter((k) =>
+    filtered.some((s) => sessionRowKey(s) === k),
+  ).length;
+
+  const emptyCard = `
+    <article class="quickstart-step stack">
+      <h3>尚未同步到任何 Codex 会话</h3>
+      <p class="muted">在 Codex 中发送任意提示词后，hook 会将会话同步到 L3，并显示在本列表。</p>
+      <div class="copy-box">
+        <code class="cmd-block">${escape(CODEX_SMOKE_PROMPT)}</code>
+        ${button("复制连通验证提示词", "copy-smoke-prompt", { style: "quiet" })}
+      </div>
+      ${button("刷新会话", "refresh-state", { style: "primary" })}
+    </article>`;
+
+  const rows = filtered
+    .map((sess) => {
+      const key = sessionRowKey(sess);
+      const checked = selectedSessionKeys.has(key);
+      const skills = (sess.active_skills ?? [])
+        .map((sk) => badge(skillNameOf(sk), "info"))
+        .join(" ");
+      const ws = sess.workspace ? escape(String(sess.workspace)) : "—";
+      const updated = sess.updated_at ? escape(String(sess.updated_at)) : "—";
+      return `<tr class="session-row" data-session-key="${escape(key)}">
+        <td><input type="checkbox" data-session-check="${escape(key)}"${checked ? " checked" : ""} aria-label="选择会话 ${escape(sess.session_id)}"/></td>
+        <td><code title="${escape(sess.session_id)}">${escape(shortSessionId(sess.session_id))}</code></td>
+        <td>${updated}</td>
+        <td><small class="muted">${ws}</small></td>
+        <td>${skills || badge("—")}</td>
+        <td><button type="button" class="button link" data-action="toggle-session-detail" data-source-id="${escape(sess.source_id)}" data-session-id="${escape(sess.session_id)}">查看详情</button></td>
+      </tr>
+      <tr class="session-detail-row" id="${escape(detailRowDomId(key))}" hidden><td colspan="6"><div class="muted">点击「查看详情」加载会话摘要…</div></td></tr>`;
+    })
+    .join("");
+
+  return `
+    <section class="panel stack">
+      ${renderViewTabs()}
+      <div class="toolbar">
+        <div>
+          <p class="eyebrow">L3 Sessions</p>
+          <h1>会话与题库提取</h1>
+        </div>
+        <div class="actions">
+          ${button("刷新", "refresh-state", { style: "quiet" })}
+          ${button("从已选会话提取 Benchmark", "open-extract-bench", {
+            style: "primary",
+            disabled: selectedCount < 1,
+          })}
+        </div>
+      </div>
+      <div class="sessions-toolbar">
+        <label class="label">Skill 筛选
+          <select id="sessions-skill-filter">
+            <option value="">全部 Skills</option>
+            ${skillNames.map((n) => option(n, n, n === skillFilter)).join("")}
+          </select>
+        </label>
+      </div>
+      ${
+        !sessions.length
+          ? emptyCard
+          : table(
+              ["", "Session", "更新于", "工作区", "Skills", ""],
+              rows || `<tr><td colspan="6"><p class="muted">无匹配会话。</p></td></tr>`,
+            )
+      }
+    </section>`;
+}
+
 function renderWorkbench() {
   if (!state?.configured || !state.session) {
     renderUnconfigured();
+    return;
+  }
+  if (activeView === "sessions") {
+    workbench.innerHTML = renderSessionsView();
     return;
   }
   const exps = state.experiments ?? [];
@@ -501,6 +804,7 @@ function renderWorkbench() {
   if (!exp) {
     workbench.innerHTML = `
       <section class="panel stack">
+        ${renderViewTabs()}
         <div class="toolbar">
           <div>
             <p class="eyebrow">L3 Console · ${escape(state.session.project_id)}</p>
@@ -537,6 +841,7 @@ function renderWorkbench() {
 
   workbench.innerHTML = `
     <section class="panel stack">
+      ${renderViewTabs()}
       <div class="toolbar">
         <div>
           <p class="eyebrow">Round ${exp.current_round} · ${escape(exp.status)}</p>
@@ -569,6 +874,10 @@ async function refresh() {
     if (nextSig !== signature) {
       signature = nextSig;
       state = next;
+      const validKeys = new Set((next.recent_sessions ?? []).map((s) => sessionRowKey(s)));
+      for (const k of selectedSessionKeys) {
+        if (!validKeys.has(k)) selectedSessionKeys.delete(k);
+      }
       render();
     }
   } catch (err) {
@@ -819,7 +1128,7 @@ benchForm.addEventListener("submit", async (ev) => {
   }
 });
 
-function openExpDialog() {
+function openExpDialog(presetSkill) {
   const sources = state?.sources ?? [];
   const benchmarks = state?.benchmarks ?? [];
   field("exp-source").innerHTML = sources
@@ -840,10 +1149,90 @@ function openExpDialog() {
       ),
     )
     .join("");
-  const activeSkills = state?.active_source_health?.active_skills ?? [];
-  field("exp-skill").value = activeSkills[0]?.name || "";
+  syncExpSkillFields(typeof presetSkill === "string" ? presetSkill : "");
   field("exp-error").hidden = true;
   expDialog.showModal();
+}
+
+async function openExtractBenchDialog() {
+  const picked = (state.recent_sessions ?? []).filter((s) =>
+    selectedSessionKeys.has(sessionRowKey(s)),
+  );
+  if (!picked.length) {
+    announce("请先勾选至少一个会话");
+    return;
+  }
+  field("extract-bench-error").hidden = true;
+  field("extract-bench-status").textContent = "正在读取会话记录…";
+  field("extract-bench-fields").disabled = true;
+  extractBenchDialog.showModal();
+  try {
+    const details = await Promise.all(
+      picked.map(async (sess) => {
+        const res = await api(
+          `/sessions/${encodeURIComponent(sess.source_id)}/${encodeURIComponent(sess.session_id)}`,
+        );
+        return { sess, detail: res };
+      }),
+    );
+    field("extract-bench-id").value = benchStampId();
+    field("extract-bench-title-input").value =
+      `从 ${details.length} 个会话提取 · ${new Date().toLocaleString()}`;
+    field("extract-cases-list").innerHTML = details
+      .map((item, idx) => {
+        const sid = item.sess.session_id;
+        const statement =
+          firstUserStatementFromRecords(item.detail?.records) ||
+          `（会话 ${sid} 的首条用户消息未找到，请手工填写题干。）`;
+        const rubric = starterRubricFromSession(item.detail, statement);
+        const caseId = `case-${idx + 1}-${String(sid)
+          .replace(/[^A-Za-z0-9._-]/g, "_")
+          .slice(0, 40)}`;
+        return `<article class="extract-case stack" data-case-idx="${idx}">
+          <label class="label">用例 ${idx + 1} · Session <code>${escape(shortSessionId(sid))}</code>
+            <input type="hidden" class="extract-case-id" value="${escape(caseId)}" />
+            <textarea class="extract-statement" required>${escape(statement)}</textarea>
+          </label>
+          <label class="label">Rubric
+            <textarea class="extract-rubric" required>${escape(rubric)}</textarea>
+          </label>
+        </article>`;
+      })
+      .join("");
+    field("extract-bench-status").textContent = "";
+  } catch (err) {
+    field("extract-bench-error").textContent = err.message;
+    field("extract-bench-error").hidden = false;
+    field("extract-bench-status").textContent = "";
+  } finally {
+    field("extract-bench-fields").disabled = false;
+  }
+}
+
+async function toggleSessionDetail(sourceId, sessionId) {
+  const key = `${sourceId}::${sessionId}`;
+  const row = document.getElementById(detailRowDomId(key));
+  if (!row) return;
+  if (!row.hidden) {
+    row.hidden = true;
+    return;
+  }
+  row.hidden = false;
+  row.querySelector("td").innerHTML = `<p class="muted">加载中…</p>`;
+  try {
+    const detail = await api(
+      `/sessions/${encodeURIComponent(sourceId)}/${encodeURIComponent(sessionId)}`,
+    );
+    const statement = firstUserStatementFromRecords(detail.records);
+    const recCount = Array.isArray(detail.records) ? detail.records.length : 0;
+    row.querySelector("td").innerHTML = `
+      <dl class="specs">
+        ${spec("记录条数", escape(String(recCount)))}
+        ${statement ? spec("首条用户消息", `<pre>${escape(statement.slice(0, 800))}</pre>`) : ""}
+      </dl>`;
+  } catch (err) {
+    row.querySelector("td").innerHTML = `<p class="callout error">${escape(err.message)}</p>`;
+  }
 }
 
 expForm.addEventListener("submit", async (ev) => {
@@ -855,7 +1244,7 @@ expForm.addEventListener("submit", async (ev) => {
       body: {
         source_id: field("exp-source").value,
         benchmark_id: field("exp-benchmark").value,
-        skill_name: field("exp-skill").value.trim(),
+        skill_name: resolvedExpSkillName(),
         eval_environment: field("exp-env").value,
         gate_policy: field("exp-gate").value,
         runs_per_case: Number(field("exp-runs").value || 2),
@@ -951,7 +1340,84 @@ async function openCaseDrawer(caseId) {
   }
 }
 
+field("exp-skill-select")?.addEventListener("change", () => {
+  const custom = field("exp-skill-custom");
+  const select = field("exp-skill-select");
+  if (select.value === "__custom__") {
+    custom.hidden = false;
+    custom.required = true;
+    select.required = false;
+  } else {
+    custom.hidden = true;
+    custom.required = false;
+    select.required = true;
+  }
+});
+
+extractBenchForm?.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const benchId = field("extract-bench-id").value.trim();
+  const title = field("extract-bench-title-input").value.trim();
+  const articles = [...document.querySelectorAll("#extract-cases-list .extract-case")];
+  const cases = articles.map((el) => {
+    const id = el.querySelector(".extract-case-id")?.value?.trim() || "case";
+    const statement = el.querySelector(".extract-statement")?.value?.trim() || "";
+    const rubricRaw = el.querySelector(".extract-rubric")?.value?.trim() || "";
+    let rubric = rubricRaw;
+    try {
+      rubric = JSON.parse(rubricRaw);
+    } catch {
+      // keep plain-text rubric
+    }
+    return {
+      id,
+      title: id,
+      statement,
+      prompt: statement,
+      workspace_files: [],
+      rubric,
+    };
+  });
+  field("extract-bench-fields").disabled = true;
+  field("extract-bench-status").textContent = "正在导入…";
+  field("extract-bench-error").hidden = true;
+  try {
+    const res = await api("/benchmarks/import", {
+      body: {
+        format: "pr48_legacy",
+        id: benchId,
+        benchmark: { id: benchId, title, description: "从 Codex 会话提取的题库" },
+        cases,
+      },
+    });
+    const importedId = res?.benchmark?.benchmark_id || benchId;
+    await api("/selection", { body: { selected_benchmark_id: importedId } });
+    extractBenchDialog.close();
+    activeView = "experiments";
+    saveUiState();
+    announce(`已导入 Benchmark ${importedId}`);
+    signature = "";
+    await refresh();
+    if (state?.sources?.length && state?.benchmarks?.length) {
+      openExpDialog();
+    }
+  } catch (err) {
+    field("extract-bench-error").textContent = err.message;
+    field("extract-bench-error").hidden = false;
+  } finally {
+    field("extract-bench-status").textContent = "";
+    field("extract-bench-fields").disabled = false;
+  }
+});
+
 document.addEventListener("click", (ev) => {
+  const viewTab = ev.target.closest("[data-view]");
+  if (viewTab) {
+    activeView = viewTab.dataset.view === "sessions" ? "sessions" : "experiments";
+    saveUiState();
+    renderWorkbench();
+    return;
+  }
   const stageBtn = ev.target.closest("[data-stage-idx]");
   if (stageBtn) {
     selectedStageIdx = Number(stageBtn.dataset.stageIdx);
@@ -998,6 +1464,15 @@ document.addEventListener("click", (ev) => {
   if (act === "pick-folder") return folderInput.click();
   if (act === "pick-json") return jsonInput.click();
   if (act === "open-exp") return openExpDialog();
+  if (act === "copy-rsi-up-cmd") return void copyText(RSI_UP_CMD);
+  if (act === "copy-smoke-prompt") return void copyText(CODEX_SMOKE_PROMPT);
+  if (act === "refresh-state") return void refresh();
+  if (act === "pick-skill") return openExpDialog(btn.dataset.skill);
+  if (act === "copy-skill-prompt") return void copyText(skillTestPrompt(btn.dataset.skill || ""));
+  if (act === "open-extract-bench") return void openExtractBenchDialog();
+  if (act === "toggle-session-detail") {
+    return void toggleSessionDetail(btn.dataset.sourceId, btn.dataset.sessionId);
+  }
   if (act === "run-stage" || act === "run-auto") {
     const exp = state?.active_experiment;
     if (!exp) return;
@@ -1106,9 +1581,19 @@ document.addEventListener("change", (ev) => {
     void runAction(() => api("/selection", { body: { selected_source_id: el.value } }));
   } else if (el.id === "exp-select") {
     void runAction(() => api("/selection", { body: { selected_exp_id: el.value } }));
+  } else if (el.id === "sessions-skill-filter") {
+    sessionsSkillFilter = el.value;
+    renderWorkbench();
+  } else if (el.matches("[data-session-check]")) {
+    const key = el.getAttribute("data-session-check");
+    if (!key) return;
+    if (el.checked) selectedSessionKeys.add(key);
+    else selectedSessionKeys.delete(key);
+    renderWorkbench();
   }
 });
 
+loadUiState();
 void refresh();
 pollTimer = setInterval(refresh, 1500);
 window.addEventListener("beforeunload", () => {

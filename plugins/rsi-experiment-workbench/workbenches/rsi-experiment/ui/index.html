@@ -211,9 +211,10 @@
             </label>
           </div>
           <div class="field-pair">
-            <label class="label"
-              >被测 Skill 名称
-              <input id="exp-skill" type="text" required placeholder="例如 my-skill" />
+            <label class="label" id="exp-skill-label"
+              >被测 Skill
+              <select id="exp-skill-select"></select>
+              <input id="exp-skill-custom" type="text" placeholder="手动输入 Skill 名称…" hidden />
             </label>
             <label class="label"
               >评测环境 (eval_environment)
@@ -240,6 +241,37 @@
           <div class="config-footer">
             <span id="exp-status" class="muted" role="status"></span>
             <button type="submit" class="button primary">创建实验</button>
+          </div>
+        </fieldset>
+      </form>
+    </dialog>
+
+    <!-- Extract Benchmark from Sessions -->
+    <dialog id="extract-bench-dialog" class="config-dialog" aria-labelledby="extract-bench-title">
+      <div class="drawer-header">
+        <h2 id="extract-bench-title">从会话提取 Benchmark</h2>
+        <form method="dialog"><button class="button quiet">关闭</button></form>
+      </div>
+      <form id="extract-bench-form" class="config-form">
+        <fieldset id="extract-bench-fields">
+          <label class="label"
+            >Benchmark ID
+            <input
+              id="extract-bench-id"
+              type="text"
+              required
+              pattern="[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
+            />
+          </label>
+          <label class="label"
+            >标题
+            <input id="extract-bench-title-input" type="text" required maxlength="256" />
+          </label>
+          <div id="extract-cases-list" class="extract-cases stack"></div>
+          <p id="extract-bench-error" class="callout error" role="alert" hidden></p>
+          <div class="config-footer">
+            <span id="extract-bench-status" class="muted" role="status"></span>
+            <button type="submit" class="button primary">导入题库</button>
           </div>
         </fieldset>
       </form>

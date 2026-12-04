@@ -771,6 +771,106 @@ dialog::backdrop {
   width: auto;
   min-height: auto;
 }
+
+.view-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-subtle);
+  margin-bottom: 4px;
+}
+.view-tab {
+  border: 0;
+  border-radius: 7px;
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: transparent;
+  color: var(--muted);
+  min-height: 32px;
+}
+.view-tab:hover:not(:disabled) {
+  background: var(--panel);
+  color: var(--text);
+}
+.view-tab.active {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 1px 3px light-dark(rgb(24 45 75 / 0.08), rgb(0 0 0 / 0.35));
+}
+.quickstart-steps {
+  display: grid;
+  gap: 14px;
+}
+.quickstart-step {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-subtle);
+}
+.quickstart-step h3 {
+  margin-bottom: 8px;
+  font-size: 0.92rem;
+}
+.copy-box {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.copy-box code.cmd-block {
+  flex: 1 1 200px;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  border-radius: 8px;
+}
+.skill-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--panel);
+  font-size: 0.78rem;
+}
+.skill-chip button.chip-action {
+  padding: 2px 7px;
+  min-height: 26px;
+  font-size: 0.72rem;
+  border-radius: 12px;
+}
+.sessions-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.sessions-toolbar .label {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.session-row details {
+  margin-top: 6px;
+}
+.extract-case {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel-subtle);
+}
+.extract-case textarea {
+  min-height: 64px;
+}
+
 @media (max-width: 960px) {
   .shell {
     grid-template-columns: minmax(210px, 260px) minmax(0, 1fr);
