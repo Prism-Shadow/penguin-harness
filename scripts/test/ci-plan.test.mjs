@@ -1658,7 +1658,7 @@ describe("affected CI", { concurrency: false }, () => {
         JSON.stringify({
           name: "@penguinharness/agent-state-git",
           version: "0.1.0",
-          devDependencies: { [name("library-workbench")]: "workspace:*" },
+          devDependencies: { [name("workbench")]: "workspace:*" },
           scripts: { test: "vitest run" },
         }),
       );
