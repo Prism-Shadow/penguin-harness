@@ -4,6 +4,7 @@ export default defineConfig({
   entry: [
     "src/index.ts",
     "src/observability.ts",
+    "src/error-recorder.ts",
     "src/usage-service.ts",
     "src/usage-recorder.ts",
     "src/usage-routes.ts",
