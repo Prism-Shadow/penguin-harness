@@ -1652,6 +1652,75 @@ describe("affected CI", { concurrency: false }, () => {
       );
     });
 
+    it("a workbench shared test-helper edit selects agent-state-git via its test devDependency", () => {
+      write(
+        "plugins/agent-state-git/package.json",
+        JSON.stringify({
+          name: "@penguinharness/agent-state-git",
+          version: "0.1.0",
+          devDependencies: { [name("library-workbench")]: "workspace:*" },
+          scripts: { test: "vitest run" },
+        }),
+      );
+      write(
+        "library/workbench/test/helpers/agent-state-repo-scenarios.ts",
+        "export const scenarios = 1;\n",
+      );
+      commit();
+      const withHelperBase = git("rev-parse", "HEAD");
+      write(
+        "library/workbench/test/helpers/agent-state-repo-scenarios.ts",
+        "export const scenarios = 2;\n",
+      );
+      commit();
+      const plan = planCI({ cwd, base: withHelperBase, event: "pull_request" });
+      assert.equal(plan.full, false);
+      assert.ok(
+        plan.packages.includes("@penguinharness/agent-state-git"),
+        "editing workbench shared test helper must select plugins/agent-state-git",
+      );
+    });
+
+    it("a lockfile-only change for library/observability still selects library/trace parity tests", () => {
+      write(
+        "library/trace/package.json",
+        JSON.stringify({
+          name: name("library-trace"),
+          version: "0.0.0",
+          scripts: { test: "vitest" },
+        }),
+      );
+      write("library/trace/src/index.ts", "export const trace = true;\n");
+      write(
+        "library/observability/package.json",
+        JSON.stringify({
+          name: name("library-observability"),
+          version: "0.0.0",
+          dependencies: { [name("library-trace")]: "workspace:*" },
+          scripts: { test: "vitest" },
+        }),
+      );
+      write("library/observability/src/index.ts", "export const obs = true;\n");
+      const obsImporterLock = LOCKFILE.replace(
+        "importers:\n",
+        "importers:\n  library/observability:\n    dependencies:\n      left-pad:\n        specifier: ^1.0.0\n        version: 1.0.0\n",
+      );
+      write("pnpm-lock.yaml", obsImporterLock);
+      commit();
+      const lockBase = git("rev-parse", "HEAD");
+      write(
+        "pnpm-lock.yaml",
+        obsImporterLock.replace("        version: 1.0.0\n", "        version: 1.0.1\n"),
+      );
+      commit();
+      const plan = planCI({ cwd, base: lockBase, event: "pull_request" });
+      assert.equal(plan.full, false);
+      assert.ok(
+        plan.packages.includes(name("library-trace")),
+        "lockfile change touching library/observability must select library/trace",
+      );
+    });
+
     it("a lockfile change keeps macOS and Windows on a pull request", () => {
       write("pnpm-lock.yaml", LOCKFILE.replace("sha512-left-pad}", "sha512-left-pad-2}"));
       commit();

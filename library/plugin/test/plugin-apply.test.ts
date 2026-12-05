@@ -12,18 +12,11 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { HotResources } from "@prismshadow/penguin-hmr";
-import {
-  PLUGINS_RESOURCE_ID,
-  PluginHost,
-  pluginHostFrom,
-} from "@prismshadow/penguin-library-plugin/host";
-import { loadPluginHost } from "@prismshadow/penguin-library-plugin/loader";
-import {
-  bindPluginPlatformPorts,
-  type PluginPlatformPorts,
-} from "@prismshadow/penguin-library-plugin/ports";
+import { PLUGINS_RESOURCE_ID, PluginHost, pluginHostFrom } from "../src/host.js";
+import { loadPluginHost } from "../src/loader.js";
+import { bindPluginPlatformPorts, type PluginPlatformPorts } from "../src/ports.js";
 import { writeClassPackage } from "./fixtures/plugin-fixtures.js";
-import type { LoadedPlugin } from "@prismshadow/penguin-library-plugin/host";
+import type { LoadedPlugin } from "../src/host.js";
 
 /**
  * The loader reads the platform's facts (a push's assets, the platform's interface table)

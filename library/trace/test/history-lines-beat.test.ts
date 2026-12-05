@@ -12,11 +12,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { historyLinesRoutes } from "@prismshadow/penguin-library-trace/routes";
-import type { HistoryLinesRouteDeps } from "@prismshadow/penguin-library-trace/routes";
-import { HISTORY_LINES_BEAT_MS } from "@prismshadow/penguin-library-trace/history-lines";
-import { initialScanState } from "@prismshadow/penguin-library-trace/message-window";
-import type { HistoryWindowRead } from "@prismshadow/penguin-library-trace";
+import { historyLinesRoutes } from "../src/routes.js";
+import type { HistoryLinesRouteDeps } from "../src/routes.js";
+import { HISTORY_LINES_BEAT_MS } from "../src/history-lines.js";
+import { initialScanState } from "../src/message-window.js";
+import type { HistoryWindowRead } from "../src/index.js";
 
 /** An index row for `sessionId`; the scenario overrides what it depends on. */
 function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {

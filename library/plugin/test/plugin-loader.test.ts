@@ -19,11 +19,8 @@ import {
   readPluginClosure,
   readProjectPluginList,
   listProjectIds,
-} from "@prismshadow/penguin-library-plugin/loader";
-import {
-  bindPluginPlatformPorts,
-  type PluginPlatformPorts,
-} from "@prismshadow/penguin-library-plugin/ports";
+} from "../src/loader.js";
+import { bindPluginPlatformPorts, type PluginPlatformPorts } from "../src/ports.js";
 import { writeClassPackage } from "./fixtures/plugin-fixtures.js";
 
 /**

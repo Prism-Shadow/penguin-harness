@@ -25,8 +25,8 @@ import {
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { HistoryLinesWindow } from "@prismshadow/penguin-library-trace";
-import { historyLinesRoutes } from "@prismshadow/penguin-library-trace/routes";
+import type { HistoryLinesWindow } from "../src/index.js";
+import { historyLinesRoutes } from "../src/routes.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
 
 const P = "project-h";

@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { workspacePrefixManifest } from "@prismshadow/penguin-library-plugin/workspace-prefix";
+import { workspacePrefixManifest } from "../src/workspace-prefix.js";
 
 const root = mkdtempSync(path.join(tmpdir(), "penguin-workspace-prefix-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));

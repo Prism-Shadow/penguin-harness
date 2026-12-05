@@ -34,15 +34,11 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import { assembleWindow, windowLayout } from "@prismshadow/penguin-library-trace/history-layout";
-import type { LineOffsets } from "@prismshadow/penguin-library-trace/history-layout";
-import { decodeCursor } from "@prismshadow/penguin-library-trace/message-window";
-import type {
-  HistorySegment,
-  HistoryStub,
-  HistoryWindowRead,
-} from "@prismshadow/penguin-library-trace";
-import { historyFileKey } from "@prismshadow/penguin-library-trace/history-wire";
+import { assembleWindow, windowLayout } from "../src/history-layout.js";
+import type { LineOffsets } from "../src/history-layout.js";
+import { decodeCursor } from "../src/message-window.js";
+import type { HistorySegment, HistoryStub, HistoryWindowRead } from "../src/index.js";
+import { historyFileKey } from "../src/history-wire.js";
 import type { TraceService } from "../src/trace-service.js";
 import { makeTempRoot, makeTraceHarness, removeTempRoot } from "./helpers.js";
 
@@ -91,8 +87,8 @@ const task = (n: number, extra: AmspRecord[] = []): string =>
     .join("");
 
 describe("history layout", () => {
-  let root: string;
-  let harness: ReturnType<typeof makeTraceHarness>;
+  let root: string | undefined;
+  let harness: ReturnType<typeof makeTraceHarness> | undefined;
   let svc: TraceService;
   /** Every file of the fixture, by key: its bytes and line offsets. */
   const files = new Map<string, { bytes: Buffer; offsets: LineOffsets }>();
@@ -170,8 +166,11 @@ describe("history layout", () => {
     }
   });
   afterAll(async () => {
-    harness.close();
-    await removeTempRoot(root);
+    try {
+      harness?.close();
+    } finally {
+      if (root !== undefined) await removeTempRoot(root);
+    }
   });
 
   /** Only the bytes the layout names, as a hub holding nothing else would serve them. */

@@ -138,8 +138,14 @@ it("dispatches exact-text MMSP arguments, preserves them on the next request, an
     ]);
     expect(requests).toBe(4);
   } finally {
-    await environment.dispose();
-    await server.close();
-    await rm(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    try {
+      await environment.dispose();
+    } finally {
+      try {
+        await server.close();
+      } finally {
+        await rm(workspace, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      }
+    }
   }
 });

@@ -14,8 +14,8 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: "@prismshadow/penguin-library-agent/",
-        replacement: fileURLToPath(new URL("../agent/src/", import.meta.url)),
+        find: "@prismshadow/penguin-library-agent",
+        replacement: fileURLToPath(new URL("../agent/src", import.meta.url)),
       },
       {
         find: "@prismshadow/penguin-library-http",

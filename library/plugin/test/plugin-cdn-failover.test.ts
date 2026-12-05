@@ -45,21 +45,21 @@ async function packTarball(name: string, version: string): Promise<Uint8Array> {
     await fs.rm(dir, { recursive: true, force: true });
   }
 }
-import { installPluginChannel } from "@prismshadow/penguin-library-plugin/install";
+import { installPluginChannel } from "../src/install.js";
 import {
   httpPluginRegistry,
   pluginProxyMirrors,
   rewriteRuleRisk,
   type IndexChannel,
   type PluginProxyRule,
-} from "@prismshadow/penguin-library-plugin/registry";
+} from "../src/registry.js";
 import {
   MIRROR_RULES,
   MIRROR_IDS,
   indexMirrorRules,
   mirrorRulesOf,
   setIndexMirrors,
-} from "@prismshadow/penguin-library-plugin/mirror-settings";
+} from "../src/mirror-settings.js";
 
 const noWait = async () => undefined;
 

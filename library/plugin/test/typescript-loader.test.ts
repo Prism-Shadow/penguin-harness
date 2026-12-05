@@ -8,13 +8,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { bindPluginPlatformPorts } from "@prismshadow/penguin-library-plugin/ports";
+import { bindPluginPlatformPorts } from "../src/ports.js";
 import {
   DEFAULT_LIBRARIES,
   TypeScriptUnavailable,
   compilerFile,
   nodeTypesFrom,
-} from "@prismshadow/penguin-library-plugin/typescript";
+} from "../src/typescript.js";
 
 /**
  * The compiler's pushed-assets base reads the assets dir through the ports; the server's

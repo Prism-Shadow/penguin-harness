@@ -865,6 +865,9 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         for (const project of owners) {
           add(project.name);
           relocked.add(project.name);
+          if (project.dir === "library/observability" && byName.has(`${prefix}library-trace`)) {
+            addDirect(`${prefix}library-trace`);
+          }
         }
         for (const project of owners) {
           if (!project.dir.startsWith("plugins/")) continue;

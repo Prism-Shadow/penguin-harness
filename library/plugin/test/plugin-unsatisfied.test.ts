@@ -5,12 +5,12 @@ import {
   type ModuleTree,
   type Problem,
 } from "@prismshadow/penguin-core/kernel";
-import type { LoadedPlugin } from "@prismshadow/penguin-library-plugin/host";
+import type { LoadedPlugin } from "../src/host.js";
 import {
   UnsatisfiedPluginsError,
   bootWithoutUnsatisfied,
   pluginsBehind,
-} from "@prismshadow/penguin-library-plugin/unsatisfied";
+} from "../src/unsatisfied.js";
 
 const def = (name: string) => ({ manifest: { name } }) as unknown as ModuleDef;
 const plugin = (specifier: string, ...names: string[]): LoadedPlugin => ({

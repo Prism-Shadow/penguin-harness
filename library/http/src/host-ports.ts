@@ -51,7 +51,7 @@ export interface ChannelApi {
   /** Replay the buffered events after an id (`<epoch>-<seq>`); `hit` says the id is still buffered. */
   replayAfter(lastEventId: string): { hit: boolean; events: ChannelEvent[] };
   /** The channel's newest event id, a position marker (the value is a position, not a buffer). */
-  lastEventId: string;
+  readonly lastEventId: string;
 }
 
 /**

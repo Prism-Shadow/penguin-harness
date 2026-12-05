@@ -9,15 +9,15 @@ import {
   canonicalSha512Digest,
   fetchVerifiedAsset,
   verifyAssetIntegrity,
-} from "@prismshadow/penguin-library-plugin/asset-verify";
+} from "../src/asset-verify.js";
 import {
   FeatureResolveError,
   filterMarketEntries,
   resolvePluginInstallPlan,
-} from "@prismshadow/penguin-library-plugin/feature-resolve";
-import { httpPluginRegistry } from "@prismshadow/penguin-library-plugin/registry";
-import { vetPluginDirectory } from "@prismshadow/penguin-library-plugin/vet";
-import { parsePluginArchive } from "@prismshadow/penguin-library-plugin/plugin-archive";
+} from "../src/feature-resolve.js";
+import { httpPluginRegistry } from "../src/registry.js";
+import { vetPluginDirectory } from "../src/vet.js";
+import { parsePluginArchive } from "../src/plugin-archive.js";
 import { strToU8, zipSync } from "fflate";
 import { fakeFetch, jsonResponse } from "./fixtures/fetch.js";
 import { integrityOf } from "./fixtures/npm-tarball.js";
