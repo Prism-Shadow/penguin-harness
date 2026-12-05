@@ -11,4 +11,4 @@
 
 ## 细节
 
-- `replaceSkillDirectory` 现为每次写入使用独立的 `.incoming.<uuid>` 暂存目录，切换时先用单次 `rename` 移走旧目录再换入新目录（无进程内锁，遇并发 `rename` 冲突短重试，发布失败时恢复备份），并在结束时尽力清理已替换的旧目录与失败暂存目录。
+- `replaceSkillDirectory` 现为每次写入使用独立的 `.incoming.<uuid>` 暂存目录，切换时先用单次 `rename` 移走旧目录再换入新目录（无进程内锁，遇并发 `rename` 冲突短重试），并在结束时尽力清理已替换的旧目录与失败暂存目录。

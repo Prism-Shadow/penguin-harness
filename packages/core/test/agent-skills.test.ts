@@ -6,7 +6,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   AGENTS_MD_PLACEHOLDER,
   DEFAULT_AGENT_ID,
@@ -280,26 +280,18 @@ describe("listInstalledSkills", () => {
     expect(await fs.readdir(dir)).toEqual(["recover-skill"]);
   });
 
-  it("restores the previous good install if publish rename exhausts contention retries", async () => {
+  it("leaves an existing install untouched and removes staging when staging fails", async () => {
     const dir = skillsDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
     const target = path.join(dir, "preserve-skill");
     await install("preserve-skill", "---\nname: preserve-skill\nversion: 1\n---\nGOOD\n");
 
-    const realRename = fs.rename.bind(fs);
-    const spy = vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
-      if (String(from).includes(".incoming.") && String(to) === target) {
-        const err = Object.assign(new Error("EBUSY"), { code: "EBUSY" });
-        throw err;
-      }
-      return realRename(from, to);
-    });
-    try {
-      await expect(
-        install("preserve-skill", "---\nname: preserve-skill\nversion: 2\n---\nNEW\n"),
-      ).rejects.toThrow("EBUSY");
-    } finally {
-      spy.mockRestore();
-    }
+    await expect(
+      installSkill(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, {
+        name: "preserve-skill",
+        content: "---\nname: preserve-skill\nversion: 2\n---\nBAD\n",
+        files: { "SKILL.md/nested": "boom" },
+      }),
+    ).rejects.toThrow();
 
     expect(await fs.readFile(path.join(target, "SKILL.md"), "utf8")).toContain("GOOD");
     expect(await fs.readdir(dir)).toEqual(["preserve-skill"]);

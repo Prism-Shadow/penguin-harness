@@ -579,22 +579,24 @@ function isMoveAsideContention(err: unknown): boolean {
   return code === "EBUSY" || code === "EPERM" || code === "EACCES";
 }
 
-async function pathExists(p: string): Promise<boolean> {
-  return (await fs.lstat(p).catch(() => null)) !== null;
-}
-
 /**
  * Replaces one Skill (or Hook) directory with exactly `files` (relative path → content,
  * subdirectories created as needed).
  *
  * Lock-free across concurrent writers (including across processes and HMR generations): each
- * call writes into its own dot-prefixed staging sibling (`.incoming.<uuid>`, skipped by
+ * call stages its full tree into a unique dot-prefixed sibling (`.incoming.<uuid>`, skipped by
  * listings), moves any existing directory aside with a single `rename(dir, .old.<uuid>)`
  * (falling back to `rm` on OverlayFS `EXDEV`), and renames the staged tree into place. Moving
- * aside shrinks the absence window to two renames; if another concurrent writer places `dir` in
- * between, the swap retries with a fresh move-aside so last-writer-wins with a coherent tree.
- * The last moved-aside backup is retained until swap succeeds or another writer populates `dir`,
- * and is restored on failure so a failed publish never drops the previous good install.
+ * aside shrinks the absence window to two renames instead of a recursive `rm`; if another
+ * concurrent writer places `dir` in between, the swap retries with a fresh move-aside so
+ * last-writer-wins with a coherent tree.
+ *
+ * Failure contract (same as prior `rm` + `rename`): a failure during staging leaves the live
+ * directory untouched; a failure during the final swap leaves `dir` absent rather than corrupt
+ * and intentionally does not roll back moved-aside snapshots (under lock-free concurrency,
+ * rolling back a stale snapshot could overwrite a newer concurrent install or resurrect a
+ * concurrent uninstall). Superseded `.old.<uuid>` and failed `.incoming.<uuid>` directories
+ * are removed on a best-effort basis.
  *
  * Shared with the server's archive-import route, which installs the same directory from a zip.
  */
@@ -604,13 +606,12 @@ export async function replaceSkillDirectory(
 ): Promise<void> {
   // A new directory takes no name Windows refuses; one already on disk is replaced as it is.
   const name = path.basename(dir);
-  if (isWindowsReservedName(name) && !(await pathExists(dir))) {
+  if (isWindowsReservedName(name) && (await fs.lstat(dir).catch(() => null)) === null) {
     throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
   }
   const parent = path.dirname(dir);
   const staging = path.join(parent, `.incoming.${randomUUID()}`);
   const trash: string[] = [];
-  let backup: string | null = null;
   let swapped = false;
   try {
     await fs.mkdir(staging, { recursive: true });
@@ -630,9 +631,7 @@ export async function replaceSkillDirectory(
       const aside = path.join(parent, `.old.${randomUUID()}`);
       try {
         await fs.rename(dir, aside);
-        // Only discard an earlier backup once a newer live directory has replaced it.
-        if (backup !== null) trash.push(backup);
-        backup = aside;
+        trash.push(aside);
       } catch (err) {
         const code = (err as NodeJS.ErrnoException | null)?.code;
         if (code === "EXDEV") {
@@ -648,10 +647,6 @@ export async function replaceSkillDirectory(
       }
       try {
         await fs.rename(staging, dir);
-        if (backup !== null) {
-          trash.push(backup);
-          backup = null;
-        }
         swapped = true;
         break;
       } catch (err) {
@@ -664,21 +659,6 @@ export async function replaceSkillDirectory(
     }
   } finally {
     if (!swapped) {
-      if (backup !== null) {
-        if (await pathExists(dir)) {
-          trash.push(backup);
-        } else {
-          // Restore the last good backup when `dir` is absent; if restoration itself fails and
-          // `dir` is still absent, leave the backup intact rather than deleting the only copy.
-          const restored = await fs.rename(backup, dir).then(
-            () => true,
-            () => false,
-          );
-          if (!restored && (await pathExists(dir))) {
-            trash.push(backup);
-          }
-        }
-      }
       await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
     }
     if (trash.length > 0) {
