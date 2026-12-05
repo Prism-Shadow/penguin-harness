@@ -12,7 +12,6 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import {
@@ -24,6 +23,9 @@ import { sessionMessages, sessionTraceImage } from "../src/session-history.js";
 import type { SessionHistoryDeps } from "../src/session-history.js";
 import type { HistoryChannels, HistorySessions } from "../src/session-history.js";
 import { makeTempRoot, makeTraceHarness, removeTempRoot } from "./helpers.js";
+
+/** The user shape the auth middleware injects, as the http package's AppEnv carries it. */
+type UserRow = AppEnv["Variables"]["user"];
 
 /** A user of the app, as the server's users table holds one; "admin" is an admin. */
 export function uniqueUser(userId: string): UserRow {

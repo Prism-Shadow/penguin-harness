@@ -3,7 +3,7 @@
  * reads them (SSE over HTTP here — the socket carries the same events as frames) and Trace
  * lines to serve.
  */
-import type { HistoryRecords } from "../src/trace.js";
+import type { HistoryRecords } from "../../src/trace.js";
 
 export interface StreamEvent {
   event: string;
