@@ -30,6 +30,10 @@
       "types": "./dist/observability.d.ts",
       "import": "./dist/observability.js"
     },
+    "./error-recorder": {
+      "types": "./dist/error-recorder.d.ts",
+      "import": "./dist/error-recorder.js"
+    },
     "./usage-service": {
       "types": "./dist/usage-service.d.ts",
       "import": "./dist/usage-service.js"

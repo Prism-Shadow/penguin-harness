@@ -13,6 +13,7 @@ export default defineConfig({
     "src/json-compression.ts",
     "src/json-validators.ts",
     "src/media-type.ts",
+    "src/observability-ports.ts",
     "src/page-csp.ts",
     "src/public-origin.ts",
     "src/settle.ts",

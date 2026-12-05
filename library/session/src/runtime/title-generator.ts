@@ -19,20 +19,23 @@
  *   - Silent failure (logged): the fallback stays in place, and while the stored title
  *     still equals it the next Task start retries the LLM request.
  */
-import type { UsageContext, UsageRecording } from "@prismshadow/penguin-library-observability";
+import type {
+  ErrorSink,
+  UsageContext,
+  UsageRecorderPort,
+} from "@prismshadow/penguin-library-http/observability-ports";
 import { emptyTokenCounts, tokenUsage } from "@prismshadow/penguin-core";
 import { fallbackTitle } from "./fallback-title.js";
 
 export { fallbackTitle } from "./fallback-title.js";
 import type { ChannelHub } from "./channel.js";
-import type { ErrorSink } from "./error-recorder.js";
 import type { RuntimeSession, SessionIndex } from "../session.js";
 import type { SessionTitleEvent } from "../ports.js";
 
 export interface TitleGeneratorDeps {
   sessions: SessionIndex;
   channels: ChannelHub;
-  recorder: Pick<UsageRecording, "record">;
+  recorder: UsageRecorderPort;
   /** Error persistence (optional: without it, only logs — same as before this was wired up). */
   errors?: ErrorSink;
   log?: (line: string) => void;

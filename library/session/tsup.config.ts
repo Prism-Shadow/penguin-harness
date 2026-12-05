@@ -30,7 +30,6 @@ export default defineConfig({
     "src/runtime/agent-state.ts",
     "src/runtime/approvals.ts",
     "src/runtime/channel.ts",
-    "src/runtime/error-recorder.ts",
     "src/runtime/fallback-title.ts",
     "src/runtime/goal-events.ts",
     "src/runtime/goal-plugin.ts",

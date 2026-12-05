@@ -36,7 +36,7 @@ import { agentsDir, buildScheduledMessage, userText } from "@prismshadow/penguin
 import type { PageSource } from "@prismshadow/penguin-core";
 import type { ScheduleStateRow } from "@prismshadow/penguin-library-session/repos/schedules";
 import { cacheable, statMtime } from "@prismshadow/penguin-library-session/mtime-gate";
-import type { ErrorSink } from "@prismshadow/penguin-library-session/runtime/error-recorder";
+import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import type { ScheduleDefinition } from "@prismshadow/penguin-library-session/schedule-file";
 import { latestSlotAt, slotInWindow } from "@prismshadow/penguin-library-session/schedule-file";
 import {

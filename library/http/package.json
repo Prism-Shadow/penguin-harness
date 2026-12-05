@@ -67,6 +67,10 @@
       "types": "./dist/media-type.d.ts",
       "import": "./dist/media-type.js"
     },
+    "./observability-ports": {
+      "types": "./dist/observability-ports.d.ts",
+      "import": "./dist/observability-ports.js"
+    },
     "./package.json": "./package.json",
     "./page-csp": {
       "types": "./dist/page-csp.d.ts",

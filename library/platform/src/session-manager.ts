@@ -131,7 +131,7 @@ import type {
   PendingApproval,
 } from "@prismshadow/penguin-library-session/runtime/approvals";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { ErrorSink } from "@prismshadow/penguin-library-session/runtime/error-recorder";
+import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
 import type { LiveRun, LiveTail } from "@prismshadow/penguin-library-session/runtime/live-tail";
 import { unrunSource } from "@prismshadow/penguin-library-session/runtime/session-sources";

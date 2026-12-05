@@ -101,6 +101,9 @@
       "@prismshadow/penguin-library-http/event-stream": ["../http/src/event-stream.ts"],
       "@prismshadow/penguin-library-http/heartbeat": ["../http/src/heartbeat.ts"],
       "@prismshadow/penguin-library-http/host-ports": ["../http/src/host-ports.ts"],
+      "@prismshadow/penguin-library-http/observability-ports": [
+        "../http/src/observability-ports.ts"
+      ],
       "@prismshadow/penguin-library-http/icon-response": ["../http/src/icon-response.ts"],
       "@prismshadow/penguin-library-http/json-answer": ["../http/src/json-answer.ts"],
       "@prismshadow/penguin-library-http/json-compression": ["../http/src/json-compression.ts"],
@@ -297,6 +300,9 @@
       "@prismshadow/penguin-library-observability/cli/cost": ["../observability/src/cli/cost.ts"],
       "@prismshadow/penguin-library-observability/cli/cost.messages": [
         "../observability/src/cli/cost.messages.ts"
+      ],
+      "@prismshadow/penguin-library-observability/error-recorder": [
+        "../observability/src/error-recorder.ts"
       ],
       "@prismshadow/penguin-library-observability/dates": ["../observability/src/dates.ts"],
       "@prismshadow/penguin-library-observability/observability": [
@@ -495,9 +501,6 @@
         "../session/src/runtime/approvals.ts"
       ],
       "@prismshadow/penguin-library-session/runtime/channel": ["../session/src/runtime/channel.ts"],
-      "@prismshadow/penguin-library-session/runtime/error-recorder": [
-        "../session/src/runtime/error-recorder.ts"
-      ],
       "@prismshadow/penguin-library-session/runtime/fallback-title": [
         "../session/src/runtime/fallback-title.ts"
       ],

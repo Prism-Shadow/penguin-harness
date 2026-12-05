@@ -81,7 +81,7 @@ import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/session
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { ErrorSink } from "@prismshadow/penguin-library-session/runtime/error-recorder";
+import type { ErrorSink } from "@prismshadow/penguin-library-http/observability-ports";
 import { SessionManager, FOLLOW_UP_QUEUE_LIMIT } from "../src/session-manager.js";
 import type { RuntimeSession, SessionLoader } from "../src/session-manager.js";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";

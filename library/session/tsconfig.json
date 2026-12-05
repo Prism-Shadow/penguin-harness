@@ -17,7 +17,9 @@
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
       "@prismshadow/penguin-library-http/host-ports": ["../http/src/host-ports.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
-      "@prismshadow/penguin-library-observability": ["../observability/src/observability.ts"],
+      "@prismshadow/penguin-library-http/observability-ports": [
+        "../http/src/observability-ports.ts"
+      ],
       "@prismshadow/penguin-library-trace": ["../trace/src/trace.ts"],
       "@prismshadow/penguin-library-workspace": ["../workspace/src/index.ts"],
       "@prismshadow/penguin-library-workspace/workspace-group": [

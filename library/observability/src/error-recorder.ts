@@ -54,29 +54,18 @@
 import { isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Clock } from "@prismshadow/penguin-library-http/host-ports";
-import type {
-  ErrorLog,
-  Errors,
-  ErrorSink,
-  ErrorSource,
-  ErrorKind,
-  ErrorRecordArgs,
-} from "@prismshadow/penguin-library-observability";
+import {
+  MESSAGE_MAX,
+  type ErrorContext,
+  type ErrorLog,
+  type Errors,
+  type ErrorSink,
+  type ErrorSource,
+  type ErrorKind,
+  type ErrorRecordArgs,
+} from "./observability.js";
 
-/** Attribution context (all optional: the login endpoint has no Project, and process-level fallback has no request at all). Lives with the Errors contract (library/observability); re-exported for the recorder's callers. */
-export type { ErrorContext } from "@prismshadow/penguin-library-observability";
-
-/**
- * Message truncation length and the one-sided sink type: live with the Errors contract
- * (library/observability, services+http+cli restack S8); re-exported for the recorder's callers.
- */
-
-/**
- * The truncation length the Errors contract caps a persisted message at — restated here
- * because this package sits below observability in the layering (no dependency edge, so no
- * runtime import): same value, and the contract's own copy stays the one its consumers see.
- */
-export const MESSAGE_MAX = 500;
+export { MESSAGE_MAX, type ErrorContext };
 
 /** Local date as yyyy-mm-dd (the Trace date directory convention: local timezone, zero-padded) — the same shape every domain restates (core's internal is not publicly exported; see ../session-service.ts). */
 function formatLocalDate(date: Date): string {

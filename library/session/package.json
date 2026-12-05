@@ -128,10 +128,6 @@
       "types": "./dist/runtime/channel.d.ts",
       "import": "./dist/runtime/channel.js"
     },
-    "./runtime/error-recorder": {
-      "types": "./dist/runtime/error-recorder.d.ts",
-      "import": "./dist/runtime/error-recorder.js"
-    },
     "./runtime/fallback-title": {
       "types": "./dist/runtime/fallback-title.d.ts",
       "import": "./dist/runtime/fallback-title.js"
