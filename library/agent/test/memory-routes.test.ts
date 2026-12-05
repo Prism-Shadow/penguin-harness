@@ -1,3 +1,4 @@
+import type { MemoryImportMode } from "../src/types.js";
 /**
  * The memory routes over faked deps, through `app.request()` — no `createTestApp()`: the route
  * owns the import body's shape (zip or version 1 document, one at a time) and the owner gate in
@@ -36,16 +37,47 @@ function mount(deps: MemoryRouteDeps): Hono<AppEnv> {
 
 /** The seams the route reaches, recording what the import/delete hands the service. */
 function world() {
-  const memoryService = {
-    overview: vi.fn(async () => ({ enabled: false, scopes: [] })),
-    insertTemplatePlaceholder: vi.fn(async () => ({ ok: true })),
-    listScopes: vi.fn(async () => []),
-    listFiles: vi.fn(async () => ({ files: [], unclaimed: [] })),
-    readFile: vi.fn(async () => ({ kind: "file", text: "" })),
-    exportScope: vi.fn(async () => new Uint8Array()),
-    importScope: vi.fn(async () => ({ imported: 0 })),
-    deleteFile: vi.fn(async () => undefined),
+  const overview = {
+    enabled: false,
+    templateHasMemory: false,
+    memoryDir: "/tmp/memory",
+    scopes: [],
   };
+  const memoryService = {
+    overview: vi.fn(async () => overview),
+    insertTemplatePlaceholder: vi.fn(async () => ({ ...overview, templateHasMemory: true })),
+    listScopes: vi.fn(async () => []),
+    listFiles: vi.fn(async (_p: string, _a: string, scopeKey: string) => ({
+      scopeKey,
+      files: [],
+      orphanFiles: [],
+    })),
+    readFile: vi.fn(async (_p: string, _a: string, scopeKey: string, name: string) => ({
+      scopeKey,
+      file: {
+        name,
+        title: name,
+        description: "",
+        size: 0,
+        modifiedAt: "2026-01-01T00:00:00Z",
+        files: [],
+      },
+      content: "",
+    })),
+    exportScope: vi.fn(async () => new Uint8Array()),
+    importScope: vi.fn(
+      async (_p: string, _a: string, scopeKey: string, req: { mode: MemoryImportMode }) => ({
+        scopeKey,
+        mode: req.mode,
+        added: [],
+        overwritten: [],
+        skipped: [],
+        removed: [],
+        indexWritten: false,
+      }),
+    ),
+    deleteFile: vi.fn(async () => undefined),
+  } satisfies MemoryRouteDeps["memoryService"];
   const access = {
     requireProjectAccess: vi.fn(() => ({
       projectId: "p1",
@@ -54,10 +86,8 @@ function world() {
       role: "owner" as const,
     })),
     requireProjectOwner: vi.fn(() => ({ projectId: "p1", ownerUserId: "u1", createdAt: "x" })),
-  };
-  // The fakes are Pick-shaped stand-ins at the route's own seams (the deps interface names
-  // the full mechanisms); the cast says exactly that.
-  const deps = { memoryService, access } as unknown as MemoryRouteDeps;
+  } satisfies MemoryRouteDeps["access"];
+  const deps = { memoryService, access } satisfies MemoryRouteDeps;
   return { app: mount(deps), memoryService, access };
 }
 
@@ -66,7 +96,12 @@ describe("the memory routes", () => {
     const { app, access } = world();
     const res = await app.request("/api/projects/p1/agents/a1/memory");
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ enabled: false, scopes: [] });
+    expect(await res.json()).toEqual({
+      enabled: false,
+      templateHasMemory: false,
+      memoryDir: "/tmp/memory",
+      scopes: [],
+    });
     expect(access.requireProjectAccess).toHaveBeenCalledWith("u1", "p1");
   });
 

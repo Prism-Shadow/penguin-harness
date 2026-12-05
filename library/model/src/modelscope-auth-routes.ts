@@ -9,9 +9,9 @@ import type { ModelScopeAuth } from "./modelscope-auth-service.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { requireValidId } from "@prismshadow/penguin-library-http/validate";
 import { modelConfigChanged } from "./models-routes.js";
-import type { ModelsRouteDeps } from "./models-routes.js";
+import type { ModelConfigChangeDeps } from "./models-routes.js";
 
-export interface ModelScopeAuthRouteDeps extends ModelsRouteDeps {
+export interface ModelScopeAuthRouteDeps extends ModelConfigChangeDeps {
   modelScopeAuth: ModelScopeAuth;
 }
 

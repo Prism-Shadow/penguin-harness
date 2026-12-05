@@ -18,8 +18,8 @@ import type { ProjectMachines } from "./ports.js";
 
 /** What this route group reaches — bound by the server's session-api component. */
 export interface CommandPolicyRouteDeps {
-  projectConfigService: ProjectConfigStore;
-  access: Access;
+  projectConfigService: Pick<ProjectConfigStore, "getCommandPolicy" | "setCommandPolicy">;
+  access: Pick<Access, "requireProjectAccess" | "requireProjectOwner">;
   /** The machines this Project uses enforce the same policy (machines/service.ts). */
   machines: ProjectMachines;
 }

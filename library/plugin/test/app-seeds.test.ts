@@ -55,6 +55,15 @@ function seededPackage(
   };
 }
 
+async function readOptionalFile(file: string, fallback: string): Promise<string> {
+  try {
+    return await fs.readFile(file, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return fallback;
+    throw err;
+  }
+}
+
 /** Writes `files` as package `name` into the npm prefix `prefix`, listed in its manifest. */
 async function intoPrefix(prefix: string, name: string, files: Record<string, string>) {
   const dir = path.join(prefix, "node_modules", ...name.split("/"));
@@ -63,7 +72,7 @@ async function intoPrefix(prefix: string, name: string, files: Record<string, st
     await fs.writeFile(path.join(dir, rel), body);
   }
   const manifest = path.join(prefix, "package.json");
-  const listed = JSON.parse(await fs.readFile(manifest, "utf8").catch(() => "{}")) as {
+  const listed = JSON.parse(await readOptionalFile(manifest, "{}")) as {
     dependencies?: Record<string, string>;
   };
   await fs.writeFile(
@@ -77,7 +86,7 @@ async function intoPrefix(prefix: string, name: string, files: Record<string, st
 async function listIn(root: string, projectId: string, packages: string[]) {
   const file = projectConfigPath(root, projectId);
   await fs.mkdir(path.dirname(file), { recursive: true });
-  const prior = await fs.readFile(file, "utf8").catch(() => "");
+  const prior = await readOptionalFile(file, "");
   const table = packages.map((p) => `${JSON.stringify(p)} = "*"`).join("\n");
   await fs.writeFile(file, `${prior}\n[plugins]\n${table}\n`);
 }

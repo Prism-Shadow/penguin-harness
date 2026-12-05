@@ -12,8 +12,13 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { modelScopeAuthRoutes } from "../src/modelscope-auth-routes.js";
 import type { ModelScopeAuthRouteDeps } from "../src/modelscope-auth-routes.js";
 import type { ModelScopeAuth } from "../src/modelscope-auth-service.js";
-import type { ModelsRouteDeps } from "../src/models-routes.js";
-import { FakeChannels, fakeSessions, RecordingAccess, USER_ID } from "./routes-helpers.js";
+import {
+  FakeChannels,
+  fakeSessions,
+  RecordingAccess,
+  testUser,
+  USER_ID,
+} from "./routes-helpers.js";
 
 const PROJECT = "default_project";
 
@@ -61,9 +66,6 @@ function assemble() {
     manager: {
       invalidateProjectRuntimes: (projectId: string) => void invalidated.push(projectId),
     },
-    projectConfigService: {
-      getModels: async () => ({ models: [], providers: {} }),
-    } as unknown as ModelsRouteDeps["projectConfigService"],
     access: new RecordingAccess(),
     sessionsRepo: fakeSessions(["s1"]),
     modelScopeAuth,
@@ -71,7 +73,7 @@ function assemble() {
   const app = new Hono<AppEnv>();
   app.onError(handleError);
   app.use("*", async (c, next) => {
-    c.set("user", { userId: USER_ID } as never);
+    c.set("user", testUser());
     await next();
   });
   app.route("/api/projects/:projectId/modelscope-auth", modelScopeAuthRoutes(deps));

@@ -30,15 +30,41 @@ import type {
 } from "./model.js";
 import type { ToolModelTestRequest, ToolModelTestSubject } from "./tool-model-bindings.js";
 
+/** Project row shape returned by `Access.requireProjectOwner` (matches `library/project`'s `ProjectRow`). */
+export interface ModelProjectRow {
+  projectId: string;
+  ownerUserId: string;
+  createdAt: string;
+}
+
+/** Project access result returned by `Access.requireProjectAccess` (matches `ProjectRow & { role }`). */
+export interface ModelProjectAccess extends ModelProjectRow {
+  role: "owner" | "member";
+}
+
 /** Who may see or change a Project's model config (the server's `Access` satisfies this). */
 export interface ModelRouteAccess {
-  requireProjectAccess(userId: string, projectId: string): unknown;
-  requireProjectOwner(userId: string, projectId: string): unknown;
+  requireProjectAccess(userId: string, projectId: string): ModelProjectAccess;
+  requireProjectOwner(userId: string, projectId: string): ModelProjectRow;
+}
+
+/** Live-unlock server event emitted when a Project's credentials change. */
+export interface CredentialsUpdatedEvent {
+  readonly type: "credentials_updated";
+}
+
+/** Published channel event shape (structural twin of `library/session`'s `ChannelEvent`). */
+export interface ModelChannelEvent {
+  id: string;
+  event?: string;
+  data: string;
 }
 
 /** What a channel the live-unlock notice reaches looks like (the runtime's `ChannelHub`). */
 export interface ModelRouteChannels {
-  peek(sessionId: string): { publish(event: unknown, stream?: string): unknown } | undefined;
+  peek(
+    sessionId: string,
+  ): { publish(event: CredentialsUpdatedEvent, stream?: string): ModelChannelEvent } | undefined;
 }
 
 /** Invalidates a Project's cached runtimes (the runtime's `SessionManager`). */

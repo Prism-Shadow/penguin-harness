@@ -7,32 +7,39 @@ import { describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
-import { vaultRoutes } from "@prismshadow/penguin-library-project/vault-routes";
+import {
+  vaultRoutes,
+  type VaultRouteDeps,
+} from "@prismshadow/penguin-library-project/vault-routes";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 
 const user: UserRow = {
   userId: "u1",
-  username: "alice",
   passwordHash: "",
   isAdmin: true,
+  passwordIsInitial: false,
+  displayName: "alice",
+  avatar: null,
   createdAt: "2026-01-01T00:00:00Z",
-} as unknown as UserRow;
+};
 
 /** The masked view the config service answers a read with. */
-const vaultView = { entries: [{ key: "K", value: "*****" }] };
+const vaultView = { entries: [{ key: "K", valueMasked: "*****" }] };
 
 /** The template view the placeholder insertion hands back (only its vault block is served). */
-const templateView = { config: { vault: { entries: [] } } };
+const templateView = {
+  config: {
+    vault: {
+      enabled: true,
+      prompt: "{{VAULT_KEYS}}",
+      templateHasPlaceholder: true,
+      legacySectionPresent: false,
+    },
+  },
+};
 
-function mount(deps: {
-  agentConfigService: {
-    getVault(projectId: string, agentId: string): Promise<unknown>;
-    updateVault(projectId: string, agentId: string, req: unknown): Promise<unknown>;
-    insertTemplatePlaceholder(projectId: string, agentId: string, kind: string): Promise<unknown>;
-  };
-  access: Pick<Access, "requireProjectAccess" | "requireProjectOwner">;
-}): Hono<AppEnv> {
+function mount(deps: VaultRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   app.onError(handleError);
   app.use("*", async (c, next) => {
@@ -40,16 +47,20 @@ function mount(deps: {
     c.set("sessionVia", "password");
     await next();
   });
-  app.route("/api/projects/:projectId/agents/:agentId/vault", vaultRoutes(deps as never));
+  app.route("/api/projects/:projectId/agents/:agentId/vault", vaultRoutes(deps));
   return app;
 }
 
 function deps() {
   const agentConfigService = {
     getVault: vi.fn(async () => vaultView),
-    updateVault: vi.fn(async (_p: string, _a: string, req: unknown) => req),
+    updateVault: vi.fn(
+      async (_p: string, _a: string, req: { entries: { key: string; value?: string }[] }) => ({
+        entries: req.entries.map((e) => ({ key: e.key, valueMasked: "*****" })),
+      }),
+    ),
     insertTemplatePlaceholder: vi.fn(async () => templateView),
-  };
+  } satisfies VaultRouteDeps["agentConfigService"];
   const access: Pick<Access, "requireProjectAccess" | "requireProjectOwner"> = {
     requireProjectAccess: vi.fn(() => ({
       projectId: "p1",

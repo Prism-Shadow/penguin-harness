@@ -15,14 +15,13 @@ import {
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
 import type { MemberInfo, ProjectLifecycle } from "./project.js";
-import type { ProjectAdminDesktopService } from "./ports.js";
 
 /**
  * What this route group reaches — bound by the project-admin component (projects-routes.ts).
  */
 export interface MembersRouteDeps {
-  desktop: ProjectAdminDesktopService | null;
-  projectService: ProjectLifecycle;
+  desktopMode: boolean;
+  projectService: Pick<ProjectLifecycle, "listMembers" | "addMember" | "removeMember">;
 }
 
 /**
@@ -34,7 +33,7 @@ export interface MembersRouteDeps {
  */
 function rejectInDesktopMode(deps: MembersRouteDeps): MiddlewareHandler {
   return async (_c, next) => {
-    if (deps.desktop !== null) {
+    if (deps.desktopMode) {
       throw new HttpError(
         403,
         "desktop_single_user",

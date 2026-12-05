@@ -16,6 +16,7 @@
       "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],
       "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
       "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
+      "@prismshadow/penguin-library-http/data-dirs": ["../http/src/data-dirs.ts"],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
       "@prismshadow/penguin-library-http/host-ports": ["../http/src/host-ports.ts"],
       "@prismshadow/penguin-library-http/media-type": ["../http/src/media-type.ts"],
@@ -26,7 +27,6 @@
       "@prismshadow/penguin-library-setting": ["./src/index.ts"],
       "@prismshadow/penguin-library-setting/repos": ["./src/repos/index.ts"],
       "@prismshadow/penguin-library-trace/harness-history": ["../trace/src/harness-history.ts"],
-      "@prismshadow/penguin-library-workbench/data-dirs": ["../workbench/src/data-dirs.ts"],
       "@prismshadow/penguin-theme-pack": ["../../packages/theme-pack/src/index.ts"]
     }
   },

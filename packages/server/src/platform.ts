@@ -208,7 +208,7 @@ import {
 import { Workbenches } from "./mechanisms/workbenches.js";
 import { WorkbenchService } from "./workbenches/service.js";
 import { AgentStateHistoryModule } from "./workbenches/engines.js";
-import { WorkbenchRoutes } from "./workbenches/routes.js";
+import { WorkbenchPlatformTableProvider, WorkbenchRoutes } from "./workbenches/routes.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import {
   ErrorLog,
@@ -603,7 +603,12 @@ export class ApiModule {}
  * owns the `engines` slot a plugin contributes a faster engine to (./workbenches/engines.ts).
  */
 @Module({
-  children: [AgentStateHistoryModule, WorkbenchService, WorkbenchRoutes],
+  children: [
+    AgentStateHistoryModule,
+    WorkbenchPlatformTableProvider,
+    WorkbenchService,
+    WorkbenchRoutes,
+  ],
   exports: [Workbenches],
 })
 export class WorkbenchesModule {}

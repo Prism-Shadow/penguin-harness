@@ -18,11 +18,13 @@ import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 
 const user: UserRow = {
   userId: "u1",
-  username: "alice",
   passwordHash: "",
   isAdmin: true,
+  passwordIsInitial: false,
+  displayName: "alice",
+  avatar: null,
   createdAt: "2026-01-01T00:00:00Z",
-} as unknown as UserRow;
+};
 
 /** The policy round-trip answer, as the config service hands it back. */
 const policy: CommandPolicyDto = { enabled: true, rules: [], defaultRules: [] };
@@ -39,7 +41,7 @@ function mount(deps: {
     c.set("sessionVia", "password");
     await next();
   });
-  app.route("/api/projects/:projectId/command-policy", commandPolicyRoutes(deps as never));
+  app.route("/api/projects/:projectId/command-policy", commandPolicyRoutes(deps));
   return app;
 }
 

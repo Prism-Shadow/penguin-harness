@@ -4,9 +4,30 @@
  */
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import type {
+  CredentialsUpdatedEvent,
+  ModelChannelEvent,
+  ModelProjectAccess,
+  ModelProjectRow,
+  ModelRouteAccess,
+  ModelRouteChannels,
+} from "../src/ports.js";
 
 /** The user the auth middleware would inject (each test mounts this middleware itself). */
 export const USER_ID = "user123";
+
+/** Complete UserRow fixture for auth middleware injection (zero casts). */
+export function testUser(userId = USER_ID): AppEnv["Variables"]["user"] {
+  return {
+    userId,
+    passwordHash: "",
+    isAdmin: false,
+    passwordIsInitial: false,
+    displayName: null,
+    avatar: null,
+    createdAt: "2026-01-01T00:00:00Z",
+  };
+}
 
 /**
  * Mounts routes the way the server does behind its auth middleware: the middleware's shape
@@ -16,7 +37,7 @@ export const USER_ID = "user123";
 export function behindAuth(routes: Hono<AppEnv>): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   app.use("*", async (c, next) => {
-    c.set("user", { userId: USER_ID } as never);
+    c.set("user", testUser());
     await next();
   });
   app.route("/", routes);
@@ -26,12 +47,12 @@ export function behindAuth(routes: Hono<AppEnv>): Hono<AppEnv> {
 /** One published channel event, as the channels port recorded it. */
 export interface PublishedEvent {
   sessionId: string;
-  event: unknown;
+  event: CredentialsUpdatedEvent;
   stream: string | undefined;
 }
 
 /** A channels port double: every publish lands in `published`. */
-export class FakeChannels {
+export class FakeChannels implements ModelRouteChannels {
   readonly published: PublishedEvent[] = [];
 
   constructor(sessions: string[] = []) {
@@ -39,12 +60,19 @@ export class FakeChannels {
   }
 
   private readonly sessions: Set<string>;
+  private seq = 0;
 
   peek(sessionId: string) {
     if (!this.sessions.has(sessionId)) return undefined;
     return {
-      publish: (event: unknown, stream?: string) => {
+      publish: (event: CredentialsUpdatedEvent, stream?: string): ModelChannelEvent => {
         this.published.push({ sessionId, event, stream });
+        this.seq += 1;
+        return {
+          id: `fake-${this.seq}`,
+          event: stream,
+          data: JSON.stringify(event),
+        };
       },
     };
   }
@@ -58,24 +86,34 @@ export function fakeSessions(sessionIds: string[]) {
 }
 
 /** Records which access decision a route asked for, and with what arguments. */
-export class RecordingAccess {
+export class RecordingAccess implements ModelRouteAccess {
   readonly checks: string[] = [];
 
   constructor(private readonly throws?: (kind: string) => Error | null) {}
 
-  requireProjectAccess(userId: string, projectId: string): unknown {
+  requireProjectAccess(userId: string, projectId: string): ModelProjectAccess {
     this.checks.push(`access:${userId}:${projectId}`);
-    return this.fail("access");
+    this.fail("access");
+    return {
+      projectId,
+      ownerUserId: userId,
+      createdAt: "2026-01-01T00:00:00Z",
+      role: "owner",
+    };
   }
 
-  requireProjectOwner(userId: string, projectId: string): unknown {
+  requireProjectOwner(userId: string, projectId: string): ModelProjectRow {
     this.checks.push(`owner:${userId}:${projectId}`);
-    return this.fail("owner");
+    this.fail("owner");
+    return {
+      projectId,
+      ownerUserId: userId,
+      createdAt: "2026-01-01T00:00:00Z",
+    };
   }
 
-  private fail(kind: string): unknown {
+  private fail(kind: string): void {
     const err = this.throws?.(kind) ?? null;
     if (err !== null) throw err;
-    return {};
   }
 }

@@ -44,16 +44,20 @@ import { toolBindingKeyFault } from "./tool-binding-key.js";
 import type { ToolModelBindings } from "./tool-model-bindings.js";
 
 /** What this route group reaches — bound by its module (src/modules), through the ports in ports.ts. */
-export interface ModelsRouteDeps {
-  /** Trusted server configuration, never a caller's model endpoint. */
-  penguinGoOrigin?: string;
+/** The shared follow-up surface after a Project's model credentials change. */
+export interface ModelConfigChangeDeps {
   /** The machines this Project uses receive a credential change too (machines/service.ts). */
   machines: ModelRouteMachines;
   channels: ModelRouteChannels;
   manager: ModelRouteRuntimes;
-  projectConfigService: ModelRouteConfigStore;
   access: ModelRouteAccess;
   sessionsRepo: ModelRouteSessions;
+}
+
+export interface ModelsRouteDeps extends ModelConfigChangeDeps {
+  /** Trusted server configuration, never a caller's model endpoint. */
+  penguinGoOrigin?: string;
+  projectConfigService: ModelRouteConfigStore;
   /** The plugins' bindings: the request the connection test sends a tool model (absent: the chat probe for every model). */
   toolModelBindings?: Pick<ToolModelBindings, "testRequest">;
 }
@@ -65,7 +69,10 @@ export interface ModelsRouteDeps {
  * response's `updatedAt` when it next loads). Shared with the key-minting routes, which
  * change the same credentials by a different path.
  */
-export function publishCredentialsUpdated(deps: ModelsRouteDeps, projectId: string): void {
+export function publishCredentialsUpdated(
+  deps: Pick<ModelConfigChangeDeps, "channels" | "sessionsRepo">,
+  projectId: string,
+): void {
   // The project vocabulary's `credentials_updated` ServerEvent; the channels port carries
   // it as-is, so this package does not have to name the union it belongs to.
   const event = { type: "credentials_updated" } as const;
@@ -88,7 +95,10 @@ export function publishCredentialsUpdated(deps: ModelsRouteDeps, projectId: stri
  *   reach them or their Sessions keep failing on the old one — or start on the wrong default.
  *   Not awaited: the person editing is not the one who should wait for a set of ssh tunnels.
  */
-export function modelConfigChanged(deps: ModelsRouteDeps, projectId: string): void {
+export function modelConfigChanged(
+  deps: Omit<ModelConfigChangeDeps, "access">,
+  projectId: string,
+): void {
   deps.manager.invalidateProjectRuntimes(projectId);
   publishCredentialsUpdated(deps, projectId);
   void deps.machines.syncConfigEverywhere(projectId);

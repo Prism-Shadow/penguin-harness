@@ -11,8 +11,8 @@ import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import type { ProjectSummary } from "@prismshadow/penguin-library-session";
 import {
-  ProjectAdminRoutes,
   projectsRoutes,
+  type ProjectsRouteDeps,
 } from "@prismshadow/penguin-library-project/projects-routes";
 import {
   membersRoutes,
@@ -20,16 +20,17 @@ import {
   type MemberAddResponse,
   type MembersResponse,
 } from "@prismshadow/penguin-library-project/members-routes";
-import { wire } from "@prismshadow/penguin-core/kernel";
 
 /** The one user every request is signed in as. */
 const user: UserRow = {
   userId: "u1",
-  username: "alice",
   passwordHash: "",
   isAdmin: true,
+  passwordIsInitial: false,
+  displayName: "alice",
+  avatar: null,
   createdAt: "2026-01-01T00:00:00Z",
-} as unknown as UserRow;
+};
 
 function summary(projectId: string): ProjectSummary {
   return {
@@ -38,7 +39,7 @@ function summary(projectId: string): ProjectSummary {
     ownerUserId: user.userId,
     createdAt: "2026-01-01T00:00:00Z",
     role: "owner",
-  } as unknown as ProjectSummary;
+  };
 }
 
 /** Mounts one route group behind the auth middleware's variables, as the server does. */
@@ -54,8 +55,10 @@ function mount(routes: Hono<AppEnv>, prefix = ""): Hono<AppEnv> {
   return app;
 }
 
+type TestProjectService = ProjectsRouteDeps["projectService"] & MembersRouteDeps["projectService"];
+
 /** The lifecycle members the two route groups reach, with spies. */
-function fakeProjectService(overrides: Record<string, unknown> = {}) {
+function fakeProjectService(overrides: Partial<TestProjectService> = {}) {
   return {
     listProjects: vi.fn(async (): Promise<ProjectSummary[]> => [summary("p1")]),
     createProject: vi.fn(async (_owner: UserRow, projectId: string): Promise<ProjectSummary> =>
@@ -69,7 +72,7 @@ function fakeProjectService(overrides: Record<string, unknown> = {}) {
     addMember: vi.fn(() => ({ userId: "u2", role: "member" as const, createdAt: "x" })),
     removeMember: vi.fn(() => undefined),
     ...overrides,
-  } as unknown as Parameters<typeof projectsRoutes>[0]["projectService"];
+  } satisfies TestProjectService;
 }
 
 const fakeMachines = { syncConfigEverywhere: vi.fn(async () => undefined) };
@@ -150,13 +153,13 @@ describe("projectsRoutes", () => {
 });
 
 describe("membersRoutes", () => {
-  const deps = (desktop: MembersRouteDeps["desktop"]) => ({
-    desktop,
+  const deps = (desktopMode: boolean): MembersRouteDeps => ({
+    desktopMode,
     projectService: fakeProjectService(),
   });
 
   it("lists, adds and removes members outside desktop mode", async () => {
-    const d = deps(null);
+    const d = deps(false);
     const app = mount(membersRoutes(d), "/api/projects/:projectId/members");
     const list = await app.request("/api/projects/p1/members");
     expect(list.status).toBe(200);
@@ -177,7 +180,7 @@ describe("membersRoutes", () => {
   });
 
   it("closes the whole surface in desktop mode with its own code", async () => {
-    const d = deps({} as MembersRouteDeps["desktop"]);
+    const d = deps(true);
     const app = mount(membersRoutes(d), "/api/projects/:projectId/members");
     for (const [method, path] of [
       ["GET", "/api/projects/p1/members"],
@@ -193,20 +196,5 @@ describe("membersRoutes", () => {
     expect(d.projectService.listMembers).not.toHaveBeenCalled();
     expect(d.projectService.addMember).not.toHaveBeenCalled();
     expect(d.projectService.removeMember).not.toHaveBeenCalled();
-  });
-});
-
-describe("ProjectAdminRoutes.setup", () => {
-  it("binds both route groups from its injected fields", () => {
-    const projectService = fakeProjectService();
-    const desktop = { current: () => null, shell: () => ({ hostCommands: null, post: null }) };
-    const routes = wire(ProjectAdminRoutes, {
-      projectService,
-      desktop,
-      machines: fakeMachines,
-    });
-    routes.setup();
-    expect(routes.projectsRoutes).toBeInstanceOf(Hono);
-    expect(routes.membersRoutes).toBeInstanceOf(Hono);
   });
 });

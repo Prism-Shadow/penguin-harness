@@ -1,11 +1,8 @@
 /**
- * The workbench domain's ports: the narrow shapes the workbench service and its routes need
- * from the server's assembly, declared here so this package never imports the server — the
- * server's own mechanisms satisfy each one structurally at boot (the kernel's method-set
- * check), the way `@prismshadow/penguin-library-http/host-ports` and the plugin domain's
- * ports do. The server binds the two non-DI platform facts (the platform's own interface
- * table, and the Session-creation path) through {@link bindWorkbenchPlatformPorts} at its
- * import paths.
+ * The ports `WorkbenchService` reads from the host assembly. Every dependency arrives through
+ * the kernel's `@Use()` injection (per-instance, zero module-global mutable state), so
+ * service-only compositions and multiple live hosts with distinct interface tables stay
+ * completely isolated.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord } from "@prismshadow/penguin-core";
@@ -16,38 +13,13 @@ import type { PageSource } from "@prismshadow/amsp/records";
 import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";
 import type { WorkbenchInfo } from "./workbench.js";
 
-// ---------------------------------------------------------------------------
-// The platform facts the service reads outside the module tree
-// ---------------------------------------------------------------------------
-
 /**
- * The server's own platform facts the workbench service reads: the platform's interface
- * table (`ifaces.json`), which every booted workbench tree is checked against, and the
- * Session-creation path (`server.sessions.createSession`), the one call the tree's Session
- * opener makes outside the module tree. The server binds these once at its import paths
- * (the plugin domain's `pluginPlatformPorts` pattern); the package reads them through
- * {@link workbenchPlatformPorts}.
+ * The platform's own interface table (`packages/server`'s `ifaces.json`), injected per
+ * module tree so every booted workbench is checked against that host's contract.
  */
-export interface WorkbenchPlatformPorts {
-  /** The platform's own interface table (`packages/server`'s `ifaces.json`). */
-  platformIfaceTable: IfaceTable;
-}
-
-let platformPorts: WorkbenchPlatformPorts | null = null;
-
-/** Binds the server's platform facts; the server's import paths call this before anything loads. */
-export function bindWorkbenchPlatformPorts(next: WorkbenchPlatformPorts): void {
-  platformPorts = next;
-}
-
-/** The bound platform facts; throws when nothing bound them (a server import path always has). */
-export function workbenchPlatformPorts(): WorkbenchPlatformPorts {
-  if (platformPorts === null) {
-    throw new Error(
-      "the workbench platform ports are not bound: import the server's workbench service path first",
-    );
-  }
-  return platformPorts;
+@Interface()
+export abstract class WorkbenchPlatformTable {
+  abstract table(): IfaceTable;
 }
 
 // ---------------------------------------------------------------------------

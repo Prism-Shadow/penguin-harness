@@ -18,8 +18,10 @@
       "@prismshadow/penguin-library-cli/zip-folder": ["../cli/src/zip-folder.ts"],
       "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
       "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
+      "@prismshadow/penguin-library-http/data-dirs": ["../http/src/data-dirs.ts"],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
       "@prismshadow/penguin-library-http/host-ports": ["../http/src/host-ports.ts"],
+      "@prismshadow/penguin-library-http/ids": ["../http/src/ids.ts"],
       "@prismshadow/penguin-library-http/plugin-ports": ["../http/src/plugin-ports.ts"],
       "@prismshadow/penguin-library-http/settle": ["../http/src/settle.ts"],
       "@prismshadow/penguin-library-http/skill-import-limits": [

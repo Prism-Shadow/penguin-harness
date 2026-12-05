@@ -31,14 +31,12 @@ import {
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
 import { modelConfigChanged } from "./models-routes.js";
-import type { ModelsRouteDeps } from "./models-routes.js";
+import type { ModelConfigChangeDeps } from "./models-routes.js";
 
 /** What this route group reaches: the server config's proxy decision, for the callback origin. */
-export interface ModelOauthRouteDeps extends ModelsRouteDeps {
+export interface ModelOauthRouteDeps extends ModelConfigChangeDeps {
   config: { trustProxy: boolean };
-  manager: ModelsRouteDeps["manager"];
   modelOAuth: ModelOAuth;
-  access: ModelsRouteDeps["access"];
 }
 
 /** The opaque flow handle plus the page to send the user to. No secret of the flow's is included. */

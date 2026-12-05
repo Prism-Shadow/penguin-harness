@@ -11,7 +11,7 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import { bindWorkbenchPlatformPorts } from "@prismshadow/penguin-library-workbench/ports";
+import type { WorkbenchPlatformTable } from "@prismshadow/penguin-library-workbench/ports";
 import {
   appCenterRoutes,
   manifestRoutes,
@@ -87,6 +87,34 @@ async function manifestThroughMachine(deps: {
   return response;
 }
 
+function isIfaceTable(value: unknown): value is IfaceTable {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    typeof (value as { ifaces?: unknown }).ifaces === "object" &&
+    (value as { ifaces?: unknown }).ifaces !== null &&
+    typeof (value as { types?: unknown }).types === "object" &&
+    (value as { types?: unknown }).types !== null
+  );
+}
+
+/** Provides this server's generated `ifaces.json` to `WorkbenchService` per module tree. */
+@Component()
+export class WorkbenchPlatformTableProvider implements WorkbenchPlatformTable {
+  private readonly cached: IfaceTable;
+  constructor() {
+    const raw: { readonly ifaces: typeof table.ifaces; readonly types: typeof table.types } = table;
+    if (!isIfaceTable(raw)) {
+      throw new Error("Server ifaces.json is missing required ifaces or types tables");
+    }
+    this.cached = raw;
+  }
+  table(): IfaceTable {
+    return this.cached;
+  }
+}
+
 @Component({
   contributes: {
     "HttpModule.routes": [
@@ -124,13 +152,6 @@ export class WorkbenchRoutes {
   /** The manifest on its own auth-less gate, ahead of the session gate — see manifestRoutes. */
   @Bind("WorkbenchManifestModule.routes") manifestRoutes!: Hono<AppEnv>;
   setup() {
-    // The workbench service reads the platform's interface table and opens Sessions outside
-    // the module tree; both are the server's to give, and this component is where the
-    // server's assembly and the domain package meet. Requests are only served once boot
-    // has set these, so binding here is ahead of every reader.
-    bindWorkbenchPlatformPorts({
-      platformIfaceTable: table as unknown as IfaceTable,
-    });
     this.routes = workbenchRoutes({
       access: this.access,
       workbenches: this.workbenches,

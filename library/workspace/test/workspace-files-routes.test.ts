@@ -24,11 +24,13 @@ import type { WorkspaceFiles } from "@prismshadow/penguin-library-workspace/cont
 
 const user: UserRow = {
   userId: "u1",
-  username: "alice",
   passwordHash: "",
   isAdmin: true,
+  passwordIsInitial: false,
+  displayName: "alice",
+  avatar: null,
   createdAt: "2026-01-01T00:00:00Z",
-} as unknown as UserRow;
+};
 
 /** Mounts one route group behind the auth middleware's variables, as the server does. */
 function mount(

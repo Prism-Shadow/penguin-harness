@@ -22,8 +22,18 @@ import type { Access } from "./project.js";
 
 /** What this route group reaches — bound by the server's session-api component. */
 export interface VaultRouteDeps {
-  agentConfigService: AgentConfig;
-  access: Access;
+  agentConfigService: Pick<AgentConfig, "getVault" | "updateVault"> & {
+    insertTemplatePlaceholder(
+      projectId: string,
+      agentId: string,
+      feature: "vault",
+    ): Promise<{
+      config: {
+        vault: Awaited<ReturnType<AgentConfig["insertTemplatePlaceholder"]>>["config"]["vault"];
+      };
+    }>;
+  };
+  access: Pick<Access, "requireProjectAccess" | "requireProjectOwner">;
 }
 
 /** Validate the PUT request body and shape it into a VaultUpdateRequest (semantic checks like key-name rules live in the service layer). */

@@ -20,41 +20,70 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { modelsRoutes } from "../src/models-routes.js";
 import type { ModelsRouteDeps } from "../src/models-routes.js";
 import type { ModelRouteConfigStore } from "../src/ports.js";
-import { behindAuth, FakeChannels, fakeSessions, RecordingAccess } from "./routes-helpers.js";
+import {
+  behindAuth,
+  FakeChannels,
+  fakeSessions,
+  RecordingAccess,
+  testUser,
+} from "./routes-helpers.js";
 
 const PROJECT = "default_project";
 
-/** A config store double: every method answers a fixed value and records the call. */
-function fakeConfigStore(answers: Partial<{ [K in keyof ModelRouteConfigStore]: unknown }> = {}) {
-  const calls: { method: string; args: unknown[] }[] = [];
-  const record = <T>(method: string, impl: (...args: unknown[]) => T) => {
-    return (...args: unknown[]) => {
-      calls.push({ method, args });
-      return impl(...args);
-    };
+/** A config store double: every method answers a typed value and records the call. */
+function fakeConfigStore(overrides: Partial<ModelRouteConfigStore> = {}) {
+  const calls: { method: keyof ModelRouteConfigStore; args: unknown[] }[] = [];
+  const store: ModelRouteConfigStore = {
+    getModels: async (...args) => {
+      calls.push({ method: "getModels", args });
+      return overrides.getModels ? overrides.getModels(...args) : { models: [], providers: {} };
+    },
+    updateModels: async (...args) => {
+      calls.push({ method: "updateModels", args });
+      return overrides.updateModels
+        ? overrides.updateModels(...args)
+        : { models: [], providers: {} };
+    },
+    setProviderConnection: async (...args) => {
+      calls.push({ method: "setProviderConnection", args });
+      return overrides.setProviderConnection
+        ? overrides.setProviderConnection(...args)
+        : { models: [], providers: {} };
+    },
+    syncPresets: async (...args) => {
+      calls.push({ method: "syncPresets", args });
+      return overrides.syncPresets
+        ? overrides.syncPresets(...args)
+        : { models: [], providers: {}, added: 0, restored: 0 };
+    },
+    setDefaultModelRef: async (...args) => {
+      calls.push({ method: "setDefaultModelRef", args });
+      return overrides.setDefaultModelRef ? overrides.setDefaultModelRef(...args) : args[1];
+    },
+    testModel: async (...args) => {
+      calls.push({ method: "testModel", args });
+      return overrides.testModel ? overrides.testModel(...args) : { ok: true };
+    },
+    detectProtocol: async (...args) => {
+      calls.push({ method: "detectProtocol", args });
+      return overrides.detectProtocol ? overrides.detectProtocol(...args) : { probes: [] };
+    },
+    listEndpointModels: async (...args) => {
+      calls.push({ method: "listEndpointModels", args });
+      return overrides.listEndpointModels
+        ? overrides.listEndpointModels(...args)
+        : { ok: true, models: [] };
+    },
+    detectVision: async (...args) => {
+      calls.push({ method: "detectVision", args });
+      return overrides.detectVision ? overrides.detectVision(...args) : { outcome: "unsupported" };
+    },
+    getGroupBalanceKey: async (...args) => {
+      calls.push({ method: "getGroupBalanceKey", args });
+      return overrides.getGroupBalanceKey ? overrides.getGroupBalanceKey(...args) : "stored-key";
+    },
   };
-  const store = {
-    getModels: record("getModels", () => answers.getModels ?? { models: [], providers: {} }),
-    updateModels: record(
-      "updateModels",
-      () => answers.updateModels ?? { models: [], providers: {} },
-    ),
-    setProviderConnection: record(
-      "setProviderConnection",
-      () => answers.setProviderConnection ?? { models: [], providers: {} },
-    ),
-    syncPresets: record("syncPresets", () => answers.syncPresets ?? { models: [], providers: {} }),
-    setDefaultModelRef: record("setDefaultModelRef", (_projectId: unknown, ref: unknown) => ref),
-    testModel: record("testModel", () => answers.testModel ?? { ok: true }),
-    detectProtocol: record("detectProtocol", () => answers.detectProtocol ?? { protocol: null }),
-    listEndpointModels: record(
-      "listEndpointModels",
-      () => answers.listEndpointModels ?? { ids: [] },
-    ),
-    detectVision: record("detectVision", () => answers.detectVision ?? { vision: false }),
-    getGroupBalanceKey: record("getGroupBalanceKey", () => "stored-key"),
-  };
-  return { store: store as unknown as ModelRouteConfigStore, calls };
+  return { store, calls };
 }
 
 /** One route group behind the auth stub, with spies for every side effect. */
@@ -75,7 +104,7 @@ function assemble(overrides: Partial<ModelsRouteDeps> = {}) {
   const app = new Hono<AppEnv>();
   app.onError(handleError);
   app.use("*", async (c, next) => {
-    c.set("user", { userId: "u-test" } as never);
+    c.set("user", testUser("u-test"));
     await next();
   });
   app.route("/api/projects/:projectId/models", modelsRoutes(deps));

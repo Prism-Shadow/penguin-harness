@@ -10,10 +10,12 @@ import type { PlatformAuth } from "./platform-auth-service.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { requireValidId } from "@prismshadow/penguin-library-http/validate";
 import { modelConfigChanged } from "./models-routes.js";
-import type { ModelsRouteDeps } from "./models-routes.js";
+import type { ModelConfigChangeDeps } from "./models-routes.js";
+import type { ModelRouteConfigStore } from "./ports.js";
 
-export interface PlatformAuthRouteDeps extends ModelsRouteDeps {
+export interface PlatformAuthRouteDeps extends ModelConfigChangeDeps {
   platformAuth: PlatformAuth;
+  projectConfigService: Pick<ModelRouteConfigStore, "getModels">;
 }
 
 /** Result of refreshing Penguin Go's catalog with the Project's stored platform key. */

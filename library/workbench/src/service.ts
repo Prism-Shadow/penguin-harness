@@ -88,7 +88,6 @@ import type {
   WorkbenchVersion,
 } from "./workbench.js";
 import {
-  bindWorkbenchPlatformPorts,
   userChannelKey,
   WorkbenchAgentIndex,
   WorkbenchChannels,
@@ -96,9 +95,9 @@ import {
   WorkbenchMembers,
   WorkbenchProjects,
   WorkbenchServerEvent,
+  WorkbenchPlatformTable,
   WorkbenchSessionCreator,
   WorkbenchTaskRunner,
-  workbenchPlatformPorts,
 } from "./ports.js";
 import {
   agentShortcuts,
@@ -382,6 +381,7 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly traces!: Traces;
   @Use() private readonly runner!: WorkbenchTaskRunner;
   @Use() private readonly sessions!: WorkbenchSessionCreator;
+  @Use() private readonly platformTable!: WorkbenchPlatformTable;
   @Use() private readonly engines!: AgentStateEngines;
 
   private readonly loaded = new Map<string, Loaded>();
@@ -1261,7 +1261,7 @@ export class WorkbenchService implements Workbenches {
       // they are its side of the comparison below.
       installHarnessTypes(
         folder.dir,
-        workbenchPlatformPorts().platformIfaceTable,
+        this.platformTable.table(),
         [HOST_IFACE, MAIN_IFACE],
         this.clock.now(),
       );
@@ -1278,12 +1278,7 @@ export class WorkbenchService implements Workbenches {
       }
       const written = readHarnessTable(folder.dir);
       if (typeof written === "string") throw new Error(written);
-      const fit = checkIfaces(
-        ts,
-        workbenchPlatformPorts().platformIfaceTable,
-        written,
-        ifaceQuestions(manifests),
-      );
+      const fit = checkIfaces(ts, this.platformTable.table(), written, ifaceQuestions(manifests));
       // An interface the workbench names but holds no types for cannot be compared, and for a
       // workbench that is a problem, not a pass.
       const misfits = [
@@ -1304,10 +1299,13 @@ export class WorkbenchService implements Workbenches {
       subscriptions = own;
       const host = await this.host(projectId, agentId, folder, own, pageId);
       const modules = await bootModules(root, {
-        ifaces: workbenchPlatformPorts().platformIfaceTable,
+        ifaces: this.platformTable.table(),
         resources: this.resources!,
         published: {
-          ifaces: { [HOST_MODULE]: { host: hostDecl() }, [WEB_MODULE]: { web: webSlotsDecl() } },
+          ifaces: {
+            [HOST_MODULE]: { host: hostDecl(this.platformTable.table()) },
+            [WEB_MODULE]: { web: webSlotsDecl(this.platformTable.table()) },
+          },
           values: { [HOST_MODULE]: { host }, [WEB_MODULE]: { web: {} } },
         },
       });
@@ -1694,8 +1692,8 @@ function uiBase(projectId: string, agentId: string, workbenchId: string): string
  * has the shape a plugin's has), and only the opened ones are there — contributing to any
  * other is `no-such-slot`. No members: there is nothing to require from it.
  */
-function webSlotsDecl(): IfaceDecl {
-  const decl = workbenchPlatformPorts().platformIfaceTable.ifaces[WEB_IFACE];
+function webSlotsDecl(platformTable: IfaceTable): IfaceDecl {
+  const decl = platformTable.ifaces[WEB_IFACE];
   if (!decl) throw new Error(`${WEB_IFACE} is not in ifaces.json (regenerate it)`);
   const slots: IfaceDecl["slots"] = {};
   for (const name of OPEN_WEB_SLOTS) {
@@ -1707,8 +1705,8 @@ function webSlotsDecl(): IfaceDecl {
 }
 
 /** The published `WorkbenchHost` declaration, straight from the platform's interface table. */
-function hostDecl(): IfaceDecl {
-  const decl = workbenchPlatformPorts().platformIfaceTable.ifaces[HOST_IFACE];
+function hostDecl(platformTable: IfaceTable): IfaceDecl {
+  const decl = platformTable.ifaces[HOST_IFACE];
   if (!decl) throw new Error(`${HOST_IFACE} is not in ifaces.json (regenerate it)`);
   return decl;
 }

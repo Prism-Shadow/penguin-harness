@@ -14,8 +14,13 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { platformAuthRoutes } from "../src/platform-auth-routes.js";
 import type { PlatformAuthRouteDeps } from "../src/platform-auth-routes.js";
 import type { PlatformAuth } from "../src/platform-auth-service.js";
-import type { ModelsRouteDeps } from "../src/models-routes.js";
-import { FakeChannels, fakeSessions, RecordingAccess, USER_ID } from "./routes-helpers.js";
+import {
+  FakeChannels,
+  fakeSessions,
+  RecordingAccess,
+  testUser,
+  USER_ID,
+} from "./routes-helpers.js";
 
 const PROJECT = "default_project";
 
@@ -66,10 +71,24 @@ function assemble() {
     },
     projectConfigService: {
       getModels: async () => ({
-        models: [{ provider: "penguin-go", modelId: "go-x" }],
+        models: [
+          {
+            provider: "penguin-go",
+            modelId: "go-x",
+            isDefault: false,
+            baseUrlSource: "none",
+            clientTypeSource: "none",
+            apiKeySource: "provider",
+            effective: {
+              baseUrlSource: "none",
+              clientTypeSource: "none",
+              apiKeySource: "provider",
+            },
+          },
+        ],
         providers: {},
       }),
-    } as unknown as ModelsRouteDeps["projectConfigService"],
+    },
     access: new RecordingAccess(),
     sessionsRepo: fakeSessions(["s1"]),
     platformAuth,
@@ -77,7 +96,7 @@ function assemble() {
   const app = new Hono<AppEnv>();
   app.onError(handleError);
   app.use("*", async (c, next) => {
-    c.set("user", { userId: USER_ID } as never);
+    c.set("user", testUser());
     await next();
   });
   app.route("/api/projects/:projectId/platform-auth", platformAuthRoutes(deps));
@@ -105,7 +124,21 @@ describe("the platform-auth routes", () => {
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      models: [{ provider: "penguin-go", modelId: "go-x" }],
+      models: [
+        {
+          provider: "penguin-go",
+          modelId: "go-x",
+          isDefault: false,
+          baseUrlSource: "none",
+          clientTypeSource: "none",
+          apiKeySource: "provider",
+          effective: {
+            baseUrlSource: "none",
+            clientTypeSource: "none",
+            apiKeySource: "provider",
+          },
+        },
+      ],
       providers: {},
       added: 2,
       updated: 1,

@@ -31,8 +31,18 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface MemoryRouteDeps {
-  memoryService: Memory;
-  access: Access;
+  memoryService: Pick<
+    Memory,
+    | "overview"
+    | "insertTemplatePlaceholder"
+    | "listScopes"
+    | "listFiles"
+    | "readFile"
+    | "exportScope"
+    | "importScope"
+    | "deleteFile"
+  >;
+  access: Pick<Access, "requireProjectAccess" | "requireProjectOwner">;
 }
 import type { MemoryImportMode } from "../types.js";
 import {

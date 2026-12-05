@@ -13,7 +13,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { toolModelBindingRoutes } from "../src/tool-model-bindings-routes.js";
 import type { ToolModelBindingRouteDeps } from "../src/tool-model-bindings-routes.js";
 import type { ToolModelBindings } from "../src/tool-model-bindings.js";
-import { RecordingAccess, USER_ID } from "./routes-helpers.js";
+import { RecordingAccess, testUser, USER_ID } from "./routes-helpers.js";
 
 const PROJECT = "default_project";
 
@@ -55,7 +55,7 @@ function assemble() {
   const app = new Hono<AppEnv>();
   app.onError(handleError);
   app.use("*", async (c, next) => {
-    c.set("user", { userId: USER_ID } as never);
+    c.set("user", testUser());
     await next();
   });
   app.route("/api/projects/:projectId/models/tool-bindings", toolModelBindingRoutes(deps));

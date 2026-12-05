@@ -31,6 +31,10 @@
       "types": "./dist/attribution.d.ts",
       "import": "./dist/attribution.js"
     },
+    "./data-dirs": {
+      "types": "./dist/data-dirs.d.ts",
+      "import": "./dist/data-dirs.js"
+    },
     "./errors": {
       "types": "./dist/errors.d.ts",
       "import": "./dist/errors.js"
@@ -50,6 +54,14 @@
     "./icon-response": {
       "types": "./dist/icon-response.d.ts",
       "import": "./dist/icon-response.js"
+    },
+    "./ids": {
+      "types": "./dist/ids.d.ts",
+      "import": "./dist/ids.js"
+    },
+    "./iface-check": {
+      "types": "./dist/iface-check.d.ts",
+      "import": "./dist/iface-check.js"
     },
     "./json-answer": {
       "types": "./dist/json-answer.d.ts",
@@ -75,6 +87,10 @@
     "./page-csp": {
       "types": "./dist/page-csp.d.ts",
       "import": "./dist/page-csp.js"
+    },
+    "./plugin-ports": {
+      "types": "./dist/plugin-ports.d.ts",
+      "import": "./dist/plugin-ports.js"
     },
     "./public-origin": {
       "types": "./dist/public-origin.d.ts",
@@ -112,6 +128,10 @@
       "types": "./dist/socket-stream-answer.d.ts",
       "import": "./dist/socket-stream-answer.js"
     },
+    "./typescript": {
+      "types": "./dist/typescript.d.ts",
+      "import": "./dist/typescript.js"
+    },
     "./user-channel": {
       "types": "./dist/user-channel.d.ts",
       "import": "./dist/user-channel.js"
@@ -123,18 +143,6 @@
     "./zip-entries": {
       "types": "./dist/zip-entries.d.ts",
       "import": "./dist/zip-entries.js"
-    },
-    "./iface-check": {
-      "types": "./dist/iface-check.d.ts",
-      "import": "./dist/iface-check.js"
-    },
-    "./plugin-ports": {
-      "types": "./dist/plugin-ports.d.ts",
-      "import": "./dist/plugin-ports.js"
-    },
-    "./typescript": {
-      "types": "./dist/typescript.d.ts",
-      "import": "./dist/typescript.js"
     }
   },
   "scripts": {

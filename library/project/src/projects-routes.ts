@@ -10,15 +10,16 @@ import {
   requireString,
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
-import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import { membersRoutes } from "./members-routes.js";
 import type { ProjectLifecycle } from "./project.js";
 import type { ProjectSummary } from "@prismshadow/penguin-library-session";
-import type { ProjectAdminDesktop, ProjectMachines } from "./ports.js";
+import type { ProjectMachines } from "./ports.js";
 
 /** What this route group reaches — bound by the module below. */
 export interface ProjectsRouteDeps {
-  projectService: ProjectLifecycle;
+  projectService: Pick<
+    ProjectLifecycle,
+    "listProjects" | "createProject" | "renameProject" | "deleteProject"
+  >;
   /** The machines this Project uses carry its name too (machines/service.ts). */
   machines: ProjectMachines;
 }
@@ -74,40 +75,4 @@ export function projectsRoutes(deps: ProjectsRouteDeps): Hono<AppEnv> {
   });
 
   return app;
-}
-
-@Component({
-  contributes: {
-    "HttpModule.routes": [
-      {
-        id: "project-admin.projects",
-        prefix: "/api/projects",
-        auth: "user",
-        order: 80,
-      },
-      {
-        id: "project-admin.members",
-        prefix: "/api/projects/:projectId/members",
-        auth: "user",
-        order: 90,
-      },
-    ],
-  },
-})
-export class ProjectAdminRoutes {
-  @Use() private readonly projectService!: ProjectLifecycle;
-  @Use() private readonly desktop!: ProjectAdminDesktop;
-  @Use() private readonly machines!: ProjectMachines;
-  @Bind("project-admin.projects") projectsRoutes!: Hono<AppEnv>;
-  @Bind("project-admin.members") membersRoutes!: Hono<AppEnv>;
-  setup() {
-    this.projectsRoutes = projectsRoutes({
-      projectService: this.projectService,
-      machines: this.machines,
-    });
-    this.membersRoutes = membersRoutes({
-      projectService: this.projectService,
-      desktop: this.desktop.current(),
-    });
-  }
 }

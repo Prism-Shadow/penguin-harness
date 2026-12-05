@@ -15,9 +15,14 @@ import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { modelOAuthCallbackRoutes, modelOAuthRoutes } from "../src/model-oauth-routes.js";
 import type { ModelOauthRouteDeps } from "../src/model-oauth-routes.js";
-import type { ModelsRouteDeps } from "../src/models-routes.js";
 import type { ModelOAuth } from "../src/model.js";
-import { FakeChannels, fakeSessions, RecordingAccess, USER_ID } from "./routes-helpers.js";
+import {
+  FakeChannels,
+  fakeSessions,
+  RecordingAccess,
+  testUser,
+  USER_ID,
+} from "./routes-helpers.js";
 
 const PROJECT = "default_project";
 
@@ -66,9 +71,6 @@ function assemble() {
     manager: {
       invalidateProjectRuntimes: (projectId: string) => void invalidated.push(projectId),
     },
-    projectConfigService: {
-      getModels: async () => ({ models: [], providers: {} }),
-    } as unknown as ModelsRouteDeps["projectConfigService"],
     access: new RecordingAccess(),
     sessionsRepo: fakeSessions(["s1"]),
     modelOAuth,
@@ -76,7 +78,7 @@ function assemble() {
   const app = new Hono<AppEnv>();
   app.onError(handleError);
   app.use("*", async (c, next) => {
-    c.set("user", { userId: USER_ID } as never);
+    c.set("user", testUser());
     await next();
   });
   app.route("/api/projects/:projectId/model-oauth", modelOAuthRoutes(deps));
