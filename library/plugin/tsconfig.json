@@ -40,12 +40,18 @@
       "@prismshadow/penguin-library-model": ["../model/src/index.ts"],
       "@prismshadow/penguin-library-observability": ["../observability/src/index.ts"],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
+      "@prismshadow/penguin-library-project/project-config-migrations": [
+        "../project/src/project-config-migrations.ts"
+      ],
       "@prismshadow/penguin-library-session": ["../session/src/index.ts"],
       "@prismshadow/penguin-library-session/repos/sessions": ["../session/src/repos/sessions.ts"],
       "@prismshadow/penguin-library-session/schedule-file": ["../session/src/schedule-file.ts"],
       "@prismshadow/penguin-library-session/schedules": ["../session/src/schedules.ts"],
       "@prismshadow/penguin-library-session/session": ["../session/src/session.ts"],
       "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"],
+      "@prismshadow/penguin-library-setting/plugin-module-requests": [
+        "../setting/src/plugin-module-requests.ts"
+      ],
       "@prismshadow/penguin-library-workbench/migrate": ["../workbench/src/migrate.ts"],
       "@prismshadow/penguin-library-workbench/ui-runtime": ["../workbench/src/ui-runtime.ts"],
       "@prismshadow/penguin-library-workspace/types": ["../workspace/src/types.ts"]

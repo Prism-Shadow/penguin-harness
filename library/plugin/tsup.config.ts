@@ -2,6 +2,7 @@ import { defineConfig } from "tsup";
 
 export default defineConfig({
   entry: [
+    "src/app-seeds.ts",
     "src/builtin.ts",
     "src/checkout-root.ts",
     "src/cli/index.ts",
@@ -25,6 +26,7 @@ export default defineConfig({
     "src/module-rule.ts",
     "src/npm-requirement.ts",
     "src/offline-archives.ts",
+    "src/own-table-listing.ts",
     "src/packages.ts",
     "src/packlist.ts",
     "src/plugin-archive.ts",
@@ -52,6 +54,7 @@ export default defineConfig({
     "src/source-settings.ts",
     "src/status-report.ts",
     "src/system-app-modules.ts",
+    "src/system-app-relist.ts",
     "src/tarball.ts",
     "src/types.ts",
     "src/typescript.ts",

@@ -2,8 +2,6 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {
-      "@prismshadow/penguin-server/api": ["./src/api/types.ts"],
-      "@prismshadow/penguin-server/plugin": ["./src/plugin/index.ts"],
       "@prismshadow/penguin-hmr": ["../../packages/hmr/src/index.ts"],
       "@prismshadow/penguin-library-agent": ["../../library/agent/src/index.ts"],
       "@prismshadow/penguin-library-agent-api": ["../../library/agent-api/src/index.ts"],
@@ -630,6 +628,7 @@
       ],
       "@prismshadow/penguin-library-platform": ["../../library/platform/src/index.ts"],
       "@prismshadow/penguin-library-platform/*": ["../../library/platform/src/*.ts"],
+      "@prismshadow/penguin-library-plugin/app-seeds": ["../../library/plugin/src/app-seeds.ts"],
       "@prismshadow/penguin-library-plugin/asset-verify": [
         "../../library/plugin/src/asset-verify.ts"
       ],
@@ -688,6 +687,9 @@
       ],
       "@prismshadow/penguin-library-plugin/offline-archives": [
         "../../library/plugin/src/offline-archives.ts"
+      ],
+      "@prismshadow/penguin-library-plugin/own-table-listing": [
+        "../../library/plugin/src/own-table-listing.ts"
       ],
       "@prismshadow/penguin-library-plugin/packages": ["../../library/plugin/src/packages.ts"],
       "@prismshadow/penguin-library-plugin/packlist": ["../../library/plugin/src/packlist.ts"],
@@ -757,6 +759,9 @@
       ],
       "@prismshadow/penguin-library-plugin/system-app-modules": [
         "../../library/plugin/src/system-app-modules.ts"
+      ],
+      "@prismshadow/penguin-library-plugin/system-app-relist": [
+        "../../library/plugin/src/system-app-relist.ts"
       ],
       "@prismshadow/penguin-library-plugin/tarball": ["../../library/plugin/src/tarball.ts"],
       "@prismshadow/penguin-library-plugin/types": ["../../library/plugin/src/types.ts"],
@@ -952,7 +957,6 @@
         "../../library/setting/src/admin-settings-routes.ts"
       ],
       "@prismshadow/penguin-library-setting/app-data": ["../../library/setting/src/app-data.ts"],
-      "@prismshadow/penguin-library-setting/app-seeds": ["../../library/setting/src/app-seeds.ts"],
       "@prismshadow/penguin-library-setting/attachment-limits": [
         "../../library/setting/src/attachment-limits.ts"
       ],
@@ -985,9 +989,6 @@
       ],
       "@prismshadow/penguin-library-setting/languages-service": [
         "../../library/setting/src/languages-service.ts"
-      ],
-      "@prismshadow/penguin-library-setting/own-table-listing": [
-        "../../library/setting/src/own-table-listing.ts"
       ],
       "@prismshadow/penguin-library-setting/plugin-module-preinstalls": [
         "../../library/setting/src/plugin-module-preinstalls.ts"
@@ -1023,9 +1024,6 @@
       "@prismshadow/penguin-library-setting/setting": ["../../library/setting/src/setting.ts"],
       "@prismshadow/penguin-library-setting/start-page": [
         "../../library/setting/src/start-page.ts"
-      ],
-      "@prismshadow/penguin-library-setting/system-app-relist": [
-        "../../library/setting/src/system-app-relist.ts"
       ],
       "@prismshadow/penguin-library-setting/theme-store": [
         "../../library/setting/src/theme-store.ts"
@@ -1231,7 +1229,9 @@
       "@prismshadow/penguin-library-workspace/workspace-guard": [
         "../../library/workspace/src/workspace-guard.ts"
       ],
-      "@prismshadow/penguin-server/*": ["./src/*"]
+      "@prismshadow/penguin-server/*": ["./src/*"],
+      "@prismshadow/penguin-server/api": ["./src/api/types.ts"],
+      "@prismshadow/penguin-server/plugin": ["./src/plugin/index.ts"]
     }
   },
   "include": ["src", "test", "../../library/plugin/src/safe-regex.d.ts"]

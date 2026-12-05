@@ -16,7 +16,10 @@
     "dist",
     "LICENSE",
     "src/web",
-    "tsconfig.web.json"
+    "tsconfig.web.json",
+    "src/app-seeds.ts",
+    "src/own-table-listing.ts",
+    "src/system-app-relist.ts"
   ],
   "type": "module",
   "exports": {
@@ -276,6 +279,18 @@
     "./feature-resolve": {
       "types": "./dist/feature-resolve.d.ts",
       "import": "./dist/feature-resolve.js"
+    },
+    "./app-seeds": {
+      "types": "./dist/app-seeds.d.ts",
+      "import": "./dist/app-seeds.js"
+    },
+    "./own-table-listing": {
+      "types": "./dist/own-table-listing.d.ts",
+      "import": "./dist/own-table-listing.js"
+    },
+    "./system-app-relist": {
+      "types": "./dist/system-app-relist.d.ts",
+      "import": "./dist/system-app-relist.js"
     }
   },
   "scripts": {

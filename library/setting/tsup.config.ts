@@ -1,12 +1,9 @@
-import { ESM_CJS_BANNER } from "../../scripts/esm-cjs-banner.mjs";
-
 import { defineConfig } from "tsup";
 
 export default defineConfig({
   entry: [
     "src/admin-settings-routes.ts",
     "src/app-data.ts",
-    "src/app-seeds.ts",
     "src/attachment-limits.ts",
     "src/cli/lang-config.ts",
     "src/command-routes.ts",
@@ -19,7 +16,6 @@ export default defineConfig({
     "src/keybindings.ts",
     "src/languages-routes.ts",
     "src/languages-service.ts",
-    "src/own-table-listing.ts",
     "src/plugin-module-preinstalls.ts",
     "src/plugin-module-requests.ts",
     "src/project-data-migrations.ts",
@@ -33,7 +29,6 @@ export default defineConfig({
     "src/resource-limits.ts",
     "src/setting.ts",
     "src/start-page.ts",
-    "src/system-app-relist.ts",
     "src/theme-store.ts",
     "src/themes-routes.ts",
     "src/types.ts",
@@ -44,8 +39,4 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: true,
-  // The moved route groups' source-resolved closures absorb third-party CommonJS (the plugin
-  // loader's `which`/`tar`), whose ambient `require` the ESM bundle has to declare — the same
-  // banner packages/desktop and scripts/deploy.mjs carry.
-  banner: { js: ESM_CJS_BANNER },
 });

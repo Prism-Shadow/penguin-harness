@@ -4,7 +4,6 @@
     "jsx": "react-jsx",
     "paths": {
       "@prismshadow/penguin-hmr": ["../../packages/hmr/src/index.ts"],
-      "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
       "@prismshadow/penguin-library-agent/types": ["../agent/src/types.ts"],
       "@prismshadow/penguin-library-agent/workbench-dirs": ["../agent/src/workbench-dirs.ts"],
       "@prismshadow/penguin-library-auth": ["../auth/src/index.ts"],
@@ -22,21 +21,8 @@
       "@prismshadow/penguin-library-http/media-type": ["../http/src/media-type.ts"],
       "@prismshadow/penguin-library-http/plugin-ports": ["../http/src/plugin-ports.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
-      "@prismshadow/penguin-library-machine": ["../machine/src/index.ts"],
       "@prismshadow/penguin-library-messaging/mask": ["../messaging/src/mask.ts"],
-      "@prismshadow/penguin-library-model": ["../model/src/index.ts"],
-      "@prismshadow/penguin-library-model/model-catalog/catalog": [
-        "../model/src/model-catalog/catalog.ts"
-      ],
-      "@prismshadow/penguin-library-plugin/loader": ["../plugin/src/loader.ts"],
-      "@prismshadow/penguin-library-plugin/plugin-tables": ["../plugin/src/plugin-tables.ts"],
-      "@prismshadow/penguin-library-plugin/system-app-modules": [
-        "../plugin/src/system-app-modules.ts"
-      ],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
-      "@prismshadow/penguin-library-project/project-config-migrations": [
-        "../project/src/project-config-migrations.ts"
-      ],
       "@prismshadow/penguin-library-setting": ["./src/index.ts"],
       "@prismshadow/penguin-library-setting/repos": ["./src/repos/index.ts"],
       "@prismshadow/penguin-library-trace/harness-history": ["../trace/src/harness-history.ts"],

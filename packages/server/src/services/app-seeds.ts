@@ -1,7 +1,7 @@
 /**
  * The seeds a built-in plugin ships for a system app's data (PRFC-0036
  * `ProjectsModule.appSeeds`): the copy machinery moved to the setting domain library
- * (@prismshadow/penguin-library-setting/app-seeds, services+routes restack S14). This file
+ * (@prismshadow/penguin-library-plugin/app-seeds, services+routes restack S14). This file
  * keeps the @Component that holds this server's machine id, plugin bases and AppData — the
  * server-side half the moved group takes through its SeedTarget — and re-exports the moved
  * shapes for the server's own import paths.
@@ -12,7 +12,7 @@ import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { Config, Db, Hmr, Log } from "../hmr/capabilities.js";
 import { pluginBases } from "../plugin/loader.js";
 import type { AppData } from "./app-data.js";
-import { AppSeeds, copyAppSeeds } from "@prismshadow/penguin-library-setting/app-seeds";
+import { AppSeeds, copyAppSeeds } from "@prismshadow/penguin-library-plugin/app-seeds";
 
 export {
   APP_SEEDS_SLOT,
@@ -21,7 +21,7 @@ export {
   type AppSeedData,
   type AppSeedsSlots,
   type SeedTarget,
-} from "@prismshadow/penguin-library-setting/app-seeds";
+} from "@prismshadow/penguin-library-plugin/app-seeds";
 
 @Component()
 export class HostAppSeeds implements AppSeeds {

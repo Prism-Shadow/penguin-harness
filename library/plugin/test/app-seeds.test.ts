@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { projectConfigPath } from "@prismshadow/penguin-core";
 import { copyAppSeeds } from "../src/app-seeds.js";
 import type { SeedTarget } from "../src/app-seeds.js";
-import type { PluginBase } from "@prismshadow/penguin-library-plugin/loader";
+import type { PluginBase } from "../src/loader.js";
 
 const PKG = "@acme/seeded";
 

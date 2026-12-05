@@ -17,7 +17,6 @@
     "dist",
     "src/admin-settings-routes.ts",
     "src/app-data.ts",
-    "src/app-seeds.ts",
     "src/cli",
     "src/command-routes.ts",
     "src/desktop-routes.ts",
@@ -25,12 +24,10 @@
     "src/install-routes.ts",
     "src/languages-routes.ts",
     "src/languages-service.ts",
-    "src/own-table-listing.ts",
     "src/remote-routes.ts",
     "src/resource-limits.ts",
     "src/setting.ts",
     "src/start-page.ts",
-    "src/system-app-relist.ts",
     "src/themes-routes.ts",
     "src/version-routes.ts",
     "src/web",
@@ -50,10 +47,6 @@
     "./app-data": {
       "types": "./dist/app-data.d.ts",
       "import": "./dist/app-data.js"
-    },
-    "./app-seeds": {
-      "types": "./dist/app-seeds.d.ts",
-      "import": "./dist/app-seeds.js"
     },
     "./attachment-limits": {
       "types": "./dist/attachment-limits.d.ts",
@@ -98,10 +91,6 @@
     "./languages-service": {
       "types": "./dist/languages-service.d.ts",
       "import": "./dist/languages-service.js"
-    },
-    "./own-table-listing": {
-      "types": "./dist/own-table-listing.d.ts",
-      "import": "./dist/own-table-listing.js"
     },
     "./package.json": "./package.json",
     "./plugin-module-preinstalls": {
@@ -155,10 +144,6 @@
     "./start-page": {
       "types": "./dist/start-page.d.ts",
       "import": "./dist/start-page.js"
-    },
-    "./system-app-relist": {
-      "types": "./dist/system-app-relist.d.ts",
-      "import": "./dist/system-app-relist.js"
     },
     "./theme-store": {
       "types": "./dist/theme-store.d.ts",
@@ -219,11 +204,13 @@
     "build": "tsup"
   },
   "dependencies": {
+    "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-hmr": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
-    "@prismshadow/amsp": "workspace:*",
     "hono": "4.13.13"
   },
   "devDependencies": {

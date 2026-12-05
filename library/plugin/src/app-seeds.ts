@@ -36,7 +36,7 @@ import {
   readProjectPluginList,
   resolvePluginPackage,
   type PluginBase,
-} from "@prismshadow/penguin-library-plugin/loader";
+} from "./loader.js";
 
 /** One package's seeds for one system app. */
 export interface AppSeedData {
