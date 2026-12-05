@@ -87,15 +87,85 @@ async function manifestThroughMachine(deps: {
   return response;
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isTypeExpr(value: unknown): boolean {
+  if (!isPlainRecord(value)) return false;
+  if ("data" in value) return value.data !== undefined;
+  if ("iface" in value) return typeof value.iface === "string";
+  if ("opaque" in value) return typeof value.opaque === "string";
+  if ("void" in value) return value.void === true;
+  if ("fn" in value) return isSig(value.fn);
+  if ("promise" in value) return isTypeExpr(value.promise);
+  if ("stream" in value) {
+    return isTypeExpr(value.stream) && (value.returns === undefined || isTypeExpr(value.returns));
+  }
+  if ("array" in value) return isTypeExpr(value.array);
+  if ("set" in value) return isTypeExpr(value.set);
+  if ("maybe" in value) return isTypeExpr(value.maybe);
+  if ("map" in value) {
+    return (
+      Array.isArray(value.map) &&
+      value.map.length === 2 &&
+      isTypeExpr(value.map[0]) &&
+      isTypeExpr(value.map[1])
+    );
+  }
+  if ("oneOf" in value) {
+    return Array.isArray(value.oneOf) && value.oneOf.every((branch) => isTypeExpr(branch));
+  }
+  if ("object" in value) {
+    return (
+      isPlainRecord(value.object) &&
+      Object.values(value.object).every((member) => isTypeExpr(member)) &&
+      (value.optional === undefined ||
+        (Array.isArray(value.optional) && value.optional.every((key) => typeof key === "string")))
+    );
+  }
+  return false;
+}
+
+function isSig(value: unknown): boolean {
+  return (
+    isPlainRecord(value) &&
+    Array.isArray(value.params) &&
+    value.params.every((param) => isTypeExpr(param)) &&
+    isTypeExpr(value.returns)
+  );
+}
+
+function isSlotDecl(value: unknown): boolean {
+  return (
+    isPlainRecord(value) &&
+    "data" in value &&
+    value.data !== undefined &&
+    (value.code === undefined || isTypeExpr(value.code))
+  );
+}
+
+function isIfaceDecl(value: unknown): boolean {
+  return (
+    isPlainRecord(value) &&
+    typeof value.name === "string" &&
+    isPlainRecord(value.methods) &&
+    Object.values(value.methods).every((sig) => isSig(sig)) &&
+    (value.fields === undefined ||
+      (isPlainRecord(value.fields) &&
+        Object.values(value.fields).every((field) => isTypeExpr(field)))) &&
+    isPlainRecord(value.slots) &&
+    Object.values(value.slots).every((slot) => isSlotDecl(slot))
+  );
+}
+
 function isIfaceTable(value: unknown): value is IfaceTable {
   return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    typeof (value as { ifaces?: unknown }).ifaces === "object" &&
-    (value as { ifaces?: unknown }).ifaces !== null &&
-    typeof (value as { types?: unknown }).types === "object" &&
-    (value as { types?: unknown }).types !== null
+    isPlainRecord(value) &&
+    isPlainRecord(value.ifaces) &&
+    Object.values(value.ifaces).every((decl) => isIfaceDecl(decl)) &&
+    isPlainRecord(value.types) &&
+    Object.values(value.types).every((def) => def !== undefined)
   );
 }
 
