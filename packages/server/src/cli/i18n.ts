@@ -69,13 +69,41 @@ import { type PluginText, pluginEn, pluginZh } from "@prismshadow/penguin-librar
 import { type OrgText, orgEn, orgZh } from "@prismshadow/penguin-library-organization/cli";
 
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
-import type { ClientText } from "@prismshadow/penguin-library-cli/messages";
+import {
+  serveEn,
+  serveZh,
+  updateEn,
+  updateZh,
+  versionEn,
+  versionZh,
+  type ClientText,
+  type InstallerSource,
+  type ServeText,
+  type UpdateText,
+  type VersionText,
+  type WebProbeFailureKind,
+} from "@prismshadow/penguin-library-cli/messages";
 import { maskApiKey, resolveLanguage, type Language } from "@prismshadow/penguin-library-cli/i18n";
 import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
 
 // The language primitives and the masking helper moved to the CLI face; re-exported so this
 // table's existing consumers, and the `@prismshadow/penguin-server/cli` subpath, keep their spelling.
-export { maskApiKey, resolveLanguage, type Language };
+export {
+  maskApiKey,
+  resolveLanguage,
+  serveEn,
+  serveZh,
+  updateEn,
+  updateZh,
+  versionEn,
+  versionZh,
+  type InstallerSource,
+  type Language,
+  type ServeText,
+  type UpdateText,
+  type VersionText,
+  type WebProbeFailureKind,
+};
 
 /**
  * The selectable thinking tiers as each language lists them, built from the list the flag and
@@ -110,6 +138,9 @@ export interface Messages
     SessionText,
     ScheduleText,
     OrgText,
+    ServeText,
+    UpdateText,
+    VersionText,
     CliCommandMessages {
   // —— Command/option help descriptions ——
   cliDescription: string;
@@ -264,6 +295,9 @@ const en: Messages = {
   ...runEn,
   ...sessionEn,
   ...scheduleEn,
+  ...serveEn,
+  ...updateEn,
+  ...versionEn,
   org: orgEn.org,
 };
 
@@ -355,6 +389,9 @@ const zh: Messages = {
   ...runZh,
   ...sessionZh,
   ...scheduleZh,
+  ...serveZh,
+  ...updateZh,
+  ...versionZh,
   org: orgZh.org,
 };
 

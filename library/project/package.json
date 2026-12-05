@@ -39,10 +39,22 @@
       "import": "./dist/ports.js"
     },
     "./cli": "./src/cli/index.ts",
-    "./semantic-id": "./src/semantic-id.ts",
-    "./semantic-id-kinds": "./src/semantic-id-kinds.ts",
-    "./semantic-id-suggest": "./src/semantic-id-suggest.ts",
-    "./suggest-id": "./src/suggest-id.ts",
+    "./semantic-id": {
+      "types": "./dist/semantic-id.d.ts",
+      "import": "./dist/semantic-id.js"
+    },
+    "./semantic-id-kinds": {
+      "types": "./dist/semantic-id-kinds.d.ts",
+      "import": "./dist/semantic-id-kinds.js"
+    },
+    "./semantic-id-suggest": {
+      "types": "./dist/semantic-id-suggest.d.ts",
+      "import": "./dist/semantic-id-suggest.js"
+    },
+    "./suggest-id": {
+      "types": "./dist/suggest-id.d.ts",
+      "import": "./dist/suggest-id.js"
+    },
     "./access": {
       "types": "./dist/access.d.ts",
       "import": "./dist/access.js"

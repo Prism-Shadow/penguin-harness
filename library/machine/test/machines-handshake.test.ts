@@ -129,6 +129,13 @@ describe("the handshake route", () => {
 });
 
 describe("the identity a process answers", () => {
+  const tempRoots: string[] = [];
+  afterEach(async () => {
+    while (tempRoots.length > 0) {
+      await fs.rm(tempRoots.pop()!, { recursive: true, force: true });
+    }
+  });
+
   /** A data root whose hmr store commits `platform` as its pushed build. */
   const pushTo = async (root: string, platform: string) => {
     await fs.mkdir(path.join(root, "hmr"), { recursive: true });
@@ -140,6 +147,7 @@ describe("the identity a process answers", () => {
 
   it("is the build the process loaded at its start: a hot update moves the disk, not the answer", async () => {
     const root = await makeTempRoot();
+    tempRoots.push(root);
     await pushTo(root, OURS);
     // One process: the registry a hot update's generations read back outlives them.
     const resources = new HotResources();
@@ -284,6 +292,7 @@ describe("the one action a handshake decides", () => {
     timeouts: Partial<SettleTimeouts> = {},
   ) => {
     const root = await makeTempRoot();
+    closers.push(() => fs.rm(root, { recursive: true, force: true }));
     store = openDatabase(":memory:");
     store
       .prepare(
