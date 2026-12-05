@@ -3,17 +3,20 @@
  * entities (Session, Page, Process, Terminal, and future extensions).
  *
  * Invariants:
- * 1. Monotonic closing barrier: once a node enters `closing`, it and its entire subtree
- *    synchronously reject new `attach` / `reparent` calls (except explicit HMR handoff via
- *    `allowClosingParent: true`).
- * 2. Post-order cascade: `close` / `closeNode` runs `beforeClose` first (rolling back
- *    `closing -> active` if `beforeClose` throws, so children survive failed teardown),
- *    then closes all descendants bottom-up, then runs `close` on the root.
- * 3. HMR separation: `unbind()` detaches a handle without calling `node.close()`, and is
- *    strictly idempotent and identity-checked so a retired generation's cleanup never
- *    detaches a successor generation's re-attached node.
- * 4. Lazy anchors: persisted parents not yet in memory (e.g. an idle DB Session row) are
- *    resolved on demand via `registerResolver` and pruned automatically once empty and active.
+ * 1. Derived closing barrier: `activeCloses` records each in-flight close root (and whether
+ *    its child cascade has sealed). A node's state is `"closing"` whenever it or any ancestor
+ *    has an entry in `activeCloses` — so an ancestor rollback never reopens an independently
+ *    closing child, and a late HMR handoff after sealing is rejected.
+ * 2. Post-order cascade: `close` / `closeNode` publishes the operation before emitting
+ *    `"closing"` or running `beforeClose` (preventing reentrant double-teardown). If
+ *    `beforeClose` throws, only this operation's barrier is released (no stored anchor
+ *    callbacks are mutated or retained).
+ * 3. HMR separation: `unbind()` detaches a handle without calling `node.close()`, is
+ *    strictly idempotent and identity-checked, and never removes a closing barrier.
+ * 4. Cross-bundle error safety: `isLiveParentUnavailableError` checks error structure rather
+ *    than `instanceof`, so pushed HMR bundles recognize errors thrown by a reclaimed store.
+ * 5. Lazy anchors: persisted parents not yet in memory are resolved on demand via
+ *    `registerResolver` and pruned automatically once empty and inactive.
  */
 
 export type LiveKind = "session" | "page" | "process" | "terminal" | (string & {});
@@ -67,7 +70,8 @@ export interface LiveAttachOptions {
   parentId?: LiveId | null;
   /**
    * Handoff-only flag (for HMR adoption): permits re-attaching an already-living resource
-   * to a parent currently in `closing` (still refuses missing parents and cycles).
+   * to a parent currently in `closing` before its child cascade seals (still refuses sealed
+   * parents, missing parents, and cycles).
    */
   allowClosingParent?: boolean;
 }
@@ -106,11 +110,23 @@ export class LiveParentUnavailableError extends Error {
   }
 }
 
+/** Structural guard that works across HMR-pushed bundle copies of LiveParentUnavailableError. */
+export function isLiveParentUnavailableError(err: unknown): err is LiveParentUnavailableError {
+  if (!(err instanceof Error) || err.name !== "LiveParentUnavailableError") return false;
+  const candidate = err as Partial<LiveParentUnavailableError>;
+  return (
+    typeof candidate.parentId === "string" &&
+    (candidate.reason === "missing" ||
+      candidate.reason === "closing" ||
+      candidate.reason === "cycle")
+  );
+}
+
 export interface LiveTree {
   attach(node: LiveNode, opts?: LiveAttachOptions): LiveAttachment;
   reparent(id: LiveId, newParentId: LiveId | null): void;
   close(id: LiveId, reason?: LiveCloseReason): Promise<void>;
-  /** Installs or upgrades `node` and closes it together with its entire subtree. */
+  /** Closes `node.id` and its subtree using the supplied node's `beforeClose`/`close` hooks. */
   closeNode(node: LiveNode, reason?: LiveCloseReason): Promise<void>;
   isActive(id: LiveId): boolean;
   stateOf(id: LiveId): LiveState | null;
@@ -143,9 +159,19 @@ function kindFromId(id: LiveId): LiveKind | null {
 interface NodeRecord {
   node: LiveNode;
   parentId: LiveId | null;
-  state: LiveState;
+  closed: boolean;
   anchor: boolean;
+  /** Distinct token for the current attach() handle (updated on re-attach, untouched by closeNode). */
+  attachmentToken: object | null;
   readonly children: Set<LiveId>;
+}
+
+interface ActiveClose {
+  promise: Promise<void>;
+  /** Once true, the child cascade has finished and even allowClosingParent handoffs are refused. */
+  sealed: boolean;
+  /** Whether this close carries explicit caller-supplied hooks (`closeNode`). */
+  customHooks: boolean;
 }
 
 export interface LiveTreeStoreOptions {
@@ -156,7 +182,7 @@ export interface LiveTreeStoreOptions {
 export class LiveTreeStore implements LiveTree {
   private readonly records = new Map<LiveId, NodeRecord>();
   private readonly resolvers = new Map<LiveKind, LiveAnchorResolver>();
-  private readonly closingPromises = new Map<LiveId, Promise<void>>();
+  private readonly activeCloses = new Map<LiveId, ActiveClose>();
   private readonly listeners = new Set<(event: LiveTreeEvent) => void>();
   private readonly onError: (id: LiveId, error: unknown) => void;
 
@@ -183,8 +209,9 @@ export class LiveTreeStore implements LiveTree {
   }
 
   isActive(id: LiveId): boolean {
+    if (this.activeCloses.has(id)) return false;
     const existing = this.records.get(id);
-    if (existing) return this.ancestorChainActive(id);
+    if (existing) return this.effectiveState(id) === "active";
     const kind = kindFromId(id);
     if (kind === null) return false;
     const resolver = this.resolvers.get(kind);
@@ -192,7 +219,7 @@ export class LiveTreeStore implements LiveTree {
   }
 
   stateOf(id: LiveId): LiveState | null {
-    return this.records.get(id)?.state ?? null;
+    return this.effectiveState(id);
   }
 
   get(id: LiveId): LiveNode | undefined {
@@ -258,11 +285,11 @@ export class LiveTreeStore implements LiveTree {
     const allowClosing = opts.allowClosingParent === true;
 
     const existing = this.records.get(node.id);
-    if (
-      existing &&
-      (existing.state === "closed" ||
-        (existing.state === "closing" && (!allowClosing || this.closingPromises.has(node.id))))
-    ) {
+    const ownClose = this.activeCloses.get(node.id);
+    if (existing?.closed || ownClose !== undefined) {
+      throw new LiveParentUnavailableError(node.id, "closing");
+    }
+    if (existing && !allowClosing && this.effectiveState(node.id) !== "active") {
       throw new LiveParentUnavailableError(node.id, "closing");
     }
 
@@ -270,33 +297,31 @@ export class LiveTreeStore implements LiveTree {
       this.assertAttachableParent(node.id, parentId, allowClosing);
     }
 
-    // Create/resolve lazy parent anchor only after validation succeeds.
     const parentRec = parentId !== null ? this.ensureParentRecord(parentId) : null;
+    const token = {};
 
     let rec: NodeRecord;
     if (existing) {
-      // Replacing an anchor or handing off across HMR: preserve children, switch parent if needed.
       if (existing.parentId !== parentId) {
         this.unlinkFromParent(existing);
       }
-      rec = {
-        node,
-        parentId,
-        state: parentRec?.state === "closing" ? "closing" : existing.state,
-        anchor: false,
-        children: existing.children,
-      };
-      this.records.set(node.id, rec);
+      const prevParent = existing.parentId;
+      existing.node = node;
+      existing.parentId = parentId;
+      existing.anchor = false;
+      existing.attachmentToken = token;
+      rec = existing;
       parentRec?.children.add(node.id);
-      if (existing.parentId !== null && existing.parentId !== parentId) {
-        this.pruneEmptyAnchor(existing.parentId);
+      if (prevParent !== null && prevParent !== parentId) {
+        this.pruneEmptyAnchor(prevParent);
       }
     } else {
       rec = {
         node,
         parentId,
-        state: parentRec?.state === "closing" ? "closing" : "active",
+        closed: false,
         anchor: false,
+        attachmentToken: token,
         children: new Set(),
       };
       this.records.set(node.id, rec);
@@ -311,16 +336,17 @@ export class LiveTreeStore implements LiveTree {
         if (unbound) return;
         unbound = true;
         // Identity-checked: never detach a successor generation's re-attached record.
-        if (this.records.get(node.id) !== rec) return;
-        this.unlinkFromParent(rec);
-        const oldParent = rec.parentId;
-        if (rec.children.size > 0 && rec.state === "active") {
-          // Retain as a lazy anchor if live children still hang underneath it.
+        if (this.records.get(node.id) !== rec || rec.attachmentToken !== token) return;
+        rec.attachmentToken = null;
+        if (this.activeCloses.has(node.id) || rec.children.size > 0) {
+          // Keep the record and its closing barrier / child topology intact until teardown settles.
           rec.anchor = true;
-          rec.parentId = null;
-        } else {
-          this.records.delete(node.id);
+          this.emit({ type: "unbound", id: node.id, kind: node.kind });
+          return;
         }
+        const oldParent = rec.parentId;
+        this.unlinkFromParent(rec);
+        this.records.delete(node.id);
         if (oldParent !== null) this.pruneEmptyAnchor(oldParent);
         this.emit({ type: "unbound", id: node.id, kind: node.kind });
       },
@@ -329,8 +355,9 @@ export class LiveTreeStore implements LiveTree {
 
   reparent(id: LiveId, newParentId: LiveId | null): void {
     const rec = this.records.get(id);
-    if (!rec || rec.state !== "active") {
-      throw new LiveParentUnavailableError(id, rec ? "closing" : "missing");
+    if (!rec) throw new LiveParentUnavailableError(id, "missing");
+    if (this.effectiveState(id) !== "active") {
+      throw new LiveParentUnavailableError(id, "closing");
     }
     if (rec.parentId === newParentId) return;
     if (newParentId !== null) {
@@ -351,8 +378,8 @@ export class LiveTreeStore implements LiveTree {
   }
 
   close(id: LiveId, reason: LiveCloseReason = "explicit"): Promise<void> {
-    const inFlight = this.closingPromises.get(id);
-    if (inFlight) return inFlight;
+    const inFlight = this.activeCloses.get(id);
+    if (inFlight) return inFlight.promise;
 
     let rec = this.records.get(id);
     if (!rec) {
@@ -361,55 +388,65 @@ export class LiveTreeStore implements LiveTree {
       rec = {
         node: resolved,
         parentId: null,
-        state: "active",
+        closed: false,
         anchor: true,
+        attachmentToken: null,
         children: new Set(),
       };
       this.records.set(id, rec);
     }
-    return this.runClose(rec, reason, id);
+    return this.runClose(rec, rec.node, reason, id, false);
   }
 
   closeNode(node: LiveNode, reason: LiveCloseReason = "explicit"): Promise<void> {
-    const inFlight = this.closingPromises.get(node.id);
-    if (inFlight) return inFlight;
+    const inFlight = this.activeCloses.get(node.id);
+    if (inFlight) {
+      // Only coalesce with another custom-hook closeNode; a plain close() on a lazy anchor
+      // does not run the caller's deletion hooks, so wait for it and then run ours.
+      if (inFlight.customHooks) return inFlight.promise;
+      return inFlight.promise.then(() => this.closeNode(node, reason));
+    }
 
-    const existing = this.records.get(node.id);
-    let rec: NodeRecord;
-    if (existing) {
-      existing.node = node;
-      existing.anchor = false;
-      rec = existing;
-    } else {
+    let rec = this.records.get(node.id);
+    if (!rec) {
       rec = {
-        node,
+        node: { id: node.id, kind: node.kind, close: () => undefined },
         parentId: null,
-        state: "active",
+        closed: false,
         anchor: true,
+        attachmentToken: null,
         children: new Set(),
       };
       this.records.set(node.id, rec);
     }
-    return this.runClose(rec, reason, node.id);
+    // Keep custom deletion hooks scoped to this close operation, never mutating the stored anchor.
+    return this.runClose(rec, node, reason, node.id, true);
   }
 
-  private runClose(rec: NodeRecord, reason: LiveCloseReason, originId: LiveId): Promise<void> {
+  private runClose(
+    rec: NodeRecord,
+    hooks: LiveNode,
+    reason: LiveCloseReason,
+    originId: LiveId,
+    customHooks: boolean,
+  ): Promise<void> {
     const id = rec.node.id;
-    const marked = this.markSubtreeClosing(id);
     const ctx: LiveCloseContext = { reason, originId };
 
-    const promise = (async () => {
+    // Publish the active close entry BEFORE emitting "closing" or calling any hook so
+    // reentrant close() calls observe it immediately and never double-run teardown.
+    let start!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      start = resolve;
+    });
+    const op: ActiveClose = { promise: gate, sealed: false, customHooks };
+    this.activeCloses.set(id, op);
+
+    const run = async (): Promise<void> => {
       try {
-        await rec.node.beforeClose?.(ctx);
+        await hooks.beforeClose?.(ctx);
       } catch (err) {
-        // Teardown failed before point of no return: restore active state across the subtree.
-        const restore = (curId: LiveId): void => {
-          const item = this.records.get(curId);
-          if (!item || item.state !== "closing") return;
-          item.state = "active";
-          for (const childId of item.children) restore(childId);
-        };
-        for (const revertedId of marked) restore(revertedId);
+        if (this.activeCloses.get(id) === op) this.activeCloses.delete(id);
         this.pruneEmptyAnchor(id);
         throw err;
       }
@@ -430,52 +467,81 @@ export class LiveTreeStore implements LiveTree {
           try {
             await this.closeDescendant(child, originId);
           } catch (err) {
+            // Detach a surviving child whose beforeClose failed so it is not stranded under
+            // a removed ancestor once this parent's barrier releases.
+            if (this.records.get(childId) === child && !child.closed && child.parentId === id) {
+              rec.children.delete(childId);
+              child.parentId = null;
+            }
             this.onError(childId, err);
           }
         }
       }
 
+      // Seal before invoking the parent's own close(): no late HMR handoffs after child cascade.
+      op.sealed = true;
+
       try {
-        await rec.node.close(ctx);
+        await hooks.close(ctx);
       } finally {
-        rec.state = "closed";
+        rec.closed = true;
+        if (this.activeCloses.get(id) === op) this.activeCloses.delete(id);
         const parentId = rec.parentId;
         this.unlinkFromParent(rec);
+        // Any remaining child (e.g. surviving failure) detaches cleanly to root.
+        for (const leftoverId of [...rec.children]) {
+          const leftover = this.records.get(leftoverId);
+          if (leftover && leftover.parentId === id) leftover.parentId = null;
+        }
+        rec.children.clear();
         if (this.records.get(id) === rec) this.records.delete(id);
         if (parentId !== null) this.pruneEmptyAnchor(parentId);
         this.emit({ type: "closed", id, kind: rec.node.kind });
       }
-    })();
+    };
 
-    const tracked = promise.finally(() => {
-      if (this.closingPromises.get(id) === tracked) this.closingPromises.delete(id);
-    });
-    this.closingPromises.set(id, tracked);
-    return tracked;
+    const promise = gate.then(run);
+    op.promise = promise;
+
+    // Emit "closing" after op.promise is installed so reentrant listeners see the real promise.
+    this.emitSubtreeClosing(id);
+    start();
+    return promise;
   }
 
   private async closeDescendant(rec: NodeRecord, originId: LiveId): Promise<void> {
     const id = rec.node.id;
-    const inFlight = this.closingPromises.get(id);
+    const inFlight = this.activeCloses.get(id);
     if (inFlight) {
-      await inFlight;
+      await inFlight.promise;
       return;
     }
-    await this.runClose(rec, "parent_closed", originId);
+    await this.runClose(rec, rec.node, "parent_closed", originId, false);
   }
 
-  private markSubtreeClosing(rootId: LiveId): LiveId[] {
-    const marked: LiveId[] = [];
+  private emitSubtreeClosing(rootId: LiveId): void {
     const visit = (id: LiveId): void => {
       const rec = this.records.get(id);
-      if (!rec || rec.state !== "active") return;
-      rec.state = "closing";
-      marked.push(id);
+      if (!rec || rec.closed) return;
       this.emit({ type: "closing", id, kind: rec.node.kind });
-      for (const childId of rec.children) visit(childId);
+      for (const childId of [...rec.children]) visit(childId);
     };
     visit(rootId);
-    return marked;
+  }
+
+  private effectiveState(id: LiveId): LiveState | null {
+    const rec = this.records.get(id);
+    if (!rec) return this.activeCloses.has(id) ? "closing" : null;
+    if (rec.closed) return "closed";
+    let cursor: LiveId | null = id;
+    const seen = new Set<LiveId>();
+    while (cursor !== null) {
+      if (this.activeCloses.has(cursor)) return "closing";
+      if (seen.has(cursor)) break;
+      seen.add(cursor);
+      cursor = this.records.get(cursor)?.parentId ?? null;
+    }
+    return "active";
   }
 
   private assertAttachableParent(childId: LiveId, parentId: LiveId, allowClosing: boolean): void {
@@ -483,6 +549,9 @@ export class LiveTreeStore implements LiveTree {
 
     const existing = this.records.get(parentId);
     if (!existing) {
+      if (this.activeCloses.has(parentId)) {
+        throw new LiveParentUnavailableError(parentId, "closing");
+      }
       if (!this.resolveAnchor(parentId)) {
         throw new LiveParentUnavailableError(parentId, "missing");
       }
@@ -497,25 +566,13 @@ export class LiveTreeStore implements LiveTree {
       }
       seen.add(cursor);
       const rec = this.records.get(cursor);
-      if (!rec) break;
-      if (rec.state === "closed" || (!allowClosing && rec.state === "closing")) {
+      if (rec?.closed) throw new LiveParentUnavailableError(parentId, "closing");
+      const closeOp = this.activeCloses.get(cursor);
+      if (closeOp !== undefined && (!allowClosing || closeOp.sealed)) {
         throw new LiveParentUnavailableError(parentId, "closing");
       }
-      cursor = rec.parentId;
+      cursor = rec?.parentId ?? null;
     }
-  }
-
-  private ancestorChainActive(id: LiveId): boolean {
-    let cursor: LiveId | null = id;
-    const seen = new Set<LiveId>();
-    while (cursor !== null) {
-      if (seen.has(cursor)) return false;
-      seen.add(cursor);
-      const rec = this.records.get(cursor);
-      if (!rec || rec.state !== "active") return false;
-      cursor = rec.parentId;
-    }
-    return true;
   }
 
   private ensureParentRecord(parentId: LiveId): NodeRecord {
@@ -526,8 +583,9 @@ export class LiveTreeStore implements LiveTree {
     const rec: NodeRecord = {
       node: resolved,
       parentId: null,
-      state: "active",
+      closed: false,
       anchor: true,
+      attachmentToken: null,
       children: new Set(),
     };
     this.records.set(parentId, rec);
@@ -552,7 +610,15 @@ export class LiveTreeStore implements LiveTree {
       if (seen.has(cursor)) break;
       seen.add(cursor);
       const rec = this.records.get(cursor);
-      if (!rec || !rec.anchor || rec.state !== "active" || rec.children.size > 0) break;
+      if (
+        !rec ||
+        !rec.anchor ||
+        rec.closed ||
+        this.activeCloses.has(cursor) ||
+        rec.children.size > 0
+      ) {
+        break;
+      }
       const parentId = rec.parentId;
       this.unlinkFromParent(rec);
       this.records.delete(cursor);

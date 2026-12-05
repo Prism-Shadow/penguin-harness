@@ -135,6 +135,7 @@ import {
   type Json,
   type Opaque,
 } from "@prismshadow/penguin-core/kernel";
+import { liveId, parseLiveId, type LiveTree } from "./live-tree.js";
 import { Sandbox, SandboxModule } from "../sandbox/service.js";
 import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
 import { SANDBOX_GROUP } from "../sandbox/settings-store.js";
@@ -478,6 +479,8 @@ export interface SessionManagerDeps {
    * backfill assumes when it reads MAX(ts) as a session's last activity.
    */
   now?: () => Date;
+  /** Shared process-wide Session closing check (survives incompatible AgentState swaps). */
+  isSessionClosing?: (sessionId: string) => boolean;
   /**
    * Called when a Task starts (or is queued) from a PERSON's input — a message typed in the
    * Web App, the CLI or a bound messaging bot, as opposed to one the harness injected
@@ -2915,7 +2918,7 @@ export class SessionManager {
 
   /** This Session is being deleted → 409 (guards against the entry/Trace being rebuilt and reviving it inside the deletion race window). */
   private assertSessionNotDeleting(sessionId: string): void {
-    if (this.deletingSessions.has(sessionId)) {
+    if (this.deletingSessions.has(sessionId) || this.deps.isSessionClosing?.(sessionId)) {
       throw new HttpError(
         409,
         "session_deleting",
@@ -4491,6 +4494,7 @@ export class SessionsModule {
   @Use() private readonly log!: Log;
   @Use() private readonly settings!: Settings;
   @Use() private readonly sessionsRepo!: SessionIndex;
+  @Use() private readonly liveTree!: LiveTree;
   @Use() private readonly sources!: SessionOrigins;
   @Use() private readonly state!: AgentState;
   @Use() private readonly recorder!: UsageRecording;
@@ -4512,7 +4516,7 @@ export class SessionsModule {
   @Provide() sessionService!: SessionServiceIface;
   @Provide() env!: SessionEnv;
   @Provide() activity!: SessionActivity;
-  setup() {
+  setup({ effect }: ClassCtx) {
     const { config, settings, authState } = this;
     const log = (line: string) => this.log.line(line);
     const channels = this.channels as ChannelHub;
@@ -4649,7 +4653,21 @@ export class SessionsModule {
         if (orgCache.ownerOfSession(sessionId) !== null) orgCache.setTriggerHop(sessionId, 0);
       },
       now: () => this.clock.now(),
+      isSessionClosing: (sessionId) =>
+        this.liveTree.stateOf(liveId("session", sessionId)) === "closing",
     });
+    const unregSessionResolver = this.liveTree.registerResolver("session", {
+      resolve: (id) => {
+        const sid = parseLiveId(id, "session");
+        if (sid === null || sessionsRepo.findById(sid) === null) return null;
+        const root = manager.rootSessionOf(sid);
+        if (root !== sid && this.liveTree.stateOf(liveId("session", root)) === "closing") {
+          return null;
+        }
+        return { id, kind: "session", close: () => undefined };
+      },
+    });
+    effect(() => unregSessionResolver());
     const sessionService = new SessionService({
       root: config.root,
       createAgent,

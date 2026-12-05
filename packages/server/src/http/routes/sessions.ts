@@ -156,7 +156,7 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Channels, Config, Desktop } from "../../hmr/capabilities.js";
 import { Sessions as ManagerIface, SessionServiceIface } from "../../runtime/session-manager.js";
-import { parseLiveId, type LiveTree } from "../../runtime/live-tree.js";
+import type { LiveTree } from "../../runtime/live-tree.js";
 import { Messaging } from "@prismshadow/penguin-library-messaging/bridge";
 
 import { agentDeletionsRoutes, agentsRoutes } from "./agents.js";
@@ -1975,21 +1975,13 @@ export class SessionApiRoutes {
   @Bind("session-api.workspace-files") workspaceFilesRoutes!: Hono<AppEnv>;
   @Bind("session-api.sessions") sessionsRoutes!: Hono<AppEnv>;
   @Bind("session-api.archived-sessions") archivedSessionsRoutes!: Hono<AppEnv>;
-  setup({ effect }: ClassCtx) {
+  setup() {
     const manager = this.manager as SessionManager;
     const sessionService = this.sessionService as SessionService;
     const agentConfigService = this.agentConfig;
     const access = this.access;
     const projectConfigService = this.projectConfig;
     const sessionsRepo = this.sessionsRepo;
-    const unregSessionResolver = this.liveTree.registerResolver("session", {
-      resolve: (id) => {
-        const sid = parseLiveId(id, "session");
-        if (sid === null || sessionsRepo.findById(sid) === null) return null;
-        return { id, kind: "session", close: () => undefined };
-      },
-    });
-    effect(() => unregSessionResolver());
     const channels = this.channels as ChannelHub;
     const sessionsDeps = {
       agentConfigService,

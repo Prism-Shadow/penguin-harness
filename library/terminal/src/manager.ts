@@ -18,7 +18,7 @@ import type { Resources, Opaque } from "@prismshadow/penguin-core/kernel";
 import path from "node:path";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
-  LiveParentUnavailableError,
+  isLiveParentUnavailableError,
   liveId,
   type LiveAttachment,
   type LiveNode,
@@ -211,7 +211,7 @@ export class TerminalManager {
         attachment = this.opts.liveTree.attach(this.nodeFor(session), { parentId });
       } catch (err) {
         session.dispose();
-        if (err instanceof LiveParentUnavailableError) throw sessionNotFound();
+        if (isLiveParentUnavailableError(err)) throw sessionNotFound();
         throw err;
       }
     }
@@ -286,7 +286,7 @@ export class TerminalManager {
             allowClosingParent: true,
           });
         } catch (err) {
-          if (err instanceof LiveParentUnavailableError) {
+          if (isLiveParentUnavailableError(err)) {
             // Its Session disappeared during the swap freeze: claim and reap cleanly.
             this.track(session);
             this.reap(session.id);
@@ -374,7 +374,7 @@ export class TerminalManager {
           sessionId !== null ? liveId("session", sessionId) : null,
         );
       } catch (err) {
-        if (err instanceof LiveParentUnavailableError) throw sessionNotFound();
+        if (isLiveParentUnavailableError(err)) throw sessionNotFound();
         throw err;
       }
     }

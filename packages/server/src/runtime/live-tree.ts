@@ -22,6 +22,7 @@ import {
 } from "@prismshadow/penguin-core/live-tree";
 
 export {
+  isLiveParentUnavailableError,
   LiveParentUnavailableError,
   LiveTreeStore,
   liveId,

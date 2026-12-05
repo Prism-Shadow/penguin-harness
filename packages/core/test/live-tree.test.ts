@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   LiveParentUnavailableError,
   LiveTreeStore,
+  isLiveParentUnavailableError,
   liveId,
   parseLiveId,
   type LiveNode,
@@ -39,12 +40,22 @@ describe("LiveTreeStore", () => {
     expect(tree.parentOf(term.id)).toBe("session:s1");
     expect(tree.childrenOf("session:s1", "terminal")).toEqual([term]);
 
-    // Missing parent fails with typed LiveParentUnavailableError.
-    expect(() =>
-      tree.attach(node("terminal", "t2"), { parentId: liveId("session", "missing") }),
-    ).toThrow(LiveParentUnavailableError);
+    let caught: unknown;
+    try {
+      tree.attach(node("terminal", "t2"), { parentId: liveId("session", "missing") });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(LiveParentUnavailableError);
+    expect(isLiveParentUnavailableError(caught)).toBe(true);
+    // Cross-bundle error check: different prototype, same error shape.
+    const crossBundle = Object.assign(new Error("gone"), {
+      name: "LiveParentUnavailableError",
+      parentId: "session:missing",
+      reason: "missing",
+    });
+    expect(isLiveParentUnavailableError(crossBundle)).toBe(true);
 
-    // Unbinding the last child prunes the lazy anchor automatically.
     att.unbind();
     expect(tree.get("session:s1")).toBeUndefined();
     expect(tree.get(term.id)).toBeUndefined();
@@ -75,7 +86,6 @@ describe("LiveTreeStore", () => {
     expect(tree.stateOf(session.id)).toBe("closing");
     expect(tree.isActive(session.id)).toBe(false);
 
-    // New attach into any node in the closing subtree is rejected immediately.
     expect(() => tree.attach(node("terminal", "t2"), { parentId: session.id })).toThrow(
       LiveParentUnavailableError,
     );
@@ -92,24 +102,50 @@ describe("LiveTreeStore", () => {
     expect(tree.roots()).toEqual([]);
   });
 
-  it("rolls back closing state without killing children when beforeClose throws", async () => {
-    const tree = new LiveTreeStore();
-    const termClose = vi.fn();
-    const session = node("session", "s1", {
+  it("rolls back only the failing barrier, keeps independently closing children closing, and detaches surviving failed descendants", async () => {
+    const onError = vi.fn();
+    const tree = new LiveTreeStore({ onError });
+
+    // Case A: parent beforeClose fails while child already has its own in-flight close.
+    let releaseChild!: () => void;
+    const childGate = new Promise<void>((r) => (releaseChild = r));
+    const parentA = node("page", "pa", {
       beforeClose: async () => {
-        throw new Error("disk error");
+        throw new Error("parent fail");
       },
     });
-    const term = node("terminal", "t1", { close: termClose });
+    const childA = node("session", "ca", { beforeClose: () => childGate });
+    const sibA = node("terminal", "ta");
+    tree.attach(parentA);
+    tree.attach(childA, { parentId: parentA.id });
+    tree.attach(sibA, { parentId: parentA.id });
 
-    tree.attach(session);
-    tree.attach(term, { parentId: session.id });
+    const childClosing = tree.close(childA.id);
+    await expect(tree.close(parentA.id)).rejects.toThrow("parent fail");
+    expect(tree.stateOf(parentA.id)).toBe("active");
+    expect(tree.stateOf(sibA.id)).toBe("active");
+    expect(tree.stateOf(childA.id)).toBe("closing");
+    releaseChild();
+    await childClosing;
 
-    await expect(tree.close(session.id)).rejects.toThrow("disk error");
-    expect(termClose).not.toHaveBeenCalled();
-    expect(tree.stateOf(session.id)).toBe("active");
-    expect(tree.stateOf(term.id)).toBe("active");
-    expect(tree.isActive(session.id)).toBe(true);
+    // Case B: descendant beforeClose fails during ancestor close — surviving subtree detaches cleanly.
+    const parentB = node("page", "pb");
+    const childB = node("session", "cb", {
+      beforeClose: async () => {
+        throw new Error("child fail");
+      },
+    });
+    const leafB = node("terminal", "tb");
+    tree.attach(parentB);
+    tree.attach(childB, { parentId: parentB.id });
+    tree.attach(leafB, { parentId: childB.id });
+
+    await tree.close(parentB.id);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(tree.get(parentB.id)).toBeUndefined();
+    expect(tree.parentOf(childB.id)).toBeNull();
+    expect(tree.stateOf(childB.id)).toBe("active");
+    expect(tree.stateOf(leafB.id)).toBe("active");
   });
 
   it("reparents atomically and rejects cycles or closing targets", () => {
@@ -127,42 +163,117 @@ describe("LiveTreeStore", () => {
     expect(tree.childrenOf(a.id)).toEqual([]);
     expect(tree.childrenOf(b.id)).toEqual([term]);
 
-    // Cycle rejection: cannot reparent b under its own descendant term.
     expect(() => tree.reparent(b.id, term.id)).toThrow(LiveParentUnavailableError);
     expect(tree.parentOf(b.id)).toBeNull();
 
-    // Detach to root.
     tree.reparent(term.id, null);
     expect(tree.parentOf(term.id)).toBeNull();
   });
 
-  it("supports order-independent HMR handoff and allowClosingParent during in-flight close", async () => {
+  it("handles HMR handoff, seals before parent close, preserves barrier on unbind, and prevents reentrant double-close", async () => {
     const tree = new LiveTreeStore();
     let releaseBeforeClose!: () => void;
-    const gate = new Promise<void>((r) => (releaseBeforeClose = r));
+    const beforeGate = new Promise<void>((r) => (releaseBeforeClose = r));
+    let releaseParentClose!: () => void;
+    const closeGate = new Promise<void>((r) => (releaseParentClose = r));
 
+    let beforeCalls = 0;
     const oldClose = vi.fn();
     const newClose = vi.fn();
-    const s = node("session", "s1", { beforeClose: () => gate });
-    tree.attach(s);
+    const s = node("session", "s1", {
+      beforeClose: async () => {
+        beforeCalls += 1;
+        await beforeGate;
+      },
+      close: () => closeGate,
+    });
+    const parentAtt = tree.attach(s);
     const oldAtt = tree.attach(node("terminal", "t1", { close: oldClose }), { parentId: s.id });
 
-    const deleting = tree.close(s.id);
+    // Reentrant close() from a synchronous "closing" listener must not double-run beforeClose.
+    let reentrantPromise: Promise<void> | null = null;
+    const unsub = tree.onChange((ev) => {
+      if (ev.type === "closing" && ev.id === s.id && reentrantPromise === null) {
+        reentrantPromise = tree.close(s.id);
+      }
+    });
 
-    // Successor generation adopts t1 BEFORE predecessor quiesce() unbinds, while s1 is closing.
+    const deleting = tree.close(s.id);
+    unsub();
+
+    // Unbinding the parent handle while closing must NOT drop the closing barrier.
+    parentAtt.unbind();
+    expect(tree.stateOf(s.id)).toBe("closing");
+
+    // Successor generation adopts t1 while beforeClose is running (before sealing).
     const newAtt = tree.attach(node("terminal", "t1", { close: newClose }), {
       parentId: s.id,
       allowClosingParent: true,
     });
-    // Retired generation's unbind must be a no-op and must not detach successor's node.
     oldAtt.unbind();
     oldAtt.unbind();
 
     releaseBeforeClose();
-    await deleting;
+    await vi.waitFor(() => {
+      expect(newClose).toHaveBeenCalledTimes(1);
+    });
 
+    // After child cascade finishes and parent enters its own close(), late HMR handoff is refused.
+    expect(() =>
+      tree.attach(node("terminal", "t-late"), { parentId: s.id, allowClosingParent: true }),
+    ).toThrow(LiveParentUnavailableError);
+
+    releaseParentClose();
+    await Promise.all([deleting, reentrantPromise]);
+
+    expect(beforeCalls).toBe(1);
     expect(oldClose).not.toHaveBeenCalled();
-    expect(newClose).toHaveBeenCalledTimes(1);
     newAtt.unbind();
+  });
+
+  it("runs closeNode hooks after an in-flight plain close and does not retain hooks on failure", async () => {
+    const tree = new LiveTreeStore();
+    tree.registerResolver("session", {
+      resolve: (id) => ({ id, kind: "session", close: () => undefined }),
+    });
+
+    const sid = liveId("session", "s1");
+    let releasePlain!: () => void;
+    const plainGate = new Promise<void>((r) => (releasePlain = r));
+    const child = node("terminal", "t1", { close: () => plainGate });
+    tree.attach(child, { parentId: sid });
+
+    const plainClose = tree.close(sid);
+    const customBefore = vi.fn();
+    const customClose = vi.fn();
+    const fullDelete = tree.closeNode({
+      id: sid,
+      kind: "session",
+      beforeClose: customBefore,
+      close: customClose,
+    });
+
+    releasePlain();
+    await Promise.all([plainClose, fullDelete]);
+    expect(customBefore).toHaveBeenCalledTimes(1);
+    expect(customClose).toHaveBeenCalledTimes(1);
+
+    // A failed closeNode must not mutate or retain deletion hooks on a lazy anchor.
+    const term = node("terminal", "t2");
+    const att = tree.attach(term, { parentId: sid });
+    const anchorBefore = tree.get(sid);
+    await expect(
+      tree.closeNode({
+        id: sid,
+        kind: "session",
+        beforeClose: async () => {
+          throw new Error("boom");
+        },
+        close: vi.fn(),
+      }),
+    ).rejects.toThrow("boom");
+    expect(tree.get(sid)).toBe(anchorBefore);
+    att.unbind();
+    expect(tree.get(sid)).toBeUndefined();
   });
 });
