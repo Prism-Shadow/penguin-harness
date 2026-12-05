@@ -38,13 +38,7 @@ import { FRAME_TEXT_BUDGET } from "@prismshadow/penguin-library-http/socket-line
 import { eventReader, waitFor, windowRecords } from "./fixtures/history-stream.js";
 import type { StreamEvent } from "./fixtures/history-stream.js";
 import { writeTraceFile } from "./helpers.js";
-import {
-  makeTraceApp,
-  sessionRow,
-  uniqueSessionId,
-  uniqueUser,
-  USER_HEADER,
-} from "./route-app.js";
+import { makeTraceApp, sessionRow, uniqueSessionId, uniqueUser, USER_HEADER } from "./route-app.js";
 import type { TraceApp } from "./route-app.js";
 
 let t: TraceApp;

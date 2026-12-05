@@ -80,7 +80,9 @@ describe("trace-import-export", () => {
   const base = () => `/api/projects/${projectId}/agents/default_agent/traces`;
 
   beforeEach(async () => {
-    t = await makeTraceApp({ users: [uniqueUser("owner"), uniqueUser("member_b"), uniqueUser("outsider")] });
+    t = await makeTraceApp({
+      users: [uniqueUser("owner"), uniqueUser("member_b"), uniqueUser("outsider")],
+    });
     projectId = "default_project";
     t.access.grant("owner", projectId, { owner: true });
     t.access.grant("member_b", projectId);

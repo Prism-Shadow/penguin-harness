@@ -135,7 +135,9 @@ describe("agent-trace-detail", () => {
     expect(t.sessions.findById(UNMANAGED)!.client).toBe("cli");
 
     // offset pages past the only group; offset without limit is a client error.
-    const empty = (await (await get(`${base()}?limit=10&offset=10`, "owner")).json()) as AgentTracesResponse;
+    const empty = (await (
+      await get(`${base()}?limit=10&offset=10`, "owner")
+    ).json()) as AgentTracesResponse;
     expect(empty.sessions).toEqual([]);
     expect(empty.totalSessions).toBe(1);
     expect((await get(`${base()}?offset=1`, "owner")).status).toBe(400);

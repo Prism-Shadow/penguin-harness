@@ -16,13 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sessionMeta, toolCallOutput, userText } from "@prismshadow/penguin-core";
 import { encodeBodyRef } from "@prismshadow/penguin-core/interfaces";
 import { writeTraceFile } from "./helpers.js";
-import {
-  makeTraceApp,
-  sessionRow,
-  uniqueSessionId,
-  uniqueUser,
-  USER_HEADER,
-} from "./route-app.js";
+import { makeTraceApp, sessionRow, uniqueSessionId, uniqueUser, USER_HEADER } from "./route-app.js";
 import type { TraceApp } from "./route-app.js";
 
 const AGENT = "default_agent";
@@ -82,7 +76,10 @@ describe("refusals on a Session's routes", () => {
   });
 
   it("an ordinary user without access is told 404, the Session's existence unrevealed", async () => {
-    for (const path of [`/api/sessions/${sid}/messages?tailLimit=1`, `/api/sessions/${sid}/history-lines?tailLimit=1`]) {
+    for (const path of [
+      `/api/sessions/${sid}/messages?tailLimit=1`,
+      `/api/sessions/${sid}/history-lines?tailLimit=1`,
+    ]) {
       const res = await get(path, "stranger");
       expect(res.status).toBe(404);
       expect(await codeOf(res)).toBe("session_not_found");

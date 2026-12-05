@@ -26,7 +26,15 @@ import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { WorkbenchService } from "../src/service.js";
 import { workbenchRoutes } from "../src/routes.js";
-import type { WorkbenchAccess, WorkbenchAgentIndex, WorkbenchChannels, WorkbenchHmr, WorkbenchMembers, WorkbenchProjects, WorkbenchTaskRunner } from "../src/ports.js";
+import type {
+  WorkbenchAccess,
+  WorkbenchAgentIndex,
+  WorkbenchChannels,
+  WorkbenchHmr,
+  WorkbenchMembers,
+  WorkbenchProjects,
+  WorkbenchTaskRunner,
+} from "../src/ports.js";
 import type { AgentStateEngines } from "../src/engines.js";
 
 /** A fresh temp directory root; remove it with {@link removeRoot} when the test is done. */
@@ -97,7 +105,9 @@ class StubProjects implements WorkbenchProjects {
     return this.rows.get(projectId) ?? null;
   }
 
-  findById(projectId: string): { projectId: string; ownerUserId: string; createdAt: string } | null {
+  findById(
+    projectId: string,
+  ): { projectId: string; ownerUserId: string; createdAt: string } | null {
     return this.row(projectId);
   }
 }
@@ -143,12 +153,23 @@ class StubAccess implements WorkbenchAccess {
   find(
     userId: string,
     projectId: string,
-  ): { projectId: string; ownerUserId: string; createdAt: string; role: "owner" | "member" } | null {
+  ): {
+    projectId: string;
+    ownerUserId: string;
+    createdAt: string;
+    role: "owner" | "member";
+  } | null {
     const project = this.projects.row(projectId);
     if (project === null) return null;
-    const role = project.ownerUserId === userId ? "owner" : project.members.has(userId) ? "member" : null;
+    const role =
+      project.ownerUserId === userId ? "owner" : project.members.has(userId) ? "member" : null;
     if (role === null) return null;
-    return { projectId: project.projectId, ownerUserId: project.ownerUserId, createdAt: project.createdAt, role };
+    return {
+      projectId: project.projectId,
+      ownerUserId: project.ownerUserId,
+      createdAt: project.createdAt,
+      role,
+    };
   }
 
   requireProjectAccess(userId: string, projectId: string) {
@@ -170,7 +191,11 @@ class StubAccess implements WorkbenchAccess {
   requireProjectOwner(userId: string, projectId: string) {
     const found = this.requireProjectAccess(userId, projectId);
     if (found.role !== "owner") {
-      throw new HttpError(403, "owner_required", "Only the Project owner can perform this operation.");
+      throw new HttpError(
+        403,
+        "owner_required",
+        "Only the Project owner can perform this operation.",
+      );
     }
     const { role: _role, ...project } = found;
     return project;
@@ -225,7 +250,8 @@ export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<Work
   const hmr: WorkbenchHmr = { assetsDir: () => null, resolveWebSource: () => null };
   const agentIndex = new StubAgentIndex(projects);
   const agentConfig: AgentConfig = {
-    exists: (projectId: string, agentId: string) => Promise.resolve(agentIndex.exists(projectId, agentId)),
+    exists: (projectId: string, agentId: string) =>
+      Promise.resolve(agentIndex.exists(projectId, agentId)),
     requireExists: async (projectId: string, agentId: string) => {
       if (!agentIndex.exists(projectId, agentId)) {
         throw new HttpError(404, "agent_not_found", "No such Agent.");

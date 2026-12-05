@@ -14,11 +14,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-http";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
-import {
-  agentTracesRoutes,
-  historyLinesRoutes,
-  historyRoutes,
-} from "../src/routes.js";
+import { agentTracesRoutes, historyLinesRoutes, historyRoutes } from "../src/routes.js";
 import { sessionMessages, sessionTraceImage } from "../src/session-history.js";
 import type { SessionHistoryDeps } from "../src/session-history.js";
 import type { HistoryChannels, HistorySessions } from "../src/session-history.js";
@@ -93,7 +89,11 @@ export class StubAccess {
   requireProjectOwner(userId: string, projectId: string): void {
     this.requireProjectAccess(userId, projectId);
     if (!this.owners.has(`${userId}\n${projectId}`)) {
-      throw new HttpError(403, "owner_required", "Only the Project owner can perform this operation.");
+      throw new HttpError(
+        403,
+        "owner_required",
+        "Only the Project owner can perform this operation.",
+      );
     }
   }
 }

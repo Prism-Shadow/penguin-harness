@@ -24,13 +24,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { encodeBodyRef } from "@prismshadow/penguin-core/interfaces";
 import type { HistoryRecords } from "../src/trace.js";
 import { writeTraceFile } from "./helpers.js";
-import {
-  makeTraceApp,
-  sessionRow,
-  uniqueSessionId,
-  uniqueUser,
-  USER_HEADER,
-} from "./route-app.js";
+import { makeTraceApp, sessionRow, uniqueSessionId, uniqueUser, USER_HEADER } from "./route-app.js";
 import type { TraceApp } from "./route-app.js";
 
 const AGENT = "default_agent";
