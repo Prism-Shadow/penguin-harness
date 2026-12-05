@@ -3,11 +3,11 @@
  * every `@Component` / `@Module` class of a package into the kernel's signature-level form
  * (`kernel/sig.ts`) and write ONE `ifaces.json` per package.
  */
-import { buildCommand } from "@stricli/core";
+import type { Command } from "commander";
 import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
-import { nonEmptyString, UsageError, type PenguinKitContext } from "../kit-context.js";
+import { collectOptionValue, nonEmptyOptionValue, UsageError } from "../kit-context.js";
 import {
   buildModuleManifests,
   collectModuleClasses,
@@ -27,112 +27,91 @@ import { createTypeProjector } from "./type-projector.js";
 import type { CliOptions, GenIfacesHost, GenState, SlotCompanion } from "./types.js";
 export type { CliOptions, GenIfacesHost } from "./types.js";
 
-interface BuildFlags {
-  readonly project?: readonly string[];
-  readonly out: string;
-  readonly componentsOut?: string;
-  readonly sources?: readonly string[];
-  readonly projectSources?: readonly string[];
-  readonly exclude?: readonly string[];
-  readonly check: boolean;
-  readonly rootModules: boolean;
+interface BuildOpts {
+  project: string[];
+  out: string;
+  componentsOut?: string;
+  sources: string[];
+  projectSources: string[];
+  exclude: string[];
+  check: boolean;
+  rootModules: boolean;
 }
 
 const normalizeDir = (dir: string): string => `${path.resolve(dir).split(path.sep).join("/")}/`;
 const normalizeGlob = (glob: string): string => path.resolve(glob).split(path.sep).join("/");
 
-/** Declarative Stricli command for `penguin-kit build` (and backward-compat `penguin-gen-ifaces`). */
-export const buildCmd = buildCommand<BuildFlags, [], PenguinKitContext>({
-  docs: {
-    brief: "Project interfaces and module manifests into ifaces.json",
-  },
-  parameters: {
-    flags: {
-      project: {
-        kind: "parsed",
-        parse: nonEmptyString,
-        variadic: true,
-        optional: true,
-        placeholder: "tsconfig",
-        brief: "TypeScript project file(s) to inspect (defaults to tsconfig.json)",
-      },
-      out: {
-        kind: "parsed",
-        parse: nonEmptyString,
-        default: "ifaces.json",
-        placeholder: "file",
-        brief: "Output path for projected ifaces.json",
-      },
-      componentsOut: {
-        kind: "parsed",
-        parse: nonEmptyString,
-        optional: true,
-        placeholder: "file",
-        brief: "Optional generated CLI command table output path",
-      },
-      sources: {
-        kind: "parsed",
-        parse: nonEmptyString,
-        variadic: true,
-        optional: true,
-        placeholder: "dir",
-        brief: "Restrict projection to source files under these directories",
-      },
-      projectSources: {
-        kind: "parsed",
-        parse: nonEmptyString,
-        variadic: true,
-        optional: true,
-        placeholder: "dir",
-        brief: "Allow projection of workspace sources linked under node_modules",
-      },
-      exclude: {
-        kind: "parsed",
-        parse: nonEmptyString,
-        variadic: true,
-        optional: true,
-        placeholder: "glob",
-        brief: "Exclude matching source file paths from projection",
-      },
-      check: {
-        kind: "boolean",
-        default: false,
-        brief: "Verify existing outputs are up to date without writing",
-      },
-      rootModules: {
-        kind: "boolean",
-        default: false,
-        brief: "Only emit manifests for modules declared in configured project roots",
-      },
-    },
-    aliases: {
-      p: "project",
-      o: "out",
-    },
-  },
-  func(flags) {
-    const projects = [...(flags.project ?? [])];
-    if (projects.length === 0 && fs.existsSync(path.resolve("tsconfig.json"))) {
-      projects.push("tsconfig.json");
-    }
-    if (projects.length === 0) {
-      return new UsageError("penguin-kit build: no tsconfig.json found; pass --project <tsconfig>");
-    }
-    runGenIfaces(
-      {
-        projects,
-        outPath: flags.out,
-        componentsOut: flags.componentsOut ?? null,
-        checkOnly: flags.check,
-        rootModulesOnly: flags.rootModules,
-        sourceRoots: (flags.sources ?? []).map(normalizeDir),
-        projectSourceRoots: (flags.projectSources ?? []).map(normalizeDir),
-        excludeGlobs: (flags.exclude ?? []).map(normalizeGlob),
-      },
-      this.host,
-    );
-  },
-});
+/** Register `penguin-kit build` (and backward-compat `penguin-gen-ifaces`) on a Commander program. */
+export function registerBuildCommand(parent: Command, host: GenIfacesHost): void {
+  parent
+    .command("build")
+    .description("Project interfaces and module manifests into ifaces.json")
+    .option(
+      "-p, --project <tsconfig>",
+      "TypeScript project file(s) to inspect (defaults to tsconfig.json)",
+      collectOptionValue("--project"),
+      [],
+    )
+    .option(
+      "-o, --out <file>",
+      "Output path for projected ifaces.json",
+      nonEmptyOptionValue("--out"),
+      "ifaces.json",
+    )
+    .option(
+      "--components-out <file>",
+      "Optional generated CLI command table output path",
+      nonEmptyOptionValue("--components-out"),
+    )
+    .option(
+      "--sources <dir>",
+      "Restrict projection to source files under these directories",
+      collectOptionValue("--sources"),
+      [],
+    )
+    .option(
+      "--project-sources <dir>",
+      "Allow projection of workspace sources linked under node_modules",
+      collectOptionValue("--project-sources"),
+      [],
+    )
+    .option(
+      "--exclude <glob>",
+      "Exclude matching source file paths from projection",
+      collectOptionValue("--exclude"),
+      [],
+    )
+    .option("--check", "Verify existing outputs are up to date without writing", false)
+    .option(
+      "--root-modules",
+      "Only emit manifests for modules declared in configured project roots",
+      false,
+    )
+    .action((opts: BuildOpts) => {
+      const projects = [...opts.project];
+      if (projects.length === 0 && fs.existsSync(path.resolve("tsconfig.json"))) {
+        projects.push("tsconfig.json");
+      }
+      if (projects.length === 0) {
+        throw new UsageError(
+          "penguin-kit build: no tsconfig.json found; pass --project <tsconfig>",
+        );
+      }
+      runGenIfaces(
+        {
+          projects,
+          outPath: opts.out,
+          componentsOut: opts.componentsOut ?? null,
+          checkOnly: opts.check,
+          rootModulesOnly: opts.rootModules,
+          sourceRoots: opts.sources.map(normalizeDir),
+          projectSourceRoots: opts.projectSources.map(normalizeDir),
+          excludeGlobs: opts.exclude.map(normalizeGlob),
+        },
+        host,
+      );
+    });
+}
 
 export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
   const tsMod = loadTypeScript();

@@ -41,7 +41,7 @@ export default defineConfig({
     "@prismshadow/amsp",
     "@prismshadow/skills",
     "@prismshadow/penguin-library-toolchain",
-    "@stricli/core",
+    "commander",
     "comment-parser",
   ],
   // `typescript` stays dynamically resolved at runtime by gen-ifaces via loadTypeScript().

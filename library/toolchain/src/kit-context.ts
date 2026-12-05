@@ -1,17 +1,24 @@
-import type { CommandContext, StricliProcess } from "@stricli/core";
-import type { GenIfacesHost } from "./gen-ifaces/types.js";
-
-/** Dependency-injected execution context shared by `penguin-kit` commands. */
-export interface PenguinKitContext extends CommandContext {
-  readonly process: StricliProcess;
-  readonly host: GenIfacesHost;
+/** Output streams injected into `penguin-kit` commands (defaults to process stdout/stderr). */
+export interface PenguinKitIo {
+  readonly stdout: (text: string) => void;
+  readonly stderr: (text: string) => void;
 }
 
-/** Returned/thrown by a command for CLI usage errors (maps to POSIX exit code 2). */
+/** Thrown by a command for CLI usage errors (maps to POSIX exit code 2). */
 export class UsageError extends Error {}
 
-/** Stricli flag parser that rejects empty strings while preserving the raw string value. */
-export function nonEmptyString(input: string): string {
-  if (input.length === 0) throw new Error("value cannot be empty");
-  return input;
+/** Commander option parser rejecting empty values or flag-like tokens (e.g. `--out --check`). */
+export function nonEmptyOptionValue(flag: string): (value: string) => string {
+  return (value: string): string => {
+    if (!value || value.startsWith("-")) {
+      throw new UsageError(`missing value for ${flag}`);
+    }
+    return value;
+  };
+}
+
+/** Commander repeatable-option collector using `nonEmptyOptionValue`. */
+export function collectOptionValue(flag: string): (value: string, prev: string[]) => string[] {
+  const parse = nonEmptyOptionValue(flag);
+  return (value: string, prev: string[]): string[] => [...prev, parse(value)];
 }

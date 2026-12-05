@@ -6,83 +6,71 @@
  * Workbenches, and slot contributions from the TypeScript AST, and emits a self-contained
  * `<out>/` directory (`plugin-index.json`, `index.md`, and per-symbol `.md` pages).
  */
-import { buildCommand, type CommandContext } from "@stricli/core";
+import type { Command } from "commander";
 import fs from "node:fs";
 import path from "node:path";
 import { loadTypeScript } from "../gen-ifaces/project.js";
-import { nonEmptyString, UsageError } from "../kit-context.js";
+import {
+  collectOptionValue,
+  nonEmptyOptionValue,
+  UsageError,
+  type PenguinKitIo,
+} from "../kit-context.js";
 import { extractPackageDocs } from "./extract.js";
 import { renderPackageDocs } from "./render.js";
 import type { GenDocsOptions } from "./types.js";
 
 export type { GenDocsOptions } from "./types.js";
 
-interface DocsFlags {
-  readonly project?: readonly string[];
-  readonly out: string;
-  readonly sources?: readonly string[];
-  readonly check: boolean;
+interface DocsOpts {
+  project: string[];
+  out: string;
+  sources: string[];
+  check: boolean;
 }
 
-/** Declarative Stricli command for `penguin-kit docs` (does not depend on `GenIfacesHost`). */
-export const docsCmd = buildCommand<DocsFlags, [], CommandContext>({
-  docs: {
-    brief: "Generate plugin Markdown reference docs",
-  },
-  parameters: {
-    flags: {
-      project: {
-        kind: "parsed",
-        parse: nonEmptyString,
-        variadic: true,
-        optional: true,
-        placeholder: "tsconfig",
-        brief: "TypeScript project file(s) to inspect (defaults to tsconfig.json)",
-      },
-      out: {
-        kind: "parsed",
-        parse: nonEmptyString,
-        default: "docs",
-        placeholder: "dir",
-        brief: "Target output directory for generated Markdown docs",
-      },
-      sources: {
-        kind: "parsed",
-        parse: nonEmptyString,
-        variadic: true,
-        optional: true,
-        placeholder: "dir",
-        brief: "Restrict extraction to source files under these directories",
-      },
-      check: {
-        kind: "boolean",
-        default: false,
-        brief: "Verify existing generated docs are up to date without writing",
-      },
-    },
-    aliases: {
-      p: "project",
-      o: "out",
-    },
-  },
-  func(flags) {
-    const projects =
-      flags.project && flags.project.length > 0
-        ? flags.project.map((p) => path.resolve(p))
-        : [path.resolve("tsconfig.json")];
-    const result = runGenDocs({
-      projects,
-      outDir: path.resolve(flags.out),
-      sourceRoots: (flags.sources ?? []).map((s) => path.resolve(s)),
-      checkOnly: flags.check,
+/** Register `penguin-kit docs` on a Commander program. */
+export function registerDocsCommand(parent: Command, io: PenguinKitIo): void {
+  parent
+    .command("docs")
+    .description("Generate plugin Markdown reference docs")
+    .option(
+      "-p, --project <tsconfig>",
+      "TypeScript project file(s) to inspect (defaults to tsconfig.json)",
+      collectOptionValue("--project"),
+      [],
+    )
+    .option(
+      "-o, --out <dir>",
+      "Target output directory for generated Markdown docs",
+      nonEmptyOptionValue("--out"),
+      "docs",
+    )
+    .option(
+      "--sources <dir>",
+      "Restrict extraction to source files under these directories",
+      collectOptionValue("--sources"),
+      [],
+    )
+    .option("--check", "Verify existing generated docs are up to date without writing", false)
+    .action((opts: DocsOpts) => {
+      const projects =
+        opts.project.length > 0
+          ? opts.project.map((p) => path.resolve(p))
+          : [path.resolve("tsconfig.json")];
+      const result = runGenDocs({
+        projects,
+        outDir: path.resolve(opts.out),
+        sourceRoots: opts.sources.map((s) => path.resolve(s)),
+        checkOnly: opts.check,
+      });
+      if (!opts.check) {
+        io.stdout(
+          `penguin-kit docs: ${result.changed ? "wrote" : "unchanged"} ${result.outDir} (${result.fileCount} files for ${result.pkg})\n`,
+        );
+      }
     });
-    if (!flags.check) {
-      this.process.stdout.write(
-        `penguin-kit docs: ${result.changed ? "wrote" : "unchanged"} ${result.outDir} (${result.fileCount} files for ${result.pkg})\n`,
-      );
-    }
-  },
-});
+}
 
 function findPackageRoot(startDir: string): string {
   for (let dir = startDir; ;) {

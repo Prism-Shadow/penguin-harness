@@ -1,56 +1,50 @@
-import {
-  generateHelpTextForAllCommands,
-  type Application,
-  type CommandContext,
-  type StricliProcess,
-} from "@stricli/core";
 import { describe, expect, it } from "vitest";
-import { penguinKitApp, runPenguinKit, type GenIfacesHost } from "../src/penguin-kit.js";
+import {
+  createPenguinKitProgram,
+  runPenguinKit,
+  type GenIfacesHost,
+  type PenguinKitIo,
+} from "../src/penguin-kit.js";
 
-function createMemoryProcess(): {
-  proc: StricliProcess;
-  stdout: () => string;
-  stderr: () => string;
-} {
+function createMemoryIo(): { io: PenguinKitIo; stdout: () => string; stderr: () => string } {
   let out = "";
   let err = "";
-  const proc: StricliProcess = {
-    stdout: { write: (s) => void (out += s) },
-    stderr: { write: (s) => void (err += s) },
-    env: { STRICLI_NO_COLOR: "1" },
+  return {
+    io: {
+      stdout: (s) => void (out += s),
+      stderr: (s) => void (err += s),
+    },
+    stdout: () => out,
+    stderr: () => err,
   };
-  return { proc, stdout: () => out, stderr: () => err };
 }
 
 const dummyHost = {} as GenIfacesHost;
 
-describe("penguinKitApp (@stricli/core stateless & modular)", () => {
-  it("supports static help reflection across all routes without executing commands", () => {
-    const docs = generateHelpTextForAllCommands(
-      penguinKitApp as unknown as Application<CommandContext>,
-    );
-    const routes = docs.map(([route]) => route);
-    expect(routes).toContain("penguin-kit build");
-    expect(routes).toContain("penguin-kit docs");
-    expect(docs.find(([r]) => r === "penguin-kit build")?.[1]).toContain("--components-out");
+describe("penguin-kit CLI (commander)", () => {
+  it("registers build and docs subcommands with documented options", () => {
+    const program = createPenguinKitProgram(dummyHost);
+    const names = program.commands.map((c) => c.name());
+    expect(names).toEqual(["build", "docs"]);
+    expect(program.commands[0]!.helpInformation()).toContain("--components-out");
+    expect(program.commands[1]!.helpInformation()).toContain("--out");
   });
 
-  it("runs isolated concurrent invocations with zero shared state", async () => {
-    const a = createMemoryProcess();
-    const b = createMemoryProcess();
-    const c = createMemoryProcess();
+  it("isolates repeated invocations and returns POSIX exit codes", () => {
+    const a = createMemoryIo();
+    const b = createMemoryIo();
+    const c = createMemoryIo();
 
-    await Promise.all([
-      runPenguinKit(["--help"], dummyHost, a.proc),
-      runPenguinKit(["docs", "--chck"], dummyHost, b.proc),
-      runPenguinKit(["bld"], dummyHost, c.proc),
-    ]);
+    expect(runPenguinKit(["--help"], dummyHost, a.io)).toBe(0);
+    expect(a.stdout()).toContain("build");
+    expect(a.stdout()).toContain("docs");
 
-    expect(a.proc.exitCode).toBe(0);
-    expect(a.stdout()).toContain("penguin-kit build");
-    expect(b.proc.exitCode).toBe(2);
-    expect(b.stderr()).toContain("did you mean --check");
-    expect(c.proc.exitCode).toBe(2);
-    expect(c.stderr()).toContain("did you mean `build`");
+    expect(runPenguinKit(["docs", "--chck"], dummyHost, b.io)).toBe(2);
+    expect(b.stderr()).toContain("unknown option '--chck'");
+    expect(b.stderr()).toContain("--check");
+
+    expect(runPenguinKit(["bld"], dummyHost, c.io)).toBe(2);
+    expect(c.stderr()).toContain("unknown command 'bld'");
+    expect(c.stderr()).toContain("build");
   });
 });
