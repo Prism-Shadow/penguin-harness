@@ -79,8 +79,10 @@ describe("the memory routes", () => {
     });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
-      error: "bad_request",
-      message: "Send either dataBase64 (a zip) or payload (a version 1 document).",
+      error: {
+        code: "bad_request",
+        message: "Send either dataBase64 (a zip) or payload (a version 1 document).",
+      },
     });
     expect(memoryService.importScope).not.toHaveBeenCalled();
   });

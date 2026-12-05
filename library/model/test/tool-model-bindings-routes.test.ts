@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { toolModelBindingRoutes } from "../src/tool-model-bindings-routes.js";
 import type { ToolModelBindingRouteDeps } from "../src/tool-model-bindings-routes.js";
@@ -52,6 +53,7 @@ function assemble() {
     changed: (projectId: string) => void changed.push(projectId),
   };
   const app = new Hono<AppEnv>();
+  app.onError(handleError);
   app.use("*", async (c, next) => {
     c.set("user", { userId: USER_ID } as never);
     await next();

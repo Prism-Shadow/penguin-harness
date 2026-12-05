@@ -11,7 +11,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { modelOAuthCallbackRoutes, modelOAuthRoutes } from "../src/model-oauth-routes.js";
 import type { ModelOauthRouteDeps } from "../src/model-oauth-routes.js";
@@ -74,6 +74,7 @@ function assemble() {
     modelOAuth,
   };
   const app = new Hono<AppEnv>();
+  app.onError(handleError);
   app.use("*", async (c, next) => {
     c.set("user", { userId: USER_ID } as never);
     await next();

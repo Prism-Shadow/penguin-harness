@@ -15,6 +15,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { modelsRoutes } from "../src/models-routes.js";
 import type { ModelsRouteDeps } from "../src/models-routes.js";
@@ -72,7 +73,9 @@ function assemble(overrides: Partial<ModelsRouteDeps> = {}) {
     ...overrides,
   };
   const app = new Hono<AppEnv>();
-  app.use("*", async (_c, next) => {
+  app.onError(handleError);
+  app.use("*", async (c, next) => {
+    c.set("user", { userId: "u-test" } as never);
     await next();
   });
   app.route("/api/projects/:projectId/models", modelsRoutes(deps));

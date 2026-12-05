@@ -9,11 +9,3 @@ export {
   installHarnessTypes,
   readHarnessTable,
 } from "@prismshadow/penguin-library-workbench/harness-types";
-export type {
-  WorkbenchModule,
-  WorkbenchModuleCtx,
-  WorkbenchPackage,
-  WorkbenchRequest,
-  WorkbenchResponse,
-  WorkbenchRootModule,
-} from "@prismshadow/penguin-library-workbench/harness-types";

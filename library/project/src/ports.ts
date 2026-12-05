@@ -96,7 +96,8 @@ export interface ProjectAdminShellFrames {
  * depend on — the member-free shape keeps this package's declarations (and its cold DTS
  * build) independent of that package.
  */
-export interface ProjectAdminDesktopService {}
+@Interface()
+export abstract class ProjectAdminDesktopService {}
 
 /**
  * The desktop shell's service, as the project-admin component reaches it (the server's

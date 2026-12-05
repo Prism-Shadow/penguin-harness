@@ -19,6 +19,11 @@
       "@prismshadow/penguin-library-http/media-type": ["../http/src/media-type.ts"],
       "@prismshadow/penguin-library-http/public-origin": ["../http/src/public-origin.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
+      "@prismshadow/penguin-library-machine": ["../machine/src/index.ts"],
+      "@prismshadow/penguin-library-model": ["../model/src/index.ts"],
+      "@prismshadow/penguin-library-model/model-catalog/catalog": [
+        "../model/src/model-catalog/catalog.ts"
+      ],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
       "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"],
       "@prismshadow/penguin-library-setting/desktop-service": ["../setting/src/desktop-service.ts"],

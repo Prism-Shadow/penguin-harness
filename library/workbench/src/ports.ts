@@ -8,7 +8,10 @@
  * import paths.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
+import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { HmrHost } from "@prismshadow/penguin-hmr";
+import type { SessionStatus } from "@prismshadow/penguin-library-session";
+import type { IfaceTable, Opaque } from "@prismshadow/penguin-core/kernel";
 import type { PageSource } from "@prismshadow/amsp/records";
 import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";
 import type { WorkbenchInfo } from "./workbench.js";
@@ -75,7 +78,10 @@ export abstract class WorkbenchHmr {
   /** The pushed bundle's assets directory, null when this process was not pushed. */
   abstract assetsDir(): string | null;
   /** Where the served web files live when pushed; null when this process serves from its checkout. */
-  abstract resolveWebSource(): { kind: "dir"; dir: string } | null;
+  abstract resolveWebSource(): Opaque<
+    "WebSource",
+    NonNullable<ReturnType<HmrHost["resolveWebSource"]>>
+  > | null;
 }
 
 /** A Project's members, as far as the workbench service reads them (the server's `Members` satisfies this structurally). */
@@ -143,7 +149,7 @@ export abstract class WorkbenchAccess {
 @Interface()
 export abstract class WorkbenchTaskRunner {
   /** `idle` / `running` / … of a Session. */
-  abstract statusOf(sessionId: string): string;
+  abstract statusOf(sessionId: string): SessionStatus;
   /**
    * Starts one turn, taking it as a queued follow-up when the Session is busy. Mirrors the
    * server's `ScheduleTaskRunner` (whose `input` is a list of `[scheduled_task]`-free user
@@ -152,7 +158,7 @@ export abstract class WorkbenchTaskRunner {
    */
   abstract startTask(
     sessionId: string,
-    input: unknown[],
+    input: AmspRecord[],
     opts?: { queueIfBusy?: boolean; driver?: string },
   ): Promise<{ sessionId: string; queued: boolean }>;
 }

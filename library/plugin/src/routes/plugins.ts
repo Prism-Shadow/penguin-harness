@@ -711,8 +711,8 @@ function resolveRegistries(
               at: seed!.at,
               url: seed!.url,
               mirrorsKey,
-              ...(seed!.effectiveBase !== undefined ? { effectiveBase: seed.effectiveBase } : {}),
-              entries: sanitizeRemoteEntryIcon(seed!.entries),
+              ...(seed!.effectiveBase !== undefined ? { effectiveBase: seed!.effectiveBase } : {}),
+              entries: seed!.entries.map(sanitizeRemoteEntryIcon),
             }
           : null,
       },

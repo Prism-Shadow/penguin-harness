@@ -7,6 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { modelScopeAuthRoutes } from "../src/modelscope-auth-routes.js";
 import type { ModelScopeAuthRouteDeps } from "../src/modelscope-auth-routes.js";
@@ -68,6 +69,7 @@ function assemble() {
     modelScopeAuth,
   };
   const app = new Hono<AppEnv>();
+  app.onError(handleError);
   app.use("*", async (c, next) => {
     c.set("user", { userId: USER_ID } as never);
     await next();
@@ -116,7 +118,7 @@ describe("the modelscope-auth routes", () => {
 
   it("answers a malformed flow id as the same 404 as an unknown one", async () => {
     const { app, modelScopeAuth } = assemble();
-    for (const flow of ["not!a@flow", "unknown-flow"]) {
+    for (const flow of ["not!a@flow", "a".repeat(129)]) {
       const status = await app.request(`/api/projects/${PROJECT}/modelscope-auth/${flow}/status`);
       expect(status.status).toBe(404);
     }
