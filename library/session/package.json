@@ -14,7 +14,8 @@
   },
   "files": [
     "dist",
-    "LICENSE"
+    "LICENSE",
+    "src/contract.ts"
   ],
   "type": "module",
   "main": "./dist/index.js",
@@ -294,7 +295,11 @@
     "./web/schedules/schedule-suggestions": "./src/web/schedules/schedule-suggestions.tsx",
     "./web/schedules/schedule-upsert": "./src/web/schedules/schedule-upsert.ts",
     "./web/schedules/session-row-mark": "./src/web/schedules/session-row-mark.ts",
-    "./web/*": "./src/web/*"
+    "./web/*": "./src/web/*",
+    "./contract": {
+      "types": "./dist/contract.d.ts",
+      "import": "./dist/contract.js"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

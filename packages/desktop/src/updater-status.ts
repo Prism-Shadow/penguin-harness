@@ -35,7 +35,7 @@ import type {
   HostCommand,
   HostCommandMessage,
   HostCommandsMessage,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-setting/types";
 
 /** electron-updater's events, reduced to what the status needs. */
 export type UpdaterEvent =

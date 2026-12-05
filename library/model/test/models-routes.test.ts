@@ -12,10 +12,14 @@
  *   credential event: nothing about credentials changed); sync-presets, the connectivity
  *   test, the protocol probes and the vision probe each reject their own bad shapes, and a
  *   plugin binding's test request backs the connectivity test when one is handed in.
+ * - A non-boolean fastMode or vision annotation, a /list without a clientType or with a
+ *   non-string key are each refused before the store; the whole group is owner-gated (an
+ *   access refusal answers 403 and reaches no store method), and /list answers in the
+ *   store's DTO shape verbatim.
  */
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { handleError } from "@prismshadow/penguin-library-http/errors";
+import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { modelsRoutes } from "../src/models-routes.js";
 import type { ModelsRouteDeps } from "../src/models-routes.js";
@@ -87,8 +91,11 @@ function fakeConfigStore(overrides: Partial<ModelRouteConfigStore> = {}) {
 }
 
 /** One route group behind the auth stub, with spies for every side effect. */
-function assemble(overrides: Partial<ModelsRouteDeps> = {}) {
-  const config = fakeConfigStore();
+function assemble(
+  overrides: Partial<ModelsRouteDeps> = {},
+  configAnswers: Partial<{ [K in keyof ModelRouteConfigStore]: unknown }> = {},
+) {
+  const config = fakeConfigStore(configAnswers);
   const channels = new FakeChannels(["s1", "s2"]);
   const invalidated: string[] = [];
   const synced: string[] = [];
@@ -313,5 +320,108 @@ describe("the models routes", () => {
         },
       ],
     });
+  });
+
+  it("refuses a non-boolean fastMode or vision annotation before the store", async () => {
+    const { app, config } = assemble();
+    const fast = await app.request(`/api/projects/${PROJECT}/models`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ models: [{ provider: "custom", modelId: "m-1", fastMode: "yes" }] }),
+    });
+    expect(fast.status).toBe(400);
+    const vision = await app.request(`/api/projects/${PROJECT}/models`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ models: [{ provider: "custom", modelId: "m-1", vision: "no" }] }),
+    });
+    expect(vision.status).toBe(400);
+    expect(config.calls).toEqual([]);
+  });
+
+  it("refuses a /list without a clientType, or with a non-string key, before anything is fetched", async () => {
+    const { app, config } = assemble();
+    const noType = await app.request(`/api/projects/${PROJECT}/models/list`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ baseUrl: "https://gw.example/v1" }),
+    });
+    expect(noType.status).toBe(400);
+    const badKey = await app.request(`/api/projects/${PROJECT}/models/list`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        baseUrl: "https://gw.example/v1",
+        clientType: "openai-chat",
+        apiKey: 42,
+      }),
+    });
+    expect(badKey.status).toBe(400);
+    expect(config.calls).toEqual([]);
+  });
+
+  it("answers /list in the store's DTO shape verbatim", async () => {
+    const { app, config } = assemble(
+      {},
+      { listEndpointModels: { ok: true, models: ["m-1", "m-2"] } },
+    );
+    const res = await app.request(`/api/projects/${PROJECT}/models/list`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        baseUrl: "https://gw.example/v1",
+        clientType: "openai-chat",
+        apiKey: "sk-route-1",
+      }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, models: ["m-1", "m-2"] });
+    expect(config.calls).toEqual([
+      {
+        method: "listEndpointModels",
+        args: [
+          { baseUrl: "https://gw.example/v1", clientType: "openai-chat", apiKey: "sk-route-1" },
+        ],
+      },
+    ]);
+  });
+
+  it("is owner-gated: an access refusal answers 403 and reaches no store method", async () => {
+    const { app, config, channels, invalidated } = assemble({
+      access: new RecordingAccess((kind) =>
+        kind === "owner"
+          ? new HttpError(403, "not_owner", "Only the owner may change models.")
+          : null,
+      ),
+    });
+    const res = await app.request(`/api/projects/${PROJECT}/models`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ models: [{ provider: "custom", modelId: "m-1" }] }),
+    });
+    expect(res.status).toBe(403);
+    expect(config.calls).toEqual([]);
+    expect(channels.published).toEqual([]);
+    expect(invalidated).toEqual([]);
+  });
+
+  it("POST /models/list is owner-gated: an access refusal answers 403 and never calls listEndpointModels", async () => {
+    const { app, config } = assemble({
+      access: new RecordingAccess((kind) =>
+        kind === "owner"
+          ? new HttpError(403, "not_owner", "Only the owner may list endpoint models.")
+          : null,
+      ),
+    });
+    const res = await app.request(`/api/projects/${PROJECT}/models/list`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        baseUrl: "https://gw.example/v1",
+        clientType: "openai-chat",
+      }),
+    });
+    expect(res.status).toBe(403);
+    expect(config.calls).toEqual([]);
   });
 });

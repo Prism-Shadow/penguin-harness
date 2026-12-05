@@ -49,6 +49,11 @@ export interface MembersResponse {
   members: MemberInfo[];
 }
 
+export interface MemberAddRequest {
+  /** Username of the user being granted access (owner invites by username). */
+  userId: string;
+}
+
 export interface MemberAddResponse {
   member: MemberInfo;
 }

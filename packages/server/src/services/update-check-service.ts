@@ -28,7 +28,7 @@ import { Bind, Component, Interface, Use } from "@prismshadow/penguin-core/kerne
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/kernel";
-import { versionRoutes } from "../http/routes/version.js";
+import { versionRoutes } from "@prismshadow/penguin-library-setting/version-routes";
 import type { Clock, Config } from "../hmr/capabilities.js";
 import { processRestart } from "./process-restart.js";
 import { versionReport } from "../version-report.js";

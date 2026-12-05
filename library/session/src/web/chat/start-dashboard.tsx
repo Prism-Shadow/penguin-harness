@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
 import {
   Dropdown,

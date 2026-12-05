@@ -226,6 +226,12 @@ export interface TraceFileInfo {
   mtime: string;
 }
 
+/** POST …/trace/import's body: the Trace file to import, base64-encoded. */
+export interface TraceImportRequest {
+  /** Base64 of the Trace file content (JSON Lines; the first record must be `session_meta`). */
+  dataBase64: string;
+}
+
 export interface TraceImportResponse {
   /** Session id taken from the imported file's `session_meta`. */
   sessionId: string;
@@ -235,6 +241,7 @@ export interface TraceImportResponse {
   date: string;
 }
 
+/** Immutable location of one record in a Session's append-only Trace. */
 export interface TracePosition {
   /** Trace shard index (`001` on disk becomes `1`). */
   fileIndex: number;
@@ -636,6 +643,7 @@ export interface CostParts {
   output: number;
 }
 
+/** Duration span of a single LLM Request (request_begin/request_end paired by proximity). */
 export interface RequestSpan {
   beginTs: string;
   endTs?: string;
@@ -662,6 +670,11 @@ export interface RequestSpan {
   thinkingLevel?: string;
 }
 
+/** Per-Task Token / duration figures (aggregated server-side over the **entire** Trace file,
+ * aligned with the Chat page's task-stats). Provided separately instead of letting the
+ * frontend aggregate `requests` + events itself: the frontend's events are paginated (only
+ * the first N), so self-aggregation would mismatch a numerator covering only the first N
+ * against a denominator covering the whole file. */
 export interface TraceTaskStats {
   taskIndex: number;
   /**
@@ -762,6 +775,7 @@ export interface TraceTaskStats {
   toolMs: number;
 }
 
+/** Duration span of a single tool call (complete tool_call message → paired tool_call_output). */
 export interface ToolCallSpan {
   toolCallId: string;
   name: string;

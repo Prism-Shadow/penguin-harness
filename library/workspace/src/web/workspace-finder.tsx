@@ -50,7 +50,8 @@ import {
   type ReactNode,
 } from "react";
 
-import type { DesktopPrivacyPane, DirListResponse } from "@prismshadow/penguin-server/api";
+import type { DirListResponse } from "@prismshadow/penguin-library-machine/contract";
+import type { DesktopPrivacyPane } from "@prismshadow/penguin-library-setting/types";
 import {
   Button,
   ChevronDown,
