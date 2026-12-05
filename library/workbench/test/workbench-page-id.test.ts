@@ -4,7 +4,7 @@
  *
  * - A workbench receives a page id in memory (`page-YYYY-MM-DD-HH-mm-ss-<8 hex>`, minted with
  *   core's `formatPageId`), and nothing is written into its folder on disk (no `.page-id` file).
- * - The same workbench keeps its page id across repeated listings in the same server process.
+ * - The same workbench keeps its page id across repeated listings in the same process.
  * - Removing a workbench or releasing its Agent drops the in-memory page id so a folder recreated
  *   under the same id receives a fresh one.
  */
@@ -12,9 +12,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentStateDir, formatPageId } from "@prismshadow/penguin-core";
-import { DISABLED_MARKER, readFolder } from "@prismshadow/penguin-library-workbench/store";
-import { apiClient, createTestApp, provisionUser, type TestApp } from "./helpers.js";
-import type { WorkbenchInfo } from "../src/api/types.js";
+import { DISABLED_MARKER, readFolder } from "../src/store.js";
+import type { WorkbenchInfo } from "../src/api-types.js";
+import { makeWorkbenchApp, uniqueUser, USER_HEADER } from "./route-app.js";
+import type { WorkbenchApp } from "./route-app.js";
 
 const PROJECT = "owner-pageid";
 const AGENT = "custom_agent";
@@ -45,28 +46,23 @@ async function writeSwitchedOffWorkbench(dir: string): Promise<void> {
 }
 
 describe("a workbench's in-memory page id", () => {
-  let t: TestApp;
-  let owner: ReturnType<typeof apiClient>;
+  let t: WorkbenchApp;
   let dir: string;
 
   beforeAll(async () => {
-    t = await createTestApp();
-    const user = await provisionUser(t.app, "owner");
-    owner = apiClient(t.app, user.cookie);
-    const created = await owner.post("/api/projects", { projectId: PROJECT, name: "page-id" });
-    expect(created.status).toBe(201);
-    const agentCreated = await owner.post(`/api/projects/${PROJECT}/agents`, { agentId: AGENT });
-    expect(agentCreated.status).toBe(201);
+    t = await makeWorkbenchApp({ users: [uniqueUser("owner")] });
+    t.projects.create(PROJECT, "owner");
+    t.projects.addAgent(PROJECT, AGENT);
     dir = path.join(agentStateDir(t.root, PROJECT, AGENT), "workbenches", "demo");
     await writeSwitchedOffWorkbench(dir);
   });
 
   afterAll(async () => {
-    await t.cleanup();
+    await t.removeRoot();
   });
 
   const list = async (): Promise<WorkbenchInfo[]> => {
-    const res = await owner.get(BASE);
+    const res = await t.app.request(BASE, { headers: { [USER_HEADER]: "owner" } });
     expect(res.status).toBe(200);
     return ((await res.json()) as { workbenches: WorkbenchInfo[] }).workbenches;
   };
@@ -89,7 +85,10 @@ describe("a workbench's in-memory page id", () => {
     const [before] = await list();
     const firstId = before!.pageId!;
 
-    const del = await owner.delete(`${BASE}/demo`);
+    const del = await t.app.request(`${BASE}/demo`, {
+      method: "DELETE",
+      headers: { [USER_HEADER]: "owner" },
+    });
     expect(del.status).toBe(204);
     await writeSwitchedOffWorkbench(dir);
     const [afterRemove] = await list();
@@ -97,10 +96,12 @@ describe("a workbench's in-memory page id", () => {
     expect(afterRemove?.pageId).not.toBe(firstId);
 
     const secondId = afterRemove!.pageId!;
-    const delAgent = await owner.delete(`/api/projects/${PROJECT}/agents/${AGENT}`);
-    expect(delAgent.status).toBe(202);
-    const recreatedAgent = await owner.post(`/api/projects/${PROJECT}/agents`, { agentId: AGENT });
-    expect(recreatedAgent.status).toBe(201);
+    // Deleting an Agent releases its workbenches (the server's agent deletion calls the
+    // service's releaseAgent); the release drops the in-memory page id, so a folder
+    // recreated under the same id receives a fresh one.
+    t.projects.removeAgent(PROJECT, AGENT);
+    await t.workbenches.releaseAgent(PROJECT, AGENT);
+    t.projects.addAgent(PROJECT, AGENT);
     await writeSwitchedOffWorkbench(dir);
     const [afterRelease] = await list();
     expect(afterRelease?.pageId).toMatch(/^page-/);
