@@ -266,6 +266,7 @@ export class TerminalSession {
   private readonly outputListeners = new Set<TerminalOutputListener>();
   private readonly exitListeners = new Set<TerminalExitListener>();
   private readonly titleListeners = new Set<TerminalTitleListener>();
+  private readonly disposeListeners = new Set<() => void>();
 
   private title: string | null = null;
   private pendingTitle: string | null = null;
@@ -505,6 +506,12 @@ export class TerminalSession {
     return () => this.titleListeners.delete(listener);
   }
 
+  /** Final disposal, not shell exit: an exited shell stays readable during its grace period. */
+  onDispose(listener: () => void): () => void {
+    this.disposeListeners.add(listener);
+    return () => this.disposeListeners.delete(listener);
+  }
+
   kill(signal?: string): void {
     if (!this.alive) return;
     try {
@@ -531,6 +538,9 @@ export class TerminalSession {
         // Already gone.
       }
     }
+    const disposeCallbacks = [...this.disposeListeners];
+    this.disposeListeners.clear();
+    for (const listener of disposeCallbacks) safely(listener);
     this.outputListeners.clear();
     this.exitListeners.clear();
     this.titleListeners.clear();

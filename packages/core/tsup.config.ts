@@ -26,6 +26,8 @@ export default defineConfig({
     "src/llm/context-limits.ts",
     // Hot-update kernel: zero-dependency subpath so web can bundle it directly.
     "src/kernel/index.ts",
+    // Unified ownership & lifecycle tree for Session, Page, Process, Terminal.
+    "src/live-tree/index.ts",
     // The `penguin-gen-ifaces` CLI, bundled from modular TS sources under src/gen-ifaces/.
     "src/gen-ifaces/cli.ts",
   ],

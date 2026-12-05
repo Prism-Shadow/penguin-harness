@@ -96,6 +96,7 @@ import { MessagingConversationsRepo } from "@prismshadow/penguin-library-messagi
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import { AgentStateStore } from "./runtime/agent-state.js";
+import { LiveTreeModule } from "./runtime/live-tree.js";
 import { SessionSources } from "./runtime/session-sources.js";
 import { SessionDriverRegistry } from "./runtime/session-drivers.js";
 import { ErrorRecorder } from "./runtime/error-recorder.js";
@@ -652,6 +653,7 @@ export class PluginModulesModule {}
 @Module({
   children: [
     RuntimeModule,
+    LiveTreeModule,
     SettingsModule,
     AccountDataModule,
     PluginConfigModule,

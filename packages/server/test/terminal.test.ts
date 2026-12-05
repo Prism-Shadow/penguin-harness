@@ -11,8 +11,15 @@
  * The control plane also promises that each shell is filed under the conversation that
  * opened it (`sessionId`, null for none), which only its own user can change, through PATCH:
  * that label is what keeps one conversation's terminals out of another's dock.
+ * - Given Dock shells at the user's terminal limit, deleting one Session removes its shell
+ *   and frees a slot without touching another Session's shell.
+ * - Given Dock shells for several archived Sessions, batch deletion frees every selected slot
+ *   without touching another Session's shell.
+ * - If a Session is deleted while an open resolves its cwd, neither route (including the
+ *   scoped home fallback) can leave a shell bound to the deleted Session.
+ * - If an open resolves its cwd after the manager quiesces or shuts down, it cannot spawn a shell.
  */
-import { sessionRow } from "./fixtures/session.js";
+import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
@@ -613,6 +620,142 @@ describePty("terminal API", () => {
     }
   });
 
+  it.each([
+    ["single Session deletion", ["dock-deleted"]],
+    ["archived batch deletion", ["dock-deleted", "dock-also-deleted"]],
+  ])("frees only the deleted Sessions' Dock slots after %s", async (route, deleted) => {
+    const t = await createTestApp();
+    try {
+      const api = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+      const kept = "dock-kept";
+      const project = "/api/terminals/projects/default_project/session-resources";
+      const open = (id: string) => api.post(`${project}/${id}/open`, {});
+      expect(
+        (await api.put("/api/admin/settings", { terminalMaxOpen: deleted.length + 1 })).ok,
+      ).toBe(true);
+      for (const id of [...deleted, kept, "dock-next"]) {
+        t.deps.sessionsRepo.insert(sessionRow(id, { workspace: t.root }));
+      }
+      const terminals = new Map<string, string>();
+      for (const id of [...deleted, kept]) {
+        const terminal = await open(id);
+        expect(terminal.status).toBe(200);
+        terminals.set(id, ((await terminal.json()) as { id: string }).id);
+      }
+      expect((await open("dock-next")).status).toBe(429);
+
+      if (route === "single Session deletion") {
+        expect((await api.delete(`/api/sessions/${deleted[0]}`)).status).toBe(204);
+      } else {
+        for (const id of deleted) {
+          expect((await api.patch(`/api/sessions/${id}`, { archived: true })).status).toBe(200);
+        }
+        const batch = await api.post("/api/me/archived-sessions/delete", { sessionIds: deleted });
+        expect(batch.status).toBe(200);
+        expect(await batch.json()).toEqual({ done: deleted.length, missing: [] });
+      }
+
+      for (const id of deleted) {
+        expect((await api.get(`/api/terminals/${terminals.get(id)}`)).status).toBe(404);
+      }
+      expect((await api.get(`/api/terminals/${terminals.get(kept)}`)).status).toBe(200);
+      expect((await open("dock-next")).status).toBe(200);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it.each(["generic", "scoped workspace", "scoped home fallback"])(
+    "rejects a %s open when its Session is deleted during cwd resolution",
+    async (route) => {
+      const t = await createTestApp();
+      try {
+        const api = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+        const sessionId = uniqueSessionId();
+        const workspace = path.join(t.root, "terminal-workspace");
+        const fallback = route === "scoped home fallback";
+        if (!fallback) await fs.mkdir(workspace);
+        t.deps.sessionsRepo.insert(sessionRow(sessionId, { workspace }));
+        const cwd = await fs.realpath(fallback ? os.homedir() : workspace);
+
+        // Hold the real result of the final cwd I/O until the Session DELETE completes.
+        // For the fallback, the missing workspace fails naturally before this home stat.
+        const stat = fs.stat.bind(fs);
+        let deletion: Promise<Response> | undefined;
+        const slowStat = vi.spyOn(fs, "stat").mockImplementation(async (target, options) => {
+          const result = await stat(target, options);
+          if (target === cwd && deletion === undefined) {
+            deletion = Promise.resolve(api.delete(`/api/sessions/${sessionId}`));
+            await deletion;
+          }
+          return result;
+        });
+        let res: Response;
+        try {
+          res =
+            route === "generic"
+              ? await api.post("/api/terminals", { sessionId, cwd: workspace })
+              : await api.post(
+                  `/api/terminals/projects/default_project/session-resources/${sessionId}/open`,
+                  {},
+                );
+        } finally {
+          slowStat.mockRestore();
+        }
+        expect((await deletion)?.status).toBe(204);
+        expect(res.status).toBe(404);
+        expect(await res.json()).toMatchObject({ error: { code: "session_not_found" } });
+        expect(await (await api.get("/api/terminals")).json()).toEqual({ terminals: [] });
+      } finally {
+        await t.cleanup();
+      }
+    },
+  );
+
+  it("moves terminal lifetime across Sessions on PATCH reown and refuses deleting Sessions", async () => {
+    const t = await createTestApp();
+    try {
+      const api = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+      const from = uniqueSessionId();
+      const to = uniqueSessionId();
+      t.deps.sessionsRepo.insert(sessionRow(from, { workspace: t.root }));
+      t.deps.sessionsRepo.insert(sessionRow(to, { workspace: t.root }));
+
+      const created = await api.post("/api/terminals", { sessionId: from, cwd: t.root });
+      expect(created.status).toBe(201);
+      const { id } = (await created.json()) as { id: string };
+
+      expect((await api.patch(`/api/terminals/${id}`, { sessionId: to })).status).toBe(200);
+      expect((await api.delete(`/api/sessions/${from}`)).status).toBe(204);
+      expect((await api.get(`/api/terminals/${id}`)).status).toBe(200);
+
+      // While a Session DELETE is mid-cleanup, new terminal opens are refused before deleteById.
+      let releaseDelete!: () => void;
+      const deleteGate = new Promise<void>((resolve) => {
+        releaseDelete = resolve;
+      });
+      const origRm = fs.rm.bind(fs);
+      const slowRm = vi.spyOn(fs, "rm").mockImplementation(async (target, options) => {
+        if (String(target).endsWith(to)) await deleteGate;
+        return origRm(target, options);
+      });
+      const deleting = api.delete(`/api/sessions/${to}`);
+      try {
+        await vi.waitFor(() => {
+          expect(slowRm).toHaveBeenCalled();
+        });
+        expect((await api.post("/api/terminals", { sessionId: to, cwd: t.root })).status).toBe(404);
+      } finally {
+        releaseDelete();
+        slowRm.mockRestore();
+      }
+      expect((await deleting).status).toBe(204);
+      expect((await api.get(`/api/terminals/${id}`)).status).toBe(404);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
   it("opens a Session's first shell once across clients and reuses it at the limit", async () => {
     const t = await createTestApp();
     try {
@@ -883,6 +1026,23 @@ describePty("terminal manager lifecycle", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   }
+
+  it.each(["quiesce", "disposeAll"] as const)(
+    "refuses to spawn when %s happens during cwd resolution",
+    async (stop) => {
+      const manager = shortGraceManager();
+      const opening = manager.create({ cwd: os.tmpdir(), ownerUserId: "u1", shell: "/bin/sh" });
+      // create has started cwd I/O but cannot resume before this synchronous teardown.
+      manager[stop]();
+      try {
+        await expect(opening).rejects.toMatchObject({ status: 503, code: "terminal_unavailable" });
+        expect(() => manager.reown("any", "u1", "s1")).toThrow(/not accepting terminal updates/);
+        expect(manager.list("u1")).toEqual([]);
+      } finally {
+        manager.disposeAll();
+      }
+    },
+  );
 
   it("keeps an exited session readable for the grace period, then reaps it", async () => {
     const manager = shortGraceManager(80);

@@ -110,7 +110,13 @@ import {
   employeeLeft,
   systemMessage,
 } from "./notices.js";
-import { appendChannelMessage, listTickets, syncApprovalMode, syncCaches } from "./reconcile.js";
+import {
+  appendChannelMessage,
+  listTickets,
+  reconcileOrg,
+  syncApprovalMode,
+  syncCaches,
+} from "./reconcile.js";
 import type { LoadedTicket } from "./reconcile.js";
 import { rotaWarnings } from "./rota.js";
 import { OrganizationScheduler } from "./scheduler.js";
@@ -573,49 +579,47 @@ export class OrganizationService {
     if (mission === "") throw badRequest("mission must not be empty.");
     const timezone = req.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
     if (!isValidTimeZone(timezone)) throw badRequest(`Unknown timezone: ${timezone}`);
-    if (await this.deps.store.exists(projectId, orgId)) {
-      throw new HttpError(409, "org_exists", `Organization id is already taken: ${orgId}`);
-    }
     const ceo = ceoAgentId(orgId);
-    if (await this.deps.agents.exists(projectId, ceo)) {
-      throw new HttpError(409, "agent_exists", `The CEO's Agent id is already taken: ${ceo}`);
-    }
-    const name = req.name?.trim() || orgId;
-    if (req.model !== undefined) await this.validateModel(projectId, req.model);
-    // Its desks run on the Project's default when it names no model: with none, the CEO's first
-    // run, and every run after it, would fail.
-    else if ((await this.deps.projectConfig.loadConfig(projectId)).default_model === undefined) {
-      throw new HttpError(
-        400,
-        "no_default_model",
-        "This Project has no default model: choose the model the organization runs on, or set the Project's default model first.",
-      );
-    }
-    const workspace =
-      req.workspace !== undefined ? await this.requireWorkspaceDir(req.workspace) : undefined;
-    // The mission decides the working language unless the request names one: a company given
-    // a Chinese mission writes in Chinese, without anyone having to ask for it.
-    const language = req.language ?? detectLanguage(mission);
-    const config: OrgConfig = {
-      name,
-      mission,
-      status: "active",
-      timezone,
-      language,
-      approvalMode: ORG_CONFIG_DEFAULTS.approvalMode,
-      mentionChainLimit: ORG_CONFIG_DEFAULTS.mentionChainLimit,
-      budgetWarnRatio: ORG_CONFIG_DEFAULTS.budgetWarnRatio,
-      budgetPauseRatio: ORG_CONFIG_DEFAULTS.budgetPauseRatio,
-      createdBy: userId,
-      ...(workspace !== undefined ? { workspace } : {}),
-      ...(req.model !== undefined ? { model: req.model } : {}),
-    };
     const dir = this.deps.store.dir(projectId, orgId);
-    // The layout is written under the organization's lock — the same one a delete holds when
-    // it moves the directory to the trash. Unlocked, a delete landing between the exists
-    // check above and the lock below would move the half-made directory away and leave this
-    // method writing chart and handbook beside a config that is no longer there.
-    await this.scheduler.withLock(projectId, orgId, async () => {
+    // Check and create under the same lock, through desk initialization and the first
+    // detail snapshot, so a queued delete cannot interrupt creation.
+    const detail = await this.scheduler.withLock(projectId, orgId, async () => {
+      if (await this.deps.store.exists(projectId, orgId)) {
+        throw new HttpError(409, "org_exists", `Organization id is already taken: ${orgId}`);
+      }
+      if (await this.deps.agents.exists(projectId, ceo)) {
+        throw new HttpError(409, "agent_exists", `The CEO's Agent id is already taken: ${ceo}`);
+      }
+      const name = req.name?.trim() || orgId;
+      if (req.model !== undefined) await this.validateModel(projectId, req.model);
+      // Its desks run on the Project's default when it names no model: with none, the CEO's first
+      // run, and every run after it, would fail.
+      else if ((await this.deps.projectConfig.loadConfig(projectId)).default_model === undefined) {
+        throw new HttpError(
+          400,
+          "no_default_model",
+          "This Project has no default model: choose the model the organization runs on, or set the Project's default model first.",
+        );
+      }
+      const workspace =
+        req.workspace !== undefined ? await this.requireWorkspaceDir(req.workspace) : undefined;
+      // The mission decides the working language unless the request names one: a company given
+      // a Chinese mission writes in Chinese, without anyone having to ask for it.
+      const language = req.language ?? detectLanguage(mission);
+      const config: OrgConfig = {
+        name,
+        mission,
+        status: "active",
+        timezone,
+        language,
+        approvalMode: ORG_CONFIG_DEFAULTS.approvalMode,
+        mentionChainLimit: ORG_CONFIG_DEFAULTS.mentionChainLimit,
+        budgetWarnRatio: ORG_CONFIG_DEFAULTS.budgetWarnRatio,
+        budgetPauseRatio: ORG_CONFIG_DEFAULTS.budgetPauseRatio,
+        createdBy: userId,
+        ...(workspace !== undefined ? { workspace } : {}),
+        ...(req.model !== undefined ? { model: req.model } : {}),
+      };
       await this.deps.store.createLayout(dir, new Date(this.now()).toISOString());
       try {
         await this.deps.store.writeConfig(dir, config);
@@ -663,17 +667,15 @@ export class OrganizationService {
         await this.deps.store.remove(dir);
         throw err;
       }
-    });
-    await this.scheduler.withLock(projectId, orgId, async () => {
       const org = await this.requireValidOrg(projectId, orgId);
       const spend = await computeSpend(this.deps, org, []);
       await dispatchToDesk(this.deps, org, ceo, { kind: "init" }, initBody(org), {
         hop: 0,
         budget: budgetLine(org, spend, ceo),
       });
+      await reconcileOrg(this.deps, projectId, orgId, { triggers: this.deps.companyModeEnabled() });
+      return this.detail(projectId, orgId, userId);
     });
-    await this.scheduler.reconcile(projectId, orgId);
-    const detail = await this.detail(projectId, orgId, userId);
     // LAST: the CEO's plugins' server modules may re-assemble the App, and the first run and the
     // reconcile above are this generation's to start.
     await this.deps.agents.ensureModules?.(projectId, ceo, DEFAULT_EMPLOYEE_PLUGINS, actor);
@@ -697,8 +699,8 @@ export class OrganizationService {
    * no directory — the same state a hand-removed directory always was.
    */
   async delete(projectId: string, orgId: string): Promise<void> {
-    await this.requireOrg(projectId, orgId);
     await this.scheduler.withLock(projectId, orgId, async () => {
+      await this.requireOrg(projectId, orgId);
       await this.deps.store.trash(projectId, orgId, new Date(this.now()).toISOString());
       this.deps.cache.deleteOrg(projectId, orgId);
     });

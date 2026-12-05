@@ -4,16 +4,18 @@
  *
  * Scenarios: handshake auth (cookie, origin, ownership), the Restore-first attach
  * contract, reattach fidelity, multi-client behaviour, size ownership, exit notification,
- * and hostile-input tolerance. These are the promises the web dock and /terminal page are
- * built on.
+ * and hostile-input tolerance. Deleting a Session closes all attached terminal streams;
+ * ordinary shell exit reports the exit code and leaves the final screen attachable.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { serve } from "@hono/node-server";
+import { once } from "node:events";
 import type { Server as HttpServer } from "node:http";
 import type { Socket as NetSocket } from "node:net";
 import { WebSocket } from "ws";
 import { createTestApp, loginAdmin, provisionUser, apiClient } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
+import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import {
   TerminalStreamOpcode,
@@ -99,10 +101,16 @@ interface TerminalInfoJson {
   alive: boolean;
 }
 
-async function createTerminal(cols = 80, rows = 24): Promise<TerminalInfoJson> {
+async function createTerminal(cols = 80, rows = 24, sessionId?: string): Promise<TerminalInfoJson> {
   // Pinned to /bin/sh: the default (the developer's login shell) may repaint prompts or
   // flip terminal modes on its own, which would make mode/restore assertions racy.
-  const res = await api.post("/api/terminals", { cwd: "~", cols, rows, shell: "/bin/sh" });
+  const res = await api.post("/api/terminals", {
+    cwd: "~",
+    cols,
+    rows,
+    shell: "/bin/sh",
+    sessionId,
+  });
   expect(res.status).toBe(201);
   return (await res.json()) as TerminalInfoJson;
 }
@@ -806,17 +814,52 @@ describePty("terminal stream robustness", () => {
   );
 
   it(
+    "closes every attached viewer when the Session is deleted",
+    async () => {
+      const sessionId = uniqueSessionId();
+      t.deps.sessionsRepo.insert(sessionRow(sessionId, { workspace: t.root }));
+      const terminal = await createTerminal(80, 24, sessionId);
+      const first = await attach(terminal.id);
+      let second: StreamClient | undefined;
+      try {
+        second = await attach(terminal.id);
+        const viewers = [first, second];
+        await Promise.all(
+          viewers.map((client) =>
+            client.waitFor(() => client.restoreText() !== "", "attach restore"),
+          ),
+        );
+        const signal = AbortSignal.timeout(5_000);
+        const closed = viewers.map(({ ws }) => once(ws, "close", { signal }));
+        const [deleted] = await Promise.all([api.delete(`/api/sessions/${sessionId}`), ...closed]);
+
+        expect(deleted.status).toBe(204);
+        expect((await api.get(`/api/terminals/${terminal.id}`)).status).toBe(404);
+        for (const client of viewers) {
+          expect(client.frames.some((f) => f.opcode === TerminalStreamOpcode.Exit)).toBe(false);
+        }
+      } finally {
+        await Promise.all([first.close(), second?.close()]);
+      }
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
     "notifies attached clients when the shell exits, and the screen stays attachable",
     async () => {
       const terminal = await createTerminal();
       const client = await attach(terminal.id);
       try {
         await runAndWait(client, "echo exit-scenario-marker", "exit-scenario-marker");
-        client.sendInput("exit\r");
+        client.sendInput("exit 7\r");
         await client.waitFor(
           () => client.frames.some((f) => f.opcode === TerminalStreamOpcode.Exit),
           "exit frame",
         );
+        const exit = client.frames.find((f) => f.opcode === TerminalStreamOpcode.Exit);
+        expect(JSON.parse(exit!.text)).toMatchObject({ exitCode: 7 });
+        expect(client.ws.readyState).toBe(WebSocket.OPEN);
       } finally {
         await client.close();
       }

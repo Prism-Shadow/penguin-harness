@@ -803,15 +803,18 @@ export class AgentService implements AgentLifecycle {
         `Agent id must be 2–64 characters: ${SEMANTIC_ID_RULE}; ${NEW_ID_RULE}.`,
       );
     }
+    const dir = agentDir(this.root, projectId, agentId);
+    const agentExists = () =>
+      new HttpError(409, "agent_exists", `Agent id is already taken: ${agentId}.`, undefined, {
+        agentId,
+      });
     const taken =
       this.agents.exists(projectId, agentId) ||
-      (await fs.stat(agentDir(this.root, projectId, agentId)).then(
+      (await fs.stat(dir).then(
         () => true,
         () => false,
       ));
-    if (taken) {
-      throw new HttpError(409, "agent_exists", `Agent id is already taken: ${agentId}.`);
-    }
+    if (taken) throw agentExists();
     refuseReservedAgentId(agentId);
     const displayName = name ?? agentId;
     // Both sources are resolved before a single file is written, so a name that has since left the
@@ -830,8 +833,17 @@ export class AgentService implements AgentLifecycle {
     const directorySeed = directory
       ? await this.directorySkills.resolve(directory.path, directory.names)
       : [];
-    await this.hostCreateAgent({ root: this.root, projectId, agentId });
+    // Core creates or loads an Agent. Claim the id first so only this request can
+    // initialize it or remove its files if initialization fails.
+    await fs.mkdir(agentsDir(this.root, projectId), { recursive: true });
     try {
+      await fs.mkdir(dir);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      throw agentExists();
+    }
+    try {
+      await this.hostCreateAgent({ root: this.root, projectId, agentId });
       if (archive !== undefined) {
         // No pre-import snapshot: it protects existing State, and this Agent has none yet.
         await this.snapshots.importArchive(projectId, agentId, archive, { preSnapshot: false });
@@ -853,9 +865,7 @@ export class AgentService implements AgentLifecycle {
     } catch (err) {
       // If initialization fails partway through, clean up the directory: an orphaned
       // directory would make retries with this agent id 409 forever.
-      await fs
-        .rm(agentDir(this.root, projectId, agentId), { recursive: true, force: true })
-        .catch(() => {});
+      await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
       throw err;
     }
     const createdAt = new Date().toISOString();

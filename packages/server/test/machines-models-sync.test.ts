@@ -699,4 +699,37 @@ describe("syncModelsToMachine, against a running server", () => {
       await machine.cleanup();
     }
   });
+
+  it("omits an unused legacy unsupported group clientType while preserving credentials", () => {
+    const emptyRemote: ModelsResponse = { models: [], providers: {} };
+    const pinned = planModelSync(
+      {
+        models: [{ provider: "my-lab", model_id: "m1", client_type: "openai-responses" }],
+        providers: {
+          "my-lab": {
+            base_url: "https://lab.example/v1",
+            api_key: "sk-lab",
+            client_type: "legacy-wire",
+          },
+        },
+      },
+      emptyRemote,
+    );
+    expect(pinned.providers).toEqual({
+      "my-lab": { baseUrl: "https://lab.example/v1", apiKey: "sk-lab" },
+    });
+
+    const inherited = planModelSync(
+      {
+        models: [{ provider: "my-lab", model_id: "m2" }],
+        providers: {
+          "my-lab": { base_url: "https://lab.example/v1", client_type: "legacy-wire" },
+        },
+      },
+      emptyRemote,
+    );
+    expect(inherited.providers).toEqual({
+      "my-lab": { baseUrl: "https://lab.example/v1", clientType: "legacy-wire" },
+    });
+  });
 });

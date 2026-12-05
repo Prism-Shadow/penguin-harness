@@ -145,7 +145,7 @@ function parseProviderUpdate(value: unknown, label: string): ProviderConnectionU
     if (p.clientType !== null && (typeof p.clientType !== "string" || p.clientType.length > 64)) {
       throw badRequest(`${label}.clientType must be null or a string of at most 64 characters.`);
     }
-    update.clientType = p.clientType ? p.clientType : null;
+    update.clientType = p.clientType?.trim() || null;
   }
   if (p.apiKey !== undefined) {
     if (typeof p.apiKey !== "string" || p.apiKey.trim().length === 0) {
@@ -205,9 +205,9 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
       if (typeof m.clientType !== "string" || m.clientType.length > 64) {
         throw badRequest(`models[${i}].clientType must be a string of at most 64 characters.`);
       }
-      // An empty string is treated as "unspecified", leaving MMSP to route by the vendor
-      // family the modelId begins with.
-      if (m.clientType) entry.clientType = m.clientType;
+      // A blank row override follows its group's protocol, then inference from the model id.
+      const clientType = m.clientType.trim();
+      if (clientType) entry.clientType = clientType;
     }
     if (m.vision !== undefined) {
       if (typeof m.vision !== "boolean") {
