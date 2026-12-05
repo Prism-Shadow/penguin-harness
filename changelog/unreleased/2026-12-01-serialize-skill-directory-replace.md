@@ -11,4 +11,4 @@ Concurrent requests that install or replace the same skill, plugin skill, or hoo
 
 ## Details
 
-- `replaceSkillDirectory` now stages each write in a unique `.<name>.incoming.<uuid>` directory, moves any existing directory aside with a single `rename` before swapping the staged tree in (retrying on rename contention without an in-process lock), and cleans up moved-aside and failed staging directories so concurrent installs complete cleanly with no leftovers.
+- `replaceSkillDirectory` now stages each write in a unique `.incoming.<uuid>` directory, moves any existing directory aside with a single `rename` before swapping the staged tree in (retrying on rename contention without an in-process lock, restoring the backup on publish failure), and performs best-effort cleanup of superseded and failed staging directories.

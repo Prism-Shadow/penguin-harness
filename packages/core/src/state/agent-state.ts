@@ -588,12 +588,13 @@ async function pathExists(p: string): Promise<boolean> {
  * subdirectories created as needed).
  *
  * Lock-free across concurrent writers (including across processes and HMR generations): each
- * call writes into its own dot-prefixed staging sibling (`.<name>.incoming.<uuid>`, skipped by
- * listings), moves any existing directory aside with a single `rename(dir, .<name>.old.<uuid>)`,
- * and renames the staged tree into place. Moving aside instead of running a recursive `rm`
- * shrinks the absence window to two renames; if another concurrent writer places `dir` in
+ * call writes into its own dot-prefixed staging sibling (`.incoming.<uuid>`, skipped by
+ * listings), moves any existing directory aside with a single `rename(dir, .old.<uuid>)`
+ * (falling back to `rm` on OverlayFS `EXDEV`), and renames the staged tree into place. Moving
+ * aside shrinks the absence window to two renames; if another concurrent writer places `dir` in
  * between, the swap retries with a fresh move-aside so last-writer-wins with a coherent tree.
- * Every moved-aside directory is removed in `finally`.
+ * The last moved-aside backup is retained until swap succeeds or another writer populates `dir`,
+ * and is restored on failure so a failed publish never drops the previous good install.
  *
  * Shared with the server's archive-import route, which installs the same directory from a zip.
  */
@@ -601,34 +602,43 @@ export async function replaceSkillDirectory(
   dir: string,
   files: Iterable<[string, string | Uint8Array]>,
 ): Promise<void> {
-  const target = path.resolve(dir);
   // A new directory takes no name Windows refuses; one already on disk is replaced as it is.
-  const name = path.basename(target);
-  if (isWindowsReservedName(name) && !(await pathExists(target))) {
+  const name = path.basename(dir);
+  if (isWindowsReservedName(name) && !(await pathExists(dir))) {
     throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
   }
-  const parent = path.dirname(target);
-  const staging = path.join(parent, `.${name}.incoming.${randomUUID()}`);
+  const parent = path.dirname(dir);
+  const staging = path.join(parent, `.incoming.${randomUUID()}`);
   const trash: string[] = [];
+  let backup: string | null = null;
   let swapped = false;
   try {
     await fs.mkdir(staging, { recursive: true });
-    await Promise.all(
+    // Wait for every sibling write to settle before `finally` removes `staging`, so a late
+    // recursive `mkdir` cannot recreate the directory after cleanup on partial failure.
+    const results = await Promise.allSettled(
       [...files].map(async ([rel, data]) => {
         const file = path.join(staging, rel);
         await fs.mkdir(path.dirname(file), { recursive: true });
         await fs.writeFile(file, data);
       }),
     );
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    if (failed !== undefined) throw failed.reason;
+
     for (let attempt = 0; ; attempt++) {
-      const aside = path.join(parent, `.${name}.old.${randomUUID()}`);
-      let moved = false;
+      const aside = path.join(parent, `.old.${randomUUID()}`);
       try {
-        await fs.rename(target, aside);
-        moved = true;
+        await fs.rename(dir, aside);
+        // Only discard an earlier backup once a newer live directory has replaced it.
+        if (backup !== null) trash.push(backup);
+        backup = aside;
       } catch (err) {
         const code = (err as NodeJS.ErrnoException | null)?.code;
-        if (code !== "ENOENT") {
+        if (code === "EXDEV") {
+          // OverlayFS lower-layer directories can reject same-parent rename with EXDEV.
+          await fs.rm(dir, { recursive: true, force: true });
+        } else if (code !== "ENOENT") {
           if (isMoveAsideContention(err) && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
             await new Promise((r) => setTimeout(r, 5));
             continue;
@@ -637,32 +647,38 @@ export async function replaceSkillDirectory(
         }
       }
       try {
-        await fs.rename(staging, target);
-        if (moved) trash.push(aside);
+        await fs.rename(staging, dir);
+        if (backup !== null) {
+          trash.push(backup);
+          backup = null;
+        }
         swapped = true;
         break;
       } catch (err) {
-        const contested = isRenameContention(err);
-        if (contested && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
-          if (moved) trash.push(aside);
+        if (isRenameContention(err) && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
           if (attempt >= 2) await new Promise((r) => setTimeout(r, Math.min(10, attempt)));
           continue;
-        }
-        if (moved) {
-          // Restore the old directory if nobody else replaced it; otherwise discard it.
-          const restored =
-            !(await pathExists(target)) &&
-            (await fs.rename(aside, target).then(
-              () => true,
-              () => false,
-            ));
-          if (!restored) trash.push(aside);
         }
         throw err;
       }
     }
   } finally {
     if (!swapped) {
+      if (backup !== null) {
+        if (await pathExists(dir)) {
+          trash.push(backup);
+        } else {
+          // Restore the last good backup when `dir` is absent; if restoration itself fails and
+          // `dir` is still absent, leave the backup intact rather than deleting the only copy.
+          const restored = await fs.rename(backup, dir).then(
+            () => true,
+            () => false,
+          );
+          if (!restored && (await pathExists(dir))) {
+            trash.push(backup);
+          }
+        }
+      }
       await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
     }
     if (trash.length > 0) {
