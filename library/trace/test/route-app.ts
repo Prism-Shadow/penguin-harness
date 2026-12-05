@@ -15,9 +15,13 @@ import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import { agentTracesRoutes, historyLinesRoutes, historyRoutes } from "../src/routes.js";
-import { sessionMessages, sessionTraceImage } from "../src/session-history.js";
-import type { SessionHistoryDeps } from "../src/session-history.js";
-import type { HistoryChannels, HistorySessions } from "../src/session-history.js";
+import {
+  sessionMessages,
+  sessionTraceImage,
+  type HistoryChannels,
+  type HistorySessions,
+  type SessionHistoryDeps,
+} from "../src/session-history.js";
 import { makeTempRoot, makeTraceHarness, removeTempRoot } from "./helpers.js";
 
 /** The user shape the auth middleware injects, as the http package's AppEnv carries it. */
