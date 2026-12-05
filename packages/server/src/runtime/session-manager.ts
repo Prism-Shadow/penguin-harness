@@ -701,8 +701,8 @@ export class SessionManager {
   }
   /** Per-Session mutex (serializes get-or-load and status flips); auto-cleaned once the chain drains. */
   private readonly locks: Map<string, Promise<unknown>>;
-  /** Sessions currently executing inside withLock (cleared synchronously before the lock Promise resolves). */
-  private readonly activeLocks = new Set<string>();
+  /** Sessions currently executing inside withLock (cleared synchronously before the lock Promise resolves; shared across swaps). */
+  private readonly activeLocks: Set<string>;
   private readonly log: (line: string) => void;
   /** Graceful-shutdown flag: once set, new Tasks/compactions are rejected (503). */
   private closed = false;
@@ -746,6 +746,7 @@ export class SessionManager {
     this.deletingAgents = state.deletingAgents;
     this.deletingSessions = state.deletingSessions;
     this.attachedResources = state.attachedResources ??= new Map();
+    this.activeLocks = state.activeLocks ??= new Set();
     this.agentGenerations = state.agentGenerations;
     this.liveTail = state.liveTail;
     this.log = deps.log ?? ((line) => console.error(line));
@@ -2771,9 +2772,13 @@ export class SessionManager {
       disposers = new Set();
       this.attachedResources.set(sessionId, disposers);
     }
-    disposers.add(dispose);
+    let detached = false;
+    const entry = (): void => dispose();
+    disposers.add(entry);
     return () => {
-      disposers.delete(dispose);
+      if (detached) return;
+      detached = true;
+      disposers.delete(entry);
       if (disposers.size === 0 && this.attachedResources.get(sessionId) === disposers) {
         this.attachedResources.delete(sessionId);
       }

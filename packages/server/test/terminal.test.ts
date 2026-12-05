@@ -737,12 +737,23 @@ describePty("terminal API", () => {
         t.deps.manager.endSessionDeletion(to);
       }
 
-      // A repeated detach must not erase a newer attachment under the same Session id.
+      // A repeated detach must neither erase a re-attached same callback nor a replacement bucket.
       const keepAlive = vi.fn();
-      const staleDetach = t.deps.manager.attachResource(to, () => {});
-      staleDetach();
+      const staleSameBucket = t.deps.manager.attachResource(to, keepAlive);
+      staleSameBucket();
       const liveDetach = t.deps.manager.attachResource(to, keepAlive);
-      staleDetach();
+      staleSameBucket();
+
+      const fresh = uniqueSessionId();
+      t.deps.sessionsRepo.insert(sessionRow(fresh, { workspace: t.root }));
+      const freshDispose = vi.fn();
+      const staleBucket = t.deps.manager.attachResource(fresh, () => {});
+      staleBucket();
+      const freshDetach = t.deps.manager.attachResource(fresh, freshDispose);
+      staleBucket();
+      expect((await api.delete(`/api/sessions/${fresh}`)).status).toBe(204);
+      expect(freshDispose).toHaveBeenCalledTimes(1);
+      freshDetach();
 
       expect((await api.delete(`/api/sessions/${to}`)).status).toBe(204);
       expect(keepAlive).toHaveBeenCalledTimes(1);
