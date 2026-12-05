@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { userText } from "@prismshadow/penguin-core";
-import { isHumanInput } from "../src/runtime/session-manager.js";
+import { isHumanInput } from "../src/session-manager.js";
 
 describe("isHumanInput", () => {
   it("is true for a person's message, with or without an explicit sender", () => {

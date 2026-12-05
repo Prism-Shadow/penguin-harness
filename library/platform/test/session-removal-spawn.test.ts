@@ -8,9 +8,9 @@ import { Environment, requestBegin, toolCall, userText } from "@prismshadow/peng
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "../src/runtime/channel.js";
-import { SessionSources } from "../src/runtime/session-sources.js";
-import { SessionManager } from "../src/runtime/session-manager.js";
+import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import { SessionManager } from "../src/session-manager.js";
 import { fakeSession, sessionRow } from "./fixtures/session.js";
 
 const gate = () => {
