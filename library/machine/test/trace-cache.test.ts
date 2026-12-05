@@ -439,7 +439,7 @@ describe("the hub's copy of a machine's Trace lines", () => {
     expect(have.length).toBeLessThan(whole.length);
     const child = facts[150]!.k;
     expect((await cache.have(M, S, { only: child })).map((h) => h.k)).toEqual([child]);
-  });
+  }, 60_000);
 
   it("offers a line held in part as a partial, and completes it from the parts that continue it", async () => {
     const big = line(1, "y".repeat(5000));

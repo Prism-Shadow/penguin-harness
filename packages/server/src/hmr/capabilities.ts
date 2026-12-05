@@ -36,7 +36,7 @@ import {
   Proxy,
   ResourceGroups,
 } from "@prismshadow/penguin-library-http/host-ports";
-import type { ChannelHub, Channel } from "../runtime/channel.js";
+import type { ChannelHub, Channel } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ProxySettings } from "../net/proxy.js";
 import type { HmrHost, Hmr as HmrControlOf } from "@prismshadow/penguin-hmr";
 import type { PlatformApi } from "./platform.js";

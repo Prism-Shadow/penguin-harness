@@ -67,7 +67,7 @@ import {
   SessionEnv,
   Sessions,
   SessionServiceIface,
-} from "./runtime/session-manager.js";
+} from "@prismshadow/penguin-library-platform/session-manager";
 import {
   GlobalFetch,
   UpdateCheckService,
@@ -95,11 +95,11 @@ import { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/re
 import { MessagingConversationsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-conversations";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
-import { AgentStateStore } from "./runtime/agent-state.js";
-import { SessionSources } from "./runtime/session-sources.js";
-import { SessionDriverRegistry } from "./runtime/session-drivers.js";
-import { ErrorRecorder } from "./runtime/error-recorder.js";
-import { UsageRecorder } from "./runtime/usage-recorder.js";
+import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import { SessionDriverRegistry } from "@prismshadow/penguin-library-session/runtime/session-drivers";
+import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
+import { UsageRecorder } from "@prismshadow/penguin-library-observability/usage-recorder";
 import { UsageServiceProvider } from "./services/usage-service.js";
 import { ProjectConfigServiceProvider } from "./services/project-config-service.js";
 import { ModelOAuthProvider } from "./services/model-oauth-service.js";
@@ -113,8 +113,12 @@ import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
 import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
 import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";
-import { AdminService } from "./services/admin-service.js";
-import { Scheduler, ScheduleSessionCreator, ScheduleTaskRunner } from "./runtime/scheduler.js";
+import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
+import {
+  Scheduler,
+  ScheduleSessionCreator,
+  ScheduleTaskRunner,
+} from "@prismshadow/penguin-library-platform/scheduler";
 import { AgentConfigServiceProvider } from "./services/agent-config-service.js";
 import { SnapshotServiceProvider } from "./services/snapshot-service.js";
 import { AgentRoutes } from "./services/agent-routes.js";
@@ -123,15 +127,19 @@ import { DeletingFoldersService } from "./services/deleting-folders.js";
 import { RootDataLayout } from "./services/data-layout.js";
 import { DataLayout } from "./mechanisms/data-layout.js";
 import { DeletingFolders } from "./mechanisms/deleting-folders.js";
-import { SessionActivity } from "./runtime/session-activity.js";
+import { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
 import { MemoryServiceProvider } from "./services/memory-service.js";
-import { ProjectsRoutes } from "./http/routes/dirs.js";
-import { SandboxModule } from "./sandbox/service.js";
+import { ProjectsRoutes } from "@prismshadow/penguin-library-workspace/dirs-routes";
+import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import { SandboxSettings } from "./sandbox/settings-store.js";
 import { SandboxSettingsStatus } from "./sandbox/settings-status.js";
 import { SchedulerRoutes } from "./http/routes/schedules.js";
 import { Machines, MachinesModule } from "./machines/service.js";
-import { OrganizationModule, OrgScheduler, OrgService } from "./runtime/organization/service.js";
+import {
+  OrgScheduler,
+  OrgService,
+} from "@prismshadow/penguin-library-organization/runtime/service";
+import { OrganizationModule } from "./runtime/organization/module.js";
 import { OrgRoutes } from "./http/routes/organizations.js";
 import { OrgRuns, OrgSessions } from "@prismshadow/penguin-library-organization/runtime/deps";
 import { TerminalRelay } from "@prismshadow/penguin-library-machine/terminal-relay";
@@ -142,7 +150,7 @@ import { ProjectAdminRoutes } from "./http/routes/projects.js";
 import { AdminRoutes } from "./http/routes/admin.js";
 import { MeRoutes } from "./http/routes/me.js";
 import { AuthRoutes } from "./http/routes/auth.js";
-import { RemoteRoutes } from "./http/routes/remote.js";
+import { RemoteRoutes } from "@prismshadow/penguin-library-setting/remote-routes";
 import {
   DesktopPrivacySettingsRoutes,
   DesktopRoutes,
@@ -151,7 +159,7 @@ import {
   DesktopWindowRoutes,
 } from "./http/routes/desktop.js";
 import { CommandRoutes } from "./http/routes/command.js";
-import { InstallRoutes } from "./http/routes/install.js";
+import { InstallRoutes } from "@prismshadow/penguin-library-setting/install-routes";
 import { HandshakeRoutes } from "./http/routes/handshake.js";
 import { HmrRoutes } from "./hmr/routes.js";
 import { EventsRoutes } from "./http/routes/events.js";
@@ -174,17 +182,17 @@ import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-settin
 import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { PluginModulesServiceProvider } from "./services/plugin-modules.js";
-import { PluginModuleRoutes } from "./http/routes/plugin-modules.js";
-import { SuggestIdRoutes } from "./http/routes/suggest-id.js";
+import { PluginModuleRoutes } from "@prismshadow/penguin-library-plugin/routes/plugin-modules";
+import { SuggestIdRoutes } from "@prismshadow/penguin-library-project/suggest-id";
 import { PluginMarketRoutes } from "./http/routes/plugin-market.js";
-import { SemanticIdModule } from "./services/semantic-id-kinds.js";
-import { StartPageModule } from "./http/routes/start-page.js";
-import { AppData, SystemAgentAppData } from "./services/app-data.js";
+import { SemanticIdModule } from "@prismshadow/penguin-library-project/semantic-id-kinds";
+import { StartPageModule } from "@prismshadow/penguin-library-setting/start-page";
+import { AppData, SystemAgentAppData } from "@prismshadow/penguin-library-setting/app-data";
 import { AppSeeds, HostAppSeeds } from "./services/app-seeds.js";
 import { AgentTasks, HostAgentTasksProvider } from "./services/agent-tasks.js";
 import { AgentSkills, InstalledAgentSkillsProvider } from "./services/agent-skills.js";
-import { LanguageRoutes } from "./http/routes/languages.js";
-import { Languages, LanguagesModule } from "./languages/service.js";
+import { LanguageRoutes } from "@prismshadow/penguin-library-setting/languages-routes";
+import { Languages, LanguagesModule } from "@prismshadow/penguin-library-setting/languages-service";
 import { TerminalModule } from "./terminal/manager.js";
 import { SessionApiRoutes } from "./http/routes/sessions.js";
 import {
@@ -205,9 +213,9 @@ import {
   SessionIndex,
   SessionOrigins,
 } from "@prismshadow/penguin-library-session";
-import { Workbenches } from "./mechanisms/workbenches.js";
-import { WorkbenchService } from "./workbenches/service.js";
-import { AgentStateHistoryModule } from "./workbenches/engines.js";
+import { Workbenches } from "@prismshadow/penguin-library-workbench";
+import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
+import { AgentStateHistoryModule } from "@prismshadow/penguin-library-workbench/engines";
 import { WorkbenchPlatformTableProvider, WorkbenchRoutes } from "./workbenches/routes.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import {
@@ -218,7 +226,12 @@ import {
   UsageStore,
 } from "@prismshadow/penguin-library-observability";
 import { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
-import { AgentConfig, AgentLifecycle, Memory, Snapshots } from "./mechanisms/agents.js";
+import {
+  AgentConfig,
+  AgentLifecycle,
+  Memory,
+  Snapshots,
+} from "@prismshadow/penguin-library-agent/contract";
 import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
 import { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import {

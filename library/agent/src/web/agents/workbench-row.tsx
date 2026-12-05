@@ -9,7 +9,8 @@
  * - The Enable label toggles its switch. "More" offers reload, version history, export and removal.
  */
 import type { ReactNode } from "react";
-import type { IconRef, WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import { ICONS, ImageIcon } from "@prismshadow/penguin-ui";
 import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 

@@ -60,12 +60,12 @@
  */
 import { useId, useState, type ReactNode } from "react";
 
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
-  AgentSummary,
   PluginArt,
   PluginItem,
   QuickStartItem,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   AgentAvatar,
   Button,

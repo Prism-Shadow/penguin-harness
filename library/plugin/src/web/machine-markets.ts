@@ -5,11 +5,8 @@
  * a machine out of reach keeps its cards. Which rows they make, and where each row's actions go,
  * is market-rows.ts.
  */
-import type {
-  InstalledPluginsResponse,
-  PluginGroupItem,
-  PluginIndexEntry,
-} from "@prismshadow/penguin-server/api";
+import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
+import type { PluginGroupItem, PluginIndexEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 import { createCatalogStore, useMachineCatalogs } from "@prismshadow/penguin-web/internal";
 import type { MachineMarketData } from "./market-rows";

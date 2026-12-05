@@ -483,6 +483,41 @@ export interface ServerSettingsResponse {
   settings: ServerSettings;
 }
 
+/** PUT body: every field optional, omitted fields keep their current value (mirrors prefs). */
+export interface ServerSettingsUpdateRequest {
+  terminalMaxOpen?: number;
+  browserMaxOpen?: number;
+  proxyForApp?: boolean;
+  proxyForAgent?: boolean;
+  /** Company mode master switch; see `ServerSettings.companyMode`. */
+  companyMode?: boolean;
+  /** Chrome extension switch; see `ServerSettings.browserExtensionsEnabled`. */
+  browserExtensionsEnabled?: boolean;
+  /** Agent API switch; see `ServerSettings.agentApiEnabled`. */
+  agentApiEnabled?: boolean;
+  /**
+   * New proxy address. Accepted forms: any proxy URL undici's dispatcher takes —
+   * `http://`, `https://`, `socks5://` / `socks://`, credentials allowed — or bare
+   * `host[:port]` (normalized to `http://…`; only normalized values are stored, and the
+   * response echoes the stored form). Empty/whitespace-only or null clears the address
+   * (follow the environment variables); anything else is 400 `invalid_proxy_url`.
+   */
+  proxyUrl?: string | null;
+  /**
+   * New per-file attachment cap in whole MB. Must be an integer between 1 and 200; anything else
+   * — a fraction, a string, 102400 for "100GB" — is 400 `invalid_attachment_limit` and writes
+   * nothing.
+   */
+  attachmentMaxMb?: number;
+  /**
+   * New per-message total attachment cap in whole MB. Same 1..200 integer range, and additionally
+   * must not be below the *effective* per-file cap (the value in the same PUT, or the stored one
+   * when this PUT does not change it) — a total below the per-file cap would make a legal single
+   * attachment unsendable. Violations are 400 `invalid_attachment_limit`.
+   */
+  attachmentTotalMb?: number;
+}
+
 /**
  * The endpoints the proxy reachability probe covers. A fixed list: the route takes a provider
  * id from this set and never a URL, so nothing a caller sends decides what the server fetches.

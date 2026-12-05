@@ -12,49 +12,54 @@
 import type {
   AgentApiSettings,
   AppCenterResponse,
-  WorkbenchInfo,
-  AppCenterShortcut,
-  AgentConfigResponse,
   AgentSummary,
   ChatDefaultsDto,
   CommandPolicyDto,
-  DirListResponse,
-  HookItem,
-  InstalledPluginsResponse,
-  PluginModuleRequest,
-  PluginModuleStatus,
-  MachinesResponse,
   MeResponse,
   MemberInfo,
-  MemoryFileResponse,
-  MemoryFolderFile,
-  MemoryOverviewResponse,
   ModelEffectiveConnection,
   ModelInfo,
-  MarketPopularity,
   ModelsResponse,
-  PluginArt,
-  PluginConfigEntry,
-  PluginIndexResponse,
-  PluginItem,
-  PluginLibraryResponse,
-  PluginMarketResponse,
-  ProjectScheduleItem,
   ProviderConnectionDto,
   ProjectSummary,
   ProxyProbeTargetsResponse,
   ServerSettings,
   SessionContextResponse,
   SessionInfo,
-  SkillMetadataItem,
   UiPrefs,
   UpdateCheckResponse,
   UsageErrorItem,
   UserInfo,
-  VaultResponse,
   VersionResponse,
-  WorkspaceFileEntry,
 } from "@prismshadow/penguin-server/api";
+import type {
+  AgentConfigResponse,
+  MemoryFileResponse,
+  MemoryFolderFile,
+  MemoryOverviewResponse,
+  VaultResponse,
+} from "@prismshadow/penguin-library-agent/types";
+import type {
+  DirListResponse,
+  InstalledPluginsResponse,
+  MachinesResponse,
+} from "@prismshadow/penguin-library-machine/contract";
+import type {
+  HookItem,
+  PluginModuleRequest,
+  PluginModuleStatus,
+  MarketPopularity,
+  PluginArt,
+  PluginConfigEntry,
+  PluginIndexResponse,
+  PluginItem,
+  PluginLibraryResponse,
+  PluginMarketResponse,
+  SkillMetadataItem,
+} from "@prismshadow/penguin-library-plugin/types";
+import type { ProjectScheduleItem } from "@prismshadow/penguin-library-session/schedules";
+import type { WorkbenchInfo, AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
+import type { WorkspaceFileEntry } from "@prismshadow/penguin-library-workspace/types";
 // The built-in catalog, as the app reads it (the same built module the app imports): the model
 // table and the group tables are what it seeds a Project with, so the app's "add new models"
 // badge stays quiet, and each row's effective connection is resolved by the same function the

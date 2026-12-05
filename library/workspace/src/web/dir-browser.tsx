@@ -16,7 +16,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
-import type { WorkspaceFileEntry } from "@prismshadow/penguin-server/api";
+import type { WorkspaceFileEntry } from "@prismshadow/penguin-library-workspace/types";
 import { FileBrowser, type FileBrowserPreview, type TreeToggle } from "@prismshadow/penguin-ui";
 import {
   filesApi,

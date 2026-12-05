@@ -34,6 +34,10 @@ export default defineConfig({
         find: "@prismshadow/penguin-library-setting",
         replacement: fileURLToPath(new URL("../setting/src", import.meta.url)),
       },
+      {
+        find: "@prismshadow/penguin-library-workspace",
+        replacement: fileURLToPath(new URL("../workspace/src", import.meta.url)),
+      },
     ],
   },
   test: {

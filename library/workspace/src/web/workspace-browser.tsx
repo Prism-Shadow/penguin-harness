@@ -105,7 +105,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import type { Components } from "react-markdown";
 
-import type { WorkspaceSearchHit } from "@prismshadow/penguin-server/api";
+import type { WorkspaceSearchHit } from "@prismshadow/penguin-library-workspace/types";
 import {
   ApiError,
   filesApi,

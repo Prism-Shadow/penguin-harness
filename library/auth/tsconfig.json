@@ -5,6 +5,7 @@
     "paths": {
       "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
       "@prismshadow/penguin-library-agent/types": ["../agent/src/types.ts"],
+      "@prismshadow/penguin-library-auth": ["./src/index.ts"],
       "@prismshadow/penguin-library-cli/server-lock": ["../cli/src/server-lock.ts"],
       "@prismshadow/penguin-library-db": ["../db/src/index.ts"],
       "@prismshadow/penguin-library-db/database": ["../db/src/database.ts"],
@@ -25,10 +26,25 @@
         "../model/src/model-catalog/catalog.ts"
       ],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
+      "@prismshadow/penguin-library-project/repos/projects": ["../project/src/repos/projects.ts"],
       "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"],
+      "@prismshadow/penguin-library-setting/attachment-limits": [
+        "../setting/src/attachment-limits.ts"
+      ],
+      "@prismshadow/penguin-library-setting/desktop-routes": ["../setting/src/desktop-routes.ts"],
       "@prismshadow/penguin-library-setting/desktop-service": ["../setting/src/desktop-service.ts"],
+      "@prismshadow/penguin-library-setting/keybindings": ["../setting/src/keybindings.ts"],
+      "@prismshadow/penguin-library-setting/repos/server-settings": [
+        "../setting/src/repos/server-settings.ts"
+      ],
+      "@prismshadow/penguin-library-setting/repos/ui-prefs": ["../setting/src/repos/ui-prefs.ts"],
       "@prismshadow/penguin-library-setting/types": ["../setting/src/types.ts"],
-      "@prismshadow/penguin-library-trace/history-stream": ["../trace/src/history-stream.ts"]
+      "@prismshadow/penguin-library-trace/history-stream": ["../trace/src/history-stream.ts"],
+      "@prismshadow/penguin-library-workspace/draft-shortcuts": [
+        "../workspace/src/draft-shortcuts.ts"
+      ],
+      "@prismshadow/penguin-library-workspace/drafts": ["../workspace/src/drafts.ts"],
+      "@prismshadow/penguin-library-workspace/user-drafts": ["../workspace/src/user-drafts.ts"]
     }
   },
   "include": ["src", "test"],

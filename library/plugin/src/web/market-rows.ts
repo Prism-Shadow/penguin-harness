@@ -24,11 +24,8 @@
  * or a module in another state there. A row from a machine carries `origin`, and its card names
  * the machine.
  */
-import type {
-  InstalledPluginsResponse,
-  PluginGroupItem,
-  PluginIndexEntry,
-} from "@prismshadow/penguin-server/api";
+import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
+import type { PluginGroupItem, PluginIndexEntry } from "@prismshadow/penguin-library-plugin/types";
 import type { InstallTarget } from "./plugin-card";
 import { moduleParts, pluginRows, type PluginRow } from "./plugin-groups";
 

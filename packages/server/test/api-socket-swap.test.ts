@@ -10,7 +10,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { WebSocket } from "ws";
 import type { Reassembly } from "../src/hmr/capabilities.js";
-import type { ApiSocketRef } from "../src/socket/ref.js";
+import type { ApiSocketRef } from "@prismshadow/penguin-library-terminal/socket-ref";
 import { createTestApp, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 

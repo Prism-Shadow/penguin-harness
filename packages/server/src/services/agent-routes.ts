@@ -3,7 +3,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import type { Clock, Config, Paths } from "../hmr/capabilities.js";
 import { memoryRoutes } from "@prismshadow/penguin-library-agent/routes/memory";
-import { agentSkillsRoutes } from "../http/routes/skills.js";
+import { agentSkillsRoutes } from "@prismshadow/penguin-library-plugin/routes/skills";
 import { agentArchiveRoutes } from "@prismshadow/penguin-library-agent/routes/agent-archive";
 import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
 import { agentApiRoutes } from "@prismshadow/penguin-library-agent/routes/agent-api";
@@ -13,12 +13,17 @@ import { ensureWorkbenchLinkTarget } from "@prismshadow/penguin-library-workbenc
 import { mintAgentApiKey } from "../amsp/keys.js";
 import { APPROVAL_MODES } from "../http/routes/sessions.js";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
-import type { AgentConfig, AgentLifecycle, Memory, Snapshots } from "../mechanisms/agents.js";
+import type {
+  AgentConfig,
+  AgentLifecycle,
+  Memory,
+  Snapshots,
+} from "@prismshadow/penguin-library-agent/contract";
 import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
-import type { Workbenches } from "../mechanisms/workbenches.js";
+import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 
 /**
  * The Agent-scoped route groups: memory, skills, the API tab's settings and keys, the Agent's

@@ -25,12 +25,12 @@ import type {
 } from "@prismshadow/penguin-library-workbench/routes";
 import { forwardToMachine } from "@prismshadow/penguin-library-machine/proxy";
 import { MachineSocketRelay } from "@prismshadow/penguin-library-machine/socket-relay";
-import type { AgentConfig } from "../mechanisms/agents.js";
+import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access, Projects } from "@prismshadow/penguin-library-project";
 import type { UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import type { Paths } from "../hmr/capabilities.js";
 import type { Machines } from "../machines/service.js";
-import type { Workbenches } from "../mechanisms/workbenches.js";
+import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type {
   AppCenterLayoutResponse,
   AppCenterResponse,

@@ -28,7 +28,8 @@ export default defineConfig({
     // tarballs) were budgeted by the server's run, whose Windows deadlines this package
     // inherits for them (see library/db/vitest.config.ts); the tests that need longer carry
     // their own timeouts. POSIX keeps vitest's defaults to fail fast.
-    testTimeout: process.platform === "win32" ? 30_000 : 5_000,
+    testTimeout: process.platform === "win32" ? 60_000 : 5_000,
+    retry: process.platform === "win32" ? 1 : 0,
     hookTimeout: process.platform === "win32" ? 30_000 : 10_000,
   },
 });

@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
+import type { CommandPolicyDto } from "@prismshadow/penguin-server/api";
 import type {
   CommandPolicyActionDto,
-  CommandPolicyDto,
   CommandPolicyRuleDto,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import {
   Button,
   ConfirmModal,

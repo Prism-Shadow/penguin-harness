@@ -1,8 +1,7 @@
 /**
- * The workbench routes' response shapes. The server's API contract module owns the public
- * DTOs; these are the same structures declared here so the routes need no import from the
- * server, and the server's contract module keeps the compile-time check that the two never
- * drift (see the server's workbenches route shim).
+ * The workbench routes' request and response shapes — the domain's own contract file. The
+ * server's API contract module re-exports them (type-only), so consumers of the server's
+ * `./api` path keep resolving every name here.
  */
 import type {
   AppCenterLayout,
@@ -11,9 +10,33 @@ import type {
   WorkbenchInfo,
 } from "./workbench.js";
 
+/**
+ * POST /api/projects/:p/agents/:a/workbenches/archive: import one workbench's source from an
+ * uploaded zip. Layout: package.json at the zip root (its `name` is then the id), or under exactly
+ * one top-level directory (the directory name is then the id); source only — `state.json`, dot
+ * entries and `node_modules/` are refused. An id whose folder has a package.json is 409
+ * `workbench_exists` (`details.workbenchId` names it) unless `overwrite`. GET
+ * …/workbenches/:id/archive is the matching export, which round-trips through this POST.
+ */
+export interface WorkbenchArchiveInstallRequest {
+  /** Base64-encoded zip archive (decoded size capped at 14MB, like the skill archive). */
+  dataBase64: string;
+  /** Replace the source of a workbench with that id (its state.json stays) instead of answering 409. */
+  overwrite?: boolean;
+}
+
 /** 201 of the workbench archive import: the workbench as its load left it (`error` set when the files do not load). */
 export interface WorkbenchArchiveInstallResponse {
   workbench: WorkbenchInfo;
+}
+
+/**
+ * PATCH /api/projects/:p/agents/:a/workbenches/:id/app-center: the App Center switch. Sets
+ * `penguin.appCenter.show` in the workbench's package.json (nothing else of it) and reloads it;
+ * 409 `workbench_manifest_invalid` when the package.json is not a JSON object to edit.
+ */
+export interface WorkbenchAppCenterRequest {
+  show: boolean;
 }
 
 /** The workbench as the reload after the App Center switch left it, `appCenter` read back from the file. */
@@ -30,6 +53,17 @@ export interface AppCenterResponse {
   unavailable?: AppCenterUnavailable;
   shortcuts: AppCenterShortcut[];
   /** The viewer's arrangement for this Project; null when they have none (the server's order). */
+  layout: AppCenterLayout | null;
+}
+
+/**
+ * PUT /api/projects/:p/app-center/layout: replaces the viewer's arrangement of the Project's App
+ * Center; `null` restores the server's order. 400 naming the rule a layout breaks, and nothing is
+ * stored: at most 500 items and 1000 app keys in all, each app key `<agentId>/<workbenchId>` (at
+ * most 200 characters) once, folder ids `[A-Za-z0-9_-]{1,32}` once each, folder names 1–40
+ * characters once trimmed (stored trimmed), up to 500 apps per folder. A lone app is promoted; an empty folder is omitted.
+ */
+export interface AppCenterLayoutRequest {
   layout: AppCenterLayout | null;
 }
 
@@ -61,7 +95,26 @@ export interface WorkbenchSidebarResponse {
   apps: AppCenterShortcut[];
 }
 
+/**
+ * PATCH /api/projects/:p/agents/:a/workbenches/:id/sidebar: the sidebar setting, any member of
+ * the Project. `show: false` writes the installation's `.hidden-from-sidebar` marker and `true`
+ * removes it; the source, its versions and its App Center declaration are untouched.
+ */
+export interface WorkbenchSidebarRequest {
+  show: boolean;
+}
+
 /** The workbench with its `showInSidebar` read back. */
 export interface WorkbenchSidebarSetResponse {
   workbench: WorkbenchInfo;
+}
+
+/**
+ * PUT /api/projects/:p/agents/:a/workbenches/enabled (the Agent-wide switch; answers
+ * `WorkbenchesResponse`) and PUT …/workbenches/:id/enabled (one workbench's switch; answers
+ * `{ workbench: WorkbenchInfo }`). Owner only. Turning a switch off unloads what it covers at
+ * once; turning it on loads it.
+ */
+export interface WorkbenchEnabledRequest {
+  enabled: boolean;
 }

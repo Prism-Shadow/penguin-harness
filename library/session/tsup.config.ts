@@ -2,6 +2,7 @@ import { defineConfig } from "tsup";
 
 export default defineConfig({
   entry: [
+    "src/contract.ts",
     "src/index.ts",
     "src/cli/index.ts",
     "src/repos/index.ts",

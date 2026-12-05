@@ -342,6 +342,31 @@ export interface DefaultModelResponse {
   defaultModel: ModelRefDto;
 }
 
+/**
+ * PUT /api/projects/:p/models/default (owner): narrow default-model switch — flips the same
+ * top-level `default_model` the models page's whole-table PUT writes, without resending the
+ * table (and thus without touching credentials). The pair must name a configured model
+ * entry, exactly like the whole-table route's defaultModel validation.
+ */
+export interface DefaultModelUpdateRequest {
+  provider: string;
+  modelId: string;
+}
+
+/**
+ * `POST /models/sync-presets` (owner): `add` adds the catalog's presets the Project lacks
+ * (retired rows never), as a new Project stores them, writes the catalog's
+ * `[providers.<id>]` table for a group that has neither rows nor a table yet, and seeds the
+ * added rows' promotions, touching nothing else; `restore` makes the model configuration a new
+ * Project's and keeps only the API keys: the presets in catalog order, the catalog's group
+ * tables, default model and promotions, no vision model, and every other row and every
+ * user-defined group deleted. Penguin Go included: its platform's next sync brings back the
+ * platform's own models and promotions.
+ */
+export interface PresetSyncRequest {
+  mode: PresetSyncMode;
+}
+
 export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   /** The balance reader and its 60 s cache, one per route group. */

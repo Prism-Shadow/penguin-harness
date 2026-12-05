@@ -57,8 +57,8 @@ export function bootCompanyCommands(): Promise<readonly CompanyCommand[]> {
   return bootCompanyCommandsWithTable(table);
 }
 
-export * from "./agents.js";
-export * from "./auth-session.js";
+export * from "@prismshadow/penguin-library-agent/cli";
+export * from "@prismshadow/penguin-library-auth/cli";
 export * from "@prismshadow/penguin-library-cli/console-input";
 export {
   type Connection,
@@ -70,15 +70,20 @@ export {
   resolveConnection,
 } from "@prismshadow/penguin-library-cli/connection";
 export * from "@prismshadow/penguin-library-cli/client";
-export * from "./table.js";
+export * from "@prismshadow/penguin-library-cli/table";
 export * from "@prismshadow/penguin-library-cli/cut-text";
-export * from "./zip-folder.js";
-export { resolveRootOption } from "./root-option.js";
-export * from "./lang-config.js";
-export * from "./commands/agent.js";
-export * from "./commands/cost.js";
-export * from "./commands/project.js";
-export * from "./commands/config.js";
+export * from "@prismshadow/penguin-library-cli/zip-folder";
+export { resolveRootOption } from "@prismshadow/penguin-library-cli/root-option";
+export {
+  applyLanguageToRc,
+  restartShell,
+  resolveShellRc,
+  upsertBlock,
+} from "@prismshadow/penguin-library-setting/cli/lang-config";
+export type { ShellKind, ShellRc } from "@prismshadow/penguin-library-setting/cli/lang-config";
+export * from "@prismshadow/penguin-library-observability/cli/cost";
+export * from "@prismshadow/penguin-library-observability/cli/cost.messages";
+export * from "@prismshadow/penguin-library-project/cli";
 export type {
   ClientMessages,
   ClientText,

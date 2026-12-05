@@ -15,12 +15,12 @@ import {
   PLUGIN_CATEGORIES,
   type PluginCategory,
 } from "@prismshadow/penguin-core/plugin-categories";
+import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
 import type {
-  InstalledPluginsResponse,
   PluginGroupItem,
   PluginIndexEntry,
   PluginItem,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import { S, localizedText } from "@prismshadow/penguin-web/internal";
 import { PLUGIN_STATUSES, type ModuleState, type PluginStatus } from "./plugin-status";
 

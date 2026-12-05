@@ -15,7 +15,7 @@
  * Nothing of the icon ever enters the page as markup.
  */
 import { GlyphIcon, ImageIcon, type CoverHue } from "@prismshadow/penguin-ui";
-import type { IconRef } from "@prismshadow/penguin-server/api";
+import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 import { BOOK_ICON } from "@prismshadow/penguin-web/internal";
 
 /**

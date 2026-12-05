@@ -21,12 +21,8 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import type {
-  MachineInfo,
-  MachinesResponse,
-  ModelInfo,
-  ModelsResponse,
-} from "@prismshadow/penguin-server/api";
+import type { ModelInfo, ModelsResponse } from "@prismshadow/penguin-server/api";
+import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import { useAgentSkills } from "@prismshadow/penguin-library-session/web/chat/use-agent-skills";
 import {
   forgetSessionMachines,
