@@ -3,9 +3,11 @@
  * every `@Component` / `@Module` class of a package into the kernel's signature-level form
  * (`kernel/sig.ts`) and write ONE `ifaces.json` per package.
  */
+import { buildCommand } from "@stricli/core";
 import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
+import { nonEmptyString, UsageError, type PenguinKitContext } from "../kit-context.js";
 import {
   buildModuleManifests,
   collectModuleClasses,
@@ -23,80 +25,116 @@ import {
 import { createNameResolvers, loadTypeScript, readInterfaceProject } from "./project.js";
 import { createTypeProjector } from "./type-projector.js";
 import type { CliOptions, GenIfacesHost, GenState, SlotCompanion } from "./types.js";
-export type { GenIfacesHost } from "./types.js";
+export type { CliOptions, GenIfacesHost } from "./types.js";
 
-function parseCliArgs(argv: readonly string[]): CliOptions {
-  const projects: string[] = [];
-  const sourceRoots: string[] = [];
-  const projectSourceRoots: string[] = [];
-  const excludeGlobs: string[] = [];
-  let outPath: string | null = null;
-  let componentsOut: string | null = null;
-  let checkOnly = false;
-  let rootModulesOnly = false;
-
-  const takeOperand = (flag: string, next: string | undefined): string => {
-    if (next === undefined || next === "" || next.startsWith("-")) {
-      console.error(`gen-ifaces: missing value for ${flag}`);
-      process.exit(2);
-    }
-    return next;
-  };
-
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
-    if (arg === "--project") {
-      projects.push(takeOperand(arg, argv[++i]));
-    } else if (arg === "--out") {
-      outPath = takeOperand(arg, argv[++i]);
-    } else if (arg === "--components-out") {
-      componentsOut = takeOperand(arg, argv[++i]);
-    } else if (arg === "--sources") {
-      sourceRoots.push(`${path.resolve(takeOperand(arg, argv[++i])).split(path.sep).join("/")}/`);
-    } else if (arg === "--project-sources") {
-      projectSourceRoots.push(
-        `${path.resolve(takeOperand(arg, argv[++i])).split(path.sep).join("/")}/`,
-      );
-    } else if (arg === "--exclude") {
-      excludeGlobs.push(path.resolve(takeOperand(arg, argv[++i])).split(path.sep).join("/"));
-    } else if (arg === "--check") {
-      checkOnly = true;
-    } else if (arg === "--root-modules") {
-      rootModulesOnly = true;
-    } else if (arg === "--help" || arg === "-h") {
-      console.log(
-        "usage: penguin-kit build [--project <tsconfig> ...] [--project-sources <dir>] [--out <ifaces.json>] [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
-      );
-      process.exit(0);
-    }
-  }
-
-  if (projects.length === 0 && fs.existsSync(path.resolve("tsconfig.json"))) {
-    projects.push("tsconfig.json");
-  }
-  if (outPath === null) outPath = "ifaces.json";
-
-  if (projects.length === 0) {
-    console.error(
-      "usage: penguin-kit build --project <tsconfig> [--project ...] [--project-sources <dir>] [--out <ifaces.json>] [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
-    );
-    process.exit(2);
-  }
-
-  return {
-    projects,
-    outPath,
-    componentsOut,
-    checkOnly,
-    rootModulesOnly,
-    sourceRoots,
-    projectSourceRoots,
-    excludeGlobs,
-  };
+interface BuildFlags {
+  readonly project?: readonly string[];
+  readonly out: string;
+  readonly componentsOut?: string;
+  readonly sources?: readonly string[];
+  readonly projectSources?: readonly string[];
+  readonly exclude?: readonly string[];
+  readonly check: boolean;
+  readonly rootModules: boolean;
 }
 
-export function runGenIfaces(argv: readonly string[], host: GenIfacesHost): void {
-  const options = parseCliArgs(argv);
+const normalizeDir = (dir: string): string => `${path.resolve(dir).split(path.sep).join("/")}/`;
+const normalizeGlob = (glob: string): string => path.resolve(glob).split(path.sep).join("/");
+
+/** Declarative Stricli command for `penguin-kit build` (and backward-compat `penguin-gen-ifaces`). */
+export const buildCmd = buildCommand<BuildFlags, [], PenguinKitContext>({
+  docs: {
+    brief: "Project interfaces and module manifests into ifaces.json",
+  },
+  parameters: {
+    flags: {
+      project: {
+        kind: "parsed",
+        parse: nonEmptyString,
+        variadic: true,
+        optional: true,
+        placeholder: "tsconfig",
+        brief: "TypeScript project file(s) to inspect (defaults to tsconfig.json)",
+      },
+      out: {
+        kind: "parsed",
+        parse: nonEmptyString,
+        default: "ifaces.json",
+        placeholder: "file",
+        brief: "Output path for projected ifaces.json",
+      },
+      componentsOut: {
+        kind: "parsed",
+        parse: nonEmptyString,
+        optional: true,
+        placeholder: "file",
+        brief: "Optional generated CLI command table output path",
+      },
+      sources: {
+        kind: "parsed",
+        parse: nonEmptyString,
+        variadic: true,
+        optional: true,
+        placeholder: "dir",
+        brief: "Restrict projection to source files under these directories",
+      },
+      projectSources: {
+        kind: "parsed",
+        parse: nonEmptyString,
+        variadic: true,
+        optional: true,
+        placeholder: "dir",
+        brief: "Allow projection of workspace sources linked under node_modules",
+      },
+      exclude: {
+        kind: "parsed",
+        parse: nonEmptyString,
+        variadic: true,
+        optional: true,
+        placeholder: "glob",
+        brief: "Exclude matching source file paths from projection",
+      },
+      check: {
+        kind: "boolean",
+        default: false,
+        brief: "Verify existing outputs are up to date without writing",
+      },
+      rootModules: {
+        kind: "boolean",
+        default: false,
+        brief: "Only emit manifests for modules declared in configured project roots",
+      },
+    },
+    aliases: {
+      p: "project",
+      o: "out",
+    },
+  },
+  func(flags) {
+    const projects = [...(flags.project ?? [])];
+    if (projects.length === 0 && fs.existsSync(path.resolve("tsconfig.json"))) {
+      projects.push("tsconfig.json");
+    }
+    if (projects.length === 0) {
+      return new UsageError("penguin-kit build: no tsconfig.json found; pass --project <tsconfig>");
+    }
+    runGenIfaces(
+      {
+        projects,
+        outPath: flags.out,
+        componentsOut: flags.componentsOut ?? null,
+        checkOnly: flags.check,
+        rootModulesOnly: flags.rootModules,
+        sourceRoots: (flags.sources ?? []).map(normalizeDir),
+        projectSourceRoots: (flags.projectSources ?? []).map(normalizeDir),
+        excludeGlobs: (flags.exclude ?? []).map(normalizeGlob),
+      },
+      this.host,
+    );
+  },
+});
+
+export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
   const tsMod = loadTypeScript();
   const names = createNameResolvers();
 

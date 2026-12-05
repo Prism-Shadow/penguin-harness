@@ -652,7 +652,7 @@ export default { modules: [ParityComp] } satisfies Plugin;
         { cwd: dir, encoding: "utf8" },
       );
       expect(badFlag.status).toBe(2);
-      expect(badFlag.stderr).toContain("missing value for --components-out");
+      expect(badFlag.stderr).toContain("Expected input for flag --components-out");
 
       // Missing operand before --check must NOT swallow --check as a file path or overwrite stale output
       fs.writeFileSync(path.join(dir, "ifaces.json"), "stale\n");
@@ -662,7 +662,7 @@ export default { modules: [ParityComp] } satisfies Plugin;
         { cwd: dir, encoding: "utf8" },
       );
       expect(swallowedCheck.status).toBe(2);
-      expect(swallowedCheck.stderr).toContain("missing value for --components-out");
+      expect(swallowedCheck.stderr).toContain("Expected input for flag --components-out");
       expect(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8")).toBe("stale\n");
       expect(fs.existsSync(path.join(dir, "--check"))).toBe(false);
     },

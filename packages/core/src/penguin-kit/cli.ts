@@ -17,7 +17,7 @@ import {
   parsePluginTable,
 } from "../plugin/table.js";
 
-runPenguinKit(process.argv.slice(2), {
+await runPenguinKit(process.argv.slice(2), {
   parsePluginTable,
   librarySlots: { features: LIBRARY_SLOTS.features, deps: LIBRARY_SLOTS.deps },
   parseFeatureExpr,

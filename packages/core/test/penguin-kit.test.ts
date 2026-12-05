@@ -91,11 +91,15 @@ describe("penguin-kit CLI (alias: pek)", () => {
   );
 
   it(
-    "rejects unknown subcommands with exit code 2",
+    "rejects unknown subcommands with exit code 2 and suggests close matches",
     () => {
       const res = spawnSync(process.execPath, [BIN, "nope"], { encoding: "utf8" });
       expect(res.status).toBe(2);
-      expect(res.stderr).toContain("unknown command");
+      expect(res.stderr).toContain("No command registered for `nope`");
+
+      const typo = spawnSync(process.execPath, [BIN, "bld"], { encoding: "utf8" });
+      expect(typo.status).toBe(2);
+      expect(typo.stderr).toContain("did you mean `build`");
     },
     SPAWN_BUDGET,
   );
