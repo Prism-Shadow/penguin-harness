@@ -550,6 +550,33 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     }
   });
 
+  it("isolates host.createSession when a second app boots in the same process", async () => {
+    const other = await createTestApp();
+    try {
+      const configured = await owner.put(`/api/projects/${PROJECT}/models`, {
+        defaultModel: { provider: "custom", modelId: "workbench-iso" },
+        models: [
+          {
+            provider: "custom",
+            modelId: "workbench-iso",
+            clientType: "openai",
+            baseUrl: "https://workbench.invalid/v1",
+            apiKey: "sk-workbench-iso",
+            contextWindow: 128000,
+          },
+        ],
+      });
+      expect(configured.status).toBe(200);
+      const res = await owner.get(`${BASE}/demo/api/open`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { opened: { sessionId: string } };
+      expect(t.deps.sessionsRepo.findById(body.opened.sessionId)).not.toBeNull();
+      expect(other.deps.sessionsRepo.findById(body.opened.sessionId)).toBeNull();
+    } finally {
+      await other.cleanup();
+    }
+  });
+
   it("opens and runs Sessions the SDK's way, inside its own Project only", async () => {
     // Creating a Session builds its model client without making a request. A fixture-owned
     // credential makes this case independent of the developer's provider keys and presets.

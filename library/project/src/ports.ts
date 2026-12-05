@@ -74,3 +74,14 @@ export abstract class IdSuggestOrgService {
     req: { name: string; kind: "org" | "channel"; taken?: string[] },
   ): Promise<{ id: string; source: "model" | "fallback" | "placeholder"; reason?: string }>;
 }
+
+/**
+ * The machines this Project uses, as the rename and command-policy saves reach them: the one
+ * member they ask is that every machine's copy of the Project's config follows the save
+ * (machines/service.ts). The server's `Machines` satisfies this structurally (the assembly
+ * binds it); the member's name is its own, so no other provider matches.
+ */
+@Interface()
+export abstract class ProjectMachines {
+  abstract syncConfigEverywhere(projectId: string): Promise<void>;
+}
