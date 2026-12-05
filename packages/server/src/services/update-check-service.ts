@@ -31,6 +31,7 @@ import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/kernel";
 import { versionRoutes } from "../http/routes/version.js";
 import type { Clock, Config } from "../hmr/capabilities.js";
 import { processRestart } from "./process-restart.js";
+import { versionReport } from "../version-report.js";
 import type { UpdateJob } from "./update-job.js";
 import type { HarnessHistoryIface } from "./harness-history.js";
 
@@ -188,6 +189,7 @@ export class VersionRoutes {
       // The platform's own, claimed from nothing: the environment and the process it runs in.
       restart: processRestart(),
       history: this.history,
+      versionReport,
     });
   }
 }

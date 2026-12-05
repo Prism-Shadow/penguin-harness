@@ -123,6 +123,18 @@
     "./zip-entries": {
       "types": "./dist/zip-entries.d.ts",
       "import": "./dist/zip-entries.js"
+    },
+    "./iface-check": {
+      "types": "./dist/iface-check.d.ts",
+      "import": "./dist/iface-check.js"
+    },
+    "./plugin-ports": {
+      "types": "./dist/plugin-ports.d.ts",
+      "import": "./dist/plugin-ports.js"
+    },
+    "./typescript": {
+      "types": "./dist/typescript.d.ts",
+      "import": "./dist/typescript.js"
     }
   },
   "scripts": {

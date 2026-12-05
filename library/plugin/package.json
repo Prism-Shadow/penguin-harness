@@ -16,7 +16,10 @@
     "dist",
     "LICENSE",
     "src/web",
-    "tsconfig.web.json"
+    "tsconfig.web.json",
+    "src/app-seeds.ts",
+    "src/own-table-listing.ts",
+    "src/system-app-relist.ts"
   ],
   "type": "module",
   "exports": {
@@ -133,6 +136,10 @@
       "types": "./dist/plugin-modules.d.ts",
       "import": "./dist/plugin-modules.js"
     },
+    "./plugin-modules-service": {
+      "types": "./dist/plugin-modules-service.d.ts",
+      "import": "./dist/plugin-modules-service.js"
+    },
     "./plugin-server-uninstall": {
       "types": "./dist/plugin-server-uninstall.d.ts",
       "import": "./dist/plugin-server-uninstall.js"
@@ -161,6 +168,26 @@
       "types": "./dist/preinstall-once.d.ts",
       "import": "./dist/preinstall-once.js"
     },
+    "./routes/hooks": {
+      "types": "./dist/routes/hooks.d.ts",
+      "import": "./dist/routes/hooks.js"
+    },
+    "./routes/plugin-market": {
+      "types": "./dist/routes/plugin-market.d.ts",
+      "import": "./dist/routes/plugin-market.js"
+    },
+    "./routes/plugin-modules": {
+      "types": "./dist/routes/plugin-modules.d.ts",
+      "import": "./dist/routes/plugin-modules.js"
+    },
+    "./routes/plugins": {
+      "types": "./dist/routes/plugins.d.ts",
+      "import": "./dist/routes/plugins.js"
+    },
+    "./routes/skills": {
+      "types": "./dist/routes/skills.d.ts",
+      "import": "./dist/routes/skills.js"
+    },
     "./registry": {
       "types": "./dist/registry.d.ts",
       "import": "./dist/registry.js"
@@ -168,6 +195,18 @@
     "./registry-fetch": {
       "types": "./dist/registry-fetch.d.ts",
       "import": "./dist/registry-fetch.js"
+    },
+    "./routes/admin-plugin-config": {
+      "types": "./dist/routes/admin-plugin-config.d.ts",
+      "import": "./dist/routes/admin-plugin-config.js"
+    },
+    "./routes/admin-plugins": {
+      "types": "./dist/routes/admin-plugins.d.ts",
+      "import": "./dist/routes/admin-plugins.js"
+    },
+    "./routes/plugins-installed": {
+      "types": "./dist/routes/plugins-installed.d.ts",
+      "import": "./dist/routes/plugins-installed.js"
     },
     "./source": {
       "types": "./dist/source.d.ts",
@@ -240,6 +279,18 @@
     "./feature-resolve": {
       "types": "./dist/feature-resolve.d.ts",
       "import": "./dist/feature-resolve.js"
+    },
+    "./app-seeds": {
+      "types": "./dist/app-seeds.d.ts",
+      "import": "./dist/app-seeds.js"
+    },
+    "./own-table-listing": {
+      "types": "./dist/own-table-listing.d.ts",
+      "import": "./dist/own-table-listing.js"
+    },
+    "./system-app-relist": {
+      "types": "./dist/system-app-relist.d.ts",
+      "import": "./dist/system-app-relist.js"
     }
   },
   "scripts": {
