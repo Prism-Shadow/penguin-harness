@@ -29,11 +29,11 @@ export {
   type CompanyCommandsSlots,
 } from "@prismshadow/penguin-library-organization/cli";
 
-/** Boots `CompanyCommandsModule` against this package's generated table (or a supplied table). */
-export function bootCompanyCommands(
-  table: unknown = serverIfaces,
-): Promise<readonly CompanyCommand[]> {
-  return bootCompanyCommandsWithTable(table);
+/** Boots `CompanyCommandsModule` against this package's generated interface table. */
+export function bootCompanyCommands(): Promise<readonly CompanyCommand[]> {
+  return bootCompanyCommandsWithTable(
+    serverIfaces as unknown as Parameters<typeof bootCompanyCommandsWithTable>[0],
+  );
 }
 
 export * from "./agents.js";

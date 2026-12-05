@@ -114,8 +114,9 @@ const noResources: Resources = {
  * with carries this module's children); the kernel checks the entries against the slot's data
  * type at boot.
  */
-export async function bootCompanyCommands(table: unknown): Promise<readonly CompanyCommand[]> {
-  const ifaces = table as IfaceTable & { modules: ManifestTable };
+export async function bootCompanyCommands(
+  ifaces: IfaceTable & { modules: ManifestTable },
+): Promise<readonly CompanyCommand[]> {
   const root = moduleDefOf(CompanyCommandsModule, { manifests: ifaces.modules });
   const tree = await bootModules(root, { ifaces, resources: noResources });
   try {

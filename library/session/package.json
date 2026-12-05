@@ -116,7 +116,10 @@
       "types": "./dist/sandbox-ceiling.d.ts",
       "import": "./dist/sandbox-ceiling.js"
     },
-    "./cli": "./src/cli/index.ts",
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
+    },
     "./web": "./src/web/index.ts",
     "./web/chat": "./src/web/chat/index.ts",
     "./web/chat/a2ui-answered": "./src/web/chat/a2ui-answered.ts",
@@ -245,6 +248,7 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
+    "commander": "^13.0.0",
     "hono": "4.13.13",
     "smol-toml": "^1.9.1"
   },
@@ -253,7 +257,6 @@
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
-    "commander": "^13.0.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router": "^8.3.0",

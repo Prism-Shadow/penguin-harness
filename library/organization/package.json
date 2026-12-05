@@ -124,7 +124,10 @@
       "types": "./dist/runtime/triggers.d.ts",
       "import": "./dist/runtime/triggers.js"
     },
-    "./cli": "./src/cli/index.ts",
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
+    },
     "./web": "./src/web/index.ts",
     "./web/company/budget-input": "./src/web/company/budget-input.ts",
     "./web/company/calendar-geom": "./src/web/company/calendar-geom.ts",
@@ -192,6 +195,7 @@
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
+    "commander": "^13.0.0",
     "hono": "^4.13.11",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -204,7 +208,6 @@
   "devDependencies": {
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
-    "commander": "^13.0.0",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"

@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-agent",
   "version": "0.2.20",
-  "description": "The agent domain: the AgentConfig and Memory mechanisms and their services (the Web App's Agent config, vault, skills/schedules prompt templates and Memory tabs), the Agent package import/export/zip caps, the avatar plumbing and the API vocabulary. One package, no server dependencies — the server imports these; nothing here imports the server. Its web half (./web, the Agent settings pages) is TypeScript source the Web App compiles with itself.",
+  "description": "The agent domain: the AgentConfig and Memory mechanisms and their services (the Web App's Agent config, vault, skills/schedules prompt templates and Memory tabs), the Agent package import/export/zip caps, the avatar plumbing and the API vocabulary. One package, no server dependencies \u2014 the server imports these; nothing here imports the server. Its web half (./web, the Agent settings pages) is TypeScript source the Web App compiles with itself.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -61,7 +61,10 @@
       "types": "./dist/contract.d.ts",
       "import": "./dist/contract.js"
     },
-    "./cli": "./src/cli/index.ts",
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
+    },
     "./ports": {
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
@@ -168,6 +171,7 @@
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
+    "commander": "^13.0.0",
     "fflate": "^0.8.3",
     "react": "^19.1.0",
     "react-router": "^8.3.0",
@@ -178,7 +182,6 @@
     "@types/node": "^24",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
-    "commander": "^13.0.0",
     "react-dom": "^19.1.0",
     "tsup": "^8",
     "typescript": "^5.9.3",

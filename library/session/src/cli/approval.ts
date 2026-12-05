@@ -14,6 +14,7 @@ import {
   sessionruntimeZh,
 } from "./session-runtime.messages.js";
 import { terminalInput } from "@prismshadow/penguin-library-cli/console-input";
+import { resolveLanguage } from "@prismshadow/penguin-library-cli/i18n";
 
 /**
  * The bundle the approval helpers read: the locale the host resolved plus the session-runtime
@@ -114,8 +115,8 @@ export function denyActivePrompt(): boolean {
  * module reads: the only member `promptApproval` mentions is `approvePrompt`.
  */
 function defaultApprovalMessages(): ApprovalMessages {
-  const zh = (process.env.PENGUIN_LANG ?? "").trim().toLowerCase() === "zh";
-  return { language: zh ? "zh" : "en", ...(zh ? sessionruntimeZh : sessionruntimeEn) };
+  const language = resolveLanguage();
+  return { language, ...(language === "zh" ? sessionruntimeZh : sessionruntimeEn) };
 }
 
 /**

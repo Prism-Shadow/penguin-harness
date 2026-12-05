@@ -38,7 +38,10 @@
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
     },
-    "./cli": "./src/cli/index.ts",
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
+    },
     "./semantic-id": {
       "types": "./dist/semantic-id.d.ts",
       "import": "./dist/semantic-id.js"
@@ -120,6 +123,7 @@
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-agent": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
@@ -129,9 +133,11 @@
     "@prismshadow/penguin-library-model": "workspace:*",
     "@prismshadow/penguin-library-organization": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
+    "commander": "^13.0.0",
     "hono": "4.13.13",
     "react": "^19.1.0",
     "react-router": "^8.3.0"
@@ -139,7 +145,6 @@
   "devDependencies": {
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
-    "commander": "^13.0.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "smol-toml": "^1.9.1",

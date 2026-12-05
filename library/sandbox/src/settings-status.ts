@@ -29,11 +29,8 @@ import {
   unavailableNetworks,
 } from "./status.js";
 import type { SandboxStatusCheck } from "./status.js";
-import {
-  sandboxPluginHostFrom,
-  sandboxPluginTitleOf,
-  sandboxBackendDefaultsFor,
-} from "./contract.js";
+import { sandboxDefaultsFor } from "@prismshadow/penguin-library-plugin/registry";
+import { sandboxPluginHostFrom, sandboxPluginTitleOf } from "./contract.js";
 import type { SandboxPluginHost, SandboxSettingsGroupStatus } from "./contract.js";
 import { prePresetNotice, prePresetStartOf } from "./settings-policy.js";
 
@@ -117,7 +114,7 @@ export class SandboxSettingsStatus {
       // The defaults are the index's: each backend's package declares the platforms it is the
       // default for, and none declared for this one offers nothing.
       backend: () => {
-        const recommended = sandboxBackendDefaultsFor(process.platform);
+        const recommended = sandboxDefaultsFor(process.platform);
         return {
           installed: sandbox.backends().length > 0 || sandbox.failures().length > 0,
           ...(recommended.length > 0 ? { recommended } : {}),

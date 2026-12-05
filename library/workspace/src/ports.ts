@@ -18,6 +18,12 @@ export interface DirsProjectRow {
 /** Project membership role (same union as ProjectRole in library/project). */
 export type DirsProjectRole = "owner" | "member";
 
+/** Project summary returned by DirsAccess.listProjects (structurally matches ProjectSummary). */
+export interface DirsProjectSummary extends DirsProjectRow {
+  name?: string;
+  role: DirsProjectRole;
+}
+
 /** Project access checks (the server's `Access` mechanism satisfies this structurally; the assembly binds it). */
 @Interface()
 export abstract class DirsAccess {
@@ -32,7 +38,7 @@ export abstract class DirsAccess {
   abstract canAccess(userId: string, projectId: string): boolean;
   abstract requireProjectOwner(userId: string, projectId: string): DirsProjectRow;
   abstract accessibleProjectIds(userId: string): string[];
-  abstract listProjects(userId: string): Promise<unknown[]>;
+  abstract listProjects(userId: string): Promise<DirsProjectSummary[]>;
 }
 
 /**

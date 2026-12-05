@@ -8,7 +8,7 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef, Resources } from "@prismshadow/penguin-core/kernel";
-import type { SandboxConfigNotice, SandboxConfiguration, SandboxTableResolver } from "./policy.js";
+import type { SandboxConfigNotice, SandboxConfiguration } from "./policy.js";
 import type { SandboxConfigUnavailable, SandboxStatusCheck } from "./status.js";
 
 /**
@@ -137,43 +137,6 @@ export function sandboxPluginTitleOf(
     if (found !== undefined) return found;
   }
   return undefined;
-}
-
-let tableResolver: SandboxTableResolver | null = null;
-
-/** Binds the settings machinery's table resolver; the server's sandbox import paths call this. */
-export function bindSandboxTableResolver(next: SandboxTableResolver): void {
-  tableResolver = next;
-}
-
-/** The bound table resolver; throws when nothing bound it (a server import path always has). */
-export function sandboxTableResolver(): SandboxTableResolver {
-  if (tableResolver === null) {
-    throw new Error(
-      "the sandbox table resolver is not bound: import the server's sandbox settings path first",
-    );
-  }
-  return tableResolver;
-}
-
-let backendDefaults: ((platform: string) => string[]) | null = null;
-
-/**
- * Binds the backend defaults for a platform (the embedded plugin index's `sandboxDefaultFor`
- * rows); the server's sandbox import paths call this.
- */
-export function bindSandboxBackendDefaults(next: (platform: string) => string[]): void {
-  backendDefaults = next;
-}
-
-/** The bound backend defaults; throws when nothing bound it (a server import path always has). */
-export function sandboxBackendDefaultsFor(platform: string): string[] {
-  if (backendDefaults === null) {
-    throw new Error(
-      "the sandbox backend defaults are not bound: import the server's sandbox settings path first",
-    );
-  }
-  return backendDefaults(platform);
 }
 
 /** One button under a settings group: what it is called, and what pressing it will do. */
