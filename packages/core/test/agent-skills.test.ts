@@ -228,6 +228,74 @@ describe("listInstalledSkills", () => {
     );
     expect(await list()).toEqual([{ name: "broken", description: "", version: "" }]);
   });
+
+  it("replaces the same skill directory concurrently without ENOENT or leftover staging dirs", async () => {
+    const parallel = 8;
+    const results = await Promise.allSettled(
+      Array.from({ length: parallel }, (_, i) =>
+        installSkill(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, {
+          name: "race-skill",
+          content: `---\nname: race-skill\nversion: 2026.12.01.${i + 1}\n---\n\nBody ${i}\n`,
+          files: {
+            "reference/doc.md": `doc-${i}\n`,
+            "reference/nested/note.txt": `note-${i}\n`,
+          },
+        }),
+      ),
+    );
+    expect(results.every((r) => r.status === "fulfilled")).toBe(true);
+
+    // Final directory holds one coherent version with no leftover .incoming.* staging dirs.
+    const installed = await list();
+    expect(installed).toHaveLength(1);
+    expect(installed[0]?.name).toBe("race-skill");
+    const skillText = await fs.readFile(skillMd("race-skill"), "utf8");
+    const match = skillText.match(/Body (\d+)/);
+    expect(match).not.toBeNull();
+    const winner = match![1];
+    expect(installed[0]?.version).toBe(`2026.12.01.${Number(winner) + 1}`);
+    expect(await fs.readFile(skillFile("race-skill", "reference/doc.md"), "utf8")).toBe(
+      `doc-${winner}\n`,
+    );
+    expect(await fs.readFile(skillFile("race-skill", "reference/nested/note.txt"), "utf8")).toBe(
+      `note-${winner}\n`,
+    );
+    const entries = await fs.readdir(skillsDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID));
+    expect(entries).toEqual(["race-skill"]);
+  });
+
+  it("cleans up staging when an install fails without disrupting a concurrent install", async () => {
+    const dir = skillsDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const target = path.join(dir, "recover-skill");
+    // Passing a path that collides with an existing file inside staging forces a write failure.
+    const failing = installSkill(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, {
+      name: "recover-skill",
+      content: "---\nname: recover-skill\nversion: 1\n---\nBody\n",
+      files: { "SKILL.md/nested": "boom" },
+    });
+    const succeeding = install("recover-skill", "---\nname: recover-skill\nversion: 2\n---\nOK\n");
+    await expect(failing).rejects.toThrow();
+    await expect(succeeding).resolves.toBeUndefined();
+    expect(await fs.readFile(path.join(target, "SKILL.md"), "utf8")).toContain("OK");
+    expect(await fs.readdir(dir)).toEqual(["recover-skill"]);
+  });
+
+  it("leaves an existing install untouched and removes staging when staging fails", async () => {
+    const dir = skillsDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const target = path.join(dir, "preserve-skill");
+    await install("preserve-skill", "---\nname: preserve-skill\nversion: 1\n---\nGOOD\n");
+
+    await expect(
+      installSkill(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, {
+        name: "preserve-skill",
+        content: "---\nname: preserve-skill\nversion: 2\n---\nBAD\n",
+        files: { "SKILL.md/nested": "boom" },
+      }),
+    ).rejects.toThrow();
+
+    expect(await fs.readFile(path.join(target, "SKILL.md"), "utf8")).toContain("GOOD");
+    expect(await fs.readdir(dir)).toEqual(["preserve-skill"]);
+  });
 });
 
 describe("skillMetadataSection / assembleSystemPrompt injection", () => {
