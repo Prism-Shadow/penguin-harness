@@ -1,65 +1,47 @@
 /**
- * Process-wide LiveTree capability: shared across all HMR generations through the runtime's
- * HotResources registry so Session, Page, Process, and Terminal lifetimes stay coupled even
- * when an individual module or AgentState is replaced.
- *
- * LiveTreeModule itself has zero domain dependencies — each domain (Session, Terminal, and
- * later Page / Process) binds its own LiveNode / LiveAnchorResolver onto it.
+ * Process-wide LiveTree capability: plain-data `LiveTreeState` survives HMR swaps in
+ * `HotResources`, while `LiveTreeStore` logic reloads cleanly with every new generation
+ * (PRFC-0002 / PRFC-0015). Zero domain dependencies.
  */
 import { Interface, Module, Provide, type ClassCtx } from "@prismshadow/penguin-core/kernel";
 import {
   LiveTreeStore,
-  type LiveAnchorResolver,
-  type LiveAttachment,
+  createLiveTreeState,
   type LiveAttachOptions,
-  type LiveCloseReason,
   type LiveId,
   type LiveKind,
   type LiveNode,
-  type LiveState,
+  type LiveParentCheck,
   type LiveTree as CoreLiveTree,
-  type LiveTreeEvent,
+  type LiveTreeState,
 } from "@prismshadow/penguin-core/live-tree";
 
 export {
-  isLiveParentUnavailableError,
   LiveParentUnavailableError,
   LiveTreeStore,
+  createLiveTreeState,
   liveId,
   parseLiveId,
-  type LiveAnchorResolver,
-  type LiveAttachment,
   type LiveAttachOptions,
-  type LiveCloseContext,
-  type LiveCloseReason,
   type LiveId,
   type LiveKind,
   type LiveNode,
-  type LiveSignal,
-  type LiveSnapshot,
-  type LiveState,
-  type LiveTreeEvent,
+  type LiveParentCheck,
+  type LiveTreeState,
 } from "@prismshadow/penguin-core/live-tree";
 
-const LIVE_TREE_RESOURCE_ID = "live-tree:store";
+const LIVE_TREE_STATE_RESOURCE_ID = "live-tree:state";
 
 /** Unified ownership & lifecycle tree for live runtime entities (Session, Page, Process, Terminal). */
 @Interface()
 export abstract class LiveTree {
-  abstract attach(node: LiveNode, opts?: LiveAttachOptions): LiveAttachment;
+  abstract attach(node: LiveNode, parentId: LiveId | null, opts?: LiveAttachOptions): () => void;
   abstract reparent(id: LiveId, newParentId: LiveId | null): void;
-  abstract close(id: LiveId, reason?: LiveCloseReason): Promise<void>;
-  abstract closeNode(node: LiveNode, reason?: LiveCloseReason): Promise<void>;
-  abstract isActive(id: LiveId): boolean;
-  abstract stateOf(id: LiveId): LiveState | null;
-  abstract get(id: LiveId): LiveNode | undefined;
-  abstract parentOf(id: LiveId): LiveId | null;
-  abstract rootOf(id: LiveId): LiveId | null;
-  abstract childrenOf(id: LiveId, kind?: LiveKind): readonly LiveNode[];
-  abstract subtreeOf(id: LiveId, kind?: LiveKind): readonly LiveNode[];
-  abstract roots(kind?: LiveKind): readonly LiveNode[];
-  abstract registerResolver(kind: LiveKind, resolver: LiveAnchorResolver): () => void;
-  abstract onChange(listener: (event: LiveTreeEvent) => void): () => void;
+  abstract beginClose(id: LiveId): () => void;
+  abstract closeChildren(id: LiveId): Promise<void>;
+  abstract isClosing(id: LiveId): boolean;
+  abstract isAvailable(id: LiveId): boolean;
+  abstract registerParentCheck(kind: LiveKind, check: LiveParentCheck): () => void;
 }
 
 export type _CheckLiveTree = LiveTreeStore extends LiveTree
@@ -68,15 +50,15 @@ export type _CheckLiveTree = LiveTreeStore extends LiveTree
     : never
   : never;
 
-/** Provides the process-wide LiveTree store without depending on any business domain. */
+/** Provides the process-wide LiveTree over shared plain-data state with zero domain dependencies. */
 @Module()
 export class LiveTreeModule {
   @Provide() liveTree!: LiveTree;
 
   setup({ resources }: ClassCtx) {
-    const existing = resources.claim<LiveTreeStore>(LIVE_TREE_RESOURCE_ID);
-    const store = existing ?? new LiveTreeStore();
-    if (!existing) resources.register(LIVE_TREE_RESOURCE_ID, store);
-    this.liveTree = store;
+    const existing = resources.claim<LiveTreeState>(LIVE_TREE_STATE_RESOURCE_ID);
+    const state = existing ?? createLiveTreeState();
+    if (!existing) resources.register(LIVE_TREE_STATE_RESOURCE_ID, state);
+    this.liveTree = new LiveTreeStore(state);
   }
 }

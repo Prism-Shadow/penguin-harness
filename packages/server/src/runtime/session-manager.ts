@@ -4653,21 +4653,21 @@ export class SessionsModule {
         if (orgCache.ownerOfSession(sessionId) !== null) orgCache.setTriggerHop(sessionId, 0);
       },
       now: () => this.clock.now(),
-      isSessionClosing: (sessionId) =>
-        this.liveTree.stateOf(liveId("session", sessionId)) === "closing",
+      isSessionClosing: (sessionId) => this.liveTree.isClosing(liveId("session", sessionId)),
     });
-    const unregSessionResolver = this.liveTree.registerResolver("session", {
-      resolve: (id) => {
+    const unregSessionCheck = this.liveTree.registerParentCheck(
+      "session",
+      (id, { allowClosing }) => {
         const sid = parseLiveId(id, "session");
-        if (sid === null || sessionsRepo.findById(sid) === null) return null;
-        const root = manager.rootSessionOf(sid);
-        if (root !== sid && this.liveTree.stateOf(liveId("session", root)) === "closing") {
-          return null;
+        if (sid === null || sessionsRepo.findById(sid) === null) return false;
+        if (!allowClosing) {
+          const root = manager.rootSessionOf(sid);
+          if (root !== sid && this.liveTree.isClosing(liveId("session", root))) return false;
         }
-        return { id, kind: "session", close: () => undefined };
+        return true;
       },
-    });
-    effect(() => unregSessionResolver());
+    );
+    effect(() => unregSessionCheck());
     const sessionService = new SessionService({
       root: config.root,
       createAgent,
