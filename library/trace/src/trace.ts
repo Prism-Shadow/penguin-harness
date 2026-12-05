@@ -1,6 +1,22 @@
 /**
  * The traces mechanisms: what a node may require, declared apart from what implements it.
  */
+import type {
+  ContextFileShare,
+  ContextToolShare,
+  SessionCategory,
+  SessionCategoryCounts,
+  SessionContextParts,
+  TracePosition,
+} from "@prismshadow/penguin-library-session/contract";
+export type {
+  ContextFileShare,
+  ContextToolShare,
+  SessionCategory,
+  SessionCategoryCounts,
+  SessionContextParts,
+  TracePosition,
+} from "@prismshadow/penguin-library-session/contract";
 import type { CompactionMode } from "@prismshadow/amsp";
 import type { ElidedBody } from "@prismshadow/penguin-core/interfaces";
 
@@ -42,8 +58,6 @@ import type {
 /** From packages/server: the trace reading/writing vocabulary — the api DTOs the
  * trace routes return and the service's window/page shapes. The contract names them,
  * so the types live with the contract. */
-
-export type SessionCategory = "active" | "archived";
 
 export interface AgentTracesResponse {
   dates: AgentTraceDateGroup[];
@@ -128,27 +142,6 @@ export interface HistoryStub {
   offset: number;
   length: number;
   record: HistoryMessage;
-}
-
-export interface SessionContextParts {
-  systemPrompt: number;
-  toolDefs: number;
-  userMessages: number;
-  assistantMessages: number;
-  toolRequests: number;
-  toolResults: number;
-  /** Sum of the six parts. */
-  total: number;
-  /** Tools ranked by the context their traffic occupies, descending; at most five. */
-  topTools: ContextToolShare[];
-  /** Files ranked by the context their file-tool traffic occupies, descending; at most five. */
-  topFiles: ContextFileShare[];
-  /**
-   * A completed compaction closed the context these figures describe, and the next one has not
-   * been written yet: the composition is of what was compacted away, not of what the model now
-   * carries. The same state in which the chat page's context ring shows `—`.
-   */
-  contextClosed: boolean;
 }
 
 export interface TraceAnalysisResponse {
@@ -242,12 +235,6 @@ export interface TraceImportResponse {
 }
 
 /** Immutable location of one record in a Session's append-only Trace. */
-export interface TracePosition {
-  /** Trace shard index (`001` on disk becomes `1`). */
-  fileIndex: number;
-  /** Zero-based record ordinal within the parsed shard. */
-  ordinal: number;
-}
 
 export interface ForkTraceResult {
   sessionId: string;
@@ -855,24 +842,6 @@ export interface AgentTraceSessionEntry {
   workspace: string;
   /** Sorted by index ascending (a higher index is newer). */
   files: AgentTraceSessionFile[];
-}
-
-export type SessionCategoryCounts = Record<SessionCategory, number>;
-
-export interface ContextToolShare {
-  name: string;
-  tokens: number;
-}
-
-export interface ContextFileShare {
-  /**
-   * Workspace-relative when the file is inside the Session's Workspace; otherwise absolute, with
-   * the home directory shortened to `~`. Spellings that resolve to the same file are one row.
-   */
-  path: string;
-  tokens: number;
-  /** How many calls of each file tool named the file in this context. */
-  ops: { read: number; edit: number; write: number };
 }
 
 /** Where one returned record was read from. */

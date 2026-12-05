@@ -14,8 +14,7 @@
   },
   "files": [
     "dist",
-    "LICENSE",
-    "src/contract.ts"
+    "LICENSE"
   ],
   "type": "module",
   "main": "./dist/index.js",

@@ -18,7 +18,7 @@ import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
 import type { SessionOrigins } from "@prismshadow/penguin-library-session";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import { createAgent as coreCreateAgent, useLibraryHost } from "@prismshadow/penguin-core";
+import { createAgent as coreCreateAgent } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { TraceIndexService } from "@prismshadow/penguin-library-trace/trace-index";
@@ -233,13 +233,6 @@ export class AgentWorld {
 
   constructor(root: string, opts: AgentWorldOpts = {}) {
     this.root = root;
-    const emptyHostDir = path.join(root, "__test_empty_library_host__");
-    fsSync.mkdirSync(emptyHostDir, { recursive: true });
-    fsSync.writeFileSync(
-      path.join(emptyHostDir, "package.json"),
-      JSON.stringify({ name: "test-empty-library-host", dependencies: {} }),
-    );
-    useLibraryHost(emptyHostDir);
     this.db = openDatabase(":memory:");
     this.db.exec("PRAGMA foreign_keys = OFF");
     this.access = opts.access ?? new TestAccess();
@@ -295,7 +288,6 @@ export class AgentWorld {
   /** The routes as one signed-in user; `sessionVia: "token"` is the local API token's session. */
   /** Releases the in-memory SQLite handle and clears the test library host override. */
   close(): void {
-    useLibraryHost(null);
     this.db.close();
   }
 
@@ -366,7 +358,7 @@ export class AgentWorld {
     };
     const rows = { deleteByAgent: () => {} };
 
-    const agentsDeps = {
+    const agentsDeps: AgentsRouteDeps = {
       agentApi: this.agentApi,
       agentConfigService: this.agentConfig,
       agentService: this.agentService,
@@ -385,7 +377,7 @@ export class AgentWorld {
       traceIndex: this.traceIndex,
       workbenches,
       drafts: rows,
-    } as unknown as AgentsRouteDeps;
+    };
     const archiveDeps: AgentArchiveRouteDeps = {
       root: this.root,
       traceIndex: this.traceIndex,

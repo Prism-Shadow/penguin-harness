@@ -217,19 +217,15 @@ describe("the history stream of a local Session", () => {
   });
 
   it("tells an admin the Session's Project refuses that it is refused, not that the Session is gone", async () => {
-    const access = t.access as unknown as Record<string, unknown>;
-    const had = Object.prototype.hasOwnProperty.call(access, "requireProjectAccess");
-    const original = access.requireProjectAccess;
-    access.requireProjectAccess = () => {
+    const spy = vi.spyOn(t.access, "requireProjectAccess").mockImplementation(() => {
       throw new Error("refused");
-    };
+    });
     try {
       const events = await readAll(`/api/sessions/${SID}/history?tailLimit=1`);
       expect(events.map((e) => e.event)).toEqual(["error"]);
       expect((JSON.parse(events[0]!.data) as { code: string }).code).toBe("session_forbidden");
     } finally {
-      if (had) access.requireProjectAccess = original;
-      else delete access.requireProjectAccess;
+      spy.mockRestore();
     }
   });
 });

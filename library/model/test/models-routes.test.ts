@@ -27,6 +27,7 @@ import type { ModelRouteConfigStore } from "../src/ports.js";
 import {
   behindAuth,
   FakeChannels,
+  fakeConfigStore,
   fakeSessions,
   RecordingAccess,
   testUser,
@@ -34,68 +35,12 @@ import {
 
 const PROJECT = "default_project";
 
-/** A config store double: every method answers a typed value and records the call. */
-function fakeConfigStore(overrides: Partial<ModelRouteConfigStore> = {}) {
-  const calls: { method: keyof ModelRouteConfigStore; args: unknown[] }[] = [];
-  const store: ModelRouteConfigStore = {
-    getModels: async (...args) => {
-      calls.push({ method: "getModels", args });
-      return overrides.getModels ? overrides.getModels(...args) : { models: [], providers: {} };
-    },
-    updateModels: async (...args) => {
-      calls.push({ method: "updateModels", args });
-      return overrides.updateModels
-        ? overrides.updateModels(...args)
-        : { models: [], providers: {} };
-    },
-    setProviderConnection: async (...args) => {
-      calls.push({ method: "setProviderConnection", args });
-      return overrides.setProviderConnection
-        ? overrides.setProviderConnection(...args)
-        : { models: [], providers: {} };
-    },
-    syncPresets: async (...args) => {
-      calls.push({ method: "syncPresets", args });
-      return overrides.syncPresets
-        ? overrides.syncPresets(...args)
-        : { models: [], providers: {}, added: 0, restored: 0 };
-    },
-    setDefaultModelRef: async (...args) => {
-      calls.push({ method: "setDefaultModelRef", args });
-      return overrides.setDefaultModelRef ? overrides.setDefaultModelRef(...args) : args[1];
-    },
-    testModel: async (...args) => {
-      calls.push({ method: "testModel", args });
-      return overrides.testModel ? overrides.testModel(...args) : { ok: true };
-    },
-    detectProtocol: async (...args) => {
-      calls.push({ method: "detectProtocol", args });
-      return overrides.detectProtocol ? overrides.detectProtocol(...args) : { probes: [] };
-    },
-    listEndpointModels: async (...args) => {
-      calls.push({ method: "listEndpointModels", args });
-      return overrides.listEndpointModels
-        ? overrides.listEndpointModels(...args)
-        : { ok: true, models: [] };
-    },
-    detectVision: async (...args) => {
-      calls.push({ method: "detectVision", args });
-      return overrides.detectVision ? overrides.detectVision(...args) : { outcome: "unsupported" };
-    },
-    getGroupBalanceKey: async (...args) => {
-      calls.push({ method: "getGroupBalanceKey", args });
-      return overrides.getGroupBalanceKey ? overrides.getGroupBalanceKey(...args) : "stored-key";
-    },
-  };
-  return { store, calls };
-}
-
 /** One route group behind the auth stub, with spies for every side effect. */
 function assemble(
   overrides: Partial<ModelsRouteDeps> = {},
-  configAnswers: Partial<{ [K in keyof ModelRouteConfigStore]: unknown }> = {},
+  configOverrides: Partial<ModelRouteConfigStore> = {},
 ) {
-  const config = fakeConfigStore(configAnswers);
+  const config = fakeConfigStore(configOverrides);
   const channels = new FakeChannels(["s1", "s2"]);
   const invalidated: string[] = [];
   const synced: string[] = [];
@@ -363,7 +308,7 @@ describe("the models routes", () => {
   it("answers /list in the store's DTO shape verbatim", async () => {
     const { app, config } = assemble(
       {},
-      { listEndpointModels: { ok: true, models: ["m-1", "m-2"] } },
+      { listEndpointModels: async () => ({ ok: true, models: ["m-1", "m-2"] }) },
     );
     const res = await app.request(`/api/projects/${PROJECT}/models/list`, {
       method: "POST",

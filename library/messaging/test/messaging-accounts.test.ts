@@ -25,7 +25,7 @@
  *   no machine is asked; someone outside the Project gets 404.
  * - Given a missing or unknown channel, or an empty account id, the answer is 400.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
@@ -69,6 +69,11 @@ interface Side {
  * the machine's real accounts route answering its admin, and the connecting server's machines
  * port answering for the Project out of the scenario's fleet state.
  */
+const storeClosers: (() => void)[] = [];
+afterEach(() => {
+  while (storeClosers.length > 0) storeClosers.pop()!();
+});
+
 function harness() {
   /** Every request this server made to a machine, by alias. */
   const asked: string[] = [];
@@ -77,6 +82,7 @@ function harness() {
 
   // The machine: its own Sessions, bindings and admin, over its own stores.
   const machineStores = makeStores();
+  storeClosers.push(machineStores.close);
   seedUser(machineStores.db, "machine-admin");
   machineStores.projects.insert({
     projectId: PROJECT,
@@ -138,6 +144,7 @@ function harness() {
   // The server that connects the machine: the holders route over its own stores, its machines
   // port reading the scenario's fleet state at ask time.
   const adopterStores = makeStores();
+  storeClosers.push(adopterStores.close);
   seedUser(adopterStores.db, "admin");
   adopterStores.projects.insert({
     projectId: PROJECT,

@@ -15,7 +15,7 @@ import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { openDatabase } from "@prismshadow/penguin-library-db";
-import { createAgent, useLibraryHost } from "@prismshadow/penguin-core";
+import { createAgent } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { UsersRepo, type UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -31,7 +31,6 @@ import { modelsRoutes } from "@prismshadow/penguin-library-model/models-routes";
 import { AgentConfigService } from "@prismshadow/penguin-library-agent/agent-config-service";
 import { AgentService } from "@prismshadow/penguin-library-agent/agent-service";
 import { agentsRoutes } from "@prismshadow/penguin-library-agent/routes/agents";
-import { OrganizationService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { OrgDeps } from "@prismshadow/penguin-library-organization/runtime/deps";
 import { makeTempRoot } from "./helpers.js";
 import { ProjectsRepo } from "../src/repos/projects.js";
@@ -98,13 +97,6 @@ const machines = { syncConfigEverywhere: async (): Promise<void> => undefined };
 
 export async function makeProjectHarness(): Promise<ProjectHarness> {
   const root = await makeTempRoot();
-  const emptyHostDir = path.join(root, "__test_empty_library_host__");
-  fsSync.mkdirSync(emptyHostDir, { recursive: true });
-  fsSync.writeFileSync(
-    path.join(emptyHostDir, "package.json"),
-    JSON.stringify({ name: "test-empty-library-host", dependencies: {} }),
-  );
-  useLibraryHost(emptyHostDir);
   const db = openDatabase(":memory:");
 
   const users = wire(UsersRepo, { db });
@@ -184,49 +176,34 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     sessions,
   });
 
-  // The organization service, with only the members an id suggestion reaches bound — the
-  // rest of its dependencies are the organization domain's own runtime (employees,
-  // schedulers, channels), none of which a suggestion touches. The binding copies the
-  // server's platform module: the shared suggester behind the kind table.
-  const orgService = new OrganizationService(
-    {
-      semanticId: {
-        suggest: ({
-          projectId,
-          name,
-          kind,
-          taken,
-          completeOnce,
-          recordFailure,
-        }: {
-          projectId: string;
-          name: string;
-          kind: keyof typeof SEMANTIC_ID_RULES;
-          taken: readonly string[];
-          completeOnce: (
-            projectId: string,
-            prompt: string,
-          ) => Promise<import("../src/index.js").UtilityCompletion>;
-          recordFailure: (err: unknown) => void;
-        }) =>
-          suggestSemanticId({ completeOnce, recordFailure }, projectId, {
-            name,
-            kind,
-            rule: SEMANTIC_ID_RULES[kind],
-            taken,
-          }),
-      },
-      completeOnce: (projectId: string, prompt: string) =>
-        projectConfigService.completeOnce(projectId, prompt),
-      errors: errorRecorder,
-      log: () => undefined,
-    } as unknown as OrgDeps,
-    null as never,
-  );
+  const orgService: import("../src/ports.js").IdSuggestOrgService = {
+    suggestId: async (projectId, req) =>
+      suggestSemanticId(
+        {
+          completeOnce: (pid, prompt) => projectConfigService.completeOnce(pid, prompt),
+          recordFailure: (err) => {
+            errorRecorder.record({
+              source: "organization",
+              err,
+              ctx: { projectId },
+              code: "id_suggest_failed",
+              kind: "unexpected",
+            });
+          },
+        },
+        projectId,
+        {
+          name: req.name,
+          kind: req.kind,
+          rule: SEMANTIC_ID_RULES[req.kind],
+          taken: req.taken ?? [],
+        },
+      ),
+  };
 
   const routeGroups: ExtraRouteGroup[] = [
     ["/api/projects", projectsRoutes({ projectService, machines })],
-    ["/api/projects/:projectId/members", membersRoutes({ projectService, desktop: null })],
+    ["/api/projects/:projectId/members", membersRoutes({ projectService, desktopMode: false })],
     [
       "/api/projects/:projectId/models",
       modelsRoutes({
@@ -349,7 +326,6 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
       };
     },
     async cleanup() {
-      useLibraryHost(null);
       db.close();
       await fs.rm(root, { recursive: true, force: true });
     },

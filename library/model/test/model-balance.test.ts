@@ -31,9 +31,14 @@ import type { ModelBalanceDeps } from "../src/model-balance.js";
 import type { ModelBalanceResponse } from "../src/model.js";
 import { modelsRoutes } from "../src/models-routes.js";
 import type { ModelsRouteDeps } from "../src/models-routes.js";
-import type { ModelRouteConfigStore } from "../src/ports.js";
 import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
-import { FakeChannels, fakeSessions, RecordingAccess } from "./routes-helpers.js";
+import {
+  FakeChannels,
+  fakeConfigStore,
+  fakeSessions,
+  RecordingAccess,
+  testUser,
+} from "./routes-helpers.js";
 
 const TOKENDANCE_URL = "https://tokendance.space/portal/api/v1/user/balance";
 const DEEPSEEK_URL = "https://api.deepseek.com/user/balance";
@@ -267,14 +272,9 @@ const PROJECT = "default_project";
 
 /** A config store double whose group balance key the case controls; the routes reach only it. */
 function balanceConfigStore(groupKey: () => string | undefined) {
-  const calls: { method: string; args: unknown[] }[] = [];
-  const store = {
-    getGroupBalanceKey: (...args: unknown[]) => {
-      calls.push({ method: "getGroupBalanceKey", args });
-      return groupKey();
-    },
-  };
-  return { store: store as unknown as ModelRouteConfigStore, calls };
+  return fakeConfigStore({
+    getGroupBalanceKey: async () => groupKey(),
+  });
 }
 
 /** One models route group behind the auth stub, wired for the balance route. */
@@ -298,7 +298,7 @@ function assembleBalance(
   const app = new Hono<AppEnv>();
   app.onError(handleError);
   app.use("*", async (c, next) => {
-    c.set("user", { userId: "u-test" } as never);
+    c.set("user", testUser("u-test"));
     await next();
   });
   app.route(`/api/projects/:projectId/models`, modelsRoutes(deps));

@@ -51,7 +51,7 @@ describe("Agent API routes", () => {
       // Only loadConfig is reached, so a slice cast to the store's shape is the whole world.
       projectConfig: {
         loadConfig: async () => ({ models: [{ provider: "custom", model_id: "api-test-model" }] }),
-      } as unknown as AgentWorldOpts["projectConfig"],
+      },
     });
     owner = world.client("api_owner");
     member = world.client("api_member");

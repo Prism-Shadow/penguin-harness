@@ -11,6 +11,7 @@ import type {
   ModelProjectRow,
   ModelRouteAccess,
   ModelRouteChannels,
+  ModelRouteConfigStore,
 } from "../src/ports.js";
 
 /** The user the auth middleware would inject (each test mounts this middleware itself). */
@@ -116,4 +117,60 @@ export class RecordingAccess implements ModelRouteAccess {
     const err = this.throws?.(kind) ?? null;
     if (err !== null) throw err;
   }
+}
+
+/** A config store double: every method answers a typed value and records the call. */
+export function fakeConfigStore(overrides: Partial<ModelRouteConfigStore> = {}) {
+  const calls: { method: keyof ModelRouteConfigStore; args: unknown[] }[] = [];
+  const store: ModelRouteConfigStore = {
+    getModels: async (...args) => {
+      calls.push({ method: "getModels", args });
+      return overrides.getModels ? overrides.getModels(...args) : { models: [], providers: {} };
+    },
+    updateModels: async (...args) => {
+      calls.push({ method: "updateModels", args });
+      return overrides.updateModels
+        ? overrides.updateModels(...args)
+        : { models: [], providers: {} };
+    },
+    setProviderConnection: async (...args) => {
+      calls.push({ method: "setProviderConnection", args });
+      return overrides.setProviderConnection
+        ? overrides.setProviderConnection(...args)
+        : { models: [], providers: {} };
+    },
+    syncPresets: async (...args) => {
+      calls.push({ method: "syncPresets", args });
+      return overrides.syncPresets
+        ? overrides.syncPresets(...args)
+        : { models: [], providers: {}, added: 0, restored: 0 };
+    },
+    setDefaultModelRef: async (...args) => {
+      calls.push({ method: "setDefaultModelRef", args });
+      return overrides.setDefaultModelRef ? overrides.setDefaultModelRef(...args) : args[1];
+    },
+    testModel: async (...args) => {
+      calls.push({ method: "testModel", args });
+      return overrides.testModel ? overrides.testModel(...args) : { ok: true };
+    },
+    detectProtocol: async (...args) => {
+      calls.push({ method: "detectProtocol", args });
+      return overrides.detectProtocol ? overrides.detectProtocol(...args) : { probes: [] };
+    },
+    listEndpointModels: async (...args) => {
+      calls.push({ method: "listEndpointModels", args });
+      return overrides.listEndpointModels
+        ? overrides.listEndpointModels(...args)
+        : { ok: true, models: [] };
+    },
+    detectVision: async (...args) => {
+      calls.push({ method: "detectVision", args });
+      return overrides.detectVision ? overrides.detectVision(...args) : { outcome: "unsupported" };
+    },
+    getGroupBalanceKey: async (...args) => {
+      calls.push({ method: "getGroupBalanceKey", args });
+      return overrides.getGroupBalanceKey ? overrides.getGroupBalanceKey(...args) : "stored-key";
+    },
+  };
+  return { store, calls };
 }

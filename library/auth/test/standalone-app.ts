@@ -54,7 +54,8 @@ import {
   MIN_ATTACHMENT_MB,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
-import type { ProjectLifecycle, Projects } from "@prismshadow/penguin-library-project";
+import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
+import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import {
   DRAFTS_MAX_COUNT,
   DRAFTS_MAX_TOTAL_CHARS,
@@ -163,10 +164,28 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
   const clock = { now: options.now ?? (() => new Date()) };
   // A project stand-in: no migrated test asserts on Projects, but seeding and account
   // creation call provisionInitialProject, which succeeds as a no-op here.
-  const projectService = {
+  const projects = wire(ProjectsRepo, { db });
+  const unused = (name: string): never => {
+    throw new Error(`ProjectLifecycle.${name} is not wired in auth standalone-app`);
+  };
+  const projectService: ProjectLifecycle = {
+    requireProjectAccess: () => unused("requireProjectAccess"),
+    canAccess: () => unused("canAccess"),
+    requireProjectOwner: () => unused("requireProjectOwner"),
+    accessibleProjectIds: () => [],
+    listProjects: async () => [],
+    createProject: async () => unused("createProject"),
+    takenProjectIds: async () => [],
     provisionInitialProject: async () => {},
-  } as unknown as ProjectLifecycle;
-  const projects = {} as Projects;
+    renameProject: async () => unused("renameProject"),
+    deleteProject: async () => unused("deleteProject"),
+    destroyProject: async (projectId: string) => {
+      projects.delete(projectId);
+    },
+    listMembers: () => [],
+    addMember: () => unused("addMember"),
+    removeMember: () => unused("removeMember"),
+  };
 
   const authService = wire(AuthService, {
     users,

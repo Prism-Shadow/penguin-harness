@@ -4,12 +4,42 @@
  */
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
-import type {
-  SessionCategory,
-  SessionCategoryCounts,
-  SessionContextParts,
-  TracePosition,
-} from "@prismshadow/penguin-library-trace";
+/** Session grouping category: active (normal) vs archived. */
+export type SessionCategory = "active" | "archived";
+
+/** Session totals per category. */
+export type SessionCategoryCounts = Record<SessionCategory, number>;
+
+export interface ContextToolShare {
+  name: string;
+  tokens: number;
+}
+
+export interface ContextFileShare {
+  path: string;
+  tokens: number;
+  ops: { read: number; edit: number; write: number };
+}
+
+export interface SessionContextParts {
+  systemPrompt: number;
+  toolDefs: number;
+  userMessages: number;
+  assistantMessages: number;
+  toolRequests: number;
+  toolResults: number;
+  total: number;
+  topTools: ContextToolShare[];
+  topFiles: ContextFileShare[];
+  contextClosed: boolean;
+}
+
+export interface TracePosition {
+  /** Trace shard index (`001` on disk becomes `1`). */
+  fileIndex: number;
+  /** Zero-based record ordinal within the parsed shard. */
+  ordinal: number;
+}
 import type { ApprovalMode, SessionInfo, SessionResponse, SessionSandbox } from "./session.js";
 
 // ---------------------------------------------------------------------------

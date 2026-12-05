@@ -238,7 +238,8 @@ export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<Work
     authSessionRenewMs: 29 * 24 * 3600 * 1000,
     desktopToken: null,
     portFile: null,
-  } as unknown as Config;
+    trustProxy: false,
+  };
   const paths: Paths = { root };
   const clock: Clock = { now: () => new Date() };
   const log: Log = { line: () => undefined };
@@ -250,7 +251,7 @@ export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<Work
     broadcast: () => undefined,
     dispose: () => undefined,
     setActivityProbe: () => undefined,
-  } as unknown as Channels;
+  };
   const workbenchChannels: WorkbenchChannels = { peek: () => undefined };
   const hmr: WorkbenchHmr = { assetsDir: () => null, resolveWebSource: () => null };
   const agentIndex = new StubAgentIndex(projects);
@@ -265,14 +266,30 @@ export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<Work
     isSystemAgent: () => Promise.resolve(false),
     isBuiltinAgent: () => Promise.resolve(false),
     readCardMeta: () =>
-      Promise.resolve({ author: "a", toolCount: 0, version: 1, kernelOutdated: false }),
+      Promise.resolve({ author: "user", toolCount: 0, version: 1, kernelOutdated: false }),
     getConfig: () => {
       throw new Error("no agent config in the standalone app");
     },
     updateConfig: () => {
       throw new Error("no agent config in the standalone app");
     },
-  } as unknown as AgentConfig;
+    stampMissingAuthor: async () => false,
+    resetConfig: () => {
+      throw new Error("no agent config in the standalone app");
+    },
+    kernelUpdate: () => {
+      throw new Error("no agent config in the standalone app");
+    },
+    insertTemplatePlaceholder: () => {
+      throw new Error("no agent config in the standalone app");
+    },
+    getVault: () => {
+      throw new Error("no agent config in the standalone app");
+    },
+    updateVault: () => {
+      throw new Error("no agent config in the standalone app");
+    },
+  };
   const sessionIndex: Pick<SessionIndex, "findById"> = {
     findById: () => null,
   };
@@ -284,6 +301,7 @@ export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<Work
   const engines: AgentStateEngines = { current: () => null, drop: () => undefined };
 
   const service = wire(WorkbenchService, {
+    platformTable: { table: () => ({ ifaces: {}, types: {} }) },
     paths,
     config,
     clock,

@@ -132,13 +132,9 @@ describe("trace-body", () => {
 
   it("an outsider's ref that climbs into another Project is a 404 that indexes nothing", async () => {
     const traversal = `../../owner-secret/agents/${AGENT}`;
-    const index = t.traceIndex as unknown as {
-      seen: Map<string, unknown>;
-      repo: { listFilesByAgent(p: string, a: string): unknown[] };
-    };
     // What a request may leave behind is part of the answer: an index row, or a reconcile gate
     // remembered under an id the caller chose.
-    const seenBefore = [...index.seen.keys()];
+    const seenBefore = t.traceIndex.seenKeys();
     const res = await get(
       own,
       encodeBodyRef(
@@ -148,9 +144,9 @@ describe("trace-body", () => {
     );
     expect(res.status).toBe(404);
     expect(await res.text()).not.toContain("owner-only");
-    expect(index.repo.listFilesByAgent(OUTSIDER_PROJECT, traversal)).toEqual([]);
+    expect(t.traceIndex.repo.listFilesByAgent(OUTSIDER_PROJECT, traversal)).toEqual([]);
     expect(
-      [...index.seen.keys()].filter((k) => !seenBefore.includes(k) && k.includes("..")),
+      t.traceIndex.seenKeys().filter((k) => !seenBefore.includes(k) && k.includes("..")),
     ).toEqual([]);
     // The route a Trace is otherwise read through refuses the outsider too.
     const direct = await t.app.request(

@@ -11,12 +11,12 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
-import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import { ProjectConfigService } from "@prismshadow/penguin-library-project/project-config-service";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { MessagingBridge } from "../src/bridge.js";
+import type { MessagingRouteDeps } from "../src/routes.js";
 import { MessagingBindingsRepo } from "../src/repos/messaging-bindings.js";
 
 /** The one identity the middleware stamps every request with (the suite sets it per call). */
@@ -44,15 +44,14 @@ export function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}):
 }
 
 /** A messaging bridge double: every connection method answers, nothing connects. */
-export function stubBridge(): MessagingBridge {
+export function stubBridge(): MessagingRouteDeps["messaging"] {
   return {
-    statusOf: () => null,
+    statusOf: () => ({ state: "disconnected" }),
     sync: async () => {},
     unbind: () => {},
-    unbindSession: () => {},
     sendTestMessage: async () => {},
     testCredentials: async () => ({ ok: true }),
-  } as unknown as MessagingBridge;
+  };
 }
 
 /** The repos and the access decision one suite shares, on one in-memory database. */
@@ -63,7 +62,9 @@ export function makeStores() {
   const projects = wire(ProjectsRepo, { db });
   const members = wire(MembersRepo, { db });
   // Display names only reach listProjects, which no route test here asks for.
-  const projectConfig = { getName: async () => undefined } as unknown as ProjectConfigStore;
+  const projectConfig = wire(ProjectConfigService, {
+    paths: { root: "/nonexistent-messaging-test-root" },
+  });
   const access = wire(ProjectAccess, { projects, members, projectConfig });
   return { db, sessionsRepo, messagingRepo, projects, members, access, close: () => db.close() };
 }
@@ -103,8 +104,13 @@ export class TestIdentities {
       const parsed = raw === undefined ? undefined : (JSON.parse(raw) as Partial<TestUser>);
       c.set("user", {
         userId: parsed?.userId ?? "nobody",
+        passwordHash: "",
         isAdmin: parsed?.isAdmin === true,
-      } as never);
+        passwordIsInitial: false,
+        displayName: null,
+        avatar: null,
+        createdAt: "2026-01-01T00:00:00Z",
+      });
       await next();
     };
   }
