@@ -76,6 +76,8 @@ describe("trace-body", () => {
     t = await makeTraceApp({ users: [uniqueUser("owner"), uniqueUser("outsider")] });
     // The owner's secret, in a Session the outsider cannot see.
     const ownerProject = "owner-secret";
+    t.access.grant("owner", ownerProject, { owner: true });
+    t.access.grant("outsider", OUTSIDER_PROJECT, { owner: true });
     await writeTraceFile(t.root, ownerProject, AGENT, DATE, secret, 1, [
       meta(secret),
       userText("q"),
