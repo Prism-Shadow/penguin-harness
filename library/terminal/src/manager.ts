@@ -247,8 +247,12 @@ export class TerminalManager {
         const sessionId = session.info().sessionId;
         if (sessionId !== null) {
           try {
-            detachSession = this.opts.sessionResources.attachResource(sessionId, () =>
-              this.reap(session.id),
+            // Handoff-only reattachment: if a Session DELETE is mid-cleanup, keep the shell
+            // bound so row removal reaps it if DELETE succeeds and preserves it if DELETE fails.
+            detachSession = this.opts.sessionResources.attachResource(
+              sessionId,
+              () => this.reap(session.id),
+              { allowDeleting: true },
             );
           } catch {
             // Its Session disappeared or started deleting during the swap freeze: claim
@@ -322,6 +326,13 @@ export class TerminalManager {
 
   /** Files one of the user's shells under another conversation (a self-healed Session id). */
   reown(id: string, userId: string, sessionId: string | null): TerminalSession {
+    if (this.quiesced) {
+      throw new HttpError(
+        503,
+        "terminal_unavailable",
+        "This server is not accepting terminal updates.",
+      );
+    }
     const session = this.require(id, userId);
     if (session.info().sessionId === sessionId) return session;
     const nextDetach =

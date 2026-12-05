@@ -737,7 +737,16 @@ describePty("terminal API", () => {
         t.deps.manager.endSessionDeletion(to);
       }
 
+      // A repeated detach must not erase a newer attachment under the same Session id.
+      const keepAlive = vi.fn();
+      const staleDetach = t.deps.manager.attachResource(to, () => {});
+      staleDetach();
+      const liveDetach = t.deps.manager.attachResource(to, keepAlive);
+      staleDetach();
+
       expect((await api.delete(`/api/sessions/${to}`)).status).toBe(204);
+      expect(keepAlive).toHaveBeenCalledTimes(1);
+      liveDetach();
       expect((await api.get(`/api/terminals/${id}`)).status).toBe(404);
     } finally {
       await t.cleanup();
@@ -1024,6 +1033,7 @@ describePty("terminal manager lifecycle", () => {
       manager[stop]();
       try {
         await expect(opening).rejects.toMatchObject({ status: 503, code: "terminal_unavailable" });
+        expect(() => manager.reown("any", "u1", "s1")).toThrow(/not accepting terminal updates/);
         expect(manager.list("u1")).toEqual([]);
       } finally {
         manager.disposeAll();

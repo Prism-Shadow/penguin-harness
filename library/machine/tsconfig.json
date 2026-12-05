@@ -24,6 +24,7 @@
       ],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-model": ["../model/src/index.ts"],
+      "@prismshadow/penguin-library-model/model-catalog": ["../model/src/model-catalog/index.ts"],
       "@prismshadow/penguin-library-model/model-catalog/catalog": [
         "../model/src/model-catalog/catalog.ts"
       ],

@@ -701,6 +701,8 @@ export class SessionManager {
   }
   /** Per-Session mutex (serializes get-or-load and status flips); auto-cleaned once the chain drains. */
   private readonly locks: Map<string, Promise<unknown>>;
+  /** Sessions currently executing inside withLock (cleared synchronously before the lock Promise resolves). */
+  private readonly activeLocks = new Set<string>();
   private readonly log: (line: string) => void;
   /** Graceful-shutdown flag: once set, new Tasks/compactions are rejected (503). */
   private closed = false;
@@ -708,8 +710,8 @@ export class SessionManager {
   private readonly deletingAgents: Set<string>;
   /** Sessions currently being deleted (guards against the entry/Trace file being rebuilt and reviving it inside the deletion race window). */
   private readonly deletingSessions: Set<string>;
-  /** Live resources (e.g. terminals) attached to a Session's lifetime in this generation. */
-  private readonly attachedResources = new Map<string, Set<() => void>>();
+  /** Live resources (e.g. terminals) attached to a Session's lifetime (shared across swaps). */
+  private readonly attachedResources: Map<string, Set<() => void>>;
   /** Sessions whose runtime entry idle eviction leaves alone (see keepLoaded). */
   private readonly keptLoaded = new Set<string>();
   /** Per-Agent config generation (key = agentKey), bumped by invalidateAgentRuntimes when a Project's credentials change. */
@@ -743,6 +745,7 @@ export class SessionManager {
     this.locks = state.locks;
     this.deletingAgents = state.deletingAgents;
     this.deletingSessions = state.deletingSessions;
+    this.attachedResources = state.attachedResources ??= new Map();
     this.agentGenerations = state.agentGenerations;
     this.liveTail = state.liveTail;
     this.log = deps.log ?? ((line) => console.error(line));
@@ -1615,6 +1618,9 @@ export class SessionManager {
         }
       }
       const entry = await this.ensureEntry(sessionId);
+      // ensureEntry can await a credential refresh on a cache hit while DELETE removes the entry.
+      this.assertCanAcceptTask(entry.sessionId, opts);
+      this.assertCurrentEntry(entry);
       // Neither started nor queued on a runtime stranded on a model it cannot reach.
       assertNotStranded(entry);
       if (
@@ -2743,13 +2749,17 @@ export class SessionManager {
    * missing or deleting Sessions (including a subagent whose root Session is deleting)
    * with 404 `session_not_found`, and returns an idempotent detach handle.
    */
-  attachResource(sessionId: string, dispose: () => void): () => void {
+  attachResource(
+    sessionId: string,
+    dispose: () => void,
+    opts?: { allowDeleting?: boolean },
+  ): () => void {
     const root = this.childRoots.get(sessionId);
-    if (
-      this.deletingSessions.has(sessionId) ||
-      (root !== undefined && this.deletingSessions.has(root)) ||
-      this.deps.sessions.findById(sessionId) === null
-    ) {
+    const deleting =
+      !opts?.allowDeleting &&
+      (this.deletingSessions.has(sessionId) ||
+        (root !== undefined && this.deletingSessions.has(root)));
+    if (deleting || this.deps.sessions.findById(sessionId) === null) {
       throw new HttpError(
         404,
         "session_not_found",
@@ -2764,7 +2774,9 @@ export class SessionManager {
     disposers.add(dispose);
     return () => {
       disposers.delete(dispose);
-      if (disposers.size === 0) this.attachedResources.delete(sessionId);
+      if (disposers.size === 0 && this.attachedResources.get(sessionId) === disposers) {
+        this.attachedResources.delete(sessionId);
+      }
     };
   }
 
@@ -2853,6 +2865,7 @@ export class SessionManager {
         }
         continue;
       }
+      if (this.activeLocks.has(key)) continue;
       if (entry.status !== "idle" || entry.approvals.size !== 0 || entry.running !== null) continue;
       if (entry.queuedModel || entry.followUps.length > 0) continue; // queued follow-ups must not be evicted with the entry
       // A live background process (e.g. a dev server the conversation started) pins the
@@ -3836,7 +3849,14 @@ export class SessionManager {
     // What's stored in the chain is the already-caught version (used only for
     // sequencing, never propagates errors); the caller gets the original result from `next`.
     const prev = this.locks.get(sessionId) ?? Promise.resolve();
-    const next = prev.then(fn);
+    const next = prev.then(async () => {
+      this.activeLocks.add(sessionId);
+      try {
+        return await fn();
+      } finally {
+        this.activeLocks.delete(sessionId);
+      }
+    });
     const settled: Promise<void> = next
       .then(
         () => undefined,
@@ -4221,7 +4241,11 @@ export abstract class Sessions {
    * so cleanup writes don't recreate the file.
    */
   abstract beginSessionDeletion(sessionId: string): Promise<void>[];
-  abstract attachResource(sessionId: string, dispose: () => void): () => void;
+  abstract attachResource(
+    sessionId: string,
+    dispose: () => void,
+    opts?: { allowDeleting?: boolean },
+  ): () => void;
   abstract disposeSessionResources(sessionId: string): void;
   abstract endSessionDeletion(sessionId: string): void;
   /**

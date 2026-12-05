@@ -18,7 +18,11 @@ export interface SessionResourceAccess {
  * Returns an idempotent `detach` callback for normal close, re-ownership, or HMR hand-off.
  */
 export interface SessionResourceHost {
-  attachResource(sessionId: string, dispose: () => void): () => void;
+  attachResource(
+    sessionId: string,
+    dispose: () => void,
+    opts?: { allowDeleting?: boolean },
+  ): () => void;
 }
 
 interface Resource<Id> {

@@ -13,4 +13,4 @@ Deleting a Session now closes its Dock terminals. A follow-up sent while Stop is
 
 - Simultaneous requests for the same Agent, organization, or user return one `201`; duplicates return `409`.
 - When several requests delete the same organization, one succeeds and the rest return `404` instead of `500`.
-- Model settings reject unsupported client types with `400` without saving them.
+- Model settings reject new or changed unsupported client types with `400` without saving them.
