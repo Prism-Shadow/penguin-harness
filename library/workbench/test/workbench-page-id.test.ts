@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentStateDir, formatPageId } from "@prismshadow/penguin-core";
 import { DISABLED_MARKER, readFolder } from "../src/store.js";
-import type { WorkbenchInfo } from "../src/api-types.js";
+import type { WorkbenchInfo } from "../src/workbench.js";
 import { makeWorkbenchApp, uniqueUser, USER_HEADER } from "./route-app.js";
 import type { WorkbenchApp } from "./route-app.js";
 

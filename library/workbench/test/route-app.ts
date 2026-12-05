@@ -67,7 +67,7 @@ interface Project {
 }
 
 /** The Projects and their members and Agents, as far as the service and routes read them. */
-class StubProjects implements WorkbenchProjects, WorkbenchMembers, WorkbenchAgentIndex {
+class StubProjects implements WorkbenchProjects {
   private readonly rows = new Map<string, Project>();
 
   create(projectId: string, ownerUserId: string): void {
@@ -92,37 +92,47 @@ class StubProjects implements WorkbenchProjects, WorkbenchMembers, WorkbenchAgen
     this.rows.get(projectId)?.agents.delete(agentId);
   }
 
-  findById(projectId: string): { projectId: string; ownerUserId: string; createdAt: string } | null {
+  /** The full in-memory row, for the stubs' own composition (members, access, the Agent index). */
+  row(projectId: string): Project | null {
     return this.rows.get(projectId) ?? null;
   }
 
+  findById(projectId: string): { projectId: string; ownerUserId: string; createdAt: string } | null {
+    return this.row(projectId);
+  }
+}
+
+/** The Project's members, as the service reads them. */
+class StubMembers implements WorkbenchMembers {
+  constructor(private readonly projects: StubProjects) {}
+
   list(projectId: string): Array<{ projectId: string; userId: string; createdAt: string }> {
-    const row = this.rows.get(projectId);
-    if (row === undefined) return [];
+    const row = this.projects.row(projectId);
+    if (row === null) return [];
     return [...row.members].map((userId) => ({
       projectId,
       userId,
       createdAt: new Date().toISOString(),
     }));
   }
+}
+
+/** The Project's Agents, as the service reads them. */
+class StubAgentIndex implements WorkbenchAgentIndex {
+  constructor(private readonly projects: StubProjects) {}
 
   exists(projectId: string, agentId: string): boolean {
-    return this.rows.get(projectId)?.agents.has(agentId) ?? false;
+    return this.projects.row(projectId)?.agents.has(agentId) ?? false;
   }
 
-  listByProject(projectId: string): Array<{ projectId: string; agentId: string; createdAt: string }> {
-    const row = this.rows.get(projectId);
-    if (row === undefined) return [];
+  list(projectId: string): Array<{ projectId: string; agentId: string; createdAt: string }> {
+    const row = this.projects.row(projectId);
+    if (row === null) return [];
     return [...row.agents].map((agentId) => ({
       projectId,
       agentId,
       createdAt: new Date().toISOString(),
     }));
-  }
-
-  /** The Agent index's own listing shape. */
-  list2(projectId: string): Array<{ projectId: string; agentId: string; createdAt: string }> {
-    return this.listByProject(projectId);
   }
 }
 
@@ -131,11 +141,11 @@ class StubAccess implements WorkbenchAccess {
   constructor(private readonly projects: StubProjects) {}
 
   find(userId: string, projectId: string) {
-    const project = this.projects.findById(projectId);
+    const project = this.projects.row(projectId);
     if (project === null) return null;
     const role = project.ownerUserId === userId ? "owner" : project.members.has(userId) ? "member" : null;
     if (role === null) return null;
-    return { ...project, role };
+    return { projectId: project.projectId, ownerUserId: project.ownerUserId, createdAt: project.createdAt, role };
   }
 
   requireProjectAccess(userId: string, projectId: string) {
@@ -211,15 +221,16 @@ export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<Work
   const workbenchChannels: WorkbenchChannels = { peek: () => undefined };
   const hmr: WorkbenchHmr = { assetsDir: () => null, resolveWebSource: () => null };
   const agentConfig: AgentConfig = {
-    exists: (projectId, agentId) => Promise.resolve(projects.exists(projectId, agentId)),
-    requireExists: async (projectId, agentId) => {
+    exists: (projectId: string, agentId: string) => Promise.resolve(projects.exists(projectId, agentId)),
+    requireExists: async (projectId: string, agentId: string) => {
       if (!projects.exists(projectId, agentId)) {
         throw new HttpError(404, "agent_not_found", "No such Agent.");
       }
     },
     isSystemAgent: () => Promise.resolve(false),
     isBuiltinAgent: () => Promise.resolve(false),
-    readCardMeta: () => Promise.resolve({ author: "a", toolCount: 0, version: 1, kernelOutdated: false }),
+    readCardMeta: () =>
+      Promise.resolve({ author: "a", toolCount: 0, version: 1, kernelOutdated: false }),
     getConfig: () => {
       throw new Error("no agent config in the standalone app");
     },
@@ -237,16 +248,18 @@ export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<Work
   };
   const engines: AgentStateEngines = { current: () => null, drop: () => undefined };
 
+  const agentIndex = new StubAgentIndex(projects);
+
   const service = wire(WorkbenchService, {
     paths,
     config,
     clock,
     log,
     channels,
-    members: projects,
+    members: new StubMembers(projects),
     projects,
     hmr,
-    agents: { exists: (p, a) => projects.exists(p, a), list: (p) => projects.listByProject(p) },
+    agents: agentIndex,
     agentConfig,
     sessionIndex,
     traces,
