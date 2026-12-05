@@ -229,7 +229,7 @@ describe("listInstalledSkills", () => {
     expect(await list()).toEqual([{ name: "broken", description: "", version: "" }]);
   });
 
-  it("serializes concurrent installs targeting the same skill directory without ENOENT or leftover staging dirs", async () => {
+  it("replaces the same skill directory concurrently without ENOENT or leftover staging dirs", async () => {
     const parallel = 8;
     const results = await Promise.allSettled(
       Array.from({ length: parallel }, (_, i) =>
@@ -264,7 +264,7 @@ describe("listInstalledSkills", () => {
     expect(entries).toEqual(["race-skill"]);
   });
 
-  it("releases the directory lock when an install fails so subsequent installs succeed", async () => {
+  it("cleans up staging when an install fails without disrupting a concurrent install", async () => {
     const dir = skillsDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
     const target = path.join(dir, "recover-skill");
     // Passing a path that collides with an existing file inside staging forces a write failure.

@@ -561,71 +561,116 @@ export async function installSkill(
   await replaceSkillDirectory(dir, files);
 }
 
+const MAX_REPLACE_ATTEMPTS = 32;
+
+function isRenameContention(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return (
+    code === "EEXIST" ||
+    code === "ENOTEMPTY" ||
+    code === "EBUSY" ||
+    code === "EPERM" ||
+    code === "EACCES"
+  );
+}
+
+function isMoveAsideContention(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return code === "EBUSY" || code === "EPERM" || code === "EACCES";
+}
+
+async function pathExists(p: string): Promise<boolean> {
+  return (await fs.lstat(p).catch(() => null)) !== null;
+}
+
 /**
- * Replaces one Skill directory with exactly `files` (relative path → content, subdirectories
- * created as needed). Everything is written into a staging directory and swapped in as the last
- * step, so an interrupted install cannot leave a half-written Skill standing under the real name
- * — the loader's only completeness criterion is that `<name>/SKILL.md` exists, which a directory
- * written file-by-file satisfies long before it is complete. The staging name is dot-prefixed
- * (never a valid Skill name, so it is skipped by the listings) and is cleared first, so a
- * leftover from an earlier crash is never merged into this install.
+ * Replaces one Skill (or Hook) directory with exactly `files` (relative path → content,
+ * subdirectories created as needed).
+ *
+ * Lock-free across concurrent writers (including across processes and HMR generations): each
+ * call writes into its own dot-prefixed staging sibling (`.<name>.incoming.<uuid>`, skipped by
+ * listings), moves any existing directory aside with a single `rename(dir, .<name>.old.<uuid>)`,
+ * and renames the staged tree into place. Moving aside instead of running a recursive `rm`
+ * shrinks the absence window to two renames; if another concurrent writer places `dir` in
+ * between, the swap retries with a fresh move-aside so last-writer-wins with a coherent tree.
+ * Every moved-aside directory is removed in `finally`.
  *
  * Shared with the server's archive-import route, which installs the same directory from a zip.
  */
-/** Per-target promise queue so concurrent replaces of the same directory never race. */
-const replaceDirectoryQueues = new Map<string, Promise<void>>();
-
-async function withDirectoryReplaceLock<T>(dir: string, fn: () => Promise<T>): Promise<T> {
-  const key = path.resolve(dir);
-  const previous = replaceDirectoryQueues.get(key) ?? Promise.resolve();
-  let release!: () => void;
-  const tail = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const next = previous.then(() => tail);
-  replaceDirectoryQueues.set(key, next);
-  await previous;
-  try {
-    return await fn();
-  } finally {
-    release();
-    if (replaceDirectoryQueues.get(key) === next) {
-      replaceDirectoryQueues.delete(key);
-    }
-  }
-}
-
 export async function replaceSkillDirectory(
   dir: string,
   files: Iterable<[string, string | Uint8Array]>,
 ): Promise<void> {
-  return withDirectoryReplaceLock(dir, async () => {
-    // A new directory takes no name Windows refuses; one already on disk is replaced as it is.
-    const name = path.basename(dir);
-    if (isWindowsReservedName(name) && (await fs.lstat(dir).catch(() => null)) === null) {
-      throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
-    }
-    const entries = [...files];
-    const staging = `${path.join(path.dirname(dir), `.${name}`)}.incoming.${randomUUID()}`;
+  const target = path.resolve(dir);
+  // A new directory takes no name Windows refuses; one already on disk is replaced as it is.
+  const name = path.basename(target);
+  if (isWindowsReservedName(name) && !(await pathExists(target))) {
+    throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
+  }
+  const parent = path.dirname(target);
+  const staging = path.join(parent, `.${name}.incoming.${randomUUID()}`);
+  const trash: string[] = [];
+  let swapped = false;
+  try {
     await fs.mkdir(staging, { recursive: true });
-    try {
-      await Promise.all(
-        entries.map(async ([rel, data]) => {
-          const file = path.join(staging, rel);
-          await fs.mkdir(path.dirname(file), { recursive: true });
-          await fs.writeFile(file, data);
-        }),
-      );
-      // rename(2) refuses to replace a non-empty directory, so the old one goes first. The window
-      // between the two is the one case this cannot make atomic; it is bounded by a single rm and
-      // leaves the Skill absent rather than corrupt.
-      await fs.rm(dir, { recursive: true, force: true });
-      await fs.rename(staging, dir);
-    } catch (err) {
-      await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
-      throw err;
+    await Promise.all(
+      [...files].map(async ([rel, data]) => {
+        const file = path.join(staging, rel);
+        await fs.mkdir(path.dirname(file), { recursive: true });
+        await fs.writeFile(file, data);
+      }),
+    );
+    for (let attempt = 0; ; attempt++) {
+      const aside = path.join(parent, `.${name}.old.${randomUUID()}`);
+      let moved = false;
+      try {
+        await fs.rename(target, aside);
+        moved = true;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException | null)?.code;
+        if (code !== "ENOENT") {
+          if (isMoveAsideContention(err) && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
+            await new Promise((r) => setTimeout(r, 5));
+            continue;
+          }
+          throw err;
+        }
+      }
+      try {
+        await fs.rename(staging, target);
+        if (moved) trash.push(aside);
+        swapped = true;
+        break;
+      } catch (err) {
+        const contested = isRenameContention(err);
+        if (contested && attempt + 1 < MAX_REPLACE_ATTEMPTS) {
+          if (moved) trash.push(aside);
+          if (attempt >= 2) await new Promise((r) => setTimeout(r, Math.min(10, attempt)));
+          continue;
+        }
+        if (moved) {
+          // Restore the old directory if nobody else replaced it; otherwise discard it.
+          const restored =
+            !(await pathExists(target)) &&
+            (await fs.rename(aside, target).then(
+              () => true,
+              () => false,
+            ));
+          if (!restored) trash.push(aside);
+        }
+        throw err;
+      }
     }
-  });
+  } finally {
+    if (!swapped) {
+      await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    }
+    if (trash.length > 0) {
+      await Promise.all(
+        trash.map((p) => fs.rm(p, { recursive: true, force: true }).catch(() => undefined)),
+      );
+    }
+  }
 }
 
 /** Uninstalls a Skill: deletes the entire `skills/<name>/` directory; idempotent, no error if it doesn't exist. */
