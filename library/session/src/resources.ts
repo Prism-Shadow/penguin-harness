@@ -11,20 +11,6 @@ export interface SessionResourceAccess {
   sessions: Pick<SessionIndex, "findById">;
 }
 
-/**
- * Lifetime host for resources attached to a Session in the session tree (terminals,
- * browser pages, etc.). Attaching to a missing or deleting Session fails with 404
- * `session_not_found`; deleting the Session tree invokes every attached disposer.
- * Returns an idempotent `detach` callback for normal close, re-ownership, or HMR hand-off.
- */
-export interface SessionResourceHost {
-  attachResource(
-    sessionId: string,
-    dispose: () => void,
-    opts?: { allowDeleting?: boolean },
-  ): () => void;
-}
-
 interface Resource<Id> {
   id: Id;
   sessionId?: string | null;

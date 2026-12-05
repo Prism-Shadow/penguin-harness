@@ -729,35 +729,27 @@ describePty("terminal API", () => {
       expect((await api.delete(`/api/sessions/${from}`)).status).toBe(204);
       expect((await api.get(`/api/terminals/${id}`)).status).toBe(200);
 
-      // While a Session is marked deleting, new attachments are refused even before deleteById.
-      t.deps.manager.beginSessionDeletion(to);
+      // While a Session DELETE is mid-cleanup, new terminal opens are refused before deleteById.
+      let releaseDelete!: () => void;
+      const deleteGate = new Promise<void>((resolve) => {
+        releaseDelete = resolve;
+      });
+      const origRm = fs.rm.bind(fs);
+      const slowRm = vi.spyOn(fs, "rm").mockImplementation(async (target, options) => {
+        if (String(target).endsWith(to)) await deleteGate;
+        return origRm(target, options);
+      });
+      const deleting = api.delete(`/api/sessions/${to}`);
       try {
+        await vi.waitFor(() => {
+          expect(slowRm).toHaveBeenCalled();
+        });
         expect((await api.post("/api/terminals", { sessionId: to, cwd: t.root })).status).toBe(404);
       } finally {
-        t.deps.manager.endSessionDeletion(to);
+        releaseDelete();
+        slowRm.mockRestore();
       }
-
-      // A repeated detach must neither erase a re-attached same callback nor a replacement bucket.
-      const keepAlive = vi.fn();
-      const staleSameBucket = t.deps.manager.attachResource(to, keepAlive);
-      staleSameBucket();
-      const liveDetach = t.deps.manager.attachResource(to, keepAlive);
-      staleSameBucket();
-
-      const fresh = uniqueSessionId();
-      t.deps.sessionsRepo.insert(sessionRow(fresh, { workspace: t.root }));
-      const freshDispose = vi.fn();
-      const staleBucket = t.deps.manager.attachResource(fresh, () => {});
-      staleBucket();
-      const freshDetach = t.deps.manager.attachResource(fresh, freshDispose);
-      staleBucket();
-      expect((await api.delete(`/api/sessions/${fresh}`)).status).toBe(204);
-      expect(freshDispose).toHaveBeenCalledTimes(1);
-      freshDetach();
-
-      expect((await api.delete(`/api/sessions/${to}`)).status).toBe(204);
-      expect(keepAlive).toHaveBeenCalledTimes(1);
-      liveDetach();
+      expect((await deleting).status).toBe(204);
       expect((await api.get(`/api/terminals/${id}`)).status).toBe(404);
     } finally {
       await t.cleanup();

@@ -49,6 +49,11 @@
       "types": "./dist/kernel/index.d.ts",
       "import": "./dist/kernel/index.js",
       "default": "./dist/kernel/index.js"
+    },
+    "./live-tree": {
+      "types": "./dist/live-tree/index.d.ts",
+      "import": "./dist/live-tree/index.js",
+      "default": "./dist/live-tree/index.js"
     }
   },
   "main": "./dist/index.js",

@@ -27,10 +27,6 @@ export class AgentStateStore implements AgentState {
   readonly deletingAgents = new Set<string>();
   /** Sessions currently being deleted. */
   readonly deletingSessions = new Set<string>();
-  /** Live resources attached to a Session's lifetime (shared across compatible HMR swaps). */
-  attachedResources?: Map<string, Set<() => void>> = new Map();
-  /** Sessions currently executing inside withLock (shared across compatible HMR swaps). */
-  activeLocks?: Set<string> = new Set();
   /** Per-Agent config generation (key = agentKey). */
   readonly agentGenerations = new Map<string, number>();
   /** Open streaming fragments of running sessions, and their current run's records. */

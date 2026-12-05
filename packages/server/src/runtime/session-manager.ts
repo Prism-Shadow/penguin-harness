@@ -701,8 +701,8 @@ export class SessionManager {
   }
   /** Per-Session mutex (serializes get-or-load and status flips); auto-cleaned once the chain drains. */
   private readonly locks: Map<string, Promise<unknown>>;
-  /** Sessions currently executing inside withLock (cleared synchronously before the lock Promise resolves; shared across swaps). */
-  private readonly activeLocks: Set<string>;
+  /** Sessions currently executing inside withLock (cleared synchronously before the lock Promise resolves). */
+  private readonly activeLocks = new Set<string>();
   private readonly log: (line: string) => void;
   /** Graceful-shutdown flag: once set, new Tasks/compactions are rejected (503). */
   private closed = false;
@@ -710,8 +710,7 @@ export class SessionManager {
   private readonly deletingAgents: Set<string>;
   /** Sessions currently being deleted (guards against the entry/Trace file being rebuilt and reviving it inside the deletion race window). */
   private readonly deletingSessions: Set<string>;
-  /** Live resources (e.g. terminals) attached to a Session's lifetime (shared across swaps). */
-  private readonly attachedResources: Map<string, Set<() => void>>;
+
   /** Sessions whose runtime entry idle eviction leaves alone (see keepLoaded). */
   private readonly keptLoaded = new Set<string>();
   /** Per-Agent config generation (key = agentKey), bumped by invalidateAgentRuntimes when a Project's credentials change. */
@@ -745,8 +744,6 @@ export class SessionManager {
     this.locks = state.locks;
     this.deletingAgents = state.deletingAgents;
     this.deletingSessions = state.deletingSessions;
-    this.attachedResources = state.attachedResources ??= new Map();
-    this.activeLocks = state.activeLocks ??= new Set();
     this.agentGenerations = state.agentGenerations;
     this.liveTail = state.liveTail;
     this.log = deps.log ?? ((line) => console.error(line));
@@ -2745,62 +2742,6 @@ export class SessionManager {
     return [this.disposeRemoved(entry)];
   }
 
-  /**
-   * Attaches a live resource's disposer to a Session node in the session tree. Refuses
-   * missing or deleting Sessions (including a subagent whose root Session is deleting)
-   * with 404 `session_not_found`, and returns an idempotent detach handle.
-   */
-  attachResource(
-    sessionId: string,
-    dispose: () => void,
-    opts?: { allowDeleting?: boolean },
-  ): () => void {
-    const root = this.childRoots.get(sessionId);
-    const deleting =
-      !opts?.allowDeleting &&
-      (this.deletingSessions.has(sessionId) ||
-        (root !== undefined && this.deletingSessions.has(root)));
-    if (deleting || this.deps.sessions.findById(sessionId) === null) {
-      throw new HttpError(
-        404,
-        "session_not_found",
-        "Session does not exist or you do not have access.",
-      );
-    }
-    let disposers = this.attachedResources.get(sessionId);
-    if (!disposers) {
-      disposers = new Set();
-      this.attachedResources.set(sessionId, disposers);
-    }
-    let detached = false;
-    const entry = (): void => dispose();
-    disposers.add(entry);
-    return () => {
-      if (detached) return;
-      detached = true;
-      disposers.delete(entry);
-      if (disposers.size === 0 && this.attachedResources.get(sessionId) === disposers) {
-        this.attachedResources.delete(sessionId);
-      }
-    };
-  }
-
-  /** Disposes every live resource attached to `sessionId` once its Session row is removed. */
-  disposeSessionResources(sessionId: string): void {
-    const disposers = this.attachedResources.get(sessionId);
-    if (!disposers) return;
-    this.attachedResources.delete(sessionId);
-    for (const dispose of [...disposers]) {
-      try {
-        dispose();
-      } catch (err) {
-        this.log(
-          `[sessions] failed to dispose resource for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
-    }
-  }
-
   endSessionDeletion(sessionId: string): void {
     this.deletingSessions.delete(sessionId);
   }
@@ -4246,12 +4187,6 @@ export abstract class Sessions {
    * so cleanup writes don't recreate the file.
    */
   abstract beginSessionDeletion(sessionId: string): Promise<void>[];
-  abstract attachResource(
-    sessionId: string,
-    dispose: () => void,
-    opts?: { allowDeleting?: boolean },
-  ): () => void;
-  abstract disposeSessionResources(sessionId: string): void;
   abstract endSessionDeletion(sessionId: string): void;
   /**
    * Run a metadata operation at an idle Session boundary under the same mutex as Task and

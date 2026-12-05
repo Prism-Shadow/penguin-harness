@@ -17,7 +17,13 @@ import fsp from "node:fs/promises";
 import type { Resources, Opaque } from "@prismshadow/penguin-core/kernel";
 import path from "node:path";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { SessionResourceHost } from "@prismshadow/penguin-library-session/resources";
+import {
+  LiveParentUnavailableError,
+  liveId,
+  type LiveAttachment,
+  type LiveNode,
+  type LiveTree,
+} from "@prismshadow/penguin-core/live-tree";
 import { spawnHelperHint } from "./spawn-helper.js";
 import { loadedNodePtyDir } from "./pty-module.js";
 import {
@@ -92,10 +98,10 @@ export class TerminalManager {
        */
       inheritDataRoot?: () => boolean;
       /**
-       * Lifetime host for Session-scoped terminals: attaches each shell to its Session in
-       * the session tree, refusing deleted/deleting Sessions and reaping on Session deletion.
+       * Unified LiveTree: terminals register as LiveNodes attached to their Session (or as
+       * roots), so Session deletion cascades cleanly without coupling managers.
        */
-      sessionResources?: SessionResourceHost;
+      liveTree?: LiveTree;
     } = {},
   ) {}
 
@@ -110,8 +116,8 @@ export class TerminalManager {
   private readonly exitUnsubs = new Map<string, () => void>();
   /** Paired unregister per pty (register's return): the only way an entry leaves the registry. */
   private readonly unregisters = new Map<string, () => void>();
-  /** Detach handles binding each Session-scoped terminal to its Session's lifetime. */
-  private readonly sessionDetaches = new Map<string, () => void>();
+  /** LiveTree attachments binding each terminal LiveNode to its parent Session (or root). */
+  private readonly liveAttachments = new Map<string, LiveAttachment>();
 
   async create(request: CreateTerminalRequest): Promise<TerminalSession> {
     const cwd = await resolveCwd(request.cwd);
@@ -123,95 +129,121 @@ export class TerminalManager {
       );
     }
 
-    // Attach to the Session after cwd I/O and before spawning. From attachResource through
-    // track() no operation yields: Session deletion either rejects here or invokes the
-    // attached disposer once tracked, and concurrent first opens see the preceding PTY even
-    // when the user's quota is full.
+    // From this check through track() no operation yields: Session deletion either marked
+    // the parent closing/missing here or closes the attached LiveNode once tracked, and
+    // concurrent first opens see the preceding PTY even when the user's quota is full.
     const sessionId = request.sessionId ?? null;
-    let disposeOnSessionDelete: (() => void) | null = null;
-    const detachSession =
-      sessionId !== null && this.opts.sessionResources
-        ? this.opts.sessionResources.attachResource(sessionId, () => disposeOnSessionDelete?.())
-        : undefined;
+    const parentId = sessionId !== null ? liveId("session", sessionId) : null;
+    if (parentId !== null && this.opts.liveTree && !this.opts.liveTree.isActive(parentId)) {
+      throw sessionNotFound();
+    }
 
+    const owned = this.list(request.ownerUserId).filter((session) => session.alive);
+    if (request.reuseSession && sessionId) {
+      const existing = owned.findLast((session) => session.info().sessionId === sessionId);
+      if (existing) return existing;
+    }
+    const limit = this.opts.maxOpen?.() ?? MAX_TERMINALS_PER_USER;
+    if (owned.length >= limit) {
+      throw new HttpError(
+        429,
+        "terminal_limit_reached",
+        `You already have ${limit} open terminals. Close one first.`,
+      );
+    }
+
+    // Unnamed terminals auto-increment per user ("tmp", "tmp 2", …): several shells in
+    // the same directory would otherwise be indistinguishable in every list.
+    let name = request.name;
+    if (name === undefined) {
+      const base = path.basename(cwd) || "terminal";
+      const taken = new Set(owned.map((session) => session.info().name));
+      name = base;
+      for (let n = 2; taken.has(name); n += 1) name = `${base} ${n}`;
+    }
+
+    // Stable display number: smallest free among the user's live terminals, and it stays
+    // with this terminal for life. (Positional numbering would renumber tabs on every
+    // reorder — a dragged tab must keep its number so the user can see where it went.)
+    const usedSeqs = new Set(owned.map((session) => session.seq));
+    let seq = 1;
+    while (usedSeqs.has(seq)) seq += 1;
+
+    const pathFirst = this.opts.pathFirst?.() ?? null;
+    const notice = this.opts.notice?.() ?? null;
+    const inheritDataRoot = this.opts.inheritDataRoot?.() ?? false;
+    const options: CreateTerminalSessionOptions = {
+      cwd,
+      ownerUserId: request.ownerUserId,
+      sessionId,
+      seq,
+      name,
+      ...(this.opts.assets !== undefined ? { assets: this.opts.assets } : {}),
+      ...(this.opts.unpackAssets !== undefined ? { unpackAssets: this.opts.unpackAssets } : {}),
+      ...(pathFirst !== null ? { pathFirst } : {}),
+      ...(notice !== null ? { notice } : {}),
+      ...(inheritDataRoot ? { inheritDataRoot } : {}),
+      ...(request.cols !== undefined ? { cols: request.cols } : {}),
+      ...(request.rows !== undefined ? { rows: request.rows } : {}),
+      ...(request.shell !== undefined ? { shell: request.shell } : {}),
+    };
+
+    let session: TerminalSession;
     try {
-      const owned = this.list(request.ownerUserId).filter((session) => session.alive);
-      if (request.reuseSession && sessionId) {
-        const existing = owned.findLast((session) => session.info().sessionId === sessionId);
-        if (existing) {
-          detachSession?.();
-          return existing;
-        }
-      }
-      const limit = this.opts.maxOpen?.() ?? MAX_TERMINALS_PER_USER;
-      if (owned.length >= limit) {
-        throw new HttpError(
-          429,
-          "terminal_limit_reached",
-          `You already have ${limit} open terminals. Close one first.`,
-        );
-      }
-
-      // Unnamed terminals auto-increment per user ("tmp", "tmp 2", …): several shells in
-      // the same directory would otherwise be indistinguishable in every list.
-      let name = request.name;
-      if (name === undefined) {
-        const base = path.basename(cwd) || "terminal";
-        const taken = new Set(owned.map((session) => session.info().name));
-        name = base;
-        for (let n = 2; taken.has(name); n += 1) name = `${base} ${n}`;
-      }
-
-      // Stable display number: smallest free among the user's live terminals, and it stays
-      // with this terminal for life. (Positional numbering would renumber tabs on every
-      // reorder — a dragged tab must keep its number so the user can see where it went.)
-      const usedSeqs = new Set(owned.map((session) => session.seq));
-      let seq = 1;
-      while (usedSeqs.has(seq)) seq += 1;
-
-      const pathFirst = this.opts.pathFirst?.() ?? null;
-      const notice = this.opts.notice?.() ?? null;
-      const inheritDataRoot = this.opts.inheritDataRoot?.() ?? false;
-      const options: CreateTerminalSessionOptions = {
-        cwd,
-        ownerUserId: request.ownerUserId,
-        sessionId,
-        seq,
-        name,
-        ...(this.opts.assets !== undefined ? { assets: this.opts.assets } : {}),
-        ...(this.opts.unpackAssets !== undefined ? { unpackAssets: this.opts.unpackAssets } : {}),
-        ...(pathFirst !== null ? { pathFirst } : {}),
-        ...(notice !== null ? { notice } : {}),
-        ...(inheritDataRoot ? { inheritDataRoot } : {}),
-        ...(request.cols !== undefined ? { cols: request.cols } : {}),
-        ...(request.rows !== undefined ? { rows: request.rows } : {}),
-        ...(request.shell !== undefined ? { shell: request.shell } : {}),
-      };
-
-      let session: TerminalSession;
-      try {
-        session = new TerminalSession(options);
-      } catch (err) {
-        // A bare "posix_spawnp failed." says nothing; when the cause is node-pty's
-        // non-executable spawn-helper, name the file and the fix. A node-pty that loads on
-        // nothing here already says so in a sentence of its own (pty-module.ts).
-        const hint = spawnHelperHint(loadedNodePtyDir());
-        const said = err instanceof Error ? err.message : String(err);
-        throw new HttpError(
-          500,
-          "terminal_spawn_failed",
-          (said.startsWith("Terminals cannot start") ? said : `Could not start a shell: ${said}`) +
-            (hint === null ? "" : ` (${hint})`),
-        );
-      }
-
-      disposeOnSessionDelete = () => this.reap(session.id);
-      this.track(session, detachSession);
-      return session;
+      session = new TerminalSession(options);
     } catch (err) {
-      detachSession?.();
+      // A bare "posix_spawnp failed." says nothing; when the cause is node-pty's
+      // non-executable spawn-helper, name the file and the fix. A node-pty that loads on
+      // nothing here already says so in a sentence of its own (pty-module.ts).
+      const hint = spawnHelperHint(loadedNodePtyDir());
+      const said = err instanceof Error ? err.message : String(err);
+      throw new HttpError(
+        500,
+        "terminal_spawn_failed",
+        (said.startsWith("Terminals cannot start") ? said : `Could not start a shell: ${said}`) +
+          (hint === null ? "" : ` (${hint})`),
+      );
+    }
+
+    let attachment: LiveAttachment | undefined;
+    if (this.opts.liveTree) {
+      try {
+        attachment = this.opts.liveTree.attach(this.nodeFor(session), { parentId });
+      } catch (err) {
+        session.dispose();
+        if (err instanceof LiveParentUnavailableError) throw sessionNotFound();
+        throw err;
+      }
+    }
+    try {
+      this.track(session, attachment);
+    } catch (err) {
+      attachment?.unbind();
+      session.dispose();
       throw err;
     }
+    return session;
+  }
+
+  private nodeFor(session: TerminalSession): LiveNode {
+    const id = liveId("terminal", session.id);
+    return {
+      id,
+      kind: "terminal",
+      close: () => this.reap(session.id),
+      signal: (sig) => session.kill(sig),
+      snapshot: () => {
+        const info = session.info();
+        return {
+          id,
+          kind: "terminal",
+          state: session.alive ? "active" : "closed",
+          label: info.name,
+          ownerUserId: session.ownerUserId,
+          startedAt: info.createdAt,
+        };
+      },
+    };
   }
 
   /**
@@ -220,13 +252,13 @@ export class TerminalManager {
    * tree, so the shell keeps running and the next instance claims it back (see
    * hmr/resources.ts). The parked context carries only these ids.
    */
-  private track(session: TerminalSession, detachSession?: () => void): void {
+  private track(session: TerminalSession, attachment?: LiveAttachment): void {
     this.sessions.set(session.id, session);
     this.exitUnsubs.set(
       session.id,
       session.onExit(() => this.scheduleReap(session.id)),
     );
-    if (detachSession) this.sessionDetaches.set(session.id, detachSession);
+    if (attachment) this.liveAttachments.set(session.id, attachment);
     this.unregisters.set(
       session.id,
       this.resources.register(resourceId(session.id), session, () => session.dispose()),
@@ -242,34 +274,34 @@ export class TerminalManager {
     for (const id of ids) {
       const session = this.resources.claim<TerminalSession>(resourceId(id));
       if (session === undefined) continue;
-      let detachSession: (() => void) | undefined;
-      if (this.opts.sessionResources) {
+      let attachment: LiveAttachment | undefined;
+      if (this.opts.liveTree) {
         const sessionId = session.info().sessionId;
-        if (sessionId !== null) {
-          try {
-            // Handoff-only reattachment: if a Session DELETE is mid-cleanup, keep the shell
-            // bound so row removal reaps it if DELETE succeeds and preserves it if DELETE fails.
-            detachSession = this.opts.sessionResources.attachResource(
-              sessionId,
-              () => this.reap(session.id),
-              { allowDeleting: true },
-            );
-          } catch {
-            // Its Session disappeared or started deleting during the swap freeze: claim
-            // ownership and reap it so the registry entry and PTY do not linger orphaned.
+        const parentId = sessionId !== null ? liveId("session", sessionId) : null;
+        try {
+          // Handoff-only reattachment: if a Session DELETE is mid-cleanup, keep the shell
+          // attached so successful row deletion reaps it and failed deletion preserves it.
+          attachment = this.opts.liveTree.attach(this.nodeFor(session), {
+            parentId,
+            allowClosingParent: true,
+          });
+        } catch (err) {
+          if (err instanceof LiveParentUnavailableError) {
+            // Its Session disappeared during the swap freeze: claim and reap cleanly.
             this.track(session);
             this.reap(session.id);
             continue;
           }
+          throw err;
         }
       }
       // Re-register under THIS generation: the overwrite retires the previous owner's
       // paired unregister (it no-ops from now on), and ours becomes the live one — the
       // registry's ownership rule, applied to adoption.
       try {
-        this.track(session, detachSession);
+        this.track(session, attachment);
       } catch (err) {
-        detachSession?.();
+        attachment?.unbind();
         throw err;
       }
       // Died during the swap freeze: its exit fired into the PREVIOUS generation (whose
@@ -282,7 +314,7 @@ export class TerminalManager {
   /**
    * Park-side detach (hot swap only — never process exit): the ptys are DELIVERED to the
    * next App through the registry, so this manager must stop acting on them. Exit
-   * listeners and Session attachments are unsubscribed (the successor adopts and re-binds),
+   * listeners and LiveTree attachments are unbound (the successor adopts and re-binds),
    * and every pending reap — each targeting an already-dead session that was therefore NOT
    * parked for adoption — runs immediately instead of firing later from a dead generation,
    * where it would release a registry id out from under whoever owns it next.
@@ -291,8 +323,8 @@ export class TerminalManager {
     this.quiesced = true;
     for (const unsub of this.exitUnsubs.values()) unsub();
     this.exitUnsubs.clear();
-    for (const detach of this.sessionDetaches.values()) detach();
-    this.sessionDetaches.clear();
+    for (const attachment of this.liveAttachments.values()) attachment.unbind();
+    this.liveAttachments.clear();
     for (const id of [...this.reapTimers.keys()]) this.reap(id);
   }
 
@@ -335,13 +367,17 @@ export class TerminalManager {
     }
     const session = this.require(id, userId);
     if (session.info().sessionId === sessionId) return session;
-    const nextDetach =
-      sessionId !== null && this.opts.sessionResources
-        ? this.opts.sessionResources.attachResource(sessionId, () => this.reap(id))
-        : undefined;
-    this.sessionDetaches.get(id)?.();
-    if (nextDetach) this.sessionDetaches.set(id, nextDetach);
-    else this.sessionDetaches.delete(id);
+    if (this.opts.liveTree) {
+      try {
+        this.opts.liveTree.reparent(
+          liveId("terminal", id),
+          sessionId !== null ? liveId("session", sessionId) : null,
+        );
+      } catch (err) {
+        if (err instanceof LiveParentUnavailableError) throw sessionNotFound();
+        throw err;
+      }
+    }
     session.setSession(sessionId);
     return session;
   }
@@ -390,8 +426,8 @@ export class TerminalManager {
     this.sessions.delete(id);
     this.exitUnsubs.get(id)?.();
     this.exitUnsubs.delete(id);
-    this.sessionDetaches.get(id)?.();
-    this.sessionDetaches.delete(id);
+    this.liveAttachments.get(id)?.unbind();
+    this.liveAttachments.delete(id);
     // Unregister both removes and disposes our own registration, never a successor's.
     this.unregisters.get(id)?.();
     this.unregisters.delete(id);
@@ -423,6 +459,14 @@ async function resolveCwd(input: string): Promise<string> {
     throw new HttpError(400, "cwd_not_a_dir", `Not a directory: ${real}`);
   }
   return real;
+}
+
+function sessionNotFound(): HttpError {
+  return new HttpError(
+    404,
+    "session_not_found",
+    "Session does not exist or you do not have access.",
+  );
 }
 
 /** Registry key for a session's live pty (namespaced so kinds cannot collide). */
