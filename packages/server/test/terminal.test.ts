@@ -712,6 +712,38 @@ describePty("terminal API", () => {
     },
   );
 
+  it("moves terminal lifetime across Sessions on PATCH reown and refuses deleting Sessions", async () => {
+    const t = await createTestApp();
+    try {
+      const api = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+      const from = uniqueSessionId();
+      const to = uniqueSessionId();
+      t.deps.sessionsRepo.insert(sessionRow(from, { workspace: t.root }));
+      t.deps.sessionsRepo.insert(sessionRow(to, { workspace: t.root }));
+
+      const created = await api.post("/api/terminals", { sessionId: from, cwd: t.root });
+      expect(created.status).toBe(201);
+      const { id } = (await created.json()) as { id: string };
+
+      expect((await api.patch(`/api/terminals/${id}`, { sessionId: to })).status).toBe(200);
+      expect((await api.delete(`/api/sessions/${from}`)).status).toBe(204);
+      expect((await api.get(`/api/terminals/${id}`)).status).toBe(200);
+
+      // While a Session is marked deleting, new attachments are refused even before deleteById.
+      t.deps.manager.beginSessionDeletion(to);
+      try {
+        expect((await api.post("/api/terminals", { sessionId: to, cwd: t.root })).status).toBe(404);
+      } finally {
+        t.deps.manager.endSessionDeletion(to);
+      }
+
+      expect((await api.delete(`/api/sessions/${to}`)).status).toBe(204);
+      expect((await api.get(`/api/terminals/${id}`)).status).toBe(404);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
   it("opens a Session's first shell once across clients and reuses it at the limit", async () => {
     const t = await createTestApp();
     try {

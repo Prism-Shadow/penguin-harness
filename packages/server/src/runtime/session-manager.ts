@@ -708,6 +708,8 @@ export class SessionManager {
   private readonly deletingAgents: Set<string>;
   /** Sessions currently being deleted (guards against the entry/Trace file being rebuilt and reviving it inside the deletion race window). */
   private readonly deletingSessions: Set<string>;
+  /** Live resources (e.g. terminals) attached to a Session's lifetime in this generation. */
+  private readonly attachedResources = new Map<string, Set<() => void>>();
   /** Sessions whose runtime entry idle eviction leaves alone (see keepLoaded). */
   private readonly keptLoaded = new Set<string>();
   /** Per-Agent config generation (key = agentKey), bumped by invalidateAgentRuntimes when a Project's credentials change. */
@@ -2736,6 +2738,52 @@ export class SessionManager {
     return [this.disposeRemoved(entry)];
   }
 
+  /**
+   * Attaches a live resource's disposer to a Session node in the session tree. Refuses
+   * missing or deleting Sessions (including a subagent whose root Session is deleting)
+   * with 404 `session_not_found`, and returns an idempotent detach handle.
+   */
+  attachResource(sessionId: string, dispose: () => void): () => void {
+    const root = this.childRoots.get(sessionId);
+    if (
+      this.deletingSessions.has(sessionId) ||
+      (root !== undefined && this.deletingSessions.has(root)) ||
+      this.deps.sessions.findById(sessionId) === null
+    ) {
+      throw new HttpError(
+        404,
+        "session_not_found",
+        "Session does not exist or you do not have access.",
+      );
+    }
+    let disposers = this.attachedResources.get(sessionId);
+    if (!disposers) {
+      disposers = new Set();
+      this.attachedResources.set(sessionId, disposers);
+    }
+    disposers.add(dispose);
+    return () => {
+      disposers.delete(dispose);
+      if (disposers.size === 0) this.attachedResources.delete(sessionId);
+    };
+  }
+
+  /** Disposes every live resource attached to `sessionId` once its Session row is removed. */
+  disposeSessionResources(sessionId: string): void {
+    const disposers = this.attachedResources.get(sessionId);
+    if (!disposers) return;
+    this.attachedResources.delete(sessionId);
+    for (const dispose of [...disposers]) {
+      try {
+        dispose();
+      } catch (err) {
+        this.log(
+          `[sessions] failed to dispose resource for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
+  }
+
   endSessionDeletion(sessionId: string): void {
     this.deletingSessions.delete(sessionId);
   }
@@ -4173,6 +4221,8 @@ export abstract class Sessions {
    * so cleanup writes don't recreate the file.
    */
   abstract beginSessionDeletion(sessionId: string): Promise<void>[];
+  abstract attachResource(sessionId: string, dispose: () => void): () => void;
+  abstract disposeSessionResources(sessionId: string): void;
   abstract endSessionDeletion(sessionId: string): void;
   /**
    * Run a metadata operation at an idle Session boundary under the same mutex as Task and

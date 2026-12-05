@@ -29,14 +29,14 @@ export interface SessionDeletionDeps {
   manager: {
     /** Marks the Session as being deleted and aborts its runs; the runs' settling promises. */
     beginSessionDeletion(sessionId: string): Promise<void>[];
+    /** Disposes live resources attached to the Session (e.g. Dock terminals). */
+    disposeSessionResources(sessionId: string): void;
     endSessionDeletion(sessionId: string): void;
   };
   traces: Pick<Traces, "subagentChildren" | "deleteSessionTraces">;
   sessions: Pick<SessionIndex, "findById" | "deleteById">;
   /** Closes and drops the Session's messaging bindings (no-op when unbound). */
   unbindMessaging(sessionId: string): void;
-  /** Disposes the Dock shells opened for the Session. */
-  disposeTerminals(sessionId: string): void;
   sources: Pick<SessionOrigins, "delete">;
   /** Every user's unsent drafts of the Session (its composer, its form answers). */
   drafts: Pick<UserDraftsStore, "deleteBySession">;
@@ -60,7 +60,7 @@ const MAX_CHILD_DEPTH = 4;
 /**
  * Deletes `row` and every subagent child below it: each one's running work is aborted first
  * (new Tasks are refused with 409 meanwhile, so nothing recreates the Trace under the deletion),
- * then its Trace files, its scratchpad, its index row, its Dock terminals, its messaging bindings,
+ * then its Trace files, its scratchpad, its index row, its attached resources, its messaging bindings,
  * its source entry and every user's drafts of it go. Children are deleted before their parent.
  * `onDeleted` hears each id as it goes, so a failure part-way still announces what is already gone.
  */
@@ -131,7 +131,7 @@ async function deleteOne(
       force: true,
     });
     deps.sessions.deleteById(row.sessionId);
-    deps.disposeTerminals(row.sessionId);
+    deps.manager.disposeSessionResources(row.sessionId);
     // A bound Session takes its messaging bindings with it: close the channel connection and
     // drop every channel's row (bulk Agent/Project deletes are reconciled by the bridge's next
     // start()).

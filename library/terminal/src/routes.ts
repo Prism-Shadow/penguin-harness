@@ -160,32 +160,25 @@ export function terminalRoutes(
     });
     app.post(path + "/:sessionId/open", gate, async (c) => {
       const userId = c.var.user.userId;
-      const sessionId = c.req.param("sessionId")!;
-      const projectId = c.req.param("projectId");
-      const checkSession = () => {
-        const session = readableSession(
-          resourceAccess.sessions.findById(sessionId),
-          { userId },
-          resourceAccess.access,
+      const session = readableSession(
+        resourceAccess.sessions.findById(c.req.param("sessionId")!),
+        { userId },
+        resourceAccess.access,
+      );
+      if (session.projectId !== c.req.param("projectId")) {
+        throw new HttpError(
+          404,
+          "session_not_found",
+          "Session does not exist or you do not have access.",
         );
-        if (session.projectId !== projectId) {
-          throw new HttpError(
-            404,
-            "session_not_found",
-            "Session does not exist or you do not have access.",
-          );
-        }
-        return session;
-      };
-      const session = checkSession();
+      }
       const options = { ownerUserId: userId, sessionId: session.sessionId, reuseSession: true };
       try {
-        const terminal = await manager.create({ ...options, cwd: session.workspace }, checkSession);
-        return json(terminal.info());
+        return json((await manager.create({ ...options, cwd: session.workspace })).info());
       } catch (error) {
         // A deleted Workspace still permits a shell in this machine's home directory.
         if (!(error instanceof HttpError) || !error.code.startsWith("cwd_not_")) throw error;
-        return json((await manager.create({ ...options, cwd: "~" }, checkSession)).info());
+        return json((await manager.create({ ...options, cwd: "~" })).info());
       }
     });
     app.post(path + "/close", gate, async (c) => {
@@ -207,8 +200,7 @@ export function terminalRoutes(
   app.post("/api/terminals", gate, async (c) => {
     const body = await readBody(c.req.raw);
     const userId = c.var.user.userId;
-    const checkSession = () => checkedSession(body.sessionId, userId);
-    return json(await create(body, manager, userId, checkSession), 201);
+    return json(await create(body, manager, userId, checkedSession(body.sessionId, userId)), 201);
   });
   app.get("/api/terminals/:id", gate, (c) =>
     json(manager.require(c.req.param("id"), c.var.user.userId).info()),
@@ -254,25 +246,21 @@ async function create(
   body: Record<string, unknown>,
   manager: TerminalManager,
   ownerUserId: string,
-  checkSession: () => string | null,
+  sessionId: string | null,
 ) {
-  const sessionId = checkSession();
   const cwd = typeof body.cwd === "string" && body.cwd.trim() ? body.cwd.trim() : "~";
   const name = typeof body.name === "string" ? body.name : undefined;
   // Optional shell override (default: the user's login shell). Not an escalation — the
   // terminal already runs arbitrary commands as the server's account.
   const shell = typeof body.shell === "string" && body.shell.trim() ? body.shell.trim() : undefined;
-  const session = await manager.create(
-    {
-      cwd,
-      ownerUserId,
-      sessionId,
-      ...(name !== undefined ? { name } : {}),
-      ...(shell !== undefined ? { shell } : {}),
-      ...(optionalInt(body.cols, "cols") !== undefined ? { cols: body.cols as number } : {}),
-      ...(optionalInt(body.rows, "rows") !== undefined ? { rows: body.rows as number } : {}),
-    },
-    sessionId === null ? undefined : checkSession,
-  );
+  const session = await manager.create({
+    cwd,
+    ownerUserId,
+    sessionId,
+    ...(name !== undefined ? { name } : {}),
+    ...(shell !== undefined ? { shell } : {}),
+    ...(optionalInt(body.cols, "cols") !== undefined ? { cols: body.cols as number } : {}),
+    ...(optionalInt(body.rows, "rows") !== undefined ? { rows: body.rows as number } : {}),
+  });
   return session.info();
 }
