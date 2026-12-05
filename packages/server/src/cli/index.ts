@@ -12,6 +12,7 @@
  * manifest) and imports the shared code back through this subpath; type-only DTO shapes the
  * CLI commands mention re-export here as well, so the CLI names only this subpath.
  */
+import type { IfaceTable, ManifestTable } from "@prismshadow/penguin-core/kernel";
 import serverIfaces from "../ifaces.json" with { type: "json" };
 import {
   bootCompanyCommands as bootCompanyCommandsWithTable,
@@ -29,11 +30,31 @@ export {
   type CompanyCommandsSlots,
 } from "@prismshadow/penguin-library-organization/cli";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isCompanyIfacesTable(value: unknown): value is IfaceTable & { modules: ManifestTable } {
+  return (
+    isRecord(value) &&
+    isRecord(value.ifaces) &&
+    isRecord(value.types) &&
+    isRecord(value.modules) &&
+    Object.values(value.modules).every((entry) => isRecord(entry))
+  );
+}
+
 /** Boots `CompanyCommandsModule` against this package's generated interface table. */
 export function bootCompanyCommands(): Promise<readonly CompanyCommand[]> {
-  return bootCompanyCommandsWithTable(
-    serverIfaces as unknown as Parameters<typeof bootCompanyCommandsWithTable>[0],
-  );
+  const table: {
+    readonly ifaces: typeof serverIfaces.ifaces;
+    readonly types: typeof serverIfaces.types;
+    readonly modules: typeof serverIfaces.modules;
+  } = serverIfaces;
+  if (!isCompanyIfacesTable(table)) {
+    throw new Error("Server ifaces.json is missing required ifaces, types, or modules tables");
+  }
+  return bootCompanyCommandsWithTable(table);
 }
 
 export * from "./agents.js";
