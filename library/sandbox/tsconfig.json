@@ -3,6 +3,8 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "paths": {
+      "@prismshadow/penguin-library-plugin/config": ["../plugin/src/config.ts"],
+      "@prismshadow/penguin-library-plugin/registry": ["../plugin/src/registry.ts"],
       "@prismshadow/penguin-library-session": ["../session/src/index.ts"]
     }
   },

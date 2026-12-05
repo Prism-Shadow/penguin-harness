@@ -3,11 +3,14 @@ import { defineConfig } from "tsup";
 export default defineConfig({
   entry: [
     "src/attachment-limits.ts",
+    "src/cli/lang-config.ts",
     "src/resource-limits.ts",
     "src/desktop-service.ts",
     "src/desktop-update-port.ts",
     "src/index.ts",
     "src/keybindings.ts",
+    "src/languages-routes.ts",
+    "src/languages-service.ts",
     "src/plugin-module-preinstalls.ts",
     "src/plugin-module-requests.ts",
     "src/project-data-migrations.ts",

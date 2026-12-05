@@ -17,6 +17,7 @@ export default defineConfig({
     "src/contract.ts",
     "src/ids.ts",
     "src/index.ts",
+    "src/cli/index.ts",
     "src/memory-archive.ts",
     "src/memory-service.ts",
     "src/memory-transfer-document.ts",
