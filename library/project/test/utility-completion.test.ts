@@ -7,7 +7,7 @@
  */
 import fs from "node:fs/promises";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   GenerativeModel,
   assistantText,
@@ -165,8 +165,20 @@ describe("collectUtilityCompletion", () => {
 });
 
 describe("completeOnce", () => {
-  it("says which way it fell through when the Project has nothing to run it on", async () => {
+  const roots: string[] = [];
+  const nextRoot = async () => {
     const root = await makeTempRoot();
+    roots.push(root);
+    return root;
+  };
+  afterEach(async () => {
+    while (roots.length > 0) {
+      await fs.rm(roots.pop()!, { recursive: true, force: true });
+    }
+  });
+
+  it("says which way it fell through when the Project has nothing to run it on", async () => {
+    const root = await nextRoot();
     const service = wire(ProjectConfigService, { paths: { root } });
     // No `.project_config.toml` at all.
     expect(await service.completeOnce("p1", "Name: Plugin Marketplace")).toEqual({
@@ -199,7 +211,7 @@ describe("completeOnce", () => {
   });
 
   it("collapses a construction that throws into a reason instead of an exception", async () => {
-    const root = await makeTempRoot();
+    const root = await nextRoot();
     const service = wire(ProjectConfigService, { paths: { root } });
     await fs.mkdir(projectDir(root, "p1"), { recursive: true });
     // An entry whose model id no client can be routed from, and no protocol pinned: the SDK

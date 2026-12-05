@@ -1619,6 +1619,39 @@ describe("affected CI", { concurrency: false }, () => {
       assert.equal(removedOs.windows_tests, true, "removing OS branch must keep Windows checks");
     });
 
+    it("an observability server change runs the Trace cost-parity suite without a dependency cycle", () => {
+      write(
+        "library/trace/package.json",
+        JSON.stringify({
+          name: name("library-trace"),
+          version: "0.0.0",
+          scripts: { test: "vitest" },
+        }),
+      );
+      write("library/trace/src/index.ts", "export const trace = true;\n");
+      write(
+        "library/observability/package.json",
+        JSON.stringify({
+          name: name("library-observability"),
+          version: "0.0.0",
+          dependencies: { [name("library-trace")]: "workspace:*" },
+          scripts: { test: "vitest" },
+        }),
+      );
+      write("library/observability/src/index.ts", 'export { usage } from "./usage-service.js";\n');
+      write("library/observability/src/usage-service.ts", "export const usage = 1;\n");
+      commit();
+      const withObsBase = git("rev-parse", "HEAD");
+      write("library/observability/src/usage-service.ts", "export const usage = 2;\n");
+      commit();
+      const plan = planCI({ cwd, base: withObsBase, event: "pull_request" });
+      assert.equal(plan.full, false);
+      assert.ok(
+        plan.packages.includes(name("library-trace")),
+        "library/observability server change must select library/trace tests",
+      );
+    });
+
     it("a lockfile change keeps macOS and Windows on a pull request", () => {
       write("pnpm-lock.yaml", LOCKFILE.replace("sha512-left-pad}", "sha512-left-pad-2}"));
       commit();

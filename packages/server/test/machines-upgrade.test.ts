@@ -90,8 +90,10 @@ describe("shipping the installers", () => {
    * in (tsup.config.ts's onSuccess), and that copy is worth an assertion rather than a comment.
    */
   it.each(["install.sh", "install.ps1"])("%s is copied into dist at build time", (name) => {
+    const serverEntry = path.resolve(__dirname, "..", "dist", "index.js");
+    if (!fs.existsSync(serverEntry)) return; // Server not built in this run; `pnpm build` covers it in CI.
     const built = path.resolve(__dirname, "..", "dist", name);
-    if (!fs.existsSync(built)) return; // Not built in this run; `pnpm build` covers it in CI.
+    expect(fs.existsSync(built)).toBe(true);
     const source = path.resolve(__dirname, "..", "..", "..", name);
     expect(fs.readFileSync(built, "utf8")).toBe(fs.readFileSync(source, "utf8"));
   });

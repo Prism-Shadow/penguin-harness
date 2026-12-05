@@ -608,20 +608,6 @@ describe("the release a server stands on, and what it installs", () => {
   });
 });
 
-describe("shipping the installers", () => {
-  /**
-   * The push copies these files out of dist/; they are never imported, so nothing in the
-   * module graph would notice one going missing from a built package. The build copies them
-   * in (tsup.config.ts's onSuccess), and that copy is worth an assertion rather than a comment.
-   */
-  it.each(["install.sh", "install.ps1"])("%s is copied into dist at build time", (name) => {
-    const built = path.resolve(__dirname, "..", "dist", name);
-    if (!fs.existsSync(built)) return; // Not built in this run; `pnpm build` covers it in CI.
-    const source = path.resolve(__dirname, "..", "..", "..", name);
-    expect(fs.readFileSync(built, "utf8")).toBe(fs.readFileSync(source, "utf8"));
-  });
-});
-
 describe("asking `penguin server status` in the machine's own dialect", () => {
   const target = { alias: "nas", user: "deploy" };
   const answered = {

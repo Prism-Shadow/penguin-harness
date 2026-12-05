@@ -795,6 +795,16 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       const directImportersForFile = [...directByImporter.entries()]
         .filter(([, closure]) => closure.has(rest))
         .map(([pkgName]) => pkgName);
+      if (
+        owner.dir === "library/observability" &&
+        side !== "web" &&
+        !rest.startsWith("test/") &&
+        byName.has(`${prefix}library-trace`)
+      ) {
+        // library/trace/test/trace-service.test.ts verifies UsageService cost parity against
+        // Trace via a Vitest source alias (without introducing a workspace dependency cycle).
+        addDirect(`${prefix}library-trace`);
+      }
       if (side === "both") {
         add(owner.name);
         for (const importer of directImportersForFile) add(importer);
