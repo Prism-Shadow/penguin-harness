@@ -132,6 +132,7 @@
       "@prismshadow/penguin-library-http/errors": ["../../library/http/src/errors.ts"],
       "@prismshadow/penguin-library-http/event-stream": ["../../library/http/src/event-stream.ts"],
       "@prismshadow/penguin-library-http/heartbeat": ["../../library/http/src/heartbeat.ts"],
+      "@prismshadow/penguin-library-http/host-ports": ["../../library/http/src/host-ports.ts"],
       "@prismshadow/penguin-library-http/icon-response": [
         "../../library/http/src/icon-response.ts"
       ],
@@ -718,6 +719,7 @@
       "@prismshadow/penguin-library-session/mtime-gate": [
         "../../library/session/src/mtime-gate.ts"
       ],
+      "@prismshadow/penguin-library-session/paging": ["../../library/session/src/paging.ts"],
       "@prismshadow/penguin-library-session/repos": ["../../library/session/src/repos/index.ts"],
       "@prismshadow/penguin-library-session/repos/schedules": [
         "../../library/session/src/repos/schedules.ts"

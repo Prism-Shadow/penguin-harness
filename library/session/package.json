@@ -48,6 +48,10 @@
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
     },
+    "./runtime-port": {
+      "types": "./dist/runtime-port.d.ts",
+      "import": "./dist/runtime-port.js"
+    },
     "./access": {
       "types": "./dist/access.d.ts",
       "import": "./dist/access.js"
@@ -87,6 +91,10 @@
     "./mtime-gate": {
       "types": "./dist/mtime-gate.d.ts",
       "import": "./dist/mtime-gate.js"
+    },
+    "./paging": {
+      "types": "./dist/paging.d.ts",
+      "import": "./dist/paging.js"
     },
     "./listing": {
       "types": "./dist/listing.d.ts",
