@@ -32,6 +32,7 @@ export const LIBRARY_SLOTS = {
   workbenches: "PluginLibraryModule.workbenches",
   features: "PluginLibraryModule.features",
   deps: "PluginLibraryModule.deps",
+  docs: "PluginLibraryModule.docs",
 } as const;
 
 /** A hook package as read: its dated version, its directory, one command list per hook point (absent → empty). */
@@ -65,6 +66,8 @@ export interface LibraryContributions {
   hooks?: LibraryHooksContribution;
   mcpServers: PluginMcpServer[];
   workbenches: WorkbenchContribution[];
+  /** Package-relative directory holding pre-generated Markdown reference docs (`PluginLibraryModule.docs`). */
+  docs?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -419,10 +422,26 @@ function readSetupKeys(value: unknown, at: string, warnings: string[]): PluginSe
 /** The workbench app id rule (the Agent's `workbenches/<id>/` directory). */
 const WORKBENCH_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
+/** Pre-generated Markdown docs directory: at most one per package, pointing inside the package. */
+function readDocs(table: PluginTable, warnings: string[]): string | undefined {
+  const entries = entriesOf(table, LIBRARY_SLOTS.docs);
+  if (entries.length === 0) return undefined;
+  for (const extra of entries.slice(1)) {
+    warnings.push(`${extra.at}: a package has one docs directory; ignored`);
+  }
+  const { at, entry } = entries[0]!;
+  if (typeof entry.path !== "string" || !insidePackage(entry.path)) {
+    warnings.push(`${at}.path must name a directory inside the package; ignored`);
+    return undefined;
+  }
+  return normalDir(entry.path);
+}
+
 /** What a package's table contributes to the library, every entry checked (see the module header). */
 export function libraryContributions(table: PluginTable, warnings: string[]): LibraryContributions {
   const card = readCard(table, warnings);
   const hooks = readHooks(table, warnings);
+  const docs = readDocs(table, warnings);
   return {
     ...(card !== undefined ? { card } : {}),
     skills: readNamedDirs(table, LIBRARY_SLOTS.skills, PLUGIN_NAME_PATTERN, "skill", warnings),
@@ -435,5 +454,6 @@ export function libraryContributions(table: PluginTable, warnings: string[]): Li
       "workbench",
       warnings,
     ),
+    ...(docs !== undefined ? { docs } : {}),
   };
 }

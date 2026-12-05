@@ -3,21 +3,13 @@
  * `PluginLibraryModule.features` and `PluginLibraryModule.deps` contribution slots
  * on the package's booted modules (matching `contributions.ts`'s reachability rule).
  */
-import { LIBRARY_SLOTS } from "../plugin/contributions.js";
-import {
-  collectFeatureExprRefs,
-  FeatureExprError,
-  formatFeatureExpr,
-  parseFeatureExpr,
-} from "../plugin/feature-expr.js";
-import {
-  BUILTIN_PARTITION_VALIDATORS,
-  isValidDepPackageSpecifier,
-  isValidFeatureIdent,
-  type PluginTableDep,
-  type PluginTableFeature,
-} from "../plugin/table.js";
-import type { GenState, ModuleClassEntry } from "./types.js";
+import type {
+  GenIfacesHost,
+  GenState,
+  ModuleClassEntry,
+  PluginTableDep,
+  PluginTableFeature,
+} from "./types.js";
 
 export interface ExtractedFeatureTable {
   features?: Record<string, PluginTableFeature>;
@@ -83,7 +75,17 @@ function bootedModuleRecords(state: GenState): ModuleClassEntry[] {
  * Extracts and statically validates PRFC-0027 `features`, `byFeature`, and `deps`
  * from `contributes["PluginLibraryModule.features"]` and `contributes["PluginLibraryModule.deps"]`.
  */
-export function extractFeatureTable(state: GenState): ExtractedFeatureTable {
+export function extractFeatureTable(state: GenState, host: GenIfacesHost): ExtractedFeatureTable {
+  const {
+    librarySlots: LIBRARY_SLOTS,
+    collectFeatureExprRefs,
+    formatFeatureExpr,
+    parseFeatureExpr,
+    isFeatureExprError,
+    builtinPartitionValidators: BUILTIN_PARTITION_VALIDATORS,
+    isValidDepPackageSpecifier,
+    isValidFeatureIdent,
+  } = host;
   const { errors } = state;
   const reached = bootedModuleRecords(state);
   if (reached.length === 0) return {};
@@ -238,7 +240,7 @@ export function extractFeatureTable(state: GenState): ExtractedFeatureTable {
             // Guarantee canonical serialization round-trips through the parser.
             parseFeatureExpr(canonicalWhen);
           } catch (err) {
-            const msg = err instanceof FeatureExprError ? err.message : String(err);
+            const msg = isFeatureExprError(err) ? err.message : String(err);
             errors.push(`${depLoc}.when: ${msg}`);
             continue;
           }

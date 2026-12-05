@@ -124,6 +124,7 @@ import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migra
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import { uninstallAgentPlugin } from "@prismshadow/penguin-library-plugin/plugin-uninstall";
 import { refuseSystemAgentInstall } from "@prismshadow/penguin-library-agent/system-agent";
+import type { DocsSync } from "../../services/docs-sync.js";
 
 /** What these route groups reach — bound by their component below. */
 export interface PluginsRouteDeps {
@@ -136,6 +137,8 @@ export interface PluginsRouteDeps {
   workbenches: PluginUninstallWorkbenches;
   /** A plugin's server modules, brought along by an install (PRFC-0031); absent in tests that build these routes alone. */
   modules?: PluginModules;
+  /** Hot-updates `$PENGUIN_HOME/docs` when agent plugins change; absent in standalone route tests. */
+  docsSync?: DocsSync;
 }
 import { errorBody, HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
@@ -302,6 +305,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
       deps.modules !== undefined && !skipModules
         ? await deps.modules.ensure(projectId, names, actor, "install", agentId)
         : [];
+    void deps.docsSync?.sync().catch(() => {});
     const [skills, hooks, servers, workbenches] = await Promise.all([
       listInstalledSkills(root, projectId, agentId),
       listInstalledHooks(root, projectId, agentId),
@@ -348,6 +352,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // Once, for every part: a conversation that is running is rebuilt on its next idle access
     // without the plugin's hooks, servers and Skills.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
+    void deps.docsSync?.sync().catch(() => {});
     return c.json(result satisfies PluginUninstallResponse);
   });
 
@@ -378,6 +383,7 @@ export function agentMcpServersRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     }
     // Like an install: a conversation that is running is rebuilt on its next idle access.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
+    void deps.docsSync?.sync().catch(() => {});
     return c.body(null, 204);
   });
 
@@ -418,6 +424,7 @@ export class PluginRoutes {
   @Use() private readonly library!: PluginLibrary;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly pluginModules!: PluginModules;
+  @Use() private readonly docsSync!: DocsSync;
   @Bind("PluginRoutes.library") libraryRoutes!: Hono<AppEnv>;
   @Bind("PluginRoutes.agent-plugins") pluginRoutes!: Hono<AppEnv>;
   @Bind("PluginRoutes.agent-hooks") hookRoutes!: Hono<AppEnv>;
@@ -431,6 +438,7 @@ export class PluginRoutes {
       library: this.library,
       workbenches: pluginUninstallWorkbenches(this.workbenches),
       modules: this.pluginModules,
+      docsSync: this.docsSync,
     };
     this.libraryRoutes = pluginLibraryRoutes(this.library);
     this.pluginRoutes = agentPluginsRoutes(deps);

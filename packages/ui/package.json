@@ -30,6 +30,7 @@
     "./testing": "./src/testing/index.ts",
     "./pack-rules": "./src/testing/pack-rules.ts",
     "./site": "./src/site.ts",
+    "./site-text": "./src/components/site/markdown-text.ts",
     "./site.css": {
       "style": "./src/site.css",
       "default": "./src/site.css"

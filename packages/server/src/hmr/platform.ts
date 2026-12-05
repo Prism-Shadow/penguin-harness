@@ -82,6 +82,7 @@ import {
 import type { ChannelHub } from "../runtime/channel.js";
 import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js";
 import { PLUGINS_RESOURCE_ID, pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
+import type { DocsSync } from "../services/docs-sync.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { loadPluginHost, pluginBases } from "../plugin/loader.js";
 import { listPreinstalledOnce } from "../services/preinstall-once.js";
@@ -699,6 +700,13 @@ async function createInner(
   // The imported plugin objects, handed to whoever boots next — parked state, registered
   // at the commit so a create() that threw leaves the previous App's host in place.
   ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
+  // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
+  const docsSync = business?.api<DocsSync>("DocsModule", "docsSync") ?? null;
+  if (docsSync !== null) {
+    void docsSync.sync().catch((err) => {
+      console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  }
   // What an accepted push ran without, for its answer.
   if (push !== null) push.unsatisfied = unsatisfied;
 

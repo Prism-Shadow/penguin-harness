@@ -1,5 +1,5 @@
 import ts from "typescript";
-import { slugOf } from "../jsdoc.js";
+import { extractFileTopJsDoc, extractJsDoc, slugOf } from "../jsdoc.js";
 import type { ComponentRecord, HttpContribRecord, HttpEndpoint, ModuleRecord } from "../types.js";
 import {
   evalExpr,
@@ -116,6 +116,7 @@ export function extractHttpContribs(params: {
       }
     };
 
+    let doc = node.doc;
     if (sf && clsNode) {
       for (const entry of parsedEntries) {
         const entryBinds = node.binds.filter((b) => entry.id && b.id === entry.id);
@@ -134,6 +135,15 @@ export function extractHttpContribs(params: {
             const decl = resolveIdentifierDecl(ident, checker);
             if (!decl) continue;
             const declSf = decl.getSourceFile();
+            if (!doc.summary.trim()) {
+              const declDoc = extractJsDoc(decl, declSf);
+              if (declDoc.summary.trim()) {
+                doc = declDoc;
+              } else if ((httpCountByFile.get(node.file) ?? 0) === 1) {
+                const topDoc = extractFileTopJsDoc(declSf);
+                if (topDoc.summary.trim()) doc = topDoc;
+              }
+            }
             const declRel = toPosixRel(repo, declSf.fileName);
             addEndpoints(extractEndpointsFromNode(decl, declSf, checker), {
               ...meta,
@@ -180,7 +190,7 @@ export function extractHttpContribs(params: {
       pkg: node.pkg,
       file: node.file,
       line: node.line,
-      doc: node.doc,
+      doc,
       binds: node.binds,
       entries: parsedEntries,
       endpoints,

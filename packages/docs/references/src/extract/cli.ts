@@ -1,9 +1,7 @@
-import fs from "node:fs";
-import path from "node:path";
 import ts from "typescript";
 import { EMPTY_DOC, extractFileTopJsDoc, slugOf } from "../jsdoc.js";
 import type { CliCommandRecord, CliOption, ComponentRecord, ModuleRecord } from "../types.js";
-import { findBoundTargetIdentifiers, isSourceTsFile, resolveIdentifierDecl } from "./ast-utils.js";
+import { findBoundTargetIdentifiers, resolveIdentifierDecl } from "./ast-utils.js";
 
 const CLI_SLOT_KEYS = [
   "CliCommandsModule.commands",
@@ -136,6 +134,10 @@ export function extractCommanderInfo(
 
     if (ts.isCallExpression(node)) {
       if (ts.isPropertyAccessExpression(node.expression)) {
+        // Visit receiver chain first so fluent `.command().option().option()` calls record in source order.
+        visit(node.expression.expression);
+        for (const a of node.arguments) visit(a);
+
         const name = node.expression.name.text;
         const arg0 = node.arguments[0];
         const arg1 = node.arguments[1];
@@ -186,6 +188,7 @@ export function extractCommanderInfo(
             });
           }
         }
+        return;
       } else if (ts.isIdentifier(node.expression) && node.arguments.length > 0) {
         let cmdArgIdx = -1;
         let cmdArgSegs: readonly string[] | null = null;
@@ -230,7 +233,7 @@ export function extractCliCommands(params: {
   checker: ts.TypeChecker;
   nodeHref: (n: ModuleRecord | ComponentRecord) => string;
 }): CliCommandRecord[] {
-  const { repo, allNodes, fileSfCache, classNodeByKey, checker, nodeHref } = params;
+  const { allNodes, fileSfCache, classNodeByKey, checker, nodeHref } = params;
 
   const cliMap = new Map<string, CliCommandRecord>();
   const usedCliSlugs = new Set<string>();
@@ -326,45 +329,6 @@ export function extractCliCommands(params: {
           subcommands: [...new Set(cmdInfo.commands)],
           options: dedupedOpts,
         });
-      }
-    }
-  }
-
-  const cliCmdDir = path.join(repo, "packages/cli/src/commands");
-  if (fs.existsSync(cliCmdDir)) {
-    for (const f of fs.readdirSync(cliCmdDir).filter(isSourceTsFile).sort()) {
-      const cmdName = path.parse(f).name;
-      const rel = `packages/cli/src/commands/${f}`;
-      const sf = fileSfCache.get(rel);
-      const cmdInfo = sf
-        ? extractCommanderInfo(sf, checker, [cmdName])
-        : { commands: [], options: [], descriptions: [] };
-      const topDoc = sf ? extractFileTopJsDoc(sf) : EMPTY_DOC;
-      const existing =
-        cliMap.get(cmdName) ?? [...cliMap.values()].find((entry) => entry.file === rel);
-      if (!existing) {
-        cliMap.set(cmdName, {
-          name: cmdName,
-          slug: allocCliSlug(cmdName),
-          id: "",
-          slot: "packages/cli/src/commands",
-          cls: null,
-          nodeHref: null,
-          pkg: "@prismshadow/penguin-cli",
-          file: rel,
-          line: 1,
-          brief: cmdInfo.descriptions[0] || topDoc.summary || "",
-          briefZh: "",
-          doc: topDoc,
-          subcommands: [...new Set(cmdInfo.commands)],
-          options: cmdInfo.options,
-        });
-      } else {
-        if (!existing.subcommands.length && cmdInfo.commands.length) {
-          existing.subcommands = [...new Set(cmdInfo.commands)];
-        }
-        if (!existing.options.length && cmdInfo.options.length) existing.options = cmdInfo.options;
-        if (!existing.doc.markdown && topDoc.markdown) existing.doc = topDoc;
       }
     }
   }

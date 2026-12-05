@@ -534,6 +534,7 @@ export type ChannelApi = Pick<
   "publish" | "sendTo" | "subscribe" | "replayAfter" | "lastEventId"
 >;
 
+/** Runtime-owned SSE channel hub carrying live event streams across platform swaps. */
 @Interface()
 export abstract class Channels {
   abstract get(key: string): ChannelApi;
@@ -608,6 +609,7 @@ export abstract class Desktop {
   abstract shell(): ShellFrames;
 }
 
+/** Runtime-owned bootstrap authentication state (first-login token and password-reset lock). */
 @Interface()
 export abstract class AuthState {
   /** The first-login link this boot printed, or null before one was minted. */
@@ -620,6 +622,7 @@ export abstract class AuthState {
   abstract apiToken: string | null;
 }
 
+/** Runtime log sink interface writing lines to the server log stream. */
 @Interface()
 export abstract class Log {
   abstract line(text: string): void;
@@ -727,6 +730,7 @@ export interface ReassemblyChange {
   write(): Promise<void>;
   undo(): Promise<void>;
 }
+/** Triggers in-process App tree re-assembly when the active plugin set changes. */
 @Interface()
 export abstract class Reassembly {
   /** Whether the re-assembled tree is the one now running; false when its boot failed and the previous one was restored. */
