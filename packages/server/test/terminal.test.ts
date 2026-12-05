@@ -28,8 +28,6 @@ import path from "node:path";
 import xterm from "@xterm/headless";
 import { createTestApp, loginAdmin, apiClient, makeTempRoot, removeTempRoot } from "./helpers.js";
 import { TerminalManager, MAX_TERMINALS_PER_USER } from "../src/terminal/manager.js";
-import { scratchpadDir } from "@prismshadow/penguin-core";
-import type { Reassembly } from "../src/hmr/capabilities.js";
 import { expandHomePath } from "@prismshadow/penguin-library-terminal/session";
 import { repairSpawnHelpers } from "@prismshadow/penguin-library-terminal/spawn-helper";
 import { TerminalInputModeTracker } from "@prismshadow/penguin-library-terminal/input-mode";
@@ -663,56 +661,6 @@ describePty("terminal API", () => {
       expect((await api.get(`/api/terminals/${terminals.get(kept)}`)).status).toBe(200);
       expect((await open("dock-next")).status).toBe(200);
     } finally {
-      await t.cleanup();
-    }
-  });
-
-  it("disposes adopted Dock shells when the App swaps during Session deletion", async () => {
-    const t = await createTestApp();
-    const rm = fs.rm;
-    let rmSpy: ReturnType<typeof vi.spyOn> | undefined;
-    try {
-      const api = apiClient(t.app, (await loginAdmin(t.app)).cookie);
-      const project = "/api/terminals/projects/default_project/session-resources";
-      const deleted = uniqueSessionId();
-      const kept = uniqueSessionId();
-      const next = uniqueSessionId();
-      for (const id of [deleted, kept, next]) {
-        t.deps.sessionsRepo.insert(sessionRow(id, { workspace: t.root }));
-      }
-      expect((await api.put("/api/admin/settings", { terminalMaxOpen: 2 })).status).toBe(200);
-      const open = (id: string) => api.post(`${project}/${id}/open`, {});
-      const deletedShell = (await (await open(deleted)).json()) as { id: string };
-      const keptShell = (await (await open(kept)).json()) as { id: string };
-      expect((await open(next)).status).toBe(429);
-      const oldOwner = t.boot.tree.api<TerminalManager>("TerminalModule", "terminals");
-      const terminal = oldOwner.get(deletedShell.id)!;
-      const scratchpad = path.join(
-        scratchpadDir(t.root, "default_project", "default_agent"),
-        deleted,
-      );
-      let swapped = false;
-      rmSpy = vi.spyOn(fs, "rm").mockImplementation(async (target, options) => {
-        await rm(target, options);
-        if (target === scratchpad && !swapped) {
-          swapped = true;
-          expect(
-            await t.boot.tree.api<Reassembly>("RuntimeModule", "Reassembly").reassemble(),
-          ).toBe(true);
-          const owner = t.boot.tree.api<TerminalManager>("TerminalModule", "terminals");
-          expect(owner).not.toBe(oldOwner);
-          expect(owner.get(deletedShell.id)).toBe(terminal);
-        }
-      });
-
-      expect((await api.delete(`/api/sessions/${deleted}`)).status).toBe(204);
-      expect(swapped).toBe(true);
-      expect(terminal.alive).toBe(false);
-      expect((await api.get(`/api/terminals/${deletedShell.id}`)).status).toBe(404);
-      expect((await api.get(`/api/terminals/${keptShell.id}`)).status).toBe(200);
-      expect((await open(next)).status).toBe(200);
-    } finally {
-      rmSpy?.mockRestore();
       await t.cleanup();
     }
   });

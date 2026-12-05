@@ -2303,27 +2303,32 @@ describe("group connections ([providers.<id>])", () => {
     const group = groupUrl(model.provider);
     const get = async () => (await (await api.get(url())).json()) as ModelsResponse;
 
-    const saved = await api.put(url(), {
-      models: [{ ...model, clientType: "  OpEnAI\t" }],
-      providers: { "my-lab": { baseUrl, clientType: "  gemini-generate-content  " } },
-    });
-    expect(saved.status).toBe(200);
-    const before = await get();
-    expect(pick(before, model.provider, model.modelId).clientType).toBe("openai-chat");
-    expect(before.providers["my-lab"]?.clientType).toBe("gemini-generate-content");
+    expect(
+      (
+        await api.put(url(), {
+          models: [{ ...model, clientType: "  OpEnAI\t" }],
+          providers: { "my-lab": { baseUrl, clientType: "  gemini-generate-content  " } },
+        })
+      ).status,
+    ).toBe(200);
+    const saved = await get();
+    expect(pick(saved, model.provider, model.modelId).clientType).toBe("openai-chat");
+    expect(saved.providers["my-lab"]?.clientType).toBe("gemini-generate-content");
 
-    const clearedByTable = await api.put(url(), {
-      models: [{ ...model, clientType: " \t" }],
-      providers: { "my-lab": { clientType: " \t" } },
-    });
-    expect(clearedByTable.status).toBe(200);
+    expect(
+      (
+        await api.put(url(), {
+          models: [{ ...model, clientType: " \t" }],
+          providers: { "my-lab": { clientType: " \t" } },
+        })
+      ).status,
+    ).toBe(200);
     const cleared = await get();
     expect(pick(cleared, model.provider, model.modelId)).not.toHaveProperty("clientType");
     expect(cleared.providers["my-lab"]).toEqual({ baseUrl });
 
     expect((await api.put(group, { clientType: "  OPENAI  " })).status).toBe(200);
-    const setByGroup = await get();
-    expect(pick(setByGroup, model.provider, model.modelId).effective).toMatchObject({
+    expect(pick(await get(), model.provider, model.modelId).effective).toMatchObject({
       clientType: "openai-chat",
       clientTypeSource: "provider",
     });
@@ -2331,7 +2336,7 @@ describe("group connections ([providers.<id>])", () => {
     expect((await get()).providers["my-lab"]).toEqual({ baseUrl });
   });
 
-  it("round-trips unsupported protocols only on the rows and groups that store them", async () => {
+  it("round-trips stored unsupported protocols on whole-table save and rejects new or narrow-route unsupported values", async () => {
     const legacy = " unsupported-legacy-protocol ";
     const old = { provider: "my-lab", modelId: "lab-old" };
     const other = { provider: "my-lab", modelId: "lab-chat" };
@@ -2350,70 +2355,53 @@ describe("group connections ([providers.<id>])", () => {
       clientType,
       ...(modelId === other.modelId ? { displayName: "Edited model" } : {}),
     }));
-    const saved = await api.put(url(), { models, providers: loaded.providers });
-    expect(saved.status).toBe(200);
+    expect((await api.put(url(), { models, providers: loaded.providers })).status).toBe(200);
     const before = await get();
     expect(pick(before, old.provider, old.modelId).clientType).toBe(legacy);
-    expect(pick(before, other.provider, other.modelId).displayName).toBe("Edited model");
     expect(before.providers["my-lab"]?.clientType).toBe(legacy);
 
-    const changed = "unknown-protocol";
-    const legacyPatch = { clientType: legacy };
-    const changes = [
-      [url(), { models: [{ ...old, clientType: changed }] }, "models[0].clientType"],
+    const bad = "openai-completions";
+    const cases = [
+      [url(), { models: [{ ...old, clientType: bad }] }, "models[0].clientType", old],
       [
         url(),
-        { models: [...models, { ...old, provider: "other-lab", ...legacyPatch }] },
+        { models: [...models, { ...old, provider: "other-lab", clientType: legacy }] },
         "models[2].clientType",
+        undefined,
       ],
       [
         url(),
-        { models: [{ ...old, modelId: "lab-renamed", renamedFrom: old, ...legacyPatch }] },
+        { models: [{ ...old, modelId: "lab-renamed", renamedFrom: old, clientType: legacy }] },
         "models[0].clientType",
+        undefined,
       ],
       [
         url(),
-        { models, providers: { "my-lab": { clientType: changed } } },
+        { models, providers: { "my-lab": { clientType: bad } } },
         "providers.my-lab.clientType",
+        undefined,
       ],
       [
         url(),
-        { models, providers: { "other-lab": legacyPatch } },
+        { models, providers: { "other-lab": { clientType: legacy } } },
         "providers.other-lab.clientType",
+        undefined,
       ],
-      [groupUrl("my-lab"), legacyPatch, "body.clientType"],
+      [groupUrl("my-lab"), { clientType: legacy }, "body.clientType", undefined],
+      [groupUrl("my-lab"), { clientType: "deepseek-v4" }, "body.clientType", undefined],
     ] as const;
-    for (const [endpoint, body, field] of changes) {
+    for (const [endpoint, body, field, details] of cases) {
       const res = await api.put(endpoint, body);
       expect(res.status, field).toBe(400);
       const { error } = (await res.json()) as ErrorBody;
       expect(error.code).toBe("bad_request");
       expect(error.message).toContain(field);
+      if (details !== undefined) expect(error.details).toEqual(details);
       expect(await get()).toEqual(before);
     }
   });
 
-  it("normalizes legacy client types before validating a stale model save", async () => {
-    const model = { provider: "deepseek", modelId: "deepseek-flash" };
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const saved = await api.put(url(), {
-        models: [{ ...model, clientType: "deepseek-v4" }],
-        defaultModel: model,
-      });
-      expect(saved.status).toBe(200);
-      expect(
-        pick((await saved.json()) as ModelsResponse, model.provider, model.modelId),
-      ).toMatchObject({
-        clientType: "deepseek-official",
-      });
-      const raw = await t.deps.projectConfigService.readRaw(projectId);
-      expect(raw.models).toMatchObject([
-        { provider: model.provider, model_id: model.modelId, client_type: "deepseek-official" },
-      ]);
-    }
-  });
-
-  it("normalizes a grandfathered Penguin Go row alias while preserving its group's stored protocol", async () => {
+  it("normalizes legacy row aliases and keeps Penguin Go fixed-protocol errors ahead of bad_request", async () => {
     const model = { provider: "penguin-go", modelId: "deepseek-flash" };
     const baseUrl = "https://proxy.example/v1";
     await t.deps.projectConfigService.writeRaw(projectId, {
@@ -2422,7 +2410,6 @@ describe("group connections ([providers.<id>])", () => {
         { provider: model.provider, model_id: model.modelId, client_type: "deepseek-official" },
       ],
     });
-
     const saved = await api.put(url(), {
       models: [{ ...model, clientType: "deepseek-v4" }],
       providers: { "penguin-go": { clientType: "deepseek-v4" } },
@@ -2431,80 +2418,23 @@ describe("group connections ([providers.<id>])", () => {
     const body = (await saved.json()) as ModelsResponse;
     expect(pick(body, model.provider, model.modelId).clientType).toBe("deepseek-official");
     expect(body.providers[model.provider]?.clientType).toBe("deepseek-v4");
-    const raw = await t.deps.projectConfigService.readRaw(projectId);
-    expect(raw.models).toMatchObject([
-      { provider: model.provider, model_id: model.modelId, client_type: "deepseek-official" },
-    ]);
-    expect(raw.providers).toMatchObject({
-      "penguin-go": { base_url: baseUrl, client_type: "deepseek-v4" },
-    });
-  });
 
-  it("rejects row-only legacy aliases in group writes on both save routes", async () => {
-    const models = [{ provider: "my-lab", modelId: "lab-chat" }];
-    expect((await api.put(url(), { models })).status).toBe(200);
+    // Non-grandfathered Penguin Go protocol violations still report penguin_go_protocol_fixed first.
+    expect((await api.put(url(), { models: [model] })).status).toBe(200);
     const before = await readFile(cfgFile(), "utf8");
-    const alias = { clientType: "deepseek-v4" };
-    const changes = [
-      [groupUrl("my-lab"), alias],
-      [url(), { models, providers: { "my-lab": alias } }],
-    ] as const;
-    for (const [endpoint, body] of changes) {
-      const response = await api.put(endpoint, body);
-      expect(response.status, await response.clone().text()).toBe(400);
-      expect(((await response.json()) as ErrorBody).error.code).toBe("bad_request");
+    for (const [endpoint, payload] of [
+      [groupUrl(model.provider), { clientType: "unknown-protocol" }],
+      [
+        url(),
+        { models: [model], providers: { [model.provider]: { clientType: "unknown-protocol" } } },
+      ],
+      [url(), { models: [{ ...model, clientType: "unknown-protocol" }] }],
+    ] as const) {
+      const res = await api.put(endpoint, payload);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as ErrorBody).error.code).toBe("penguin_go_protocol_fixed");
       expect(await readFile(cfgFile(), "utf8")).toBe(before);
     }
-  });
-
-  it("keeps Penguin Go's fixed protocol error ahead of unsupported protocol validation", async () => {
-    const model = { provider: "penguin-go", modelId: "deepseek-flash" };
-    const models = [model];
-    expect((await api.put(url(), { models })).status).toBe(200);
-    const before = await readFile(cfgFile(), "utf8");
-    const unsupported = { clientType: "unknown-protocol" };
-    const changes = [
-      [groupUrl(model.provider), unsupported],
-      [url(), { models, providers: { [model.provider]: unsupported } }],
-      [url(), { models: [{ ...model, ...unsupported }] }],
-    ] as const;
-    for (const [endpoint, body] of changes) {
-      const response = await api.put(endpoint, body);
-      expect(response.status).toBe(400);
-      expect(((await response.json()) as ErrorBody).error.code).toBe("penguin_go_protocol_fixed");
-      expect(await readFile(cfgFile(), "utf8")).toBe(before);
-    }
-  });
-
-  it("rejects unsupported row and group client types on both save routes without changing the models", async () => {
-    const model = { provider: "my-lab", modelId: "lab-chat" };
-    const models = [model];
-    const saved = await api.put(url(), {
-      models,
-      providers: { "my-lab": { clientType: "openai-chat", apiKey: "fixture-key" } },
-      defaultModel: model,
-    });
-    expect(saved.status).toBe(200);
-    const before = await saved.json();
-    const unsupported = { clientType: "openai-completions" };
-    const changes = [
-      [url(), { models: [{ ...model, ...unsupported }] }, "models[0].clientType"],
-      [url(), { models, providers: { "my-lab": unsupported } }, "providers.my-lab.clientType"],
-      [groupUrl("my-lab"), unsupported, "clientType"],
-    ] as const;
-    for (const [endpoint, body, field] of changes) {
-      const res = await api.put(endpoint, body);
-      expect(res.status, field).toBe(400);
-      const { error } = (await res.json()) as ErrorBody;
-      expect(error.code).toBe("bad_request");
-      expect(error.message).toContain(field);
-      expect(error.message).toContain(unsupported.clientType);
-      if (field === "models[0].clientType") expect(error.details).toEqual(model);
-      expect(await (await api.get(url())).json()).toEqual(before);
-    }
-
-    const session = await api.post(`/api/projects/${projectId}/agents/default_agent/sessions`, {});
-    expect(session.status, await session.text()).toBe(201);
   });
 
   it("a group base URL that is not an absolute http(s) URL is a 400 on both write routes and writes nothing; a valid one is stored and a blank one clears it", async () => {

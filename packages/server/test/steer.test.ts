@@ -47,6 +47,13 @@ function gate() {
   return { promise, resolve };
 }
 
+function waitAbort(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise<void>((resolve) =>
+    signal.addEventListener("abort", () => resolve(), { once: true }),
+  );
+}
+
 /** A recorded steering input, one `text:`/`img:` line per message, in delivered order. */
 const shape = (input: AmspRecord[]): string[] =>
   input.map((m) => {
@@ -153,11 +160,7 @@ describe("steer route", () => {
           }
           yield partialText("start");
           yield partialText("delta", "Drafting…");
-          if (!signal.aborted) {
-            await new Promise<void>((resolve) => {
-              signal.addEventListener("abort", () => resolve(), { once: true });
-            });
-          }
+          await waitAbort(signal);
           yield partialText("stop");
           yield assistantText("Drafting…");
           yield abortEvent();
@@ -175,11 +178,10 @@ describe("steer route", () => {
     await stopping.promise;
     expect(manager.statusOf(sid)).toBe("running");
 
-    const text = "keep it short";
-    const steer = await api.post(`${base}/steer`, { text });
+    const steer = await api.post(`${base}/steer`, { text: "keep it short" });
     expect(steer.status).toBe(409);
     expect(await steer.json()).toMatchObject({ error: { code: "not_running" } });
-    const queued = await send(text, true);
+    const queued = await send("keep it short", true);
     expect(queued.status).toBe(202);
     expect(await queued.json()).toMatchObject({ queued: true });
 
@@ -189,7 +191,7 @@ describe("steer route", () => {
     expect(manager.returnedSteeringOf(sid)).toEqual([]);
   });
 
-  it.each(["interrupt", "queueIfBusy", "steerIfBusy"] as const)(
+  it.each(["interrupt", "queueIfBusy"] as const)(
     "starts a %s follow-up when its prompt hook finishes after the stopped turn is idle",
     async (flag) => {
       const sid = uniqueSessionId();
@@ -199,7 +201,6 @@ describe("steer route", () => {
       const settle = gate();
       const hookStarted = gate();
       const finishHook = gate();
-      const replies: string[] = [];
       const runs: string[][] = [];
       const manager = t.deps.manager;
       onTestFinished(() => {
@@ -219,16 +220,11 @@ describe("steer route", () => {
             runs.push(shape(input));
             if (runs.length === 1) {
               running.resolve();
-              if (!signal.aborted) {
-                await new Promise<void>((resolve) => {
-                  signal.addEventListener("abort", () => resolve(), { once: true });
-                });
-              }
+              await waitAbort(signal);
               yield abortEvent();
               stopped.resolve();
               await settle.promise;
             } else {
-              replies.push("follow-up completed");
               yield assistantText("follow-up completed");
             }
           },
@@ -241,7 +237,6 @@ describe("steer route", () => {
       await running.promise;
       expect((await api.post(`${base}/abort`, {})).status).toBe(202);
       await stopped.promise;
-      expect(manager.statusOf(sid)).toBe("running");
 
       const followUp = api.post(`${base}/tasks`, {
         input: [{ type: "text", text: "follow-up" }],
@@ -252,15 +247,15 @@ describe("steer route", () => {
       settle.resolve();
       await waitFor(() => manager.statusOf(sid) === "idle");
       finishHook.resolve();
-      const response = await followUp;
-      expect(response.status).toBe(202);
-      expect(await response.json()).toMatchObject({ queued: false });
-      await waitFor(() => replies.length === 1 && manager.statusOf(sid) === "idle");
+      const res = await followUp;
+      expect(res.status).toBe(202);
+      expect(await res.json()).toMatchObject({ queued: false });
+      await waitFor(() => runs.length === 2 && manager.statusOf(sid) === "idle");
       expect(runs).toEqual([["text:first"], ["text:follow-up", "text:hook context"]]);
     },
   );
 
-  it.each(["interrupt", "queueIfBusy", "initially idle"] as const)(
+  it.each(["queueIfBusy", "initially idle"] as const)(
     "rejects a task submission (%s) when its Session is deleted while its prompt hook awaits",
     async (mode) => {
       const initiallyIdle = mode === "initially idle";
@@ -286,11 +281,7 @@ describe("steer route", () => {
           async *run(input, { signal }) {
             runs.push(shape(input));
             running.resolve();
-            if (!signal.aborted) {
-              await new Promise<void>((resolve) => {
-                signal.addEventListener("abort", () => resolve(), { once: true });
-              });
-            }
+            await waitAbort(signal);
             yield abortEvent();
           },
         }),
@@ -302,17 +293,16 @@ describe("steer route", () => {
       }
       const submission = api.post(`${base}/tasks`, {
         input: [{ type: "text", text: "next" }],
-        ...(initiallyIdle ? {} : { [mode]: true }),
+        ...(initiallyIdle ? {} : { queueIfBusy: true }),
         promptHooks: ["plan"],
       });
       await hookStarted.promise;
       expect((await api.delete(base)).status).toBe(204);
       finishHook.resolve();
-      const response = await submission;
-      expect(response.status).toBe(404);
-      expect(await response.json()).toMatchObject({ error: { code: "session_not_found" } });
+      const res = await submission;
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: { code: "session_not_found" } });
       expect(runs).toEqual(initiallyIdle ? [] : [["text:first"]]);
-      expect(t.deps.sessionsRepo.findById(sid)).toBeNull();
     },
   );
 

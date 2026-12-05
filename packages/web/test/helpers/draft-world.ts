@@ -23,7 +23,6 @@
 import { vi } from "vitest";
 import { createElement as h } from "react";
 import { Outlet, RouterProvider, createMemoryRouter } from "react-router";
-import { Toaster } from "@prismshadow/penguin-ui";
 import type {
   ChatDefaultsDto,
   MachinesResponse,
@@ -96,7 +95,6 @@ const machines: MachinesResponse = {
 interface Refusal {
   status: number;
   code: string;
-  message?: string;
 }
 
 export interface DraftWorld {
@@ -194,7 +192,7 @@ export function draftWorld(
   const refused = (what: "create" | "task" | "install") => {
     const refusal = refusals[what];
     refusals[what] = null;
-    return refusal === null ? null : apiError(refusal.status, refusal.code, refusal.message);
+    return refusal === null ? null : apiError(refusal.status, refusal.code);
   };
 
   const answer = async (request: FetchRequest): Promise<Response> => {
@@ -392,9 +390,7 @@ export async function mountDraft() {
     { initialEntries: ["/chat/new"] },
   );
   vi.stubGlobal("matchMedia", unmatchedQuery);
-  await mount(
-    h(LocaleProvider, null, h(AuthProvider, null, h(RouterProvider, { router }), h(Toaster))),
-  );
+  await mount(h(LocaleProvider, null, h(AuthProvider, null, h(RouterProvider, { router }))));
   return router;
 }
 

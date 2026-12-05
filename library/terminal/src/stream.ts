@@ -31,7 +31,7 @@ import {
 } from "./frames.js";
 import { TerminalOutputCoalescer } from "./output-coalescer.js";
 import { RoundTripEstimator, SocketDrainMeter } from "./link-quality.js";
-import { onTerminalDispose, type TerminalSession } from "./session.js";
+import type { TerminalSession } from "./session.js";
 
 /**
  * Per-viewer backpressure. A send queues without limit when the peer cannot drain, so a
@@ -261,10 +261,11 @@ export function bindTerminalStream(
   };
 
   // Disposal removes the terminal, unlike a shell exit which leaves its final screen.
-  const unsubscribeDispose = onTerminalDispose(session, () => {
-    teardown();
-    ws.close(1000, "terminal closed");
-  });
+  const unsubscribeDispose =
+    session.onDispose?.(() => {
+      teardown();
+      ws.close(1000, "terminal closed");
+    }) ?? (() => {});
   ws.on("message", onMessage);
   ws.once("close", teardown);
   ws.on("error", (err: Error) => {

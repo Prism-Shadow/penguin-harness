@@ -112,7 +112,7 @@ import {
   unroutableVendorModel,
   vendorClientType,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
-import { routedClientType } from "@prismshadow/penguin-library-model/model-catalog/client-protocols";
+import { routedClientType } from "@prismshadow/penguin-library-model/model-catalog";
 import {
   clientEnvKey,
   modelEnvPreviewKey,

@@ -19,7 +19,6 @@ import type {
   PresetSyncMode,
   ProviderConnectionUpdate,
 } from "@prismshadow/penguin-library-model";
-import { canonicalClientType } from "@prismshadow/penguin-core/model-connection";
 import { Hono } from "hono";
 import { providerInfo } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import type { DefaultModelResponse, ModelBalanceResponse } from "../../api/types.js";
@@ -146,7 +145,7 @@ function parseProviderUpdate(value: unknown, label: string): ProviderConnectionU
     if (p.clientType !== null && (typeof p.clientType !== "string" || p.clientType.length > 64)) {
       throw badRequest(`${label}.clientType must be null or a string of at most 64 characters.`);
     }
-    update.clientType = canonicalClientType(p.clientType?.trim()) || null;
+    update.clientType = p.clientType?.trim() || null;
   }
   if (p.apiKey !== undefined) {
     if (typeof p.apiKey !== "string" || p.apiKey.trim().length === 0) {
@@ -207,7 +206,7 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
         throw badRequest(`models[${i}].clientType must be a string of at most 64 characters.`);
       }
       // A blank row override follows its group's protocol, then inference from the model id.
-      const clientType = canonicalClientType(m.clientType.trim());
+      const clientType = m.clientType.trim();
       if (clientType) entry.clientType = clientType;
     }
     if (m.vision !== undefined) {

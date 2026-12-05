@@ -21,7 +21,6 @@ import { spawnHelperHint } from "./spawn-helper.js";
 import { loadedNodePtyDir } from "./pty-module.js";
 import {
   TerminalSession,
-  disposeManagedTerminal,
   expandHomePath,
   type CreateTerminalSessionOptions,
   type TerminalNotice,
@@ -92,10 +91,7 @@ export class TerminalManager {
        */
       inheritDataRoot?: () => boolean;
     } = {},
-  ) {
-    // Session deletion may resume in an old App after this owner adopts its shells.
-    resources.register("terminal.manager", this);
-  }
+  ) {}
 
   private get graceMs(): number {
     return this.opts.graceMs ?? EXITED_SESSION_GRACE_MS;
@@ -211,9 +207,7 @@ export class TerminalManager {
     );
     this.unregisters.set(
       session.id,
-      this.resources.register(resourceId(session.id), session, () =>
-        disposeManagedTerminal(session),
-      ),
+      this.resources.register(resourceId(session.id), session, () => session.dispose()),
     );
   }
 
@@ -249,7 +243,7 @@ export class TerminalManager {
     this.quiesced = true;
     for (const unsub of this.exitUnsubs.values()) unsub();
     this.exitUnsubs.clear();
-    for (const id of this.reapTimers.keys()) this.reap(id);
+    for (const id of [...this.reapTimers.keys()]) this.reap(id);
   }
 
   /** Handle ids for the parked context document — live sessions only. */
@@ -318,9 +312,7 @@ export class TerminalManager {
 
   /** A deleted conversation has no dock to return to; dispose its shells for every owner. */
   disposeBySession(sessionId: string): void {
-    const owner = this.resources.claim<TerminalManager>("terminal.manager") ?? this;
-    if (owner !== this) owner.disposeBySession(sessionId);
-    for (const [id, session] of this.sessions) {
+    for (const [id, session] of [...this.sessions]) {
       if (session.info().sessionId === sessionId) this.reap(id);
     }
   }
@@ -348,7 +340,7 @@ export class TerminalManager {
   /** Server shutdown: every pty is a child process and must not outlive us. */
   disposeAll(): void {
     this.quiesced = true;
-    for (const id of this.sessions.keys()) this.reap(id);
+    for (const id of [...this.sessions.keys()]) this.reap(id);
   }
 }
 

@@ -266,6 +266,7 @@ export class TerminalSession {
   private readonly outputListeners = new Set<TerminalOutputListener>();
   private readonly exitListeners = new Set<TerminalExitListener>();
   private readonly titleListeners = new Set<TerminalTitleListener>();
+  private readonly disposeListeners = new Set<() => void>();
 
   private title: string | null = null;
   private pendingTitle: string | null = null;
@@ -505,6 +506,12 @@ export class TerminalSession {
     return () => this.titleListeners.delete(listener);
   }
 
+  /** Final disposal, not shell exit: an exited shell stays readable during its grace period. */
+  onDispose(listener: () => void): () => void {
+    this.disposeListeners.add(listener);
+    return () => this.disposeListeners.delete(listener);
+  }
+
   kill(signal?: string): void {
     if (!this.alive) return;
     try {
@@ -531,33 +538,14 @@ export class TerminalSession {
         // Already gone.
       }
     }
+    const disposeCallbacks = [...this.disposeListeners];
+    this.disposeListeners.clear();
+    for (const listener of disposeCallbacks) safely(listener);
     this.outputListeners.clear();
     this.exitListeners.clear();
     this.titleListeners.clear();
     this.terminal.dispose();
   }
-}
-
-// Keep the subscriptions on the held PTY across swaps. An adopted older PTY can
-// carry them without adding a required member to the parked resource contract.
-const DISPOSE_LISTENERS = Symbol.for("penguin-harness.terminal.dispose-listeners");
-type ManagedTerminal = TerminalSession & { [DISPOSE_LISTENERS]?: Set<() => void> };
-
-export function onTerminalDispose(session: TerminalSession, listener: () => void): () => void {
-  const listeners = ((session as ManagedTerminal)[DISPOSE_LISTENERS] ??= new Set());
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-/** Final disposal, not shell exit: an exited shell stays readable during its grace period. */
-export function disposeManagedTerminal(session: TerminalSession): void {
-  const listeners = (session as ManagedTerminal)[DISPOSE_LISTENERS];
-  if (listeners) {
-    const callbacks = [...listeners];
-    listeners.clear();
-    for (const listener of callbacks) safely(listener);
-  }
-  session.dispose();
 }
 
 function clampDimension(value: number | undefined, fallback: number, max: number): number {

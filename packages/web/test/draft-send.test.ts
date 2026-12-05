@@ -112,13 +112,12 @@ describe("a new conversation's first send", () => {
     expect(world.creates().map((r) => r.machine)).toEqual([MACHINE]);
   });
 
-  it("shows the session creation error on Chat New, sends nothing else, and keeps the text", async () => {
+  it("sends nothing else when the create is refused, lists nothing, and keeps the text", async () => {
     const world = draftWorld();
-    const message = 'Unsupported client type: "openai-completions".';
-    world.refuseNext("create", { status: 400, code: "session_create_failed", message });
+    world.refuseNext("create", { status: 503, code: "agent_unavailable" });
     const router = await draftReady("Look at the build");
     await click(send());
-    await waitFor(() => hasButton(message));
+    await waitFor(() => errorToasts().length > 0);
 
     expect(world.creates()).toHaveLength(1);
     expect(world.tasks()).toEqual([]);

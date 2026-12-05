@@ -804,21 +804,17 @@ export class AgentService implements AgentLifecycle {
       );
     }
     const dir = agentDir(this.root, projectId, agentId);
+    const agentExists = () =>
+      new HttpError(409, "agent_exists", `Agent id is already taken: ${agentId}.`, undefined, {
+        agentId,
+      });
     const taken =
       this.agents.exists(projectId, agentId) ||
       (await fs.stat(dir).then(
         () => true,
         () => false,
       ));
-    if (taken) {
-      throw new HttpError(
-        409,
-        "agent_exists",
-        `Agent id is already taken: ${agentId}.`,
-        undefined,
-        { agentId },
-      );
-    }
+    if (taken) throw agentExists();
     refuseReservedAgentId(agentId);
     const displayName = name ?? agentId;
     // Both sources are resolved before a single file is written, so a name that has since left the
@@ -844,15 +840,7 @@ export class AgentService implements AgentLifecycle {
       await fs.mkdir(dir);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-      throw new HttpError(
-        409,
-        "agent_exists",
-        `Agent id is already taken: ${agentId}.`,
-        undefined,
-        {
-          agentId,
-        },
-      );
+      throw agentExists();
     }
     try {
       await this.hostCreateAgent({ root: this.root, projectId, agentId });
