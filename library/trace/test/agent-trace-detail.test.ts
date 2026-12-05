@@ -11,12 +11,12 @@ import { requestBegin, requestEnd, sessionMeta, userText } from "@prismshadow/pe
 import type { SessionMetaPayload } from "@prismshadow/penguin-core";
 import type {
   AgentTracesResponse,
-  ProjectCreateResponse,
   TraceAnalysisResponse,
   TraceEventsResponse,
-} from "../src/api/types.js";
-import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
-import type { TestApp } from "./helpers.js";
+} from "../src/trace.js";
+import { writeTraceFile } from "./helpers.js";
+import { makeTraceApp, uniqueUser, USER_HEADER } from "./route-app.js";
+import type { TraceApp } from "./route-app.js";
 
 /** An unmanaged child Session (only written to Trace, not inserted into the sessions table). */
 const UNMANAGED = "session-2026-07-06-09-00-00-cafe0001";
@@ -35,22 +35,16 @@ function metaPayload(): SessionMetaPayload {
 }
 
 describe("agent-trace-detail", () => {
-  let t: TestApp;
-  let owner: ReturnType<typeof apiClient>;
-  let outsider: ReturnType<typeof apiClient>;
+  let t: TraceApp;
   let projectId: string;
   const base = () => `/api/projects/${projectId}/agents/default_agent/traces`;
+  const get = (path: string, user: string) =>
+    t.app.request(path, { headers: { [USER_HEADER]: user } });
 
   beforeEach(async () => {
-    t = await createTestApp();
-    const a = await provisionUser(t.app, "owner");
-    const b = await provisionUser(t.app, "outsider");
-    owner = apiClient(t.app, a.cookie);
-    outsider = apiClient(t.app, b.cookie);
-    const created = (await (
-      await owner.post("/api/projects", { projectId: "owner-trace", name: "Project" })
-    ).json()) as ProjectCreateResponse;
-    projectId = created.project.projectId;
+    t = await makeTraceApp({ users: [uniqueUser("owner"), uniqueUser("outsider")] });
+    projectId = "owner-trace";
+    t.access.grant("owner", projectId);
     await writeTraceFile(t.root, projectId, "default_agent", "2026-07-06", UNMANAGED, 1, [
       sessionMeta(metaPayload()),
       userText("child session input"),
@@ -59,14 +53,14 @@ describe("agent-trace-detail", () => {
     ]);
   });
   afterEach(async () => {
-    await t.cleanup();
+    await t.removeRoot();
   });
 
   it("unmanaged Session: 404 via the Session-level endpoint, readable at Agent level", async () => {
     // Session-level: no such row in the sessions table -> 404.
-    expect((await owner.get(`/api/sessions/${UNMANAGED}/traces/1`)).status).toBe(404);
+    expect((await get(`/api/sessions/${UNMANAGED}/traces/1`, "owner")).status).toBe(404);
     // Agent-level detail: locates the Trace file directly -> 200.
-    const res = await owner.get(`${base()}/${UNMANAGED}/1`);
+    const res = await get(`${base()}/${UNMANAGED}/1`, "owner");
     expect(res.status).toBe(200);
     const body = (await res.json()) as TraceEventsResponse;
     expect(body.total).toBe(4);
@@ -74,19 +68,19 @@ describe("agent-trace-detail", () => {
   });
 
   it("Agent-level detail pagination params take effect", async () => {
-    const res = await owner.get(`${base()}/${UNMANAGED}/1?offset=1&limit=2`);
+    const res = await get(`${base()}/${UNMANAGED}/1?offset=1&limit=2`, "owner");
     expect(res.status).toBe(200);
     const body = (await res.json()) as TraceEventsResponse;
     expect(body.offset).toBe(1);
     expect(body.limit).toBe(2);
     expect(body.events).toHaveLength(2);
     // Invalid index / limit -> 400.
-    expect((await owner.get(`${base()}/${UNMANAGED}/0`)).status).toBe(400);
-    expect((await owner.get(`${base()}/${UNMANAGED}/1?limit=5000`)).status).toBe(400);
+    expect((await get(`${base()}/${UNMANAGED}/0`, "owner")).status).toBe(400);
+    expect((await get(`${base()}/${UNMANAGED}/1?limit=5000`, "owner")).status).toBe(400);
   });
 
   it("Agent-level analysis endpoint derives Request pairings", async () => {
-    const res = await owner.get(`${base()}/${UNMANAGED}/1/analysis`);
+    const res = await get(`${base()}/${UNMANAGED}/1/analysis`, "owner");
     expect(res.status).toBe(200);
     const body = (await res.json()) as TraceAnalysisResponse;
     expect(body.requests).toHaveLength(1);
@@ -94,12 +88,12 @@ describe("agent-trace-detail", () => {
   });
 
   it("nonexistent index → 404 trace_not_found", async () => {
-    expect((await owner.get(`${base()}/${UNMANAGED}/9`)).status).toBe(404);
+    expect((await get(`${base()}/${UNMANAGED}/9`, "owner")).status).toBe(404);
   });
 
   it("listing without limit keeps the legacy full shape; with limit it pages Session groups and resolves titles", async () => {
     // Legacy request: full date drill-down, no paging fields.
-    const legacy = (await (await owner.get(base())).json()) as AgentTracesResponse;
+    const legacy = (await (await get(base(), "owner")).json()) as AgentTracesResponse;
     expect(legacy.dates.map((d) => d.date)).toEqual(["2026-07-06"]);
     expect(legacy.sessions).toBeUndefined();
     expect(legacy.totalSessions).toBeUndefined();
@@ -109,7 +103,7 @@ describe("agent-trace-detail", () => {
     // prompt and category / workspace from the registration-time facts (the index
     // head-read the earliest shard once when the file was first seen — exact on the
     // FIRST request).
-    const paged = (await (await owner.get(`${base()}?limit=10`)).json()) as AgentTracesResponse;
+    const paged = (await (await get(`${base()}?limit=10`, "owner")).json()) as AgentTracesResponse;
     expect(paged.totalSessions).toBe(1);
     expect(paged.sessions!.map((s) => s.sessionId)).toEqual([UNMANAGED]);
     expect(paged.sessions![0]!.title).toBe("child session input");
@@ -122,7 +116,7 @@ describe("agent-trace-detail", () => {
     expect(paged.workspaceCounts!["/tmp/w"]).toEqual({ active: 1, archived: 0 });
 
     // A sessions-table title (one batched lookup for the page) wins over the fallback.
-    t.deps.sessionsRepo.insert({
+    t.sessions.insert({
       sessionId: UNMANAGED,
       projectId,
       agentId: "default_agent",
@@ -135,34 +129,32 @@ describe("agent-trace-detail", () => {
       createdAt: "2026-07-06T09:00:00.000Z",
       lastActiveAt: "2026-07-06T09:00:00.000Z",
     });
-    const titled = (await (await owner.get(`${base()}?limit=10`)).json()) as AgentTracesResponse;
+    const titled = (await (await get(`${base()}?limit=10`, "owner")).json()) as AgentTracesResponse;
     expect(titled.sessions![0]!.title).toBe("已生成的标题");
     // The adopted row carries client='cli' as provenance; it is listed like any other.
-    expect(t.deps.sessionsRepo.findById(UNMANAGED)!.client).toBe("cli");
+    expect(t.sessions.findById(UNMANAGED)!.client).toBe("cli");
 
     // offset pages past the only group; offset without limit is a client error.
-    const empty = (await (
-      await owner.get(`${base()}?limit=10&offset=10`)
-    ).json()) as AgentTracesResponse;
+    const empty = (await (await get(`${base()}?limit=10&offset=10`, "owner")).json()) as AgentTracesResponse;
     expect(empty.sessions).toEqual([]);
     expect(empty.totalSessions).toBe(1);
-    expect((await owner.get(`${base()}?offset=1`)).status).toBe(400);
+    expect((await get(`${base()}?offset=1`, "owner")).status).toBe(400);
 
     // Category filter: pages within one bucket (totalSessions = the bucket's count);
     // unknown values (the retired `background` among them) and category-without-limit are
     // client errors.
     const filtered = (await (
-      await owner.get(`${base()}?limit=10&category=archived`)
+      await get(`${base()}?limit=10&category=archived`, "owner")
     ).json()) as AgentTracesResponse;
     expect(filtered.sessions).toEqual([]);
     expect(filtered.totalSessions).toBe(0);
-    expect((await owner.get(`${base()}?limit=10&category=bogus`)).status).toBe(400);
-    expect((await owner.get(`${base()}?limit=10&category=background`)).status).toBe(400);
-    expect((await owner.get(`${base()}?category=active`)).status).toBe(400);
+    expect((await get(`${base()}?limit=10&category=bogus`, "owner")).status).toBe(400);
+    expect((await get(`${base()}?limit=10&category=background`, "owner")).status).toBe(400);
+    expect((await get(`${base()}?category=active`, "owner")).status).toBe(400);
   });
 
   it("user without access → 404 (requireProjectAccess)", async () => {
-    expect((await outsider.get(`${base()}/${UNMANAGED}/1`)).status).toBe(404);
-    expect((await outsider.get(`${base()}/${UNMANAGED}/1/analysis`)).status).toBe(404);
+    expect((await get(`${base()}/${UNMANAGED}/1`, "outsider")).status).toBe(404);
+    expect((await get(`${base()}/${UNMANAGED}/1/analysis`, "outsider")).status).toBe(404);
   });
 });

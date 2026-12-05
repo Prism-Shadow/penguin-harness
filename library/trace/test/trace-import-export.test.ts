@@ -11,13 +11,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AmspRecord, SessionMetaPayload } from "@prismshadow/penguin-core";
 import type {
   AgentTracesResponse,
-  ProjectsResponse,
-  SessionsResponse,
   TraceEventsResponse,
   TraceImportResponse,
-} from "../src/api/types.js";
-import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
-import type { TestApp } from "./helpers.js";
+} from "../src/trace.js";
+import { writeTraceFile } from "./helpers.js";
+import { makeTraceApp, uniqueUser, USER_HEADER } from "./route-app.js";
+import type { TraceApp } from "./route-app.js";
 
 const SID = "session-2026-07-06-09-00-00-feed0001";
 
@@ -76,40 +75,33 @@ async function errorCode(res: Response): Promise<string> {
 }
 
 describe("trace-import-export", () => {
-  let t: TestApp;
-  let owner: ReturnType<typeof apiClient>;
+  let t: TraceApp;
   let projectId: string;
   const base = () => `/api/projects/${projectId}/agents/default_agent/traces`;
 
-  async function provisionMember() {
-    const { cookie } = await provisionUser(t.app, "member_b");
-    expect(
-      (await owner.post(`/api/projects/${projectId}/members`, { userId: "member_b" })).status,
-    ).toBe(201);
-    return apiClient(t.app, cookie);
-  }
-
-  async function provisionOutsider() {
-    const { cookie } = await provisionUser(t.app, "outsider");
-    return apiClient(t.app, cookie);
-  }
-
   beforeEach(async () => {
-    t = await createTestApp();
-    const a = await provisionUser(t.app, "owner");
-    owner = apiClient(t.app, a.cookie);
-    const { projects } = (await (await owner.get("/api/projects")).json()) as ProjectsResponse;
-    expect(projects).toHaveLength(1);
-    projectId = projects[0]!.projectId;
+    t = await makeTraceApp({ users: [uniqueUser("owner"), uniqueUser("member_b"), uniqueUser("outsider")] });
+    projectId = "default_project";
+    t.access.grant("owner", projectId, { owner: true });
+    t.access.grant("member_b", projectId);
   });
   afterEach(async () => {
-    await t.cleanup();
+    await t.removeRoot();
   });
+
+  const get = (path: string, user = "owner") =>
+    t.app.request(path, { headers: { [USER_HEADER]: user } });
+  const post = (path: string, body: unknown, user = "owner") =>
+    t.app.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", [USER_HEADER]: user },
+      body: JSON.stringify(body),
+    });
 
   it("export: serves the raw file with attachment headers (any member)", async () => {
     const messages = sampleTrace(SID);
     await writeTraceFile(t.root, projectId, "default_agent", "2026-07-06", SID, 1, messages);
-    const res = await owner.get(`${base()}/${SID}/1/download`);
+    const res = await get(`${base()}/${SID}/1/download`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/x-ndjson");
     expect(res.headers.get("content-disposition")).toBe(
@@ -117,9 +109,8 @@ describe("trace-import-export", () => {
     );
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(await res.text()).toBe(toContent(messages));
-    const member = await provisionMember();
     // A plain member can export too (same rule as the snapshot export).
-    expect((await member.get(`${base()}/${SID}/1/download`)).status).toBe(200);
+    expect((await get(`${base()}/${SID}/1/download`, "member_b")).status).toBe(200);
   });
 
   it("export: unknown index → 404 trace_not_found; outsider → 404", async () => {
@@ -132,74 +123,64 @@ describe("trace-import-export", () => {
       1,
       sampleTrace(SID),
     );
-    const missing = await owner.get(`${base()}/${SID}/9/download`);
+    const missing = await get(`${base()}/${SID}/9/download`);
     expect(missing.status).toBe(404);
     expect(await errorCode(missing)).toBe("trace_not_found");
-    const outsider = await provisionOutsider();
     // No Project access → uniform 404 (requireProjectAccess does not leak existence).
-    expect((await outsider.get(`${base()}/${SID}/1/download`)).status).toBe(404);
+    expect((await get(`${base()}/${SID}/1/download`, "outsider")).status).toBe(404);
   });
 
   it("import: stores the file as index 1 and it becomes browsable through the existing endpoints", async () => {
     const content = toContent(sampleTrace(SID)).trimEnd(); // uploaded without a trailing newline
-    const res = await owner.post(`${base()}/import`, { dataBase64: b64(content) });
+    const res = await post(`${base()}/import`, { dataBase64: b64(content) });
     expect(res.status).toBe(200);
     const body = (await res.json()) as TraceImportResponse;
     expect(body).toEqual({ sessionId: SID, index: 1, date: localDateOf(FIRST_TS) });
     // Appears in the drill-down tree under the local date derived from the first record's timestamp.
-    const tree = (await (await owner.get(base())).json()) as AgentTracesResponse;
+    const tree = (await (await get(base())).json()) as AgentTracesResponse;
     expect(tree.dates).toHaveLength(1);
     expect(tree.dates[0]!.date).toBe(localDateOf(FIRST_TS));
     expect(tree.dates[0]!.sessions[0]!.sessionId).toBe(SID);
     expect(tree.dates[0]!.sessions[0]!.files.map((f) => f.index)).toEqual([1]);
     // Events are readable via the existing detail endpoint.
-    const events = (await (await owner.get(`${base()}/${SID}/1`)).json()) as TraceEventsResponse;
+    const events = (await (await get(`${base()}/${SID}/1`)).json()) as TraceEventsResponse;
     expect(events.total).toBe(4);
     expect((events.events[1]!.payload as { text: string }).text).toBe("imported input");
     // Round-trip: the stored content is normalized to exactly one trailing newline.
-    expect(await (await owner.get(`${base()}/${SID}/1/download`)).text()).toBe(content + "\n");
+    expect(await (await get(`${base()}/${SID}/1/download`)).text()).toBe(content + "\n");
   });
 
   it("import: duplicate session id → 409 trace_session_exists, nothing written", async () => {
     const original = sampleTrace(SID);
     // An existing file in any date dir counts — even a different date than the upload's.
     await writeTraceFile(t.root, projectId, "default_agent", "2026-07-05", SID, 1, original);
-    const res = await owner.post(`${base()}/import`, {
+    const res = await post(`${base()}/import`, {
       dataBase64: b64(toContent(sampleTrace(SID))),
     });
     expect(res.status).toBe(409);
     expect(await errorCode(res)).toBe("trace_session_exists");
     // Nothing was written: the tree still shows only the pre-existing file, intact.
-    const tree = (await (await owner.get(base())).json()) as AgentTracesResponse;
+    const tree = (await (await get(base())).json()) as AgentTracesResponse;
     expect(tree.dates).toHaveLength(1);
     expect(tree.dates[0]!.date).toBe("2026-07-05");
     expect(tree.dates[0]!.sessions[0]!.files.map((f) => f.index)).toEqual([1]);
-    expect(await (await owner.get(`${base()}/${SID}/1/download`)).text()).toBe(toContent(original));
+    expect(await (await get(`${base()}/${SID}/1/download`)).text()).toBe(toContent(original));
   });
 
-  it("import: the file becomes a Session of the receiving Agent, listed without the CLI filter", async () => {
+  it("import: the file becomes a Session of the receiving Agent, registered with usable facts", async () => {
     // An imported Trace IS a conversation of this install, not a foreign artefact: it has to
-    // appear in the conversation list, which is served from the sessions table. Registering
-    // only the Trace file left it visible solely under "show CLI sessions" — the filter for
-    // Sessions this server never created.
+    // appear in the conversation list, which is served from the sessions table, so the import
+    // registers the row the listing reads. Here that registration is what the scenario checks:
+    // the row carries the facts over from the file's own session_meta — model reference,
+    // Workspace — so the listing has a usable conversation rather than a stub.
     expect(
-      (await owner.post(`${base()}/import`, { dataBase64: b64(toContent(sampleTrace(SID))) }))
-        .status,
+      (await post(`${base()}/import`, { dataBase64: b64(toContent(sampleTrace(SID))) })).status,
     ).toBe(200);
-    const listed = (await (
-      await owner.get(`/api/projects/${projectId}/agents/default_agent/sessions?counts=1`)
-    ).json()) as SessionsResponse;
-    expect(listed.sessions.map((x) => x.sessionId)).toEqual([SID]);
-    expect(listed.counts?.active).toBe(1);
-    // Carried over from the file's own session_meta, so the row is a usable conversation
-    // rather than a stub: model reference, Workspace, and the Trace it was imported from.
-    const row = listed.sessions[0]!;
-    expect(row.provider).toBe("custom");
-    expect(row.modelId).toBe("m");
-    expect(row.workspace).toBe("/tmp/w");
-    expect(row.hasTrace).toBe(true);
-    // Its Workspace group knows it too — the per-Workspace share the sidebar counts a group by.
-    expect(listed.workspaceCounts?.["/tmp/w"]?.active).toBe(1);
+    const row = t.sessions.findById(SID);
+    expect(row).not.toBeNull();
+    expect(row!.provider).toBe("custom");
+    expect(row!.modelId).toBe("m");
+    expect(row!.workspace).toBe("/tmp/w");
   });
 
   it("import: a session id that exists anywhere in the install → 409, whichever Agent holds it", async () => {
@@ -208,21 +189,17 @@ describe("trace-import-export", () => {
     // per-Agent check and produce a Session nothing could own — no row could sit beside the
     // existing one, so a group's count stood one above the rows it could ever show.
     expect(
-      (await owner.post(`${base()}/import`, { dataBase64: b64(toContent(sampleTrace(SID))) }))
-        .status,
+      (await post(`${base()}/import`, { dataBase64: b64(toContent(sampleTrace(SID))) })).status,
     ).toBe(200);
-    expect(
-      (await owner.post(`/api/projects/${projectId}/agents`, { agentId: "second", name: "Second" }))
-        .status,
-    ).toBe(201);
-    const res = await owner.post(`/api/projects/${projectId}/agents/second/traces/import`, {
+    t.agents.exists.add("second");
+    const res = await post(`/api/projects/${projectId}/agents/second/traces/import`, {
       dataBase64: b64(toContent(sampleTrace(SID))),
     });
     expect(res.status).toBe(409);
     expect(await errorCode(res)).toBe("trace_session_exists");
     // Nothing was written for the second Agent.
     const tree = (await (
-      await owner.get(`/api/projects/${projectId}/agents/second/traces`)
+      await get(`/api/projects/${projectId}/agents/second/traces`)
     ).json()) as AgentTracesResponse;
     expect(tree.dates).toEqual([]);
   });
@@ -234,12 +211,12 @@ describe("trace-import-export", () => {
     // exactly one stored file.
     const content = toContent(sampleTrace(SID));
     const [a, b] = await Promise.all([
-      owner.post(`${base()}/import`, { dataBase64: b64(content) }),
-      owner.post(`${base()}/import`, { dataBase64: b64(content) }),
+      post(`${base()}/import`, { dataBase64: b64(content) }),
+      post(`${base()}/import`, { dataBase64: b64(content) }),
     ]);
     expect([a.status, b.status].sort((x, y) => x - y)).toEqual([200, 409]);
     expect(await errorCode(a.status === 409 ? a : b)).toBe("trace_session_exists");
-    const tree = (await (await owner.get(base())).json()) as AgentTracesResponse;
+    const tree = (await (await get(base())).json()) as AgentTracesResponse;
     expect(tree.dates).toHaveLength(1);
     expect(tree.dates[0]!.sessions[0]!.files.map((f) => f.index)).toEqual([1]);
   });
@@ -250,7 +227,7 @@ describe("trace-import-export", () => {
     // recovery), but import validates strictly (onMalformed: "throw") — damage in an
     // uploaded file is reported, not silently dropped.
     lines[1] = "{not json";
-    const res = await owner.post(`${base()}/import`, { dataBase64: b64(lines.join("\n")) });
+    const res = await post(`${base()}/import`, { dataBase64: b64(lines.join("\n")) });
     expect(res.status).toBe(400);
     expect(await errorCode(res)).toBe("invalid_trace");
   });
@@ -259,7 +236,7 @@ describe("trace-import-export", () => {
     const content = toContent([
       rec("2026-07-06T09:00:00.000Z", "model_msg", { type: "text", role: "user", text: "x" }),
     ]);
-    const res = await owner.post(`${base()}/import`, { dataBase64: b64(content) });
+    const res = await post(`${base()}/import`, { dataBase64: b64(content) });
     expect(res.status).toBe(400);
     expect(await errorCode(res)).toBe("invalid_trace");
   });
@@ -268,13 +245,13 @@ describe("trace-import-export", () => {
     const content = toContent([
       rec("2026-07-06T09:00:00.000Z", "session_meta", metaPayload("../../escape")),
     ]);
-    const res = await owner.post(`${base()}/import`, { dataBase64: b64(content) });
+    const res = await post(`${base()}/import`, { dataBase64: b64(content) });
     expect(res.status).toBe(400);
     expect(await errorCode(res)).toBe("invalid_trace");
   });
 
   it("import: payload over 14MB → 400 (same cap style as the snapshot import)", async () => {
-    const res = await owner.post(`${base()}/import`, {
+    const res = await post(`${base()}/import`, {
       dataBase64: b64("a".repeat(14 * 1024 * 1024 + 1)),
     });
     expect(res.status).toBe(400);
@@ -282,12 +259,10 @@ describe("trace-import-export", () => {
 
   it("import: owner only — member 403, outsider 404, unknown agent 404", async () => {
     const body = { dataBase64: b64(toContent(sampleTrace(SID))) };
-    const member = await provisionMember();
-    const outsider = await provisionOutsider();
-    expect((await member.post(`${base()}/import`, body)).status).toBe(403);
-    expect((await outsider.post(`${base()}/import`, body)).status).toBe(404);
-    expect(
-      (await owner.post(`/api/projects/${projectId}/agents/ghost/traces/import`, body)).status,
-    ).toBe(404);
+    expect((await post(`${base()}/import`, body, "member_b")).status).toBe(403);
+    expect((await post(`${base()}/import`, body, "outsider")).status).toBe(404);
+    expect((await post(`/api/projects/${projectId}/agents/ghost/traces/import`, body)).status).toBe(
+      404,
+    );
   });
 });

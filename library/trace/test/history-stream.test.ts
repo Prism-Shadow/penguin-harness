@@ -26,31 +26,36 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
-import type { HistoryMessage, HistoryPage, MessagesResponse } from "../src/api/types.js";
+import type { HistoryMessage, HistoryPage, MessagesResponse } from "../src/trace.js";
 import {
   HELD_BYTES,
   HELD_BYTES_PER_USER,
   HELD_WINDOWS_PER_USER,
   HeldWindows,
-} from "@prismshadow/penguin-library-trace/history-stream";
-import type { HistoryWindow } from "@prismshadow/penguin-library-trace/history-stream";
+} from "../src/history-stream.js";
+import type { HistoryWindow } from "../src/history-stream.js";
 import { FRAME_TEXT_BUDGET } from "@prismshadow/penguin-library-http/socket-line-frames";
-import { eventReader, windowRecords } from "./fixtures/history-stream.js";
+import { eventReader, waitFor, windowRecords } from "./fixtures/history-stream.js";
 import type { StreamEvent } from "./fixtures/history-stream.js";
-import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { createTestApp, loginAdmin, waitFor, writeTraceFile } from "./helpers.js";
-import type { TestApp } from "./helpers.js";
+import { writeTraceFile } from "./helpers.js";
+import {
+  makeTraceApp,
+  sessionRow,
+  uniqueSessionId,
+  uniqueUser,
+  USER_HEADER,
+} from "./route-app.js";
+import type { TraceApp } from "./route-app.js";
 
-let t: TestApp;
-let cookie: string;
+let t: TraceApp;
 const SID = uniqueSessionId();
 const AGENT = "default_agent";
 
 beforeAll(async () => {
-  t = await createTestApp();
-  cookie = (await loginAdmin(t.app)).cookie;
+  t = await makeTraceApp({ users: [uniqueUser("admin")] });
+  t.access.grant("admin", "default_project");
   const row = sessionRow(SID);
-  t.deps.sessionsRepo.insert(row);
+  t.sessions.insert(row);
   await writeTraceFile(t.root, row.projectId, AGENT, "2026-10-29", SID, 1, [
     sessionMeta({
       session_id: SID,
@@ -73,7 +78,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await t.cleanup();
+  await t.removeRoot();
 });
 
 afterEach(() => {
@@ -81,7 +86,7 @@ afterEach(() => {
 });
 
 const get = (path: string, headers: Record<string, string> = {}) =>
-  t.app.request(path, { headers: { cookie, ...headers } });
+  t.app.request(path, { headers: { [USER_HEADER]: "admin", ...headers } });
 
 /** A stream read to its end (the server ends it after `done`, `filled` or `error`). */
 async function readAll(path: string, headers: Record<string, string> = {}): Promise<StreamEvent[]> {
@@ -177,7 +182,7 @@ describe("the history stream of a local Session", () => {
   it("never continues another Session's window, or another query's, under a resume id", async () => {
     const other = uniqueSessionId();
     const row = sessionRow(other);
-    t.deps.sessionsRepo.insert(row);
+    t.sessions.insert(row);
     await writeTraceFile(t.root, row.projectId, AGENT, "2026-10-29", other, 1, [
       userText("the other conversation"),
       assistantText("plain"),
@@ -218,7 +223,7 @@ describe("the history stream of a local Session", () => {
   });
 
   it("tells an admin the Session's Project refuses that it is refused, not that the Session is gone", async () => {
-    const access = t.deps.access as unknown as Record<string, unknown>;
+    const access = t.access as unknown as Record<string, unknown>;
     const had = Object.prototype.hasOwnProperty.call(access, "requireProjectAccess");
     const original = access.requireProjectAccess;
     access.requireProjectAccess = () => {

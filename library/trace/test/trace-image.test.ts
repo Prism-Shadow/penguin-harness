@@ -24,10 +24,17 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import type { HistoryMessage, MessagesResponse } from "../src/api/types.js";
-import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
-import type { TestApp } from "./helpers.js";
+import type { HistoryMessage } from "../src/trace.js";
+import { writeTraceFile } from "./helpers.js";
+import {
+  makeTraceApp,
+  sessionRow,
+  StubAccess,
+  uniqueSessionId,
+  uniqueUser,
+  USER_HEADER,
+} from "./route-app.js";
+import type { TraceApp } from "./route-app.js";
 
 const PROJECT = "imager-default_project";
 
@@ -40,20 +47,19 @@ const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>');
 const dataUrl = (mime: string, bytes: Buffer) => `data:${mime};base64,${bytes.toString("base64")}`;
 
 type Payload = { type?: string; text?: string; image_url?: string; images?: string[] };
-const payloadOf = (m: AmspRecord) => m.payload as Payload;
+const payloadOf = (m: AmspRecord | HistoryMessage) => m.payload as Payload;
 
 describe("images by reference", () => {
-  let t: TestApp;
-  let api: ReturnType<typeof apiClient>;
-  let outsider: ReturnType<typeof apiClient>;
+  let t: TraceApp;
   let SID: string;
 
   beforeAll(async () => {
-    t = await createTestApp();
-    api = apiClient(t.app, (await provisionUser(t.app, "imager")).cookie);
-    outsider = apiClient(t.app, (await provisionUser(t.app, "outsider")).cookie);
+    t = await makeTraceApp({
+      users: [uniqueUser("imager"), uniqueUser("outsider")],
+      access: new StubAccess([{ userId: "imager", projectId: PROJECT }]),
+    });
     SID = uniqueSessionId();
-    t.deps.sessionsRepo.insert(sessionRow(SID, { projectId: PROJECT }));
+    t.sessions.insert(sessionRow(SID, { projectId: PROJECT }));
     await writeTraceFile(t.root, PROJECT, "default_agent", "2026-09-01", SID, 1, [
       sessionMeta({
         session_id: SID,
@@ -81,13 +87,16 @@ describe("images by reference", () => {
     ]);
   });
   afterAll(async () => {
-    await t.cleanup();
+    await t.removeRoot();
   });
 
   const tailPage = async (): Promise<HistoryMessage[]> => {
-    const res = await api.get(`/api/sessions/${SID}/messages?tailLimit=20`);
+    const res = await t.app.request(`/api/sessions/${SID}/messages?tailLimit=20`, {
+      headers: { [USER_HEADER]: "imager" },
+    });
     expect(res.status).toBe(200);
-    return ((await res.json()) as MessagesResponse).messages;
+    const body = (await res.json()) as { messages: HistoryMessage[] };
+    return body.messages;
   };
   const errorCode = async (res: Response) =>
     ((await res.json()) as { error: { code: string } }).error.code;
@@ -108,7 +117,7 @@ describe("images by reference", () => {
       [output.images![1]!, "image/png", PNG],
     ] as const;
     for (const [url, mime, bytes] of served) {
-      const res = await api.get(url);
+      const res = await t.app.request(url, { headers: { [USER_HEADER]: "imager" } });
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toBe(mime);
       expect(res.headers.get("cache-control")).toBe("private, max-age=31536000, immutable");
@@ -118,8 +127,10 @@ describe("images by reference", () => {
   });
 
   it("the full read keeps every image inline", async () => {
-    const res = await api.get(`/api/sessions/${SID}/messages`);
-    const { messages } = (await res.json()) as MessagesResponse;
+    const res = await t.app.request(`/api/sessions/${SID}/messages`, {
+      headers: { [USER_HEADER]: "imager" },
+    });
+    const { messages } = (await res.json()) as { messages: HistoryMessage[] };
     expect(payloadOf(messages[2]!).image_url).toBe(dataUrl("image/png", PNG));
     expect(payloadOf(messages[6]!).images).toEqual([
       dataUrl("image/jpeg", JPEG),
@@ -130,14 +141,16 @@ describe("images by reference", () => {
   it("an image type the route does not serve stays inline, and its slot is not served", async () => {
     const messages = await tailPage();
     expect(payloadOf(messages[3]!).image_url).toBe(dataUrl("image/svg+xml", SVG));
-    const res = await api.get(`/api/sessions/${SID}/trace-image?file=1&ordinal=3`);
+    const res = await t.app.request(`/api/sessions/${SID}/trace-image?file=1&ordinal=3`, {
+      headers: { [USER_HEADER]: "imager" },
+    });
     expect(res.status).toBe(404);
     expect(await errorCode(res)).toBe("trace_image_not_found");
   });
 
   it("a caller without access, or without a sign-in, gets no bytes", async () => {
     const url = `/api/sessions/${SID}/trace-image?file=1&ordinal=2`;
-    const denied = await outsider.get(url);
+    const denied = await t.app.request(url, { headers: { [USER_HEADER]: "outsider" } });
     expect(denied.status).toBe(404);
     expect(await errorCode(denied)).toBe("session_not_found");
     const anonymous = await t.app.request(url);
@@ -152,7 +165,9 @@ describe("images by reference", () => {
     ["an ordinal past the end", "file=1&ordinal=99"],
     ["an unknown file", "file=2&ordinal=2"],
   ])("%s answers 404 trace_image_not_found", async (_case, query) => {
-    const res = await api.get(`/api/sessions/${SID}/trace-image?${query}`);
+    const res = await t.app.request(`/api/sessions/${SID}/trace-image?${query}`, {
+      headers: { [USER_HEADER]: "imager" },
+    });
     expect(res.status).toBe(404);
     expect(await errorCode(res)).toBe("trace_image_not_found");
   });
@@ -165,7 +180,9 @@ describe("images by reference", () => {
     ["a non-numeric slot", "file=1&ordinal=6&i=x"],
     ["a path in file", "file=..%2F1&ordinal=2"],
   ])("%s answers 400", async (_case, query) => {
-    const res = await api.get(`/api/sessions/${SID}/trace-image?${query}`);
+    const res = await t.app.request(`/api/sessions/${SID}/trace-image?${query}`, {
+      headers: { [USER_HEADER]: "imager" },
+    });
     expect(res.status).toBe(400);
   });
 });

@@ -22,13 +22,20 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { encodeBodyRef } from "@prismshadow/penguin-core/interfaces";
-import type { HistoryRecords, ProjectCreateResponse } from "../src/api/types.js";
-import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
-import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
-import type { TestApp } from "./helpers.js";
+import type { HistoryRecords } from "../src/trace.js";
+import { writeTraceFile } from "./helpers.js";
+import {
+  makeTraceApp,
+  sessionRow,
+  uniqueSessionId,
+  uniqueUser,
+  USER_HEADER,
+} from "./route-app.js";
+import type { TraceApp } from "./route-app.js";
 
 const AGENT = "default_agent";
 const DATE = "2026-09-01";
+const OUTSIDER_PROJECT = "outsider-own";
 
 const meta = (sid: string): AmspRecord =>
   sessionMeta({
@@ -58,11 +65,7 @@ function valueOf(sse: string): string {
 }
 
 describe("trace-body", () => {
-  let t: TestApp;
-  let owner: ReturnType<typeof apiClient>;
-  let outsider: ReturnType<typeof apiClient>;
-  let ownerProject: string;
-  let outsiderProject: string;
+  let t: TraceApp;
   const own = uniqueSessionId();
   const child = uniqueSessionId();
   const stranger = uniqueSessionId();
@@ -70,18 +73,9 @@ describe("trace-body", () => {
   const longOutput = "v".repeat(40_000);
 
   beforeAll(async () => {
-    t = await createTestApp();
-    owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
-    outsider = apiClient(t.app, (await provisionUser(t.app, "outsider")).cookie);
-    const project = async (c: ReturnType<typeof apiClient>, id: string) =>
-      (
-        (await (
-          await c.post("/api/projects", { projectId: id, name: id })
-        ).json()) as ProjectCreateResponse
-      ).project.projectId;
-    ownerProject = await project(owner, "owner-secret");
-    outsiderProject = await project(outsider, "outsider-own");
+    t = await makeTraceApp({ users: [uniqueUser("owner"), uniqueUser("outsider")] });
     // The owner's secret, in a Session the outsider cannot see.
+    const ownerProject = "owner-secret";
     await writeTraceFile(t.root, ownerProject, AGENT, DATE, secret, 1, [
       meta(secret),
       userText("q"),
@@ -92,19 +86,19 @@ describe("trace-body", () => {
       }),
     ]);
     // The outsider's own Session, which spawned `child`, and a Session it never spawned.
-    t.deps.sessionsRepo.insert(sessionRow(own, { projectId: outsiderProject, agentId: AGENT }));
-    await writeTraceFile(t.root, outsiderProject, AGENT, DATE, own, 1, [
+    t.sessions.insert(sessionRow(own, { projectId: OUTSIDER_PROJECT }));
+    await writeTraceFile(t.root, OUTSIDER_PROJECT, AGENT, DATE, own, 1, [
       meta(own),
       userText("q"),
       toolCallOutput({ output: longOutput, toolCallId: "t1", status: "completed" }),
       subagentEvent(child),
       assistantText("a"),
     ]);
-    await writeTraceFile(t.root, outsiderProject, AGENT, DATE, child, 1, [
+    await writeTraceFile(t.root, OUTSIDER_PROJECT, AGENT, DATE, child, 1, [
       meta(child),
       toolCallOutput({ output: `child ${longOutput}`, toolCallId: "c1", status: "completed" }),
     ]);
-    await writeTraceFile(t.root, outsiderProject, AGENT, DATE, stranger, 1, [
+    await writeTraceFile(t.root, OUTSIDER_PROJECT, AGENT, DATE, stranger, 1, [
       meta(stranger),
       toolCallOutput({
         output: "not yours to reach from here",
@@ -114,20 +108,22 @@ describe("trace-body", () => {
     ]);
   });
   afterAll(async () => {
-    await t.cleanup();
+    await t.removeRoot();
   });
 
-  const body = (session: string, ref: string) =>
-    outsider.get(`/api/sessions/${session}/trace-body?ref=${ref}`);
+  const get = (session: string, ref: string) =>
+    t.app.request(`/api/sessions/${session}/trace-body?ref=${ref}`, {
+      headers: { [USER_HEADER]: "outsider" },
+    });
 
   it("streams a value of the Session's own line, and of a child it expanded", async () => {
-    const mine = await body(
+    const mine = await get(
       own,
       encodeBodyRef({ agentId: AGENT, sessionId: own, fileIndex: 1, ordinal: 2 }, "payload.output"),
     );
     expect(mine.status).toBe(200);
     expect(valueOf(await mine.text())).toBe(longOutput);
-    const theirs = await body(
+    const theirs = await get(
       own,
       encodeBodyRef(
         { agentId: AGENT, sessionId: child, fileIndex: 1, ordinal: 1 },
@@ -139,15 +135,15 @@ describe("trace-body", () => {
   });
 
   it("an outsider's ref that climbs into another Project is a 404 that indexes nothing", async () => {
-    const traversal = `../../${ownerProject}/agents/${AGENT}`;
-    const index = t.deps.traceIndex as unknown as {
+    const traversal = `../../owner-secret/agents/${AGENT}`;
+    const index = t.traceIndex as unknown as {
       seen: Map<string, unknown>;
       repo: { listFilesByAgent(p: string, a: string): unknown[] };
     };
     // What a request may leave behind is part of the answer: an index row, or a reconcile gate
     // remembered under an id the caller chose.
     const seenBefore = [...index.seen.keys()];
-    const res = await body(
+    const res = await get(
       own,
       encodeBodyRef(
         { agentId: traversal, sessionId: secret, fileIndex: 1, ordinal: 2 },
@@ -156,19 +152,20 @@ describe("trace-body", () => {
     );
     expect(res.status).toBe(404);
     expect(await res.text()).not.toContain("owner-only");
-    expect(index.repo.listFilesByAgent(outsiderProject, traversal)).toEqual([]);
+    expect(index.repo.listFilesByAgent(OUTSIDER_PROJECT, traversal)).toEqual([]);
     expect(
       [...index.seen.keys()].filter((k) => !seenBefore.includes(k) && k.includes("..")),
     ).toEqual([]);
     // The route a Trace is otherwise read through refuses the outsider too.
-    const direct = await outsider.get(
-      `/api/projects/${ownerProject}/agents/${AGENT}/traces/${secret}/1`,
+    const direct = await t.app.request(
+      `/api/projects/owner-secret/agents/${AGENT}/traces/${secret}/1`,
+      { headers: { [USER_HEADER]: "outsider" } },
     );
     expect(direct.status).toBe(404);
   });
 
   it("a ref into a Session the path's Session never spawned is a 404", async () => {
-    const res = await body(
+    const res = await get(
       own,
       encodeBodyRef(
         { agentId: AGENT, sessionId: stranger, fileIndex: 1, ordinal: 1 },
