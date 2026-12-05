@@ -140,7 +140,10 @@ class StubAgentIndex implements WorkbenchAgentIndex {
 class StubAccess implements WorkbenchAccess {
   constructor(private readonly projects: StubProjects) {}
 
-  find(userId: string, projectId: string) {
+  find(
+    userId: string,
+    projectId: string,
+  ): { projectId: string; ownerUserId: string; createdAt: string; role: "owner" | "member" } | null {
     const project = this.projects.row(projectId);
     if (project === null) return null;
     const role = project.ownerUserId === userId ? "owner" : project.members.has(userId) ? "member" : null;
@@ -220,10 +223,11 @@ export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<Work
   } as unknown as Channels;
   const workbenchChannels: WorkbenchChannels = { peek: () => undefined };
   const hmr: WorkbenchHmr = { assetsDir: () => null, resolveWebSource: () => null };
+  const agentIndex = new StubAgentIndex(projects);
   const agentConfig: AgentConfig = {
-    exists: (projectId: string, agentId: string) => Promise.resolve(projects.exists(projectId, agentId)),
+    exists: (projectId: string, agentId: string) => Promise.resolve(agentIndex.exists(projectId, agentId)),
     requireExists: async (projectId: string, agentId: string) => {
-      if (!projects.exists(projectId, agentId)) {
+      if (!agentIndex.exists(projectId, agentId)) {
         throw new HttpError(404, "agent_not_found", "No such Agent.");
       }
     },
@@ -247,8 +251,6 @@ export async function makeWorkbenchApp(opts: { users: UserRow[] }): Promise<Work
     startTask: () => Promise.resolve({ sessionId: "", queued: false }),
   };
   const engines: AgentStateEngines = { current: () => null, drop: () => undefined };
-
-  const agentIndex = new StubAgentIndex(projects);
 
   const service = wire(WorkbenchService, {
     paths,
