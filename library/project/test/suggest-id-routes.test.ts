@@ -233,6 +233,8 @@ describe("suggest-id routes", () => {
     expect(t.errorsRepo.recent(project)[0]).toMatchObject({
       source: "organization",
       code: "id_suggest_failed",
+      kind: "expected",
+      message: expect.stringContaining("connect ETIMEDOUT"),
     });
   });
 });

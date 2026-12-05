@@ -30,8 +30,10 @@ import { usageRoutes } from "@prismshadow/penguin-library-observability/usage-ro
 import { modelsRoutes } from "@prismshadow/penguin-library-model/models-routes";
 import { AgentConfigService } from "@prismshadow/penguin-library-agent/agent-config-service";
 import { AgentService } from "@prismshadow/penguin-library-agent/agent-service";
-import { agentsRoutes } from "@prismshadow/penguin-library-agent/routes/agents";
-import type { OrgDeps } from "@prismshadow/penguin-library-organization/runtime/deps";
+import {
+  agentsRoutes,
+  type AgentsRouteDeps,
+} from "@prismshadow/penguin-library-agent/routes/agents";
 import { makeTempRoot } from "./helpers.js";
 import { ProjectsRepo } from "../src/repos/projects.js";
 import { MembersRepo } from "../src/repos/members.js";
@@ -181,13 +183,13 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
       suggestSemanticId(
         {
           completeOnce: (pid, prompt) => projectConfigService.completeOnce(pid, prompt),
-          recordFailure: (err) => {
+          recordFailure: (pid, detail) => {
             errorRecorder.record({
               source: "organization",
-              err,
-              ctx: { projectId },
               code: "id_suggest_failed",
-              kind: "unexpected",
+              kind: "expected",
+              ctx: { projectId: pid },
+              err: new Error(detail),
             });
           },
         },
@@ -222,22 +224,30 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     [
       "/api/projects/:projectId/agents",
       agentsRoutes({
-        agentApi: { enabledAgents: () => [] },
+        agentApi: { enabledAgents: () => [], deleteByAgent: () => undefined },
         agentConfigService,
         agentService,
         errorsRepo,
-        manager: { activeCountForAgent: () => 0 },
+        manager: {
+          activeCountForAgent: () => 0,
+          invalidateAgentRuntimes: () => undefined,
+          beginAgentDeletion: () => [],
+          endAgentDeletion: () => undefined,
+        },
         access,
-        orgService: { employmentCensus: async () => ({ employments: {}, unreadableCharts: [] }) },
-        schedulesRepo: { listByAgent: () => [] },
+        orgService: {
+          employmentCensus: async () => ({ employments: {}, unreadableCharts: [] }),
+          employersOf: async () => [],
+        },
+        schedulesRepo: { deleteByAgent: () => undefined },
         sessionService: {
           sessionStats: async () => ({ sessionCount: 0, activity: [] }),
         },
         sessionsRepo: sessions,
         traceIndex: { removeAgent: () => undefined },
-        workbenches: { removeAgentWorkbenches: () => undefined },
+        workbenches: { releaseAgent: async () => undefined },
         drafts: { deleteByAgent: () => undefined },
-      } as never),
+      } satisfies AgentsRouteDeps),
     ],
     ["/api/projects/:projectId/agents/:agentId/vault", vaultRoutes({ agentConfigService, access })],
     [

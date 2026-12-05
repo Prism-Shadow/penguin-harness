@@ -4,6 +4,8 @@
  */
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
+import type { ApprovalMode, SessionInfo, SessionResponse, SessionSandbox } from "./session.js";
+
 /** Session grouping category: active (normal) vs archived. */
 export type SessionCategory = "active" | "archived";
 
@@ -16,8 +18,13 @@ export interface ContextToolShare {
 }
 
 export interface ContextFileShare {
+  /**
+   * Workspace-relative when the file is inside the Session's Workspace; otherwise absolute, with
+   * the home directory shortened to `~`. Spellings that resolve to the same file are one row.
+   */
   path: string;
   tokens: number;
+  /** How many calls of each file tool named the file in this context. */
   ops: { read: number; edit: number; write: number };
 }
 
@@ -28,19 +35,27 @@ export interface SessionContextParts {
   assistantMessages: number;
   toolRequests: number;
   toolResults: number;
+  /** Sum of the six parts. */
   total: number;
+  /** Tools ranked by the context their traffic occupies, descending; at most five. */
   topTools: ContextToolShare[];
+  /** Files ranked by the context their file-tool traffic occupies, descending; at most five. */
   topFiles: ContextFileShare[];
+  /**
+   * A completed compaction closed the context these figures describe, and the next one has not
+   * been written yet: the composition is of what was compacted away, not of what the model now
+   * carries. The same state in which the chat page's context ring shows `—`.
+   */
   contextClosed: boolean;
 }
 
+/** Immutable location of one record in a Session's append-only Trace. */
 export interface TracePosition {
   /** Trace shard index (`001` on disk becomes `1`). */
   fileIndex: number;
   /** Zero-based record ordinal within the parsed shard. */
   ordinal: number;
 }
-import type { ApprovalMode, SessionInfo, SessionResponse, SessionSandbox } from "./session.js";
 
 // ---------------------------------------------------------------------------
 // The session routes' wire shapes — this domain's own contract (moved from the

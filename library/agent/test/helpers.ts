@@ -285,12 +285,12 @@ export class AgentWorld {
     await coreCreateAgent({ root: this.root, projectId, agentId });
   }
 
-  /** The routes as one signed-in user; `sessionVia: "token"` is the local API token's session. */
-  /** Releases the in-memory SQLite handle and clears the test library host override. */
+  /** Releases the in-memory SQLite handle. */
   close(): void {
     this.db.close();
   }
 
+  /** The routes as one signed-in user; `sessionVia: "token"` is the local API token's session. */
   client(userId: string, sessionVia: SessionVia = "password"): Client {
     const headers = (body?: unknown): Record<string, string> => ({
       "x-test-user": userId,
@@ -313,8 +313,10 @@ export class AgentWorld {
       post: call("POST"),
       delete: (url) =>
         Promise.resolve(this.app.request(url, { method: "DELETE", headers: headers() })),
-      upload: (url, bytes) =>
-        Promise.resolve(
+      upload: (url, bytes) => {
+        const body = new Uint8Array(bytes.byteLength);
+        body.set(bytes);
+        return Promise.resolve(
           this.app.request(url, {
             method: "POST",
             headers: {
@@ -322,9 +324,10 @@ export class AgentWorld {
               "content-type": "application/octet-stream",
               "content-length": String(bytes.byteLength),
             },
-            body: bytes as unknown as RequestInit["body"],
+            body,
           }),
-        ),
+        );
+      },
     };
   }
 

@@ -234,8 +234,6 @@ export interface TraceImportResponse {
   date: string;
 }
 
-/** Immutable location of one record in a Session's append-only Trace. */
-
 export interface ForkTraceResult {
   sessionId: string;
   createdAt: string;

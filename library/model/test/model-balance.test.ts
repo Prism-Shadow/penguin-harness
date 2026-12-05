@@ -102,10 +102,10 @@ describe("ModelBalances", () => {
     let calls = 0;
     const balances = new ModelBalances({
       groupKey: async () => "sk-td-secret-0001",
-      fetchImpl: (async () => {
+      fetchImpl: async () => {
         calls += 1;
         return json(200, TOKENDANCE_REPLY);
-      }) as unknown as typeof fetch,
+      },
       now: () => now,
     });
     await balances.read("p1", "tokendance");
@@ -128,11 +128,11 @@ describe("ModelBalances", () => {
     });
     const balances = new ModelBalances({
       groupKey: async () => "sk-td-secret-0001",
-      fetchImpl: (async () => {
+      fetchImpl: async () => {
         calls += 1;
         await gate;
         return json(200, TOKENDANCE_REPLY);
-      }) as unknown as typeof fetch,
+      },
     });
     const both = Promise.all([
       balances.read("p1", "tokendance"),
@@ -152,10 +152,10 @@ describe("ModelBalances", () => {
     const asked: (string | undefined)[] = [];
     const balances = new ModelBalances({
       groupKey: async () => groupKey,
-      fetchImpl: (async () => {
+      fetchImpl: async () => {
         asked.push(groupKey);
         return json(200, TOKENDANCE_REPLY);
-      }) as unknown as typeof fetch,
+      },
       now: () => now,
     });
     const first = await balances.read("p1", "tokendance");

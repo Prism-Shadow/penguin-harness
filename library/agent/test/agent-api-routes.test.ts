@@ -48,7 +48,7 @@ describe("Agent API routes", () => {
     world = new AgentWorld(root, {
       access: new TestAccess({ api_owner: "owner", api_member: "member" }),
       // The model the owner's settings resolve against, as a Project config carries it.
-      // Only loadConfig is reached, so a slice cast to the store's shape is the whole world.
+      // Only loadConfig is reached, which AgentWorldOpts["projectConfig"] narrows to directly.
       projectConfig: {
         loadConfig: async () => ({ models: [{ provider: "custom", model_id: "api-test-model" }] }),
       },
