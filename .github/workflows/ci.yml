@@ -678,7 +678,9 @@ jobs:
       # dock.spec.mjs and terminal.spec.mjs are the only tests that run a real shell through the
       # server: each conversation's own dock tabs (nothing leaks to another), a shell starting in
       # the conversation's Workspace, a failed create surfacing, and a shell surviving a reload.
-      # Playwright reads each name as a pattern, so dock.spec.mjs runs mobile-dock.spec.mjs too.
+      # Playwright reads each name as a pattern, so dock.spec.mjs also runs mobile-dock.spec.mjs,
+      # remote-dock.spec.mjs (a tool opened from a conversation on a machine or here joins the dock
+      # on screen) and session-app-center-dock.spec.mjs.
       - name: Browser integration smoke (mock LLM)
         env:
           SKIP_BUILD: "1"
