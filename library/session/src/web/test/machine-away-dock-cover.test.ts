@@ -13,9 +13,13 @@
  *   leaves at once, while the conversation is still being read afresh, and the same body is
  *   itself again, never remounted.
  * - Given a machine that is connected, the dock's panel is never covered.
+ * - Given the dock under the cover, a shell that cannot be started on the machine raises no
+ *   toast — the cover already says the machine is out of reach; once the cover is gone, the same
+ *   failure is said in words: no request path, no raw answer, no machine id.
  */
 import { createElement as h, useEffect, useSyncExternalStore } from "react";
 import { MemoryRouter } from "react-router";
+import { toastStore } from "@prismshadow/penguin-ui";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import type { HistoryStreamHandlers, HistoryStreamQuery } from "@prismshadow/penguin-web/internal";
@@ -82,6 +86,7 @@ vi.mock("@prismshadow/penguin-web/test/machines", async (importOriginal) => {
 });
 
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
+let createShell: typeof import("@prismshadow/penguin-library-session/web/dock/dock-terminal").createShell;
 let DockPanel: typeof import("@prismshadow/penguin-library-session/web/dock/dock-panel").DockPanel;
 let registerDockPanel: typeof import("@prismshadow/penguin-library-session/web/dock/panel-registry").registerDockPanel;
 
@@ -101,6 +106,7 @@ beforeAll(async () => {
   vi.stubGlobal("matchMedia", unmatchedQuery);
   dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
   ({ DockPanel } = await import("@prismshadow/penguin-library-session/web/dock/dock-panel"));
+  ({ createShell } = await import("@prismshadow/penguin-library-session/web/dock/dock-terminal"));
   ({ registerDockPanel } =
     await import("@prismshadow/penguin-library-session/web/dock/panel-registry"));
 });
@@ -156,6 +162,7 @@ function ConversationDock() {
     null,
     h(DockCoverProvider, {
       cover: dockMachineCover(offline, !stream.loading && !stream.error),
+      sessionId: SESSION,
       children: view ? h(DockPanel, { view, animateEntrance: false }) : null,
     }),
   );
@@ -231,5 +238,42 @@ describe("the dock of a conversation on a machine the hub cannot reach", () => {
     expect(coverWords()).toBe("");
     expect(draft().closest("[inert]")).toBeNull();
     expect(bodySays()).toBe("uncovered");
+  });
+
+  it("raises no toast for a shell the machine cannot start under the cover, and words it once the cover is gone", async () => {
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      if ((init?.method ?? "GET") === "GET") return Response.json({ terminals: [] });
+      posts.push(String(input));
+      return Response.json(
+        {
+          error: { code: "not_connected", message: "No live forward to box; connect to it first." },
+        },
+        { status: 503 },
+      );
+    });
+    toastStore.setState({ items: [] });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const scope = { projectId: "p", machineId: MACHINE, agentId: "a", sessionId: SESSION };
+
+    account.machines = [machine({ connection: null })];
+    const ui = await mount(h(ConversationDock));
+    await settle();
+    await run(() =>
+      streams.history[0]!.handlers.onError({ code: "history_cache_miss", message: "No copy." }),
+    );
+    expect(coverWords()).toContain(cover.dockNote);
+    expect(await createShell(scope)).toBe(false);
+    expect(posts).toHaveLength(1);
+    expect(toastStore.getState().items).toEqual([]);
+
+    account.machines = [machine({ connection: { pid: 2 } })];
+    await ui.rerender(h(ConversationDock));
+    await settle();
+    expect(coverWords()).toBe("");
+    expect(await createShell(scope)).toBe(false);
+    const said = toastStore.getState().items.map((item) => item.text);
+    expect(said).toEqual([`${S.terminal.createFailed}: ${S.errors.byCode.not_connected}`]);
+    expect(said[0]).not.toMatch(/\/api\/|[{}]|box/);
   });
 });

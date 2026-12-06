@@ -6662,6 +6662,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       trace_body_not_found: "This part is no longer in the conversation's Trace.",
       machine_refused: "The machine refused this read.",
       machine_no_answer: "The machine didn't answer.",
+      not_connected: "This machine isn't connected right now; try again once it is.",
       machine_unreachable: "This machine can't be reached; automatic retries have stopped.",
       machine_not_found: "This machine is not on the Project's machine list.",
       machine_outdated: "The machine runs an older version; update it on the Machines page.",

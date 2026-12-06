@@ -11,12 +11,47 @@
  * cover goes. The context reaches every body, the ones the dock area portals into its surfaces
  * included: a portal keeps the context of where it is created.
  */
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useEffect, type ReactNode } from "react";
+import { hasCover } from "@prismshadow/penguin-ui";
 
 const DockCover = createContext<ReactNode>(null);
 
-/** Provides the cover the dock's surfaces lay over their panel bodies; null for none. */
-export function DockCoverProvider({ cover, children }: { cover: ReactNode; children: ReactNode }) {
+/**
+ * The conversations whose dock stands under the cover now, for the module-scope code that acts
+ * for a conversation with no React context to read (starting a shell from a command): the outage
+ * the cover explains is not said again in a toast. Counted, as a conversation can be on more
+ * than one page at once.
+ */
+const coveredSessions = new Map<string, number>();
+
+/** Whether `sessionId`'s dock stands under the cover now. */
+export function dockCoveredFor(sessionId: string): boolean {
+  return (coveredSessions.get(sessionId) ?? 0) > 0;
+}
+
+/**
+ * Provides the cover the dock's surfaces lay over their panel bodies — null for none — for the
+ * conversation `sessionId` (null: a draft).
+ */
+export function DockCoverProvider({
+  cover,
+  sessionId,
+  children,
+}: {
+  cover: ReactNode;
+  sessionId: string | null;
+  children: ReactNode;
+}) {
+  const covered = hasCover(cover);
+  useEffect(() => {
+    if (!covered || sessionId === null) return;
+    coveredSessions.set(sessionId, (coveredSessions.get(sessionId) ?? 0) + 1);
+    return () => {
+      const left = (coveredSessions.get(sessionId) ?? 1) - 1;
+      if (left > 0) coveredSessions.set(sessionId, left);
+      else coveredSessions.delete(sessionId);
+    };
+  }, [covered, sessionId]);
   return <DockCover.Provider value={cover}>{children}</DockCover.Provider>;
 }
 
@@ -27,6 +62,5 @@ export function useDockCover(): ReactNode {
 
 /** Whether the panel body this is called from stands under the cover. */
 export function useDockCovered(): boolean {
-  const cover = useContext(DockCover);
-  return cover !== null && cover !== undefined && cover !== false;
+  return hasCover(useContext(DockCover));
 }

@@ -6924,6 +6924,8 @@ export const zh = {
       trace_body_not_found: "这段内容已不在这个对话的 Trace 中。",
       machine_refused: "机器拒绝了这次读取。",
       machine_no_answer: "机器没有回应。",
+      /** The hub holds no connection to the machine a call is addressed to. */
+      not_connected: "这台机器现在没有连上，连上后再试。",
       machine_unreachable: "连不上这台机器，已停止自动重试。",
       machine_not_found: "这台机器不在当前 Project 的机器列表中。",
       machine_outdated: "这台机器上的版本较旧，请在「机器管理」更新它。",

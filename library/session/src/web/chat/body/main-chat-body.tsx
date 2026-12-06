@@ -89,7 +89,10 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   const showCopy = copy !== null && !liveReady;
   // The same machine, said the same way, over the dock's panels while it is out of reach.
   return (
-    <DockCoverProvider cover={dockMachineCover(offline, liveReady)}>
+    <DockCoverProvider
+      cover={dockMachineCover(offline, liveReady)}
+      sessionId={scope.draft ? null : scope.routeSessionId}
+    >
       <ChatDockProvider value={chatDock}>
         <ChatDockArea
           mounts={showDocks ? [rightMount, bottomMount] : null}
