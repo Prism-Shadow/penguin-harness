@@ -105,11 +105,14 @@ describe("toolchain AST extractors and docs schema", () => {
         export function operationCommand(op: string) {
           return { register(command: any) { declareOp(command, op); } };
         }
+        function addFlags(sub: any) {
+          sub.option("--child-only", "Child flag");
+        }
         export class MixedCommands {
-          t2t = operationCommand("t2t");
+          t2t = (operationCommand("t2t"));
           inline = {
-            register(cmd: any) {
-              cmd.command("prune").option("--dry-run", "Dry run");
+            register: (cmd: any) => {
+              addFlags(cmd.command("prune").option("--dry-run", "Dry run"));
             },
           };
         }
@@ -146,7 +149,10 @@ describe("toolchain AST extractors and docs schema", () => {
       checker,
     );
     expect(inline.commands).toEqual(["tools inline prune"]);
-    expect(inline.options.map((o) => o.flag)).toEqual(["--dry-run"]);
+    expect(inline.options.map((o) => `${o.command}:${o.flag}`)).toEqual([
+      "tools inline prune:--child-only",
+      "tools inline prune:--dry-run",
+    ]);
   });
 
   it("slugifies acronyms/plugins safely, normalizes workbench manifests, and rejects missing tsconfig", () => {

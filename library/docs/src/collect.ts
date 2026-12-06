@@ -347,6 +347,9 @@ export function validateAndRebasePluginIndex(
     !Array.isArray(idx.ifaces) ||
     !Array.isArray(idx.http) ||
     !Array.isArray(idx.cli) ||
+    (idx.workbenches !== undefined && !Array.isArray(idx.workbenches)) ||
+    (idx.systemApps !== undefined && !Array.isArray(idx.systemApps)) ||
+    (idx.sessionWorkbenches !== undefined && !Array.isArray(idx.sessionWorkbenches)) ||
     !idx.slotContribs ||
     typeof idx.slotContribs !== "object" ||
     Array.isArray(idx.slotContribs)

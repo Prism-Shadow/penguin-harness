@@ -254,8 +254,7 @@ export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
   }
   state.errors.unshift(...state.fatalErrors);
   if (state.errors.length > 0) {
-    for (const e of state.errors) console.error(`gen-ifaces: error: ${e}`);
-    process.exit(1);
+    throw new Error(state.errors.map((e) => `gen-ifaces: error: ${e}`).join("\n"));
   }
 
   writeOrCheckOutputs(state, host);

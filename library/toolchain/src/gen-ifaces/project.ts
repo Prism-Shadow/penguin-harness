@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import type ts from "typescript";
+import { UsageError } from "../kit-context.js";
 import type { NameResolvers, Ts } from "./types.js";
 
 /**
@@ -18,10 +19,9 @@ export function loadTypeScript(): Ts {
       if ((err as { code?: string } | null)?.code !== "MODULE_NOT_FOUND") throw err;
     }
   }
-  console.error(
+  throw new UsageError(
     "gen-ifaces: cannot find the `typescript` package; add it to this package's devDependencies",
   );
-  process.exit(2);
 }
 
 /** Read all inputs before creating a single compiler graph for this output table. */
