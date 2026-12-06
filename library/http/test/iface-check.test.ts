@@ -227,12 +227,14 @@ describe("interface check", () => {
   });
 
   it("does not refuse a package whose own table this renderer cannot read", () => {
-    const table: IfaceTable = {
+    // The unreadable construct sits in the package's own table; the platform's stays readable,
+    // so the fault is said and the param goes uncompared — never a refusal.
+    const platform: IfaceTable = {
       ifaces: {
         [LOG]: {
           name: "Log",
           slots: {},
-          methods: { line: { params: [{ data: "number.integer" }], returns: { data: "boolean" } } },
+          methods: { line: { params: [{ data: "number" }], returns: { data: "boolean" } } },
         },
         [MAIN]: {
           name: "WorkbenchMain",
@@ -242,7 +244,14 @@ describe("interface check", () => {
       },
       types: {},
     };
-    const { problems, uncompared } = checkIfaces(ts, table, table, ifaceQuestions([manifest]));
+    const consumer = structuredClone(platform);
+    consumer.ifaces[LOG]!.methods["line"]!.params = [{ data: "number.integer" }];
+    const { problems, uncompared } = checkIfaces(
+      ts,
+      platform,
+      consumer,
+      ifaceQuestions([manifest]),
+    );
     expect(problems).toEqual([]);
     expect(uncompared.join(" ")).toContain("number.integer");
   });
