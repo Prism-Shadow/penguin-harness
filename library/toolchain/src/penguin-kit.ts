@@ -57,12 +57,11 @@ export function runPenguinKit(
     return 0;
   } catch (err) {
     if (err instanceof CommanderError) {
-      if (
-        err.code === "commander.helpDisplayed" ||
-        err.code === "commander.help" ||
-        err.code === "commander.version"
-      ) {
+      if (err.code === "commander.helpDisplayed" || err.code === "commander.version") {
         return 0;
+      }
+      if (err.code === "commander.help") {
+        return err.exitCode === 0 ? 0 : 2;
       }
       return USAGE_ERROR_CODES.has(err.code) ? 2 : err.exitCode || 1;
     }

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
-import { parseWorkbenchPackageJson, pluginSlugOf } from "../src/docs-schema.js";
+import { parseWorkbenchPackageJson, pluginSlugOf, slugOf } from "../src/docs-schema.js";
 import {
   extractClassHttpEndpoints,
   extractCommanderInfo,
@@ -37,17 +37,20 @@ function createProgramFromFiles(files: Record<string, string>) {
 }
 
 describe("toolchain AST extractors", () => {
-  it("extracts HTTP endpoints across verbs, .on(), and const paths while ignoring .use()", () => {
+  it("extracts HTTP endpoints across verbs, .on() spreads, and const paths while ignoring .use() and let", () => {
     const { root, program, checker } = createProgramFromFiles({
       "routes.ts": `
         const PAIR_PATH = "/extension/pair";
-        const METHODS = ["GET", "POST"] as const;
+        const READ = ["GET", "POST"] as const;
+        let mutablePath = "/initial";
+        mutablePath = "/later";
         export function createRoutes(app: any) {
           app.use("*", mw);
           app.get("/health", ok);
+          app.get(mutablePath, dyn);
           app.post(PAIR_PATH, pair);
           app.post(PAIR_PATH, pairDup);
-          app.on(METHODS, "/bridge", handleBridge);
+          app.on([...READ, "HEAD"], "/bridge", handleBridge);
           app.on("DELETE", "/items/:id", remove);
           app.get("relative-ignored", noop);
         }
@@ -61,27 +64,22 @@ describe("toolchain AST extractors", () => {
       "POST /extension/pair",
       "GET /bridge",
       "POST /bridge",
+      "HEAD /bridge",
       "DELETE /items/:id",
     ]);
   });
 
-  it("attributes HTTP endpoints via both @Bind field initializers and this.<field> assignments", () => {
+  it("attributes HTTP endpoints via @Bind initializers, assignments, and multi-mount inline routers", () => {
     const { root, program, checker } = createProgramFromFiles({
-      "public-routes.ts": `
-        export function buildPublic(app: any) {
-          app.post("/pair", () => {});
-        }
-      `,
       "admin-routes.ts": `
         export function buildAdmin(app: any) {
           app.get("/sessions", () => {});
         }
       `,
       "mod.ts": `
-        import { buildPublic } from "./public-routes.js";
         import { buildAdmin } from "./admin-routes.js";
         export class DemoHttp {
-          pub = buildPublic;
+          pub = new Hono().post("/pair", () => {});
           adm: unknown;
           setup() {
             this.adm = buildAdmin();
@@ -115,7 +113,6 @@ describe("toolchain AST extractors", () => {
         path: "/pair",
         mountPrefix: "/api/demo/public",
         auth: "none",
-        file: "public-routes.ts",
       }),
       expect.objectContaining({
         method: "GET",
@@ -127,34 +124,38 @@ describe("toolchain AST extractors", () => {
     ]);
   });
 
-  it("extracts chained CLI subcommands and options in source order without duplicating prefix", () => {
+  it("extracts chained CLI subcommands, factory register(command) helpers, and acronym slugs", () => {
     const { root, program, checker } = createProgramFromFiles({
       "cli.ts": `
-        function addFlags(cmd: any) {
+        function declareOp(cmd: any) {
           cmd
             .option("--out <dir>", "Output directory")
-            .requiredOption("--target <name>", "Target name");
+            .requiredOption("--image <file>", "Input image");
         }
-        export function register(program: any) {
-          const sub = program.command("demo sync");
-          addFlags(sub);
-          program.command("status").option("--json", "Emit JSON");
+        export function makeCommand(tools: any) {
+          return {
+            register(command: any) {
+              declareOp(command);
+              command.command("status").option("--json", "Emit JSON");
+            },
+          };
         }
       `,
     });
     const sf = program.getSourceFile(path.join(root, "cli.ts"))!;
     const fn = sf.statements.find(
       (s): s is ts.FunctionDeclaration =>
-        ts.isFunctionDeclaration(s) && s.name?.text === "register",
+        ts.isFunctionDeclaration(s) && s.name?.text === "makeCommand",
     )!;
-    const details = extractCommanderInfo(ts, fn, checker, ["demo"]);
+    const details = extractCommanderInfo(ts, fn, checker, ["tools", "i2t"]);
 
-    expect(details.commands).toEqual(["demo sync", "demo status"]);
+    expect(details.commands).toEqual(["tools i2t status"]);
     expect(details.options).toEqual([
-      { flag: "--out <dir>", desc: "Output directory", required: false, command: "demo sync" },
-      { flag: "--target <name>", desc: "Target name", required: true, command: "demo sync" },
-      { flag: "--json", desc: "Emit JSON", required: false, command: "demo status" },
+      { flag: "--out <dir>", desc: "Output directory", required: false, command: "tools i2t" },
+      { flag: "--image <file>", desc: "Input image", required: true, command: "tools i2t" },
+      { flag: "--json", desc: "Emit JSON", required: false, command: "tools i2t status" },
     ]);
+    expect(slugOf("QQTransportHandle")).toBe("qq-transport-handle");
   });
 
   it("produces collision-free Windows-safe plugin slugs and normalizes workbench manifests", () => {

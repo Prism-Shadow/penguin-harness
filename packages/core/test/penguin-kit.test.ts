@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 const BIN = fileURLToPath(new URL("../bin/penguin-kit.mjs", import.meta.url));
+const DIST_CLI = fileURLToPath(new URL("../dist/penguin-kit/cli.js", import.meta.url));
 const SPAWN_BUDGET = 30_000;
 
 const dirs: string[] = [];
@@ -100,6 +101,13 @@ describe("penguin-kit CLI (alias: pek)", () => {
       const typo = spawnSync(process.execPath, [BIN, "bld"], { encoding: "utf8" });
       expect(typo.status).toBe(2);
       expect(typo.stderr).toContain("Did you mean build?");
+
+      // Verify the published ESM bundle (when built) executes without CJS require failures.
+      if (fs.existsSync(DIST_CLI)) {
+        const bundled = spawnSync(process.execPath, [DIST_CLI, "--help"], { encoding: "utf8" });
+        expect(bundled.status, bundled.stderr).toBe(0);
+        expect(bundled.stdout).toContain("penguin-kit");
+      }
     },
     SPAWN_BUDGET,
   );

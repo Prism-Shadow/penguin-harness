@@ -50,13 +50,19 @@ function rewriteLocalGuideLinks(markdown: string): string {
     const end = node.position?.end.offset;
     if (start === undefined || end === undefined) return;
     const slice = markdown.slice(start, end);
-    const needle = `(${node.url})`;
-    const at = slice.lastIndexOf(needle);
-    if (at === -1) return;
+    const destStart = slice.indexOf("](");
+    if (destStart === -1) return;
+    const afterOpen = destStart + 2;
+    const destEnd = slice.slice(afterOpen).search(/[\s)]/);
+    if (destEnd === -1) return;
+    const rawDest = slice.slice(afterOpen, afterOpen + destEnd);
+    const rawPath = rawDest.split("#", 1)[0] ?? "";
+    if (rawPath !== `/${m[1]}`) return;
+    const rawFrag = rawDest.slice(rawPath.length);
     edits.push({
-      start: start + at,
-      end: start + at + needle.length,
-      replacement: `(./${m[1]}.md${m[2] ?? ""})`,
+      start: start + afterOpen,
+      end: start + afterOpen + destEnd,
+      replacement: `./${m[1]}.md${rawFrag}`,
     });
   });
   let out = markdown;

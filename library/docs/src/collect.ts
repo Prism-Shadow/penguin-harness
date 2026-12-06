@@ -137,7 +137,9 @@ function readCustomWorkbench(
   const pkgFile = path.join(wbDir, "package.json");
   if (!fs.existsSync(pkgFile)) return null;
   try {
-    const parsed = parseWorkbenchPackageJson(JSON.parse(fs.readFileSync(pkgFile, "utf8")), name);
+    const raw: unknown = JSON.parse(fs.readFileSync(pkgFile, "utf8"));
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const parsed = parseWorkbenchPackageJson(raw, name);
     return {
       name,
       agent,

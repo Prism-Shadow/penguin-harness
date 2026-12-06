@@ -274,17 +274,15 @@ export function extractPackageDocs(
                   })),
                 );
               }
-              if (rawSub.length === 0 && rawOpts.length === 0) {
-                const info = extractCommanderInfo(tsMod, clsDecl, checker, rootSegs);
-                rawSub.push(...info.commands);
-                rawOpts.push(
-                  ...info.options.map((o) => ({
-                    flag: o.flag,
-                    desc: o.desc,
-                    ...(o.required ? { required: true } : {}),
-                  })),
-                );
-              }
+              const clsInfo = extractCommanderInfo(tsMod, clsDecl, checker, rootSegs);
+              rawSub.push(...clsInfo.commands);
+              rawOpts.push(
+                ...clsInfo.options.map((o) => ({
+                  flag: o.flag,
+                  desc: o.desc,
+                  ...(o.required ? { required: true } : {}),
+                })),
+              );
             }
             const seenOpt = new Set<string>();
             const options = rawOpts.filter(

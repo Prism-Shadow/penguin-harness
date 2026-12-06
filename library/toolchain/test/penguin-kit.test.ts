@@ -46,5 +46,8 @@ describe("penguin-kit CLI (commander)", () => {
     expect(runPenguinKit(["bld"], dummyHost, c.io)).toBe(2);
     expect(c.stderr()).toContain("unknown command 'bld'");
     expect(c.stderr()).toContain("build");
+
+    const d = createMemoryIo();
+    expect(runPenguinKit(["--"], dummyHost, d.io)).toBe(2);
   });
 });

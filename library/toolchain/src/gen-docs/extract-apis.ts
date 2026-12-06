@@ -38,24 +38,41 @@ function evalStaticValue(
   tsMod: Ts,
   expr: ts.Expression | undefined,
   checker?: ts.TypeChecker,
-  depth = 0,
+  seen = new Set<ts.Node>(),
 ): string | string[] | null {
-  if (!expr || depth > 4) return null;
+  if (!expr || seen.has(expr)) return null;
   const u = unwrap(tsMod, expr);
   if (tsMod.isStringLiteral(u) || tsMod.isNoSubstitutionTemplateLiteral(u)) return u.text;
   if (tsMod.isArrayLiteralExpression(u)) {
     const items: string[] = [];
     for (const el of u.elements) {
-      if (!tsMod.isExpression(el)) continue;
-      const v = evalStaticValue(tsMod, el, checker, depth + 1);
-      if (typeof v === "string") items.push(v);
+      if (tsMod.isSpreadElement(el)) {
+        const v = evalStaticValue(tsMod, el.expression, checker, seen);
+        if (Array.isArray(v)) items.push(...v);
+      } else if (tsMod.isExpression(el)) {
+        const v = evalStaticValue(tsMod, el, checker, seen);
+        if (typeof v === "string") items.push(v);
+      }
     }
     return items;
   }
   if (tsMod.isIdentifier(u) && checker) {
     const decl = resolveIdentDecl(tsMod, u, checker);
-    if (decl && tsMod.isVariableDeclaration(decl) && decl.initializer) {
-      return evalStaticValue(tsMod, decl.initializer, checker, depth + 1);
+    if (
+      decl &&
+      tsMod.isVariableDeclaration(decl) &&
+      decl.initializer &&
+      decl.parent &&
+      tsMod.isVariableDeclarationList(decl.parent) &&
+      Boolean(decl.parent.flags & tsMod.NodeFlags.Const) &&
+      !seen.has(decl)
+    ) {
+      seen.add(decl);
+      try {
+        return evalStaticValue(tsMod, decl.initializer, checker, seen);
+      } finally {
+        seen.delete(decl);
+      }
     }
   }
   return null;
@@ -113,47 +130,53 @@ function propKeyText(tsMod: Ts, nameNode: ts.PropertyName, sf: ts.SourceFile): s
     return nameNode.text;
   }
   if (tsMod.isComputedPropertyName(nameNode)) {
-    const lit = strLiteralOf(tsMod, nameNode.expression);
-    if (lit !== null) return lit;
+    const inner = unwrap(tsMod, nameNode.expression);
+    if (
+      tsMod.isStringLiteral(inner) ||
+      tsMod.isNumericLiteral(inner) ||
+      tsMod.isNoSubstitutionTemplateLiteral(inner)
+    ) {
+      return inner.text;
+    }
   }
   return nameNode.getText(sf);
 }
 
-/** Collect identifiers referenced by `@Bind` field initializers and `this.<field> = ...` assignments. */
-export function findBoundTargetIdentifiers(
-  tsMod: Ts,
-  clsNode: ts.ClassDeclaration,
-  bindFields: ReadonlySet<string>,
-  sf: ts.SourceFile,
-): ts.Identifier[] {
-  const idents: ts.Identifier[] = [];
+function collectExprIdentifiers(tsMod: Ts, expr: ts.Expression, idents: ts.Identifier[]): void {
   const pushCallee = (callee: ts.Expression): void => {
     if (tsMod.isIdentifier(callee)) idents.push(callee);
     else if (tsMod.isPropertyAccessExpression(callee) && tsMod.isIdentifier(callee.name)) {
       idents.push(callee.name);
     }
   };
-  const collect = (expr: ts.Expression): void => {
-    if (tsMod.isCallExpression(expr)) {
-      pushCallee(expr.expression);
-      for (const a of expr.arguments) collect(a);
-    } else if (tsMod.isArrowFunction(expr) || tsMod.isFunctionExpression(expr)) {
-      const walkBody = (n: ts.Node): void => {
-        if (tsMod.isCallExpression(n)) pushCallee(n.expression);
-        tsMod.forEachChild(n, walkBody);
-      };
-      walkBody(expr.body);
-    } else if (tsMod.isIdentifier(expr)) {
-      idents.push(expr);
-    } else if (tsMod.isPropertyAccessExpression(expr) && tsMod.isIdentifier(expr.name)) {
-      idents.push(expr.name);
-    } else if (tsMod.isObjectLiteralExpression(expr)) {
-      for (const p of expr.properties) {
-        if (tsMod.isPropertyAssignment(p)) collect(p.initializer);
-        else if (tsMod.isShorthandPropertyAssignment(p)) idents.push(p.name);
-      }
+  if (tsMod.isCallExpression(expr)) {
+    pushCallee(expr.expression);
+    for (const a of expr.arguments) collectExprIdentifiers(tsMod, a, idents);
+  } else if (tsMod.isArrowFunction(expr) || tsMod.isFunctionExpression(expr)) {
+    const walkBody = (n: ts.Node): void => {
+      if (tsMod.isCallExpression(n)) pushCallee(n.expression);
+      tsMod.forEachChild(n, walkBody);
+    };
+    walkBody(expr.body);
+  } else if (tsMod.isIdentifier(expr)) {
+    idents.push(expr);
+  } else if (tsMod.isPropertyAccessExpression(expr) && tsMod.isIdentifier(expr.name)) {
+    idents.push(expr.name);
+  } else if (tsMod.isObjectLiteralExpression(expr)) {
+    for (const p of expr.properties) {
+      if (tsMod.isPropertyAssignment(p)) collectExprIdentifiers(tsMod, p.initializer, idents);
+      else if (tsMod.isShorthandPropertyAssignment(p)) idents.push(p.name);
     }
-  };
+  }
+}
+
+function findBoundTargetExpressions(
+  tsMod: Ts,
+  clsNode: ts.ClassDeclaration,
+  bindFields: ReadonlySet<string>,
+  sf: ts.SourceFile,
+): ts.Expression[] {
+  const exprs: ts.Expression[] = [];
   const assignedThisField = (left: ts.Expression): string | null => {
     if (
       tsMod.isPropertyAccessExpression(left) &&
@@ -165,25 +188,46 @@ export function findBoundTargetIdentifiers(
       tsMod.isElementAccessExpression(left) &&
       left.expression.kind === tsMod.SyntaxKind.ThisKeyword
     ) {
-      return strLiteralOf(tsMod, left.argumentExpression);
+      const arg = unwrap(tsMod, left.argumentExpression);
+      if (
+        tsMod.isStringLiteral(arg) ||
+        tsMod.isNumericLiteral(arg) ||
+        tsMod.isNoSubstitutionTemplateLiteral(arg)
+      ) {
+        return arg.text;
+      }
     }
     return null;
   };
   const visit = (n: ts.Node): void => {
     if (tsMod.isBinaryExpression(n) && n.operatorToken.kind === tsMod.SyntaxKind.EqualsToken) {
       const field = assignedThisField(n.left);
-      if (field && bindFields.has(field)) collect(n.right);
+      if (field && bindFields.has(field)) exprs.push(n.right);
     } else if (
       tsMod.isPropertyDeclaration(n) &&
       n.name &&
       n.initializer &&
       bindFields.has(propKeyText(tsMod, n.name, sf))
     ) {
-      collect(n.initializer);
+      exprs.push(n.initializer);
     }
     tsMod.forEachChild(n, visit);
   };
   visit(clsNode);
+  return exprs;
+}
+
+/** Collect identifiers referenced by `@Bind` field initializers and `this.<field> = ...` assignments. */
+export function findBoundTargetIdentifiers(
+  tsMod: Ts,
+  clsNode: ts.ClassDeclaration,
+  bindFields: ReadonlySet<string>,
+  sf: ts.SourceFile,
+): ts.Identifier[] {
+  const idents: ts.Identifier[] = [];
+  for (const expr of findBoundTargetExpressions(tsMod, clsNode, bindFields, sf)) {
+    collectExprIdentifiers(tsMod, expr, idents);
+  }
   return idents;
 }
 
@@ -228,12 +272,17 @@ export function extractClassHttpEndpoints(
       ),
     );
     if (fields.size === 0) continue;
-    for (const ident of findBoundTargetIdentifiers(tsMod, clsDecl, fields, sf)) {
-      const decl = resolveIdentDecl(tsMod, ident, checker);
-      if (!decl || decl.getSourceFile().isDeclarationFile) continue;
-      const declSf = decl.getSourceFile();
-      const relFile = path.relative(pkgRoot, declSf.fileName).split(path.sep).join("/");
-      pushEps(extractEndpoints(tsMod, decl, declSf, checker), entry.prefix, entry.auth, relFile);
+    for (const expr of findBoundTargetExpressions(tsMod, clsDecl, fields, sf)) {
+      pushEps(extractEndpoints(tsMod, expr, sf, checker), entry.prefix, entry.auth);
+      const idents: ts.Identifier[] = [];
+      collectExprIdentifiers(tsMod, expr, idents);
+      for (const ident of idents) {
+        const decl = resolveIdentDecl(tsMod, ident, checker);
+        if (!decl || decl.getSourceFile().isDeclarationFile) continue;
+        const declSf = decl.getSourceFile();
+        const relFile = path.relative(pkgRoot, declSf.fileName).split(path.sep).join("/");
+        pushEps(extractEndpoints(tsMod, decl, declSf, checker), entry.prefix, entry.auth, relFile);
+      }
     }
   }
   if (entries.length === 1) {
@@ -360,6 +409,21 @@ export function extractCommanderInfo(
   };
 
   const visit = (node: ts.Node): void => {
+    if (
+      tsMod.isMethodDeclaration(node) &&
+      node.name &&
+      propKeyText(tsMod, node.name, sf) === "register"
+    ) {
+      const first = node.parameters[0];
+      if (first && tsMod.isIdentifier(first.name)) varPaths.set(first.name.text, rootSegments);
+    } else if (
+      tsMod.isPropertyAssignment(node) &&
+      propKeyText(tsMod, node.name, sf) === "register" &&
+      (tsMod.isArrowFunction(node.initializer) || tsMod.isFunctionExpression(node.initializer))
+    ) {
+      const first = node.initializer.parameters[0];
+      if (first && tsMod.isIdentifier(first.name)) varPaths.set(first.name.text, rootSegments);
+    }
     if (tsMod.isVariableDeclaration(node) && tsMod.isIdentifier(node.name) && node.initializer) {
       const boundPath = resolveExprPath(node.initializer);
       if (boundPath !== null) varPaths.set(node.name.text, boundPath);
