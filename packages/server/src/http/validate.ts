@@ -31,4 +31,4 @@ export {
   optionalSessionListPagingQuery,
 } from "@prismshadow/penguin-library-session/paging";
 
-export { listingViewOfRequest } from "../runtime/listing-view.js";
+export { listingViewOfRequest } from "@prismshadow/penguin-library-session/runtime/listing-view";

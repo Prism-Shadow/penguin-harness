@@ -16,7 +16,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import type { CommandPolicyRuleDto } from "@prismshadow/penguin-server/api";
+import type { CommandPolicyRuleDto } from "@prismshadow/penguin-library-machine/contract";
 import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
 import {
   setActiveStrings,

@@ -33,7 +33,7 @@
  * tile.
  */
 import type { DragEvent as ReactDragEvent, ReactNode } from "react";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   APP_ICON_PX,
   AgentAvatar,

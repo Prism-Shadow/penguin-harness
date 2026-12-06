@@ -19,7 +19,7 @@ import path from "node:path";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import type { IconRef } from "../src/api/types.js";
-import { WorkbenchService } from "../src/workbenches/service.js";
+import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
 import {
   apiClient,
   createTestApp,

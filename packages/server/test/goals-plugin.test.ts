@@ -20,10 +20,13 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ChannelHub } from "../src/runtime/channel.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
-import { SessionManager, createCoreSessionLoader } from "../src/runtime/session-manager.js";
-import { SessionSources } from "../src/runtime/session-sources.js";
+import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import {
+  SessionManager,
+  createCoreSessionLoader,
+} from "@prismshadow/penguin-library-platform/session-manager";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { makeTempRoot, removeTempRoot, waitFor } from "./helpers.js";
 import {
   MOCK_MODEL_ID,

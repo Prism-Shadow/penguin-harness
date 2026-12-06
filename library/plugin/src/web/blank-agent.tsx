@@ -12,7 +12,8 @@
  * dialog closes, and the list it sat over stays open with the new row reading Installed. One
  * Escape closes the dialog on top and leaves the list: both join the overlays' shared Escape stack.
  */
-import type { AgentSummary, PluginItem } from "@prismshadow/penguin-server/api";
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
+import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import { Button, GlyphIcon, ICONS, ICON_SIZE, toastSuccess } from "@prismshadow/penguin-ui";
 import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { CreateAgentDialog, defaultPicks } from "@prismshadow/penguin-web/internal-hub";

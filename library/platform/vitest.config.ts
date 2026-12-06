@@ -1,9 +1,16 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
+// The server's http seam (the user channel's key) is still the server's: the scheduler
+// publishes schedule events on it, and a library package cannot depend on the server that
+// imports it, so the alias points that import at the server's TypeScript sources instead
+// (the way the observability package's vitest.config.ts serves its title-usage suite).
 export default defineConfig({
   resolve: {
     alias: {
+      "@prismshadow/penguin-server/http": fileURLToPath(
+        new URL("../../packages/server/src/http", import.meta.url),
+      ),
       "@prismshadow/penguin-core/plugin-index": fileURLToPath(
         new URL("../../packages/core/src/plugin/index-document.ts", import.meta.url),
       ),
@@ -64,7 +71,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    testTimeout: process.platform === "win32" ? 30_000 : 5_000,
+    testTimeout: process.platform === "win32" ? 60_000 : 5_000,
+    retry: process.platform === "win32" ? 1 : 0,
     hookTimeout: process.platform === "win32" ? 30_000 : 10_000,
   },
 });

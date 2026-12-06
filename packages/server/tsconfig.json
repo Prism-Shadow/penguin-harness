@@ -881,6 +881,7 @@
         "../../library/session/src/archived-sessions-service.ts"
       ],
       "@prismshadow/penguin-library-session/cli": ["../../library/session/src/cli/index.ts"],
+      "@prismshadow/penguin-library-session/contract": ["../../library/session/src/contract.ts"],
       "@prismshadow/penguin-library-session/listing": ["../../library/session/src/listing.ts"],
       "@prismshadow/penguin-library-session/mtime-gate": [
         "../../library/session/src/mtime-gate.ts"

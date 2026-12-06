@@ -39,6 +39,18 @@ export interface ModelOauthRouteDeps extends ModelConfigChangeDeps {
   modelOAuth: ModelOAuth;
 }
 
+/**
+ * POST /api/projects/:p/model-oauth/start (owner): opens a flow for one provider group.
+ * The group must declare an authorization flow in the built-in catalog — the endpoints it
+ * uses come from there, never from this request.
+ */
+export interface ModelOAuthStartRequest {
+  /** Provider group id (must be a catalog group that publishes a key-minting flow). */
+  provider: string;
+  /** Defaults to `callback`; the response says which mode the flow was opened in. */
+  mode?: ModelOAuthMode;
+}
+
 /** The opaque flow handle plus the page to send the user to. No secret of the flow's is included. */
 export interface ModelOAuthStartResponse {
   flowId: string;
@@ -69,6 +81,14 @@ export interface ModelOAuthStatusResponse {
   /** The default model offered on the minted key (see DefaultModelOffer); on every `done` answer. */
   defaultOffer?: DefaultModelOffer;
   error?: ModelOAuthErrorCode;
+}
+
+/**
+ * POST /api/projects/:p/model-oauth/:flowId/code (owner): redeems a code the user pasted,
+ * the manual counterpart of the redirect callback. A flow is single-use either way.
+ */
+export interface ModelOAuthCodeRequest {
+  code: string;
 }
 
 /** Redemption outcome; `applied` counts the models the minted key was written to. */

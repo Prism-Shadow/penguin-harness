@@ -161,6 +161,11 @@ export interface SessionSandbox {
 }
 
 /** The approval vocabulary a decision cites (core's type, aliased here so the contract names it). */
+/**
+ * Why an `approval_request` asks when its approval mode did not send it: a command-policy
+ * `ask` rule matched the call (`rule` is its name). Core's own type, the reason its policy
+ * wrapper hands the approve callback, carried to the card as it is.
+ */
 export type ApprovalReason = CoreApprovalReason;
 
 /** SessionIndex: the mechanism SessionsRepo implements. */

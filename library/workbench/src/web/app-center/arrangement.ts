@@ -19,7 +19,7 @@ import type {
   AppCenterLayout,
   AppCenterLayoutItem,
   AppCenterShortcut,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-workbench";
 
 import {
   sessionWorkbenchAppKey,

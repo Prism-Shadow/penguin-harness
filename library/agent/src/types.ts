@@ -655,6 +655,12 @@ export interface AgentAvatarResponse {
   avatarRev?: string;
 }
 
+/** PUT /api/projects/:projectId/agents/:agentId/avatar. */
+export interface AgentAvatarRequest {
+  /** A png, jpeg or webp data URL of at most 131072 characters; `null` removes the picture. */
+  avatar: string | null;
+}
+
 /** From packages/server (api/types.ts): what creating an Agent answers. */
 export interface AgentCreateResponse {
   agent: AgentSummary;
@@ -668,6 +674,12 @@ export interface AgentApiResponse {
    * read through /api/admin/settings: off, every Agent's API is refused (403 `api_off`) whatever `api` says.
    */
   serverEnabled: boolean;
+}
+
+/** POST …/api/keys body (owner only). */
+export interface AgentApiKeyCreateRequest {
+  /** 1-64 characters. */
+  name: string;
 }
 
 /** From packages/server (api/types.ts): the one response that carries the secret (`penguin_` + 43 base64url characters); only its hash is stored. */

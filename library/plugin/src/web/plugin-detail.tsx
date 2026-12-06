@@ -66,7 +66,11 @@ import {
   type ProductShot,
   type TreeToggle,
 } from "@prismshadow/penguin-ui";
-import type { PluginArt, PluginItem, QuickStartItem } from "@prismshadow/penguin-server/api";
+import type {
+  PluginArt,
+  PluginItem,
+  QuickStartItem,
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   BOOK_ICON,
   S,

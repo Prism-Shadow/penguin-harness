@@ -9,7 +9,11 @@
  * machine's own alias, host name, account and key file, which the page knows (`mask.values`).
  */
 import type { ReportMask, ToldFailure } from "@prismshadow/penguin-ui";
-import type { MachineInfo, MachineJob, SshHostResponse } from "@prismshadow/penguin-server/api";
+import type {
+  MachineInfo,
+  MachineJob,
+  SshHostResponse,
+} from "@prismshadow/penguin-library-machine/contract";
 
 /** How many of the job log's last lines a report carries. */
 const LOG_LINES = 40;

@@ -23,7 +23,7 @@ import {
   type ToneName,
 } from "@prismshadow/penguin-ui";
 import type { ReactNode } from "react";
-import type { IconRef } from "@prismshadow/penguin-server/api";
+import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 import { S, localizedText } from "@prismshadow/penguin-web/internal";
 import type { PluginRow } from "./plugin-groups";
 import type {

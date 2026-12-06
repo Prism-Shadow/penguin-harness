@@ -19,7 +19,7 @@
  */
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
-import type { MachineJob } from "@prismshadow/penguin-server/api";
+import type { MachineJob } from "@prismshadow/penguin-library-machine/contract";
 import { ComposerCover, Spinner, TextAction } from "@prismshadow/penguin-ui";
 import { S, useMachines } from "@prismshadow/penguin-web/internal";
 import { jobFor } from "@prismshadow/penguin-web/internal-hub";

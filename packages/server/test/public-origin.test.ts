@@ -20,7 +20,7 @@ import { serve } from "@hono/node-server";
 import type { Server as HttpServer } from "node:http";
 import { WebSocket } from "ws";
 import type { BrowserExtensionPairingResponse, ModelOAuthStartResponse } from "../src/api/types.js";
-import { apiSocketPath } from "../src/socket/ref.js";
+import { apiSocketPath } from "../src/api/types.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { createDesktopApp, createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

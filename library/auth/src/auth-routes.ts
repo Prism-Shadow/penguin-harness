@@ -21,6 +21,12 @@ import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { Auth, UserInfo } from "./auth.js";
 import type { DesktopLoginRedeemer } from "./ports.js";
 
+/** POST /api/auth/login's body. */
+export interface AuthLoginRequest {
+  userId: string;
+  password: string;
+}
+
 /** POST /api/auth/login. */
 export interface AuthResponse {
   user: UserInfo;
