@@ -20,7 +20,14 @@ import { extractPackageDocs } from "./extract.js";
 import { renderPackageDocs } from "./render.js";
 import type { GenDocsOptions } from "./types.js";
 
-export { extractCliDetails, extractEndpoints } from "./extract-apis.js";
+export {
+  extractCommanderInfo,
+  extractEndpoints,
+  findBoundTargetIdentifiers,
+  lineOf,
+  resolveIdentDecl,
+} from "./extract-apis.js";
+export type { ExtractedCliOption } from "./extract-apis.js";
 export type { GenDocsOptions } from "./types.js";
 
 interface DocsOpts {

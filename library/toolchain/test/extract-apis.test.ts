@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { parseWorkbenchPackageJson, pluginSlugOf } from "../src/docs-schema.js";
 import {
   extractClassHttpEndpoints,
-  extractCliDetails,
+  extractCommanderInfo,
   extractEndpoints,
 } from "../src/gen-docs/extract-apis.js";
 import { runGenDocs } from "../src/gen-docs/index.js";
@@ -92,22 +92,22 @@ describe("toolchain AST extractors", () => {
     const sf = program.getSourceFile(path.join(root, "mod.ts"))!;
     const clsDecl = sf.statements.find(ts.isClassDeclaration)!;
 
-    const eps = extractClassHttpEndpoints({
-      tsMod: ts,
+    const eps = extractClassHttpEndpoints(
+      ts,
       clsDecl,
       sf,
-      pkgRoot: root,
-      binds: [
+      root,
+      [
         { field: "pub", id: "pub", type: "unknown" },
         { field: "adm", id: "adm", type: "unknown" },
       ],
-      entries: [
+      [
         { id: "pub", prefix: "/api/demo/public", auth: "none", order: 1, origin: "—" },
         { id: "adm", prefix: "/api/demo", auth: "admin", order: 2, origin: "—" },
       ],
-      soleNodeInFile: true,
+      true,
       checker,
-    });
+    );
 
     expect(eps).toEqual([
       expect.objectContaining({
@@ -147,13 +147,13 @@ describe("toolchain AST extractors", () => {
       (s): s is ts.FunctionDeclaration =>
         ts.isFunctionDeclaration(s) && s.name?.text === "register",
     )!;
-    const details = extractCliDetails(ts, fn, checker, ["demo"]);
+    const details = extractCommanderInfo(ts, fn, checker, ["demo"]);
 
-    expect(details.subcommands).toEqual(["demo sync", "demo status"]);
+    expect(details.commands).toEqual(["demo sync", "demo status"]);
     expect(details.options).toEqual([
-      { flag: "--out <dir>", desc: "Output directory" },
-      { flag: "--target <name>", desc: "Target name", required: true },
-      { flag: "--json", desc: "Emit JSON" },
+      { flag: "--out <dir>", desc: "Output directory", required: false, command: "demo sync" },
+      { flag: "--target <name>", desc: "Target name", required: true, command: "demo sync" },
+      { flag: "--json", desc: "Emit JSON", required: false, command: "demo status" },
     ]);
   });
 
