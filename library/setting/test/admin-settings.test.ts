@@ -102,7 +102,7 @@ async function mount() {
         PROBE_TARGETS.find((target) => target.provider === provider) ?? null,
       probeProxyReachabilityOf: async (target: (typeof PROBE_TARGETS)[number]) => {
         probes.push(target.provider);
-        return { provider: target.provider, url: target.url, outcome: "reachable", ms: 1 };
+        return { provider: target.provider, url: target.url, outcome: "reachable" as const, ms: 1 };
       },
     }),
     close: () => {
