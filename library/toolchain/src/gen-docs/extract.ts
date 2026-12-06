@@ -10,10 +10,9 @@ import {
 import { readInterfaceProject } from "../gen-ifaces/project.js";
 import type { Ts } from "../gen-ifaces/types.js";
 import {
+  extractClassHttpEndpoints,
   extractCliDetails,
-  extractEndpoints,
   lineOf,
-  resolveIdentDecl,
   strLiteralOf,
 } from "./extract-apis.js";
 import { extractFileTopJsDoc, extractJsDoc, extractWorkbenches } from "./extract-workbenches.js";
@@ -221,100 +220,16 @@ export function extractPackageDocs(
               origin: String(o.origin ?? "—"),
             };
           });
-          const endpoints: ExtractedHttp["endpoints"] = [];
-          const seen = new Set<string>();
-          const pushEps = (
-            list: Array<{ method: string; path: string; line: number }>,
-            mountPrefix?: string,
-            auth?: string,
-            file?: string,
-          ) => {
-            for (const ep of list) {
-              const k = `${mountPrefix ?? ""} ${auth ?? ""} ${ep.method} ${ep.path}`;
-              if (seen.has(k)) continue;
-              seen.add(k);
-              endpoints.push({
-                ...ep,
-                ...(mountPrefix ? { mountPrefix } : {}),
-                ...(auth ? { auth } : {}),
-                ...(file ? { file } : {}),
-              });
-            }
-          };
-          if (clsDecl) {
-            const bindIdByField = new Map(node.binds.map((b) => [b.field, b.id]));
-            const entryById = new Map(entries.map((e) => [e.id, e]));
-            const fallbackEntry = entries.length === 1 ? entries[0] : undefined;
-            const visitedTargets: Array<{
-              node: ts.Node;
-              sf: ts.SourceFile;
-              entry: (typeof entries)[number];
-              relFile?: string;
-            }> = [];
-            const seenTargets = new Set<string>();
-            const findTargets = (n: ts.Node) => {
-              if (
-                tsMod.isBinaryExpression(n) &&
-                n.operatorToken.kind === tsMod.SyntaxKind.EqualsToken &&
-                tsMod.isPropertyAccessExpression(n.left) &&
-                n.left.expression.kind === tsMod.SyntaxKind.ThisKeyword
-              ) {
-                const bindId = bindIdByField.get(n.left.name.text);
-                if (bindId !== undefined) {
-                  const mountEntry = entryById.get(bindId) ?? fallbackEntry;
-                  if (mountEntry) {
-                    const rhs = tsMod.isCallExpression(n.right) ? n.right.expression : n.right;
-                    const resolved = tsMod.isIdentifier(rhs)
-                      ? resolveIdentDecl(tsMod, rhs, checker)
-                      : null;
-                    const targetNode: ts.Node = resolved ?? n.right;
-                    const targetSf = targetNode.getSourceFile();
-                    const tk = `${mountEntry.id}:${targetSf.fileName}:${targetNode.pos}`;
-                    if (!seenTargets.has(tk)) {
-                      seenTargets.add(tk);
-                      visitedTargets.push({
-                        node: targetNode,
-                        sf: targetSf,
-                        entry: mountEntry,
-                        ...(resolved
-                          ? {
-                              relFile: path
-                                .relative(pkgRoot, targetSf.fileName)
-                                .split(path.sep)
-                                .join("/"),
-                            }
-                          : {}),
-                      });
-                    }
-                  }
-                }
-              }
-              tsMod.forEachChild(n, findTargets);
-            };
-            findTargets(clsDecl);
-            for (const { node: targetNode, sf: targetSf, entry, relFile } of visitedTargets) {
-              pushEps(
-                extractEndpoints(tsMod, targetNode, targetSf, readers.contributionLiteral),
-                entry.prefix,
-                entry.auth,
-                relFile,
-              );
-            }
-            if (fallbackEntry) {
-              pushEps(
-                extractEndpoints(tsMod, clsDecl, sf, readers.contributionLiteral),
-                fallbackEntry.prefix,
-                fallbackEntry.auth,
-              );
-              if (endpoints.length === 0 && fileNodes.length === 1) {
-                pushEps(
-                  extractEndpoints(tsMod, sf, sf, readers.contributionLiteral),
-                  fallbackEntry.prefix,
-                  fallbackEntry.auth,
-                );
-              }
-            }
-          }
+          const endpoints = extractClassHttpEndpoints({
+            tsMod,
+            clsDecl,
+            sf,
+            pkgRoot,
+            binds: node.binds,
+            entries,
+            soleNodeInFile: fileNodes.length === 1,
+            checker,
+          });
           httpByKey.set(node.name, {
             cls: node.name,
             slug: allocSlug(usedSlugs.http, node.name),

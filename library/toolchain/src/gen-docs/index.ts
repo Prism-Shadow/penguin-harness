@@ -20,6 +20,7 @@ import { extractPackageDocs } from "./extract.js";
 import { renderPackageDocs } from "./render.js";
 import type { GenDocsOptions } from "./types.js";
 
+export { extractCliDetails, extractEndpoints } from "./extract-apis.js";
 export type { GenDocsOptions } from "./types.js";
 
 interface DocsOpts {
@@ -88,13 +89,25 @@ export function runGenDocs(options: GenDocsOptions): {
   fileCount: number;
   changed: boolean;
 } {
+  if (options.projects.length === 0) {
+    throw new UsageError("penguin-kit docs: no --project tsconfig specified");
+  }
+  for (const proj of options.projects) {
+    if (!fs.existsSync(proj)) {
+      throw new UsageError(`penguin-kit docs: tsconfig not found: ${proj}`);
+    }
+  }
   const pkgRoot = findPackageRoot(path.dirname(options.projects[0]!));
   if (path.resolve(options.outDir) === path.resolve(pkgRoot)) {
     throw new UsageError(
       "penguin-kit docs: --out must be a dedicated subdirectory, not the package root",
     );
   }
-  const pkgJson = JSON.parse(fs.readFileSync(path.join(pkgRoot, "package.json"), "utf8")) as {
+  const pkgJsonPath = path.join(pkgRoot, "package.json");
+  if (!fs.existsSync(pkgJsonPath)) {
+    throw new UsageError(`penguin-kit docs: package.json not found near ${options.projects[0]}`);
+  }
+  const pkgJson = JSON.parse(fs.readFileSync(pkgJsonPath, "utf8")) as {
     name?: string;
     description?: string;
   };

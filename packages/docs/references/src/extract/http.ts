@@ -1,62 +1,15 @@
+import { extractEndpoints } from "@prismshadow/penguin-library-toolchain/gen-docs";
 import ts from "typescript";
 import { extractFileTopJsDoc, extractJsDoc, slugOf } from "../jsdoc.js";
 import type { ComponentRecord, HttpContribRecord, HttpEndpoint, ModuleRecord } from "../types.js";
-import {
-  evalExpr,
-  findBoundTargetIdentifiers,
-  lineOf,
-  resolveIdentifierDecl,
-  toPosixRel,
-} from "./ast-utils.js";
-
-const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "ALL", "HEAD", "OPTIONS"]);
+import { findBoundTargetIdentifiers, resolveIdentifierDecl, toPosixRel } from "./ast-utils.js";
 
 export function extractEndpointsFromNode(
   root: ts.Node,
   sf: ts.SourceFile,
   checker: ts.TypeChecker,
 ): HttpEndpoint[] {
-  const eps: HttpEndpoint[] = [];
-  const seen = new Set<string>();
-  const record = (meth: string, p: string, line: number): void => {
-    if (!HTTP_METHODS.has(meth) || (!p.startsWith("/") && p !== "*")) return;
-    const key = `${meth} ${p}`;
-    if (!seen.has(key)) {
-      seen.add(key);
-      eps.push({ method: meth, path: p, line });
-    }
-  };
-  function visit(node: ts.Node): void {
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
-      const methRaw = node.expression.name.text.toUpperCase();
-      const line = lineOf(sf, node.getStart(sf));
-      if (methRaw === "ON" && node.arguments.length >= 3) {
-        const methodsVal = evalExpr(node.arguments[0], sf, checker);
-        const pathVal = evalExpr(node.arguments[1], sf, checker);
-        const methods = Array.isArray(methodsVal)
-          ? methodsVal.filter((x): x is string => typeof x === "string")
-          : typeof methodsVal === "string"
-            ? [methodsVal]
-            : [];
-        if (typeof pathVal === "string") {
-          for (const m of methods) record(m.toUpperCase(), pathVal, line);
-        }
-      } else {
-        const first = node.arguments[0];
-        if (
-          HTTP_METHODS.has(methRaw) &&
-          node.arguments.length >= 2 &&
-          first &&
-          (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first))
-        ) {
-          record(methRaw, first.text, line);
-        }
-      }
-    }
-    ts.forEachChild(node, visit);
-  }
-  visit(root);
-  return eps;
+  return extractEndpoints(ts, root, sf, checker);
 }
 
 export function extractHttpContribs(params: {
