@@ -17,6 +17,13 @@
  *   readable afterwards.
  * - A restart is admin-only and refused when nothing supervises the process.
  *
+ * The routes' own contract — the report and the check served unchanged, the admin-only gates,
+ * the run's label from the server's own lookup and the CLI entry, and the restart's
+ * no-supervisor answer — is the setting library's; those cases are mounted standalone in
+ * library/setting/test/version-routes.test.ts over stub ports. What stays here needs the
+ * server's own ports: the report's assembler, the check's caching and classification, and the
+ * update job's run.
+ *
  * Nothing here touches the network or spawns a process: the release lookup is the fetch fake.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -25,7 +32,6 @@ import path from "node:path";
 import { VERSION } from "@prismshadow/penguin-core";
 import { versionReport } from "../src/version-report.js";
 import type {
-  RestartResponse,
   UpdateCheckResponse,
   UpdateJobStatus,
   UpdateRunResponse,
@@ -38,7 +44,7 @@ import {
 } from "../src/services/update-check-service.js";
 import { fakeFetch } from "./fixtures/fetch.js";
 import type { FetchScript } from "./fixtures/fetch.js";
-import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
+import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
@@ -293,20 +299,6 @@ describe("POST /api/version/update", () => {
     await t.cleanup();
   });
 
-  it("is admin-only both ways, and idle before any run", async () => {
-    const user = apiClient(t.app, (await provisionUser(t.app, "regular_user")).cookie);
-    expect((await user.post("/api/version/update", {})).status).toBe(403);
-    expect((await user.get("/api/version/update")).status).toBe(403);
-    const admin = await loginAdmin(t.app);
-    const res = await apiClient(t.app, admin.cookie).get("/api/version/update");
-    expect(res.status).toBe(200);
-    expect((await res.json()) as UpdateJobStatus).toEqual({
-      state: "idle",
-      targetVersion: null,
-      output: "",
-    });
-  });
-
   it("reports unsupported when the server was not launched via the CLI", async () => {
     const admin = await loginAdmin(t.app);
     const res = await apiClient(t.app, admin.cookie).post("/api/version/update", {});
@@ -324,28 +316,5 @@ describe("POST /api/version/update", () => {
     // The finished status stays readable at GET until the next start.
     const again = await apiClient(t.app, admin.cookie).get("/api/version/update");
     expect(((await again.json()) as UpdateJobStatus).result?.status).toBe("unsupported");
-  });
-});
-
-describe("POST /api/version/restart", () => {
-  it("is admin-only, and refuses when nothing supervises the process", async () => {
-    // Tests boot unsupervised (PENGUIN_SUPERVISED unset): exiting would stop a service nobody
-    // brings back, so the route says so instead of leaving.
-    const t = await createTestApp();
-    try {
-      const user = await provisionUser(t.app, "regular_user");
-      expect((await apiClient(t.app, user.cookie).post("/api/version/restart", {})).status).toBe(
-        403,
-      );
-      const admin = await loginAdmin(t.app);
-      const res = await apiClient(t.app, admin.cookie).post("/api/version/restart", {});
-      expect(res.status).toBe(200);
-      expect((await res.json()) as RestartResponse).toEqual({
-        restarting: false,
-        reason: "no_supervisor",
-      });
-    } finally {
-      await t.cleanup();
-    }
   });
 });
