@@ -125,12 +125,18 @@ describe("GET /api/install", () => {
     roots.push(root);
     const app = mount(root);
 
-    const stored = readInstallId(root);
-    expect(stored).not.toBeNull();
+    // The first request mints and reports the id the file now carries.
+    const minted = await app.request("/api/install");
+    expect(minted.status).toBe(200);
+    const first = ((await minted.json()) as { installId: string | null }).installId;
+    expect(first).not.toBeNull();
+    expect(readInstallId(root)).toBe(first);
 
+    // Every request reads the file again, so a hand-written id is honoured as-is.
+    fs.writeFileSync(installIdPath(root), "hand-written-id\n");
     const res = await app.request("/api/install");
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { installId: string | null }).installId).toBe(stored);
+    expect(((await res.json()) as { installId: string | null }).installId).toBe("hand-written-id");
   });
 
   it("hands overlapping callers on a fresh root the same id", async () => {

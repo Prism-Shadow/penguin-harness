@@ -50,6 +50,17 @@ const PROBE_TARGETS: (ProxyProbeTargetDto & { provider: ProxyProbeProvider })[] 
   { provider: "deepseek", url: "https://api.deepseek.com/v1/models" },
 ];
 
+/**
+ * The normalizer port as the server's own behaves (net/proxy.ts): trimmed, http(s) as it is,
+ * bare host[:port] read as http://, everything else unable to normalize (null) — the route
+ * refuses a null with `invalid_proxy_url` and stores only what normalized.
+ */
+function normalizeProxy(value: string): string | null {
+  const trimmed = value.trim();
+  if (/^https?:\/\//.test(trimmed)) return trimmed;
+  return /^[^/\s]+(:\d+)?$/.test(trimmed) ? `http://${trimmed}` : null;
+}
+
 /** One app per describe: the routes over a real SQLite settings repo, plus one probe recorder. */
 async function mount() {
   const root = await makeTempRoot();
@@ -65,7 +76,7 @@ async function mount() {
     adminSettingsRoutes({
       proxyControl: (settings) => proxied.push(settings),
       serverSettingsRepo: repo,
-      normalizeProxyUrl: (value) => (/^https?:\/\//.test(value) ? value : `http://${value}`),
+      normalizeProxyUrl: normalizeProxy,
       proxyProbeTargets: PROBE_TARGETS,
       proxyProbeTarget: (provider) =>
         PROBE_TARGETS.find((target) => target.provider === provider) ?? null,
@@ -85,8 +96,7 @@ async function mount() {
     repoAsDeps: () => ({
       proxyControl: (settings: unknown) => proxied.push(settings),
       serverSettingsRepo: repo,
-      normalizeProxyUrl: (value: string) =>
-        /^https?:\/\//.test(value) ? value : `http://${value}`,
+      normalizeProxyUrl: normalizeProxy,
       proxyProbeTargets: PROBE_TARGETS,
       proxyProbeTarget: (provider: string) =>
         PROBE_TARGETS.find((target) => target.provider === provider) ?? null,

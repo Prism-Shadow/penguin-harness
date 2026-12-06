@@ -138,6 +138,9 @@ describe("AppData", () => {
     const away = path.join(root, "away");
     await fs.mkdir(away, { recursive: true });
     const apps = path.join(agentDir(root, project, SYSTEM_AGENT_ID), "app");
+    // The standalone harness creates no agent dirs of its own; the link goes where the
+    // server would have made the folder.
+    await fs.mkdir(path.dirname(apps), { recursive: true });
     await fs.rm(apps, { recursive: true, force: true });
     await fs.symlink(away, apps, "dir");
     const over = wire(SystemAgentAppData, {
