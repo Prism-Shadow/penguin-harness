@@ -7,8 +7,10 @@
  * moved shapes for the server's own import paths.
  */
 import { Bind, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
-import { scopeContainerOf } from "@prismshadow/penguin-library-scope/scope";
+import {
+  type ScopeLifecycleParticipant,
+  scopeContainerOf,
+} from "@prismshadow/penguin-library-scope";
 import type { Channels, Clock, Config, Db, Hmr, Log, Reassembly } from "../hmr/capabilities.js";
 import { userChannelKey } from "../http/user-channel.js";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";

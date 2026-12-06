@@ -1,6 +1,6 @@
 /** Drops unsent UI drafts belonging to any unlinked or purged Scope subtree. */
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
+import { scopeTargetIds, type ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope";
 import type { UserDraftsStore } from "./account-data.js";
 
 @Component({
@@ -16,7 +16,7 @@ export class DraftsScopeParticipant {
   setup() {
     this.participant = {
       onScopeDeleting: (_scope, ctx) => {
-        const ids = ctx.subtreeIds ?? (ctx.scopeId !== undefined ? [ctx.scopeId] : []);
+        const ids = scopeTargetIds(ctx);
         if (ids.length > 0) this.drafts.deleteByScopeIds(ids);
       },
     };

@@ -82,22 +82,17 @@ import { StreamErrorWatcher } from "../src/runtime/stream-error-watcher.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
+import { fakeScopeNodes } from "./fixtures/session.js";
 
-const SCOPE_MAP: Record<string, number> = {
-  p1: 1,
-  p2: 2,
-  "p-other": 3,
-  "p-gone": 4,
-  "p-empty": 5,
-  "p-routine": 6,
-  "p-fault": 7,
-};
-const stubScopes = {
-  walk: (c: readonly { kind: string; id: string }[]) => {
-    const id = SCOPE_MAP[c[0]!.id];
-    return id !== undefined ? { id } : null;
-  },
-};
+const stubScopes = fakeScopeNodes(
+  "p1",
+  "p2",
+  "p-other",
+  "p-gone",
+  "p-empty",
+  "p-routine",
+  "p-fault",
+);
 function row(date: string, o: Partial<ErrorRecordInsert> = {}): ErrorRecordInsert {
   return {
     ts: `${date}T10:00:00.000Z`,

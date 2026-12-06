@@ -1,6 +1,6 @@
 /** Purges Scope-native trace index rows when a Scope subtree is purged. */
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
+import { scopeTargetIds, type ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope";
 import type { TraceIndex } from "./trace.js";
 
 @Component({
@@ -17,7 +17,7 @@ export class TraceIndexScopeParticipant {
     this.participant = {
       onScopeDeleting: (_scope, ctx) => {
         if (ctx.mode !== "purge") return;
-        const ids = ctx.subtreeIds ?? (ctx.scopeId !== undefined ? [ctx.scopeId] : []);
+        const ids = scopeTargetIds(ctx);
         if (ids.length > 0) this.traceIndex.removeScopeIds(ids);
       },
     };

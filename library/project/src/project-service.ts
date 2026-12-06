@@ -43,11 +43,11 @@ import type {
   ScopeDeletionMode,
   ScopeDeletionReason,
   ScopeLifecycle,
-} from "@prismshadow/penguin-library-scope/lifecycle";
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
-import type { ScopeRegistry } from "@prismshadow/penguin-library-scope/registry";
+  ScopeNodes,
+  ScopeRegistry,
+  Scope,
+} from "@prismshadow/penguin-library-scope";
 import { PROJECT_SCOPE_KIND } from "./scope-provider.js";
-import type { Scope } from "@prismshadow/penguin-library-scope/scope";
 import type { ProjectPaths, ProjectAppSeeds, ProjectDataMigrationLedger } from "./ports.js";
 import type { ProjectSummary } from "@prismshadow/penguin-library-session";
 
@@ -180,6 +180,8 @@ export class ProjectService implements ProjectLifecycle {
       // The presets' promotions live in web.db, keyed to the row inserted above (and removed
       // with it by the rollback below).
       await this.projectConfig.seedPresetPromotions(projectId);
+      this.scopeNodes?.ensure([{ kind: PROJECT_SCOPE_KIND, id: projectId }]);
+      await this.notifyProjectCreated(projectId);
     } catch (err) {
       this.projects.delete(projectId);
       await fs
@@ -189,9 +191,7 @@ export class ProjectService implements ProjectLifecycle {
     }
     // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration
     // never acts on it, so a removal of the workbench stands.
-    this.scopeNodes?.ensure([{ kind: PROJECT_SCOPE_KIND, id: projectId }]);
     this.dataMigrations.recordMigrated(projectId, createdAt);
-    await this.notifyProjectCreated(projectId);
     // Last, with the Project in place and its preinstalled modules listed: never a reason to roll
     // it back (the app seeds).
     await this.appSeeds.seedProject(projectId);

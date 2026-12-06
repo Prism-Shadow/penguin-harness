@@ -1,4 +1,4 @@
-/** 2-table VFS / 9P Scope namespace contract (ScopeInode + ScopeDentry). */
+/** VFS inode + dentry capability for Scope addressing (integer scope_id + soft-delete tombstones). */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { ScopeContainer } from "./scope.js";
 
@@ -19,7 +19,7 @@ export interface ScopeDentry {
   targetId: number;
 }
 
-@Interface("@prismshadow/penguin-server#ScopeNodes")
+@Interface()
 export abstract class ScopeNodes {
   abstract root(): ScopeInode;
   abstract walk(containers: readonly ScopeContainer[]): ScopeInode | null;
@@ -27,6 +27,5 @@ export abstract class ScopeNodes {
   abstract subtreeIds(id: number): number[];
   abstract tombstonedIds(kind: string, slug: string): number[];
   abstract ensure(containers: readonly ScopeContainer[]): ScopeInode;
-  abstract link(parentId: number, kind: string, slug: string, targetId: number): ScopeDentry;
   abstract unlink(parentId: number, kind: string, slug: string, at?: string): ScopeInode | null;
 }

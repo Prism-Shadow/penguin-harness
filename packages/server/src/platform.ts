@@ -202,11 +202,10 @@ import {
   Projects,
 } from "@prismshadow/penguin-library-project";
 import { ProjectScopeProviderBinding } from "@prismshadow/penguin-library-project/scope-provider";
-import { ScopeModule, ScopeNodes } from "@prismshadow/penguin-library-scope";
 import { ScopeNodesRepo } from "./services/scope-nodes.js";
 import { AgentRunDirsScopeParticipant } from "@prismshadow/penguin-library-agent";
-import { ServerDataRoot, ServerIdentity } from "@prismshadow/penguin-library-scope/server-identity";
-import { ServerDataRootProvider, ServerIdentityProvider } from "./services/server-identity.js";
+import { ScopeModule, ScopeNodes, ServerIdentity } from "@prismshadow/penguin-library-scope";
+import { ServerIdentityProvider } from "./services/server-identity.js";
 import {
   ModelOAuth,
   ModelPromotions,
@@ -351,7 +350,6 @@ export class Startup {
     ConfigPaths,
     RootDataLayout,
     ServerIdentityProvider,
-    ServerDataRootProvider,
   ],
   exports: [
     Config,
@@ -369,7 +367,6 @@ export class Startup {
     Paths,
     DataLayout,
     ServerIdentity,
-    ServerDataRoot,
   ],
 })
 export class RuntimeModule {}

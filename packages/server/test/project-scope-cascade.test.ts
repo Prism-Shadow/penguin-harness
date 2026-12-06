@@ -2,10 +2,12 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { projectDir, projectRunDir } from "@prismshadow/penguin-core";
-import { readStoredServerId } from "@prismshadow/penguin-library-scope/server-identity";
-import type { Scope } from "@prismshadow/penguin-library-scope/scope";
-import type { ScopeLifecycleContext } from "@prismshadow/penguin-library-scope/lifecycle";
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import {
+  readStoredServerId,
+  type Scope,
+  type ScopeLifecycleContext,
+  type ScopeNodes,
+} from "@prismshadow/penguin-library-scope";
 import {
   ObservabilityScopeParticipant,
   type UsageStore,

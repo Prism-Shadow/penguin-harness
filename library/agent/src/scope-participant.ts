@@ -1,6 +1,6 @@
 /** Removes workbench runtime files left behind after a purged Scope folder is deleted. */
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
+import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope";
 import type { AgentPaths } from "./ports.js";
 import { removeBelow } from "./workbench-dirs.js";
 

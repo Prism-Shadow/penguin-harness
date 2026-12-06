@@ -39,11 +39,12 @@ export function uniqueSessionId(): string {
 
 /** A standalone scope lookup for unit tests that construct SessionManager / routes without a full TestApp. */
 export function fakeScopeNodes(
-  defaultProjectId = "default_project",
+  ...projectIds: string[]
 ): Pick<ScopeNodes, "path" | "walk" | "ensure"> {
-  const byProject = new Map<string, number>([[defaultProjectId, 1]]);
-  const byId = new Map<number, string>([[1, defaultProjectId]]);
-  let nextId = 2;
+  const seeds = projectIds.length > 0 ? projectIds : ["default_project"];
+  const byProject = new Map<string, number>(seeds.map((id, i) => [id, i + 1]));
+  const byId = new Map<number, string>(seeds.map((id, i) => [i + 1, id]));
+  let nextId = seeds.length + 1;
   const inode = (id: number, projectId: string): ScopeInode => ({
     id,
     uid: `proj_${projectId}`,

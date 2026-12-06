@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-scope",
   "version": "0.2.20",
-  "description": "The L1 scope domain: the Scope and the dual ResourceRef/Qid resource identity (PRFC-0029), the 48-bit Base58 serverId and the self-routing 80-bit instance ids, the ScopeRegistry module with the providers and lifecycle slots every domain registers itself upward through, and the ScopeLayout contract. A library package - the server imports it; nothing here imports the server, and nothing here imports another library: L1a depends on @prismshadow/penguin-core and @scure/base alone.",
+  "description": "L1 scope primitives: 48-bit Base58 serverId, Scope addressing contract, ScopeRegistry layout slot, and ScopeLifecycle cascade slot.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -23,54 +23,6 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    },
-    "./base58": {
-      "types": "./dist/base58.d.ts",
-      "import": "./dist/base58.js"
-    },
-    "./server-id": {
-      "types": "./dist/server-id.d.ts",
-      "import": "./dist/server-id.js"
-    },
-    "./server-identity": {
-      "types": "./dist/server-identity.d.ts",
-      "import": "./dist/server-identity.js"
-    },
-    "./instance-id": {
-      "types": "./dist/instance-id.d.ts",
-      "import": "./dist/instance-id.js"
-    },
-    "./scope": {
-      "types": "./dist/scope.d.ts",
-      "import": "./dist/scope.js"
-    },
-    "./qid": {
-      "types": "./dist/qid.d.ts",
-      "import": "./dist/qid.js"
-    },
-    "./resource-ref": {
-      "types": "./dist/resource-ref.d.ts",
-      "import": "./dist/resource-ref.js"
-    },
-    "./provider": {
-      "types": "./dist/provider.d.ts",
-      "import": "./dist/provider.js"
-    },
-    "./registry": {
-      "types": "./dist/registry.d.ts",
-      "import": "./dist/registry.js"
-    },
-    "./lifecycle": {
-      "types": "./dist/lifecycle.d.ts",
-      "import": "./dist/lifecycle.js"
-    },
-    "./layout": {
-      "types": "./dist/layout.d.ts",
-      "import": "./dist/layout.js"
-    },
-    "./errors": {
-      "types": "./dist/errors.d.ts",
-      "import": "./dist/errors.js"
     }
   },
   "scripts": {

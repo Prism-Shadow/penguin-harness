@@ -1,4 +1,4 @@
-/** Persists the data root 48-bit Base58 serverId at <root>/server-id (PRFC-0029). */
+/** Persists and exposes the server's 48-bit Base58 serverId at `<root>/server-id`. */
 import fs from "node:fs";
 import path from "node:path";
 import { Interface } from "@prismshadow/penguin-core/kernel";
@@ -49,9 +49,4 @@ export function ensureServerId(root: string): string | null {
 @Interface()
 export abstract class ServerIdentity {
   abstract readonly serverId: string;
-}
-
-@Interface()
-export abstract class ServerDataRoot {
-  abstract readonly root: string;
 }

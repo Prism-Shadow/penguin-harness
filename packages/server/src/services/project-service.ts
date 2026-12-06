@@ -16,9 +16,7 @@ import type {
   ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
-import type { ScopeLifecycle } from "@prismshadow/penguin-library-scope/lifecycle";
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
-import type { ScopeRegistry } from "@prismshadow/penguin-library-scope/registry";
+import type { ScopeLifecycle, ScopeNodes, ScopeRegistry } from "@prismshadow/penguin-library-scope";
 import type { Users } from "@prismshadow/penguin-library-auth";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { ProjectService } from "@prismshadow/penguin-library-project/project-service";

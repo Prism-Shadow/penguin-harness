@@ -133,8 +133,11 @@ import {
   type Opaque,
   Bind,
 } from "@prismshadow/penguin-core/kernel";
-import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
-import { scopeContainerOf } from "@prismshadow/penguin-library-scope/scope";
+import {
+  type ScopeLifecycleParticipant,
+  scopeContainerOf,
+  type ScopeNodes,
+} from "@prismshadow/penguin-library-scope";
 import { Sandbox, SandboxModule } from "../sandbox/service.js";
 import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
 import { SANDBOX_GROUP } from "../sandbox/settings-store.js";
@@ -175,7 +178,6 @@ import type {
 } from "@prismshadow/penguin-library-trace";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
-import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { MODELSCOPE_PROVIDER_ID } from "../model-catalog/catalog.js";

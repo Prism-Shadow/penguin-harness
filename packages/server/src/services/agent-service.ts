@@ -13,8 +13,10 @@ import {
   McpServerNameTakenError,
   provisionProjectAgents,
 } from "@prismshadow/penguin-core";
-import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
-import { scopeContainerOf } from "@prismshadow/penguin-library-scope/scope";
+import {
+  type ScopeLifecycleParticipant,
+  scopeContainerOf,
+} from "@prismshadow/penguin-library-scope";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
