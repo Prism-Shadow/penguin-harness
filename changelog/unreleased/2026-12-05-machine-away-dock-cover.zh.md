@@ -3,6 +3,7 @@
 - **Date:** 2026-12-05
 - **Type:** feature
 - **Scope:** `web`, `ui`, `terminal`, `browser`
+- **PR:** [#2065](https://github.com/Prism-Shadow/penguin-harness/pull/2065)
 
 [English](2026-12-05-machine-away-dock-cover.md)
 
