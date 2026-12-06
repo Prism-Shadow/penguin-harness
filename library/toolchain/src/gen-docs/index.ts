@@ -28,6 +28,15 @@ export {
   resolveIdentDecl,
 } from "./extract-apis.js";
 export type { ExtractedCliOption } from "./extract-apis.js";
+export {
+  mergeHonoPath,
+  renderCliPageMd,
+  renderHttpPageMd,
+  renderIfacePageMd,
+  renderMembersSectionMd,
+  renderNodePageMd,
+} from "./render.js";
+export type { MdNodePageInput, MdPageMember } from "./render.js";
 export type { GenDocsOptions } from "./types.js";
 
 interface DocsOpts {
