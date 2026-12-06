@@ -10,11 +10,9 @@ import {
 import { readInterfaceProject } from "../gen-ifaces/project.js";
 import type { Ts } from "../gen-ifaces/types.js";
 import {
+  extractClassCliInfo,
   extractClassHttpEndpoints,
-  extractCommanderInfo,
-  findBoundTargetIdentifiers,
   lineOf,
-  resolveIdentDecl,
   strLiteralOf,
 } from "./extract-apis.js";
 import { extractFileTopJsDoc, extractJsDoc, extractWorkbenches } from "./extract-workbenches.js";
@@ -243,6 +241,10 @@ export function extractPackageDocs(
           });
         }
 
+        const totalCliEntries = CLI_SLOTS.reduce((acc, s) => {
+          const list = node.contributes[s];
+          return acc + (Array.isArray(list) ? list.length : 0);
+        }, 0);
         for (const slot of CLI_SLOTS) {
           const rawCli = node.contributes[slot];
           if (!Array.isArray(rawCli)) continue;
@@ -253,41 +255,27 @@ export function extractPackageDocs(
             const sum = e.summary as { en?: string } | string | undefined;
             const brief = typeof sum === "string" ? sum : (sum?.en ?? node.doc.summary);
             const rootSegs = cmdName.split(".").filter(Boolean);
-            const rawSub: string[] = [];
-            const rawOpts: Array<{ flag: string; desc: string; required?: boolean }> = [];
-            if (clsDecl) {
-              const entryId = String(e.id ?? "");
-              const matchingBinds = node.binds.filter((b) => !entryId || b.id === entryId);
-              const fields = new Set(
-                (matchingBinds.length > 0 ? matchingBinds : node.binds).map((b) => b.field),
-              );
-              for (const ident of findBoundTargetIdentifiers(tsMod, clsDecl, fields, sf)) {
-                const decl = resolveIdentDecl(tsMod, ident, checker);
-                if (!decl || decl.getSourceFile().isDeclarationFile) continue;
-                const info = extractCommanderInfo(tsMod, decl, checker, rootSegs);
-                rawSub.push(...info.commands);
-                rawOpts.push(
-                  ...info.options.map((o) => ({
-                    flag: o.flag,
-                    desc: o.desc,
-                    ...(o.required ? { required: true } : {}),
-                  })),
-                );
-              }
-              const clsInfo = extractCommanderInfo(tsMod, clsDecl, checker, rootSegs);
-              rawSub.push(...clsInfo.commands);
-              rawOpts.push(
-                ...clsInfo.options.map((o) => ({
-                  flag: o.flag,
-                  desc: o.desc,
-                  ...(o.required ? { required: true } : {}),
-                })),
-              );
-            }
+            const entryId = String(e.id ?? "");
+            const info = clsDecl
+              ? extractClassCliInfo(
+                  tsMod,
+                  clsDecl,
+                  sf,
+                  node.binds,
+                  entryId,
+                  rootSegs,
+                  totalCliEntries === 1,
+                  checker,
+                )
+              : { commands: [], options: [], descriptions: [] };
             const seenOpt = new Set<string>();
-            const options = rawOpts.filter(
-              (o) => !seenOpt.has(o.flag) && Boolean(seenOpt.add(o.flag)),
-            );
+            const options = info.options
+              .filter((o) => !seenOpt.has(o.flag) && Boolean(seenOpt.add(o.flag)))
+              .map((o) => ({
+                flag: o.flag,
+                desc: o.desc,
+                ...(o.required ? { required: true } : {}),
+              }));
             cliByKey.set(cmdName, {
               name: cmdName,
               slug: allocSlug(usedSlugs.cli, cmdName),
@@ -295,7 +283,7 @@ export function extractPackageDocs(
               file: node.file,
               line: node.line,
               brief,
-              subcommands: [...new Set(rawSub)],
+              subcommands: [...new Set(info.commands)],
               options,
             });
           }

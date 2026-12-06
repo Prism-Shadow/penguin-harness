@@ -1,8 +1,12 @@
-import { extractEndpoints } from "@prismshadow/penguin-library-toolchain/gen-docs";
+import {
+  collectExprIdentifiers,
+  extractEndpoints,
+  findBoundTargetExpressions,
+} from "@prismshadow/penguin-library-toolchain/gen-docs";
 import ts from "typescript";
 import { extractFileTopJsDoc, extractJsDoc, slugOf } from "../jsdoc.js";
 import type { ComponentRecord, HttpContribRecord, HttpEndpoint, ModuleRecord } from "../types.js";
-import { findBoundTargetIdentifiers, resolveIdentifierDecl, toPosixRel } from "./ast-utils.js";
+import { resolveIdentifierDecl, toPosixRel } from "./ast-utils.js";
 
 export function extractEndpointsFromNode(
   root: ts.Node,
@@ -84,24 +88,27 @@ export function extractHttpContribs(params: {
           entryId: entry.id || undefined,
         };
         if (fields.size > 0) {
-          for (const ident of findBoundTargetIdentifiers(clsNode, fields, sf)) {
-            const decl = resolveIdentifierDecl(ident, checker);
-            if (!decl) continue;
-            const declSf = decl.getSourceFile();
-            if (!doc.summary.trim()) {
-              const declDoc = extractJsDoc(decl, declSf);
-              if (declDoc.summary.trim()) {
-                doc = declDoc;
-              } else if ((httpCountByFile.get(node.file) ?? 0) === 1) {
-                const topDoc = extractFileTopJsDoc(declSf);
-                if (topDoc.summary.trim()) doc = topDoc;
+          for (const expr of findBoundTargetExpressions(ts, clsNode, fields, sf)) {
+            addEndpoints(extractEndpointsFromNode(expr, sf, checker), meta);
+            for (const ident of collectExprIdentifiers(ts, expr)) {
+              const decl = resolveIdentifierDecl(ident, checker);
+              if (!decl || decl.getSourceFile().isDeclarationFile) continue;
+              const declSf = decl.getSourceFile();
+              if (!doc.summary.trim()) {
+                const declDoc = extractJsDoc(decl, declSf);
+                if (declDoc.summary.trim()) {
+                  doc = declDoc;
+                } else if ((httpCountByFile.get(node.file) ?? 0) === 1) {
+                  const topDoc = extractFileTopJsDoc(declSf);
+                  if (topDoc.summary.trim()) doc = topDoc;
+                }
               }
+              const declRel = toPosixRel(repo, declSf.fileName);
+              addEndpoints(extractEndpointsFromNode(decl, declSf, checker), {
+                ...meta,
+                fileOverride: declRel !== node.file ? declRel : undefined,
+              });
             }
-            const declRel = toPosixRel(repo, declSf.fileName);
-            addEndpoints(extractEndpointsFromNode(decl, declSf, checker), {
-              ...meta,
-              fileOverride: declRel !== node.file ? declRel : undefined,
-            });
           }
         }
       }

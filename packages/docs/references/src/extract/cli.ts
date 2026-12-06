@@ -1,8 +1,10 @@
-import { extractCommanderInfo as extractCommanderInfoAst } from "@prismshadow/penguin-library-toolchain/gen-docs";
+import {
+  extractClassCliInfo,
+  extractCommanderInfo as extractCommanderInfoAst,
+} from "@prismshadow/penguin-library-toolchain/gen-docs";
 import ts from "typescript";
 import { EMPTY_DOC, extractFileTopJsDoc, slugOf } from "../jsdoc.js";
 import type { CliCommandRecord, CliOption, ComponentRecord, ModuleRecord } from "../types.js";
-import { findBoundTargetIdentifiers, resolveIdentifierDecl } from "./ast-utils.js";
 
 const CLI_SLOT_KEYS = [
   "CliCommandsModule.commands",
@@ -58,6 +60,10 @@ export function extractCliCommands(params: {
   }
 
   for (const node of allNodes) {
+    const totalCliEntries = CLI_SLOT_KEYS.reduce((acc, s) => {
+      const l = node.contributes[s];
+      return acc + (Array.isArray(l) ? l.length : 0);
+    }, 0);
     for (const sk of CLI_SLOT_KEYS) {
       const list = node.contributes[sk];
       if (!Array.isArray(list)) continue;
@@ -72,31 +78,23 @@ export function extractCliCommands(params: {
         const entryId = String(entry.id ?? "");
         const rootSegs = key.split(".").filter(Boolean);
 
-        let cmdInfo = {
-          commands: [] as string[],
-          options: [] as CliOption[],
-          descriptions: [] as string[],
-        };
-        if (sf && clsNode) {
-          const matchingBinds = node.binds.filter((b) => !entryId || b.id === entryId);
-          const bindFields = new Set(
-            (matchingBinds.length > 0 ? matchingBinds : node.binds).map((b) => b.field),
-          );
-          for (const ident of findBoundTargetIdentifiers(clsNode, bindFields, sf)) {
-            const decl = resolveIdentifierDecl(ident, checker);
-            if (!decl) continue;
-            const info = extractCommanderInfo(decl, checker, rootSegs);
-            cmdInfo.commands.push(...info.commands);
-            cmdInfo.options.push(...info.options);
-            cmdInfo.descriptions.push(...info.descriptions);
-          }
-          if (cmdInfo.commands.length === 0 && cmdInfo.options.length === 0) {
-            const clsInfo = extractCommanderInfo(clsNode, checker, rootSegs);
-            cmdInfo.commands.push(...clsInfo.commands);
-            cmdInfo.options.push(...clsInfo.options);
-            cmdInfo.descriptions.push(...clsInfo.descriptions);
-          }
-        }
+        let cmdInfo =
+          sf && clsNode
+            ? extractClassCliInfo(
+                ts,
+                clsNode,
+                sf,
+                node.binds,
+                entryId,
+                rootSegs,
+                totalCliEntries === 1,
+                checker,
+              )
+            : {
+                commands: [] as string[],
+                options: [] as CliOption[],
+                descriptions: [] as string[],
+              };
         if (cmdInfo.commands.length === 0 && cmdInfo.options.length === 0 && sf && isSoleInFile) {
           cmdInfo = extractCommanderInfo(sf, checker, rootSegs);
         }

@@ -41,7 +41,7 @@ function readGuideMeta(contentDir: string, slug: string): { title: string; descr
 const KNOWN_GUIDE_SLUGS = new Set(DOC_SLUGS);
 
 /** Rewrite website-root guide links (`](/slug)` / `](/slug#anchor)`) to local relative `.md` links using mdast (skips all code/blockquotes accurately). */
-function rewriteLocalGuideLinks(markdown: string): string {
+export function rewriteLocalGuideLinks(markdown: string): string {
   const edits: Array<{ start: number; end: number; replacement: string }> = [];
   visit(fromMarkdown(markdown), "link", (node) => {
     const m = /^\/([a-z0-9-]+)(#[^)\s]+)?$/.exec(node.url);
@@ -50,7 +50,8 @@ function rewriteLocalGuideLinks(markdown: string): string {
     const end = node.position?.end.offset;
     if (start === undefined || end === undefined) return;
     const slice = markdown.slice(start, end);
-    const destStart = slice.indexOf("](");
+    const labelEnd = (node.children.at(-1)?.position?.end.offset ?? start + 1) - start;
+    const destStart = slice.indexOf("](", Math.max(1, labelEnd));
     if (destStart === -1) return;
     const afterOpen = destStart + 2;
     const destEnd = slice.slice(afterOpen).search(/[\s)]/);

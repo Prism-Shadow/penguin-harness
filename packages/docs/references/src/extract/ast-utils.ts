@@ -1,8 +1,4 @@
-import {
-  findBoundTargetIdentifiers as findBoundTargetIdentifiersAst,
-  lineOf,
-  resolveIdentDecl,
-} from "@prismshadow/penguin-library-toolchain/gen-docs";
+import { lineOf, resolveIdentDecl } from "@prismshadow/penguin-library-toolchain/gen-docs";
 import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
@@ -536,12 +532,4 @@ export function extractClassDecl(
     }
   }
   return bodyLines.length ? `${header} {\n${bodyLines.join("\n")}\n}` : `${header} {}`;
-}
-
-export function findBoundTargetIdentifiers(
-  clsNode: ts.ClassDeclaration,
-  bindFields: ReadonlySet<string>,
-  sf: ts.SourceFile,
-): ts.Identifier[] {
-  return findBoundTargetIdentifiersAst(ts, clsNode, bindFields, sf);
 }

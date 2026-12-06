@@ -42,7 +42,9 @@ export default defineConfig([
     // (hmr, the CLI, the library) bundle against them from its dist, and a fresh checkout has
     // no earlier declarations to fall back on.
     dts: true,
-    clean: true,
+    // `package.json` `"build"` cleans `dist/` once before running tsup so the two concurrent
+    // configs below never race on cleanup and watch rebuilds never wipe `dist/penguin-kit/cli.js`.
+    clean: false,
     sourcemap: true,
     define: buildGitDefine(),
     // @prismshadow/skills (the vendored SKILL.md parser and its writer) is a devDependency bundled

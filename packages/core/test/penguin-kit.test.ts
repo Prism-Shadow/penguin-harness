@@ -102,12 +102,14 @@ describe("penguin-kit CLI (alias: pek)", () => {
       expect(typo.status).toBe(2);
       expect(typo.stderr).toContain("Did you mean build?");
 
-      // Verify the published ESM bundle (when built) executes without CJS require failures.
-      if (fs.existsSync(DIST_CLI)) {
-        const bundled = spawnSync(process.execPath, [DIST_CLI, "--help"], { encoding: "utf8" });
-        expect(bundled.status, bundled.stderr).toBe(0);
-        expect(bundled.stdout).toContain("penguin-kit");
-      }
+      // Verify the published ESM bundle exists and executes without CJS require failures.
+      expect(
+        fs.existsSync(DIST_CLI),
+        "dist/penguin-kit/cli.js missing; core build must emit the standalone CLI bundle",
+      ).toBe(true);
+      const bundled = spawnSync(process.execPath, [DIST_CLI, "--help"], { encoding: "utf8" });
+      expect(bundled.status, bundled.stderr).toBe(0);
+      expect(bundled.stdout).toContain("penguin-kit");
     },
     SPAWN_BUDGET,
   );

@@ -5,6 +5,7 @@ import ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
 import { parseWorkbenchPackageJson, pluginSlugOf, slugOf } from "../src/docs-schema.js";
 import {
+  extractClassCliInfo,
   extractClassHttpEndpoints,
   extractCommanderInfo,
   extractEndpoints,
@@ -156,6 +157,103 @@ describe("toolchain AST extractors", () => {
       { flag: "--json", desc: "Emit JSON", required: false, command: "tools i2t status" },
     ]);
     expect(slugOf("QQTransportHandle")).toBe("qq-transport-handle");
+  });
+
+  it("isolates sibling CLI commands on one class and narrows switch branches on factory literal args", () => {
+    const { root, program, checker } = createProgramFromFiles({
+      "cli.ts": `
+        function declareOperation(node: any, op: string) {
+          switch (op) {
+            case "t2t":
+              node.argument("<text...>", "Text");
+              break;
+            case "i2t":
+              node.requiredOption("--image <file>", "Image").option("--prompt <text>", "Prompt");
+              break;
+            case "s2t":
+              node.requiredOption("--audio <file>", "Audio");
+              break;
+          }
+          return node.option("--json", "JSON").option("--detach", "Detach");
+        }
+        export function operationCommand(tools: any, op: string) {
+          return {
+            register(command: any) {
+              declareOperation(command as unknown as any, op).action(async () => {});
+            },
+          };
+        }
+        export class MixedCommands {
+          t2tCli: any;
+          i2tCli: any;
+          inlineCli: any;
+          setup() {
+            const get = () => ({});
+            this.t2tCli = operationCommand(get, "t2t");
+            this.i2tCli = operationCommand(get, "i2t");
+            this.inlineCli = {
+              register(cmd: any) {
+                cmd.command("prune").option("--dry-run", "Dry run");
+              },
+            };
+          }
+        }
+      `,
+    });
+    const sf = program.getSourceFile(path.join(root, "cli.ts"))!;
+    const cls = sf.statements.find(ts.isClassDeclaration)!;
+    const binds = [
+      { field: "t2tCli", id: "tools.t2t" },
+      { field: "i2tCli", id: "tools.i2t" },
+      { field: "inlineCli", id: "tools.inline" },
+    ];
+
+    const t2t = extractClassCliInfo(
+      ts,
+      cls,
+      sf,
+      binds,
+      "tools.t2t",
+      ["tools", "t2t"],
+      false,
+      checker,
+    );
+    expect(t2t.commands).toEqual([]);
+    expect(t2t.options.map((o) => `${o.flag}${o.required ? "!" : ""}`)).toEqual([
+      "--json",
+      "--detach",
+    ]);
+
+    const i2t = extractClassCliInfo(
+      ts,
+      cls,
+      sf,
+      binds,
+      "tools.i2t",
+      ["tools", "i2t"],
+      false,
+      checker,
+    );
+    expect(i2t.commands).toEqual([]);
+    expect(i2t.options.map((o) => `${o.flag}${o.required ? "!" : ""}`)).toEqual([
+      "--image <file>!",
+      "--prompt <text>",
+      "--json",
+      "--detach",
+    ]);
+
+    const inline = extractClassCliInfo(
+      ts,
+      cls,
+      sf,
+      binds,
+      "tools.inline",
+      ["tools", "inline"],
+      false,
+      checker,
+    );
+    expect(inline.commands).toEqual(["tools inline prune"]);
+    expect(inline.options.map((o) => o.flag)).toEqual(["--dry-run"]);
   });
 
   it("produces collision-free Windows-safe plugin slugs and normalizes workbench manifests", () => {
