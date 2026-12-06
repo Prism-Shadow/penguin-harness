@@ -3,6 +3,7 @@
 - **Date:** 2026-12-05
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2064](https://github.com/Prism-Shadow/penguin-harness/pull/2064)
 
 [English](2026-12-05-remote-dock-tab-replace.md)
 
