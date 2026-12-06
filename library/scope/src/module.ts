@@ -1,65 +1,49 @@
-/**
- * The ScopeModule: the DI module owning the scope domain's two slots (see
- * ScopeRegistrySlots) and providing the two services the rest of the tree reads scopes
- * through. The server mounts it as a tree node; domains contribute upward — `project`
- * first, then whoever addresses resources by scope after it — and this module stays a leaf
- * that imports none of them.
- *
- * A contribution's data and its bound code must agree (the provider's `kind` against the
- * contribution's `kind`); a mismatch is a boot error, not a silent half-registration.
- */
+/** ScopeModule: binds ScopeModule.providers and ScopeModule.lifecycle slots into ScopeRegistry & ScopeLifecycle. */
 import { Module, Provide, type ClassCtx } from "@prismshadow/penguin-core/kernel";
 import {
-  DefaultScopeRegistry,
-  type RegisteredScopeProvider,
-  type ScopeRegistry,
-} from "./registry.js";
-import {
   DefaultScopeLifecycle,
+  ScopeLifecycle,
   type RegisteredLifecycleParticipant,
-  type ScopeLifecycle,
   type ScopeLifecycleParticipant,
 } from "./lifecycle.js";
 import type { ScopeProvider } from "./provider.js";
+import { DefaultScopeRegistry, ScopeRegistry, type RegisteredScopeProvider } from "./registry.js";
 
 @Module({})
 export class ScopeModule {
   @Provide() registry!: ScopeRegistry;
   @Provide() lifecycle!: ScopeLifecycle;
 
-  setup({ contributions }: ClassCtx) {
-    const providers: RegisteredScopeProvider[] = (contributions.providers ?? []).map(
-      (contribution) => {
-        const kind = contribution.data.kind;
-        if (typeof kind !== "string") {
-          throw new Error(
-            `ScopeModule: contribution '${contribution.id}' to ScopeModule.providers from ${contribution.from} must carry a string 'kind'`,
-          );
-        }
-        const provider = contribution.code as ScopeProvider;
-        if (provider.kind !== kind) {
-          throw new Error(
-            `ScopeModule: contribution '${contribution.id}' declares the kind '${kind}' but its provider carries '${provider.kind}'`,
-          );
-        }
-        return { id: contribution.id, from: contribution.from, kind, provider };
-      },
-    );
-    const participants: RegisteredLifecycleParticipant[] = (contributions.lifecycle ?? []).map(
-      (contribution) => {
-        const label = contribution.data.label;
+  setup(ctx: ClassCtx) {
+    const contributions = ctx.contributions;
+    const providers: RegisteredScopeProvider[] = (contributions.providers ?? []).map((c) => {
+      const kind = c.data.kind;
+      if (typeof kind !== "string" || kind.length === 0) {
+        throw new Error(
+          `ScopeModule: contribution '${c.id}' from ${c.from} needs a non-empty string 'kind'`,
+        );
+      }
+      const provider = c.code as ScopeProvider;
+      if (provider.kind !== kind) {
+        throw new Error(
+          `ScopeModule: contribution '${c.id}' declared kind '${kind}', provider owns '${provider.kind}'`,
+        );
+      }
+      return { id: c.id, from: c.from, kind, provider };
+    });
+    const participants: RegisteredLifecycleParticipant[] = (contributions.lifecycle ?? [])
+      .map((c, index) => {
+        const label = c.data.label;
         if (typeof label !== "string") {
           throw new Error(
-            `ScopeModule: contribution '${contribution.id}' to ScopeModule.lifecycle from ${contribution.from} must carry a string 'label'`,
+            `ScopeModule: contribution '${c.id}' from ${c.from} needs a string 'label'`,
           );
         }
-        return {
-          id: contribution.id,
-          label,
-          participant: contribution.code as ScopeLifecycleParticipant,
-        };
-      },
-    );
+        const order = typeof c.data.order === "number" ? c.data.order : 100;
+        return { id: c.id, label, order, index, participant: c.code as ScopeLifecycleParticipant };
+      })
+      .sort((a, b) => a.order - b.order || a.index - b.index)
+      .map(({ id, label, order, participant }) => ({ id, label, order, participant }));
     this.registry = new DefaultScopeRegistry(providers);
     this.lifecycle = new DefaultScopeLifecycle(participants);
   }
