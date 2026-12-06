@@ -67,6 +67,7 @@ export interface ExtractedHttp {
     file?: string;
     line: number;
     mountPrefix?: string;
+    entryId?: string;
   }>;
 }
 

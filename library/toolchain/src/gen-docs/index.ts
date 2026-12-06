@@ -21,12 +21,10 @@ import { renderPackageDocs } from "./render.js";
 import type { GenDocsOptions } from "./types.js";
 
 export {
-  collectExprIdentifiers,
   extractClassCliInfo,
+  extractClassHttpEndpoints,
   extractCommanderInfo,
   extractEndpoints,
-  findBoundTargetExpressions,
-  findBoundTargetIdentifiers,
   lineOf,
   resolveIdentDecl,
 } from "./extract-apis.js";

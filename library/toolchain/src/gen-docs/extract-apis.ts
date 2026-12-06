@@ -2,7 +2,7 @@ import path from "node:path";
 import type ts from "typescript";
 import { unwrap } from "../gen-ifaces/literals.js";
 import type { Ts } from "../gen-ifaces/types.js";
-import type { ExtractedHttp, ExtractedNode } from "./types.js";
+import type { ExtractedHttp } from "./types.js";
 
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "ALL", "HEAD", "OPTIONS"]);
 
@@ -142,8 +142,7 @@ function propKeyText(tsMod: Ts, nameNode: ts.PropertyName, sf: ts.SourceFile): s
   return nameNode.getText(sf);
 }
 
-/** Collect identifiers referenced by a bound field RHS expression (calls, factories, objects). */
-export function collectExprIdentifiers(
+function collectExprIdentifiers(
   tsMod: Ts,
   expr: ts.Expression,
   idents: ts.Identifier[] = [],
@@ -176,8 +175,7 @@ export function collectExprIdentifiers(
   return idents;
 }
 
-/** Collect RHS expressions assigned to or initializing a class's `@Bind` fields. */
-export function findBoundTargetExpressions(
+function findBoundTargetExpressions(
   tsMod: Ts,
   clsNode: ts.ClassDeclaration,
   bindFields: ReadonlySet<string>,
@@ -224,79 +222,67 @@ export function findBoundTargetExpressions(
   return exprs;
 }
 
-/** Collect identifiers referenced by `@Bind` field initializers and `this.<field> = ...` assignments. */
-export function findBoundTargetIdentifiers(
-  tsMod: Ts,
-  clsNode: ts.ClassDeclaration,
-  bindFields: ReadonlySet<string>,
-  sf: ts.SourceFile,
-): ts.Identifier[] {
-  const idents: ts.Identifier[] = [];
-  for (const expr of findBoundTargetExpressions(tsMod, clsNode, bindFields, sf)) {
-    collectExprIdentifiers(tsMod, expr, idents);
-  }
-  return idents;
-}
-
 /** Resolve all HTTP endpoints mounted by a `@Module`/`@Component` class's `HttpModule.routes`. */
 export function extractClassHttpEndpoints(
   tsMod: Ts,
   clsDecl: ts.ClassDeclaration | undefined,
   sf: ts.SourceFile,
-  pkgRoot: string,
-  binds: ExtractedNode["binds"],
-  entries: ExtractedHttp["entries"],
+  rootDir: string,
+  binds: ReadonlyArray<{ field: string; id: string }>,
+  entries: ReadonlyArray<{ id: string; prefix: string; auth: string }>,
   soleNodeInFile: boolean,
   checker: ts.TypeChecker,
+  onResolvedDecl?: (decl: ts.Declaration, declSf: ts.SourceFile) => void,
 ): ExtractedHttp["endpoints"] {
   const endpoints: ExtractedHttp["endpoints"] = [];
   const seen = new Set<string>();
+  const ownerRel = path.relative(rootDir, sf.fileName).split(path.sep).join("/");
   const pushEps = (
     list: Array<{ method: string; path: string; line: number }>,
-    mountPrefix?: string,
-    auth?: string,
+    entry: { id: string; prefix: string; auth: string },
     file?: string,
   ) => {
+    const fileOverride = file && file !== ownerRel ? file : undefined;
     for (const ep of list) {
-      const k = `${mountPrefix ?? ""} ${auth ?? ""} ${ep.method} ${ep.path}`;
+      const k = `${entry.id} ${entry.prefix} ${entry.auth} ${ep.method} ${ep.path}`;
       if (seen.has(k)) continue;
       seen.add(k);
       endpoints.push({
         ...ep,
-        ...(mountPrefix ? { mountPrefix } : {}),
-        ...(auth ? { auth } : {}),
-        ...(file ? { file } : {}),
+        ...(entry.prefix ? { mountPrefix: entry.prefix } : {}),
+        ...(entry.auth ? { auth: entry.auth } : {}),
+        ...(entry.id ? { entryId: entry.id } : {}),
+        ...(fileOverride ? { file: fileOverride } : {}),
       });
     }
   };
-  if (!clsDecl) return endpoints;
-
-  for (const entry of entries) {
-    const matchingBinds = binds.filter((b) => entry.id && b.id === entry.id);
-    const fields = new Set(
-      (matchingBinds.length > 0 ? matchingBinds : entries.length === 1 ? binds : []).map(
-        (b) => b.field,
-      ),
-    );
-    if (fields.size === 0) continue;
-    for (const expr of findBoundTargetExpressions(tsMod, clsDecl, fields, sf)) {
-      pushEps(extractEndpoints(tsMod, expr, sf, checker), entry.prefix, entry.auth);
-      const idents: ts.Identifier[] = [];
-      collectExprIdentifiers(tsMod, expr, idents);
-      for (const ident of idents) {
-        const decl = resolveIdentDecl(tsMod, ident, checker);
-        if (!decl || decl.getSourceFile().isDeclarationFile) continue;
-        const declSf = decl.getSourceFile();
-        const relFile = path.relative(pkgRoot, declSf.fileName).split(path.sep).join("/");
-        pushEps(extractEndpoints(tsMod, decl, declSf, checker), entry.prefix, entry.auth, relFile);
+  if (clsDecl) {
+    for (const entry of entries) {
+      const matchingBinds = binds.filter((b) => entry.id && b.id === entry.id);
+      const fields = new Set(
+        (matchingBinds.length > 0 ? matchingBinds : entries.length === 1 ? binds : []).map(
+          (b) => b.field,
+        ),
+      );
+      if (fields.size === 0) continue;
+      for (const expr of findBoundTargetExpressions(tsMod, clsDecl, fields, sf)) {
+        pushEps(extractEndpoints(tsMod, expr, sf, checker), entry);
+        for (const ident of collectExprIdentifiers(tsMod, expr)) {
+          const decl = resolveIdentDecl(tsMod, ident, checker);
+          if (!decl || decl.getSourceFile().isDeclarationFile) continue;
+          const declSf = decl.getSourceFile();
+          onResolvedDecl?.(decl, declSf);
+          const relFile = path.relative(rootDir, declSf.fileName).split(path.sep).join("/");
+          pushEps(extractEndpoints(tsMod, decl, declSf, checker), entry, relFile);
+        }
       }
     }
   }
   if (entries.length === 1) {
     const only = entries[0]!;
-    pushEps(extractEndpoints(tsMod, clsDecl, sf, checker), only.prefix, only.auth);
+    if (clsDecl) pushEps(extractEndpoints(tsMod, clsDecl, sf, checker), only);
     if (endpoints.length === 0 && soleNodeInFile) {
-      pushEps(extractEndpoints(tsMod, sf, sf, checker), only.prefix, only.auth);
+      pushEps(extractEndpoints(tsMod, sf, sf, checker), only);
     }
   }
   return endpoints;
@@ -356,41 +342,10 @@ function paramsOfDecl(tsMod: Ts, decl: ts.Node): ts.NodeArray<ts.ParameterDeclar
   return undefined;
 }
 
-function evalStaticString(
-  tsMod: Ts,
-  expr: ts.Expression | undefined,
-  checker: ts.TypeChecker,
-  constParams: ReadonlyMap<string, string>,
-): string | null {
-  if (!expr) return null;
-  const u = unwrap(tsMod, expr);
-  if (tsMod.isIdentifier(u) && constParams.has(u.text)) return constParams.get(u.text)!;
-  const v = evalStaticValue(tsMod, u, checker);
-  return typeof v === "string" ? v : null;
-}
-
-function bindCallConstParams(
-  tsMod: Ts,
-  call: ts.CallExpression,
-  targetDecl: ts.Declaration,
-  checker: ts.TypeChecker,
-  constParams: ReadonlyMap<string, string>,
-): Map<string, string> {
-  const next = new Map<string, string>();
-  const params = paramsOfDecl(tsMod, targetDecl);
-  if (!params) return next;
-  for (let i = 0; i < params.length && i < call.arguments.length; i++) {
-    const param = params[i]!;
-    if (!tsMod.isIdentifier(param.name)) continue;
-    const val = evalStaticString(tsMod, call.arguments[i], checker, constParams);
-    if (val !== null) next.set(param.name.text, val);
-  }
-  return next;
-}
-
 /**
- * Extract Commander subcommands, options, and descriptions from a CLI command registration AST.
- * Shared by `penguin-kit docs` and `packages/docs` reference builds.
+ * Shallow AST extractor for Commander subcommands, options, and descriptions.
+ * Skips `switch` bodies rather than guessing runtime branches so parameterized factories
+ * (e.g. `operationCommand(get, op)`) never attribute sibling-branch flags to the wrong command.
  */
 export function extractCommanderInfo(
   tsMod: Ts,
@@ -400,18 +355,10 @@ export function extractCommanderInfo(
   visited = new Set<string>(),
   depth = 0,
   cmdParamIdx = 0,
-  constParams: ReadonlyMap<string, string> = new Map(),
 ): { commands: string[]; options: ExtractedCliOption[]; descriptions: string[] } {
   if (depth > 6) return { commands: [], options: [], descriptions: [] };
   const sf = root.getSourceFile();
-  const paramSig =
-    constParams.size > 0
-      ? [...constParams.entries()]
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([k, v]) => `${k}=${v}`)
-          .join("\0")
-      : "";
-  const visitKey = `${sf.fileName}:${root.pos}:${rootSegments.join("\0")}:${cmdParamIdx}:${paramSig}`;
+  const visitKey = `${sf.fileName}:${root.pos}:${rootSegments.join("\0")}:${cmdParamIdx}`;
   if (visited.has(visitKey)) return { commands: [], options: [], descriptions: [] };
   visited.add(visitKey);
 
@@ -421,10 +368,8 @@ export function extractCommanderInfo(
   const varPaths = new Map<string, readonly string[]>();
 
   const rootParams = paramsOfDecl(tsMod, root);
-  if (rootParams) {
-    const param = rootParams[cmdParamIdx];
-    if (param && tsMod.isIdentifier(param.name)) varPaths.set(param.name.text, rootSegments);
-  }
+  const seeded = rootParams?.[cmdParamIdx];
+  if (seeded && tsMod.isIdentifier(seeded.name)) varPaths.set(seeded.name.text, rootSegments);
 
   const resolveExprPath = (expr: ts.Expression): readonly string[] | null => {
     const u = unwrap(tsMod, expr);
@@ -473,67 +418,9 @@ export function extractCommanderInfo(
   };
 
   const visit = (node: ts.Node): void => {
-    if (tsMod.isSwitchStatement(node)) {
-      const disc = evalStaticString(tsMod, node.expression, checker, constParams);
-      if (disc !== null) {
-        const clauses = node.caseBlock.clauses;
-        let matchIdx = -1;
-        let defaultIdx = -1;
-        let allStatic = true;
-        for (let i = 0; i < clauses.length; i++) {
-          const c = clauses[i]!;
-          if (tsMod.isDefaultClause(c)) {
-            defaultIdx = i;
-          } else {
-            const cv = evalStaticString(tsMod, c.expression, checker, constParams);
-            if (cv === null) allStatic = false;
-            else if (cv === disc && matchIdx === -1) matchIdx = i;
-          }
-        }
-        const startIdx = matchIdx !== -1 ? matchIdx : allStatic ? defaultIdx : -1;
-        if (startIdx !== -1 || (matchIdx === -1 && allStatic && defaultIdx === -1)) {
-          if (startIdx !== -1) {
-            for (let i = startIdx; i < clauses.length; i++) {
-              const stmts = clauses[i]!.statements;
-              for (const s of stmts) visit(s);
-              if (
-                stmts.some(
-                  (s) =>
-                    tsMod.isBreakStatement(s) ||
-                    tsMod.isReturnStatement(s) ||
-                    tsMod.isThrowStatement(s),
-                )
-              ) {
-                break;
-              }
-            }
-          }
-          return;
-        }
-      }
-    }
-    if (tsMod.isIfStatement(node)) {
-      const cond = unwrap(tsMod, node.expression);
-      if (tsMod.isBinaryExpression(cond)) {
-        const opKind = cond.operatorToken.kind;
-        const isEq =
-          opKind === tsMod.SyntaxKind.EqualsEqualsEqualsToken ||
-          opKind === tsMod.SyntaxKind.EqualsEqualsToken;
-        const isNeq =
-          opKind === tsMod.SyntaxKind.ExclamationEqualsEqualsToken ||
-          opKind === tsMod.SyntaxKind.ExclamationEqualsToken;
-        if (isEq || isNeq) {
-          const lhs = evalStaticString(tsMod, cond.left, checker, constParams);
-          const rhs = evalStaticString(tsMod, cond.right, checker, constParams);
-          if (lhs !== null && rhs !== null) {
-            const matched = isEq ? lhs === rhs : lhs !== rhs;
-            if (matched) visit(node.thenStatement);
-            else if (node.elseStatement) visit(node.elseStatement);
-            return;
-          }
-        }
-      }
-    }
+    // Do not speculatively merge every branch of a runtime switch into one command's options.
+    if (tsMod.isSwitchStatement(node)) return;
+
     if (
       tsMod.isMethodDeclaration(node) &&
       node.name &&
@@ -589,13 +476,6 @@ export function extractCommanderInfo(
             const cmdArgSegs = resolveExprPath(node.arguments[cmdArgIdx]!)!;
             const targetDecl = resolveIdentDecl(tsMod, node.expression.name, checker);
             if (targetDecl && !targetDecl.getSourceFile().isDeclarationFile) {
-              const childParams = bindCallConstParams(
-                tsMod,
-                node,
-                targetDecl,
-                checker,
-                constParams,
-              );
               mergeSub(
                 extractCommanderInfo(
                   tsMod,
@@ -605,7 +485,6 @@ export function extractCommanderInfo(
                   visited,
                   depth + 1,
                   cmdArgIdx,
-                  childParams,
                 ),
               );
               return;
@@ -657,7 +536,6 @@ export function extractCommanderInfo(
           const cmdArgSegs = resolveExprPath(node.arguments[cmdArgIdx]!)!;
           const targetDecl = resolveIdentDecl(tsMod, node.expression, checker);
           if (targetDecl && !targetDecl.getSourceFile().isDeclarationFile) {
-            const childParams = bindCallConstParams(tsMod, node, targetDecl, checker, constParams);
             mergeSub(
               extractCommanderInfo(
                 tsMod,
@@ -667,7 +545,6 @@ export function extractCommanderInfo(
                 visited,
                 depth + 1,
                 cmdArgIdx,
-                childParams,
               ),
             );
           }
@@ -682,8 +559,7 @@ export function extractCommanderInfo(
 
 /**
  * Resolve Commander subcommands, options, and descriptions for a single CLI entry contributed by a
- * `@Module`/`@Component` class, strictly scoped to that entry's bound expressions so sibling
- * commands on the same class never cross-contaminate each other.
+ * `@Module`/`@Component` class, strictly scoped to that entry's bound expressions.
  */
 export function extractClassCliInfo(
   tsMod: Ts,
@@ -717,65 +593,13 @@ export function extractClassCliInfo(
   );
   const exprs = fields.size > 0 ? findBoundTargetExpressions(tsMod, clsNode, fields, sf) : [];
 
-  const followBoundExpr = (target: ts.Expression): void => {
-    const u = unwrap(tsMod, target);
-    if (tsMod.isCallExpression(u)) {
-      const calleeIdent = tsMod.isIdentifier(u.expression)
-        ? u.expression
-        : tsMod.isPropertyAccessExpression(u.expression) && tsMod.isIdentifier(u.expression.name)
-          ? u.expression.name
-          : null;
-      if (calleeIdent) {
-        const decl = resolveIdentDecl(tsMod, calleeIdent, checker);
-        if (decl && !decl.getSourceFile().isDeclarationFile) {
-          const callParams = bindCallConstParams(tsMod, u, decl, checker, new Map());
-          merge(
-            extractCommanderInfo(tsMod, decl, checker, rootSegments, visited, 0, 0, callParams),
-          );
-        }
-      }
-      for (const a of u.arguments) followBoundExpr(a);
-    } else if (tsMod.isIdentifier(u)) {
-      const decl = resolveIdentDecl(tsMod, u, checker);
-      if (decl && !decl.getSourceFile().isDeclarationFile) {
-        merge(extractCommanderInfo(tsMod, decl, checker, rootSegments, visited));
-      }
-    } else if (tsMod.isPropertyAccessExpression(u) && tsMod.isIdentifier(u.name)) {
-      const decl = resolveIdentDecl(tsMod, u.name, checker);
-      if (decl && !decl.getSourceFile().isDeclarationFile) {
-        merge(extractCommanderInfo(tsMod, decl, checker, rootSegments, visited));
-      }
-    } else if (tsMod.isObjectLiteralExpression(u)) {
-      for (const p of u.properties) {
-        if (tsMod.isPropertyAssignment(p)) {
-          const pInit = unwrap(tsMod, p.initializer);
-          if (
-            propKeyText(tsMod, p.name, sf) === "register" &&
-            (tsMod.isArrowFunction(pInit) || tsMod.isFunctionExpression(pInit))
-          ) {
-            // Inline `register` is already walked by `extractCommanderInfo(expr)` with exact cmdParamIdx.
-            continue;
-          }
-          followBoundExpr(p.initializer);
-        } else if (tsMod.isShorthandPropertyAssignment(p) && p.name.text !== "register") {
-          followBoundExpr(p.name);
-        }
-      }
-    } else if (tsMod.isArrowFunction(u) || tsMod.isFunctionExpression(u)) {
-      const walkBody = (n: ts.Node): void => {
-        if (tsMod.isCallExpression(n)) {
-          followBoundExpr(n);
-          return;
-        }
-        tsMod.forEachChild(n, walkBody);
-      };
-      walkBody(u.body);
-    }
-  };
-
   for (const expr of exprs) {
     merge(extractCommanderInfo(tsMod, expr, checker, rootSegments, visited));
-    followBoundExpr(expr);
+    for (const ident of collectExprIdentifiers(tsMod, expr)) {
+      const decl = resolveIdentDecl(tsMod, ident, checker);
+      if (!decl || decl.getSourceFile().isDeclarationFile) continue;
+      merge(extractCommanderInfo(tsMod, decl, checker, rootSegments, visited));
+    }
   }
   if (exprs.length === 0 && isSoleEntryInClass) {
     merge(extractCommanderInfo(tsMod, clsNode, checker, rootSegments, visited));

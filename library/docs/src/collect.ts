@@ -334,86 +334,54 @@ export async function collectActivePlugins(options: {
   return (await collectRuntimeState(options)).activePlugins;
 }
 
-/** Validates a loaded `plugin-index.json` shape and rebases any `plugins/<oldSlug>/` links to `targetSlug`. */
+/** Checks `plugin-index.json` top-level shape and rebases any `plugins/<oldSlug>/` links to `targetSlug`. */
 export function validateAndRebasePluginIndex(
   raw: unknown,
   targetSlug: string,
 ): MdPluginIndex | null {
-  const isRec = (v: unknown): v is Record<string, unknown> =>
-    Boolean(v && typeof v === "object" && !Array.isArray(v));
-  const isStr = (v: unknown): v is string => typeof v === "string";
-  if (!isRec(raw) || raw.version !== 1 || !isRec(raw.slotContribs)) return null;
-
-  const oldPrefix = isStr(raw.slug) && raw.slug ? `plugins/${raw.slug}/` : null;
-  const newPrefix = `plugins/${targetSlug}/`;
-  const rebase = (p: string): string =>
-    oldPrefix && oldPrefix !== newPrefix && p.startsWith(oldPrefix)
-      ? `${newPrefix}${p.slice(oldPrefix.length)}`
-      : p;
-  const rebaseList = <T extends { relPath: string }>(
-    val: unknown,
-    reqKeys: readonly string[],
-    optional = false,
-  ): T[] | undefined | null => {
-    if (optional && val === undefined) return undefined;
-    if (!Array.isArray(val)) return null;
-    const out: T[] = [];
-    for (const item of val) {
-      if (!isRec(item) || !isStr(item.relPath) || !reqKeys.every((k) => isStr(item[k])))
-        return null;
-      out.push({ ...item, relPath: rebase(item.relPath) } as unknown as T);
-    }
-    return out;
-  };
-
-  const modules = rebaseList<MdPluginIndex["modules"][number]>(raw.modules, ["name", "pkg"]);
-  const ifaces = rebaseList<MdPluginIndex["ifaces"][number]>(raw.ifaces, ["name", "pkg"]);
-  const http = rebaseList<MdPluginIndex["http"][number]>(raw.http, ["cls", "pkg"]);
-  const cli = rebaseList<MdPluginIndex["cli"][number]>(raw.cli, ["name", "pkg"]);
-  const workbenches = rebaseList<NonNullable<MdPluginIndex["workbenches"]>[number]>(
-    raw.workbenches,
-    ["name", "pkg"],
-    true,
-  );
-  const systemApps = rebaseList<NonNullable<MdPluginIndex["systemApps"]>[number]>(
-    raw.systemApps,
-    ["key", "pkg"],
-    true,
-  );
-  const sessionWorkbenches = rebaseList<NonNullable<MdPluginIndex["sessionWorkbenches"]>[number]>(
-    raw.sessionWorkbenches,
-    ["kind", "pkg"],
-    true,
-  );
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const idx = raw as Partial<MdPluginIndex>;
   if (
-    !modules ||
-    !ifaces ||
-    !http ||
-    !cli ||
-    workbenches === null ||
-    systemApps === null ||
-    sessionWorkbenches === null ||
-    !http.every((h) => Array.isArray(h.prefixes) && h.prefixes.every(isStr))
+    idx.version !== 1 ||
+    !Array.isArray(idx.modules) ||
+    !Array.isArray(idx.ifaces) ||
+    !Array.isArray(idx.http) ||
+    !Array.isArray(idx.cli) ||
+    !idx.slotContribs ||
+    typeof idx.slotContribs !== "object" ||
+    Array.isArray(idx.slotContribs)
   ) {
     return null;
   }
 
+  const oldPrefix = typeof idx.slug === "string" && idx.slug ? `plugins/${idx.slug}/` : null;
+  const newPrefix = `plugins/${targetSlug}/`;
+  const rebase = <T extends { relPath: string }>(list: readonly T[]): T[] =>
+    !oldPrefix || oldPrefix === newPrefix
+      ? [...list]
+      : list.map((item) =>
+          item.relPath.startsWith(oldPrefix)
+            ? { ...item, relPath: `${newPrefix}${item.relPath.slice(oldPrefix.length)}` }
+            : item,
+        );
+
   const slotContribs: MdPluginIndex["slotContribs"] = {};
-  for (const [k, list] of Object.entries(raw.slotContribs)) {
-    const mapped = rebaseList<MdPluginIndex["slotContribs"][string][number]>(list, ["name"]);
-    if (!mapped) return null;
-    slotContribs[k] = mapped;
+  for (const [k, list] of Object.entries(idx.slotContribs)) {
+    if (!Array.isArray(list)) return null;
+    slotContribs[k] = rebase(list);
   }
   return {
-    ...(raw as unknown as MdPluginIndex),
+    ...(idx as MdPluginIndex),
     slug: targetSlug,
-    modules,
-    ifaces,
-    http,
-    cli,
-    ...(workbenches ? { workbenches } : {}),
-    ...(systemApps ? { systemApps } : {}),
-    ...(sessionWorkbenches ? { sessionWorkbenches } : {}),
+    modules: rebase(idx.modules),
+    ifaces: rebase(idx.ifaces),
+    http: rebase(idx.http),
+    cli: rebase(idx.cli),
+    ...(Array.isArray(idx.workbenches) ? { workbenches: rebase(idx.workbenches) } : {}),
+    ...(Array.isArray(idx.systemApps) ? { systemApps: rebase(idx.systemApps) } : {}),
+    ...(Array.isArray(idx.sessionWorkbenches)
+      ? { sessionWorkbenches: rebase(idx.sessionWorkbenches) }
+      : {}),
     slotContribs,
   };
 }

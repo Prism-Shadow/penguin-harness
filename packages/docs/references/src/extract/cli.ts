@@ -49,16 +49,6 @@ export function extractCliCommands(params: {
     return cand;
   };
 
-  const cliCountByFile = new Map<string, number>();
-  for (const node of allNodes) {
-    for (const sk of CLI_SLOT_KEYS) {
-      const list = node.contributes[sk];
-      if (Array.isArray(list) && list.length > 0) {
-        cliCountByFile.set(node.file, (cliCountByFile.get(node.file) ?? 0) + list.length);
-      }
-    }
-  }
-
   for (const node of allNodes) {
     const totalCliEntries = CLI_SLOT_KEYS.reduce((acc, s) => {
       const l = node.contributes[s];
@@ -70,7 +60,6 @@ export function extractCliCommands(params: {
       const sf = fileSfCache.get(node.file);
       const clsNode = classNodeByKey.get(`${node.file}#${node.name}`);
       const topDoc = sf ? extractFileTopJsDoc(sf) : EMPTY_DOC;
-      const isSoleInFile = (cliCountByFile.get(node.file) ?? 0) === 1;
 
       for (const rawEntry of list) {
         const entry = (rawEntry ?? {}) as Record<string, unknown>;
@@ -78,7 +67,7 @@ export function extractCliCommands(params: {
         const entryId = String(entry.id ?? "");
         const rootSegs = key.split(".").filter(Boolean);
 
-        let cmdInfo =
+        const cmdInfo =
           sf && clsNode
             ? extractClassCliInfo(
                 ts,
@@ -95,9 +84,6 @@ export function extractCliCommands(params: {
                 options: [] as CliOption[],
                 descriptions: [] as string[],
               };
-        if (cmdInfo.commands.length === 0 && cmdInfo.options.length === 0 && sf && isSoleInFile) {
-          cmdInfo = extractCommanderInfo(sf, checker, rootSegs);
-        }
 
         const dedupedOpts: CliOption[] = [];
         const seenOpt = new Set<string>();

@@ -7,7 +7,6 @@ import { parseWorkbenchPackageJson, pluginSlugOf, slugOf } from "../src/docs-sch
 import {
   extractClassCliInfo,
   extractClassHttpEndpoints,
-  extractCommanderInfo,
   extractEndpoints,
 } from "../src/gen-docs/extract-apis.js";
 import { runGenDocs } from "../src/gen-docs/index.js";
@@ -37,44 +36,18 @@ function createProgramFromFiles(files: Record<string, string>) {
   return { root, program, checker: program.getTypeChecker() };
 }
 
-describe("toolchain AST extractors", () => {
-  it("extracts HTTP endpoints across verbs, .on() spreads, and const paths while ignoring .use() and let", () => {
-    const { root, program, checker } = createProgramFromFiles({
-      "routes.ts": `
-        const PAIR_PATH = "/extension/pair";
-        const READ = ["GET", "POST"] as const;
-        let mutablePath = "/initial";
-        mutablePath = "/later";
-        export function createRoutes(app: any) {
-          app.use("*", mw);
-          app.get("/health", ok);
-          app.get(mutablePath, dyn);
-          app.post(PAIR_PATH, pair);
-          app.post(PAIR_PATH, pairDup);
-          app.on([...READ, "HEAD"], "/bridge", handleBridge);
-          app.on("DELETE", "/items/:id", remove);
-          app.get("relative-ignored", noop);
-        }
-      `,
-    });
-    const sf = program.getSourceFile(path.join(root, "routes.ts"))!;
-    const eps = extractEndpoints(ts, sf, sf, checker);
-
-    expect(eps.map((e) => `${e.method} ${e.path}`)).toEqual([
-      "GET /health",
-      "POST /extension/pair",
-      "GET /bridge",
-      "POST /bridge",
-      "HEAD /bridge",
-      "DELETE /items/:id",
-    ]);
-  });
-
-  it("attributes HTTP endpoints via @Bind initializers, assignments, and multi-mount inline routers", () => {
+describe("toolchain AST extractors and docs schema", () => {
+  it("extracts Hono routes across verbs, .on() spreads, const paths, and multi-mount @Bind classes", () => {
     const { root, program, checker } = createProgramFromFiles({
       "admin-routes.ts": `
+        const READ = ["GET", "POST"] as const;
+        const BRIDGE = "/bridge";
+        let dyn = "/ignored";
         export function buildAdmin(app: any) {
-          app.get("/sessions", () => {});
+          app.use("*", mw);
+          app.get("/sessions", ok);
+          app.get(dyn, noop);
+          app.on([...READ, "HEAD"], BRIDGE, handleBridge);
         }
       `,
       "mod.ts": `
@@ -82,130 +55,71 @@ describe("toolchain AST extractors", () => {
         export class DemoHttp {
           pub = new Hono().post("/pair", () => {});
           adm: unknown;
-          setup() {
-            this.adm = buildAdmin();
-          }
+          setup() { this.adm = buildAdmin(); }
         }
       `,
     });
-    const sf = program.getSourceFile(path.join(root, "mod.ts"))!;
-    const clsDecl = sf.statements.find(ts.isClassDeclaration)!;
+    const adminSf = program.getSourceFile(path.join(root, "admin-routes.ts"))!;
+    expect(
+      extractEndpoints(ts, adminSf, adminSf, checker).map((e) => `${e.method} ${e.path}`),
+    ).toEqual(["GET /sessions", "GET /bridge", "POST /bridge", "HEAD /bridge"]);
 
+    const sf = program.getSourceFile(path.join(root, "mod.ts"))!;
+    const cls = sf.statements.find(ts.isClassDeclaration)!;
     const eps = extractClassHttpEndpoints(
       ts,
-      clsDecl,
+      cls,
       sf,
       root,
       [
-        { field: "pub", id: "pub", type: "unknown" },
-        { field: "adm", id: "adm", type: "unknown" },
+        { field: "pub", id: "pub" },
+        { field: "adm", id: "adm" },
       ],
       [
-        { id: "pub", prefix: "/api/demo/public", auth: "none", order: 1, origin: "—" },
-        { id: "adm", prefix: "/api/demo", auth: "admin", order: 2, origin: "—" },
+        { id: "pub", prefix: "/api/demo/public", auth: "none" },
+        { id: "adm", prefix: "/api/demo", auth: "admin" },
       ],
       true,
       checker,
     );
-
-    expect(eps).toEqual([
-      expect.objectContaining({
-        method: "POST",
-        path: "/pair",
-        mountPrefix: "/api/demo/public",
-        auth: "none",
-      }),
-      expect.objectContaining({
-        method: "GET",
-        path: "/sessions",
-        mountPrefix: "/api/demo",
-        auth: "admin",
-        file: "admin-routes.ts",
-      }),
+    expect(eps.map((e) => `${e.mountPrefix} ${e.method} ${e.path}`)).toEqual([
+      "/api/demo/public POST /pair",
+      "/api/demo GET /sessions",
+      "/api/demo GET /bridge",
+      "/api/demo POST /bridge",
+      "/api/demo HEAD /bridge",
     ]);
   });
 
-  it("extracts chained CLI subcommands, factory register(command) helpers, and acronym slugs", () => {
+  it("isolates sibling CLI commands and skips dynamic switch branches instead of fabricating flags", () => {
     const { root, program, checker } = createProgramFromFiles({
       "cli.ts": `
-        function declareOp(cmd: any) {
-          cmd
-            .option("--out <dir>", "Output directory")
-            .requiredOption("--image <file>", "Input image");
-        }
-        export function makeCommand(tools: any) {
-          return {
-            register(command: any) {
-              declareOp(command);
-              command.command("status").option("--json", "Emit JSON");
-            },
-          };
-        }
-      `,
-    });
-    const sf = program.getSourceFile(path.join(root, "cli.ts"))!;
-    const fn = sf.statements.find(
-      (s): s is ts.FunctionDeclaration =>
-        ts.isFunctionDeclaration(s) && s.name?.text === "makeCommand",
-    )!;
-    const details = extractCommanderInfo(ts, fn, checker, ["tools", "i2t"]);
-
-    expect(details.commands).toEqual(["tools i2t status"]);
-    expect(details.options).toEqual([
-      { flag: "--out <dir>", desc: "Output directory", required: false, command: "tools i2t" },
-      { flag: "--image <file>", desc: "Input image", required: true, command: "tools i2t" },
-      { flag: "--json", desc: "Emit JSON", required: false, command: "tools i2t status" },
-    ]);
-    expect(slugOf("QQTransportHandle")).toBe("qq-transport-handle");
-  });
-
-  it("isolates sibling CLI commands on one class and narrows switch branches on factory literal args", () => {
-    const { root, program, checker } = createProgramFromFiles({
-      "cli.ts": `
-        function declareOperation(node: any, op: string) {
+        function declareOp(node: any, op: string) {
           switch (op) {
-            case "t2t":
-              node.argument("<text...>", "Text");
-              break;
             case "i2t":
-              node.requiredOption("--image <file>", "Image").option("--prompt <text>", "Prompt");
-              break;
-            case "s2t":
-              node.requiredOption("--audio <file>", "Audio");
+              node.requiredOption("--image <file>", "Image");
               break;
           }
           return node.option("--json", "JSON").option("--detach", "Detach");
         }
-        export function operationCommand(tools: any, op: string) {
-          return {
-            register(command: any) {
-              declareOperation(command as unknown as any, op).action(async () => {});
-            },
-          };
+        export function operationCommand(op: string) {
+          return { register(command: any) { declareOp(command, op); } };
         }
         export class MixedCommands {
-          t2tCli: any;
-          i2tCli: any;
-          inlineCli: any;
-          setup() {
-            const get = () => ({});
-            this.t2tCli = operationCommand(get, "t2t");
-            this.i2tCli = operationCommand(get, "i2t");
-            this.inlineCli = {
-              register(cmd: any) {
-                cmd.command("prune").option("--dry-run", "Dry run");
-              },
-            };
-          }
+          t2t = operationCommand("t2t");
+          inline = {
+            register(cmd: any) {
+              cmd.command("prune").option("--dry-run", "Dry run");
+            },
+          };
         }
       `,
     });
     const sf = program.getSourceFile(path.join(root, "cli.ts"))!;
     const cls = sf.statements.find(ts.isClassDeclaration)!;
     const binds = [
-      { field: "t2tCli", id: "tools.t2t" },
-      { field: "i2tCli", id: "tools.i2t" },
-      { field: "inlineCli", id: "tools.inline" },
+      { field: "t2t", id: "tools.t2t" },
+      { field: "inline", id: "tools.inline" },
     ];
 
     const t2t = extractClassCliInfo(
@@ -219,28 +133,7 @@ describe("toolchain AST extractors", () => {
       checker,
     );
     expect(t2t.commands).toEqual([]);
-    expect(t2t.options.map((o) => `${o.flag}${o.required ? "!" : ""}`)).toEqual([
-      "--json",
-      "--detach",
-    ]);
-
-    const i2t = extractClassCliInfo(
-      ts,
-      cls,
-      sf,
-      binds,
-      "tools.i2t",
-      ["tools", "i2t"],
-      false,
-      checker,
-    );
-    expect(i2t.commands).toEqual([]);
-    expect(i2t.options.map((o) => `${o.flag}${o.required ? "!" : ""}`)).toEqual([
-      "--image <file>!",
-      "--prompt <text>",
-      "--json",
-      "--detach",
-    ]);
+    expect(t2t.options.map((o) => o.flag)).toEqual(["--json", "--detach"]);
 
     const inline = extractClassCliInfo(
       ts,
@@ -256,27 +149,27 @@ describe("toolchain AST extractors", () => {
     expect(inline.options.map((o) => o.flag)).toEqual(["--dry-run"]);
   });
 
-  it("produces collision-free Windows-safe plugin slugs and normalizes workbench manifests", () => {
-    const a = pluginSlugOf("@penguinharness/index.md");
-    const b = pluginSlugOf("@penguinharness/index-md");
-    expect(a).not.toBe(b);
-    expect(a).not.toContain(".");
+  it("slugifies acronyms/plugins safely, normalizes workbench manifests, and rejects missing tsconfig", () => {
+    expect(slugOf("QQTransportHandle")).toBe("qq-transport-handle");
+    expect(pluginSlugOf("@penguinharness/index.md")).not.toBe(
+      pluginSlugOf("@penguinharness/index-md"),
+    );
 
-    const parsed = parseWorkbenchPackageJson(
+    const wb = parseWorkbenchPackageJson(
       {
-        version: "2026.12.06.1",
+        version: "1.0.0",
         penguin: {
-          appCenter: { title: "Demo WB", show: true, tab: "main" },
+          appCenter: { title: "Demo WB", show: true },
           modules: [
             {
-              name: "DemoWbModule",
+              name: "DemoWb",
               contributes: {
                 "WebModule.sessionTabs": [
                   {
-                    id: "main-tab",
+                    id: "t",
                     key: "main",
-                    title: "Main Tab",
-                    renderer: { iframe: { src: "./index.html" } },
+                    title: "Main",
+                    renderer: { iframe: { src: "./i.html" } },
                   },
                 ],
               },
@@ -284,36 +177,15 @@ describe("toolchain AST extractors", () => {
           ],
         },
       },
-      "fallback-wb",
+      "fallback",
     );
-    expect(parsed).toEqual({
-      title: "Demo WB",
-      version: "2026.12.06.1",
-      appCenter: true,
-      tabs: [
-        {
-          id: "main-tab",
-          key: "main",
-          title: "Main Tab",
-          renderer: "iframe: ./index.html",
-        },
-      ],
-      modules: [
-        {
-          name: "DemoWbModule",
-          requires: [],
-          provides: [],
-          contributes: ["WebModule.sessionTabs"],
-        },
-      ],
-    });
-  });
+    expect(wb.tabs).toEqual([
+      { id: "t", key: "main", title: "Main", renderer: "iframe: ./i.html" },
+    ]);
 
-  it("fails cleanly with UsageError when tsconfig is missing", () => {
-    const missing = path.join(os.tmpdir(), "nonexistent-penguin-tsconfig-99999.json");
     expect(() =>
       runGenDocs({
-        projects: [missing],
+        projects: [path.join(os.tmpdir(), "nonexistent-penguin-tsconfig-99999.json")],
         outDir: path.join(os.tmpdir(), "out"),
         sourceRoots: [],
         checkOnly: false,

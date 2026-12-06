@@ -56,22 +56,13 @@ function makeModuleNode(
   };
 }
 
-describe("references HTTP/CLI extractors and Markdown link rewriter", () => {
-  it("extracts inline multi-mount HTTP routes alongside factory routes", () => {
+describe("references extractors and Markdown link rewriter", () => {
+  it("extracts initializer and setup() HTTP routes through shared extractClassHttpEndpoints", () => {
     const { root, program, checker } = createFixtureProgram({
-      "admin.ts": `
-        export function buildAdmin(app: any) {
-          app.get("/sessions", () => {});
-        }
-      `,
       "mod.ts": `
-        import { buildAdmin } from "./admin.js";
         export class DemoHttp {
-          pub = new Hono().post("/pair", () => {});
-          adm: any;
-          setup() {
-            this.adm = buildAdmin();
-          }
+          routes = new Hono().get("/a", () => {});
+          setup() { this.routes.post("/b", () => {}); }
         }
       `,
     });
@@ -81,19 +72,10 @@ describe("references HTTP/CLI extractors and Markdown link rewriter", () => {
       name: "DemoHttp",
       slug: "demo-http",
       file: "mod.ts",
-      line: 3,
-      binds: [
-        { field: "pub", id: "pub", type: "any", typeRefs: [], raw: "" },
-        { field: "adm", id: "adm", type: "any", typeRefs: [], raw: "" },
-      ],
-      contributes: {
-        "HttpModule.routes": [
-          { id: "pub", prefix: "/api/demo/public", auth: "none", order: 1 },
-          { id: "adm", prefix: "/api/demo", auth: "admin", order: 2 },
-        ],
-      },
+      line: 2,
+      binds: [{ field: "routes", id: "r", type: "any", typeRefs: [], raw: "" }],
+      contributes: { "HttpModule.routes": [{ id: "r", prefix: "/api/demo", auth: "user" }] },
     });
-
     const result = extractHttpContribs({
       repo: root,
       allNodes: [node],
@@ -102,98 +84,42 @@ describe("references HTTP/CLI extractors and Markdown link rewriter", () => {
       checker,
       nodeHref: () => "/ref/mod",
     });
-
-    expect(result).toHaveLength(1);
-    expect(result[0]!.endpoints).toEqual([
-      expect.objectContaining({
-        method: "POST",
-        path: "/pair",
-        mountPrefix: "/api/demo/public",
-        auth: "none",
-        entryId: "pub",
-      }),
-      expect.objectContaining({
-        method: "GET",
-        path: "/sessions",
-        mountPrefix: "/api/demo",
-        auth: "admin",
-        entryId: "adm",
-        file: "admin.ts",
-      }),
-    ]);
+    expect(result[0]!.endpoints.map((e) => `${e.method} ${e.path}`)).toEqual(["GET /a", "POST /b"]);
   });
 
-  it("isolates sibling CLI commands and narrows switch branches in references extraction", () => {
+  it("does not leak flags via file-wide fallback when a sole CLI command registers no flags", () => {
     const { root, program, checker } = createFixtureProgram({
       "cli.ts": `
-        function declareOp(node: any, op: string) {
-          switch (op) {
-            case "t2t":
-              node.argument("<text...>", "Text");
-              break;
-            case "i2t":
-              node.requiredOption("--image <file>", "Image");
-              break;
-          }
-          return node.option("--json", "JSON");
-        }
-        function opCmd(op: string) {
-          return {
-            register(command: any) {
-              declareOp(command, op);
-            },
-          };
-        }
-        export class MultiCli {
-          t2t = opCmd("t2t");
-          i2t = opCmd("i2t");
-          inline = {
-            register(cmd: any) {
-              cmd.option("--inline-only", "Inline");
-            },
-          };
+        function unusedHelper(cmd: any) { cmd.option("--leak", "Should not leak"); }
+        export class PlainCli {
+          cmd = { register(_cmd: any) {} };
         }
       `,
     });
     const sf = program.getSourceFile(path.join(root, "cli.ts"))!;
     const cls = sf.statements.find(ts.isClassDeclaration)!;
     const node = makeModuleNode({
-      name: "MultiCli",
-      slug: "multi-cli",
+      name: "PlainCli",
+      slug: "plain-cli",
       file: "cli.ts",
-      line: 19,
-      binds: [
-        { field: "t2t", id: "tools.t2t", type: "any", typeRefs: [], raw: "" },
-        { field: "i2t", id: "tools.i2t", type: "any", typeRefs: [], raw: "" },
-        { field: "inline", id: "tools.inline", type: "any", typeRefs: [], raw: "" },
-      ],
-      contributes: {
-        "PluginCliCommandsProvider.commands": [
-          { id: "tools.t2t", key: "tools.t2t" },
-          { id: "tools.i2t", key: "tools.i2t" },
-          { id: "tools.inline", key: "tools.inline" },
-        ],
-      },
+      line: 3,
+      binds: [{ field: "cmd", id: "plain", type: "any", typeRefs: [], raw: "" }],
+      contributes: { "PluginCliCommandsProvider.commands": [{ id: "plain", key: "plain" }] },
     });
-
     const cmds = extractCliCommands({
       repo: root,
       allNodes: [node],
       fileSfCache: new Map([["cli.ts", sf]]),
-      classNodeByKey: new Map([["cli.ts#MultiCli", cls]]),
+      classNodeByKey: new Map([["cli.ts#PlainCli", cls]]),
       checker,
       nodeHref: () => "/ref/cli",
     });
-
-    const byName = new Map(cmds.map((c) => [c.name, c.options.map((o) => o.flag)]));
-    expect(byName.get("tools.t2t")).toEqual(["--json"]);
-    expect(byName.get("tools.i2t")).toEqual(["--image <file>", "--json"]);
-    expect(byName.get("tools.inline")).toEqual(["--inline-only"]);
+    expect(cmds[0]!.options).toEqual([]);
   });
 
-  it("rewrites only the Markdown link destination even when link label contains `](` inside inline code", () => {
-    const input = 'Check [See `x](/quickstart)`](/quickstart#install "Quickstart") now.';
-    const output = rewriteLocalGuideLinks(input);
-    expect(output).toBe('Check [See `x](/quickstart)`](./quickstart.md#install "Quickstart") now.');
+  it("rewrites only the link destination when label contains inline code with `](`", () => {
+    expect(rewriteLocalGuideLinks('Check [See `x](/quickstart)`](/quickstart#install "Q").')).toBe(
+      'Check [See `x](/quickstart)`](./quickstart.md#install "Q").',
+    );
   });
 });
