@@ -3134,4 +3134,38 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
     // Reads don't bump it: still the PUT's write time (same file mtime).
     expect(Date.parse(getBody.updatedAt!)).toBeGreaterThanOrEqual(Date.parse(putBody.updatedAt!));
   });
+
+  it("POST /models/list rejects malformed body with 400 and non-owner member with 403", async () => {
+    const listUrl = `/api/projects/${projectId}/models/list`;
+    const missingClient = await api.post(listUrl, {
+      baseUrl: "https://example.invalid/v1",
+      apiKey: "sk-test",
+    });
+    expect(missingClient.status).toBe(400);
+    expect(
+      ((await missingClient.json()) as { error: { message: string } }).error.message,
+    ).toContain("clientType");
+
+    const badKey = await api.post(listUrl, {
+      baseUrl: "https://example.invalid/v1",
+      clientType: "openai-chat",
+      apiKey: 123,
+    });
+    expect(badKey.status).toBe(400);
+    expect(((await badKey.json()) as { error: { message: string } }).error.message).toBe(
+      "apiKey must be a string.",
+    );
+
+    const { cookie: memberCookie } = await provisionUser(t.app, "bob_list_member");
+    expect(
+      (await api.post(`/api/projects/${projectId}/members`, { userId: "bob_list_member" })).status,
+    ).toBe(201);
+    const memberApi = apiClient(t.app, memberCookie);
+    const forbidden = await memberApi.post(listUrl, {
+      baseUrl: "https://example.invalid/v1",
+      clientType: "openai-chat",
+      apiKey: "sk-test",
+    });
+    expect(forbidden.status).toBe(403);
+  });
 });

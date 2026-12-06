@@ -368,7 +368,7 @@ export interface MemoryImportResponse {
  * re-encodes against, so the browser and the server cannot disagree about what "too large"
  * means.
  */
-export const AVATAR_MAX_CHARS = 131072;
+export { AVATAR_MAX_CHARS } from "@prismshadow/penguin-library-http/avatar-limits";
 
 /**
  * The archive route's query. Each part is `1` (carried) or `0` (left out); an absent part takes
@@ -606,9 +606,53 @@ export interface AgentSummary {
   avatarRev?: string;
 }
 
-/** From packages/server (api/types.ts) AgentsResponse, without that response's `unreadableCharts`: the organizations whose `org_chart.yaml` does not parse are the organization domain's vocabulary, which this package sits below, and no command here reads them. */
+/**
+ * One organization whose `org_chart.yaml` is missing or does not parse (the organization
+ * domain's vocabulary, copied here the way `Employment` is: this package sits below it).
+ */
+export interface UnreadableChart {
+  orgId: string;
+  /** Its display name (`org_config.toml`), the id when the config does not parse. */
+  orgName: string;
+}
+
+/**
+ * From packages/server (api/types.ts) AgentsResponse: the Agent list as the agents routes
+ * answer it. `unreadableCharts` names the organizations whose `org_chart.yaml` does not parse:
+ * beyond their CEO, whom they employ is unknown, so `employments` may miss those (absent when
+ * none).
+ */
 export interface AgentsResponse {
   agents: AgentSummary[];
+  /**
+   * The Project's organizations whose `org_chart.yaml` is missing or does not parse; absent when
+   * none. Beyond its CEO, whom such an organization employs is unknown, so `employments` may miss
+   * it — and deleting another organization with its Agents keeps them all (`employment_unknown`).
+   */
+  unreadableCharts?: UnreadableChart[];
+}
+
+/**
+ * From packages/server (api/types.ts): POST …/config/mcp-test result — reachability of one MCP
+ * Server entry. Its `${KEY}` references are filled in from the Agent's vault only when the entry
+ * is saved on the Agent exactly as tested (same name, same config — the user's rule); a new or
+ * changed entry that references the vault is not filled in and not contacted (`saveFirst`).
+ */
+export interface McpServerTestResponse {
+  ok: boolean;
+  /** Discovered tool names (`mcp__<server>__<tool>`), present on success. */
+  tools?: string[];
+  /** Failure detail (connect error, timeout, server stderr tail; "needs setup: …" naming a vault key a saved entry references and the vault lacks, with nothing contacted), present on failure. */
+  error?: string;
+  /** The entry references the vault and is not saved as it is: nothing was filled in or contacted — save it, then test (`error` says so in English). */
+  saveFirst?: boolean;
+  /** Connect + discovery wall time (both outcomes) — the models test reports latency, this matches. */
+  latencyMs?: number;
+}
+
+/** From packages/server (api/types.ts): what PUT …/agents/:a/avatar answers — the picture's new revision, absent once it was removed. */
+export interface AgentAvatarResponse {
+  avatarRev?: string;
 }
 
 /** From packages/server (api/types.ts): what creating an Agent answers. */

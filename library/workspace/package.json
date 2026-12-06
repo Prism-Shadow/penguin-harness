@@ -76,6 +76,10 @@
       "types": "./dist/directory-skills-routes.d.ts",
       "import": "./dist/directory-skills-routes.js"
     },
+    "./workspace-files-routes": {
+      "types": "./dist/workspace-files-routes.d.ts",
+      "import": "./dist/workspace-files-routes.js"
+    },
     "./web": "./src/web/index.ts",
     "./web/page-workspace": "./src/web/page-workspace/index.ts",
     "./web/*": "./src/web/*"
