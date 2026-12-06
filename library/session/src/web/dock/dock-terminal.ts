@@ -116,12 +116,15 @@ export function useDockSessionId(): string | null {
   return useSyncExternalStore(subscribeDockSession, dockSessionId);
 }
 
+/** The machine a conversation's shells live on (null: this server): the scope's, else the page's. */
+export function terminalMachineOf(group?: SessionWorkbenchScope): string | null {
+  return group ? group.machineId : conversation.machineId;
+}
+
 /** The conversation's live shells, on its machine, in creation order — the panel's strip. */
 export function ownTerminals(group?: SessionWorkbenchScope): TerminalInfo[] {
   const sessionId = group?.sessionId ?? dockSessionId();
-  return sessionId === null
-    ? []
-    : terminalsOf(sessionId, group ? group.machineId : conversation.machineId);
+  return sessionId === null ? [] : terminalsOf(sessionId, terminalMachineOf(group));
 }
 
 function terminalSelectionScope(group: SessionWorkbenchScope): string {

@@ -597,6 +597,7 @@ export const en: Strings = {
     fullscreen: "Full screen",
     exitFullscreen: "Exit full screen",
     panelUnavailable: "This panel isn't available",
+    appTab: "App",
   },
 
   archivedSessions: {
@@ -4727,6 +4728,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         (drafted
           ? "Messages can't be sent until it's back. What you've typed is kept."
           : "Messages can't be sent until it's back."),
+      dockNote: "The panels resume once it's back.",
     },
     machineRestartNeeded: {
       body: (alias: string) =>

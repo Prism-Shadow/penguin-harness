@@ -1,8 +1,10 @@
 /**
- * What a conversation's input box says while the machine the conversation lives on is out of
- * reach: the one place the conversation says where its machine stands, laid over the box it
- * cannot be written in (the UI package's `ComposerCover` on the card's `cover`). The transcript
- * above stays as it is, readable and scrollable; only the box is taken.
+ * What a conversation says while the machine it lives on is out of reach, laid over what cannot be
+ * used meanwhile: its input box (the UI package's `AwayCover` on the card's `cover`) and the
+ * panels of its dock (`place: "dock"`, over the panel bodies through dock-cover.tsx). The
+ * transcript stays as it is, readable and scrollable. Both read the same machine at the same
+ * moment and say the same thing; only the muted note is the surface's own — what it means for
+ * sending, or that the panels resume.
  *
  * One line for what is happening — the machine by its alias and its state, from the same machines
  * account the Machines page shows — then, while the server brings it back or after it stopped,
@@ -11,7 +13,8 @@
  * Machines for a machine nothing brings back on its own, a single Retry for a read that gave up on
  * a machine the list reads as connected. Then what it means for sending. A job working on the
  * machine (an update, a restart) is said as that job. Once the machine is back, the box says the
- * conversation is being read afresh, and is itself again once it is.
+ * conversation is being read afresh, and is itself again once it is; the dock is uncovered the
+ * moment the machine is back (its caller stops asking for the cover then).
  *
  * Go to Machines is offered to whoever can open that page — a person the account lists machines
  * for. Its own component, reading the machines account itself: a job's steps change the list
@@ -20,7 +23,7 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type { MachineJob } from "@prismshadow/penguin-library-machine/contract";
-import { ComposerCover, Spinner, TextAction } from "@prismshadow/penguin-ui";
+import { AwayCover, Spinner, TextAction } from "@prismshadow/penguin-ui";
 import { S, useMachines } from "@prismshadow/penguin-web/internal";
 import { jobFor } from "@prismshadow/penguin-web/internal-hub";
 import { HistoryMachineRetry } from "./history-machine-retry";
@@ -55,22 +58,25 @@ const JOB_WORDS: Record<MachineJob["kind"], keyof typeof S.chat.machineCover.wor
 export function MachineCover({
   projectId,
   reading,
-  drafted,
+  drafted = false,
+  place = "composer",
 }: {
   projectId: string | null;
   reading: MachineCoverReading;
   /** Something is typed or staged in the box under the cover. */
-  drafted: boolean;
+  drafted?: boolean;
+  /** Where the cover stands: over the input box, or over the dock's panels. */
+  place?: "composer" | "dock";
 }) {
   const machines = useMachines();
   const navigate = useNavigate();
   const words = S.chat.machineCover;
   const { alias, away, stopped } = reading;
-  const note = words.note(drafted, reading.cached);
+  const note = place === "dock" ? words.dockNote : words.note(drafted, reading.cached);
 
   if (reading.connected) {
     return (
-      <ComposerCover
+      <AwayCover
         title={words.refreshing(alias)}
         status={
           // The title says what runs; the spinner adds no second announcement.
@@ -110,7 +116,7 @@ export function MachineCover({
         ? S.machines.phase[job.phase]
         : S.machines.working;
     return (
-      <ComposerCover
+      <AwayCover
         title={words.working[JOB_WORDS[job.kind]](alias)}
         status={
           <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm">
@@ -130,7 +136,7 @@ export function MachineCover({
 
   if (away !== null && away.retry !== null) {
     return (
-      <ComposerCover
+      <AwayCover
         title={
           away.link === "reconnecting" ? words.reconnecting(alias) : words.stoppedTrying(alias)
         }
@@ -153,7 +159,7 @@ export function MachineCover({
 
   if (stopped !== null) {
     return (
-      <ComposerCover
+      <AwayCover
         title={
           stopped.reason === "unreachable"
             ? words.noService(alias)
@@ -170,7 +176,7 @@ export function MachineCover({
   // A person the account lists no machines for has no state to read but "out of reach".
   const link = machines.state !== null ? (away?.link ?? null) : null;
   return (
-    <ComposerCover
+    <AwayCover
       title={
         link === "stopped"
           ? words.stopped(alias)

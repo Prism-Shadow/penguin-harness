@@ -11,6 +11,10 @@
  *   opening its conversation waits through a bounded round of retries, then shows the cached copy
  *   with a Retry; a tab opened after that falls back at once. When the machine's socket is up
  *   again, the tab reads the conversation again by itself.
+ * - While the machine is away, the conversation's dock wears the input box's cover over its
+ *   panel bodies — the same title, with the dock's own note — while its tab strip names the panel
+ *   and its header stays usable; once the machine is back, the cover leaves and the same panel
+ *   body is there again.
  */
 import { test, expect } from "@playwright/test";
 import { Agent } from "node:http";
@@ -55,7 +59,7 @@ async function fixture(context, sessions, tuning = undefined) {
         'export { SessionMachineIndex } from "../../../library/machine/src/session-index";',
         'export { MachineSocketRelay } from "../../../library/machine/src/socket-relay";',
         'export { TraceCache } from "../../../library/machine/src/trace-cache";',
-        'export { carryStreamAnswer, StreamAnswer } from "./socket/stream-answer";',
+        'export { carryStreamAnswer, StreamAnswer } from "../../../library/http/src/socket-stream-answer";',
       ].join("\n"),
     },
     bundle: true,
@@ -319,7 +323,12 @@ test("cached remote history opens in another tab while disconnected and catches 
   const warmId = await create(old);
   const coldId = await create(cold);
   const hub = await fixture(context, [warmId, coldId]);
-  const offline = (p) => p.getByRole("status").filter({ hasText: /Office is not connected/i });
+  // The input box's cover, on the conversation on screen (one left behind stays mounted, hidden).
+  const offline = (p) =>
+    p
+      .locator('[data-slot="composer"] [data-slot="cover"]')
+      .filter({ visible: true })
+      .filter({ hasText: /The server on Office is stopped/i });
   try {
     // /chat would first open the most recent Session and already warm the cold fixture.
     await page.goto("/chat/new");
@@ -335,7 +344,8 @@ test("cached remote history opens in another tab while disconnected and catches 
     await expect(transcript(second, old)).toBeVisible();
     await expect(second.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
     await page.locator("[data-session-id='" + coldId + "']").click();
-    await expect(offline(page)).toContainText(/no cached history/i);
+    await expect(offline(page)).toBeVisible();
+    await expect(page.getByText(/no cached history/i).filter({ visible: true })).toBeVisible();
     await expect(transcript(page, old)).toHaveCount(0);
     await expect(transcript(page, cold)).toHaveCount(0);
     // A link may be opened from a browser with no remembered rows for this machine.
@@ -396,6 +406,52 @@ test("a machine whose server stops answering behind a held connection: bounded r
     await expect(stopped(second)).toHaveCount(0);
     await expect(transcript(second, text)).toBeVisible();
     await expect(second.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+  } finally {
+    await hub.close();
+  }
+});
+
+test("the dock wears the machine's cover over its panels while it is away, and drops it once it is back", async ({
+  context,
+  page,
+}) => {
+  const create = await prepare(page);
+  const text = "Files kept beside the conversation on the machine";
+  const sid = await create(text);
+  const hub = await fixture(context, [sid]);
+  const dock = page.locator('[data-testid="dock"][data-position="right"][data-open="true"]');
+  const pane = dock.locator('[data-slot="covered-pane"]');
+  const dockCover = pane.locator('[data-slot="cover"]');
+  const boxCover = page
+    .locator('[data-slot="composer"] [data-slot="cover"]')
+    .filter({ visible: true });
+  try {
+    await page.goto("/chat/new");
+    await page.locator("[data-session-id='" + sid + "']").click();
+    await expect(transcript(page, text)).toBeVisible();
+    await page.getByTestId("dock-toggle-right").click();
+    await page.getByTestId("dock-pick-workspace").click();
+    const tab = dock.getByTestId("dock-tab").first();
+    await expect(tab).toBeVisible();
+    await expect(pane).not.toHaveAttribute("data-covered", "");
+    const body = await pane.locator(":scope > div").first().elementHandle();
+
+    await hub.setConnected(false);
+    await expect(dockCover).toContainText("The panels resume once it's back.");
+    await expect(dockCover).toContainText("Office");
+    const title = (await dockCover.locator("p").first().textContent()) ?? "";
+    await expect(boxCover).toContainText(title);
+    await expect(pane.locator(":scope > div[inert]")).toHaveCount(1);
+    await expect(tab).not.toContainText("app:");
+    expect(
+      await dock.getByTestId("dock-close").evaluate((button) => button.closest("[inert]") === null),
+    ).toBe(true);
+
+    await hub.setConnected(true);
+    await expect(pane).not.toHaveAttribute("data-covered", "");
+    await expect(dockCover).toHaveText("");
+    await expect(pane.locator(":scope > div[inert]")).toHaveCount(0);
+    expect(await body.evaluate((node) => node.isConnected)).toBe(true);
   } finally {
     await hub.close();
   }

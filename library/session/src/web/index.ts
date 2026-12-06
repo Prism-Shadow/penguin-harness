@@ -91,7 +91,9 @@ export {
   subscribeLauncherHidden,
   subscribeTerminalPanelOffered,
   tabKey,
+  terminalMachineOf,
   terminalPanelOffered,
+  useDockCovered,
   useDockSessionId,
   writeLauncherHidden,
 } from "./dock";

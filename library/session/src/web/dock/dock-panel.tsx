@@ -31,6 +31,10 @@
  * The right surface can expand across the Session. A bottom surface expands below its
  * conversation toolbar. Only the explicit header button toggles fullscreen. Resizing changes
  * the dimensions of a docked surface and preserves its tabs, bodies and fullscreen state.
+ *
+ * While the conversation's machine is out of reach, the chat page's cover (dock-cover.tsx)
+ * stands over the tab bodies: every body stays mounted under it, and the header — the strip, the
+ * "+", the move, fullscreen and hide buttons — stays usable.
  */
 import {
   useCallback,
@@ -43,6 +47,7 @@ import {
 } from "react";
 import {
   CloseIcon,
+  CoveredPane,
   DockFrame,
   DockHeaderButton,
   DockPicker,
@@ -80,6 +85,7 @@ import {
 import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
+import { useDockCover } from "./dock-cover";
 
 import {
   DockPanelArea,
@@ -230,6 +236,7 @@ export function DockPanel({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const dockHost = () => rootRef.current?.closest<HTMLElement>("[data-dock-host]") ?? null;
   const nativeSlots = useNativePanelSlots();
+  const cover = useDockCover();
   const horizontal = position === "bottom";
   const other: DockPosition = position === "right" ? "bottom" : "right";
   const [addOpen, setAddOpen] = useState(false);
@@ -601,7 +608,7 @@ export function DockPanel({
         reveal={swappedIn}
       />
     ) : (
-      <div className="relative min-h-0 flex-1">
+      <CoveredPane cover={cover} className="min-h-0 flex-1">
         {tabs.map((tab) => {
           const key = tabKey(tab);
           const native = borrowedDockPanel(key) ?? key;
@@ -625,7 +632,7 @@ export function DockPanel({
             </div>
           );
         })}
-      </div>
+      </CoveredPane>
     );
 
   const handle = (

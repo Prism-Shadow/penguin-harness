@@ -87,5 +87,8 @@ export {
   ownTerminals,
   selectTerminal,
   shownTerminalId,
+  terminalMachineOf,
   useDockSessionId,
 } from "./dock-terminal";
+
+export { DockCoverProvider, useDockCovered } from "./dock-cover";

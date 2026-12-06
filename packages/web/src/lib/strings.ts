@@ -698,6 +698,8 @@ export const zh = {
     exitFullscreen: "退出全屏",
     /** A tab whose panel has no definition registered (a plugin's panel before it loads). */
     panelUnavailable: "此面板暂不可用",
+    /** The tab of a docked page whose record is not at hand: its key is an address, never a name. */
+    appTab: "应用",
   },
 
   /** Settings › Personal › Archived chats (features/settings/archived-sessions-section.tsx). */
@@ -4949,6 +4951,8 @@ export const zh = {
       note: (drafted: boolean, cached: boolean): string =>
         (cached ? "对话记录来自上次同步。" : "") +
         (drafted ? "连上之前不能发送消息，已输入的内容会保留。" : "连上之前不能发送消息。"),
+      /** Over the dock's panels: they stay as they were underneath, and resume once it is back. */
+      dockNote: "连上后面板自动恢复。",
     },
     /** Above the composer while the conversation's machine reads as needing a restart. */
     machineRestartNeeded: {

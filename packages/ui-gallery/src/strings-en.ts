@@ -2471,6 +2471,14 @@ export const en: GalleryStrings = {
       boxServerStopped: (alias: string) => `The server on ${alias} is stopped`,
       boxNote: "Messages can't be sent until it's back. What you've typed is kept.",
       boxRefreshing: (alias: string) => `${alias} is back. Updating the conversation`,
+      boxWorking: (alias: string) => `Restarting the server on ${alias}`,
+      boxWorkingStep: "Waiting for the server to start",
+      inDock: "On the dock's panels",
+      inDockHint:
+        "At the same moment the dock says what the input box says: the same cover stands over the panels' content (every panel, while the tab strip and the hide and close buttons stay usable), and each panel stays where it was, not drawn, so a terminal's scrollback and unsaved text are kept; a muted line says the panels resume once it's back. It leaves the moment the machine is back, and the panels carry on.",
+      dockNote: "The panels resume once it's back.",
+      dockPane:
+        "$ tail -f build.log\n[12:04:11] building packages/ui …\n[12:04:19] building packages/web …",
       inChat: "In a conversation",
       inChatHint:
         'A model request being retried is a line of text in the conversation, the shape of "[Aborted]": a bracketed label, the attempt and the countdown, the cause in short with the HTTP status in parentheses, then bracketed text actions on the same line. Retry now and Stop retrying while it waits, Details on every state. A ladder that ran out, or was stopped during a wait, reads "[Failed]" and offers Retry as the last line; an error no retry can fix reads "[Error]". The provider\'s own words are in the details, not on the line. Earlier messages that failed to load get the same kind of line at the top.',

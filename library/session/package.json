@@ -261,6 +261,7 @@
     "./web/dock": "./src/web/dock/index.ts",
     "./web/dock/bottom-dock-size": "./src/web/dock/bottom-dock-size.ts",
     "./web/dock/browse-files": "./src/web/dock/browse-files.ts",
+    "./web/dock/dock-cover": "./src/web/dock/dock-cover.tsx",
     "./web/dock/dock-launcher-state": "./src/web/dock/dock-launcher-state.ts",
     "./web/dock/dock-listeners": "./src/web/dock/dock-listeners.ts",
     "./web/dock/dock-panel": "./src/web/dock/dock-panel.tsx",
