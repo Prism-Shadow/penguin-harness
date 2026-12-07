@@ -19,7 +19,11 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import { THEME_PACK_LIMITS, ThemePackError } from "@prismshadow/penguin-theme-pack";
+import {
+  isThemePackError,
+  THEME_PACK_LIMITS,
+  type ThemePackError,
+} from "@prismshadow/penguin-theme-pack";
 import type { ThemePackImportResponse, ThemePacksResponse } from "../../api/types.js";
 import type { ServerEvent } from "@prismshadow/penguin-library-project";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
@@ -131,7 +135,7 @@ export function themeRoutes(deps: ThemeRouteDeps): Hono<AppEnv> {
     const theme = await deps.store
       .install(zip, { replace: c.req.query("replace") === "1", by: c.var.user.userId })
       .catch((err: unknown) => {
-        throw err instanceof ThemePackError ? refusal(err) : err;
+        throw isThemePackError(err) ? refusal(err) : err;
       });
     deps.announce();
     return c.json({ theme } satisfies ThemePackImportResponse, 201);

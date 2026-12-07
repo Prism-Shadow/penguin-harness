@@ -22,7 +22,9 @@
  * - Given a core edit, when planning CI, then the shard testing the desktop on macOS and Windows
  *   builds the desktop and what it imports, never the web bundle only a packed app reads.
  * - Given any typecheck, when planning CI, then its build selects the checked packages'
- *   dependencies and never a site bundle or the UI package's build.
+ *   dependencies and never a site bundle or the UI package's build; with a plugin built against
+ *   the server's sources among them, it builds the server too, whose build generates files that
+ *   plugin's program reads.
  * - Given the gallery among the tested packages, when planning CI, then the one Linux job that
  *   tests it also runs its browser layout checks; without it, no job does.
  * - Given the web's inline boot script changes, when planning CI, then UI's copy guard runs.
@@ -650,6 +652,35 @@ describe("affected CI", { concurrency: false }, () => {
     for (const leaf of ["web", "ui-gallery", "docs", "landing", "desktop", "ui"]) {
       assert.ok(!selected.has(name(leaf)), `${leaf} is never built for a typecheck`);
     }
+  });
+
+  it("typecheck builds the server first for a plugin built against the server's sources", () => {
+    write(
+      "plugins/server-reader/package.json",
+      JSON.stringify({
+        name: "@penguinharness/server-reader",
+        version: "1.0.0",
+        private: true,
+        scripts: { build: "node --version", test: "node --version", typecheck: "node --version" },
+      }),
+    );
+    write(
+      "plugins/server-reader/tsconfig.json",
+      '{\n  // in the server\'s program\n  "extends": "../../packages/server/tsconfig.json"\n}\n',
+    );
+    write("plugins/server-reader/src/index.js", "export const original = true;\n");
+    const withReader = commit();
+    // Only the plugin changes: the server is checked beside it, but nothing it depends on, nor
+    // anything depending on it, would build the server.
+    write("plugins/server-reader/src/index.js", "export const changed = true;\n");
+    commit();
+    const plan = planCI({ cwd, base: withReader });
+    assert.ok(plan.typecheck_command.includes("'@penguinharness/server-reader'"));
+    assert.ok(built(plan.typecheck_build).has(name("server")), "the server is built first");
+
+    git("reset", "--hard", "--quiet", base);
+    const withoutReader = changed("packages/core/src/index.js");
+    assert.ok(!withoutReader.typecheck_build.includes(`${name("server")}...`));
   });
 
   it("changing the inline web boot script selects the UI suite that checks its copy", () => {
