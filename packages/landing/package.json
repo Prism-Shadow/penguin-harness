@@ -17,9 +17,9 @@
     "label-rfc-prs": "artspec sync-prs --force"
   },
   "dependencies": {
-    "@artspec/ui-react": "https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-ui-react-0.2.2.tgz",
+    "@artspec/ui-react": "https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-ui-react-0.3.7.tgz",
     "@prismshadow/penguin-ui": "workspace:*",
-    "artspec": "https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz",
+    "artspec": "https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-0.3.7.tgz",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
