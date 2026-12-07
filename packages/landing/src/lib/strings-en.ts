@@ -14,8 +14,8 @@ export const en: Strings = {
     label: "Announcements",
     prev: "Previous announcement",
     next: "Next announcement",
-    release0220:
-      "PenguinHarness 0.2.20: Harness OS, voice input and output, a plugin market — see release notes",
+    release0221:
+      "PenguinHarness 0.2.21: your own browser on remote machines, the Self-Evolution Workbench as a plugin — see release notes",
     penguinGo: "Penguin Go official Token packs are live: 50% off every Gemini model",
   },
 
@@ -748,6 +748,11 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     collapseAll: "Collapse all",
     expandNode: (name: string) => `Expand ${name}`,
     collapseNode: (name: string) => `Collapse ${name}`,
+    filterMerged: "Merged",
+    filterOpen: "Open & Draft",
+    filterAll: "All",
+    openRevisions: (count: number) => `${count} open ${count === 1 ? "PR" : "PRs"}`,
+    draftBadge: "Draft",
     /** An RFC page's computed header (RfcDocMeta). */
     metaVersion: "Current version",
     metaUpdated: "Updated",

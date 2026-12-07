@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-observability",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "description": "The observability domain: the ErrorLog/Errors, UsageStore/UsageRecording mechanisms, the usage grouping, and the errors/usage repos. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -97,8 +97,10 @@
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
     "commander": "^13.0.0",
     "react": "^19.1.0",
+    "react-dom": "^19.1.0",
     "react-router": "^8.3.0",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
