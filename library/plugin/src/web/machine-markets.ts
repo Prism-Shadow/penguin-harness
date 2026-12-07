@@ -14,10 +14,21 @@ import * as api from "@prismshadow/penguin-web/internal";
 import { createCatalogStore, useMachineCatalogs } from "@prismshadow/penguin-web/internal";
 import type { MachineMarketData } from "./market-rows";
 
-const libraries = createCatalogStore<PluginGroupItem[]>(
-  "plugin-libraries.v1",
-  (groups) =>
-    groups.map((group) => ({
+interface StoredLibrary {
+  groups: PluginGroupItem[];
+  penguinVersion?: string;
+}
+
+interface StoredIndex {
+  plugins: PluginIndexEntry[];
+  penguinVersion?: string;
+}
+
+const libraries = createCatalogStore<StoredLibrary>(
+  "plugin-libraries.v2",
+  ({ groups, penguinVersion }) => ({
+    ...(penguinVersion !== undefined ? { penguinVersion } : {}),
+    groups: groups.map((group) => ({
       ...group,
       plugins: group.plugins.map((plugin) => {
         const {
@@ -31,6 +42,7 @@ const libraries = createCatalogStore<PluginGroupItem[]>(
           version,
           package: pkg,
           source,
+          compatible,
           skills,
           workbenches,
           hooks,
@@ -48,6 +60,7 @@ const libraries = createCatalogStore<PluginGroupItem[]>(
           version,
           package: pkg,
           source,
+          ...(compatible !== undefined ? { compatible } : {}),
           skills: skills.map(({ name, version, description }) => ({ name, version, description })),
           workbenches,
           hooks,
@@ -63,12 +76,14 @@ const libraries = createCatalogStore<PluginGroupItem[]>(
         };
       }),
     })),
-  Array.isArray,
+  }),
+  (value) => value !== null && typeof value === "object" && Array.isArray(value.groups),
 );
-const indexes = createCatalogStore<PluginIndexEntry[]>(
-  "plugin-index.v1",
-  (entries) =>
-    entries.map(
+const indexes = createCatalogStore<StoredIndex>(
+  "plugin-index.v2",
+  ({ plugins, penguinVersion }) => ({
+    ...(penguinVersion !== undefined ? { penguinVersion } : {}),
+    plugins: plugins.map(
       ({
         name,
         title,
@@ -81,6 +96,7 @@ const indexes = createCatalogStore<PluginIndexEntry[]>(
         authors,
         license,
         categories,
+        compatible,
         localInstall,
       }) => ({
         name,
@@ -94,10 +110,12 @@ const indexes = createCatalogStore<PluginIndexEntry[]>(
         authors,
         license,
         categories,
+        ...(compatible !== undefined ? { compatible } : {}),
         localInstall,
       }),
     ),
-  Array.isArray,
+  }),
+  (value) => value !== null && typeof value === "object" && Array.isArray(value.plugins),
 );
 const deployments = createCatalogStore<InstalledPluginsResponse>(
   "plugin-deployments.v1",
@@ -122,8 +140,10 @@ const deployments = createCatalogStore<InstalledPluginsResponse>(
   (value) => Array.isArray(value.plugins) && Array.isArray(value.shipped),
 );
 
-const loadLibrary = (_: string, id: string) => api.getPluginLibrary(id).then((r) => r.groups);
-const loadIndex = (_: string, id: string) => api.getPluginIndex(id).then((r) => r.plugins);
+const loadLibrary = (_: string, id: string) =>
+  api.getPluginLibrary(id).then(({ groups, penguinVersion }) => ({ groups, penguinVersion }));
+const loadIndex = (_: string, id: string) =>
+  api.getPluginIndex(id).then(({ plugins, penguinVersion }) => ({ plugins, penguinVersion }));
 
 /** One machine's market as the page reads it: its answers (market-rows.ts), and how to ask again. */
 export interface MachineMarket extends MachineMarketData {
@@ -155,8 +175,13 @@ export function useMachineMarkets(projectId: string | null): MachineMarket[] {
     return {
       machineId: library.machine.machineId,
       label: library.machine.label,
-      library: library.value,
-      index: index.value,
+      library: library.value?.groups ?? null,
+      index: index.value?.plugins ?? null,
+      penguinVersion:
+        (index.live ? index.value?.penguinVersion : undefined) ??
+        (library.live ? library.value?.penguinVersion : undefined) ??
+        index.value?.penguinVersion ??
+        library.value?.penguinVersion,
       running: running.value,
       libraryLive: library.live,
       indexLive: index.live,

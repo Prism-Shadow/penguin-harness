@@ -1064,4 +1064,53 @@ describe("vetPluginDirectory", () => {
     expect(parsedOrig.name).toBe("@acme/orig-ok");
     expect(parsedOrig.files.has("template.orig")).toBe(true);
   });
+
+  it("filters incompatible entries in filterMarketEntries without blocking install plans", async () => {
+    const fixture = buildFixture();
+    const withCompat: IndexDocumentEntry[] = [
+      {
+        ...fixture.entries[0]!,
+        compatible: { penguin: [">v0.2.20,<v0.2.21", ">=v0.2.22-rc.1,<v0.2.24"] },
+      },
+      ...fixture.entries.slice(1),
+    ];
+
+    // Hidden on v0.2.20 when showIncompatible is false
+    expect(
+      filterMarketEntries(withCompat, {
+        penguinVersion: "0.2.20",
+        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
+      }).map((e) => e.name),
+    ).not.toContain("@prismshadow/penguin-plugin-agent-state-gix");
+
+    // Shown on v0.2.22-rc.1
+    expect(
+      filterMarketEntries(withCompat, {
+        penguinVersion: "0.2.22-rc.1",
+        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
+      }).map((e) => e.name),
+    ).toContain("@prismshadow/penguin-plugin-agent-state-gix");
+
+    // Shown on v0.2.20 when user removes the compatibility filter (showIncompatible: true)
+    expect(
+      filterMarketEntries(withCompat, {
+        penguinVersion: "0.2.20",
+        showIncompatible: true,
+        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
+      }).map((e) => e.name),
+    ).toContain("@prismshadow/penguin-plugin-agent-state-gix");
+
+    // Installing the incompatible plugin is never blocked by compatible.penguin
+    const plan = await resolvePluginInstallPlan({
+      specifier: "@prismshadow/penguin-plugin-agent-state-gix",
+      entries: withCompat,
+      indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
+      hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
+      fetchImpl: fakeFetch((call) => {
+        const handler = fixture.routes.get(call.url);
+        return handler ? handler() : new Response("not found", { status: 404 });
+      }).fetch,
+    });
+    expect(plan.root.name).toBe("@prismshadow/penguin-plugin-agent-state-gix");
+  });
 });
