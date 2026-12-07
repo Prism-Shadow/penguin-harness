@@ -177,7 +177,11 @@ export function useMachineMarkets(projectId: string | null): MachineMarket[] {
       label: library.machine.label,
       library: library.value?.groups ?? null,
       index: index.value?.plugins ?? null,
-      penguinVersion: index.value?.penguinVersion ?? library.value?.penguinVersion,
+      penguinVersion:
+        (index.live ? index.value?.penguinVersion : undefined) ??
+        (library.live ? library.value?.penguinVersion : undefined) ??
+        index.value?.penguinVersion ??
+        library.value?.penguinVersion,
       running: running.value,
       libraryLive: library.live,
       indexLive: index.live,

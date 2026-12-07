@@ -64,8 +64,6 @@ export function matchLivePage(
 function AuthenticatedShell() {
   const location = useLocation();
   const { sessionProviders, userEvents } = webAppDeps.useDeps();
-  // Plugin-contributed grammars, adopted once for the signed-in shell tree (never on /login or bare pages).
-  useRuntimeLanguages(true);
   // The contributed providers nest outermost first, inside the session list they may read.
   const layout = sessionProviders.reduceRight<React.ReactNode>(
     (inner, { id, Component }) => <Component key={id}>{inner}</Component>,
@@ -88,6 +86,8 @@ function RequireAuth() {
   const location = useLocation();
   const pages = useWebAppPages();
   const pending = useWebAppPagesPending();
+  // Plugin-contributed grammars, adopted once for signed-in views (shell and runtime bare pages).
+  useRuntimeLanguages(user != null);
   if (user === undefined) return null; // GET /api/me is still initializing
   if (user === null) return <Navigate to="/login" replace />;
   const winner = matchLivePage(pages, location);
@@ -234,10 +234,11 @@ export function AppRouter({ initialPath }: AppRouterProps = {}) {
     [router],
   );
   useEffect(() => {
-    setReportRoute(
-      () =>
-        matchLivePage(livePages, router.state.location)?.path ?? routePattern(router.state.matches),
-    );
+    setReportRoute(() => {
+      const staticPattern = routePattern(router.state.matches);
+      if (staticPattern !== null && staticPattern !== "*") return staticPattern;
+      return matchLivePage(livePages, router.state.location)?.path ?? staticPattern;
+    });
     return () => setReportRoute(null);
   }, [router]);
   return (

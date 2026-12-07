@@ -1169,8 +1169,8 @@ export function PluginsPage() {
   );
   const targetsFor = (row: PluginRow) => rowTargets(row, targets);
   const usages = new Map<string, LibraryUsage>();
-  for (const row of allRows) {
-    if (row.library !== undefined) {
+  for (const row of [...allRows, ...compatibleRows]) {
+    if (row.library !== undefined && !usages.has(row.key)) {
       usages.set(
         row.key,
         libraryUsage(
