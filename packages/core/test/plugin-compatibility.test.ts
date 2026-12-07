@@ -118,11 +118,5 @@ describe("penguin.compatible.penguin range evaluation", () => {
     expect(() =>
       parsePluginIndex([{ ...base, compatible: { penguin: [">=v0.2.20", "not-valid"] } }], "test"),
     ).toThrow(/compatible\.penguin\[1\]/);
-
-    // Tolerate bare-string wire form forwarded by older servers.
-    const legacyWire = { penguin: ">=v0.3.0" } as unknown as { penguin?: string[] };
-    expect(formatCompatibility(legacyWire)).toBe(">=v0.3.0");
-    expect(isCompatibleWithPenguin(legacyWire, "0.2.22")).toBe(false);
-    expect(isCompatibleWithPenguin(legacyWire, "0.3.1")).toBe(true);
   });
 });

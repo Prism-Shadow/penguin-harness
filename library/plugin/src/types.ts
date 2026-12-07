@@ -1,3 +1,5 @@
+import type { PenguinCompatibility } from "@prismshadow/penguin-core/plugin-index";
+
 /**
  * The plugin domain's DTO contract — the shapes the plugin library, its market and registry
  * readers, and its install/uninstall paths name across their interfaces, moved here from the
@@ -237,7 +239,7 @@ export interface PluginIndexEntry {
    */
   sandboxDefaultFor?: string[];
   /** Host compatibility ranges (`package.json#penguin.compatible`); display filter only. */
-  compatible?: { penguin?: string[] };
+  compatible?: PenguinCompatibility;
   /** Unix timestamp (seconds) of the entry's last update. */
   updatedAt?: number;
   /**
@@ -681,7 +683,7 @@ export interface PluginItem {
   homepage?: string;
   repository?: string;
   /** Host compatibility ranges (`package.json#penguin.compatible`); display filter only. */
-  compatible?: { penguin?: string[] };
+  compatible?: PenguinCompatibility;
   /** The plugin's skills (metadata only), each with its own dated `version`. */
   skills: SkillMetadataItem[];
   workbenches?: Array<{ name: string; version: string }>;

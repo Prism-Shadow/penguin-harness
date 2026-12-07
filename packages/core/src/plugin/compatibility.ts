@@ -103,13 +103,6 @@ export function parsePenguinCompatibility(raw: unknown): {
   };
 }
 
-function rawRangesOf(compatible: PenguinCompatibility | undefined): string[] {
-  const raw = compatible?.penguin as unknown;
-  if (typeof raw === "string") return [raw];
-  if (Array.isArray(raw)) return raw.filter((v): v is string => typeof v === "string");
-  return [];
-}
-
 /**
  * Whether `penguinVersion` satisfies at least one range in `compatible.penguin`.
  * Returns `true` when `compatible.penguin` is omitted/empty, or `penguinVersion` is not parseable
@@ -119,7 +112,7 @@ export function isCompatibleWithPenguin(
   compatible: PenguinCompatibility | undefined,
   penguinVersion: string | undefined,
 ): boolean {
-  const list = rawRangesOf(compatible);
+  const list = compatible?.penguin ?? [];
   if (list.length === 0 || penguinVersion === undefined) return true;
   const host = semver.valid(penguinVersion.trim());
   if (host === null) return true;
@@ -136,8 +129,6 @@ export function isCompatibleWithPenguin(
 
 /** Human-readable display of declared `compatible.penguin` ranges, or null when unrestricted. */
 export function formatCompatibility(compatible: PenguinCompatibility | undefined): string | null {
-  const list = rawRangesOf(compatible)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const list = (compatible?.penguin ?? []).map((s) => s.trim()).filter(Boolean);
   return list.length > 0 ? list.join(" || ") : null;
 }

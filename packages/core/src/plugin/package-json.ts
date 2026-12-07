@@ -10,8 +10,8 @@
  * makes a package unusable: no valid npm name, a name whose unscoped part is not a plugin name, no
  * release version. Everything else that is malformed is dropped with a warning naming the key, so
  * a package written elsewhere lists with the field missing rather than not at all — and a missing
- * field stays missing: the UI says so; nothing is invented. Keys npm does not define are not read
- * (a retired `penguin` block among them).
+ * field stays missing: the UI says so; nothing is invented. Beyond npm's own fields, only
+ * `penguin.compatible` is read (host version compatibility ranges for catalog display filtering).
  */
 import fs from "node:fs";
 import path from "node:path";

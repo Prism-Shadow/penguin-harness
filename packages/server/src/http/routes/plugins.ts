@@ -592,28 +592,16 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
     // update checks never lose hidden `internal` / non-host-target rows. Callers performing
     // marketplace browsing opt into display filtering via `?browse=1` (or explicit
     // `?showInternal=0` / `?showAllTargets=0`).
-    const browse = c.req.query("browse") === "1" || c.req.query("browse") === "true";
+    const parseBool = (raw: string | undefined, fallback: boolean): boolean =>
+      raw === "1" || raw === "true" ? true : raw === "0" || raw === "false" ? false : fallback;
+    const browse = parseBool(c.req.query("browse"), false);
     const showInternalParam = c.req.query("showInternal");
     const showAllTargetsParam = c.req.query("showAllTargets");
-    const showIncompatibleParam = c.req.query("showIncompatible");
     const legacyFilter =
-      browse ||
-      showInternalParam === "0" ||
-      showInternalParam === "false" ||
-      showAllTargetsParam === "0" ||
-      showAllTargetsParam === "false";
-    const showInternal = legacyFilter
-      ? showInternalParam === "1" || showInternalParam === "true"
-      : true;
-    const showAllTargets = legacyFilter
-      ? showAllTargetsParam === "1" || showAllTargetsParam === "true"
-      : true;
-    const showIncompatible =
-      showIncompatibleParam === "1" || showIncompatibleParam === "true"
-        ? true
-        : showIncompatibleParam === "0" || showIncompatibleParam === "false"
-          ? false
-          : !browse;
+      browse || !parseBool(showInternalParam, true) || !parseBool(showAllTargetsParam, true);
+    const showInternal = legacyFilter ? parseBool(showInternalParam, false) : true;
+    const showAllTargets = legacyFilter ? parseBool(showAllTargetsParam, false) : true;
+    const showIncompatible = parseBool(c.req.query("showIncompatible"), !browse);
     const visibleEntries =
       showInternal && showAllTargets && showIncompatible
         ? entries
