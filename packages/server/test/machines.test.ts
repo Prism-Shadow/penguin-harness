@@ -46,6 +46,7 @@ import {
 } from "@prismshadow/penguin-library-machine/commands";
 import {
   installedRelease,
+  packHmrState,
   resolvePushPlan,
   shippedImage,
 } from "@prismshadow/penguin-library-machine/install-server";
@@ -487,15 +488,47 @@ describe("ssh / scp invocations", () => {
     // hmr/host.ts reads them: the machine keeps answering with whatever it already had, and
     // the replication reports success while achieving nothing.
     expect(unpackStoreCommand("linux", RELEASE)).toBe(
-      'mkdir -p "$HOME/.penguin/data/hmr" && tar -xzf - -C "$HOME/.penguin/data/hmr"',
+      'mkdir -p "$HOME/.penguin/data/hmr" && tar -xzmf - -C "$HOME/.penguin/data/hmr" && mv -f "$HOME/.penguin/data/hmr/harness.json.next" "$HOME/.penguin/data/hmr/harness.json"',
     );
     expect(unpackStoreCommand("linux", DEV)).toBe(
-      'mkdir -p "$HOME/.penguin-dev/data/hmr" && tar -xzf - -C "$HOME/.penguin-dev/data/hmr"',
+      'mkdir -p "$HOME/.penguin-dev/data/hmr" && tar -xzmf - -C "$HOME/.penguin-dev/data/hmr" && mv -f "$HOME/.penguin-dev/data/hmr/harness.json.next" "$HOME/.penguin-dev/data/hmr/harness.json"',
     );
     expect(unpackStoreCommand("win32", RELEASE)).toBe(
-      '(if not exist "%USERPROFILE%\\.penguin\\data\\hmr" mkdir "%USERPROFILE%\\.penguin\\data\\hmr") & tar -xzf - -C "%USERPROFILE%\\.penguin\\data\\hmr"',
+      '(if not exist "%USERPROFILE%\\.penguin\\data\\hmr" mkdir "%USERPROFILE%\\.penguin\\data\\hmr") & tar -xzmf - -C "%USERPROFILE%\\.penguin\\data\\hmr" && move /Y "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json.next" "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json" >nul',
     );
   });
+
+  it.skipIf(process.platform === "win32")(
+    "unpacks store files and swaps harness.json.next into harness.json",
+    async () => {
+      const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-replicate-"));
+      const hmrDir = path.join(work, "source");
+      const remoteHmr = path.join(work, ".penguin", "data", "hmr");
+      const rel = "store/platform/live.mjs";
+      fs.mkdirSync(path.dirname(path.join(hmrDir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(hmrDir, rel), "new");
+      fs.mkdirSync(path.dirname(path.join(remoteHmr, rel)), { recursive: true });
+      fs.writeFileSync(path.join(remoteHmr, rel), "old");
+      const fd = fs.openSync(path.join(remoteHmr, rel), "r");
+      try {
+        const harness = JSON.stringify({ platform: { bundle: rel } });
+        fs.writeFileSync(path.join(hmrDir, "harness.json"), harness);
+        const result = spawnSync("sh", ["-c", unpackStoreCommand("linux", RELEASE)], {
+          env: { ...process.env, HOME: work },
+          input: await packHmrState(hmrDir),
+          encoding: "utf8",
+        });
+        expect(result.status, result.stderr).toBe(0);
+        expect(fs.readFileSync(path.join(remoteHmr, rel), "utf8")).toBe("new");
+        expect(fs.readFileSync(fd, "utf8")).toBe("old");
+        expect(fs.readFileSync(path.join(remoteHmr, "harness.json"), "utf8")).toBe(harness);
+        expect(fs.existsSync(path.join(remoteHmr, "harness.json.next"))).toBe(false);
+      } finally {
+        fs.closeSync(fd);
+        fs.rmSync(work, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe("the release a server stands on, and what it installs", () => {
