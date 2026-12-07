@@ -447,14 +447,14 @@ export function PluginCard(props: PluginCardProps) {
         ),
         props.pending === true ? (
           <Skeleton key="status" className="h-3 w-16 shrink-0" />
-        ) : mod.otherPlatform !== undefined ? (
+        ) : row.module?.otherPlatform !== undefined ? (
           <span
             key="other-platform"
             title={S.plugins.otherPlatformHint(
-              mod.otherPlatform.map(platformName).join(" / "),
+              row.module.otherPlatform.map(platformName).join(" / "),
             )}
           >
-            {S.plugins.otherPlatform(mod.otherPlatform.map(platformName).join(" / "))}
+            {S.plugins.otherPlatform(row.module.otherPlatform.map(platformName).join(" / "))}
           </span>
         ) : (
           <PluginStatusMark key="status" status={status} hint={hint} />

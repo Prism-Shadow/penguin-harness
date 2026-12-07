@@ -25,12 +25,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type { PaletteAction } from "@prismshadow/penguin-ui";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
-import * as api from "../../api/endpoints";
-import { cachedCompletionRows, rememberCompletionRows } from "../../lib/completion-cache";
-import { cachedMachineAgents } from "../../lib/machine-cache";
-import { S } from "../../lib/strings";
-import { useSessions } from "../../state/sessions";
-import { useProject } from "../../state/project";
+import * as api from "../api/endpoints";
+import { cachedCompletionRows, rememberCompletionRows } from "../lib/completion-cache";
+import { cachedMachineAgents } from "../lib/machine-cache";
+import { S } from "../lib/strings";
+import { useSessions } from "../state/sessions";
+import { useProject } from "../state/project";
 
 /** Every session id starts with this; the completion's trigger token starts with it too. */
 export const SESSION_ID_PREFIX = "session-";

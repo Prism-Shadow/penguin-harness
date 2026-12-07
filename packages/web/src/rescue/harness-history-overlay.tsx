@@ -27,7 +27,7 @@ import { formatDateTime } from "../lib/format";
 import { S } from "../lib/strings";
 import { failureNode, toldNode } from "../lib/failure";
 import { ModuleTreeView } from "./module-tree-view";
-import { useAuth } from "../../state/auth";
+import { useAuth } from "../state/auth";
 
 /** The last path segment without its extension: `store/platform/1a2b….mjs` → `1a2b…`. */
 function shortSha(pointer: string | null): string {

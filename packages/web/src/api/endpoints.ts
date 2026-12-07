@@ -1042,7 +1042,9 @@ export const getSessionsOverview = (projectId: string, machineId?: string | null
   apiFetch<SessionsOverviewResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/sessions/overview`,
     { server: machineId ?? null },
+  );
 
+/**
  * Archives every active conversation of one Workspace group (its path, or `temp`) on the server
  * that holds it — the sidebar's "delete workspace", loaded rows or not, in one request.
  */

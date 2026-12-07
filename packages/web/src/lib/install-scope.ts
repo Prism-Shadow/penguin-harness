@@ -142,6 +142,9 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.proposals.diffLayout",
     scope: "browser",
     why: "Whether an impl branch's diff is drawn unified or split; a view preference of this browser.",
+  },
+  {
+    kind: "exact",
     key: "penguin.themePacks",
     scope: "install",
     why: "The server's imported theme packs as this browser last read them (the boot script links one); they live in the data root, so another root's list is stale.",
@@ -187,6 +190,9 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.reportErrors",
     scope: "browser",
     why: "The browser-side switch for sending this page's errors to the server (lib/error-report.ts); a choice of this browser, naming nothing on the server.",
+  },
+  {
+    kind: "exact",
     key: "penguin.activityDisplayMode",
     scope: "browser",
     why: "How this browser displays thinking and tool steps.",
@@ -408,6 +414,9 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.statusBar.",
     scope: "install",
     why: "The status bar's bookkeeping sets of Session ids — opened, marked idle. The ids are this root's; a new root knows none of them.",
+  },
+  {
+    kind: "family",
     key: "penguin.catalog.",
     scope: "install",
     why: "What each machine last answered the App Center (sessionStorage, lib/catalog-storage.ts): it names that machine's Agents and apps, so a sweep forgets the tab's copies too (forgetCatalogs).",
