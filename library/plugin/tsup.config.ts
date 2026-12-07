@@ -4,6 +4,7 @@ export default defineConfig({
   entry: [
     "src/builtin.ts",
     "src/checkout-root.ts",
+    "src/cli/index.ts",
     "src/cli-command-caller.ts",
     "src/cli-commands.ts",
     "src/config.ts",

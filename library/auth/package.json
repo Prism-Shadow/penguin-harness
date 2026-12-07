@@ -32,6 +32,10 @@
       "types": "./dist/auth.d.ts",
       "import": "./dist/auth.js"
     },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
+    },
     "./cookie-name": {
       "types": "./dist/cookie-name.d.ts",
       "import": "./dist/cookie-name.js"

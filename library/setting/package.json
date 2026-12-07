@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-setting",
   "version": "0.2.21",
-  "description": "The settings domain: the Settings and UiPrefsStore mechanisms, the attachment size arithmetic those settings govern, and the repos that store them. A library package — the server imports it; nothing here imports the server.",
+  "description": "The settings domain: the Settings and UiPrefsStore mechanisms, the attachment size arithmetic those settings govern, the languages plugins contribute and the CLI's language persistence, and the repos that store them. A library package — the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -17,6 +17,9 @@
     "LICENSE",
     "src/setting.ts",
     "src/resource-limits.ts",
+    "src/languages-service.ts",
+    "src/languages-routes.ts",
+    "src/cli",
     "src/web",
     "tsconfig.web.json"
   ],
@@ -71,6 +74,18 @@
     "./keybindings": {
       "types": "./dist/keybindings.d.ts",
       "import": "./dist/keybindings.js"
+    },
+    "./languages-routes": {
+      "types": "./dist/languages-routes.d.ts",
+      "import": "./dist/languages-routes.js"
+    },
+    "./languages-service": {
+      "types": "./dist/languages-service.d.ts",
+      "import": "./dist/languages-service.js"
+    },
+    "./cli/lang-config": {
+      "types": "./dist/cli/lang-config.d.ts",
+      "import": "./dist/cli/lang-config.js"
     },
     "./desktop-service": {
       "types": "./dist/desktop-service.d.ts",
@@ -143,7 +158,8 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-theme-pack": "workspace:*",
-    "@prismshadow/amsp": "workspace:*"
+    "@prismshadow/amsp": "workspace:*",
+    "hono": "4.13.13"
   },
   "devDependencies": {
     "@prismshadow/penguin-ui": "workspace:*",
