@@ -29,7 +29,11 @@ import {
   parseMarketDocument,
   resolvePluginMarketUrl,
 } from "@prismshadow/penguin-library-plugin/market";
-import type { MarketSnapshot, MarketSource } from "@prismshadow/penguin-library-plugin/market";
+import type {
+  MarketDocument,
+  MarketSnapshot,
+  MarketSource,
+} from "@prismshadow/penguin-library-plugin/market";
 import {
   marketPictureDir,
   marketPictures,
@@ -46,14 +50,27 @@ import { errorBody } from "@prismshadow/penguin-library-http/errors";
 const PICTURE_HEADERS: Readonly<Record<string, string>> = {
   "X-Content-Type-Options": "nosniff",
   "Cross-Origin-Resource-Policy": "same-origin",
-  "Cache-Control": "private, max-age=86400",
 };
 
-function pictureResponse(picture: MarketPicture): Response {
+function pictureResponse(picture: MarketPicture, fallback: boolean): Response {
   return new Response(new Uint8Array(picture.bytes), {
     status: 200,
-    headers: { "Content-Type": ICON_CONTENT_TYPES[picture.format], ...PICTURE_HEADERS },
+    headers: {
+      "Content-Type": ICON_CONTENT_TYPES[picture.format],
+      ...PICTURE_HEADERS,
+      "Cache-Control": fallback ? "private, max-age=60" : "private, max-age=86400",
+    },
   });
+}
+
+/** The source image behind a declared thumbnail path, if the document pairs it as one. */
+function thumbnailFallback(document: MarketDocument, path: string): string | null {
+  for (const plugin of Object.values(document.plugins)) {
+    for (const image of [plugin.cover, ...(plugin.screenshots ?? [])]) {
+      if (image?.thumb === path && image.src !== path) return image.src;
+    }
+  }
+  return null;
 }
 
 /**
@@ -82,31 +99,34 @@ export function pluginMarketRoutes({
     if (!marketPicturePaths(document).has(path)) {
       return c.json(errorBody("not_found", "The plugin market names no such picture."), 404);
     }
+    const original = thumbnailFallback(document, path);
+    const candidates = original === null ? [path] : [path, original];
     // A path the embedded document names may be a cover this build ships: served as shipped,
     // with no fetch, which is what holds offline and with the published document off.
-    if (marketPicturePaths(embeddedMarketDocument()).has(path)) {
-      const dir = bundled();
-      const shipped = dir === null ? null : await readBundledPicture(dir, path);
-      if (shipped !== null) return pictureResponse(shipped);
-    }
-    // Either document's paths sit beside the published one, of which the embedded is a copy. With
-    // the published document off there is nowhere to fetch from, and nothing was ever kept.
-    let url: string | null = null;
-    if (source.url !== null) {
-      try {
-        url = new URL(path, source.url).href;
-      } catch {
-        url = null;
+    for (const candidate of candidates) {
+      const fallback = candidate !== path;
+      if (marketPicturePaths(embeddedMarketDocument()).has(candidate)) {
+        const dir = bundled();
+        const shipped = dir === null ? null : await readBundledPicture(dir, candidate);
+        if (shipped !== null) return pictureResponse(shipped, fallback);
       }
+      // Either document's paths sit beside the published one, of which the embedded is a copy. With
+      // the published document off there is nowhere to fetch from, and nothing was ever kept.
+      let url: string | null = null;
+      if (source.url !== null) {
+        try {
+          url = new URL(candidate, source.url).href;
+        } catch {
+          url = null;
+        }
+      }
+      const picture = url === null ? null : await pictures.get(url);
+      if (picture !== null) return pictureResponse(picture, fallback);
     }
-    const picture = url === null ? null : await pictures.get(url);
-    if (picture === null) {
-      return c.json(
-        errorBody("market_picture_unavailable", "The picture could not be fetched."),
-        404,
-      );
-    }
-    return pictureResponse(picture);
+    return c.json(
+      errorBody("market_picture_unavailable", "The picture could not be fetched."),
+      404,
+    );
   });
   return app;
 }

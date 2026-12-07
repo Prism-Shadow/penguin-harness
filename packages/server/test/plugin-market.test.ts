@@ -27,6 +27,7 @@
  *   ship (a screenshot) is fetched and kept as before, and with the document off it is 404.
  * - Given a path the document names, the picture is fetched from beside the published document and
  *   served typed by its bytes, with nosniff, same-origin CORP and a day's private cache.
+ * - Given a missing thumbnail with one declared source, that source can stand in for a minute.
  * - Given a path the document does not name, it is 404 and nothing is fetched.
  * - Given bytes that are not a WebP, PNG or JPEG picture of 2 MB or less, they are refused (404)
  *   and nothing is kept.
@@ -414,6 +415,37 @@ describe("the plugin market", () => {
       const thumb = await asset(routes, "alpha/cover-640.webp");
       expect(thumb.headers.get("content-type")).toBe("image/png");
       expect(remote.calls.map((c) => c.url)).toEqual([DOC_URL, COVER, THUMB]);
+    });
+
+    it("briefly serves the declared source when all uses of a missing thumbnail agree", async () => {
+      const src = "alpha/cover.png";
+      const original = new URL(src, DOC_URL).href;
+      const document = {
+        ...DOC,
+        plugins: {
+          "@example/alpha": { cover: { src, thumb: "alpha/cover-640.webp" } },
+          "@example/beta": {
+            cover: { src: "alpha/cover.webp" },
+            screenshots: [{ src, thumb: "alpha/cover-640.webp" }],
+          },
+        },
+      };
+      const remote = fakeFetch(
+        site(document, { [original]: () => picture(PNG), [COVER]: () => picture(WEBP) }),
+      );
+      const res = await asset(market(remote), "alpha/cover-640.webp");
+      expect(res.status).toBe(200);
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
+      expect(res.headers.get("content-type")).toBe("image/png");
+      expect(res.headers.get("cache-control")).toBe("private, max-age=60");
+      expect(remote.calls.map((call) => call.url)).toEqual([DOC_URL, THUMB, original]);
+    });
+
+    it("returns 404 when both a named thumbnail and its original image are unavailable", async () => {
+      const remote = fakeFetch(site(DOC));
+      const res = await asset(market(remote), "alpha/cover-640.webp");
+      expect(res.status).toBe(404);
+      expect(remote.calls.map((call) => call.url)).toEqual([DOC_URL, THUMB, COVER]);
     });
 
     it("fetches a picture through the mirror rules when its URL answers nothing", async () => {
