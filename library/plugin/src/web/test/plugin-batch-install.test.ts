@@ -20,8 +20,8 @@ import {
   currentItemFraction,
   mergeBatchItems,
   type BatchPluginItem,
-} from "@prismshadow/penguin-library-plugin/web/plugin-batch-install";
-import { pluginSourceConfigRequest } from "@prismshadow/penguin-library-plugin/web/plugin-source-assist";
+} from "../plugin-batch-install";
+import { pluginSourceConfigRequest } from "../plugin-source-assist";
 import { en, setActiveStrings, type InstallStage } from "@prismshadow/penguin-web/internal";
 import { click, mount, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
