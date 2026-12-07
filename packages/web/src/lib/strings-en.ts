@@ -4112,7 +4112,7 @@ export const en: Strings = {
       max: "max",
     } satisfies Record<ThinkingLevelName, string>,
     /** English has no trigger/menu split to make: the name above already IS the wire value, so a menu row annotating it would only repeat itself. Taking just the name (the second parameter is dropped) is how this locale says "same text on every surface". */
-    thinkingLevelMenuName: (name: string): string => name,
+    thinkingLevelMenuName: (name: string, _level: string): string => name,
     thinkingSwitchTitle: "Switch thinking level",
     thinkingSwitchBody: (to: string): string =>
       `Switch the thinking level to "${to}"? Switching mid-conversation lowers the prompt-cache hit rate and raises cost; compacting the context first is cheaper.`,

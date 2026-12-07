@@ -61,9 +61,10 @@ To raise one: release it in its repository, register the version in the index, t
 
 ## Development
 
-The plugins are data, not code — there is nothing to build here. The loader, its types and their tests live in `packages/core`:
+Each plugin declares what it carries in `src/index.ts`, which its `build` compiles into `ifaces.json` (plus any server, web, CLI or workbench bundles the plugin provides). The loader, its types and their tests live in `packages/core`:
 
 ```bash
+pnpm --filter @penguinharness/<plugin> build        # writes ifaces.json and compiled entries
 pnpm --filter @prismshadow/penguin-core build       # includes the plugin loader
 pnpm --filter @prismshadow/penguin-core test        # loader, the hook scripts against fake Traces
 ```
@@ -72,4 +73,4 @@ pnpm --filter @prismshadow/penguin-core test        # loader, the hook scripts a
 
 `use-bento-slides` carries the `bento-slides` Skill and the `workbenches/slides/` app, the AI PPT workbench: Bento's slide editor in a sandboxed frame beside the Agent's chat, where the person and the Agent edit one deck file (`decks/<id>.bento.json` in the workbench's data folder, `app/data/slides/`, which the handler reads and writes with `node:fs` and the Agent with its file tools) and the page replays the person's unsaved edits on the Agent's version, element by element. It is preinstalled, so `default_agent` has a Slides tab and an AI PPT tile in the App Center. It ships the Bento runtime unmodified as `ui/vendor/bento-slides-1.2.13.runtime.txt` (MIT, 736 KB) and Bento's agent guide as the Skill's `references/bento-agents.md`; `THIRD-PARTY-NOTICES.md` records both. `test/slides-sync.test.ts` holds the merge to its cases and `test/handler.test.ts` the handler, against a host whose data and cache folders are temporary folders on disk.
 
-Each plugin that ships skills also has its own `test/skills.test.ts`: it runs every `skills/<name>/` through [`@prismshadow/skills`](../packages/skills) (its `SKILL.md` must pass the parser vendored from vercel-labs/skills), so `pnpm -r test` covers them. The loader's own rules on top of that — a one-line description, skill names unique across the library — are core's test.
+`packages/server/test/plugin-library.test.ts` validates every shipped plugin package (clean load, bilingual cards, unique skill names, YAML frontmatter and dated versions); most skill-bearing plugins also carry a local `test/skills.test.ts` calling `validateSkillDir` from [`@prismshadow/skills`](../packages/skills).

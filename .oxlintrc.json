@@ -17,6 +17,54 @@
     "import/no-self-import": "error",
     "import/no-empty-named-blocks": "error"
   },
+  // Clean packages and non-web domain libraries stay acyclic (packages/web and library/*/src/web
+  // are already ratcheted by packages/web/test/module-boundaries.test.ts; packages/core,
+  // packages/server and library/db carry pre-existing cycles tracked separately).
+  "overrides": [
+    {
+      "files": [
+        "packages/a2ui/src/**",
+        "packages/amsp/src/**",
+        "packages/cli/src/**",
+        "packages/desktop/src/**",
+        "packages/docs/src/**",
+        "packages/hmr/src/**",
+        "packages/landing/src/**",
+        "packages/skills/src/**",
+        "packages/theme-pack/src/**",
+        "packages/ui/src/**",
+        "packages/ui-gallery/src/**",
+        "library/agent/src/**",
+        "library/agent-api/src/**",
+        "library/auth/src/**",
+        "library/cli/src/**",
+        "library/http/src/**",
+        "library/machine/src/**",
+        "library/messaging/src/**",
+        "library/model/src/**",
+        "library/observability/src/**",
+        "library/organization/src/**",
+        "library/plugin/src/**",
+        "library/project/src/**",
+        "library/sandbox/src/**",
+        "library/session/src/**",
+        "library/setting/src/**",
+        "library/terminal/src/**",
+        "library/trace/src/**",
+        "library/workbench/src/**",
+        "library/workspace/src/**"
+      ],
+      "rules": {
+        "import/no-cycle": "error"
+      }
+    },
+    {
+      "files": ["library/*/src/web/**"],
+      "rules": {
+        "import/no-cycle": "off"
+      }
+    }
+  ],
   "ignorePatterns": [
     "**/dist/**",
     "**/build/**",

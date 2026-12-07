@@ -116,7 +116,7 @@ does them. The profile also reaches other machines: the shell passes it to its s
 `PENGUIN_PROFILE`, and the Machines page then works with the machine's installation for
 that profile — `~/.penguin-dev` on port 7371 for dev, beside the release one — so a dev
 instance never touches the release server someone is using there
-(`packages/server/src/machines/layout.ts`).
+(`library/machine/src/layout.ts`).
 
 Two one-time moves came with that split. A bare `pnpm --dir packages/desktop start` used
 to run on `~/.penguin/data` (the release/CLI root) and now runs on `~/.penguin/dev-data`,
@@ -181,7 +181,9 @@ required in branch protection: it rejects failed, missing and unexpectedly skipp
 Use the package's narrow checks while developing; these commands run the complete local suites:
 
 ```bash
-pnpm format:check   # prettier
+pnpm format:check      # prettier
+pnpm lint              # oxlint
+pnpm check:invariants  # architectural and content guards
 pnpm typecheck
 pnpm test           # unit suites for every package
 ```
@@ -200,7 +202,7 @@ End-to-end suites (optional locally, slower):
 ```bash
 npx playwright install chromium webkit                      # once
 pnpm --filter @prismshadow/penguin-web test:e2e      # browser e2e against a mock LLM
-pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs  # what CI runs
+pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs  # what CI runs
 pnpm test:e2e                                        # core live-model e2e, needs DEEPSEEK_API_KEY
 ```
 
@@ -331,7 +333,7 @@ skill. Pull requests that modify `rfcs/` are checked by the reusable `artspec` w
 `pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main`):
 
 - Proper file naming (`PRFC-NNNN-slug.md` with its `.zh.md` pair) and no unexpected duplicate numbers
-- Presence of required sections (Summary, Motivation, Reference-level explanation, Changes)
+- Presence of `## Changes` (required by `artspec`'s zero-config defaults; other template sections are verified in review)
 - SemVer `## Changes` versions, the same in both languages, with **at most one new SemVer entry per RFC per PR**; well-formed `## Invariants` entries
 - No hand-kept header lines (`PRFC PR`, `Implementation PR`, `Rev`, provenance markers) and no new GitHub code permalinks (`/blob/`, `/tree/`, `/commit/`)
 - For existing RFCs: a version bump in `## Changes` when the body is modified

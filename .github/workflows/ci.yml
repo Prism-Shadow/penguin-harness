@@ -121,6 +121,7 @@ jobs:
             scripts/test/offline-archives.test.mjs
             scripts/test/build-plugins.test.mjs
             scripts/test/check-native-glibc.test.mjs
+            scripts/test/check-repo-invariants.test.mjs
             scripts/test/stage-linux-pty.test.mjs
           )
           if [ -n "${{ inputs.ref }}" ]; then
@@ -142,6 +143,9 @@ jobs:
       # so nothing caught a module being imported twice in one file until now.
       - name: Lint (oxlint)
         run: pnpm lint
+
+      - name: Repo architectural and content invariants
+        run: pnpm check:invariants
 
       # A workflow that does not parse produces a run with zero jobs and no annotation
       # anywhere useful -- the failure this very file shipped once, over a double-quoted

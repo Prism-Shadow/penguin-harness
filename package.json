@@ -11,6 +11,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "oxlint",
+    "check:invariants": "node scripts/check-repo-invariants.mjs",
     "gen:ifaces": "pnpm --filter @prismshadow/penguin-server gen:ifaces && pnpm --filter @prismshadow/penguin-web gen:ifaces && pnpm --filter @prismshadow/penguin-cli gen:ifaces",
     "ifaces:page": "pnpm gen:ifaces && node scripts/iface-page.mjs --in packages/server/src/ifaces.json --out dist-ifaces",
     "typecheck": "pnpm -r typecheck",

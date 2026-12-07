@@ -133,7 +133,9 @@ core、server 和 web 在已有的 Linux 测试运行中统计分支与行覆盖
 开发时优先运行相关包的检查；以下命令运行完整本地测试集：
 
 ```bash
-pnpm format:check   # prettier
+pnpm format:check      # prettier
+pnpm lint              # oxlint
+pnpm check:invariants  # 架构与内容不变量守卫
 pnpm typecheck
 pnpm test           # 每个包的单元测试
 ```
@@ -151,7 +153,7 @@ pnpm test           # 每个包的单元测试
 ```bash
 npx playwright install chromium webkit                      # 一次即可
 pnpm --filter @prismshadow/penguin-web test:e2e      # 针对 mock LLM 的浏览器 e2e
-pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs  # CI 所跑的部分
+pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs  # CI 所跑的部分
 pnpm test:e2e                                        # core 的真实模型 e2e，需要 DEEPSEEK_API_KEY
 ```
 

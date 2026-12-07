@@ -16,7 +16,7 @@ This RFC surface is managed with [ArtificialSpectrum (`artspec`)](https://github
 
 ## Shape of a document
 
-Each document keeps its title line (`# PRFC-NNNN …`), metadata bullets and body; section names follow the Rust RFC template ([TEMPLATE.md](TEMPLATE.md)). Every RFC is a pair — `PRFC-NNNN-slug.md` in English and `PRFC-NNNN-slug.zh.md` in Chinese, the same design in both languages — and the language link at the top of each file switches between them; the index below links the English file.
+Each document keeps its title line (`# PRFC-NNNN …`), metadata bullets and body; section names follow the Rust RFC template ([TEMPLATE.md](TEMPLATE.md)). Every RFC is a pair — `PRFC-NNNN-slug.md` in English and `PRFC-NNNN-slug.zh.md` in Chinese, the same design in both languages — and the language link at the top of each file switches between them.
 
 - **The header holds what never changes**: `Feature Name`, `Start Date`, `Category` (a category path such as `Harness / Agent` or another RFC's number such as `PRFC-0003`; uncategorized RFCs are rejected by CI), and optionally `Related` RFCs. It carries no pull-request bullets, no `Rev` line and no provenance marker; CI refuses them.
 - **`## Invariants` is optional** ([PRFC-0022](PRFC-0022-rfc-invariant.md)): a document without a property that must always hold leaves it out.

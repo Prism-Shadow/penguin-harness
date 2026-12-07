@@ -126,19 +126,20 @@ export function ProfileSection() {
         </PrefRow>
         <PrefRow label={S.profile.displayName} info={S.profile.displayNameInfo}>
           <div className="flex items-center gap-2">
-            <Input
-              size="sm"
-              className="w-48 min-w-0"
-              maxLength={32}
-              value={nickname.draft}
-              placeholder={S.profile.displayNamePlaceholder}
-              disabled={busy}
-              aria-label={S.profile.displayName}
-              onChange={(e) => {
-                nickname.setDraft(e.target.value);
-                setError(null);
-              }}
-            />
+            <div className="w-48 min-w-0">
+              <Input
+                size="sm"
+                maxLength={32}
+                value={nickname.draft}
+                placeholder={S.profile.displayNamePlaceholder}
+                disabled={busy}
+                aria-label={S.profile.displayName}
+                onChange={(e) => {
+                  nickname.setDraft(e.target.value);
+                  setError(null);
+                }}
+              />
+            </div>
             <Button
               size="sm"
               variant="primary"
