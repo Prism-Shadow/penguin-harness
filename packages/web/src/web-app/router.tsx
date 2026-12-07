@@ -187,8 +187,12 @@ function appRoutes() {
     <Route element={<RootFrame />} errorElement={<RouteCrash />}>
       <Route path="/login" element={<LoginRoute />} />
       {/* All signed-in routes (static/runtime bare and shell) go through one ranked auth gate so
-          runtime bare pages rank fairly against static bare and shell routes and keep URL decoding. */}
-      <Route path="*" element={<RequireAuth />} />
+          runtime bare pages rank fairly against static bare and shell routes and keep URL decoding.
+          Keep the child `<Route path="*" element={<ShellRoutes />} />` so PageArea's `<Outlet />`
+          still mounts shell routes when no workspace pane is active (e.g. `/`, `/agents`). */}
+      <Route element={<RequireAuth />}>
+        <Route path="*" element={<ShellRoutes />} />
+      </Route>
     </Route>,
   );
 }
