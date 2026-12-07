@@ -236,7 +236,8 @@ export function AppRouter({ initialPath }: AppRouterProps = {}) {
   useEffect(() => {
     setReportRoute(() => {
       const staticPattern = routePattern(router.state.matches);
-      if (staticPattern !== null && staticPattern !== "*") return staticPattern;
+      if (staticPattern !== null && staticPattern !== "*" && staticPattern !== "/*")
+        return staticPattern;
       return matchLivePage(livePages, router.state.location)?.path ?? staticPattern;
     });
     return () => setReportRoute(null);
