@@ -2,13 +2,9 @@
 
 [中文版](PRFC-0005-plugin-versioning.zh.md)
 
-> **Source**: `rfcs/PRFC-0005-plugin-versioning.md` from the design repository [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) — a draft, see design PR [#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106) (draft), revised in main-repository PR [#1242](https://github.com/Prism-Shadow/penguin-harness/pull/1242).
-> **Rev**: v1.0.0; the conventions for this surface are in [README.md](README.md), and changes from version to version are recorded in `## Changes` at the end.
-
 - Feature Name: `plugin-versioning`
 - Start Date: 2026-09-02
-- PRFC PR: [Prism-Shadow/penguin-harness#1242](https://github.com/Prism-Shadow/penguin-harness/pull/1242) (superseding draft [Prism-Shadow/penguin-harness-design#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106))
-- Implementation PR: not started
+- Category: PRFC-0003
 - Depends on: [PRFC-0001](./PRFC-0001-module.md) "Module Architecture", [PRFC-0003](./PRFC-0003-plugin.md) "Plugin Architecture", PRFC-0004 "Plugin Scope"
 - Related: [PRFC-0027](./PRFC-0027-plugin-features.md) "Plugin Features" ([Prism-Shadow/penguin-harness#1957](https://github.com/Prism-Shadow/penguin-harness/pull/1957))
 

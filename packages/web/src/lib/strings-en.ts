@@ -3596,6 +3596,14 @@ export const en: Strings = {
       name: "Name",
       popular: "Popular",
     },
+    /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`). */
+    compatibleOnly: "Compatible only",
+    allVersions: "All versions",
+    hiddenByCompatibility: (n: number) =>
+      n === 1
+        ? "1 incompatible plugin is hidden by the version filter."
+        : `${n} incompatible plugins are hidden by the version filter.`,
+    showIncompatible: "Show all",
     /** The ranking beside the grid: its heading, its two boards, and each figure in full words. */
     openApp: "Open",
     openAppHint: "Open in the App Center",
@@ -3614,6 +3622,7 @@ export const en: Strings = {
     /** The detail's column of facts: each row's label. */
     fact: {
       version: "Version",
+      compatibility: "Compatible with",
       category: "Category",
       author: "Author",
       license: "License",
