@@ -64,6 +64,8 @@ export interface AgentsRouteDeps {
   workbenches: Pick<Workbenches, "releaseAgent">;
   /** Users' unsent drafts, which go with the Agent's Sessions. */
   drafts: Pick<UserDraftsStore, "deleteByAgent">;
+  /** Disposes live Dock terminals attached to the Agent's Sessions on deletion. */
+  disposeTerminals?: (sessionId: string) => void;
 }
 
 /** Window size in days for the card's activity sparkline (last 30 days, including today). */

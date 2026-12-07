@@ -21,7 +21,13 @@ const PROJECT = "olivia-default_project";
 const ONE_WAIT_MS = 5000;
 
 /** The seams `removeAgents` reaches, recording what happened to each Agent. */
-function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
+function world(
+  opts: {
+    runEndsAfterMs?: number;
+    busy?: string[];
+    sessionsByAgent?: Record<string, string[]>;
+  } = {},
+) {
   const moved: string[] = [];
   const deleting = new Set<string>();
   const ended: Array<() => void> = [];
@@ -50,18 +56,30 @@ function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
     },
   };
   const rows = { deleteByAgent: () => {} };
+  const disposedTerminals: string[] = [];
+  const order: string[] = [];
   const deps = {
     manager,
     agentService,
     workbenches: { releaseAgent: async () => {} },
     drafts: rows,
-    sessionsRepo: rows,
+    sessionsRepo: {
+      listByAgent: (_projectId: string, agentId: string) =>
+        (opts.sessionsByAgent?.[agentId] ?? []).map((sessionId) => ({ sessionId }) as never),
+      deleteByAgent: (_projectId: string, agentId: string) => {
+        order.push(`deleteSessions:${agentId}`);
+      },
+    },
+    disposeTerminals: (sessionId: string) => {
+      order.push(`disposeTerminal:${sessionId}`);
+      disposedTerminals.push(sessionId);
+    },
     traceIndex: { removeAgent: () => {} },
     schedulesRepo: rows,
     errorsRepo: rows,
     agentApi: rows,
   };
-  return { deps, moved, deleting };
+  return { deps, moved, deleting, disposedTerminals, order };
 }
 
 describe("removing several Agents at once", () => {
@@ -114,5 +132,30 @@ describe("removing several Agents at once", () => {
       code: "agent_folder_busy",
     });
     expect(deleting.size).toBe(0);
+  });
+
+  it("disposes session-scoped terminals for each removed Agent after dropping its Session rows", async () => {
+    const { deps, disposedTerminals, order } = world({
+      runEndsAfterMs: 0,
+      busy: ["a2"],
+      sessionsByAgent: {
+        a1: ["sess-a1-1", "sess-a1-2"],
+        a2: ["sess-a2-1"],
+        a3: ["sess-a3-1"],
+      },
+    });
+    const done = removeAgents(deps, PROJECT, ["a1", "a2", "a3"]);
+    await vi.advanceTimersByTimeAsync(0);
+    await done;
+
+    // a2 could not be moved, so its sessions and terminals are untouched; a1 and a3 are reaped after DB deletion.
+    expect(disposedTerminals).toEqual(["sess-a1-1", "sess-a1-2", "sess-a3-1"]);
+    expect(order).toEqual([
+      "deleteSessions:a1",
+      "disposeTerminal:sess-a1-1",
+      "disposeTerminal:sess-a1-2",
+      "deleteSessions:a3",
+      "disposeTerminal:sess-a3-1",
+    ]);
   });
 });

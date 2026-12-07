@@ -22,7 +22,7 @@ import {
 import { readResourceLimit } from "@prismshadow/penguin-library-setting/resource-limits";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import type { Access } from "@prismshadow/penguin-library-project";
+import type { Access, ProjectLifecycle } from "@prismshadow/penguin-library-project";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { RemoteTerminals } from "@prismshadow/penguin-library-machine/terminal-relay";
 import { unpackedAssetsDir } from "../hmr/asset-archives.js";
@@ -57,6 +57,7 @@ export class TerminalModule {
   @Use() private readonly resourceGroups!: ResourceGroups;
   @Use() private readonly auth!: Auth;
   @Use() private readonly access!: Access;
+  @Use() private readonly projectLifecycle!: ProjectLifecycle;
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly settings!: Settings;
   /** Answers `get` for a pty on a machine (the machines domain's terminal relay). */
@@ -85,9 +86,15 @@ export class TerminalModule {
     // is doomed, in which case this build cannot speak the contract behind those handles.
     const parked = (context as { terminals?: string[] } | null)?.terminals ?? [];
     terminals.adopt(this.resourceGroups.adoptable("TerminalModule") ? parked : []);
+    const unsubscribeProject = this.projectLifecycle.onSessionsDeleted((sessionIds) => {
+      for (const sessionId of sessionIds) terminals.disposeBySession(sessionId);
+    });
     // Deliberately NOT disposing the terminals at swap: the shells are resources, and
-    // outliving a swap is the whole point. Only the reap timers stop with this App.
-    effect(() => terminals.quiesce());
+    // outliving a swap is the whole point. Only the reap timers and subscriptions stop with this App.
+    effect(() => {
+      unsubscribeProject();
+      terminals.quiesce();
+    });
     this.terminals = terminals;
     this.routes = terminalRoutes(terminals, identityFrom(this.auth), {
       access: this.access,
