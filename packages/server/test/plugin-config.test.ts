@@ -358,6 +358,7 @@ describe("/api/admin/plugin-config", () => {
       "plugin-index",
       "plugin-mirrors",
       "sandbox",
+      "agent-state-history",
       "acme-bot",
       "acme-kit",
     ]);
@@ -367,6 +368,7 @@ describe("/api/admin/plugin-config", () => {
       ["plugin-index", undefined],
       ["plugin-mirrors", undefined],
       ["sandbox", undefined],
+      ["agent-state-history", undefined],
       ["acme-bot", "@acme/bot"],
       ["acme-kit", "@acme/kit"],
     ]);

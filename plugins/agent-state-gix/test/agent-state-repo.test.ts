@@ -12,7 +12,10 @@ import { gixGitEngine } from "../src/git-engine.js";
 
 const { agentStateRepoScenarios } = (await import(
   fileURLToPath(
-    new URL("../../../packages/server/test/helpers/agent-state-repo-scenarios.ts", import.meta.url),
+    new URL(
+      "../../../library/workbench/test/helpers/agent-state-repo-scenarios.ts",
+      import.meta.url,
+    ),
   )
 )) as {
   agentStateRepoScenarios: (
