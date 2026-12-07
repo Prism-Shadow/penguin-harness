@@ -218,6 +218,13 @@ export function userAgent(): string {
 }
 // Version-string helpers (shared by the CLI's `penguin update` and the server's update check).
 export { compareVersions, normalizeVersion } from "./internal/version.js";
+export {
+  formatCompatibility,
+  isCompatibleWithPenguin,
+  isValidCompatibilityRange,
+  parsePenguinCompatibility,
+} from "./plugin/compatibility.js";
+export type { PenguinCompatibility } from "./plugin/compatibility.js";
 
 // PRFC-0027 plugin feature expressions, built-in classifiers, and table parser.
 export type { FeatureEvalEnv, FeatureExpr } from "./plugin/feature-expr.js";
