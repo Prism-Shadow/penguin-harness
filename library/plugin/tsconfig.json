@@ -4,6 +4,7 @@
     "jsx": "react-jsx",
     "paths": {
       "@prismshadow/penguin-library-http/avatar-limits": ["../http/src/avatar-limits.ts"],
+      "@prismshadow/penguin-library-http/iface-check": ["../http/src/iface-check.ts"],
       "@prismshadow/penguin-library-http/mask": ["../http/src/mask.ts"],
       "@prismshadow/penguin-core": ["../../packages/core/src/index.ts"],
       "@prismshadow/penguin-core/cli": ["../../packages/core/src/cli/index.ts"],
@@ -33,6 +34,7 @@
       "@prismshadow/penguin-library-http/skill-import-limits": [
         "../http/src/skill-import-limits.ts"
       ],
+      "@prismshadow/penguin-library-http/typescript": ["../http/src/typescript.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-machine": ["../machine/src/index.ts"],
       "@prismshadow/penguin-library-machine/contract": ["../machine/src/contract.ts"],
