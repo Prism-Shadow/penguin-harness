@@ -16,7 +16,7 @@ import {
   fixedClientType,
   fixedClientTypeRefuses,
   providerInfo,
-} from "../../model-catalog/catalog.js";
+} from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import type { Messages } from "../i18n.js";
 import { resolveProjectRoot } from "../root-option.js";
 

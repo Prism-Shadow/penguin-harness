@@ -38,7 +38,7 @@ export interface SkillsRouteDeps {
   config: ServerConfig;
   access: Access;
 }
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest, readJson, requireString, requireValidId } from "../validate.js";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import {

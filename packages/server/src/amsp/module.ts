@@ -24,7 +24,7 @@ import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { SessionManager, Sessions, SessionServiceIface } from "../runtime/session-manager.js";
-import type { SessionService } from "../services/session-service.js";
+import type { SessionService } from "@prismshadow/penguin-library-session/session-service";
 import { amspRoutes } from "./routes.js";
 import { agentApiTryRoutes } from "./try-route.js";
 

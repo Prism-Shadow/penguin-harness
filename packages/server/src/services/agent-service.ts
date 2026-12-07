@@ -19,8 +19,8 @@ import {
   serializeAgentWorkbenches,
 } from "@prismshadow/penguin-library-workbench/migrate";
 import type { AgentStateEngines } from "../workbenches/engines.js";
-import { HttpError } from "../http/errors.js";
-import { resolveDirectorySkills } from "./directory-skills.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { resolveDirectorySkills } from "@prismshadow/penguin-library-workspace/directory-skills";
 import {
   resolveLibraryPlugins,
   seedPluginNames,

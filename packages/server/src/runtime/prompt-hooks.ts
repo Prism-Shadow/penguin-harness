@@ -11,7 +11,7 @@
  */
 import { stripLeadingMarkerBlocks, userText } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { RuntimeSession } from "./session-manager.js";
 
 /** The user's own text in an input: what core's per-Prompt consult and a goal start read too. */

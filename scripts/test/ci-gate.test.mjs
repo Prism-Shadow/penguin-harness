@@ -19,15 +19,18 @@ function run(selected = true) {
     "installer",
     "runtime",
     "e2e",
+    "live_provider",
   ];
   const jobs = [
     "plugin-versions",
+    "linux-pty",
     "npm-packaging",
     "typecheck",
     "test",
     "test-macos",
     "test-windows",
     "installer-e2e",
+    "live-provider-e2e",
     "installer-windows",
     "runtime",
     "browser-smoke",
@@ -45,6 +48,18 @@ function run(selected = true) {
 it("passes successful selected work and only the skips authorized by the plan", () => {
   assert.doesNotThrow(() => checkCIGate(run()));
   assert.doesNotThrow(() => checkCIGate(run(false)));
+});
+
+it("passes a plan that runs the Linux suite while macOS and Windows are skipped", () => {
+  // The pull-request layering: OS-sensitive input alone opens the cross-OS jobs.
+  const needs = run(false);
+  needs.plan.outputs.tests = "true";
+  needs.plan.outputs.typecheck = "true";
+  needs.plan.outputs.e2e = "true";
+  needs.test.result = "success";
+  needs.typecheck.result = "success";
+  needs["browser-smoke"].result = "success";
+  assert.doesNotThrow(() => checkCIGate(needs));
 });
 
 it("fails when planning failed, was cancelled/skipped, or is absent", () => {

@@ -21,6 +21,7 @@
  */
 import type { AppCenterUnavailable } from "../api/types.js";
 import type { IconImage } from "@prismshadow/penguin-core";
+import type { Opaque } from "@prismshadow/penguin-core/kernel";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type {
   AppCenterShortcut,
@@ -297,7 +298,7 @@ export abstract class Workbenches {
     projectId: string,
     agentId: string,
     workbenchId: string,
-  ): Promise<IconImage | null>;
+  ): Promise<Opaque<"IconImage", IconImage> | null>;
   /**
    * The rows of one Agent's sidebar list: the App Center's reading with the sidebar's filter, a
    * shortcut for every workbench that runs, has a tab and carries no `.hidden-from-sidebar`

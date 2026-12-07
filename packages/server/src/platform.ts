@@ -59,7 +59,7 @@ import { ToolModelBindings, ToolModelBindingsProvider } from "./services/tool-mo
 import {
   ProjectModelRequests,
   ProjectModelRequestsService,
-} from "./services/project-model-requests.js";
+} from "@prismshadow/penguin-library-project/model-requests";
 import {
   CoreSessionLoaders,
   DefaultTitleGenerators,
@@ -109,7 +109,7 @@ import { TraceIndexServiceProvider } from "./services/trace-index.js";
 import { TraceServiceProvider } from "./services/trace-service.js";
 import { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/workspace-files-service";
 import { RevealService } from "./services/reveal-path.js";
-import { ProjectAccess } from "./services/project-access.js";
+import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
 import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
 import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";

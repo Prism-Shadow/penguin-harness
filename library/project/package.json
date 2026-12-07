@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-project",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "description": "The projects domain: the Projects, Members, AgentIndex, ModelPromotions and ModelProviderAuthTokens mechanisms with their DTOs, and the five repos that store them. A library package - the server imports it; nothing here imports the server. Its web half (./web, the Project switcher and its dialogs) is TypeScript source the Web App compiles with itself.",
   "license": "Apache-2.0",
   "author": {
@@ -117,10 +117,13 @@
     "react-router": "^8.3.0"
   },
   "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.12",
-    "@types/react": "^19.1.0"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=24"

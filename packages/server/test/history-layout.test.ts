@@ -35,12 +35,12 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { HistorySegment, HistoryStub } from "../src/api/types.js";
-import { assembleWindow, windowLayout } from "../src/services/history-layout.js";
-import type { LineOffsets } from "../src/services/history-layout.js";
-import { decodeCursor } from "../src/services/message-window.js";
+import { assembleWindow, windowLayout } from "@prismshadow/penguin-library-trace/history-layout";
+import type { LineOffsets } from "@prismshadow/penguin-library-trace/history-layout";
+import { decodeCursor } from "@prismshadow/penguin-library-trace/message-window";
 import type { TraceService } from "../src/services/trace-service.js";
 import type { HistoryWindowRead } from "@prismshadow/penguin-library-trace";
-import { historyFileKey } from "../src/services/history-wire.js";
+import { historyFileKey } from "@prismshadow/penguin-library-trace/history-wire";
 import { makeTempRoot, makeTraceHarness, removeTempRoot } from "./helpers.js";
 
 const P = "proj";

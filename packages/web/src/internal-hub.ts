@@ -8,12 +8,7 @@
  * Deliberately a re-export hub and nothing more: no logic, no defaults.
  */
 
-export * from "./features/admin";
-export * from "./features/ai-create";
-export * from "./features/schedules";
 export * from "./features/semantic-id";
-export * from "./features/skills";
-export * from "./features/todos";
 
 export {
   PathCapsulesProvider,
@@ -26,6 +21,9 @@ export {
 // Domain halves that already moved out of features/ into library/*/src/web:
 export * from "@prismshadow/penguin-library-session/web";
 export * from "@prismshadow/penguin-library-session/web/chat/history-loading";
+export * from "@prismshadow/penguin-library-agent/web/skills";
+export * from "@prismshadow/penguin-library-agent/web/ai-create";
+export * from "@prismshadow/penguin-library-auth/web";
 export {
   AgentSelect,
   CreateAgentDialog,

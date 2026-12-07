@@ -52,7 +52,7 @@
  * benchmark-dirs.ts and workbench-owner-renames.ts, the layout helpers core exports for it, and the
  * project_data_migrations table with its repo (and a migration that drops it), and deletes the
  * links it left; see
- * changelog/unreleased/2026-11-26-backward-compatibility.md.
+ * changelog/0.2.21/2026-11-26-backward-compatibility.md.
  */
 import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";

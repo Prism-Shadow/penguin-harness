@@ -23,7 +23,7 @@ import {
   ModelBalances,
   microToDecimal,
   readBalance,
-} from "../src/services/model-balance.js";
+} from "@prismshadow/penguin-library-model/model-balance";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 

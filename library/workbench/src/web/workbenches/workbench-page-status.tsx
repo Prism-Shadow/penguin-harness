@@ -7,7 +7,7 @@
  * A load error is a failure the app was told about: 「[报告问题]」 follows its words, since the
  * error may come from what the platform provides rather than from the workbench's code. Beside
  * Reload stands what the caller hands in for it: the window's "Fix with AI", which gives the error
- * and the folder to the default Agent (features/ai-create/workbench-repair.tsx). The full page has
+ * and the folder to the default Agent (library/agent/src/web/ai-create/workbench-repair.tsx). The full page has
  * none — it sits outside the shell, with no Project to open a chat in.
  */
 import { useMemo, type ReactNode } from "react";

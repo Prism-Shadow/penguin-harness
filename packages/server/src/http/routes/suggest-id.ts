@@ -43,7 +43,7 @@ import { SEMANTIC_ID_RULES, contributedIdRule, projectIdRule } from "../../servi
 import { HOST_ID_KINDS } from "../../services/semantic-id-kinds.js";
 import type { SemanticIdKinds } from "../../services/semantic-id-kinds.js";
 import { suggestSemanticId } from "../../services/semantic-id-suggest.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   optionalStringArray,
   readJson,

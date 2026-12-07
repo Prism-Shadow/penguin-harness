@@ -58,7 +58,7 @@ import {
   unroutableVendorModel,
   vendorClientType,
 } from "../src/model-catalog/index.js";
-import { modelModalities } from "../src/services/model-modalities.js";
+import { modelModalities } from "@prismshadow/penguin-library-model/model-modalities";
 
 /**
  * The band a billed rate lies in, USD per million tokens. Wide on purpose — no row's value is
