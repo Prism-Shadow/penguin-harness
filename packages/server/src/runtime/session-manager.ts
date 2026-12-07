@@ -135,6 +135,7 @@ import {
   type Json,
   type Opaque,
 } from "@prismshadow/penguin-core/kernel";
+import { liveId, parseLiveId, type LiveTree } from "./live-tree.js";
 import { Sandbox, SandboxModule } from "../sandbox/service.js";
 import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
 import { SANDBOX_GROUP } from "../sandbox/settings-store.js";
@@ -478,6 +479,8 @@ export interface SessionManagerDeps {
    * backfill assumes when it reads MAX(ts) as a session's last activity.
    */
   now?: () => Date;
+  /** Shared process-wide Session closing check (survives incompatible AgentState swaps). */
+  isSessionClosing?: (sessionId: string) => boolean;
   /**
    * Called when a Task starts (or is queued) from a PERSON's input — a message typed in the
    * Web App, the CLI or a bound messaging bot, as opposed to one the harness injected
@@ -701,6 +704,8 @@ export class SessionManager {
   }
   /** Per-Session mutex (serializes get-or-load and status flips); auto-cleaned once the chain drains. */
   private readonly locks: Map<string, Promise<unknown>>;
+  /** Sessions currently executing inside withLock (cleared synchronously before the lock Promise resolves). */
+  private readonly activeLocks = new Set<string>();
   private readonly log: (line: string) => void;
   /** Graceful-shutdown flag: once set, new Tasks/compactions are rejected (503). */
   private closed = false;
@@ -708,6 +713,7 @@ export class SessionManager {
   private readonly deletingAgents: Set<string>;
   /** Sessions currently being deleted (guards against the entry/Trace file being rebuilt and reviving it inside the deletion race window). */
   private readonly deletingSessions: Set<string>;
+
   /** Sessions whose runtime entry idle eviction leaves alone (see keepLoaded). */
   private readonly keptLoaded = new Set<string>();
   /** Per-Agent config generation (key = agentKey), bumped by invalidateAgentRuntimes when a Project's credentials change. */
@@ -1613,6 +1619,9 @@ export class SessionManager {
         }
       }
       const entry = await this.ensureEntry(sessionId);
+      // ensureEntry can await a credential refresh on a cache hit while DELETE removes the entry.
+      this.assertCanAcceptTask(entry.sessionId, opts);
+      this.assertCurrentEntry(entry);
       // Neither started nor queued on a runtime stranded on a model it cannot reach.
       assertNotStranded(entry);
       if (
@@ -1629,34 +1638,43 @@ export class SessionManager {
       // without a switch nothing is awaited, so a plain Task starts exactly as it always did.
       const hooks = opts?.promptHooks ?? [];
       const hostedRunning = this.isHostedChildRunning(entry.sessionId);
+      const interrupt =
+        opts?.interrupt && (entry.status !== "idle" || hostedRunning || entry.followUps.length > 0);
       if (
-        opts?.interrupt &&
-        (entry.status !== "idle" || hostedRunning || entry.followUps.length > 0)
+        interrupt ||
+        ((entry.status !== "idle" || hostedRunning || entry.queuedModel) &&
+          (opts?.queueIfBusy || opts?.steerIfBusy))
       ) {
         this.assertQueueRoom(entry);
-        this.enqueueInterrupt(entry, {
+        const taskInput =
+          hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
+        this.assertCanAcceptTask(entry.sessionId, opts);
+        this.assertCurrentEntry(entry);
+        // The turn can finish and drain its queue while prompt hooks are awaiting.
+        if (
+          entry.status === "idle" &&
+          !this.isHostedChildRunning(entry.sessionId) &&
+          !entry.queuedModel &&
+          entry.followUps.length === 0
+        ) {
+          this.launchTask(entry, taskInput, opts?.driver ?? null);
+          return { sessionId: entry.sessionId, queued: false };
+        }
+        const followUp: QueuedFollowUp = {
           id: randomUUID(),
-          input: hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
-          recall: opts.recall ?? recallStoreOf(input),
-          ...(opts.driver !== undefined ? { driver: opts.driver } : {}),
-        });
-        return { sessionId: entry.sessionId, queued: true };
-      }
-      if (
-        (entry.status !== "idle" || hostedRunning || entry.queuedModel) &&
-        (opts?.queueIfBusy || opts?.steerIfBusy)
-      ) {
-        this.assertQueueRoom(entry);
-        entry.followUps.push({
-          id: randomUUID(),
-          input: hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          input: taskInput,
           // The original content rides the queue so a recall can hand it back, and so the
           // queued line shows what is waiting (see recallFollowUp). Callers that know more
           // than the input carries pass their own; the rest get it read off the input.
-          recall: opts.recall ?? recallStoreOf(input),
+          recall: opts?.recall ?? recallStoreOf(input),
           // Who queued it drives the run it becomes, not the run in progress now.
-          ...(opts.driver !== undefined ? { driver: opts.driver } : {}),
-        });
+          ...(opts?.driver !== undefined ? { driver: opts.driver } : {}),
+        };
+        if (interrupt) {
+          this.enqueueInterrupt(entry, followUp);
+          return { sessionId: entry.sessionId, queued: true };
+        }
+        entry.followUps.push(followUp);
         entry.lastActivityMs = Date.now();
         // Re-publish the current state so subscribers pick up the new queued count (the
         // input itself is published when the follow-up actually starts).
@@ -1664,11 +1682,13 @@ export class SessionManager {
         return { sessionId: entry.sessionId, queued: true };
       }
       this.assertIdle(entry);
-      this.launchTask(
-        entry,
-        hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
-        opts?.driver ?? null,
-      );
+      let taskInput = input;
+      if (hooks.length > 0) {
+        taskInput = await withPromptHooks(entry.session, input, hooks);
+        this.assertCanAcceptTask(entry.sessionId, opts);
+        this.assertCurrentEntry(entry);
+      }
+      this.launchTask(entry, taskInput, opts?.driver ?? null);
       return { sessionId: entry.sessionId, queued: false };
     });
   }
@@ -2283,8 +2303,8 @@ export class SessionManager {
 
   /**
    * Hands `input` to the entry's running Task as steering and mirrors it (see `steer`); false,
-   * with nothing changed, when there is no Task to take it — the Session is not running one, or
-   * core refuses (no engine yet, or the run is settling).
+   * with nothing changed, when there is no Task to take it — the Session is not running one,
+   * Stop already cancelled it, or core refuses (no engine yet, or the run is settling).
    *
    * Steering never makes anyone the run's driver; a message from anyone but its driver (`driver`
    * is the signed-in sender, absent for the local token) leaves the run with no driver at all.
@@ -2295,7 +2315,9 @@ export class SessionManager {
     recall: RecallStore,
     driver?: string,
   ): boolean {
-    if (entry.status !== "running" || !entry.session.steer(input)) return false;
+    if (entry.status !== "running" || entry.abort?.signal.aborted || !entry.session.steer(input)) {
+      return false;
+    }
     if ((driver ?? null) !== (entry.runDriver ?? null)) entry.runDriver = null;
     entry.pendingSteering.push({
       info: {
@@ -2792,6 +2814,7 @@ export class SessionManager {
         }
         continue;
       }
+      if (this.activeLocks.has(key)) continue;
       if (entry.status !== "idle" || entry.approvals.size !== 0 || entry.running !== null) continue;
       if (entry.queuedModel || entry.followUps.length > 0) continue; // queued follow-ups must not be evicted with the entry
       // A live background process (e.g. a dev server the conversation started) pins the
@@ -2895,11 +2918,21 @@ export class SessionManager {
 
   /** This Session is being deleted → 409 (guards against the entry/Trace being rebuilt and reviving it inside the deletion race window). */
   private assertSessionNotDeleting(sessionId: string): void {
-    if (this.deletingSessions.has(sessionId)) {
+    if (this.deletingSessions.has(sessionId) || this.deps.isSessionClosing?.(sessionId)) {
       throw new HttpError(
         409,
         "session_deleting",
         "This Session is being deleted; not accepting new Tasks.",
+      );
+    }
+  }
+
+  private assertCurrentEntry(entry: RuntimeEntry): void {
+    if (this.entries.get(entry.sessionId) !== entry) {
+      throw new HttpError(
+        404,
+        "session_not_found",
+        "Session does not exist or you do not have access.",
       );
     }
   }
@@ -3765,7 +3798,14 @@ export class SessionManager {
     // What's stored in the chain is the already-caught version (used only for
     // sequencing, never propagates errors); the caller gets the original result from `next`.
     const prev = this.locks.get(sessionId) ?? Promise.resolve();
-    const next = prev.then(fn);
+    const next = prev.then(async () => {
+      this.activeLocks.add(sessionId);
+      try {
+        return await fn();
+      } finally {
+        this.activeLocks.delete(sessionId);
+      }
+    });
     const settled: Promise<void> = next
       .then(
         () => undefined,
@@ -4454,6 +4494,7 @@ export class SessionsModule {
   @Use() private readonly log!: Log;
   @Use() private readonly settings!: Settings;
   @Use() private readonly sessionsRepo!: SessionIndex;
+  @Use() private readonly liveTree!: LiveTree;
   @Use() private readonly sources!: SessionOrigins;
   @Use() private readonly state!: AgentState;
   @Use() private readonly recorder!: UsageRecording;
@@ -4475,7 +4516,7 @@ export class SessionsModule {
   @Provide() sessionService!: SessionServiceIface;
   @Provide() env!: SessionEnv;
   @Provide() activity!: SessionActivity;
-  setup() {
+  setup({ effect }: ClassCtx) {
     const { config, settings, authState } = this;
     const log = (line: string) => this.log.line(line);
     const channels = this.channels as ChannelHub;
@@ -4612,7 +4653,21 @@ export class SessionsModule {
         if (orgCache.ownerOfSession(sessionId) !== null) orgCache.setTriggerHop(sessionId, 0);
       },
       now: () => this.clock.now(),
+      isSessionClosing: (sessionId) => this.liveTree.isClosing(liveId("session", sessionId)),
     });
+    const unregSessionCheck = this.liveTree.registerParentCheck(
+      "session",
+      (id, { allowClosing }) => {
+        const sid = parseLiveId(id, "session");
+        if (sid === null || sessionsRepo.findById(sid) === null) return false;
+        if (!allowClosing) {
+          const root = manager.rootSessionOf(sid);
+          if (root !== sid && this.liveTree.isClosing(liveId("session", root))) return false;
+        }
+        return true;
+      },
+    );
+    effect(() => unregSessionCheck());
     const sessionService = new SessionService({
       root: config.root,
       createAgent,

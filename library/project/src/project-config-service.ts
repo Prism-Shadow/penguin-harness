@@ -88,6 +88,7 @@ import {
   imageUrlMessage,
   listProjectDirs,
   metaMaxTokens,
+  migrateLegacyClientTypes,
   migrateProjectConfigTable,
   parseProjectConfigToml,
   parseProviderTable,
@@ -111,6 +112,7 @@ import {
   unroutableVendorModel,
   vendorClientType,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
+import { routedClientType } from "@prismshadow/penguin-library-model/model-catalog";
 import {
   clientEnvKey,
   modelEnvPreviewKey,
@@ -342,22 +344,36 @@ function protocolFixed(
   );
 }
 
-/**
- * Refuses a group connection change whose protocol the group's fixed protocol does not allow
- * (core's fixedClientTypeRefuses, judged against what the group stores now). `clientType`
- * undefined means the change leaves the protocol alone; null or blank clears it.
- */
-function checkGroupProtocol(
-  raw: RawTable,
-  provider: string,
+/** Validate a submitted protocol without falling back to inference from a model id. */
+function clientTypeForWrite(
   clientType: string | null | undefined,
+  label: string,
+  stored?: string,
+  entry?: { provider: string; modelId: string },
+): string | undefined {
+  const value = canonicalClientType(clientType?.trim());
+  if (!value || routedClientType("", value) !== null) return value || undefined;
+  // A whole-table save can echo an unsupported value at the same key. Keep its stored spelling.
+  if (stored?.trim() === value) return stored;
+  throw new HttpError(
+    400,
+    "bad_request",
+    `${label} is not a supported client type: ${JSON.stringify(value)}.`,
+    undefined,
+    entry,
+  );
+}
+
+/** Refuse a change the group's fixed protocol does not allow. */
+function checkGroupProtocol(
+  provider: string,
+  clientType: string | undefined,
+  stored: string | undefined,
 ): void {
-  if (clientType === undefined) return;
-  const stored = optStr(asTable(asTable(raw.providers)[provider]).client_type);
   if (!fixedClientTypeRefuses(provider, "group", clientType, stored)) return;
   throw protocolFixed(
     provider,
-    clientType?.trim()
+    clientType
       ? `The ${provider} group cannot use client type ${JSON.stringify(clientType)}`
       : `The ${provider} group's protocol cannot be cleared`,
   );
@@ -491,8 +507,8 @@ function providerDto(p: ProviderConnection): ProviderConnectionDto {
  * a value sets it, `null` (or a blank string) clears it, absent keeps it; a key stamps
  * `created_at`, clearing it removes that too. A member left with nothing is dropped. Rows are
  * not touched: a model with its own value keeps it — a row's own protocol always wins over its
- * group's (OpenCode Go's rows each store theirs). Penguin Go's protocol is fixed, which the
- * callers check first (checkGroupProtocol).
+ * group's (OpenCode Go's rows each store theirs). Only a whole-table save can echo an unsupported
+ * protocol this group already stores.
  *
  * Returns the new table and whether the group key was written or cleared by hand.
  */
@@ -500,8 +516,8 @@ function patchProviderTable(
   providers: RawTable,
   provider: string,
   patch: ProviderConnectionUpdate,
+  scope: "single" | "whole-table" = "single",
 ): { table: RawTable; keyChanged: boolean } {
-  const clientType = patch.clientType?.trim();
   const member: RawTable = { ...asTable(providers[provider]) };
   if (patch.baseUrl !== undefined) {
     const baseUrl = patch.baseUrl?.trim();
@@ -509,7 +525,15 @@ function patchProviderTable(
     else delete member.base_url;
   }
   if (patch.clientType !== undefined) {
-    if (clientType) member.client_type = canonicalClientType(clientType);
+    const stored = optStr(member.client_type);
+    const wholeTable = scope === "whole-table";
+    checkGroupProtocol(provider, canonicalClientType(patch.clientType?.trim()), stored);
+    const clientType = clientTypeForWrite(
+      patch.clientType,
+      wholeTable ? `providers.${provider}.clientType` : "body.clientType",
+      wholeTable ? stored : undefined,
+    );
+    if (clientType !== undefined) member.client_type = clientType;
     else delete member.client_type;
   }
   let keyChanged = false;
@@ -1869,37 +1893,44 @@ export class ProjectConfigService implements ProjectConfigStore {
     const raw = await this.readRaw(projectId);
     const prevModels = asArray(raw.models);
 
-    // A group whose protocol is fixed (Penguin Go) takes that protocol on the group and its rows,
-    // nothing else. What is stored passes unchanged, so a row moved to the user's own proxy on
-    // another protocol before the rule round-trips; a row is judged against its own stored value
-    // (the one it was renamed from inside its group), never another group's.
-    for (const [provider, patch] of Object.entries(req.providers ?? {})) {
-      checkGroupProtocol(raw, provider, patch.clientType);
-    }
-    for (const entry of req.models) {
-      const from = entry.renamedFrom ?? entry;
+    // A whole-table save may echo an unsupported protocol only on the row that stores it.
+    // Separately, Penguin Go's fixed-protocol check also honors its same-group rename source.
+    const models = req.models.map((entry, i) => {
+      const stored = prevModels.find((m) => entryMatches(m, entry.provider, entry.modelId));
+      const model = { client_type: canonicalClientType(entry.clientType?.trim()) };
+      migrateLegacyClientTypes({ models: [model] });
+      const clientType = model.client_type;
+      const from = entry.renamedFrom;
       const prev =
-        from.provider === entry.provider
-          ? prevModels.find((m) => entryMatches(m, from.provider, from.modelId))
-          : undefined;
-      if (
-        !fixedClientTypeRefuses(entry.provider, "row", entry.clientType, optStr(prev?.client_type))
-      ) {
-        continue;
+        from === undefined
+          ? stored
+          : from.provider === entry.provider
+            ? prevModels.find((m) => entryMatches(m, from.provider, from.modelId))
+            : undefined;
+      if (fixedClientTypeRefuses(entry.provider, "row", clientType, optStr(prev?.client_type))) {
+        throw protocolFixed(
+          entry.provider,
+          `Model ${showRef(entry.provider, entry.modelId)} cannot use client type ${JSON.stringify(clientType)}`,
+          { provider: entry.provider, modelId: entry.modelId },
+        );
       }
-      throw protocolFixed(
-        entry.provider,
-        `Model ${showRef(entry.provider, entry.modelId)} cannot use client type ${JSON.stringify(entry.clientType)}`,
-        { provider: entry.provider, modelId: entry.modelId },
-      );
-    }
+      return {
+        ...entry,
+        clientType: clientTypeForWrite(
+          clientType,
+          `models[${i}].clientType`,
+          optStr(stored?.client_type),
+          { provider: entry.provider, modelId: entry.modelId },
+        ),
+      };
+    });
 
     // The groups' connections first: the routability rule below judges a new row on the
     // protocol it would run on, which a group's client_type in this same request decides.
     let providersTable: RawTable = { ...asTable(raw.providers) };
     let clearModelScopeProviderAuthToken = false;
     for (const [provider, patch] of Object.entries(req.providers ?? {})) {
-      const patched = patchProviderTable(providersTable, provider, patch);
+      const patched = patchProviderTable(providersTable, provider, patch, "whole-table");
       providersTable = patched.table;
       // A ModelScope key typed by hand replaces the authorized one, whose refresh token
       // would otherwise overwrite it on the next refresh.
@@ -1922,12 +1953,12 @@ export class ProjectConfigService implements ProjectConfigStore {
     // renaming one inside it, is the act of writing it there — so it is judged like a new one.
     // The protocol judged is the effective one: a group whose `[providers.<id>]` table names a
     // protocol routes every id by it, whatever the id begins with.
-    for (const entry of req.models) {
+    for (const entry of models) {
       const effectiveClientType = effectiveConnection(
         {
           provider: entry.provider,
           modelId: entry.modelId,
-          clientType: canonicalClientType(entry.clientType),
+          clientType: entry.clientType,
         },
         providerConnectionShape(nextProviders[entry.provider]),
       ).clientType;
@@ -1951,7 +1982,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     // hand-added ones from before this rule included, and so is a row renamed inside its own
     // group. A row moved in from another group is being added here, and a preset is always
     // welcome back (the preset sync writes a deleted one again).
-    for (const entry of req.models) {
+    for (const entry of models) {
       if (!unaddableModel(entry.provider, entry.modelId)) continue;
       if (prevModels.some((m) => entryMatches(m, entry.provider, entry.modelId))) continue;
       const from = entry.renamedFrom;
@@ -1983,7 +2014,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       declared: number | null | undefined;
       keep: boolean;
     }> = [];
-    for (const entry of req.models) {
+    for (const entry of models) {
       const key = refKey(entry.provider, entry.modelId);
       if (seen.has(key)) {
         throw badRequest(
@@ -2054,9 +2085,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         next.display_name = "";
       }
       if (entry.contextWindow !== undefined) next.context_window = entry.contextWindow;
-      // Stored canonically: a client sending the deprecated "openai" alias persists
-      // "openai-chat" (see canonicalClientType).
-      if (entry.clientType) next.client_type = canonicalClientType(entry.clientType);
+      if (entry.clientType !== undefined) next.client_type = entry.clientType;
       // Treated as supported by default: only written to disk when explicitly annotated (both true/false are kept; false drives a frontend blocking hint).
       if (entry.vision !== undefined) next.vision = entry.vision;
       // Inherit-the-Agent-value by default: only written to disk when explicitly annotated (omitted on a full-table PUT = the annotation is cleared).
@@ -2119,7 +2148,7 @@ export class ProjectConfigService implements ProjectConfigStore {
 
     // vision_model: same semantics as default_model; additionally must not be annotated vision=false (can't proxy-read images if unsupported).
     const targetOf = (ref: ModelRefDto) =>
-      req.models.find((m) => m.provider === ref.provider && m.modelId === ref.modelId);
+      models.find((m) => m.provider === ref.provider && m.modelId === ref.modelId);
     let visionModel: ModelRefDto | undefined;
     if (req.visionModel === null) {
       // Cleared: no model reads images for another.
@@ -2214,10 +2243,9 @@ export class ProjectConfigService implements ProjectConfigStore {
    * merged per field (see patchProviderTable). No row is touched: a model with its own base
    * URL, protocol or key keeps it. A ModelScope key set or cleared here is the user's own, so
    * the group's authorization (its refresh token) goes with the old one — "Disconnect" is
-   * `{ clearApiKey: true }` here, and for ModelScope it ends the authorization too. A protocol
-   * Penguin Go's fixed one does not allow is refused before anything is written
-   * (checkGroupProtocol). Returns the models view as it now stands, with the default a group's
-   * first key offers (connectOfferOf); the default itself is left as it is.
+   * `{ clearApiKey: true }` here, and for ModelScope it ends the authorization too. Returns the
+   * models view as it now stands, with the default a group's first key offers (connectOfferOf);
+   * the default itself is left as it is.
    */
   async setProviderConnection(
     projectId: string,
@@ -2226,7 +2254,6 @@ export class ProjectConfigService implements ProjectConfigStore {
   ): Promise<ProviderConnectionResponse> {
     return this.withProviderCredentialLock(projectId, MODELSCOPE_PROVIDER_ID, async () => {
       const raw = await this.readRaw(projectId);
-      checkGroupProtocol(raw, provider, patch.clientType);
       const { table, keyChanged } = patchProviderTable(asTable(raw.providers), provider, patch);
       const next = { ...raw, providers: table };
       const defaultOffer = connectOfferOf(raw, next, provider, Boolean(patch.apiKey?.trim()));

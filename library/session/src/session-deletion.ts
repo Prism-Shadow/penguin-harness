@@ -18,6 +18,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { scratchpadDir } from "@prismshadow/penguin-core";
+import { liveId, type LiveTree } from "@prismshadow/penguin-core/live-tree";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { SessionIndex, SessionOrigins } from "./session.js";
@@ -38,6 +39,8 @@ export interface SessionDeletionDeps {
   sources: Pick<SessionOrigins, "delete">;
   /** Every user's unsent drafts of the Session (its composer, its form answers). */
   drafts: Pick<UserDraftsStore, "deleteBySession">;
+  /** Unified LiveTree owning live child resources (e.g. Dock terminals) attached to this Session. */
+  liveTree?: LiveTree;
 }
 
 /** The Session to delete: its id, where its files live, and when it was created. */
@@ -77,6 +80,8 @@ async function deleteOne(
   visited: Set<string>,
   depth: number,
 ): Promise<void> {
+  const liveSessionId = liveId("session", row.sessionId);
+  const releaseLiveClose = deps.liveTree?.beginClose(liveSessionId);
   const runnings = deps.manager.beginSessionDeletion(row.sessionId);
   try {
     // Interrupt cleanup writes the Trace asynchronously: wait for it (capped) before reading
@@ -129,6 +134,7 @@ async function deleteOne(
       force: true,
     });
     deps.sessions.deleteById(row.sessionId);
+    await deps.liveTree?.closeChildren(liveSessionId);
     // A bound Session takes its messaging bindings with it: close the channel connection and
     // drop every channel's row (bulk Agent/Project deletes are reconciled by the bridge's next
     // start()).
@@ -139,6 +145,7 @@ async function deleteOne(
     deps.drafts.deleteBySession(row.sessionId);
     onDeleted(row.sessionId);
   } finally {
+    releaseLiveClose?.();
     deps.manager.endSessionDeletion(row.sessionId);
   }
 }

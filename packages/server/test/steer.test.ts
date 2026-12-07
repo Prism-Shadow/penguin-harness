@@ -4,6 +4,10 @@
  * - Given an idle Session, a steer is a 409 not_running (the composer falls back to a task).
  * - Given a running one, the trimmed text reaches the core Session; a message with nothing in
  *   it, and malformed image URLs or file parts, are 400s.
+ * - Given a streamed reply stopped before idle, when a stale composer sends a steer, then it
+ *   gets 409 not_running and can queue the same message to receive a reply from the next Task.
+ * - If a Session is deleted while a task's prompt hook awaits, the submission is rejected
+ *   and never launches, even if the Session was initially idle.
  * - Images ride along with the text, or carry the message alone.
  * - File attachments land in the Session's scratchpad and ride the text as
  *   `[attached file: <path>]` lines; a refused steer cleans them up again.
@@ -14,12 +18,14 @@
  *   never delivered is handed back to the composer when it ends, once; steering it did deliver
  *   is not; a recall after delivery is a 409 not_pending.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import {
+  abortEvent,
   approvalDecision,
   assistantText,
+  partialText,
   scratchpadDir,
   toolCall,
   userSteeringText,
@@ -32,6 +38,21 @@ import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "steerer-default_project";
+
+function gate() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((release) => {
+    resolve = release;
+  });
+  return { promise, resolve };
+}
+
+function waitAbort(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise<void>((resolve) =>
+    signal.addEventListener("abort", () => resolve(), { once: true }),
+  );
+}
 
 /** A recorded steering input, one `text:`/`img:` line per message, in delivered order. */
 const shape = (input: AmspRecord[]): string[] =>
@@ -93,6 +114,197 @@ describe("steer route", () => {
     expect(body.error.code).toBe("not_running");
     expect(steered).toEqual([]);
   });
+
+  it("a steer sent after Stop but before idle falls back to a task and gets a reply", async ({
+    onTestFinished,
+  }) => {
+    const sid = uniqueSessionId();
+    const base = `/api/sessions/${sid}`;
+    const streaming = gate();
+    const stopping = gate();
+    const settle = gate();
+    const finished = gate();
+    const replies: string[] = [];
+    let idleCount = 0;
+    const manager = t.deps.manager;
+    const unsubscribe = t.deps.channels.get(sid).subscribe((event) => {
+      if (event.event === "server_event") {
+        const state = JSON.parse(event.data) as { type: string; state?: string };
+        if (state.type === "task_state" && state.state === "idle" && ++idleCount === 2) {
+          finished.resolve();
+        }
+      } else if (event.event === undefined) {
+        const { payload } = JSON.parse(event.data) as AmspRecord;
+        if (!("type" in payload)) return;
+        if (payload.type === "partial_text" && payload.event_type === "delta") streaming.resolve();
+        if (payload.type === "abort") stopping.resolve();
+        if (payload.type === "text" && payload.role === "assistant") replies.push(payload.text);
+      }
+    });
+    onTestFinished(() => {
+      unsubscribe();
+      manager.abortTask(sid);
+      settle.resolve();
+    });
+
+    adoptSession(
+      t.deps,
+      fakeSession(sid, {
+        // Core's steering window can still be open while its aborted run unwinds.
+        steer: () => true,
+        async *run(input, { signal }) {
+          const prompt = (input[0]?.payload as { text?: string } | undefined)?.text;
+          if (prompt !== "first prompt") {
+            yield assistantText(`Reply to ${prompt}`);
+            return;
+          }
+          yield partialText("start");
+          yield partialText("delta", "Drafting…");
+          await waitAbort(signal);
+          yield partialText("stop");
+          yield assistantText("Drafting…");
+          yield abortEvent();
+          await settle.promise;
+        },
+      }),
+      { projectId: PROJECT },
+    );
+    const send = (text: string, queueIfBusy = false) =>
+      api.post(`${base}/tasks`, { input: [{ type: "text", text }], queueIfBusy });
+
+    expect((await send("first prompt")).status).toBe(202);
+    await streaming.promise;
+    expect((await api.post(`${base}/abort`, {})).status).toBe(202);
+    await stopping.promise;
+    expect(manager.statusOf(sid)).toBe("running");
+
+    const steer = await api.post(`${base}/steer`, { text: "keep it short" });
+    expect(steer.status).toBe(409);
+    expect(await steer.json()).toMatchObject({ error: { code: "not_running" } });
+    const queued = await send("keep it short", true);
+    expect(queued.status).toBe(202);
+    expect(await queued.json()).toMatchObject({ queued: true });
+
+    settle.resolve();
+    await finished.promise;
+    expect(replies).toEqual(["Drafting…", "Reply to keep it short"]);
+    expect(manager.returnedSteeringOf(sid)).toEqual([]);
+  });
+
+  it.each(["interrupt", "queueIfBusy"] as const)(
+    "starts a %s follow-up when its prompt hook finishes after the stopped turn is idle",
+    async (flag) => {
+      const sid = uniqueSessionId();
+      const base = `/api/sessions/${sid}`;
+      const running = gate();
+      const stopped = gate();
+      const settle = gate();
+      const hookStarted = gate();
+      const finishHook = gate();
+      const runs: string[][] = [];
+      const manager = t.deps.manager;
+      onTestFinished(() => {
+        settle.resolve();
+        finishHook.resolve();
+        manager.abortTask(sid);
+      });
+      adoptSession(
+        t.deps,
+        fakeSession(sid, {
+          runUserPromptHook: async () => {
+            hookStarted.resolve();
+            await finishHook.promise;
+            return { context: "hook context" };
+          },
+          async *run(input, { signal }) {
+            runs.push(shape(input));
+            if (runs.length === 1) {
+              running.resolve();
+              await waitAbort(signal);
+              yield abortEvent();
+              stopped.resolve();
+              await settle.promise;
+            } else {
+              yield assistantText("follow-up completed");
+            }
+          },
+        }),
+        { projectId: PROJECT },
+      );
+      expect(
+        (await api.post(`${base}/tasks`, { input: [{ type: "text", text: "first" }] })).status,
+      ).toBe(202);
+      await running.promise;
+      expect((await api.post(`${base}/abort`, {})).status).toBe(202);
+      await stopped.promise;
+
+      const followUp = api.post(`${base}/tasks`, {
+        input: [{ type: "text", text: "follow-up" }],
+        [flag]: true,
+        promptHooks: ["plan"],
+      });
+      await hookStarted.promise;
+      settle.resolve();
+      await waitFor(() => manager.statusOf(sid) === "idle");
+      finishHook.resolve();
+      const res = await followUp;
+      expect(res.status).toBe(202);
+      expect(await res.json()).toMatchObject({ queued: false });
+      await waitFor(() => runs.length === 2 && manager.statusOf(sid) === "idle");
+      expect(runs).toEqual([["text:first"], ["text:follow-up", "text:hook context"]]);
+    },
+  );
+
+  it.each(["queueIfBusy", "initially idle"] as const)(
+    "rejects a task submission (%s) when its Session is deleted while its prompt hook awaits",
+    async (mode) => {
+      const initiallyIdle = mode === "initially idle";
+      const sid = uniqueSessionId();
+      const base = `/api/sessions/${sid}`;
+      const running = gate();
+      const hookStarted = gate();
+      const finishHook = gate();
+      const runs: string[][] = [];
+      const manager = t.deps.manager;
+      onTestFinished(() => {
+        finishHook.resolve();
+        manager.abortTask(sid);
+      });
+      adoptSession(
+        t.deps,
+        fakeSession(sid, {
+          runUserPromptHook: async () => {
+            hookStarted.resolve();
+            await finishHook.promise;
+            return { context: "hook context" };
+          },
+          async *run(input, { signal }) {
+            runs.push(shape(input));
+            running.resolve();
+            await waitAbort(signal);
+            yield abortEvent();
+          },
+        }),
+        { projectId: PROJECT },
+      );
+      if (!initiallyIdle) {
+        await manager.startTask(sid, [userText("first")]);
+        await running.promise;
+      }
+      const submission = api.post(`${base}/tasks`, {
+        input: [{ type: "text", text: "next" }],
+        ...(initiallyIdle ? {} : { queueIfBusy: true }),
+        promptHooks: ["plan"],
+      });
+      await hookStarted.promise;
+      expect((await api.delete(base)).status).toBe(204);
+      finishHook.resolve();
+      const res = await submission;
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: { code: "session_not_found" } });
+      expect(runs).toEqual(initiallyIdle ? [] : [["text:first"]]);
+    },
+  );
 
   it("running → 202, the trimmed text reaches the core session; a message with nothing in it → 400", async () => {
     await t.deps.manager.startTask(SID, [userText("go")]);

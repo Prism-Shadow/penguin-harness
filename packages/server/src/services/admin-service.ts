@@ -24,6 +24,9 @@ import type { Clock } from "../hmr/capabilities.js";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { ProjectLifecycle, Projects } from "@prismshadow/penguin-library-project";
 
+const SQLITE_CONSTRAINT_PRIMARYKEY = 1555;
+const SQLITE_CONSTRAINT_UNIQUE = 2067;
+
 @Component()
 export class AdminService implements Admin {
   @Use() private readonly users!: Users;
@@ -69,7 +72,23 @@ export class AdminService implements Admin {
       avatar: null,
       createdAt: this.clock.now().toISOString(),
     };
-    this.users.insert(user);
+    // Another request can insert while the password is being hashed. Only the request
+    // that inserted the user may provision their Project or roll back the account.
+    try {
+      this.users.insert(user);
+    } catch (err) {
+      // The only uniqueness constraint on this insert is the users.user_id primary key.
+      if (
+        err instanceof Error &&
+        "code" in err &&
+        err.code === "ERR_SQLITE_ERROR" &&
+        "errcode" in err &&
+        (err.errcode === SQLITE_CONSTRAINT_PRIMARYKEY || err.errcode === SQLITE_CONSTRAINT_UNIQUE)
+      ) {
+        throw new HttpError(409, "user_exists", `User already exists: ${userId}.`);
+      }
+      throw err;
+    }
     try {
       await this.projectService.provisionInitialProject(user, false);
     } catch (err) {

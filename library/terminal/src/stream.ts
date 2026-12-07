@@ -142,8 +142,7 @@ export function bindTerminalStream(
           }),
         );
       } catch {
-        // The session was reaped while this viewer lagged; the Exit frame (sent directly,
-        // never dropped) already told it the story.
+        // The screen is no longer available if the terminal has been disposed.
       }
     }, BACKPRESSURE_POLL_MS);
   };
@@ -215,7 +214,7 @@ export function bindTerminalStream(
     send(encodeTerminalFrame({ opcode: TerminalStreamOpcode.Ping, payload: String(Date.now()) }));
   }, HEARTBEAT_INTERVAL_MS);
 
-  ws.on("message", (raw: Buffer, isBinary: boolean) => {
+  const onMessage = (raw: Buffer, isBinary: boolean): void => {
     if (!isBinary) return; // the data plane is binary-only
     lastSeenAt = Date.now();
     const frame = decodeTerminalFrame(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
@@ -243,20 +242,32 @@ export function bindTerminalStream(
       default:
         break; // server-only opcodes echoed back by a confused client
     }
-  });
+  };
 
+  let tornDown = false;
   const teardown = (): void => {
+    if (tornDown) return;
+    tornDown = true;
     clearInterval(heartbeat);
     unsubscribeOutput();
     unsubscribeExit();
+    unsubscribeDispose();
     stopResyncPoll();
     coalescer.dispose();
+    ws.off("message", onMessage);
     // Closing a view must not resize or kill the shell — only give up size ownership so the
     // next client to attach can claim it.
     session.releaseSize(connectionId);
   };
 
-  ws.on("close", teardown);
+  // Disposal removes the terminal, unlike a shell exit which leaves its final screen.
+  const unsubscribeDispose =
+    session.onDispose?.(() => {
+      teardown();
+      ws.close(1000, "terminal closed");
+    }) ?? (() => {});
+  ws.on("message", onMessage);
+  ws.once("close", teardown);
   ws.on("error", (err: Error) => {
     log(`[terminal] stream ${session.id} socket error: ${err.message}`);
     teardown();

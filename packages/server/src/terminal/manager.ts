@@ -28,6 +28,7 @@ import type { RemoteTerminals } from "@prismshadow/penguin-library-machine/termi
 import { unpackedAssetsDir } from "../hmr/asset-archives.js";
 import type { Config, Hmr, ResourceGroups } from "../hmr/capabilities.js";
 import type { SessionEnv } from "../runtime/session-manager.js";
+import type { LiveTree } from "../runtime/live-tree.js";
 
 export * from "@prismshadow/penguin-library-terminal/manager";
 
@@ -54,6 +55,8 @@ export class TerminalModule {
   @Use() private readonly config!: Config;
   /** The directories every Agent command finds first on PATH; a terminal gets the same. */
   @Use() private readonly sessionEnv!: SessionEnv;
+  /** Unified LiveTree: attaches Session-scoped terminals so Session deletion cascades cleanly. */
+  @Use() private readonly liveTree!: LiveTree;
   @Use() private readonly resourceGroups!: ResourceGroups;
   @Use() private readonly auth!: Auth;
   @Use() private readonly access!: Access;
@@ -79,6 +82,7 @@ export class TerminalModule {
       notice: () => terminalCliNotice(this.config, this.sessionEnv.pathPrepend()),
       // The shell keeps the server's data root only where no shim names it for `penguin`.
       inheritDataRoot: () => !shimNamesDataRoot(this.config, this.sessionEnv.pathPrepend()),
+      liveTree: this.liveTree,
     });
     // Shells started before this App existed are still running in the registry: claim
     // them back so a push is invisible to whoever was typing in one — unless their group

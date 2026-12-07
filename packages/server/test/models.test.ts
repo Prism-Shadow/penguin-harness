@@ -35,6 +35,10 @@
  *   the row's key, else the group's, on the group's endpoint; a group key reaches only the rows
  *   on its endpoint's origin (never Atria, never a row re-pointed at another host); a
  *   user-defined group's table goes with its last row.
+ * - Model writes trim and normalize client types; blanks remove row overrides or clear a group
+ *   on either route. A whole-table save can echo an unsupported protocol on the row or group
+ *   that already stores it, but new or changed unsupported values are rejected without a write.
+ *   The narrow group route also rejects an explicit unsupported value already stored there.
  * - "Add new models" adds only the missing, non-retired presets with their promotions — a
  *   scheduled row's included, billed on top of its off-peak tier — each stored against its
  *   group's table field by field (a field the table holds is followed, one it lacks is written on
@@ -2290,6 +2294,146 @@ describe("group connections ([providers.<id>])", () => {
       });
     } finally {
       vi.unstubAllEnvs();
+    }
+  });
+
+  it("normalizes padded client types and clears blank overrides on both save routes", async () => {
+    const model = { provider: "my-lab", modelId: "lab-chat" };
+    const baseUrl = "https://lab.example/v1";
+    const group = groupUrl(model.provider);
+    const get = async () => (await (await api.get(url())).json()) as ModelsResponse;
+
+    expect(
+      (
+        await api.put(url(), {
+          models: [{ ...model, clientType: "  OpEnAI\t" }],
+          providers: { "my-lab": { baseUrl, clientType: "  gemini-generate-content  " } },
+        })
+      ).status,
+    ).toBe(200);
+    const saved = await get();
+    expect(pick(saved, model.provider, model.modelId).clientType).toBe("openai-chat");
+    expect(saved.providers["my-lab"]?.clientType).toBe("gemini-generate-content");
+
+    expect(
+      (
+        await api.put(url(), {
+          models: [{ ...model, clientType: " \t" }],
+          providers: { "my-lab": { clientType: " \t" } },
+        })
+      ).status,
+    ).toBe(200);
+    const cleared = await get();
+    expect(pick(cleared, model.provider, model.modelId)).not.toHaveProperty("clientType");
+    expect(cleared.providers["my-lab"]).toEqual({ baseUrl });
+
+    expect((await api.put(group, { clientType: "  OPENAI  " })).status).toBe(200);
+    expect(pick(await get(), model.provider, model.modelId).effective).toMatchObject({
+      clientType: "openai-chat",
+      clientTypeSource: "provider",
+    });
+    expect((await api.put(group, { clientType: " \t" })).status).toBe(200);
+    expect((await get()).providers["my-lab"]).toEqual({ baseUrl });
+  });
+
+  it("round-trips stored unsupported protocols on whole-table save and rejects new or narrow-route unsupported values", async () => {
+    const legacy = " unsupported-legacy-protocol ";
+    const old = { provider: "my-lab", modelId: "lab-old" };
+    const other = { provider: "my-lab", modelId: "lab-chat" };
+    await t.deps.projectConfigService.writeRaw(projectId, {
+      providers: { "my-lab": { client_type: legacy } },
+      models: [
+        { provider: old.provider, model_id: old.modelId, client_type: legacy },
+        { provider: other.provider, model_id: other.modelId },
+      ],
+    });
+    const get = async () => (await (await api.get(url())).json()) as ModelsResponse;
+    const loaded = await get();
+    const models = loaded.models.map(({ provider, modelId, clientType }) => ({
+      provider,
+      modelId,
+      clientType,
+      ...(modelId === other.modelId ? { displayName: "Edited model" } : {}),
+    }));
+    expect((await api.put(url(), { models, providers: loaded.providers })).status).toBe(200);
+    const before = await get();
+    expect(pick(before, old.provider, old.modelId).clientType).toBe(legacy);
+    expect(before.providers["my-lab"]?.clientType).toBe(legacy);
+
+    const bad = "openai-completions";
+    const cases = [
+      [url(), { models: [{ ...old, clientType: bad }] }, "models[0].clientType", old],
+      [
+        url(),
+        { models: [...models, { ...old, provider: "other-lab", clientType: legacy }] },
+        "models[2].clientType",
+        undefined,
+      ],
+      [
+        url(),
+        { models: [{ ...old, modelId: "lab-renamed", renamedFrom: old, clientType: legacy }] },
+        "models[0].clientType",
+        undefined,
+      ],
+      [
+        url(),
+        { models, providers: { "my-lab": { clientType: bad } } },
+        "providers.my-lab.clientType",
+        undefined,
+      ],
+      [
+        url(),
+        { models, providers: { "other-lab": { clientType: legacy } } },
+        "providers.other-lab.clientType",
+        undefined,
+      ],
+      [groupUrl("my-lab"), { clientType: legacy }, "body.clientType", undefined],
+      [groupUrl("my-lab"), { clientType: "deepseek-v4" }, "body.clientType", undefined],
+    ] as const;
+    for (const [endpoint, body, field, details] of cases) {
+      const res = await api.put(endpoint, body);
+      expect(res.status, field).toBe(400);
+      const { error } = (await res.json()) as ErrorBody;
+      expect(error.code).toBe("bad_request");
+      expect(error.message).toContain(field);
+      if (details !== undefined) expect(error.details).toEqual(details);
+      expect(await get()).toEqual(before);
+    }
+  });
+
+  it("normalizes legacy row aliases and keeps Penguin Go fixed-protocol errors ahead of bad_request", async () => {
+    const model = { provider: "penguin-go", modelId: "deepseek-flash" };
+    const baseUrl = "https://proxy.example/v1";
+    await t.deps.projectConfigService.writeRaw(projectId, {
+      providers: { "penguin-go": { base_url: baseUrl, client_type: "deepseek-v4" } },
+      models: [
+        { provider: model.provider, model_id: model.modelId, client_type: "deepseek-official" },
+      ],
+    });
+    const saved = await api.put(url(), {
+      models: [{ ...model, clientType: "deepseek-v4" }],
+      providers: { "penguin-go": { clientType: "deepseek-v4" } },
+    });
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    const body = (await saved.json()) as ModelsResponse;
+    expect(pick(body, model.provider, model.modelId).clientType).toBe("deepseek-official");
+    expect(body.providers[model.provider]?.clientType).toBe("deepseek-v4");
+
+    // Non-grandfathered Penguin Go protocol violations still report penguin_go_protocol_fixed first.
+    expect((await api.put(url(), { models: [model] })).status).toBe(200);
+    const before = await readFile(cfgFile(), "utf8");
+    for (const [endpoint, payload] of [
+      [groupUrl(model.provider), { clientType: "unknown-protocol" }],
+      [
+        url(),
+        { models: [model], providers: { [model.provider]: { clientType: "unknown-protocol" } } },
+      ],
+      [url(), { models: [{ ...model, clientType: "unknown-protocol" }] }],
+    ] as const) {
+      const res = await api.put(endpoint, payload);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as ErrorBody).error.code).toBe("penguin_go_protocol_fixed");
+      expect(await readFile(cfgFile(), "utf8")).toBe(before);
     }
   });
 

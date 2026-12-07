@@ -32,7 +32,12 @@ import type {
 } from "@prismshadow/penguin-library-model";
 import type { MachineApi } from "./machine-api.js";
 import { answeredWhenAsked } from "./answer-reason.js";
-import { effectiveConnection, providerConnectionShape } from "@prismshadow/penguin-core";
+import {
+  canonicalClientType,
+  effectiveConnection,
+  providerConnectionShape,
+} from "@prismshadow/penguin-core";
+import { routedClientType } from "@prismshadow/penguin-library-model/model-catalog";
 import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { modelEnvironment } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
 import type { ModelEntry, ModelRef, ProviderTable } from "@prismshadow/penguin-core";
@@ -180,10 +185,15 @@ function fromRemote(info: ModelInfo): ModelUpdateEntry {
  * One of our groups' connections, as the far side's PUT merges it: the fields we hold, key in
  * plaintext. An absent field is omitted, never cleared — the machine may hold its own.
  */
-function providerFromLocal(connection: ProviderTable[string]): ProviderConnectionUpdate {
+function providerFromLocal(
+  connection: ProviderTable[string],
+  omitClientType = false,
+): ProviderConnectionUpdate {
   return {
     ...(connection.base_url !== undefined ? { baseUrl: connection.base_url } : {}),
-    ...(connection.client_type !== undefined ? { clientType: connection.client_type } : {}),
+    ...(!omitClientType && connection.client_type !== undefined
+      ? { clientType: connection.client_type }
+      : {}),
     ...(connection.api_key !== undefined ? { apiKey: connection.api_key } : {}),
   };
 }
@@ -224,7 +234,17 @@ export function planModelSync(local: LocalModels, remote: ModelsResponse): Model
   );
   const providers = Object.fromEntries(
     Object.entries(local.providers ?? {})
-      .map(([id, connection]) => [id, providerFromLocal(connection)] as const)
+      .map(([id, connection]) => {
+        const rawClientType = connection.client_type?.trim();
+        const canonical = rawClientType ? canonicalClientType(rawClientType) : undefined;
+        // Skip a legacy unsupported group protocol when no merged model inherits it, so
+        // unrelated keys/models still sync cleanly without weakening PUT validation.
+        const unusedUnsupported =
+          canonical !== undefined &&
+          routedClientType("", canonical) === null &&
+          !models.some((entry) => entry.provider === id && !entry.clientType?.trim());
+        return [id, providerFromLocal(connection, unusedUnsupported)] as const;
+      })
       .filter(([, update]) => Object.keys(update).length > 0),
   );
   return {
