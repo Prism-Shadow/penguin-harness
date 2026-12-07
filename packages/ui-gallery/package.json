@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-ui-gallery",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "private": true,
   "type": "module",
   "description": "PenguinHarness UI gallery (dev tool, Vite + React; also published on the public site under /gallery/): the real Web App framed against an in-browser demo API, one page per surface in every theme, mode, text size, font pairing and language, plus the Foundations boards and the bundled fonts.",
@@ -14,6 +14,7 @@
     "shots": "node scripts/shots.mjs"
   },
   "dependencies": {
+    "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

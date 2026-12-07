@@ -1,0 +1,142 @@
+# Nightly validation of the default branch: the complete cross-platform CI pass, plus the full
+# mock-LLM browser e2e suite in four shards. Pushes to main run the affected-only plan; this run
+# is the floor that keeps every OS job and every e2e spec honest.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit or tag to validate (must include current CI scripts, e.g. scripts/check-ui-package.mjs; defaults to latest)"
+        type: string
+        default: ""
+      run_full_e2e:
+        description: "Run the full mock-LLM browser e2e suite"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # event_name in the group: a scheduled run and a dispatch run against the same ref are
+  # distinct runs and must not cancel one another.
+  group: nightly-${{ github.event_name }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Pin the commit both jobs validate: `inputs.ref || github.sha` resolved once, so a push
+  # landing between the jobs' starts cannot split the run across two commits.
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      ref_sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Resolve and validate the commit under test
+        id: sha
+        run: |
+          for required in scripts/ci-plan.mjs scripts/check-ui-package.mjs scripts/check-plugin-versions.mjs scripts/check-external-plugins.mjs scripts/pack-own-plugins.mjs scripts/pack-carried-store.mjs; do
+            if [ ! -f "$required" ]; then
+              echo "::error::Ref ${{ inputs.ref || github.sha }} lacks $required and is older than the supported Nightly CI range." >&2
+              exit 1
+            fi
+          done
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # The complete CI pass at the ref: every package, every OS, the release gates. The
+  # permissions are what the CI plan needs (nx-set-shas reads workflow run history), and the
+  # calling job grants the called workflow its ceiling.
+  full-ci:
+    needs: resolve
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      ref: ${{ needs.resolve.outputs.ref_sha }}
+      full: true
+    secrets: inherit
+
+  # The whole mock-LLM browser suite (packages/web/e2e), split in four shards. The server and Web
+  # App build while the browsers download, as browser-smoke does; SKIP_BUILD=1 makes the e2e
+  # script use those builds. The shards share nothing, so a flaky one can be retried alone.
+  e2e-full:
+    needs: resolve
+    if: ${{ github.event_name == 'schedule' || inputs.run_full_e2e }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - { id: "1of4", arg: "1/4" }
+          - { id: "2of4", arg: "2/4" }
+          - { id: "3of4", arg: "3/4" }
+          - { id: "4of4", arg: "4/4" }
+    env:
+      PENGUIN_BUILD_JS_ONLY: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.resolve.outputs.ref_sha }}
+      - uses: ./.github/actions/setup
+      - name: Build, with browsers installing alongside
+        run: |
+          pnpm --filter @prismshadow/penguin-web exec playwright install --with-deps chromium webkit >"$RUNNER_TEMP/browsers.log" 2>&1 &
+          browsers=$!
+          pnpm --config.verify-deps-before-run=false --filter '@prismshadow/penguin-server...' --filter '@prismshadow/penguin-web...' --if-present build
+          wait "$browsers" || { cat "$RUNNER_TEMP/browsers.log"; exit 1; }
+      # xvfb-run: headless X still needs a display server for the pointer-lock API, which
+      # app-center.spec.mjs exercises; without one that spec fails, not skips.
+      - name: Browser e2e (mock LLM), shard ${{ matrix.shard.arg }}
+        env:
+          SKIP_BUILD: "1"
+        run: xvfb-run --auto-servernum pnpm --filter @prismshadow/penguin-web test:e2e --shard=${{ matrix.shard.arg }}
+      - name: Browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-full-${{ matrix.shard.id }}-diagnostics
+          path: |
+            packages/web/test-results/
+            packages/web/e2e-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # One line per job in the run summary; a failed full-ci or e2e shard fails the run. The e2e
+  # suite is legitimately absent when the dispatch asked for the CI pass alone.
+  summary:
+    if: always()
+    needs: [full-ci, e2e-full]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summarize, and fail when a selected job failed
+        env:
+          FULL_CI: ${{ needs.full-ci.result }}
+          E2E: ${{ needs.e2e-full.result }}
+          EXPECT_E2E: ${{ github.event_name == 'schedule' || inputs.run_full_e2e }}
+        run: |
+          {
+            echo "## Nightly validation"
+            echo ""
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| full-ci (every package, every OS, the release gates) | \`$FULL_CI\` |"
+            echo "| e2e-full (mock-LLM browser suite, 4 shards) | \`$E2E\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$FULL_CI" in
+            success) ;;
+            *) echo "full-ci: $FULL_CI"; exit 1 ;;
+          esac
+          if [ "$EXPECT_E2E" = "true" ]; then
+            [ "$E2E" = "success" ] || { echo "e2e-full: expected success, got $E2E"; exit 1; }
+          else
+            [ "$E2E" = "skipped" ] || { echo "e2e-full: expected skipped, got $E2E"; exit 1; }
+          fi

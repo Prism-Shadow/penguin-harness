@@ -7,7 +7,7 @@
  * shape — a short token, a boolean, the background's three fields — so the free-form document
  * cannot be used to store something else under a known name. `null` clears a preference.
  */
-import { badRequest } from "../http/errors.js";
+import { badRequest } from "@prismshadow/penguin-library-http/errors";
 import type { BackgroundSettingsDto } from "../api/types.js";
 
 /** Preferences whose value is one token of the Web App's vocabulary. */

@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-http",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "description": "The server's HTTP vocabulary: the unified error shape, the request-validation helpers, the JSON answer rules (validators, compression), the public origin and page CSP, and the Hono env the auth middleware fills. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -43,6 +43,10 @@
       "types": "./dist/heartbeat.d.ts",
       "import": "./dist/heartbeat.js"
     },
+    "./host-ports": {
+      "types": "./dist/host-ports.d.ts",
+      "import": "./dist/host-ports.js"
+    },
     "./icon-response": {
       "types": "./dist/icon-response.d.ts",
       "import": "./dist/icon-response.js"
@@ -62,6 +66,10 @@
     "./media-type": {
       "types": "./dist/media-type.d.ts",
       "import": "./dist/media-type.js"
+    },
+    "./observability-ports": {
+      "types": "./dist/observability-ports.d.ts",
+      "import": "./dist/observability-ports.js"
     },
     "./package.json": "./package.json",
     "./page-csp": {
@@ -104,6 +112,10 @@
       "types": "./dist/socket-stream-answer.d.ts",
       "import": "./dist/socket-stream-answer.js"
     },
+    "./user-channel": {
+      "types": "./dist/user-channel.d.ts",
+      "import": "./dist/user-channel.js"
+    },
     "./validate": {
       "types": "./dist/validate.d.ts",
       "import": "./dist/validate.js"
@@ -120,7 +132,9 @@
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-hmr": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
     "hono": "4.13.13",
     "fflate": "^0.8.3"
   },

@@ -42,6 +42,6 @@
       "@prismshadow/penguin-library-workbench/ui-runtime": ["../workbench/src/ui-runtime.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "test"],
   "exclude": ["src/web"]
 }

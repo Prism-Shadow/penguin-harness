@@ -5,9 +5,9 @@
  */
 import { Hono } from "hono";
 import type { AdminUserCreateResponse, AdminUsersResponse } from "../../api/types.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { rejectInDesktopMode } from "./desktop.js";
-import type { DesktopService } from "../../services/desktop-service.js";
+import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { pathParam, readJson, requireString } from "../validate.js";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";

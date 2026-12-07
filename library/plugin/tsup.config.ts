@@ -4,6 +4,7 @@ export default defineConfig({
   entry: [
     "src/builtin.ts",
     "src/checkout-root.ts",
+    "src/cli/index.ts",
     "src/cli-command-caller.ts",
     "src/cli-commands.ts",
     "src/config.ts",
@@ -48,6 +49,10 @@ export default defineConfig({
     "src/unsatisfied.ts",
     "src/version-pick.ts",
     "src/workspace-prefix.ts",
+    "src/web-compile.ts",
+    "src/vet.ts",
+    "src/asset-verify.ts",
+    "src/feature-resolve.ts",
   ],
   format: ["esm"],
   target: "node24",

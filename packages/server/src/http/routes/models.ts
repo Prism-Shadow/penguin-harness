@@ -20,19 +20,19 @@ import type {
   ProviderConnectionUpdate,
 } from "@prismshadow/penguin-library-model";
 import { Hono } from "hono";
-import { providerInfo } from "../../model-catalog/catalog.js";
+import { providerInfo } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import type { DefaultModelResponse, ModelBalanceResponse } from "../../api/types.js";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { badRequest, pathParam, readJson, requireString, requireValidId } from "../validate.js";
-import { HttpError } from "../errors.js";
-import { isHttpUrl } from "../../services/protocol-detect.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { isHttpUrl } from "@prismshadow/penguin-library-project/protocol-detect";
 import type { ChannelHub } from "../../runtime/channel.js";
 import type { SessionManager } from "../../runtime/session-manager.js";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Machines } from "../../machines/service.js";
-import { ModelBalances } from "../../services/model-balance.js";
-import { toolBindingKeyFault } from "../../services/tool-binding-key.js";
+import { ModelBalances } from "@prismshadow/penguin-library-model/model-balance";
+import { toolBindingKeyFault } from "@prismshadow/penguin-library-model/tool-binding-key";
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";
 
 /** What this route group reaches — bound by its module (src/modules). */

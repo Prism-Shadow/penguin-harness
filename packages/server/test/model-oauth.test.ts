@@ -42,7 +42,7 @@ import type {
   ProjectCreateResponse,
 } from "../src/api/types.js";
 import type { ChannelEvent } from "../src/runtime/channel.js";
-import { HttpError } from "../src/http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   buildAuthorizeUrl,
   codeChallenge,

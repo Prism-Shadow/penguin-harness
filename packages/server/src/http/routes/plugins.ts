@@ -62,6 +62,7 @@ import {
   readPackageJson,
   ICON_CONTENT_TYPES,
   uninstallMcpServer,
+  VERSION,
 } from "@prismshadow/penguin-core";
 import type { IconImage, NpmPackage } from "@prismshadow/penguin-core";
 import type {
@@ -123,7 +124,7 @@ import {
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import { uninstallAgentPlugin } from "@prismshadow/penguin-library-plugin/plugin-uninstall";
-import { refuseSystemAgentInstall } from "../../services/system-agent.js";
+import { refuseSystemAgentInstall } from "@prismshadow/penguin-library-agent/system-agent";
 
 /** What these route groups reach — bound by their component below. */
 export interface PluginsRouteDeps {
@@ -137,7 +138,7 @@ export interface PluginsRouteDeps {
   /** A plugin's server modules, brought along by an install (PRFC-0031); absent in tests that build these routes alone. */
   modules?: PluginModules;
 }
-import { errorBody, HttpError } from "../errors.js";
+import { errorBody, HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   ICON_HEADERS,
   iconRef,
@@ -173,6 +174,7 @@ async function refusingTakenNames<T>(install: () => Promise<T>): Promise<T> {
 /** Library listing: the files are the source of truth — read fresh on every request (small files, infrequent requests, no caching). */
 function libraryResponse(library: PluginLibrary): PluginLibraryResponse {
   return {
+    penguinVersion: VERSION,
     groups: library.groups().map((group) => ({
       id: group.id,
       title: group.title,
@@ -493,6 +495,7 @@ async function prefixEntries(
       ...(manifest.repository !== undefined ? { repository: manifest.repository } : {}),
       ...(manifest.homepage !== undefined ? { homepage: manifest.homepage } : {}),
       ...(manifest.keywords.length > 0 ? { keywords: manifest.keywords } : {}),
+      ...(manifest.compatible !== undefined ? { compatible: manifest.compatible } : {}),
     });
   }
   return entries;
@@ -589,21 +592,25 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
     // update checks never lose hidden `internal` / non-host-target rows. Callers performing
     // marketplace browsing opt into display filtering via `?browse=1` (or explicit
     // `?showInternal=0` / `?showAllTargets=0`).
-    const browse = c.req.query("browse") === "1" || c.req.query("browse") === "true";
+    const parseBool = (raw: string | undefined, fallback: boolean): boolean =>
+      raw === "1" || raw === "true" ? true : raw === "0" || raw === "false" ? false : fallback;
+    const browse = parseBool(c.req.query("browse"), false);
     const showInternalParam = c.req.query("showInternal");
     const showAllTargetsParam = c.req.query("showAllTargets");
-    const applyFilter =
-      browse ||
-      showInternalParam === "0" ||
-      showInternalParam === "false" ||
-      showAllTargetsParam === "0" ||
-      showAllTargetsParam === "false";
-    const visibleEntries = applyFilter
-      ? filterMarketEntries(entries, {
-          showInternal: showInternalParam === "1" || showInternalParam === "true",
-          showAllTargets: showAllTargetsParam === "1" || showAllTargetsParam === "true",
-        })
-      : entries;
+    const legacyFilter =
+      browse || !parseBool(showInternalParam, true) || !parseBool(showAllTargetsParam, true);
+    const showInternal = legacyFilter ? parseBool(showInternalParam, false) : true;
+    const showAllTargets = legacyFilter ? parseBool(showAllTargetsParam, false) : true;
+    const showIncompatible = parseBool(c.req.query("showIncompatible"), !browse);
+    const visibleEntries =
+      showInternal && showAllTargets && showIncompatible
+        ? entries
+        : filterMarketEntries(entries, {
+            showInternal,
+            showAllTargets,
+            showIncompatible,
+            penguinVersion: VERSION,
+          });
     const here = bases();
     // An entry the build carries an offline archive of installs without a registry, and says
     // what it carries before it is on this server (05 「安装从不卡住」).
@@ -623,7 +630,7 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
             };
       },
     );
-    const body: PluginIndexResponse = { plugins, failures, pending };
+    const body: PluginIndexResponse = { plugins, penguinVersion: VERSION, failures, pending };
     return c.json(body);
   });
   // A listed entry's icon, by the listing's rule: only entries this deployment lists, by a

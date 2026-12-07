@@ -60,7 +60,7 @@ import { bindTerminalStream } from "@prismshadow/penguin-library-terminal/stream
 import { isApiSocketRef } from "../socket/ref.js";
 import type { AttachedStream } from "../socket/ref.js";
 import { serveApiSocket } from "../socket/serve.js";
-import { carryStreamAnswer } from "../socket/stream-answer.js";
+import { carryStreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { AgentStateStore } from "../runtime/agent-state.js";
@@ -362,7 +362,7 @@ async function createInner(
   if (claim.kind === "refused") {
     throw new Error(
       `this runtime publishes no business capabilities this platform can claim ` +
-        `(${claim.reason}) — update the installation itself; a push replaces the ` +
+        `(${claim.reason}) — upgrade the Desktop app or server installation; a push replaces the ` +
         `platform, never the runtime`,
     );
   }
@@ -908,7 +908,17 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
       http: (request) => inner.api.http(request),
       terminals: () => inner.api.terminals(),
       attachStream: (ws, ref, url, log) => {
-        if (!isApiSocketRef(ref)) return inner.api.attachStream(ws, ref, url, log);
+        if (!isApiSocketRef(ref)) {
+          // A malformed API ref must not fall through to terminal handling; 4026 signals host
+          // upgrade required distinctly from 1008 (session revoked) so clients stop reconnecting.
+          if ("apiSocket" in ref && ref.apiSocket === true) {
+            return ws.close(
+              4026,
+              "API socket requires a host upgrade; update the Desktop app or server",
+            );
+          }
+          return inner.api.attachStream(ws, ref, url, log);
+        }
         // The API socket: served here, as the user the handshake authenticated, with every
         // call entering the inner App of the moment — a re-assembly under an open socket is
         // invisible to it. A bare kernel has no routes to enter.

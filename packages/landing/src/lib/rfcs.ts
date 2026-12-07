@@ -5,6 +5,7 @@
  */
 import { prs as rawPrRecords } from "virtual:penguin-rfc-prs";
 import {
+  buildRfcDiffSources as artspecBuildRfcDiffSources,
   buildRfcIndex as artspecBuildRfcIndex,
   buildRfcSearchRecords as artspecBuildRfcSearchRecords,
   buildRfcTreeFromSpec,
@@ -13,6 +14,7 @@ import {
   countRfcTreeEntries as countRfcTreeDescendantEntries,
   extractRfcHeaderFields,
   findRfcSearchMatchRanges,
+  findUncategorizedRfcs as artspecFindUncategorizedRfcs,
   isMajorRfcVersion,
   isSemver as isValidRfcSemver,
   parseRfcDocument as artspecParseRfcDocument,
@@ -37,10 +39,12 @@ import {
   type RfcCatalogTreeNode as RfcTreeNode,
   type RfcChangeRelease,
   type RfcChangesSection,
+  type RfcDiffSource,
   type RfcDocument,
   type RfcEditionPr,
   type RfcEntry,
   type RfcHeaderField,
+  type RfcHistoryMap,
   type RfcMeta,
   type RfcPagerItem,
   type RfcPrDocRef,
@@ -72,10 +76,12 @@ export type {
   ParsedDocument,
   RfcChangeRelease,
   RfcChangesSection,
+  RfcDiffSource,
   RfcDocument,
   RfcEditionPr,
   RfcEntry,
   RfcHeaderField,
+  RfcHistoryMap,
   RfcMeta,
   RfcPagerItem,
   RfcPrDocRef,
@@ -162,84 +168,23 @@ export function rfcArticleBodyMarkdown(
   return stripRfcMarkdown(raw, { stripHeaderFields, stripChanges });
 }
 
-const RFC_TREE_SPEC: readonly RfcTreeSpec[] = [
-  {
-    key: "meta",
-    label: "Meta",
-    children: [{ key: "PRFC-0022-rfc-invariant", rfcId: "PRFC-0022-rfc-invariant" }],
-  },
-  {
-    key: "modules-and-plugins",
-    label: "Modules & Plugins",
-    children: [
-      {
-        key: "PRFC-0001-module",
-        rfcId: "PRFC-0001-module",
-        children: [
-          { key: "PRFC-0010-ui-modules", rfcId: "PRFC-0010-ui-modules" },
-          { key: "PRFC-0024-cli-modules", rfcId: "PRFC-0024-cli-modules" },
-          { key: "PRFC-0025-module-pass", rfcId: "PRFC-0025-module-pass" },
-        ],
-      },
-      {
-        key: "PRFC-0003-plugin",
-        rfcId: "PRFC-0003-plugin",
-        children: [
-          { key: "PRFC-0004-plugin-scope", rfcId: "PRFC-0004-plugin-scope" },
-          { key: "PRFC-0005-plugin-versioning", rfcId: "PRFC-0005-plugin-versioning" },
-          { key: "PRFC-0006-plugin-distribution", rfcId: "PRFC-0006-plugin-distribution" },
-          { key: "PRFC-0012-chat-bots", rfcId: "PRFC-0012-chat-bots" },
-        ],
-      },
-    ],
-  },
+/**
+ * Preferred top-level group order for the landing page tree.
+ * Individual RFCs never edit this list — they declare `- Category:` (a group path or another
+ * RFC's number like `PRFC-0003`) directly in their own Markdown header. Any new group path also
+ * materializes dynamically via `allowDynamicGroups: true`.
+ */
+export const RFC_TREE_SPEC: readonly RfcTreeSpec[] = [
+  { key: "meta", label: "Meta" },
+  { key: "modules-and-plugins", label: "Modules & Plugins" },
   {
     key: "harness",
     label: "Harness",
     children: [
-      {
-        key: "observability",
-        label: "Observability",
-        children: [{ key: "PRFC-0008-telemetry", rfcId: "PRFC-0008-telemetry" }],
-      },
-      {
-        key: "agent",
-        label: "Agent",
-        children: [
-          { key: "PRFC-0009-sandbox", rfcId: "PRFC-0009-sandbox" },
-          { key: "PRFC-0015-agent-state", rfcId: "PRFC-0015-agent-state" },
-          {
-            key: "PRFC-0014-workflow",
-            rfcId: "PRFC-0014-workflow",
-            children: [{ key: "PRFC-0020-agent-workbench", rfcId: "PRFC-0020-agent-workbench" }],
-          },
-          { key: "PRFC-0017-session-surface", rfcId: "PRFC-0017-session-surface" },
-          { key: "PRFC-0018-amsp", rfcId: "PRFC-0018-amsp" },
-          { key: "PRFC-0019-rsi-toolkits", rfcId: "PRFC-0019-rsi-toolkits" },
-          { key: "PRFC-0016-company-proposals", rfcId: "PRFC-0016-company-proposals" },
-        ],
-      },
-      {
-        key: "runtime",
-        label: "Runtime",
-        children: [
-          { key: "PRFC-0002-hmr", rfcId: "PRFC-0002-hmr" },
-          { key: "PRFC-0007-schema-migrations", rfcId: "PRFC-0007-schema-migrations" },
-          { key: "PRFC-0011-single-socket", rfcId: "PRFC-0011-single-socket" },
-          { key: "PRFC-0026-authorization", rfcId: "PRFC-0026-authorization" },
-        ],
-      },
-      {
-        key: "distribution",
-        label: "Distribution",
-        children: [
-          {
-            key: "PRFC-0021-distros",
-            rfcId: "PRFC-0021-distros",
-            children: [{ key: "PRFC-0023-harness-meta", rfcId: "PRFC-0023-harness-meta" }],
-          },
-        ],
-      },
+      { key: "observability", label: "Observability" },
+      { key: "agent", label: "Agent" },
+      { key: "runtime", label: "Runtime" },
+      { key: "distribution", label: "Distribution" },
     ],
   },
 ];
@@ -248,10 +193,21 @@ const RFC_SLUG_ALIASES: Readonly<Record<string, string>> = {
   "PRFC-0024-cli-resolution": "PRFC-0024-cli-modules",
 };
 
-export function buildRfcTree(entries: readonly RfcEntry[] = rfcEntries): RfcTreeNode[] {
+export function findUncategorizedRfcs(entries: readonly RfcEntry[] = rfcEntries): RfcEntry[] {
+  return artspecFindUncategorizedRfcs(entries, RFC_TREE_SPEC, undefined, {
+    allowDynamicGroups: true,
+  });
+}
+
+export function buildRfcTree(
+  entries: readonly RfcEntry[] = rfcEntries,
+  options?: { disallowUncategorized?: boolean },
+): RfcTreeNode[] {
   return buildRfcTreeFromSpec(entries, RFC_TREE_SPEC, {
-    fallbackGroupKey: "harness",
-    fallbackGroupLabel: "Harness",
+    fallbackGroupKey: "uncategorized",
+    fallbackGroupLabel: "Uncategorized",
+    disallowUncategorized: options?.disallowUncategorized,
+    allowDynamicGroups: true,
   });
 }
 
@@ -296,4 +252,42 @@ export function buildRfcSearchRecords(
   indexPage: { title: string; body: string },
 ): RfcSearchRecord[] {
   return artspecBuildRfcSearchRecords(rfcEntries, locale, indexPage, { slugifyHeading });
+}
+
+let cachedRfcHistory: RfcHistoryMap | null = null;
+let pendingRfcHistory: Promise<RfcHistoryMap> | null = null;
+
+/** Lazily load git SemVer snapshots from `virtual:penguin-rfc-history` (code-split chunk). */
+export function loadRfcHistory(): Promise<RfcHistoryMap> {
+  if (cachedRfcHistory) return Promise.resolve(cachedRfcHistory);
+  if (!pendingRfcHistory) {
+    pendingRfcHistory = import("virtual:penguin-rfc-history")
+      .then((mod) => {
+        cachedRfcHistory = (mod.history as RfcHistoryMap | undefined) ?? {};
+        return cachedRfcHistory;
+      })
+      .catch(() => {
+        cachedRfcHistory = {};
+        return cachedRfcHistory;
+      });
+  }
+  return pendingRfcHistory;
+}
+
+/** Build diff sources (active open/draft PRs + SemVer git snapshots) for a landed RFC entry. */
+export function rfcEntryDiffSources(
+  entry: RfcEntry,
+  historyMap: RfcHistoryMap | null,
+  records: readonly RfcPrRecord[] = rfcPrRecords,
+): RfcDiffSource[] {
+  const hist = historyMap?.[entry.id];
+  return artspecBuildRfcDiffSources({
+    id: entry.id,
+    number: entry.number,
+    currentEnRaw: entry.en?.raw,
+    currentZhRaw: entry.zh?.raw,
+    enSnapshots: hist?.en,
+    zhSnapshots: hist?.zh,
+    prRecords: records,
+  });
 }
