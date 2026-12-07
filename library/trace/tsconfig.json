@@ -10,6 +10,7 @@
       "@prismshadow/penguin-library-db/migrations": ["../db/src/migrations/index.ts"],
       "@prismshadow/penguin-library-db/migrations/runner": ["../db/src/migrations/runner.ts"],
       "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
+      "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
       "@prismshadow/penguin-library-http/event-stream": ["../http/src/event-stream.ts"],
       "@prismshadow/penguin-library-http/socket-line-frames": ["../http/src/socket-line-frames.ts"],
@@ -22,6 +23,15 @@
       "@prismshadow/penguin-library-model/model-catalog/catalog": [
         "../model/src/model-catalog/catalog.ts"
       ],
+      "@prismshadow/penguin-library-observability/repos/errors": [
+        "../observability/src/repos/errors.ts"
+      ],
+      "@prismshadow/penguin-library-observability/repos/usage": [
+        "../observability/src/repos/usage.ts"
+      ],
+      "@prismshadow/penguin-library-observability/usage-service": [
+        "../observability/src/usage-service.ts"
+      ],
       "@prismshadow/penguin-library-session": ["../session/src/index.ts"],
       "@prismshadow/penguin-library-session/access": ["../session/src/access.ts"],
       "@prismshadow/penguin-library-session/listing": ["../session/src/listing.ts"],
@@ -30,6 +40,7 @@
       "@prismshadow/penguin-library-session/session-id": ["../session/src/session-id.ts"],
       "@prismshadow/penguin-library-session/trace-file-path": ["../session/src/trace-file-path.ts"],
       "@prismshadow/penguin-library-trace": ["./src/index.ts"],
+      "@prismshadow/penguin-library-trace/cost": ["./src/cost.ts"],
       "@prismshadow/penguin-library-trace/repos/trace-index": ["./src/repos/trace-index.ts"]
     }
   },
