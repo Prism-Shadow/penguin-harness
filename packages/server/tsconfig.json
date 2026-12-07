@@ -2,6 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {
+      "@prismshadow/penguin-server/api": ["./src/api/types.ts"],
+      "@prismshadow/penguin-server/plugin": ["./src/plugin/index.ts"],
       "@prismshadow/penguin-library-agent": ["../../library/agent/src/index.ts"],
       "@prismshadow/penguin-library-agent-api": ["../../library/agent-api/src/index.ts"],
       "@prismshadow/penguin-library-agent-api/agent-api": [
@@ -138,6 +140,9 @@
       "@prismshadow/penguin-library-http/event-stream": ["../../library/http/src/event-stream.ts"],
       "@prismshadow/penguin-library-http/heartbeat": ["../../library/http/src/heartbeat.ts"],
       "@prismshadow/penguin-library-http/host-ports": ["../../library/http/src/host-ports.ts"],
+      "@prismshadow/penguin-library-http/observability-ports": [
+        "../../library/http/src/observability-ports.ts"
+      ],
       "@prismshadow/penguin-library-http/icon-response": [
         "../../library/http/src/icon-response.ts"
       ],
@@ -175,6 +180,7 @@
       "@prismshadow/penguin-library-http/socket-stream-answer": [
         "../../library/http/src/socket-stream-answer.ts"
       ],
+      "@prismshadow/penguin-library-http/user-channel": ["../../library/http/src/user-channel.ts"],
       "@prismshadow/penguin-library-http/validate": ["../../library/http/src/validate.ts"],
       "@prismshadow/penguin-library-http/zip-entries": ["../../library/http/src/zip-entries.ts"],
       "@prismshadow/penguin-library-machine": ["../../library/machine/src/index.ts"],
@@ -470,6 +476,9 @@
       "@prismshadow/penguin-library-observability/cli/cost.messages": [
         "../../library/observability/src/cli/cost.messages.ts"
       ],
+      "@prismshadow/penguin-library-observability/error-recorder": [
+        "../../library/observability/src/error-recorder.ts"
+      ],
       "@prismshadow/penguin-library-observability/dates": [
         "../../library/observability/src/dates.ts"
       ],
@@ -573,6 +582,8 @@
       "@prismshadow/penguin-library-organization/zoned": [
         "../../library/organization/src/zoned.ts"
       ],
+      "@prismshadow/penguin-library-platform": ["../../library/platform/src/index.ts"],
+      "@prismshadow/penguin-library-platform/*": ["../../library/platform/src/*.ts"],
       "@prismshadow/penguin-library-plugin/asset-verify": [
         "../../library/plugin/src/asset-verify.ts"
       ],
@@ -780,6 +791,51 @@
         "../../library/session/src/repos/sessions.ts"
       ],
       "@prismshadow/penguin-library-session/resources": ["../../library/session/src/resources.ts"],
+      "@prismshadow/penguin-library-session/runtime/agent-state": [
+        "../../library/session/src/runtime/agent-state.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/approvals": [
+        "../../library/session/src/runtime/approvals.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/channel": [
+        "../../library/session/src/runtime/channel.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/fallback-title": [
+        "../../library/session/src/runtime/fallback-title.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/goal-events": [
+        "../../library/session/src/runtime/goal-events.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/goal-plugin": [
+        "../../library/session/src/runtime/goal-plugin.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/input-echo": [
+        "../../library/session/src/runtime/input-echo.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/listing-view": [
+        "../../library/session/src/runtime/listing-view.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/live-tail": [
+        "../../library/session/src/runtime/live-tail.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/prompt-hooks": [
+        "../../library/session/src/runtime/prompt-hooks.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/session-activity": [
+        "../../library/session/src/runtime/session-activity.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/session-drivers": [
+        "../../library/session/src/runtime/session-drivers.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/session-sources": [
+        "../../library/session/src/runtime/session-sources.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/stream-error-watcher": [
+        "../../library/session/src/runtime/stream-error-watcher.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/title-generator": [
+        "../../library/session/src/runtime/title-generator.ts"
+      ],
       "@prismshadow/penguin-library-session/sandbox-ceiling": [
         "../../library/session/src/sandbox-ceiling.ts"
       ],
@@ -1025,8 +1081,7 @@
       "@prismshadow/penguin-library-workspace/workspace-guard": [
         "../../library/workspace/src/workspace-guard.ts"
       ],
-      "@prismshadow/penguin-server/api": ["./src/api/types.ts"],
-      "@prismshadow/penguin-server/plugin": ["./src/plugin/index.ts"]
+      "@prismshadow/penguin-server/*": ["./src/*"]
     }
   },
   "include": ["src", "test", "../../library/plugin/src/safe-regex.d.ts"]

@@ -37,6 +37,12 @@
       "@prismshadow/penguin-library-session/listing": ["../session/src/listing.ts"],
       "@prismshadow/penguin-library-session/mtime-gate": ["../session/src/mtime-gate.ts"],
       "@prismshadow/penguin-library-session/repos/sessions": ["../session/src/repos/sessions.ts"],
+      "@prismshadow/penguin-library-session/runtime/fallback-title": [
+        "../session/src/runtime/fallback-title.ts"
+      ],
+      "@prismshadow/penguin-library-session/runtime/live-tail": [
+        "../session/src/runtime/live-tail.ts"
+      ],
       "@prismshadow/penguin-library-session/session-id": ["../session/src/session-id.ts"],
       "@prismshadow/penguin-library-session/trace-file-path": ["../session/src/trace-file-path.ts"],
       "@prismshadow/penguin-library-trace": ["./src/index.ts"],

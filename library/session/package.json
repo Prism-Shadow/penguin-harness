@@ -116,6 +116,66 @@
       "types": "./dist/sandbox-ceiling.d.ts",
       "import": "./dist/sandbox-ceiling.js"
     },
+    "./runtime/agent-state": {
+      "types": "./dist/runtime/agent-state.d.ts",
+      "import": "./dist/runtime/agent-state.js"
+    },
+    "./runtime/approvals": {
+      "types": "./dist/runtime/approvals.d.ts",
+      "import": "./dist/runtime/approvals.js"
+    },
+    "./runtime/channel": {
+      "types": "./dist/runtime/channel.d.ts",
+      "import": "./dist/runtime/channel.js"
+    },
+    "./runtime/fallback-title": {
+      "types": "./dist/runtime/fallback-title.d.ts",
+      "import": "./dist/runtime/fallback-title.js"
+    },
+    "./runtime/goal-events": {
+      "types": "./dist/runtime/goal-events.d.ts",
+      "import": "./dist/runtime/goal-events.js"
+    },
+    "./runtime/goal-plugin": {
+      "types": "./dist/runtime/goal-plugin.d.ts",
+      "import": "./dist/runtime/goal-plugin.js"
+    },
+    "./runtime/input-echo": {
+      "types": "./dist/runtime/input-echo.d.ts",
+      "import": "./dist/runtime/input-echo.js"
+    },
+    "./runtime/listing-view": {
+      "types": "./dist/runtime/listing-view.d.ts",
+      "import": "./dist/runtime/listing-view.js"
+    },
+    "./runtime/live-tail": {
+      "types": "./dist/runtime/live-tail.d.ts",
+      "import": "./dist/runtime/live-tail.js"
+    },
+    "./runtime/prompt-hooks": {
+      "types": "./dist/runtime/prompt-hooks.d.ts",
+      "import": "./dist/runtime/prompt-hooks.js"
+    },
+    "./runtime/session-activity": {
+      "types": "./dist/runtime/session-activity.d.ts",
+      "import": "./dist/runtime/session-activity.js"
+    },
+    "./runtime/session-drivers": {
+      "types": "./dist/runtime/session-drivers.d.ts",
+      "import": "./dist/runtime/session-drivers.js"
+    },
+    "./runtime/session-sources": {
+      "types": "./dist/runtime/session-sources.d.ts",
+      "import": "./dist/runtime/session-sources.js"
+    },
+    "./runtime/stream-error-watcher": {
+      "types": "./dist/runtime/stream-error-watcher.d.ts",
+      "import": "./dist/runtime/stream-error-watcher.js"
+    },
+    "./runtime/title-generator": {
+      "types": "./dist/runtime/title-generator.d.ts",
+      "import": "./dist/runtime/title-generator.js"
+    },
     "./cli": {
       "types": "./dist/cli/index.d.ts",
       "import": "./dist/cli/index.js"

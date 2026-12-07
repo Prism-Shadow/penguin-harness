@@ -67,6 +67,10 @@
       "types": "./dist/media-type.d.ts",
       "import": "./dist/media-type.js"
     },
+    "./observability-ports": {
+      "types": "./dist/observability-ports.d.ts",
+      "import": "./dist/observability-ports.js"
+    },
     "./package.json": "./package.json",
     "./page-csp": {
       "types": "./dist/page-csp.d.ts",
@@ -107,6 +111,10 @@
     "./socket-stream-answer": {
       "types": "./dist/socket-stream-answer.d.ts",
       "import": "./dist/socket-stream-answer.js"
+    },
+    "./user-channel": {
+      "types": "./dist/user-channel.d.ts",
+      "import": "./dist/user-channel.js"
     },
     "./validate": {
       "types": "./dist/validate.d.ts",
