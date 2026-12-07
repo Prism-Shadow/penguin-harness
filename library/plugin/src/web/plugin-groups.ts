@@ -70,9 +70,15 @@ export interface PluginRow {
   module?: ModulePart;
 }
 
-/** The declared host compatibility ranges of a row (library wins over index). */
+/** The declared host compatibility ranges of a row (library wins; index fallback only for matching version). */
 export function rowCompatible(row: PluginRow): PenguinCompatibility | undefined {
-  return row.library?.compatible ?? row.module?.entry?.compatible;
+  if (row.library !== undefined) {
+    if (row.library.compatible !== undefined) return row.library.compatible;
+    return row.module?.entry?.version === row.library.version
+      ? row.module.entry.compatible
+      : undefined;
+  }
+  return row.module?.entry?.compatible;
 }
 
 /** Whether a row declares compatibility with `penguinVersion` (unrestricted rows always return true). */

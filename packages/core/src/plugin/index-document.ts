@@ -162,11 +162,13 @@ function asIndexEntry(value: object, parsedCompat?: PenguinCompatibility): Index
     const { localInstall: _localOnly, ...entry } = out;
     out = entry;
   }
-  if (parsedCompat !== undefined && typeof out.compatible === "object" && out.compatible !== null) {
-    out = {
-      ...out,
-      compatible: { ...(out.compatible as Record<string, unknown>), ...parsedCompat },
-    };
+  if ("compatible" in out) {
+    if (parsedCompat !== undefined) {
+      out = { ...out, compatible: parsedCompat };
+    } else {
+      const { compatible: _dropped, ...entry } = out;
+      out = entry;
+    }
   }
   return out as unknown as IndexDocumentEntry;
 }
@@ -206,13 +208,8 @@ export function parsePluginIndex(
     }
     const rawCompatible = (raw as Record<string, unknown>).compatible;
     const parsedCompat =
-      rawCompatible !== undefined ? parsePenguinCompatibility(rawCompatible) : undefined;
-    if (parsedCompat?.fault) {
-      throw new Error(
-        `plugin index from ${source} has a malformed entry at index ${i}${claimedRow(raw)}: ${parsedCompat.fault}`,
-      );
-    }
-    const entry = asIndexEntry(raw as object, parsedCompat?.compatible);
+      rawCompatible !== undefined ? parsePenguinCompatibility(rawCompatible).compatible : undefined;
+    const entry = asIndexEntry(raw as object, parsedCompat);
     return icons === "drop" ? withoutIcon(entry) : entry;
   });
 }

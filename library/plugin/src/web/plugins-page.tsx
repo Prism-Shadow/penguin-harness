@@ -182,10 +182,10 @@ import { PluginBatchInstallModal, type BatchPluginItem } from "./plugin-batch-in
 import { usePluginSourceAssist } from "./plugin-source-assist";
 import {
   PLUGIN_GROUP_BYS,
-  filterCompatibleRows,
   groupRows,
   initialPluginsGroupBy,
   pluginCategories,
+  rowMatches,
   storePluginsGroupBy,
   type PluginGroupBy,
   type PluginRow,
@@ -1150,24 +1150,26 @@ export function PluginsPage() {
   };
 
   // The rows for the header's choice, and where each one's actions go (market-rows.ts).
-  const here = { groups: groups ?? [], tables: deployment, index: index ?? [] };
+  const penguinVersion = registry.value?.penguinVersion ?? library.value?.penguinVersion;
+  const here = { groups: groups ?? [], tables: deployment, index: index ?? [], penguinVersion };
   const view = allMachines
     ? ({ all: true } as const)
     : ({ all: false, machineId: viewMachine } as const);
   const allRows: PluginRow[] = marketRows(view, here, machineMarkets, fallback.value);
-  const penguinVersion = registry.value?.penguinVersion ?? library.value?.penguinVersion;
-  const { rows, hiddenCount: hiddenIncompatible } = filterCompatibleRows(
-    allRows,
-    penguinVersion,
-    compatibleOnly,
-  );
+  const compatibleRows: PluginRow[] = marketRows(view, here, machineMarkets, fallback.value, {
+    compatibleOnly: true,
+  });
+  const compatibleKeys = new Set(compatibleRows.map((r) => r.key));
+  const excludedRows = allRows.filter((r) => !compatibleKeys.has(r.key));
+  const hiddenIncompatible = excludedRows.length;
+  const rows: PluginRow[] = compatibleOnly ? compatibleRows : allRows;
   const categories = pluginCategories(
     [...(groups ?? []), ...machineMarkets.flatMap((m) => m.library ?? [])],
     locale,
   );
   const targetsFor = (row: PluginRow) => rowTargets(row, targets);
   const usages = new Map<string, LibraryUsage>();
-  for (const row of rows) {
+  for (const row of allRows) {
     if (row.library !== undefined) {
       usages.set(
         row.key,
@@ -1218,11 +1220,13 @@ export function PluginsPage() {
   const hiddenMatchingHere =
     visible.length === 0 && tab.elsewhere === 0 && compatibleOnly && hiddenIncompatible > 0
       ? (() => {
-          const shownKeys = new Set(rows.map((r) => r.key));
-          const excluded = allRows.filter((r) => !shownKeys.has(r.key));
           const excludedSections =
-            groupBy === "none" ? [] : groupRows(excluded, statusOf, groupBy, categories);
-          return tabRows(excludedSections, tabParam, excluded, query).rows.length;
+            groupBy === "none" ? [] : groupRows(excludedRows, statusOf, groupBy, categories);
+          const inActiveTab =
+            activeTab === ALL_TAB
+              ? excludedRows
+              : (excludedSections.find((section) => section.id === activeTab)?.rows ?? []);
+          return inActiveTab.filter((row) => rowMatches(row, query)).length;
         })()
       : 0;
   const categoryTitle = (id: string) => categories.find((c) => c.id === id)?.title ?? id;
@@ -1540,14 +1544,15 @@ export function PluginsPage() {
           </div>
           {isAdmin &&
             projectId !== null &&
-            rows.some(
-              (r) =>
-                r.module !== undefined &&
-                !r.module.shipped &&
-                r.module.state === "none" &&
-                r.library === undefined &&
-                moduleTarget(r, viewMachine) !== undefined,
-            ) && (
+            (batchMode ||
+              rows.some(
+                (r) =>
+                  r.module !== undefined &&
+                  !r.module.shipped &&
+                  r.module.state === "none" &&
+                  r.library === undefined &&
+                  moduleTarget(r, viewMachine) !== undefined,
+              )) && (
               <Button
                 size="sm"
                 variant={batchMode ? "primary" : "secondary"}

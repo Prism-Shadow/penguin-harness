@@ -115,8 +115,20 @@ describe("penguin.compatible.penguin range evaluation", () => {
     const list = parsePluginIndex([{ ...base, compatible: { penguin: ranges } }], "test");
     expect(list[0]!.compatible).toEqual({ penguin: ranges });
 
-    expect(() =>
-      parsePluginIndex([{ ...base, compatible: { penguin: [">=v0.2.20", "not-valid"] } }], "test"),
-    ).toThrow(/compatible\.penguin\[1\]/);
+    // Malformed display compatibility metadata must never discard or fail the index source.
+    const partial = parsePluginIndex(
+      [{ ...base, compatible: { penguin: [">=v0.2.20", "not-valid"] } }],
+      "test",
+    );
+    expect(partial[0]!.compatible).toEqual({ penguin: [">=v0.2.20"] });
+
+    const allBad = parsePluginIndex([{ ...base, compatible: "not-an-object" }], "test");
+    expect(allBad[0]!.compatible).toBeUndefined();
+
+    // Tolerate bare-string wire form preserved by older server HMR snapshots or remote proxies.
+    const legacyWire = { penguin: ">=v0.3.0" } as unknown as { penguin?: string[] };
+    expect(formatCompatibility(legacyWire)).toBe(">=v0.3.0");
+    expect(isCompatibleWithPenguin(legacyWire, "0.2.22")).toBe(false);
+    expect(isCompatibleWithPenguin(legacyWire, "0.3.1")).toBe(true);
   });
 });

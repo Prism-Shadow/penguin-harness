@@ -32,34 +32,22 @@ export function isValidCompatibilityRange(range: string): boolean {
 
 /**
  * Parses a raw `compatible` object (`{ penguin?: string | string[] }`) into a normalized
- * {@link PenguinCompatibility} block. Returns both lenient `warnings` (for `package.json` readers)
- * and the first strict `fault` phrase (for `index.json` validation).
+ * {@link PenguinCompatibility} block. Invalid entries are dropped with lenient `warnings` so
+ * malformed display metadata never blocks reading or installing packages.
  */
 export function parsePenguinCompatibility(raw: unknown): {
   compatible?: PenguinCompatibility;
   warnings: string[];
-  fault: string | null;
 } {
   if (raw === undefined) {
-    return { warnings: [], fault: null };
+    return { warnings: [] };
   }
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
-    return {
-      warnings: ["penguin.compatible must be an object; ignored"],
-      fault: `"compatible" is not an object`,
-    };
+    return { warnings: ["penguin.compatible must be an object; ignored"] };
   }
   const rawPenguin = (raw as Record<string, unknown>).penguin;
   if (rawPenguin === undefined) {
-    return { warnings: [], fault: null };
-  }
-  if (rawPenguin === null) {
-    return {
-      warnings: [
-        "penguin.compatible.penguin must be a version range string or list of strings; ignored",
-      ],
-      fault: `"compatible.penguin" must be a version range string or a list of version range strings`,
-    };
+    return { warnings: [] };
   }
 
   const items =
@@ -73,20 +61,17 @@ export function parsePenguinCompatibility(raw: unknown): {
       warnings: [
         "penguin.compatible.penguin must be a version range string or list of strings; ignored",
       ],
-      fault: `"compatible.penguin" must be a version range string or a list of version range strings`,
     };
   }
 
   const ranges: string[] = [];
   const invalid: string[] = [];
-  let fault: string | null = null;
-  for (const [index, item] of items.entries()) {
+  for (const item of items) {
     const trimmed = item.trim();
     if (isValidCompatibilityRange(trimmed)) {
       ranges.push(trimmed);
     } else {
       invalid.push(item);
-      fault ??= `compatible.penguin[${index}] (${JSON.stringify(item)}) is not a valid version range`;
     }
   }
 
@@ -99,8 +84,15 @@ export function parsePenguinCompatibility(raw: unknown): {
   return {
     ...(ranges.length > 0 ? { compatible: { penguin: ranges } } : {}),
     warnings,
-    fault,
   };
+}
+
+/** Tolerates bare-string wire forms preserved by older server generations (HMR snapshots / remote proxies). */
+function rawRangesOf(compatible: PenguinCompatibility | undefined): string[] {
+  const raw = (compatible as { penguin?: unknown } | undefined)?.penguin;
+  if (typeof raw === "string") return [raw];
+  if (Array.isArray(raw)) return raw.filter((v): v is string => typeof v === "string");
+  return [];
 }
 
 /**
@@ -112,7 +104,7 @@ export function isCompatibleWithPenguin(
   compatible: PenguinCompatibility | undefined,
   penguinVersion: string | undefined,
 ): boolean {
-  const list = compatible?.penguin ?? [];
+  const list = rawRangesOf(compatible);
   if (list.length === 0 || penguinVersion === undefined) return true;
   const host = semver.valid(penguinVersion.trim());
   if (host === null) return true;
@@ -129,6 +121,8 @@ export function isCompatibleWithPenguin(
 
 /** Human-readable display of declared `compatible.penguin` ranges, or null when unrestricted. */
 export function formatCompatibility(compatible: PenguinCompatibility | undefined): string | null {
-  const list = (compatible?.penguin ?? []).map((s) => s.trim()).filter(Boolean);
+  const list = rawRangesOf(compatible)
+    .map((s) => s.trim())
+    .filter(Boolean);
   return list.length > 0 ? list.join(" || ") : null;
 }
