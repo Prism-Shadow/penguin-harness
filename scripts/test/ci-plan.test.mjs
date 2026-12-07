@@ -1237,7 +1237,7 @@ describe("affected CI", { concurrency: false }, () => {
       "the changed library package runs in its own shard",
     );
     const rest = plan.linux.include.find((entry) => entry.shard === "rest");
-    assert.equal(rest.must_run, "sandbox-bwrap,sandbox-dsh,agent-state-git");
+    assert.equal(rest.must_run, "sandbox-bwrap,sandbox-dsh");
     assert.deepEqual(rest.packages, [name("desktop")]);
     assert.ok(!rest.packages.includes(name("session")), "the library does not ride the rest shard");
   });

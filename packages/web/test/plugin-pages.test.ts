@@ -247,4 +247,13 @@ describe("a request for a plugin page", () => {
     expect(mayNamePluginPage("proxy", SECTIONS)).toBe(false);
     expect(mayNamePluginPage(undefined, SECTIONS)).toBe(false);
   });
+
+  it("keeps agent-state-history off Plugin Sources because General settings draws it", () => {
+    const entries = [
+      { name: "plugin-sources", configuration: { properties: {} }, values: {} },
+      { name: "sandbox", configuration: { properties: {} }, values: {} },
+      { name: "agent-state-history", configuration: { properties: {} }, values: {} },
+    ];
+    expect(cardsOn({ kind: "sources" }, entries).map((e) => e.name)).toEqual(["plugin-sources"]);
+  });
 });

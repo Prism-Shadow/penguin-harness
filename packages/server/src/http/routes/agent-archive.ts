@@ -26,8 +26,12 @@ import {
   zipTopDirectory,
 } from "@prismshadow/penguin-library-agent/agent-zip";
 import { refuseSystemAgentChange } from "@prismshadow/penguin-library-agent/system-agent";
-import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
+import {
+  migrateWorkbenches,
+  serializeAgentWorkbenches,
+} from "@prismshadow/penguin-library-workbench/migrate";
 import { ensureWorkbenchLinkTarget } from "@prismshadow/penguin-library-workbench/migrate-state";
+import type { AgentStateEngines } from "../../workbenches/engines.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest, requireValidId } from "../validate.js";
 
@@ -39,6 +43,8 @@ export interface AgentArchiveRouteDeps extends AgentExportDeps {
   snapshots: Snapshots;
   traces: Pick<Traces, "importSessions">;
   workbenches: Pick<Workbenches, "whileReleased">;
+  /** Which engine records Agent State versions, once an older layout has moved into it. */
+  engines: Pick<AgentStateEngines, "current">;
   now: () => Date;
 }
 
@@ -51,9 +57,21 @@ export function agentArchiveRoutes(deps: AgentArchiveRouteDeps): Hono<AppEnv> {
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     await deps.agentConfig.requireExists(projectId, agentId);
     await refuseSystemAgentChange(deps.agentConfig, projectId, agentId, "export");
-    // Workbenches still in an older layout move into agent_state/ first, so the package has them.
-    await migrateWorkbenches(agentDir(deps.root, projectId, agentId));
-    const zip = await exportAgent(deps, projectId, agentId, c.req.query() as AgentArchiveQuery);
+    const query = c.req.query() as AgentArchiveQuery;
+    if (query.workbenches !== "0") {
+      // Workbenches still in an older layout move into agent_state/ first, so the package has them.
+      const pending = await migrateWorkbenches(agentDir(deps.root, projectId, agentId), () =>
+        deps.engines.current(),
+      );
+      if (pending.length > 0) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbenches awaiting migration before export: ${pending.join(", ")}`,
+        );
+      }
+    }
+    const zip = await exportAgent(deps, projectId, agentId, query);
     const day = formatLocalDate(deps.now()).replaceAll("-", "");
     return new Response(new Uint8Array(zip), {
       headers: {
@@ -105,14 +123,23 @@ export function agentArchiveRoutes(deps: AgentArchiveRouteDeps): Hono<AppEnv> {
       // the backup taken before the swap holds them and the package's cannot take their ids; then
       // what the server holds open there lets go until the swap is over (Windows cannot rename a
       // watched directory).
-      await migrateWorkbenches(dir);
-      const imported = await deps.workbenches.whileReleased(projectId, agentId, async () => {
-        const done = await deps.snapshots.importArchive(projectId, agentId, pkg, {
-          preSnapshot: true,
+      const imported = await serializeAgentWorkbenches(dir, async () => {
+        const pending = await migrateWorkbenches(dir, () => deps.engines.current());
+        if (pending.length > 0) {
+          throw new HttpError(
+            503,
+            "workbench_migration_pending",
+            `Workbenches awaiting migration before overwrite: ${pending.join(", ")}`,
+          );
+        }
+        return deps.workbenches.whileReleased(projectId, agentId, async () => {
+          const done = await deps.snapshots.importArchive(projectId, agentId, pkg, {
+            preSnapshot: true,
+          });
+          // A State without workbenches would leave the old place's link leading nowhere.
+          await ensureWorkbenchLinkTarget(dir);
+          return done;
         });
-        // A State without workbenches would leave the old place's link leading nowhere.
-        await ensureWorkbenchLinkTarget(dir);
-        return done;
       });
       res = { mode: "overwritten", ...imported };
     }

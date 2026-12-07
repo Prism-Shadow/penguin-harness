@@ -339,4 +339,16 @@ export abstract class Workbenches {
    * instead of watching or loading the directory being replaced.
    */
   abstract whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T>;
+  /**
+   * Serializes a single workbench's source replacement (`write`) against its in-flight loads and
+   * pending debounced reloads, then reloads it if enabled — leaving the Agent's watcher and all
+   * other workbenches undisturbed.
+   */
+  abstract replaceSource(
+    projectId: string,
+    agentId: string,
+    workbenchId: string,
+    write: () => Promise<void>,
+    by?: VersionAuthor,
+  ): Promise<WorkbenchInfo>;
 }

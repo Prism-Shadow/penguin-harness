@@ -77,7 +77,7 @@ describe("built-in Agent provisioning", () => {
     expect(
       preinstalled.map((plugin) => plugin.name).filter((name) => name.endsWith("-rsi-toolkit")),
     ).toEqual(["default-rsi-toolkit"]);
-    expect(preinstalled.map((plugin) => plugin.name)).not.toContain("agent-state-git");
+    expect(preinstalled.map((plugin) => plugin.name)).not.toContain("agent-state-gix");
     expect(preinstalled.map((plugin) => plugin.name)).not.toContain("penguin-support");
     // Its stop hook starts a background Session after a long Task: a person installs it.
     expect(preinstalled.map((plugin) => plugin.name)).not.toContain("continual-learning");
