@@ -409,6 +409,9 @@ importers:
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.1.0
+        version: 19.2.3(@types/react@19.2.17)
       react:
         specifier: ^19.1.0
         version: 19.2.7
@@ -522,12 +525,18 @@ importers:
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.1.0
+        version: 19.2.3(@types/react@19.2.17)
       commander:
         specifier: ^13.0.0
         version: 13.1.0
       react:
         specifier: ^19.1.0
         version: 19.2.7
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.2.7(react@19.2.7)
       react-router:
         specifier: ^8.3.0
         version: 8.3.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -1030,9 +1039,15 @@ importers:
       '@types/react':
         specifier: ^19.1.0
         version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.1.0
+        version: 19.2.3(@types/react@19.2.17)
       react:
         specifier: ^19.1.0
         version: 19.2.7
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.2.7(react@19.2.7)
       tsup:
         specifier: ^8.3.0
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
@@ -1724,14 +1739,14 @@ importers:
   packages/landing:
     dependencies:
       '@artspec/ui-react':
-        specifier: https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-ui-react-0.2.2.tgz
-        version: https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-ui-react-0.2.2.tgz(artspec@https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz)(react@19.2.7)
+        specifier: https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-ui-react-0.3.7.tgz
+        version: https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-ui-react-0.3.7.tgz(artspec@https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-0.3.7.tgz)(react@19.2.7)
       '@prismshadow/penguin-ui':
         specifier: workspace:*
         version: link:../ui
       artspec:
-        specifier: https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz
-        version: https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz
+        specifier: https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-0.3.7.tgz
+        version: https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-0.3.7.tgz
       react:
         specifier: ^19.1.0
         version: 19.2.7
@@ -3063,9 +3078,9 @@ packages:
   '@ark/util@0.56.2':
     resolution: {integrity: sha512-9kU2sUE38FZEGG7l3hamYMBieLYEJh2L1mrYD2eXpT+78EnQSV1bhjxJhnxGBMSTbtwpBSDNSK+K60WvaI/DTQ==}
 
-  '@artspec/ui-react@https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-ui-react-0.2.2.tgz':
-    resolution: {integrity: sha512-O8IfrLsHO13K+EXJTB76epiBgBqH6VDDTa+du7aHUZleMUaBtot/dMWigutZyMA4HTRb7lAQCIDxhFqDRoj7/g==, tarball: https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-ui-react-0.2.2.tgz}
-    version: 0.2.2
+  '@artspec/ui-react@https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-ui-react-0.3.7.tgz':
+    resolution: {integrity: sha512-SBCsdJAfp5lkT0Uz2gjc7CxEsiiOXP/ADNGo08eacfcJy5wwagA5q77K+MVRyUihIAWV5FQLuuNlTsQRyXsrow==, tarball: https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-ui-react-0.3.7.tgz}
+    version: 0.3.7
     peerDependencies:
       artspec: '>=0.1.0'
       react: '>=18.0.0'
@@ -5083,9 +5098,9 @@ packages:
   array-flatten@1.1.1:
     resolution: {integrity: sha512-PCVAQswWemu6UdxsDFFX/+gVeYqKAod3D3UVm91jHwynguOwAvYPhx8nNlM++NqRcK6CxxpUafjmhIdKiHibqg==}
 
-  artspec@https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz:
-    resolution: {integrity: sha512-TqrjH9wQ2eT6aes1MbXCOHauEpsDiPVmfWM7Qdri9NayKEO51p6+3nin2H174pWUnJ3E1dDCTQDQF1EI9T/Ybg==, tarball: https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz}
-    version: 0.2.2
+  artspec@https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-0.3.7.tgz:
+    resolution: {integrity: sha512-oAZ+tPSG5XrY1RhJaw5u/BP5eN/LQBUcd78hZqydrab5z9krnJtTzYbzejxacP+uq6BVOXXu7apCBDITh6zorg==, tarball: https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-0.3.7.tgz}
+    version: 0.3.7
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -7985,9 +8000,9 @@ snapshots:
 
   '@ark/util@0.56.2': {}
 
-  '@artspec/ui-react@https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-ui-react-0.2.2.tgz(artspec@https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz)(react@19.2.7)':
+  '@artspec/ui-react@https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-ui-react-0.3.7.tgz(artspec@https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-0.3.7.tgz)(react@19.2.7)':
     dependencies:
-      artspec: https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz
+      artspec: https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-0.3.7.tgz
       react: 19.2.7
 
   '@asamuzakjp/css-color@7.1.4':
@@ -13189,7 +13204,7 @@ snapshots:
 
   array-flatten@1.1.1: {}
 
-  artspec@https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz: {}
+  artspec@https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-0.3.7.tgz: {}
 
   asn1js@3.0.10:
     dependencies:

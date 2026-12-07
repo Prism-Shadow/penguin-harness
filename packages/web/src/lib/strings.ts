@@ -3769,6 +3769,11 @@ export const zh = {
       name: "名称",
       popular: "热门",
     },
+    /** 版本兼容筛选开关（仅影响列表筛选，关闭后可强制安装）。 */
+    compatibleOnly: "仅显示兼容",
+    allVersions: "全部版本",
+    hiddenByCompatibility: (n: number) => `版本筛选已隐藏 ${n} 个不兼容插件。`,
+    showIncompatible: "显示全部",
     /** The ranking beside the grid: its heading, its two boards, and each figure in full words. */
     openApp: "打开",
     openAppHint: "在应用中心打开",
@@ -3787,6 +3792,7 @@ export const zh = {
     /** The detail's column of facts: each row's label. */
     fact: {
       version: "版本",
+      compatibility: "兼容版本",
       category: "类别",
       author: "作者",
       license: "许可证",
