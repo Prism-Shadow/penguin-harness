@@ -22,8 +22,8 @@
  * A full page (`useFullPageFrameAddress`): its own route's `?at=` is the place, the page's moves
  * replace it in the same history entry, and `penguin:navigate` goes where it says.
  */
-import { useCallback, useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useCallback, useContext, useEffect, useRef } from "react";
+import { UNSAFE_DataRouterContext, useLocation, useNavigate } from "react-router";
 import { searchWithAt, WINDOW_AT_PARAM, windowAt, windowInFront } from "./app-window-address";
 import type { FrameLocation } from "./frame-location";
 import { innerLocationOf } from "./frame-messages";
@@ -40,6 +40,7 @@ export interface FrameAddress extends Required<FrameLocation> {
 export function useWindowFrameAddress(appKey: string, page?: string): FrameAddress {
   const location = useLocation();
   const navigate = useNavigate();
+  const router = useContext(UNSAFE_DataRouterContext)?.router;
   const shown = windowInFront(location) === appKey;
   /** What the address says of the page: only while this window is the one in front. */
   const addressed = shown ? windowAt(location) : null;
@@ -62,18 +63,33 @@ export function useWindowFrameAddress(appKey: string, page?: string): FrameAddre
 
   const here = useRef({ location, shown });
   here.current = { location, shown };
+  const lastFrameWrite = useRef<string | undefined>(undefined);
   /** Gives the address of the window in front the page's place, in the same history entry. */
   const writeAt = useCallback(
     (at: string | null) => {
-      const { location: now } = here.current;
+      const rendered = here.current.location;
+      const live = router?.state;
+      const now = live?.location ?? rendered;
+      // Router updates can precede React's render. Only the frame's own replacement
+      // may advance the key without taking away its permission to update the address.
+      if (live && live.navigation.state !== "idle") return;
+      if (
+        now.key !== rendered.key &&
+        (live?.historyAction !== "REPLACE" || now.key !== lastFrameWrite.current)
+      )
+        return;
       const search = searchWithAt(now.search, at);
       if (search === now.search) return;
       // A full-screen dock uses the standalone public URL while keeping its actual
       // window alive. Keep both addresses on the location the frame just reported.
       const mask = now.mask && { ...now.mask, search: searchWithAt(now.mask.search, at) };
       void navigate({ pathname: now.pathname, search }, { replace: true, state: now.state, mask });
+      const committed = router?.state.location;
+      if (committed && committed.pathname === now.pathname && committed.search === search) {
+        lastFrameWrite.current = committed.key;
+      }
     },
-    [navigate],
+    [navigate, router],
   );
 
   // Brought to the front by an address that asks nothing: it says where the page already is.

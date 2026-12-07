@@ -9,6 +9,9 @@
  *   (`penguin:location`) replace `at` without a history entry; an `at` the address gains on its
  *   own (a pasted address, Back) reaches the page as the same message, in the same document. An
  *   address that names no place brings a running window back where its page is.
+ * - A frame move before the next render or while the next route loads does not undo the viewer's
+ *   navigation. Reopening the same window still remembers its page's move.
+ * - If the still-visible page reports two moves before the next render, the address keeps the last.
  * - `penguin:navigate` takes the viewer to a path of this app, leaving the window minimized and
  *   running; another origin's path, the API, another frame's message and a minimized window's
  *   page are ignored.
@@ -76,7 +79,7 @@ function SwitchLanguage() {
   return h("button", { onClick: () => setLang("zh") }, "Switch language");
 }
 
-async function open(at = "/apps", workbench = BOARD) {
+async function open(at = "/apps", workbench = BOARD, loading?: () => Promise<null>) {
   setActiveStrings(en);
   localStorage.clear();
   agentServer(undefined, { workbenches: [workbench] });
@@ -85,6 +88,9 @@ async function open(at = "/apps", workbench = BOARD) {
     route: "/apps",
     at,
     extra: [
+      ...(loading
+        ? [{ path: "/test-loading", element: h("div", null, "Destination"), loader: loading }]
+        : []),
       { path: "/app/:projectId/:agentId/:workbenchId", element: fullPage },
       { path: "/app/:projectId/:agentId/:workbenchId/:tabKey", element: fullPage },
     ],
@@ -177,6 +183,71 @@ it("keeps the page's moves in the address without a history entry, and sends the
   // The page's moves added no entry: one more Back leaves the window for the grid it opened over.
   await run(() => router.navigate(-1));
   expect(whereIs(router)).toBe("/apps");
+});
+
+it("keeps the viewer's navigation when an old frame reports a move before the next render", async () => {
+  const router = await open();
+  const app = await openWindow();
+
+  await act(async () => {
+    const leaving = router.navigate("/chat/1");
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: "penguin:location", at: "/late" },
+        origin: ORIGIN,
+        source: app.contentWindow,
+      }),
+    );
+    await leaving;
+  });
+
+  expect(whereIs(router)).toBe("/chat/1");
+  await run(() => router.navigate(windowAt()));
+  await until(() => whereIs(router) === windowAt("/late"));
+  expect(frame()).toBe(app);
+});
+
+it("keeps the last of two frame moves reported before the next render", async () => {
+  const router = await open();
+  const app = await openWindow();
+
+  await act(async () => {
+    for (const at of ["/first", "/second"]) {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: "penguin:location", at },
+          origin: ORIGIN,
+          source: app.contentWindow,
+        }),
+      );
+    }
+  });
+
+  expect(whereIs(router)).toBe(windowAt("/second"));
+});
+
+it("does not cancel navigation while the destination loader is pending", async () => {
+  let finish!: (value: null) => void;
+  const loader = new Promise<null>((resolve) => {
+    finish = resolve;
+  });
+  const router = await open("/apps", BOARD, () => loader);
+  const app = await openWindow();
+
+  await act(async () => {
+    const leaving = router.navigate("/test-loading");
+    window.dispatchEvent(
+      new MessageEvent("message", {
+        data: { type: "penguin:location", at: "/late" },
+        origin: ORIGIN,
+        source: app.contentWindow,
+      }),
+    );
+    finish(null);
+    await leaving;
+  });
+
+  expect(whereIs(router)).toBe("/test-loading");
 });
 
 it("brings a running window back where its page is, from an address that names no place", async () => {
