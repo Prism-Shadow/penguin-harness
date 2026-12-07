@@ -70,7 +70,9 @@ export function parsePenguinCompatibility(raw: unknown): {
         : null;
   if (items === null) {
     return {
-      warnings: ["penguin.compatible.penguin must be a version range string or list of strings; ignored"],
+      warnings: [
+        "penguin.compatible.penguin must be a version range string or list of strings; ignored",
+      ],
       fault: `"compatible.penguin" must be a version range string or a list of version range strings`,
     };
   }

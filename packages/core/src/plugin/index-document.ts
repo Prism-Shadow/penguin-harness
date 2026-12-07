@@ -154,10 +154,7 @@ function entryFault(value: unknown): string | null {
 }
 
 /** A well-formed raw entry as a row, less what only the serving machine may say. */
-function asIndexEntry(
-  value: object,
-  parsedCompat?: PenguinCompatibility,
-): IndexDocumentEntry {
+function asIndexEntry(value: object, parsedCompat?: PenguinCompatibility): IndexDocumentEntry {
   const rec = value as Record<string, unknown>;
   let out: Record<string, unknown> = rec;
   // Only the serving machine can report an installed version, even when the index is self-hosted.
