@@ -28,6 +28,7 @@ import {
   TableRow,
 } from "@prismshadow/penguin-kit"
 
+import { useScrollFocusable } from "../site/scroll-focus"
 import { Section, type StressMeta, StressPage, useFormat, useStress } from "../site/stress"
 
 export const meta: StressMeta = {
@@ -182,6 +183,7 @@ const stateVariant: Record<State, "info" | "warning" | "success" | "destructive"
 }
 
 export default function DataStress() {
+  const preRef = useScrollFocusable<HTMLPreElement>()
   const { pick, lang } = useStress()
   const c = pick(normal, worst)
   const fmt = useFormat()
@@ -217,7 +219,7 @@ export default function DataStress() {
               <CardDescription>{c.approval.description}</CardDescription>
             </CardHeader>
             <CardContent>
-              <pre className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs">{c.approval.command}</pre>
+              <pre ref={preRef} className="bg-muted overflow-x-auto rounded-md p-3 font-mono text-xs">{c.approval.command}</pre>
             </CardContent>
             <CardFooter className="justify-end gap-2">
               <Button variant="outline" size="sm">

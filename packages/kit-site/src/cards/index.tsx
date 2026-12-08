@@ -64,6 +64,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { usePrefs } from "../site/prefs"
+import { useScrollFocusable } from "../site/scroll-focus"
 import { content } from "./content"
 
 function Sessions() {
@@ -117,6 +118,7 @@ function Sessions() {
 }
 
 function Approval() {
+  const preRef = useScrollFocusable<HTMLPreElement>()
   const c = useContent()
   return (
     <Card
@@ -131,7 +133,7 @@ function Approval() {
         <CardDescription>{c.approval.description}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <pre className="bg-code text-code-foreground overflow-x-auto rounded-md border px-3 py-2.5 font-mono text-[12.5px] leading-relaxed">
+        <pre ref={preRef} className="bg-code text-code-foreground overflow-x-auto rounded-md border px-3 py-2.5 font-mono text-[12.5px] leading-relaxed">
           <code>{c.approval.command}</code>
         </pre>
         <p className="text-muted-foreground text-sm">{c.approval.reason}</p>
@@ -160,7 +162,7 @@ function Usage() {
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         <div className="flex items-baseline gap-2">
-          <span className="font-heading text-3xl font-semibold tabular-nums">{c.usage.total}</span>
+          <span className="font-heading text-3xl font-semibold">{c.usage.total}</span>
           <span className="text-muted-foreground text-sm">{c.usage.totalLabel}</span>
         </div>
         {c.usage.bars.map((b) => (

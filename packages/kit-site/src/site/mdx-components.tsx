@@ -4,6 +4,7 @@ import { Alert, AlertDescription, Kbd, KbdGroup, cn } from "@prismshadow/penguin
 
 import { CodeView } from "./code"
 import { ComponentPreview } from "./component-preview"
+import { useScrollFocusable } from "./scroll-focus"
 
 function slugify(children: React.ReactNode): string {
   const text = React.Children.toArray(children)
@@ -75,16 +76,21 @@ function Step({ children }: { children?: React.ReactNode }) {
   return <h3 className="kit-step">{children}</h3>
 }
 
+function Table(props: React.ComponentProps<"table">) {
+  const ref = useScrollFocusable<HTMLDivElement>()
+  return (
+    <div ref={ref} className="kit-table-wrap">
+      <table {...props} />
+    </div>
+  )
+}
+
 export const mdxComponents = {
   h2: heading(2),
   h3: heading(3),
   pre: Pre,
   a: Anchor,
-  table: (props: React.ComponentProps<"table">) => (
-    <div className="kit-table-wrap">
-      <table {...props} />
-    </div>
-  ),
+  table: Table,
   ComponentPreview,
   Callout,
   Steps,
