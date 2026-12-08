@@ -44,6 +44,7 @@
         "library/model/src/**",
         "library/observability/src/**",
         "library/organization/src/**",
+        "library/platform/src/**",
         "library/plugin/src/**",
         "library/project/src/**",
         "library/sandbox/src/**",
