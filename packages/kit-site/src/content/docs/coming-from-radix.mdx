@@ -31,7 +31,7 @@ Most shadcn/ui snippets on the web, and most of what coding agents have read, us
 | Radix habit | Base UI spelling | Why |
 |---|---|---|
 | `<Button asChild><a href="/x">Docs</a></Button>` | `<Button render={<a href="/x" />}>Docs</Button>` | Base UI composes through `render`. Every trigger and button takes it: `<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`. |
-| `<TooltipProvider delayDuration={0}>` | `<TooltipProvider delay={0}>` | Base UI's name. The kit already defaults to `0`. |
+| `<TooltipProvider delayDuration={0}>` | `<TooltipProvider delay={0}>` | Base UI's name. The kit defaults to `500` ms so tooltips don't fire as the pointer passes over; pass `delay={0}` for instant ones. |
 | `<SelectContent position="popper">` | `<SelectContent alignItemWithTrigger={false}>` | Base UI aligns the selected item over the trigger by default; turn that off to get a dropdown below the trigger. |
 | `<Select onValueChange={setFruit}>` with `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI passes `string \| null`; `null` means nothing is selected. With `items` and no `defaultValue`, annotate the parameter (`(value: string \| null) => …`) or the value type is not inferred. |
 | `<DialogContent onEscapeKeyDown={(e) => e.preventDefault()}>` | `<Dialog onOpenChange={(open, details) => { if (details.reason === "escape-key") details.cancel() }}>` | Base UI reports every close through `onOpenChange` with a `reason`; `cancel()` keeps the dialog open. The same goes for `onInteractOutside` (`"outside-press"`). |
