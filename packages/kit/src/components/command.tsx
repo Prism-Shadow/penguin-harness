@@ -157,6 +157,9 @@ function CommandSeparator({
   return (
     <CommandPrimitive.Separator
       data-slot="command-separator"
+      // A listbox may only own options and groups; inside one the rule is decoration. cmdk sets
+      // role="separator" after the props, so it is hidden from the tree instead.
+      aria-hidden="true"
       className={cn("pk-command-separator", className)}
       {...props}
     />
