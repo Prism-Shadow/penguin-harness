@@ -61,7 +61,7 @@ export function DropdownMenuComplex() {
       <DropdownMenuTrigger render={<Button variant="outline" />}>
         Complex Menu
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-44">
+      <DropdownMenuContent className="min-w-44">
         <DropdownMenuGroup>
           <DropdownMenuLabel>File</DropdownMenuLabel>
           <DropdownMenuItem>

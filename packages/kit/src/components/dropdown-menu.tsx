@@ -42,7 +42,7 @@ function DropdownMenuContent({
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn(
-            "pk-dropdown-menu-content pk-dropdown-menu-content-logical pk-menu-target z-50 max-h-(--available-height) w-(--anchor-width) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none data-closed:overflow-hidden",
+            "pk-dropdown-menu-content pk-dropdown-menu-content-logical pk-menu-target z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(var(--anchor-width),--spacing(32))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none data-closed:overflow-hidden",
             className
           )}
           {...props}
@@ -136,7 +136,7 @@ function DropdownMenuSubContent({
     <DropdownMenuContent
       data-slot="dropdown-menu-sub-content"
       className={cn(
-        "pk-dropdown-menu-sub-content pk-menu-target w-auto",
+        "pk-dropdown-menu-sub-content pk-menu-target w-auto min-w-24",
         className
       )}
       align={align}
