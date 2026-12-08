@@ -8,7 +8,8 @@
  *
  * Writes PNGs to .review/<round>/<page-slug>/<mode>-<lang>-<width>[-worst][-<state>].png at the repo
  * root and prints one line per file. `--pages components` expands to every component page;
- * `--pages all` adds the home, tokens and docs pages; `home` is an alias of `/`. `--states` also
+ * `--pages all` adds the home, tokens and docs pages; `--pages stress` expands to the stress index and
+ * every stress page (src/stress, CJK and worst-case data for each component family); `home` is an alias of `/`. `--states` also
  * captures, for the page's first demo (or the home card wall), the keyboard focus ring on its first
  * focusable control (`-focus`) and its first trigger opened (`-open`; tooltips are hovered).
  * Demos previewed in an iframe (sidebar-*) are driven inside the frame.
@@ -45,12 +46,30 @@ function componentSlugs() {
     .sort();
 }
 
+function stressSlugs() {
+  return [
+    "/stress",
+    ...fs
+      .readdirSync(path.join(here, "../src/stress"))
+      .filter((f) => f.endsWith(".tsx"))
+      .map((f) => `/stress/${f.replace(/\.tsx$/, "")}`)
+      .sort(),
+  ];
+}
+
 let pages = (args.pages ?? "/").split(",").map((p) => (p === "home" ? "/" : p));
 if (pages.includes("components")) pages = [...pages.filter((p) => p !== "components"), ...componentSlugs()];
+if (pages.includes("stress")) pages = [...pages.filter((p) => p !== "stress"), ...stressSlugs()];
 if (pages.includes("all")) pages = ["/", "/tokens", "/docs", "/docs/components", ...componentSlugs()];
 
 /** Waits until every finite CSS animation and transition has finished (spinners loop forever). */
 async function settle(page) {
+  // Stress pages hold open popups in iframes: let those finish opening too.
+  for (const frame of page.frames().slice(1)) await settleFrame(frame).catch(() => {});
+  await settleFrame(page);
+}
+
+async function settleFrame(page) {
   await page.evaluate(() =>
     Promise.race([
       Promise.all(

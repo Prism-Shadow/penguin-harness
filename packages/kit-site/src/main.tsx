@@ -13,6 +13,7 @@ import { ExampleView, isBlockExample, SiteToaster } from "./site/component-previ
 import { DocsSidebar } from "./site/docs-sidebar"
 import { PrefsProvider } from "./site/prefs"
 import { SiteHeader } from "./site/site-header"
+import { StressIndex, StressRoute } from "./site/stress"
 
 function SiteLayout() {
   return (
@@ -58,6 +59,8 @@ function App() {
         <BrowserRouter basename={import.meta.env.BASE_URL}>
           <Routes>
             <Route path="/view/:name" element={<ViewPage />} />
+            <Route path="/stress" element={<StressIndex />} />
+            <Route path="/stress/:name" element={<StressRoute />} />
             <Route element={<SiteLayout />}>
               <Route index element={<HomePage />} />
               <Route path="/tokens" element={<TokensPage />} />
