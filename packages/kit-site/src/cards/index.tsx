@@ -96,8 +96,14 @@ function Sessions() {
                 )}
               </ItemMedia>
               <ItemContent className="min-w-0">
-                <ItemTitle className="w-full truncate">{s.title}</ItemTitle>
-                <ItemDescription className="truncate">{s.meta}</ItemDescription>
+                <ItemTitle className="w-full">
+                  <span className="truncate" title={s.title}>
+                    {s.title}
+                  </span>
+                </ItemTitle>
+                <ItemDescription className="truncate" title={s.meta}>
+                  {s.meta}
+                </ItemDescription>
               </ItemContent>
               <ItemActions>
                 <span className="text-muted-foreground text-xs tabular-nums">{s.time}</span>
@@ -113,10 +119,13 @@ function Sessions() {
 function Approval() {
   const c = useContent()
   return (
-    <Card data-card="approval">
+    <Card
+      data-card="approval"
+      className="before:bg-warning relative before:absolute before:inset-y-4 before:left-0 before:w-0.5 before:rounded-full"
+    >
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <TerminalIcon className="text-muted-foreground size-4" />
+          <TerminalIcon className="text-warning size-4" />
           {c.approval.title}
         </CardTitle>
         <CardDescription>{c.approval.description}</CardDescription>
@@ -182,7 +191,11 @@ function Composer() {
               <PaperclipIcon />
             </InputGroupButton>
             <Select items={models} defaultValue={models[0]?.value}>
-              <SelectTrigger size="sm" className="border-0 bg-transparent shadow-none">
+              <SelectTrigger
+                size="sm"
+                aria-label={c.composer.model}
+                className="border-0 bg-transparent shadow-none"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -220,8 +233,14 @@ function Machines() {
             <Item key={m.name} variant="outline" size="sm">
               <ItemMedia variant="icon">{m.local ? <CpuIcon /> : <ServerIcon />}</ItemMedia>
               <ItemContent className="min-w-0">
-                <ItemTitle className="w-full truncate">{m.name}</ItemTitle>
-                <ItemDescription className="truncate">{m.meta}</ItemDescription>
+                <ItemTitle className="w-full">
+                  <span className="truncate" title={m.name}>
+                    {m.name}
+                  </span>
+                </ItemTitle>
+                <ItemDescription className="truncate" title={m.meta}>
+                  {m.meta}
+                </ItemDescription>
               </ItemContent>
               <ItemActions>
                 <Badge variant={m.online ? "secondary" : "outline"}>{m.status}</Badge>

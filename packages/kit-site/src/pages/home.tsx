@@ -11,7 +11,7 @@ export function HomePage() {
   return (
     <div className="flex flex-1 flex-col">
       <section className="mx-auto w-full max-w-[1400px] px-4 pt-14 pb-10 md:px-6 md:pt-20">
-        <h1 className="font-heading kit-display max-w-3xl text-4xl font-semibold tracking-tight text-balance md:text-5xl">
+        <h1 className="font-heading kit-display max-w-3xl text-4xl font-semibold tracking-tight text-balance [word-break:keep-all] md:text-5xl">
           {t.heroTitle}
         </h1>
         <p className="text-muted-foreground mt-4 max-w-2xl text-base text-pretty md:text-lg">{t.heroLead}</p>
