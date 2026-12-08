@@ -228,9 +228,9 @@ function Machines() {
         <CardDescription>{c.machines.description}</CardDescription>
       </CardHeader>
       <CardContent>
-        <ItemGroup className="gap-2">
+        <ItemGroup className="gap-1">
           {c.machines.items.map((m) => (
-            <Item key={m.name} variant="outline" size="sm">
+            <Item key={m.name} size="sm" className="px-2">
               <ItemMedia variant="icon">{m.local ? <CpuIcon /> : <ServerIcon />}</ItemMedia>
               <ItemContent className="min-w-0">
                 <ItemTitle className="w-full">
@@ -243,7 +243,10 @@ function Machines() {
                 </ItemDescription>
               </ItemContent>
               <ItemActions>
-                <Badge variant={m.online ? "secondary" : "outline"}>{m.status}</Badge>
+                <Badge variant={m.online ? "secondary" : "outline"}>
+                  {m.online ? <span aria-hidden className="bg-success size-1.5 rounded-full" /> : null}
+                  {m.status}
+                </Badge>
               </ItemActions>
             </Item>
           ))}
