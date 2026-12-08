@@ -218,7 +218,12 @@
   }
   body {
     @apply bg-background text-foreground font-sans;
-    font-feature-settings: "ss01", "cv11";
+  }
+  .font-heading,
+  h1,
+  h2,
+  h3 {
+    font-stretch: 110%;
   }
   ::selection {
     @apply bg-selection text-selection-foreground;
