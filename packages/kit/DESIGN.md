@@ -38,6 +38,7 @@ Rules:
 - Neutrals are always tinted toward hue 250–258. A pure grey (`oklch(x 0 0)`) is a bug.
 - Primary actions are ink. There is one primary action per view.
 - Status colors appear on an icon, a small badge or a thin bar, never as a large tinted panel unless it is an alert.
+- A status alert keeps the card surface and ink text; only its icon takes the status hue. A status badge is a 12% tint with its text mixed 30% toward ink, which keeps it above 4.5:1 in both modes.
 - Warning (orange, hue 52) and brand gold (hue 82) must not appear side by side at the same size.
 
 ## Typography
@@ -87,6 +88,8 @@ Elevation is a hairline plus a cool-tinted shadow, never a grey drop shadow.
 
 In dark mode, elevation is mostly the surface stepping lighter; the shadow only separates.
 
+Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token: ink at 16% in light, deep polar night at 55% in dark. Menus and popovers are opaque; frosted glass is not used.
+
 ## Density and spacing
 
 - Spacing scale is Tailwind's 4px grid. Card padding is 16px (12px for `size="sm"`), and the gap between related controls is 8px.
@@ -96,6 +99,8 @@ In dark mode, elevation is mostly the surface stepping lighter; the shadow only 
 ## Focus and state
 
 - Focus is a 2px glacier ring offset by 2px, visible only for keyboard focus (`:focus-visible`).
+  Every focusable control uses the same recipe (`ring-2 ring-ring ring-offset-2 ring-offset-background`); no translucent halos.
+- Invalid is a destructive border at rest, with no halo. The ring turns destructive only while the invalid control has focus.
 - Hover changes the fill one step. It never moves anything.
 - Press scales the control to 0.98 over 100ms. Keyboard activation does not animate.
 - Selected items in navigation get the **gold marker**: a 2px gold bar on the leading edge, plus the `accent` fill.
