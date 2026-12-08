@@ -125,16 +125,32 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 - A dialog or sheet opens with focus on its first control outside the footer, else on its close button; never on a footer action, where Enter right after opening would confirm.
 - Invalid is a destructive border at rest, with no halo. The ring turns destructive only while the invalid control has focus.
 - Hover changes the fill one step. It never moves anything.
-- Press scales the control to 0.98 over 100ms. Keyboard activation does not animate.
+- Press scales the control to 0.98 over 100ms, for a pointer press only. Keyboard activation does not animate.
 - Selected items in navigation get the **gold marker**: a 2px gold bar on the leading edge, plus the `accent` fill. The marker is decorative: the fill and the medium weight carry the selected state on their own, so the gold bar is exempt from the 3:1 non-text contrast rule (it measures 1.5:1 on the accent in light) and is never the only cue.
 - Disabled is 50% opacity with no pointer events.
 
 ## Motion
 
-- Default duration is 150ms for state and 200ms for overlays, with `ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`.
-- Overlays fade and scale from 0.97, growing from their trigger.
+One curve, `--ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`, and four durations, all tokens in `tokens.css`:
+
+| Token | Value | Use |
+|---|---|---|
+| `--duration-state` | 150ms | Hover, checked, selected, colour and ring changes; the default of every bare `transition-*` utility, whose default curve is also `--ease-out` |
+| `--duration-press` | 100ms | The 0.98 press scale |
+| `--duration-enter` | 200ms | An overlay appearing |
+| `--duration-exit` | 150ms | The same overlay leaving: dismissing is a system response, so it is quicker than opening |
+
+- Overlays (dialog, alert dialog, popover, menus and submenus, select, combobox, hover card, tooltip, sheet, navigation menu) use the `motion-overlay` utility: they fade and scale from 0.97, growing from their trigger (`--transform-origin`), in `--duration-enter` and leave in `--duration-exit`. The sheet slides 2.5rem instead of scaling; its backdrop runs on the same timing.
+- Transitions name their properties. `transition-all` is not used: it animates whatever changes, layout included.
+- Animate `transform` and `opacity`. The exceptions, each on purpose: measured height for the accordion, the collapsible and a toast's stack height; the sidebar's width when it collapses to icons (the page beside it has to move); the navigation menu's popup size and position when moving between triggers (a size jump between panels reads worse). The progress fill slides with `translate`, not width.
+- Press scales only on a pointer press (`:active:not(:focus-visible)`), so keyboard activation never animates. A trigger that opens a popup (`aria-haspopup`) does not scale.
+- Tooltips wait 500ms before the first one opens (shadcn defaults to 0; a row of icons would fire a tooltip per icon). Once one is open, its neighbours open at once with no animation (Base UI's `data-instant`).
+- A select list aligned over its trigger only fades: scaling or sliding it would move the selected item off the trigger.
+- The line tabs' underline is one indicator that slides to the active tab.
+- No animation on keyboard toggles used many times a day: the command palette appears and leaves at once.
+- Toasts move in 400ms (Sonner's budget) and leave in 200ms. The drawer, which follows a finger, has its own pair, 300ms in and 250ms out (scaled by swipe strength), on `--ease-drawer`, the iOS sheet curve.
 - Nothing animates on page load except a single intentional moment, and nothing loops except a live indicator.
-- `prefers-reduced-motion` turns motion into an instant change.
+- `prefers-reduced-motion` turns motion into an instant change: every animation and transition jumps to its end, once. Loops stop after one iteration (a skeleton is static); a spinner, the one loop that means "still working", breathes in opacity over 2s instead of rotating.
 
 ## Iconography
 
