@@ -33,6 +33,7 @@ them when the task reaches them:
 | `reference/release.md` | Preparing a release: the branch order, what changes, the announcement, the blog post and its screenshots |
 | `reference/testing.md` | **Writing or changing any test**: scenarios first, behaviour only, one fake per boundary, branch coverage, speed, CI time as a cost |
 | `reference/ai-slop.md` | **Every** change a user sees or reads: UI, styles, UI strings, docs, landing, blog, changelog — the rules, the scanner, the catalogue of tells |
+| `penguin-harness-frontend/reference/ui-review.md` | **Every** UI change, after the PR is pushed and before you report: the real-browser review, its checklist and the failures that made it mandatory |
 
 ## No AI slop — every time something is rendered or written
 
@@ -147,6 +148,10 @@ thresholds in this repo, so nothing forces a wider run than the behavior needs.
 something they request in so many words, not an optimisation to take on your own — see
 `reference/verification.md` for how, and for why a difference between two machines is a finding
 rather than something to paper over.
+
+A UI change is not verified until you have reviewed it in a real browser: push the PR, then follow
+`.agents/skills/penguin-harness-frontend/reference/ui-review.md` and put the before and after
+screenshot paths in the PR.
 
 Once the evidence you chose passes, commit and push to the current branch without asking.
 Force-pushes and reverting someone else's commits still need confirmation.
