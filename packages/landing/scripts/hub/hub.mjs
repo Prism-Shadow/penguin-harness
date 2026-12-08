@@ -60,7 +60,6 @@ export function loadHub({
   const { market, artOf, popularityOf } = marketFor(published.market, listed);
   const selected = new Set(market.selected);
   const plugins = listed.map((plugin) => {
-    // The document's cover picture is not carried: every page draws the same calm cover.
     const { icon, screenshots } = artOf(plugin.id);
     const popularity = popularityOf(plugin.id);
     return {

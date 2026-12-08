@@ -126,7 +126,6 @@ interface MarketDocument {
   plugins: Record<
     string,
     {
-      cover?: { src: string; thumb?: string; tone?: string };
       icon?: string;
       screenshots?: Array<{ src: string; thumb?: string; caption?: string; captionZh?: string }>;
     }
@@ -153,15 +152,12 @@ function pictureUrl(path: string): string | undefined {
  * GET /api/plugins/market as the server answers from the document this build embeds, with its
  * popularity figures (placeholders, as the document's are for now). The server serves each
  * picture from its own route; the gallery has none, so a picture is the local copy of the
- * community assets, and one it lacks is left out, as on a server that could not fetch it. (The
- * document's covers are answered as the server answers them; no page draws them.)
+ * community assets, and one it lacks is left out, as on a server that could not fetch it.
  */
 function marketFixture(): PluginMarketResponse {
   const doc = builtinMarket as MarketDocument;
   const art: Record<string, PluginArt> = {};
   for (const [name, entry] of Object.entries(doc.plugins)) {
-    const cover = entry.cover === undefined ? undefined : pictureUrl(entry.cover.src);
-    const thumb = entry.cover?.thumb === undefined ? undefined : pictureUrl(entry.cover.thumb);
     const icon = entry.icon === undefined ? undefined : pictureUrl(entry.icon);
     const screenshots = (entry.screenshots ?? []).flatMap((shot) => {
       const url = pictureUrl(shot.src);
@@ -177,15 +173,6 @@ function marketFixture(): PluginMarketResponse {
       ];
     });
     art[name] = {
-      ...(cover !== undefined
-        ? {
-            cover: {
-              url: cover,
-              ...(thumb !== undefined ? { thumbUrl: thumb } : {}),
-              ...(entry.cover?.tone !== undefined ? { tone: entry.cover.tone } : {}),
-            },
-          }
-        : {}),
       ...(icon !== undefined ? { icon: { url: icon } } : {}),
       ...(screenshots.length > 0 ? { screenshots } : {}),
     };

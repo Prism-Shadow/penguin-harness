@@ -74,9 +74,8 @@ export interface MarketPopularity {
   items: Record<string, { installs: number; weekly: number }>;
 }
 
-/** What the market document says a plugin looks like. Every part is optional. */
+/** What the market document says a plugin looks like (never its cover: the page draws that). Every part is optional. */
 export interface PluginArt {
-  cover?: MarketImage;
   /**
    * A raster icon, for a plugin whose package is not on this server (an index row has none of its
    * own); once the package is here, the package's own icon is drawn instead.
@@ -94,10 +93,8 @@ export interface PluginArt {
 export interface MarketImage {
   /** The full rendition. */
   url: string;
-  /** The small rendition a card draws; absent, a card draws `url`. */
+  /** The small rendition a row draws; absent, the row draws `url`. */
   thumbUrl?: string;
-  /** The picture's dominant colour (`#rrggbb`): the field it fades in over. */
-  tone?: string;
 }
 
 /** A screenshot on a plugin's detail: a picture and what it shows. */

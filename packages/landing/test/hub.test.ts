@@ -298,6 +298,7 @@ const doc = (selected: string[], plugins: object = {}) => ({
 const MARKET = {
   ...doc(["@penguinharness/plain", "@penguinharness/ghost", "@penguinharness/toolkit"], {
     "@penguinharness/plain": {
+      // A cover the document still carries is ignored (backward compatibility).
       cover: { src: "plain/cover.webp", thumb: "plain/cover-640.webp", tone: "#112233" },
       screenshots: [{ src: "plain/shot-1.png", caption: "One", captionZh: "一" }],
     },
@@ -490,10 +491,10 @@ describe("the hub readers", () => {
 
     const escaping = market({
       ...MARKET,
-      plugins: { "@penguinharness/plain": { cover: { src: "../escape.webp" } } },
+      plugins: { "@penguinharness/plain": { icon: "../escape.png" } },
     });
     expect(() => readPublished({ env: { PENGUIN_MARKET_DOC: escaping }, cacheDir })).toThrow(
-      /market\.json has plugins\["@penguinharness\/plain"\]\.cover\.src that is not a picture path/,
+      /market\.json has plugins\["@penguinharness\/plain"\]\.icon that is not a picture path/,
     );
   });
 

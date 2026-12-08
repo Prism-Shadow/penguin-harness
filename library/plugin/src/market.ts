@@ -1,9 +1,9 @@
 /**
  * The plugin market's curation: the "market document" (schema 1), which says which plugins the
  * maintainers selected, which of those may lead the market's carousel, and what the plugins that
- * have any art look like — a cover, a raster icon, screenshots — each picture named by a path
- * beside the document. Keyed by npm package name, never by bare plugin name: two scopes may share
- * one. A plugin the document does not name still lists, under the cover the page draws itself.
+ * have any art look like — a raster icon, screenshots — each picture named by a path beside the
+ * document. Keyed by npm package name, never by bare plugin name: two scopes may share one. Every
+ * plugin's cover is drawn by the page itself (2026-12-08); a document's `cover` is ignored.
  *
  * Two sources, like the plugin index (registry.ts):
  *   - the copy embedded in this package (builtin-market.json), copied from the community
@@ -26,14 +26,6 @@ import builtinMarket from "./builtin-market.json" with { type: "json" };
 import { pluginProxyMirrors } from "./registry.js";
 import type { PluginProxyRule } from "./registry.js";
 
-/** A picture the document names: its path, its small rendition, the colour it fades in over. */
-export interface MarketDocumentImage {
-  src: string;
-  thumb?: string;
-  /** The picture's dominant colour, `#rrggbb`. */
-  tone?: string;
-}
-
 /** A screenshot the document names, with what it shows in both languages. */
 export interface MarketDocumentShot {
   src: string;
@@ -44,7 +36,6 @@ export interface MarketDocumentShot {
 
 /** What the document says one plugin looks like. */
 export interface MarketDocumentPlugin {
-  cover?: MarketDocumentImage;
   /** A raster icon, drawn only for a plugin whose package is not on this server. */
   icon?: string;
   screenshots?: MarketDocumentShot[];
@@ -77,7 +68,6 @@ export const MARKET_SCREENSHOTS_MAX = 6;
  * badly: no leading `/`, no empty, `.` or `..` segment.
  */
 const PICTURE_PATH = /^[a-z0-9._/-]+\.(?:webp|png|jpg)$/;
-const TONE = /^#[0-9a-fA-F]{6}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -179,19 +169,11 @@ export function parseMarketDocument(data: unknown, source: string): MarketDocume
       if (name === "") fail("names a plugin with an empty name");
       if (!isRecord(raw)) return fail(`has ${at} that is not an object`);
       const entry: MarketDocumentPlugin = {};
-      if (raw.cover !== undefined) {
-        if (!isRecord(raw.cover)) return fail(`has ${at}.cover that is not an object`);
-        const cover: MarketDocumentImage = { src: picture(raw.cover.src, `${at}.cover.src`) };
-        if (raw.cover.thumb !== undefined)
-          cover.thumb = picture(raw.cover.thumb, `${at}.cover.thumb`);
-        if (raw.cover.tone !== undefined) {
-          if (typeof raw.cover.tone !== "string" || !TONE.test(raw.cover.tone)) {
-            return fail(`has ${at}.cover.tone that is not #rrggbb`);
-          }
-          cover.tone = raw.cover.tone;
-        }
-        entry.cover = cover;
-      }
+      // Backward compatibility: a document may still carry `cover` (the community document does
+      // today). It is ignored without a word — not checked, not kept, not answered: every cover
+      // is drawn by the page. Remove this note once the community document no longer carries
+      // `cover`, at the latest by 1.0
+      // (changelog/unreleased/2026-12-08-backward-compatibility.md).
       if (raw.icon !== undefined) entry.icon = picture(raw.icon, `${at}.icon`);
       if (raw.screenshots !== undefined) {
         if (!Array.isArray(raw.screenshots))
@@ -466,10 +448,6 @@ export function marketAssetRoute(document: MarketDocument, path: string): string
 export function marketPicturePaths(document: MarketDocument): Set<string> {
   const paths = new Set<string>();
   for (const entry of Object.values(document.plugins)) {
-    if (entry.cover !== undefined) {
-      paths.add(entry.cover.src);
-      if (entry.cover.thumb !== undefined) paths.add(entry.cover.thumb);
-    }
     if (entry.icon !== undefined) paths.add(entry.icon);
     for (const shot of entry.screenshots ?? []) {
       paths.add(shot.src);
@@ -484,13 +462,6 @@ export function marketResponse({ document, source }: MarketRead): PluginMarketRe
   const route = (path: string) => marketAssetRoute(document, path);
   const art = Object.entries(document.plugins).map(([name, entry]): [string, PluginArt] => {
     const out: PluginArt = {};
-    if (entry.cover !== undefined) {
-      out.cover = {
-        url: route(entry.cover.src),
-        ...(entry.cover.thumb !== undefined ? { thumbUrl: route(entry.cover.thumb) } : {}),
-        ...(entry.cover.tone !== undefined ? { tone: entry.cover.tone } : {}),
-      };
-    }
     if (entry.icon !== undefined) out.icon = { url: route(entry.icon) };
     if (entry.screenshots !== undefined && entry.screenshots.length > 0) {
       out.screenshots = entry.screenshots.map((shot) => ({

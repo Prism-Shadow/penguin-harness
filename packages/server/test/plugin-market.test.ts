@@ -22,6 +22,8 @@
  *   still answers.
  *
  * The pictures:
+ * - Given a document that still carries a `cover` (well-formed or not), it loads; the answer names
+ *   no cover and the cover's path is not served (backward compatibility, until 1.0 at the latest).
  * - With the published document off, no picture can be had, not even one the embedded document
  *   names: the build ships none, and nothing is fetched.
  * - Given a path the document names, the picture is fetched from beside the published document and
@@ -85,14 +87,25 @@ const DOC = {
   selected: ["@example/alpha", "@example/beta"],
   plugins: {
     "@example/alpha": {
+      // A cover the document still carries: ignored (backward compatibility, market.ts).
       cover: { src: "alpha/cover.webp", thumb: "alpha/cover-640.webp", tone: "#745fac" },
-      screenshots: [{ src: "alpha/shot-1.webp", caption: "One.", captionZh: "一。" }],
+      screenshots: [
+        {
+          src: "alpha/shot-1.webp",
+          thumb: "alpha/shot-1-640.webp",
+          caption: "One.",
+          captionZh: "一。",
+        },
+      ],
       rating: 5,
     },
     "@example/gamma": { icon: "gamma/icon.png" },
   },
   signals: { downloads: 3 },
 };
+
+/** Where the document's legacy cover would be fetched from, were it still served. */
+const COVER_URL = "https://market.example/plugins/alpha/cover.webp";
 
 /** A route of the listing, as a regex over the URL the listing names a picture by. */
 const routeOf = (picturePath: string) =>
@@ -181,14 +194,10 @@ describe("the plugin market", () => {
         selected: ["@example/alpha", "@example/beta"],
         art: {
           "@example/alpha": {
-            cover: {
-              url: expect.stringMatching(routeOf("alpha/cover.webp")),
-              thumbUrl: expect.stringMatching(routeOf("alpha/cover-640.webp")),
-              tone: "#745fac",
-            },
             screenshots: [
               {
                 url: expect.stringMatching(routeOf("alpha/shot-1.webp")),
+                thumbUrl: expect.stringMatching(routeOf("alpha/shot-1-640.webp")),
                 caption: "One.",
                 captionZh: "一。",
               },
@@ -246,18 +255,14 @@ describe("the plugin market", () => {
       ["a name twice", { ...DOC, selected: ["@example/alpha", "@example/alpha"] }],
       ["a name that is not a string", { ...DOC, selected: ["@example/alpha", 7] }],
       ["no plugins object", { ...DOC, plugins: [] }],
-      [
-        "a path that climbs out",
-        { ...DOC, plugins: { "@x/y": { cover: { src: "../secret.webp" } } } },
-      ],
-      ["an absolute path", { ...DOC, plugins: { "@x/y": { cover: { src: "/x/cover.webp" } } } }],
-      ["an upper-case path", { ...DOC, plugins: { "@x/y": { cover: { src: "x/Cover.webp" } } } }],
+      ["a path that climbs out", { ...DOC, plugins: { "@x/y": { icon: "../secret.png" } } }],
+      ["an absolute path", { ...DOC, plugins: { "@x/y": { icon: "/x/icon.png" } } }],
+      ["an upper-case path", { ...DOC, plugins: { "@x/y": { icon: "x/Icon.png" } } }],
       ["an SVG picture", { ...DOC, plugins: { "@x/y": { icon: "x/icon.svg" } } }],
       ["a GIF screenshot", { ...DOC, plugins: { "@x/y": { screenshots: [{ src: "x/s.gif" }] } } }],
-      ["a cover without src", { ...DOC, plugins: { "@x/y": { cover: { thumb: "x/c.webp" } } } }],
       [
-        "a tone that is not #rrggbb",
-        { ...DOC, plugins: { "@x/y": { cover: { src: "x/c.webp", tone: "red" } } } },
+        "a screenshot without src",
+        { ...DOC, plugins: { "@x/y": { screenshots: [{ thumb: "x/s.webp" }] } } },
       ],
       [
         "a caption that is not text",
@@ -346,52 +351,72 @@ describe("the plugin market", () => {
   });
 
   describe("the pictures", () => {
+    it("loads a document that still carries a cover, malformed or not, and neither answers nor serves it", async () => {
+      const legacy = {
+        ...DOC,
+        plugins: {
+          ...DOC.plugins,
+          "@x/y": { cover: { src: "../not-a-path.gif", tone: "red" }, icon: "x/icon.png" },
+        },
+      };
+      const remote = fakeFetch(site(legacy, { [COVER_URL]: () => picture(WEBP) }));
+      const routes = market(remote);
+      const body = await listing(routes);
+      expect(body.source).toBe("published");
+      for (const art of Object.values(body.art)) expect(art).not.toHaveProperty("cover");
+      expect(body.art["@x/y"]).toEqual({
+        icon: { url: expect.stringMatching(routeOf("x/icon.png")) },
+      });
+      expect((await asset(routes, "alpha/cover.webp")).status).toBe(404);
+      expect(remote.calls.map((c) => c.url)).not.toContain(COVER_URL);
+    });
+
     it("has no picture to serve with the published document off, not even one the embedded document names", async () => {
       const entry = Object.values(embeddedMarketDocument().plugins).find(
-        (p) => p.cover !== undefined,
+        (p) => (p.screenshots?.length ?? 0) > 0,
       )!;
       const remote = fakeFetch(down);
       const routes = market(remote, { url: null });
-      expect((await asset(routes, entry.cover!.src)).status).toBe(404);
+      expect((await asset(routes, entry.screenshots![0]!.src)).status).toBe(404);
       expect(remote.calls).toHaveLength(0);
     });
 
-    const COVER = "https://market.example/plugins/alpha/cover.webp";
-    const THUMB = "https://market.example/plugins/alpha/cover-640.webp";
+    const SHOT = "https://market.example/plugins/alpha/shot-1.webp";
+    const THUMB = "https://market.example/plugins/alpha/shot-1-640.webp";
 
     it("serves a named picture fetched from beside the document, typed by its bytes, with nosniff, same-origin CORP and a day's private cache", async () => {
       const remote = fakeFetch(
-        site(DOC, { [COVER]: () => picture(WEBP), [THUMB]: () => picture(PNG) }),
+        site(DOC, { [SHOT]: () => picture(WEBP), [THUMB]: () => picture(PNG) }),
       );
       const routes = market(remote);
-      const cover = await asset(routes, "alpha/cover.webp");
-      expect(cover.status).toBe(200);
-      expect(new Uint8Array(await cover.arrayBuffer())).toEqual(WEBP);
-      expect(Object.fromEntries(cover.headers)).toMatchObject({
+      const shot = await asset(routes, "alpha/shot-1.webp");
+      expect(shot.status).toBe(200);
+      expect(new Uint8Array(await shot.arrayBuffer())).toEqual(WEBP);
+      expect(Object.fromEntries(shot.headers)).toMatchObject({
         "content-type": "image/webp",
         "x-content-type-options": "nosniff",
         "cross-origin-resource-policy": "same-origin",
         "cache-control": "private, max-age=86400",
       });
       // A name is only a claim: the thumbnail is a PNG, whatever its extension says.
-      const thumb = await asset(routes, "alpha/cover-640.webp");
+      const thumb = await asset(routes, "alpha/shot-1-640.webp");
       expect(thumb.headers.get("content-type")).toBe("image/png");
-      expect(remote.calls.map((c) => c.url)).toEqual([DOC_URL, COVER, THUMB]);
+      expect(remote.calls.map((c) => c.url)).toEqual([DOC_URL, SHOT, THUMB]);
     });
 
     it("fetches a picture through the mirror rules when its URL answers nothing", async () => {
       const remote = fakeFetch(
-        site(DOC, { "https://mirror.example/plugins/alpha/cover.webp": () => picture(WEBP) }),
+        site(DOC, { "https://mirror.example/plugins/alpha/shot-1.webp": () => picture(WEBP) }),
       );
-      const res = await asset(market(remote, { proxy: [MIRROR] }), "alpha/cover.webp");
+      const res = await asset(market(remote, { proxy: [MIRROR] }), "alpha/shot-1.webp");
       expect(res.status).toBe(200);
-      expect(remote.calls.map((c) => c.url)).toContain(COVER);
+      expect(remote.calls.map((c) => c.url)).toContain(SHOT);
     });
 
-    it.each(["other/cover.webp", "../market.json", "alpha/cover.webp?x=1"])(
+    it.each(["other/shot-1.webp", "../market.json", "alpha/shot-1.webp?x=1"])(
       "answers %s, which the document does not name, with 404 and fetches nothing",
       async (unnamed) => {
-        const remote = fakeFetch(site(DOC, { [COVER]: () => picture(WEBP) }));
+        const remote = fakeFetch(site(DOC, { [SHOT]: () => picture(WEBP) }));
         const res = await asset(market(remote), unnamed);
         expect(res.status).toBe(404);
         expect(remote.calls.map((c) => c.url)).toEqual([DOC_URL]);
@@ -406,8 +431,8 @@ describe("the plugin market", () => {
     ];
     it.each(refused)("refuses %s from the source and keeps nothing", async (_case, answer) => {
       const res = await asset(
-        market(fakeFetch(site(DOC, { [COVER]: answer }))),
-        "alpha/cover.webp",
+        market(fakeFetch(site(DOC, { [SHOT]: answer }))),
+        "alpha/shot-1.webp",
       );
       expect(res.status).toBe(404);
       expect(await kept()).toBe(0);
@@ -416,48 +441,46 @@ describe("the plugin market", () => {
     it("fetches one picture once while two requests wait on it", async () => {
       let answer!: (res: Response) => void;
       const remote = fakeFetch(
-        site(DOC, { [COVER]: () => new Promise<Response>((resolve) => (answer = resolve)) }),
+        site(DOC, { [SHOT]: () => new Promise<Response>((resolve) => (answer = resolve)) }),
       );
       const routes = market(remote);
       await listing(routes);
-      const first = asset(routes, "alpha/cover.webp");
-      const second = asset(routes, "alpha/cover.webp");
-      await vi.waitFor(() => expect(remote.calls.map((c) => c.url)).toContain(COVER));
+      const first = asset(routes, "alpha/shot-1.webp");
+      const second = asset(routes, "alpha/shot-1.webp");
+      await vi.waitFor(() => expect(remote.calls.map((c) => c.url)).toContain(SHOT));
       answer(picture(WEBP));
       expect([(await first).status, (await second).status]).toEqual([200, 200]);
-      expect(remote.calls.filter((c) => c.url === COVER)).toHaveLength(1);
+      expect(remote.calls.filter((c) => c.url === SHOT)).toHaveLength(1);
     });
 
     it("serves a kept picture from disk in a later App while its source is down", async () => {
-      const first = market(fakeFetch(site(DOC, { [COVER]: () => picture(WEBP) })));
-      expect((await asset(first, "alpha/cover.webp")).status).toBe(200);
+      const first = market(fakeFetch(site(DOC, { [SHOT]: () => picture(WEBP) })));
+      expect((await asset(first, "alpha/shot-1.webp")).status).toBe(200);
 
       clock += 2 * MARKET_PICTURE_FRESH_MS;
       const seed = { at: clock, document: parseMarketDocument(DOC, "a previous App") };
       const later = market(fakeFetch(down), { seed });
-      const res = await asset(later, "alpha/cover.webp");
+      const res = await asset(later, "alpha/shot-1.webp");
       expect(res.status).toBe(200);
       expect(new Uint8Array(await res.arrayBuffer())).toEqual(WEBP);
     });
 
     it("revalidates a picture kept for over a day by its ETag behind the answer, and keeps it when unchanged", async () => {
-      const first = market(
-        fakeFetch(site(DOC, { [COVER]: () => picture(WEBP, { etag: '"v1"' }) })),
-      );
-      expect((await asset(first, "alpha/cover.webp")).status).toBe(200);
+      const first = market(fakeFetch(site(DOC, { [SHOT]: () => picture(WEBP, { etag: '"v1"' }) })));
+      expect((await asset(first, "alpha/shot-1.webp")).status).toBe(200);
 
       clock += MARKET_PICTURE_FRESH_MS + 1;
-      const remote = fakeFetch(site(DOC, { [COVER]: () => new Response(null, { status: 304 }) }));
+      const remote = fakeFetch(site(DOC, { [SHOT]: () => new Response(null, { status: 304 }) }));
       const routes = market(remote);
-      expect((await asset(routes, "alpha/cover.webp")).status).toBe(200);
+      expect((await asset(routes, "alpha/shot-1.webp")).status).toBe(200);
       await cache.at(-1)!.settled();
-      const revalidation = remote.calls.find((c) => c.url === COVER);
+      const revalidation = remote.calls.find((c) => c.url === SHOT);
       expect(revalidation?.headers.get("if-none-match")).toBe('"v1"');
 
       // Checked just now: served from disk without asking again.
-      const again = await asset(routes, "alpha/cover.webp");
+      const again = await asset(routes, "alpha/shot-1.webp");
       expect(new Uint8Array(await again.arrayBuffer())).toEqual(WEBP);
-      expect(remote.calls.filter((c) => c.url === COVER)).toHaveLength(1);
+      expect(remote.calls.filter((c) => c.url === SHOT)).toHaveLength(1);
     });
   });
 });
@@ -484,23 +507,22 @@ describe("the plugin market through the App", () => {
     expect(body.source).toBe("embedded");
     expect(body.selected).toEqual(embeddedMarketDocument().selected);
     const entry = Object.values(embeddedMarketDocument().plugins).find(
-      (p) => p.cover !== undefined && (p.screenshots?.length ?? 0) > 0,
+      (p) => (p.screenshots?.length ?? 0) > 0,
     )!;
     const get = (picturePath: string) =>
       t.app.request(`/api/plugins/market/asset?path=${picturePath}`, { headers: { cookie } });
-    expect((await get(entry.cover!.src)).status).toBe(404);
     expect((await get(entry.screenshots![0]!.src)).status).toBe(404);
   });
 });
 
 describe("the plugin market through the App, with the published document on", () => {
-  const COVER = "https://market.example/plugins/alpha/cover.webp";
+  const SHOT = "https://market.example/plugins/alpha/shot-1.webp";
   let t: TestApp;
   let cookie: string;
   let remote: FetchFake;
   beforeAll(async () => {
     // In place before the App boots: the market takes the global fetch when it is set up.
-    remote = stubFetch(site(DOC, { [COVER]: () => picture(WEBP) }));
+    remote = stubFetch(site(DOC, { [SHOT]: () => picture(WEBP) }));
     t = await createTestApp({ config: { pluginMarketUrl: DOC_URL } });
     cookie = (await loginAdmin(t.app)).cookie;
   });
@@ -511,11 +533,11 @@ describe("the plugin market through the App, with the published document on", ()
 
   it("keeps a fetched picture under the data root's .cache/, and claims no name a Project could take", async () => {
     const before = new Set(await readdir(t.root));
-    const res = await t.app.request("/api/plugins/market/asset?path=alpha/cover.webp", {
+    const res = await t.app.request("/api/plugins/market/asset?path=alpha/shot-1.webp", {
       headers: { cookie },
     });
     expect(res.status).toBe(200);
-    expect(remote.calls.map((c) => c.url)).toContain(COVER);
+    expect(remote.calls.map((c) => c.url)).toContain(SHOT);
     expect(await readdir(path.join(t.root, ".cache", "plugin-market"))).toHaveLength(2);
     const added = (await readdir(t.root)).filter((name) => !before.has(name));
     expect(added).toContain(".cache");
