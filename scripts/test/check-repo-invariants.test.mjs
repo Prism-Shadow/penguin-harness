@@ -14,6 +14,7 @@ import {
   checkBlogAssetUrls,
   checkChangelogUnreleased,
   checkCoreIsolation,
+  checkDocPointers,
   checkLibraryServerBoundary,
   checkRetiredRfcs,
   checkSiteBundleIsolation,
@@ -171,10 +172,37 @@ describe("checkChangelogUnreleased", () => {
     assert.ok(hits.some((h) => h.includes('forbidden reasoning heading "## Why"')));
     assert.ok(hits.some((h) => h.includes("## Compatibility")));
   });
+  it("rejects self-linking or missing counterpart links in changelog/unreleased", () => {
+    const root = makeTree({
+      "changelog/unreleased/2026-12-07-self.md": [
+        "# Title",
+        "",
+        "- **Date:** 2026-12-07",
+        "- **Type:** fix",
+        "- **Scope:** `core`",
+        "",
+        "Forgot counterpart link.",
+      ].join("\n"),
+      "changelog/unreleased/2026-12-07-self.zh.md": [
+        "# 标题",
+        "",
+        "- **Date:** 2026-12-07",
+        "- **Type:** fix",
+        "- **Scope:** `core`",
+        "",
+        "[English](2026-12-07-self.zh.md)",
+        "",
+        "自指链接。",
+      ].join("\n"),
+    });
+    const hits = checkChangelogUnreleased(root);
+    assert.ok(hits.some((h) => h.includes("missing markdown link to bilingual counterpart")));
+    assert.ok(hits.some((h) => h.includes("counterpart link points to itself")));
+  });
 });
 
-describe("checkRetiredRfcs & checkBlogAssetUrls", () => {
-  it("flags PRFC-0013 and raw.githubusercontent image embeds while allowing footnote links", () => {
+describe("checkRetiredRfcs, checkBlogAssetUrls & checkDocPointers", () => {
+  it("flags PRFC-0013, raw.githubusercontent image embeds, and dead .agents/ doc pointers", () => {
     const root = makeTree({
       "rfcs/PRFC-0013-hmr.md": "# retired\n",
       "packages/landing/content/blog/post.en.md": [
@@ -183,8 +211,13 @@ describe("checkRetiredRfcs & checkBlogAssetUrls", () => {
         "![ok](/blog-assets/ok-en.png)",
         "[^1]: [ref](https://raw.githubusercontent.com/rust-lang/rfcs/master/0000-template.md)",
       ].join("\n"),
+      "changelog/README.md":
+        "See [dead](../.agents/skills/gone/SKILL.md) and [ok](https://github.com/Prism-Shadow/penguin-harness/blob/v0.2.16/.agents/skills/gone/SKILL.md).\n",
+      ".agents/scripts/remote-test.sh": "#!/bin/sh\n",
+      "AGENTS.md": "Script: `.agents/scripts/remote-test.sh`\n",
     });
     assert.equal(checkRetiredRfcs(root).length, 1);
     assert.equal(checkBlogAssetUrls(root).length, 2);
+    assert.equal(checkDocPointers(root).length, 1);
   });
 });

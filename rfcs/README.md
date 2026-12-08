@@ -6,7 +6,7 @@ This directory is PenguinHarness's design RFC surface: one design decision per d
 
 ## Conventions for this surface
 
-This RFC surface is managed with [ArtificialSpectrum (`artspec`)](https://github.com/Prism-Shadow/artspec). **Always use the bundled [`artspec-rfcs`](../.agents/skills/artspec-rfcs/SKILL.md) skill** when drafting, revising, or reviewing RFCs, and verify locally with `pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main`.
+This RFC surface is managed with [ArtificialSpectrum (`artspec`)](https://github.com/Prism-Shadow/artspec) and checked in CI via `.github/workflows/check-rfcs.yml` (run locally with `pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main`).
 
 1. **An RFC and the implementation changes it corresponds to are never submitted in the same pull request**; the two merge independently — and implementation does not have to wait for an open RFC to merge.
 2. **RFCs discuss invariant design, not plans or code dumps**: never write rollout plans, paste full interfaces verbatim, or link to GitHub code permalinks (`/blob/`, `/tree/`, `/commit/`).

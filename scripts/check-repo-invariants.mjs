@@ -21,11 +21,14 @@
  * 5. `changelog/unreleased/` contract (enforced directly without choking on frozen `changelog/0.x`):
  *    - No `changelog/INDEX.md`.
  *    - Bilingual `YYYY-MM-DD-<slug>.md` + `.zh.md` pairs, valid metadata order and values, full
- *      URL links (no bare `#N`, ignoring 6-digit hex colors), `Breaking` -> Compatibility section,
- *      matching H2 count, and no forbidden reasoning headings.
+ *      URL links (no bare `#N`, ignoring 6-digit hex colors), exact counterpart link (never
+ *      self-linked), `Breaking` -> Compatibility section, matching H2 count, and no forbidden
+ *      reasoning headings.
  * 6. Retired RFC number: `rfcs/PRFC-0013-*` must not exist.
  * 7. Blog post images under `packages/landing/content/blog/` use repo-local `/blog-assets/...`
  *    paths, never `raw.githubusercontent.com` image URLs (footnote links remain allowed).
+ * 8. Governance docs (`AGENTS.md`, `.github/*.md`, `changelog/README*.md`, `rfcs/README*.md`)
+ *    never reference non-existent `.agents/...` files (prevents dead-pointer tool-call waste).
  *
  * Usage: node scripts/check-repo-invariants.mjs
  */
@@ -391,13 +394,27 @@ export function checkChangelogUnreleased(root) {
       failures.push(`${rel}: missing bilingual counterpart changelog/unreleased/${counterpart}`);
     }
 
-    const parsed = parseChangelogEntry(readFileSync(join(unreleased, name), "utf8"));
+    const rawText = readFileSync(join(unreleased, name), "utf8");
+    const parsed = parseChangelogEntry(rawText);
     let entryPair = parsedByBase.get(base);
     if (!entryPair) {
       entryPair = {};
       parsedByBase.set(base, entryPair);
     }
     entryPair[isZh ? "zh" : "en"] = { name, ...parsed };
+
+    // Counterpart link check (catches self-links like `[English](...zh.md)` and missing pairs).
+    if (fileSet.has(counterpart)) {
+      const mdLinks = [...rawText.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)].map((m) => m[1].trim());
+      if (mdLinks.some((href) => href === name || href === `./${name}`)) {
+        failures.push(
+          `${rel}: counterpart link points to itself (${name}); link to ${counterpart} instead`,
+        );
+      }
+      if (!mdLinks.some((href) => href === counterpart || href === `./${counterpart}`)) {
+        failures.push(`${rel}: missing markdown link to bilingual counterpart (${counterpart})`);
+      }
+    }
 
     // Validate field names, order, and values.
     let lastOrder = -1;
@@ -521,6 +538,35 @@ export function checkBlogAssetUrls(root) {
   return failures;
 }
 
+/** Rule 8: Governance docs never cite non-existent local `.agents/...` files. */
+export function checkDocPointers(root) {
+  const failures = [];
+  const docFiles = [
+    join(root, "AGENTS.md"),
+    join(root, "changelog", "README.md"),
+    join(root, "changelog", "README.zh.md"),
+    join(root, "rfcs", "README.md"),
+    join(root, "rfcs", "README.zh.md"),
+    ...walkFiles(join(root, ".github"), [".md"]),
+  ].filter((p) => existsSync(p));
+
+  const agentRefRe = /(?<![A-Za-z0-9_/:])(?:\.\.\/)*(\.agents\/[A-Za-z0-9._/-]+\.(?:md|sh|mjs))/g;
+  for (const file of docFiles) {
+    const rel = toPosix(relative(root, file));
+    const lines = readFileSync(file, "utf8").split(/\r?\n/);
+    lines.forEach((line, idx) => {
+      const scrubbed = line.replace(/https?:\/\/\S+/g, " ");
+      for (const m of scrubbed.matchAll(agentRefRe)) {
+        const target = m[1];
+        if (!existsSync(join(root, target))) {
+          failures.push(`${rel}:${idx + 1}: dead pointer to non-existent "${target}"`);
+        }
+      }
+    });
+  }
+  return failures;
+}
+
 export function checkAllInvariants(root) {
   return [
     ...checkLibraryServerBoundary(root),
@@ -530,6 +576,7 @@ export function checkAllInvariants(root) {
     ...checkChangelogUnreleased(root),
     ...checkRetiredRfcs(root),
     ...checkBlogAssetUrls(root),
+    ...checkDocPointers(root),
   ];
 }
 

@@ -6,7 +6,7 @@
 
 ## 本面的约定
 
-本目录由 [ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 统一管理。**撰写、修订或评审 RFC 时请务必使用内置的 [`artspec-rfcs`](../.agents/skills/artspec-rfcs/SKILL.md) Skill**，提交前可本地执行 `pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main` 校验。
+本目录由 [ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 统一管理，并由 CI 工作流 `.github/workflows/check-rfcs.yml` 自动校验（本地可执行 `pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main`）。
 
 1. **一份 RFC 与它对应的 impl 改动不放在同一个 PR 里**，两者可独立合并——实现无需等待 RFC 先合入，Open RFC 同样可作为实现参考。
 2. **RFC 记录长期不变的设计，而非计划或源码快照**：不写实施计划、不整段照搬完整 `interface`，也不引用 GitHub 代码永久链接（`/blob/`、`/tree/`、`/commit/`）。

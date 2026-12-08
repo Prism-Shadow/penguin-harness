@@ -188,14 +188,10 @@ pnpm typecheck
 pnpm test           # unit suites for every package
 ```
 
-Working on this repo with a coding agent: [`.agents/skills/penguin-harness-dev/`](../.agents/skills/penguin-harness-dev/SKILL.md)
-collects the conventions that are easy to get wrong from the outside — the two-repo symlink
-layout, the CI-parity chain, the record-and-ship contract, the model catalog's pricing rules,
-and the seams that are intentional. For design RFCs and changelogs, always use the bundled
-[ArtificialSpectrum (`artspec`)](https://github.com/Prism-Shadow/artspec) skills
-[`.agents/skills/artspec-rfcs/`](../.agents/skills/artspec-rfcs/SKILL.md) and
-[`.agents/skills/artspec-changelog/`](../.agents/skills/artspec-changelog/SKILL.md). `.claude`
-is a symlink to `.agents`, so a Claude Code session and any other agent read the same directory.
+Working on this repo with a coding agent: [`AGENTS.md`](../AGENTS.md) states the minimal
+workspace contract, and architectural/content/frontend invariants are enforced mechanically by
+`pnpm lint`, `pnpm check:invariants`, and the package guard suites (see [`rfcs/README.md`](../rfcs/README.md)
+and [`changelog/README.md`](../changelog/README.md) for RFC and changelog rules).
 
 End-to-end suites (optional locally, slower):
 
@@ -327,10 +323,9 @@ See [`rfcs/TEMPLATE.md`](../rfcs/TEMPLATE.md) for a complete example and filling
 
 ### Continuous integration for RFCs
 
-Always draft and review RFCs with the bundled [`artspec-rfcs`](../.agents/skills/artspec-rfcs/SKILL.md)
-skill. Pull requests that modify `rfcs/` are checked by the reusable `artspec` workflow
-(`.github/workflows/check-rfcs.yml`, configured via `artspec.config.json`; run locally with
-`pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main`):
+Draft and review RFCs following [`rfcs/README.md`](../rfcs/README.md). Pull requests that modify
+`rfcs/` are checked by the reusable `artspec` workflow (`.github/workflows/check-rfcs.yml`; run
+locally with `pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main`):
 
 - Proper file naming (`PRFC-NNNN-slug.md` with its `.zh.md` pair) and no unexpected duplicate numbers
 - Presence of `## Changes` (required by `artspec`'s zero-config defaults; other template sections are verified in review)

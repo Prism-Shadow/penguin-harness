@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-由 [ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 统一管理——撰写或审阅条目时请使用内置的 [`artspec-changelog`](../.agents/skills/artspec-changelog/SKILL.md) Skill（以及 [`.agents/skills/penguin-harness-dev/reference/changelog.md`](../.agents/skills/penguin-harness-dev/reference/changelog.md)）。
+由 [ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 统一管理，`changelog/unreleased/` 由 `pnpm check:invariants` 自动校验。
 
 发布历史分两层：
 

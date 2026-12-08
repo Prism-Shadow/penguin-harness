@@ -14,6 +14,8 @@
  *   positions on both sides unless intentionally prefixed with `_`.
  * - Given any app source file, `cursor-pointer` stays within the exact-count legacy allowlist
  *   (`packages/ui/src/cursors.css` owns control cursors).
+ * - Given any app JSX file, soft `<Badge size="sm">` stays within the exact-count legacy allowlist
+ *   (row/status short labels use `<Pill>`, reserving `<Badge>` for counts or outline/solid weights).
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -296,6 +298,38 @@ const LEGACY_CONTROL_WIDTH: Readonly<Record<string, number>> = {
   "plugins/storage/src/web/storage-sessions-dialog.tsx": 3,
 };
 
+function countSoftSmallBadges(file: Pick<SourceFile, "id" | "path" | "text">): number {
+  const sf = parse(file);
+  let count = 0;
+  function visit(node: ts.Node) {
+    if (
+      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+      node.tagName.getText(sf) === "Badge"
+    ) {
+      let hasSm = false;
+      let hasNonSoftVariant = false;
+      for (const prop of node.attributes.properties) {
+        if (!ts.isJsxAttribute(prop) || !ts.isIdentifier(prop.name)) continue;
+        const val =
+          prop.initializer && ts.isStringLiteral(prop.initializer) ? prop.initializer.text : "";
+        if (prop.name.text === "size" && val === "sm") hasSm = true;
+        if (prop.name.text === "variant" && val !== "" && val !== "soft") hasNonSoftVariant = true;
+      }
+      if (hasSm && !hasNonSoftVariant) count++;
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(sf);
+  return count;
+}
+
+/** Exact counts of legacy soft `<Badge size="sm">` in app files; use `<Pill>` for new status/row labels. */
+const LEGACY_SOFT_SMALL_BADGE: Readonly<Record<string, number>> = {
+  "library/organization/src/web/company/org-switcher.tsx": 1,
+  "library/project/src/web/projects/project-dialogs/command-policy-table.tsx": 1,
+  "library/session/src/web/dock/session-workbench-page.tsx": 1,
+};
+
 /** Exact counts of legacy `cursor-pointer` strings in app files; new ones fail, removed ones shrink. */
 const LEGACY_CURSOR_POINTER: Readonly<Record<string, number>> = {
   "library/agent/src/web/agents/agents-page.tsx": 1,
@@ -368,6 +402,14 @@ describe("frontend convention AST guards", () => {
         "export const en = { a: (n: number) => 'items', b: (n: number) => `${n} items` };",
       ).length,
     ).toBe(1);
+    expect(
+      countSoftSmallBadges(
+        f(
+          "e.tsx",
+          'export const X = () => <><Badge size="sm" tone="neutral">Idle</Badge><Badge size="sm" variant="outline">3</Badge><Pill tone="muted">Idle</Pill></>;',
+        ),
+      ),
+    ).toBe(1);
   });
 
   it("scans every source root", () => {
@@ -422,5 +464,14 @@ describe("frontend convention AST guards", () => {
       if (n > 0) counts[appKeyOf(file.id)] = n;
     }
     expect(compareCounts(counts, LEGACY_CURSOR_POINTER, "cursor-pointer")).toEqual([]);
+  });
+
+  it("ratchets soft <Badge size='sm'> across app files (use <Pill> for short status/row labels)", () => {
+    const counts: Record<string, number> = {};
+    for (const file of JSX_FILES.filter(isAppFile)) {
+      const n = countSoftSmallBadges(file);
+      if (n > 0) counts[appKeyOf(file.id)] = n;
+    }
+    expect(compareCounts(counts, LEGACY_SOFT_SMALL_BADGE, 'soft <Badge size="sm">')).toEqual([]);
   });
 });
