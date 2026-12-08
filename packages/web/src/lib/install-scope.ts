@@ -375,6 +375,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "family",
+    key: "penguin.appCenterRecent.",
+    scope: "install",
+    why: "The App Center's recently used apps, per account and Project (library/workbench app-center/recent-apps.ts): layout keys naming this root's Agents and machines.",
+  },
+  {
+    kind: "family",
     key: "penguin.catalog.",
     scope: "install",
     why: "What each machine last answered the App Center (sessionStorage, lib/catalog-storage.ts): it names that machine's Agents and apps, so a sweep forgets the tab's copies too (forgetCatalogs).",
