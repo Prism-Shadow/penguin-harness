@@ -27,16 +27,16 @@
  * available, when it ships anything an Agent can carry at all (`agentInstallable`): a package of
  * server modules alone is no plugin of an Agent's.
  */
+import type { PluginUpdateRef } from "@prismshadow/penguin-library-agent/types";
 import type {
   AgentMcpServerItem,
   AgentPluginsInstallResponse,
   HookItem,
   PluginGroupItem,
   PluginItem,
-  PluginUpdateRef,
   SkillMetadataItem,
-  WorkbenchInfo,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import { installsOf } from "./agent-installs";
 import { agentInstallable, pluginComplete, type AgentInstalls } from "./plugin-status";
 

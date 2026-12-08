@@ -327,6 +327,11 @@ export class TraceIndexService implements TraceIndex {
     this.seen.delete(`${scopeId}\0${agentId}`);
   }
 
+  /** Keys currently cached in the reconcile gate (test observability alongside `counters`). */
+  seenKeys(): string[] {
+    return [...this.seen.keys()];
+  }
+
   removeScopeIds(scopeIds: readonly number[]): void {
     if (scopeIds.length === 0) return;
     this.repo.deleteByScopeIds(scopeIds);

@@ -15,24 +15,24 @@ import type { ServerBoot } from "../src/app.js";
 import type { ModuleTree, ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { DatabaseSync } from "node:sqlite";
 import type { ServerHmrHost } from "../src/hmr/platform.js";
-import type { ChannelHub } from "../src/runtime/channel.js";
-import type { DesktopService } from "../src/services/desktop-service.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AuthService } from "../src/auth/service.js";
-import type { AdminService } from "../src/services/admin-service.js";
+import type { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import type { ProjectService } from "../src/services/project-service.js";
-import type { ProjectAccess } from "../src/services/project-access.js";
+import type { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import type { ProjectConfigService } from "../src/services/project-config-service.js";
 import type { ModelOAuthService } from "../src/services/model-oauth-service.js";
 import type { AgentService } from "../src/services/agent-service.js";
 import type { AgentConfigService } from "../src/services/agent-config-service.js";
 import type { MemoryService } from "../src/services/memory-service.js";
-import type { SessionService } from "../src/services/session-service.js";
+import type { SessionService } from "@prismshadow/penguin-library-session/session-service";
 import type {
   PricingLookup,
   UsageService,
 } from "@prismshadow/penguin-library-observability/usage-service";
 import type { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/workspace-files-service";
-import type { PreviewTokenSigner } from "../src/services/preview-token.js";
+import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 import type { SnapshotService } from "../src/services/snapshot-service.js";
 import type { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
@@ -44,15 +44,18 @@ import { ScopeNodesRepo } from "../src/services/scope-nodes.js";
 import type { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
 import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
 import type { QQScanTransport } from "@prismshadow/penguin-library-messaging/qq-scan";
-import type { Scheduler } from "../src/runtime/scheduler.js";
-import type { OrganizationService } from "../src/runtime/organization/service.js";
+import type { Scheduler } from "@prismshadow/penguin-library-platform/scheduler";
+import type { OrganizationService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
-import type { SessionManager, SessionLoader } from "../src/runtime/session-manager.js";
-import type { ErrorRecorder } from "../src/runtime/error-recorder.js";
+import type {
+  SessionManager,
+  SessionLoader,
+} from "@prismshadow/penguin-library-platform/session-manager";
+import type { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import type { MachinesService } from "../src/machines/service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
-import { SessionSources } from "../src/runtime/session-sources.js";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { TraceIndexService } from "../src/services/trace-index.js";
 import { TraceService } from "../src/services/trace-service.js";
 import type { TraceSessionIndex } from "../src/services/trace-service.js";
@@ -65,8 +68,11 @@ import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { Replacements, ShellFrames } from "../src/hmr/capabilities.js";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
 import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
-import { CoreSessionLoaders, DefaultTitleGenerators } from "../src/runtime/session-manager.js";
-import type { TitleNotifier } from "../src/runtime/title-generator.js";
+import {
+  CoreSessionLoaders,
+  DefaultTitleGenerators,
+} from "@prismshadow/penguin-library-platform/session-manager";
+import type { TitleNotifier } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { UpdateCheckService } from "../src/services/update-check-service.js";
 import { RevealService } from "../src/services/reveal-path.js";
 import { NpmPluginPackages } from "@prismshadow/penguin-library-plugin/packages";
@@ -84,7 +90,7 @@ import type { WeChatTransport } from "@prismshadow/penguin-library-messaging/wec
 import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { MachinesModule, machinesServerProxyRoutes } from "../src/machines/service.js";
-import { OrganizationModule } from "../src/runtime/organization/service.js";
+import { OrganizationModule } from "../src/runtime/organization/module.js";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
 import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";

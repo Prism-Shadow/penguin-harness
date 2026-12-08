@@ -1,10 +1,10 @@
 /**
  * The plugin-modules service moved to the plugin library package
- * (@prismshadow/penguin-library-plugin/plugin-modules, services+http+cli restack) — it speaks
- * library vocabulary and structural ports. This file keeps the assembly: the Provider binds the
- * service's ports (the kernel does not inject @Use on a hand-built instance), composes the user
- * channel lookup over the server's channel hub and the user channel key, and re-exports the
- * moved shapes for the server's own import paths.
+ * (@prismshadow/penguin-library-plugin/plugin-modules-service, services+http+cli restack) — it
+ * speaks library vocabulary and structural ports. This file keeps the assembly: the Provider
+ * binds the service's ports (the kernel does not inject @Use on a hand-built instance),
+ * composes the user channel lookup over the server's channel hub and the user channel key,
+ * and re-exports the moved shapes for the server's own import paths.
  */
 import { Bind, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import {
@@ -13,8 +13,8 @@ import {
 } from "@prismshadow/penguin-library-scope";
 import type { Channels, Clock, Config, Db, Hmr, Log, Reassembly } from "../hmr/capabilities.js";
 import { userChannelKey } from "../http/user-channel.js";
+import { assemblePluginModulesService } from "@prismshadow/penguin-library-plugin/plugin-modules-service";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
-import { PluginModulesService } from "@prismshadow/penguin-library-plugin/plugin-modules";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type {
   PluginModulePreinstalls,
@@ -23,7 +23,7 @@ import type {
 import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type { Users } from "@prismshadow/penguin-library-auth";
 
-export * from "@prismshadow/penguin-library-plugin/plugin-modules";
+export * from "@prismshadow/penguin-library-plugin/plugin-modules-service";
 
 /** The plugin-modules assembly: binds the service's ports by hand, then runs its setup. */
 @Module({ name: "PluginModulesService" })
@@ -46,8 +46,7 @@ export class PluginModulesServiceProvider {
 
   setup() {
     const channels = this.channels;
-    const pluginModules: PluginModulesService = new PluginModulesService();
-    Object.assign(pluginModules, {
+    this.pluginModules = assemblePluginModulesService({
       config: this.config,
       hmr: this.hmr,
       reassembly: this.reassembly,
@@ -65,8 +64,6 @@ export class PluginModulesServiceProvider {
       log: this.log,
       clock: this.clock,
     });
-    pluginModules.setup();
-    this.pluginModules = pluginModules;
   }
 }
 

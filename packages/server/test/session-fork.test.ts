@@ -64,7 +64,7 @@ import type {
 import { apiClient, createTestApp, provisionUser, writeTraceFile, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { rewriteSummaryPaths } from "../src/services/trace-service.js";
 import { fakeSession } from "./fixtures/session.js";
 

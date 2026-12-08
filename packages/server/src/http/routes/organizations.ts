@@ -8,9 +8,9 @@ import type { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
-import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
-import type { Workbenches } from "../../mechanisms/workbenches.js";
-import type { Sessions } from "../../runtime/session-manager.js";
+import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
+import type { Workbenches } from "@prismshadow/penguin-library-workbench";
+import type { Sessions } from "@prismshadow/penguin-library-platform/session-manager";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { ErrorLog } from "@prismshadow/penguin-library-observability";
@@ -20,8 +20,8 @@ import type { OrgService } from "@prismshadow/penguin-library-organization/runti
 import type { TraceIndex } from "@prismshadow/penguin-library-trace/trace";
 import { organizationRoutes } from "@prismshadow/penguin-library-organization/routes";
 export type { OrgRouteDeps } from "@prismshadow/penguin-library-organization/routes";
-import { refuseUndeletable, removeAgents } from "../../services/agent-deletion.js";
-import type { AgentDeletionDeps } from "../../services/agent-deletion.js";
+import { refuseUndeletable, removeAgents } from "@prismshadow/penguin-library-agent/agent-deletion";
+import type { AgentDeletionDeps } from "@prismshadow/penguin-library-agent/agent-deletion";
 
 @Component({
   contributes: {

@@ -54,64 +54,25 @@ import type {
  * error recorder, usage recorder, usage service and api types. The contract names
  * them, so the types live with the contract. */
 
-/** Capture-site source (maps one-to-one to error_records.source). */
-export type ErrorSource =
-  | "http"
-  | "organization"
-  | "session"
-  | "llm"
-  | "environment"
-  | "compaction"
-  | "usage"
-  | "title"
-  | "subagent"
-  | "process"
-  | "schedule"
-  | "messaging"
-  | "id_suggest"
-  | "plugin";
-
-/** Error classification: see file header — the criterion is "does a human need to step in". */
-export type ErrorKind = "expected" | "unexpected";
-
-/**
- * Message truncation length for error records (keep only a readable summary; the full
- * stack is still logged). The recorder clips with it, and the messaging bridge fits its
- * file-failure records under it — so it lives with the Errors contract.
- */
-export const MESSAGE_MAX = 500;
-
-/** What an error sink needs of the recorder: one-sided record (the messaging bridge's deps read it). */
-export type ErrorSink = Pick<Errors, "record">;
-
-export interface ErrorRecordArgs {
-  source: ErrorSource;
-  /** The caught error (unknown: the value caught may not be an Error; failures from the message stream pass the reason text directly). */
-  err: unknown;
-  ctx?: ErrorContext;
-  /** Semantic code (required for non-HTTP sources, e.g. session_run_failed); defaults to HttpError.code. */
-  code?: string;
-  /** HTTP status code; leave empty for non-HTTP sources. */
-  status?: number;
-  /** Explicit classification (see file header); defaults to inferring from `HttpError` — HTTP sources rely on this, other sources should pass it explicitly. */
-  kind?: ErrorKind;
-}
-
-export interface UsageContext {
-  projectId: string;
-  agentId: string;
-  /** Top-level Session id (the current actual id after self-heal). */
-  sessionId: string;
-  /** Vendor grouping for the top-level Session's model (paired with modelId; the fallback attribution when the origin mapping has no hit). */
-  provider: string;
-  /** Upstream model_id of the top-level Session (paired with provider). */
-  modelId: string;
-  /**
-   * What a request outside a chat turn is for (`<package>:<operation>`, ProjectModelRequests),
-   * stored on its row; absent for a chat turn's requests and the Session's title.
-   */
-  purpose?: string;
-}
+import type {
+  ErrorContext,
+  ErrorKind,
+  ErrorRecordArgs,
+  ErrorSink,
+  ErrorSource,
+  UsageContext,
+  UsageRecorderPort,
+} from "@prismshadow/penguin-library-http/observability-ports";
+export {
+  MESSAGE_MAX,
+  type ErrorContext,
+  type ErrorKind,
+  type ErrorRecordArgs,
+  type ErrorSink,
+  type ErrorSource,
+  type UsageContext,
+  type UsageRecorderPort,
+} from "@prismshadow/penguin-library-http/observability-ports";
 
 export interface UsageQuery {
   from?: string;
@@ -461,8 +422,3 @@ export interface UsageErrorCount {
 }
 
 /** Where an error was captured (was api/types.ts's; the Errors contract names it). */
-export interface ErrorContext {
-  projectId?: string;
-  agentId?: string;
-  sessionId?: string;
-}

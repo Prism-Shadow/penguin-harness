@@ -40,8 +40,11 @@ import type {
   PluginModuleAskResponse,
   PluginModuleRequestsResponse,
 } from "../src/api/types.js";
-import { userChannelKey } from "../src/http/routes/events.js";
-import type { RuntimeSession, SessionManager } from "../src/runtime/session-manager.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
+import type {
+  RuntimeSession,
+  SessionManager,
+} from "@prismshadow/penguin-library-platform/session-manager";
 import {
   decorators,
   hybridPackageFiles,

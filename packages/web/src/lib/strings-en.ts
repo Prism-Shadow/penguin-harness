@@ -1928,7 +1928,7 @@ export const en: Strings = {
     later: "Later",
   },
 
-  /** The "Create with AI" kit (features/ai-create): the pair of create buttons, the prompt panel and the bridge into a new conversation with the Project's default agent. */
+  /** The "Create with AI" kit (library/agent/src/web/ai-create): the pair of create buttons, the prompt panel and the bridge into a new conversation with the Project's default agent. */
   aiCreate: {
     withAi: "Create with AI",
     manual: "Create manually",
@@ -3121,7 +3121,7 @@ export const en: Strings = {
     toastDisabled: "Scheduled task disabled",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
     targetThisSession: "This conversation",
-    /** The chat dock's scheduled-tasks panel (features/schedules/schedule-panel.tsx): the current Session's tasks. */
+    /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "Scheduled tasks",
     panelSubtitle:
       "Ask the agent to run tasks, send reminders or monitor for updates on a schedule",
@@ -3596,6 +3596,14 @@ export const en: Strings = {
       name: "Name",
       popular: "Popular",
     },
+    /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`). */
+    compatibleOnly: "Compatible only",
+    allVersions: "All versions",
+    hiddenByCompatibility: (n: number) =>
+      n === 1
+        ? "1 incompatible plugin is hidden by the version filter."
+        : `${n} incompatible plugins are hidden by the version filter.`,
+    showIncompatible: "Show all",
     /** The ranking beside the grid: its heading, its two boards, and each figure in full words. */
     openApp: "Open",
     openAppHint: "Open in the App Center",
@@ -3614,6 +3622,7 @@ export const en: Strings = {
     /** The detail's column of facts: each row's label. */
     fact: {
       version: "Version",
+      compatibility: "Compatible with",
       category: "Category",
       author: "Author",
       license: "License",

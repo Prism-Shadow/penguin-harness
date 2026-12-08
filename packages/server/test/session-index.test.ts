@@ -42,7 +42,7 @@ import type {
   SessionResponse,
   SessionsResponse,
 } from "../src/api/types.js";
-import { sessionIdCreatedAt } from "../src/services/session-service.js";
+import { sessionIdCreatedAt } from "@prismshadow/penguin-library-session/session-service";
 import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 

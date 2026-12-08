@@ -39,7 +39,7 @@ import { loadPlugins } from "./plugin/loader.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
-import { loopbackHostRoles } from "./services/preview-token.js";
+import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
 import { acquireServerLock, liveServerLock, releaseServerLock } from "./lock.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";

@@ -9,7 +9,7 @@
  */
 import type { ScopeInode, ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { RuntimeSession } from "../../src/runtime/session-manager.js";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import type { TestDeps } from "../helpers.js";
 
 export function fakeSession(

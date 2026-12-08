@@ -7,7 +7,7 @@
  * colour of its own), with the plugin's icon on its tile (plugin-market.ts `marketIcon`; the
  * product logo there for a plugin with none) and the product logo in the corner.
  */
-import type { PluginArt } from "@prismshadow/penguin-server/api";
+import type { PluginArt } from "@prismshadow/penguin-library-plugin/types";
 import { Cover, type CoverSource } from "@prismshadow/penguin-ui";
 import { PENGUIN_LOGO_URL } from "@prismshadow/penguin-web/internal";
 import { skillTileHue } from "@prismshadow/penguin-web/internal-hub";

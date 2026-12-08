@@ -1,3 +1,5 @@
+import type { PenguinCompatibility } from "@prismshadow/penguin-core/plugin-index";
+
 /**
  * The plugin domain's DTO contract — the shapes the plugin library, its market and registry
  * readers, and its install/uninstall paths name across their interfaces, moved here from the
@@ -236,6 +238,8 @@ export interface PluginIndexEntry {
    * field is the default for none.
    */
   sandboxDefaultFor?: string[];
+  /** Host compatibility ranges (`package.json#penguin.compatible`); display filter only. */
+  compatible?: PenguinCompatibility;
   /** Unix timestamp (seconds) of the entry's last update. */
   updatedAt?: number;
   /**
@@ -678,6 +682,8 @@ export interface PluginItem {
   license?: string;
   homepage?: string;
   repository?: string;
+  /** Host compatibility ranges (`package.json#penguin.compatible`); display filter only. */
+  compatible?: PenguinCompatibility;
   /** The plugin's skills (metadata only), each with its own dated `version`. */
   skills: SkillMetadataItem[];
   workbenches?: Array<{ name: string; version: string }>;
@@ -1056,6 +1062,8 @@ export interface UnsatisfiedPlugin {
 /** GET /api/plugins: the library by category (any logged-in user). */
 export interface PluginLibraryResponse {
   groups: PluginGroupItem[];
+  /** This server's Penguin version, used by the Plugins page compatibility filter. */
+  penguinVersion?: string;
 }
 
 export interface PluginGroupItem {
@@ -1104,6 +1112,54 @@ export interface AgentPluginsInstallResponse {
   moduleActions?: PluginModuleAction[];
 }
 
+/** POST /api/projects/:p/agents/:a/hooks/archive: install one hook package from an uploaded zip.
+ * Layout: hooks.json and its scripts at the zip root, or exactly one top-level directory
+ * containing them (the directory name is then the package name). 201 returns the refreshed
+ * installed list (AgentHooksResponse); an already-installed name without `overwrite` is 409
+ * `hook_exists`. GET …/hooks/:name/archive is the matching export: the installed directory as
+ * a zip attachment, which round-trips through this POST. */
+export interface HookArchiveInstallRequest {
+  /** Base64-encoded zip archive (decoded size capped at 14MB, like the skill archive). */
+  dataBase64: string;
+  /** Replace an installed package of the same name instead of answering 409. */
+  overwrite?: boolean;
+}
+
+/**
+ * POST /api/projects/:p/agents/:a/skills/archive: install one Skill from an uploaded zip.
+ * Layout: SKILL.md at the zip root, or exactly one top-level directory containing SKILL.md
+ * (the directory name is then the Skill name). 201 returns the refreshed installed list
+ * (AgentSkillsResponse); an already-installed name without `overwrite` is 409 `skill_exists`.
+ */
+export interface SkillArchiveInstallRequest {
+  /** Base64-encoded zip archive (decoded size capped at 14MB, same as the Agent snapshot import). */
+  dataBase64: string;
+  /** Replace an already-installed Skill of the same name (deletes its directory first). */
+  overwrite?: boolean;
+}
+
+/** POST /api/projects/:projectId/plugins/installed/archive (admin): a plugin package zip, base64. */
+export interface PluginArchiveImportRequest {
+  dataBase64: string;
+  /** Replace another installed version of the package (the 409 `plugin_exists` question). */
+  overwrite?: boolean;
+}
+
+/** GET /api/projects/:p/agents/:a/mcp-servers: the Agent's MCP servers in config order; DELETE …/mcp-servers/:name removes one (204, 404 `unknown_mcp_server`). */
+export interface AgentMcpServersResponse {
+  servers: AgentMcpServerItem[];
+}
+
+/** GET /api/projects/:p/agents/:a/skills: Skills installed on this Agent. */
+export interface AgentSkillsResponse {
+  skills: SkillMetadataItem[];
+}
+
+/** GET /api/projects/:p/agents/:a/hooks: hook packages installed on this Agent; DELETE …/hooks/:name uninstalls one (204). */
+export interface AgentHooksResponse {
+  hooks: HookItem[];
+}
+
 /** POST /api/projects/:p/plugins/modules `{ plugin }` (any member): enable a plugin's server module, or ask the administrator to. */
 export interface PluginModuleAskRequest {
   /** A library plugin's name: enable its server module, or ask for it. */
@@ -1132,6 +1188,8 @@ export interface PluginModuleDecideRequest {
 /** GET /api/plugins/registry: the merged index of every configured registry (currently the builtin one). */
 export interface PluginIndexResponse {
   plugins: PluginIndexEntry[];
+  /** This server's Penguin version, used by the Plugins page compatibility filter. */
+  penguinVersion?: string;
   /**
    * Sources that could not be read, by `source` and reason. Present and empty when every
    * source answered. A remote index that is down shortens the listing rather than emptying

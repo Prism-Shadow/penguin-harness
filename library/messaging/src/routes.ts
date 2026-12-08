@@ -105,7 +105,10 @@ export interface MessagingProjectAccess {
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface MessagingRouteDeps {
-  messaging: MessagingBridge;
+  messaging: Pick<
+    MessagingBridge,
+    "statusOf" | "sync" | "unbind" | "sendTestMessage" | "testCredentials"
+  >;
   messagingRepo: MessagingBindings;
   access: MessagingProjectAccess;
   /** The contributed scan-to-connect flows, one per channel that binds by scanning a QR code. */

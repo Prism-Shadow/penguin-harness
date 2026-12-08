@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import os from "node:os";
 import path from "node:path";
 import type { MockInstance } from "vitest";
-import type { PluginCliCommandInfo } from "@prismshadow/penguin-server/api";
+import type { PluginCliCommandInfo } from "@prismshadow/penguin-library-plugin/types";
 import fs from "node:fs";
 import {
   keyAnswers,

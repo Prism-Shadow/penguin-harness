@@ -32,12 +32,12 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
   AgentCreateRequest,
-  AgentSummary,
   PluginItem,
   SkillMetadataItem,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   Button,
   ConfirmModal,
@@ -58,13 +58,15 @@ import {
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, SEMANTIC_ID_PATTERN, failureNode } from "@prismshadow/penguin-web/internal";
 import {
-  SemanticIdField,
-  WorkspaceSelect,
   SkillPickList,
   addSkillNames,
   removeSkillNames,
   toggleSkillName,
-  PickableItem,
+  type PickableItem,
+} from "../skills";
+import {
+  SemanticIdField,
+  WorkspaceSelect,
   StdioDisclosure,
   stdioServers,
 } from "@prismshadow/penguin-web/internal-hub";

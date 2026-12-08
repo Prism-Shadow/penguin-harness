@@ -2,6 +2,7 @@ export * from "./server-id.js";
 export * from "./server-identity.js";
 export * from "./scope.js";
 export * from "./nodes.js";
+export * from "./scope-nodes-repo.js";
 export * from "./layout.js";
 export * from "./provider.js";
 export * from "./registry.js";

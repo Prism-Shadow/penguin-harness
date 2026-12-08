@@ -3,6 +3,7 @@ import { defineConfig } from "tsup";
 export default defineConfig({
   entry: [
     "src/index.ts",
+    "src/cli/index.ts",
     "src/organization.ts",
     "src/organizations.ts",
     "src/avatars.ts",

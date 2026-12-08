@@ -168,18 +168,18 @@ export function remotePenguin(
   return `env PENGUIN_HOME="${layout.dataRoot.posix}" PENGUIN_PROFILE=${layout.profile}${extra} "${dir}/node/bin/node" "${dir}/lib/dist/penguin-hmr.js"`;
 }
 
-/** `ssh <options> <alias> <remote command>`. */
+/** `ssh <options> -- <alias> <remote command>`. */
 export function sshArgs(target: RemoteTarget, remoteCommand: string): string[] {
-  return [...connectionOptions(target), target.alias, remoteCommand];
+  return [...connectionOptions(target), "--", target.alias, remoteCommand];
 }
 
 /**
- * `scp <options> <files…> <alias>:<dir>`. The remote path is NOT quoted: current OpenSSH
+ * `scp <options> -- <files…> <alias>:<dir>`. The remote path is NOT quoted: current OpenSSH
  * transfers over SFTP, where the path is taken literally and quotes would become part of the
  * name. Scratch directories are chosen without quotes or shell metacharacters for that reason.
  */
 export function scpArgs(target: RemoteTarget, localFiles: string[], remoteDir: string): string[] {
-  return [...connectionOptions(target), ...localFiles, `${target.alias}:${remoteDir}`];
+  return [...connectionOptions(target), "--", ...localFiles, `${target.alias}:${remoteDir}`];
 }
 
 /**
@@ -252,13 +252,24 @@ export function runInstallScriptCommand(
  * `<root>/hmr` — and the machine goes on answering with whatever it held before, so the
  * replication reports success and achieves nothing.
  */
-export function unpackStoreCommand(platform: RemotePlatform, layout: RemoteLayout): string {
+export function unpackStoreCommand(
+  platform: RemotePlatform,
+  layout: RemoteLayout,
+  stageName = "harness.json.next",
+): string {
+  if (!/^[A-Za-z0-9._-]+$/.test(stageName)) {
+    throw new Error(`invalid staged manifest name: ${JSON.stringify(stageName)}`);
+  }
   if (platform === "win32") {
     const root = `${layout.dataRoot.win}\\hmr`;
-    return `(if not exist ${cmdQuote(root)} mkdir ${cmdQuote(root)}) & tar -xzf - -C ${cmdQuote(root)}`;
+    return (
+      `(if not exist ${cmdQuote(root)} mkdir ${cmdQuote(root)})` +
+      ` & tar -xzmf - -C ${cmdQuote(root)}` +
+      ` && move /Y ${cmdQuote(`${root}\\${stageName}`)} ${cmdQuote(`${root}\\harness.json`)} >nul`
+    );
   }
   const root = `${layout.dataRoot.posix}/hmr`;
-  return `mkdir -p "${root}" && tar -xzf - -C "${root}"`;
+  return `mkdir -p "${root}" && tar -xzmf - -C "${root}" && mv -f "${root}/${stageName}" "${root}/harness.json"`;
 }
 
 /**
@@ -357,6 +368,7 @@ export function sessionArgs(target: RemoteTarget, socksPort: number): string[] {
     "ServerAliveCountMax=4",
     "-D",
     `127.0.0.1:${socksPort}`,
+    "--",
     target.alias,
     "sh",
   ];

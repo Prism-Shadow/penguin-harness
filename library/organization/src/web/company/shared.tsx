@@ -14,7 +14,7 @@ import type {
   OrgStatus,
   OrgTicketPriority,
   OrgTicketStatus,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Badge,
   FieldError,

@@ -24,13 +24,17 @@ import type { AgentIndex } from "@prismshadow/penguin-library-project";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
-import { HttpError } from "../http/errors.js";
-import { resolveDirectorySkills } from "./directory-skills.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { resolveDirectorySkills } from "@prismshadow/penguin-library-workspace/directory-skills";
 import {
   resolveLibraryPlugins,
   seedPluginNames,
 } from "@prismshadow/penguin-library-plugin/plugin-library";
-import type { AgentConfig, Snapshots, AgentLifecycle } from "../mechanisms/agents.js";
+import type {
+  AgentConfig,
+  Snapshots,
+  AgentLifecycle,
+} from "@prismshadow/penguin-library-agent/contract";
 import { AgentService } from "@prismshadow/penguin-library-agent/agent-service";
 
 export { AgentService } from "@prismshadow/penguin-library-agent/agent-service";

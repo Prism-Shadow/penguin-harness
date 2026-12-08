@@ -16,12 +16,8 @@
  * added to session-manager's active table (state idle).
  */
 import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
-import type {
-  SessionCategory,
-  SessionCategoryCounts,
-  TraceIndex,
-  TraceIndexStore,
-} from "@prismshadow/penguin-library-trace";
+import type { SessionCategory, SessionCategoryCounts } from "./contract.js";
+import type { TraceIndex, TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import type { SessionSource } from "@prismshadow/amsp";
 import fs from "node:fs/promises";
 import {

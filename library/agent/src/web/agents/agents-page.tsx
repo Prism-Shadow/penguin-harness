@@ -46,7 +46,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Link, useLocation, useNavigate } from "react-router";
-import type { AgentAuthor, AgentSummary } from "@prismshadow/penguin-server/api";
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
+import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
 import {
   AgentAvatar,
   Pill,
@@ -79,9 +80,13 @@ import {
   useAgentAvatarSrc,
   S,
   apiErrorText,
+  bulkOutcome,
   cardBodyClick,
+  failedList,
+  firstFailure,
   formatDateTime,
   formatRelativeDays,
+  noticeCounts,
   useDocumentTitle,
   useUpdateBadges,
   dismissTodo,
@@ -107,10 +112,6 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 import {
-  bulkOutcome,
-  failedList,
-  firstFailure,
-  noticeCounts,
   DRAFT_SESSION_ID,
   prepareNewChatDraft,
   AiCreateModal,

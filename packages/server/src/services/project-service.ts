@@ -8,7 +8,7 @@
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
 import type { AppSeeds } from "./app-seeds.js";
-import { recordMigrated } from "./rsi-workbench-migration.js";
+import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import type {
   Access,
   Members,

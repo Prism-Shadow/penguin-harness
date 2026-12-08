@@ -14,7 +14,7 @@
  * vault.prompt section, mirroring the Memory tab — owner-only, like the table edits.
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import type { VaultEntryInfo, VaultUpdateRequest } from "@prismshadow/penguin-server/api";
+import type { VaultEntryInfo, VaultUpdateRequest } from "@prismshadow/penguin-library-agent/types";
 import {
   Button,
   ConfirmModal,

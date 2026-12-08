@@ -159,9 +159,8 @@ import {
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ProjectPaths } from "./ports.js";
 
-// The one api-key masking rule lives in the messaging library (messaging restack S6); this
-// re-export keeps the server's own import paths stable.
-import { maskApiKey } from "@prismshadow/penguin-library-messaging/mask";
+// Re-exported from library-http so project-config callers keep their import path.
+import { maskApiKey } from "@prismshadow/penguin-library-http/mask";
 
 export { maskApiKey };
 

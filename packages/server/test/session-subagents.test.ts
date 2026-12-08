@@ -28,9 +28,9 @@ import type {
   SubagentMessageOptions,
   SubagentMessageOutcome,
 } from "@prismshadow/penguin-core";
-import { ApprovalRegistry } from "../src/runtime/approvals.js";
+import { ApprovalRegistry } from "@prismshadow/penguin-library-session/runtime/approvals";
 import type { ServerEvent, SubagentMessageResponse } from "../src/api/types.js";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import {
   adoptSession,
   fakeSession,

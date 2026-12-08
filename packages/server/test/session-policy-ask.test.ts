@@ -25,7 +25,10 @@ import type {
   ServerEvent,
   SessionCreateResponse,
 } from "../src/api/types.js";
-import type { RunOpts, RuntimeSession } from "../src/runtime/session-manager.js";
+import type {
+  RunOpts,
+  RuntimeSession,
+} from "@prismshadow/penguin-library-platform/session-manager";
 import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
