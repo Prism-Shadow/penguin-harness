@@ -238,7 +238,6 @@ export function PluginsPage() {
   const userId = user?.userId ?? null;
   const { currentProject, agents, agentsLoading, currentAgent, setCurrentAgentId, reloadAgents } =
     useProject();
-  const { repair, modal: repairModal } = usePluginRepair(agents);
   const configureSourcesWithAi = usePluginSourceAssist(agents);
   const projectId = currentProject?.projectId ?? null;
   /** Batch multi-plugin download selection mode (keyed by `machineId::specifier`) and active modal job. */
@@ -497,6 +496,9 @@ export function PluginsPage() {
   });
   /** Whether the machine in view is this server itself. */
   const viewingHere = viewMachine === selfId;
+  /** The machine an import installs into: the one picked in the header, null for this server. */
+  const importMachine =
+    !allMachines && viewMachine !== undefined && !viewingHere ? viewMachine : null;
   /** This server's tables have not answered yet: every module row's status is a placeholder. */
   const tablesPending = deployment === null && deploymentRead.error === null;
   /**
@@ -773,6 +775,10 @@ export function PluginsPage() {
             reason: on.reason,
           },
         },
+  );
+  // A machine's plugin is repaired there, by one of its Agents.
+  const { repair, modal: repairModal } = usePluginRepair(agents, (machineId) =>
+    targets.filter((t) => t.machine?.machineId === machineId).map((t) => t.agent),
   );
   const installsTargets: InstallsTarget[] = placed.map(({ agent, on }) => ({
     key: on === null ? agent.agentId : agentKey(on.machine.machineId, agent.agentId),
@@ -1324,6 +1330,7 @@ export function PluginsPage() {
                 specifier: row.module!.specifier,
                 disabled: row.module!.state === "disabled",
                 reason: row.module!.unsatisfied!,
+                machineId: rowMachine !== undefined && rowMachine !== selfId ? rowMachine : null,
               })
           : null,
       ...(batchMode &&
@@ -1518,12 +1525,30 @@ export function PluginsPage() {
         pluginMachine={settingsMachine}
       />
       {isAdmin && projectId !== null && (
+        // The import goes into the library of the machine in view; "All machines" and "This
+        // server" are this server's own library.
         <ImportPluginModal
           open={importOpen}
           projectId={projectId}
-          agentId={pickDefaultAgent(agents)?.agentId ?? null}
+          machine={
+            importMachine === null
+              ? null
+              : { machineId: importMachine, label: nameOf(importMachine) }
+          }
+          agentId={
+            pickDefaultAgent(
+              importMachine === null
+                ? agents
+                : targets.filter((t) => t.machine?.machineId === importMachine).map((t) => t.agent),
+            )?.agentId ?? null
+          }
           onClose={() => setImportOpen(false)}
-          onInstalled={reloadServerPlugins}
+          onInstalled={() => {
+            reloadServerPlugins();
+            if (importMachine !== null) {
+              machineMarkets.find((m) => m.machineId === importMachine)?.refresh();
+            }
+          }}
         />
       )}
 

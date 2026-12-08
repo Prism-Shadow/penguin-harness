@@ -3907,14 +3907,16 @@ export const zh = {
     deleteConfirmBody: (name: string) =>
       `将从服务端删除 ${name}，插件库不再列出它；各 Agent 已安装的技能与钩子副本不受影响。`,
     deletedToast: (name: string) => `已从服务端删除 ${name}`,
-    /** The import dialog (admin): a tab for each way in — npm, a link, a zip, or an Agent in a chat. */
+    /** The import dialog (admin): a tab for each way in — npm, a link, a package file, or an Agent in a chat. */
     importDestination: "服务端插件库",
+    /** The heading when the Plugins page views a machine: the install goes into that machine's library. */
+    importDestinationOn: (machine: string) => `${machine} 的插件库`,
     importPlugin: "导入插件",
     importServerWide: "插件安装到整个服务端，所有 Project 共用。",
     importTabs: {
       npm: "npm",
       link: "链接",
-      zip: "zip",
+      zip: "文件",
       agent: "Agent 安装",
     },
     /** The npm tab: a package name, which the server installs from the registry itself. */
@@ -3949,8 +3951,9 @@ export const zh = {
     },
     importPromptTail: (projectId: string) =>
       `PenguinHarness 插件是一个 npm 包：package.json（npm 字段：name、version、description），\`src/index.ts\`（其装饰器声明插件携带的一切：卡片、\`skills/<name>/SKILL.md\`、MCP 服务器），以及构建时据此写出的 \`ifaces.json\`——服务端读取的正是它。无论来源是什么，安装前先读完它的 package.json、src/index.ts 和随附的全部脚本，说明它做什么、会运行什么；有任何可疑之处就停下来告诉我。来源本身已是这样的包时——在 npm 上、在指向 git 仓库或 tarball 的 https 链接处，或在本地文件夹中（先构建：\`npm install && npm run build\`）——用 \`penguin plugin install <npm 包名、https 链接或文件夹> --project-id ${projectId}\` 安装。来源是其他形态时——GitHub 仓库中的文件夹或文件、Codex（\`.codex-plugin\`）或 Claude Code（\`.claude-plugin\`）插件、Skill 仓库——先读 \`plugin-porting\` Skill 并照做：在固定的 commit 上获取来源，在临时文件夹中构建插件包并审阅，再以同样的方式安装该文件夹。插件的 MCP 服务器（\`.mcp.json\` 或 \`mcpServers\` 映射）是插件的一部分：把它们转成模块的 \`mcpServers\` 条目带入，包内绝不写入任何密钥值。最后报告装上的包名和版本、包含的 Skill 与 MCP 服务器、我需要为这些服务器在密钥保险柜中设置的键，以及你舍弃了哪些内容。`,
-    importUploadDesc: "package.json 位于 zip 根目录或唯一顶层目录，不含 node_modules。",
-    importUploadAction: "选择 zip 文件",
+    importUploadDesc:
+      "zip 或 npm 打包的 .tgz：package.json 位于根目录或唯一顶层目录，不含 node_modules。",
+    importUploadAction: "选择 zip 或 .tgz 文件",
     importExamples: [
       {
         key: "browser-automation",
@@ -3977,6 +3980,8 @@ export const zh = {
       version === null ? `已安装 ${name}` : `已安装 ${name} ${version}`,
     importUnchangedToast: (name: string, version: string | null) =>
       `服务端已安装 ${name}${version === null ? "" : ` ${version}`}，无需更新`,
+    /** An import's toast when the Plugins page views a machine: which machine's library it went into. */
+    importedOnMachine: (said: string, machine: string) => `${said}（${machine}）`,
     /** The confirm when the zip holds another version of a package on this server (409 plugin_exists). */
     replaceTitle: "替换已安装的插件",
     replaceBody: (name: string, installed: string, incoming: string) =>
@@ -4081,6 +4086,7 @@ export const zh = {
     status: {
       installed: "已安装",
       update: "可更新",
+      ahead: "比插件库新",
       incomplete: "不完整",
       "not-in-library": "不在插件库",
       available: "可安装",
@@ -4088,10 +4094,21 @@ export const zh = {
     statusHint: {
       installed: "这个插件的部件都在。",
       update: "插件库里有更新的版本。点「更新」换成新版本。",
+      ahead:
+        "这个 Agent 上的副本比插件库里的新：它在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上插件库里的版本。",
       incomplete: "这个插件少了一些部件。点「更新」把它们装回来。",
       "not-in-library": "管理员已把这个插件从插件库中删除，所以无法更新。",
       available: "这个 Agent 还没有装这个插件。",
     },
+    /** The status hints that name the library's version, when the server named it. */
+    statusHintVersion: {
+      update: (version: string) => `插件库里有更新的版本（${version}）。点「更新」换成新版本。`,
+      ahead: (version: string) =>
+        `这个 Agent 上的副本比插件库里的（${version}）新：它在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上插件库里的版本。`,
+    },
+    /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
+    useLibraryVersion: "改用插件库版本",
+    useLibraryConfirmTitle: (plugin: string) => `改用插件库里的 ${plugin}`,
     /** The parts the uninstall confirmation lists, one per line. */
     partSkill: (name: string) => `技能：${name}`,
     partHook: (name: string) => `钩子包：${name}`,
@@ -5176,6 +5193,8 @@ export const zh = {
     skillRemove: "移除技能",
     skillsSearchPlaceholder: "搜索技能",
     skillsNoMatch: "没有匹配的技能",
+    /** A plugin picker's search matched nothing. */
+    pluginsNoMatch: "没有匹配的插件",
     skillsEmptyHint: "暂无已装技能，去技能库添加",
     /** Auto-generated invocation text when skills are selected and the body is empty (wrapped in [use_skills] before sending). */
     skillsAutoMessage: (names: string[]): string => `使用 ${names.join("、")} 技能`,

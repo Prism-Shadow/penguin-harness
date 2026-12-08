@@ -7,7 +7,8 @@
  *   carry yet (`installNeedsConfirm`); then it asks, naming each command and where it runs.
  * - Update, any member's: always asks, since it writes the library's copy over the Agent's, local
  *   edits included. The confirmation lists what it rewrites (`PluginUpdateParts`) and, where the
- *   plugin has stdio servers, the commands they run.
+ *   plugin has stdio servers, the commands they run. For a copy newer than the library's the same
+ *   reinstall is Use library version: its confirmation says so, and its parts read newer → older.
  * - Uninstall, the owner's: always asks — every part by name, and a workbench's data and versions
  *   going with it. One request takes the whole plugin; a part the server could not remove is named
  *   with why, and nothing left to remove counts as done.
@@ -225,11 +226,19 @@ export function useAgentPluginActions({
       {pending?.verb === "update" && plugin !== null && (
         <ConfirmModal
           open
-          title={S.plugins.updateConfirmTitle(title)}
+          title={
+            pending.entry.status === "ahead"
+              ? S.agentPlugins.useLibraryConfirmTitle(title)
+              : S.plugins.updateConfirmTitle(title)
+          }
           tone="primary"
           // Wide enough for a Skill's name beside its `old → new` versions, read whole.
           widthClass="sm:max-w-lg"
-          confirmLabel={S.skills.updateAction}
+          confirmLabel={
+            pending.entry.status === "ahead"
+              ? S.agentPlugins.useLibraryVersion
+              : S.skills.updateAction
+          }
           cancelLabel={S.common.cancel}
           busy={busy}
           onClose={close}

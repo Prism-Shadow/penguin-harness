@@ -21,7 +21,9 @@
  * packages and workbenches (their own MCP servers live in the Tools tab, not here).
  *
  * A plugin's status follows the Plugins page: behind when the server lists the Agent as behind on
- * it (`AgentSummary.pluginUpdates` — the page never compares versions), complete when the Agent
+ * it (`AgentSummary.pluginUpdates` — the page never compares versions), ahead when the server
+ * lists the Agent's copy as newer than the library's (`AgentSummary.pluginsAhead`: an older
+ * version went into the library after the copy was installed), complete when the Agent
  * carries every part the library ships (plugin-status.ts `pluginComplete`), incomplete otherwise —
  * and then it names the parts it lacks. A library plugin the Agent carries nothing of is
  * available, when it ships anything an Agent can carry at all (`agentInstallable`): a package of
@@ -41,11 +43,11 @@ import { installsOf } from "./agent-installs";
 import { agentInstallable, pluginComplete, type AgentInstalls } from "./plugin-status";
 
 /**
- * What a plugin is to the Agent: whole, behind the library, partial, gone from it — or not on the
- * Agent at all, and installable.
+ * What a plugin is to the Agent: whole, behind the library, newer than the library, partial, gone
+ * from it — or not on the Agent at all, and installable.
  */
 export type AgentPluginStatus =
-  "installed" | "update" | "incomplete" | "not-in-library" | "available";
+  "installed" | "update" | "ahead" | "incomplete" | "not-in-library" | "available";
 
 /** Parts of one kind or another on the Agent. */
 export interface AgentParts {
@@ -76,6 +78,11 @@ export interface AgentPluginGroup {
   /** What the library ships and the Agent lacks; all empty unless the plugin is incomplete. */
   missing: MissingParts;
   status: AgentPluginStatus;
+  /**
+   * The library's content version the server named, for a plugin behind it ("update") or ahead of
+   * it ("ahead"): what reinstalling brings. Null for every other status.
+   */
+  libraryVersion: string | null;
 }
 
 export interface AgentPluginGroups {
@@ -125,13 +132,15 @@ const byName = (a: AgentPluginGroup, b: AgentPluginGroup) =>
  * The Agent's plugins and its parts by plugin. `library` is the plugin library of the server the
  * Agent lives on, by category; `installed` the Agent's plugin lists (its install receipts name
  * each workbench's plugin), `workbenches` its workbenches as the workbench list describes them,
- * `updates` what that server lists the Agent as behind on.
+ * `updates` what that server lists the Agent as behind on, `ahead` what it lists the Agent's copy
+ * as newer than the library on.
  */
 export function agentPluginGroups(
   library: readonly PluginGroupItem[],
   installed: AgentPluginsInstallResponse,
   workbenches: readonly WorkbenchInfo[],
   updates: readonly PluginUpdateRef[],
+  ahead: readonly PluginUpdateRef[] = [],
 ): AgentPluginGroups {
   /** Each plugin once, under the first category that lists it. */
   const entries = new Map<string, { plugin: PluginItem; category: string }>();
@@ -173,16 +182,29 @@ export function agentPluginGroups(
     into(known ? hook.name : undefined).hooks.push(hook);
   }
 
-  const behind = new Set(updates.map((u) => u.name));
+  const behind = new Map(updates.map((u) => [u.name, u.version]));
+  const newer = new Map(ahead.map((u) => [u.name, u.version]));
   const installs = installsOf(installed);
   const carried = (name: string): AgentPluginGroup => {
     const entry = entries.get(name);
-    const group = { name, parts: parts.get(name)!, missing: nothingMissing() };
+    const group = {
+      name,
+      parts: parts.get(name)!,
+      missing: nothingMissing(),
+      libraryVersion: null,
+    };
     if (entry === undefined) {
       return { ...group, plugin: null, category: null, status: "not-in-library" };
     }
     const { plugin, category } = entry;
-    if (behind.has(name)) return { ...group, plugin, category, status: "update" };
+    const behindAt = behind.get(name);
+    if (behindAt !== undefined) {
+      return { ...group, plugin, category, status: "update", libraryVersion: behindAt };
+    }
+    const aheadOf = newer.get(name);
+    if (aheadOf !== undefined) {
+      return { ...group, plugin, category, status: "ahead", libraryVersion: aheadOf };
+    }
     if (pluginComplete(plugin, installs))
       return { ...group, plugin, category, status: "installed" };
     return {
@@ -202,6 +224,7 @@ export function agentPluginGroups(
       parts: noParts(),
       missing: nothingMissing(),
       status: "available",
+      libraryVersion: null,
     }));
   return {
     groups: [...parts.keys()].map(carried).sort(byName),
