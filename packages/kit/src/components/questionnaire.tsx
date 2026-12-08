@@ -225,7 +225,7 @@ function QuestionnairePrevious({
       data-variant={variant}
       className={cn(
         buttonVariants({ size, variant }),
-        "pk-questionnaire-previous col-start-1 row-start-1 min-h-11 justify-self-start sm:min-h-0",
+        "pk-questionnaire-previous col-start-1 row-start-1 justify-self-start max-sm:min-h-11",
         className
       )}
       {...props}
@@ -251,7 +251,7 @@ function QuestionnaireSkip({
       data-variant={variant}
       className={cn(
         buttonVariants({ size, variant }),
-        "pk-questionnaire-skip col-start-2 row-start-1 min-h-11 justify-self-end sm:min-h-0",
+        "pk-questionnaire-skip col-start-2 row-start-1 justify-self-end max-sm:min-h-11",
         className
       )}
       {...props}
@@ -277,7 +277,7 @@ function QuestionnaireNext({
       data-variant={variant}
       className={cn(
         buttonVariants({ size, variant }),
-        "pk-questionnaire-next col-start-3 row-start-1 min-h-11 justify-self-end sm:min-h-0",
+        "pk-questionnaire-next col-start-3 row-start-1 justify-self-end max-sm:min-h-11",
         className
       )}
       {...props}
@@ -303,7 +303,7 @@ function QuestionnaireSubmit({
       data-variant={variant}
       className={cn(
         buttonVariants({ size, variant }),
-        "pk-questionnaire-submit col-start-3 row-start-1 min-h-11 justify-self-end sm:min-h-0",
+        "pk-questionnaire-submit col-start-3 row-start-1 justify-self-end max-sm:min-h-11",
         className
       )}
       {...props}
