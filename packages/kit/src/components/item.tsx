@@ -154,7 +154,7 @@ function ItemTitle({ className, children, ...props }: React.ComponentProps<"div"
       )}
       {...props}
     >
-      {truncateText(children)}
+      {truncateText(children, undefined, { titled: props.title == null })}
     </div>
   )
 }

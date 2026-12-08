@@ -2,7 +2,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
-import { composeRefs, useOverflowTitle } from "../lib/text"
+import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
@@ -98,10 +98,11 @@ function AttachmentTitle({
   ref,
   ...props
 }: React.ComponentProps<"span">) {
-  const titleRef = useOverflowTitle<HTMLSpanElement>()
+  const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
+  const composedRef = useComposedRefs(titleRef, ref)
   return (
     <span
-      ref={composeRefs(titleRef, ref)}
+      ref={composedRef}
       data-slot="attachment-title"
       className={cn(
         "pk-attachment-title block max-w-full min-w-0 truncate group-data-[state=processing]/attachment:shimmer group-data-[state=uploading]/attachment:shimmer",
@@ -117,10 +118,11 @@ function AttachmentDescription({
   ref,
   ...props
 }: React.ComponentProps<"span">) {
-  const titleRef = useOverflowTitle<HTMLSpanElement>()
+  const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
+  const composedRef = useComposedRefs(titleRef, ref)
   return (
     <span
-      ref={composeRefs(titleRef, ref)}
+      ref={composedRef}
       data-slot="attachment-description"
       className={cn(
         "pk-attachment-description block min-w-0 truncate text-muted-foreground group-data-[state=error]/attachment:text-destructive/80",

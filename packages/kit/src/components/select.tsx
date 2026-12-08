@@ -3,7 +3,7 @@
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
-import { composeRefs, useOverflowTitle } from "../lib/text"
+import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
 
@@ -20,11 +20,13 @@ function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
 }
 
 function SelectValue({ className, ref, ...props }: SelectPrimitive.Value.Props) {
-  // The value is one line ending in an ellipsis; while it is cut, it carries its full text as a title.
-  const titleRef = useOverflowTitle<HTMLSpanElement>()
+  // The value is one line ending in an ellipsis; while it is cut, it carries its full text as a
+  // title, unless the caller passed one.
+  const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
+  const composedRef = useComposedRefs(titleRef, ref)
   return (
     <SelectPrimitive.Value
-      ref={composeRefs(titleRef, ref)}
+      ref={composedRef}
       data-slot="select-value"
       className={cn("pk-select-value", className)}
       {...props}

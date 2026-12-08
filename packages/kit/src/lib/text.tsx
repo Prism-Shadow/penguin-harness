@@ -10,10 +10,37 @@ export function textOf(children: React.ReactNode): string | undefined {
 }
 
 /**
- * Wraps each run of text children in a truncating span that carries the run as its `title`, so a
- * label that ends in an ellipsis still exposes its full text (api-spec 7.2). Elements pass through.
+ * One run of label text that ends in an ellipsis. While it is cut, it carries its full text as a
+ * `title` (api-spec 7.2); a run that fits has no title, so hovering it repeats nothing.
  */
-export function truncateText(children: React.ReactNode, className = "min-w-0 truncate") {
+function TruncatedText({
+  className,
+  children,
+  titled,
+}: {
+  className: string
+  children: string
+  titled: boolean
+}) {
+  const ref = useOverflowTitle<HTMLSpanElement>({ enabled: titled })
+  return (
+    <span ref={ref} className={className}>
+      {children}
+    </span>
+  )
+}
+
+/**
+ * Wraps each run of text children in a truncating span that, while the run is cut, carries it as
+ * its `title`, so a label that ends in an ellipsis still exposes its full text (api-spec 7.2).
+ * Elements pass through. Pass `titled: false` when the part already has a caller's `title`: the
+ * inner span's would hide it.
+ */
+export function truncateText(
+  children: React.ReactNode,
+  className = "min-w-0 truncate",
+  { titled = true }: { titled?: boolean } = {}
+) {
   const out: React.ReactNode[] = []
   let run: (string | number)[] = []
   const flush = () => {
@@ -21,9 +48,9 @@ export function truncateText(children: React.ReactNode, className = "min-w-0 tru
     run = []
     if (text.trim() === "") return
     out.push(
-      <span key={`text-${out.length}`} className={className} title={text}>
+      <TruncatedText key={`text-${out.length}`} className={className} titled={titled}>
         {text}
-      </span>
+      </TruncatedText>
     )
   }
   // toArray drops null/boolean children and keys the elements, so the result renders as a list.
@@ -42,18 +69,38 @@ export function truncateText(children: React.ReactNode, className = "min-w-0 tru
  * A ref for an element whose text may end in an ellipsis: while it (or, with `deep`, a descendant
  * span) overflows, the element carries the cut text as its `title` (api-spec 7.2). Re-checks on
  * resize and on text changes.
+ *
+ * A caller's own `title` always wins: pass it as `title` and the hook leaves the attribute alone.
+ * With `enabled: false` (for example while a tooltip already carries the label) it sets nothing.
+ * It only ever removes a title it set itself. With `lines`, a line clamp that cuts the text
+ * counts as overflow too.
  */
-export function useOverflowTitle<T extends HTMLElement>({ deep = false }: { deep?: boolean } = {}) {
+export function useOverflowTitle<T extends HTMLElement>({
+  deep = false,
+  enabled = true,
+  lines = false,
+  title,
+}: { deep?: boolean; enabled?: boolean; lines?: boolean; title?: string } = {}) {
   const ref = React.useRef<T>(null)
+  const active = enabled && title == null
   React.useEffect(() => {
     const el = ref.current
-    if (!el) return
-    const cut = (node: HTMLElement) => node.scrollWidth > node.clientWidth + 1
+    if (!el || !active) return
+    // The title this hook set, if any; it removes only that, never a caller's.
+    let owned: string | null = null
+    const cut = (node: HTMLElement) =>
+      node.scrollWidth > node.clientWidth + 1 ||
+      (lines && node.scrollHeight > node.clientHeight + 1)
     const update = () => {
       const over = cut(el) ? el : deep ? Array.from(el.querySelectorAll("span")).find(cut) : undefined
       const text = over?.textContent?.trim()
-      if (text) el.title = text
-      else el.removeAttribute("title")
+      if (text) {
+        if (el.title !== text) el.title = text
+        owned = text
+      } else if (owned != null) {
+        if (el.getAttribute("title") === owned) el.removeAttribute("title")
+        owned = null
+      }
     }
     update()
     const resize = new ResizeObserver(update)
@@ -63,9 +110,16 @@ export function useOverflowTitle<T extends HTMLElement>({ deep = false }: { deep
     return () => {
       resize.disconnect()
       text.disconnect()
+      if (owned != null && el.getAttribute("title") === owned) el.removeAttribute("title")
     }
-  }, [deep])
+  }, [deep, lines, active])
   return ref
+}
+
+/** Combines refs into one callback ref that stays the same while the refs do. */
+export function useComposedRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return React.useCallback(composeRefs(...refs), refs)
 }
 
 /** Combines refs into one callback ref. */

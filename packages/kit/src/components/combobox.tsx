@@ -242,7 +242,7 @@ function ComboboxChip({
       )}
       {...props}
     >
-      {truncateText(children)}
+      {truncateText(children, undefined, { titled: props.title == null })}
       {showRemove && (
         <ComboboxPrimitive.ChipRemove
           render={<Button variant="ghost" size="icon-xs" />}

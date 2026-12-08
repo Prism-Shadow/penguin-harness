@@ -39,7 +39,7 @@ function Badge({
       {
         className: cn(badgeVariants({ variant }), className),
         // A badge never grows past its container: its text ends in an ellipsis, with a tooltip.
-        children: truncateText(children),
+        children: truncateText(children, undefined, { titled: props.title == null }),
       },
       props
     ),

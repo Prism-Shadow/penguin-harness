@@ -3,7 +3,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react"
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { composeRefs, useOverflowTitle } from "../lib/text"
+import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -56,10 +56,11 @@ function CodeBlockHeader({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function CodeBlockTitle({ className, ref, ...props }: React.ComponentProps<"div">) {
-  const titleRef = useOverflowTitle<HTMLDivElement>()
+  const titleRef = useOverflowTitle<HTMLDivElement>({ title: props.title })
+  const composedRef = useComposedRefs(titleRef, ref)
   return (
     <div
-      ref={composeRefs(titleRef, ref)}
+      ref={composedRef}
       data-slot="code-block-title"
       className={cn(
         "pk-code-block-title min-w-0 truncate [&_svg]:pointer-events-none [&_svg]:inline-block [&_svg]:align-middle",

@@ -413,7 +413,7 @@ function SidebarGroupLabel({
           className
         ),
         // One line: a long label ends in an ellipsis and keeps its full text as a title.
-        children: truncateText(children),
+        children: truncateText(children, undefined, { titled: props.title == null }),
       },
       props
     ),
@@ -521,8 +521,13 @@ function SidebarMenuButton({
   } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const { isMobile, state } = useSidebar()
   // The label span truncates (shadcn's [&>span:last-child]:truncate); while cut, the button
-  // carries the full label as a title.
-  const titleRef = useOverflowTitle<HTMLButtonElement>({ deep: true })
+  // carries the full label as a title. Collapsed to icons with a tooltip, the tooltip already
+  // carries the label, so a native title would only show a second one.
+  const titleRef = useOverflowTitle<HTMLButtonElement>({
+    deep: true,
+    title: props.title,
+    enabled: !(tooltip && state === "collapsed" && !isMobile),
+  })
   const comp = useRender({
     defaultTagName: "button",
     ref: titleRef,
@@ -609,7 +614,7 @@ function SidebarMenuBadge({
       )}
       {...props}
     >
-      {truncateText(children)}
+      {truncateText(children, undefined, { titled: props.title == null })}
     </div>
   )
 }
