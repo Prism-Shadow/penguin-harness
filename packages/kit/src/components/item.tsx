@@ -2,6 +2,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { textOf, truncateText } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Separator } from "./separator"
@@ -143,31 +144,6 @@ function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-/** Wraps each run of text children in a truncating span, so a long title ends in an ellipsis. */
-function truncateText(children: React.ReactNode) {
-  const out: React.ReactNode[] = []
-  let run: (string | number)[] = []
-  const flush = () => {
-    if (run.length === 0) return
-    out.push(
-      <span key={`text-${out.length}`} className="min-w-0 truncate">
-        {run.join("")}
-      </span>
-    )
-    run = []
-  }
-  // toArray drops null/boolean children and keys the elements, so the result renders as a list.
-  for (const child of React.Children.toArray(children)) {
-    if (typeof child === "string" || typeof child === "number") run.push(child)
-    else {
-      flush()
-      out.push(child)
-    }
-  }
-  flush()
-  return out
-}
-
 function ItemTitle({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -187,6 +163,8 @@ function ItemDescription({ className, ...props }: React.ComponentProps<"p">) {
   return (
     <p
       data-slot="item-description"
+      // Clamped to two lines: plain-text descriptions keep their full text as a tooltip.
+      title={textOf(props.children)}
       className={cn(
         "pk-item-description line-clamp-2 font-normal [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
         className

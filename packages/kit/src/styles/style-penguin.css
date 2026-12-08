@@ -813,12 +813,13 @@
     @apply gap-2;
   }
 
+  /* Separators make the group a ruled list: the rows' own padding is the spacing, not gap + margin. */
   .pk-item-group {
-    @apply gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2;
+    @apply gap-4 has-data-[size=sm]:gap-2.5 has-data-[size=xs]:gap-2 has-[>[data-slot=item-separator]]:gap-0;
   }
 
   .pk-item-separator {
-    @apply my-2;
+    @apply my-2 in-data-[slot=item-group]:my-0;
   }
 
   /* MARK: Kbd */
