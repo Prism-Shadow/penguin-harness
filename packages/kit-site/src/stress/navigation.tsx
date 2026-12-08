@@ -62,8 +62,8 @@ const normal = {
     tabBody: "The agent edited 4 files and is waiting for you to approve a shell command.",
     crumbs: ["Projects", "penguin-harness", "Sessions"],
     current: "Fix flaky e2e in session list",
-    page: 2,
-    pages: 12,
+    page: 5,
+    pages: 15,
     previous: "Previous",
     next: "Next",
     summary: (from: string, to: string, total: string) => `Showing ${from}–${to} of ${total} sessions`,
@@ -102,8 +102,8 @@ const normal = {
     tabBody: "智能体修改了 4 个文件，正在等你批准一条 Shell 命令。",
     crumbs: ["项目", "penguin-harness", "会话"],
     current: "修复会话列表中不稳定的 e2e 测试",
-    page: 2,
-    pages: 12,
+    page: 5,
+    pages: 15,
     previous: "上一页",
     next: "下一页",
     summary: (from: string, to: string, total: string) => `第 ${from}–${to} 个，共 ${total} 个会话`,
@@ -289,12 +289,16 @@ export default function NavigationStress() {
               <PaginationItem>
                 <PaginationPrevious href="#" text={c.previous} />
               </PaginationItem>
-              <PaginationItem>
-                <PaginationLink href="#">{fmt(1)}</PaginationLink>
-              </PaginationItem>
-              <PaginationItem>
-                <PaginationEllipsis />
-              </PaginationItem>
+              {c.page > 2 ? (
+                <>
+                  <PaginationItem>
+                    <PaginationLink href="#">{fmt(1)}</PaginationLink>
+                  </PaginationItem>
+                  <PaginationItem>
+                    <PaginationEllipsis />
+                  </PaginationItem>
+                </>
+              ) : null}
               <PaginationItem>
                 <PaginationLink href="#">{fmt(c.page - 1)}</PaginationLink>
               </PaginationItem>
@@ -306,6 +310,11 @@ export default function NavigationStress() {
               <PaginationItem>
                 <PaginationLink href="#">{fmt(c.page + 1)}</PaginationLink>
               </PaginationItem>
+              {c.page + 1 < c.pages ? (
+                <PaginationItem>
+                  <PaginationEllipsis />
+                </PaginationItem>
+              ) : null}
               <PaginationItem>
                 <PaginationNext href="#" text={c.next} />
               </PaginationItem>
