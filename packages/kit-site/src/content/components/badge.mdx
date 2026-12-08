@@ -20,7 +20,7 @@ import { Badge } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<Badge variant="default | outline | secondary | destructive">Badge</Badge>
+<Badge variant="default | outline | secondary | destructive | success | warning | info">Badge</Badge>
 ```
 
 ## Variants
@@ -47,9 +47,9 @@ Use the `render` prop to render a link as a badge.
 
 <ComponentPreview name="badge-link" />
 
-## Custom Colors
+## Status
 
-You can customize the colors of a badge by adding custom classes such as `bg-green-50 dark:bg-green-800` to the `Badge` component.
+Use `variant="success"`, `"warning"`, `"info"` or `"destructive"` for a status. Prefer these over palette classes: they follow the theme and keep text contrast above 4.5:1 in both modes.
 
 <ComponentPreview name="badge-colors" />
 
@@ -61,5 +61,5 @@ The `Badge` component displays a badge or a component that looks like a badge.
 
 | Prop        | Type                                                                          | Default     |
 | ----------- | ----------------------------------------------------------------------------- | ----------- |
-| `variant`   | `"default" \| "secondary" \| "destructive" \| "outline" \| "ghost" \| "link"` | `"default"` |
+| `variant`   | `"default" \| "secondary" \| "destructive" \| "success" \| "warning" \| "info" \| "outline" \| "ghost" \| "link"` | `"default"` |
 | `className` | `string`                                                                      | -           |

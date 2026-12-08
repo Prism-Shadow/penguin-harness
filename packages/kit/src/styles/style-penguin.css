@@ -125,6 +125,20 @@
     @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-destructive dark:bg-destructive/20;
   }
 
+  /* Status badges: a 12% tint of the status hue with text pulled 30% toward ink, so every pair
+     stays above 4.5:1 on the canvas, card and popover in both modes (warning included). */
+  .pk-badge-variant-success {
+    @apply bg-success/12 text-[color-mix(in_oklab,var(--success)_70%,var(--foreground))] [a]:hover:bg-success/20;
+  }
+
+  .pk-badge-variant-warning {
+    @apply bg-warning/12 text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))] [a]:hover:bg-warning/20;
+  }
+
+  .pk-badge-variant-info {
+    @apply bg-info/12 text-[color-mix(in_oklab,var(--info)_70%,var(--foreground))] [a]:hover:bg-info/20;
+  }
+
   .pk-badge-variant-ghost {
     @apply hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50;
   }
