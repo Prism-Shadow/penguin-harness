@@ -953,6 +953,11 @@
     @apply gap-0.5;
   }
 
+  /* A page number can be any length: the link keeps its 32px square as a minimum and grows. */
+  .pk-pagination-link.pk-button-size-icon {
+    @apply w-auto min-w-8 px-1.5 tabular-nums;
+  }
+
   .pk-pagination-ellipsis {
     @apply size-8 items-center justify-center [&_svg:not([class*='size-'])]:size-4;
   }
