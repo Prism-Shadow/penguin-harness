@@ -159,7 +159,7 @@
   --code: var(--surface);
   --code-foreground: var(--foreground);
   --code-highlight: oklch(0.94 0.012 250);
-  --code-number: oklch(0.6 0.015 257);
+  --code-number: oklch(0.52 0.015 257);
   --selection: oklch(0.86 0.06 248);
   --selection-foreground: var(--foreground);
   /* Scrim behind modal surfaces: ink, so it tints the snow canvas instead of greying it. */
@@ -212,7 +212,7 @@
 
   --surface: oklch(0.205 0.016 258);
   --code-highlight: oklch(0.27 0.02 255);
-  --code-number: oklch(0.62 0.015 252);
+  --code-number: oklch(0.67 0.015 252);
   --selection: oklch(0.42 0.09 248);
   --overlay: oklch(0.1 0.02 258 / 0.55);
 

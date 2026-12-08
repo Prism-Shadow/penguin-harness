@@ -126,7 +126,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 - Invalid is a destructive border at rest, with no halo. The ring turns destructive only while the invalid control has focus.
 - Hover changes the fill one step. It never moves anything.
 - Press scales the control to 0.98 over 100ms. Keyboard activation does not animate.
-- Selected items in navigation get the **gold marker**: a 2px gold bar on the leading edge, plus the `accent` fill.
+- Selected items in navigation get the **gold marker**: a 2px gold bar on the leading edge, plus the `accent` fill. The marker is decorative: the fill and the medium weight carry the selected state on their own, so the gold bar is exempt from the 3:1 non-text contrast rule (it measures 1.5:1 on the accent in light) and is never the only cue.
 - Disabled is 50% opacity with no pointer events.
 
 ## Motion

@@ -126,7 +126,7 @@ function AttachmentDescription({
       ref={composedRef}
       data-slot="attachment-description"
       className={cn(
-        "pk-attachment-description block min-w-0 truncate text-muted-foreground group-data-[state=error]/attachment:text-destructive/80",
+        "pk-attachment-description block min-w-0 truncate text-muted-foreground group-data-[state=error]/attachment:text-destructive",
         "max-w-full",
         className
       )}
