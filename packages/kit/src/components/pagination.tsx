@@ -1,14 +1,16 @@
 import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-react"
 import * as React from "react"
 import { cn } from "../lib/utils"
+import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
 
 function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
+  const t = useKitStrings()
   return (
     <nav
       role="navigation"
-      aria-label="pagination"
+      aria-label={t.pagination}
       data-slot="pagination"
       className={cn(
         "pk-pagination mx-auto flex w-full justify-center",
@@ -67,19 +69,20 @@ function PaginationLink({
 
 function PaginationPrevious({
   className,
-  text = "Previous",
+  text,
   ...props
 }: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
+  const t = useKitStrings()
   return (
     <PaginationLink
-      aria-label="Go to previous page"
+      aria-label={t.goToPreviousPage}
       size="default"
       className={cn("pk-pagination-previous", className)}
       {...props}
     >
       <ChevronLeftIcon data-icon="inline-start" className="pk-rtl-flip" />
       <span className="pk-pagination-previous-text hidden sm:block">
-        {text}
+        {text ?? t.previous}
       </span>
     </PaginationLink>
   )
@@ -87,17 +90,18 @@ function PaginationPrevious({
 
 function PaginationNext({
   className,
-  text = "Next",
+  text,
   ...props
 }: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
+  const t = useKitStrings()
   return (
     <PaginationLink
-      aria-label="Go to next page"
+      aria-label={t.goToNextPage}
       size="default"
       className={cn("pk-pagination-next", className)}
       {...props}
     >
-      <span className="pk-pagination-next-text hidden sm:block">{text}</span>
+      <span className="pk-pagination-next-text hidden sm:block">{text ?? t.next}</span>
       <ChevronRightIcon data-icon="inline-end" className="pk-rtl-flip" />
     </PaginationLink>
   )
@@ -107,6 +111,7 @@ function PaginationEllipsis({
   className,
   ...props
 }: React.ComponentProps<"span">) {
+  const t = useKitStrings()
   return (
     <span
       aria-hidden
@@ -118,7 +123,7 @@ function PaginationEllipsis({
       {...props}
     >
       <MoreHorizontalIcon />
-      <span className="sr-only">More pages</span>
+      <span className="sr-only">{t.morePages}</span>
     </span>
   )
 }

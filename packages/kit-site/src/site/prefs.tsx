@@ -1,4 +1,5 @@
 import * as React from "react"
+import { KitProvider } from "@prismshadow/penguin-kit"
 
 export type Mode = "light" | "dark" | "system"
 export type Lang = "zh" | "en"
@@ -79,4 +80,10 @@ export function usePrefs(): Prefs {
   const prefs = React.useContext(PrefsContext)
   if (!prefs) throw new Error("usePrefs outside PrefsProvider")
   return prefs
+}
+
+/** Speaks the kit's own strings (Close, Loading, …) in the site's language. */
+export function PrefsKitProvider({ children }: { children: React.ReactNode }) {
+  const { lang } = usePrefs()
+  return <KitProvider locale={lang}>{children}</KitProvider>
 }

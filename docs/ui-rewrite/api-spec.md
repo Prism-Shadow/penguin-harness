@@ -54,7 +54,7 @@ Reviewers check every component against this page. A finding that cites a rule h
 
 ## 7. Copy and i18n
 
-1. The kit holds no product copy. Every user-visible default string (`Close`, `Copy`, `Loading`) comes from `KitProvider`'s `strings`, with English defaults and a Chinese set shipped beside them.
+1. The kit holds no product copy. Every user-visible default string (`Close`, `Copy`, `Loading`, sr-only and `aria-label` text included) comes from `KitProvider`: `<KitProvider locale="zh" strings={{ close: "…" }}>`. A part reads it with `useKitStrings()`; without a provider the kit speaks English. The built-in dictionaries are exported as `kitStrings.en` / `kitStrings.zh`. A prop that carries the same text (`title`, `text`, children) still wins over the dictionary.
 2. Text never truncates silently: a truncated label gets a tooltip with the full text.
 
 ## 8. Files per component

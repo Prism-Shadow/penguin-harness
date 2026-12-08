@@ -1,0 +1,140 @@
+"use client"
+
+import * as React from "react"
+
+/**
+ * Every user-visible default string the kit renders on its own: sr-only labels, aria-labels and
+ * default button text. Props that take the same text (`title`, `text`, children) still win.
+ */
+interface KitStrings {
+  /** Close button of dialogs, sheets and the dialog footer. */
+  close: string
+  /** Close button of a toast. */
+  closeToast: string
+  /** Spinner's accessible name. */
+  loading: string
+  /** Default title of a `toast.promise` that rejects without an `error` option. */
+  somethingWentWrong: string
+  copy: string
+  copied: string
+  commandPalette: string
+  commandPaletteDescription: string
+  sidebar: string
+  sidebarDescription: string
+  toggleSidebar: string
+  breadcrumb: string
+  more: string
+  pagination: string
+  previous: string
+  next: string
+  goToPreviousPage: string
+  goToNextPage: string
+  morePages: string
+  carousel: string
+  slide: string
+  previousSlide: string
+  nextSlide: string
+  scrollToEnd: string
+  scrollToStart: string
+  skip: string
+  submit: string
+}
+
+type KitLocale = "en" | "zh"
+
+const en: KitStrings = {
+  close: "Close",
+  closeToast: "Close notification",
+  loading: "Loading",
+  somethingWentWrong: "Something went wrong",
+  copy: "Copy",
+  copied: "Copied",
+  commandPalette: "Command palette",
+  commandPaletteDescription: "Search for a command to run.",
+  sidebar: "Sidebar",
+  sidebarDescription: "Displays the mobile sidebar.",
+  toggleSidebar: "Toggle sidebar",
+  breadcrumb: "Breadcrumb",
+  more: "More",
+  pagination: "Pagination",
+  previous: "Previous",
+  next: "Next",
+  goToPreviousPage: "Go to previous page",
+  goToNextPage: "Go to next page",
+  morePages: "More pages",
+  carousel: "carousel",
+  slide: "slide",
+  previousSlide: "Previous slide",
+  nextSlide: "Next slide",
+  scrollToEnd: "Scroll to end",
+  scrollToStart: "Scroll to start",
+  skip: "Skip",
+  submit: "Submit",
+}
+
+const zh: KitStrings = {
+  close: "关闭",
+  closeToast: "关闭通知",
+  loading: "加载中",
+  somethingWentWrong: "出错了",
+  copy: "复制",
+  copied: "已复制",
+  commandPalette: "命令面板",
+  commandPaletteDescription: "搜索要执行的命令。",
+  sidebar: "侧边栏",
+  sidebarDescription: "显示移动端侧边栏。",
+  toggleSidebar: "展开或收起侧边栏",
+  breadcrumb: "面包屑",
+  more: "更多",
+  pagination: "分页",
+  previous: "上一页",
+  next: "下一页",
+  goToPreviousPage: "转到上一页",
+  goToNextPage: "转到下一页",
+  morePages: "更多页",
+  carousel: "轮播",
+  slide: "幻灯片",
+  previousSlide: "上一张",
+  nextSlide: "下一张",
+  scrollToEnd: "滚动到底部",
+  scrollToStart: "滚动到顶部",
+  skip: "跳过",
+  submit: "提交",
+}
+
+/** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */
+const kitStrings: Record<KitLocale, KitStrings> = { en, zh }
+
+const KitStringsContext = React.createContext<KitStrings>(en)
+
+/**
+ * Sets the language of the kit's own strings. Without a provider the kit speaks English.
+ *
+ * ```tsx
+ * <KitProvider locale="zh">…</KitProvider>
+ * <KitProvider locale="en" strings={{ close: "Dismiss" }}>…</KitProvider>
+ * ```
+ */
+function KitProvider({
+  locale = "en",
+  strings,
+  children,
+}: {
+  locale?: KitLocale
+  /** Overrides on top of the `locale` dictionary. */
+  strings?: Partial<KitStrings>
+  children?: React.ReactNode
+}) {
+  const value = React.useMemo(
+    () => (strings ? { ...kitStrings[locale], ...strings } : kitStrings[locale]),
+    [locale, strings]
+  )
+  return <KitStringsContext.Provider value={value}>{children}</KitStringsContext.Provider>
+}
+
+/** The kit strings in effect: the nearest `KitProvider`'s, or English. */
+function useKitStrings(): KitStrings {
+  return React.useContext(KitStringsContext)
+}
+
+export { KitProvider, kitStrings, useKitStrings, type KitLocale, type KitStrings }

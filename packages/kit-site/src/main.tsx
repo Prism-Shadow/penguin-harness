@@ -11,7 +11,7 @@ import { HomePage } from "./pages/home"
 import { TokensPage } from "./pages/tokens"
 import { ExampleView, isBlockExample, SiteToaster } from "./site/component-preview"
 import { DocsSidebar } from "./site/docs-sidebar"
-import { PrefsProvider } from "./site/prefs"
+import { PrefsKitProvider, PrefsProvider } from "./site/prefs"
 import { SiteHeader } from "./site/site-header"
 import { StressIndex, StressRoute } from "./site/stress"
 
@@ -55,6 +55,7 @@ function ViewPage() {
 function App() {
   return (
     <PrefsProvider>
+      <PrefsKitProvider>
       <TooltipProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL}>
           <Routes>
@@ -76,6 +77,7 @@ function App() {
         </BrowserRouter>
         <SiteToaster />
       </TooltipProvider>
+      </PrefsKitProvider>
     </PrefsProvider>
   )
 }

@@ -4,6 +4,7 @@ import { CheckIcon, CopyIcon } from "lucide-react"
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/utils"
+import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
 
@@ -90,6 +91,7 @@ function CodeBlockCopyButton({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button> & { value: string }) {
+  const t = useKitStrings()
   const [copied, setCopied] = React.useState(false)
 
   React.useEffect(() => {
@@ -108,7 +110,7 @@ function CodeBlockCopyButton({
         data-copied={copied || undefined}
         variant={variant}
         size={size}
-        aria-label={copied ? "Copied" : "Copy"}
+        aria-label={copied ? t.copied : t.copy}
         className={cn("pk-code-block-copy-button", className)}
         onClick={(event) => {
           onClick?.(event)
@@ -126,7 +128,7 @@ function CodeBlockCopyButton({
         )}
       </Button>
       <span aria-live="polite" className="sr-only">
-        {copied ? "Copied" : ""}
+        {copied ? t.copied : ""}
       </span>
     </>
   )
