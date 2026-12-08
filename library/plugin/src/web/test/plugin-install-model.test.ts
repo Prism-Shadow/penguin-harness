@@ -332,6 +332,48 @@ describe("a plugin on the server", () => {
   });
 });
 
+describe("the guide's Agents of one name", () => {
+  it("tells namesakes apart by their ids", async () => {
+    const named = (agentId: string) => ({ agentId, name: "On-call" }) as AgentSummary;
+    await show(
+      props({
+        row: installedRow,
+        status: "installed",
+        targets: [
+          { key: "alpha", agent: named("alpha"), machine: null },
+          { key: "beta", agent: named("beta"), machine: null },
+          { key: "writer", agent: agent("writer"), machine: null },
+        ],
+      }),
+    );
+    await click(installControl(en.skills.install)!);
+    await next();
+    const names = [...dialog()!.querySelectorAll('input[type="checkbox"]')].map((box) =>
+      box.getAttribute("aria-label"),
+    );
+    expect(names).toEqual(["On-call alpha", "On-call beta", "writer"]);
+    expect(dialog()!.textContent).toContain("alpha");
+  });
+});
+
+describe("the detail of a plugin an admin put on the server", () => {
+  it("offers an admin its removal from the server, which the page confirms", async () => {
+    const onServerUninstall = vi.fn();
+    await show(props({ row: installedRow, status: "installed", onServerUninstall }));
+    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    await click(buttonNamed(`${words.uninstallServer} computer-use`)!);
+    expect(onServerUninstall).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers a member no removal from the server", async () => {
+    await show(
+      props({ row: installedRow, status: "installed", isAdmin: false, onServerUninstall: vi.fn() }),
+    );
+    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    expect(buttonNamed(`${words.uninstallServer} computer-use`)).toBeUndefined();
+  });
+});
+
 describe("a shipped Skill with a Project server module", () => {
   const row = (state: NonNullable<PluginRow["module"]>["state"]): PluginRow => ({
     ...installedRow,
@@ -343,6 +385,23 @@ describe("a shipped Skill with a Project server module", () => {
     await show(props({ row: row("none"), onInstallServer: apply }));
     await click(installControl(en.skills.install)!);
     expect(dialog()!.querySelector('[role="progressbar"]')).toBeNull();
+    await next();
+    await click(buttonWithText(en.skills.install, dialog()!)!);
+    expect(apply).toHaveBeenCalledOnce();
+  });
+  it("enables the server module even when every Agent already has the Skill", async () => {
+    const apply = vi.fn();
+    await show(
+      props({
+        row: row("none"),
+        onInstallServer: apply,
+        usage: { usedBy: ["helper"], behind: [] },
+        onOpenChat: vi.fn(),
+      }),
+    );
+    // The row offers Open (an Agent has the Skill); the detail's Install opens the guide.
+    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    await click(buttonNamed(`${en.skills.install} computer-use`)!);
     await next();
     await click(buttonWithText(en.skills.install, dialog()!)!);
     expect(apply).toHaveBeenCalledOnce();

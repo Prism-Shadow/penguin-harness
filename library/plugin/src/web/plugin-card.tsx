@@ -681,6 +681,28 @@ export function PluginCard(props: PluginCardProps) {
         );
       }
     }
+    // The package's removal from the server, a non-shipped one's: the page confirms it first,
+    // naming the Agents that lose it.
+    if (
+      where === "hero" &&
+      props.isAdmin &&
+      onServer &&
+      !builtIn &&
+      props.onServerUninstall !== undefined
+    ) {
+      const label = S.plugins.installModel.uninstallServer;
+      out.push(
+        <EntityCardAction
+          key="server-uninstall"
+          glyph={ICONS.trash}
+          label={label}
+          name={`${label} ${row.name}`}
+          words={words}
+          disabled={props.busy || props.blocked}
+          onClick={props.onServerUninstall}
+        />,
+      );
+    }
     if (props.onRepair != null && row.module?.unsatisfied !== undefined) {
       out.push(
         <EntityCardAction

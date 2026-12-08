@@ -14,10 +14,10 @@ The header keeps the search box, a list / cards switch beside it (two icon butto
 Install opens a guide in four steps:
 
 1. About: the icon, publisher, version, description and what the plugin adds.
-2. Location: the Agents to install it on. It starts on the Agents the last install went to, else the current Agent. Several can be chosen, and a new blank Agent can be created there.
+2. Location: the Agents to install it on. It starts on the Agents the last install went to, else the current Agent. Several can be chosen, Agents of one name show their ids, and a new blank Agent can be created there. When the server's part still has to run, Install may run it alone, with no Agent chosen.
 3. Install: the server install first when needed, with its staged progress, then each Agent in turn.
 4. Done: Open goes straight to the plugin.
 
 Open uses the Agent that most recently installed the plugin in this browser, else the current Agent. A plugin with a workbench opens that workbench; one without starts a new chat with that Agent. The browser keeps a small per-Project record of installs for this, under a new local storage key.
 
-The detail gains an 「Installed on」 section listing the Agents that carry the plugin, each with Update, Set up and Uninstall (confirmed). The old install sheet's Agent list with its radio buttons is gone. The UI package adds `StoreList`, `StoreRow` and `StepTrail`, with specimens on the gallery's showcase board, and `useShowcaseLayout` takes a default layout.
+The detail gains an 「Installed on」 section listing the Agents that carry the plugin, each with Update, Set up and Uninstall (confirmed). An admin's Uninstall from server, for a package an admin installed, sits with the detail's other server actions. The old install sheet's Agent list with its radio buttons is gone. The UI package adds `StoreList`, `StoreRow` and `StepTrail`, with specimens on the gallery's showcase board, and `useShowcaseLayout` takes a default layout.

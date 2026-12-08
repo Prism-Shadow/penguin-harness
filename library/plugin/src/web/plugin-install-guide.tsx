@@ -344,46 +344,58 @@ export function InstallGuide(props: InstallGuideProps) {
               aria-label={words.steps.location}
               className="max-h-44 divide-y divide-line-muted overflow-y-auto rounded-lg border border-line"
             >
-              {props.targets.map((t) => (
-                <li
-                  key={t.key}
-                  className={t.held !== null && t.machine !== null ? "opacity-60" : ""}
-                >
-                  <label className="flex items-center gap-2 px-3 py-2">
-                    <Checkbox
-                      checked={t.installed || chosen.includes(t.key)}
-                      disabled={t.installed || t.held !== null}
-                      aria-label={
-                        t.machine === null ? t.name : `${t.name} ${S.chat.machineTag(t.machine)}`
-                      }
-                      onChange={(on) => toggle(t.key, on)}
-                    />
-                    <AgentAvatar
-                      id={t.agentId}
-                      size={22}
-                      className="shrink-0 rounded"
-                      src={t.avatarSrc}
-                    />
-                    <span className="min-w-0 flex-1 truncate text-fg">{t.name}</span>
-                    {t.machine !== null && (
-                      <span className="max-w-[35%] truncate text-xs text-fg-muted">
-                        {S.chat.machineTag(t.machine)}
+              {props.targets.map((t) => {
+                // Namesakes carry their id, in words and in the name read out.
+                const twin = props.targets.some(
+                  (other) => other.key !== t.key && other.name === t.name,
+                );
+                const label = [
+                  t.name,
+                  ...(twin ? [t.agentId] : []),
+                  ...(t.machine !== null ? [S.chat.machineTag(t.machine)] : []),
+                ].join(" ");
+                return (
+                  <li
+                    key={t.key}
+                    className={t.held !== null && t.machine !== null ? "opacity-60" : ""}
+                  >
+                    <label className="flex items-center gap-2 px-3 py-2">
+                      <Checkbox
+                        checked={t.installed || chosen.includes(t.key)}
+                        disabled={t.installed || t.held !== null}
+                        aria-label={label}
+                        onChange={(on) => toggle(t.key, on)}
+                      />
+                      <AgentAvatar
+                        id={t.agentId}
+                        size={22}
+                        className="shrink-0 rounded"
+                        src={t.avatarSrc}
+                      />
+                      <span className="min-w-0 flex-1 truncate text-fg">
+                        {t.name}
+                        {twin && <span className="ml-2 text-xs text-fg-muted">{t.agentId}</span>}
                       </span>
-                    )}
-                    {t.installed ? (
-                      <span className="shrink-0 text-xs text-fg-muted">
-                        {words.alreadyInstalled}
-                      </span>
-                    ) : (
-                      t.held !== null && (
-                        <span className="max-w-[40%] shrink-0 truncate text-xs text-fg-muted">
-                          {t.held}
+                      {t.machine !== null && (
+                        <span className="max-w-[35%] truncate text-xs text-fg-muted">
+                          {S.chat.machineTag(t.machine)}
                         </span>
-                      )
-                    )}
-                  </label>
-                </li>
-              ))}
+                      )}
+                      {t.installed ? (
+                        <span className="shrink-0 text-xs text-fg-muted">
+                          {words.alreadyInstalled}
+                        </span>
+                      ) : (
+                        t.held !== null && (
+                          <span className="max-w-[40%] shrink-0 truncate text-xs text-fg-muted">
+                            {t.held}
+                          </span>
+                        )
+                      )}
+                    </label>
+                  </li>
+                );
+              })}
             </ul>
           )}
           {chosen.length > 0 && props.disclosure?.(chosen)}
@@ -396,7 +408,8 @@ export function InstallGuide(props: InstallGuideProps) {
             <Button
               size="sm"
               variant="primary"
-              disabled={chosen.length === 0 || (needsServer && props.blocked)}
+              // The server's part alone may be the install: every Agent may have it already.
+              disabled={needsServer ? props.blocked : chosen.length === 0}
               onClick={start}
             >
               {S.skills.install}
