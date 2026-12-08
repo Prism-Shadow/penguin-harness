@@ -54,7 +54,7 @@ export function DropdownMenuDemo() {
           </DropdownMenuSub>
           <DropdownMenuItem>
             New Team
-            <DropdownMenuShortcut>⌘+T</DropdownMenuShortcut>
+            <DropdownMenuShortcut>⌘T</DropdownMenuShortcut>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
