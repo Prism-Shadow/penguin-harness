@@ -160,6 +160,7 @@ export default function AppSidebar() {
                         <SidebarMenuSubItem key={subIndex}>
                           <SidebarMenuSubButton
                             render={<a href={subItem.url} />}
+                            isActive={subItem.isActive}
                           >
                             <span>{subItem.title}</span>
                           </SidebarMenuSubButton>

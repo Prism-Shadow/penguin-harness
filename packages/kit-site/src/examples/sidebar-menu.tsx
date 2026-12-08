@@ -57,9 +57,9 @@ export default function AppSidebar() {
             <SidebarGroupLabel>Projects</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {projects.map((project) => (
+                {projects.map((project, index) => (
                   <SidebarMenuItem key={project.name}>
-                    <SidebarMenuButton render={<a href={project.url} />}>
+                    <SidebarMenuButton render={<a href={project.url} />} isActive={index === 0}>
                       <project.icon />
                       <span>{project.name}</span>
                     </SidebarMenuButton>

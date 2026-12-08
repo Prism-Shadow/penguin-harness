@@ -65,10 +65,11 @@ export default function AppSidebar() {
             <SidebarGroupLabel>Projects</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {projects.map((project) => (
+                {projects.map((project, index) => (
                   <SidebarMenuItem key={project.name}>
                     <SidebarMenuButton
                       render={<a href={project.url} />}
+                      isActive={index === 0}
                       className="group-has-[[data-state=open]]/menu-item:bg-sidebar-accent"
                     >
                       <project.icon />

@@ -33,7 +33,7 @@ export default function AppSidebar() {
             <SidebarGroupContent>
               <SidebarMenu>
                 <SidebarMenuItem>
-                  <SidebarMenuButton render={<a href="#" />}>
+                  <SidebarMenuButton render={<a href="#" />} isActive>
                     <FrameIcon />
                     <span>Design Engineering</span>
                   </SidebarMenuButton>

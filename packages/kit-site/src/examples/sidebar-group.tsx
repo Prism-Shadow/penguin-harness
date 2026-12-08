@@ -24,7 +24,7 @@ export default function AppSidebar() {
             <SidebarGroupContent>
               <SidebarMenu>
                 <SidebarMenuItem>
-                  <SidebarMenuButton>
+                  <SidebarMenuButton isActive>
                     <LifeBuoyIcon />
                     Support
                   </SidebarMenuButton>
