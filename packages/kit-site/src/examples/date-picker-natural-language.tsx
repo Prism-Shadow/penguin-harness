@@ -1,0 +1,147 @@
+"use client"
+
+import * as React from "react"
+import { CalendarIcon } from "lucide-react"
+
+import {
+  Calendar,
+  Field,
+  FieldDescription,
+  FieldLabel,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@prismshadow/penguin-kit"
+
+const weekdays = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+]
+
+function addDays(date: Date, days: number) {
+  const next = new Date(date)
+  next.setDate(next.getDate() + days)
+  return next
+}
+
+/**
+ * A small parser for the phrases people type into a schedule field: "today", "tomorrow",
+ * "in 3 days", "in 2 weeks", "next week", "friday", "next monday", or any date the browser can
+ * read. Swap in a library such as chrono-node for anything broader.
+ */
+function parseDate(input: string, now = new Date()): Date | undefined {
+  const text = input.trim().toLowerCase()
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  if (!text) return undefined
+  if (text === "today") return today
+  if (text === "tomorrow") return addDays(today, 1)
+  if (text === "next week") return addDays(today, 7)
+
+  const relative = /^in (\d+|a|an|one|two|three) (day|week|month)s?$/.exec(text)
+  if (relative) {
+    const words: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3 }
+    const count = words[relative[1]] ?? Number(relative[1])
+    if (relative[2] === "day") return addDays(today, count)
+    if (relative[2] === "week") return addDays(today, count * 7)
+    const month = new Date(today)
+    month.setMonth(month.getMonth() + count)
+    return month
+  }
+
+  const weekday = /^(next |this )?(\w+)$/.exec(text)
+  if (weekday) {
+    const index = weekdays.findIndex((day) => day.startsWith(weekday[2]) && weekday[2].length >= 3)
+    if (index !== -1) {
+      let days = (index - today.getDay() + 7) % 7 || 7
+      if (weekday[1] === "next " && days < 7) days += 7
+      return addDays(today, days)
+    }
+  }
+
+  const parsed = new Date(input)
+  return Number.isNaN(parsed.getTime()) ? undefined : parsed
+}
+
+function formatDate(date: Date | undefined) {
+  if (!date) return ""
+  return date.toLocaleDateString("en-US", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  })
+}
+
+export function DatePickerNaturalLanguage() {
+  const [open, setOpen] = React.useState(false)
+  const [value, setValue] = React.useState("In 2 days")
+  const [date, setDate] = React.useState<Date | undefined>(() => parseDate(value))
+
+  return (
+    <Field className="mx-auto max-w-xs">
+      <FieldLabel htmlFor="schedule-run">Schedule run</FieldLabel>
+      <InputGroup>
+        <InputGroupInput
+          id="schedule-run"
+          value={value}
+          placeholder="Tomorrow or next friday"
+          onChange={(event) => {
+            setValue(event.target.value)
+            const next = parseDate(event.target.value)
+            if (next) setDate(next)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown") {
+              event.preventDefault()
+              setOpen(true)
+            }
+          }}
+        />
+        <InputGroupAddon align="inline-end">
+          <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger
+              render={
+                <InputGroupButton
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Select date"
+                />
+              }
+            >
+              <CalendarIcon />
+            </PopoverTrigger>
+            <PopoverContent
+              className="w-auto overflow-hidden p-0"
+              align="end"
+              sideOffset={8}
+            >
+              <Calendar
+                mode="single"
+                selected={date}
+                captionLayout="dropdown"
+                defaultMonth={date}
+                onSelect={(next) => {
+                  setDate(next)
+                  setValue(formatDate(next))
+                  setOpen(false)
+                }}
+              />
+            </PopoverContent>
+          </Popover>
+        </InputGroupAddon>
+      </InputGroup>
+      <FieldDescription>
+        The cleanup session starts on{" "}
+        <span className="font-medium text-foreground">{formatDate(date)}</span>.
+      </FieldDescription>
+    </Field>
+  )
+}
