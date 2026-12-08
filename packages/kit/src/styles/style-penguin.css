@@ -428,8 +428,14 @@
     @apply bg-popover text-popover-foreground rounded-xl! p-1;
   }
 
+  /* The command palette is a keyboard toggle opened many times a day: it and its scrim appear
+     and leave at once, with no animation (review-animations: never animate keyboard actions). */
   .pk-command-dialog {
-    @apply rounded-xl!;
+    @apply rounded-xl! animate-none!;
+  }
+
+  [data-slot=dialog-portal]:has(> .pk-command-dialog) > .pk-dialog-overlay {
+    @apply animate-none!;
   }
 
   .pk-command-input-wrapper {
