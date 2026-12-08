@@ -64,6 +64,8 @@ export interface OrgHarness {
   agents: Set<string>;
   /** The plugin library and the Agents' installed copies, as the fake gateway answers them. */
   plugins: FakePlugins;
+  /** Closes the database and removes the harness's temporary data root. */
+  cleanup: () => Promise<void>;
 }
 
 /**
@@ -83,11 +85,7 @@ export interface FakePlugins {
 /** The version the fake library offers for every plugin an employee is hired with. */
 export const FAKE_LIBRARY_VERSION = "2026.09.14.1";
 
-/**
- * A fresh directory under the OS temp directory, one harness's data root. Nothing removes it
- * here: the suites are self-contained over their own stores, and what a test leaves is left
- * for the OS temp sweep — the same reading the other library suites take.
- */
+/** A fresh directory under the OS temp directory, one harness's data root; callers remove it in teardown. */
 export async function makeTempRoot(): Promise<string> {
   return fs.mkdtemp(path.join(os.tmpdir(), "penguin-library-organization-test-"));
 }
@@ -265,5 +263,9 @@ export async function makeOrgHarness(opts: {
     flags,
     agents: existingAgents,
     plugins,
+    cleanup: async () => {
+      db.close();
+      await fs.rm(root, { recursive: true, force: true });
+    },
   };
 }

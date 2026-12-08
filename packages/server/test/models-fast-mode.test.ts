@@ -5,7 +5,7 @@
  *   existing configs are untouched).
  * - A preset model takes the annotation too (it is the user's; the catalog never presets it).
  *
- * The non-boolean shape check is the model domain package's suite.
+ * - A non-boolean value is a 400.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ModelsResponse, ProjectCreateResponse } from "../src/api/types.js";
@@ -80,5 +80,12 @@ describe("models fast-mode annotation", () => {
     expect(put.status).toBe(200);
     const body = (await put.json()) as ModelsResponse;
     expect(body.models[0]!.fastMode).toBe(true);
+  });
+
+  it("rejects a non-boolean fastMode with 400", async () => {
+    const put = await owner.put(`/api/projects/${projectId}/models`, {
+      models: [{ provider: "custom", modelId: "fast-model", fastMode: "yes" }],
+    });
+    expect(put.status).toBe(400);
   });
 });

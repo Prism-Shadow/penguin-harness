@@ -6,6 +6,8 @@
  * closes them (1012) once it is up, and the browser's client comes back to it. Left open
  * across a push, a socket kept dispatching into the replaced shell — local routes still
  * answered, every call through a machine hung without a word.
+ * Given an API socket reference with no callable revocation check, attachment closes it
+ * with an upgrade message and serves no API calls.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import type { WebSocket } from "ws";
@@ -56,6 +58,29 @@ describe("the API socket across a swap", () => {
   let t: TestApp;
   afterEach(async () => {
     await t.cleanup();
+  });
+
+  it.each([
+    { name: "missing", fields: {} },
+    { name: "not callable", fields: { sessionIsLive: true } },
+  ])("refuses an API reference when sessionIsLive is $name", async ({ fields }) => {
+    t = await createTestApp();
+    const platform = await t.deps.hmr.ensure();
+    const ws = fakeSocket();
+    const ref = { apiSocket: true, ownerUserId: "admin", ...fields };
+    platform.api.attachStream(
+      ws as unknown as WebSocket,
+      ref as unknown as ApiSocketRef,
+      URL_,
+      () => undefined,
+    );
+
+    expect(ws.closed).toMatchObject({
+      code: 4026,
+      reason: expect.stringContaining("host upgrade"),
+    });
+    ws.call(1, "/api/projects");
+    expect(ws.sent).toEqual([]);
   });
 
   it("stays open through a re-assembly, and its next call enters the re-assembled App", async () => {

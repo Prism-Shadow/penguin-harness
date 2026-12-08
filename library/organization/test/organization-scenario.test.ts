@@ -9,7 +9,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseOrgTriggerMessage } from "@prismshadow/penguin-core";
 import { DEFAULT_CHANNEL_ID } from "@prismshadow/penguin-library-organization/paths";
 import { makeOrgHarness } from "./org-harness.js";
@@ -37,6 +37,10 @@ describe("scenario: the DeepSeek Harness plugin Marketplace company", () => {
 
   beforeEach(async () => {
     h = await makeOrgHarness({ nowMs: T0 });
+  });
+
+  afterEach(async () => {
+    await h?.cleanup();
   });
 
   it("runs the company from the mission to the first paid slot", async () => {

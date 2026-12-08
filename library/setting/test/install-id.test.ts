@@ -159,9 +159,12 @@ describe("GET /api/install", () => {
     const root = await makeTempRoot();
     roots.push(root);
     const app = mount(root);
-    const before = readInstallId(root);
+    const before = await installIdOf(app);
+    expect(before).not.toBeNull();
     fs.rmSync(installIdPath(root), { force: true });
 
-    expect(await installIdOf(app)).not.toBe(before);
+    const after = await installIdOf(app);
+    expect(after).not.toBeNull();
+    expect(after).not.toBe(before);
   });
 });

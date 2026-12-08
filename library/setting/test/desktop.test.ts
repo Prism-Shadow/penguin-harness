@@ -141,12 +141,10 @@ describe("POST /api/desktop/window", () => {
     }
   });
 
-  it("answers 503 while no port is wired, and 404 where no service is mounted", async () => {
-    const { app, plain } = mount();
+  it("answers 503 while no port is wired", async () => {
+    const { app } = mount();
     const res = await app.request(WINDOW, { method: "POST" });
     expect(res.status).toBe(503);
     expect(await errorCode(res)).toBe("shell_unreachable");
-    const outside = await plain.request(WINDOW, { method: "POST" });
-    expect(outside.status).toBe(404);
   });
 });

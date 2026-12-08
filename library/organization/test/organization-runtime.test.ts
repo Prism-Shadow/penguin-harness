@@ -18,7 +18,7 @@ import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseOrgTriggerMessage, saveProjectConfig } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
@@ -285,6 +285,11 @@ describe("organization runtime", () => {
     };
     scheduler = new OrganizationScheduler(deps, { intervalMs: 1_000_000 });
     service = new OrganizationService(deps, scheduler);
+  });
+
+  afterEach(async () => {
+    db?.close();
+    if (root) await fs.rm(root, { recursive: true, force: true });
   });
 
   async function createOrg(): Promise<void> {

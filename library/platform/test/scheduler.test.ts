@@ -123,9 +123,10 @@ describe("scheduler", () => {
     });
     await fs.mkdir(scheduleDir(root, P, A), { recursive: true });
   });
-  afterEach(() => {
+  afterEach(async () => {
     scheduler.stop();
     db.close();
+    await fs.rm(root, { recursive: true, force: true });
   });
 
   function insertSession(sessionId: string): void {

@@ -78,7 +78,7 @@ async function heldByUsersAgent(root: string, projectId: string): Promise<boolea
   return held || !(await provisionSystemAgent({ root, projectId }));
 }
 
-@Component()
+@Component({ key: "@prismshadow/penguin-server#SystemAgentAppData" })
 export class SystemAgentAppData implements AppData {
   @Use() private readonly paths!: Paths;
   @Use() private readonly projects!: Projects;

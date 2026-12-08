@@ -164,3 +164,27 @@ describe("desktop-session password change", () => {
     }
   });
 });
+
+describe("/api/desktop/window on the assembled server", () => {
+  it("requires authentication in desktop mode and does not exist outside desktop mode", async () => {
+    const desktop = await createDesktopApp();
+    try {
+      const anon = await desktop.app.request("/api/desktop/window", { method: "POST" });
+      expect(anon.status).toBe(401);
+    } finally {
+      await desktop.cleanup();
+    }
+
+    const plain = await createTestApp();
+    try {
+      const admin = await loginAdmin(plain.app);
+      const outside = await plain.app.request("/api/desktop/window", {
+        method: "POST",
+        headers: { cookie: admin.cookie },
+      });
+      expect(outside.status).toBe(404);
+    } finally {
+      await plain.cleanup();
+    }
+  });
+});

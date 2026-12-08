@@ -24,7 +24,7 @@ import type { Clock } from "@prismshadow/penguin-library-http/host-ports";
 import type { LiveStreams } from "./live-streams.js";
 import type { ProjectLifecycle, Projects } from "@prismshadow/penguin-library-project";
 
-@Component()
+@Component({ key: "@prismshadow/penguin-server#AdminService" })
 export class AdminService implements Admin {
   @Use() private readonly users!: Users;
   @Use() private readonly authSessions!: AuthSessions;

@@ -114,6 +114,7 @@ export function adminPluginModuleRoutes(deps: PluginModuleRoutesDeps): Hono<AppE
 }
 
 @Component({
+  key: "@prismshadow/penguin-server#PluginModuleRoutes",
   contributes: {
     "HttpModule.routes": [
       {
