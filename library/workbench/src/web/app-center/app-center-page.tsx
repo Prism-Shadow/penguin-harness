@@ -14,7 +14,8 @@
  *   the page opens on its grid with a pointer at hand.
  * - The page has two ruled sections: "Recently used", one row of the apps opened last, newest
  *   first (recent-apps.ts, recent-row.tsx), and "All apps", the grid. The first hides while
- *   searching and while empty; its tiles open and offer the app rows of the menu, never moves.
+ *   searching and while empty, and the grid then stands alone without a header; the recent tiles
+ *   open and offer the app rows of the menu, never moves.
  *
  * - The arrangement is the viewer's own: they drag tiles to reorder them and onto one another to
  *   make folders, or make one from the "New folder" dialog (the header's button, the grid's
@@ -51,6 +52,7 @@
  * be read, since the App Center is the way to their pages.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
@@ -173,6 +175,23 @@ function markOf(drop: Drop | null, id: string): TileMark {
 /** The App Center's route with `params`: the grid, an open folder, a window. */
 function appCenterPath(params: URLSearchParams): string {
   return params.size ? APP_CENTER_PATH + "?" + params : APP_CENTER_PATH;
+}
+
+/**
+ * The grid's section: it fills the rest of the page, whose empty space is the grid's (its menu, a
+ * drop at the end). Under the recent row it is "All apps", headed by the same ruled header, the
+ * sections' distance below it; alone on the page it needs no header to tell it apart, and a narrow
+ * docked catalog keeps its first row of tiles near the top. The header comes and goes in front of
+ * the grid, which keeps its place in the tree: the first app opened (it joins the recent row) must
+ * not remount the grid, its open folder or the tile the focus returns to.
+ */
+function AllAppsSection({ titled, children }: { titled: boolean; children: ReactNode }) {
+  return (
+    <div className="flex flex-1 flex-col">
+      {titled && <RuledSection title={S.appCenter.allApps} className="mt-8" />}
+      {children}
+    </div>
+  );
 }
 
 export function AppCenterPage() {
@@ -729,13 +748,7 @@ export function AppCenterPage() {
                     tile={(app) => appTile(app, false, false, true)}
                   />
                 )}
-                {/* "All apps": a section of its own under the same ruled header, the recent row's
-                    distance below it; it fills the rest of the page, whose empty space is the
-                    grid's (its menu, a drop at the end). */}
-                <RuledSection
-                  title={S.appCenter.allApps}
-                  className={`flex flex-1 flex-col ${recentApps.length > 0 ? "mt-8" : ""}`}
-                >
+                <AllAppsSection titled={recentApps.length > 0}>
                   <ContextMenu
                     label={S.appCenter.title}
                     width={MENU_PX}
@@ -825,7 +838,7 @@ export function AppCenterPage() {
                       </div>
                     )}
                   </ContextMenu>
-                </RuledSection>
+                </AllAppsSection>
               </>
             )}
           </div>
