@@ -1,0 +1,55 @@
+---
+title: i18n
+description: The kit's own strings, in English and Chinese, and how to change them.
+order: 2
+---
+
+The kit holds no product copy, but some parts need words of their own: the sr-only name of a dialog's close button, a spinner's `Loading`, pagination's `Previous` and `Next`. Those come from `KitProvider`. Without a provider the kit speaks English.
+
+## KitProvider
+
+```tsx
+import { KitProvider } from "@prismshadow/penguin-kit"
+
+export function Root({ children }: { children: React.ReactNode }) {
+  return <KitProvider locale="zh">{children}</KitProvider>
+}
+```
+
+| Prop | Type | Default | |
+|---|---|---|---|
+| `locale` | `"en" \| "zh"` | `"en"` | Picks the built-in dictionary. Calendar also formats dates with it. |
+| `strings` | `Partial<KitStrings>` | | Overrides on top of the `locale` dictionary. |
+
+Override single entries with `strings`:
+
+```tsx
+<KitProvider locale="en" strings={{ close: "Dismiss" }}>
+  <Dialog>…</Dialog>
+</KitProvider>
+```
+
+A prop that carries the same text still wins over the dictionary: `<DialogClose>Cancel</DialogClose>`, a `title`, an `aria-label` you pass.
+
+Popups render in a portal, but React context still reaches them, so one `KitProvider` at the root covers dialogs, menus and the `<Toaster />` as long as they are inside it. See [Installation](/docs/installation).
+
+## Reading the strings
+
+`useKitStrings()` returns the strings in effect, and `useKitLocale()` the locale. Use them in your own parts so they speak the same language as the kit's:
+
+```tsx
+import { Button, useKitStrings } from "@prismshadow/penguin-kit"
+
+export function CopyLink({ onCopy }: { onCopy: () => void }) {
+  const t = useKitStrings()
+  return <Button onClick={onCopy}>{t.copy}</Button>
+}
+```
+
+The built-in dictionaries are exported as `kitStrings.en` and `kitStrings.zh`. Spread one to start a set for another language: `{ ...kitStrings.en, close: "Fermer" }`.
+
+## Every string
+
+The table below is read from `kitStrings` at runtime, so it always matches the installed kit.
+
+<KitStringsTable />

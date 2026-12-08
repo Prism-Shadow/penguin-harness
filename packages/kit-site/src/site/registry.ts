@@ -9,7 +9,7 @@ const exampleSources = import.meta.glob<string>("../examples/*.tsx", {
 
 export interface PageModule {
   default: ComponentType<{ components?: Record<string, unknown> }>
-  frontmatter?: { title?: string; description?: string }
+  frontmatter?: { title?: string; description?: string; order?: number }
 }
 
 const componentPages = import.meta.glob<PageModule>("../content/components/*.mdx")
@@ -45,12 +45,19 @@ export interface PageEntry {
   slug: string
   title: string
   description: string
+  /** Pages with an `order` come first, in that order; the rest follow by title. */
+  order?: number
 }
 
 function entries(fm: Record<string, PageModule["frontmatter"]>): PageEntry[] {
   return Object.entries(fm)
-    .map(([p, f]) => ({ slug: base(p), title: f?.title ?? base(p), description: f?.description ?? "" }))
-    .sort((a, b) => a.title.localeCompare(b.title))
+    .map(([p, f]) => ({
+      slug: base(p),
+      title: f?.title ?? base(p),
+      description: f?.description ?? "",
+      order: f?.order,
+    }))
+    .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.title.localeCompare(b.title))
 }
 
 export const components = entries(componentFrontmatter)

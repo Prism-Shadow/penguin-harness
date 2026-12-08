@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link } from "react-router"
-import { Alert, AlertDescription, Kbd, KbdGroup, cn } from "@prismshadow/penguin-kit"
+import { Alert, AlertDescription, Kbd, KbdGroup, cn, kitStrings, type KitStrings } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
 import { ComponentPreview } from "./component-preview"
@@ -87,7 +87,35 @@ function Table(props: React.ComponentProps<"table">) {
   )
 }
 
+/** Every KitStrings key with its English and Chinese text, read from the installed kit. */
+function KitStringsTable() {
+  const keys = Object.keys(kitStrings.en) as (keyof KitStrings)[]
+  return (
+    <Table>
+      <thead>
+        <tr>
+          <th>Key</th>
+          <th>en</th>
+          <th>zh</th>
+        </tr>
+      </thead>
+      <tbody>
+        {keys.map((k) => (
+          <tr key={k}>
+            <td>
+              <code>{k}</code>
+            </td>
+            <td>{kitStrings.en[k]}</td>
+            <td lang="zh-CN">{kitStrings.zh[k]}</td>
+          </tr>
+        ))}
+      </tbody>
+    </Table>
+  )
+}
+
 export const mdxComponents = {
+  KitStringsTable,
   h2: heading(2),
   h3: heading(3),
   pre: Pre,

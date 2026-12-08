@@ -18,6 +18,24 @@ pnpm add @prismshadow/penguin-kit
 
 ## Usage
 
+Mount one `<Toaster />` near the root of the app, inside `KitProvider` so the close button and
+the generic error follow the app's language (see [Installation](/docs/installation)):
+
+```tsx title="app.tsx"
+import { KitProvider, Toaster } from "@prismshadow/penguin-kit"
+
+export function App({ children }: { children: React.ReactNode }) {
+  return (
+    <KitProvider locale="en">
+      {children}
+      <Toaster />
+    </KitProvider>
+  )
+}
+```
+
+Then call `toast` from anywhere:
+
 ```tsx
 import { toast } from "@prismshadow/penguin-kit"
 ```
@@ -54,7 +72,21 @@ const id = toast.add({
 
 ## Sonner-style calls
 
-`toast` also takes the calls shadcn/ui's Sonner docs teach: `toast("…", { description, duration, action: { label, onClick } })`, `toast.success` / `error` / `info` / `warning` / `loading`, `toast.message`, `toast.dismiss(id?)` and `toast.custom((id) => <… />)`. `duration` maps to Base UI's `timeout` and `action` to `actionProps`. In `toast.promise`, `error` may be left out; a rejected promise then shows a generic error title in the current `KitProvider` language.
+`toast` also takes the calls shadcn/ui's Sonner docs teach: `toast("…", { description, duration, action: { label, onClick } })`, `toast.success` / `error` / `info` / `warning` / `loading`, `toast.message`, `toast.dismiss(id?)` and `toast.custom((id) => <… />)`. `duration` maps to Base UI's `timeout` and `action` to `actionProps`. In `toast.promise`, `error` may be left out; a rejected promise then shows a generic error message ("Something went wrong") in the current `KitProvider` language.
+
+These Sonner options are not supported and fail at type-check, so they never fail silently:
+
+| Sonner | Instead |
+|---|---|
+| per-toast `icon` | The icon comes from `type` (`success`, `info`, `warning`, `error`, `loading`); use `toast.custom` for anything else. |
+| `onDismiss`, `onAutoClose` | Base UI's `onClose`, called whichever way the toast closed. |
+| `cancel` | Not available: a toast has one action (`action` or `actionProps`). |
+| per-toast `closeButton`, `position` | Set them once on `<Toaster />`. |
+| `important` | Not available. Use `priority: "high"` (Base UI) for a toast screen readers should announce at once. |
+| `<Toaster richColors />` | Not available: status color stays on the icon (see DESIGN.md). |
+| `<Toaster theme>` | Not needed: the toasts follow the `.dark` class like every other component. |
+| `<Toaster visibleToasts>` | `limit`. |
+| `<Toaster expand>`, `offset`, `toastOptions` | Not available. Render a different layout with `toast.custom`. |
 
 <ComponentPreview name="toast-sonner" />
 
