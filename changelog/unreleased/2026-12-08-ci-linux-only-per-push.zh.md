@@ -3,6 +3,7 @@
 - **Date:** 2026-12-08
 - **Type:** process
 - **Scope:** `ci`
+- **PR:** [#2082](https://github.com/Prism-Shadow/penguin-harness/pull/2082)
 
 [English](2026-12-08-ci-linux-only-per-push.md)
 
