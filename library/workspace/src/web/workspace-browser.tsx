@@ -38,6 +38,15 @@
  * previews, which are iframes no handler on this side can hear, and inside the in-place
  * editor, where the native menu is how text gets pasted.
  *
+ * A Workspace on another machine waits for that machine while it is out of reach rather than
+ * failing: a read that never reached the machine says nothing of its own, the machine's cover
+ * (`MachineCover`, the words a remote conversation's input box and dock use) stands over the
+ * panel, which stays mounted under it with everything it holds — or the dock's own cover does,
+ * in a remote conversation, and the panel adds none — and once the machine is back what is on
+ * screen is read afresh in place, an editor's unsaved text untouched. Whether a read failed for
+ * the machine or the machine answered is decided from the machines account and the failure's
+ * code (`useMachineReach`); the machine's own answers, and every write, are said as before.
+ *
  * This file is the container: it lists, fetches, edits, uploads and guards. What the panel looks
  * like is the UI package's — the tree pane (`TreePane` over `FileTree`), the preview pane
  * (`PreviewPane`, with `WorkspaceFileEditor` in it while a file is edited), the draggable split
@@ -63,6 +72,7 @@ import {
   Button,
   ConfirmModal,
   CopiedStatus,
+  CoveredPane,
   CopyCheckGlyph,
   DropOverlay,
   Dropdown,
@@ -161,8 +171,14 @@ import {
   setCloseGuard,
   toastApiError,
   failureNode,
+  useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
-import { tabKey } from "@prismshadow/penguin-library-session/web";
+import {
+  MachineCover,
+  tabKey,
+  useDockCovered,
+  useMachineReach,
+} from "@prismshadow/penguin-library-session/web";
 import type {
   FilesScope,
   DragSignal,
@@ -488,6 +504,15 @@ export function WorkspaceBrowser({
   const previewIsolated = serverPreviewIsolated && files.isolatablePreviews;
   const previewIsolatedRef = useRef(previewIsolated);
   previewIsolatedRef.current = previewIsolated;
+  // The machine the files are on (null: this server). Back from out of reach, the panel reads
+  // what is on screen afresh (`backFromAway`, set once the loaders below exist). Under a remote
+  // conversation's dock cover the panel lays none of its own: that cover already says it.
+  const dockCovered = useDockCovered();
+  const backFromAway = useRef<() => void>(() => {});
+  const reach = useMachineReach(files.machineId, dockCovered, () => backFromAway.current());
+  const reachRef = useRef(reach);
+  reachRef.current = reach;
+  const project = useProjectIfAny();
 
   // ------------------------------------------------------------------------------- tree
   const [listings, setListings] = useState<Listings>(() => new Map());
@@ -511,6 +536,8 @@ export function WorkspaceBrowser({
     truncated: boolean;
   } | null>(null);
   const [searchError, setSearchError] = useState<ReactNode>(null);
+  /** Bumped to send the query in the box again (the machine back from out of reach). */
+  const [searchRound, setSearchRound] = useState(0);
   /** Which search each in-flight answer belongs to; an older one must not overwrite a newer. */
   const searchSeq = useRef(0);
   /** The directory last opened or closed, so the tree animates exactly that subtree once. */
@@ -613,6 +640,8 @@ export function WorkspaceBrowser({
   currentDirRef.current = currentDir;
   const previewRef = useRef(preview);
   previewRef.current = preview;
+  const selectedPathRef = useRef(selectedPath);
+  selectedPathRef.current = selectedPath;
   const richViewRef = useRef(richView);
   richViewRef.current = richView;
   const uploadingRef = useRef(uploading);
@@ -679,7 +708,8 @@ export function WorkspaceBrowser({
    * Fetches one directory's listing into the tree. Resolves true when it published; false
    * when it failed or was superseded (a newer request for the same directory, or a Session
    * switch). The root's failure shows in the tree; a nested directory that fails to list
-   * (deleted mid-turn) toasts and leaves the tree.
+   * (deleted mid-turn) toasts and leaves the tree. A request that never reached the machine says
+   * nothing of its own: the listing on screen stays, and the machine's cover says why.
    */
   const loadDir = useCallback(
     async (dir: string): Promise<boolean> => {
@@ -691,11 +721,16 @@ export function WorkspaceBrowser({
       try {
         const res = await files.list(dir);
         if (!current()) return false;
+        reachRef.current.answered();
         setListings((m) => new Map(m).set(dir, res.entries));
         if (dir === "") setRootError(null);
         return true;
       } catch (err) {
         if (!current()) return false;
+        // The machine never got the request: the cover says so, and the folder is listed once
+        // it is back.
+        if (reachRef.current.caught(err)) return false;
+        reachRef.current.answered();
         const text = err instanceof ApiError ? err.message : S.files.loadFailed;
         if (dir === "") {
           setRootError(failureNode(err, { text, ...privacyRef.current }));
@@ -749,7 +784,9 @@ export function WorkspaceBrowser({
    * Loads `filePath` into the preview. `refresh` re-reads a file already on screen (the
    * settled-turn refresh below): it must not touch the things that belong to the user's
    * hands — the rendered/source choice — and a failed re-read leaves what is on screen
-   * alone instead of replacing a working preview with "unsupported".
+   * alone instead of replacing a working preview with "unsupported". A file the machine is out
+   * of reach for is not presented: what is on screen stays, and a file chosen then opens once
+   * the machine is back (`backFromAway`).
    */
   const previewPath = useCallback(
     async (filePath: string, opts?: { refresh?: boolean }) => {
@@ -768,6 +805,11 @@ export function WorkspaceBrowser({
         setRichView("rendered");
         setSourceError(null);
       }
+      // Served from the machine by URL, with nothing read here first: out of reach, there is
+      // nothing to draw yet.
+      const byUrl =
+        kind === "image" || kind === "pdf" || (kind === "html" && previewIsolatedRef.current);
+      if (byUrl && reachRef.current.reading !== null) return;
       if (kind === "image") {
         present({ path: filePath, name, kind: "image", nonce });
         return;
@@ -792,6 +834,7 @@ export function WorkspaceBrowser({
         // the srcDoc fallback rendered view of non-isolated HTML. A name that says nothing
         // about the type is sniffed: text opens as text, anything else stays a download.
         const result = await fetchTextPreview(files.fileUrl(filePath), kind === "unknown");
+        reachRef.current.answered();
         if (result === null) {
           if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
           return;
@@ -829,7 +872,9 @@ export function WorkspaceBrowser({
             toastInfo(S.files.unsavedRestored(name));
           }
         }
-      } catch {
+      } catch (err) {
+        if (reachRef.current.caught(err)) return;
+        reachRef.current.answered();
         // A re-read that fails (the Agent deleted the file mid-turn, a blip) keeps the
         // preview the user is looking at; only a fresh open reports it as unsupported.
         if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
@@ -1125,11 +1170,7 @@ export function WorkspaceBrowser({
   // never re-read — that would put the Agent's text under the user's hands — but silence until
   // the save would leave the user typing into a file that has already moved, so the editor says
   // so as soon as the turn lands, and the save's precondition turns into the conflict question.
-  const lastReloadSignal = useRef(reloadSignal);
-  useEffect(() => {
-    if (reloadSignal === lastReloadSignal.current) return;
-    lastReloadSignal.current = reloadSignal;
-    refreshAll();
+  const rereadOpen = useCallback(() => {
     const open = previewRef.current?.path ?? null;
     if (open === null) return;
     const editing = editorRef.current;
@@ -1184,7 +1225,28 @@ export function WorkspaceBrowser({
         // A failed probe says nothing; the save's precondition is the guarantee.
       }
     })();
-  }, [reloadSignal, refreshAll, previewPath]);
+  }, [previewPath]);
+
+  const lastReloadSignal = useRef(reloadSignal);
+  useEffect(() => {
+    if (reloadSignal === lastReloadSignal.current) return;
+    lastReloadSignal.current = reloadSignal;
+    refreshAll();
+    rereadOpen();
+  }, [reloadSignal, refreshAll, rereadOpen]);
+
+  // Back from out of reach: everything on screen is read afresh in place — the listing and every
+  // open folder (listed before, or asked for while the machine was away), the open file as a
+  // finished turn re-reads it (an editor holding changes keeps them, and learns whether the file
+  // moved meanwhile), a file chosen while the machine was away, and the search in the box.
+  backFromAway.current = () => {
+    void loadDir("");
+    for (const dir of expandedRef.current) if (dir !== "") void loadDir(dir);
+    rereadOpen();
+    const chosen = selectedPathRef.current;
+    if (chosen !== null && previewRef.current?.path !== chosen) void previewPath(chosen);
+    setSearchRound((n) => n + 1);
+  };
 
   // External navigation command (clicking a file chip in a message / a file card): opens
   // the tree down to the target and previews it.
@@ -1271,17 +1333,24 @@ export function WorkspaceBrowser({
         .search(needle)
         .then((res) => {
           if (searchSeq.current !== run) return;
+          reachRef.current.answered();
           setSearchResult({ hits: res.hits, truncated: res.truncated });
           setSearchError(null);
         })
         .catch((e: unknown) => {
           if (searchSeq.current !== run) return;
           setSearchResult(null);
+          // Out of reach, the search waits with the rest and is sent again once it is back.
+          if (reachRef.current.caught(e)) {
+            setSearchError(null);
+            return;
+          }
+          reachRef.current.answered();
           setSearchError(failureNode(e, privacyRef.current));
         });
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [query, files]);
+  }, [query, files, searchRound]);
 
   const openDirForFilter = useCallback(
     (dir: string) => {
@@ -2613,7 +2682,17 @@ export function WorkspaceBrowser({
     />
   );
 
+  // The machine's cover while it is out of reach — unless a remote conversation's dock already
+  // stands under its own, which says the same.
+  const projectId =
+    scope.kind === "workspace" ? scope.projectId : (project?.currentProject?.projectId ?? null);
+  const machineCover =
+    reach.reading !== null && !dockCovered ? (
+      <MachineCover projectId={projectId} reading={reach.reading} place="dock" />
+    ) : null;
+
   return (
+    <CoveredPane cover={machineCover} className="h-full min-h-0">
     <div
       ref={rootRef}
       className="relative flex h-full min-h-0 flex-col"
@@ -2827,5 +2906,6 @@ export function WorkspaceBrowser({
         </p>
       </ConfirmModal>
     </div>
+    </CoveredPane>
   );
 }

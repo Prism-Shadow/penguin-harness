@@ -5966,6 +5966,8 @@ export const zh = {
     created: (name: string): string => `已创建 ${name}`,
     /** The new-chat draft's Files panel and its toggle, while the Workspace is a temporary one. */
     draftTemporary: "临时工作区在发送第一条消息时才创建。选一个文件夹，即可浏览其中的文件。",
+    /** Under the machine's cover over a folder browser in a dialog: the part files, the Workspace picker. */
+    machineAwayNote: "连上之后会自动显示。",
   },
 
   usage: {

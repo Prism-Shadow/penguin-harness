@@ -420,8 +420,9 @@ test("the dock wears the machine's cover over its panels while it is away, and d
   const sid = await create(text);
   const hub = await fixture(context, [sid]);
   const dock = page.locator('[data-testid="dock"][data-position="right"][data-open="true"]');
-  const pane = dock.locator('[data-slot="covered-pane"]');
-  const dockCover = pane.locator('[data-slot="cover"]');
+  // The dock's own: the Files panel inside it holds one of its own for a machine it reads alone.
+  const pane = dock.locator('[data-slot="covered-pane"]').first();
+  const dockCover = pane.locator(':scope > [data-slot="cover"]');
   const boxCover = page
     .locator('[data-slot="composer"] [data-slot="cover"]')
     .filter({ visible: true });
