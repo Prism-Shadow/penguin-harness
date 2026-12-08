@@ -3,10 +3,11 @@
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react"
 import * as React from "react"
 import { Combobox as ComboboxPrimitive } from "@base-ui/react"
-import { truncateText } from "../lib/text"
+import { textOf, truncateText } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
+import { useKitStrings } from "./kit-provider"
 import {
   InputGroup,
   InputGroupAddon,
@@ -25,9 +26,12 @@ function ComboboxTrigger({
   children,
   ...props
 }: ComboboxPrimitive.Trigger.Props) {
+  const t = useKitStrings()
   return (
     <ComboboxPrimitive.Trigger
       data-slot="combobox-trigger"
+      // Icon-only (ComboboxInput's chevron): it needs a name of its own.
+      aria-label={children == null ? t.showOptions : undefined}
       className={cn("pk-combobox-trigger", className)}
       {...props}
     >
@@ -38,9 +42,11 @@ function ComboboxTrigger({
 }
 
 function ComboboxClear({ className, ...props }: ComboboxPrimitive.Clear.Props) {
+  const t = useKitStrings()
   return (
     <ComboboxPrimitive.Clear
       data-slot="combobox-clear"
+      aria-label={t.clear}
       render={<InputGroupButton variant="ghost" size="icon-xs" />}
       className={cn("pk-combobox-clear", className)}
       {...props}
@@ -74,6 +80,10 @@ function ComboboxInput({
             variant="ghost"
             render={<ComboboxTrigger />}
             data-slot="input-group-button"
+            // The input opens the list with ArrowDown, so the chevron is for the pointer only
+            // (APG combobox). Out of the tab order it is also not a focusable element inside the
+            // subtree Base UI hides while the list is open.
+            tabIndex={-1}
             className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
             disabled={disabled}
           />
@@ -233,6 +243,8 @@ function ComboboxChip({
 }: ComboboxPrimitive.Chip.Props & {
   showRemove?: boolean
 }) {
+  const t = useKitStrings()
+  const label = textOf(children)
   return (
     <ComboboxPrimitive.Chip
       data-slot="combobox-chip"
@@ -248,6 +260,7 @@ function ComboboxChip({
           render={<Button variant="ghost" size="icon-xs" />}
           className="pk-combobox-chip-remove"
           data-slot="combobox-chip-remove"
+          aria-label={label ? `${t.remove} ${label}` : t.remove}
         >
           <XIcon className="pk-combobox-chip-indicator-icon pointer-events-none" />
         </ComboboxPrimitive.ChipRemove>

@@ -40,6 +40,12 @@ interface KitStrings {
   scrollToStart: string
   skip: string
   submit: string
+  /** Icon-only button that opens a combobox's list. */
+  showOptions: string
+  /** Button that clears a combobox's value. */
+  clear: string
+  /** Button that removes a combobox chip; followed by the chip's text when it is plain text. */
+  remove: string
 }
 
 type KitLocale = "en" | "zh"
@@ -73,6 +79,9 @@ const en: KitStrings = {
   scrollToStart: "Scroll to start",
   skip: "Skip",
   submit: "Submit",
+  showOptions: "Show options",
+  clear: "Clear",
+  remove: "Remove",
 }
 
 const zh: KitStrings = {
@@ -104,6 +113,9 @@ const zh: KitStrings = {
   scrollToStart: "滚动到顶部",
   skip: "跳过",
   submit: "提交",
+  showOptions: "显示选项",
+  clear: "清除",
+  remove: "移除",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */
