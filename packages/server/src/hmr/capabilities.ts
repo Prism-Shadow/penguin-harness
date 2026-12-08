@@ -455,6 +455,7 @@ export abstract class Desktop {
   abstract shell(): ShellFrames;
 }
 
+/** Runtime-owned bootstrap authentication state (first-login token and password-reset lock). */
 @Interface()
 export abstract class AuthState {
   /** The first-login link this boot printed, or null before one was minted. */
@@ -547,6 +548,7 @@ export interface ReassemblyChange {
   write(): Promise<void>;
   undo(): Promise<void>;
 }
+/** Triggers in-process App tree re-assembly when the active plugin set changes. */
 @Interface()
 export abstract class Reassembly {
   /** Whether the re-assembled tree is the one now running; false when its boot failed and the previous one was restored. */

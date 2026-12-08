@@ -46,6 +46,8 @@ const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
  */
 @Component({
   contributes: {
+    "PluginLibraryModule.docs": [{ id: "multimodal-tools.docs", path: "docs" }],
+    "DocsModule.entries": [{ id: "multimodal-tools.server.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "multimodal-tools.card",
