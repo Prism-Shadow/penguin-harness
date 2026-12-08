@@ -207,8 +207,8 @@
   --overlay: oklch(0.1 0.02 258 / 0.55);
 
   --shadow-hairline: oklch(0.95 0.015 250 / 0.06);
-  --shadow-soft: oklch(0 0 0 / 0.3);
-  --shadow-deep: oklch(0 0 0 / 0.5);
+  --shadow-soft: oklch(0.1 0.02 258 / 0.45);
+  --shadow-deep: oklch(0.08 0.025 258 / 0.6);
 }
 
 @layer base {
