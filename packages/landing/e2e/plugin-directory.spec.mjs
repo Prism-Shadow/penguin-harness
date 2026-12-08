@@ -23,10 +23,16 @@ test("opens and changes the featured plugin while its directory is still loading
     const first = await title.innerText();
     await feature.getByRole("button", { name: /next|下一/i }).click();
     await expect(title).not.toHaveText(first);
-    // The cover is drawn on the page, a calm field with the icon's tile, never a fetched picture.
+    // The cover is the drawn one (a calm field with the icon's tile) or, for a plugin the
+    // curation opts in, its screenshot filling the frame — never anything else.
     const cover = feature.locator('[data-part="cover"]').first();
-    await expect(cover.locator('[data-part="tile"]')).toBeVisible();
-    await expect(cover.locator(":scope > img")).toHaveCount(0);
+    await expect(cover).toBeVisible();
+    if ((await cover.getAttribute("data-kind")) === "shot") {
+      await expect(cover.locator(':scope > img[data-part="shot"]')).toHaveCount(1);
+    } else {
+      await expect(cover.locator('[data-part="tile"]')).toBeVisible();
+      await expect(cover.locator(":scope > img")).toHaveCount(0);
+    }
   } finally {
     releaseDirectory();
   }

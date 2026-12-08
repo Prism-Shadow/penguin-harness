@@ -33,9 +33,20 @@ export function pluginIcon(plugin: PluginSummary): PluginSummary["icon"] {
     : { url: pluginAssetUrl(plugin.marketIcon), tint: false };
 }
 
-/** A plugin's cover: the one calm field every plugin shares, its icon on the tile. */
-export function PluginCover({ plugin }: { plugin: PluginSummary }) {
-  return <Cover icon={pluginIcon(plugin)} />;
+/**
+ * A plugin's cover: the one calm field every plugin shares, its icon on the tile — or, for a
+ * plugin whose curation opts in, a real screenshot of its UI (`full` on its page, else the small
+ * rendition), which gives way to the icon tile if it does not load.
+ */
+export function PluginCover({ plugin, full = false }: { plugin: PluginSummary; full?: boolean }) {
+  const shot = plugin.coverShot;
+  const path = shot === undefined ? undefined : full ? shot.src : (shot.thumb ?? shot.src);
+  return (
+    <Cover
+      icon={pluginIcon(plugin)}
+      shot={path === undefined ? null : { src: pluginAssetUrl(path), eager: full }}
+    />
+  );
 }
 
 /**

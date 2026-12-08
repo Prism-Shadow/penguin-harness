@@ -60,7 +60,7 @@ export function loadHub({
   const { market, artOf, popularityOf } = marketFor(published.market, listed);
   const selected = new Set(market.selected);
   const plugins = listed.map((plugin) => {
-    const { icon, screenshots } = artOf(plugin.id);
+    const { icon, screenshots, coverShot } = artOf(plugin.id);
     const popularity = popularityOf(plugin.id);
     return {
       ...plugin,
@@ -69,6 +69,7 @@ export function loadHub({
       ...(selected.has(plugin.id) ? { selected: true } : {}),
       ...(popularity !== undefined ? { popularity } : {}),
       ...(screenshots !== undefined ? { screenshots } : {}),
+      ...(coverShot !== undefined ? { coverShot } : {}),
     };
   });
   const benchmarks = readBenchmarks(repo, dataFiles(repo));

@@ -110,7 +110,7 @@ function PluginView({ plugin }: { plugin: PluginDetail }) {
         <div className="site-ui mt-5">
           <div className="anim-rise">
             <ProductHero
-              cover={<PluginCover plugin={plugin} />}
+              cover={<PluginCover plugin={plugin} full />}
               lead={<HubTile tone="slate" icon={pluginIcon(plugin)} glyph="puzzle" size="lg" />}
               eyebrow={plugin.selected ? t.selected : undefined}
               title={title}

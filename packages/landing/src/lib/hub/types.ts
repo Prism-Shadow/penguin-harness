@@ -45,6 +45,12 @@ export interface PluginSummary {
    * bundled and so has no `icon` of its own.
    */
   marketIcon?: string;
+  /**
+   * The screenshot the curation document has it wear as its cover (its opt-in `coverShot`), by
+   * paths under the community repository's `assets/plugins/`; absent, the page draws the unified
+   * cover around its icon.
+   */
+  coverShot?: { src: string; thumb?: string };
   /** In the market's selected list. */
   selected?: true;
   /**

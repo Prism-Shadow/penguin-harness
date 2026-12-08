@@ -128,6 +128,7 @@ interface MarketDocument {
     {
       icon?: string;
       screenshots?: Array<{ src: string; thumb?: string; caption?: string; captionZh?: string }>;
+      coverShot?: string;
     }
   >;
 }
@@ -172,7 +173,18 @@ function marketFixture(): PluginMarketResponse {
         },
       ];
     });
+    const shot = entry.screenshots?.find((s) => s.src === entry.coverShot);
+    const coverUrl = shot === undefined ? undefined : pictureUrl(shot.src);
+    const coverThumb = shot?.thumb === undefined ? undefined : pictureUrl(shot.thumb);
     art[name] = {
+      ...(coverUrl !== undefined
+        ? {
+            coverShot: {
+              url: coverUrl,
+              ...(coverThumb !== undefined ? { thumbUrl: coverThumb } : {}),
+            },
+          }
+        : {}),
       ...(icon !== undefined ? { icon: { url: icon } } : {}),
       ...(screenshots.length > 0 ? { screenshots } : {}),
     };

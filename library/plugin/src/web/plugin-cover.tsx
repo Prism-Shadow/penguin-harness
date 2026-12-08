@@ -1,10 +1,11 @@
 /**
- * A plugin's cover, wherever one is drawn: a market card, the detail's hero. Every plugin wears
- * the same calm cover (the UI package's `Cover`): the theme's one field with the plugin's icon on
- * a tile in the middle — its package's own icon, else the raster icon the market's curation names
- * for an index entry (plugin-market.ts `marketIcon`), else the plugin glyph. The curation's
- * authored cover picture is not drawn: one look for every plugin, built-in or third-party, in
- * every theme (2026-12-08). Its screenshots still show in the detail's gallery.
+ * A plugin's cover, wherever one is drawn: a market card, the detail's hero. By default every
+ * plugin wears the same calm cover (the UI package's `Cover`): the theme's one field with the
+ * plugin's icon on a tile in the middle — its package's own icon, else the raster icon the
+ * market's curation names for an index entry (plugin-market.ts `marketIcon`), else the plugin
+ * glyph (2026-12-08). A plugin whose curation opts into a screenshot cover (`art.coverShot`, one
+ * of its own screenshots) wears that screenshot instead, its small rendition on a card and its
+ * full one on the detail; one that does not load gives way to the icon tile.
  */
 import type { PluginArt } from "@prismshadow/penguin-library-plugin/types";
 import { Cover } from "@prismshadow/penguin-ui";
@@ -14,14 +15,21 @@ import { marketIcon } from "./plugin-market";
 export function PluginCover({
   row,
   art = null,
+  rendition = "thumb",
+  eager = false,
 }: {
   row: PluginRow;
-  /** The curation's art for the row's package: its raster icon, for a package not on this server. */
+  /** The curation's art for the row's package: its screenshot cover, its raster icon. */
   art?: PluginArt | null;
-  /** Kept for callers; every cover is drawn the same at any size. */
+  /** Which rendition of a screenshot cover: a card's small one, or the detail's full one. */
   rendition?: "thumb" | "full";
-  /** Kept for callers; the cover loads no picture of its own. */
+  /** Load a screenshot cover at once (the detail's hero) rather than lazily. */
   eager?: boolean;
 }) {
-  return <Cover icon={marketIcon(row, art) ?? null} />;
+  const shot = art?.coverShot;
+  const src =
+    shot === undefined ? undefined : rendition === "full" ? shot.url : (shot.thumbUrl ?? shot.url);
+  return (
+    <Cover icon={marketIcon(row, art) ?? null} shot={src === undefined ? null : { src, eager }} />
+  );
 }

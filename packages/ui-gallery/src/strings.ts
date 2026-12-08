@@ -2541,6 +2541,11 @@ export const zh = {
       lineIcon: "线条图标",
       pictureIcon: "位图图标",
       noIcon: "没有图标",
+      screenshotCover: "截图封面",
+      screenshotCoverHint:
+        "界面确有特色的插件可选用一张自己界面的真实截图作封面：截图铺满同一个框，顶部对齐，带一圈细边；加载失败时退回图标图块。",
+      screenshot: "截图",
+      screenshotBroken: "截图加载失败",
       layoutLabel: "布局",
       cardView: "卡片视图",
       listView: "列表视图",

@@ -74,8 +74,13 @@ export interface MarketPopularity {
   items: Record<string, { installs: number; weekly: number }>;
 }
 
-/** What the market document says a plugin looks like (never its cover: the page draws that). Every part is optional. */
+/** What the market document says a plugin looks like. Every part is optional. */
 export interface PluginArt {
+  /**
+   * The screenshot the plugin wears as its cover, one of `screenshots` (the document's opt-in
+   * `coverShot`); absent, the page draws the unified cover around the plugin's icon.
+   */
+  coverShot?: MarketImage;
   /**
    * A raster icon, for a plugin whose package is not on this server (an index row has none of its
    * own); once the package is here, the package's own icon is drawn instead.

@@ -9,7 +9,7 @@
 
 ## What old shape is tolerated
 
-A plugin market document (schema 1) whose plugin entries still carry `cover { src, thumb?, tone? }`. The community repository's published `assets/plugins/market.json` carries it today. Since [#2073](https://github.com/Prism-Shadow/penguin-harness/pull/2073) every cover is drawn by the page, so the server and the public site's build ignore the field without a word: it is not checked, not kept and not answered (`/api/plugins/market` no longer names any cover, and the picture route no longer serves a cover's path). A document is never refused because of its `cover`, whatever shape it has. The embedded copy, `library/plugin/src/builtin-market.json`, no longer carries `cover`, and `scripts/sync-market-assets.mjs` drops it when it refreshes that copy.
+A plugin market document (schema 1) whose plugin entries still carry `cover { src, thumb?, tone? }`. The community repository's published `assets/plugins/market.json` carries it today. Since [#2073](https://github.com/Prism-Shadow/penguin-harness/pull/2073) a cover is drawn by the page, or is one of the plugin's own screenshots named by the new `coverShot`, so the server and the public site's build ignore the field without a word: it is not checked, not kept and not answered (`/api/plugins/market` no longer names any cover, and the picture route no longer serves a cover's path). A document is never refused because of its `cover`, whatever shape it has. The embedded copy, `library/plugin/src/builtin-market.json`, no longer carries `cover`, and `scripts/sync-market-assets.mjs` drops it when it refreshes that copy.
 
 ## Scope
 

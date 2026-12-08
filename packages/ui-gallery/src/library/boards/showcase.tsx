@@ -41,6 +41,7 @@ import {
   LeadTile,
   PICTURE_ICON,
   SAMPLE_PLUGINS,
+  deckPicture,
   plugIcon,
   sampleShots,
   sampleSlides,
@@ -140,6 +141,20 @@ export function ShowcaseBoard() {
           </Specimen>
           <Specimen caption={t.noIcon}>
             <Cover />
+          </Specimen>
+        </div>
+      </BoardGroup>
+
+      <BoardGroup title={t.screenshotCover} aside={t.screenshotCoverHint}>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <Specimen caption={t.screenshot}>
+            <Cover icon={plugIcon(ICONS_BY_PLUGIN.bento)} shot={{ src: deckPicture(state.lang) }} />
+          </Specimen>
+          <Specimen caption={t.screenshotBroken}>
+            <Cover
+              icon={plugIcon(ICONS_BY_PLUGIN.bento)}
+              shot={{ src: `${import.meta.env.BASE_URL}missing-shot.webp` }}
+            />
           </Specimen>
         </div>
       </BoardGroup>

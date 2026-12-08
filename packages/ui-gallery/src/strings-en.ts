@@ -2614,6 +2614,11 @@ export const en: GalleryStrings = {
       lineIcon: "Line icon",
       pictureIcon: "Picture icon",
       noIcon: "No icon",
+      screenshotCover: "Screenshot cover",
+      screenshotCoverHint:
+        "A plugin whose UI is distinctive may wear a real screenshot of it: the screenshot fills the same frame, top-aligned under a hairline edge; if it fails to load, the icon tile stands.",
+      screenshot: "Screenshot",
+      screenshotBroken: "Screenshot fails to load",
       layoutLabel: "Layout",
       cardView: "Card view",
       listView: "List view",

@@ -173,7 +173,8 @@
           "caption": "A rollout plan as a flow diagram, numbered steps and callouts.",
           "captionZh": "上线方案以流程图、编号步骤与提示块呈现。"
         }
-      ]
+      ],
+      "coverShot": "a2ui/shot-1.webp"
     },
     "@penguinharness/agent-company": {
       "screenshots": [
@@ -195,7 +196,8 @@
           "caption": "The ticket board, where the employees' work moves from proposed to done.",
           "captionZh": "工单板：员工的工作从提议一路推进到完成。"
         }
-      ]
+      ],
+      "coverShot": "agent-company/shot-1.webp"
     },
     "@penguinharness/browser-automation": {
       "screenshots": [
@@ -211,7 +213,8 @@
           "caption": "In Chrome mode the agent works in a tab of your own Chrome.",
           "captionZh": "Chrome 模式下，Agent 在你自己的 Chrome 标签页中操作。"
         }
-      ]
+      ],
+      "coverShot": "browser-automation/shot-1.webp"
     },
     "@penguinharness/default-rsi-toolkit": {
       "screenshots": [
@@ -312,7 +315,8 @@
           "caption": "A second request adds a closing slide in the deck's own style.",
           "captionZh": "再提一句，Agent 补上一页风格一致的结尾页。"
         }
-      ]
+      ],
+      "coverShot": "use-bento-slides/shot-1.webp"
     },
     "@penguinharness/use-claude-code": {},
     "@penguinharness/use-firecrawl": {}

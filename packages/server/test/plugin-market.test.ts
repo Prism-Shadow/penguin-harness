@@ -21,6 +21,9 @@
  *   as written; given one that does not read, the block is left out and the rest of the document
  *   still answers.
  *
+ * - Given an entry whose `coverShot` names one of its screenshots, the answer gives that
+ *   screenshot as the entry's cover; one that names none breaks the document.
+ *
  * The pictures:
  * - Given a document that still carries a `cover` (well-formed or not), it loads; the answer names
  *   no cover and the cover's path is not served (backward compatibility, until 1.0 at the latest).
@@ -97,6 +100,8 @@ const DOC = {
           captionZh: "一。",
         },
       ],
+      // The opt-in screenshot cover: one of its own screenshots.
+      coverShot: "alpha/shot-1.webp",
       rating: 5,
     },
     "@example/gamma": { icon: "gamma/icon.png" },
@@ -194,6 +199,10 @@ describe("the plugin market", () => {
         selected: ["@example/alpha", "@example/beta"],
         art: {
           "@example/alpha": {
+            coverShot: {
+              url: expect.stringMatching(routeOf("alpha/shot-1.webp")),
+              thumbUrl: expect.stringMatching(routeOf("alpha/shot-1-640.webp")),
+            },
             screenshots: [
               {
                 url: expect.stringMatching(routeOf("alpha/shot-1.webp")),
@@ -260,6 +269,19 @@ describe("the plugin market", () => {
       ["an upper-case path", { ...DOC, plugins: { "@x/y": { icon: "x/Icon.png" } } }],
       ["an SVG picture", { ...DOC, plugins: { "@x/y": { icon: "x/icon.svg" } } }],
       ["a GIF screenshot", { ...DOC, plugins: { "@x/y": { screenshots: [{ src: "x/s.gif" }] } } }],
+      [
+        "a screenshot cover that names none of its screenshots",
+        {
+          ...DOC,
+          plugins: {
+            "@x/y": { screenshots: [{ src: "x/s.webp" }], coverShot: "x/other.webp" },
+          },
+        },
+      ],
+      [
+        "a screenshot cover without screenshots",
+        { ...DOC, plugins: { "@x/y": { coverShot: "x/s.webp" } } },
+      ],
       [
         "a screenshot without src",
         { ...DOC, plugins: { "@x/y": { screenshots: [{ thumb: "x/s.webp" }] } } },

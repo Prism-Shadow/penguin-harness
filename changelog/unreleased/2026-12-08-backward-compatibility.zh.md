@@ -9,7 +9,7 @@
 
 ## 兼容的旧形态
 
-插件条目仍带 `cover { src, thumb?, tone? }` 的插件市场文档（schema 1）。社区仓库已发布的 `assets/plugins/market.json` 目前仍带这一字段。自 [#2073](https://github.com/Prism-Shadow/penguin-harness/pull/2073) 起每个插件的封面都由页面绘制，服务端与公开站点的构建对这一字段静默忽略：不校验、不保留、不返回（`/api/plugins/market` 不再给出任何封面，图片路由也不再提供封面路径）。无论 `cover` 是什么形状，文档都不会因它而被拒用。内嵌的一份 `library/plugin/src/builtin-market.json` 已不带 `cover`，`scripts/sync-market-assets.mjs` 刷新它时也会去掉这一字段。
+插件条目仍带 `cover { src, thumb?, tone? }` 的插件市场文档（schema 1）。社区仓库已发布的 `assets/plugins/market.json` 目前仍带这一字段。自 [#2073](https://github.com/Prism-Shadow/penguin-harness/pull/2073) 起插件封面由页面绘制，或取自新字段 `coverShot` 指明的插件自身截图，服务端与公开站点的构建对这一字段静默忽略：不校验、不保留、不返回（`/api/plugins/market` 不再给出任何封面，图片路由也不再提供封面路径）。无论 `cover` 是什么形状，文档都不会因它而被拒用。内嵌的一份 `library/plugin/src/builtin-market.json` 已不带 `cover`，`scripts/sync-market-assets.mjs` 刷新它时也会去掉这一字段。
 
 ## 生效范围
 

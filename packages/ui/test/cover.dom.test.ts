@@ -9,6 +9,8 @@
  * - A picture icon fills the tile.
  * - Without an icon, or once a picture icon fails to load, the plugin glyph stands on the tile.
  * - Two subjects' covers differ only in their icons.
+ * - A subject that opts into a screenshot cover wears the screenshot filling the frame, in place
+ *   of the tile; once it fails to load, the icon tile stands instead.
  */
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
@@ -18,6 +20,7 @@ import { fire, mount, unmountAll } from "./helpers/dom";
 
 const LINE_ICON = { url: "https://example.test/plugins/goal/icon.svg", tint: true };
 const PICTURE_ICON = { url: "https://example.test/plugins/slides/icon.png", tint: false };
+const SHOT = "https://example.test/plugins/slides/shot-1-640.webp";
 
 afterEach(unmountAll);
 
@@ -71,5 +74,29 @@ describe("a cover", () => {
     const strip = (el: Element) =>
       el.outerHTML.replace(/https:\/\/example\.test\/plugins\/\w+/g, "");
     expect(strip(a)).toBe(strip(b));
+  });
+
+  it("wears a screenshot it opts into in place of the tile", async () => {
+    const root = await cover({ icon: LINE_ICON, shot: { src: SHOT } });
+    expect(root.dataset.kind).toBe("shot");
+    expect(images(root)).toEqual([SHOT]);
+    expect(root.querySelector('[data-part="shot"]')!.getAttribute("loading")).toBe("lazy");
+    expect(root.querySelector('[data-part="tile"]')).toBeNull();
+  });
+
+  it("loads a page hero's screenshot at once", async () => {
+    const root = await cover({ shot: { src: SHOT, eager: true } });
+    expect(root.querySelector('[data-part="shot"]')!.getAttribute("loading")).toBe("eager");
+  });
+
+  it("falls back to the icon tile once the screenshot fails to load", async () => {
+    const { container } = await mount(
+      createElement(Cover, { icon: LINE_ICON, shot: { src: SHOT } }),
+    );
+    await fire(container.querySelector('[data-part="shot"]')!, new Event("error"));
+    const now = container.querySelector<HTMLElement>('[data-part="cover"]')!;
+    expect(now.dataset.kind).toBeUndefined();
+    expect(images(now)).toEqual([LINE_ICON.url]);
+    expect(tile(now)).not.toBeNull();
   });
 });

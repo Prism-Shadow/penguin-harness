@@ -2,8 +2,9 @@
  * The plugin market's curation: the "market document" (schema 1), which says which plugins the
  * maintainers selected, which of those may lead the market's carousel, and what the plugins that
  * have any art look like — a raster icon, screenshots — each picture named by a path beside the
- * document. Keyed by npm package name, never by bare plugin name: two scopes may share one. Every
- * plugin's cover is drawn by the page itself (2026-12-08); a document's `cover` is ignored.
+ * document. Keyed by npm package name, never by bare plugin name: two scopes may share one. A
+ * plugin's cover is drawn by the page itself (2026-12-08) unless its entry opts into a screenshot
+ * cover (`coverShot`, one of its own screenshots); a document's legacy `cover` is ignored.
  *
  * Two sources, like the plugin index (registry.ts):
  *   - the copy embedded in this package (builtin-market.json), copied from the community
@@ -39,6 +40,12 @@ export interface MarketDocumentPlugin {
   /** A raster icon, drawn only for a plugin whose package is not on this server. */
   icon?: string;
   screenshots?: MarketDocumentShot[];
+  /**
+   * The `src` of one of `screenshots`, worn as the cover in place of the drawn one: an opt-in for
+   * a plugin whose own UI is distinctive. It must be a real screenshot of the plugin's UI, never
+   * artwork (the authoring rule; a reader can only check that it names one of the screenshots).
+   */
+  coverShot?: string;
 }
 
 /** A market document as read: only the keys schema 1 defines. */
@@ -170,9 +177,9 @@ export function parseMarketDocument(data: unknown, source: string): MarketDocume
       if (!isRecord(raw)) return fail(`has ${at} that is not an object`);
       const entry: MarketDocumentPlugin = {};
       // Backward compatibility: a document may still carry `cover` (the community document does
-      // today). It is ignored without a word — not checked, not kept, not answered: every cover
-      // is drawn by the page. Remove this note once the community document no longer carries
-      // `cover`, at the latest by 1.0
+      // today). It is ignored without a word — not checked, not kept, not answered: a cover is
+      // drawn by the page, or is a screenshot `coverShot` names. Remove this note once the
+      // community document no longer carries `cover`, at the latest by 1.0
       // (changelog/unreleased/2026-12-08-backward-compatibility.md).
       if (raw.icon !== undefined) entry.icon = picture(raw.icon, `${at}.icon`);
       if (raw.screenshots !== undefined) {
@@ -195,6 +202,12 @@ export function parseMarketDocument(data: unknown, source: string): MarketDocume
           }
           return shot;
         });
+      }
+      if (raw.coverShot !== undefined) {
+        if (!entry.screenshots?.some((shot) => shot.src === raw.coverShot)) {
+          return fail(`has ${at}.coverShot that names none of its screenshots`);
+        }
+        entry.coverShot = raw.coverShot as string;
       }
       return [name, entry];
     },
@@ -463,6 +476,13 @@ export function marketResponse({ document, source }: MarketRead): PluginMarketRe
   const art = Object.entries(document.plugins).map(([name, entry]): [string, PluginArt] => {
     const out: PluginArt = {};
     if (entry.icon !== undefined) out.icon = { url: route(entry.icon) };
+    const coverShot = entry.screenshots?.find((shot) => shot.src === entry.coverShot);
+    if (coverShot !== undefined) {
+      out.coverShot = {
+        url: route(coverShot.src),
+        ...(coverShot.thumb !== undefined ? { thumbUrl: route(coverShot.thumb) } : {}),
+      };
+    }
     if (entry.screenshots !== undefined && entry.screenshots.length > 0) {
       out.screenshots = entry.screenshots.map((shot) => ({
         url: route(shot.src),

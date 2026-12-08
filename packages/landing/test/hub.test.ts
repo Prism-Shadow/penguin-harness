@@ -15,9 +15,10 @@
  * - Given a published market document naming bundled plugins and a package nothing lists, when a
  *   build fetches it and reads the hub, then the index names the selected plugins and the
  *   carousel's leads by id in the document's order without the unknown package, a selected
- *   plugin's summary carries the mark but not the document's cover (every page draws one calm
- *   cover), and its screenshots reach its detail but not the list; a plugin it does not name
- *   carries none of them.
+ *   plugin's summary carries the mark and its opt-in screenshot cover but never the document's
+ *   legacy cover, and its screenshots reach its detail but not the list; a plugin it does not
+ *   name carries none of them. A screenshot cover that names none of the entry's screenshots
+ *   fails the build.
  * - Given a market document with a popularity block, when the hub is read, then each plugin it
  *   counts carries its install and weekly counts and the rest carry none, and the market says
  *   whether the counts are placeholders or live; given a block that does not read (a count that
@@ -301,6 +302,7 @@ const MARKET = {
       // A cover the document still carries is ignored (backward compatibility).
       cover: { src: "plain/cover.webp", thumb: "plain/cover-640.webp", tone: "#112233" },
       screenshots: [{ src: "plain/shot-1.png", caption: "One", captionZh: "一" }],
+      coverShot: "plain/shot-1.png",
     },
     "@penguinharness/ghost": { cover: { src: "ghost/cover.webp" } },
   }),
@@ -409,7 +411,7 @@ describe("the hub readers", () => {
     const hub = load({ repo: repo(), pluginsDir: plugins(), published });
     expect(hub.index.market).toEqual({ hero: ["plain"], selected: ["plain", "toolkit"] });
     const plain = hub.index.plugins.find((p) => p.id === "plain")!;
-    expect(plain).toMatchObject({ selected: true });
+    expect(plain).toMatchObject({ selected: true, coverShot: { src: "plain/shot-1.png" } });
     expect(plain).not.toHaveProperty("cover");
     expect(plain).not.toHaveProperty("screenshots");
     expect(hub.details.plugin["plain"]!.screenshots).toEqual([
@@ -418,6 +420,7 @@ describe("the hub readers", () => {
     const photo = hub.details.plugin["photo"]!;
     expect(photo).not.toHaveProperty("selected");
     expect(photo).not.toHaveProperty("cover");
+    expect(photo).not.toHaveProperty("coverShot");
     expect(photo).not.toHaveProperty("screenshots");
   });
 
@@ -495,6 +498,14 @@ describe("the hub readers", () => {
     });
     expect(() => readPublished({ env: { PENGUIN_MARKET_DOC: escaping }, cacheDir })).toThrow(
       /market\.json has plugins\["@penguinharness\/plain"\]\.icon that is not a picture path/,
+    );
+
+    const strayCover = market({
+      ...MARKET,
+      plugins: { "@penguinharness/plain": { coverShot: "plain/elsewhere.png" } },
+    });
+    expect(() => readPublished({ env: { PENGUIN_MARKET_DOC: strayCover }, cacheDir })).toThrow(
+      /market\.json has plugins\["@penguinharness\/plain"\]\.coverShot that names none of its screenshots/,
     );
   });
 
