@@ -3,6 +3,7 @@
 - **Date:** 2026-12-08
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2086](https://github.com/Prism-Shadow/penguin-harness/pull/2086)
 
 [English](2026-12-08-reply-app-links.md)
 
