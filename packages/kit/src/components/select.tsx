@@ -131,7 +131,7 @@ function SelectItem({
       )}
       {...props}
     >
-      <SelectPrimitive.ItemText className="pk-select-item-text min-w-0 flex-1 wrap-anywhere">
+      <SelectPrimitive.ItemText className="pk-select-item-text min-w-0 flex-1 wrap-break-word">
         {children}
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator

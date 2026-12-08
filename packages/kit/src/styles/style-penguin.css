@@ -20,7 +20,7 @@
   /* AlertAction takes its own trailing column beside the title (at most half the alert), so a long
      title wraps beside it instead of running under it; the description spans the full width below. */
   .pk-alert {
-    @apply @container/alert grid gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=alert-action]:gap-x-2 has-[>svg]:grid-cols-[auto_minmax(0,1fr)] has-[>svg]:has-data-[slot=alert-action]:grid-cols-[auto_minmax(0,1fr)_auto] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4;
+    @apply @container/alert grid grid-cols-[minmax(0,1fr)] *:min-w-0 gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=alert-action]:gap-x-2 has-[>svg]:grid-cols-[auto_minmax(0,1fr)] has-[>svg]:has-data-[slot=alert-action]:grid-cols-[auto_minmax(0,1fr)_auto] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4;
   }
 
   .pk-alert-variant-default {
@@ -45,11 +45,11 @@
   }
 
   .pk-alert-title {
-    @apply wrap-anywhere font-medium group-has-[>svg]/alert:col-start-2;
+    @apply wrap-break-word font-medium group-has-[>svg]/alert:col-start-2;
   }
 
   .pk-alert-description {
-    @apply wrap-anywhere col-span-full group-has-[>svg]/alert:col-start-2 text-muted-foreground text-sm text-balance md:text-pretty [&_p:not(:last-child)]:mb-4;
+    @apply wrap-break-word col-span-full group-has-[>svg]/alert:col-start-2 text-muted-foreground text-sm text-pretty [&_p:not(:last-child)]:mb-4;
   }
 
   .pk-alert-action {
@@ -66,7 +66,7 @@
   }
 
   .pk-alert-dialog-header {
-    @apply grid grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] has-data-[slot=alert-dialog-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr];
+    @apply grid grid-cols-[minmax(0,1fr)] *:min-w-0 *:max-w-full grid-rows-[auto_1fr] place-items-center gap-1.5 text-center has-data-[slot=alert-dialog-media]:grid-rows-[auto_auto_1fr] sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-cols-[auto_minmax(0,1fr)] has-data-[slot=alert-dialog-media]:gap-x-4 sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left sm:group-data-[size=default]/alert-dialog-content:has-data-[slot=alert-dialog-media]:grid-rows-[auto_1fr];
   }
 
   .pk-alert-dialog-media {
@@ -74,11 +74,11 @@
   }
 
   .pk-alert-dialog-title {
-    @apply wrap-anywhere font-heading text-base leading-snug font-semibold sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2;
+    @apply wrap-break-word font-heading text-base leading-snug font-semibold sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2;
   }
 
   .pk-alert-dialog-description {
-    @apply wrap-anywhere text-muted-foreground *:[a]:hover:text-foreground text-sm text-balance md:text-pretty *:[a]:underline *:[a]:underline-offset-3;
+    @apply wrap-break-word text-muted-foreground *:[a]:hover:text-foreground text-sm text-balance md:text-pretty *:[a]:underline *:[a]:underline-offset-3;
   }
 
   .pk-alert-dialog-footer {
@@ -289,11 +289,11 @@
   }
 
   .pk-card-title {
-    @apply wrap-anywhere font-heading text-[15px] leading-snug font-semibold group-data-[size=sm]/card:text-sm;
+    @apply wrap-break-word font-heading text-[15px] leading-snug font-semibold group-data-[size=sm]/card:text-sm;
   }
 
   .pk-card-description {
-    @apply wrap-anywhere text-muted-foreground text-sm;
+    @apply wrap-break-word text-muted-foreground text-sm;
   }
 
   .pk-card-content {
@@ -345,7 +345,7 @@
   }
 
   .pk-combobox-item {
-    @apply wrap-anywhere data-highlighted:bg-highlight data-highlighted:text-accent-foreground not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground gap-2 rounded-md py-1 pr-8 pl-1.5 text-sm [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-break-word data-highlighted:bg-highlight data-highlighted:text-accent-foreground not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground gap-2 rounded-md py-1 pr-8 pl-1.5 text-sm [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-combobox-item-aria {
@@ -467,15 +467,15 @@
   }
 
   .pk-context-menu-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-break-word focus:bg-highlight focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-checkbox-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-break-word focus:bg-highlight focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-radio-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-break-word focus:bg-highlight focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-item-indicator {
@@ -495,7 +495,7 @@
   }
 
   .pk-context-menu-sub-trigger {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground data-open:bg-highlight data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-break-word focus:bg-highlight focus:text-accent-foreground data-open:bg-highlight data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-sub-content {
@@ -529,11 +529,11 @@
   }
 
   .pk-dialog-title {
-    @apply wrap-anywhere font-heading text-base leading-snug font-semibold;
+    @apply wrap-break-word font-heading text-base leading-snug font-semibold;
   }
 
   .pk-dialog-description {
-    @apply wrap-anywhere text-muted-foreground *:[a]:hover:text-foreground text-sm *:[a]:underline *:[a]:underline-offset-3;
+    @apply wrap-break-word text-muted-foreground *:[a]:hover:text-foreground text-sm *:[a]:underline *:[a]:underline-offset-3;
   }
 
   /* MARK: Drawer */
@@ -593,15 +593,15 @@
   /* Menu items wrap a label that does not fit the menu instead of clipping it; shortcuts and
      indicators keep their space. */
   .pk-dropdown-menu-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-break-word focus:bg-highlight focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-dropdown-menu-checkbox-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-break-word focus:bg-highlight focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-dropdown-menu-radio-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-break-word focus:bg-highlight focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-dropdown-menu-item-indicator {
@@ -621,7 +621,7 @@
   }
 
   .pk-dropdown-menu-sub-trigger {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground data-open:bg-highlight data-open:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-break-word focus:bg-highlight focus:text-accent-foreground data-open:bg-highlight data-open:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-dropdown-menu-sub-content {
@@ -654,11 +654,11 @@
   }
 
   .pk-empty-title {
-    @apply wrap-anywhere font-heading text-[15px] font-semibold;
+    @apply wrap-break-word font-heading text-[15px] font-semibold;
   }
 
   .pk-empty-description {
-    @apply wrap-anywhere text-sm/relaxed;
+    @apply wrap-break-word text-sm/relaxed;
   }
 
   .pk-empty-content {
@@ -699,7 +699,7 @@
   }
 
   .pk-field-description {
-    @apply wrap-anywhere text-muted-foreground text-left text-sm [[data-variant=legend]+&]:-mt-1.5;
+    @apply wrap-break-word text-muted-foreground text-left text-sm [[data-variant=legend]+&]:-mt-1.5;
   }
 
   .pk-field-separator {
@@ -711,7 +711,7 @@
   }
 
   .pk-field-error {
-    @apply wrap-anywhere text-destructive text-sm;
+    @apply wrap-break-word text-destructive text-sm;
   }
 
   /* MARK: Hover Card */
@@ -863,11 +863,11 @@
   }
 
   .pk-menubar-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-break-word focus:bg-highlight focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-checkbox-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm data-inset:pl-7;
+    @apply wrap-break-word focus:bg-highlight focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm data-inset:pl-7;
   }
 
   .pk-menubar-checkbox-item-indicator {
@@ -875,7 +875,7 @@
   }
 
   .pk-menubar-radio-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-break-word focus:bg-highlight focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-radio-item-indicator {
@@ -895,7 +895,7 @@
   }
 
   .pk-menubar-sub-trigger {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground data-open:bg-highlight data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-break-word focus:bg-highlight focus:text-accent-foreground data-open:bg-highlight data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-sub-content {
@@ -1157,7 +1157,7 @@
   }
 
   .pk-sheet-title {
-    @apply wrap-anywhere text-foreground font-heading text-base leading-snug font-semibold;
+    @apply wrap-break-word text-foreground font-heading text-base leading-snug font-semibold;
   }
 
   .pk-sheet-description {
