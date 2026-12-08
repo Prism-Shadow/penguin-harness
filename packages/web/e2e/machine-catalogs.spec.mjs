@@ -333,9 +333,7 @@ test("two machines can open and close the same workbench independently in Apps",
   const office = group
     .getByRole("listitem")
     .filter({ has: page.locator(`[data-app-row="${key("fast")}"]`) });
-  await office.hover();
-  await office.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Close", exact: true }).click();
+  await office.getByRole("button", { name: "Close", exact: true }).click();
   await expect(row("fast")).toHaveCount(0);
   await expect(row("slow")).toHaveCount(1);
   await expect(page.locator(`iframe[src*="/server/fast${uiPath}"]`)).toHaveCount(0);

@@ -43,10 +43,10 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
   const tile = grid.getByRole("button", { name: /^Support/ });
   await expect(tile).toBeVisible();
   await expect(tile).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
-  // Its own icon, an image the icon route serves, rather than a letter.
-  const icon = tile.locator("img");
-  await expect(icon).toHaveAttribute("src", /\/workbenches\/support\/app-center\/icon\?rev=/);
-  expect(await icon.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+  // Its tile in its own colour with its line glyph, the mark every surface draws for it; a
+  // coloured image is not drawn on a tile (only a monochrome SVG would be, masked like a glyph).
+  await expect(tile.locator("[data-app-tile][data-app-hue] [data-app-glyph]")).toBeVisible();
+  await expect(tile.locator("img")).toHaveCount(0);
 
   await tile.click();
   await expect(page).toHaveURL(/\/apps\?app=penguin_support%2Fsupport$/);
@@ -67,9 +67,10 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
   await expect(appWindow.locator('iframe[data-e2e-kept="yes"]')).toBeVisible();
   await page
     .getByRole("navigation", { name: "Apps", exact: true })
-    .locator('[data-app-row="penguin_support/support"]')
-    .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Close", exact: true }).click();
+    .getByRole("listitem")
+    .filter({ has: page.locator('[data-app-row="penguin_support/support"]') })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
   await expect(page).toHaveURL(`${BASE}/apps`);
   await expect(grid.getByRole("button", { name: /^Support, .+, Running$/ })).toHaveCount(0);
 
@@ -390,9 +391,10 @@ test("tiles drag into a folder, step through the menu, keep their order, and res
   await expect.poll(() => inside.locator("body").evaluate(() => location.hash)).toBe("#review");
   await page
     .getByRole("navigation", { name: "Apps", exact: true })
-    .locator('[data-app-row="default_agent/gamma"]')
-    .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Close", exact: true }).click();
+    .getByRole("listitem")
+    .filter({ has: page.locator('[data-app-row="default_agent/gamma"]') })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
   await expect(panel.getByRole("button", { name: /^Gamma,/ })).toBeFocused();
 
   await page.keyboard.press("Escape");
@@ -912,6 +914,9 @@ test("only open workbenches appear across the App Center, Session directory and 
   const row = (id) => group.locator(`[data-app-row="default_agent/${id}"]`);
   async function actOnLastApp(label) {
     const item = rows.filter({ has: page.locator('[data-app-row="default_agent/cabinet30"]') });
+    // Restore is the row itself, and Close its always-shown button; the menu holds the rest.
+    if (label === "Restore") return item.locator("[data-app-row]").click();
+    if (label === "Close") return item.getByRole("button", { name: "Close", exact: true }).click();
     await item.hover();
     await item.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: label, exact: true }).click();

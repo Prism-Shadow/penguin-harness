@@ -212,7 +212,7 @@ test("full screen draws the same page at its place, and its exit returns to the 
     .getByRole("navigation", { name: "Apps", exact: true })
     .locator('[data-app-row="system_agent/reports"]')
     .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Open full screen", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Full screen", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/[^/]+\/system_agent\/reports\?at=%2Fr2$/);
   const full = page.frameLocator('iframe[title="Reports"]');
   await expect(full.locator("#where")).toHaveText("At /r2");
@@ -256,11 +256,12 @@ test("the Apps directory restores a contributed system frame and removes its row
   await expect(frameOf(page).locator("#clicks")).toHaveText("1");
   const item = row.locator("xpath=ancestor::li[1]");
   await row.focus();
-  for (const name of ["More actions", "Open full screen", "Close"]) {
+  for (const name of ["More actions", "Close"]) {
     await page.keyboard.press("Tab");
     await expect(item.getByRole("button", { name, exact: true })).toBeFocused();
   }
-  await item.getByRole("button", { name: "Open full screen", exact: true }).click();
+  await item.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Full screen", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/[^/]+\/system_agent\/reports/);
   await page.getByRole("button", { name: "Exit full screen" }).click();
   await item.getByRole("button", { name: "Close", exact: true }).click();

@@ -158,8 +158,9 @@ export function AppRow({
         </button>
         <div
           // "More" shows while the row holds the focus as the conversation rows' actions do, and
-          // while its menu is open, as the anchor it opened from.
-          className={`flex h-6 shrink-0 items-center group-focus-within:[&_button]:pointer-events-auto group-focus-within:[&_button]:opacity-100 ${
+          // while its menu is open, as the anchor it opened from. A touch screen has no hover, so
+          // there it is always shown, at the touch size.
+          className={`flex h-6 shrink-0 items-center group-focus-within:[&_button]:pointer-events-auto group-focus-within:[&_button]:opacity-100 pointer-coarse:[&_button]:pointer-events-auto pointer-coarse:[&_button]:size-8 pointer-coarse:[&_button]:opacity-100 ${
             ctx.open ? "[&_button]:pointer-events-auto [&_button]:opacity-100" : ""
           }`}
           onPointerDown={(event) => event.stopPropagation()}

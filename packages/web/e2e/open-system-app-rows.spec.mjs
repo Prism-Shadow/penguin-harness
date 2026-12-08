@@ -32,6 +32,8 @@ async function windowAction(page, key, action) {
   const row = apps(page)
     .getByRole("listitem")
     .filter({ has: page.locator(`[data-app-row="system_agent/${key}"]`) });
+  // Close is the row's always-shown button; the menu holds the rest.
+  if (action === "Close") return row.getByRole("button", { name: "Close", exact: true }).click();
   await row.hover();
   await row.getByRole("button", { name: "More actions", exact: true }).click();
   await page.getByRole("menuitem", { name: action, exact: true }).click();
