@@ -3,7 +3,7 @@
 - **Date:** 2026-12-08
 - **Type:** feat
 - **Scope:** `ui`, `web`, `landing`, `server`
-- **PR:** pending
+- **PR:** [#2073](https://github.com/Prism-Shadow/penguin-harness/pull/2073)
 
 [English](2026-12-08-calm-covers.md)
 
