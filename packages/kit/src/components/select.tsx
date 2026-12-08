@@ -86,11 +86,13 @@ function SelectContent({
         alignItemWithTrigger={alignItemWithTrigger}
         className="isolate z-50"
       >
+        {/* A list aligned over its trigger only fades: scaling or sliding it would move the
+            selected item away from the trigger it sits on. */}
         <SelectPrimitive.Popup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           className={cn(
-            "pk-select-content pk-select-content-logical pk-menu-target relative isolate z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(var(--anchor-width),--spacing(36))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:animate-none",
+            "pk-select-content pk-select-content-logical pk-menu-target relative isolate z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(var(--anchor-width),--spacing(36))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:[--tw-enter-scale:1] data-[align-trigger=true]:[--tw-exit-scale:1] data-[align-trigger=true]:[--tw-enter-translate-x:0] data-[align-trigger=true]:[--tw-enter-translate-y:0]",
             className
           )}
           {...props}
