@@ -1,0 +1,98 @@
+import * as React from "react"
+import { Link } from "react-router"
+import { Alert, AlertDescription, cn } from "@prismshadow/penguin-kit"
+
+import { CodeView } from "./code"
+import { ComponentPreview } from "./component-preview"
+
+function slugify(children: React.ReactNode): string {
+  const text = React.Children.toArray(children)
+    .map((c) => (typeof c === "string" ? c : ""))
+    .join("")
+  return text
+    .toLowerCase()
+    .trim()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "")
+}
+
+function heading(level: 2 | 3) {
+  const Tag = `h${level}` as const
+  return function Heading({ children, className, ...props }: React.ComponentProps<"h2">) {
+    const id = slugify(children)
+    return (
+      <Tag
+        id={id}
+        data-toc={level}
+        className={cn(level === 2 ? "kit-h2" : "kit-h3", className)}
+        {...props}
+      >
+        {children}
+      </Tag>
+    )
+  }
+}
+
+function Pre({ children }: React.ComponentProps<"pre">) {
+  const child = React.Children.only(children) as React.ReactElement<{ className?: string; children?: string }>
+  const lang = /language-(\w+)/.exec(child.props.className ?? "")?.[1] ?? "tsx"
+  return <CodeView code={String(child.props.children ?? "")} lang={lang} className="my-4" />
+}
+
+function Anchor({ href = "", children, ...props }: React.ComponentProps<"a">) {
+  if (href.startsWith("/")) {
+    return (
+      <Link to={href} className="kit-link" {...props}>
+        {children}
+      </Link>
+    )
+  }
+  return (
+    <a href={href} className="kit-link" target="_blank" rel="noreferrer" {...props}>
+      {children}
+    </a>
+  )
+}
+
+function Passthrough({ children }: { children?: React.ReactNode }) {
+  return <>{children}</>
+}
+
+function Callout({ children, title }: { children?: React.ReactNode; title?: string; icon?: React.ReactNode }) {
+  return (
+    <Alert className="my-6">
+      {title ? <strong>{title}</strong> : null}
+      <AlertDescription>{children}</AlertDescription>
+    </Alert>
+  )
+}
+
+function Steps({ children }: { children?: React.ReactNode; className?: string }) {
+  return <div className="kit-steps">{children}</div>
+}
+
+function Step({ children }: { children?: React.ReactNode }) {
+  return <h3 className="kit-step">{children}</h3>
+}
+
+export const mdxComponents = {
+  h2: heading(2),
+  h3: heading(3),
+  pre: Pre,
+  a: Anchor,
+  table: (props: React.ComponentProps<"table">) => (
+    <div className="kit-table-wrap">
+      <table {...props} />
+    </div>
+  ),
+  ComponentPreview,
+  Callout,
+  Steps,
+  Step,
+  CodeTabs: Passthrough,
+  TabsList: () => null,
+  TabsTrigger: () => null,
+  TabsContent: Passthrough,
+  ComponentSource: () => null,
+  Link: Anchor,
+}

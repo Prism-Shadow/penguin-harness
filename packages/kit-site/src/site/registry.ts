@@ -1,0 +1,65 @@
+import type { ComponentType } from "react"
+
+/** Demo modules, keyed by file name without extension (`button-demo`). */
+const exampleModules = import.meta.glob<Record<string, unknown>>("../examples/*.tsx")
+const exampleSources = import.meta.glob<string>("../examples/*.tsx", {
+  query: "?raw",
+  import: "default",
+})
+
+export interface PageModule {
+  default: ComponentType<{ components?: Record<string, unknown> }>
+  frontmatter?: { title?: string; description?: string }
+}
+
+const componentPages = import.meta.glob<PageModule>("../content/components/*.mdx")
+const componentFrontmatter = import.meta.glob<PageModule["frontmatter"]>(
+  "../content/components/*.mdx",
+  { eager: true, import: "frontmatter" }
+)
+const docPages = import.meta.glob<PageModule>("../content/docs/*.mdx")
+const docFrontmatter = import.meta.glob<PageModule["frontmatter"]>("../content/docs/*.mdx", {
+  eager: true,
+  import: "frontmatter",
+})
+
+const base = (p: string) => p.replace(/^.*\//, "").replace(/\.(tsx|mdx)$/, "")
+
+export const exampleNames = new Set(Object.keys(exampleModules).map(base))
+
+export async function loadExample(name: string): Promise<ComponentType | null> {
+  const loader = exampleModules[`../examples/${name}.tsx`]
+  if (!loader) return null
+  const mod = await loader()
+  const fn = (mod.default ??
+    Object.values(mod).find((v) => typeof v === "function")) as ComponentType | undefined
+  return fn ?? null
+}
+
+export async function loadExampleSource(name: string): Promise<string | null> {
+  const loader = exampleSources[`../examples/${name}.tsx`]
+  return loader ? loader() : null
+}
+
+export interface PageEntry {
+  slug: string
+  title: string
+  description: string
+}
+
+function entries(fm: Record<string, PageModule["frontmatter"]>): PageEntry[] {
+  return Object.entries(fm)
+    .map(([p, f]) => ({ slug: base(p), title: f?.title ?? base(p), description: f?.description ?? "" }))
+    .sort((a, b) => a.title.localeCompare(b.title))
+}
+
+export const components = entries(componentFrontmatter)
+export const docs = entries(docFrontmatter)
+
+export function loadComponentPage(slug: string) {
+  return componentPages[`../content/components/${slug}.mdx`]?.() ?? null
+}
+
+export function loadDocPage(slug: string) {
+  return docPages[`../content/docs/${slug}.mdx`]?.() ?? null
+}

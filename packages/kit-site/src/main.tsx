@@ -1,0 +1,76 @@
+import "./app.css"
+
+import * as React from "react"
+import { createRoot } from "react-dom/client"
+import { BrowserRouter, Outlet, Route, Routes, useParams } from "react-router"
+import { TooltipProvider } from "@prismshadow/penguin-kit"
+
+import { ComponentsIndex } from "./pages/components-index"
+import { DocsPage } from "./pages/docs-page"
+import { HomePage } from "./pages/home"
+import { TokensPage } from "./pages/tokens"
+import { ExampleView, SiteToaster } from "./site/component-preview"
+import { DocsSidebar } from "./site/docs-sidebar"
+import { PrefsProvider } from "./site/prefs"
+import { SiteHeader } from "./site/site-header"
+
+function SiteLayout() {
+  return (
+    <div className="flex min-h-svh flex-col">
+      <SiteHeader />
+      <main className="flex flex-1 flex-col">
+        <Outlet />
+      </main>
+    </div>
+  )
+}
+
+function DocsLayout() {
+  return (
+    <div className="mx-auto flex w-full max-w-[1400px] flex-1 gap-8 px-4 md:px-6">
+      <DocsSidebar />
+      <Outlet />
+    </div>
+  )
+}
+
+function ViewPage() {
+  const { name = "" } = useParams()
+  return (
+    <div className="flex min-h-svh items-center justify-center p-10" data-view={name}>
+      <ExampleView name={name} />
+    </div>
+  )
+}
+
+function App() {
+  return (
+    <PrefsProvider>
+      <TooltipProvider>
+        <BrowserRouter basename={import.meta.env.BASE_URL}>
+          <Routes>
+            <Route path="/view/:name" element={<ViewPage />} />
+            <Route element={<SiteLayout />}>
+              <Route index element={<HomePage />} />
+              <Route path="/tokens" element={<TokensPage />} />
+              <Route path="/colors" element={<TokensPage />} />
+              <Route element={<DocsLayout />}>
+                <Route path="/docs" element={<DocsPage kind="doc" />} />
+                <Route path="/docs/components" element={<ComponentsIndex />} />
+                <Route path="/docs/components/:name" element={<DocsPage kind="component" />} />
+                <Route path="/docs/:slug" element={<DocsPage kind="doc" />} />
+              </Route>
+            </Route>
+          </Routes>
+        </BrowserRouter>
+        <SiteToaster />
+      </TooltipProvider>
+    </PrefsProvider>
+  )
+}
+
+createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+)

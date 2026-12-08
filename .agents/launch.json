@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "kit-site",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "@prismshadow/penguin-kit-site", "dev"],
+      "port": 7390
+    }
+  ]
+}

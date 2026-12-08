@@ -1,0 +1,83 @@
+@import "tailwindcss";
+@import "@prismshadow/penguin-kit/styles.css";
+@import "@prismshadow/penguin-kit/fonts.css";
+
+@source "./";
+
+/* Site-only styles: prose, code and the preview stage. Components never use these. */
+@layer components {
+  .kit-display {
+    font-stretch: 112%;
+  }
+
+  .kit-prose {
+    @apply text-[15px] leading-7;
+  }
+  .kit-prose > p,
+  .kit-prose > ul,
+  .kit-prose > ol {
+    @apply my-4;
+  }
+  .kit-prose > ul {
+    @apply list-disc pl-6;
+  }
+  .kit-prose > ol {
+    @apply list-decimal pl-6;
+  }
+  .kit-prose code:not(pre code) {
+    @apply bg-muted rounded-sm px-[0.3em] py-[0.15em] font-mono text-[0.86em];
+  }
+  .kit-h2 {
+    @apply font-heading mt-12 mb-3 scroll-mt-20 text-xl font-semibold tracking-tight first:mt-0;
+  }
+  .kit-h3 {
+    @apply font-heading mt-8 mb-2 scroll-mt-20 text-base font-semibold;
+  }
+  .kit-link {
+    @apply text-foreground decoration-foreground/30 hover:decoration-foreground font-medium underline underline-offset-4 transition-colors;
+  }
+
+  .kit-steps {
+    @apply border-border my-4 ml-3 border-l pl-6;
+    counter-reset: step;
+  }
+  .kit-step {
+    @apply font-heading relative mt-6 mb-2 text-base font-semibold;
+    counter-increment: step;
+  }
+  .kit-step::before {
+    content: counter(step);
+    @apply bg-muted text-muted-foreground absolute top-0 -left-[37px] flex size-6 items-center justify-center rounded-full border text-xs font-medium;
+  }
+
+  .kit-table-wrap {
+    @apply my-6 w-full overflow-x-auto rounded-lg border;
+  }
+  .kit-table-wrap table {
+    @apply w-full text-sm;
+  }
+  .kit-table-wrap th {
+    @apply bg-muted/50 border-b px-3 py-2 text-left font-medium;
+  }
+  .kit-table-wrap td {
+    @apply border-b px-3 py-2 align-top last:border-b-0;
+  }
+  .kit-table-wrap tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .kit-preview-stage {
+    @apply bg-card rounded-xl border;
+  }
+
+  .kit-code pre,
+  .kit-code-plain {
+    @apply bg-code max-h-[32rem] overflow-auto rounded-xl border p-4 font-mono text-[13px] leading-6;
+  }
+  .kit-code .shiki span {
+    color: var(--shiki-light);
+  }
+  .dark .kit-code .shiki span {
+    color: var(--shiki-dark);
+  }
+}
