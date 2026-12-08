@@ -13,28 +13,107 @@ const toastManager = ToastPrimitive.createToastManager()
 type ToastOptions = Parameters<typeof toastManager.add>[0]
 type ToastMessage = ToastOptions["title"]
 
-function typed(type: string) {
-  return (title: ToastMessage, options?: Omit<ToastOptions, "title" | "type">) =>
-    toastManager.add({ ...options, title, type })
+/**
+ * Options of the Sonner-style calls: Base UI's toast options plus Sonner's `duration` (ms, maps to
+ * `timeout`) and `action` (a label and a click handler, maps to `actionProps`).
+ */
+type ToastCallOptions = Omit<ToastOptions, "title"> & {
+  /** Sonner's name for `timeout`: ms before the toast closes itself; `0` keeps it open. */
+  duration?: number
+  /** Sonner's action button. Base UI's `actionProps` takes any button props instead. */
+  action?: {
+    label: React.ReactNode
+    onClick: (event: React.MouseEvent<HTMLButtonElement>) => void
+  }
 }
 
+type ToastPromiseState<Value> =
+  | string
+  | ToastCallOptions
+  | ((value: Value) => string | ToastCallOptions)
+
+/** Sonner-style promise options: `error` may be left out (a generic error title is shown). */
+interface ToastPromiseOptions<Value> {
+  loading: string | ToastCallOptions
+  success: ToastPromiseState<Value>
+  error?: ToastPromiseState<unknown>
+}
+
+/** Marks a toast added with `toast.custom`; ToastList renders its `render` instead of the default layout. */
+const CUSTOM = Symbol.for("penguin-kit.toast.custom")
+type CustomToastData = { [CUSTOM]: (id: string) => React.ReactNode }
+/** Marks the error state of a `toast.promise` called without `error`; ToastList shows a generic message. */
+const GENERIC_ERROR = Symbol.for("penguin-kit.toast.generic-error")
+
+function toBaseOptions({ duration, action, ...options }: ToastCallOptions = {}): Omit<ToastOptions, "title"> {
+  return {
+    ...options,
+    ...(duration !== undefined && { timeout: duration }),
+    ...(action && {
+      actionProps: { ...options.actionProps, children: action.label, onClick: action.onClick },
+    }),
+  }
+}
+
+function toBaseState<Value>(state: ToastPromiseState<Value>) {
+  const one = (value: string | ToastCallOptions) =>
+    typeof value === "string" ? value : toBaseOptions(value)
+  return typeof state === "function" ? (value: Value) => one(state(value)) : one(state)
+}
+
+function show(title: ToastMessage, options?: ToastCallOptions) {
+  return toastManager.add({ ...toBaseOptions(options), title })
+}
+
+function typed(type: string) {
+  return (title: ToastMessage, options?: Omit<ToastCallOptions, "type">) =>
+    toastManager.add({ ...toBaseOptions(options), title, type })
+}
+
+let customCount = 0
+
 /**
- * The toast manager. Call it Sonner-style (`toast("Saved")`, `toast.success("Saved")`,
- * `toast.promise(p, { loading, success, error })`) or use the Base UI manager methods
+ * The toast manager. Call it Sonner-style (`toast("Saved")`, `toast.success("Saved", { description,
+ * duration, action: { label, onClick } })`, `toast.promise(p, { loading, success, error? })`,
+ * `toast.message`, `toast.custom`, `toast.dismiss`) or use the Base UI manager methods
  * (`toast.add`, `toast.update`, `toast.close`) directly.
  */
-const toast = Object.assign(
-  (title: ToastMessage, options?: Omit<ToastOptions, "title">) => toastManager.add({ ...options, title }),
-  toastManager,
-  {
-    success: typed("success"),
-    error: typed("error"),
-    info: typed("info"),
-    warning: typed("warning"),
-    loading: typed("loading"),
-    dismiss: (id?: string) => toastManager.close(id as string),
-  }
-)
+const toast = Object.assign(show, toastManager, {
+  message: show,
+  success: typed("success"),
+  error: typed("error"),
+  info: typed("info"),
+  warning: typed("warning"),
+  loading: typed("loading"),
+  /** Renders your own content inside the toast frame (Sonner's `toast.custom`). Returns the id. */
+  custom: (render: (id: string) => React.ReactNode, options?: ToastCallOptions) => {
+    const id = options?.id ?? `pk-custom-toast-${++customCount}`
+    return toastManager.add({
+      ...toBaseOptions(options),
+      id,
+      data: { ...(options?.data as object), [CUSTOM]: render } satisfies CustomToastData,
+    })
+  },
+  /**
+   * Shows one toast through a promise's loading, success and error states. Takes Base UI's options
+   * or Sonner's (`error` optional, `duration` and `action` allowed). Resolves like the promise.
+   */
+  promise: <Value,>(promise: Promise<Value>, { loading, success, error }: ToastPromiseOptions<Value>) => {
+    const handled = toastManager.promise(promise, {
+      loading: toBaseState(loading) as string | ToastOptions,
+      success: toBaseState(success),
+      error:
+        error === undefined
+          ? { description: undefined, data: { [GENERIC_ERROR]: true } }
+          : toBaseState(error),
+    })
+    // Sonner callers ignore the return value; the toast already reports the failure, so a
+    // rejection nobody awaits must not surface as an unhandled error. Awaiting it still rejects.
+    handled.catch(() => {})
+    return handled
+  },
+  dismiss: (id?: string) => toastManager.close(id as string),
+})
 
 function ToastProvider({ ...props }: ToastPrimitive.Provider.Props) {
   return <ToastPrimitive.Provider {...props} />
@@ -44,12 +123,33 @@ function ToastPortal({ ...props }: ToastPrimitive.Portal.Props) {
   return <ToastPrimitive.Portal data-slot="toast-portal" {...props} />
 }
 
-function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
+type ToastPosition =
+  | "top-left"
+  | "top-center"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-center"
+  | "bottom-right"
+
+function ToastViewport({
+  className,
+  position = "bottom-right",
+  ...props
+}: ToastPrimitive.Viewport.Props & {
+  /** Corner or edge the toasts stack from. */
+  position?: ToastPosition
+}) {
+  const t = useKitStrings()
   return (
     <ToastPrimitive.Viewport
       data-slot="toast-viewport"
+      aria-label={t.notifications}
+      data-position={position}
       className={cn(
-        "pointer-events-none fixed inset-x-4 bottom-4 z-50 mx-auto w-auto max-w-sm outline-none sm:right-4 sm:left-auto sm:mx-0 sm:w-full",
+        "group/toast-viewport pointer-events-none fixed inset-x-4 z-50 mx-auto w-auto max-w-sm outline-none sm:mx-0 sm:w-full",
+        // The stack grows away from its edge: --toast-sign is -1 at the bottom, 1 at the top.
+        "data-[position^=bottom]:bottom-4 data-[position^=bottom]:[--toast-sign:-1] data-[position^=top]:top-4 data-[position^=top]:[--toast-sign:1]",
+        "data-[position$=right]:sm:right-4 data-[position$=right]:sm:left-auto data-[position$=left]:sm:right-auto data-[position$=left]:sm:left-4 data-[position$=center]:sm:inset-x-0 data-[position$=center]:sm:mx-auto",
         className
       )}
       {...props}
@@ -62,13 +162,14 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
     <ToastPrimitive.Root
       data-slot="toast"
       className={cn(
-        "pk-toast group/toast pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom border bg-popover text-popover-foreground shadow-lg will-change-transform outline-none select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring",
-        "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
-        "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_500ms_cubic-bezier(0.22,1,0.36,1),opacity_500ms,height_150ms]",
-        "after:absolute after:top-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
+        "pk-toast group/toast pointer-events-auto absolute right-0 z-[calc(1000-var(--toast-index))] w-full border bg-popover text-popover-foreground shadow-lg will-change-transform outline-none select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring",
+        "bottom-0 origin-bottom group-data-[position^=top]/toast-viewport:top-0 group-data-[position^=top]/toast-viewport:bottom-auto group-data-[position^=top]/toast-viewport:origin-top",
+        "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-sign,-1)*(var(--toast-offset-y)+var(--toast-index)*var(--gap))+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))] [--enter-y:calc(var(--toast-sign,-1)*-150%)]",
+        "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)+var(--toast-sign,-1)*(var(--toast-index)*var(--peek)+var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_500ms_cubic-bezier(0.22,1,0.36,1),opacity_500ms,height_150ms]",
+        "after:absolute after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-[''] after:top-full group-data-[position^=top]/toast-viewport:after:top-auto group-data-[position^=top]/toast-viewport:after:bottom-full",
         "data-expanded:h-(--toast-height) data-expanded:[transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))]",
-        "data-limited:opacity-0 data-starting-style:[transform:translateY(150%)]",
-        "[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(150%)]",
+        "data-limited:opacity-0 data-starting-style:[transform:translateY(var(--enter-y))]",
+        "[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(var(--enter-y))]",
         "data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]",
         "data-ending-style:data-[swipe-direction=left]:[transform:translateX(calc(var(--toast-swipe-movement-x)-150%))_translateY(var(--offset-y))]",
         "data-ending-style:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]",
@@ -207,35 +308,73 @@ function ToastIcon({ type }: { type: string | undefined }) {
   )
 }
 
-function ToastList() {
+function ToastList({
+  closeButton = true,
+  swipeDirection,
+}: {
+  closeButton?: boolean
+  swipeDirection?: ToastPrimitive.Root.Props["swipeDirection"]
+}) {
   const { toasts } = ToastPrimitive.useToastManager()
+  const t = useKitStrings()
 
-  return toasts.map((toastItem) => (
-    <Toast key={toastItem.id} toast={toastItem}>
-      <ToastContent>
-        <ToastIcon type={toastItem.type} />
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <ToastTitle />
-          <ToastDescription />
-        </div>
-        <ToastAction />
-        <ToastClose />
-      </ToastContent>
-    </Toast>
-  ))
+  return toasts.map((toastItem) => {
+    const data = toastItem.data as
+      | (Partial<CustomToastData> & { [GENERIC_ERROR]?: boolean })
+      | undefined
+    const custom = data?.[CUSTOM]
+    return (
+      <Toast key={toastItem.id} toast={toastItem} swipeDirection={swipeDirection}>
+        {custom ? (
+          <ToastContent>{custom(toastItem.id)}</ToastContent>
+        ) : (
+          <ToastContent>
+            <ToastIcon type={toastItem.type} />
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <ToastTitle />
+              <ToastDescription>
+                {data?.[GENERIC_ERROR] === true && toastItem.type === "error"
+                  ? t.somethingWentWrong
+                  : undefined}
+              </ToastDescription>
+            </div>
+            <ToastAction />
+            {closeButton && <ToastClose />}
+          </ToastContent>
+        )}
+      </Toast>
+    )
+  })
 }
 
+/**
+ * Renders the toasts added with `toast()`. Takes Base UI's ToastProvider props (`limit`, `timeout`)
+ * plus Sonner's `position`, `closeButton` and `duration`.
+ */
 function Toaster({
   children,
   toastManager: manager = toastManager,
+  position = "bottom-right",
+  closeButton = true,
+  duration,
+  timeout,
   ...props
-}: ToastPrimitive.Provider.Props) {
+}: ToastPrimitive.Provider.Props & {
+  /** Corner or edge the toasts stack from. */
+  position?: ToastPosition
+  /** Show a close button on each toast. */
+  closeButton?: boolean
+  /** Sonner's name for `timeout`: ms before a toast closes itself. */
+  duration?: number
+}) {
+  const top = position.startsWith("top")
+  const side = position.endsWith("left") ? "left" : "right"
   return (
-    <ToastProvider toastManager={manager} {...props}>
+    <ToastProvider toastManager={manager} timeout={timeout ?? duration} {...props}>
       {children}
       <ToastPortal>
-        <ToastViewport>
-          <ToastList />
+        <ToastViewport position={position}>
+          <ToastList closeButton={closeButton} swipeDirection={[top ? "up" : "down", side]} />
         </ToastViewport>
       </ToastPortal>
     </ToastProvider>
@@ -257,6 +396,9 @@ export {
   ToastTitle,
   ToastViewport,
   createToastManager,
+  type ToastCallOptions,
+  type ToastPosition,
+  type ToastPromiseOptions,
   toast,
   useToastManager,
 }

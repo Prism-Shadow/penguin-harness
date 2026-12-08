@@ -11,6 +11,8 @@ interface KitStrings {
   close: string
   /** Close button of a toast. */
   closeToast: string
+  /** Landmark name of the toast region. */
+  notifications: string
   /** Spinner's accessible name. */
   loading: string
   /** Default title of a `toast.promise` that rejects without an `error` option. */
@@ -45,6 +47,7 @@ type KitLocale = "en" | "zh"
 const en: KitStrings = {
   close: "Close",
   closeToast: "Close notification",
+  notifications: "Notifications",
   loading: "Loading",
   somethingWentWrong: "Something went wrong",
   copy: "Copy",
@@ -75,6 +78,7 @@ const en: KitStrings = {
 const zh: KitStrings = {
   close: "关闭",
   closeToast: "关闭通知",
+  notifications: "通知",
   loading: "加载中",
   somethingWentWrong: "出错了",
   copy: "复制",

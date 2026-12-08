@@ -52,6 +52,20 @@ const id = toast.add({
 })
 ```
 
+## Sonner-style calls
+
+`toast` also takes the calls shadcn/ui's Sonner docs teach: `toast("…", { description, duration, action: { label, onClick } })`, `toast.success` / `error` / `info` / `warning` / `loading`, `toast.message`, `toast.dismiss(id?)` and `toast.custom((id) => <… />)`. `duration` maps to Base UI's `timeout` and `action` to `actionProps`. In `toast.promise`, `error` may be left out; a rejected promise then shows a generic error title in the current `KitProvider` language.
+
+<ComponentPreview name="toast-sonner" />
+
+## Toaster
+
+`<Toaster />` takes Base UI's provider props (`limit`, `timeout`) and Sonner's `position` (`top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center`, `bottom-right`; default `bottom-right`), `closeButton` (default `true`) and `duration`. Sonner's `richColors` is not supported: status color stays on the icon (see DESIGN.md).
+
+```tsx
+<Toaster position="top-center" closeButton={false} />
+```
+
 ## Promise
 
 Use `toast.promise` to update one toast as an asynchronous task moves through
