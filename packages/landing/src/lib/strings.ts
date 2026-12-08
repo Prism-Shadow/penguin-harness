@@ -59,7 +59,8 @@ export const zh = {
       reachLead: "到 ",
       reach: "许愿式调优",
     },
-    subtitle: "千万个 AI 应用的统一自进化底座",
+    subtitle:
+      "PenguinHarness 是会持续成长的 Harness OS，无论是编码 Agent 还是运营 Agent，都在一套框架里调度和进化。",
     downloadCta: "下载桌面版",
     productHuntBadge: "PenguinHarness Product Hunt 徽章",
     watcha: "观猹",
@@ -217,6 +218,19 @@ export const zh = {
       "一轮自进化：Optimizer 运行 agent-optimization，并派发运行 agent-evaluation 的 Evaluator 子 Agent。它们在每个 Benchmark 题目上运行被测 Agent 并打分。Optimizer 根据分数和 Trace 把版本 N 修改为版本 N+1。只有分数更高，版本 N+1 才会保留。版本 N 在修改前会先保存为快照。",
   },
 
+  /**
+   * The RSI algorithms every app evolves through (sections/rsi-interface.tsx): the apps on one
+   * side, the toolkits on the other, PenguinHarness the hub both connect to.
+   */
+  rsi: {
+    title: "开箱即用的 RSI 算法，群体自进化",
+    subtitle:
+      "延续 LlamaFactory 的思路，内置数十种 RSI 自进化算法：无需手动配置，不到 2 美元，一句话就能启动。所有应用接入同一个底座一起进化，越用越好用。",
+    iface: "统一 RSI 接口",
+    pairs: "N 个应用 × N 种算法",
+    toolkit: "RSI 工具包",
+  },
+
   quickstart: {
     title: "安装 PenguinHarness",
     subtitle: "桌面版装好即用；命令行版装好后打开 Web 界面或在终端使用。",
@@ -322,6 +336,39 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         contracts: "合同台账",
       },
     },
+  },
+
+  /**
+   * One Harness OS for every Harness (sections/harness-os.tsx): standalone Harnesses failing on
+   * their own, against the scheduler that runs coding and operations agents in one framework.
+   * `kinds` names each queued app's kind.
+   */
+  harnessOs: {
+    title: "一套 Harness OS，调度和进化所有 Harness",
+    subtitle:
+      "编码 Agent 和运营 Agent 都在同一套框架里运行。传统 OS 调度的是 CPU 和内存，Harness OS 调度的是模型 Token 和 Agent Memory，让所有应用共享上下文、复用经验。",
+    before: "散装 Harness",
+    beforeNote: "各自为战，互相抢占算力，还白白浪费 Token",
+    rateDetail: "请稍后重试",
+    quota: "Token 额度已耗尽",
+    quotaDetail: "本月模型 Token 余额 0",
+    env: "环境冲突",
+    envDetail: "端口 3000 已被占用，依赖版本不一致",
+    card: "Harness OS 调度器",
+    cardNote: "统一调度模型 Token 与 Agent Memory",
+    classic: "传统 OS 调度",
+    harness: "Harness OS 调度",
+    memory: "内存",
+    tokens: "模型 Token",
+    queue: "任务队列，按优先级",
+    kinds: { coding: "编码 Agent", operations: "运营 Agent" },
+    queued: "排队中",
+    running: "运行中",
+    done: "已完成",
+    dailyCap: "每日限额",
+    shared: "所有应用共享上下文，复用彼此的经验",
+    noFights: "不抢资源",
+    withinBudget: "不爆额度",
   },
 
   /**

@@ -58,7 +58,8 @@ export const en: Strings = {
       reachLead: "to ",
       reach: "Vibe-Finetuning",
     },
-    subtitle: "Unified Self-Evolving Foundation for Millions of AI Apps.",
+    subtitle:
+      "PenguinHarness is a Harness OS that keeps growing: coding agents and operations agents alike are scheduled and evolved in one framework.",
     downloadCta: "Download desktop",
     productHuntBadge: "PenguinHarness on Product Hunt",
     watcha: "Watcha",
@@ -219,6 +220,15 @@ export const en: Strings = {
       "One round of self-evolution: the Optimizer runs agent-optimization and dispatches Evaluator subagents running agent-evaluation. They run the tested agent on each Benchmark case and score it. From the scores and Traces, the Optimizer edits version N into version N+1. Version N+1 is kept only if its score is higher. Version N is saved as a snapshot before it is edited.",
   },
 
+  rsi: {
+    title: "Out-of-the-box RSI algorithms for collective self-evolution",
+    subtitle:
+      "Following LlamaFactory's approach, dozens of RSI self-evolution algorithms come built in: no setup, under US$2, started with one sentence. Every app plugs into the same base and evolves with the rest, getting better the more it is used.",
+    iface: "One RSI interface",
+    pairs: "N apps × N algorithms",
+    toolkit: "RSI toolkit",
+  },
+
   quickstart: {
     title: "Install PenguinHarness",
     subtitle:
@@ -337,6 +347,34 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         contracts: "Contract Ledger",
       },
     },
+  },
+
+  harnessOs: {
+    title: "One Harness OS schedules and evolves every Harness",
+    subtitle:
+      "Coding agents and operations agents run in one framework. A classic OS schedules CPU and memory; the Harness OS schedules model tokens and Agent Memory, so every app shares context and reuses what the others learned.",
+    before: "Loose Harnesses",
+    beforeNote: "Each on its own, fighting over compute and wasting tokens",
+    rateDetail: "Rate limit reached",
+    quota: "Token quota exhausted",
+    quotaDetail: "Model tokens left this month: 0",
+    env: "Environment conflict",
+    envDetail: "Port 3000 in use, dependency clash",
+    card: "Harness OS scheduler",
+    cardNote: "One schedule for model tokens and Agent Memory",
+    classic: "Classic OS schedules",
+    harness: "Harness OS schedules",
+    memory: "Memory",
+    tokens: "Model tokens",
+    queue: "Task queue by priority",
+    kinds: { coding: "Coding agent", operations: "Operations agent" },
+    queued: "Queued",
+    running: "Running",
+    done: "Done",
+    dailyCap: "Daily cap",
+    shared: "Every app shares context and reuses the others' experience",
+    noFights: "No resource fights",
+    withinBudget: "Within budget",
   },
 
   pillars: {

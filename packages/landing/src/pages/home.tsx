@@ -1,12 +1,14 @@
 /**
- * Home: one live walkthrough, the self-evolution
- * loop with its demo, the one-sentence case, what PenguinHarness is made of, what is already
- * built around the agent, the cost comparison, customer scenarios, the latest posts, how to
- * install, and the close.
+ * Home: one live walkthrough, the one-sentence case, the Harness OS that schedules every app,
+ * the self-evolution loop with its demo and the RSI algorithms every app evolves through, what
+ * PenguinHarness is made of, what is already built around the agent, the cost comparison,
+ * customer scenarios, the latest posts, how to install, and the close.
  */
 import { Hero } from "../sections/hero";
 import { SelfImprove } from "../sections/self-improve";
 import { Cases } from "../sections/cases";
+import { HarnessOs } from "../sections/harness-os";
+import { RsiInterface } from "../sections/rsi-interface";
 import { Pillars } from "../sections/pillars";
 import { Compare } from "../sections/compare";
 import { Benchmark } from "../sections/benchmark";
@@ -23,7 +25,9 @@ export function HomePage() {
     <>
       <Hero />
       <Cases />
+      <HarnessOs />
       <SelfImprove />
+      <RsiInterface />
       <Pillars />
       <Compare />
       <Benchmark />
