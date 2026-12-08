@@ -232,7 +232,7 @@ export default function ActionsStress() {
               </Button>
             ))}
           </div>
-          <div className="flex w-72 items-center justify-end gap-2 rounded-lg border p-3">
+          <div className="flex w-72 flex-wrap content-start items-center justify-end gap-2 self-start rounded-lg border p-3">
             <Button variant="outline" size="sm">
               {c.deny}
             </Button>
