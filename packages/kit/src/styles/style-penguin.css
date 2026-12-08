@@ -355,6 +355,13 @@
     @apply [&>svg]:size-3.5;
   }
 
+  /* MARK: Collapsible */
+  /* Opens and closes on its measured height like the accordion (the documented height exception).
+     It clips with a 4px margin so a focus ring at the panel's edge is not cut off. */
+  .pk-collapsible-content {
+    @apply h-(--collapsible-panel-height) overflow-clip [overflow-clip-margin:4px] transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0;
+  }
+
   /* MARK: Combobox */
   .pk-combobox-content {
     @apply shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg motion-overlay *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none;
