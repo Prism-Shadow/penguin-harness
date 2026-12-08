@@ -2532,16 +2532,15 @@ export const zh = {
       placeholder: "输入消息…",
     },
     showcase: {
-      generated: "生成封面",
-      generatedHint: "每种色调配每种底纹：图块上是一个内置插件自己的图标，角上是产品标志。",
-      logoOnly: "没有图标",
-      logoOnlyHint: "插件没有自己的图标时，产品标志占据中间的图块，角上不再重复；四种底纹各一。",
-      states: "状态",
-      statesHint:
-        "图片在途时先铺它主色的底，不画生成封面；加载完成后图片淡入；加载失败时换成生成封面。",
-      loading: "加载中：主色的底",
-      loaded: "已加载",
-      fallback: "加载失败：生成封面",
+      generated: "统一封面",
+      generatedHint:
+        "每个插件同一种封面：主题的一块纯净底色，正中的图块上是插件自己的图标，没有色调、底纹与角标。",
+      logoOnly: "图标的三种情形",
+      logoOnlyHint:
+        "单色线条图标按周围的墨色画在图块中间；位图图标铺满图块；没有图标或图标加载失败时为插件字形。",
+      lineIcon: "线条图标",
+      pictureIcon: "位图图标",
+      noIcon: "没有图标",
       layoutLabel: "布局",
       cardView: "卡片视图",
       listView: "列表视图",

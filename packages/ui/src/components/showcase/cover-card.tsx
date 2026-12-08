@@ -49,7 +49,7 @@ export interface CoverCardBarAction {
 }
 
 export interface CoverCardProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
-  /** The card's cover (`Cover`, at its thumbnail rendition). */
+  /** The card's cover (`Cover`). */
   cover: ReactNode;
   title: string;
   /** The id behind a display name, on the title's hover. */
@@ -212,7 +212,7 @@ export function CoverCardSkeleton() {
   return (
     <div className="showcase showcase-card" data-part="card" aria-hidden>
       <div className="showcase-card-open">
-        <div className="showcase-cover" data-part="cover" data-state="loading" data-hue="slate" />
+        <div className="showcase-cover" data-part="cover" />
         <span className="showcase-card-body">
           <span className="showcase-skeleton" style={{ width: "45%" }} />
           <span className="showcase-skeleton" style={{ width: "85%", marginTop: "0.5rem" }} />

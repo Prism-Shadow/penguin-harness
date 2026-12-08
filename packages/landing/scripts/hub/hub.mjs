@@ -60,11 +60,11 @@ export function loadHub({
   const { market, artOf, popularityOf } = marketFor(published.market, listed);
   const selected = new Set(market.selected);
   const plugins = listed.map((plugin) => {
-    const { cover, icon, screenshots } = artOf(plugin.id);
+    // The document's cover picture is not carried: every page draws the same calm cover.
+    const { icon, screenshots } = artOf(plugin.id);
     const popularity = popularityOf(plugin.id);
     return {
       ...plugin,
-      ...(cover !== undefined ? { cover } : {}),
       // The document's icon stands in only for a package whose own icon the site cannot read.
       ...(icon !== undefined && plugin.bundled === false ? { marketIcon: icon } : {}),
       ...(selected.has(plugin.id) ? { selected: true } : {}),

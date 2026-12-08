@@ -15,8 +15,9 @@
  * - Given a published market document naming bundled plugins and a package nothing lists, when a
  *   build fetches it and reads the hub, then the index names the selected plugins and the
  *   carousel's leads by id in the document's order without the unknown package, a selected
- *   plugin's summary carries its cover and the mark, and its screenshots reach its detail but not
- *   the list; a plugin it does not name carries none of them.
+ *   plugin's summary carries the mark but not the document's cover (every page draws one calm
+ *   cover), and its screenshots reach its detail but not the list; a plugin it does not name
+ *   carries none of them.
  * - Given a market document with a popularity block, when the hub is read, then each plugin it
  *   counts carries its install and weekly counts and the rest carry none, and the market says
  *   whether the counts are placeholders or live; given a block that does not read (a count that
@@ -33,7 +34,7 @@
  *   repository does not bundle, when the hub is read, then each of the latter lists once at its
  *   newest version, not bundled, with its row's words (its description standing in for a missing
  *   one-liner), category, contents, author and update day
- *   and the market document's cover, icon and screenshots, its repository as its source (a link
+ *   and the market document's icon and screenshots, its repository as its source (a link
  *   that is not a web link dropped), and the bundled one is not listed twice; given an index that
  *   cannot be read, then the bundled plugins list alone and the build log says so.
  * - Given a plugin whose Skill, hook package and Workbench carry dated versions, when the hub is
@@ -407,10 +408,8 @@ describe("the hub readers", () => {
     const hub = load({ repo: repo(), pluginsDir: plugins(), published });
     expect(hub.index.market).toEqual({ hero: ["plain"], selected: ["plain", "toolkit"] });
     const plain = hub.index.plugins.find((p) => p.id === "plain")!;
-    expect(plain).toMatchObject({
-      selected: true,
-      cover: { src: "plain/cover.webp", thumb: "plain/cover-640.webp", tone: "#112233" },
-    });
+    expect(plain).toMatchObject({ selected: true });
+    expect(plain).not.toHaveProperty("cover");
     expect(plain).not.toHaveProperty("screenshots");
     expect(hub.details.plugin["plain"]!.screenshots).toEqual([
       { src: "plain/shot-1.png", caption: "One", captionZh: "一" },
@@ -547,7 +546,6 @@ describe("the hub readers", () => {
       contents: ["workbenches"],
       updated: "2025-11-17",
       selected: true,
-      cover: { src: "acme__slides/cover.webp" },
       marketIcon: "acme__slides/icon.png",
       skillCount: 0,
     });

@@ -20,11 +20,11 @@
  *   --showcase-radius / -radius-sm          a card, a cover on its own; a thumbnail, a control
  *   --showcase-text-sm / -text-xs           the body and the small rung
  *   --showcase-font-mono                    a package name
- *   --showcase-hue-<blue|violet|pink|red|orange|amber|green|teal|slate>
- *   --showcase-field-mix                    how much of the hue a generated cover's field takes
+ *   --showcase-cover-field                  a cover's calm field (default: the muted surface)
+ *   --showcase-cover-tile / -tile-shadow    the icon tile on it (default: the surface, a soft shadow)
  *   --showcase-dur                          hover and fade timing
  *
- * A generated cover measures itself (container units), so its tile, icon and mark keep their
+ * A cover measures itself (container units), so its tile and icon keep their
  * proportions from a rail thumbnail to a page hero. The grid and the carousel measure the
  * column they stand in, never the viewport: in a single phone-width column a card lies down
  * (cover as a thumbnail beside its text) and the carousel's controls drop under its rail.
@@ -33,7 +33,6 @@
 /* ------------------------------------------------------------------ cover */
 
 .showcase-cover {
-  --_hue: var(--showcase-hue, currentColor);
   position: relative;
   display: block;
   width: 100%;
@@ -41,49 +40,10 @@
   overflow: hidden;
   container-type: inline-size;
   background: var(
-    --showcase-cover-tone,
-    color-mix(in oklab, var(--_hue) var(--showcase-field-mix, 14%), var(--showcase-surface, Canvas))
+    --showcase-cover-field,
+    var(--showcase-surface-muted, color-mix(in srgb, currentColor 5%, transparent))
   );
-  color: var(--_hue);
-}
-.showcase-cover[data-hue="blue"] {
-  --showcase-hue: var(--showcase-hue-blue);
-}
-.showcase-cover[data-hue="violet"] {
-  --showcase-hue: var(--showcase-hue-violet);
-}
-.showcase-cover[data-hue="pink"] {
-  --showcase-hue: var(--showcase-hue-pink);
-}
-.showcase-cover[data-hue="red"] {
-  --showcase-hue: var(--showcase-hue-red);
-}
-.showcase-cover[data-hue="orange"] {
-  --showcase-hue: var(--showcase-hue-orange);
-}
-.showcase-cover[data-hue="amber"] {
-  --showcase-hue: var(--showcase-hue-amber);
-}
-.showcase-cover[data-hue="green"] {
-  --showcase-hue: var(--showcase-hue-green);
-}
-.showcase-cover[data-hue="teal"] {
-  --showcase-hue: var(--showcase-hue-teal);
-}
-.showcase-cover[data-hue="slate"] {
-  --showcase-hue: var(--showcase-hue-slate);
-}
-.showcase-cover > img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0;
-  transition: opacity var(--showcase-dur, 150ms) ease-out;
-}
-.showcase-cover[data-state="loaded"] > img {
-  opacity: 1;
+  color: var(--showcase-fg, inherit);
 }
 
 .showcase-art {
@@ -92,30 +52,27 @@
   display: grid;
   place-items: center;
 }
-.showcase-art-motif {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0.3;
-  /* On the 160 × 90 field, so the lines thicken with the cover: a hairline on a rail thumbnail,
-     a firm line on a hero. */
-  stroke-width: 0.7;
-}
+/* The tile: the card's own surface lifted off the field by a soft shadow, the icon's ink the
+   title's. The same rounded square at every size; nothing else is drawn on the field. */
 .showcase-art-tile {
   position: relative;
   display: grid;
   place-items: center;
-  width: 23cqw;
+  width: 24cqw;
   aspect-ratio: 1;
   overflow: hidden;
-  border: var(--showcase-line-w, 1px) solid color-mix(in oklab, var(--_hue) 30%, transparent);
+  border: var(--showcase-line-w, 1px) solid
+    var(--showcase-line-muted, color-mix(in srgb, currentColor 10%, transparent));
   border-radius: 24%;
-  background: var(--showcase-surface, Canvas);
+  background: var(--showcase-cover-tile, var(--showcase-surface, Canvas));
+  box-shadow: var(
+    --showcase-cover-tile-shadow,
+    0 0.6cqw 1.8cqw color-mix(in srgb, currentColor 10%, transparent)
+  );
 }
 .showcase-art-icon {
   display: block;
-  width: 52%;
+  width: 48%;
   aspect-ratio: 1;
 }
 .showcase-art-icon > svg {
@@ -123,19 +80,11 @@
   width: 100%;
   height: 100%;
 }
-.showcase-art-logo {
-  display: block;
+.showcase-art-picture {
+  display: grid;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-}
-.showcase-art-mark {
-  position: absolute;
-  bottom: 4.5cqw;
-  left: 4.5cqw;
-  width: 7.5cqw;
-  aspect-ratio: 1;
-  border-radius: 24%;
+  place-items: center;
 }
 
 /* ------------------------------------------------------------------- card */
@@ -350,6 +299,12 @@
      its own (the Web App's card is one, for its controls). */
   container: showcase-grid / inline-size;
 }
+/* A card's cover sits inset in the card, its own rounded field, the card's surface around it. */
+.showcase-grid[data-layout="cards"] > .showcase-card > .showcase-card-open > .showcase-cover {
+  width: auto;
+  margin: 0.5rem 0.5rem 0;
+  border-radius: var(--showcase-radius-sm, 0.5rem);
+}
 /* A phone's single column: the card lies down — the cover a thumbnail beside the title and the
    description — so a list of thirty is a few screens long, not thirty covers tall. */
 @container showcase-grid (width < 29rem) {
@@ -367,6 +322,7 @@
   .showcase-grid[data-layout="cards"] > .showcase-card > .showcase-card-open > .showcase-cover {
     width: 7.5rem;
     flex: none;
+    margin: 0;
     border-radius: var(--showcase-radius-sm, 0.5rem);
   }
   .showcase-grid[data-layout="cards"] > .showcase-card > .showcase-card-open > .showcase-card-body {
@@ -1072,7 +1028,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .showcase-cover > img,
   .showcase-card,
   .showcase-rail-item,
   .showcase-control,

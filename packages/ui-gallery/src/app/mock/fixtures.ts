@@ -133,15 +133,10 @@ interface MarketDocument {
   >;
 }
 
-/** The covers this build ships beside its curation (library/plugin/src/market-covers/<dir>/). */
-const BUNDLED_PICTURES = import.meta.glob<string>(
-  "../../../../../library/plugin/src/market-covers/**/*.{webp,png,jpg}",
-  { eager: true, query: "?url", import: "default" },
-);
 /**
  * A local copy of the community repository's `assets/plugins/` (packages/ui-gallery/market-assets/,
- * never committed): the screenshots and anything else the build does not ship, for whoever wants
- * the gallery's market with every picture.
+ * never committed): the screenshots and icons, for whoever wants the gallery's market with every
+ * picture. The build ships none.
  */
 const LOCAL_PICTURES = import.meta.glob<string>("../../../market-assets/**/*.{webp,png,jpg}", {
   eager: true,
@@ -151,18 +146,15 @@ const LOCAL_PICTURES = import.meta.glob<string>("../../../market-assets/**/*.{we
 
 /** A path of the document as a URL the gallery serves, or undefined when it has no such picture. */
 function pictureUrl(path: string): string | undefined {
-  return (
-    BUNDLED_PICTURES[`../../../../../library/plugin/src/market-covers/${path}`] ??
-    LOCAL_PICTURES[`../../../market-assets/${path}`]
-  );
+  return LOCAL_PICTURES[`../../../market-assets/${path}`];
 }
 
 /**
  * GET /api/plugins/market as the server answers from the document this build embeds, with its
  * popularity figures (placeholders, as the document's are for now). The server serves each
- * picture from its own route; the gallery has none, so a picture is the cover this build ships,
- * else the local copy of the community assets, and a picture it has neither of is left out — a
- * cover then falls back to the generated one, as on a server that could not fetch it.
+ * picture from its own route; the gallery has none, so a picture is the local copy of the
+ * community assets, and one it lacks is left out, as on a server that could not fetch it. (The
+ * document's covers are answered as the server answers them; no page draws them.)
  */
 function marketFixture(): PluginMarketResponse {
   const doc = builtinMarket as MarketDocument;

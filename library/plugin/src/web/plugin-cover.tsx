@@ -1,52 +1,27 @@
 /**
- * A plugin's cover, wherever one is drawn: a market card, the selected carousel (its slide and
- * its rail), the detail's hero. The picture the market's curation names for the plugin's
- * package (`PluginMarketResponse.art`) when there is one; otherwise — no curation answer yet, no
- * picture for this package, or a picture that does not load — the UI package's generated cover,
- * in the plugin's tile hue (slate for a server module with no library part, which has no tile
- * colour of its own), with the plugin's icon on its tile (plugin-market.ts `marketIcon`; the
- * product logo there for a plugin with none) and the product logo in the corner.
+ * A plugin's cover, wherever one is drawn: a market card, the detail's hero. Every plugin wears
+ * the same calm cover (the UI package's `Cover`): the theme's one field with the plugin's icon on
+ * a tile in the middle — its package's own icon, else the raster icon the market's curation names
+ * for an index entry (plugin-market.ts `marketIcon`), else the plugin glyph. The curation's
+ * authored cover picture is not drawn: one look for every plugin, built-in or third-party, in
+ * every theme (2026-12-08). Its screenshots still show in the detail's gallery.
  */
 import type { PluginArt } from "@prismshadow/penguin-library-plugin/types";
-import { Cover, type CoverSource } from "@prismshadow/penguin-ui";
-import { PENGUIN_LOGO_URL } from "@prismshadow/penguin-web/internal";
-import { skillTileHue } from "@prismshadow/penguin-web/internal-hub";
+import { Cover } from "@prismshadow/penguin-ui";
 import type { PluginRow } from "./plugin-groups";
 import { marketIcon } from "./plugin-market";
-
-/** The authored cover the curation names, as the UI package's cover takes it; null without one. */
-export function coverSource(art: PluginArt | null | undefined): CoverSource | null {
-  const cover = art?.cover;
-  if (cover === undefined) return null;
-  return {
-    src: cover.url,
-    ...(cover.thumbUrl !== undefined ? { thumb: cover.thumbUrl } : {}),
-    ...(cover.tone !== undefined ? { tone: cover.tone } : {}),
-  };
-}
 
 export function PluginCover({
   row,
   art = null,
-  rendition = "thumb",
-  eager = false,
 }: {
   row: PluginRow;
-  /** The curation's art for the row's package; null or absent draws the generated cover. */
+  /** The curation's art for the row's package: its raster icon, for a package not on this server. */
   art?: PluginArt | null;
+  /** Kept for callers; every cover is drawn the same at any size. */
   rendition?: "thumb" | "full";
-  /** Load the picture at once: the slide on show, the hero of an open detail. */
+  /** Kept for callers; the cover loads no picture of its own. */
   eager?: boolean;
 }) {
-  return (
-    <Cover
-      image={coverSource(art)}
-      rendition={rendition}
-      seed={row.name}
-      hue={row.library === undefined ? "slate" : skillTileHue(row.name)}
-      icon={marketIcon(row, art) ?? null}
-      logo={PENGUIN_LOGO_URL}
-      eager={eager}
-    />
-  );
+  return <Cover icon={marketIcon(row, art) ?? null} />;
 }

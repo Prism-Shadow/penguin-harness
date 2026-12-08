@@ -19,7 +19,6 @@ export default defineConfig({
     "src/library-module.ts",
     "src/loader.ts",
     "src/market.ts",
-    "src/market-covers.ts",
     "src/market-pictures.ts",
     "src/mechanisms.ts",
     "src/mirror-settings.ts",

@@ -2605,18 +2605,15 @@ export const en: GalleryStrings = {
       placeholder: "Type a message…",
     },
     showcase: {
-      generated: "Generated covers",
+      generated: "One cover",
       generatedHint:
-        "Every hue with every motif: a shipped plugin's own icon on the tile, the product's logo in the corner.",
-      logoOnly: "Without an icon",
+        "Every plugin wears the same cover: the theme's one calm field with the plugin's own icon on a tile in the middle; no hue, no motif, no corner mark.",
+      logoOnly: "Three kinds of icon",
       logoOnlyHint:
-        "A plugin with no icon of its own: the product's logo takes the tile and is not repeated in the corner; one per motif.",
-      states: "States",
-      statesHint:
-        "A picture on its way lays its own tone down first and no generated drawing; one that loads fades in over it; one that fails gives way to the generated cover.",
-      loading: "Loading: the picture's tone",
-      loaded: "Loaded",
-      fallback: "Failed: the generated cover",
+        "A monochrome line icon sits in the middle of the tile in the ink around it; a picture icon fills the tile; without an icon, or once it fails to load, the plugin glyph.",
+      lineIcon: "Line icon",
+      pictureIcon: "Picture icon",
+      noIcon: "No icon",
       layoutLabel: "Layout",
       cardView: "Card view",
       listView: "List view",
