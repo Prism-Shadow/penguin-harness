@@ -4,6 +4,8 @@
  *
  * - A tile is the app's icon and name only; its hint names the whole title and the Agent. The
  *   tiles keep the server's order until the viewer arranges them.
+ * - A workbench we ship wears its own glyph on the app tile, keyed by the plugin that installed it;
+ *   any other app without a monochrome icon wears the generic app-window glyph.
  * - A click opens the app windowed over the grid (`?app=`), whose close returns to the grid;
  *   "Open full screen" in the tile's menu opens the full page with the way back to the App Center.
  * - Minimize (or Back) returns to the grid and the app keeps running: its frame stays mounted, out
@@ -37,7 +39,7 @@
 import { act, createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import { closeReport, reportStore } from "@prismshadow/penguin-ui";
+import { ICONS, closeReport, reportStore } from "@prismshadow/penguin-ui";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { draftKey, loadDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { ADMIN_ME } from "./helpers/admin-settings";
@@ -108,11 +110,17 @@ function RunningList() {
 
 async function open(
   workbenches: WorkbenchInfo[],
-  options: { layout?: AppCenterLayout; building?: string[]; otherProject?: boolean } = {},
+  options: {
+    layout?: AppCenterLayout;
+    building?: string[];
+    otherProject?: boolean;
+    receipts?: Array<{ name: string; plugin: string; version: string }>;
+  } = {},
 ) {
   setActiveStrings(en);
   const server = agentServer(undefined, {
     workbenches,
+    ...(options.receipts !== undefined ? { parts: { receipts: options.receipts } } : {}),
     ...(options.layout !== undefined ? { appCenterLayout: options.layout } : {}),
     ...(options.otherProject === true ? { otherProject: true } : {}),
   });
@@ -410,6 +418,19 @@ it("lists the running apps outside the App Center and brings one back over the p
   expect(whereIs(router)).toBe("/chat");
   expect(frame.isConnected).toBe(true);
   expect(listed()).toEqual(["Board"]);
+});
+
+it("draws a workbench we ship with its own glyph, and any other app with the generic one", async () => {
+  await open([workbench("slides"), workbench("notes")], {
+    receipts: [
+      { name: "slides", plugin: "use-bento-slides", version: "1.0.0" },
+      { name: "notes", plugin: "use-bento-slides", version: "1.0.0" },
+    ],
+  });
+  const mark = (id: string) => item(key(id)).querySelector("[data-app-tile]")!.innerHTML;
+  expect(mark("slides")).toContain(`d="${ICONS.monitor}"`);
+  expect(mark("notes")).toContain(`d="${ICONS.appWindow}"`);
+  expect(mark("notes")).not.toContain(`d="${ICONS.monitor}"`);
 });
 
 it("says how many apps of a folder are running, on the folder's tile", async () => {

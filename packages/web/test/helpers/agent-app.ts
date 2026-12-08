@@ -451,10 +451,13 @@ export function agentServer(
     const first = w.tabs[0];
     const titleZh = w.appCenter?.titleZh ?? first?.titleZh;
     const tab = w.appCenter?.tab ?? first?.key;
+    // The install receipt names the plugin, as the server reads `.plugin.json`.
+    const plugin = receipts.find((r) => r.name === w.id)?.plugin;
     return {
       agentId,
       agentName,
       workbenchId: w.id,
+      ...(plugin !== undefined ? { plugin } : {}),
       title: w.appCenter?.title ?? first?.title ?? w.name,
       ...(titleZh !== undefined ? { titleZh } : {}),
       path: `/app/${PROJECT_ID}/${agentId}/${w.id}${w.appCenter?.tab ? `/${w.appCenter.tab}` : ""}`,

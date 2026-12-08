@@ -51,6 +51,7 @@ import {
 import { S, toneInk } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
+import { shippedAppGlyph } from "./shipped-app-glyphs";
 
 /** Edge of a tile's icon, in px: the phone home screen's size, large enough to read a glyph in. */
 const ICON_PX = APP_ICON_PX;
@@ -81,8 +82,8 @@ export interface TileDragProps {
 /**
  * The app's icon, on the one app tile every app shares (the UI package's `AppTileIcon`): its own
  * image as the mark when that is a monochrome SVG, masked in the tile's ink; else — a coloured or
- * raster image, none, or one that fails to load — the app window glyph. A system app wears its
- * page's glyph. The tile is cut to the app icon shape at its size, so a small icon is the same
+ * raster image, none, or one that fails to load — the glyph of a workbench we ship
+ * (shipped-app-glyphs.ts), else the app window glyph. A system app wears its page's glyph. The tile is cut to the app icon shape at its size, so a small icon is the same
  * outline as a full one; `state` is the tile's: active for the app on screen, disabled for one
  * that cannot open.
  */
@@ -98,7 +99,7 @@ export function TileIcon({
   state = "default",
 }: {
   /** What draws it: the app's icon, else the app window glyph, or a system glyph. */
-  shortcut: Pick<LocatedShortcut, "workbenchId" | "icon" | "system">;
+  shortcut: Pick<LocatedShortcut, "workbenchId" | "icon" | "system" | "plugin">;
   size?: number;
   owner?: TileOwner | undefined;
   state?: AppTileState;
@@ -107,7 +108,7 @@ export function TileIcon({
     <AppTileIcon
       size={size}
       state={state}
-      glyph={shortcut.system?.glyph ?? ICONS.appWindow}
+      glyph={shortcut.system?.glyph ?? shippedAppGlyph(shortcut) ?? ICONS.appWindow}
       image={shortcut.icon ?? null}
     />
   );

@@ -294,6 +294,7 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
                     <TileIcon
                       shortcut={{
                         workbenchId: row.workbenchId,
+                        ...(row.plugin !== undefined && { plugin: row.plugin }),
                         ...(row.system && { system: row.system }),
                         ...(row.icon !== null ? { icon: row.icon } : {}),
                       }}
