@@ -89,6 +89,38 @@
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  /* A bare `transition-*` utility runs on --ease-out, so state changes share one curve. */
+  --default-transition-timing-function: var(--ease-out);
+  --default-transition-duration: var(--duration-state);
+}
+
+/*
+ * Motion (DESIGN.md §Motion). One curve, four durations:
+ *   state  150ms  hover, checked, selected, colour and ring changes
+ *   press  100ms  the 0.98 press scale of a pointer press
+ *   enter  200ms  an overlay (popover, menu, tooltip, dialog, sheet, drawer) appearing
+ *   exit   150ms  the same overlay leaving: dismissing is a system response, so it is quicker
+ */
+:root {
+  --duration-state: 150ms;
+  --duration-press: 100ms;
+  --duration-enter: 200ms;
+  --duration-exit: 150ms;
+}
+
+/*
+ * The timing of every overlay. tw-animate's enter/exit keyframes and Tailwind's `transition-<props>`
+ * utilities (used by the transition-driven overlays: sheet, drawer, navigation menu) both read
+ * --tw-duration and --tw-ease, so this sets only those two: the exit is quicker than the enter.
+ * It sets no transition-duration of its own, which would make the initial `transition-property:
+ * all` animate every property of the popup.
+ */
+@utility motion-overlay {
+  --tw-duration: var(--duration-enter);
+  --tw-ease: var(--ease-out);
+  &:is([data-closed], [data-ending-style], [data-exiting]) {
+    --tw-duration: var(--duration-exit);
+  }
 }
 
 :root {
