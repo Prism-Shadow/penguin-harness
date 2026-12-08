@@ -3,6 +3,7 @@
 - **Date:** 2026-12-08
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2081](https://github.com/Prism-Shadow/penguin-harness/pull/2081)
 
 [English](2026-12-08-remote-session-cost.md)
 
