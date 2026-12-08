@@ -3,6 +3,7 @@
 - **Date:** 2026-12-08
 - **Type:** feat
 - **Scope:** `web`, `library/workbench`
+- **PR:** [#2074](https://github.com/Prism-Shadow/penguin-harness/pull/2074)
 
 [中文版](2026-12-08-app-center-remote-folder.zh.md)
 
