@@ -24,6 +24,7 @@ function Calendar({
   captionLayout = "label",
   buttonVariant = "ghost",
   locale: localeProp,
+  labels,
   formatters,
   components,
   ...props
@@ -35,6 +36,22 @@ function Calendar({
   // names and every aria-label.
   const kitLocale = useKitLocale()
   const locale = localeProp ?? (kitLocale === "zh" ? zhCN : undefined)
+  // react-day-picker's English day label reads "November 29th", which does not contain the
+  // button's visible "29" as a word (axe label-content-name-mismatch); spell the day as a number.
+  const englishDayLabel =
+    locale === undefined
+      ? {
+          labelDayButton: (date: Date, modifiers: { today?: boolean; selected?: boolean }) => {
+            const text = date.toLocaleDateString("en-US", {
+              weekday: "long",
+              month: "long",
+              day: "numeric",
+              year: "numeric",
+            })
+            return `${modifiers.today ? "Today, " : ""}${text}${modifiers.selected ? ", selected" : ""}`
+          },
+        }
+      : undefined
 
   return (
     <DayPicker
@@ -47,6 +64,7 @@ function Calendar({
       )}
       captionLayout={captionLayout}
       locale={locale}
+      labels={englishDayLabel || labels ? { ...englishDayLabel, ...labels } : undefined}
       formatters={{
         formatMonthDropdown: (date) =>
           date.toLocaleString(locale?.code, { month: "short" }),
