@@ -19,14 +19,32 @@ pnpm add @prismshadow/penguin-kit
 ## Usage
 
 ```tsx
+import { BoldIcon, ItalicIcon, UnderlineIcon } from "lucide-react"
+
 import { ToggleGroup, ToggleGroupItem } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<ToggleGroup type="single">
+<ToggleGroup defaultValue={["a"]}>
   <ToggleGroupItem value="a">A</ToggleGroupItem>
   <ToggleGroupItem value="b">B</ToggleGroupItem>
   <ToggleGroupItem value="c">C</ToggleGroupItem>
+</ToggleGroup>
+```
+
+One item is pressed at a time by default. Add `multiple` to let several be pressed at once. The value is always an array of item values, in Base UI's spelling; there is no Radix `type="single" | "multiple"`.
+
+```tsx
+<ToggleGroup multiple defaultValue={["bold", "italic"]}>
+  <ToggleGroupItem value="bold" aria-label="Bold">
+    <BoldIcon />
+  </ToggleGroupItem>
+  <ToggleGroupItem value="italic" aria-label="Italic">
+    <ItalicIcon />
+  </ToggleGroupItem>
+  <ToggleGroupItem value="underline" aria-label="Underline">
+    <UnderlineIcon />
+  </ToggleGroupItem>
 </ToggleGroup>
 ```
 
