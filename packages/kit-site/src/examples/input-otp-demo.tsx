@@ -1,3 +1,7 @@
+"use client"
+
+import * as React from "react"
+
 import {
   InputOTP,
   InputOTPGroup,
@@ -5,8 +9,16 @@ import {
 } from "@prismshadow/penguin-kit"
 
 export function InputOTPDemo() {
+  // Controlled: the input-otp library forwards `defaultValue` to its <input> next to `value`.
+  const [value, setValue] = React.useState("123456")
+
   return (
-    <InputOTP aria-label="One-time code" maxLength={6}>
+    <InputOTP
+      aria-label="One-time code"
+      maxLength={6}
+      value={value}
+      onChange={setValue}
+    >
       <InputOTPGroup>
         <InputOTPSlot index={0} />
         <InputOTPSlot index={1} />
