@@ -3809,10 +3809,10 @@ export const en: Strings = {
       `${name}${version === null ? "" : ` ${version}`} is already installed on the server`,
     /** An import's toast when the Plugins page views a machine: which machine's library it went into. */
     importedOnMachine: (said: string, machine: string) => `${said} on ${machine}`,
-    /** The confirm when the zip holds another version of a package on this server (409 plugin_exists). */
+    /** The confirm when the package imported is another version of one on this server (409 plugin_exists). */
     replaceTitle: "Replace the installed plugin",
     replaceBody: (name: string, installed: string, incoming: string) =>
-      `${name} ${installed} is installed on the server; the zip holds ${incoming}. Replacing it moves every Project to the zip's version.`,
+      `${name} ${installed} is installed on the server; the package imported is ${incoming}. Replacing it moves every Project to that version.`,
     replaceAction: "Replace",
     usedByAgents: (n: number): string =>
       n === 0 ? "not used yet" : n === 1 ? "used by 1 agent" : `used by ${n} agents`,
@@ -3930,6 +3930,8 @@ export const en: Strings = {
     /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
     useLibraryVersion: "Use library version",
     useLibraryConfirmTitle: (plugin: string) => `Use the library's version of ${plugin}`,
+    useLibraryConfirmWarning: (plugin: string) =>
+      `This installs the library's copy of ${plugin} over this agent's newer one, replacing its installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
     /** The parts the uninstall confirmation lists, one per line. */
     partSkill: (name: string) => `Skill: ${name}`,
     partHook: (name: string) => `Hook package: ${name}`,

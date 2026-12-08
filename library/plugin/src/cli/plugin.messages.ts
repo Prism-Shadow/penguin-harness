@@ -53,7 +53,7 @@ export interface PluginText {
     /** A plugin the build ships: listing it is all an install does. */
     listedOnly(specifier: string, projectId: string): string;
     /** After installing a package of Skills, hooks or MCP servers. */
-    libraryNext(): string;
+    libraryNext(name: string): string;
     /** After installing a package directory: one line per MCP server it carries. */
     mcpServerLine(name: string, transport: string, target: string): string;
     /** After installing a package of server modules, applied without a restart. */
@@ -120,8 +120,8 @@ export const pluginEn: PluginText = {
     overwriteHint: () => "Re-run with --overwrite to replace it.",
     listedOnly: (specifier, projectId) =>
       `${specifier} ships with this server; listed for Project ${projectId}.`,
-    libraryNext: () =>
-      "It is in the plugin library: install it on an agent from the Plugins page (Install on Agent).",
+    libraryNext: (name) =>
+      `It is in the plugin library: install it on an agent with penguin agent plugin add ${name} --agent-id <id>, or from the Plugins page (Install on Agent).`,
     mcpServerLine: (name, transport, target) => `MCP server: ${name} (${transport}) ${target}`,
     modulesLoaded: (projectId) => `Listed for Project ${projectId} on this server and loaded.`,
     restartNext: () => "Listed; restart the server to load it.",
@@ -179,7 +179,8 @@ export const pluginZh: PluginText = {
     overwriteHint: () => "加上 --overwrite 重新运行即可替换。",
     listedOnly: (specifier, projectId) =>
       `${specifier} 随本服务端自带，已为 Project ${projectId} 启用。`,
-    libraryNext: () => "它已进入插件库：请在插件页通过「安装到 Agent」把它安装到 Agent 上。",
+    libraryNext: (name) =>
+      `它已进入插件库：用 penguin agent plugin add ${name} --agent-id <id> 或在插件页通过「安装到 Agent」把它安装到 Agent 上。`,
     mcpServerLine: (name, transport, target) => `MCP Server：${name}（${transport}）${target}`,
     modulesLoaded: (projectId) => `已在本服务端为 Project ${projectId} 启用并载入。`,
     restartNext: () => "已启用；重启服务端后载入。",

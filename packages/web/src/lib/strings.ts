@@ -3982,10 +3982,10 @@ export const zh = {
       `服务端已安装 ${name}${version === null ? "" : ` ${version}`}，无需更新`,
     /** An import's toast when the Plugins page views a machine: which machine's library it went into. */
     importedOnMachine: (said: string, machine: string) => `${said}（${machine}）`,
-    /** The confirm when the zip holds another version of a package on this server (409 plugin_exists). */
+    /** The confirm when the package imported is another version of one on this server (409 plugin_exists). */
     replaceTitle: "替换已安装的插件",
     replaceBody: (name: string, installed: string, incoming: string) =>
-      `服务端已安装 ${name} ${installed}，zip 中是 ${incoming}。替换后，所有 Project 改用 zip 中的版本。`,
+      `服务端已安装 ${name} ${installed}，导入的包是 ${incoming}。替换后，所有 Project 改用导入的版本。`,
     replaceAction: "替换",
     /** Usage count in the card metadata (shows "unused" instead of a bare 0). */
     usedByAgents: (n: number): string => (n === 0 ? "未被使用" : `${n} 个 Agent 在用`),
@@ -4109,6 +4109,8 @@ export const zh = {
     /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
     useLibraryVersion: "改用插件库版本",
     useLibraryConfirmTitle: (plugin: string) => `改用插件库里的 ${plugin}`,
+    useLibraryConfirmWarning: (plugin: string) =>
+      `这会用插件库里的 ${plugin} 覆盖这个 Agent 上较新的副本，替换其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
     /** The parts the uninstall confirmation lists, one per line. */
     partSkill: (name: string) => `技能：${name}`,
     partHook: (name: string) => `钩子包：${name}`,

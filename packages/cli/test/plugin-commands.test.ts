@@ -99,7 +99,7 @@ describe("penguin plugin install", () => {
       body: { specifier: "https://github.com/acme/notes" },
     });
     expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
-    expect(out()).toContain(t.plugin.libraryNext());
+    expect(out()).toContain(t.plugin.libraryNext("@acme/notes"));
   });
 
   it("says a plugin of server modules was loaded for the Project", async () => {
@@ -189,7 +189,7 @@ describe("penguin plugin install <directory>", () => {
       name: "@acme/notes",
     });
     expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
-    expect(out()).toContain(t.plugin.libraryNext());
+    expect(out()).toContain(t.plugin.libraryNext("@acme/notes"));
   });
 
   it("posts a package of MCP servers alone, and names each server with its transport and target", async () => {

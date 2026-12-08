@@ -310,7 +310,7 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
           ? t.plugin.unchanged(done.name, done.version)
           : t.plugin.installed(done.name, done.version),
       ];
-      if (done.library) lines.push(t.plugin.libraryNext());
+      if (done.library) lines.push(t.plugin.libraryNext(done.name));
       for (const server of mcpServers) lines.push(mcpServerLine(t, server));
       if (done.modules && done.unchanged !== true) {
         lines.push(res.restartPending ? t.plugin.restartNext() : t.plugin.modulesLoaded(projectId));

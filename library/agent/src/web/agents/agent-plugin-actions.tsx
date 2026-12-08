@@ -245,7 +245,11 @@ export function useAgentPluginActions({
           onConfirm={() => void runInstall(pending.entry, "update")}
         >
           <div className="space-y-3">
-            <p className="text-sm text-fg-muted">{S.plugins.updateConfirmWarning(title)}</p>
+            <p className="text-sm text-fg-muted">
+              {pending.entry.status === "ahead"
+                ? S.agentPlugins.useLibraryConfirmWarning(title)
+                : S.plugins.updateConfirmWarning(title)}
+            </p>
             <PluginUpdateParts
               plugin={plugin}
               agents={[{ key: target.agentId, name: agentName, installs }]}

@@ -11,8 +11,9 @@
  *   package named after nothing anyone knows is the user's too.
  * - A plugin the server lists the Agent as behind on reads "update"; one it lists the Agent's copy
  *   as newer than the library on reads "ahead"; one missing a part reads "incomplete"; one with
- *   every part reads "installed". "update" and "ahead" carry the library version the server
- *   named, what reinstalling brings; the others carry none.
+ *   every part reads "installed". "update" and "ahead" carry the library's version, what
+ *   reinstalling brings: its npm version as the row shows it, or the content version the server
+ *   named when the library entry has none; the others carry none.
  * - Given a plugin missing one Skill, it names that Skill as missing and nothing else.
  * - Given a library plugin the Agent carries nothing of, it is available under the category its
  *   group gave it; a package of server modules alone is not.
@@ -153,6 +154,23 @@ describe("an Agent's parts by plugin", () => {
       ahead.map((name) => ({ name, version: "0" })),
     );
     expect([groups[0]!.status, groups[0]!.libraryVersion]).toEqual([status, libraryVersion]);
+  });
+
+  it("names the library's npm version for a plugin behind or ahead of it, as its row shows it", () => {
+    const released = { ...CHARTS, version: "0.2.0" } as PluginItem;
+    for (const [behind, ahead] of [
+      [["charts"], []],
+      [[], ["charts"]],
+    ] as const) {
+      const { groups } = agentPluginGroups(
+        lib(["visual", [released]]),
+        installed(),
+        [workbench("board")],
+        behind.map((name) => ({ name, version: "2026.12.08.1" })),
+        ahead.map((name) => ({ name, version: "2026.12.06.1" })),
+      );
+      expect(groups[0]!.libraryVersion).toBe("0.2.0");
+    }
   });
 
   it("names the one Skill a plugin is missing, and nothing else", () => {

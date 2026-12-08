@@ -18,6 +18,9 @@
  * - Given the server could not remove one part, the toast names it with the reason.
  * - Given a plugin missing a part, its row reads Incomplete with Update; Update asks first, then
  *   reinstalls it from the library.
+ * - Given the Agent's copy is newer than the library's, its row reads Newer than library, its hint
+ *   names the library's npm version (the row's), and Use library version asks — saying the newer copy is replaced,
+ *   not that it is updated — before it reinstalls the library's.
  * - Given a machine older than the uninstall, its 404 reads as the machine needing an update, and
  *   the row stays where it was.
  * - Given a machine's Agent, the library, the detail's files and an install all go to that machine.
@@ -260,6 +263,35 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     await click(button(`${en.skills.updateAction} Charts`));
     expect(server.writes()).toEqual([]);
     await click(buttonIn(topDialog(), en.skills.updateAction));
+    await waitFor(() => server.writes().length === 1);
+    expect(server.writes()[0]).toMatchObject({
+      method: "POST",
+      path: `${AGENT_PATH}/plugins`,
+      body: { names: ["charts"] },
+    });
+  });
+
+  it("reads a copy newer than the library's as such, and Use library version asks before it reinstalls", async () => {
+    const { server } = await openAgentPlugins({
+      pluginsAhead: [{ name: "charts", version: "2026.12.06.1" }],
+    });
+    await waitFor(() =>
+      (pluginRow("Charts").textContent ?? "").includes(en.agentPlugins.status.ahead),
+    );
+    const marks = [...pluginRow("Charts").querySelectorAll("[data-tooltip]")].map((el) =>
+      el.getAttribute("data-tooltip"),
+    );
+    // The hint names the library's version as the row shows it, not the parts' dated version.
+    expect(marks).toContain(en.agentPlugins.statusHintVersion.ahead(CHARTS.version));
+    await click(button(`${en.agentPlugins.useLibraryVersion} Charts`));
+    const body = topDialog().textContent ?? "";
+    expect(topDialog().getAttribute("aria-label")).toBe(
+      en.agentPlugins.useLibraryConfirmTitle("Charts"),
+    );
+    expect(body).toContain(en.agentPlugins.useLibraryConfirmWarning("Charts"));
+    expect(body).not.toContain(en.plugins.updateConfirmWarning("Charts"));
+    expect(server.writes()).toEqual([]);
+    await click(buttonIn(topDialog(), en.agentPlugins.useLibraryVersion));
     await waitFor(() => server.writes().length === 1);
     expect(server.writes()[0]).toMatchObject({
       method: "POST",

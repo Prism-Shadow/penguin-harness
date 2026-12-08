@@ -387,6 +387,8 @@ export function agentServer(
     uninstallFailures?: NonNullable<PluginUninstallResponse["failed"]>;
     /** The library plugins the Agent's list says it is behind on. */
     pluginUpdates?: PluginUpdateRef[];
+    /** The library plugins the Agent's list says its copy is newer than, with the library's version. */
+    pluginsAhead?: PluginUpdateRef[];
     /** A server from before the workbench switches and the plugin uninstall. */
     older?: boolean;
     /** The signed-in user's role in the Project (by default its owner). */
@@ -439,6 +441,7 @@ export function agentServer(
   let partMcp = [...(options.parts?.mcpServers ?? [])];
   let receipts = [...(options.parts?.receipts ?? [])];
   let pluginUpdates = [...(options.pluginUpdates ?? [])];
+  let pluginsAhead = [...(options.pluginsAhead ?? [])];
   let modules = options.modules?.map((m) => ({ ...m }));
   /** The workbenches switched off, and the Agent-wide switch. */
   const switchedOff = new Set<string>();
@@ -579,6 +582,7 @@ export function agentServer(
     memoryCount: 0,
     apiEnabled: false,
     pluginUpdates: agentId === AGENT_ID ? pluginUpdates : [],
+    ...(agentId === AGENT_ID && pluginsAhead.length > 0 ? { pluginsAhead } : {}),
   });
 
   /** Machines the list leaves out for now (setListed). */
@@ -805,6 +809,7 @@ export function agentServer(
                 });
         }
         pluginUpdates = pluginUpdates.filter((u) => !names.includes(u.name));
+        pluginsAhead = pluginsAhead.filter((u) => !names.includes(u.name));
         if (modules !== undefined && request.machine === null) {
           moduleActions = askModules(names);
         }

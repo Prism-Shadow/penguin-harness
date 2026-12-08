@@ -79,8 +79,9 @@ export interface AgentPluginGroup {
   missing: MissingParts;
   status: AgentPluginStatus;
   /**
-   * The library's content version the server named, for a plugin behind it ("update") or ahead of
-   * it ("ahead"): what reinstalling brings. Null for every other status.
+   * The library's version, for a plugin behind it ("update") or ahead of it ("ahead"): what
+   * reinstalling brings, named as the row shows it — the library entry's npm version, or the
+   * content version the server named where the entry has none. Null for every other status.
    */
   libraryVersion: string | null;
 }
@@ -199,11 +200,23 @@ export function agentPluginGroups(
     const { plugin, category } = entry;
     const behindAt = behind.get(name);
     if (behindAt !== undefined) {
-      return { ...group, plugin, category, status: "update", libraryVersion: behindAt };
+      return {
+        ...group,
+        plugin,
+        category,
+        status: "update",
+        libraryVersion: plugin.version || behindAt,
+      };
     }
     const aheadOf = newer.get(name);
     if (aheadOf !== undefined) {
-      return { ...group, plugin, category, status: "ahead", libraryVersion: aheadOf };
+      return {
+        ...group,
+        plugin,
+        category,
+        status: "ahead",
+        libraryVersion: plugin.version || aheadOf,
+      };
     }
     if (pluginComplete(plugin, installs))
       return { ...group, plugin, category, status: "installed" };
