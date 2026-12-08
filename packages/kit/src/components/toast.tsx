@@ -3,6 +3,7 @@
 import { CircleCheckIcon, InfoIcon, Loader2Icon, OctagonXIcon, TriangleAlertIcon, XIcon } from "lucide-react"
 import * as React from "react"
 import { Toast as ToastPrimitive } from "@base-ui/react/toast"
+import { useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -308,6 +309,24 @@ function ToastIcon({ type }: { type: string | undefined }) {
   )
 }
 
+/**
+ * A toast is a summary, not a document: the title stops at three lines and the description at
+ * four, each ending in an ellipsis with its full text as a title. Screen readers get the whole
+ * text. Detail that needs reading belongs behind the toast's action.
+ */
+function ToastText({ description }: { description: React.ReactNode }) {
+  const titleRef = useOverflowTitle<HTMLHeadingElement>({ lines: true })
+  const descriptionRef = useOverflowTitle<HTMLParagraphElement>({ lines: true })
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <ToastTitle ref={titleRef} className="line-clamp-3" />
+      <ToastDescription ref={descriptionRef} className="line-clamp-4">
+        {description}
+      </ToastDescription>
+    </div>
+  )
+}
+
 function ToastList({
   closeButton = true,
   swipeDirection,
@@ -330,15 +349,13 @@ function ToastList({
         ) : (
           <ToastContent>
             <ToastIcon type={toastItem.type} />
-            {/* A long message scrolls inside the toast instead of pushing it past the viewport. */}
-            <div className="no-scrollbar scroll-fade-y flex max-h-[min(40vh,12rem)] min-w-0 flex-1 flex-col gap-1 overflow-y-auto">
-              <ToastTitle />
-              <ToastDescription>
-                {data?.[GENERIC_ERROR] === true && toastItem.type === "error"
+            <ToastText
+              description={
+                data?.[GENERIC_ERROR] === true && toastItem.type === "error"
                   ? t.somethingWentWrong
-                  : undefined}
-              </ToastDescription>
-            </div>
+                  : undefined
+              }
+            />
             <ToastAction />
             {closeButton && <ToastClose />}
           </ToastContent>
