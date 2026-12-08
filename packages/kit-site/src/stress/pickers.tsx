@@ -118,7 +118,7 @@ const normal = {
       settings: "设置",
       items: [
         { label: "新建会话", icon: "play", shortcut: "⌘N" },
-        { label: "继续“修复会话列表中不稳定的 e2e 测试”", icon: "bot", shortcut: "" },
+        { label: "继续「修复会话列表中不稳定的 e2e 测试」", icon: "bot", shortcut: "" },
         { label: "在 build-box-02 上打开终端", icon: "terminal", shortcut: "⌃`" },
       ],
       settingItems: [
@@ -187,7 +187,7 @@ const worst: Record<"en" | "zh", Copy> = {
       query: "把 gpu-runner-eu-central-1-spot-instance-7f3a9c 立即部署到生产环境",
       items: [
         { label: "新", icon: "play", shortcut: "⌘⇧⌥⌃N" },
-        { label: `继续“把 packages/web 里的所有设置表单改成新的 Field 组件，并在 ${LONG_MACHINE} 上保持测试通过”`, icon: "bot", shortcut: "" },
+        { label: `继续「把 packages/web 里的所有设置表单改成新的 Field 组件，并在 ${LONG_MACHINE} 上保持测试通过」`, icon: "bot", shortcut: "" },
         { label: `在 ${LONG_MACHINE} 上打开终端`, icon: "terminal", shortcut: "⌃`" },
       ],
       settingItems: [

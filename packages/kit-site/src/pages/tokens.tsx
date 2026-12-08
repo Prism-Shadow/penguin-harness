@@ -29,7 +29,7 @@ const COLOR_GROUPS: { title: Role; note?: Role; tokens: Token[] }[] = [
   {
     title: { zh: "品牌", en: "Brand" },
     note: {
-      zh: "唯一的暖色，只用于品牌标记、选中标记和“进行中”。暗色模式下 brand-ink 与 brand 相同。",
+      zh: "唯一的暖色，只用于品牌标记、选中标记和「进行中」。暗色模式下 brand-ink 与 brand 相同。",
       en: "The one warm thing: brand mark, active marker and live state only. In dark mode brand-ink equals brand.",
     },
     tokens: [
@@ -94,10 +94,10 @@ function Swatch({ token, lang }: { token: Token; lang: "zh" | "en" }) {
         {token.fg ? "Aa 文字" : null}
       </div>
       <code className="text-foreground font-mono text-[11px]">--{token.name}</code>
-      <code className="text-muted-foreground truncate font-mono text-[11px] tabular-nums" title={value}>
+      <code className="text-muted-foreground font-mono text-[11px] wrap-anywhere">
         {value}
       </code>
-      <p className="text-muted-foreground text-xs leading-snug">{token.role[lang]}</p>
+      <p className="text-muted-foreground text-xs leading-snug text-pretty">{token.role[lang]}</p>
     </div>
   )
 }

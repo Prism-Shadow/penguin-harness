@@ -141,7 +141,7 @@ const worst: Record<"en" | "zh", Copy> = {
       { variant: "warning", title: "⚠️ Northwind Industries Holdings（欧洲、亚太和美洲区）本周预算已用 100%", description: "新会话会暂停到周一 00:00 UTC。请管理员提高上限，或把会话改用本地模型。", action: "提高" },
       { variant: "destructive", title: "无法写入文件", description: `EACCES: permission denied, open '${PATH}/src/tools/shell/__fixtures__/output.log'`, action: "在访达中打开文件夹" },
     ],
-    toastOne: { type: "success", title: `已归档“在 ${LONG_MACHINE} 上把 packages/web 里的所有设置表单改成新的 Field 组件”`, description: "", action: "撤销归档" },
+    toastOne: { type: "success", title: `已归档「在 ${LONG_MACHINE} 上把 packages/web 里的所有设置表单改成新的 Field 组件」`, description: "", action: "撤销归档" },
     toastError: { type: "error", title: `无法连接 ${LONG_MACHINE}`, description: `ssh: connect to host ${LONG_MACHINE}.eu-central-1.compute.internal port 22: 1,234,567 毫秒后超时。请让 ${EMAIL} 检查防火墙。`, action: "立即重试" },
     toastStack: [
       { type: "info", title: "息" },
@@ -154,7 +154,7 @@ const worst: Record<"en" | "zh", Copy> = {
       { label: `正在索引 ${PATH}`, value: null },
     ],
     empty: [
-      { icon: "folder", title: "Northwind Industries Holdings（欧洲、亚太和美洲区）中没有与“northwind-industries-holdings-agent-runtime-monorepo-2026”匹配的项目", description: "", primary: "从这台 Mac 上的文件夹添加项目", secondary: "从 GitHub、GitLab 或 Bitbucket 克隆仓库" },
+      { icon: "folder", title: "Northwind Industries Holdings（欧洲、亚太和美洲区）中没有与「northwind-industries-holdings-agent-runtime-monorepo-2026」匹配的项目", description: "", primary: "从这台 Mac 上的文件夹添加项目", secondary: "从 GitHub、GitLab 或 Bitbucket 克隆仓库" },
       { icon: "server", title: "∅", description: `通过 SSH 连接一台机器。请向 ${EMAIL} 申请权限。`, primary: "连接", secondary: "" },
     ],
   },

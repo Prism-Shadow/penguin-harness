@@ -136,7 +136,7 @@ const worst: Record<"en" | "zh", Copy> = {
     delete: `删除会话并通知 ${EMAIL}`,
     popover: {
       trigger: "🔗 分享",
-      title: "把“重构所有设置表单”分享给 Northwind Industries Holdings",
+      title: "把「重构所有设置表单」分享给 Northwind Industries Holdings",
       description: "",
       link: LINK,
       copy: "复制",
