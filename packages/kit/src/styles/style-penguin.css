@@ -67,7 +67,7 @@
   }
 
   .pk-alert-dialog-footer {
-    @apply bg-muted/50 -mx-4 -mb-4 rounded-b-xl border-t p-4;
+    @apply bg-muted/50 -mx-5 -mb-5 rounded-b-2xl border-t px-5 py-4;
   }
 
   /* MARK: Avatar */
@@ -493,7 +493,7 @@
   }
 
   .pk-dialog-footer {
-    @apply bg-muted/50 -mx-4 -mb-4 rounded-b-xl border-t p-4;
+    @apply bg-muted/50 -mx-5 -mb-5 rounded-b-2xl border-t px-5 py-4;
   }
 
   .pk-dialog-title {
@@ -1783,7 +1783,7 @@
   }
 
   .pk-alert-dialog-content-aria {
-    @apply shadow-md data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-95 data-entering:zoom-in-95 bg-popover text-popover-foreground gap-4 rounded-xl p-4 duration-100 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm;
+    @apply shadow-lg data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-95 data-entering:zoom-in-95 bg-popover text-popover-foreground gap-4 rounded-2xl p-5 duration-100 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm;
   }
 
   .pk-combobox-content-aria {
@@ -1799,7 +1799,7 @@
   }
 
   .pk-dialog-content-aria {
-    @apply shadow-md bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-95 data-entering:zoom-in-95 grid max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm duration-100 sm:max-w-sm;
+    @apply shadow-lg bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-95 data-entering:zoom-in-95 grid max-w-[calc(100%-2rem)] gap-4 rounded-2xl p-5 text-sm duration-100 sm:max-w-sm;
   }
 
   .pk-dropdown-menu-content-aria {
