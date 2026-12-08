@@ -4,6 +4,7 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "../lib/utils"
+import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
 
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
@@ -74,11 +75,14 @@ function DropdownMenuLabel({
 }
 
 function DropdownMenuItem({
+  onSelect,
+  onClick,
   className,
   inset,
   variant = "default",
   ...props
-}: MenuPrimitive.Item.Props & {
+}: Omit<MenuPrimitive.Item.Props, "onSelect"> & {
+  onSelect?: MenuSelectHandler
   inset?: boolean
   variant?: "default" | "destructive"
 }) {
@@ -91,6 +95,7 @@ function DropdownMenuItem({
         "pk-dropdown-menu-item group/dropdown-menu-item relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
+      onClick={selectToClick(onSelect, onClick)}
       {...props}
     />
   )
@@ -149,12 +154,15 @@ function DropdownMenuSubContent({
 }
 
 function DropdownMenuCheckboxItem({
+  onSelect,
+  onClick,
   className,
   children,
   checked,
   inset,
   ...props
-}: MenuPrimitive.CheckboxItem.Props & {
+}: Omit<MenuPrimitive.CheckboxItem.Props, "onSelect"> & {
+  onSelect?: MenuSelectHandler
   inset?: boolean
 }) {
   return (
@@ -166,6 +174,7 @@ function DropdownMenuCheckboxItem({
         className
       )}
       checked={checked}
+      onClick={selectToClick(onSelect, onClick)}
       {...props}
     >
       <span
@@ -191,11 +200,14 @@ function DropdownMenuRadioGroup({ ...props }: MenuPrimitive.RadioGroup.Props) {
 }
 
 function DropdownMenuRadioItem({
+  onSelect,
+  onClick,
   className,
   children,
   inset,
   ...props
-}: MenuPrimitive.RadioItem.Props & {
+}: Omit<MenuPrimitive.RadioItem.Props, "onSelect"> & {
+  onSelect?: MenuSelectHandler
   inset?: boolean
 }) {
   return (
@@ -206,6 +218,7 @@ function DropdownMenuRadioItem({
         "pk-dropdown-menu-radio-item relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
+      onClick={selectToClick(onSelect, onClick)}
       {...props}
     >
       <span

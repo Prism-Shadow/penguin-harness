@@ -5,6 +5,7 @@ import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { Menubar as MenubarPrimitive } from "@base-ui/react/menubar"
 import { cn } from "../lib/utils"
+import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
 
 import {
   DropdownMenu,
@@ -104,12 +105,15 @@ function MenubarItem({
 }
 
 function MenubarCheckboxItem({
+  onSelect,
+  onClick,
   className,
   children,
   checked,
   inset,
   ...props
-}: MenuPrimitive.CheckboxItem.Props & {
+}: Omit<MenuPrimitive.CheckboxItem.Props, "onSelect"> & {
+  onSelect?: MenuSelectHandler
   inset?: boolean
 }) {
   return (
@@ -121,6 +125,7 @@ function MenubarCheckboxItem({
         className
       )}
       checked={checked}
+      onClick={selectToClick(onSelect, onClick)}
       {...props}
     >
       <span className="pk-menubar-checkbox-item-indicator pointer-events-none absolute flex items-center justify-center">
@@ -140,11 +145,14 @@ function MenubarRadioGroup({
 }
 
 function MenubarRadioItem({
+  onSelect,
+  onClick,
   className,
   children,
   inset,
   ...props
-}: MenuPrimitive.RadioItem.Props & {
+}: Omit<MenuPrimitive.RadioItem.Props, "onSelect"> & {
+  onSelect?: MenuSelectHandler
   inset?: boolean
 }) {
   return (
@@ -155,6 +163,7 @@ function MenubarRadioItem({
         "pk-menubar-radio-item relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
+      onClick={selectToClick(onSelect, onClick)}
       {...props}
     >
       <span className="pk-menubar-radio-item-indicator pointer-events-none absolute flex items-center justify-center">

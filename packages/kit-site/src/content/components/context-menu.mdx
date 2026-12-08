@@ -42,6 +42,10 @@ import {
 </ContextMenu>
 ```
 
+## Handling selection
+
+`ContextMenuItem` and the checkbox and radio items take Base UI's `onClick`. Radix's `onSelect` also works: it runs when the item is activated by pointer, Enter or Space, and `event.preventDefault()` keeps the menu open, as in Radix.
+
 ## Composition
 
 Use the following composition to build a `ContextMenu`:

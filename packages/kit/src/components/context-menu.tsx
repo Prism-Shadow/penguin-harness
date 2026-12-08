@@ -4,6 +4,7 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
 import { cn } from "../lib/utils"
+import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
 
 
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
@@ -87,11 +88,14 @@ function ContextMenuLabel({
 }
 
 function ContextMenuItem({
+  onSelect,
+  onClick,
   className,
   inset,
   variant = "default",
   ...props
-}: ContextMenuPrimitive.Item.Props & {
+}: Omit<ContextMenuPrimitive.Item.Props, "onSelect"> & {
+  onSelect?: MenuSelectHandler
   inset?: boolean
   variant?: "default" | "destructive"
 }) {
@@ -104,6 +108,7 @@ function ContextMenuItem({
         "pk-context-menu-item group/context-menu-item relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
+      onClick={selectToClick(onSelect, onClick)}
       {...props}
     />
   )
@@ -153,12 +158,15 @@ function ContextMenuSubContent({
 }
 
 function ContextMenuCheckboxItem({
+  onSelect,
+  onClick,
   className,
   children,
   checked,
   inset,
   ...props
-}: ContextMenuPrimitive.CheckboxItem.Props & {
+}: Omit<ContextMenuPrimitive.CheckboxItem.Props, "onSelect"> & {
+  onSelect?: MenuSelectHandler
   inset?: boolean
 }) {
   return (
@@ -170,6 +178,7 @@ function ContextMenuCheckboxItem({
         className
       )}
       checked={checked}
+      onClick={selectToClick(onSelect, onClick)}
       {...props}
     >
       <span className="pk-context-menu-item-indicator pointer-events-none">
@@ -194,11 +203,14 @@ function ContextMenuRadioGroup({
 }
 
 function ContextMenuRadioItem({
+  onSelect,
+  onClick,
   className,
   children,
   inset,
   ...props
-}: ContextMenuPrimitive.RadioItem.Props & {
+}: Omit<ContextMenuPrimitive.RadioItem.Props, "onSelect"> & {
+  onSelect?: MenuSelectHandler
   inset?: boolean
 }) {
   return (
@@ -209,6 +221,7 @@ function ContextMenuRadioItem({
         "pk-context-menu-radio-item relative flex cursor-default items-center outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
+      onClick={selectToClick(onSelect, onClick)}
       {...props}
     >
       <span className="pk-context-menu-item-indicator pointer-events-none">
