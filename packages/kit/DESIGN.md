@@ -27,6 +27,7 @@ The name gives the material: an emperor penguin on the ice. That means snow and 
 | Sheet `card` / `popover` | white | one step and two steps above the canvas | Surfaces that sit on the canvas |
 | Ink `foreground` / `primary` | `oklch(0.215 0.022 258)` | snow | Text and primary actions |
 | Ice `muted` / `secondary` / `accent` | cool greys, hue 252 | cool greys, hue 258 | Hover, selected, quiet fills |
+| Ice `highlight` | `oklch(0.905 0.014 252)` | `oklch(0.315 0.022 258)` | The active row in a menu, select, combobox or command list; one step deeper than accent so it reads on a popover |
 | Hairline `border` | ink at 11% | snow at 9% | Translucent, so it works on any surface |
 | Emperor gold `brand` | `oklch(0.815 0.155 82)` | `oklch(0.83 0.15 84)` | Brand mark, active marker, live state |
 | `brand-ink` | `oklch(0.56 0.12 70)` | gold | Gold when it has to be read as text or an icon on light |

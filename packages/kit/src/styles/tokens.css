@@ -39,6 +39,7 @@
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-highlight: var(--highlight);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -114,6 +115,9 @@
   --muted-foreground: oklch(0.505 0.018 257);
   --accent: oklch(0.945 0.009 252);
   --accent-foreground: var(--foreground);
+  /* The keyboard/pointer row in a menu, select, combobox or command list: one step deeper than
+     accent so the row reads on a white popover (accent alone is ~1.17:1 there). */
+  --highlight: oklch(0.905 0.014 252);
   --destructive: oklch(0.53 0.205 25);
   --destructive-foreground: oklch(0.985 0.005 25);
   --border: oklch(0.3 0.03 258 / 0.11);
@@ -174,6 +178,7 @@
   --muted: oklch(0.238 0.016 258);
   --muted-foreground: oklch(0.71 0.016 252);
   --accent: oklch(0.268 0.019 258);
+  --highlight: oklch(0.315 0.022 258);
   --destructive: oklch(0.72 0.185 25);
   --destructive-foreground: oklch(0.18 0.03 25);
   --border: oklch(0.95 0.015 250 / 0.09);
