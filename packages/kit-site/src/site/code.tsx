@@ -52,7 +52,7 @@ export function CodeView({
           lang: language,
           themes: { light: "github-light-default", dark: "github-dark-default" },
           defaultColor: false,
-        })
+        }).replace("<pre ", '<pre tabindex="0" ')
       )
     })
     return () => {
@@ -65,7 +65,7 @@ export function CodeView({
       {html ? (
         <div className="kit-code" dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <pre className="kit-code-plain">
+        <pre className="kit-code-plain" tabIndex={0}>
           <code>{code.trimEnd()}</code>
         </pre>
       )}

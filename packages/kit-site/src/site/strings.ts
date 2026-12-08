@@ -3,7 +3,7 @@ import type { Lang } from "./prefs"
 const en = {
   siteName: "Penguin Kit",
   nav: { docs: "Docs", components: "Components", blocks: "Blocks", charts: "Charts", tokens: "Tokens", colors: "Colors" },
-  search: "Search documentation…",
+  search: "Search docs…",
   searchEmpty: "No results.",
   getStarted: "Get Started",
   componentsGroup: "Components",

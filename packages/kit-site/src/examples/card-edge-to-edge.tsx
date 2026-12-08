@@ -18,7 +18,12 @@ export function CardEdgeToEdge() {
         </CardDescription>
       </CardHeader>
       <CardContent className="-mb-(--card-spacing)">
-        <div className="-mx-(--card-spacing) max-h-48 space-y-4 overflow-y-scroll border-t bg-muted/50 px-(--card-spacing) py-4 text-sm leading-relaxed">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Terms of service"
+          className="-mx-(--card-spacing) max-h-48 space-y-4 overflow-y-scroll border-t bg-muted/50 px-(--card-spacing) py-4 text-sm leading-relaxed"
+        >
           <p>
             These terms govern your use of the workspace, including access to
             shared documents, project files, and collaboration tools.
