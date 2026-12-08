@@ -5,7 +5,7 @@
   }
 
   .pk-accordion-trigger {
-    @apply focus-visible:ring-ring **:data-[slot=accordion-trigger-icon]:text-muted-foreground rounded-lg py-2.5 text-left text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background **:data-[slot=accordion-trigger-icon]:ml-auto **:data-[slot=accordion-trigger-icon]:size-4;
+    @apply focus-visible:ring-ring **:data-[slot=accordion-trigger-icon]:text-muted-foreground -mx-1.5 rounded-lg px-1.5 py-2.5 text-left text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-offset-0 focus-visible:ring-offset-background **:data-[slot=accordion-trigger-icon]:ml-auto **:data-[slot=accordion-trigger-icon]:size-4;
   }
 
   .pk-accordion-content {
@@ -183,7 +183,7 @@
   }
 
   .pk-breadcrumb-link {
-    @apply hover:text-foreground transition-colors;
+    @apply hover:text-foreground rounded-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
   }
 
   .pk-breadcrumb-page {
@@ -432,7 +432,7 @@
   /* The palette's search field is a quiet well, not a bordered control: the control-edge token
      would make it read as a disabled field. */
   .pk-command-input-group {
-    @apply bg-muted! border-transparent! h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!;
+    @apply bg-muted! border-transparent! has-[[data-slot=command-input]:focus-visible]:ring-2 has-[[data-slot=command-input]:focus-visible]:ring-inset has-[[data-slot=command-input]:focus-visible]:ring-ring h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!;
   }
 
   .pk-command-input-icon {
@@ -1507,7 +1507,7 @@
   }
 
   .pk-input-group-button {
-    @apply gap-2 text-sm;
+    @apply gap-2 text-sm focus-visible:ring-offset-0;
   }
 
   .pk-input-group-button-size-xs {
@@ -1527,11 +1527,11 @@
   }
 
   .pk-input-group-input {
-    @apply rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent;
+    @apply rounded-none border-0 bg-transparent shadow-none ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent;
   }
 
   .pk-input-group-textarea {
-    @apply rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent;
+    @apply rounded-none border-0 bg-transparent py-2 shadow-none ring-0 focus-visible:ring-0 focus-visible:ring-offset-0 disabled:bg-transparent aria-invalid:ring-0 dark:bg-transparent dark:disabled:bg-transparent;
   }
 
   /* MARK: Bubble */
@@ -1597,7 +1597,13 @@
 
   /* MARK: Attachment */
   .pk-attachment {
-    @apply rounded-xl w-fit focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-offset-background focus-within:ring-ring;
+    @apply rounded-xl w-fit;
+  }
+
+  /* The card rings when it, or a control in it other than its own action buttons, has keyboard
+     focus; a focused action draws only its own ring. */
+  .pk-attachment:is(:focus-visible, :has(:focus-visible:not([data-slot="attachment-action"]))) {
+    @apply ring-2 ring-offset-2 ring-offset-background ring-ring;
   }
 
   .pk-attachment-orientation-horizontal {
