@@ -1,0 +1,234 @@
+/*
+ * PenguinHarness design tokens — the "Emperor" language (see packages/kit/DESIGN.md).
+ *
+ * Neutrals are a cool ice scale on hue 255: snow canvas, white sheets, blue-black ink.
+ * The one brand color is emperor gold, used sparingly for the brand mark, the active
+ * marker and "live" moments — never for large fills. Primary actions are ink.
+ *
+ * Names follow shadcn/ui exactly, so every shadcn-trained agent reaches for the right one.
+ * Extensions are added after them: brand, status colors and elevation.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-heading: var(--font-heading);
+  --font-mono: var(--font-mono);
+
+  --radius-xs: calc(var(--radius) * 0.4);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-code: var(--code);
+  --color-code-foreground: var(--code-foreground);
+  --color-code-highlight: var(--code-highlight);
+  --color-code-number: var(--code-number);
+  --color-selection: var(--selection);
+  --color-selection-foreground: var(--selection-foreground);
+
+  /* Extensions */
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-ink: var(--brand-ink);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+
+  --shadow-xs: 0 1px 0 0 var(--shadow-hairline);
+  --shadow-sm: 0 0 0 1px var(--shadow-hairline), 0 1px 2px -1px var(--shadow-soft);
+  --shadow-md: 0 0 0 1px var(--shadow-hairline), 0 4px 12px -4px var(--shadow-soft),
+    0 2px 4px -2px var(--shadow-soft);
+  --shadow-lg: 0 0 0 1px var(--shadow-hairline), 0 16px 40px -12px var(--shadow-deep),
+    0 4px 10px -4px var(--shadow-soft);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+:root {
+  --font-sans: "Mona Sans Variable", "Mona Sans", ui-sans-serif, system-ui, -apple-system,
+    "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Noto Sans SC",
+    sans-serif;
+  --font-heading: var(--font-sans);
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo,
+    Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
+
+  --radius: 0.5rem;
+
+  /* Ice neutrals, light ("snow") */
+  --background: oklch(0.984 0.003 250);
+  --foreground: oklch(0.215 0.022 258);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.245 0.028 258);
+  --primary-foreground: oklch(0.985 0.003 250);
+  --secondary: oklch(0.953 0.007 252);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.958 0.006 252);
+  --muted-foreground: oklch(0.505 0.018 257);
+  --accent: oklch(0.945 0.009 252);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.555 0.205 25);
+  --destructive-foreground: oklch(0.985 0.005 25);
+  --border: oklch(0.3 0.03 258 / 0.11);
+  --input: oklch(0.3 0.03 258 / 0.17);
+  --ring: oklch(0.6 0.14 248);
+
+  --brand: oklch(0.815 0.155 82);
+  --brand-foreground: oklch(0.215 0.022 258);
+  --brand-ink: oklch(0.56 0.12 70);
+
+  --success: oklch(0.57 0.12 162);
+  --success-foreground: oklch(0.985 0.005 162);
+  --warning: oklch(0.66 0.16 52);
+  --warning-foreground: oklch(0.2 0.03 52);
+  --info: oklch(0.56 0.14 248);
+  --info-foreground: oklch(0.985 0.005 248);
+
+  --chart-1: oklch(0.56 0.14 248);
+  --chart-2: oklch(0.72 0.15 82);
+  --chart-3: oklch(0.6 0.12 175);
+  --chart-4: oklch(0.58 0.16 310);
+  --chart-5: oklch(0.65 0.16 40);
+
+  --sidebar: oklch(0.968 0.005 252);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: oklch(0.93 0.01 252);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+
+  --surface: oklch(0.972 0.004 252);
+  --surface-foreground: var(--foreground);
+  --code: var(--surface);
+  --code-foreground: var(--foreground);
+  --code-highlight: oklch(0.94 0.012 250);
+  --code-number: oklch(0.6 0.015 257);
+  --selection: oklch(0.86 0.06 248);
+  --selection-foreground: var(--foreground);
+
+  --shadow-hairline: oklch(0.3 0.03 258 / 0.08);
+  --shadow-soft: oklch(0.3 0.04 258 / 0.08);
+  --shadow-deep: oklch(0.25 0.05 258 / 0.16);
+}
+
+.dark {
+  /* Ice neutrals, dark ("polar night") */
+  --background: oklch(0.168 0.014 258);
+  --foreground: oklch(0.945 0.006 250);
+  --card: oklch(0.198 0.016 258);
+  --popover: oklch(0.222 0.017 258);
+  --primary: oklch(0.945 0.006 250);
+  --primary-foreground: oklch(0.2 0.02 258);
+  --secondary: oklch(0.258 0.018 258);
+  --muted: oklch(0.238 0.016 258);
+  --muted-foreground: oklch(0.71 0.016 252);
+  --accent: oklch(0.268 0.019 258);
+  --destructive: oklch(0.68 0.185 25);
+  --destructive-foreground: oklch(0.18 0.03 25);
+  --border: oklch(0.95 0.015 250 / 0.09);
+  --input: oklch(0.95 0.015 250 / 0.14);
+  --ring: oklch(0.7 0.13 248);
+
+  --brand: oklch(0.83 0.15 84);
+  --brand-foreground: oklch(0.2 0.02 258);
+  --brand-ink: oklch(0.83 0.15 84);
+
+  --success: oklch(0.72 0.13 162);
+  --success-foreground: oklch(0.18 0.03 162);
+  --warning: oklch(0.76 0.15 58);
+  --warning-foreground: oklch(0.2 0.03 58);
+  --info: oklch(0.72 0.12 248);
+  --info-foreground: oklch(0.18 0.03 248);
+
+  --chart-1: oklch(0.7 0.13 248);
+  --chart-2: oklch(0.8 0.14 84);
+  --chart-3: oklch(0.72 0.11 175);
+  --chart-4: oklch(0.7 0.14 310);
+  --chart-5: oklch(0.74 0.14 40);
+
+  --sidebar: oklch(0.183 0.015 258);
+  --sidebar-accent: oklch(0.255 0.018 258);
+
+  --surface: oklch(0.205 0.016 258);
+  --code-highlight: oklch(0.27 0.02 255);
+  --code-number: oklch(0.62 0.015 252);
+  --selection: oklch(0.42 0.09 248);
+
+  --shadow-hairline: oklch(0.95 0.015 250 / 0.06);
+  --shadow-soft: oklch(0 0 0 / 0.3);
+  --shadow-deep: oklch(0 0 0 / 0.5);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-autospace: normal;
+    text-spacing-trim: trim-start;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-feature-settings: "ss01", "cv11";
+  }
+  ::selection {
+    @apply bg-selection text-selection-foreground;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
