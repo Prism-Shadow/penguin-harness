@@ -14,7 +14,7 @@ export default function FieldSlider() {
 
   return (
     <Field className="w-full max-w-xs">
-      <FieldTitle>Price Range</FieldTitle>
+      <FieldTitle id="field-slider-price">Price Range</FieldTitle>
       <FieldDescription>
         Set your budget range ($
         <span className="font-medium tabular-nums">{value[0]}</span> -{" "}
@@ -27,7 +27,7 @@ export default function FieldSlider() {
         min={0}
         step={10}
         className="mt-2 w-full"
-        aria-label="Price Range"
+        aria-labelledby="field-slider-price"
       />
     </Field>
   )
