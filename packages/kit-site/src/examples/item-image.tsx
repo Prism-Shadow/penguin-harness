@@ -38,7 +38,6 @@ export function ItemImage() {
             key={song.title}
             variant="outline"
             render={<a href="#" />}
-            role="listitem"
           >
             <ItemMedia variant="image">
               <img

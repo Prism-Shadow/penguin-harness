@@ -6,17 +6,22 @@ import { cn } from "../lib/utils"
 
 import { Separator } from "./separator"
 
+/** True inside an ItemGroup, whose role="list" needs its Items to be list items. */
+const ItemGroupContext = React.createContext(false)
+
 function ItemGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <div
-      role="list"
-      data-slot="item-group"
-      className={cn(
-        "pk-item-group group/item-group flex w-full flex-col",
-        className
-      )}
-      {...props}
-    />
+    <ItemGroupContext.Provider value={true}>
+      <div
+        role="list"
+        data-slot="item-group"
+        className={cn(
+          "pk-item-group group/item-group flex w-full flex-col",
+          className
+        )}
+        {...props}
+      />
+    </ItemGroupContext.Provider>
   )
 }
 
@@ -24,9 +29,12 @@ function ItemSeparator({
   className,
   ...props
 }: React.ComponentProps<typeof Separator>) {
+  const inGroup = React.useContext(ItemGroupContext)
   return (
     <Separator
       data-slot="item-separator"
+      // A list may only hold list items; between them the rule is decoration.
+      role={inGroup ? "none" : undefined}
       orientation="horizontal"
       className={cn("pk-item-separator", className)}
       {...props}
@@ -63,11 +71,16 @@ function Item({
   render,
   ...props
 }: useRender.ComponentProps<"div"> & VariantProps<typeof itemVariants>) {
-  return useRender({
+  const inGroup = React.useContext(ItemGroupContext)
+  // In a group, a plain Item is the list item. A link or button Item cannot take that role,
+  // so it is wrapped in one instead.
+  const wrap = inGroup && render !== undefined
+  const element = useRender({
     defaultTagName: "div",
     props: mergeProps<"div">(
       {
         className: cn(itemVariants({ variant, size, className })),
+        role: inGroup && !wrap ? "listitem" : undefined,
       },
       props
     ),
@@ -78,6 +91,12 @@ function Item({
       size,
     },
   })
+  if (!wrap) return element
+  return (
+    <div role="listitem" data-slot="item-listitem" className="flex">
+      {element}
+    </div>
+  )
 }
 
 const itemMediaVariants = cva(
