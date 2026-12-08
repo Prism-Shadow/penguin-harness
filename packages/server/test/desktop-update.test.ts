@@ -8,7 +8,7 @@
  * mounted standalone over a real DesktopService.
  */
 import { describe, expect, it } from "vitest";
-import { createTestApp, loginAdmin } from "./helpers.js";
+import { createDesktopApp, createTestApp, loginAdmin } from "./helpers.js";
 
 describe("/api/desktop/update", () => {
   it("does not exist outside desktop mode", async () => {
@@ -26,6 +26,22 @@ describe("/api/desktop/update", () => {
           body: "{}",
         });
         expect(post.status, action).toBe(404);
+      }
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("requires authentication for update action POSTs in desktop mode", async () => {
+    const t = await createDesktopApp();
+    try {
+      for (const action of ["check", "download", "install"]) {
+        const res = await t.app.request(`/api/desktop/update/${action}`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+        });
+        expect(res.status, action).toBe(401);
       }
     } finally {
       await t.cleanup();

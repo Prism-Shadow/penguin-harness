@@ -56,10 +56,9 @@ describe("agent-trace-detail", () => {
     await t.removeRoot();
   });
 
-  it("unmanaged Session: 404 via the Session-level endpoint, readable at Agent level", async () => {
-    // Session-level: no such row in the sessions table -> 404.
-    expect((await get(`/api/sessions/${UNMANAGED}/traces/1`, "owner")).status).toBe(404);
-    // Agent-level detail: locates the Trace file directly -> 200.
+  it("unmanaged Session is readable at Agent level", async () => {
+    // Agent-level detail: locates the Trace file directly -> 200. (Session-level 404
+    // session_not_found is pinned on the assembled server in trace-session-integration.test.ts.)
     const res = await get(`${base()}/${UNMANAGED}/1`, "owner");
     expect(res.status).toBe(200);
     const body = (await res.json()) as TraceEventsResponse;
