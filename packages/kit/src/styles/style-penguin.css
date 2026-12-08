@@ -287,15 +287,15 @@
   }
 
   .pk-card-title {
-    @apply font-heading text-[15px] leading-snug font-semibold group-data-[size=sm]/card:text-sm;
+    @apply wrap-anywhere font-heading text-[15px] leading-snug font-semibold group-data-[size=sm]/card:text-sm;
   }
 
   .pk-card-description {
-    @apply text-muted-foreground text-sm;
+    @apply wrap-anywhere text-muted-foreground text-sm;
   }
 
   .pk-card-content {
-    @apply px-(--card-spacing);
+    @apply wrap-break-word px-(--card-spacing);
   }
 
   .pk-card-footer {

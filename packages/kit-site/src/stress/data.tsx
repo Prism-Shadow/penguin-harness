@@ -204,7 +204,7 @@ export default function DataStress() {
               </CardAction>
             </CardHeader>
             <CardContent>
-              <div className="flex items-baseline gap-1.5">
+              <div className="flex flex-wrap items-baseline gap-x-1.5">
                 <span className="font-heading text-3xl font-semibold tabular-nums">{fmt(c.usage.total)}</span>
                 <span className="text-muted-foreground text-sm">{c.usage.unit}</span>
               </div>
