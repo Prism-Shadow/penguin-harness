@@ -45,6 +45,7 @@ Reviewers check every component against this page. A finding that cites a rule h
 3. Class merging goes through `cn()` (clsx + tailwind-merge), so a caller's `className` wins.
 4. Semantic color tokens only (`bg-primary`, `text-muted-foreground`, `border-border`). No palette utilities (`bg-blue-500`), no hex, no `rgb()` in components.
 5. Variants are declared with `cva`, exported as `<component>Variants` like `buttonVariants`.
+6. Where the kit's look departs from shadcn/ui's to hold long or CJK content (wrapping buttons, a one-row breadcrumb, AlertAction in its own column), the change is classes only and is recorded in DESIGN.md §Long content. Names, props and default behaviour stay shadcn's.
 
 ## 6. Accessibility and behavior
 
@@ -56,7 +57,7 @@ Reviewers check every component against this page. A finding that cites a rule h
 ## 7. Copy and i18n
 
 1. The kit holds no product copy. Every user-visible default string (`Close`, `Copy`, `Loading`, sr-only and `aria-label` text included) comes from `KitProvider`: `<KitProvider locale="zh" strings={{ close: "…" }}>`. A part reads it with `useKitStrings()`; without a provider the kit speaks English. The built-in dictionaries are exported as `kitStrings.en` / `kitStrings.zh`. A prop that carries the same text (`title`, `text`, children) still wins over the dictionary.
-2. Text never truncates silently: a truncated label gets a tooltip with the full text.
+2. Text never truncates silently: a truncated label gets a tooltip with the full text. A kit part that truncates its own text sets a native `title` (lib/text.tsx: `truncateText`, `textOf`, `useOverflowTitle`); a caller that truncates (`truncate` on a table cell) passes `title` itself.
 
 ## 8. Files per component
 

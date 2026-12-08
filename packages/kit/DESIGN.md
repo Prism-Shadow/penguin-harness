@@ -97,6 +97,21 @@ Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token: ink 
 - Control heights are 24 (`xs`), 28 (`sm`), 32 (default) and 36 (`lg`).
 - List rows are 32–40px. Menus use 28px items.
 
+## Long content
+
+Every part holds Chinese and English, unbreakable paths and emails, one-letter names and huge numbers without widening the page (the `/stress` pages check this). Where that departs from shadcn/ui's look, only classes change; part names, props and defaults stay shadcn's.
+
+- **Text that may wrap breaks long words.** Titles and descriptions of Card, Dialog, AlertDialog, Sheet, Alert, Toast and Empty, and FieldDescription and FieldError, use `overflow-wrap: anywhere`, which splits a word only when it cannot fit a line on its own.
+- **Buttons wrap, they do not truncate.** A Button stops at its container's width and its label wraps there; sizes set a minimum height (24/28/32/36), so a one-line button is unchanged. Buttons stay `shrink-0`, so a button beside a `w-full` input is not squeezed. To make a button smaller, use `size`, not `h-*`.
+- **Rows of buttons wrap.** CardFooter wraps (shadcn's does not); DialogFooter and AlertDialogFooter wrap on wide screens and stack on narrow ones.
+- **Popup items wrap.** Dropdown, context-menu, menubar, select and combobox items wrap a label that does not fit the popup; shortcuts and check indicators keep their space. A menu that fits is still sized to its widest item.
+- **One-line labels end in an ellipsis and carry a title** (principle 5, api-spec 7.2): ItemTitle (ItemDescription after two lines), Badge, ComboboxChip, SidebarGroupLabel, SidebarMenuBadge, breadcrumb crumbs and the select trigger's value.
+- **Corner actions get their own space.** AlertAction takes a column beside the alert title, at most half the alert, instead of shadcn's absolute corner; CardAction takes at most half the card header; a dialog or sheet header leaves room for the close button.
+- **Navigation stays on one row.** A horizontal TabsList scrolls sideways without a scrollbar. Breadcrumb stays on one row: each crumb keeps its full width while there is room, and the longest crumbs shorten first (shadcn's list wraps, which strands separators at line ends).
+- **Counts are compact.** SidebarMenuBadge holds up to three characters; pass `99+` or `1.2k`. PaginationLink and AvatarGroupCount grow for long numbers.
+- **Tables keep one-line cells** (shadcn) and scroll sideways inside their container. A free-text column opts into wrapping with `whitespace-normal` and a minimum width; an identifier column uses `max-w-* truncate` with a `title`.
+- An ItemGroup with ItemSeparators is a ruled list: no gap and no separator margin, the rows' padding spaces them.
+
 ## Focus and state
 
 - Focus is a 2px glacier ring offset by 2px, visible only for keyboard focus (`:focus-visible`).

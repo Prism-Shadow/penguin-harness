@@ -294,9 +294,14 @@ export default function DataStress() {
           <TableBody>
             {c.rows.map((r, i) => (
               <TableRow key={i} data-state={i === 1 ? "selected" : undefined}>
-                <TableCell className="font-medium">{r.title}</TableCell>
-                <TableCell>{r.model}</TableCell>
-                <TableCell>{r.machine}</TableCell>
+                {/* Cells stay on one line (shadcn); free text wraps, identifiers truncate with a title. */}
+                <TableCell className="min-w-56 font-medium whitespace-normal [overflow-wrap:anywhere]">{r.title}</TableCell>
+                <TableCell className="max-w-48 truncate" title={r.model}>
+                  {r.model}
+                </TableCell>
+                <TableCell className="max-w-48 truncate" title={r.machine}>
+                  {r.machine}
+                </TableCell>
                 <TableCell>
                   <Badge variant={stateVariant[r.state]}>{c.states[r.state]}</Badge>
                 </TableCell>
