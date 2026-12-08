@@ -16,6 +16,12 @@ links:
 
 ## Introduction
 
+<Callout>
+
+**This guide needs a package the kit doesn't ship.** It builds the table with [TanStack Table](https://tanstack.com/table) v9 (`@tanstack/react-table`), which you install yourself (see [Installation](#installation)). The kit gives you the `Table` parts, the inputs and the menus; TanStack Table gives you sorting, filtering, pagination and selection state. The preview above is the finished table, written with plain React state so it runs without the package.
+
+</Callout>
+
 Every data table or datagrid I've created has been unique. They all behave differently, have specific sorting and filtering requirements, and work with different data sources.
 
 It doesn't make sense to combine all of these variations into a single component. If we do that, we'll lose the flexibility that [headless UI](https://tanstack.com/table/latest/docs/overview#what-is-headless-ui) provides.
@@ -42,13 +48,14 @@ This guide will show you how to use [TanStack Table](https://tanstack.com/table)
 - [Filtering](#filtering)
 - [Visibility](#visibility)
 - [Row Selection](#row-selection)
-- [Reusable Components](#reusable-components)
 
 ## Installation
 
 ```bash
-pnpm add @prismshadow/penguin-kit
+pnpm add @prismshadow/penguin-kit @tanstack/react-table
 ```
+
+`@tanstack/react-table` is not a dependency of the kit, so every code block below that imports it is an excerpt for your project, not code the kit checks.
 
 ## Prerequisites
 
@@ -829,51 +836,3 @@ You can show the number of selected rows using the `table.getFilteredSelectedRow
 ```
 
 </Steps>
-
-## Reusable Components
-
-Here are some components you can use to build your data tables. This is from the [Tasks](/examples/tasks) demo, which shares its features object (and the matching `TasksTableFeatures` type) across every component via a `data-table-features.ts` module — the same pattern we set up in [Set up Table Features](#set-up-table-features).
-
-### Column header
-
-Make any column header sortable and hideable.
-
-<ComponentSource
-  src="/app/(app)/examples/tasks/components/data-table-column-header.tsx"
-  title="components/data-table-column-header.tsx"
-/>
-
-```tsx showLineNumbers {4} fragment
-export const columns = columnHelper.columns([
-  columnHelper.accessor("email", {
-    header: ({ column }) => (
-      <DataTableColumnHeader column={column} title="Email" />
-    ),
-  }),
-])
-```
-
-### Pagination
-
-Add pagination controls to your table including page size and selection count.
-
-<ComponentSource
-  src="/app/(app)/examples/tasks/components/data-table-pagination.tsx"
-/>
-
-```tsx fragment
-<DataTablePagination table={table} />
-```
-
-### Column toggle
-
-A component to toggle column visibility.
-
-<ComponentSource
-  src="/app/(app)/examples/tasks/components/data-table-view-options.tsx"
-/>
-
-```tsx fragment
-<DataTableViewOptions table={table} />
-```
-

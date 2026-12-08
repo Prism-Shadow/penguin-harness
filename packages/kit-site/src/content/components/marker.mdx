@@ -48,7 +48,7 @@ Marker
 - Inline marker, bordered row, and labeled separator variants
 - Decorative icon slot that is hidden from assistive tech
 - Polymorphic root via `render` for link and button markers
-- Pairs with the [`shimmer`](/docs/utils/shimmer) utility for streaming status text
+- Pairs with the kit's `shimmer` utility class for streaming status text
 - Customizable styling through the `className` prop on every part
 
 ## Variants
@@ -77,7 +77,7 @@ Set `role="status"` and include a [`Spinner`](/docs/components/spinner) for stre
 
 ## Shimmer
 
-Add the [`shimmer`](/docs/utils/shimmer) utility class to `MarkerContent` for an animated streaming-text effect. The utility ships with the `shadcn` package — see the shimmer docs for installation.
+Add the `shimmer` utility class to `MarkerContent` for an animated streaming-text effect. The class ships with the kit's styles, so there is nothing to install.
 
 <ComponentPreview
   name="marker-shimmer"
@@ -86,7 +86,7 @@ Add the [`shimmer`](/docs/utils/shimmer) utility class to `MarkerContent` for an
 
 ## Separator
 
-Use the `separator` variant for labeled dividers, such as dates or section breaks, in a conversation. A [Checkpoint](/docs/ai-elements/base/checkpoint) is a separator with a button that restores the thread to that point.
+Use the `separator` variant for labeled dividers, such as dates or section breaks, in a conversation.
 
 <ComponentPreview
   name="marker-separator"

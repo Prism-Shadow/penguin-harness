@@ -10,7 +10,7 @@ component: true
   previewClassName="h-auto"
 />
 
-`CodeBlock` displays code, terminal output, logs and diffs. It has a header with a title and actions, line numbers, wrapping, diff and highlighted lines, and a small size for tool output in a [Trace](/docs/components/base/trace).
+`CodeBlock` displays code, terminal output, logs and diffs. It has a header with a title and actions, line numbers, wrapping, diff and highlighted lines, and a small size for tool output in a [Trace](/docs/components/trace).
 
 Syntax highlighting is optional and lives in a separate hook, so a block that only shows plain output stays small.
 
@@ -73,7 +73,7 @@ CodeBlock
 - **It copies cleanly.** Line numbers and diff markers are left out of a selection, and blank lines survive the copy.
 - **It reads left to right.** The content is always `dir="ltr"`. The header follows the page direction.
 - **It highlights without WASM.** `useHighlightedCode` uses Shiki's JavaScript engine, loads each language on first use and renders ANSI colors in terminal output. On the server, `highlightCode` keeps Shiki out of the client bundle.
-- **It fits where code shows up.** Use it in a message, a Markdown fence, a Trace line, Tabs, a Dialog or a `typeset` container.
+- **It fits where code shows up.** Use it in a message, a Markdown fence, a Trace line, Tabs, a Dialog or a page of prose.
 - **It scrolls by keyboard.** The content is focusable, and floating actions show on focus as well as on hover.
 
 ## Basic
@@ -194,7 +194,7 @@ Cap the height with a `max-h-*` class on `CodeBlockContent`. The content scrolls
   previewClassName="h-auto"
 />
 
-`CodeBlockContent` fades its edges with [`scroll-fade`](/docs/utils/scroll-fade) as it scrolls: left and right by default, top and bottom when it wraps. Add `scroll-fade-y` to a capped block that does not wrap.
+`CodeBlockContent` fades its edges with the `scroll-fade` utility class as it scrolls: left and right by default, top and bottom when it wraps. Add `scroll-fade-y` to a capped block that does not wrap.
 
 ## Show More
 
@@ -266,7 +266,7 @@ Put a `CodeBlock` with `size="sm"` in `TraceCollapsibleContent` for tool and ter
 
 ## Tabs
 
-Show several files with [Tabs](/docs/components/base/tabs), one `CodeBlock` in each `TabsContent`.
+Show several files with [Tabs](/docs/components/tabs), one `CodeBlock` in each `TabsContent`.
 
 <ComponentPreview
   name="code-block-tabs"
@@ -275,16 +275,16 @@ Show several files with [Tabs](/docs/components/base/tabs), one `CodeBlock` in e
 
 ## Message
 
-Put a `CodeBlock` between paragraphs inside a [Message](/docs/components/base/message).
+Put a `CodeBlock` between paragraphs inside a [Message](/docs/components/message).
 
 <ComponentPreview
   name="code-block-chat"
   previewClassName="h-auto"
 />
 
-## Typeset
+## In Prose
 
-A `CodeBlock` inside a [`typeset`](/docs/typeset) container keeps its own styles and gets the same space above as a paragraph.
+A `CodeBlock` keeps its own styles inside prose. The kit has no prose container, so this demo spaces and styles its own paragraphs, headings and inline code with a few classes on the wrapper; the code block needs nothing extra.
 
 <ComponentPreview
   name="code-block-typeset"
@@ -369,19 +369,21 @@ While the code streams, the hook tokenizes only the new lines, starting where th
 
 ### Markdown
 
-Render the message with [Streamdown](https://streamdown.ai) and route fenced code to a `CodeBlock` with `components.code`. Streamdown sets `data-block` on fenced code only, so inline code stays inline.
+Split the streamed message into paragraphs and fenced code, and render each fence as a `CodeBlock`. Any Markdown renderer that lets you route fenced code to your own component does the same; this demo parses the fences itself so it has no dependencies.
 
 <ComponentPreview
   name="code-block-markdown"
   previewClassName="h-auto"
 />
 
-`useIsCodeFenceIncomplete` returns `true` until the closing fence arrives. Use it to disable the copy button while the code is incomplete. It only works when Streamdown gets `isAnimating`, so pass `isAnimating` while the message streams.
+A fence that has no closing line yet is still streaming. The demo marks it incomplete and disables the copy button until the closing fence arrives, since copying half a block is never what the reader wants:
 
 ```tsx showLineNumbers fragment
-<Streamdown components={{ code: MarkdownCode }} isAnimating={isStreaming}>
-  {text}
-</Streamdown>
+// `parts` is the message split on fence lines, so odd parts are code.
+// The last fence is incomplete while nothing follows it.
+const complete = index < parts.length - 1
+
+<CodeBlockCopyButton value={code} disabled={!complete} />
 ```
 
 ## Accessibility
@@ -433,7 +435,7 @@ Holds buttons at the end of the header. As a direct child of `CodeBlock`, it flo
 
 ### CodeBlockCopyButton
 
-A ghost icon button that copies `value` to the clipboard. It accepts the props of [`Button`](/docs/components/base/button).
+A ghost icon button that copies `value` to the clipboard. It accepts the props of [`Button`](/docs/components/button).
 
 | Prop        | Type     | Default | Description                                |
 | ----------- | -------- | ------- | ------------------------------------------ |
