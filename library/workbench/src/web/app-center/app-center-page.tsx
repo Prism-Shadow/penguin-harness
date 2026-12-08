@@ -691,13 +691,16 @@ export function AppCenterPage() {
               <LegacyBenchmarkOffer projectId={projectId} onInstalled={reload} />
             )}
             {grid !== null && searching ? (
-              matches.length === 0 ? (
-                <p className="py-6 text-sm text-fg-muted">{S.appCenter.searchEmpty}</p>
-              ) : (
-                <ul className={gridClass} aria-label={S.appCenter.searchResults}>
-                  {matches.map((app) => appTile(app, false))}
-                </ul>
-              )
+              // The matches take the sections' place under the same ruled header.
+              <RuledSection title={S.appCenter.searchResults} count={matches.length}>
+                {matches.length === 0 ? (
+                  <p className="py-6 text-sm text-fg-muted">{S.appCenter.searchEmpty}</p>
+                ) : (
+                  <ul className={gridClass} aria-label={S.appCenter.searchResults}>
+                    {matches.map((app) => appTile(app, false))}
+                  </ul>
+                )}
+              </RuledSection>
             ) : grid === null ? (
               error === null && (
                 <ul className={gridClass} aria-busy aria-label={S.appCenter.loading}>
