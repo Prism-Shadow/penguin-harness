@@ -33,6 +33,23 @@ function Command({
   )
 }
 
+/** True when `children` already holds a `<Command>` root at the top level (fragments unwrapped). */
+function hasCommandRoot(children: React.ReactNode): boolean {
+  return React.Children.toArray(children).some((child) => {
+    if (!React.isValidElement(child)) return false
+    if (child.type === Command || child.type === CommandPrimitive) return true
+    if (child.type === React.Fragment) {
+      return hasCommandRoot((child.props as { children?: React.ReactNode }).children)
+    }
+    return false
+  })
+}
+
+/**
+ * A command palette in a dialog. Put `CommandInput` and `CommandList` straight inside it, as in
+ * shadcn/ui: it renders its own `<Command>` root. A `<Command>` child (to pass `filter`, `value`
+ * or `loop`) is used as the root instead, so both forms work.
+ */
 function CommandDialog({
   title = "Command Palette",
   description = "Search for a command to run...",
@@ -60,7 +77,7 @@ function CommandDialog({
         )}
         showCloseButton={showCloseButton}
       >
-        {children}
+        {hasCommandRoot(children) ? children : <Command>{children}</Command>}
       </DialogContent>
     </Dialog>
   )
