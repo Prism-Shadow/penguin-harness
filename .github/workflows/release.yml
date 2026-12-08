@@ -93,6 +93,8 @@ jobs:
     with:
       ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
       full: true
+      # Every platform the release ships, whatever ci.yml runs on pull requests and pushes.
+      platforms: all
     secrets:
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 

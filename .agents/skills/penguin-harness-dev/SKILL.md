@@ -99,8 +99,9 @@ test a constant, a copied table, a UI string against its dictionary, or which pr
 ran. Fake only at the system's edge with the package's shared helpers (one fetch fake, one mock
 LLM, `createTestApp`, real temp dirs, fake timers); do not `vi.mock` the package's own modules.
 Every branch a change adds is taken by a scenario; pruning never lowers branch coverage. No real
-sleeps, no per-test servers. CI time is a cost paid three times (Linux, macOS, Windows): keep each
-test well under a second, and check your PR's job durations after CI. `reference/testing.md` has
+sleeps, no per-test servers. CI time is a cost paid three times (Linux on every PR, macOS and
+Windows nightly and at release): keep each test well under a second, and check your PR's job
+durations after CI. `reference/testing.md` has
 the rules and the checklist.
 
 ## Verify what you changed
@@ -109,7 +110,11 @@ Node must be >= 24. In each worktree, `pnpm install --frozen-lockfile` first.
 
 The full chain CI runs is `pnpm build`, `pnpm format:check`, `pnpm lint`, `pnpm typecheck`,
 `pnpm test`, `sh scripts/test-installer.sh`; the style job also runs `actionlint` over
-`.github/workflows/**`. **Do not reach for `pnpm test` by reflex** — it is the whole workspace,
+`.github/workflows/**`. Pull requests and pushes to `main` run it on Linux only; macOS and Windows
+run in the nightly workflow (`nightly.yml`) and in the release's validation. A change to
+platform-specific code (the PR's CI summary flags OS-sensitive input) gets its macOS and Windows
+run before merging with `gh workflow run ci.yml --ref <branch> -f platforms=all` or the `ci:full`
+label. **Do not reach for `pnpm test` by reflex** — it is the whole workspace,
 every package with a test script, minutes per run, and for a docs-only diff it proves nothing the
 narrow run does not. Pick the narrowest evidence that would actually fail for this change's
 regression:

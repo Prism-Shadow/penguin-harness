@@ -1,6 +1,7 @@
 # Nightly validation of the default branch: the complete cross-platform CI pass, plus the full
-# mock-LLM browser e2e suite in four shards. Pushes to main run the affected-only plan; this run
-# is the floor that keeps every OS job and every e2e spec honest.
+# mock-LLM browser e2e suite in four shards. Pull requests and pushes to main run the affected-only
+# plan on Linux alone; this run is where macOS and Windows are tested between releases, and the
+# floor that keeps every OS job and every e2e spec honest. A failure fails this run (summary).
 name: Nightly
 
 on:
@@ -62,6 +63,7 @@ jobs:
     with:
       ref: ${{ needs.resolve.outputs.ref_sha }}
       full: true
+      platforms: all
     secrets: inherit
 
   # The whole mock-LLM browser suite (packages/web/e2e), split in four shards. The server and Web
