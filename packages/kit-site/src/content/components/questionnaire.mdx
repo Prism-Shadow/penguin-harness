@@ -76,7 +76,7 @@ const items = [
 Define the collection once: pass it to `Questionnaire` for server-rendered
 progress, actions, and shortcuts, then map it into the parts.
 
-```tsx
+```tsx fragment
 <Questionnaire items={items} onSubmit={handleSubmit}>
   <QuestionnaireProgress />
   {items.map((question) => (

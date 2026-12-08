@@ -19,6 +19,8 @@ pnpm add @prismshadow/penguin-kit
 ## Usage
 
 ```tsx
+import { FolderIcon } from "lucide-react"
+
 import {
   Empty,
   EmptyContent,
@@ -33,7 +35,7 @@ import {
 <Empty>
   <EmptyHeader>
     <EmptyMedia variant="icon">
-      <Icon />
+      <FolderIcon />
     </EmptyMedia>
     <EmptyTitle>No data</EmptyTitle>
     <EmptyDescription>No data found</EmptyDescription>
@@ -146,7 +148,7 @@ Use the `EmptyMedia` component to display the media of the empty state such as a
 
 ```tsx
 <EmptyMedia variant="icon">
-  <Icon />
+  <FolderIcon />
 </EmptyMedia>
 ```
 

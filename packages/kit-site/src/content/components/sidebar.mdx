@@ -13,7 +13,7 @@ import { ExternalLinkIcon } from "lucide-react"
     type="block"
     className="w-full"
   />
-  <figcaption className="text-center text-sm text-gray-500">
+  <figcaption className="text-muted-foreground text-center text-sm">
     A sidebar that collapses to icons.
   </figcaption>
 </figure>
@@ -34,7 +34,7 @@ pnpm add @prismshadow/penguin-kit
 
 ## Usage
 
-```tsx showLineNumbers title="app/layout.tsx"
+```tsx showLineNumbers title="app/layout.tsx" fragment
 import { SidebarProvider, SidebarTrigger } from "@prismshadow/penguin-kit"
 import { AppSidebar } from "@/components/app-sidebar"
 
@@ -203,12 +203,15 @@ The main `Sidebar` component used to render a collapsible sidebar.
 </Callout>
 
 ```tsx showLineNumbers
-<SidebarProvider>
-  <Sidebar variant="inset" />
-  <SidebarInset>
-    <main>{children}</main>
-  </SidebarInset>
-</SidebarProvider>
+export function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <SidebarProvider>
+      <Sidebar variant="inset" />
+      {/* SidebarInset is the page's <main>: do not nest another one inside it. */}
+      <SidebarInset>{children}</SidebarInset>
+    </SidebarProvider>
+  )
+}
 ```
 
 ## useSidebar
@@ -253,7 +256,7 @@ Use the `SidebarHeader` component to add a sticky header to the sidebar.
         <DropdownMenu>
           <DropdownMenuTrigger render={<SidebarMenuButton />}>
             Select Workspace
-            <ChevronDown className="ml-auto" />
+            <ChevronDownIcon className="ml-auto" />
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             <DropdownMenuItem>
@@ -277,7 +280,7 @@ Use the `SidebarFooter` component to add a sticky footer to the sidebar.
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton>
-          <User2 /> Username
+          <User2Icon /> Username
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
@@ -308,7 +311,7 @@ A `SidebarGroup` has a `SidebarGroupLabel`, a `SidebarGroupContent` and an optio
 <SidebarGroup>
   <SidebarGroupLabel>Application</SidebarGroupLabel>
   <SidebarGroupAction>
-    <Plus /> <span className="sr-only">Add Project</span>
+    <PlusIcon /> <span className="sr-only">Add Project</span>
   </SidebarGroupAction>
   <SidebarGroupContent></SidebarGroupContent>
 </SidebarGroup>
@@ -321,7 +324,7 @@ To make a `SidebarGroup` collapsible, wrap it in a `Collapsible`.
   <SidebarGroup>
     <SidebarGroupLabel render={<CollapsibleTrigger />}>
       Help
-      <ChevronDown className="ml-auto transition-transform group-data-open/collapsible:rotate-180" />
+      <ChevronDownIcon className="ml-auto transition-transform group-data-open/collapsible:rotate-180" />
     </SidebarGroupLabel>
     <CollapsibleContent>
       <SidebarGroupContent />
@@ -349,7 +352,7 @@ The `SidebarMenu` component is used for building a menu within a `SidebarGroup`.
   className="mt-6 hidden w-full overflow-hidden rounded-2xl border dark:block"
 />
 
-```tsx showLineNumbers
+```tsx showLineNumbers fragment
 <SidebarMenu>
   {projects.map((project) => (
     <SidebarMenuItem key={project.name}>
@@ -372,7 +375,8 @@ Use the `isActive` prop to mark a menu item as active.
 
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
-  Home
+  <HomeIcon />
+  <span>Home</span>
 </SidebarMenuButton>
 ```
 
@@ -383,11 +387,11 @@ The `SidebarMenuAction` component is used to render a menu action within a `Side
 ```tsx showLineNumbers
 <SidebarMenuItem>
   <SidebarMenuButton render={<a href="#" />}>
-    <Home />
+    <HomeIcon />
     <span>Home</span>
   </SidebarMenuButton>
   <SidebarMenuAction>
-    <Plus /> <span className="sr-only">Add Project</span>
+    <PlusIcon /> <span className="sr-only">Add Project</span>
   </SidebarMenuAction>
 </SidebarMenuItem>
 ```

@@ -32,11 +32,25 @@ We designed the `chart` component with composition in mind. **You build your cha
 ```tsx showLineNumbers /ChartContainer/ /ChartTooltipContent/
 import { Bar, BarChart } from "recharts"
 
-import { ChartContainer, ChartTooltipContent } from "@prismshadow/penguin-kit"
+import {
+  type ChartConfig,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "@prismshadow/penguin-kit"
+
+const data = [
+  { month: "January", value: 186 },
+  { month: "February", value: 305 },
+]
+
+const config = {
+  value: { label: "Visitors", color: "var(--chart-1)" },
+} satisfies ChartConfig
 
 export function MyChart() {
   return (
-    <ChartContainer>
+    <ChartContainer config={config}>
       <BarChart data={data}>
         <Bar dataKey="value" />
         <ChartTooltip content={<ChartTooltipContent />} />
@@ -136,13 +150,13 @@ Let's add a grid to the chart.
 
 <Step>Import the `CartesianGrid` component.</Step>
 
-```tsx /CartesianGrid/
+```tsx /CartesianGrid/ fragment
 import { Bar, BarChart, CartesianGrid } from "recharts"
 ```
 
 <Step>Add the `CartesianGrid` component to your chart.</Step>
 
-```tsx showLineNumbers {3}
+```tsx showLineNumbers {3} fragment
 <ChartContainer config={chartConfig} className="min-h-[200px] w-full">
   <BarChart accessibilityLayer data={chartData}>
     <CartesianGrid vertical={false} />
@@ -167,13 +181,13 @@ To add an x-axis to the chart, we'll use the `XAxis` component.
 
 <Step>Import the `XAxis` component.</Step>
 
-```tsx /XAxis/
+```tsx /XAxis/ fragment
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 ```
 
 <Step>Add the `XAxis` component to your chart.</Step>
 
-```tsx showLineNumbers {4-10}
+```tsx showLineNumbers {4-10} fragment
 <ChartContainer config={chartConfig} className="h-[200px] w-full">
   <BarChart accessibilityLayer data={chartData}>
     <CartesianGrid vertical={false} />
@@ -213,7 +227,7 @@ import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
 
 <Step>Add the components to your chart.</Step>
 
-```tsx showLineNumbers {11}
+```tsx showLineNumbers {11} fragment
 <ChartContainer config={chartConfig} className="h-[200px] w-full">
   <BarChart accessibilityLayer data={chartData}>
     <CartesianGrid vertical={false} />
@@ -254,7 +268,7 @@ import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
 
 <Step>Add the components to your chart.</Step>
 
-```tsx showLineNumbers {12}
+```tsx showLineNumbers {12} fragment
 <ChartContainer config={chartConfig} className="h-[200px] w-full">
   <BarChart accessibilityLayer data={chartData}>
     <CartesianGrid vertical={false} />
@@ -295,17 +309,20 @@ It is intentionally decoupled from chart data.
 This allows you to share config and color tokens between charts. It can also work independently for cases where your data or color tokens live remotely or in a different format.
 
 ```tsx showLineNumbers /ChartConfig/
-import { Monitor } from "lucide-react"
+import { MonitorIcon } from "lucide-react"
 
 import { type ChartConfig } from "@prismshadow/penguin-kit"
 
 const chartConfig = {
   desktop: {
     label: "Desktop",
-    icon: Monitor,
+    icon: MonitorIcon,
     // A color like 'hsl(220, 98%, 61%)' or 'var(--color-name)'
-    color: "#2563eb",
-    // OR a theme object with 'light' and 'dark' keys
+    color: "var(--chart-1)",
+  },
+  mobile: {
+    label: "Mobile",
+    // OR a theme object with 'light' and 'dark' keys (not both)
     theme: {
       light: "#2563eb",
       dark: "#dc2626",
@@ -386,7 +403,7 @@ To use the theme colors in your chart, reference the colors using the format `va
 
 #### Components
 
-```tsx
+```tsx fragment
 <Bar dataKey="desktop" fill="var(--color-desktop)" />
 ```
 
@@ -401,7 +418,7 @@ const chartData = [
 
 #### Tailwind
 
-```tsx title="components/example-chart.tsx"
+```tsx title="components/example-chart.tsx" fragment
 <LabelList className="fill-(--color-desktop)" />
 ```
 
@@ -421,7 +438,7 @@ Chart comes with the `<ChartTooltip>` and `<ChartTooltipContent>` components. Yo
 import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
 ```
 
-```tsx title="components/example-chart.tsx"
+```tsx title="components/example-chart.tsx" fragment
 <ChartTooltip content={<ChartTooltipContent />} />
 ```
 
@@ -466,7 +483,7 @@ const chartConfig = {
 } satisfies ChartConfig
 ```
 
-```tsx title="components/example-chart.tsx"
+```tsx title="components/example-chart.tsx" fragment
 <ChartTooltip
   content={<ChartTooltipContent labelKey="visitors" nameKey="browser" />}
 />
@@ -482,7 +499,7 @@ You can use the custom `<ChartLegend>` and `<ChartLegendContent>` components to 
 import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
 ```
 
-```tsx title="components/example-chart.tsx"
+```tsx title="components/example-chart.tsx" fragment
 <ChartLegend content={<ChartLegendContent />} />
 ```
 
@@ -512,7 +529,7 @@ const chartConfig = {
 } satisfies ChartConfig
 ```
 
-```tsx title="components/example-chart.tsx"
+```tsx title="components/example-chart.tsx" fragment
 <ChartLegend content={<ChartLegendContent nameKey="browser" />} />
 ```
 
@@ -524,7 +541,7 @@ You can turn on the `accessibilityLayer` prop to add an accessible layer to your
 
 This prop adds keyboard access and screen reader support to your charts.
 
-```tsx title="components/example-chart.tsx"
+```tsx title="components/example-chart.tsx" fragment
 <LineChart accessibilityLayer />
 ```
 

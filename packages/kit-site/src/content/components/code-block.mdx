@@ -36,15 +36,19 @@ import {
 ```
 
 ```tsx showLineNumbers
-<CodeBlock>
-  <CodeBlockHeader>
-    <CodeBlockTitle>Terminal</CodeBlockTitle>
-    <CodeBlockActions>
-      <CodeBlockCopyButton value={output} />
-    </CodeBlockActions>
-  </CodeBlockHeader>
-  <CodeBlockContent>{output}</CodeBlockContent>
-</CodeBlock>
+export function TerminalOutput({ output }: { output: string }) {
+  return (
+    <CodeBlock>
+      <CodeBlockHeader>
+        <CodeBlockTitle>Terminal</CodeBlockTitle>
+        <CodeBlockActions>
+          <CodeBlockCopyButton value={output} />
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      <CodeBlockContent>{output}</CodeBlockContent>
+    </CodeBlock>
+  )
+}
 ```
 
 ## Composition
@@ -109,7 +113,7 @@ A long title truncates. To link the title to a file, wrap `CodeBlockTitle` in an
   previewClassName="h-auto"
 />
 
-```tsx showLineNumbers
+```tsx showLineNumbers fragment
 const [wrap, setWrap] = React.useState(false)
 
 <CodeBlockActions>
@@ -201,7 +205,7 @@ Cap the height with a `max-h-*` class on `CodeBlockContent`. The content scrolls
   previewClassName="h-auto"
 />
 
-```tsx showLineNumbers
+```tsx showLineNumbers fragment
 const [expanded, setExpanded] = React.useState(false)
 const id = React.useId()
 
@@ -296,7 +300,7 @@ A `CodeBlock` inside a [`typeset`](/docs/typeset) container keeps its own styles
   previewClassName="h-auto"
 />
 
-```tsx showLineNumbers
+```tsx showLineNumbers fragment
 const lines = useHighlightedCode(code, "json")
 
 <CodeBlock>
@@ -337,7 +341,7 @@ ANSI colors do not carry from one line to the next.
 `highlightCode` is async and works in a Server Component, so Shiki stays out of the client bundle.
 
 ```tsx showLineNumbers
-import { highlightCode } from "@/lib/highlighter"
+import { highlightCode } from "@prismshadow/penguin-kit"
 
 export async function ServerCode({ code }: { code: string }) {
   const lines = (await highlightCode(code, "tsx")) ?? code.split("\n")
@@ -374,7 +378,7 @@ Render the message with [Streamdown](https://streamdown.ai) and route fenced cod
 
 `useIsCodeFenceIncomplete` returns `true` until the closing fence arrives. Use it to disable the copy button while the code is incomplete. It only works when Streamdown gets `isAnimating`, so pass `isAnimating` while the message streams.
 
-```tsx showLineNumbers
+```tsx showLineNumbers fragment
 <Streamdown components={{ code: MarkdownCode }} isAnimating={isStreaming}>
   {text}
 </Streamdown>
@@ -468,7 +472,7 @@ A row below the content, such as for a Show More button.
 
 ### useHighlightedCode
 
-```tsx
+```tsx fragment
 const lines = useHighlightedCode(code, language)
 ```
 

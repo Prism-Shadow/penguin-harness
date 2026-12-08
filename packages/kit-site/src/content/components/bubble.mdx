@@ -208,11 +208,15 @@ When reactions are interactive, render buttons instead and give icon-only button
 When a bubble is clickable, render it as a real `<button>` or `<a>` with the `render` prop so it is focusable and exposes the correct role. `BubbleContent` ships a visible focus ring for interactive elements, and the accessible name comes from the bubble text. No extra label is needed.
 
 ```tsx showLineNumbers
-<Bubble variant="muted" align="end">
-  <BubbleContent render={<button type="button" onClick={onReply} />}>
-    I forgot my password
-  </BubbleContent>
-</Bubble>
+export function SuggestedReply({ onReply }: { onReply: () => void }) {
+  return (
+    <Bubble variant="muted" align="end">
+      <BubbleContent render={<button type="button" onClick={onReply} />}>
+        I forgot my password
+      </BubbleContent>
+    </Bubble>
+  )
+}
 ```
 
 ### Meaning Beyond Color

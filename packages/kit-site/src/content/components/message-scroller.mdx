@@ -82,24 +82,32 @@ import {
 ```
 
 ```tsx
-<MessageScrollerProvider>
-  <MessageScroller>
-    <MessageScrollerViewport>
-      <MessageScrollerContent>
-        {messages.map((message) => (
-          <MessageScrollerItem
-            key={message.id}
-            messageId={message.id}
-            scrollAnchor={message.role === "user"}
-          >
-            <Message />
-          </MessageScrollerItem>
-        ))}
-      </MessageScrollerContent>
-    </MessageScrollerViewport>
-    <MessageScrollerButton />
-  </MessageScroller>
-</MessageScrollerProvider>
+type ChatMessage = { id: string; role: "user" | "assistant"; text: string }
+
+export function Transcript({ messages }: { messages: ChatMessage[] }) {
+  return (
+    <MessageScrollerProvider>
+      <MessageScroller>
+        <MessageScrollerViewport>
+          <MessageScrollerContent>
+            {messages.map((message) => (
+              <MessageScrollerItem
+                key={message.id}
+                messageId={message.id}
+                scrollAnchor={message.role === "user"}
+              >
+                <Message>
+                  <MessageContent>{message.text}</MessageContent>
+                </Message>
+              </MessageScrollerItem>
+            ))}
+          </MessageScrollerContent>
+        </MessageScrollerViewport>
+        <MessageScrollerButton />
+      </MessageScroller>
+    </MessageScrollerProvider>
+  )
+}
 ```
 
 `MessageScroller` fills its parent, so place it inside a height-constrained
@@ -159,7 +167,7 @@ that row with `scrollAnchor`. When a new anchor is appended, the viewport moves
 it near the top and keeps a peek of the previous item above it, so the new turn
 does not feel detached from its context.
 
-```tsx
+```tsx fragment
 // This tells the scroller to anchor the user's message for the next turn.
 <MessageScrollerItem
   messageId={message.id}
@@ -357,7 +365,7 @@ A common chat pattern is to animate the user's message when it is sent, then let
 the assistant reply stream into a regular row below it. Start the user row below
 its final position so it feels like it rises from the live edge of the viewport.
 
-```tsx
+```tsx fragment
 const MotionMessageScrollerItem = motion.create(MessageScrollerItem)
 ```
 
@@ -487,7 +495,7 @@ When a transcript is large enough to need virtualization, use
 `MessageScrollerViewport` as the scroll element and let the virtualizer own the
 rows.
 
-```tsx showLineNumbers
+```tsx showLineNumbers fragment
 import * as React from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 

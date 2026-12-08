@@ -78,19 +78,19 @@ A vertical drawer sizes itself to its content and is capped at `calc(100dvh - 6r
 To customize the height of a vertical drawer, use the `h-*` and `max-h-*` utilities on `DrawerContent`.
 
 ```tsx
-<DrawerContent className="h-[50vh]">
+<DrawerContent className="h-[50vh]">...</DrawerContent>
 ```
 
 To customize the width of a side drawer, use the `w-*` and `max-w-*` utilities on `DrawerContent`.
 
 ```tsx
-<DrawerContent className="w-96">
+<DrawerContent className="w-96">...</DrawerContent>
 ```
 
 When the same component renders in multiple directions, scope an override to one axis using the `data-[swipe-axis=*]` variants.
 
 ```tsx
-<DrawerContent className="data-[swipe-axis=y]:max-h-[50vh] data-[swipe-axis=x]:w-96">
+<DrawerContent className="data-[swipe-axis=y]:max-h-[50vh] data-[swipe-axis=x]:w-96">...</DrawerContent>
 ```
 
 To make a region of the drawer scrollable, make the scroll container a flex item. Avoid `h-full`, which does not resolve inside a content-sized drawer.

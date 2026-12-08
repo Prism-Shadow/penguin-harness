@@ -25,16 +25,18 @@ import { Calendar } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx showLineNumbers
-const [date, setDate] = React.useState<Date | undefined>(new Date())
+export function CalendarDemo() {
+  const [date, setDate] = React.useState<Date | undefined>(new Date())
 
-return (
-  <Calendar
-    mode="single"
-    selected={date}
-    onSelect={setDate}
-    className="rounded-lg border"
-  />
-)
+  return (
+    <Calendar
+      mode="single"
+      selected={date}
+      onSelect={setDate}
+      className="rounded-lg border"
+    />
+  )
+}
 ```
 
 See the [React DayPicker](https://react-day-picker.js.org) documentation for more information.
@@ -150,7 +152,7 @@ Use `captionLayout="dropdown"` to show month and year dropdowns.
 
 You can customize the size of calendar cells using the `--cell-size` CSS variable. You can also make it responsive by using breakpoint-specific values:
 
-```tsx showLineNumbers
+```tsx showLineNumbers fragment
 <Calendar
   mode="single"
   selected={date}
@@ -161,7 +163,7 @@ You can customize the size of calendar cells using the `--cell-size` CSS variabl
 
 Or use fixed values:
 
-```tsx showLineNumbers
+```tsx showLineNumbers fragment
 <Calendar
   mode="single"
   selected={date}
@@ -321,5 +323,5 @@ After applying these changes, you can use the `locale` prop to provide locale-sp
 ```tsx
 import { enUS } from "react-day-picker/locale"
 
-;<Calendar mode="single" selected={date} onSelect={setDate} locale={enUS} />
+<Calendar mode="single" locale={enUS} />
 ```

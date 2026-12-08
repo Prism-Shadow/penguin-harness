@@ -64,15 +64,21 @@ import {
 `CommandDialog` renders its own `Command` root, so put `CommandInput` and `CommandList` straight inside it. To pass `Command` props such as `filter`, `shouldFilter` or `loop`, wrap the children in a `<Command>` yourself; the dialog then uses yours.
 
 ```tsx showLineNumbers
-<CommandDialog open={open} onOpenChange={setOpen}>
-  <CommandInput placeholder="Type a command or search..." />
-  <CommandList>
-    <CommandEmpty>No results found.</CommandEmpty>
-    <CommandGroup heading="Suggestions">
-      <CommandItem onSelect={() => setOpen(false)}>Calendar</CommandItem>
-    </CommandGroup>
-  </CommandList>
-</CommandDialog>
+export function CommandMenu() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <CommandDialog open={open} onOpenChange={setOpen}>
+      <CommandInput placeholder="Type a command or search..." />
+      <CommandList>
+        <CommandEmpty>No results found.</CommandEmpty>
+        <CommandGroup heading="Suggestions">
+          <CommandItem onSelect={() => setOpen(false)}>Calendar</CommandItem>
+        </CommandGroup>
+      </CommandList>
+    </CommandDialog>
+  )
+}
 ```
 
 <ComponentPreview name="command-dialog" />

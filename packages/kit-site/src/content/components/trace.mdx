@@ -179,17 +179,20 @@ Rows start closed. Use `defaultOpen` on `TraceCollapsible` to start open, or `op
 To open a row while it streams and let the reader's click win, pass `open ?? running`.
 
 ```tsx showLineNumbers
-const [open, setOpen] = React.useState<boolean>()
+export function StreamingStep({ running, text }: { running: boolean; text: string }) {
+  const [open, setOpen] = React.useState<boolean>()
 
-<TraceCollapsible
-  open={open ?? running}
-  onOpenChange={setOpen}
->
-  <TraceCollapsibleTrigger>
-    <TraceLine status={running ? "running" : undefined}>…</TraceLine>
-  </TraceCollapsibleTrigger>
-  <TraceCollapsibleContent>{text}</TraceCollapsibleContent>
-</TraceCollapsible>
+  return (
+    <TraceCollapsible open={open ?? running} onOpenChange={setOpen}>
+      <TraceCollapsibleTrigger>
+        <TraceLine status={running ? "running" : undefined}>
+          <TraceTitle>Reading the logs</TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>{text}</TraceCollapsibleContent>
+    </TraceCollapsible>
+  )
+}
 ```
 
 ## Link

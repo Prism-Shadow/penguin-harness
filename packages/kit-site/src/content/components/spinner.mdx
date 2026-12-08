@@ -30,10 +30,11 @@ You can replace the default spinner icon with any other icon by editing the `Spi
 <ComponentPreview name="spinner-custom" />
 
 ```tsx showLineNumbers title="components/ui/spinner.tsx"
-import { cn } from "cn"
 import { LoaderIcon } from "lucide-react"
 
-function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
+import { cn } from "@prismshadow/penguin-kit"
+
+export function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
   return (
     <LoaderIcon
       role="status"
@@ -43,8 +44,6 @@ function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
     />
   )
 }
-
-export { Spinner }
 ```
 
 ## Size
