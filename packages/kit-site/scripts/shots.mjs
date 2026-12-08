@@ -47,6 +47,13 @@ let pages = (args.pages ?? "/").split(",");
 if (pages.includes("components")) pages = [...pages.filter((p) => p !== "components"), ...componentSlugs()];
 if (pages.includes("all")) pages = ["/", "/tokens", "/docs", "/docs/components", ...componentSlugs()];
 
+/** Waits until every running CSS animation and transition has finished. */
+async function settle(page) {
+  await page.evaluate(() =>
+    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))
+  );
+}
+
 const slug = (p) => (p === "/" ? "home" : p.replace(/^\//, "").replace(/\//g, "_"));
 
 const browser = await chromium.launch();
@@ -68,6 +75,7 @@ try {
             await page.goto(`${base}${p}?${q}`, { waitUntil: "networkidle" });
             await page.evaluate(() => document.fonts.ready);
             await page.waitForTimeout(250);
+            await settle(page);
             const dir = path.join(repo, ".review", round, slug(p));
             fs.mkdirSync(dir, { recursive: true });
             const name = `${mode}-${lang}-${width}${worst ? "-worst" : ""}`;
@@ -88,7 +96,8 @@ try {
                 .first();
               if (await trigger.count()) {
                 await trigger.click({ timeout: 2000 }).catch(() => {});
-                await page.waitForTimeout(300);
+                await page.waitForTimeout(150);
+                await settle(page);
                 const openFile = path.join(dir, `${name}-open.png`);
                 await page.screenshot({ path: openFile });
                 console.log(path.relative(repo, openFile));
