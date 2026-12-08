@@ -72,11 +72,11 @@
   }
 
   .pk-alert-dialog-title {
-    @apply font-heading text-base leading-snug font-semibold sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2;
+    @apply wrap-anywhere font-heading text-base leading-snug font-semibold sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2;
   }
 
   .pk-alert-dialog-description {
-    @apply text-muted-foreground *:[a]:hover:text-foreground text-sm text-balance md:text-pretty *:[a]:underline *:[a]:underline-offset-3;
+    @apply wrap-anywhere text-muted-foreground *:[a]:hover:text-foreground text-sm text-balance md:text-pretty *:[a]:underline *:[a]:underline-offset-3;
   }
 
   .pk-alert-dialog-footer {
@@ -517,8 +517,9 @@
     @apply absolute top-2 right-2;
   }
 
+  /* The header keeps clear of the close button in the corner. */
   .pk-dialog-header {
-    @apply gap-2;
+    @apply gap-2 in-[[data-slot=dialog-content]:has(>[data-slot=dialog-close])]:pr-5;
   }
 
   .pk-dialog-footer {
@@ -526,11 +527,11 @@
   }
 
   .pk-dialog-title {
-    @apply font-heading text-base leading-snug font-semibold;
+    @apply wrap-anywhere font-heading text-base leading-snug font-semibold;
   }
 
   .pk-dialog-description {
-    @apply text-muted-foreground *:[a]:hover:text-foreground text-sm *:[a]:underline *:[a]:underline-offset-3;
+    @apply wrap-anywhere text-muted-foreground *:[a]:hover:text-foreground text-sm *:[a]:underline *:[a]:underline-offset-3;
   }
 
   /* MARK: Drawer */
@@ -1141,8 +1142,9 @@
     @apply absolute top-3 right-3;
   }
 
+  /* The header keeps clear of the close button in the corner. */
   .pk-sheet-header {
-    @apply gap-0.5 p-4;
+    @apply gap-0.5 p-4 in-[[data-slot=sheet-content]:has(>[data-slot=sheet-close])]:pr-11;
   }
 
   .pk-sheet-footer {
@@ -1150,7 +1152,7 @@
   }
 
   .pk-sheet-title {
-    @apply text-foreground font-heading text-base leading-snug font-semibold;
+    @apply wrap-anywhere text-foreground font-heading text-base leading-snug font-semibold;
   }
 
   .pk-sheet-description {
