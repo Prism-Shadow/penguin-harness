@@ -142,6 +142,7 @@ const slug = (p) => (p === "/" ? "home" : p.replace(/^\//, "").replace(/\//g, "_
 
 const browser = await chromium.launch();
 let count = 0;
+let failed = 0;
 try {
   for (const width of widths) {
     const context = await browser.newContext({
@@ -157,15 +158,21 @@ try {
           for (const worst of worstModes) {
             const q = new URLSearchParams({ mode, lang, ...(worst ? { worst: "1" } : {}) });
             // Other agents editing the kit make Vite reload the page mid-shot: retry once.
-            for (let attempt = 0; ; attempt++) {
+            let loaded = false;
+            for (let attempt = 0; attempt < 3 && !loaded; attempt++) {
               try {
                 await page.goto(`${base}${p}?${q}`, { waitUntil: "load" });
                 await ready(page);
-                break;
-              } catch (e) {
-                if (attempt >= 2) throw e;
+                loaded = true;
+              } catch {
                 await page.waitForTimeout(1000);
               }
+            }
+            // One page that never renders must not end a run of hundreds of shots: report it and move on.
+            if (!loaded) {
+              console.error(`SKIPPED ${p}?${q}: page did not render after 3 attempts`);
+              failed++;
+              continue;
             }
             await page.waitForTimeout(250);
             await settle(page);
@@ -237,4 +244,5 @@ try {
 } finally {
   await browser.close();
 }
-console.error(`${count} screenshots in .review/${round}`);
+console.error(`${count} screenshots in .review/${round}${failed ? `, ${failed} page loads skipped` : ""}`);
+if (failed) process.exitCode = 1;
