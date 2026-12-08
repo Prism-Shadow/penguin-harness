@@ -3925,11 +3925,14 @@ export const en: Strings = {
       update: (version: string) =>
         `The plugin library has a newer version (${version}). Select Update to get it.`,
       ahead: (version: string) =>
-        `This agent's copy is newer than the plugin library's (${version}): it was changed on this agent, or an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to install the library's.`,
+        `Library has ${version}, and this agent's copy is newer: it was changed on this agent, or an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to install ${version}.`,
     },
     /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
     useLibraryVersion: "Use library version",
     useLibraryConfirmTitle: (plugin: string) => `Use the library's version of ${plugin}`,
+    /** The version the reinstall brings, as the plugin's own (npm) version. */
+    useLibraryConfirmVersion: (plugin: string, version: string) =>
+      `Replaces this agent's newer copy of ${plugin} with ${version} from the plugin library.`,
     useLibraryConfirmWarning: (plugin: string) =>
       `This installs the library's copy of ${plugin} over this agent's newer one, replacing its installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
     /** The parts the uninstall confirmation lists, one per line. */

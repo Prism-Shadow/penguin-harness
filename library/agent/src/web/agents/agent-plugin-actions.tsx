@@ -245,6 +245,12 @@ export function useAgentPluginActions({
           onConfirm={() => void runInstall(pending.entry, "update")}
         >
           <div className="space-y-3">
+            {/* A copy newer than the library's is told in plugin versions, never the parts' dated ones. */}
+            {pending.entry.status === "ahead" && pending.entry.libraryVersion !== null && (
+              <p className="text-sm">
+                {S.agentPlugins.useLibraryConfirmVersion(title, pending.entry.libraryVersion)}
+              </p>
+            )}
             <p className="text-sm text-fg-muted">
               {pending.entry.status === "ahead"
                 ? S.agentPlugins.useLibraryConfirmWarning(title)
@@ -253,6 +259,7 @@ export function useAgentPluginActions({
             <PluginUpdateParts
               plugin={plugin}
               agents={[{ key: target.agentId, name: agentName, installs }]}
+              partVersions={pending.entry.status !== "ahead"}
             />
             {/* The reinstall writes the plugin's stdio servers again: what each runs is said first. */}
             {stdioServers(plugin).length > 0 && (

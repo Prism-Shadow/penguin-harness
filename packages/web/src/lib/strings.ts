@@ -4104,11 +4104,14 @@ export const zh = {
     statusHintVersion: {
       update: (version: string) => `插件库里有更新的版本（${version}）。点「更新」换成新版本。`,
       ahead: (version: string) =>
-        `这个 Agent 上的副本比插件库里的（${version}）新：它在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上插件库里的版本。`,
+        `插件库为 ${version}，这个 Agent 上的副本比它新：副本在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上 ${version}。`,
     },
     /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
     useLibraryVersion: "改用插件库版本",
     useLibraryConfirmTitle: (plugin: string) => `改用插件库里的 ${plugin}`,
+    /** The version the reinstall brings, as the plugin's own (npm) version. */
+    useLibraryConfirmVersion: (plugin: string, version: string) =>
+      `将用插件库中的 ${plugin} ${version} 替换这个 Agent 上较新的副本。`,
     useLibraryConfirmWarning: (plugin: string) =>
       `这会用插件库里的 ${plugin} 覆盖这个 Agent 上较新的副本，替换其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
     /** The parts the uninstall confirmation lists, one per line. */

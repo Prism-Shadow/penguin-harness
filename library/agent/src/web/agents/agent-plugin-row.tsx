@@ -344,7 +344,9 @@ export function AgentPluginRow({
   marked: boolean;
   onOpen: () => void;
 }) {
-  const version = row === undefined ? undefined : rowVersion(row);
+  // The row's version is the library's. Beside a copy newer than it, it would read as the
+  // Agent's, which no record on the Agent says; the status hint names it as the library's.
+  const version = row === undefined || entry.status === "ahead" ? undefined : rowVersion(row);
   return (
     <ListRow
       as="li"
