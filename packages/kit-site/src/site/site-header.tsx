@@ -113,7 +113,7 @@ export function SiteHeader() {
   ]
 
   return (
-    <header className="bg-background/90 supports-[backdrop-filter]:bg-background/75 sticky top-0 z-40 border-b backdrop-blur-md">
+    <header className="bg-background sticky top-0 z-40 border-b">
       <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-2 px-4 md:px-6">
         <Sheet>
           <SheetTrigger render={<Button variant="ghost" size="icon" className="lg:hidden" aria-label={t.menu} />}>
