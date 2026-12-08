@@ -17,8 +17,10 @@
   }
 
   /* MARK: Alert */
+  /* AlertAction takes its own trailing column beside the title (at most half the alert), so a long
+     title wraps beside it instead of running under it; the description spans the full width below. */
   .pk-alert {
-    @apply grid gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:relative has-data-[slot=alert-action]:pr-18 has-[>svg]:grid-cols-[auto_1fr] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4;
+    @apply @container/alert grid gap-0.5 rounded-lg border px-2.5 py-2 text-left text-sm has-data-[slot=alert-action]:grid-cols-[minmax(0,1fr)_auto] has-data-[slot=alert-action]:gap-x-2 has-[>svg]:grid-cols-[auto_minmax(0,1fr)] has-[>svg]:has-data-[slot=alert-action]:grid-cols-[auto_minmax(0,1fr)_auto] has-[>svg]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4;
   }
 
   .pk-alert-variant-default {
@@ -26,7 +28,7 @@
   }
 
   .pk-alert-variant-destructive {
-    @apply text-destructive bg-card *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current;
+    @apply bg-card text-card-foreground *:[svg]:text-destructive;
   }
 
   /* Status alerts keep the card surface and ink text; only the icon carries the status hue. */
@@ -43,15 +45,15 @@
   }
 
   .pk-alert-title {
-    @apply font-medium group-has-[>svg]/alert:col-start-2;
+    @apply wrap-anywhere font-medium group-has-[>svg]/alert:col-start-2;
   }
 
   .pk-alert-description {
-    @apply text-muted-foreground text-sm text-balance md:text-pretty [&_p:not(:last-child)]:mb-4;
+    @apply wrap-anywhere col-span-full group-has-[>svg]/alert:col-start-2 text-muted-foreground text-sm text-balance md:text-pretty [&_p:not(:last-child)]:mb-4;
   }
 
   .pk-alert-action {
-    @apply absolute top-2 right-2;
+    @apply col-start-[-2] row-start-1 -my-0.5 max-w-[50cqw] self-start;
   }
 
   /* MARK: Alert Dialog */
