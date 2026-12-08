@@ -90,8 +90,13 @@ function NavProjectsSkeleton() {
   )
 }
 
-async function NavProjects() {
-  const projects = await fetchProjects()
+// In a React Server Component, NavProjects can be `async` and await the fetch. This site renders on
+// the client, where an async component is an error, so it reads one cached promise with `use`, which
+// suspends into the same Suspense fallback.
+let projectsPromise: ReturnType<typeof fetchProjects> | undefined
+
+function NavProjects() {
+  const projects = React.use((projectsPromise ??= fetchProjects()))
 
   return (
     <SidebarMenu>
