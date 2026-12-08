@@ -1740,6 +1740,11 @@ export const clearUsageErrors = (
 export const getUsageModelTotals = (projectId: string) =>
   apiFetch<UsageModelTotals>(`/api/projects/${encodeURIComponent(projectId)}/usage/model-totals`);
 
+/**
+ * Usage rows of the Project, priced by the server per tier. `server` is the server whose records
+ * to read: omitted or null for this one, a machine's id for that machine's — a Session on a
+ * machine records its usage there, so its row is the machine's to answer.
+ */
 export const getUsage = (
   projectId: string,
   params: {
@@ -1756,8 +1761,10 @@ export const getUsage = (
     provider?: string;
     modelId?: string;
   },
+  server: string | null = null,
 ) =>
   apiFetch<UsageResponse>(`/api/projects/${encodeURIComponent(projectId)}/usage`, {
+    server,
     query: {
       from: params.from,
       to: params.to,
