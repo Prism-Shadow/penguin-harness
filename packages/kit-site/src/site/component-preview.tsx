@@ -59,22 +59,48 @@ export function ExampleView({ name }: { name: string }) {
   )
 }
 
+/**
+ * Demos that lay themselves out against the viewport (a `fixed` sidebar, an app shell with its own
+ * `<main>`) cannot share the page with the docs. Like ui.shadcn.com's block previews, they render in
+ * an iframe of the bare `/view/<name>` route, which gives them a viewport of their own.
+ */
+export function isBlockExample(name: string) {
+  return name.startsWith("sidebar-")
+}
+
+function BlockFrame({ name }: { name: string }) {
+  const { mode, lang, worst } = usePrefs()
+  const q = new URLSearchParams({ mode, lang, ...(worst ? { worst: "1" } : {}) })
+  return (
+    <iframe
+      src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/view/${name}?${q}`}
+      title={name}
+      className="block h-[36rem] w-full"
+      data-block-frame={name}
+    />
+  )
+}
+
 export function ComponentPreview({
   name,
   className,
   previewClassName,
   align = "center",
+  type,
 }: {
   name: string
   className?: string
   previewClassName?: string
   align?: "center" | "start" | "end"
+  /** `block` renders the demo in an iframe; implied for demos that need the whole viewport. */
+  type?: "block"
   hideCode?: boolean
   description?: string
 }) {
   const { lang } = usePrefs()
   const t = strings[lang]
   const example = useExample(name)
+  const block = type === "block" || isBlockExample(name)
 
   return (
     <Tabs defaultValue="preview" className={cn("kit-preview my-6 gap-3", className)} data-preview={name}>
@@ -83,15 +109,21 @@ export function ComponentPreview({
         <TabsTrigger value="code">{t.code}</TabsTrigger>
       </TabsList>
       <TabsContent value="preview">
-        <div
-          className={cn(
-            "kit-preview-stage flex min-h-[22rem] w-full justify-center p-6 sm:p-10",
-            align === "start" ? "items-start" : align === "end" ? "items-end" : "items-center",
-            previewClassName
-          )}
-        >
-          <ExampleView name={name} />
-        </div>
+        {block ? (
+          <div className="kit-preview-stage overflow-hidden">
+            <BlockFrame name={name} />
+          </div>
+        ) : (
+          <div
+            className={cn(
+              "kit-preview-stage flex min-h-[22rem] w-full justify-center p-6 sm:p-10",
+              align === "start" ? "items-start" : align === "end" ? "items-end" : "items-center",
+              previewClassName
+            )}
+          >
+            <ExampleView name={name} />
+          </div>
+        )}
       </TabsContent>
       <TabsContent value="code">
         {example?.source ? <CodeView code={example.source} /> : null}

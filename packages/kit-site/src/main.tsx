@@ -9,7 +9,7 @@ import { ComponentsIndex } from "./pages/components-index"
 import { DocsPage } from "./pages/docs-page"
 import { HomePage } from "./pages/home"
 import { TokensPage } from "./pages/tokens"
-import { ExampleView, SiteToaster } from "./site/component-preview"
+import { ExampleView, isBlockExample, SiteToaster } from "./site/component-preview"
 import { DocsSidebar } from "./site/docs-sidebar"
 import { PrefsProvider } from "./site/prefs"
 import { SiteHeader } from "./site/site-header"
@@ -36,6 +36,14 @@ function DocsLayout() {
 
 function ViewPage() {
   const { name = "" } = useParams()
+  // A block (a whole app shell) fills the frame edge to edge, as in ui.shadcn.com's view route.
+  if (isBlockExample(name)) {
+    return (
+      <div className="bg-background min-h-svh" data-view={name}>
+        <ExampleView name={name} />
+      </div>
+    )
+  }
   return (
     <div className="flex min-h-svh items-center justify-center p-10" data-view={name}>
       <ExampleView name={name} />

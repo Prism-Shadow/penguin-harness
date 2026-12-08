@@ -31,13 +31,13 @@ export default function AppSidebar() {
                 className="text-sm hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               >
                 Help
-                <ChevronDownIcon className="ml-auto transition-transform group-data-[state=open]/collapsible:rotate-180" />
+                <ChevronDownIcon className="ml-auto transition-transform group-data-open/collapsible:rotate-180" />
               </SidebarGroupLabel>
               <CollapsibleContent>
                 <SidebarGroupContent>
                   <SidebarMenu>
                     <SidebarMenuItem>
-                      <SidebarMenuButton>
+                      <SidebarMenuButton isActive>
                         <LifeBuoyIcon />
                         Support
                       </SidebarMenuButton>
