@@ -17,14 +17,38 @@ function ContextMenuPortal({ ...props }: ContextMenuPrimitive.Portal.Props) {
   )
 }
 
+/**
+ * The area that opens the menu on right-click or long-press. Base UI has no keyboard path, so the
+ * kit adds the platform one: Shift+F10 or the ContextMenu key, pressed while focus is on the area
+ * or inside it, opens the menu at the focused element. The area itself is not a tab stop; give it
+ * `tabIndex={0}` when nothing inside it is focusable, and keep every action reachable another way
+ * too (a toolbar or a "More" menu), as most people never find a context menu.
+ */
 function ContextMenuTrigger({
   className,
+  onKeyDown,
   ...props
 }: ContextMenuPrimitive.Trigger.Props) {
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
       className={cn("pk-context-menu-trigger select-none", className)}
+      onKeyDown={(event) => {
+        onKeyDown?.(event as never)
+        if (event.defaultPrevented) return
+        if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return
+        event.preventDefault()
+        const target = event.target as HTMLElement
+        const box = target.getBoundingClientRect()
+        target.dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            clientX: box.left + Math.min(box.width / 2, 16),
+            clientY: box.top + Math.min(box.height / 2, 16),
+          })
+        )
+      }}
       {...props}
     />
   )
