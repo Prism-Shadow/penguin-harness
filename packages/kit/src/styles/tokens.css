@@ -93,7 +93,7 @@
 :root {
   --font-sans: "Mona Sans Variable", "Mona Sans", ui-sans-serif, system-ui, -apple-system,
     "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Noto Sans SC",
-    sans-serif;
+    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   --font-heading: var(--font-sans);
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo,
     Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
