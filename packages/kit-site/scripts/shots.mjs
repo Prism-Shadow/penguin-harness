@@ -11,7 +11,8 @@
  * `--pages all` adds the home, tokens and docs pages; `--pages stress` expands to the stress index and
  * every stress page (src/stress, CJK and worst-case data for each component family); `home` is an alias of `/`. `--states` also
  * captures, for the page's first demo (or the home card wall), the keyboard focus ring on its first
- * focusable control (`-focus`) and its first trigger opened (`-open`; tooltips are hovered).
+ * enabled focusable control (`-focus`) and its first trigger that is not already active opened
+ * (`-open`; tooltips are hovered, context menus right-clicked, a tab list switches to its next tab).
  * Demos previewed in an iframe (sidebar-*) are driven inside the frame.
  * The site must be running (pnpm --filter @prismshadow/penguin-kit-site dev).
  */
@@ -85,7 +86,7 @@ async function settleFrame(page) {
 }
 
 const FOCUSABLE =
-  "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])";
+  "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1']):not([disabled]):not([data-disabled])";
 /** Trigger kinds in order of preference: a popup beats a tab or a disclosure already shown. */
 const TRIGGERS = [
   "select-trigger",
@@ -98,8 +99,11 @@ const TRIGGERS = [
   "drawer-trigger",
   "hover-card-trigger",
   "tooltip-trigger",
+  "context-menu-trigger",
   "-trigger",
 ];
+/** A trigger that is already active or open (the selected tab, an open disclosure) shows nothing new. */
+const NOT_ACTIVE = ":not([data-active]):not([data-open]):not([data-panel-open]):not([aria-selected=true]):not([aria-expanded=true])";
 const POPUP =
   "[data-slot$='-content']:visible, [role=dialog]:visible, [role=menu]:visible, [role=listbox]:visible";
 
@@ -213,7 +217,7 @@ try {
                 // Open: the demo's first trigger, never the site's own Preview/Code tabs.
                 let trigger = null;
                 for (const kind of TRIGGERS) {
-                  const t = frame.locator(`${root} >> [data-slot$='${kind}']:visible`).first();
+                  const t = frame.locator(`${root} >> [data-slot$='${kind}']${NOT_ACTIVE}:visible`).first();
                   if (await t.count()) {
                     trigger = t;
                     break;
@@ -222,6 +226,8 @@ try {
                 if (trigger) {
                   const slot = await trigger.getAttribute("data-slot");
                   if (slot === "tooltip-trigger" || slot === "hover-card-trigger") await trigger.hover();
+                  else if (slot === "context-menu-trigger")
+                    await trigger.click({ button: "right", timeout: 2000 }).catch(() => {});
                   else await trigger.click({ timeout: 2000 }).catch(() => {});
                   await frame.locator(POPUP).first().waitFor({ timeout: 2000 }).catch(() => {});
                   await page.waitForTimeout(100);
