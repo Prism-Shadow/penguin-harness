@@ -4,6 +4,7 @@
 
 - Feature Name: `plugin_distribution`
 - Start Date: 2026-10-01
+- Category: PRFC-0003
 
 ## Summary
 

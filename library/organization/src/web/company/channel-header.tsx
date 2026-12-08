@@ -16,7 +16,10 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
-import type { OrgChannelDetail, OrgChannelMember } from "@prismshadow/penguin-server/api";
+import type {
+  OrgChannelDetail,
+  OrgChannelMember,
+} from "@prismshadow/penguin-library-organization/types";
 import {
   AvatarStack,
   Button,

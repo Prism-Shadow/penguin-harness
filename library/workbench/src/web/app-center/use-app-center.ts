@@ -25,7 +25,7 @@ import type {
   AppCenterLayout,
   AppCenterShortcut,
   AppCenterUnavailable,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-workbench";
 import {
   api,
   SYSTEM_AGENT_ID,

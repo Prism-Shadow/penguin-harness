@@ -50,9 +50,11 @@ export function formatComponentsTs(state: GenState, componentsOut: string): stri
   for (const { file, className } of found) {
     const source = path.resolve(file);
     const serverDir = path.resolve(outputDir, "../../server");
-    const spec = source.startsWith(serverDir + path.sep)
-      ? "@prismshadow/penguin-server/cli"
-      : `./${path.relative(outputDir, source).replaceAll(path.sep, "/").replace(/\.ts$/, ".js")}`;
+    const libraryDir = path.resolve(outputDir, "../../../library");
+    const spec =
+      source.startsWith(serverDir + path.sep) || source.startsWith(libraryDir + path.sep)
+        ? "@prismshadow/penguin-server/cli"
+        : `./${path.relative(outputDir, source).replaceAll(path.sep, "/").replace(/\.ts$/, ".js")}`;
     if (!byImport.has(spec)) byImport.set(spec, []);
     byImport.get(spec)!.push(className);
   }

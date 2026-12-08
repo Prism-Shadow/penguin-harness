@@ -31,7 +31,7 @@ import type {
   SessionsArchiveResponse,
   SessionsResponse,
 } from "../src/api/types.js";
-import { userChannelKey } from "../src/http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { fakeSession, uniqueSessionId } from "./fixtures/session.js";

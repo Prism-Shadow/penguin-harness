@@ -3,14 +3,16 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "paths": {
+      "@prismshadow/penguin-library-http/avatar-limits": ["../http/src/avatar-limits.ts"],
+      "@prismshadow/penguin-library-http/mask": ["../http/src/mask.ts"],
       "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
       "@prismshadow/penguin-library-auth": ["../auth/src/index.ts"],
       "@prismshadow/penguin-library-cli/server-lock": ["../cli/src/server-lock.ts"],
       "@prismshadow/penguin-library-db": ["../db/src/index.ts"],
       "@prismshadow/penguin-library-db/database": ["../db/src/database.ts"],
-      "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],
       "@prismshadow/penguin-library-db/migrations": ["../db/src/migrations/index.ts"],
       "@prismshadow/penguin-library-db/migrations/runner": ["../db/src/migrations/runner.ts"],
+      "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],
       "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
       "@prismshadow/penguin-library-http/heartbeat": ["../http/src/heartbeat.ts"],
@@ -39,7 +41,8 @@
       "@prismshadow/penguin-library-trace/listing": ["../trace/src/listing.ts"],
       "@prismshadow/penguin-library-trace/message-window": ["../trace/src/message-window.ts"],
       "@prismshadow/penguin-library-trace/session-history": ["../trace/src/session-history.ts"],
-      "@prismshadow/penguin-library-trace/trace-images": ["../trace/src/trace-images.ts"]
+      "@prismshadow/penguin-library-trace/trace-images": ["../trace/src/trace-images.ts"],
+      "@prismshadow/penguin-library-workspace/types": ["../workspace/src/types.ts"]
     }
   },
   "include": ["src", "test"],

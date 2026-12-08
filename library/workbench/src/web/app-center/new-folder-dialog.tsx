@@ -14,7 +14,7 @@
  * was opened for already picked when it came from a tile's menu.
  */
 import { useRef } from "react";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   Button,
   Checkbox,

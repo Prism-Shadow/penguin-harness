@@ -745,6 +745,9 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       } else if (rest.startsWith("test/server/")) {
         // The server's suites import the plugin's server-side test helpers directly.
         addServerAppEdge();
+      } else if (rest.startsWith("test/web/")) {
+        // The plugin's web-half suites run under the Web App's Vitest harness.
+        if (pluginHasWebHalf(owner)) add(`${prefix}web`);
       } else if (rest.startsWith("src/server/")) {
         addServerAppEdge();
         // The desktop's suite imports the agent-state-git module the packed app carries, and
@@ -795,6 +798,16 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       const directImportersForFile = [...directByImporter.entries()]
         .filter(([, closure]) => closure.has(rest))
         .map(([pkgName]) => pkgName);
+      if (
+        owner.dir === "library/observability" &&
+        side !== "web" &&
+        !rest.startsWith("test/") &&
+        byName.has(`${prefix}library-trace`)
+      ) {
+        // library/trace/test/trace-service.test.ts verifies UsageService cost parity against
+        // Trace via a Vitest source alias (without introducing a workspace dependency cycle).
+        addDirect(`${prefix}library-trace`);
+      }
       if (side === "both") {
         add(owner.name);
         for (const importer of directImportersForFile) add(importer);
@@ -855,6 +868,9 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         for (const project of owners) {
           add(project.name);
           relocked.add(project.name);
+          if (project.dir === "library/observability" && byName.has(`${prefix}library-trace`)) {
+            addDirect(`${prefix}library-trace`);
+          }
         }
         for (const project of owners) {
           if (!project.dir.startsWith("plugins/")) continue;
@@ -948,11 +964,19 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     const builds = new Set(names.map((name) => (name === web ? `${name}^...` : `${name}...`)));
     return [...builds, ...testBuildExclusions].join(",");
   };
+  // A package built against the server's sources reads files only the server's build generates
+  // (its src/ifaces.json, from gen:ifaces), and no package.json edge brings the server into its
+  // `^...`. Unbuilt, its tsc finds them missing, or runs before the server's own typecheck
+  // generates them; so whenever one is checked, the server is built first.
+  const serverPackage = `${prefix}server`;
   const typecheckBuild = (names) =>
     names.length === 0
       ? ""
       : [
           ...names.map((name) => `${name}^...`),
+          ...(byName.has(serverPackage) && names.some((name) => serverSourceReaders.includes(name))
+            ? [`${serverPackage}...`]
+            : []),
           ...projects.filter((p) => isBundle(p.name) || p.name === ui).map((p) => `!${p.name}`),
         ].join(",");
   /** `split` ("1/2") runs half of every package's test files: vitest's `--shard`. */

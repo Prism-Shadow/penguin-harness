@@ -22,7 +22,11 @@ import {
   resolveLibraryPlugins,
   seedPluginNames,
 } from "@prismshadow/penguin-library-plugin/plugin-library";
-import type { AgentConfig, Snapshots, AgentLifecycle } from "../mechanisms/agents.js";
+import type {
+  AgentConfig,
+  Snapshots,
+  AgentLifecycle,
+} from "@prismshadow/penguin-library-agent/contract";
 import { AgentService } from "@prismshadow/penguin-library-agent/agent-service";
 
 export { AgentService } from "@prismshadow/penguin-library-agent/agent-service";

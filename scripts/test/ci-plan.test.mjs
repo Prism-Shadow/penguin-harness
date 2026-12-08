@@ -22,7 +22,9 @@
  * - Given a core edit, when planning CI, then the shard testing the desktop on macOS and Windows
  *   builds the desktop and what it imports, never the web bundle only a packed app reads.
  * - Given any typecheck, when planning CI, then its build selects the checked packages'
- *   dependencies and never a site bundle or the UI package's build.
+ *   dependencies and never a site bundle or the UI package's build; with a plugin built against
+ *   the server's sources among them, it builds the server too, whose build generates files that
+ *   plugin's program reads.
  * - Given the gallery among the tested packages, when planning CI, then the one Linux job that
  *   tests it also runs its browser layout checks; without it, no job does.
  * - Given the web's inline boot script changes, when planning CI, then UI's copy guard runs.
@@ -650,6 +652,35 @@ describe("affected CI", { concurrency: false }, () => {
     for (const leaf of ["web", "ui-gallery", "docs", "landing", "desktop", "ui"]) {
       assert.ok(!selected.has(name(leaf)), `${leaf} is never built for a typecheck`);
     }
+  });
+
+  it("typecheck builds the server first for a plugin built against the server's sources", () => {
+    write(
+      "plugins/server-reader/package.json",
+      JSON.stringify({
+        name: "@penguinharness/server-reader",
+        version: "1.0.0",
+        private: true,
+        scripts: { build: "node --version", test: "node --version", typecheck: "node --version" },
+      }),
+    );
+    write(
+      "plugins/server-reader/tsconfig.json",
+      '{\n  // in the server\'s program\n  "extends": "../../packages/server/tsconfig.json"\n}\n',
+    );
+    write("plugins/server-reader/src/index.js", "export const original = true;\n");
+    const withReader = commit();
+    // Only the plugin changes: the server is checked beside it, but nothing it depends on, nor
+    // anything depending on it, would build the server.
+    write("plugins/server-reader/src/index.js", "export const changed = true;\n");
+    commit();
+    const plan = planCI({ cwd, base: withReader });
+    assert.ok(plan.typecheck_command.includes("'@penguinharness/server-reader'"));
+    assert.ok(built(plan.typecheck_build).has(name("server")), "the server is built first");
+
+    git("reset", "--hard", "--quiet", base);
+    const withoutReader = changed("packages/core/src/index.js");
+    assert.ok(!withoutReader.typecheck_build.includes(`${name("server")}...`));
   });
 
   it("changing the inline web boot script selects the UI suite that checks its copy", () => {
@@ -1586,6 +1617,108 @@ describe("affected CI", { concurrency: false }, () => {
       const removedOs = planCI({ cwd, base: withOsBranch, event: "pull_request" });
       assert.equal(removedOs.macos_tests, true, "removing OS branch must keep macOS checks");
       assert.equal(removedOs.windows_tests, true, "removing OS branch must keep Windows checks");
+    });
+
+    it("an observability server change runs the Trace cost-parity suite without a dependency cycle", () => {
+      write(
+        "library/trace/package.json",
+        JSON.stringify({
+          name: name("library-trace"),
+          version: "0.0.0",
+          scripts: { test: "vitest" },
+        }),
+      );
+      write("library/trace/src/index.ts", "export const trace = true;\n");
+      write(
+        "library/observability/package.json",
+        JSON.stringify({
+          name: name("library-observability"),
+          version: "0.0.0",
+          dependencies: { [name("library-trace")]: "workspace:*" },
+          scripts: { test: "vitest" },
+        }),
+      );
+      write("library/observability/src/index.ts", 'export { usage } from "./usage-service.js";\n');
+      write("library/observability/src/usage-service.ts", "export const usage = 1;\n");
+      commit();
+      const withObsBase = git("rev-parse", "HEAD");
+      write("library/observability/src/usage-service.ts", "export const usage = 2;\n");
+      commit();
+      const plan = planCI({ cwd, base: withObsBase, event: "pull_request" });
+      assert.equal(plan.full, false);
+      assert.ok(
+        plan.packages.includes(name("library-trace")),
+        "library/observability server change must select library/trace tests",
+      );
+    });
+
+    it("a workbench shared test-helper edit selects agent-state-git via its test devDependency", () => {
+      write(
+        "plugins/agent-state-git/package.json",
+        JSON.stringify({
+          name: "@penguinharness/agent-state-git",
+          version: "0.1.0",
+          devDependencies: { [name("workbench")]: "workspace:*" },
+          scripts: { test: "vitest run" },
+        }),
+      );
+      write(
+        "library/workbench/test/helpers/agent-state-repo-scenarios.ts",
+        "export const scenarios = 1;\n",
+      );
+      commit();
+      const withHelperBase = git("rev-parse", "HEAD");
+      write(
+        "library/workbench/test/helpers/agent-state-repo-scenarios.ts",
+        "export const scenarios = 2;\n",
+      );
+      commit();
+      const plan = planCI({ cwd, base: withHelperBase, event: "pull_request" });
+      assert.equal(plan.full, false);
+      assert.ok(
+        plan.packages.includes("@penguinharness/agent-state-git"),
+        "editing workbench shared test helper must select plugins/agent-state-git",
+      );
+    });
+
+    it("a lockfile-only change for library/observability still selects library/trace parity tests", () => {
+      write(
+        "library/trace/package.json",
+        JSON.stringify({
+          name: name("library-trace"),
+          version: "0.0.0",
+          scripts: { test: "vitest" },
+        }),
+      );
+      write("library/trace/src/index.ts", "export const trace = true;\n");
+      write(
+        "library/observability/package.json",
+        JSON.stringify({
+          name: name("library-observability"),
+          version: "0.0.0",
+          dependencies: { [name("library-trace")]: "workspace:*" },
+          scripts: { test: "vitest" },
+        }),
+      );
+      write("library/observability/src/index.ts", "export const obs = true;\n");
+      const obsImporterLock = LOCKFILE.replace(
+        "importers:\n",
+        "importers:\n  library/observability:\n    dependencies:\n      left-pad:\n        specifier: ^1.0.0\n        version: 1.0.0\n",
+      );
+      write("pnpm-lock.yaml", obsImporterLock);
+      commit();
+      const lockBase = git("rev-parse", "HEAD");
+      write(
+        "pnpm-lock.yaml",
+        obsImporterLock.replace("        version: 1.0.0\n", "        version: 1.0.1\n"),
+      );
+      commit();
+      const plan = planCI({ cwd, base: lockBase, event: "pull_request" });
+      assert.equal(plan.full, false);
+      assert.ok(
+        plan.packages.includes(name("library-trace")),
+        "lockfile change touching library/observability must select library/trace",
+      );
     });
 
     it("a lockfile change keeps macOS and Windows on a pull request", () => {

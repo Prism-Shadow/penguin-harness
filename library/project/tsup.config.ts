@@ -3,9 +3,18 @@ import { defineConfig } from "tsup";
 export default defineConfig({
   entry: [
     "src/index.ts",
+    "src/cli/index.ts",
     "src/project.ts",
     "src/ports.ts",
+    "src/semantic-id.ts",
+    "src/semantic-id-kinds.ts",
+    "src/semantic-id-suggest.ts",
+    "src/suggest-id.ts",
     "src/access.ts",
+    "src/projects-routes.ts",
+    "src/members-routes.ts",
+    "src/command-policy-routes.ts",
+    "src/vault-routes.ts",
     "src/project-service.ts",
     "src/events.ts",
     "src/model-requests.ts",

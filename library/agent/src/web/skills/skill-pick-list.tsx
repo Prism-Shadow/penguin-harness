@@ -17,7 +17,7 @@
  * user can see.
  */
 import { useState } from "react";
-import type { SkillMetadataItem } from "@prismshadow/penguin-server/api";
+import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import { ICON_SIZE, MenuItem, SearchInput } from "@prismshadow/penguin-ui";
 import { S, filterSkills, localizedShortText, useLocale } from "@prismshadow/penguin-web/internal";
 import { SkillIcon } from "./skill-icon-view";

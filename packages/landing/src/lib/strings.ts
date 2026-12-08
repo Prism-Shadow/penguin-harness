@@ -14,7 +14,8 @@ export const zh = {
     label: "公告",
     prev: "上一条公告",
     next: "下一条公告",
-    release0220: "PenguinHarness 0.2.20 已发布：Harness OS、语音输入输出、插件市场，查看更新日志",
+    release0221:
+      "PenguinHarness 0.2.21 已发布：远程机器用上你自己的浏览器、自进化工作台改为插件，查看更新日志",
     penguinGo: "Penguin Go 官方 Token 包上线，Gemini 全系列模型 5 折",
   },
 
@@ -734,6 +735,11 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     collapseAll: "全部折叠",
     expandNode: (name: string) => `展开 ${name}`,
     collapseNode: (name: string) => `折叠 ${name}`,
+    filterMerged: "已合并",
+    filterOpen: "进行中 / 草稿",
+    filterAll: "全部",
+    openRevisions: (count: number) => `${count} 个修订 PR`,
+    draftBadge: "草稿",
     /** An RFC page's computed header (RfcDocMeta). */
     metaVersion: "当前版本",
     metaUpdated: "更新时间",

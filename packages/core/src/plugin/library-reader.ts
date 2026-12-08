@@ -42,6 +42,7 @@ import { ICON_FILE_NAMES } from "./icon-format.js";
 import { libraryRoots, warnOnce } from "./library-host.js";
 import type { LibraryRoot } from "./library-host.js";
 import { PLUGIN_NAME_PATTERN, PLUGIN_VERSION_PATTERN, readPackageJson } from "./package-json.js";
+import type { PenguinCompatibility } from "./compatibility.js";
 import { parseSkillFrontmatter } from "./skill-frontmatter.js";
 import type { SkillMetadata } from "./skill-frontmatter.js";
 import { readPluginTable } from "./table.js";
@@ -132,6 +133,8 @@ export interface LibraryPlugin {
   homepage?: string;
   repository?: string;
   license?: string;
+  /** Host compatibility ranges from `package.json#penguin.compatible` (display filter only). */
+  compatible?: PenguinCompatibility;
   /** The plugin's icon (see readPluginIcon) — every built-in plugin ships one. It is the icon of everything the plugin ships: stamped onto each skill and written beside an installed hook package. */
   icon?: IconImage;
   skills: LibrarySkill[];
@@ -478,6 +481,7 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
     ...(manifest.homepage !== undefined ? { homepage: manifest.homepage } : {}),
     ...(manifest.repository !== undefined ? { repository: manifest.repository } : {}),
     ...(manifest.license !== undefined ? { license: manifest.license } : {}),
+    ...(manifest.compatible !== undefined ? { compatible: manifest.compatible } : {}),
     ...(icon !== undefined ? { icon } : {}),
     skills: skills.map((skill) =>
       stampSkill(skill, {
