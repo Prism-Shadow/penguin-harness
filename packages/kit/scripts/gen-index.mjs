@@ -15,6 +15,7 @@ const lines = [
   'export { useIsMobile } from "./hooks/use-mobile"',
   'export { useColorMode, type ColorMode } from "./hooks/use-theme"',
   'export { useHighlightedCode } from "./hooks/use-highlighted-code"',
+  'export { highlightCode, loadHighlighter } from "./lib/highlighter"',
   ...files.map((f) => `export * from "./components/${f.replace(/\.tsx$/, "")}"`),
   "",
 ];
