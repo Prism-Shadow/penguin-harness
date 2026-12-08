@@ -3,6 +3,7 @@
 - **Date:** 2026-12-08
 - **Type:** fix
 - **Scope:** `machine`, `server`, `web`
+- **PR:** [#2085](https://github.com/Prism-Shadow/penguin-harness/pull/2085)
 
 [English](2026-12-08-machine-retry-stuck.md)
 
