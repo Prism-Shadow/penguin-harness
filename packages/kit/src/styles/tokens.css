@@ -274,12 +274,28 @@
   ::selection {
     @apply bg-selection text-selection-foreground;
   }
+  /* Reduced motion: every animation and transition jumps to its end state, once. A looping
+     animation compressed to 0.01ms would repaint at a random phase every frame (a jittering
+     spinner, a flickering skeleton), so loops run a single iteration and stop. A spinner is
+     the one loop that carries meaning ("still working"), so it swaps rotation for a slow
+     opacity breath, which signals activity without movement. */
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
     *::after {
       animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
     }
+    .animate-spin,
+    [data-slot="spinner"] {
+      animation: pk-reduced-breathe 2s ease-in-out infinite !important;
+    }
+  }
+}
+
+@keyframes pk-reduced-breathe {
+  50% {
+    opacity: 0.4;
   }
 }
