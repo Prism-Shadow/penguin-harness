@@ -2,13 +2,15 @@
 
 - **Date:** 2026-12-08
 - **Type:** feat
-- **Scope:** `web`, `library/workbench`
+- **Scope:** `web`, `ui`, `library/workbench`, `library/agent`
 - **PR:** [#2074](https://github.com/Prism-Shadow/penguin-harness/pull/2074)
 
 [中文版](2026-12-08-app-center-remote-folder.zh.md)
 
 The App Center now lists only this server's apps and sends no request to other machines when it opens. When the Project has other machines, the grid ends with a "Remote machine apps" folder. Opening it reads each machine and lists its apps under the machine's alias. While a machine is first read, its section shows placeholder tiles. A machine that is not connected, has no apps or could not be read shows one quiet line instead, with Retry when the read failed. Closing and reopening the folder in the same visit does not read the machines again. A link or reload that names a machine's app still opens it. The folder cannot be moved or renamed, and its apps have no move actions. A machine's app placed on the grid earlier keeps its key in the stored arrangement. The grid no longer shows it there.
 
-A search box above the grid filters apps by name, in Chinese or English, including apps inside folders. A machine's apps match only after the remote folder has read them, so typing never reads a machine. Enter opens the first match and Esc clears the box. The box takes focus when the App Center opens on its own grid with a mouse or trackpad.
+A search box in the title row, the same page-header search the Agents page uses (same size, first among the title row's actions), filters apps by name, in Chinese or English, including apps inside folders. A machine's apps match only after the remote folder has read them, so typing never reads a machine. Enter opens the first match and Esc clears the box. The box takes focus when the App Center opens on its own grid with a mouse or trackpad.
 
-A "Recently used" row above the grid shows the last eight apps opened, newest first, each once. It is hidden while searching and while empty. This browser keeps the list per account and Project.
+The page has two sections, each under a ruled section header: "Recently used" and "All apps". "Recently used" is one row of up to eight apps opened last, newest first, each once, on the grid's columns; apps that do not fit are left out rather than wrapped. It is hidden while searching and while empty. This browser keeps the list per account and Project. "All apps" is the grid.
+
+The Agents page's search box is now the same shared component: it looks the same, and gains a clear button and Esc to clear.

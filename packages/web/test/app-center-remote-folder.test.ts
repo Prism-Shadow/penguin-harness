@@ -102,7 +102,7 @@ const results = () =>
 const recentRow = () =>
   [
     ...document.querySelectorAll<HTMLElement>(
-      `section[aria-label="${en.appCenter.recent}"] li[data-app-copy]`,
+      `ul[aria-label="${en.appCenter.recent}"] li[data-app-copy]`,
     ),
   ].map((li) => li.dataset["appCopy"]);
 const tile = (id: string) =>
@@ -217,7 +217,7 @@ it("matches a machine's apps once the remote folder has read them", async () => 
 
 it("lists the apps opened last in the recent row, newest first and each once, and hides it while empty", async () => {
   const { router } = await open();
-  expect(document.querySelector(`section[aria-label="${en.appCenter.recent}"]`)).toBeNull();
+  expect(document.querySelector(`ul[aria-label="${en.appCenter.recent}"]`)).toBeNull();
   const openAndBack = async (id: string) => {
     await click(tile(key(id)));
     await run(() => router.navigate("/apps"));
@@ -230,5 +230,5 @@ it("lists the apps opened last in the recent row, newest first and each once, an
 
   // A search hides the row.
   await type(searchBox(), "todo");
-  expect(document.querySelector(`section[aria-label="${en.appCenter.recent}"]`)).toBeNull();
+  expect(document.querySelector(`ul[aria-label="${en.appCenter.recent}"]`)).toBeNull();
 });

@@ -1349,6 +1349,8 @@ export const en: Strings = {
     searchEmpty: "No matching apps",
     /** The row of the apps opened last, over the grid. */
     recent: "Recently used",
+    /** The grid's own section, under the recent row. */
+    allApps: "All apps",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) =>
       `Currently unreachable: ${names}. Cached items are still visible.`,

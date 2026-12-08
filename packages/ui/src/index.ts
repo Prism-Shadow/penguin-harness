@@ -68,6 +68,7 @@ export * from "./components/forms/field/field";
 export * from "./components/forms/input/input";
 export * from "./components/forms/password-input/password-input";
 export * from "./components/forms/search-input/search-input";
+export * from "./components/forms/page-search/page-search";
 export * from "./components/forms/checkbox/checkbox";
 export * from "./components/forms/radio/radio";
 export * from "./components/forms/choice-group/choice-group";

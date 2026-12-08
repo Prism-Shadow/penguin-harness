@@ -1458,6 +1458,8 @@ export const zh = {
     searchEmpty: "没有匹配的应用",
     /** The row of the apps opened last, over the grid. */
     recent: "最近使用",
+    /** The grid's own section, under the recent row. */
+    allApps: "全部应用",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) => `暂时无法连接：${names}。已缓存的内容仍可查看。`,
     /**

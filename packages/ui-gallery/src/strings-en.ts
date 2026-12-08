@@ -1990,7 +1990,7 @@ export const en: GalleryStrings = {
     layout: {
       page: "Page and header",
       pageHint:
-        "A page header has one display title and no eyebrow; the way back sits above the title, the actions at the end of its row.",
+        "A page header has one display title and no eyebrow; the way back sits above the title, the actions at the end of its row, the page search first among them.",
       pageTitle: "Agents",
       pageInfo: "Each agent has its own prompt, tools, skills and memory.",
       pageDescription: "4 agents in this project.",
