@@ -78,7 +78,7 @@ function MenubarContent({
       alignOffset={alignOffset}
       sideOffset={sideOffset}
       className={cn(
-        "pk-menubar-content pk-menubar-content-logical pk-menu-target pk-menu-translucent",
+        "pk-menubar-content pk-menubar-content-logical pk-menu-target",
         className
       )}
       {...props}
@@ -241,7 +241,7 @@ function MenubarSubContent({
     <DropdownMenuSubContent
       data-slot="menubar-sub-content"
       className={cn(
-        "pk-menubar-sub-content pk-menu-target pk-menu-translucent",
+        "pk-menubar-sub-content pk-menu-target",
         className
       )}
       {...props}

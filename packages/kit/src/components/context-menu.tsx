@@ -53,7 +53,7 @@ function ContextMenuContent({
         <ContextMenuPrimitive.Popup
           data-slot="context-menu-content"
           className={cn(
-            "pk-context-menu-content pk-context-menu-content-logical pk-menu-target pk-menu-translucent z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none",
+            "pk-context-menu-content pk-context-menu-content-logical pk-menu-target z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none",
             className
           )}
           {...props}
@@ -145,7 +145,7 @@ function ContextMenuSubContent({
   return (
     <ContextMenuContent
       data-slot="context-menu-sub-content"
-      className="pk-context-menu-subcontent pk-menu-target pk-menu-translucent"
+      className="pk-context-menu-subcontent pk-menu-target"
       side="right"
       {...props}
     />
