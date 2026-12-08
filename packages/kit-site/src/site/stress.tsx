@@ -60,15 +60,15 @@ export function StressPage({ name, meta, children }: { name: string; meta: Stres
   if (only) {
     return (
       <OnlyContext.Provider value={{ name, only }}>
-        <div className="bg-background min-h-svh" data-view={`stress-${name}-${only}`}>
+        <main className="bg-background min-h-svh" data-view={`stress-${name}-${only}`}>
           {children}
-        </div>
+        </main>
       </OnlyContext.Provider>
     )
   }
   return (
     <OnlyContext.Provider value={{ name, only: null }}>
-      <div className="bg-background min-h-svh" data-page={`stress-${name}`}>
+      <main className="bg-background min-h-svh" data-page={`stress-${name}`}>
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-4 py-8 md:px-8">
           <header className="flex flex-col gap-2">
             <Link to="/stress" className="text-muted-foreground text-sm hover:underline">
@@ -89,7 +89,7 @@ export function StressPage({ name, meta, children }: { name: string; meta: Stres
           </header>
           {children}
         </div>
-      </div>
+      </main>
     </OnlyContext.Provider>
   )
 }
@@ -115,7 +115,14 @@ export function Section({
 }) {
   const { name, only } = React.useContext(OnlyContext)
   const { mode, lang, worst } = usePrefs()
-  if (only) return id === only ? <div className={cn("p-6", className)}>{children}</div> : null
+  // Alone in its frame, the section is the whole page: its title becomes the page's h1.
+  if (only)
+    return id === only ? (
+      <div className={cn("p-6", className)}>
+        <h1 className="sr-only">{title}</h1>
+        {children}
+      </div>
+    ) : null
   const q = new URLSearchParams({ only: id, mode, lang, ...(worst ? { worst: "1" } : {}) })
   return (
     <section className="flex flex-col gap-3" data-stress-section={id}>
@@ -124,7 +131,7 @@ export function Section({
         <div className="overflow-hidden rounded-xl border">
           <iframe
             src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/stress/${name}?${q}`}
-            title={`${name} ${id}`}
+            title={title}
             className="block w-full"
             style={{ height }}
             data-stress-frame={id}
@@ -214,7 +221,7 @@ export function StressIndex() {
   }, [])
   const search = location.search
   return (
-    <div className="bg-background min-h-svh" data-page="stress-index">
+    <main className="bg-background min-h-svh" data-page="stress-index">
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 md:px-8">
         <h1 className="font-heading text-2xl font-semibold">{lang === "zh" ? "压力页" : "Stress pages"}</h1>
         <p className="text-muted-foreground text-sm">
@@ -233,6 +240,6 @@ export function StressIndex() {
           ))}
         </ul>
       </div>
-    </div>
+    </main>
   )
 }

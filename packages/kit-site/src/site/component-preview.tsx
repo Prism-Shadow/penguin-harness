@@ -70,11 +70,12 @@ export function isBlockExample(name: string) {
 
 function BlockFrame({ name }: { name: string }) {
   const { mode, lang, worst } = usePrefs()
+  const t = strings[lang]
   const q = new URLSearchParams({ mode, lang, ...(worst ? { worst: "1" } : {}) })
   return (
     <iframe
       src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/view/${name}?${q}`}
-      title={name}
+      title={`${t.preview}: ${name}`}
       className="block h-[36rem] w-full"
       data-block-frame={name}
     />

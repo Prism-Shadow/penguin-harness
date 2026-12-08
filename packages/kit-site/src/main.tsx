@@ -37,18 +37,23 @@ function DocsLayout() {
 
 function ViewPage() {
   const { name = "" } = useParams()
-  // A block (a whole app shell) fills the frame edge to edge, as in ui.shadcn.com's view route.
+  // The frame is a page of its own, so it gets an h1 (hidden: the demo is what is shown).
+  const heading = <h1 className="sr-only">{name.replace(/-/g, " ")}</h1>
+  // A block (a whole app shell) fills the frame edge to edge, as in ui.shadcn.com's view route. It
+  // brings its own <main> (SidebarInset), so the heading sits in a banner instead.
   if (isBlockExample(name)) {
     return (
       <div className="bg-background min-h-svh" data-view={name}>
+        <header className="sr-only">{heading}</header>
         <ExampleView name={name} />
       </div>
     )
   }
   return (
-    <div className="flex min-h-svh items-center justify-center p-10" data-view={name}>
+    <main className="flex min-h-svh items-center justify-center p-10" data-view={name}>
+      {heading}
       <ExampleView name={name} />
-    </div>
+    </main>
   )
 }
 

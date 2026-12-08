@@ -27,7 +27,6 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarHeader,
-  SidebarInset,
   SidebarMenu,
   SidebarMenuBadge,
   SidebarMenuButton,
@@ -217,7 +216,7 @@ const worst: Record<"en" | "zh", Copy> = {
 }
 
 export default function NavigationStress() {
-  const { pick, worst: isWorst } = useStress()
+  const { pick, lang, worst: isWorst } = useStress()
   const c = pick(normal, worst)
   const fmt = useFormat()
   const s = c.sidebar
@@ -263,7 +262,7 @@ export default function NavigationStress() {
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
-          <Breadcrumb>
+          <Breadcrumb aria-label={lang === "zh" ? "面包屑（折叠）" : "Breadcrumb, collapsed"}>
             <BreadcrumbList>
               <BreadcrumbItem>
                 <BreadcrumbLink href="#">{c.crumbs[0]}</BreadcrumbLink>
@@ -414,9 +413,10 @@ export default function NavigationStress() {
                 </SidebarMenu>
               </SidebarFooter>
             </Sidebar>
-            <SidebarInset className="min-w-0 p-6">
-              <h3 className="font-heading font-semibold">{s.main}</h3>
-            </SidebarInset>
+            {/* SidebarInset is a <main>; this page already has one, so the inset is a div with its hooks. */}
+            <div data-slot="sidebar-inset" className="pk-sidebar-inset relative flex w-full min-w-0 flex-1 flex-col p-6">
+              {s.main ? <h3 className="font-heading font-semibold">{s.main}</h3> : null}
+            </div>
           </SidebarProvider>
         </div>
       </Section>
