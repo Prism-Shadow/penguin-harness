@@ -1367,8 +1367,9 @@
     @apply gap-2;
   }
 
+  /* A horizontal list never widens the page: past its container it scrolls sideways, without a bar. */
   .pk-tabs-list {
-    @apply rounded-lg p-[3px] group-data-horizontal/tabs:h-8 data-[variant=line]:rounded-none;
+    @apply no-scrollbar rounded-lg p-[3px] group-data-horizontal/tabs:h-8 data-[variant=line]:rounded-none;
   }
 
   .pk-tabs-trigger {
