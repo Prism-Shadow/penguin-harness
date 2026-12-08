@@ -27,18 +27,20 @@ const items = [
 export default function FieldSelect() {
   return (
     <Field className="w-full max-w-xs">
-      <FieldLabel>Department</FieldLabel>
+      <FieldLabel htmlFor="field-select-department">Department</FieldLabel>
       <Select items={items}>
-        <SelectTrigger>
+        <SelectTrigger id="field-select-department">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            {items.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
+            {items
+              .filter((item) => item.value !== null)
+              .map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
           </SelectGroup>
         </SelectContent>
       </Select>

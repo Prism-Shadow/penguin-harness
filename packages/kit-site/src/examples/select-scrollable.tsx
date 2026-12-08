@@ -62,7 +62,7 @@ const items = [
 export function SelectScrollable() {
   return (
     <Select items={items}>
-      <SelectTrigger className="w-full max-w-64">
+      <SelectTrigger className="w-full max-w-64" aria-label="Timezone">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

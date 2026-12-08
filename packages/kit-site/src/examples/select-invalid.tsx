@@ -18,18 +18,20 @@ const items = [
 export function SelectInvalid() {
   return (
     <Field data-invalid className="w-full max-w-48">
-      <FieldLabel>Fruit</FieldLabel>
+      <FieldLabel htmlFor="select-invalid-fruit">Fruit</FieldLabel>
       <Select items={items}>
-        <SelectTrigger aria-invalid>
+        <SelectTrigger id="select-invalid-fruit" aria-invalid>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            {items.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
+            {items
+              .filter((item) => item.value !== null)
+              .map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
           </SelectGroup>
         </SelectContent>
       </Select>

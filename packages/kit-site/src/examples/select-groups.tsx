@@ -27,7 +27,7 @@ export function SelectGroups() {
   ]
   return (
     <Select items={allItems}>
-      <SelectTrigger className="w-full max-w-48">
+      <SelectTrigger className="w-full max-w-48" aria-label="Fruit or vegetable">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

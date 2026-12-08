@@ -18,20 +18,22 @@ export function SelectDisabled() {
   ]
   return (
     <Select items={items} disabled>
-      <SelectTrigger className="w-full max-w-48">
+      <SelectTrigger className="w-full max-w-48" aria-label="Fruit">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>
-          {items.map((item) => (
-            <SelectItem
-              key={item.value}
-              value={item.value}
-              disabled={item.disabled}
-            >
-              {item.label}
-            </SelectItem>
-          ))}
+          {items
+            .filter((item) => item.value !== null)
+            .map((item) => (
+              <SelectItem
+                key={item.value}
+                value={item.value}
+                disabled={item.disabled}
+              >
+                {item.label}
+              </SelectItem>
+            ))}
         </SelectGroup>
       </SelectContent>
     </Select>

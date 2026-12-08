@@ -49,16 +49,18 @@ export function SelectAlignItem() {
       </Field>
       <Field>
         <Select items={items} defaultValue="banana">
-          <SelectTrigger>
+          <SelectTrigger aria-label="Fruit">
             <SelectValue />
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={alignItemWithTrigger}>
             <SelectGroup>
-              {items.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
+              {items
+                .filter((item) => item.value !== null)
+                .map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
             </SelectGroup>
           </SelectContent>
         </Select>

@@ -91,11 +91,13 @@ export default function FieldDemo() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
-                        {months.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
+                        {months
+                          .filter((item) => item.value !== null)
+                          .map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
                       </SelectGroup>
                     </SelectContent>
                   </Select>
@@ -110,11 +112,13 @@ export default function FieldDemo() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
-                        {years.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
+                        {years
+                          .filter((item) => item.value !== null)
+                          .map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.label}
+                            </SelectItem>
+                          ))}
                       </SelectGroup>
                     </SelectContent>
                   </Select>
