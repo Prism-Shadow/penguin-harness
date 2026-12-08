@@ -56,6 +56,30 @@
     @apply col-start-[-2] row-start-1 -my-0.5 max-w-[50cqw] self-start;
   }
 
+  /* In a narrow alert, half the width is too little for the title: the action moves to its own
+     row under the description, and the title takes the full width. */
+  @container alert (width < 28rem) {
+    .pk-alert-title {
+      grid-column: 1 / -1;
+    }
+
+    .pk-alert:has(> svg) > .pk-alert-title {
+      grid-column: 2 / -1;
+    }
+
+    .pk-alert-action {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      justify-self: start;
+      max-width: 100%;
+      margin-block: calc(var(--spacing) * 1.5) 0;
+    }
+
+    .pk-alert:has(> svg) > .pk-alert-action {
+      grid-column: 2 / -1;
+    }
+  }
+
   /* MARK: Alert Dialog */
   .pk-alert-dialog-overlay {
     @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay duration-100;
