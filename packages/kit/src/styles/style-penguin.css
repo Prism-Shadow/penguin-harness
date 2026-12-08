@@ -1440,6 +1440,11 @@
     @apply group-data-[variant=default]/tabs-list:data-selected:shadow-sm group-data-[variant=line]/tabs-list:data-selected:shadow-none;
   }
 
+  /* Sits 2px below the active tab (beside it when vertical), where the per-tab underline was. */
+  .pk-tabs-indicator {
+    @apply pointer-events-none absolute top-0 left-0 bg-foreground transition-[translate,width,height] duration-200 ease-out group-data-horizontal/tabs:h-0.5 group-data-horizontal/tabs:w-(--active-tab-width) group-data-horizontal/tabs:translate-x-(--active-tab-left) group-data-horizontal/tabs:translate-y-[calc(var(--active-tab-top)+var(--active-tab-height)+2px)] group-data-vertical/tabs:w-0.5 group-data-vertical/tabs:h-(--active-tab-height) group-data-vertical/tabs:translate-x-[calc(var(--active-tab-left)+var(--active-tab-width)+2px)] group-data-vertical/tabs:translate-y-(--active-tab-top);
+  }
+
   .pk-tabs-content {
     @apply text-sm;
   }
