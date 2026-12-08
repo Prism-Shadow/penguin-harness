@@ -66,8 +66,9 @@
     @apply border-b-0;
   }
 
+  /* The stage is the canvas, so a demo's Card keeps its sheet against it. */
   .kit-preview-stage {
-    @apply bg-card rounded-xl border;
+    @apply bg-background rounded-xl border;
   }
 
   .kit-code pre,
