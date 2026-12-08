@@ -59,9 +59,11 @@
  *   it has run past what an attempt takes: then it is cut, uncounted, and a fresh one runs — and a
  *   host that answers again ends the streak connected. An attempt that hangs with nothing said is
  *   cut at its own deadline and counted. An attempt that comes due while this server's own settle
- *   for a stream holds the machine cuts that settle and runs; a read of the list after the
- *   process's timers fell behind the clock runs the attempt whose moment passed. A machine not kept connected, one a job is
- *   working on and an unknown host are refused before anything runs; a connected one is left alone.
+ *   for a stream holds the machine cuts that settle and runs, and one that was not yet due when a
+ *   look found the machine held still runs at its moment; a read of the list after the process's
+ *   timers fell behind the clock runs the attempt whose moment passed. A machine not kept
+ *   connected, one a job is working on and an unknown host are refused before anything runs; a
+ *   connected one is left alone.
  * - Given a person's Stop retrying, a waiting streak stops at once and nothing runs after it
  *   until a Retry, which counts from the first again; an attempt already under way is cut and not
  *   counted, a job pressed then starts at once, and a Retry runs a new attempt at once.
@@ -3232,6 +3234,29 @@ describe("machines API", () => {
         nextAt: at(clock.now.getTime() + 60_000),
       });
     });
+
+    it("a look that finds the machine held before its attempt is due leaves that attempt's moment armed: it runs then, with no look-over", async () => {
+      // The attempts' timers are real, so this clock runs with real time, `shift` ahead of it.
+      let shift = 0;
+      const far = await host(() => new Date(Date.now() + shift));
+      await t.deps.machines.autoConnect();
+      expect(nas()?.reconnect?.attempts).toBe(1);
+      // A stream's settle holds the machine while the look-over passes, six seconds before the
+      // attempt is due.
+      let release!: () => void;
+      far.hold = new Promise((resolve) => {
+        release = resolve;
+      });
+      t.deps.machines.settleForStream("NASmachineID0000");
+      await waitFor(() => far.probes === 2);
+      shift += 24_000;
+      await t.deps.machines.autoConnect();
+      far.hold = null;
+      release();
+      // Nothing else looks at it: the attempt runs at its moment all the same.
+      await waitFor(() => far.probes === 3 && typeof nas()?.reconnect?.nextAt === "string", 10_000);
+      expect(nas()?.reconnect?.attempts).toBe(2);
+    }, 15_000);
 
     it("a read of the list after this process's timers fell behind the clock runs the attempt whose moment passed", async () => {
       const clock = { now: new Date("2026-08-24T12:00:00.000Z") };

@@ -2693,6 +2693,17 @@ export class MachinesService {
   }
 
   /**
+   * Arms the timer for a streak's next attempt at its own moment. The timer is one per machine
+   * and a later ask replaces it, so a look that found the machine held, or its attempt not yet
+   * due, must leave it armed for that moment: a recheck that replaced it and then found nothing
+   * due left the attempt to the look-over up to a minute later, while the page said it ran.
+   */
+  #armNext(address: string, state: Reconnecting, now: number): void {
+    if (state.nextAt === null || state.running !== undefined) return;
+    this.#schedule(address, Math.max(0, state.nextAt - now));
+  }
+
+  /**
    * Runs a machine's due attempt now rather than when its timer fires. The attempt marks itself
    * running before the first thing it awaits, so the list read right after already says so.
    */
@@ -2779,13 +2790,18 @@ export class MachinesService {
         ) {
           this.#cutAuto(address);
         } else {
-          // A job, the attempt under way or the boot's hand-over has it: looked at again in a
-          // while, when that may have brought it back.
-          if (state !== undefined) this.#schedule(address, JOB_RECHECK_MS);
+          // A job, the attempt under way or the boot's hand-over has it: a due attempt is looked
+          // at again in a while, when that may have brought it back; one not yet due keeps its
+          // own moment.
+          if (due) this.#schedule(address, JOB_RECHECK_MS);
+          else if (state !== undefined) this.#armNext(address, state, now);
           return false;
         }
       }
-      if (state !== undefined) return due;
+      if (state !== undefined) {
+        if (!due) this.#armNext(address, state, now);
+        return due;
+      }
       return !this.#isUp(address);
     });
     // Said at once for every machine on its way back, not as each one's turn comes.
