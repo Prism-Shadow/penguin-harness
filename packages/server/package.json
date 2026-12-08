@@ -148,7 +148,7 @@
     "@penguinharness/default-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-default-rsi-toolkit-0.2.20.tgz",
     "@penguinharness/rsi-workbench": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz",
     "@penguinharness/skill-porting": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/skill-porting-0.2.19.tgz",
-    "@penguinharness/use-firecrawl": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/use-firecrawl-0.2.19.tgz",
+    "@penguinharness/use-firecrawl": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz",
     "@prismshadow/penguin-hmr": "workspace:*",
     "@prismshadow/penguin-library-agent": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",

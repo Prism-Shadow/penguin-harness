@@ -887,6 +887,8 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       reason = `Shared or unclassified input changed: ${file}`;
     }
     if (file === "packages/web/index.html") add(`${prefix}ui`);
+    // The server's library suite holds the plugin table of the docs' Plugins page to the library.
+    if (/^packages\/docs\/content\/plugins\.(?:en|zh)\.md$/.test(file)) add(`${prefix}server`);
   }
   const graphAffected = full
     ? new Set(projects.map((project) => project.name))
