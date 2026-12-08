@@ -364,7 +364,7 @@ export const en: GalleryStrings = {
     iconMarks: "Marks drawn as components",
     appIcons: "App icons",
     appIconsAside:
-      "One monochrome mark on the theme's tile material; only the open app wears the accent",
+      "A white line mark on each app's own system colour; the open app gains a halo in it",
     appTileState: { default: "Default", active: "Active", disabled: "Disabled" },
     appTileNames: [
       "Contracts",

@@ -405,7 +405,7 @@ export const zh = {
     duplicateNames: "同一路径的多个名字",
     iconMarks: "组件标记",
     appIcons: "应用图标",
-    appIconsAside: "主题底板材质上的单色字形；只有打开的应用用强调色",
+    appIconsAside: "每个应用一种系统配色，上面是白色线条字形；打开的应用外加同色光晕",
     appTileState: { default: "默认", active: "当前", disabled: "不可用" },
     appTileNames: [
       "合同台账",

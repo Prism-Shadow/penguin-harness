@@ -23,6 +23,7 @@ import {
   ICON_SIZE,
   PlusIcon,
   UploadIcon,
+  type AppHue,
 } from "@prismshadow/penguin-ui";
 import { WEB_ICON_SIZES, WEB_ICONS } from "../sources";
 import { useGallery } from "../state";
@@ -41,19 +42,20 @@ const MARKS: readonly { key: string; mark: ReactElement }[] = [
 
 /** The system apps' glyphs, as the App Center draws them, and the sizes an app icon is drawn at. */
 /** A home screen of twelve apps, as the App Center lays them out; the eleventh is the one open. */
-const APP_GRID = [
-  ICONS.rectangleCheck,
-  ICONS.penLine,
-  ICONS.bubbleLines,
-  ICONS.eye,
-  ICONS.barChart,
-  ICONS.appWindow,
-  ICONS.calendar,
-  ICONS.bookOpen,
-  ICONS.microphone,
-  ICONS.dollarCircle,
-  ICONS.gauge,
-  ICONS.puzzle,
+/** A desktop of apps: one glyph and one palette hue each, as the Web App's app marks assign. */
+const APP_GRID: readonly { d: string; hue: AppHue }[] = [
+  { d: ICONS.rectangleCheck, hue: "blue" },
+  { d: ICONS.penLine, hue: "cyan" },
+  { d: ICONS.bubbleLines, hue: "green" },
+  { d: ICONS.eye, hue: "teal" },
+  { d: ICONS.barChart, hue: "purple" },
+  { d: ICONS.monitor, hue: "orange" },
+  { d: ICONS.calendar, hue: "red" },
+  { d: ICONS.bookOpen, hue: "indigo" },
+  { d: ICONS.microphone, hue: "pink" },
+  { d: ICONS.dollarCircle, hue: "graphite" },
+  { d: ICONS.gauge, hue: "amber" },
+  { d: ICONS.puzzle, hue: "indigo" },
 ];
 const ACTIVE_APP = 10;
 /** Every size an app tile is drawn at: the home screen, a settings row, a sidebar row, a tab. */
@@ -124,16 +126,16 @@ export function IconsBoard() {
               </span>
               {APP_ICON_SIZES.map((px) => (
                 <span key={px} className="gf-icon-size">
-                  <AppTileIcon glyph={ICONS.gauge} size={px} state={state} />
+                  <AppTileIcon glyph={ICONS.gauge} hue="amber" size={px} state={state} />
                   <span className="gf-caption gf-mono">{px}</span>
                 </span>
               ))}
             </div>
           ))}
           <div className="gf-app-grid">
-            {APP_GRID.map((d, i) => (
+            {APP_GRID.map(({ d, hue }, i) => (
               <span key={d} className="gf-icon-size">
-                <AppTileIcon glyph={d} state={i === ACTIVE_APP ? "active" : "default"} />
+                <AppTileIcon glyph={d} hue={hue} state={i === ACTIVE_APP ? "active" : "default"} />
                 <span className="gf-caption">{S.foundations.appTileNames[i]}</span>
               </span>
             ))}

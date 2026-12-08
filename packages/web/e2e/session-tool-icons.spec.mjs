@@ -5,7 +5,9 @@ import { setAccountPrefs } from "./account-prefs.mjs";
 const catalogKinds = ["terminal", "builtin-browser"];
 const kinds = ["workspace", ...catalogKinds, "agents", "trace", "memory"];
 const line = (root) => root.locator("svg.ui-glyph > [data-set=line]");
-const mark = (root, kind) => root.locator('[data-system-app-icon="session-tools-' + kind + '"]');
+// An app's tile, by its app id: a session tool's is its dock kind on every surface.
+const mark = (root, kind) => root.locator('[data-app-id="' + kind + '"]');
+const hueOf = (root) => root.locator("[data-app-tile]").first().getAttribute("data-app-hue");
 
 for (const [name, width, themeId, themeMode] of [
   ["desktop", 1280, "modern", "dark"],
@@ -37,6 +39,7 @@ for (const [name, width, themeId, themeMode] of [
       const catalog = page.locator('[data-workspace-page="catalog"]:visible');
       const marks = new Map();
       const shortcutsByKind = new Map();
+      const huesByKind = new Map();
       for (const kind of catalogKinds) {
         const tile = mark(catalog, kind);
         await expect(tile).toBeVisible();
@@ -74,6 +77,7 @@ for (const [name, width, themeId, themeMode] of [
           const glyph = await line(entry).innerHTML();
           if (shortcutsByKind.has(kind)) expect(glyph).toBe(shortcutsByKind.get(kind));
           else shortcutsByKind.set(kind, glyph);
+          huesByKind.set(kind, await hueOf(entry));
         }
         expect(new Set(shortcutsByKind.values()).size).toBe(kinds.length);
         if (id === ids[0]) {
@@ -93,6 +97,8 @@ for (const [name, width, themeId, themeMode] of [
             const entry = page.getByTestId("dock-add-" + kind);
             await expect(entry).toBeVisible();
             expect(await line(entry).innerHTML()).toBe(shortcutsByKind.get(kind));
+            // The "+" row wears the colour the launcher's fan gives the same entry.
+            expect(await hueOf(entry)).toBe(huesByKind.get(kind));
           }
           await page.keyboard.press("Escape");
           await closeCatalog.click();
@@ -106,6 +112,7 @@ for (const [name, width, themeId, themeMode] of [
         );
         await expect(tab).toBeVisible();
         expect(await line(tab).first().innerHTML()).toBe(shortcutsByKind.get("terminal"));
+        expect(await hueOf(tab)).toBe(huesByKind.get("terminal"));
       }
       if (name === "phone") await drawer.click();
       const running = page.getByRole("navigation", { name: "Apps", exact: true });

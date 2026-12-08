@@ -28,8 +28,8 @@
  * (`AppIconShape`), whose corner scales with the icon, so a folder's previews are the outline of
  * the icons they grow into when it opens.
  *
- * Every icon is the one app tile (`AppTileIcon`, a monochrome mark on the theme's tile material),
- * so the grid reads as one set. An app's own icon is an image from the URL the server serves it at
+ * Every icon is the one app tile (`AppTileIcon`, a white mark on the app's own system colour), so
+ * the grid reads as one set. An app's own icon is an image from the URL the server serves it at
  * under a sandboxing policy, never markup put into the page, and is the mark only when it is a
  * monochrome SVG; otherwise, or when it fails to load, the app window glyph is.
  */
@@ -48,10 +48,9 @@ import {
   UpdateDot,
   type AppTileState,
 } from "@prismshadow/penguin-ui";
-import { S, toneInk } from "@prismshadow/penguin-web/internal";
+import { S, appIdOf, appMarkOf, toneInk } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
-import { shippedAppGlyph } from "./shipped-app-glyphs";
 
 /** Edge of a tile's icon, in px: the phone home screen's size, large enough to read a glyph in. */
 const ICON_PX = APP_ICON_PX;
@@ -80,10 +79,11 @@ export interface TileDragProps {
 }
 
 /**
- * The app's icon, on the one app tile every app shares (the UI package's `AppTileIcon`): its own
- * image as the mark when that is a monochrome SVG, masked in the tile's ink; else — a coloured or
- * raster image, none, or one that fails to load — the glyph of a workbench we ship
- * (shipped-app-glyphs.ts), else the app window glyph. A system app wears its page's glyph. The tile is cut to the app icon shape at its size, so a small icon is the same
+ * The app's icon, on the one app tile every app shares (the UI package's `AppTileIcon`), in the
+ * app's colour from the shared app marks (lib/app-marks.ts): its own image as the mark when that
+ * is a monochrome SVG, masked in the tile's ink; else — a coloured or raster image, none, or one
+ * that fails to load — the app's mapped glyph, else the app window glyph. A system app wears its
+ * page's glyph. The tile is cut to the app icon shape at its size, so a small icon is the same
  * outline as a full one; `state` is the tile's: active for the app on screen, disabled for one
  * that cannot open.
  */
@@ -104,11 +104,15 @@ export function TileIcon({
   owner?: TileOwner | undefined;
   state?: AppTileState;
 }) {
+  const appId = appIdOf(shortcut);
+  const mark = appMarkOf(appId);
   const icon = (
     <AppTileIcon
+      appId={appId}
       size={size}
       state={state}
-      glyph={shortcut.system?.glyph ?? shippedAppGlyph(shortcut) ?? ICONS.appWindow}
+      hue={mark.hue}
+      glyph={shortcut.system?.glyph ?? mark.glyph ?? ICONS.appWindow}
       image={shortcut.icon ?? null}
     />
   );

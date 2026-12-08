@@ -70,6 +70,7 @@ import {
 import {
   DockPanelTitle,
   S,
+  appMarkOf,
   ScopedPanelSession,
   SessionAppDockBody,
   confirmClose,
@@ -457,6 +458,7 @@ export function DockPanel({
           label: definition.label(),
           name: definition.label(),
           glyph: definition.glyph,
+          hue: appMarkOf(definition.id).hue,
           ...(definition.shortcut !== undefined ? { shortcut: definition.shortcut } : {}),
           choose: () => openNativePanel(definition.id, position, definition.defaultPosition),
         }));
@@ -483,7 +485,14 @@ export function DockPanel({
           <MenuItem
             key={entry.key}
             data-testid={`dock-add-${entry.key}`}
-            glyph={<AppTileIcon glyph={entry.glyph} size={ICON_SIZE.appTab} />}
+            glyph={
+              <AppTileIcon
+                appId={entry.key}
+                glyph={entry.glyph}
+                hue={entry.hue}
+                size={ICON_SIZE.appTab}
+              />
+            }
             label={entry.label}
             onSelect={() => {
               setAddOpen(false);
@@ -558,7 +567,9 @@ export function DockPanel({
       label: page?.title ?? panelLabel(tab.panel),
       glyph: (
         <AppTileIcon
+          appId={panel}
           glyph={panelGlyphPath(panel)}
+          hue={appMarkOf(panel).hue}
           size={ICON_SIZE.appTab}
           state={tabKey(tab) === activeKey ? "active" : "default"}
         />
@@ -575,12 +586,14 @@ export function DockPanel({
   // An open dock with no tabs shows its start page: the "+" menu's choices as launch tiles, in
   // its order (the terminal only with a Session to own its shells, the built-in browser only
   // where it can be shown: the desktop app's own window). Every tile is the "+" row's glyph on
-  // the app tile, Session tools included, as the "+" rows and the tabs draw it smaller. A tile
+  // the app tile in the entry's colour, as the "+" rows, the tabs and the launcher's fan draw it. A tile
   // whose panel names a command says that command's keys in its hint.
   const startChoices: DockPickerChoice[] = actions.map((action) => ({
     key: action.key,
     name: action.name,
-    icon: (size) => <AppTileIcon glyph={action.glyph} size={size} />,
+    icon: (size) => (
+      <AppTileIcon appId={action.key} glyph={action.glyph} hue={action.hue} size={size} />
+    ),
     ...(action.shortcut !== undefined ? { hint: shortcutTitle(action.name, action.shortcut) } : {}),
     onLaunch: action.choose,
   }));

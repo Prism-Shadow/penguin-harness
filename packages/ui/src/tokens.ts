@@ -168,6 +168,26 @@ export type ToneName = (typeof TONES)[number];
 export const TONE_PARTS = ["fg", "bg", "line", "emphasis", "emphasis-fg"] as const;
 export type TonePart = (typeof TONE_PARTS)[number];
 
+/**
+ * The app icon palette: the system colours an app's tile is filled from (`AppTileIcon`), one per
+ * app, chosen by what the app is (a terminal graphite, a browser blue) and, for an app nobody
+ * assigned one, from its id. Every theme declares each hue's two stops in both modes.
+ */
+export const APP_HUES = [
+  "graphite",
+  "blue",
+  "indigo",
+  "purple",
+  "pink",
+  "red",
+  "orange",
+  "amber",
+  "green",
+  "teal",
+  "cyan",
+] as const;
+export type AppHue = (typeof APP_HUES)[number];
+
 /** Token groups, in the order the Foundations pages and the theme files list them. */
 export const TOKEN_GROUPS = [
   {
@@ -584,17 +604,37 @@ export const TOKEN_GROUPS = [
   {
     id: "app-tile",
     title: "App tiles",
-    // The material every app icon is drawn on (`AppTileIcon`): the slab's top and bottom colour
-    // (a soft vertical gradient between the two — a material, not decoration), the ink of the
-    // monochrome mark on it, which reads at 3:1 on both, and its shadow — a top highlight, a
-    // hairline and a soft drop — with a tight twin for tiles under 28px, where a spread shadow
-    // smears. Graphite with a white mark in dark, a pale slab with a dark mark in light.
+    // The material every app icon is drawn on (`AppTileIcon`): the ink of its white line mark,
+    // its shadow — a top highlight, a hairline and a soft drop — with a tight twin for tiles
+    // under 28px, where a spread shadow smears, and the system palette an app's slab is filled
+    // from (`APP_HUES`): each hue a top and a bottom stop, a soft vertical gradient between the
+    // two — a material, not decoration. The mark reads at 3:1 on each hue's bottom stop.
     names: [
-      "--ui-app-tile-top",
-      "--ui-app-tile-bottom",
       "--ui-app-tile-ink",
       "--ui-app-tile-shadow",
       "--ui-app-tile-shadow-sm",
+      "--ui-app-hue-graphite-top",
+      "--ui-app-hue-graphite-bottom",
+      "--ui-app-hue-blue-top",
+      "--ui-app-hue-blue-bottom",
+      "--ui-app-hue-indigo-top",
+      "--ui-app-hue-indigo-bottom",
+      "--ui-app-hue-purple-top",
+      "--ui-app-hue-purple-bottom",
+      "--ui-app-hue-pink-top",
+      "--ui-app-hue-pink-bottom",
+      "--ui-app-hue-red-top",
+      "--ui-app-hue-red-bottom",
+      "--ui-app-hue-orange-top",
+      "--ui-app-hue-orange-bottom",
+      "--ui-app-hue-amber-top",
+      "--ui-app-hue-amber-bottom",
+      "--ui-app-hue-green-top",
+      "--ui-app-hue-green-bottom",
+      "--ui-app-hue-teal-top",
+      "--ui-app-hue-teal-bottom",
+      "--ui-app-hue-cyan-top",
+      "--ui-app-hue-cyan-bottom",
     ],
   },
   {

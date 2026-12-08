@@ -307,6 +307,7 @@ export * from "./lib/session-row-contributions";
 export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-seen";
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
+export * from "./lib/app-marks";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";

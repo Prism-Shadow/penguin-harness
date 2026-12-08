@@ -255,14 +255,34 @@
   --ui-icon-tint-teal: #1b7a70;
   --ui-icon-tint-slate: #635348;
 
-  /* App tiles: warm paper with an inked edge and a short offset shadow, like a sticker. */
-  --ui-app-tile-top: #fffdf8;
-  --ui-app-tile-bottom: #f5ede1;
-  --ui-app-tile-ink: #402e40;
+  /* App tiles: the shared palette with an inked edge and a short offset shadow, a sticker. */
+  --ui-app-tile-ink: #fffdf8;
   --ui-app-tile-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.8), 0 0 0 1.5px rgb(64 46 64 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1.5px rgb(64 46 64 / 0.55),
     0 2px 0 rgb(64 46 64 / 0.3);
   --ui-app-tile-shadow-sm: 0 0 0 1px rgb(64 46 64 / 0.55), 0 1px 0 rgb(64 46 64 / 0.3);
+  --ui-app-hue-graphite-top: #8a8d94;
+  --ui-app-hue-graphite-bottom: #55585f;
+  --ui-app-hue-blue-top: #3b95f7;
+  --ui-app-hue-blue-bottom: #1166e0;
+  --ui-app-hue-indigo-top: #7476f0;
+  --ui-app-hue-indigo-bottom: #4a46d4;
+  --ui-app-hue-purple-top: #b06ee6;
+  --ui-app-hue-purple-bottom: #853fc4;
+  --ui-app-hue-pink-top: #ef5f97;
+  --ui-app-hue-pink-bottom: #cf2f6b;
+  --ui-app-hue-red-top: #f8604f;
+  --ui-app-hue-red-bottom: #d93226;
+  --ui-app-hue-orange-top: #f88a2a;
+  --ui-app-hue-orange-bottom: #dd5806;
+  --ui-app-hue-amber-top: #efa91c;
+  --ui-app-hue-amber-bottom: #c97b00;
+  --ui-app-hue-green-top: #3fbf5f;
+  --ui-app-hue-green-bottom: #1e9440;
+  --ui-app-hue-teal-top: #2bb5a5;
+  --ui-app-hue-teal-bottom: #108a80;
+  --ui-app-hue-cyan-top: #35b3e0;
+  --ui-app-hue-cyan-bottom: #0d88bf;
 
   /* ---- Focus, selection and scrollbar ---- */
   --ui-focus-ring: 2px solid #8f2d3d;
@@ -399,13 +419,33 @@
   --ui-icon-tint-teal: #6ec9bc;
   --ui-icon-tint-slate: #b5a99a;
 
-  --ui-app-tile-top: #3b3446;
-  --ui-app-tile-bottom: #2a2533;
-  --ui-app-tile-ink: #f9eff6;
+  --ui-app-tile-ink: #fffaf6;
   --ui-app-tile-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1.5px rgb(249 239 246 / 0.35),
     0 2px 0 rgb(0 0 0 / 0.45);
   --ui-app-tile-shadow-sm: 0 0 0 1px rgb(249 239 246 / 0.35), 0 1px 0 rgb(0 0 0 / 0.45);
+  --ui-app-hue-graphite-top: #7c7f86;
+  --ui-app-hue-graphite-bottom: #4a4d53;
+  --ui-app-hue-blue-top: #3a8ff0;
+  --ui-app-hue-blue-bottom: #165fcf;
+  --ui-app-hue-indigo-top: #6d6eea;
+  --ui-app-hue-indigo-bottom: #4440c6;
+  --ui-app-hue-purple-top: #a866de;
+  --ui-app-hue-purple-bottom: #7a38b6;
+  --ui-app-hue-pink-top: #e85a90;
+  --ui-app-hue-pink-bottom: #c22a62;
+  --ui-app-hue-red-top: #f05a4a;
+  --ui-app-hue-red-bottom: #c92e23;
+  --ui-app-hue-orange-top: #f08424;
+  --ui-app-hue-orange-bottom: #cf5205;
+  --ui-app-hue-amber-top: #e5a118;
+  --ui-app-hue-amber-bottom: #bb7200;
+  --ui-app-hue-green-top: #38b257;
+  --ui-app-hue-green-bottom: #1a873b;
+  --ui-app-hue-teal-top: #27a999;
+  --ui-app-hue-teal-bottom: #0e7f75;
+  --ui-app-hue-cyan-top: #30a8d6;
+  --ui-app-hue-cyan-bottom: #0b7db0;
 
   /* ---- Focus, selection and scrollbar ---- */
   --ui-focus-ring: 2px solid #f78fa0;

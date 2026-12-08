@@ -9,7 +9,8 @@
  * - Given a dock showing one tab while the person types elsewhere, when that tab is closed by
  *   something other than its ×, then the start page appears and the focus stays where it was.
  * - Given a Session tool among the choices (the terminal), when the start page shows, then its
- *   tile draws the same glyph on the app tile as its "+" row does, like every other tile.
+ *   tile draws the same glyph in the same colour on the app tile as its "+" row does, like every
+ *   other tile — the terminal in its mapped graphite.
  */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, useSyncExternalStore } from "react";
@@ -102,7 +103,7 @@ it("closing the last tab leaves the dock open on its start page, which the dock'
   expect(dock.isDockVisible("right")).toBe(false);
 });
 
-it('a Session tool\'s tile draws its menu glyph on the app tile, as its "+" row does', async () => {
+it('a Session tool\'s tile draws its menu glyph and colour on the app tile, as its "+" row does', async () => {
   unregister.push(
     registerDockPanel({
       id: "terminal",
@@ -125,8 +126,15 @@ it('a Session tool\'s tile draws its menu glyph on the app tile, as its "+" row 
     expect(tile.querySelector("[data-app-tile] svg path")?.getAttribute("d")).toBe(
       row.querySelector("[data-app-tile] svg path")?.getAttribute("d"),
     );
+    expect(tile.querySelector<HTMLElement>("[data-app-tile]")?.dataset.appHue).toBe(
+      row.querySelector<HTMLElement>("[data-app-tile]")?.dataset.appHue,
+    );
   }
   expect(tileKeys()).toContain("terminal");
+  expect(
+    picker.querySelector<HTMLElement>('[data-launch-key="terminal"] [data-app-tile]')?.dataset
+      .appHue,
+  ).toBe("graphite");
 });
 
 it("a tab closed from elsewhere leaves the focus where the person was typing", async () => {

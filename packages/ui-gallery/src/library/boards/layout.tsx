@@ -54,15 +54,15 @@ import { useGallery } from "../../state";
  * the start page is the dock's chrome, and only the App Center draws an app's own art.
  */
 const LAUNCH = [
-  { key: "appCenter", glyph: ICONS.tiles },
-  { key: "agents", glyph: ICONS.robotPair },
-  { key: "terminal", glyph: ICONS.terminalWindow },
-  { key: "files", glyph: ICONS.folder },
-  { key: "memory", glyph: ICONS.brain },
-  { key: "trace", glyph: ICONS.eye },
-  { key: "remote", glyph: ICONS.paperPlane },
-  { key: "schedules", glyph: ICONS.alarmClock },
-  { key: "browser", glyph: ICONS.globe },
+  { key: "appCenter", glyph: ICONS.tiles, hue: "indigo" },
+  { key: "agents", glyph: ICONS.robotPair, hue: "purple" },
+  { key: "terminal", glyph: ICONS.terminalWindow, hue: "graphite" },
+  { key: "files", glyph: ICONS.folder, hue: "cyan" },
+  { key: "memory", glyph: ICONS.brain, hue: "amber" },
+  { key: "trace", glyph: ICONS.eye, hue: "teal" },
+  { key: "remote", glyph: ICONS.paperPlane, hue: "green" },
+  { key: "schedules", glyph: ICONS.alarmClock, hue: "red" },
+  { key: "browser", glyph: ICONS.globe, hue: "blue" },
 ] as const;
 
 /** Model ids are the same in both languages: they are data, not copy. */
@@ -292,10 +292,34 @@ export function LayoutBoard() {
               <ul aria-label={t.appsGroup} className="space-y-px">
                 {(
                   [
-                    { key: "board", glyph: ICONS.tiles, build: "ready", running: false },
-                    { key: "notes", glyph: ICONS.penLine, build: "ready", running: true },
-                    { key: "build", glyph: ICONS.chip, build: "building", running: false },
-                    { key: "broken", glyph: ICONS.alarmClock, build: "failed", running: false },
+                    {
+                      key: "board",
+                      hue: "blue",
+                      glyph: ICONS.tiles,
+                      build: "ready",
+                      running: false,
+                    },
+                    {
+                      key: "notes",
+                      hue: "orange",
+                      glyph: ICONS.penLine,
+                      build: "ready",
+                      running: true,
+                    },
+                    {
+                      key: "build",
+                      hue: "purple",
+                      glyph: ICONS.chip,
+                      build: "building",
+                      running: false,
+                    },
+                    {
+                      key: "broken",
+                      hue: "red",
+                      glyph: ICONS.alarmClock,
+                      build: "failed",
+                      running: false,
+                    },
                   ] as const
                 ).map((app) => {
                   const state = app.running
@@ -314,6 +338,7 @@ export function LayoutBoard() {
                       icon={
                         <AppTileIcon
                           glyph={app.glyph}
+                          hue={app.hue}
                           size={APP_ROW_ICON_PX}
                           state={frontApp === app.key ? "active" : "default"}
                         />
@@ -362,7 +387,9 @@ export function LayoutBoard() {
                   choices={LAUNCH.map((choice) => ({
                     key: choice.key,
                     name: t.launchNames[choice.key],
-                    icon: (size) => <AppTileIcon glyph={choice.glyph} size={size} />,
+                    icon: (size) => (
+                      <AppTileIcon glyph={choice.glyph} hue={choice.hue} size={size} />
+                    ),
                     ...(choice.key === "terminal"
                       ? { hint: `${t.launchNames.terminal} (${t.launchShortcut})` }
                       : {}),

@@ -54,6 +54,11 @@ export const ICON_SIZE = {
   launcherBall: 22,
   /** A fan entry of the floating launcher: a glyph alone in a round button one rung under the ball. */
   launcherEntry: 19,
+  /**
+   * An app entry of the floating launcher's fan: its app tile, as the dock's "+" menu and start
+   * page draw it, filling most of the round button.
+   */
+  launcherTile: 28,
   /** The cross on a floating ball's corner that puts it away: a 20px button overhanging the ball. */
   launcherDismiss: 10,
   /** The chevron on the slim handle a put-away floating ball leaves on its edge. */
