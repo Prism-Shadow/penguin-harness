@@ -691,6 +691,12 @@
     @apply gap-2.5 text-sm;
   }
 
+  /* A row of actions that wraps stacks them at one shared width instead of a ragged column; on
+     one line the row is exactly as wide as its buttons, so growing changes nothing. */
+  .pk-empty-content > * > [data-slot="button"] {
+    flex-grow: 1;
+  }
+
   /* MARK: Field */
   .pk-field-set {
     @apply gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3;

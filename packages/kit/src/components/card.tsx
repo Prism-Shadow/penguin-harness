@@ -76,7 +76,7 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-footer"
-      className={cn("pk-card-footer flex flex-wrap items-center", className)}
+      className={cn("pk-card-footer flex flex-wrap-reverse items-center", className)}
       {...props}
     />
   )
