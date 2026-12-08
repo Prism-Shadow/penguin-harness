@@ -97,6 +97,7 @@ export function ComponentPreview({
   align = "center",
   type,
   direction,
+  hideCode,
 }: {
   name: string
   className?: string
@@ -114,36 +115,45 @@ export function ComponentPreview({
   const example = useExample(name)
   const block = type === "block" || isBlockExample(name)
 
+  const stage = block ? (
+    <div className="kit-preview-stage overflow-hidden">
+      <BlockFrame name={name} />
+    </div>
+  ) : (
+    <div
+      dir={direction}
+      className={cn(
+        "kit-preview-stage flex min-h-[22rem] w-full justify-center p-6 sm:p-10",
+        align === "start" ? "items-start" : align === "end" ? "items-end" : "items-center",
+        previewClassName
+      )}
+    >
+      {direction ? (
+        <DirectionProvider direction={direction}>
+          <ExampleView name={name} />
+        </DirectionProvider>
+      ) : (
+        <ExampleView name={name} />
+      )}
+    </div>
+  )
+
+  // hideCode shows the demo alone, without the Preview / Code tabs (as on ui.shadcn.com).
+  if (hideCode) {
+    return (
+      <div className={cn("kit-preview my-6", className)} data-preview={name}>
+        {stage}
+      </div>
+    )
+  }
+
   return (
     <Tabs defaultValue="preview" className={cn("kit-preview my-6 gap-3", className)} data-preview={name}>
       <TabsList variant="line">
         <TabsTrigger value="preview">{t.preview}</TabsTrigger>
         <TabsTrigger value="code">{t.code}</TabsTrigger>
       </TabsList>
-      <TabsContent value="preview">
-        {block ? (
-          <div className="kit-preview-stage overflow-hidden">
-            <BlockFrame name={name} />
-          </div>
-        ) : (
-          <div
-            dir={direction}
-            className={cn(
-              "kit-preview-stage flex min-h-[22rem] w-full justify-center p-6 sm:p-10",
-              align === "start" ? "items-start" : align === "end" ? "items-end" : "items-center",
-              previewClassName
-            )}
-          >
-            {direction ? (
-              <DirectionProvider direction={direction}>
-                <ExampleView name={name} />
-              </DirectionProvider>
-            ) : (
-              <ExampleView name={name} />
-            )}
-          </div>
-        )}
-      </TabsContent>
+      <TabsContent value="preview">{stage}</TabsContent>
       <TabsContent value="code">
         {example?.source ? <CodeView code={example.source} /> : null}
       </TabsContent>
