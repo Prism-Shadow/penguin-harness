@@ -34,18 +34,15 @@ import {
   PluginInstallError,
   pluginsPrefix,
   type NpmRun,
-} from "@prismshadow/penguin-library-plugin/install";
-import {
-  readPackageTarball,
-  readTarballPackageJson,
-} from "@prismshadow/penguin-library-plugin/tarball";
+} from "../src/install.js";
+import { readPackageTarball, readTarballPackageJson } from "../src/tarball.js";
 import {
   indexChannelLookup,
   indexChannelOf,
   type IndexChannel,
   type IndexDocumentEntry,
-} from "@prismshadow/penguin-library-plugin/registry";
-import { installNamedOrChanneled } from "../src/http/routes/plugins-installed.js";
+} from "../src/registry.js";
+import { installNamedOrChanneled } from "../src/routes/plugins-installed.js";
 
 const execFileAsync = promisify(execFile);
 

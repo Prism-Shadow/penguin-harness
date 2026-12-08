@@ -3,6 +3,8 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "paths": {
+      "@prismshadow/penguin-library-http/avatar-limits": ["../http/src/avatar-limits.ts"],
+      "@prismshadow/penguin-library-http/mask": ["../http/src/mask.ts"],
       "@prismshadow/penguin-core": ["../../packages/core/src/index.ts"],
       "@prismshadow/penguin-core/cli": ["../../packages/core/src/cli/index.ts"],
       "@prismshadow/penguin-core/interfaces": ["../../packages/core/src/interfaces/index.ts"],

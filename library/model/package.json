@@ -115,6 +115,26 @@
       "types": "./dist/tool-model-bindings.d.ts",
       "import": "./dist/tool-model-bindings.js"
     },
+    "./models-routes": {
+      "types": "./dist/models-routes.d.ts",
+      "import": "./dist/models-routes.js"
+    },
+    "./model-oauth-routes": {
+      "types": "./dist/model-oauth-routes.d.ts",
+      "import": "./dist/model-oauth-routes.js"
+    },
+    "./platform-auth-routes": {
+      "types": "./dist/platform-auth-routes.d.ts",
+      "import": "./dist/platform-auth-routes.js"
+    },
+    "./modelscope-auth-routes": {
+      "types": "./dist/modelscope-auth-routes.d.ts",
+      "import": "./dist/modelscope-auth-routes.js"
+    },
+    "./tool-model-bindings-routes": {
+      "types": "./dist/tool-model-bindings-routes.d.ts",
+      "import": "./dist/tool-model-bindings-routes.js"
+    },
     "./repos/model-promotions": {
       "types": "./dist/repos/model-promotions.d.ts",
       "import": "./dist/repos/model-promotions.js"
@@ -136,6 +156,7 @@
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/mmsp": "^0.5.12",
     "@prismshadow/penguin-ui": "workspace:*",
+    "hono": "4.13.13",
     "react": "^19.1.0",
     "react-router": "^8.3.0",
     "zustand": "^5.0.15"

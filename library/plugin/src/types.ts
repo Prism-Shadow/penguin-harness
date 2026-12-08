@@ -1112,6 +1112,21 @@ export interface AgentPluginsInstallResponse {
   moduleActions?: PluginModuleAction[];
 }
 
+/** GET /api/projects/:p/agents/:a/mcp-servers: the Agent's MCP servers in config order; DELETE …/mcp-servers/:name removes one (204, 404 `unknown_mcp_server`). */
+export interface AgentMcpServersResponse {
+  servers: AgentMcpServerItem[];
+}
+
+/** GET /api/projects/:p/agents/:a/skills: Skills installed on this Agent. */
+export interface AgentSkillsResponse {
+  skills: SkillMetadataItem[];
+}
+
+/** GET /api/projects/:p/agents/:a/hooks: hook packages installed on this Agent; DELETE …/hooks/:name uninstalls one (204). */
+export interface AgentHooksResponse {
+  hooks: HookItem[];
+}
+
 /** POST /api/projects/:p/plugins/modules `{ plugin }` (any member): enable a plugin's server module, or ask the administrator to. */
 export interface PluginModuleAskRequest {
   /** A library plugin's name: enable its server module, or ask for it. */

@@ -156,6 +156,30 @@
     "./avatar-file": {
       "types": "./dist/avatar-file.d.ts",
       "import": "./dist/avatar-file.js"
+    },
+    "./routes/agents": {
+      "types": "./dist/routes/agents.d.ts",
+      "import": "./dist/routes/agents.js"
+    },
+    "./routes/agent-config": {
+      "types": "./dist/routes/agent-config.d.ts",
+      "import": "./dist/routes/agent-config.js"
+    },
+    "./routes/agent-archive": {
+      "types": "./dist/routes/agent-archive.d.ts",
+      "import": "./dist/routes/agent-archive.js"
+    },
+    "./routes/agent-avatar": {
+      "types": "./dist/routes/agent-avatar.d.ts",
+      "import": "./dist/routes/agent-avatar.js"
+    },
+    "./routes/agent-api": {
+      "types": "./dist/routes/agent-api.d.ts",
+      "import": "./dist/routes/agent-api.js"
+    },
+    "./routes/memory": {
+      "types": "./dist/routes/memory.d.ts",
+      "import": "./dist/routes/memory.js"
     }
   },
   "scripts": {
@@ -167,13 +191,16 @@
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
+    "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "commander": "^13.0.0",
     "fflate": "^0.8.3",
+    "hono": "^4.13.11",
     "react": "^19.1.0",
     "react-router": "^8.3.0",
     "tar": "^7.5.21",
