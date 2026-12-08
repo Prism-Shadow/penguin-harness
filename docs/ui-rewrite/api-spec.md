@@ -1,0 +1,80 @@
+# Kit API contract
+
+The kit's API reference is **shadcn/ui on Base UI** (the `base` registry of shadcn-ui/ui, `apps/v4/registry/bases/base/ui`). Coding agents have seen that API far more often than any other React component API, so every rule below exists to make an agent's first guess correct.
+
+Reviewers check every component against this page. A finding that cites a rule here is an API finding (see review-loop.md).
+
+## 1. Names
+
+1. **A component shadcn/ui has keeps shadcn/ui's name and part names, exactly.** `Dialog`, `DialogTrigger`, `DialogContent`, `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogFooter`, `DialogClose`. No `Modal`, no `ConfirmModal`, no `DialogBody` unless shadcn/ui has it.
+2. **A component only LobeHub UI has keeps Lobe's component name** (`Segmented`, `Toc`, `ElapsedTime`), but its parts and props follow the rules below, not Lobe's antd-shaped props.
+3. **A component only we have** takes the name the AI SDK Elements / shadcn AI anatomy uses where one exists (`Reasoning`, `Tool`, `Confirmation`, `Plan`), otherwise a plain noun (`LogView`, `TitleBar`).
+4. Parts are named `<Component><Part>` and exported flat from the same entry: `import { Tool, ToolHeader, ToolContent } from "@prismshadow/penguin-kit"`. No `Tool.Header` namespaces.
+5. Files are kebab-case, one file per component family: `tool.tsx` exports `Tool`, `ToolHeader`, `ToolContent`, `ToolInput`, `ToolOutput`.
+
+## 2. Composition over configuration
+
+1. **Content is children, not props.** A dialog's buttons are `<DialogFooter><Button/></DialogFooter>`, not `footer={…}` or `confirmLabel="…"`. A menu is `<DropdownMenuItem>` children, not `items={[…]}`.
+2. **A data-driven shortcut is allowed only as an extra, never as the only way.** `Combobox` and `DataTable` take `items` / `columns` because shadcn/ui's do. Nothing else does.
+3. **No boolean-prop modes** (`danger`, `ghost`, `glass`, `shadow`, `block`). A visual mode is a `variant`; a structural mode is a different part. See the `vercel-composition-patterns` skill.
+4. **Polymorphism uses Base UI's `render` prop**, never `asChild`: `<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`. The `shadcn` skill's `base-vs-radix.md` lists the differences agents trip on.
+
+## 3. Props
+
+1. Every part accepts and forwards `className` and the native props of its element (`...props` spread last). Base UI parts accept the Base UI part's props (`DialogPrimitive.Popup.Props`).
+2. **`variant` and `size` only, with shadcn/ui's values.**
+   - Button `variant`: `default | outline | secondary | ghost | destructive | link`. `size`: `default | xs | sm | lg | icon | icon-xs | icon-sm | icon-lg`.
+   - Other components reuse the same words: `variant="destructive"` on `DropdownMenuItem`, `variant="outline"` on `Badge`.
+   - A new variant needs a reason in the component's page and a review.
+3. **Controlled state uses Base UI's names:** `open` / `defaultOpen` / `onOpenChange`, `value` / `defaultValue` / `onValueChange`, `checked` / `onCheckedChange`. Never `onClose`, `setOpen`, `visible`, `onChange` for a non-input.
+4. Event callbacks start with `on`. Boolean props read as adjectives (`disabled`, `required`), never `isDisabled`.
+5. No `style`-shaped convenience props (`width`, `padding`, `gap`, `color`). Callers use `className`.
+
+## 4. Icons
+
+1. Icons are `lucide-react` components, passed as children: `<Button><PlusIcon /> Add</Button>`.
+2. Use the `…Icon` export names (`PlusIcon`, not `Plus`).
+3. The kit sizes icons through CSS (`[&_svg:not([class*='size-'])]:size-4`), so callers never pass a size prop.
+4. Brand and file-type marks live in `FileIcon` and the site's brand set, not in lucide.
+
+## 5. Styling
+
+1. **Structure in TSX, look in the style sheet.** A component's TSX holds only layout and behavior classes plus a hook class `pk-<component>[-<part>]` and `pk-<component>-variant-<v>` / `pk-<component>-size-<s>`. Colors, radius, borders, shadows and density live in the style sheet (`.style-penguin { .pk-button { @apply … } }`). This is shadcn/ui's own split (`cn-*` classes in `registry/styles/style-*.css`), and it is what lets a theme change shape, not only color.
+2. Every part carries `data-slot="<component>-<part>"`. State is styled through Base UI's data attributes (`data-open`, `data-checked`, `data-disabled`, `data-highlighted`), never through classes computed in JS.
+3. Class merging goes through `cn()` (clsx + tailwind-merge), so a caller's `className` wins.
+4. Semantic color tokens only (`bg-primary`, `text-muted-foreground`, `border-border`). No palette utilities (`bg-blue-500`), no hex, no `rgb()` in components.
+5. Variants are declared with `cva`, exported as `<component>Variants` like `buttonVariants`.
+
+## 6. Accessibility and behavior
+
+1. Interaction comes from Base UI. A component never hand-rolls focus trapping, roving focus, typeahead, positioning or dismiss logic that a Base UI part provides.
+2. Every icon-only control has an accessible name (`aria-label` or an `sr-only` span), as shadcn/ui's `DialogClose` does.
+3. Controls keep the default cursor (`cursor: default`), as Tailwind v4 and shadcn/ui do. Links keep the pointer.
+4. Keyboard-triggered actions do not animate (Emil Kowalski, Rauno).
+
+## 7. Copy and i18n
+
+1. The kit holds no product copy. Every user-visible default string (`Close`, `Copy`, `Loading`) comes from `KitProvider`'s `strings`, with English defaults and a Chinese set shipped beside them.
+2. Text never truncates silently: a truncated label gets a tooltip with the full text.
+
+## 8. Files per component
+
+Following LobeHub UI's `AGENTS.md`:
+
+| File | Holds |
+|---|---|
+| `src/components/<name>.tsx` | the component family |
+| `src/styles/<style>/<name>.css` | the look, per style |
+| `site/content/components/<name>.mdx` | the page: preview, usage, examples, API reference |
+| `site/examples/<name>-<example>.tsx` | one file per demo |
+| `test/<name>.test.tsx` | behavior and a11y tests |
+
+## 9. What an API review checks
+
+For each component, the reviewer opens the shadcn/ui source of the same component (or the closest one) and answers:
+
+1. Are the names of the component and every part identical?
+2. Are the props of every part a superset of shadcn/ui's, with the same names and value sets?
+3. Does any content travel through a prop instead of children?
+4. Is there a boolean mode that should be a variant?
+5. Would an agent that only knows shadcn/ui write correct code for this component on the first try? Write the snippet it would write and check it type-checks.
