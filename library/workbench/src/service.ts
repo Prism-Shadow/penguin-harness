@@ -365,7 +365,7 @@ async function loadDefs(
   return root;
 }
 
-@Component()
+@Component({ key: "@prismshadow/penguin-server#WorkbenchService" })
 export class WorkbenchService implements Workbenches {
   @Use() private readonly paths!: Paths;
   @Use() private readonly config!: Config;

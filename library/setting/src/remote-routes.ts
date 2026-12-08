@@ -47,6 +47,7 @@ export function remoteRoutes(deps: { authService: Auth }): Hono<AppEnv> {
 }
 
 @Component({
+  key: "@prismshadow/penguin-server#RemoteRoutes",
   contributes: {
     "HttpModule.routes": [
       { id: "RemoteRoutes.routes", prefix: "/api/remote", auth: "token", order: 55 },

@@ -214,6 +214,7 @@ export function toPluginItem(plugin: LibraryPlugin): PluginItem {
     ...(plugin.license !== undefined ? { license: plugin.license } : {}),
     ...(plugin.homepage !== undefined ? { homepage: plugin.homepage } : {}),
     ...(plugin.repository !== undefined ? { repository: plugin.repository } : {}),
+    ...(plugin.compatible !== undefined ? { compatible: plugin.compatible } : {}),
     skills: plugin.skills.map((skill) => toSkillItem(skill)),
     ...(plugin.workbenches
       ? { workbenches: plugin.workbenches.map(({ name, version }) => ({ name, version })) }

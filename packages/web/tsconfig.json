@@ -75,6 +75,8 @@
       "@prismshadow/penguin-web/test/reply-link": ["./src/lib/reply-link.ts"],
       "@prismshadow/penguin-web/test/sse": ["./src/api/sse.ts"],
       "@prismshadow/penguin-web/test/machines": ["./src/state/machines.tsx"],
+      "@prismshadow/penguin-web/test/ui-strings": ["./src/lib/ui-strings.ts"],
+      "@prismshadow/penguin-web/test/plugin-host": ["./src/web-app/plugin-host.ts"],
       "@prismshadow/penguin-library-session/contract": ["../../library/session/dist/contract.d.ts"]
     }
   },
@@ -84,6 +86,7 @@
     "scripts",
     "vite.config.ts",
     "vitest.config.ts",
-    "../../library/*/src/web/test"
+    "../../library/*/src/web/test",
+    "../../plugins/*/test/web"
   ]
 }

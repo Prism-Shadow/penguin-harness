@@ -62,6 +62,7 @@ export function installRoutes(deps: InstallRouteDeps): Hono<AppEnv> {
  * because a push carries platform + web dist together, so the route and its caller move as one.
  */
 @Component({
+  key: "@prismshadow/penguin-server#InstallRoutes",
   contributes: {
     "HttpModule.routes": [
       {

@@ -23,6 +23,8 @@
  * - Given installed machines, status is probed only when asked, once per round, and a stopped
  *   server or an unreachable machine is an answer; a restart follows an install only where a
  *   server was running, and is done when its App answers, not when its port does.
+ * - Given a successful Windows install and an unreachable status probe, the install job still
+ *   succeeds. On Linux the same probe failure is reported as a restart failure.
  * - Given a connect, the remembered port is the one used, a dead server is started, a live one
  *   is left alone, and a held session is re-held at start() and at the App's boot — never
  *   after a disconnect.
@@ -525,6 +527,54 @@ describe("machines API", () => {
       await admin.post(`/api/projects/${PROJECT}/machines/probe`);
       expect(dialects).toEqual([null, "win32", "win32"]);
     });
+
+    it.each(["win32", "linux"] as const)(
+      "handles an unreachable post-install status probe on %s",
+      async (platform) => {
+        const stopServer = vi.fn(async () => ({ ok: true as const }));
+        const startServer = vi.fn(async () => ({ ok: true as const }));
+        const dialects: (string | null)[] = [];
+        await boot({
+          install: async () => ({
+            kind: "installed",
+            output: "done",
+            identity: { ...IDENTITY, platform },
+          }),
+          probe: async (_target, _layout, _run, dialect) => {
+            dialects.push(dialect ?? null);
+            return {
+              state: {
+                kind: "unreachable" as const,
+                detail: "'sh' is not recognized as an internal or external command",
+              },
+              machineId: null,
+            };
+          },
+          stopServer,
+          startServer,
+        });
+        await admin.post(`/api/projects/${PROJECT}/machines/ssh:nas/install`);
+        await waitFor(() => t.deps.machines.job()?.running === false);
+
+        expect(t.deps.machines.job()?.result).toMatchObject(
+          platform === "win32"
+            ? { ok: true, installed: "installed", version: "9.9.9" }
+            : {
+                ok: false,
+                step: "restart its server",
+                message: expect.stringContaining("restart was not attempted"),
+              },
+        );
+        expect(machinesRepo.get("ssh:nas")).toMatchObject({
+          platform,
+          version: "9.9.9",
+          installedAt: "2026-08-24T12:00:00.000Z",
+        });
+        expect(dialects).toEqual([null, platform]);
+        expect(stopServer).not.toHaveBeenCalled();
+        expect(startServer).not.toHaveBeenCalled();
+      },
+    );
 
     it("re-running an install keeps the machine id the record already carried", async () => {
       await boot({
