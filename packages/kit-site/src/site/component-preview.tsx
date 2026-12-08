@@ -1,5 +1,13 @@
 import * as React from "react"
-import { cn, Tabs, TabsContent, TabsList, TabsTrigger, Toaster } from "@prismshadow/penguin-kit"
+import {
+  cn,
+  DirectionProvider,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Toaster,
+} from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
 import { usePrefs } from "./prefs"
@@ -88,6 +96,7 @@ export function ComponentPreview({
   previewClassName,
   align = "center",
   type,
+  direction,
 }: {
   name: string
   className?: string
@@ -95,6 +104,8 @@ export function ComponentPreview({
   align?: "center" | "start" | "end"
   /** `block` renders the demo in an iframe; implied for demos that need the whole viewport. */
   type?: "block"
+  /** Renders the stage in this direction: sets `dir` on it and wraps it in a `DirectionProvider`. */
+  direction?: "ltr" | "rtl"
   hideCode?: boolean
   description?: string
 }) {
@@ -116,13 +127,20 @@ export function ComponentPreview({
           </div>
         ) : (
           <div
+            dir={direction}
             className={cn(
               "kit-preview-stage flex min-h-[22rem] w-full justify-center p-6 sm:p-10",
               align === "start" ? "items-start" : align === "end" ? "items-end" : "items-center",
               previewClassName
             )}
           >
-            <ExampleView name={name} />
+            {direction ? (
+              <DirectionProvider direction={direction}>
+                <ExampleView name={name} />
+              </DirectionProvider>
+            ) : (
+              <ExampleView name={name} />
+            )}
           </div>
         )}
       </TabsContent>
