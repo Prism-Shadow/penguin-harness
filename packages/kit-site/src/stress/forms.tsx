@@ -50,7 +50,7 @@ const normal = {
     },
     disabled: { label: "Model", value: "Claude Opus 5.5", description: "Set by your organization." },
     search: { placeholder: "Search sessions…", results: "12 results" },
-    url: { prefix: "https://", value: "penguin.ooo", suffix: ".com" },
+    url: { label: "Gateway URL", prefix: "https://", value: "penguin.ooo", suffix: ".com" },
     composer: { placeholder: "Ask the agent to change something…", attach: "Attach", send: "Send", hint: "⌘↵ to send" },
     permissions: {
       legend: "Permissions",
@@ -93,7 +93,7 @@ const normal = {
     },
     disabled: { label: "模型", value: "Claude Opus 5.5", description: "由你的组织设置。" },
     search: { placeholder: "搜索会话…", results: "12 条结果" },
-    url: { prefix: "https://", value: "penguin.ooo", suffix: ".com" },
+    url: { label: "网关地址", prefix: "https://", value: "penguin.ooo", suffix: ".com" },
     composer: { placeholder: "让智能体修改点什么…", attach: "附件", send: "发送", hint: "⌘↵ 发送" },
     permissions: {
       legend: "权限",
@@ -146,7 +146,7 @@ const worst: Record<"en" | "zh", Copy> = {
     },
     disabled: { label: "Model", value: "claude-opus-5-5-20261201-preview-extended-thinking-1m-context", description: "Set by Northwind Industries Holdings (EMEA, APAC and Americas) on 2026-12-09." },
     search: { placeholder: "Search 1,234,567 sessions by title, branch, machine or model…", results: "1,234,567 results" },
-    url: { prefix: "https://", value: "northwind-industries-holdings-agent-gateway.internal.example.com/v1/sessions", suffix: ".example.com" },
+    url: { label: "Gateway URL", prefix: "https://", value: "northwind-industries-holdings-agent-gateway.internal.example.com/v1/sessions", suffix: ".example.com" },
     composer: { placeholder: "Refactor every settings form in packages/web to use the new Field component and keep the tests green…", attach: "Attach a file or folder", send: "Send", hint: "⌘↵ to send, ⇧↵ for a new line" },
     permissions: {
       legend: "Permissions for agents running on gpu-runner-eu-central-1-spot-instance-7f3a9c",
@@ -189,7 +189,7 @@ const worst: Record<"en" | "zh", Copy> = {
     },
     disabled: { label: "模型", value: "claude-opus-5-5-20261201-preview-extended-thinking-1m-context", description: "由 Northwind Industries Holdings（欧洲、亚太和美洲区）于 2026-12-09 设置。" },
     search: { placeholder: "按标题、分支、机器或模型搜索 1,234,567 个会话…", results: "1,234,567 条结果" },
-    url: { prefix: "https://", value: "northwind-industries-holdings-agent-gateway.internal.example.com/v1/sessions", suffix: ".example.com" },
+    url: { label: "网关地址", prefix: "https://", value: "northwind-industries-holdings-agent-gateway.internal.example.com/v1/sessions", suffix: ".example.com" },
     composer: { placeholder: "把 packages/web 里的所有设置表单改成新的 Field 组件，并保证测试全部通过…", attach: "添加文件或文件夹", send: "发送", hint: "⌘↵ 发送，⇧↵ 换行" },
     permissions: {
       legend: "在 gpu-runner-eu-central-1-spot-instance-7f3a9c 上运行的智能体的权限",
@@ -203,7 +203,7 @@ const worst: Record<"en" | "zh", Copy> = {
     checks: {
       legend: "通知我",
       items: ["会话需要我或 Northwind Industries Holdings 安全审查组中任何人批准时", "✓", `机器离线时（${EMAIL}）`],
-      invalid: "请在 3 个选项中至少选择一项，或在“设置 → 通知”中关闭此工作区的通知。",
+      invalid: "请在 3 个选项中至少选择一项，或在「设置 → 通知」中关闭此工作区的通知。",
     },
     radios: {
       legend: "批准模式",
@@ -277,7 +277,7 @@ export default function FormsStress() {
               <InputGroupAddon>
                 <InputGroupText>{c.url.prefix}</InputGroupText>
               </InputGroupAddon>
-              <InputGroupInput defaultValue={c.url.value} />
+              <InputGroupInput aria-label={c.url.label} defaultValue={c.url.value} />
               <InputGroupAddon align="inline-end">
                 <InputGroupText>{c.url.suffix}</InputGroupText>
               </InputGroupAddon>
@@ -286,13 +286,13 @@ export default function FormsStress() {
               <InputGroupAddon>
                 <KeyRoundIcon />
               </InputGroupAddon>
-              <InputGroupInput defaultValue={c.key.value} aria-invalid className="font-mono" />
+              <InputGroupInput aria-label={c.key.label} defaultValue={c.key.value} aria-invalid className="font-mono" />
             </InputGroup>
             <InputGroup>
               <InputGroupAddon>
                 <FolderIcon />
               </InputGroupAddon>
-              <InputGroupInput defaultValue={c.dir.value} disabled />
+              <InputGroupInput aria-label={c.dir.label} defaultValue={c.dir.value} disabled />
             </InputGroup>
           </div>
           <InputGroup>
@@ -378,7 +378,7 @@ export default function FormsStress() {
             <Field key={i}>
               <div className="flex items-baseline justify-between gap-3">
                 <FieldLabel>{s.label}</FieldLabel>
-                <span className="text-muted-foreground shrink-0 text-sm tabular-nums">
+                <span className="text-muted-foreground shrink-0 text-sm">
                   {s.value.map((v) => fmt(v) + s.unit).join(" – ")}
                 </span>
               </div>
