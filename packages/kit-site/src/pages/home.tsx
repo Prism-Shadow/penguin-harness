@@ -16,10 +16,10 @@ export function HomePage() {
         </h1>
         <p className="text-muted-foreground mt-4 max-w-2xl text-base text-pretty md:text-lg">{t.heroLead}</p>
         <div className="mt-7 flex flex-wrap gap-2">
-          <Button size="lg" render={<Link to="/docs" />}>
+          <Button size="lg" nativeButton={false} render={<Link to="/docs" />}>
             {t.heroPrimary}
           </Button>
-          <Button size="lg" variant="outline" render={<Link to="/docs/components" />}>
+          <Button size="lg" variant="outline" nativeButton={false} render={<Link to="/docs/components" />}>
             {t.heroSecondary}
           </Button>
         </div>

@@ -58,7 +58,7 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
         {prev || next ? (
           <nav className="mt-16 flex items-center justify-between border-t pt-6">
             {prev ? (
-              <Button variant="ghost" render={<Link to={`/docs/components/${prev.slug}`} />}>
+              <Button variant="ghost" nativeButton={false} render={<Link to={`/docs/components/${prev.slug}`} />}>
                 <ChevronLeftIcon />
                 {prev.title}
               </Button>
@@ -66,7 +66,7 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
               <span />
             )}
             {next ? (
-              <Button variant="ghost" render={<Link to={`/docs/components/${next.slug}`} />}>
+              <Button variant="ghost" nativeButton={false} render={<Link to={`/docs/components/${next.slug}`} />}>
                 {next.title}
                 <ChevronRightIcon />
               </Button>
