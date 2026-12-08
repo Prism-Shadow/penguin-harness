@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ChevronsUpDown } from "lucide-react"
+import { ChevronsUpDownIcon } from "lucide-react"
 
 import { Button } from "@prismshadow/penguin-kit"
 import {
@@ -20,11 +20,11 @@ export default function CollapsibleDemo() {
       className="flex w-[350px] flex-col gap-2"
     >
       <div className="flex items-center justify-between gap-4 px-4">
-        <h4 className="text-sm font-semibold">Order #4189</h4>
+        <h3 className="text-sm font-semibold">Order #4189</h3>
         <CollapsibleTrigger
           render={<Button variant="ghost" size="icon" className="size-8" />}
         >
-          <ChevronsUpDown />
+          <ChevronsUpDownIcon />
           <span className="sr-only">Toggle details</span>
         </CollapsibleTrigger>
       </div>

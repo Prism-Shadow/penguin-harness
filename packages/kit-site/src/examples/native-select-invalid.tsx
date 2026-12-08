@@ -5,7 +5,7 @@ import {
 
 export function NativeSelectInvalid() {
   return (
-    <NativeSelect aria-invalid="true">
+    <NativeSelect aria-label="Role" aria-invalid="true">
       <NativeSelectOption value="">Error state</NativeSelectOption>
       <NativeSelectOption value="apple">Apple</NativeSelectOption>
       <NativeSelectOption value="banana">Banana</NativeSelectOption>

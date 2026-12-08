@@ -10,7 +10,7 @@ import {
 
 export function InputOTPFourDigits() {
   return (
-    <InputOTP maxLength={4} pattern={REGEXP_ONLY_DIGITS}>
+    <InputOTP aria-label="PIN" maxLength={4} pattern={REGEXP_ONLY_DIGITS}>
       <InputOTPGroup>
         <InputOTPSlot index={0} />
         <InputOTPSlot index={1} />

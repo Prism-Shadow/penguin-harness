@@ -70,6 +70,7 @@ export function CheckboxInTable() {
         <TableRow>
           <TableHead className="w-8">
             <Checkbox
+              aria-label="Select all rows"
               id="select-all-checkbox"
               name="select-all-checkbox"
               checked={selectAll}
@@ -89,6 +90,7 @@ export function CheckboxInTable() {
           >
             <TableCell>
               <Checkbox
+                aria-label={`Select ${row.name}`}
                 id={`row-${row.id}-checkbox`}
                 name={`row-${row.id}-checkbox`}
                 checked={selectedRows.has(row.id)}

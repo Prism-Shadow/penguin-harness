@@ -14,6 +14,7 @@ export default function InputOTPControlled() {
   return (
     <div className="space-y-2">
       <InputOTP
+        aria-label="One-time code"
         maxLength={6}
         value={value}
         onChange={(value) => setValue(value)}
