@@ -375,7 +375,7 @@ describe("the market row's one action", () => {
     };
     const html = card(row, true, market);
     expect(text(html)).toContain(en.plugins.market.cannotRunHere);
-    expect(html).toContain(`title="${en.plugins.runsPartly("needs a newer sandbox")}"`);
+    expect(html).toContain(`data-tooltip="${en.plugins.runsPartly("needs a newer sandbox")}"`);
   });
 
   it("keeps the same one action on the card view", () => {

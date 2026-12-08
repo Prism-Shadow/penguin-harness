@@ -1173,7 +1173,7 @@ export function PluginCard(props: PluginCardProps) {
                   note === undefined ? (
                     metaWords.join(" · ")
                   ) : (
-                    <span title={note} data-tooltip-extra>
+                    <span data-tooltip={note}>
                       {metaWords.join(" · ")}
                     </span>
                   ),
