@@ -349,7 +349,7 @@ export function InstallGuide(props: InstallGuideProps) {
                   key={t.key}
                   className={t.held !== null && t.machine !== null ? "opacity-60" : ""}
                 >
-                  <label className="flex items-center gap-2.5 px-3 py-2">
+                  <label className="flex items-center gap-2 px-3 py-2">
                     <Checkbox
                       checked={t.installed || chosen.includes(t.key)}
                       disabled={t.installed || t.held !== null}

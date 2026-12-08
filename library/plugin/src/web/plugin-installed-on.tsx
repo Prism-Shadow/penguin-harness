@@ -70,7 +70,7 @@ export function InstalledOnSection({
             return (
               <li
                 key={row.key}
-                className={`flex flex-wrap items-center gap-x-2.5 gap-y-1.5 px-3 py-2 text-sm ${
+                className={`flex flex-wrap items-center gap-x-2 gap-y-1.5 px-3 py-2 text-sm ${
                   row.held !== null && row.machine !== null ? "opacity-60" : ""
                 }`}
               >

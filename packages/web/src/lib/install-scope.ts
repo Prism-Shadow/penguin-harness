@@ -300,6 +300,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "How the Plugins page groups its cards (category, status, contents or none) — the MODE, valid against any root.",
   },
   {
+    kind: "family",
+    key: "penguin.pluginInstalls.",
+    scope: "install",
+    why: "Which Agents took which plugins and when, per Project (plugin install-history.ts): the market's Open and the install guide's default location read it, and its Agent and Project ids are this data root's.",
+  },
+  {
     kind: "exact",
     key: "penguin.pluginsLayout",
     scope: "browser",
