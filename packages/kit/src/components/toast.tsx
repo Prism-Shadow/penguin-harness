@@ -202,7 +202,7 @@ function ToastTitle({ className, ...props }: ToastPrimitive.Title.Props) {
   return (
     <ToastPrimitive.Title
       data-slot="toast-title"
-      className={cn("text-sm font-medium", className)}
+      className={cn("text-sm font-medium wrap-anywhere", className)}
       {...props}
     />
   )
@@ -215,7 +215,7 @@ function ToastDescription({
   return (
     <ToastPrimitive.Description
       data-slot="toast-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("text-sm text-muted-foreground wrap-anywhere", className)}
       {...props}
     />
   )
@@ -230,7 +230,7 @@ function ToastAction({
     <ToastPrimitive.Action
       data-slot="toast-action"
       render={render}
-      className={cn("shrink-0", className)}
+      className={cn("max-w-1/2 shrink-0", className)}
       {...props}
     />
   )
@@ -330,7 +330,8 @@ function ToastList({
         ) : (
           <ToastContent>
             <ToastIcon type={toastItem.type} />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
+            {/* A long message scrolls inside the toast instead of pushing it past the viewport. */}
+            <div className="no-scrollbar scroll-fade-y flex max-h-[min(40vh,12rem)] min-w-0 flex-1 flex-col gap-1 overflow-y-auto">
               <ToastTitle />
               <ToastDescription>
                 {data?.[GENERIC_ERROR] === true && toastItem.type === "error"
