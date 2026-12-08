@@ -2,7 +2,7 @@ import type { Lang } from "./prefs"
 
 const en = {
   siteName: "Penguin Kit",
-  nav: { docs: "Docs", components: "Components", blocks: "Blocks", charts: "Charts", tokens: "Tokens", colors: "Colors" },
+  nav: { docs: "Docs", components: "Components", tokens: "Tokens" },
   search: "Search docs…",
   searchEmpty: "No results.",
   getStarted: "Get Started",
@@ -34,7 +34,7 @@ export type Strings = typeof en
 
 const zh: Strings = {
   siteName: "Penguin Kit",
-  nav: { docs: "文档", components: "组件", blocks: "区块", charts: "图表", tokens: "设计变量", colors: "色板" },
+  nav: { docs: "文档", components: "组件", tokens: "设计变量" },
   search: "搜索文档…",
   searchEmpty: "没有结果。",
   getStarted: "开始",

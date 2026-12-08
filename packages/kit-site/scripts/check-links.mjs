@@ -5,7 +5,7 @@
  *   node packages/kit-site/scripts/check-links.mjs
  *
  * Scans every MDX page under src/content and the site's own TSX (src/main.tsx, src/site, src/pages,
- * src/cards) for internal links: `](/…)`, `href="/…"` and `to="/…"`. Code fences and inline code in
+ * src/cards) for internal links: `](/…)`, `href="/…"`, `to="/…"` and `{ to: "/…" }` objects. Code fences and inline code in
  * MDX are skipped, since they show code rather than link. Demos (src/examples) are skipped too: their
  * hrefs are sample data.
  *
@@ -73,7 +73,7 @@ const blank = (s) => s.replace(/[^\n]/g, " ");
 const stripCode = (s) =>
   s.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, blank).replace(/`[^`\n]*`/g, blank);
 
-const linkRes = [/\]\((\/[^)\s]*)/g, /\bhref="(\/[^"]*)"/g, /\bto="(\/[^"]*)"/g];
+const linkRes = [/\]\((\/[^)\s]*)/g, /\bhref="(\/[^"]*)"/g, /\bto="(\/[^"]*)"/g, /\b(?:to|href):\s*"(\/[^"]*)"/g];
 const problems = [];
 let count = 0;
 for (const file of files) {

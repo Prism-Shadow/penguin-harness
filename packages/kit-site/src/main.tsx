@@ -70,7 +70,6 @@ function App() {
             <Route element={<SiteLayout />}>
               <Route index element={<HomePage />} />
               <Route path="/tokens" element={<TokensPage />} />
-              <Route path="/colors" element={<TokensPage />} />
               <Route element={<DocsLayout />}>
                 <Route path="/docs" element={<DocsPage kind="doc" />} />
                 <Route path="/docs/components" element={<ComponentsIndex />} />

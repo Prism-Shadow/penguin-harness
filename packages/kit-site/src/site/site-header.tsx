@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Link, NavLink, useNavigate } from "react-router"
+import { Link, NavLink, useLocation, useNavigate } from "react-router"
 import { LanguagesIcon, MenuIcon, MoonIcon, SearchIcon, SunIcon } from "lucide-react"
 import {
   Button,
@@ -101,15 +101,13 @@ function SearchCommand() {
 
 export function SiteHeader() {
   const { lang, setLang, mode, setMode } = usePrefs()
+  const { pathname } = useLocation()
   const t = strings[lang]
   const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark")
   const nav = [
-    { to: "/docs", label: t.nav.docs, end: true },
+    { to: "/docs", label: t.nav.docs },
     { to: "/docs/components", label: t.nav.components },
-    { to: "/blocks", label: t.nav.blocks },
-    { to: "/charts", label: t.nav.charts },
     { to: "/tokens", label: t.nav.tokens },
-    { to: "/colors", label: t.nav.colors },
   ]
 
   return (
@@ -133,11 +131,11 @@ export function SiteHeader() {
             <NavLink
               key={n.to}
               to={n.to}
-              end={n.end}
               className={({ isActive }) =>
                 cn(
                   "kit-nav-link relative rounded-md px-2.5 py-1.5 text-sm transition-colors",
-                  isActive
+                  // Docs owns every /docs page except the components section, which has its own tab.
+                  isActive && !(n.to === "/docs" && pathname.startsWith("/docs/components"))
                     ? "text-foreground after:bg-brand font-medium after:absolute after:inset-x-2.5 after:-bottom-[13px] after:h-0.5 after:rounded-full"
                     : "text-muted-foreground hover:text-foreground"
                 )
