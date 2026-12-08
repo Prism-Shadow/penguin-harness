@@ -55,3 +55,5 @@ Each page is reachable in every combination the review loop screenshots, through
 `worst=1` swaps demo data for the worst case (long names, unbreakable strings, empty sets, huge numbers, Chinese and emoji), as the `break-ui` skill does.
 
 There is also a bare route `/view/<name>-<example>` that renders one example alone on a blank page, for focused screenshots, like shadcn/ui's `(view)` route.
+
+The copyable demos stay English with tidy data, like ui.shadcn.com's. CJK fit and worst-case data are reviewed on the **stress pages** instead: bare routes `/stress` (index) and `/stress/<page>` (`src/stress/<page>.tsx`), each rendering a component family in its realistic states with Chinese and English product copy, and the `break-ui` worst case under `worst=1`. Popups that position against the viewport (dialogs, sheets, menus, select lists, tooltips, toasts) are held open inside an iframe of the same page (`?only=<section>`), so several can be open at once. `shots.mjs --pages stress` shoots them all.
