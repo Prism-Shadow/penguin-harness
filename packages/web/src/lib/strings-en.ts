@@ -5708,6 +5708,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The new-chat draft's Files panel and its toggle, while the Workspace is a temporary one. */
     draftTemporary:
       "A temporary workspace is created with the first message. Choose a folder to browse its files.",
+    /** Under the machine's cover over a folder browser in a dialog: the part files, the Workspace picker. */
+    machineAwayNote: "They'll show up as soon as it's back.",
   },
 
   usage: {

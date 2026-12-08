@@ -213,6 +213,17 @@ async function failureOf(
   return new ApiError(response.status, code, message, retryAfterSeconds, details);
 }
 
+/**
+ * The ApiError a non-2xx Response stands for, for a caller that fetched a URL itself (a file read
+ * whose headers it needs): read as {@link apiFetch} reads one, the machine it went to taken from
+ * the URL's `/server/<id>/` prefix.
+ */
+export function responseFailure(response: Response, url: string): Promise<ApiError> {
+  const path = url.split("?")[0] ?? url;
+  const machine = /^\/server\/([^/]+)\//.exec(path);
+  return failureOf(response, path, machine === null ? null : decodeURIComponent(machine[1]!));
+}
+
 /** Makes an API request; non-2xx responses uniformly throw ApiError; 204/empty body returns undefined. */
 export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {
   return (await apiFetchWithMeta<T>(path, options)).data;
