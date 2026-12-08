@@ -57,8 +57,9 @@ export function DocsNav() {
 }
 
 export function DocsSidebar() {
+  const { lang } = usePrefs()
   return (
-    <aside className="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-60 shrink-0 overflow-y-auto py-6 pr-4 lg:block">
+    <aside aria-label={strings[lang].docsAside} className="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-60 shrink-0 overflow-y-auto py-6 pr-4 lg:block">
       <DocsNav />
     </aside>
   )

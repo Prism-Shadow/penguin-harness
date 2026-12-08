@@ -50,8 +50,8 @@ export function DocsToc({ deps }: { deps: unknown }) {
     <nav aria-label={strings[lang].onThisPage} className="text-[13px]">
       <h2 className="text-muted-foreground mb-2 text-xs font-medium">{strings[lang].onThisPage}</h2>
       <ul className="flex flex-col gap-1.5">
-        {items.map((i) => (
-          <li key={i.id} className={cn(i.level === 3 && "pl-3")}>
+        {items.map((i, n) => (
+          <li key={`${n}-${i.id}`} className={cn(i.level === 3 && "pl-3")}>
             <a
               href={`#${i.id}`}
               className={cn(

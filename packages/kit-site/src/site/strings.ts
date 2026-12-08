@@ -22,6 +22,7 @@ const en = {
   menu: "Menu",
   mainNav: "Main",
   docsNav: "Docs",
+  docsAside: "Documentation",
   heroTitle: "The interface kit for agent tools",
   heroLead:
     "Base UI components with the shadcn/ui API your agents already know, in the PenguinHarness design language. Dense where it needs to be, calm everywhere else.",
@@ -53,6 +54,7 @@ const zh: Strings = {
   menu: "菜单",
   mainNav: "主导航",
   docsNav: "文档导航",
+  docsAside: "文档",
   // keep-all on the hero only breaks at spaces and the zero-width space, so 打造 stays whole.
   heroTitle: "为 Agent 工具\u200b打造的界面组件库",
   heroLead:

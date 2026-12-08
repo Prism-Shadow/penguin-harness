@@ -54,6 +54,9 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
           <h1 className="font-heading text-3xl font-semibold tracking-tight">{fm.title}</h1>
           {fm.description ? <p className="text-muted-foreground mt-2 text-base">{fm.description}</p> : null}
         </header>
+        {/* A component page opens on its preview, before any h2: name that section so a demo's own
+            headings (AccordionHeader is an h3) do not skip a level. */}
+        {kind === "component" ? <h2 className="sr-only">{t.preview}</h2> : null}
         <Content components={mdxComponents} />
         {prev || next ? (
           <nav className="mt-16 flex items-center justify-between border-t pt-6">
@@ -75,7 +78,7 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
         ) : null}
         <span className="sr-only">{t.siteName}</span>
       </article>
-      <aside className="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-52 shrink-0 overflow-y-auto py-10 xl:block">
+      <aside aria-label={t.onThisPage} className="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-52 shrink-0 overflow-y-auto py-10 xl:block">
         <DocsToc deps={slug} />
       </aside>
     </div>
