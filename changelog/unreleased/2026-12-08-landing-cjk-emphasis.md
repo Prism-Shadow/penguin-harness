@@ -3,6 +3,7 @@
 - **Date:** 2026-12-08
 - **Type:** fix
 - **Scope:** `landing`, `docs`, `ui`
+- **PR:** [#2078](https://github.com/Prism-Shadow/penguin-harness/pull/2078)
 
 [中文版](2026-12-08-landing-cjk-emphasis.zh.md)
 
