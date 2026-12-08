@@ -32,7 +32,7 @@ import {
   mountAgentApp,
   whereIs,
 } from "./helpers/agent-app";
-import { button, click, menuItem, run, unmountAll } from "./helpers/dom";
+import { button, click, menuItem, pressEscape, run, unmountAll } from "./helpers/dom";
 
 const page = (id: string, key: string, title: string) => ({
   id: `${id}.${key}`,
@@ -222,6 +222,11 @@ const rows = () =>
 /** Opens a row's menu from its "more" button. */
 const openMenu = (appKey: string) =>
   click(row(appKey)!.closest("li")!.querySelector(`button[aria-label="${en.chat.moreActions}"]`)!);
+/** A row's close button, always shown at its end. */
+const closeOf = (appKey: string) =>
+  row(appKey)!
+    .closest("li")!
+    .querySelector<HTMLButtonElement>(`button[aria-label="${en.common.close}"]`)!;
 const menuLabels = () =>
   [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map((item) =>
     item.textContent?.trim(),
@@ -318,11 +323,11 @@ it("minimizes a restored workspace window back to its remaining conversation", a
   await until(() => frameOf("Board") !== null);
   const frame = frameOf("Board");
   await pageAction("Board", en.appCenter.windowMinimize);
-  await pageAction("Board", en.pageWorkspace.restore);
+  await click(row(key("board"))!);
   await pageAction("Board", en.appCenter.windowMinimize);
   expect(whereIs(router)).toBe(HERE);
   expect(frame?.isConnected).toBe(true);
-  await pageAction("Board", en.pageWorkspace.restore);
+  await click(row(key("board"))!);
   await pageAction("Board", en.common.close);
   expect(whereIs(router)).toBe(HERE);
   expect(frame?.isConnected).toBe(false);
@@ -363,18 +368,52 @@ it("keeps the open app when changing Agents and leaves the next Agent's unopened
   await until(() => rows().includes(running("Board", "Helper")));
   expect(rows()).toEqual([running("Board", "Helper")]);
   await openMenu(key("board"));
-  expect(menuLabels()).toEqual([
-    en.pageWorkspace.restore,
-    en.pageWorkspace.separate,
-    en.appCenter.windowFullScreen,
+  // Minimized, the row's menu holds full screen and reload alone; the row brings it back.
+  expect(menuLabels()).toEqual([en.sidebarApps.fullScreen, en.sidebarApps.reload]);
+});
+
+it("offers full screen, reload and minimize in the row's menu and on a right-click, and closes from its ×", async () => {
+  const { router } = await open([workbench("board")]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const item = row(key("board"))!.closest("li")!;
+  const controls = [...item.querySelectorAll("button")].slice(1);
+  // The close button is the row's last control, after the "more" button the hover reveals.
+  expect(controls.map((b) => b.getAttribute("aria-label"))).toEqual([
+    en.chat.moreActions,
     en.common.close,
-    // The pane draws nothing above the app, so the row's menu manages the workbench too.
-    en.workbenches.reload,
-    en.workbenches.historyAction,
-    en.workbenches.exportWorkbench,
-    en.sidebarApps.viewInSettings,
-    en.workbenches.removeWorkbench,
   ]);
+  const expected = [en.sidebarApps.fullScreen, en.sidebarApps.reload, en.appCenter.windowMinimize];
+  await openMenu(key("board"));
+  expect(menuLabels()).toEqual(expected);
+  await pressEscape();
+  await run(() =>
+    row(key("board"))!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+    ),
+  );
+  expect(menuLabels()).toEqual(expected);
+  await pressEscape();
+
+  await click(controls[1]!);
+  expect(whereIs(router)).toBe(HERE);
+  expect(windowOf("Board")).toBeNull();
+  expect(group()).toBeNull();
+});
+
+it("reloads the app from its row's menu: the same window loads its page afresh", async () => {
+  await open([workbench("board")]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const frame = frameOf("Board")!;
+  const src = frame.getAttribute("src");
+
+  await pageAction("Board", en.sidebarApps.reload);
+  await until(() => frameOf("Board") !== null && frameOf("Board") !== frame);
+  expect(frame.isConnected).toBe(false);
+  expect(frameOf("Board")!.getAttribute("src")).toBe(src);
+  expect(reachable(frameOf("Board")!)).toBe(true);
+  expect(rows()).toEqual([`${running("Board")} (lit)`]);
 });
 
 it("keeps remote and local pages with the same Agent and workbench ID distinct", async () => {
@@ -395,8 +434,7 @@ it("keeps remote and local pages with the same Agent and workbench ID distinct",
   await until(() => row(key("board")) !== null);
   await click(button("Switch"));
   expect(rows()).toHaveLength(2);
-  await openMenu(remote);
-  await click(menuItem(en.common.close));
+  await click(closeOf(remote));
   expect(row(remote)).toBeNull();
   expect(row(key("board"))).not.toBeNull();
   expect(server.writes().filter((request) => request.path.endsWith("/sidebar"))).toEqual([]);
@@ -463,11 +501,9 @@ it("lists each opened native app once in Apps and restores its last address", as
   await click(menuItem(en.appCenter.windowMinimize));
   expect(whereIs(router)).not.toContain("/plugins");
   expect(row(app)?.getAttribute("aria-current")).toBeNull();
-  await openMenu(app);
-  await click(menuItem(en.pageWorkspace.restore));
+  await click(row(app)!);
   expect(whereIs(router)).toBe("/plugins?tab=installed");
-  await openMenu(app);
-  await click(menuItem(en.common.close));
+  await click(closeOf(app));
   expect(row(app)).toBeNull();
   await run(() => router.navigate("/apps"));
   expect(document.querySelector(`li[data-app="${app}"]`)).not.toBeNull();

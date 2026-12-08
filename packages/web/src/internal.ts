@@ -241,6 +241,7 @@ export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
 export * from "./lib/page-slot";
 export * from "./lib/page-workspace-context";
+export * from "./lib/page-reload";
 export {
   BUILTIN_PRESETS,
   PERMISSION_LEVEL_GLYPH,

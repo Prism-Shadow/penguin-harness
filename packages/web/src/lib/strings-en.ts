@@ -1240,8 +1240,6 @@ export const en: Strings = {
     empty: "This Agent has no workbenches to open.",
   },
   sidebarApps: {
-    moveUp: "Move up",
-    moveDown: "Move down",
     search: "Search apps",
     sort: "Sort apps",
     noMatches: "No matching apps",
@@ -1249,7 +1247,8 @@ export const en: Strings = {
     title: "Apps",
     manage: "Manage apps",
     open: "Open",
-    viewInSettings: "View in agent settings",
+    fullScreen: "Full screen",
+    reload: "Reload",
     rowName: (title: string, agent: string | null, state: string | null) =>
       [title, agent === null ? null : `from ${agent}`, state].filter((s) => s !== null).join(", "),
   },

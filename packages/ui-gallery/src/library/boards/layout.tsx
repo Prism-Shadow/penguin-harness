@@ -326,20 +326,32 @@ export function LayoutBoard() {
                       build={app.build}
                       menuActions={[
                         {
-                          id: frontApp === app.key ? "minimize" : "restore",
-                          label: frontApp === app.key ? t.appsMinimize : t.appsRestore,
-                          glyph: frontApp === app.key ? ICONS.minus : ICONS.appWindow,
-                          onSelect: () => setFrontApp(frontApp === app.key ? null : app.key),
+                          id: "fullscreen",
+                          label: t.appsFullScreen,
+                          glyph: ICONS.cornersOut,
+                          onSelect: () => setFrontApp(app.key),
                         },
                         {
-                          id: "settings",
-                          label: t.appsSettings,
-                          glyph: ICONS.gear,
+                          id: "reload",
+                          label: t.appsReload,
+                          glyph: ICONS.refresh,
                           onSelect: () => {},
                         },
+                        ...(frontApp === app.key
+                          ? [
+                              {
+                                id: "minimize",
+                                label: t.appsMinimize,
+                                glyph: ICONS.minus,
+                                onSelect: () => setFrontApp(null),
+                              },
+                            ]
+                          : []),
                       ]}
                       moreLabel={t.appsMore}
+                      closeLabel={t.appsClose}
                       onOpen={() => setFrontApp(app.key)}
+                      onClose={() => setFrontApp(frontApp === app.key ? null : frontApp)}
                     />
                   );
                 })}

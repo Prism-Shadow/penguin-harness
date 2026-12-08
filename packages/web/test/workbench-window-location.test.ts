@@ -232,7 +232,7 @@ it("opens full screen at the page's place, keeps its moves there, and comes back
   const app = await openWindow();
   await post(app, { type: "penguin:location", at: "/r1?tab=a" });
 
-  await pageAction("Board", en.appCenter.windowFullScreen);
+  await pageAction("Board", en.sidebarApps.fullScreen);
   expect(whereIs(router)).toBe(fullPageAt("/r1?tab=a"));
   await until(() => bareFrame() !== null);
   expect(bareFrame()!.getAttribute("src")).toBe(`${srcOf("main")}#/r1?tab=a`);

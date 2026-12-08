@@ -197,6 +197,8 @@ it("keeps a contributed app in Apps until its window closes", async () => {
     );
     await click(menuItem(label));
   };
+  const close = () =>
+    click(rows()[0]!.closest("li")!.querySelector(`button[aria-label="${en.common.close}"]`)!);
   expect(rows()).toHaveLength(0);
   const documentFrame = await openWindow();
   await post(documentFrame, { type: "penguin:location", at: "/quarter" });
@@ -205,10 +207,11 @@ it("keeps a contributed app in Apps until its window closes", async () => {
   await action(en.appCenter.windowMinimize);
   expect(rows()).toHaveLength(1);
   expect(reachable(documentFrame)).toBe(false);
-  await action(en.pageWorkspace.restore);
+  // The row brings the window back.
+  await click(rows()[0]!);
   expect(whereIs(router)).toBe(windowAt("/quarter"));
   expect(frame()).toBe(documentFrame);
-  await action(en.common.close);
+  await close();
   expect(rows()).toHaveLength(0);
   expect(documentFrame.isConnected).toBe(false);
   expect(tile()).not.toBeNull();
@@ -304,7 +307,7 @@ it("opens full screen as the same document with no window, at the page's place, 
   const app = await openWindow();
   await post(app, { type: "penguin:location", at: "/r1?tab=a" });
 
-  await pageAction("Reports", en.appCenter.windowFullScreen);
+  await pageAction("Reports", en.sidebarApps.fullScreen);
   const fullPage = `/app/${PROJECT_ID}/system_agent/reports?${new URLSearchParams({ at: "/r1?tab=a" })}`;
   expect(whereIs(router)).toBe(fullPage);
   await until(() => bareFrame() !== null);
