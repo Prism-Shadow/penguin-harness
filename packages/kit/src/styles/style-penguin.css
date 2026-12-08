@@ -654,11 +654,11 @@
   }
 
   .pk-empty-title {
-    @apply font-heading text-[15px] font-semibold;
+    @apply wrap-anywhere font-heading text-[15px] font-semibold;
   }
 
   .pk-empty-description {
-    @apply text-sm/relaxed;
+    @apply wrap-anywhere text-sm/relaxed;
   }
 
   .pk-empty-content {
