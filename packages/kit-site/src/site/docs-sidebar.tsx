@@ -37,7 +37,7 @@ export function DocsNav() {
             .filter((d) => d.slug !== "index")
             .map((d) => (
               <Item key={d.slug} to={`/docs/${d.slug}`}>
-                {d.title}
+                {lang === "zh" ? (d.titleZh ?? d.title) : d.title}
               </Item>
             ))}
         </div>

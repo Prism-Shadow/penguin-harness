@@ -9,7 +9,7 @@ const exampleSources = import.meta.glob<string>("../examples/*.tsx", {
 
 export interface PageModule {
   default: ComponentType<{ components?: Record<string, unknown> }>
-  frontmatter?: { title?: string; description?: string; order?: number }
+  frontmatter?: { title?: string; titleZh?: string; description?: string; order?: number }
 }
 
 const componentPages = import.meta.glob<PageModule>("../content/components/*.mdx")
@@ -44,6 +44,8 @@ export async function loadExampleSource(name: string): Promise<string | null> {
 export interface PageEntry {
   slug: string
   title: string
+  /** The Chinese nav title; pages without one show `title` in both languages. */
+  titleZh?: string
   description: string
   /** Pages with an `order` come first, in that order; the rest follow by title. */
   order?: number
@@ -54,6 +56,7 @@ function entries(fm: Record<string, PageModule["frontmatter"]>): PageEntry[] {
     .map(([p, f]) => ({
       slug: base(p),
       title: f?.title ?? base(p),
+      titleZh: f?.titleZh,
       description: f?.description ?? "",
       order: f?.order,
     }))
