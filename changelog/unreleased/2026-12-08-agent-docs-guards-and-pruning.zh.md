@@ -3,6 +3,7 @@
 - **Date:** 2026-12-08
 - **Type:** refactor
 - **Scope:** `web`, `scripts`, `ci`, `docs`
+- **PR:** [#2070](https://github.com/Prism-Shadow/penguin-harness/pull/2070)
 
 [English](2026-12-08-agent-docs-guards-and-pruning.md)
 
