@@ -44,6 +44,7 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-input-fill: var(--input-fill);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -122,6 +123,9 @@
   --destructive-foreground: oklch(0.985 0.005 25);
   --border: oklch(0.3 0.03 258 / 0.11);
   --input: oklch(0.3 0.03 258 / 0.52);
+  /* Fills derived from the control edge (disabled fields, dark field wells, the button-group
+     rule) keep the edge's old, lighter strength: --input is for edges only. */
+  --input-fill: oklch(0.3 0.03 258 / 0.17);
   --ring: oklch(0.6 0.14 248);
 
   --brand: oklch(0.815 0.155 82);
@@ -183,6 +187,7 @@
   --destructive-foreground: oklch(0.18 0.03 25);
   --border: oklch(0.95 0.015 250 / 0.09);
   --input: oklch(0.95 0.015 250 / 0.36);
+  --input-fill: oklch(0.95 0.015 250 / 0.14);
   --ring: oklch(0.7 0.13 248);
 
   --brand: oklch(0.83 0.15 84);

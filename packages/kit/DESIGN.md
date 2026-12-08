@@ -29,7 +29,8 @@ The name gives the material: an emperor penguin on the ice. That means snow and 
 | Ice `muted` / `secondary` / `accent` | cool greys, hue 252 | cool greys, hue 258 | Hover, selected, quiet fills |
 | Ice `highlight` | `oklch(0.905 0.014 252)` | `oklch(0.315 0.022 258)` | The active row in a menu, select, combobox or command list; one step deeper than accent so it reads on a popover |
 | Hairline `border` | ink at 11% | snow at 9% | Translucent, so it works on any surface |
-| Control edge `input` | ink at 52% | snow at 36% | The edge of inputs, selects, checkboxes and outline buttons: 3:1 against the card and the canvas (WCAG 1.4.11), since that edge is what identifies an empty field |
+| Control edge `input` | ink at 52% | snow at 36% | The edge of inputs, selects, checkboxes and outline buttons: 3:1 against the card and the canvas (WCAG 1.4.11), since that edge is what identifies an empty field. Edges only, never a fill |
+| Field fill `input-fill` | ink at 17% | snow at 14% | Fills that used to derive from the edge: a disabled field, a dark-mode field well, the active tab in dark, the button-group rule |
 | Emperor gold `brand` | `oklch(0.815 0.155 82)` | `oklch(0.83 0.15 84)` | Brand mark, active marker, live state |
 | `brand-ink` | `oklch(0.56 0.12 70)` | gold | Gold when it has to be read as text or an icon on light |
 | Glacier `ring` / `info` | hue 248 | hue 248 | Focus and information |
