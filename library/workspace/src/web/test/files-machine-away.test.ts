@@ -270,7 +270,9 @@ describe("the Files panel while its machine is out of reach", () => {
     const files = workspace(MACHINE);
     files.drop(true);
     const docked = (dockCover: ReactElement | null) =>
-      frame(h(DockCoverProvider, { cover: dockCover, sessionId: "s" }, panel(files.scope)));
+      frame(
+        h(DockCoverProvider, { cover: dockCover, sessionId: "s", children: panel(files.scope) }),
+      );
     const mounted = await mount(docked(h("p", null, "the dock's cover")));
     await settle();
     expect(covered()).toBe(false);
@@ -375,7 +377,12 @@ describe("the part-files browser while its machine is out of reach", () => {
     await mount(
       frame(
         h(DirBrowser, {
-          scope: { kind: "workspace", projectId: "p", workspace: "/state/skills/a", machineId: MACHINE },
+          scope: {
+            kind: "workspace",
+            projectId: "p",
+            workspace: "/state/skills/a",
+            machineId: MACHINE,
+          },
           headerFallback: "a",
           lead: ["SKILL.md"],
         }),
@@ -457,7 +464,9 @@ describe("the Workspace picker while ssh cannot reach the machine", () => {
     );
   };
   const finderRows = (): string[] =>
-    [...document.querySelectorAll('[role="option"]')].map((r) => r.getAttribute("aria-label") ?? "");
+    [...document.querySelectorAll('[role="option"]')].map(
+      (r) => r.getAttribute("aria-label") ?? "",
+    );
 
   it("covers a folder it could not list with the machine's state, and lists it once ssh reaches the machine", async () => {
     const disk = sshDisk();

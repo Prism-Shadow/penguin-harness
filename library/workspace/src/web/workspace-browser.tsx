@@ -2693,219 +2693,219 @@ export function WorkspaceBrowser({
 
   return (
     <CoveredPane cover={machineCover} className="h-full min-h-0">
-    <div
-      ref={rootRef}
-      className="relative flex h-full min-h-0 flex-col"
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-    >
-      {/* The panel's one header row (the UI package's frame): the way back or the tree toggle,
+      <div
+        ref={rootRef}
+        className="relative flex h-full min-h-0 flex-col"
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+      >
+        {/* The panel's one header row (the UI package's frame): the way back or the tree toggle,
           the path of whatever is open, read out and not navigable, and what that file offers.
           It never wraps — the path strip absorbs all of the pressure while the actions keep
           their width; an open find bar takes the path's place. What acts on source text (wrap,
           copy) floats in the pill over it; a rendered Markdown file has nothing floating over
           it — its Edit and its reader's outline and find buttons are in this row. The panel's
           own actions (refresh, upload) sit in the tree pane's header beside its search box. */}
-      {!treeAlone && (
-        <FilesToolbar
-          layout={layout}
-          previewShown={!showTree}
-          onBack={backToTree}
-          treeVisible={treeVisible}
-          onTreeVisibleChange={setTree}
-          labels={{
-            back: S.files.backToList,
-            showTree: S.files.showTree,
-            hideTree: S.files.hideTree,
-          }}
-          crumbs={crumbs}
-          crumbTitle={crumbPath}
-          find={reader.findShown && <ReaderFindBar reader={reader} className="flex-1" />}
-        >
-          {fileRowActions}
-        </FilesToolbar>
-      )}
+        {!treeAlone && (
+          <FilesToolbar
+            layout={layout}
+            previewShown={!showTree}
+            onBack={backToTree}
+            treeVisible={treeVisible}
+            onTreeVisibleChange={setTree}
+            labels={{
+              back: S.files.backToList,
+              showTree: S.files.showTree,
+              hideTree: S.files.hideTree,
+            }}
+            crumbs={crumbs}
+            crumbTitle={crumbPath}
+            find={reader.findShown && <ReaderFindBar reader={reader} className="flex-1" />}
+          >
+            {fileRowActions}
+          </FilesToolbar>
+        )}
 
-      {/* Wide, the tree and the handle beside it stay mounted and slide in and out of the panel's
+        {/* Wide, the tree and the handle beside it stay mounted and slide in and out of the panel's
           left edge; narrow, one column holds the tree or the preview. */}
-      <FilesPanes
-        layout={layout}
-        treeAlone={showTree}
-        treeVisible={treeVisible}
-        tree={tree}
-        preview={previewPane}
-        dividerLabel={S.files.treeWidth}
-        onTreeWidthChange={setTreeWidthPref}
-        onTreeWidthCommit={writeTreeWidth}
-      >
-        {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
+        <FilesPanes
+          layout={layout}
+          treeAlone={showTree}
+          treeVisible={treeVisible}
+          tree={tree}
+          preview={previewPane}
+          dividerLabel={S.files.treeWidth}
+          onTreeWidthChange={setTreeWidthPref}
+          onTreeWidthCommit={writeTreeWidth}
+        >
+          {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
             files will land in. Pure feedback — it keeps the hit test on the rows underneath,
             which is how a folder row can be the target. */}
-        {drag.active && (
-          <DropOverlay
-            variant="frame"
-            glyph={ICONS.paperclip}
-            title={S.files.dropToUpload(dirLabel(drag.targetDir))}
-          />
-        )}
-      </FilesPanes>
+          {drag.active && (
+            <DropOverlay
+              variant="frame"
+              glyph={ICONS.paperclip}
+              title={S.files.dropToUpload(dirLabel(drag.targetDir))}
+            />
+          )}
+        </FilesPanes>
 
-      {/* The menu's picker. Not the app's HiddenFileInput: that one stays Tab-focusable because
+        {/* The menu's picker. Not the app's HiddenFileInput: that one stays Tab-focusable because
           a <label> wraps and names it, and this one has no label — it is opened by a menu row
           and must not sit in the tab order as an unnamed control. */}
-      <input
-        ref={menuUploadRef}
-        type="file"
-        multiple
-        tabIndex={-1}
-        aria-hidden
-        className="hidden"
-        onChange={onMenuPick}
-      />
+        <input
+          ref={menuUploadRef}
+          type="file"
+          multiple
+          tabIndex={-1}
+          aria-hidden
+          className="hidden"
+          onChange={onMenuPick}
+        />
 
-      {/* Upload-overwrite confirmation: same-name files in the target directory get replaced. */}
-      <ConfirmModal
-        open={pendingUpload !== null}
-        title={S.files.overwriteTitle}
-        tone="primary"
-        confirmLabel={S.files.upload}
-        cancelLabel={S.common.cancel}
-        onClose={() => setPendingUpload(null)}
-        onConfirm={() => {
-          if (pendingUpload) void doUpload(pendingUpload.files, pendingUpload.dir);
-          setPendingUpload(null);
-        }}
-      >
-        <div className="space-y-2">
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {S.files.overwriteConfirm(pendingUpload?.clashes.length ?? 0)}
-          </p>
-          <ul className="max-h-40 overflow-y-auto rounded-md border border-gray-200 px-3 py-1.5 dark:border-gray-800">
-            {(pendingUpload?.clashes ?? []).map((name) => (
-              <li
-                key={name}
-                className="truncate py-0.5 font-mono text-xs"
-                data-tooltip={name}
-                data-tooltip-content="code"
-              >
-                {name}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </ConfirmModal>
+        {/* Upload-overwrite confirmation: same-name files in the target directory get replaced. */}
+        <ConfirmModal
+          open={pendingUpload !== null}
+          title={S.files.overwriteTitle}
+          tone="primary"
+          confirmLabel={S.files.upload}
+          cancelLabel={S.common.cancel}
+          onClose={() => setPendingUpload(null)}
+          onConfirm={() => {
+            if (pendingUpload) void doUpload(pendingUpload.files, pendingUpload.dir);
+            setPendingUpload(null);
+          }}
+        >
+          <div className="space-y-2">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {S.files.overwriteConfirm(pendingUpload?.clashes.length ?? 0)}
+            </p>
+            <ul className="max-h-40 overflow-y-auto rounded-md border border-gray-200 px-3 py-1.5 dark:border-gray-800">
+              {(pendingUpload?.clashes ?? []).map((name) => (
+                <li
+                  key={name}
+                  className="truncate py-0.5 font-mono text-xs"
+                  data-tooltip={name}
+                  data-tooltip-content="code"
+                >
+                  {name}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </ConfirmModal>
 
-      {/* Rename or move: one field holding the whole Workspace-relative path, so a rename and a
+        {/* Rename or move: one field holding the whole Workspace-relative path, so a rename and a
           move are one action rather than two that differ only in how much of the path changed.
           A folder moves whole, with everything under it. */}
-      <ConfirmModal
-        open={renameTarget !== null}
-        title={S.files.renameTitle}
-        confirmLabel={S.files.renameConfirm}
-        cancelLabel={S.common.cancel}
-        confirmDisabled={!actionReady(renameTarget) || renameDraft.trim() === ""}
-        busy={fileActionBusy}
-        tone="primary"
-        onClose={() => setRenameTarget(null)}
-        onConfirm={() => void applyRename()}
-      >
-        <Input
-          label={S.files.renameLabel}
-          size="sm"
-          value={renameDraft}
-          hint={S.files.renameHint}
-          autoFocus
-          {...noAutofill}
-          onChange={(e) => setRenameDraft(e.target.value)}
-        />
-        <FileActionVersionNote target={renameTarget} />
-      </ConfirmModal>
-      {/* New text file or folder: a name under the directory it goes in. Enter creates, as the
+        <ConfirmModal
+          open={renameTarget !== null}
+          title={S.files.renameTitle}
+          confirmLabel={S.files.renameConfirm}
+          cancelLabel={S.common.cancel}
+          confirmDisabled={!actionReady(renameTarget) || renameDraft.trim() === ""}
+          busy={fileActionBusy}
+          tone="primary"
+          onClose={() => setRenameTarget(null)}
+          onConfirm={() => void applyRename()}
+        >
+          <Input
+            label={S.files.renameLabel}
+            size="sm"
+            value={renameDraft}
+            hint={S.files.renameHint}
+            autoFocus
+            {...noAutofill}
+            onChange={(e) => setRenameDraft(e.target.value)}
+          />
+          <FileActionVersionNote target={renameTarget} />
+        </ConfirmModal>
+        {/* New text file or folder: a name under the directory it goes in. Enter creates, as the
           button does; a name the server finds taken leaves the dialog open on it. */}
-      <ConfirmModal
-        open={createTarget !== null}
-        title={createTarget?.kind === "dir" ? S.files.newFolder : S.files.newTextFile}
-        tone="primary"
-        confirmLabel={S.files.createConfirm}
-        cancelLabel={S.common.cancel}
-        confirmDisabled={newEntryName(createName) === ""}
-        busy={creating}
-        onClose={() => setCreateTarget(null)}
-        onConfirm={() => void applyCreate()}
-      >
-        <Input
-          label={createTarget?.kind === "dir" ? S.files.newFolderName : S.files.newFileName}
-          size="sm"
-          value={createName}
-          hint={S.files.createHint(dirLabel(createTarget?.dir ?? ""))}
-          autoFocus
-          {...noAutofill}
-          // Typing replaces the stem and keeps the extension (`untitled` of `untitled.txt`).
-          onFocus={(e) => {
-            const input = e.currentTarget;
-            if (input.value === DEFAULT_TEXT_FILE_NAME)
-              input.setSelectionRange(0, stemEnd(input.value));
-          }}
-          onChange={(e) => setCreateName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            void applyCreate();
-          }}
-        />
-      </ConfirmModal>
-      <ConfirmModal
-        open={removeTarget !== null}
-        title={S.files.deleteTitle}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        confirmDisabled={removeTarget?.version == null}
-        busy={fileActionBusy}
-        onClose={() => setRemoveTarget(null)}
-        onConfirm={() => void applyDelete()}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.files.deleteBody(removeTarget === null ? "" : baseName(removeTarget.path))}
-        </p>
-        <FileActionVersionNote target={removeTarget} />
-      </ConfirmModal>
-      {/* Write-precondition conflict: the file changed after the editor opened it, so the
+        <ConfirmModal
+          open={createTarget !== null}
+          title={createTarget?.kind === "dir" ? S.files.newFolder : S.files.newTextFile}
+          tone="primary"
+          confirmLabel={S.files.createConfirm}
+          cancelLabel={S.common.cancel}
+          confirmDisabled={newEntryName(createName) === ""}
+          busy={creating}
+          onClose={() => setCreateTarget(null)}
+          onConfirm={() => void applyCreate()}
+        >
+          <Input
+            label={createTarget?.kind === "dir" ? S.files.newFolderName : S.files.newFileName}
+            size="sm"
+            value={createName}
+            hint={S.files.createHint(dirLabel(createTarget?.dir ?? ""))}
+            autoFocus
+            {...noAutofill}
+            // Typing replaces the stem and keeps the extension (`untitled` of `untitled.txt`).
+            onFocus={(e) => {
+              const input = e.currentTarget;
+              if (input.value === DEFAULT_TEXT_FILE_NAME)
+                input.setSelectionRange(0, stemEnd(input.value));
+            }}
+            onChange={(e) => setCreateName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              void applyCreate();
+            }}
+          />
+        </ConfirmModal>
+        <ConfirmModal
+          open={removeTarget !== null}
+          title={S.files.deleteTitle}
+          confirmLabel={S.common.delete}
+          cancelLabel={S.common.cancel}
+          confirmDisabled={removeTarget?.version == null}
+          busy={fileActionBusy}
+          onClose={() => setRemoveTarget(null)}
+          onConfirm={() => void applyDelete()}
+        >
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {S.files.deleteBody(removeTarget === null ? "" : baseName(removeTarget.path))}
+          </p>
+          <FileActionVersionNote target={removeTarget} />
+        </ConfirmModal>
+        {/* Write-precondition conflict: the file changed after the editor opened it, so the
           save was refused with nothing written. Cancel keeps the draft and the editor. */}
-      <ConfirmModal
-        open={conflict !== null}
-        title={S.files.conflictTitle}
-        tone="primary"
-        confirmLabel={S.files.overwriteAnyway}
-        cancelLabel={S.common.cancel}
-        onClose={() => setConflict(null)}
-        onConfirm={() => void save({ overwrite: true })}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.files.conflictBody(conflict?.name ?? "")}
-        </p>
-      </ConfirmModal>
+        <ConfirmModal
+          open={conflict !== null}
+          title={S.files.conflictTitle}
+          tone="primary"
+          confirmLabel={S.files.overwriteAnyway}
+          cancelLabel={S.common.cancel}
+          onClose={() => setConflict(null)}
+          onConfirm={() => void save({ overwrite: true })}
+        >
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {S.files.conflictBody(conflict?.name ?? "")}
+          </p>
+        </ConfirmModal>
 
-      {/* Unsaved-changes guard: leaving the edited file, closing the panel, cancelling. */}
-      <ConfirmModal
-        open={discardPrompt !== null}
-        title={S.files.discardTitle}
-        confirmLabel={S.files.discard}
-        cancelLabel={S.common.cancel}
-        onClose={() => {
-          discardPrompt?.resolve(false);
-          setDiscardPrompt(null);
-        }}
-        onConfirm={() => {
-          discardPrompt?.resolve(true);
-          setDiscardPrompt(null);
-        }}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.files.discardBody(editor !== null ? baseName(editor.path) : "")}
-        </p>
-      </ConfirmModal>
-    </div>
+        {/* Unsaved-changes guard: leaving the edited file, closing the panel, cancelling. */}
+        <ConfirmModal
+          open={discardPrompt !== null}
+          title={S.files.discardTitle}
+          confirmLabel={S.files.discard}
+          cancelLabel={S.common.cancel}
+          onClose={() => {
+            discardPrompt?.resolve(false);
+            setDiscardPrompt(null);
+          }}
+          onConfirm={() => {
+            discardPrompt?.resolve(true);
+            setDiscardPrompt(null);
+          }}
+        >
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {S.files.discardBody(editor !== null ? baseName(editor.path) : "")}
+          </p>
+        </ConfirmModal>
+      </div>
     </CoveredPane>
   );
 }

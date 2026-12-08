@@ -1805,27 +1805,27 @@ export function WorkspaceFinder({
           </div>
           {newFolderRow}
           <CoveredPane cover={machineCover} className="min-h-0 flex-1">
-          <div
-            ref={listRef}
-            id={listId}
-            // Its empty space is the folder on screen, for the context menu.
-            data-finder-here=""
-            // A listbox only while it holds rows: a message (empty, loading, an error with
-            // its Retry) is not an option, and the pane stays focusable either way so the
-            // keyboard chords keep working from it.
-            role={hasRows ? "listbox" : "region"}
-            tabIndex={0}
-            aria-label={crumbs[crumbs.length - 1]?.label ?? title}
-            aria-busy={loading}
-            {...(selIndex !== -1 ? { "aria-activedescendant": `${listId}-${selIndex}` } : {})}
-            onFocus={() => setListFocused(true)}
-            onBlur={() => setListFocused(false)}
-            className={`h-full overflow-y-auto px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fg-subtle/40 ${
-              loading && view.listing !== null ? "opacity-60" : ""
-            }`}
-          >
-            {body}
-          </div>
+            <div
+              ref={listRef}
+              id={listId}
+              // Its empty space is the folder on screen, for the context menu.
+              data-finder-here=""
+              // A listbox only while it holds rows: a message (empty, loading, an error with
+              // its Retry) is not an option, and the pane stays focusable either way so the
+              // keyboard chords keep working from it.
+              role={hasRows ? "listbox" : "region"}
+              tabIndex={0}
+              aria-label={crumbs[crumbs.length - 1]?.label ?? title}
+              aria-busy={loading}
+              {...(selIndex !== -1 ? { "aria-activedescendant": `${listId}-${selIndex}` } : {})}
+              onFocus={() => setListFocused(true)}
+              onBlur={() => setListFocused(false)}
+              className={`h-full overflow-y-auto px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fg-subtle/40 ${
+                loading && view.listing !== null ? "opacity-60" : ""
+              }`}
+            >
+              {body}
+            </div>
           </CoveredPane>
         </div>
       </div>

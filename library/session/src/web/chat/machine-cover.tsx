@@ -82,8 +82,7 @@ export function MachineCover({
   const navigate = useNavigate();
   const words = S.chat.machineCover;
   const { alias, away, stopped } = reading;
-  const note =
-    ownNote ?? (place === "dock" ? words.dockNote : words.note(drafted, reading.cached));
+  const note = ownNote ?? (place === "dock" ? words.dockNote : words.note(drafted, reading.cached));
 
   if (reading.connected) {
     return (

@@ -265,29 +265,29 @@ function DirBrowserBody({
 
   return (
     <CoveredPane cover={machineCover} className="rounded-md">
-    <FileBrowser
-      rows={flattenTree(listings, expanded)}
-      treeLabel={S.files.treeLabel}
-      selectedPath={preview?.path ?? null}
-      loadingDirs={loadingDirs}
-      toggled={toggled}
-      rowTrailing={rowTrailing}
-      treeLoading={listings.size === 0 && listError === null}
-      treeError={listError}
-      headerFallback={headerFallback}
-      preview={preview}
-      emptyPreview={S.files.selectFile}
-      emptyDirLabel={S.files.empty}
-      truncatedLabel={S.files.previewTruncated}
-      unsupportedLabel={S.files.previewUnsupported}
-      downloadLabel={S.files.download}
-      stripFrontmatter={stripFrontmatter}
-      resolveRef={resolveRef}
-      isFindKey={readerFind.isFindKey}
-      findShortcut={readerFind.findShortcut}
-      onToggleDir={toggleDir}
-      onOpenFile={openAndReveal}
-    />
+      <FileBrowser
+        rows={flattenTree(listings, expanded)}
+        treeLabel={S.files.treeLabel}
+        selectedPath={preview?.path ?? null}
+        loadingDirs={loadingDirs}
+        toggled={toggled}
+        rowTrailing={rowTrailing}
+        treeLoading={listings.size === 0 && listError === null}
+        treeError={listError}
+        headerFallback={headerFallback}
+        preview={preview}
+        emptyPreview={S.files.selectFile}
+        emptyDirLabel={S.files.empty}
+        truncatedLabel={S.files.previewTruncated}
+        unsupportedLabel={S.files.previewUnsupported}
+        downloadLabel={S.files.download}
+        stripFrontmatter={stripFrontmatter}
+        resolveRef={resolveRef}
+        isFindKey={readerFind.isFindKey}
+        findShortcut={readerFind.findShortcut}
+        onToggleDir={toggleDir}
+        onOpenFile={openAndReveal}
+      />
     </CoveredPane>
   );
 }
