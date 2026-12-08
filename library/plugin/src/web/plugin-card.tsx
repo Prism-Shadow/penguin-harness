@@ -1124,8 +1124,10 @@ export function PluginCard(props: PluginCardProps) {
         ? S.plugins.usedByAgents(usage.usedBy.length)
         : null,
       behind.length > 0 ? S.plugins.market.updatable : null,
+      row.module?.unsatisfied !== undefined ? S.plugins.market.cannotRunHere : null,
       row.origin?.label ? S.chat.machineTag(row.origin.label) : null,
     ].filter((w): w is string => w !== null);
+    // `note`: why this build cannot run it, on hover; the detail says it in full.
     if (cover) {
       return (
         <>
@@ -1165,7 +1167,18 @@ export function PluginCard(props: PluginCardProps) {
           }
           title={title}
           description={description}
-          {...(metaWords.length > 0 ? { meta: metaWords.join(" · ") } : {})}
+          {...(metaWords.length > 0
+            ? {
+                meta:
+                  note === undefined ? (
+                    metaWords.join(" · ")
+                  ) : (
+                    <span title={note} data-tooltip-extra>
+                      {metaWords.join(" · ")}
+                    </span>
+                  ),
+              }
+            : {})}
           action={actionNode}
           onOpen={() => setDetailOpen(true)}
         />

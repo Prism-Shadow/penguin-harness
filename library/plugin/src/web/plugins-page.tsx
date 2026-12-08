@@ -75,7 +75,6 @@ import {
   useShowcaseLayout,
   Tabs,
   Waiting,
-  TodoNotice,
   toastError,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
@@ -162,6 +161,7 @@ import {
 } from "./agent-installs";
 import { installOnAgent, toastWriteError, uninstallFromAgent } from "./agent-plugin-writes";
 import { StdioDisclosure, StdioInstallBody } from "./plugin-mcp";
+import { MarketNotice } from "./market-notice";
 import { SourceFailuresNotice } from "./source-failures-notice";
 import { ImportPluginModal } from "./plugin-import-modal";
 import { PluginBatchInstallModal, type BatchPluginItem } from "./plugin-batch-install";
@@ -1442,22 +1442,16 @@ export function PluginsPage() {
           />
         }
       >
-        {/* Last stop on the plugins trail: what the sidebar's dot was pointing at, the control
-          that takes all of it in one press, and the way to clear it for someone who has looked
-          and decided to stay on the installed copies. A plugin is never NEW here — one nobody
-          has installed is not waiting for anyone — so the line states the upgradable count
-          alone rather than padding it with a zero. The per-card update buttons below remain
-          the way to take just one. */}
-        {todo && (
-          <TodoNotice
-            text={S.todo.changesUpgradable(noticeCounts(todo).updated)}
-            actionLabel={S.todo.updateNow}
-            busy={bulkRunning}
-            onAction={() => setPendingBulk(pluginUpdatePlan(agents))}
-            dismissLabel={S.todo.dismiss}
-            onDismiss={() => dismissTodo(projectId, "plugins", todo.signature)}
-          />
-        )}
+        {/* Last stop on the plugins trail, and what this build cannot run, in one quiet line:
+          the bulk update and its dismissal as text actions; the rows' meta lines carry the
+          details. A plugin is never NEW here — one nobody has installed waits for no one. */}
+        <MarketNotice
+          upgradable={todo ? noticeCounts(todo).updated : 0}
+          unsatisfied={unsatisfiedCount}
+          busy={bulkRunning}
+          onUpgrade={() => setPendingBulk(pluginUpdatePlan(agents))}
+          {...(todo ? { onDismiss: () => dismissTodo(projectId, "plugins", todo.signature) } : {})}
+        />
         {indexFailures.length > 0 && (
           <SourceFailuresNotice failures={indexFailures} className="mt-4" />
         )}
@@ -1505,7 +1499,6 @@ export function PluginsPage() {
             {S.plugins.restartPending}
           </Notice>
         )}
-        <IncompatibleNotice unsatisfied={unsatisfiedCount} />
         <ModuleRequestsNotice
           waiting={isAdmin ? (moduleRequests.value?.pending ?? 0) : 0}
           onView={() => {
@@ -1949,15 +1942,6 @@ export function PluginsPage() {
       )}
     </PageFrame>
   );
-}
-
-/** How many listed plugins cannot run on this version of the host. */
-export function IncompatibleNotice({ unsatisfied }: { unsatisfied: number }) {
-  return unsatisfied > 0 ? (
-    <Notice tone="attention" className="mt-4">
-      {S.plugins.unsatisfiedNotice(unsatisfied)}
-    </Notice>
-  ) : null;
 }
 
 /**

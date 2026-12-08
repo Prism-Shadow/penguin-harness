@@ -7,7 +7,9 @@
 
 [中文版](2026-12-08-market-list-install.zh.md)
 
-The in-app plugin market opens as a list, like an app store. Each row shows the plugin's icon, its name, one line of description, a quiet meta line (version, how many Agents use it, an update waiting, the machine it comes from) and exactly one action. The action reads Install for a plugin no Agent has, Open once an Agent has it, and Installed for a running server module that adds nothing to an Agent. Clicking the rest of the row opens the detail.
+The in-app plugin market opens as a list, like an app store. Each row shows the plugin's icon, its name, one line of description, a quiet meta line (version, how many Agents use it, an update waiting, the machine it comes from) and exactly one action. The action reads Install for a plugin no Agent has, Open once an Agent has it, and Installed for a running server module that adds nothing to an Agent. Clicking the rest of the row opens the detail. A plugin this build cannot fully run says so in its meta line, with the reason on hover.
+
+Under the header, one quiet line replaces the two full-width notices: it counts the plugins with an update waiting and those this build cannot fully run (「1 can be updated · 1 cannot run fully on this version」), with Update and Dismiss as text actions.
 
 The header keeps the search box, a list / cards switch beside it (two icon buttons), and one overflow menu. The menu holds which machines to show, incompatible plugins, and an admin's batch download, import and plugin sources; it is not shown when it would be empty. The category tabs are the only filter; the grouping and sort selects are gone, and the list follows the curation's order. The browser remembers the chosen view. In card view each card shows the plugin's calm cover and the same single action as its row.
 

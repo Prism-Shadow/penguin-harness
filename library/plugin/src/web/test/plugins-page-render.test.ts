@@ -71,10 +71,7 @@ import {
   webLink,
 } from "@prismshadow/penguin-library-plugin/web/plugin-marks";
 import type { PluginStatus } from "@prismshadow/penguin-library-plugin/web/plugin-status";
-import {
-  IncompatibleNotice,
-  PluginsHeaderActions,
-} from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { PluginsHeaderActions } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import { MarketOverflowMenu } from "@prismshadow/penguin-library-plugin/web/market-overflow-menu";
 import { InstalledOnSection } from "@prismshadow/penguin-library-plugin/web/plugin-installed-on";
 import { setActiveStrings, en, LocaleProvider } from "@prismshadow/penguin-web/internal";
@@ -153,13 +150,6 @@ describe("the plugins page header", () => {
     const html = header();
     expect(html).not.toContain(`aria-label="${en.plugins.market.more}"`);
   });
-});
-
-it("counts incompatible plugins while keeping the catalog visible", () => {
-  expect(text(inLocale(IncompatibleNotice, { unsatisfied: 2 }))).toContain(
-    en.plugins.unsatisfiedNotice(2),
-  );
-  expect(inLocale(IncompatibleNotice, { unsatisfied: 0 })).toBe("");
 });
 
 const BWRAP: PluginIndexEntry = {
@@ -375,6 +365,17 @@ describe("the market row's one action", () => {
     });
     expect(text(behind)).toContain(en.plugins.market.updatable);
     expect(actions(behind)).toEqual([`open: ${en.plugins.openApp}`]);
+  });
+
+  it("says in the meta line that this build cannot fully run it, the reason on hover", () => {
+    const base = moduleRow("active");
+    const row: PluginRow = {
+      ...base,
+      module: { ...base.module!, unsatisfied: "needs a newer sandbox" },
+    };
+    const html = card(row, true, market);
+    expect(text(html)).toContain(en.plugins.market.cannotRunHere);
+    expect(html).toContain(`title="${en.plugins.runsPartly("needs a newer sandbox")}"`);
   });
 
   it("keeps the same one action on the card view", () => {

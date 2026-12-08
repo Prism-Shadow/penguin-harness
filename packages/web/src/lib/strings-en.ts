@@ -3243,11 +3243,6 @@ export const en: Strings = {
     stateDisabled: "disabled on this build",
     /** Under a running row: this build has no slot for part of what the plugin contributes. */
     runsPartly: (reason: string) => `Part of it is not in use on this build: ${reason}`,
-    /** Page notice while this build cannot fully run a listed plugin. */
-    unsatisfiedNotice: (n: number) =>
-      n === 1
-        ? "This build cannot fully run 1 installed plugin. Its row says why."
-        : `This build cannot fully run ${n} installed plugins. Their rows say why.`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
     moduleRequestsNotice: (n: number) =>
       n === 1
@@ -3272,6 +3267,12 @@ export const en: Strings = {
       hideIncompatible: "Hide incompatible plugins",
       installed: "Installed",
       updatable: "update available",
+      /** A row whose server module this build cannot fully run; the reason is in its detail. */
+      cannotRunHere: "not fully supported by this build",
+      /** The one notice line under the header: its parts, joined by " · ". */
+      noticeUpgradable: (n: number) => `${n} can be updated`,
+      noticeUnsatisfied: (n: number) => `${n} cannot run fully on this version`,
+      noticeUpgrade: "Update",
       installNamed: (title: string) => `Install ${title}`,
       openNamed: (title: string) => `Open ${title}`,
       openAppWith: (agent: string) => `Open its app with ${agent}`,

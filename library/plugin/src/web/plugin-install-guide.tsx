@@ -345,9 +345,10 @@ export function InstallGuide(props: InstallGuideProps) {
               className="max-h-44 divide-y divide-line-muted overflow-y-auto rounded-lg border border-line"
             >
               {props.targets.map((t) => {
-                // Namesakes carry their id, in words and in the name read out.
+                // Namesakes (another Agent of the same name, not this one on another machine) carry
+                // their id, in words and in the name read out.
                 const twin = props.targets.some(
-                  (other) => other.key !== t.key && other.name === t.name,
+                  (other) => other.agentId !== t.agentId && other.name === t.name,
                 );
                 const label = [
                   t.name,

@@ -3452,8 +3452,6 @@ export const zh = {
     stateDisabled: "此构建上已停用",
     /** Under a running row: this build has no slot for part of what the plugin contributes. */
     runsPartly: (reason: string) => `此构建上有一部分未生效：${reason}`,
-    /** Page notice while this build cannot fully run a listed plugin. */
-    unsatisfiedNotice: (n: number) => `当前构建无法完整运行 ${n} 个已装插件，原因见各自的条目。`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
     moduleRequestsNotice: (n: number) => `${n} 个服务端模块等待启用`,
     /** That notice's action: opens the Settings dialog's module requests page, where they are decided. */
@@ -3475,6 +3473,12 @@ export const zh = {
       hideIncompatible: "隐藏不兼容的插件",
       installed: "已安装",
       updatable: "可更新",
+      /** A row whose server module this build cannot fully run; the reason is in its detail. */
+      cannotRunHere: "当前版本无法完整运行",
+      /** The one notice line under the header: its parts, joined by " · ". */
+      noticeUpgradable: (n: number) => `${n} 个可升级`,
+      noticeUnsatisfied: (n: number) => `${n} 个无法在当前版本运行`,
+      noticeUpgrade: "升级",
       installNamed: (title: string) => `安装 ${title}`,
       openNamed: (title: string) => `打开 ${title}`,
       /** Open's marked hint: which Agent opens it, and how. */

@@ -333,7 +333,7 @@ describe("a plugin on the server", () => {
 });
 
 describe("the guide's Agents of one name", () => {
-  it("tells namesakes apart by their ids", async () => {
+  it("tells namesakes apart by their ids, and one Agent's machines by the machine", async () => {
     const named = (agentId: string) => ({ agentId, name: "On-call" }) as AgentSummary;
     await show(
       props({
@@ -343,6 +343,11 @@ describe("the guide's Agents of one name", () => {
           { key: "alpha", agent: named("alpha"), machine: null },
           { key: "beta", agent: named("beta"), machine: null },
           { key: "writer", agent: agent("writer"), machine: null },
+          {
+            key: "writer@gpu",
+            agent: agent("writer"),
+            machine: { machineId: "gpu", label: "gpu" },
+          } as PluginCardProps["targets"][number],
         ],
       }),
     );
@@ -351,7 +356,13 @@ describe("the guide's Agents of one name", () => {
     const names = [...dialog()!.querySelectorAll('input[type="checkbox"]')].map((box) =>
       box.getAttribute("aria-label"),
     );
-    expect(names).toEqual(["On-call alpha", "On-call beta", "writer"]);
+    // The same Agent on another machine is no namesake: its machine tells it apart.
+    expect(names).toEqual([
+      "On-call alpha",
+      "On-call beta",
+      "writer",
+      `writer ${en.chat.machineTag("gpu")}`,
+    ]);
     expect(dialog()!.textContent).toContain("alpha");
   });
 });
