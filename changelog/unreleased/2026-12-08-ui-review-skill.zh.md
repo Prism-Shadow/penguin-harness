@@ -3,6 +3,7 @@
 - **Date:** 2026-12-08
 - **Type:** process
 - **Scope:** `skills`
+- **PR:** [#2083](https://github.com/Prism-Shadow/penguin-harness/pull/2083)
 
 [English](2026-12-08-ui-review-skill.md)
 
