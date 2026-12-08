@@ -57,7 +57,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
   Switch,
   Tabs,
   TabsList,
@@ -292,19 +291,18 @@ function useContent() {
 
 export function HomeCards() {
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" data-cards>
-      <div className="flex flex-col gap-4">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-cards>
+      <div className="flex min-w-0 flex-col gap-4">
         <Sessions />
         <Usage />
       </div>
-      <div className="flex flex-col gap-4">
+      <div className="flex min-w-0 flex-col gap-4">
         <Approval />
         <Composer />
         <NoWorkbench />
       </div>
-      <div className="flex flex-col gap-4 md:col-span-2 xl:col-span-1">
+      <div className="flex min-w-0 flex-col gap-4 md:col-span-2 xl:col-span-1">
         <Machines />
-        <Separator className="hidden" />
         <Permissions />
       </div>
     </div>

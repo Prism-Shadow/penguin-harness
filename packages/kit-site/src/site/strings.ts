@@ -23,8 +23,8 @@ const en = {
   heroTitle: "The interface kit for agent tools",
   heroLead:
     "Base UI components with the shadcn/ui API your agents already know, in the PenguinHarness design language. Dense where it needs to be, calm everywhere else.",
-  heroPrimary: "Get Started",
-  heroSecondary: "Browse Components",
+  heroPrimary: "Get started",
+  heroSecondary: "Browse components",
 }
 
 export type Strings = typeof en
