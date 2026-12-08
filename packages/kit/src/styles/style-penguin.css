@@ -29,6 +29,19 @@
     @apply text-destructive bg-card *:data-[slot=alert-description]:text-destructive/90 *:[svg]:text-current;
   }
 
+  /* Status alerts keep the card surface and ink text; only the icon carries the status hue. */
+  .pk-alert-variant-success {
+    @apply bg-card text-card-foreground *:[svg]:text-success;
+  }
+
+  .pk-alert-variant-warning {
+    @apply bg-card text-card-foreground *:[svg]:text-warning;
+  }
+
+  .pk-alert-variant-info {
+    @apply bg-card text-card-foreground *:[svg]:text-info;
+  }
+
   .pk-alert-title {
     @apply font-medium group-has-[>svg]/alert:col-start-2;
   }

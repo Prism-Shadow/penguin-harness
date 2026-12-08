@@ -7,6 +7,9 @@ const alertVariants = cva("pk-alert group/alert relative w-full", {
     variant: {
       default: "pk-alert-variant-default",
       destructive: "pk-alert-variant-destructive",
+      success: "pk-alert-variant-success",
+      warning: "pk-alert-variant-warning",
+      info: "pk-alert-variant-info",
     },
   },
   defaultVariants: {

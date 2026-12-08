@@ -9,7 +9,7 @@ import {
 export default function AlertDemo() {
   return (
     <div className="grid w-full max-w-md items-start gap-4">
-      <Alert>
+      <Alert variant="success">
         <CheckCircle2Icon />
         <AlertTitle>Payment successful</AlertTitle>
         <AlertDescription>
@@ -17,7 +17,7 @@ export default function AlertDemo() {
           your email address.
         </AlertDescription>
       </Alert>
-      <Alert>
+      <Alert variant="info">
         <InfoIcon />
         <AlertTitle>New feature available</AlertTitle>
         <AlertDescription>
