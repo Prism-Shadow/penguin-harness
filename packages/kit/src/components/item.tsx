@@ -31,11 +31,27 @@ function ItemSeparator({
   ...props
 }: React.ComponentProps<typeof Separator>) {
   const inGroup = React.useContext(ItemGroupContext)
+  if (inGroup) {
+    // A list may only hold list items; between them the rule is decoration. A plain element,
+    // since Base UI's Separator keeps aria-orientation, which role="none" does not allow.
+    const { orientation: _orientation, render: _render, ...rest } = props
+    return (
+      <div
+        role="none"
+        data-slot="item-separator"
+        data-orientation="horizontal"
+        className={cn(
+          "shrink-0 bg-border data-horizontal:h-px data-horizontal:w-full",
+          "pk-item-separator",
+          typeof className === "function" ? undefined : className
+        )}
+        {...(rest as React.ComponentProps<"div">)}
+      />
+    )
+  }
   return (
     <Separator
       data-slot="item-separator"
-      // A list may only hold list items; between them the rule is decoration.
-      role={inGroup ? "none" : undefined}
       orientation="horizontal"
       className={cn("pk-item-separator", className)}
       {...props}
@@ -92,11 +108,15 @@ function Item({
       size,
     },
   })
-  if (!wrap) return element
+  // An Item's own children (an Item in a popover opened from ItemActions, say) are not in the
+  // group's list.
+  if (!wrap) return <ItemGroupContext.Provider value={false}>{element}</ItemGroupContext.Provider>
   return (
-    <div role="listitem" data-slot="item-listitem" className="flex">
-      {element}
-    </div>
+    <ItemGroupContext.Provider value={false}>
+      <div role="listitem" data-slot="item-listitem" className="flex">
+        {element}
+      </div>
+    </ItemGroupContext.Provider>
   )
 }
 
