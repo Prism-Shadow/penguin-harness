@@ -381,6 +381,7 @@ export * from "./lib/use-visual-viewport-height";
 export * from "./lib/shortcuts/terminal-clipboard";
 export * from "./lib/shortcuts/terminal-keys";
 export * from "./lib/terminal-http";
+export * from "./lib/terminal-failure";
 export { SETTINGS_SCOPE } from "@prismshadow/penguin-library-setting/web/lib/unsaved/scopes";
 
 // Leaf bindings for the plugin web half's shared lib layer (moved in S20-S22; the entities
