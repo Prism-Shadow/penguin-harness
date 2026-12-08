@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link } from "react-router"
-import { Alert, AlertDescription, cn } from "@prismshadow/penguin-kit"
+import { Alert, AlertDescription, Kbd, KbdGroup, cn } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
 import { ComponentPreview } from "./component-preview"
@@ -95,6 +95,8 @@ export const mdxComponents = {
   TabsContent: Passthrough,
   ComponentSource: () => null,
   Link: Anchor,
+  Kbd,
+  KbdGroup,
   Image: ({ src, alt = "", className }: { src?: string; alt?: string; className?: string; width?: number; height?: number }) => (
     <img src={src} alt={alt} className={cn("my-6 rounded-xl border", className)} loading="lazy" />
   ),
