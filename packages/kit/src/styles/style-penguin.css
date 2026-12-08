@@ -699,7 +699,7 @@
   }
 
   .pk-field-description {
-    @apply text-muted-foreground text-left text-sm [[data-variant=legend]+&]:-mt-1.5;
+    @apply wrap-anywhere text-muted-foreground text-left text-sm [[data-variant=legend]+&]:-mt-1.5;
   }
 
   .pk-field-separator {
@@ -711,7 +711,7 @@
   }
 
   .pk-field-error {
-    @apply text-destructive text-sm;
+    @apply wrap-anywhere text-destructive text-sm;
   }
 
   /* MARK: Hover Card */
