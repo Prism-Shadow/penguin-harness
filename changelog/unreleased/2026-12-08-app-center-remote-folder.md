@@ -13,4 +13,4 @@ A search box in the title row, the same page-header search the Agents page uses 
 
 The page has two sections, each under a ruled section header: "Recently used" and "All apps". "Recently used" is one row of up to eight apps opened last, newest first, each once, on the grid's columns; apps that do not fit are left out rather than wrapped. It is hidden while searching and while empty. This browser keeps the list per account and Project. "All apps" is the grid; when there is no recent row, the grid stands alone without a header.
 
-The Agents page's search box is now the same shared component: it looks the same, and gains a clear button and Esc to clear.
+The Agents page's search box is now the same shared component: it looks the same, and gains a clear button and Esc to clear. The App Center now sits in the same page frame as the Agents page, so the title and the content's left and right edges line up when switching between the two.

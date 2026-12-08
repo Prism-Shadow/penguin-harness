@@ -69,6 +69,7 @@ import {
   GlyphIcon,
   ICONS,
   NoticeStrip,
+  PageFrame,
   PageHeader,
   PageSearch,
   RuledSection,
@@ -628,13 +629,14 @@ export function AppCenterPage() {
   return (
     <WindowStack className="h-full">
       <AppWindow shown={!windowShown}>
-        <div
-          ref={pageRoot}
-          data-app-center-scroll
-          className="@container/catalog h-full overflow-y-auto"
-        >
-          <div
-            className={`mx-auto flex min-h-full max-w-5xl flex-col ${docked ? "p-3 @md/catalog:p-6" : "p-4 md:p-6"}`}
+        {/* The Agents page's frame, so the two pages' edges line up; the catalog container sits
+            around it, so the docked inset can step by the pane's width. */}
+        <div className="@container/catalog h-full">
+          <PageFrame
+            ref={pageRoot}
+            data-app-center-scroll
+            contentClassName="flex min-h-full flex-col"
+            {...(docked ? { padding: "p-3 @md/catalog:p-6" } : {})}
           >
             <PageHeader
               title={S.appCenter.title}
@@ -841,7 +843,7 @@ export function AppCenterPage() {
                 </AllAppsSection>
               </>
             )}
-          </div>
+          </PageFrame>
         </div>
       </AppWindow>
       {showHidden && projectId && (
