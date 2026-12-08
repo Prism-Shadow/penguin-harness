@@ -271,6 +271,7 @@ export type {
 export * from "./lib/plugin-config-event";
 export { randomHex } from "./lib/random-id";
 export * from "./lib/reply-link";
+export * from "./lib/app-route";
 export { inEditable, writeSelectionCopy } from "./lib/selection-copy";
 export {
   LINK_MENU_ITEMS,

@@ -380,8 +380,9 @@ export function MessageStream({
   findRegion?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  // The Router's navigate, handed to the rendered links: an internal route (/chat/<sessionId>,
-  // /org…) is one the Router made, with its history entry and its unsaved-form guard.
+  // The Router's navigate, handed to the rendered links: an internal route (any page of the live
+  // page table — a conversation, /org…, a workbench) is one the Router made, with its history
+  // entry and its unsaved-form guard.
   const navigate = useNavigate();
   // A search of this region opens its collapsed work groups (lib/find-expand.ts).
   const revealedForFind = useRegionRevealed(scrollRef);

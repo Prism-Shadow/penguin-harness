@@ -9,7 +9,7 @@ import {
   marketRows,
   type MachineMarketData,
 } from "@prismshadow/penguin-library-plugin/web/market-rows";
-import { matchLivePage } from "../src/web-app/router";
+import { matchLivePage } from "../src/web-app/match-live-page";
 import type { WebAppPage } from "../src/web-app/page-table";
 
 function makeRow(name: string, penguin?: string[]): PluginRow {
