@@ -343,7 +343,7 @@ jobs:
         with:
           build: ${{ matrix.build }}
           # The gallery's layout checks below need Chromium: it downloads while the build runs.
-          alongside: ${{ matrix.gallery && 'pnpm --filter @prismshadow/penguin-ui-gallery exec playwright install --with-deps chromium' || '' }}
+          alongside: ${{ matrix.gallery && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium' || '' }}
       # Ubuntu 23.10 and later let only AppArmor-profiled programs create an unprivileged
       # user namespace, and some tests here need one. Changing it takes root and changes the
       # whole machine, so it is a host prerequisite the job sets, not something a test can.
@@ -654,7 +654,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.e2e == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Measured over 73 green runs (2026-12-05 to 12-08): median 9.2 min, p90 10.4, slowest 14.8.
+    # 15 left less than 1.5x the p90; 20 is 1.9x, and leaves room for the browser install's one
+    # retry (scripts/install-playwright-browsers.sh) on top of the slowest run.
+    timeout-minutes: 20
     # The e2e server runs from its built JavaScript; its declarations are typecheck's to build.
     env:
       PENGUIN_BUILD_JS_ONLY: "1"
@@ -664,13 +667,17 @@ jobs:
           ref: ${{ inputs.ref || '' }}
       - uses: ./.github/actions/setup
       # The browsers download while the server and the Web App build: one waits on the network, the
-      # other on the CPU, so neither has to wait for the other.
+      # other on the CPU, so neither has to wait for the other. The install is bounded and retried
+      # once, so a stalled download fails here, with its output, rather than holding the job.
       - name: Build, with browsers installing alongside
         run: |
-          pnpm --filter @prismshadow/penguin-web exec playwright install --with-deps chromium webkit >"$RUNNER_TEMP/browsers.log" 2>&1 &
+          bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web chromium webkit >"$RUNNER_TEMP/browsers.log" 2>&1 &
           browsers=$!
           pnpm --config.verify-deps-before-run=false --filter '@prismshadow/penguin-server...' --filter '@prismshadow/penguin-web...' --if-present build
-          wait "$browsers" || { cat "$RUNNER_TEMP/browsers.log"; exit 1; }
+          status=0
+          wait "$browsers" || status=$?
+          cat "$RUNNER_TEMP/browsers.log"
+          exit "$status"
       # project-switch.spec.mjs holds the Project-isolation line: two Projects with distinct
       # Agents, switched quickly under a throttled CPU and seeded API latency, must never pair
       # one Project with the other's Agents. It costs about half a minute. sticky-rows.spec.mjs
