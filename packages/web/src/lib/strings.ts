@@ -3471,9 +3471,6 @@ export const zh = {
     market: {
       more: "更多",
       showFrom: "显示插件来自",
-      view: "视图",
-      listView: "列表",
-      cardView: "卡片",
       showIncompatible: (n: number) => `显示不兼容的插件（${n}）`,
       hideIncompatible: "隐藏不兼容的插件",
       installed: "已安装",

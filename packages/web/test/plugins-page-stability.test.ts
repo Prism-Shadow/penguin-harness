@@ -108,11 +108,9 @@ const MORE = `button[aria-label="${en.plugins.market.more}"]`;
 /** The machines the header's overflow menu offers, opening and closing it around the read. */
 const machineEntries = async () => {
   await click(button(en.plugins.market.more));
-  const entries = [...document.querySelectorAll('[role="menuitemradio"]')]
-    .map((o) => o.textContent?.trim() ?? "")
-    .filter(
-      (words) => words !== en.plugins.market.listView && words !== en.plugins.market.cardView,
-    );
+  const entries = [...document.querySelectorAll('[role="menuitemradio"]')].map(
+    (o) => o.textContent?.trim() ?? "",
+  );
   await click(button(en.plugins.market.more));
   return entries;
 };

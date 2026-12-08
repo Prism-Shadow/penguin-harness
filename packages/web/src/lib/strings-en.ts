@@ -3268,9 +3268,6 @@ export const en: Strings = {
     market: {
       more: "More",
       showFrom: "Show plugins from",
-      view: "View",
-      listView: "List",
-      cardView: "Cards",
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",
       installed: "Installed",

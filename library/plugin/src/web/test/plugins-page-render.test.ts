@@ -44,6 +44,7 @@
  * its cards. Static markup has no layout, so how the header row wraps on a phone is not here.
  */
 import { createElement, type FunctionComponent } from "react";
+import { ShowcaseLayoutToggle } from "@prismshadow/penguin-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
@@ -113,29 +114,44 @@ const text = (html: string) =>
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ");
 
-const header = () =>
+const header = (menu: Partial<Parameters<typeof MarketOverflowMenu>[0]> = {}) =>
   inLocale(PluginsHeaderActions, {
     query: "",
     onQuery: () => undefined,
+    toggle: createElement(ShowcaseLayoutToggle, {
+      value: "list",
+      onChange: () => undefined,
+      labels: {
+        group: en.plugins.layoutLabel,
+        cards: en.plugins.cardsLayout,
+        list: en.plugins.listLayout,
+      },
+    }),
     menu: createElement(MarketOverflowMenu, {
       machines: null,
       incompatible: { hidden: 0, on: true, onToggle: () => undefined },
-      layout: "list",
-      onLayout: () => undefined,
       batch: null,
+      ...menu,
     }),
   });
 
 describe("the plugins page header", () => {
-  it("holds the search box and one overflow menu, and no other control", () => {
-    const html = header();
+  it("holds the search box, the list / cards switch and one overflow menu, and no other control", () => {
+    const html = header({ onImport: () => undefined });
     expect(html).toContain(`aria-label="${en.plugins.searchPlaceholder}"`);
     expect(html).not.toContain(`aria-label="${en.plugins.groupByLabel}"`);
     expect(html).not.toContain(`aria-label="${en.plugins.sortLabel}"`);
-    // The menu's trigger is the header's only button; Import and Settings are inside it.
-    expect([...html.matchAll(/<button/g)]).toHaveLength(1);
+    // The switch's two icons and the menu's trigger; Import is inside the menu.
+    expect([...html.matchAll(/<button/g)]).toHaveLength(3);
+    expect(html).toContain(`aria-label="${en.plugins.listLayout}"`);
+    expect(html).toContain(`aria-label="${en.plugins.cardsLayout}"`);
     expect(html).toContain(`aria-label="${en.plugins.market.more}"`);
     expect(buttonWords(html)).not.toContain(en.plugins.importPlugin);
+  });
+
+  it("offers no overflow menu to a member with nothing in it", () => {
+    const html = header();
+    expect(html).not.toContain(`aria-label="${en.plugins.market.more}"`);
   });
 });
 

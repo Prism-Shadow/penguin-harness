@@ -1,18 +1,17 @@
 /**
  * The plugin market header's one quiet overflow menu (06 「插件库页」, 2026-12-08). Everything the
- * page offers besides the search box and the category tabs lives behind it, so the main path is
- * search, pick, Install:
+ * page offers besides the search box, the list / cards switch and the category tabs lives behind
+ * it, so the main path is search, pick, Install:
  *
  * - **Show plugins from** (an admin with machines): all machines, this server, or one machine —
  *   the machine picker that used to stand in the header.
  * - **Incompatible plugins**: show or hide the ones this version cannot run, while any are hidden
  *   or they are shown.
- * - **View**: the list (the default) or the cover cards, remembered per browser.
  * - An admin's **batch download**, **import** and **plugin sources** (the Settings dialog's page).
  *
  * Choices take effect on the click and close the menu, as a menu's rows do.
  */
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import {
   Button,
   Dropdown,
@@ -23,7 +22,6 @@ import {
   MenuLabel,
   MenuRadioItem,
   MenuSeparator,
-  type ShowcaseLayout,
 } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
@@ -42,8 +40,6 @@ export interface MarketOverflowMenuProps {
   } | null;
   /** How many plugins the compatibility filter hides now, and whether it is on. */
   incompatible: { hidden: number; on: boolean; onToggle: () => void };
-  layout: ShowcaseLayout;
-  onLayout: (layout: ShowcaseLayout) => void;
   /** An admin's batch download: whether it can start (or is on), and its toggle; null for none. */
   batch: { active: boolean; onToggle: () => void } | null;
   /** An admin's import and sources; absent for a member. */
@@ -60,68 +56,39 @@ export function MarketOverflowMenu(props: MarketOverflowMenuProps) {
   };
   const { machines, incompatible, batch } = props;
   const showIncompatibleRow = incompatible.hidden > 0 || !incompatible.on;
-  return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      portal={{ direction: "down", align: "right" }}
-      menuClass="w-60"
-      button={
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label={words.more}
-          title={words.more}
-          data-market-more=""
-          onClick={() => setOpen(!open)}
-        >
-          <GlyphIcon d={ICONS.ellipsis} />
-        </Button>
-      }
-    >
-      <Menu label={words.more} density="sm" className="py-1">
-        {machines !== null && (
-          <>
-            <MenuLabel>{words.showFrom}</MenuLabel>
-            {machines.choices.map((choice) => (
-              <MenuRadioItem
-                key={choice.value}
-                label={choice.label}
-                checked={choice.value === machines.value}
-                onSelect={choose(() => machines.onPick(choice.value))}
-              />
-            ))}
-            <MenuSeparator />
-          </>
-        )}
-        <MenuLabel>{words.view}</MenuLabel>
-        <MenuRadioItem
-          label={words.listView}
-          checked={props.layout === "list"}
-          onSelect={choose(() => props.onLayout("list"))}
-        />
-        <MenuRadioItem
-          label={words.cardView}
-          checked={props.layout === "cards"}
-          onSelect={choose(() => props.onLayout("cards"))}
-        />
-        {showIncompatibleRow && (
-          <>
-            <MenuSeparator />
-            <MenuItem
-              data-testid="compatibility-filter-toggle"
-              label={
-                incompatible.on
-                  ? words.showIncompatible(incompatible.hidden)
-                  : words.hideIncompatible
-              }
-              onSelect={choose(incompatible.onToggle)}
-            />
-          </>
-        )}
-        {(batch !== null || props.onImport !== undefined || props.onOpenSources !== undefined) && (
-          <MenuSeparator />
-        )}
+  // The menu's groups, a separator between each: machines, the compatibility filter, the
+  // admin's actions. A menu with none is not offered at all.
+  const groups: ReactNode[] = [];
+  if (machines !== null) {
+    groups.push(
+      <Fragment key="machines">
+        <MenuLabel>{words.showFrom}</MenuLabel>
+        {machines.choices.map((choice) => (
+          <MenuRadioItem
+            key={choice.value}
+            label={choice.label}
+            checked={choice.value === machines.value}
+            onSelect={choose(() => machines.onPick(choice.value))}
+          />
+        ))}
+      </Fragment>,
+    );
+  }
+  if (showIncompatibleRow) {
+    groups.push(
+      <MenuItem
+        key="incompatible"
+        data-testid="compatibility-filter-toggle"
+        label={
+          incompatible.on ? words.showIncompatible(incompatible.hidden) : words.hideIncompatible
+        }
+        onSelect={choose(incompatible.onToggle)}
+      />,
+    );
+  }
+  if (batch !== null || props.onImport !== undefined || props.onOpenSources !== undefined) {
+    groups.push(
+      <Fragment key="admin">
         {batch !== null && (
           <MenuItem
             glyph={ICONS.download}
@@ -148,6 +115,36 @@ export function MarketOverflowMenu(props: MarketOverflowMenuProps) {
             onSelect={choose(props.onOpenSources)}
           />
         )}
+      </Fragment>,
+    );
+  }
+  if (groups.length === 0) return null;
+  return (
+    <Dropdown
+      open={open}
+      setOpen={setOpen}
+      portal={{ direction: "down", align: "right" }}
+      menuClass="w-60"
+      button={
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={words.more}
+          title={words.more}
+          data-market-more=""
+          onClick={() => setOpen(!open)}
+        >
+          <GlyphIcon d={ICONS.ellipsis} />
+        </Button>
+      }
+    >
+      <Menu label={words.more} density="sm" className="py-1">
+        {groups.map((group, i) => (
+          <Fragment key={i}>
+            {i > 0 && <MenuSeparator />}
+            {group}
+          </Fragment>
+        ))}
       </Menu>
     </Dropdown>
   );

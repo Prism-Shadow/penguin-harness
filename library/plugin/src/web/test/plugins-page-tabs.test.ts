@@ -12,8 +12,10 @@
  *   leaves the market where it was.
  * - Given a search that matches nothing in the tab on show but matches elsewhere, the empty line
  *   says how many match across every plugin, and "Show all results" lists them on All.
- * - Given a first visit, the market is a list; choosing the cards in the overflow menu keeps the
- *   tab and the detail, and a revisit opens on the cards. No sort or grouping select is offered.
+ * - Given a first visit, the market is a list; choosing the cards with the switch beside the
+ *   search keeps the tab, each card carries the row's one action and opens the detail, a revisit
+ *   opens on the cards, and choosing the list again is remembered too. No sort or grouping select
+ *   is offered.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -103,33 +105,41 @@ const tab = (label: string) =>
 /** The open detail layers, by the plugin each is named for. */
 const details = () => dialogs().map((d) => d.getAttribute("aria-label"));
 
-/** Picks a row of the header's overflow menu. */
-const fromMenu = async (label: string) => {
-  await click(button(en.plugins.market.more));
-  const item = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
-    (el) => el.textContent?.includes(label) === true,
-  );
-  if (item === undefined) throw new Error(`no "${label}" in the menu`);
-  await click(item);
-};
+/** The header's list / cards switch: its button for a layout. */
+const layoutButton = (label: string) => button(label);
 
 describe("the catalogue layout", () => {
-  it("opens on the list, and the cards chosen in the menu keep the tab and detail and are remembered", async () => {
+  it("opens on the list, and the cards chosen beside the search keep the tab and detail and are remembered", async () => {
     const router = await open("/plugins?tab=data");
     await waitFor(() => cards().length === 1, 40);
     expect(document.querySelector('[role="list"] [data-plugin="charts"]')).not.toBeNull();
+    expect(layoutButton(en.plugins.listLayout).getAttribute("aria-pressed")).toBe("true");
     expect(document.querySelector(`[aria-label="${en.plugins.sortLabel}"]`)).toBeNull();
     expect(document.querySelector(`[aria-label="${en.plugins.groupByLabel}"]`)).toBeNull();
-    await fromMenu(en.plugins.market.cardView);
+
+    await click(layoutButton(en.plugins.cardsLayout));
+    expect(layoutButton(en.plugins.cardsLayout).getAttribute("aria-pressed")).toBe("true");
     expect(cards()).toEqual(["charts"]);
-    expect(document.querySelector('article[data-plugin="charts"]')).not.toBeNull();
+    const card = document.querySelector('article[data-plugin="charts"]')!;
+    expect(card).not.toBeNull();
+    // One action on the card, the same as the row's.
+    expect(
+      [...card.querySelectorAll(".showcase-card-bar button")].map((b) => b.textContent?.trim()),
+    ).toEqual([en.skills.install]);
     await click(opener("charts"));
     expect(details()).toEqual(["Charts"]);
     expect(whereIs(router)).toBe("/plugins?tab=data&plugin=charts");
+
+    // A revisit opens on the cards, until the list is chosen again.
     await unmountAll();
     await open("/plugins");
     await waitFor(() => cards().length === 2, 40);
     expect(document.querySelector('article[data-plugin="charts"]')).not.toBeNull();
+    await click(layoutButton(en.plugins.listLayout));
+    await unmountAll();
+    await open("/plugins");
+    await waitFor(() => cards().length === 2, 40);
+    expect(document.querySelector('[role="list"] [data-plugin="charts"]')).not.toBeNull();
   });
 });
 

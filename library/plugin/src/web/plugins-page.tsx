@@ -4,12 +4,13 @@
  * Open) — over the library's plugins (Skills and/or a hook package, loaded by core from the
  * @penguinharness/* packages and installed on Agents) and the server modules a Project can ask for
  * (the Agent Sandbox backends and whatever the registry lists, installed on the server by an
- * admin). The header holds the search box and one overflow menu (market-overflow-menu.tsx: the
- * machines, incompatible plugins, card view, an admin's batch download, import and sources).
+ * admin). The header holds the search box, a list / cards switch and one overflow menu
+ * (market-overflow-menu.tsx: the machines, incompatible plugins, an admin's batch download, import
+ * and sources).
  * - **The tabs**: "All", then one tab per category — the one control over what shows. The tab is
  *   in the URL (`?tab=<category>`), so a tab can be linked; one that does not exist reads as All.
  * - **The list** is the tab's rows, narrowed by the search, in the curation's order (the selected
- *   plugins first, the rest by name); the cover cards, the menu's other view, show the same rows.
+ *   plugins first, the rest by name); the cover cards, the switch's other view, show the same rows.
  *   A search that finds nothing here but something in another tab says so and offers "All".
  * - **The detail** is in the URL too (`?plugin=<name>`): opening one pushes a history entry, so
  *   Back closes it; closing one a link opened replaces the entry. The plugin a link names shows
@@ -68,6 +69,7 @@ import {
   PageHeader,
   SearchInput,
   ShowcaseGrid,
+  ShowcaseLayoutToggle,
   StoreList,
   StoreRowSkeleton,
   useShowcaseLayout,
@@ -356,7 +358,8 @@ export function PluginsPage() {
   const [importOpen, setImportOpen] = useState(false);
   /** Free text over names, descriptions and keywords. */
   const [query, setQuery] = useState("");
-  // The list is the default view (06 「插件库页」, 2026-12-08); the cards are the overflow menu's.
+  // The list is the default view (06 「插件库页」, 2026-12-08); the switch beside the search box
+  // turns on the cards, and the choice is kept in this browser.
   const [layout, chooseLayout] = useShowcaseLayout("penguin.pluginsLayout", "list");
   /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`); turning it off allows force-installing incompatible plugins. */
   const [compatibleOnly, setCompatibleOnly] = useState(true);
@@ -1383,6 +1386,17 @@ export function PluginsPage() {
           <PluginsHeaderActions
             query={query}
             onQuery={setQuery}
+            toggle={
+              <ShowcaseLayoutToggle
+                value={layout}
+                onChange={chooseLayout}
+                labels={{
+                  group: S.plugins.layoutLabel,
+                  cards: S.plugins.cardsLayout,
+                  list: S.plugins.listLayout,
+                }}
+              />
+            }
             menu={
               <MarketOverflowMenu
                 machines={
@@ -1402,8 +1416,6 @@ export function PluginsPage() {
                   on: compatibleOnly,
                   onToggle: () => setCompatibleOnly((prev) => !prev),
                 }}
-                layout={layout}
-                onLayout={chooseLayout}
                 batch={
                   isAdmin && projectId !== null && (batchMode || batchAvailable)
                     ? {
@@ -1973,14 +1985,20 @@ export function ModuleRequestsNotice({
   );
 }
 
-/** The header's controls: the search box, then the overflow menu that holds everything else. */
+/**
+ * The header's controls: the search box, the list / cards switch beside it, then the overflow
+ * menu that holds everything else.
+ */
 export function PluginsHeaderActions({
   query,
   onQuery,
+  toggle,
   menu,
 }: {
   query: string;
   onQuery: (query: string) => void;
+  /** The list / cards switch (two icon buttons). */
+  toggle: React.ReactNode;
   /** The overflow menu (market-overflow-menu.tsx). */
   menu: React.ReactNode;
 }) {
@@ -1995,6 +2013,7 @@ export function PluginsHeaderActions({
           onChange={onQuery}
         />
       </div>
+      {toggle}
       {menu}
     </div>
   );

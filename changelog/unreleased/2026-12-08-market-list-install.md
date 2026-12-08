@@ -9,7 +9,7 @@
 
 The in-app plugin market opens as a list, like an app store. Each row shows the plugin's icon, its name, one line of description, a quiet meta line (version, how many Agents use it, an update waiting, the machine it comes from) and exactly one action. The action reads Install for a plugin no Agent has, Open once an Agent has it, and Installed for a running server module that adds nothing to an Agent. Clicking the rest of the row opens the detail.
 
-The header keeps the search box and one overflow menu. The menu holds which machines to show, incompatible plugins, the card or list view, and an admin's batch download, import and plugin sources. The category tabs are the only filter; the grouping and sort selects are gone, and the list follows the curation's order. The card view stays in the menu, with the same single action on every card.
+The header keeps the search box, a list / cards switch beside it (two icon buttons), and one overflow menu. The menu holds which machines to show, incompatible plugins, and an admin's batch download, import and plugin sources; it is not shown when it would be empty. The category tabs are the only filter; the grouping and sort selects are gone, and the list follows the curation's order. The browser remembers the chosen view. In card view each card shows the plugin's calm cover and the same single action as its row.
 
 Install opens a guide in four steps:
 
