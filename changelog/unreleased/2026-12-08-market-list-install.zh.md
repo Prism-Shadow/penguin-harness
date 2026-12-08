@@ -3,7 +3,7 @@
 - **Date:** 2026-12-08
 - **Type:** feat
 - **Scope:** `web`, `ui`, `library/plugin`
-- **PR:** pending
+- **PR:** [#2075](https://github.com/Prism-Shadow/penguin-harness/pull/2075)
 
 [English](2026-12-08-market-list-install.md)
 
