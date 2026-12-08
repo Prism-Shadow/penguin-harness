@@ -7,13 +7,25 @@ function Slider({
   value,
   min = 0,
   max = 100,
+  getAriaLabel,
   ...props
-}: SliderPrimitive.Root.Props) {
+}: SliderPrimitive.Root.Props & {
+  /** Names each thumb by index; defaults to the slider's own `aria-label`, numbered when there are several thumbs. */
+  getAriaLabel?: (index: number) => string
+}) {
   const _values = Array.isArray(value)
     ? value
     : Array.isArray(defaultValue)
       ? defaultValue
       : [min, max]
+  // Base UI names the thumbs' range inputs, not the root group, so the root's label is handed down.
+  const ariaLabel = props["aria-label"]
+  const ariaLabelledBy = props["aria-labelledby"]
+  const thumbLabel =
+    getAriaLabel ??
+    (ariaLabel
+      ? (index: number) => (_values.length > 1 ? `${ariaLabel} (${index + 1}/${_values.length})` : ariaLabel)
+      : undefined)
 
   return (
     <SliderPrimitive.Root
@@ -40,6 +52,8 @@ function Slider({
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
             key={index}
+            getAriaLabel={thumbLabel}
+            aria-labelledby={thumbLabel ? undefined : ariaLabelledBy}
             className="pk-slider-thumb block shrink-0 select-none disabled:pointer-events-none disabled:opacity-50"
           />
         ))}
