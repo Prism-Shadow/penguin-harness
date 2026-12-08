@@ -58,7 +58,7 @@
 
   /* MARK: Alert Dialog */
   .pk-alert-dialog-overlay {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay duration-100 supports-backdrop-filter:backdrop-blur-xs;
+    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay duration-100;
   }
 
   .pk-alert-dialog-content {
@@ -508,7 +508,7 @@
 
   /* MARK: Dialog */
   .pk-dialog-overlay {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay duration-100 supports-backdrop-filter:backdrop-blur-xs;
+    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay duration-100;
   }
 
   .pk-dialog-content {
@@ -538,7 +538,7 @@
 
   /* MARK: Drawer */
   .pk-drawer-overlay {
-    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs;
+    @apply bg-overlay;
   }
 
   .pk-drawer-content {
@@ -1136,7 +1136,7 @@
 
   /* MARK: Sheet */
   .pk-sheet-overlay {
-    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs;
+    @apply bg-overlay;
   }
 
   .pk-sheet-content {
@@ -1824,7 +1824,7 @@
 
   /* MARK: React Aria */
   .pk-alert-dialog-overlay-aria {
-    @apply data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 bg-overlay duration-100 supports-backdrop-filter:backdrop-blur-xs;
+    @apply data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 bg-overlay duration-100;
   }
 
   .pk-alert-dialog-content-aria {
@@ -1840,7 +1840,7 @@
   }
 
   .pk-dialog-overlay-aria {
-    @apply data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 bg-overlay duration-100 supports-backdrop-filter:backdrop-blur-xs;
+    @apply data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 bg-overlay duration-100;
   }
 
   .pk-dialog-content-aria {

@@ -91,7 +91,7 @@ Elevation is a hairline plus a cool-tinted shadow, never a grey drop shadow.
 
 In dark mode, elevation is mostly the surface stepping lighter; the shadow only separates.
 
-Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token: ink at 16% in light, deep polar night at 55% in dark. Menus and popovers are opaque; frosted glass is not used.
+Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token: ink at 16% in light, deep polar night at 55% in dark, with no backdrop blur. Menus and popovers are opaque; frosted glass is not used.
 
 ## Density and spacing
 
