@@ -958,7 +958,7 @@
 
   /* A page number can be any length: the link keeps its 32px square as a minimum and grows. */
   .pk-pagination-link.pk-button-size-icon {
-    @apply w-auto min-w-8 px-1.5 tabular-nums;
+    @apply w-auto min-w-8 px-1.5;
   }
 
   .pk-pagination-ellipsis {
@@ -1012,7 +1012,7 @@
   }
 
   .pk-progress-value {
-    @apply text-muted-foreground ml-auto text-sm tabular-nums;
+    @apply text-muted-foreground ml-auto text-sm;
   }
 
   /* MARK: Radio Group */

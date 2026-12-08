@@ -595,7 +595,7 @@ function SidebarMenuBadge({
       data-slot="sidebar-menu-badge"
       data-sidebar="menu-badge"
       className={cn(
-        "pk-sidebar-menu-badge flex items-center justify-center tabular-nums select-none group-data-[collapsible=icon]:hidden",
+        "pk-sidebar-menu-badge flex items-center justify-center select-none group-data-[collapsible=icon]:hidden",
         className
       )}
       {...props}

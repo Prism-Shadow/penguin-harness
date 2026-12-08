@@ -57,7 +57,7 @@ Rules:
 
 - Chinese falls back to the platform UI face (PingFang SC, HarmonyOS Sans, MiSans, Microsoft YaHei UI). `text-autospace` adds the CJK–Latin gap; nobody types spaces by hand.
 - The signature is the **slightly widened heading**: Mona Sans's width axis at 110–112% on headings only. Body text stays at 100%.
-- Numbers that change or align use `tabular-nums`.
+- Mona Sans draws its tabular figures in its monospace style (slashed zero, flagged one), so `tabular-nums` reads as code. Use it only where digits must line up down a column (a table's number column, a ticking timer); a single count, page number or percentage keeps proportional figures.
 - No all-caps labels, no tracked-out eyebrows, no monospace for anything that is not code, a path or an ID.
 
 ## Shape

@@ -29,7 +29,7 @@ function QuestionnaireProgress({
     <QuestionnairePrimitive.Progress
       data-slot="questionnaire-progress"
       className={cn(
-        "pk-questionnaire-progress min-h-[1lh] w-fit min-w-[14ch] font-medium text-muted-foreground tabular-nums",
+        "pk-questionnaire-progress min-h-[1lh] w-fit min-w-[14ch] font-medium text-muted-foreground",
         className
       )}
       {...props}
