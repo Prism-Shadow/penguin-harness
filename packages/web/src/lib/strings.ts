@@ -5178,14 +5178,12 @@ export const zh = {
     mcpConnectAborted: "已中断，下次发送时重新连接",
     /** The bare mode word — the Trace view's round badge, the failed row's title, and the stem of the two state titles below — so a `discard` is never announced as compaction: it clears the context rather than compacting it. */
     compactionTitle: (mode: string): string => (mode === "discard" ? "清空" : "压缩"),
-    /** The row's title doubles as its status, the work-group header's idiom (`workRunning` / `workDone`): 压缩中 / 清空中 while the step runs, 压缩完毕 / 清空完毕 once it settles. With mode and state both in the title nothing is left for a detail line on either side — a `summarize` shows its summary in its own expandable body — so only `compactionFailed` keeps the detail slot, carrying the one thing a title cannot. */
+    /** The compaction is a work group, and its title doubles as its status as the run group's does (`workRunning` / `workDone`): 压缩中 / 清空中 while it runs, 压缩完毕 / 清空完毕 once it settles, followed by the same step count (`workGroupSteps`) and duration. With mode and state both in the title nothing is left for a detail line on either side — a `summarize` shows its summary as a row of its body — so only `compactionFailed` keeps the detail slot, carrying the one thing a title cannot. */
     compactionRunning: (mode: string): string => (mode === "discard" ? "清空中" : "压缩中"),
     compactionDone: (mode: string): string => (mode === "discard" ? "清空完毕" : "压缩完毕"),
-    /** The summarize row's middle body section, present when the compaction took tool rounds: the hand-off files it read and wrote, one tool row each. */
-    compactionWork: "工作",
-    /** The summarize row's last body section (the first reuses `thinking`): the summary the compaction request wrote. */
+    /** The compaction group's last row, after its thinking and tool rows (the run group's own): the summary the compaction request wrote. */
     compactionResult: "压缩结果",
-    /** The section in the result's place when a compaction completed without a full summary (a model switch's Trace hand-over included): why there is no summary, the Trace file the note names, and the note the next context opens with. */
+    /** The row in the result's place when a compaction completed without a full summary (a model switch's Trace hand-over included): why there is no summary, the Trace file the note names, and the note the next context opens with. */
     compactionHandover: "交接说明",
     /** Its line naming the Trace file the new model reads the earlier history from. */
     compactionHandoverTrace: (tracePath: string): string => `Trace 文件：${tracePath}`,

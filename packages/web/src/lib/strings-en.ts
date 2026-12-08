@@ -4941,7 +4941,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     compactionTitle: (mode: string): string => (mode === "discard" ? "Clear" : "Compaction"),
     compactionRunning: (mode: string): string => (mode === "discard" ? "Clearing" : "Compacting"),
     compactionDone: (mode: string): string => (mode === "discard" ? "Cleared" : "Compacted"),
-    compactionWork: "Work",
     compactionResult: "Result",
     compactionHandover: "Hand-off note",
     compactionHandoverTrace: (tracePath: string): string => `Trace file: ${tracePath}`,
