@@ -3264,6 +3264,51 @@ export const en: Strings = {
      * The two installs of a plugin and their controls (05 「插件库」 「安装模型」): the server's
      * and an Agent's, with what each does said before the click.
      */
+    /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
+    market: {
+      more: "More",
+      showFrom: "Show plugins from",
+      view: "View",
+      listView: "List",
+      cardView: "Cards",
+      showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
+      hideIncompatible: "Hide incompatible plugins",
+      installed: "Installed",
+      updatable: "update available",
+      installNamed: (title: string) => `Install ${title}`,
+      openNamed: (title: string) => `Open ${title}`,
+      openAppWith: (agent: string) => `Open its app with ${agent}`,
+      openChatWith: (agent: string) => `Use it in a new chat with ${agent}`,
+    },
+    guide: {
+      stepsLabel: "Installation steps",
+      steps: { about: "About", location: "Location", installing: "Install", done: "Done" },
+      publisher: (who: string) => `By ${who}`,
+      addsTitle: "What it adds",
+      skills: (n: number) => (n === 1 ? "1 Skill" : `${n} Skills`),
+      apps: (n: number) => (n === 1 ? "1 app" : `${n} apps`),
+      tools: (n: number) => (n === 1 ? "1 tool (MCP)" : `${n} tools (MCP)`),
+      hooks: (n: number) => (n === 1 ? "1 hook" : `${n} hooks`),
+      module: "A server module",
+      addsUnknown: "What it adds shows once it is downloaded.",
+      next: "Next",
+      back: "Back",
+      locationHelp: "Choose the Agents to add it to. You can pick several.",
+      alreadyInstalled: "Installed",
+      noAgents: "This Project has no Agents to add it to yet.",
+      installingTitle: (name: string) => `Installing ${name}`,
+      server: "Server",
+      agentWaiting: "Waiting",
+      agentRunning: "Adding…",
+      agentDone: "Added",
+      agentFailed: "Failed",
+      partFailed: (agents: string) => `Could not add it to ${agents}.`,
+      remoteQueued: "Handed to that machine, which downloads and installs it itself.",
+    },
+    installedOn: {
+      title: "Installed on",
+      empty: "No Agent has it yet.",
+    },
     installModel: {
       enableTitle: (name: string) => `Enable the server module of ${name}`,
       enableBody: (name: string) =>

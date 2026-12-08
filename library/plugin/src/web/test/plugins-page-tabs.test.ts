@@ -1,20 +1,19 @@
 // @vitest-environment jsdom
 /**
- * The plugin market's tabs and the detail's address (library/plugin/src/web/plugins-page.tsx), on the
- * real page over the fake server. The market is grouped by contents here, so its tabs are All,
- * Skills and Hooks.
+ * The plugin market's tabs, its views and the detail's address
+ * (library/plugin/src/web/plugins-page.tsx), on the real page over the fake server. The library
+ * answers two categories here, so the tabs are All, Data and Workflow.
  *
- * - Given the market, its groups are tabs: All lists every plugin's card, and choosing Hooks
+ * - Given the market, its categories are tabs: All lists every plugin's row, and choosing Workflow
  *   lists only the hook plugin's and names the tab in the address.
  * - Given an address naming a tab and a plugin that tab hides, the plugin's detail is open over
  *   the market all the same.
- * - Given a card opened from the grid, the address names its plugin; Back closes the detail and
+ * - Given a row opened from the list, the address names its plugin; Back closes the detail and
  *   leaves the market where it was.
  * - Given a search that matches nothing in the tab on show but matches elsewhere, the empty line
  *   says how many match across every plugin, and "Show all results" lists them on All.
- * - Given a selected plugin with install figures, opening the catalogue still goes straight to
- *   the results. Switching to rows keeps the current tab and details, and a revisit uses rows.
- * - Given live install figures, Popular is available as a sort. Sample figures are excluded.
+ * - Given a first visit, the market is a list; choosing the cards in the overflow menu keeps the
+ *   tab and the detail, and a revisit opens on the cards. No sort or grouping select is offered.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -64,13 +63,19 @@ const TIDY = {
 
 beforeEach(() => {
   localStorage.setItem("penguin.lang", "en");
-  localStorage.setItem("penguin.pluginsGroupBy", "kind");
   setActiveStrings(en);
 });
 
 /** The fake server, with the market's curation when one is given. */
 const serve = (market?: unknown) =>
-  agentServer(undefined, { library: [CHARTS, TIDY], ...(market !== undefined ? { market } : {}) });
+  agentServer(undefined, {
+    library: [CHARTS, TIDY],
+    libraryGroups: [
+      { id: "data", title: "Data", plugins: [CHARTS] },
+      { id: "workflow", title: "Workflow", plugins: [TIDY] },
+    ],
+    ...(market !== undefined ? { market } : {}),
+  });
 
 afterEach(async () => {
   await unmountAll();
@@ -81,11 +86,16 @@ const open = (at: string, market?: unknown) => {
   serve(market);
   return mountAgentApp(h(PluginsPage), { route: "/plugins", at });
 };
-/** The plugins whose cards the grid shows, in order. */
+/** The plugins the market shows, as rows or cards, in order. */
 const cards = () =>
   [...document.querySelectorAll("[data-plugin]")]
-    .filter((el) => el.tagName === "ARTICLE")
+    .filter((el) => el.tagName === "ARTICLE" || el.getAttribute("role") === "listitem")
     .map((el) => el.getAttribute("data-plugin"));
+/** The plugin's row or card opener: its name. */
+const opener = (plugin: string) =>
+  document.querySelector<HTMLElement>(
+    `[data-plugin="${plugin}"] [data-store-open], [data-plugin="${plugin}"] .showcase-card-title button, [data-plugin="${plugin}"] button`,
+  )!;
 const tab = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
     (el) => el.textContent === label,
@@ -93,47 +103,33 @@ const tab = (label: string) =>
 /** The open detail layers, by the plugin each is named for. */
 const details = () => dialogs().map((d) => d.getAttribute("aria-label"));
 
-const sortOptions = async () => {
-  await click(button(en.plugins.sortLabel));
-  const options = [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent);
-  await click(button(en.plugins.sortLabel));
-  return options;
+/** Picks a row of the header's overflow menu. */
+const fromMenu = async (label: string) => {
+  await click(button(en.plugins.market.more));
+  const item = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
+    (el) => el.textContent?.includes(label) === true,
+  );
+  if (item === undefined) throw new Error(`no "${label}" in the menu`);
+  await click(item);
 };
 
 describe("the catalogue layout", () => {
-  const curated = (source: "live" | "placeholder") => ({
-    hero: [CHARTS.package],
-    selected: [CHARTS.package],
-    art: {},
-    source: "embedded",
-    popularity: {
-      source,
-      generatedAt: "2026-11-17",
-      items: { [CHARTS.package!]: { installs: 120, weekly: 3 } },
-    },
-  });
-  it("keeps the current category and detail when rows are chosen, and remembers the layout", async () => {
-    const router = await open("/plugins?tab=skills", curated("placeholder"));
+  it("opens on the list, and the cards chosen in the menu keep the tab and detail and are remembered", async () => {
+    const router = await open("/plugins?tab=data");
     await waitFor(() => cards().length === 1, 40);
-    expect(document.querySelector(".showcase-carousel, .showcase-ranking")).toBeNull();
-    await click(button(en.plugins.listLayout));
-    expect(button(en.plugins.listLayout).getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector('[role="list"] [data-plugin="charts"]')).not.toBeNull();
+    expect(document.querySelector(`[aria-label="${en.plugins.sortLabel}"]`)).toBeNull();
+    expect(document.querySelector(`[aria-label="${en.plugins.groupByLabel}"]`)).toBeNull();
+    await fromMenu(en.plugins.market.cardView);
     expect(cards()).toEqual(["charts"]);
-    await click(document.querySelector('[data-plugin="charts"] button')!);
+    expect(document.querySelector('article[data-plugin="charts"]')).not.toBeNull();
+    await click(opener("charts"));
     expect(details()).toEqual(["Charts"]);
-    expect(whereIs(router)).toBe("/plugins?tab=skills&plugin=charts");
+    expect(whereIs(router)).toBe("/plugins?tab=data&plugin=charts");
     await unmountAll();
-    await open("/plugins", curated("placeholder"));
+    await open("/plugins");
     await waitFor(() => cards().length === 2, 40);
-    expect(document.querySelector(".showcase-carousel, .showcase-ranking")).toBeNull();
-    expect(button(en.plugins.listLayout).getAttribute("aria-pressed")).toBe("true");
-    expect(await sortOptions()).not.toContain(en.plugins.sort.popular);
-  });
-
-  it("offers sorting by live install figures", async () => {
-    await open("/plugins", curated("live"));
-    await waitFor(() => cards().length === 2, 40);
-    expect(await sortOptions()).toContain(en.plugins.sort.popular);
+    expect(document.querySelector('article[data-plugin="charts"]')).not.toBeNull();
   });
 });
 
@@ -144,33 +140,33 @@ describe("the market's tabs", () => {
     expect(cards()).toEqual(["charts", "tidy"]);
     expect(tab(en.plugins.tabAll).getAttribute("aria-selected")).toBe("true");
 
-    await click(tab(en.plugins.kindLabel.hooks));
+    await click(tab("Workflow"));
     expect(cards()).toEqual(["tidy"]);
-    expect(whereIs(router)).toBe("/plugins?tab=hooks");
+    expect(whereIs(router)).toBe("/plugins?tab=workflow");
   });
 
   it("open the detail an address names even when its tab hides the card", async () => {
-    await open("/plugins?tab=hooks&plugin=charts");
+    await open("/plugins?tab=workflow&plugin=charts");
     await waitFor(() => details().length === 1, 40);
     expect(cards()).toEqual(["tidy"]);
     expect(details()).toEqual(["Charts"]);
   });
 
   it("put a card's detail in the address, and Back closes it", async () => {
-    const router = await open("/plugins?tab=skills");
+    const router = await open("/plugins?tab=data");
     await waitFor(() => cards().length === 1, 40);
-    await click(document.querySelector('[data-plugin="charts"] button')!);
+    await click(opener("charts"));
     expect(details()).toEqual(["Charts"]);
-    expect(whereIs(router)).toBe("/plugins?tab=skills&plugin=charts");
+    expect(whereIs(router)).toBe("/plugins?tab=data&plugin=charts");
 
     await run(() => router.navigate(-1));
     await waitFor(() => details().length === 0, 20);
-    expect(whereIs(router)).toBe("/plugins?tab=skills");
+    expect(whereIs(router)).toBe("/plugins?tab=data");
     expect(cards()).toEqual(["charts"]);
   });
 
   it("say a search's matches in other tabs, and show them all on request", async () => {
-    const router = await open("/plugins?tab=hooks");
+    const router = await open("/plugins?tab=workflow");
     await waitFor(() => cards().length === 1, 40);
     await type(field(en.plugins.searchPlaceholder), "draw");
     expect(cards()).toEqual([]);

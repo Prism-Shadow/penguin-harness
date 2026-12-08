@@ -3467,6 +3467,54 @@ export const zh = {
      * The two installs of a plugin and their controls (05 「插件库」 「安装模型」): the server's
      * and an Agent's, with what each does said before the click.
      */
+    /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
+    market: {
+      more: "更多",
+      showFrom: "显示插件来自",
+      view: "视图",
+      listView: "列表",
+      cardView: "卡片",
+      showIncompatible: (n: number) => `显示不兼容的插件（${n}）`,
+      hideIncompatible: "隐藏不兼容的插件",
+      installed: "已安装",
+      updatable: "可更新",
+      installNamed: (title: string) => `安装 ${title}`,
+      openNamed: (title: string) => `打开 ${title}`,
+      /** Open's marked hint: which Agent opens it, and how. */
+      openAppWith: (agent: string) => `用 ${agent} 打开它的应用`,
+      openChatWith: (agent: string) => `在 ${agent} 的新对话中使用它`,
+    },
+    /** The install guide: an installer's four steps. */
+    guide: {
+      stepsLabel: "安装步骤",
+      steps: { about: "概览", location: "安装位置", installing: "安装", done: "完成" },
+      publisher: (who: string) => `发布者：${who}`,
+      addsTitle: "它会添加",
+      skills: (n: number) => `${n} 个 Skill`,
+      apps: (n: number) => `${n} 个应用`,
+      tools: (n: number) => `${n} 个工具（MCP）`,
+      hooks: (n: number) => `${n} 个钩子`,
+      module: "服务端模块",
+      addsUnknown: "下载后可见它提供的内容。",
+      next: "下一步",
+      back: "上一步",
+      locationHelp: "选择要添加到的智能体，可多选。",
+      alreadyInstalled: "已安装",
+      noAgents: "当前项目还没有可用的智能体。",
+      installingTitle: (name: string) => `正在安装 ${name}`,
+      server: "服务端",
+      agentWaiting: "等待",
+      agentRunning: "添加中…",
+      agentDone: "已添加",
+      agentFailed: "失败",
+      partFailed: (agents: string) => `未能添加到 ${agents}。`,
+      remoteQueued: "已交给那台机器，它会自行下载并安装。",
+    },
+    /** The detail's section of the Agents that carry the plugin. */
+    installedOn: {
+      title: "已安装到",
+      empty: "还没有智能体装有它。",
+    },
     installModel: {
       enableTitle: (name: string) => `启用 ${name} 的服务端模块`,
       enableBody: (name: string) =>

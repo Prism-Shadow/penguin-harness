@@ -1,18 +1,16 @@
 /**
- * The plugin market: every plugin as one cover card (plugin-card.tsx) — the library's plugins
- * (Skills and/or a hook package, loaded by core from the @penguinharness/* packages and
- * installed on Agents) and the server modules a Project can ask for (the Agent Sandbox backends
- * and whatever the registry lists, installed on the server by an admin). The catalogue opens
- * directly on the search, filters and results. Cards and compact rows share their actions.
- * - **The tabs**: "All", then one tab per section of the grouping (category unless the reader
- *   picks status or contents; no grouping, no tabs). The tab is in the URL (`?tab=<section>`),
- *   so a tab can be linked; one the grouping does not have reads as All. The grouping select and
- *   the sort select stand at the tab row's end; both are remembered per browser
- *   (plugin-groups.ts, plugin-market.ts), the search is not.
- * - **The grid** is the tab's rows, narrowed by the search, in the chosen sort — the curation's
- *   order, recency, use in this Project, the name, or installs while the curation carries
- *   live popularity figures. A search that finds nothing here but something in another tab says so
- *   and offers the "All" tab.
+ * The plugin market (06 「插件库页」, 2026-12-08): an app store's list — every plugin one row
+ * (plugin-card.tsx: its icon, name, one line, a quiet meta line and exactly one action, Install or
+ * Open) — over the library's plugins (Skills and/or a hook package, loaded by core from the
+ * @penguinharness/* packages and installed on Agents) and the server modules a Project can ask for
+ * (the Agent Sandbox backends and whatever the registry lists, installed on the server by an
+ * admin). The header holds the search box and one overflow menu (market-overflow-menu.tsx: the
+ * machines, incompatible plugins, card view, an admin's batch download, import and sources).
+ * - **The tabs**: "All", then one tab per category — the one control over what shows. The tab is
+ *   in the URL (`?tab=<category>`), so a tab can be linked; one that does not exist reads as All.
+ * - **The list** is the tab's rows, narrowed by the search, in the curation's order (the selected
+ *   plugins first, the rest by name); the cover cards, the menu's other view, show the same rows.
+ *   A search that finds nothing here but something in another tab says so and offers "All".
  * - **The detail** is in the URL too (`?plugin=<name>`): opening one pushes a history entry, so
  *   Back closes it; closing one a link opened replaces the entry. The plugin a link names shows
  *   its detail even while the tab or the search hides its card.
@@ -62,18 +60,16 @@ import type {
 import {
   Button,
   ConfirmModal,
-  Count,
   CoverCardSkeleton,
   ImpactList,
-  GlyphIcon,
   ICONS,
   Notice,
   PageFrame,
   PageHeader,
   SearchInput,
-  Select,
   ShowcaseGrid,
-  ShowcaseLayoutToggle,
+  StoreList,
+  StoreRowSkeleton,
   useShowcaseLayout,
   Tabs,
   Waiting,
@@ -83,7 +79,6 @@ import {
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
-  MachinePicker,
   DRAFT_SESSION_ID,
   draftKey,
   loadDraft,
@@ -91,7 +86,7 @@ import {
   prepareNewChatDraft,
   pluginPickItems,
 } from "@prismshadow/penguin-web/internal-hub";
-import type { MachineChoice } from "@prismshadow/penguin-web/internal-hub";
+import { MarketOverflowMenu, type MarketMachineChoice } from "./market-overflow-menu";
 import {
   S,
   isConversationAgent,
@@ -144,18 +139,7 @@ import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";
 import type { InstallTarget, PluginCardProps } from "./plugin-card";
 import type { InstallFailure } from "./plugin-install-flow";
 import { rowTitle } from "./plugin-marks";
-import {
-  ALL_TAB,
-  artOf,
-  availableSorts,
-  initialPluginsSort,
-  isSelected,
-  popularityOf,
-  sortRows,
-  storePluginsSort,
-  tabRows,
-  type PluginSort,
-} from "./plugin-market";
+import { ALL_TAB, artOf, isSelected, sortRows, tabRows } from "./plugin-market";
 import {
   INDEX_KEY,
   LIBRARY_KEY,
@@ -180,16 +164,7 @@ import { SourceFailuresNotice } from "./source-failures-notice";
 import { ImportPluginModal } from "./plugin-import-modal";
 import { PluginBatchInstallModal, type BatchPluginItem } from "./plugin-batch-install";
 import { usePluginSourceAssist } from "./plugin-source-assist";
-import {
-  PLUGIN_GROUP_BYS,
-  groupRows,
-  initialPluginsGroupBy,
-  pluginCategories,
-  rowMatches,
-  storePluginsGroupBy,
-  type PluginGroupBy,
-  type PluginRow,
-} from "./plugin-groups";
+import { groupRows, pluginCategories, rowMatches, type PluginRow } from "./plugin-groups";
 import {
   installNeedsConfirm,
   libraryUsage,
@@ -381,20 +356,10 @@ export function PluginsPage() {
   const [importOpen, setImportOpen] = useState(false);
   /** Free text over names, descriptions and keywords. */
   const [query, setQuery] = useState("");
-  const [groupBy, setGroupBy] = useState<PluginGroupBy>(() => initialPluginsGroupBy());
-  const [layout, chooseLayout] = useShowcaseLayout("penguin.pluginsLayout");
-  const [sort, setSort] = useState<PluginSort>(() => initialPluginsSort());
+  // The list is the default view (06 「插件库页」, 2026-12-08); the cards are the overflow menu's.
+  const [layout, chooseLayout] = useShowcaseLayout("penguin.pluginsLayout", "list");
   /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`); turning it off allows force-installing incompatible plugins. */
   const [compatibleOnly, setCompatibleOnly] = useState(true);
-
-  const chooseGroupBy = (by: PluginGroupBy) => {
-    setGroupBy(by);
-    storePluginsGroupBy(by);
-  };
-  const chooseSort = (next: PluginSort) => {
-    setSort(next);
-    storePluginsSort(next);
-  };
 
   /**
    * The curation: what is selected, what may lead, and the art; null until it answers, and for
@@ -495,7 +460,7 @@ export function PluginsPage() {
    * says so in its entry; the one in view keeps its plain name, so the picker's own text and
    * width never move with a machine's link.
    */
-  const machineChoices: MachineChoice[] = [
+  const machineChoices: MarketMachineChoice[] = [
     { value: ALL_MACHINES, label: S.plugins.allMachines },
     { value: selfId ?? SELF_PENDING, label: S.plugins.thisServer },
     ...otherMachines.map((id) => ({
@@ -1082,10 +1047,11 @@ export function PluginsPage() {
    * parked as a draft conversation first, draft-sessions.ts), with the demo's skills
    * pre-selected, goal mode on when the demo is a goal, and the plugin's composer switch on when
    * it has one. handoffAgentId must be cleared: a leftover handoff target would forward the demo
-   * to a different Agent.
+   * to a different Agent. Without a demo (a plugin of hooks alone, opened from the market's
+   * Open) the draft is the plain new chat on that Agent, its text left as it was.
    */
   const openQuickStart = (
-    quickStart: QuickStartItem,
+    quickStart: QuickStartItem | null,
     plugin: PluginItem,
     target: InstallTarget,
   ) => {
@@ -1103,12 +1069,14 @@ export function PluginsPage() {
         ...rest,
         ...place,
         agentId,
-        text: localizedText(locale, quickStart.prompt, quickStart.promptZh),
-        ...(quickStart.skills !== undefined && quickStart.skills.length > 0
+        ...(quickStart !== null
+          ? { text: localizedText(locale, quickStart.prompt, quickStart.promptZh) }
+          : {}),
+        ...(quickStart?.skills !== undefined && quickStart.skills.length > 0
           ? { skills: quickStart.skills }
           : {}),
-        ...(quickStart.goal === true ? { goal: true as const } : {}),
-        ...(plugin.composerMode === true && quickStart.goal !== true
+        ...(quickStart?.goal === true ? { goal: true as const } : {}),
+        ...(plugin.composerMode === true && quickStart?.goal !== true
           ? { promptHooks: [plugin.name] }
           : {}),
         handoffAgentId: undefined,
@@ -1202,26 +1170,21 @@ export function PluginsPage() {
   const unsatisfiedCount = rows.filter((row) => row.module?.unsatisfied !== undefined).length;
   const searching = query.trim() !== "";
   // The tabs come from the whole list, not the search's matches, so typing never moves them.
-  const sections = groupBy === "none" ? [] : groupRows(rows, statusOf, groupBy, categories);
+  // One control picks what shows: the category tabs (06 「插件库页」, 2026-12-08).
+  const sections = groupRows(rows, statusOf, "category", categories);
   const tab = tabRows(sections, tabParam, rows, query);
   const activeTab = tab.active;
-  /** The market's popularity figures (placeholders for now; see plugin-market.ts), or null. */
-  const popularity = popularityOf(market);
-  const sorts = availableSorts(popularity);
-  /** The sort on show: a stored "popular" reads as the curation's order while no figures exist. */
-  const shownSort = sorts.includes(sort) ? sort : "featured";
-  const visible = sortRows(tab.rows, shownSort, {
+  // The curation's order: the selected plugins first, the rest by name.
+  const visible = sortRows(tab.rows, "featured", {
     title: (row) => rowTitle(row, locale),
     selected: market?.selected ?? [],
     usedBy: (row) => usages.get(row.key)?.usedBy.length ?? 0,
-    popularity,
   });
   // Only attribute an empty result to compatibility when an excluded row matches this tab + query.
   const hiddenMatchingHere =
     visible.length === 0 && tab.elsewhere === 0 && compatibleOnly && hiddenIncompatible > 0
       ? (() => {
-          const excludedSections =
-            groupBy === "none" ? [] : groupRows(excludedRows, statusOf, groupBy, categories);
+          const excludedSections = groupRows(excludedRows, statusOf, "category", categories);
           const inActiveTab =
             activeTab === ALL_TAB
               ? excludedRows
@@ -1274,7 +1237,7 @@ export function PluginsPage() {
       usage: usages.get(row.key) ?? null,
       categoryTitle: categoryTitle(row.category),
       // Outside its category's own tab, a card names its category.
-      showCategory: groupBy !== "category" || activeTab === ALL_TAB,
+      showCategory: activeTab === ALL_TAB,
       targets: live
         ? choices
         : choices.map((t) => (t.machine ? { ...t, machine: { ...t.machine, live: false } } : t)),
@@ -1331,6 +1294,7 @@ export function PluginsPage() {
         : {}),
       blocked: rowBlocked(row, viewMachine, pendingSpecifier),
       onQuickStart: (plugin) => quickStartLibrary(plugin, current),
+      onOpenChat: (plugin, target) => openQuickStart(libraryQuickStart(plugin), plugin, target),
       onToggleInstall: toggleInstall,
       onUpdateOutdated: updateOutdated,
       // The update offer reads this server's own install, so only this server's cards make it.
@@ -1392,6 +1356,15 @@ export function PluginsPage() {
       {...cardProps(row)}
     />
   );
+  /** Some row can be downloaded in a batch (an admin's server package not here yet). */
+  const batchAvailable = rows.some(
+    (r) =>
+      r.module !== undefined &&
+      !r.module.shipped &&
+      r.module.state === "none" &&
+      r.library === undefined &&
+      moduleTarget(r, viewMachine) !== undefined,
+  );
   const tabs = [
     { key: ALL_TAB, label: S.plugins.tabAll },
     ...sections.map((s) => ({ key: s.id, label: s.title })),
@@ -1401,9 +1374,8 @@ export function PluginsPage() {
   // would otherwise take the scrollbar with it and shift everything sideways as it is typed.
   return (
     <PageFrame className="[scrollbar-gutter:stable]">
-      {/* The options loaded plugins declare live on the Settings dialog's Plugins page, an
-          admin's page; the header's Settings button opens the dialog there rather than sending
-          anyone through the user menu to find it. */}
+      {/* The header holds the search box and one quiet overflow menu; everything else the page
+          offers is in that menu (market-overflow-menu.tsx, 06 「插件库页」 2026-12-08). */}
       <PageHeader
         title={S.plugins.pageTitle}
         info={S.plugins.pageDesc}
@@ -1411,24 +1383,50 @@ export function PluginsPage() {
           <PluginsHeaderActions
             query={query}
             onQuery={setQuery}
-            isAdmin={isAdmin}
-            machinePicker={
-              otherMachines.length > 0 ? (
-                <MachinePicker
-                  aria-label={S.plugins.viewMachine}
-                  choices={machineChoices}
-                  value={allMachines ? ALL_MACHINES : (viewMachine ?? SELF_PENDING)}
-                  onChange={(id) => {
-                    if (id !== SELF_PENDING) setPickedMachine(id === ALL_MACHINES ? null : id);
-                  }}
-                />
-              ) : null
+            menu={
+              <MarketOverflowMenu
+                machines={
+                  isAdmin && otherMachines.length > 0
+                    ? {
+                        choices: machineChoices,
+                        value: allMachines ? ALL_MACHINES : (viewMachine ?? SELF_PENDING),
+                        onPick: (id) => {
+                          if (id !== SELF_PENDING)
+                            setPickedMachine(id === ALL_MACHINES ? null : id);
+                        },
+                      }
+                    : null
+                }
+                incompatible={{
+                  hidden: hiddenIncompatible,
+                  on: compatibleOnly,
+                  onToggle: () => setCompatibleOnly((prev) => !prev),
+                }}
+                layout={layout}
+                onLayout={chooseLayout}
+                batch={
+                  isAdmin && projectId !== null && (batchMode || batchAvailable)
+                    ? {
+                        active: batchMode,
+                        onToggle: () =>
+                          setBatchMode((was) => {
+                            if (was) setBatchSelected([]);
+                            return !was;
+                          }),
+                      }
+                    : null
+                }
+                {...(isAdmin
+                  ? {
+                      onImport: () => setImportOpen(true),
+                      onOpenSources: () => {
+                        setSettingsSection("plugins");
+                        setSettingsOpen(true);
+                      },
+                    }
+                  : {})}
+              />
             }
-            onOpenSettings={() => {
-              setSettingsSection("plugins");
-              setSettingsOpen(true);
-            }}
-            onImport={() => setImportOpen(true)}
           />
         }
       >
@@ -1524,62 +1522,6 @@ export function PluginsPage() {
       )}
 
       <div className="mb-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <PluginsListControls
-              groupBy={groupBy}
-              onGroupBy={(by) => {
-                chooseGroupBy(by);
-                // The tab on show belongs to the grouping it came from.
-                if (tabParam !== null) selectTab(ALL_TAB);
-              }}
-              sort={shownSort}
-              sorts={sorts}
-              onSort={chooseSort}
-              compatibleOnly={compatibleOnly}
-              hiddenIncompatible={hiddenIncompatible}
-              onToggleCompatibleOnly={() => setCompatibleOnly((prev) => !prev)}
-              locale={locale}
-            />
-          </div>
-          {isAdmin &&
-            projectId !== null &&
-            (batchMode ||
-              rows.some(
-                (r) =>
-                  r.module !== undefined &&
-                  !r.module.shipped &&
-                  r.module.state === "none" &&
-                  r.library === undefined &&
-                  moduleTarget(r, viewMachine) !== undefined,
-              )) && (
-              <Button
-                size="sm"
-                variant={batchMode ? "primary" : "secondary"}
-                data-testid="batch-download-toggle"
-                onClick={() => {
-                  setBatchMode((was) => {
-                    if (was) setBatchSelected([]);
-                    return !was;
-                  });
-                }}
-              >
-                <GlyphIcon d={ICONS.download} />
-                {batchMode
-                  ? S.plugins.installModel.batch.exitSelectMode
-                  : S.plugins.installModel.batch.selectMode}
-              </Button>
-            )}
-          <ShowcaseLayoutToggle
-            value={layout}
-            onChange={chooseLayout}
-            labels={{
-              group: S.plugins.layoutLabel,
-              cards: S.plugins.cardsLayout,
-              list: S.plugins.listLayout,
-            }}
-          />
-        </div>
         {batchMode &&
           isAdmin &&
           projectId !== null &&
@@ -1696,7 +1638,7 @@ export function PluginsPage() {
               </div>
             );
           })()}
-        {groupBy !== "none" && <Tabs items={tabs} active={activeTab} onChange={selectTab} />}
+        {sections.length > 0 && <Tabs items={tabs} active={activeTab} onChange={selectTab} />}
       </div>
 
       {error && rows.length === 0 ? (
@@ -1709,22 +1651,34 @@ export function PluginsPage() {
       ) : groups === null && rows.length === 0 ? (
         // The cards' own grid, so the placeholders stand in the columns the cards will take.
         <Waiting>
-          <ShowcaseGrid
-            layout={layout}
-            className="lg:[--showcase-column-min:12rem] xl:[--showcase-column-min:14rem]"
-          >
-            {Array.from({ length: 6 }, (_, i) => (
-              <CoverCardSkeleton key={i} />
-            ))}
-          </ShowcaseGrid>
+          {layout === "list" ? (
+            <StoreList label={S.plugins.pageTitle}>
+              {Array.from({ length: 8 }, (_, i) => (
+                <StoreRowSkeleton key={i} />
+              ))}
+            </StoreList>
+          ) : (
+            <ShowcaseGrid
+              layout="cards"
+              className="lg:[--showcase-column-min:12rem] xl:[--showcase-column-min:14rem]"
+            >
+              {Array.from({ length: 6 }, (_, i) => (
+                <CoverCardSkeleton key={i} />
+              ))}
+            </ShowcaseGrid>
+          )}
         </Waiting>
       ) : visible.length > 0 ? (
-        <ShowcaseGrid
-          layout={layout}
-          className="lg:[--showcase-column-min:12rem] xl:[--showcase-column-min:14rem]"
-        >
-          {visible.map(card)}
-        </ShowcaseGrid>
+        layout === "list" ? (
+          <StoreList label={S.plugins.pageTitle}>{visible.map(card)}</StoreList>
+        ) : (
+          <ShowcaseGrid
+            layout="cards"
+            className="lg:[--showcase-column-min:12rem] xl:[--showcase-column-min:14rem]"
+          >
+            {visible.map(card)}
+          </ShowcaseGrid>
+        )
       ) : tab.elsewhere > 0 ? (
         <p className="flex flex-wrap items-center gap-x-2 px-1 text-sm text-fg-muted">
           <span>{S.plugins.noMatchHere(tab.elsewhere)}</span>
@@ -1995,101 +1949,6 @@ export function IncompatibleNotice({ unsatisfied }: { unsatisfied: number }) {
 }
 
 /**
- * Each select's width beside the tabs, by language: wide enough for its longest option there
- * (a select's menu is as wide as the select), and no wider, since every pixel it takes is one
- * the tabs do not have.
- */
-const CONTROL_WIDTH: Record<"zh" | "en", { groupBy: string; sort: string }> = {
-  zh: { groupBy: "sm:w-28", sort: "sm:w-36" },
-  en: { groupBy: "sm:w-40", sort: "sm:w-52" },
-};
-
-/**
- * The tab row's end: the grouping select, whose options each say what they do ("Group by
- * status") while its accessible name says what it groups, and beside it the sort select. Both on
- * the small rung, each wide enough for its longest option in the UI language; on a phone they
- * share their line, each taking half.
- */
-export function PluginsListControls({
-  groupBy,
-  onGroupBy,
-  sort,
-  sorts,
-  onSort,
-  compatibleOnly,
-  hiddenIncompatible,
-  onToggleCompatibleOnly,
-  locale,
-}: {
-  groupBy: PluginGroupBy;
-  onGroupBy: (by: PluginGroupBy) => void;
-  sort: PluginSort;
-  /** The sorts on offer ("popular" only while the market sends popularity figures). */
-  sorts: readonly PluginSort[];
-  onSort: (sort: PluginSort) => void;
-  /** Whether incompatible plugins are hidden by the compatibility filter. */
-  compatibleOnly?: boolean;
-  /** Number of plugins excluded by `compatible.penguin` (0 when none). */
-  hiddenIncompatible?: number;
-  onToggleCompatibleOnly?: () => void;
-  locale: "zh" | "en";
-}) {
-  const width = CONTROL_WIDTH[locale];
-  const hidden = hiddenIncompatible ?? 0;
-  const active = compatibleOnly !== false;
-  return (
-    <>
-      <div className={`min-w-0 flex-1 sm:flex-none ${width.groupBy}`}>
-        <Select
-          size="sm"
-          aria-label={S.plugins.groupByLabel}
-          value={groupBy}
-          onChange={(e) => onGroupBy(e.target.value as PluginGroupBy)}
-        >
-          {PLUGIN_GROUP_BYS.map((by) => (
-            <option key={by} value={by}>
-              {S.plugins.groupBy[by]}
-            </option>
-          ))}
-        </Select>
-      </div>
-      <div className={`min-w-0 flex-1 sm:flex-none ${width.sort}`}>
-        <Select
-          size="sm"
-          aria-label={S.plugins.sortLabel}
-          value={sort}
-          onChange={(e) => onSort(e.target.value as PluginSort)}
-        >
-          {sorts.map((key) => (
-            <option key={key} value={key}>
-              {S.plugins.sort[key]}
-            </option>
-          ))}
-        </Select>
-      </div>
-      {onToggleCompatibleOnly !== undefined && (hidden > 0 || !active) && (
-        <Button
-          size="sm"
-          variant={active ? "secondary" : "ghost"}
-          aria-pressed={active}
-          data-testid="compatibility-filter-toggle"
-          onClick={onToggleCompatibleOnly}
-        >
-          {active ? (
-            <span className="inline-flex items-center gap-1.5">
-              <span>{S.plugins.compatibleOnly}</span>
-              {hidden > 0 && <Count n={hidden} />}
-            </span>
-          ) : (
-            S.plugins.allVersions
-          )}
-        </Button>
-      )}
-    </>
-  );
-}
-
-/**
  * The administrator's notice beside the incompatible-plugins one, while members' requests to run a
  * plugin's server module wait on this server: how many, and the way to the Settings dialog's
  * module requests page, where they are decided. Nothing while none waits.
@@ -2114,27 +1973,20 @@ export function ModuleRequestsNotice({
   );
 }
 
-/** Search the catalog. Administrators may also choose a machine, import a plugin or open Settings. */
+/** The header's controls: the search box, then the overflow menu that holds everything else. */
 export function PluginsHeaderActions({
   query,
   onQuery,
-  isAdmin,
-  machinePicker,
-  onOpenSettings,
-  onImport,
+  menu,
 }: {
   query: string;
   onQuery: (query: string) => void;
-  isAdmin: boolean;
-  /** The machine picker, when there is another machine to pick; null otherwise. */
-  machinePicker: React.ReactNode;
-  onOpenSettings: () => void;
-  /** Opens the import dialog (shown to an admin only: installing is the server's). */
-  onImport: () => void;
+  /** The overflow menu (market-overflow-menu.tsx). */
+  menu: React.ReactNode;
 }) {
   return (
-    <>
-      <div className="min-w-0 basis-full sm:w-56 sm:basis-auto">
+    <div className="flex min-w-0 basis-full items-center gap-1.5 sm:basis-auto">
+      <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
         <SearchInput
           size="sm"
           value={query}
@@ -2143,22 +1995,8 @@ export function PluginsHeaderActions({
           onChange={onQuery}
         />
       </div>
-      {isAdmin && (
-        <>
-          {machinePicker}
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" variant="primary" onClick={onImport}>
-              <GlyphIcon d={ICONS.upload} />
-              {S.plugins.importPlugin}
-            </Button>
-            <Button size="sm" variant="secondary" onClick={onOpenSettings}>
-              <GlyphIcon d={ICONS.gear} />
-              {S.plugins.openSettings}
-            </Button>
-          </div>
-        </>
-      )}
-    </>
+      {menu}
+    </div>
   );
 }
 

@@ -2549,7 +2549,15 @@ export const zh = {
       cardsHint:
         "短文字、带来源机器的超长文字、带标签与信息行和两个操作的卡片、什么都不带的卡片、Web App 市场的卡片（版本标签与两个单行文字操作的操作条，第二个不可用，悬停说明原因），以及列表读取中的占位。右上角的图标把本板的各个网格在卡片与列表之间切换。",
       marketCaption:
-        "Web App 市场的卡片：列表里每张一行——图标块、名称与其下的描述，同一行末是安装操作（「安装」或几个 Agent 已装）与「快速调用」——放得下两行时并排两行。",
+        "Web App 市场的卡片视图：每张卡片只有一个操作——未安装时「安装」，已装到 Agent 时「打开」。",
+      storeList: "商店列表",
+      storeListHint:
+        "Web App 插件市场的默认视图：每行是应用图标、名称、一行描述、可选的浅色信息行，行末恰好一个操作（安装 / 打开 / 已安装）；点行的其余部分打开详情。放得下时并排两列。下方是安装导引的步骤条：已完成、当前与未到三种状态。",
+      storeOpen: "打开",
+      storeInstalled: "已安装",
+      storeMeta: (agents: number) => `v0.2.18 · ${agents} 个 Agent 在用`,
+      stepTrailCaption: "安装导引的步骤条，停在第二步",
+      steps: ["概览", "安装位置", "安装", "完成"],
       shortTitle: "目标模式",
       shortDescription: "让会话循环推进一个目标直到完成。",
       longTitle: "智能体公司：组织、员工协议、CEO、人事、财务、科研与镜像公司的完整操作手册",
@@ -2563,7 +2571,6 @@ export const zh = {
       barTitle: "Bento 幻灯片",
       barDescription: "一句话生成可直接演示的幻灯片。",
       barInstall: "安装",
-      barInstalledOn: (n: number) => `${n} 个 Agent 已装`,
       barQuickHint: "请先为当前智能体安装",
       tagSelected: "精选",
       tagCategory: "办公效率",

@@ -172,16 +172,21 @@ export function CoverCard({
 
 export type ShowcaseLayout = "cards" | "list";
 
-/** Keep the chosen layout on this browser. A public site's first render must also work on the server. */
-export function useShowcaseLayout(storageKey: string) {
-  const [layout, setLayout] = useState<ShowcaseLayout>("cards");
+/**
+ * Keep the chosen layout on this browser, `fallback` until one is chosen (the in-app market opens
+ * on the list, the public catalog on the cards). A public site's first render must also work on
+ * the server.
+ */
+export function useShowcaseLayout(storageKey: string, fallback: ShowcaseLayout = "cards") {
+  const [layout, setLayout] = useState<ShowcaseLayout>(fallback);
   useEffect(() => {
     try {
-      setLayout(localStorage.getItem(storageKey) === "list" ? "list" : "cards");
+      const stored = localStorage.getItem(storageKey);
+      setLayout(stored === "list" || stored === "cards" ? stored : fallback);
     } catch {
       // The control still works when the browser disallows storage.
     }
-  }, [storageKey]);
+  }, [storageKey, fallback]);
   const chooseLayout = (next: ShowcaseLayout) => {
     setLayout(next);
     try {
