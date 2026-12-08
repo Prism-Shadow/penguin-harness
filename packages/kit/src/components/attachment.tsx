@@ -2,6 +2,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { composeRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
@@ -94,10 +95,13 @@ function AttachmentContent({
 
 function AttachmentTitle({
   className,
+  ref,
   ...props
 }: React.ComponentProps<"span">) {
+  const titleRef = useOverflowTitle<HTMLSpanElement>()
   return (
     <span
+      ref={composeRefs(titleRef, ref)}
       data-slot="attachment-title"
       className={cn(
         "pk-attachment-title block max-w-full min-w-0 truncate group-data-[state=processing]/attachment:shimmer group-data-[state=uploading]/attachment:shimmer",
@@ -110,10 +114,13 @@ function AttachmentTitle({
 
 function AttachmentDescription({
   className,
+  ref,
   ...props
 }: React.ComponentProps<"span">) {
+  const titleRef = useOverflowTitle<HTMLSpanElement>()
   return (
     <span
+      ref={composeRefs(titleRef, ref)}
       data-slot="attachment-description"
       className={cn(
         "pk-attachment-description block min-w-0 truncate text-muted-foreground group-data-[state=error]/attachment:text-destructive/80",

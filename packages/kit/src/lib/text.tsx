@@ -39,16 +39,20 @@ export function truncateText(children: React.ReactNode, className = "min-w-0 tru
 }
 
 /**
- * A ref for a single-line element that ends in an ellipsis: while its text overflows, the element
- * carries that text as its `title` (api-spec 7.2). Re-checks on resize and on text changes.
+ * A ref for an element whose text may end in an ellipsis: while it (or, with `deep`, a descendant
+ * span) overflows, the element carries the cut text as its `title` (api-spec 7.2). Re-checks on
+ * resize and on text changes.
  */
-export function useOverflowTitle<T extends HTMLElement>() {
+export function useOverflowTitle<T extends HTMLElement>({ deep = false }: { deep?: boolean } = {}) {
   const ref = React.useRef<T>(null)
   React.useEffect(() => {
     const el = ref.current
     if (!el) return
+    const cut = (node: HTMLElement) => node.scrollWidth > node.clientWidth + 1
     const update = () => {
-      if (el.scrollWidth > el.clientWidth + 1) el.title = el.textContent?.trim() ?? ""
+      const over = cut(el) ? el : deep ? Array.from(el.querySelectorAll("span")).find(cut) : undefined
+      const text = over?.textContent?.trim()
+      if (text) el.title = text
       else el.removeAttribute("title")
     }
     update()
@@ -60,6 +64,16 @@ export function useOverflowTitle<T extends HTMLElement>() {
       resize.disconnect()
       text.disconnect()
     }
-  }, [])
+  }, [deep])
   return ref
+}
+
+/** Combines refs into one callback ref. */
+export function composeRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
+  return (node: T | null) => {
+    for (const ref of refs) {
+      if (typeof ref === "function") ref(node)
+      else if (ref) (ref as React.RefObject<T | null>).current = node
+    }
+  }
 }

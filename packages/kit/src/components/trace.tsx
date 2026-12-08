@@ -1,5 +1,6 @@
 import { ChevronRightIcon } from "lucide-react"
 import * as React from "react"
+import { composeRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import {
@@ -55,9 +56,11 @@ function TraceIcon({ className, ...props }: React.ComponentProps<"span">) {
   )
 }
 
-function TraceTitle({ className, ...props }: React.ComponentProps<"span">) {
+function TraceTitle({ className, ref, ...props }: React.ComponentProps<"span">) {
+  const titleRef = useOverflowTitle<HTMLSpanElement>()
   return (
     <span
+      ref={composeRefs(titleRef, ref)}
       data-slot="trace-title"
       className={cn(
         "pk-trace-title min-w-0 truncate motion-reduce:shimmer-none",

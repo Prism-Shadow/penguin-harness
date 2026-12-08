@@ -3,7 +3,7 @@
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
-import { useOverflowTitle } from "../lib/text"
+import { composeRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
 
@@ -24,11 +24,7 @@ function SelectValue({ className, ref, ...props }: SelectPrimitive.Value.Props) 
   const titleRef = useOverflowTitle<HTMLSpanElement>()
   return (
     <SelectPrimitive.Value
-      ref={(node: HTMLSpanElement | null) => {
-        titleRef.current = node
-        if (typeof ref === "function") ref(node)
-        else if (ref) ref.current = node
-      }}
+      ref={composeRefs(titleRef, ref)}
       data-slot="select-value"
       className={cn("pk-select-value", className)}
       {...props}

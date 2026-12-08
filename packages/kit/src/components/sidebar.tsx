@@ -5,7 +5,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
-import { truncateText } from "../lib/text"
+import { truncateText, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -520,8 +520,12 @@ function SidebarMenuButton({
     tooltip?: string | React.ComponentProps<typeof TooltipContent>
   } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const { isMobile, state } = useSidebar()
+  // The label span truncates (shadcn's [&>span:last-child]:truncate); while cut, the button
+  // carries the full label as a title.
+  const titleRef = useOverflowTitle<HTMLButtonElement>({ deep: true })
   const comp = useRender({
     defaultTagName: "button",
+    ref: titleRef,
     props: mergeProps<"button">(
       {
         className: cn(sidebarMenuButtonVariants({ variant, size }), className),
