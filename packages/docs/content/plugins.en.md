@@ -92,6 +92,7 @@ The plugins in this table come with PenguinHarness. They are already on your com
 | External Plugin Porting | `@penguinharness/skill-porting` | Yes |
 | Software Development | `@penguinharness/software-development` | Yes |
 | Storage | `@penguinharness/storage` | Yes |
+| Task Manager | `@penguinharness/task-manager` | Yes |
 | Trace Lookup | `@penguinharness/trace-lookup` | Yes |
 | Bento Slides | `@penguinharness/use-bento-slides` | Yes |
 | Continual Learning | `@penguinharness/continual-learning` | No |

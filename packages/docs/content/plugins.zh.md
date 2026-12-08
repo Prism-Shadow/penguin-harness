@@ -92,6 +92,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 | 外部插件移植 | `@penguinharness/skill-porting` | 是 |
 | 软件开发 | `@penguinharness/software-development` | 是 |
 | 存储空间 | `@penguinharness/storage` | 是 |
+| 任务管理器 | `@penguinharness/task-manager` | 是 |
 | Trace 查询 | `@penguinharness/trace-lookup` | 是 |
 | Bento 幻灯片 | `@penguinharness/use-bento-slides` | 是 |
 | 持续学习 | `@penguinharness/continual-learning` | 否 |
