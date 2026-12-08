@@ -63,7 +63,9 @@ function Callout({ children, title }: { children?: React.ReactNode; title?: stri
   return (
     <Alert className="my-6">
       {title ? <strong>{title}</strong> : null}
-      <AlertDescription>{children}</AlertDescription>
+      {/* text-pretty, not the kit's text-balance: balancing a long callout at 390 leaves a wide
+          empty strip on the right of every line. */}
+      <AlertDescription className="text-pretty">{children}</AlertDescription>
     </Alert>
   )
 }

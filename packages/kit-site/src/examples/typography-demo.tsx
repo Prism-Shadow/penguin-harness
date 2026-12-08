@@ -1,7 +1,7 @@
 export function TypographyDemo() {
   return (
     <div>
-      <h1 className="scroll-m-20 text-4xl font-extrabold tracking-tight text-balance">
+      <h1 className="scroll-m-20 text-4xl font-semibold tracking-tight text-balance">
         Taxing Laughter: The Joke Tax Chronicles
       </h1>
       <p className="text-xl leading-7 text-muted-foreground [&:not(:first-child)]:mt-6">

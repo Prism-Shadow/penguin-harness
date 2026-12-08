@@ -71,7 +71,7 @@ export function MessageDemo() {
           <BubbleGroup>
             <Bubble variant="muted">
               <BubbleContent>
-                It&apos;s always a one-line change 😭.
+                It&apos;s always a one-line change&nbsp;😭.
               </BubbleContent>
             </Bubble>
             <Bubble variant="muted">
