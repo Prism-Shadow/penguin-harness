@@ -1,3 +1,4 @@
+import * as React from "react"
 import { ChevronRightIcon, CpuIcon, MoreHorizontalIcon, ServerIcon } from "lucide-react"
 import {
   Badge,
@@ -241,7 +242,7 @@ export default function DataStress() {
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <ItemGroup className="rounded-xl border">
             {c.machines.map((m, i) => (
-              <div key={i} className="contents">
+              <React.Fragment key={i}>
                 {i ? <ItemSeparator /> : null}
                 <Item>
                   <ItemMedia variant="icon">{i === 0 ? <CpuIcon /> : <ServerIcon />}</ItemMedia>
@@ -256,7 +257,7 @@ export default function DataStress() {
                     </Button>
                   </ItemActions>
                 </Item>
-              </div>
+              </React.Fragment>
             ))}
           </ItemGroup>
           <div className="flex flex-col gap-3">
