@@ -32,6 +32,13 @@ export const ICON_SIZE = {
   /** Sidebar navigation rows and the collapsed rail: one rung up from a list row, because a nav entry is the row. */
   navRow: 16,
   /**
+   * An app's tile where it leads a tab or a menu row (a dock's tab strip and "+" menu): the
+   * smallest tile whose mark still reads, at the nav rung because a tile fills its box edge to edge.
+   */
+  appTab: 16,
+  /** An app's tile leading its row in the sidebar's app list: a rung above a tab's, so the slab reads as material. */
+  appRow: 20,
+  /**
    * A group header's leading avatar. One rung above `groupHeaderGlyph` on purpose: an avatar
    * tile fills its box edge to edge while a line glyph only draws inside it, so matching their
    * numbers would make the avatar read as the smaller of the two.

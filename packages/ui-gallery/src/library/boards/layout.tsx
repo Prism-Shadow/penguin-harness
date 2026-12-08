@@ -12,6 +12,7 @@ import {
   APP_ROW_ICON_PX,
   AppRow,
   AppShell,
+  AppTileIcon,
   AppWindowBar,
   Badge,
   Button,
@@ -22,7 +23,6 @@ import {
   Count,
   DockPicker,
   EntityHeader,
-  GlyphAppIcon,
   GlyphIcon,
   GroupHeader,
   ICONS,
@@ -311,7 +311,13 @@ export function LayoutBoard() {
                     <AppRow
                       key={app.key}
                       appKey={app.key}
-                      icon={<GlyphAppIcon d={app.glyph} size={APP_ROW_ICON_PX} />}
+                      icon={
+                        <AppTileIcon
+                          glyph={app.glyph}
+                          size={APP_ROW_ICON_PX}
+                          state={frontApp === app.key ? "active" : "default"}
+                        />
+                      }
                       name={name}
                       {...(label !== undefined ? { label, hint: label } : {})}
                       active={frontApp === app.key}
@@ -356,7 +362,7 @@ export function LayoutBoard() {
                   choices={LAUNCH.map((choice) => ({
                     key: choice.key,
                     name: t.launchNames[choice.key],
-                    icon: (size) => <GlyphAppIcon d={choice.glyph} size={size} />,
+                    icon: (size) => <AppTileIcon glyph={choice.glyph} size={size} />,
                     ...(choice.key === "terminal"
                       ? { hint: `${t.launchNames.terminal} (${t.launchShortcut})` }
                       : {}),

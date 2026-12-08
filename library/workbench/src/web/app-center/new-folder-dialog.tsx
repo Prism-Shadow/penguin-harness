@@ -151,7 +151,7 @@ function NewFolderForm({
                     onChange={(on) => toggle(app.id, on)}
                     label={
                       <span className="flex min-w-0 items-center gap-2">
-                        <TileIcon shortcut={app.shortcut} title={title} size={ICON_SIZE.navRow} />
+                        <TileIcon shortcut={app.shortcut} size={ICON_SIZE.navRow} />
                         <span className="truncate">{title}</span>
                       </span>
                     }

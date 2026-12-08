@@ -529,7 +529,7 @@ export const ICONS = {
 /** A glyph's registry key. */
 export type IconName = keyof typeof ICONS;
 
-/** Layer outlines for the 32-unit system app marks drawn by GlyphAppIcon. */
+/** Layer outlines for the 32-unit app marks of the landing page's product scenes (session-tool-art.tsx). */
 export const APP_MARK_PATHS = {
   terminal: {
     divider: "M5 7h22",

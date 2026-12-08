@@ -27,8 +27,8 @@ import { Menu, MenuItem, MenuSeparator } from "../../overlays/menu/menu";
 import { useRowContextMenu } from "../../overlays/portal-panel/use-row-context-menu";
 import { RowHoverActions, type RowActionItem } from "../session-row/session-row";
 
-/** The icon's edge on a row, in px: a nav row's glyph rung, since the app is the row. */
-export const APP_ROW_ICON_PX = ICON_SIZE.navRow;
+/** The icon's edge on a row, in px: the app tile's row rung, a step above a nav glyph so the tile reads as material. */
+export const APP_ROW_ICON_PX = ICON_SIZE.appRow;
 
 /** The ring sits just outside the icon, as the tile's does. */
 const RING_PX = APP_ROW_ICON_PX + 6;
@@ -112,7 +112,9 @@ export function AppRow({
             if (ctx.consumeLongPressClick()) return;
             if (!closed) onOpen();
           }}
-          className={`flex h-full min-w-0 flex-1 items-center gap-2 px-2.5 text-left ${
+          // The tile is a rung larger than a nav glyph and centred on the same column, so a
+          // tighter inset and gap land the name where the nav rows' names start.
+          className={`flex h-full min-w-0 flex-1 items-center gap-1.5 pr-2.5 pl-2 text-left ${
             closed ? "cursor-default" : ""
           }`}
         >

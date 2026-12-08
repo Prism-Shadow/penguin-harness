@@ -403,6 +403,13 @@
   --ui-icon-tint-teal: #0e7490;
   --ui-icon-tint-slate: #5c6470;
 
+  /* App tiles: square, flat and ruled: a one-pixel line rather than a soft drop. */
+  --ui-app-tile-top: #ffffff;
+  --ui-app-tile-bottom: #f2f1f1;
+  --ui-app-tile-ink: #1d1d1f;
+  --ui-app-tile-shadow: 0 0 0 1px rgb(29 29 31 / 0.16), 0 1px 0 rgb(29 29 31 / 0.1);
+  --ui-app-tile-shadow-sm: 0 0 0 1px rgb(29 29 31 / 0.18);
+
   /* Focus, selection and scrollbar: a 1px accent outline off the edge; always-visible square
      thumbs on a tinted track. */
   --ui-focus-ring: 1px solid var(--ui-accent);
@@ -523,6 +530,14 @@
   --ui-icon-tint-green: #3ddc84;
   --ui-icon-tint-teal: #22d3ee;
   --ui-icon-tint-slate: #9aa3ad;
+
+  --ui-app-tile-top: #2b2626;
+  --ui-app-tile-bottom: #1e1a1a;
+  --ui-app-tile-ink: #f4f2f2;
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 1px rgb(244 242 242 / 0.12),
+    0 2px 4px rgb(0 0 0 / 0.4);
+  --ui-app-tile-shadow-sm: 0 0 0 1px rgb(244 242 242 / 0.14);
 
   /* Focus, selection and scrollbar */
   --ui-selection-bg: color-mix(in srgb, var(--ui-accent) 32%, transparent);

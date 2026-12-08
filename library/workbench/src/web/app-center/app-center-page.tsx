@@ -584,7 +584,6 @@ export function AppCenterPage() {
                             key={item.id}
                             folder={item}
                             expanded={openFolderId === item.id}
-                            titleOf={titleOf}
                             ownerOf={ownerOf}
                             drag={drag.tileProps({
                               id: item.id,

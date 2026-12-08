@@ -1,8 +1,9 @@
 /**
  * Foundations › Icons: every icon of the shared registry (read from its source, see
  * lib/icon-registry.ts) drawn by the package's own renderer, `GlyphIcon`, grouped by the file that
- * declares it, after the size rungs of `ICON_SIZE`, and then the app icons (a system app's glyph
- * on the App Center's icon shape, at the sizes it is drawn at) and the marks drawn as components.
+ * declares it, after the size rungs of `ICON_SIZE`, and then the app icons (the app tile, at
+ * every size and in every state it is drawn in, and a home screen of twelve apps with one open)
+ * and the marks drawn as components.
  * Each registry glyph and each mark is drawn in every icon set and the theme shows its own, so
  * switching the theme switches the set: Primer's line drawings, Frost's line drawings with their
  * duotone bodies, Console's pixel drawings. A path declared under several names shows once,
@@ -16,9 +17,10 @@ import {
   ChevronDown,
   CloseIcon,
   DownloadIcon,
-  GlyphAppIcon,
+  AppTileIcon,
   GlyphIcon,
   ICONS,
+  ICON_SIZE,
   PlusIcon,
   UploadIcon,
 } from "@prismshadow/penguin-ui";
@@ -38,8 +40,25 @@ const MARKS: readonly { key: string; mark: ReactElement }[] = [
 ];
 
 /** The system apps' glyphs, as the App Center draws them, and the sizes an app icon is drawn at. */
-const APP_GLYPHS = [ICONS.chip, ICONS.puzzle, ICONS.server, ICONS.barChart, ICONS.trophy];
-const APP_ICON_SIZES = [APP_ICON_PX, 36, 20, 16];
+/** A home screen of twelve apps, as the App Center lays them out; the eleventh is the one open. */
+const APP_GRID = [
+  ICONS.rectangleCheck,
+  ICONS.penLine,
+  ICONS.bubbleLines,
+  ICONS.eye,
+  ICONS.barChart,
+  ICONS.appWindow,
+  ICONS.calendar,
+  ICONS.bookOpen,
+  ICONS.microphone,
+  ICONS.dollarCircle,
+  ICONS.gauge,
+  ICONS.puzzle,
+];
+const ACTIVE_APP = 10;
+/** Every size an app tile is drawn at: the home screen, a settings row, a sidebar row, a tab. */
+const APP_ICON_SIZES = [APP_ICON_PX, 36, ICON_SIZE.appRow, ICON_SIZE.appTab];
+const APP_TILE_STATES = ["default", "active", "disabled"] as const;
 
 export function IconsBoard() {
   const { S } = useGallery();
@@ -97,16 +116,28 @@ export function IconsBoard() {
         );
       })}
       <BoardGroup title={S.foundations.appIcons} aside={S.foundations.appIconsAside}>
-        <div className="gf-icon-sizes">
-          {APP_GLYPHS.map((d) => (
-            <GlyphAppIcon key={d} d={d} />
+        <div className="gf-app-tiles">
+          {APP_TILE_STATES.map((state) => (
+            <div key={state} className="gf-icon-sizes">
+              <span className="gf-caption gf-app-tile-state">
+                {S.foundations.appTileState[state]}
+              </span>
+              {APP_ICON_SIZES.map((px) => (
+                <span key={px} className="gf-icon-size">
+                  <AppTileIcon glyph={ICONS.gauge} size={px} state={state} />
+                  <span className="gf-caption gf-mono">{px}</span>
+                </span>
+              ))}
+            </div>
           ))}
-          {APP_ICON_SIZES.map((px) => (
-            <span key={px} className="gf-icon-size">
-              <GlyphAppIcon d={ICONS.chip} size={px} />
-              <span className="gf-caption gf-mono">{px}</span>
-            </span>
-          ))}
+          <div className="gf-app-grid">
+            {APP_GRID.map((d, i) => (
+              <span key={d} className="gf-icon-size">
+                <AppTileIcon glyph={d} state={i === ACTIVE_APP ? "active" : "default"} />
+                <span className="gf-caption">{S.foundations.appTileNames[i]}</span>
+              </span>
+            ))}
+          </div>
         </div>
       </BoardGroup>
       <BoardGroup title={S.foundations.iconMarks} aside={MARKS.length}>

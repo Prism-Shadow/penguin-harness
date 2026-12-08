@@ -14,6 +14,7 @@
  * - a decorative icon's hue (`icon-tint-*`) as a mark on the four page surfaces and on the
  *   navigation column — 3:1, in every theme, whether or not its recipe paints decorative icons
  *   in them;
+ * - an app icon's mark (`app-tile-ink`) on both ends of its slab (`app-tile-top` / `-bottom`) — 3:1;
  * - a tone's ink on its own tint (`tone-*-bg`, a badge) and a solid badge's label on its fill — 4.5:1;
  * - the accent's label on the accent at rest and on hover (the primary button) — 4.5:1 — and the
  *   accent as a mark on the page and the card (a selected row's `>`, a link-coloured glyph) —
@@ -238,6 +239,12 @@ const pairsFor = (mode: ThemeModeName): readonly Pair[] => [
       { fg, bg: "--ui-shell-nav-bg" as const, min: 3 as const },
     ];
   }),
+  // An app icon's mark on its slab, at both ends of the slab's gradient.
+  ...(["--ui-app-tile-top", "--ui-app-tile-bottom"] as const).map((bg) => ({
+    fg: "--ui-app-tile-ink" as const,
+    bg,
+    min: 3 as const,
+  })),
   ...TONES.flatMap((tone) => [
     {
       fg: `--ui-tone-${tone}-fg` as TokenName,

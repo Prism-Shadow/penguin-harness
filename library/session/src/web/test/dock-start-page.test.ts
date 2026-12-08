@@ -8,9 +8,8 @@
  *   focus the × had lands on the first tile; the dock's own × then puts the dock away.
  * - Given a dock showing one tab while the person types elsewhere, when that tab is closed by
  *   something other than its ×, then the start page appears and the focus stays where it was.
- * - Given a Session tool among the choices (the terminal, which has art in the App Center), when
- *   the start page shows, then its tile draws the same glyph as its "+" row on the neutral tile,
- *   like every other tile, and no tile wears an app's own art.
+ * - Given a Session tool among the choices (the terminal), when the start page shows, then its
+ *   tile draws the same glyph on the app tile as its "+" row does, like every other tile.
  */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, useSyncExternalStore } from "react";
@@ -103,7 +102,7 @@ it("closing the last tab leaves the dock open on its start page, which the dock'
   expect(dock.isDockVisible("right")).toBe(false);
 });
 
-it("a Session tool's tile draws its menu glyph on the neutral tile, not its App Center art", async () => {
+it('a Session tool\'s tile draws its menu glyph on the app tile, as its "+" row does', async () => {
   unregister.push(
     registerDockPanel({
       id: "terminal",
@@ -119,13 +118,12 @@ it("a Session tool's tile draws its menu glyph on the neutral tile, not its App 
   await waitFor(() => document.querySelector('[data-testid="dock-picker"]') !== null);
 
   const picker = document.querySelector('[data-testid="dock-picker"]')!;
-  expect(picker.querySelector("[data-system-app-icon]")).toBeNull();
   await click(document.querySelector('[data-testid="dock-add"]')!);
   for (const key of tileKeys()) {
     const tile = picker.querySelector(`[data-launch-key="${key}"]`)!;
     const row = document.querySelector(`[data-testid="dock-add-${key}"]`)!;
-    expect(tile.querySelector("svg path")?.getAttribute("d")).toBe(
-      row.querySelector("svg path")?.getAttribute("d"),
+    expect(tile.querySelector("[data-app-tile] svg path")?.getAttribute("d")).toBe(
+      row.querySelector("[data-app-tile] svg path")?.getAttribute("d"),
     );
   }
   expect(tileKeys()).toContain("terminal");

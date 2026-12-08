@@ -1,7 +1,7 @@
 import { AgentOverviewField, AgentStateSection } from "./agent-overview-fields";
 import { useNavigate } from "react-router";
 import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
-import { Button, GlyphAppIcon, ListRow, Pill, SettingsList } from "@prismshadow/penguin-ui";
+import { AppTileIcon, Button, ListRow, Pill, SettingsList } from "@prismshadow/penguin-ui";
 import {
   glyphOf,
   localizedText,
@@ -42,7 +42,7 @@ export function SystemAgentApps() {
             <ListRow
               key={app.key}
               as="li"
-              leading={<GlyphAppIcon appKey={app.key} d={glyphOf(app.icon)} size={MARK_PX} />}
+              leading={<AppTileIcon glyph={glyphOf(app.icon)} size={MARK_PX} />}
               title={title}
               titleTrail={<Pill>{S.agent.systemAppTag}</Pill>}
               trailing={

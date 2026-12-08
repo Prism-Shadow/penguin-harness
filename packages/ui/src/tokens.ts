@@ -582,6 +582,22 @@ export const TOKEN_GROUPS = [
     ],
   },
   {
+    id: "app-tile",
+    title: "App tiles",
+    // The material every app icon is drawn on (`AppTileIcon`): the slab's top and bottom colour
+    // (a soft vertical gradient between the two — a material, not decoration), the ink of the
+    // monochrome mark on it, which reads at 3:1 on both, and its shadow — a top highlight, a
+    // hairline and a soft drop — with a tight twin for tiles under 28px, where a spread shadow
+    // smears. Graphite with a white mark in dark, a pale slab with a dark mark in light.
+    names: [
+      "--ui-app-tile-top",
+      "--ui-app-tile-bottom",
+      "--ui-app-tile-ink",
+      "--ui-app-tile-shadow",
+      "--ui-app-tile-shadow-sm",
+    ],
+  },
+  {
     id: "focus",
     title: "Focus, selection and scrollbar",
     names: [

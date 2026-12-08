@@ -297,8 +297,8 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
                         ...(row.system && { system: row.system }),
                         ...(row.icon !== null ? { icon: row.icon } : {}),
                       }}
-                      title={row.title}
                       size={APP_ROW_ICON_PX}
+                      state={activeAppKey === row.key ? "active" : "default"}
                     />
                   }
                   name={row.title}

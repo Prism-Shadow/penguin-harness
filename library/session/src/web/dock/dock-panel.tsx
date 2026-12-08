@@ -55,7 +55,7 @@ import {
   Dropdown,
   CrashBoundary,
   EmptyState,
-  GlyphAppIcon,
+  AppTileIcon,
   GlyphIcon,
   ICONS,
   ICON_SIZE,
@@ -95,7 +95,7 @@ import {
   type PanelBodyProps,
 } from "./dock-panel-bodies";
 import type { ComponentProps } from "react";
-import { panelGlyph, panelLabel } from "./panel-meta";
+import { panelGlyphPath, panelLabel } from "./panel-meta";
 import { dockPanelDefinition, useDockPanels, type PanelId } from "./panel-registry";
 import { bottomDockHeight, bottomDockMaxHeight } from "./bottom-dock-size";
 import { composerHeight, useComposerHeight } from "./composer-height";
@@ -483,7 +483,7 @@ export function DockPanel({
           <MenuItem
             key={entry.key}
             data-testid={`dock-add-${entry.key}`}
-            glyph={<GlyphIcon d={entry.glyph} size={ICON_SIZE.inlineGlyph} />}
+            glyph={<AppTileIcon glyph={entry.glyph} size={ICON_SIZE.appTab} />}
             label={entry.label}
             onSelect={() => {
               setAddOpen(false);
@@ -556,7 +556,13 @@ export function DockPanel({
     return {
       key: tabKey(tab),
       label: page?.title ?? panelLabel(tab.panel),
-      glyph: panelGlyph(panel, ICON_SIZE.inlineGlyph),
+      glyph: (
+        <AppTileIcon
+          glyph={panelGlyphPath(panel)}
+          size={ICON_SIZE.appTab}
+          state={tabKey(tab) === activeKey ? "active" : "default"}
+        />
+      ),
       badge: panelBadges?.[tab.panel] === true,
       closeLabel: S.dock.closeTab,
     };
@@ -569,13 +575,12 @@ export function DockPanel({
   // An open dock with no tabs shows its start page: the "+" menu's choices as launch tiles, in
   // its order (the terminal only with a Session to own its shells, the built-in browser only
   // where it can be shown: the desktop app's own window). Every tile is the "+" row's glyph on
-  // the neutral tile, Session tools included: the start page is the dock's own chrome, drawn in
-  // one ink, while the App Center keeps each app's own mark. A tile whose panel names a command
-  // says that command's keys in its hint.
+  // the app tile, Session tools included, as the "+" rows and the tabs draw it smaller. A tile
+  // whose panel names a command says that command's keys in its hint.
   const startChoices: DockPickerChoice[] = actions.map((action) => ({
     key: action.key,
     name: action.name,
-    icon: (size) => <GlyphAppIcon d={action.glyph} size={size} />,
+    icon: (size) => <AppTileIcon glyph={action.glyph} size={size} />,
     ...(action.shortcut !== undefined ? { hint: shortcutTitle(action.name, action.shortcut) } : {}),
     onLaunch: action.choose,
   }));

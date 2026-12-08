@@ -773,6 +773,21 @@
   gap: 0.375rem;
   color: var(--ui-fg);
 }
+.gf-app-tiles {
+  display: grid;
+  gap: 1.5rem;
+}
+.gf-app-tile-state {
+  align-self: center;
+  min-width: 4rem;
+}
+/* Six to a row, as on the reference home screen, with room for a two-word name. */
+.gf-app-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 5.5rem);
+  gap: 1.5rem 1rem;
+  text-align: center;
+}
 .gf-icon-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));

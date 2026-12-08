@@ -83,7 +83,7 @@ export function WorkbenchDirectory({ path }: { path: string }) {
               <MenuItem
                 key={key}
                 label={title}
-                glyph={<TileIcon shortcut={shortcut} title={title} size={20} />}
+                glyph={<TileIcon shortcut={shortcut} size={20} />}
                 onSelect={() => {
                   const pair = workspace && sessionAppPair(workspace.layout);
                   if (!workspace || !pair || !projectId) {
