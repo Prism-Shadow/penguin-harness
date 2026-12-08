@@ -59,6 +59,10 @@
   .kit-table-wrap th {
     @apply bg-muted/50 border-b px-3 py-2 text-left font-medium;
   }
+  /* Inline code breaks anywhere in prose; in a table it stays whole and the table scrolls instead. */
+  .kit-prose .kit-table-wrap code {
+    overflow-wrap: normal;
+  }
   .kit-table-wrap td {
     @apply border-b px-3 py-2 align-top last:border-b-0;
   }

@@ -1,9 +1,18 @@
 ---
 title: Coming from Radix
 description: What changes when shadcn/ui code written for Radix meets the Base UI kit.
+order: 3
 ---
 
-Most shadcn/ui snippets on the web, and most of what coding agents have read, use the Radix primitives. Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base-ui.com), so a handful of Radix habits need a different spelling. Each row below either works as written or fails at type-check; none of them fails silently.
+Most shadcn/ui snippets on the web, and most of what coding agents have read, use the Radix primitives. Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base-ui.com), so a handful of Radix habits need a different spelling. Most of them fail at type-check, so you find out at once. Three do not: they type-check and then misbehave at runtime. Those come first.
+
+## Habits that fail silently
+
+| You write | What happens | Write instead |
+|---|---|---|
+| `<Combobox>` with only `<ComboboxItem>` children | The list opens, but typing does not filter it. | `<Combobox items={fruits}>` and render the list from `items`: `<ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>`. Base UI filters the `items` array. |
+| `<Select>` with `<SelectItem>` children and no `items` | The trigger shows the raw value (`apple`), not the item's label (`Apple`). | `<Select items={fruits}>`, where `fruits` is `{ label, value }[]`. SelectValue looks the label up in `items`. |
+| `<Button render={<a href="/x" />}>` | Renders, then logs a Base UI error: the part expected a native `<button>`. | `<Button render={<a href="/x" />} nativeButton={false}>`. Do the same for any trigger rendered as a non-button. |
 
 ## Habits that work as written
 
@@ -14,7 +23,7 @@ Most shadcn/ui snippets on the web, and most of what coding agents have read, us
 | `toast("Saved", { description, duration, action: { label, onClick } })` | Sonner's options are accepted: `duration` maps to `timeout`, `action` to `actionProps`. |
 | `toast.promise(p, { loading, success })` | `error` is optional; a rejection shows a generic error in the current language. |
 | `toast.message`, `toast.custom`, `toast.dismiss(id?)` | Supported. |
-| `<Toaster position="top-right" closeButton />` | Supported, plus `duration`. `richColors` is not: status color stays on the icon. |
+| `<Toaster position="top-right" closeButton />` | Supported, plus `duration`. `richColors` is not: status color stays on the icon. The Sonner options the kit does not take fail at type-check; [Toast](/docs/components/toast#sonner-style-calls) lists each one and what to use instead. |
 
 ## Habits that need a different spelling
 
@@ -23,18 +32,14 @@ Most shadcn/ui snippets on the web, and most of what coding agents have read, us
 | `<Button asChild><a href="/x">Docs</a></Button>` | `<Button render={<a href="/x" />}>Docs</Button>` | Base UI composes through `render`. Every trigger and button takes it: `<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`. |
 | `<TooltipProvider delayDuration={0}>` | `<TooltipProvider delay={0}>` | Base UI's name. The kit already defaults to `0`. |
 | `<SelectContent position="popper">` | `<SelectContent alignItemWithTrigger={false}>` | Base UI aligns the selected item over the trigger by default; turn that off to get a dropdown below the trigger. |
-| `<Select onValueChange={setFruit}>` with `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI passes `string \| null`; `null` means nothing is selected. |
+| `<Select onValueChange={setFruit}>` with `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI passes `string \| null`; `null` means nothing is selected. With `items` and no `defaultValue`, annotate the parameter (`(value: string \| null) => …`) or the value type is not inferred. |
 | `<DialogContent onEscapeKeyDown={(e) => e.preventDefault()}>` | `<Dialog onOpenChange={(open, details) => { if (details.reason === "escape-key") details.cancel() }}>` | Base UI reports every close through `onOpenChange` with a `reason`; `cancel()` keeps the dialog open. The same goes for `onInteractOutside` (`"outside-press"`). |
-| `<Combobox>` with only `<ComboboxItem>` children | `<Combobox items={fruits}>` and render the list from `items` | Base UI filters the `items` array. Children-only lists render but do not filter. |
+| `<Accordion type="single" collapsible defaultValue="item-1">` | `<Accordion defaultValue={["item-1"]}>` | Base UI has no `type` or `collapsible`. One item is open at a time and an open item closes on click, by default. The value is always an array. |
+| `<Accordion type="multiple">` | `<Accordion multiple>` | Several items open at once. |
+| `<ToggleGroup type="single" defaultValue="a">` | `<ToggleGroup defaultValue={["a"]}>` | One item pressed at a time is the default; add `multiple` for several. The value is always an array. |
+| `<Slider defaultValue={[50]} onValueChange={setValue}>` with `useState([50])` | `onValueChange={(value) => setValue(Array.isArray(value) ? [...value] : [value])}` | Base UI passes `number \| readonly number[]`. |
+| `<HoverCard openDelay={200}>` | `<HoverCardTrigger delay={200}>` | Base UI sets the delays (`delay`, `closeDelay`) on the trigger. |
 
 ## The kit's own strings
 
-The kit's labels (`Close`, `Loading`, `Toggle sidebar`, pagination and carousel labels) are English unless a `KitProvider` says otherwise:
-
-```tsx
-import { KitProvider } from "@prismshadow/penguin-kit"
-
-<KitProvider locale="zh">{app}</KitProvider>
-```
-
-Pass `strings` to override single entries: `<KitProvider locale="en" strings={{ close: "Dismiss" }}>`.
+The kit's labels (`Close`, `Loading`, `Toggle sidebar`, pagination and carousel labels) are English unless a `KitProvider` says otherwise. [i18n](/docs/i18n) lists every string and how to override one.
