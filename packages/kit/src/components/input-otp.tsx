@@ -9,10 +9,19 @@ import { OTPInput, OTPInputContext } from "input-otp"
 function InputOTP({
   className,
   containerClassName,
+  value: valueProp,
+  defaultValue,
+  onChange,
   ...props
 }: React.ComponentProps<typeof OTPInput> & {
   containerClassName?: string
 }) {
+  // input-otp forwards both value and defaultValue to its <input>, which React reports as an
+  // error. Uncontrolled use keeps the value here, so the input only ever gets `value`.
+  const [inner, setInner] = React.useState(() =>
+    defaultValue == null ? "" : String(defaultValue)
+  )
+  const value = valueProp ?? inner
   return (
     <OTPInput
       data-slot="input-otp"
@@ -26,6 +35,11 @@ function InputOTP({
         className
       )}
       {...props}
+      value={value}
+      onChange={(next: string) => {
+        if (valueProp === undefined) setInner(next)
+        onChange?.(next)
+      }}
     />
   )
 }
