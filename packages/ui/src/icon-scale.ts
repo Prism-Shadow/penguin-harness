@@ -32,13 +32,6 @@ export const ICON_SIZE = {
   /** Sidebar navigation rows and the collapsed rail: one rung up from a list row, because a nav entry is the row. */
   navRow: 16,
   /**
-   * An app's tile where it leads a tab or a menu row (a dock's tab strip and "+" menu): the
-   * smallest tile whose mark still reads, at the nav rung because a tile fills its box edge to edge.
-   */
-  appTab: 16,
-  /** An app's tile leading its row in the sidebar's app list: a rung above a tab's, so the slab reads as material. */
-  appRow: 20,
-  /**
    * A group header's leading avatar. One rung above `groupHeaderGlyph` on purpose: an avatar
    * tile fills its box edge to edge while a line glyph only draws inside it, so matching their
    * numbers would make the avatar read as the smaller of the two.
@@ -54,11 +47,6 @@ export const ICON_SIZE = {
   launcherBall: 22,
   /** A fan entry of the floating launcher: a glyph alone in a round button one rung under the ball. */
   launcherEntry: 19,
-  /**
-   * An app entry of the floating launcher's fan: its app tile, as the dock's "+" menu and start
-   * page draw it, filling most of the round button.
-   */
-  launcherTile: 28,
   /** The cross on a floating ball's corner that puts it away: a 20px button overhanging the ball. */
   launcherDismiss: 10,
   /** The chevron on the slim handle a put-away floating ball leaves on its edge. */

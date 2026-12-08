@@ -1,9 +1,11 @@
 /**
- * Every app entry's mark — its colour of the app icon palette and, where the entry brings no glyph
- * of its own, its glyph — in one table, so every surface that shows an app entry draws the same
- * app the same way: the App Center's tiles, the sidebar's app rows, a dock's tab strip, "+" menu
- * and start page, the floating launcher's fan, the system Agent's app list, an Agent's
- * workbenches. Each surface draws the mark on the one app tile (the UI package's `AppTileIcon`).
+ * Every app entry's mark — its glyph and its colour of the app icon palette — in one table, so
+ * every surface that shows an app entry draws the same app with the same glyph. The App Center
+ * (its tiles, folder previews and the settings rows that list an Agent's apps like it) draws the
+ * glyph white on the app tile in the app's colour (the UI package's `AppTileIcon`); every other
+ * surface — the sidebar's app rows, a dock's tabs, "+" menu and start page, the floating
+ * launcher's fan — draws the same glyph bare, in the text colour (`AppGlyphIcon`), and leaves the
+ * colour out.
  *
  * An entry is named by its app id (`appIdOf`): a session tool by its dock panel's kind (the App
  * Center's Terminal tile, `session-tools-terminal`, is the dock's `terminal`), a system app by its
@@ -15,8 +17,8 @@
  *
  * The glyphs here are for the workbenches our plugins ship: their own icons are coloured (the
  * landing page draws them as they are, and copies installed earlier keep them on disk), and a
- * coloured icon gives way to a glyph on the tile, so without one each would fall back to the
- * generic app window. A session tool and a system app bring their glyph from their contribution.
+ * coloured icon gives way to a glyph, so without one each would fall back to the generic app
+ * window. A session tool and a system app bring their glyph from their contribution.
  */
 import { ICONS, hashedAppHue, type AppHue } from "@prismshadow/penguin-ui";
 
@@ -73,4 +75,16 @@ export function appIdOf(app: {
       : app.workbenchId;
   }
   return app.plugin === undefined ? app.workbenchId : `${app.plugin}/${app.workbenchId}`;
+}
+
+/**
+ * The glyph an app entry is drawn with, tiled or bare, when it brings no monochrome image of its
+ * own: a system app's page glyph, else its mapped glyph, else the generic app window.
+ */
+export function appGlyphOf(app: {
+  workbenchId: string;
+  plugin?: string | undefined;
+  system?: { glyph: string } | undefined;
+}): string {
+  return app.system?.glyph ?? appMarkOf(appIdOf(app)).glyph ?? ICONS.appWindow;
 }

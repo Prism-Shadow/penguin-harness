@@ -10,9 +10,9 @@ import { useState } from "react";
 import {
   AgentAvatar,
   APP_ROW_ICON_PX,
+  AppFaviconIcon,
   AppRow,
   AppShell,
-  AppTileIcon,
   AppWindowBar,
   Badge,
   Button,
@@ -29,6 +29,7 @@ import {
   ICON_SIZE,
   IconButton,
   Input,
+  LaunchGlyph,
   ListRow,
   NavList,
   NavRow,
@@ -50,19 +51,19 @@ import { useGallery } from "../../state";
 
 /**
  * The start page's choices, as a conversation's right dock offers them: the App Center, then the
- * panels by their order. Each is its "+" row's glyph on the neutral tile, Session tools included:
- * the start page is the dock's chrome, and only the App Center draws an app's own art.
+ * panels by their order. Each is its "+" row's glyph, bare, Session tools included: only the App
+ * Center draws an app on its tile.
  */
 const LAUNCH = [
-  { key: "appCenter", glyph: ICONS.tiles, hue: "indigo" },
-  { key: "agents", glyph: ICONS.robotPair, hue: "purple" },
-  { key: "terminal", glyph: ICONS.terminalWindow, hue: "graphite" },
-  { key: "files", glyph: ICONS.folder, hue: "cyan" },
-  { key: "memory", glyph: ICONS.brain, hue: "amber" },
-  { key: "trace", glyph: ICONS.eye, hue: "teal" },
-  { key: "remote", glyph: ICONS.paperPlane, hue: "green" },
-  { key: "schedules", glyph: ICONS.alarmClock, hue: "red" },
-  { key: "browser", glyph: ICONS.globe, hue: "blue" },
+  { key: "appCenter", glyph: ICONS.tiles },
+  { key: "agents", glyph: ICONS.robotPair },
+  { key: "terminal", glyph: ICONS.terminalWindow },
+  { key: "files", glyph: ICONS.folder },
+  { key: "memory", glyph: ICONS.brain },
+  { key: "trace", glyph: ICONS.eye },
+  { key: "remote", glyph: ICONS.paperPlane },
+  { key: "schedules", glyph: ICONS.alarmClock },
+  { key: "browser", glyph: ICONS.globe },
 ] as const;
 
 /** Model ids are the same in both languages: they are data, not copy. */
@@ -292,34 +293,10 @@ export function LayoutBoard() {
               <ul aria-label={t.appsGroup} className="space-y-px">
                 {(
                   [
-                    {
-                      key: "board",
-                      hue: "blue",
-                      glyph: ICONS.tiles,
-                      build: "ready",
-                      running: false,
-                    },
-                    {
-                      key: "notes",
-                      hue: "orange",
-                      glyph: ICONS.penLine,
-                      build: "ready",
-                      running: true,
-                    },
-                    {
-                      key: "build",
-                      hue: "purple",
-                      glyph: ICONS.chip,
-                      build: "building",
-                      running: false,
-                    },
-                    {
-                      key: "broken",
-                      hue: "red",
-                      glyph: ICONS.alarmClock,
-                      build: "failed",
-                      running: false,
-                    },
+                    { key: "board", glyph: ICONS.tiles, build: "ready", running: false },
+                    { key: "notes", glyph: ICONS.penLine, build: "ready", running: true },
+                    { key: "build", glyph: ICONS.chip, build: "building", running: false },
+                    { key: "broken", glyph: ICONS.alarmClock, build: "failed", running: false },
                   ] as const
                 ).map((app) => {
                   const state = app.running
@@ -336,11 +313,10 @@ export function LayoutBoard() {
                       key={app.key}
                       appKey={app.key}
                       icon={
-                        <AppTileIcon
+                        <AppFaviconIcon
                           glyph={app.glyph}
-                          hue={app.hue}
                           size={APP_ROW_ICON_PX}
-                          state={frontApp === app.key ? "active" : "default"}
+                          className={frontApp === app.key ? "text-fg" : "text-fg-muted"}
                         />
                       }
                       name={name}
@@ -387,9 +363,7 @@ export function LayoutBoard() {
                   choices={LAUNCH.map((choice) => ({
                     key: choice.key,
                     name: t.launchNames[choice.key],
-                    icon: (size) => (
-                      <AppTileIcon glyph={choice.glyph} hue={choice.hue} size={size} />
-                    ),
+                    icon: (size) => <LaunchGlyph d={choice.glyph} size={size} />,
                     ...(choice.key === "terminal"
                       ? { hint: `${t.launchNames.terminal} (${t.launchShortcut})` }
                       : {}),

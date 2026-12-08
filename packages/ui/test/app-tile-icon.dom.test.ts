@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 /**
- * AppTileIcon (src/components/icons/app-tile-icon/app-tile-icon.tsx) on a real page
- * (test/helpers/dom.ts): every app's icon, a white mark on a slab in the app's own colour —
- * and hashedAppHue (app-hue.ts), the colour of an app nobody assigned one.
+ * The three forms of an app's icon (src/components/icons/app-tile-icon/) on a real page
+ * (test/helpers/dom.ts) — the App Center's tile (AppTileIcon), the sidebar's round mark
+ * (AppFaviconIcon) and the bare glyph (AppGlyphIcon) — and hashedAppHue (app-hue.ts), the colour
+ * of an app nobody assigned one.
  *
  * - Given a glyph and a hue, the tile draws the glyph in the tile's ink on that hue's two stops,
- *   with the shadow its size takes: the spread one at home-screen size, the tight one at a tab's.
- * - Given the active state, the tile keeps its hue and gains a halo in it; given disabled, it
- *   recedes.
+ *   with the shadow its size takes: the spread one at home-screen size, the tight one at a row's.
+ * - Given the same glyph, the bare form draws it with no background and no colour of its own, and
+ *   the round form draws it in a circle washed from the text colour, with no colour of the app's.
  * - Given the same id twice, hashedAppHue picks the same hue; given many ids, it spreads them over
  *   the palette.
  * - Given a monochrome image, the image is the mark, masked in the ink; given a coloured or raster
@@ -16,6 +17,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, createElement as h } from "react";
 import { AppTileIcon } from "../src/components/icons/app-tile-icon/app-tile-icon";
+import { AppGlyphIcon } from "../src/components/icons/app-tile-icon/app-glyph-icon";
+import { AppFaviconIcon } from "../src/components/icons/app-tile-icon/app-favicon-icon";
 import { hashedAppHue } from "../src/components/icons/app-tile-icon/app-hue";
 import { APP_HUES } from "../src/tokens";
 import { ICONS } from "../src/components/icons/icons";
@@ -31,7 +34,6 @@ async function tile(props: Parameters<typeof AppTileIcon>[0]) {
 describe("AppTileIcon", () => {
   it("draws the glyph in the tile's ink on its hue's slab", async () => {
     const el = await tile({ glyph: ICONS.gauge, hue: "teal", size: 56 });
-    expect(el.dataset.appTile).toBe("default");
     expect(el.dataset.appHue).toBe("teal");
     expect(el.getAttribute("aria-hidden")).toBe("true");
     expect(el.style.width).toBe("56px");
@@ -45,21 +47,10 @@ describe("AppTileIcon", () => {
     expect(Number(svg.getAttribute("width"))).toBeLessThan(56 / 2);
   });
 
-  it("takes the tight shadow and a mark still large enough to read at a tab's size", async () => {
+  it("takes the tight shadow and a mark still large enough to read at a row's size", async () => {
     const el = await tile({ glyph: ICONS.terminalPrompt, hue: "graphite", size: 16 });
     expect(el.style.boxShadow).toBe("var(--ui-app-tile-shadow-sm)");
     expect(Number(el.querySelector("svg")!.getAttribute("width"))).toBe(10);
-  });
-
-  it("keeps its colour and gains a halo in it while active, and recedes while disabled", async () => {
-    const active = await tile({ glyph: ICONS.gauge, hue: "orange", state: "active" });
-    expect(active.dataset.appTile).toBe("active");
-    expect(active.style.background).toContain("var(--ui-app-hue-orange-top)");
-    expect(active.style.color).toBe("var(--ui-app-tile-ink)");
-    expect(active.style.boxShadow).toContain("var(--ui-app-hue-orange-bottom)");
-    const disabled = await tile({ glyph: ICONS.gauge, hue: "orange", state: "disabled" });
-    expect(disabled.style.boxShadow).not.toContain("var(--ui-app-hue-orange-bottom)");
-    expect(Number(disabled.style.opacity)).toBeLessThan(1);
   });
 
   it("masks a monochrome image in the ink, and draws the glyph for a coloured one", async () => {
@@ -68,7 +59,8 @@ describe("AppTileIcon", () => {
       hue: "blue",
       image: { url: "/api/icons/mono.svg", tint: true },
     });
-    const mask = mono.querySelector<HTMLElement>("span[aria-hidden]")!;
+    // The mask is the span around the image's error watcher.
+    const mask = mono.querySelector<HTMLElement>("img[hidden]")!.parentElement!;
     expect(mask.style.backgroundColor).toBe("currentcolor");
     expect(mask.style.maskImage || mask.getAttribute("style")).toContain("/api/icons/mono.svg");
     expect(mono.querySelector("svg")).toBeNull();
@@ -92,6 +84,48 @@ describe("AppTileIcon", () => {
       el.querySelector("img")!.dispatchEvent(new Event("error"));
     });
     expect(el.innerHTML).toContain(`d="${ICONS.puzzle}"`);
+  });
+});
+
+describe("the forms outside the App Center", () => {
+  it("draws the same glyph bare, with no background and no colour of its own", async () => {
+    const { container } = await mount(
+      h(AppGlyphIcon, { glyph: ICONS.gauge, size: 16, appId: "acme/board" }),
+    );
+    const el = container.querySelector<HTMLElement>("[data-app-glyph]")!;
+    expect(el.dataset.appId).toBe("acme/board");
+    expect(el.style.background).toBe("");
+    expect(el.style.color).toBe("");
+    expect(el.querySelector("[data-app-tile], [data-app-hue]")).toBeNull();
+    expect(el.innerHTML).toContain(`d="${ICONS.gauge}"`);
+    expect(el.querySelector("svg")!.getAttribute("width")).toBe("16");
+  });
+
+  it("draws the sidebar's mark as the glyph in a circle washed from the text colour", async () => {
+    const { container } = await mount(
+      h(AppFaviconIcon, { glyph: ICONS.gauge, size: 16, appId: "acme/board" }),
+    );
+    const el = container.querySelector<HTMLElement>("[data-app-favicon]")!;
+    expect(el.dataset.appId).toBe("acme/board");
+    expect(el.style.borderRadius).toBe("50%");
+    expect(el.style.width).toBe("16px");
+    expect(el.style.background).toContain("currentcolor");
+    expect(el.style.background).not.toContain("--ui-app-hue-");
+    expect(el.innerHTML).toContain(`d="${ICONS.gauge}"`);
+    // The glyph keeps inside the circle.
+    expect(Number(el.querySelector("svg")!.getAttribute("width"))).toBeLessThan(16);
+  });
+
+  it("draws a coloured image as the glyph, bare as on the tile", async () => {
+    const { container } = await mount(
+      h(AppGlyphIcon, {
+        glyph: ICONS.puzzle,
+        size: 16,
+        image: { url: "/api/icons/photo.png", tint: false },
+      }),
+    );
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.innerHTML).toContain(`d="${ICONS.puzzle}"`);
   });
 });
 

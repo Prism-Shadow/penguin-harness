@@ -9,6 +9,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
   APP_ROW_ICON_PX,
+  AppFaviconIcon,
   AppRow,
   Fold,
   SidebarListHeader,
@@ -25,10 +26,12 @@ import {
   PAGE_DRAG_TYPE,
   S,
   agentSettingsPath,
+  appGlyphOf,
+  appIdOf,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
-import { TileIcon, useWorkbenchActions } from "@prismshadow/penguin-web/internal-hub";
+import { useWorkbenchActions } from "@prismshadow/penguin-web/internal-hub";
 
 import { useSidebarApps, type SidebarAppRow } from "./use-sidebar-apps";
 
@@ -291,15 +294,15 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
                     },
                   }}
                   icon={
-                    <TileIcon
-                      shortcut={{
-                        workbenchId: row.workbenchId,
-                        ...(row.plugin !== undefined && { plugin: row.plugin }),
-                        ...(row.system && { system: row.system }),
-                        ...(row.icon !== null ? { icon: row.icon } : {}),
-                      }}
+                    // The app's glyph in a quiet circle, as a browser tab wears its favicon; only
+                    // the App Center draws an app on its coloured tile. The row's own fill says
+                    // which app is on screen, not the mark.
+                    <AppFaviconIcon
+                      appId={appIdOf(row)}
+                      glyph={appGlyphOf(row)}
+                      image={row.icon}
                       size={APP_ROW_ICON_PX}
-                      state={activeAppKey === row.key ? "active" : "default"}
+                      className={activeAppKey === row.key ? "text-fg" : "text-fg-muted"}
                     />
                   }
                   name={row.title}

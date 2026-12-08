@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { APP_MARK_PATHS } from "../icons";
 
 /** Original full-colour marks for the terminal, the file browser and the browser, drawn for the
- * landing page's product scenes. The Web App draws every app on the monochrome app tile
- * (`AppTileIcon`) instead. All detail is internal to the silhouette so the folder tab, prompt and
- * needle still read at 16px. */
+ * landing page's product scenes. The Web App draws every app with its line glyph instead: on the
+ * App Center's tile (`AppTileIcon`), bare elsewhere (`AppGlyphIcon`). All detail is internal to
+ * the silhouette so the folder tab, prompt and needle still read at 16px. */
 export const sessionToolArt = new Map<string, ReactNode>([
   [
     "session-tools-terminal",

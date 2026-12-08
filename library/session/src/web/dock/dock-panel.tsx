@@ -55,10 +55,10 @@ import {
   Dropdown,
   CrashBoundary,
   EmptyState,
-  AppTileIcon,
   GlyphIcon,
   ICONS,
   ICON_SIZE,
+  LaunchGlyph,
   Menu,
   MenuItem,
   ResizeHandle,
@@ -70,7 +70,6 @@ import {
 import {
   DockPanelTitle,
   S,
-  appMarkOf,
   ScopedPanelSession,
   SessionAppDockBody,
   confirmClose,
@@ -96,7 +95,7 @@ import {
   type PanelBodyProps,
 } from "./dock-panel-bodies";
 import type { ComponentProps } from "react";
-import { panelGlyphPath, panelLabel } from "./panel-meta";
+import { panelGlyph, panelLabel } from "./panel-meta";
 import { dockPanelDefinition, useDockPanels, type PanelId } from "./panel-registry";
 import { bottomDockHeight, bottomDockMaxHeight } from "./bottom-dock-size";
 import { composerHeight, useComposerHeight } from "./composer-height";
@@ -458,7 +457,6 @@ export function DockPanel({
           label: definition.label(),
           name: definition.label(),
           glyph: definition.glyph,
-          hue: appMarkOf(definition.id).hue,
           ...(definition.shortcut !== undefined ? { shortcut: definition.shortcut } : {}),
           choose: () => openNativePanel(definition.id, position, definition.defaultPosition),
         }));
@@ -485,14 +483,7 @@ export function DockPanel({
           <MenuItem
             key={entry.key}
             data-testid={`dock-add-${entry.key}`}
-            glyph={
-              <AppTileIcon
-                appId={entry.key}
-                glyph={entry.glyph}
-                hue={entry.hue}
-                size={ICON_SIZE.appTab}
-              />
-            }
+            glyph={<GlyphIcon d={entry.glyph} size={ICON_SIZE.inlineGlyph} />}
             label={entry.label}
             onSelect={() => {
               setAddOpen(false);
@@ -565,15 +556,7 @@ export function DockPanel({
     return {
       key: tabKey(tab),
       label: page?.title ?? panelLabel(tab.panel),
-      glyph: (
-        <AppTileIcon
-          appId={panel}
-          glyph={panelGlyphPath(panel)}
-          hue={appMarkOf(panel).hue}
-          size={ICON_SIZE.appTab}
-          state={tabKey(tab) === activeKey ? "active" : "default"}
-        />
-      ),
+      glyph: panelGlyph(panel, ICON_SIZE.inlineGlyph),
       badge: panelBadges?.[tab.panel] === true,
       closeLabel: S.dock.closeTab,
     };
@@ -585,15 +568,13 @@ export function DockPanel({
 
   // An open dock with no tabs shows its start page: the "+" menu's choices as launch tiles, in
   // its order (the terminal only with a Session to own its shells, the built-in browser only
-  // where it can be shown: the desktop app's own window). Every tile is the "+" row's glyph on
-  // the app tile in the entry's colour, as the "+" rows, the tabs and the launcher's fan draw it. A tile
-  // whose panel names a command says that command's keys in its hint.
+  // where it can be shown: the desktop app's own window). Every tile is the "+" row's glyph,
+  // bare and in one ink, Session tools included: only the App Center draws an app on its coloured
+  // tile. A tile whose panel names a command says that command's keys in its hint.
   const startChoices: DockPickerChoice[] = actions.map((action) => ({
     key: action.key,
     name: action.name,
-    icon: (size) => (
-      <AppTileIcon appId={action.key} glyph={action.glyph} hue={action.hue} size={size} />
-    ),
+    icon: (size) => <LaunchGlyph d={action.glyph} size={size} />,
     ...(action.shortcut !== undefined ? { hint: shortcutTitle(action.name, action.shortcut) } : {}),
     onLaunch: action.choose,
   }));

@@ -1,10 +1,9 @@
 import { useContext, useSyncExternalStore } from "react";
-import { ICONS, toastInfo, type AppHue } from "@prismshadow/penguin-ui";
+import { ICONS, toastInfo } from "@prismshadow/penguin-ui";
 import {
   ChatSessionContext,
   PageIdentity,
   S,
-  appMarkOf,
   machineForSession,
   usePageWorkspace,
 } from "@prismshadow/penguin-web/internal";
@@ -22,16 +21,13 @@ import type { CommandId } from "@prismshadow/penguin-web/internal";
 /**
  * One thing a conversation's launch surfaces open: a menu row reads `label`, a start-page tile
  * `name` (the App Center's "Open App Center" row is its "App Center" tile), and a tile's hint
- * names `shortcut`'s keys while they are bound. Every surface draws `glyph` on the app tile in
- * `hue`, the entry's colour from the shared app marks (lib/app-marks.ts), so the launcher's fan,
- * the "+" menu, the start page and the tab strip show one entry one way.
+ * names `shortcut`'s keys while they are bound.
  */
 export interface SessionShortcut {
   key: string;
   label: string;
   name: string;
   glyph: string;
-  hue: AppHue;
   shortcut?: CommandId;
   choose: () => void;
 }
@@ -58,7 +54,6 @@ export function useSessionShortcuts(
     label: panel.label(),
     name: panel.label(),
     glyph: panel.glyph,
-    hue: appMarkOf(panel.id).hue,
     ...(panel.shortcut !== undefined ? { shortcut: panel.shortcut } : {}),
     choose: () => openPanel(panel.id, position, panel.defaultPosition),
   }));
@@ -75,7 +70,6 @@ export function useSessionShortcuts(
       label: S.dock.openAppCenter,
       name: S.appCenter.title,
       glyph: ICONS.tiles,
-      hue: appMarkOf("app-center").hue,
       choose: () =>
         workspace.openAppCenterBesideSession(selected.sessionId, {
           projectId: selected.projectId,
@@ -90,8 +84,6 @@ export function useSessionShortcuts(
     label: hidden ? S.dock.launcherShow : S.dock.launcherHide,
     name: hidden ? S.dock.launcherShow : S.dock.launcherHide,
     glyph: hidden ? ICONS.eye : ICONS.eyeOff,
-    // A control of the launcher's own rather than an app: the fan draws it as a bare glyph.
-    hue: "graphite",
     choose: () => {
       writeLauncherHidden(!hidden);
       if (!hidden) toastInfo(S.dock.launcherHiddenToast);

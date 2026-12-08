@@ -46,9 +46,8 @@ import {
   InstallRing,
   LaunchTile,
   UpdateDot,
-  type AppTileState,
 } from "@prismshadow/penguin-ui";
-import { S, appIdOf, appMarkOf, toneInk } from "@prismshadow/penguin-web/internal";
+import { S, appGlyphOf, appIdOf, appMarkOf, toneInk } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
 
@@ -79,13 +78,13 @@ export interface TileDragProps {
 }
 
 /**
- * The app's icon, on the one app tile every app shares (the UI package's `AppTileIcon`), in the
- * app's colour from the shared app marks (lib/app-marks.ts): its own image as the mark when that
- * is a monochrome SVG, masked in the tile's ink; else — a coloured or raster image, none, or one
- * that fails to load — the app's mapped glyph, else the app window glyph. A system app wears its
- * page's glyph. The tile is cut to the app icon shape at its size, so a small icon is the same
- * outline as a full one; `state` is the tile's: active for the app on screen, disabled for one
- * that cannot open.
+ * The app's icon, on the one app tile every app shares in the App Center (the UI package's
+ * `AppTileIcon`), in the app's colour from the shared app marks (lib/app-marks.ts): its own image
+ * as the mark when that is a monochrome SVG, masked in the tile's ink; else — a coloured or raster
+ * image, none, or one that fails to load — the app's glyph (`appGlyphOf`: a system app's page
+ * glyph, its mapped glyph, else the app window glyph), the same glyph the sidebar and the docks
+ * draw bare. The tile is cut to the app icon shape at its size, so a small icon is the same
+ * outline as a full one.
  */
 interface TileOwner {
   id: string;
@@ -96,23 +95,19 @@ export function TileIcon({
   shortcut,
   owner,
   size = ICON_PX,
-  state = "default",
 }: {
-  /** What draws it: the app's icon, else the app window glyph, or a system glyph. */
+  /** What draws it: the app's icon, else its glyph. */
   shortcut: Pick<LocatedShortcut, "workbenchId" | "icon" | "system" | "plugin">;
   size?: number;
   owner?: TileOwner | undefined;
-  state?: AppTileState;
 }) {
   const appId = appIdOf(shortcut);
-  const mark = appMarkOf(appId);
   const icon = (
     <AppTileIcon
       appId={appId}
       size={size}
-      state={state}
-      hue={mark.hue}
-      glyph={shortcut.system?.glyph ?? mark.glyph ?? ICONS.appWindow}
+      hue={appMarkOf(appId).hue}
+      glyph={appGlyphOf(shortcut)}
       image={shortcut.icon ?? null}
     />
   );

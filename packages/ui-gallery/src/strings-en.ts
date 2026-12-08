@@ -364,8 +364,8 @@ export const en: GalleryStrings = {
     iconMarks: "Marks drawn as components",
     appIcons: "App icons",
     appIconsAside:
-      "A white line mark on each app's own system colour; the open app gains a halo in it",
-    appTileState: { default: "Default", active: "Active", disabled: "Disabled" },
+      "The App Center draws a white line mark on each app's own system colour; the sidebar draws the same mark in a quiet circle, every other surface bare",
+    appIconForm: { tile: "App Center", favicon: "Sidebar", bare: "Elsewhere" },
     appTileNames: [
       "Contracts",
       "Weekly report",

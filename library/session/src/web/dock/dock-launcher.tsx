@@ -4,7 +4,7 @@
  * discoverable for a user who never notices the toolbar's toggle. The ball carries a short
  * caption, and a click fans out one round button per panel the registry offers here (the
  * terminal among them) onto a tight ring centred on it and opening leftward. The entries are
- * app tiles alone — each the mark and colour the dock's "+" menu draws for it; the caption
+ * glyphs alone; the caption
  * under the ball is where their names are read — it shows the hovered or focused entry's
  * name — because seven name pills floating around the ball is what pushed the ring far
  * enough out to stop reading as one object. The ball is that readout's other half: it draws
@@ -38,7 +38,6 @@ import {
 } from "react";
 
 import {
-  AppTileIcon,
   GlyphIcon,
   ICONS,
   ICON_SIZE,
@@ -436,22 +435,16 @@ function FloatingLauncher({
 
   // ------------------------------------------------------------------------------ render
 
-  // Each entry is drawn as the dock's "+" menu and start page draw it: its glyph on the app tile in
-  // its colour (session-shortcuts.ts). Hiding the launcher is the ball's own control, not an app,
-  // and stays a bare glyph.
   const entries: FanEntry[] = shortcuts.map((entry) => ({
     key: entry.key,
     label: entry.label,
-    glyphAt: (size) =>
-      entry.key === "hide" ? (
-        <GlyphIcon
-          d={entry.glyph}
-          size={Math.min(size, ICON_SIZE.launcherEntry)}
-          className={toneInk.muted}
-        />
-      ) : (
-        <AppTileIcon appId={entry.key} glyph={entry.glyph} hue={entry.hue} size={size} />
-      ),
+    glyphAt: (size) => (
+      <GlyphIcon
+        d={entry.glyph}
+        size={size}
+        className={entry.key === "hide" ? toneInk.muted : undefined}
+      />
+    ),
     badge: entry.key === "agents" && agentsPending,
     testId: entry.key === "hide" ? "dock-launcher-hide" : `dock-launcher-open-${entry.key}`,
     choose: () => {
@@ -537,8 +530,7 @@ function FloatingLauncher({
                     // The glyph carries no text, so the name lives in the accessible name and
                     // in the caption under the ball, which reads out whatever is pointed at.
                     label: entry.label,
-                    // A row of the list draws the "+" menu row's tile; the arc a larger one.
-                    glyph: entry.glyphAt(needsList ? ICON_SIZE.appTab : ICON_SIZE.launcherTile),
+                    glyph: entry.glyphAt(ICON_SIZE.launcherEntry),
                     badge: entry.badge,
                     testId: entry.testId,
                     x: slot.x,
