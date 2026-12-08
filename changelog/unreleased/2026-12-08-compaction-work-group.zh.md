@@ -3,6 +3,7 @@
 - **Date:** 2026-12-08
 - **Type:** feature
 - **Scope:** `web`, `ui`
+- **PR:** [#2080](https://github.com/Prism-Shadow/penguin-harness/pull/2080)
 
 [English](2026-12-08-compaction-work-group.md)
 
