@@ -2,6 +2,7 @@ import { ChevronRightIcon, MoreHorizontalIcon } from "lucide-react"
 import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
+import { textOf } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -23,7 +24,9 @@ function BreadcrumbList({ className, ...props }: React.ComponentProps<"ol">) {
     <ol
       data-slot="breadcrumb-list"
       className={cn(
-        "pk-breadcrumb-list flex flex-wrap items-center wrap-break-word",
+        // One row. Each crumb's column grows to its full width while there is room; when there is
+        // not, the longest crumbs give up width first and end in an ellipsis (with a title).
+        "pk-breadcrumb-list grid min-w-0 auto-cols-[minmax(0,max-content)] grid-flow-col items-center justify-start",
         className
       )}
       {...props}
@@ -35,7 +38,7 @@ function BreadcrumbItem({ className, ...props }: React.ComponentProps<"li">) {
   return (
     <li
       data-slot="breadcrumb-item"
-      className={cn("pk-breadcrumb-item inline-flex items-center", className)}
+      className={cn("pk-breadcrumb-item inline-flex min-w-0 items-center", className)}
       {...props}
     />
   )
@@ -50,7 +53,8 @@ function BreadcrumbLink({
     defaultTagName: "a",
     props: mergeProps<"a">(
       {
-        className: cn("pk-breadcrumb-link", className),
+        className: cn("pk-breadcrumb-link min-w-0 truncate", className),
+        title: textOf(props.children),
       },
       props
     ),
@@ -68,7 +72,8 @@ function BreadcrumbPage({ className, ...props }: React.ComponentProps<"span">) {
       role="link"
       aria-disabled="true"
       aria-current="page"
-      className={cn("pk-breadcrumb-page", className)}
+      title={textOf(props.children)}
+      className={cn("pk-breadcrumb-page min-w-0 truncate", className)}
       {...props}
     />
   )
@@ -84,7 +89,7 @@ function BreadcrumbSeparator({
       data-slot="breadcrumb-separator"
       role="presentation"
       aria-hidden="true"
-      className={cn("pk-breadcrumb-separator", className)}
+      className={cn("pk-breadcrumb-separator shrink-0", className)}
       {...props}
     >
       {children ?? (
@@ -105,7 +110,7 @@ function BreadcrumbEllipsis({
       role="presentation"
       aria-hidden="true"
       className={cn(
-        "pk-breadcrumb-ellipsis flex items-center justify-center",
+        "pk-breadcrumb-ellipsis flex shrink-0 items-center justify-center",
         className
       )}
       {...props}
