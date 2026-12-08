@@ -53,15 +53,16 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
-  AgentSummary,
   PluginHoldersResponse,
   PluginItem,
   QuickStartItem,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   Button,
   ConfirmModal,
+  Count,
   CoverCardSkeleton,
   ImpactList,
   GlyphIcon,
@@ -184,6 +185,7 @@ import {
   groupRows,
   initialPluginsGroupBy,
   pluginCategories,
+  rowMatches,
   storePluginsGroupBy,
   type PluginGroupBy,
   type PluginRow,
@@ -382,6 +384,8 @@ export function PluginsPage() {
   const [groupBy, setGroupBy] = useState<PluginGroupBy>(() => initialPluginsGroupBy());
   const [layout, chooseLayout] = useShowcaseLayout("penguin.pluginsLayout");
   const [sort, setSort] = useState<PluginSort>(() => initialPluginsSort());
+  /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`); turning it off allows force-installing incompatible plugins. */
+  const [compatibleOnly, setCompatibleOnly] = useState(true);
 
   const chooseGroupBy = (by: PluginGroupBy) => {
     setGroupBy(by);
@@ -1146,19 +1150,27 @@ export function PluginsPage() {
   };
 
   // The rows for the header's choice, and where each one's actions go (market-rows.ts).
-  const here = { groups: groups ?? [], tables: deployment, index: index ?? [] };
+  const penguinVersion = registry.value?.penguinVersion ?? library.value?.penguinVersion;
+  const here = { groups: groups ?? [], tables: deployment, index: index ?? [], penguinVersion };
   const view = allMachines
     ? ({ all: true } as const)
     : ({ all: false, machineId: viewMachine } as const);
-  const rows: PluginRow[] = marketRows(view, here, machineMarkets, fallback.value);
+  const allRows: PluginRow[] = marketRows(view, here, machineMarkets, fallback.value);
+  const compatibleRows: PluginRow[] = marketRows(view, here, machineMarkets, fallback.value, {
+    compatibleOnly: true,
+  });
+  const compatibleKeys = new Set(compatibleRows.map((r) => r.key));
+  const excludedRows = allRows.filter((r) => !compatibleKeys.has(r.key));
+  const hiddenIncompatible = excludedRows.length;
+  const rows: PluginRow[] = compatibleOnly ? compatibleRows : allRows;
   const categories = pluginCategories(
     [...(groups ?? []), ...machineMarkets.flatMap((m) => m.library ?? [])],
     locale,
   );
   const targetsFor = (row: PluginRow) => rowTargets(row, targets);
   const usages = new Map<string, LibraryUsage>();
-  for (const row of rows) {
-    if (row.library !== undefined) {
+  for (const row of [...allRows, ...compatibleRows]) {
+    if (row.library !== undefined && !usages.has(row.key)) {
       usages.set(
         row.key,
         libraryUsage(
@@ -1204,6 +1216,19 @@ export function PluginsPage() {
     usedBy: (row) => usages.get(row.key)?.usedBy.length ?? 0,
     popularity,
   });
+  // Only attribute an empty result to compatibility when an excluded row matches this tab + query.
+  const hiddenMatchingHere =
+    visible.length === 0 && tab.elsewhere === 0 && compatibleOnly && hiddenIncompatible > 0
+      ? (() => {
+          const excludedSections =
+            groupBy === "none" ? [] : groupRows(excludedRows, statusOf, groupBy, categories);
+          const inActiveTab =
+            activeTab === ALL_TAB
+              ? excludedRows
+              : (excludedSections.find((section) => section.id === activeTab)?.rows ?? []);
+          return inActiveTab.filter((row) => rowMatches(row, query)).length;
+        })()
+      : 0;
   const categoryTitle = (id: string) => categories.find((c) => c.id === id)?.title ?? id;
   /**
    * The row a link's `?plugin=` names; its detail opens even when its card is not in the grid.
@@ -1222,7 +1247,8 @@ export function PluginsPage() {
               here,
               machineMarkets,
               null,
-            ).find((row) => row.name === openName)) ?? rows.find((row) => row.name === openName));
+            ).find((row) => row.name === openName)) ??
+        allRows.find((row) => row.name === openName));
 
   const cardProps = (row: PluginRow): PluginCardProps => {
     const choices = targetsFor(row);
@@ -1510,19 +1536,23 @@ export function PluginsPage() {
               sort={shownSort}
               sorts={sorts}
               onSort={chooseSort}
+              compatibleOnly={compatibleOnly}
+              hiddenIncompatible={hiddenIncompatible}
+              onToggleCompatibleOnly={() => setCompatibleOnly((prev) => !prev)}
               locale={locale}
             />
           </div>
           {isAdmin &&
             projectId !== null &&
-            rows.some(
-              (r) =>
-                r.module !== undefined &&
-                !r.module.shipped &&
-                r.module.state === "none" &&
-                r.library === undefined &&
-                moduleTarget(r, viewMachine) !== undefined,
-            ) && (
+            (batchMode ||
+              rows.some(
+                (r) =>
+                  r.module !== undefined &&
+                  !r.module.shipped &&
+                  r.module.state === "none" &&
+                  r.library === undefined &&
+                  moduleTarget(r, viewMachine) !== undefined,
+              )) && (
               <Button
                 size="sm"
                 variant={batchMode ? "primary" : "secondary"}
@@ -1700,6 +1730,13 @@ export function PluginsPage() {
           <span>{S.plugins.noMatchHere(tab.elsewhere)}</span>
           <Button size="sm" variant="link" onClick={() => selectTab(ALL_TAB)}>
             {S.plugins.showAllResults}
+          </Button>
+        </p>
+      ) : compatibleOnly && hiddenMatchingHere > 0 ? (
+        <p className="flex flex-wrap items-center gap-x-2 px-1 text-sm text-fg-muted">
+          <span>{S.plugins.hiddenByCompatibility(hiddenMatchingHere)}</span>
+          <Button size="sm" variant="link" onClick={() => setCompatibleOnly(false)}>
+            {S.plugins.showIncompatible}
           </Button>
         </p>
       ) : (
@@ -1979,6 +2016,9 @@ export function PluginsListControls({
   sort,
   sorts,
   onSort,
+  compatibleOnly,
+  hiddenIncompatible,
+  onToggleCompatibleOnly,
   locale,
 }: {
   groupBy: PluginGroupBy;
@@ -1987,9 +2027,16 @@ export function PluginsListControls({
   /** The sorts on offer ("popular" only while the market sends popularity figures). */
   sorts: readonly PluginSort[];
   onSort: (sort: PluginSort) => void;
+  /** Whether incompatible plugins are hidden by the compatibility filter. */
+  compatibleOnly?: boolean;
+  /** Number of plugins excluded by `compatible.penguin` (0 when none). */
+  hiddenIncompatible?: number;
+  onToggleCompatibleOnly?: () => void;
   locale: "zh" | "en";
 }) {
   const width = CONTROL_WIDTH[locale];
+  const hidden = hiddenIncompatible ?? 0;
+  const active = compatibleOnly !== false;
   return (
     <>
       <div className={`min-w-0 flex-1 sm:flex-none ${width.groupBy}`}>
@@ -2020,6 +2067,24 @@ export function PluginsListControls({
           ))}
         </Select>
       </div>
+      {onToggleCompatibleOnly !== undefined && (hidden > 0 || !active) && (
+        <Button
+          size="sm"
+          variant={active ? "secondary" : "ghost"}
+          aria-pressed={active}
+          data-testid="compatibility-filter-toggle"
+          onClick={onToggleCompatibleOnly}
+        >
+          {active ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span>{S.plugins.compatibleOnly}</span>
+              {hidden > 0 && <Count n={hidden} />}
+            </span>
+          ) : (
+            S.plugins.allVersions
+          )}
+        </Button>
+      )}
     </>
   );
 }

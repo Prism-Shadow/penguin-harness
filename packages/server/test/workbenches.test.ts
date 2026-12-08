@@ -550,6 +550,33 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     }
   });
 
+  it("isolates host.createSession when a second app boots in the same process", async () => {
+    const other = await createTestApp();
+    try {
+      const configured = await owner.put(`/api/projects/${PROJECT}/models`, {
+        defaultModel: { provider: "custom", modelId: "workbench-iso" },
+        models: [
+          {
+            provider: "custom",
+            modelId: "workbench-iso",
+            clientType: "openai",
+            baseUrl: "https://workbench.invalid/v1",
+            apiKey: "sk-workbench-iso",
+            contextWindow: 128000,
+          },
+        ],
+      });
+      expect(configured.status).toBe(200);
+      const res = await owner.get(`${BASE}/demo/api/open`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { opened: { sessionId: string } };
+      expect(t.deps.sessionsRepo.findById(body.opened.sessionId)).not.toBeNull();
+      expect(other.deps.sessionsRepo.findById(body.opened.sessionId)).toBeNull();
+    } finally {
+      await other.cleanup();
+    }
+  });
+
   it("opens and runs Sessions the SDK's way, inside its own Project only", async () => {
     // Creating a Session builds its model client without making a request. A fixture-owned
     // credential makes this case independent of the developer's provider keys and presets.
@@ -1495,6 +1522,53 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       const { commit } = await git.readCommit({ fs: nodeFs, gitdir, oid: tip });
       expect(commit.author.name).toBe("Ada Lovelace");
       expect(commit.message).toBe(`workbench demo @${demo.revision}\n`);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("drops a workbench's in-memory page id when its Agent is deleted and recreated via HTTP", async () => {
+    const t = await createTestApp();
+    try {
+      const owner = apiClient(t.app, (await provisionUser(t.app, "owner_page_id")).cookie);
+      const created = await owner.post("/api/projects", {
+        projectId: "owner_page_id-wb",
+        name: "owner_page_id-wb",
+      });
+      expect(created.status).toBe(201);
+      const agentCreated = await owner.post("/api/projects/owner_page_id-wb/agents", {
+        agentId: "helper",
+        name: "Helper",
+      });
+      expect(agentCreated.status).toBe(201);
+
+      const dir = path.join(
+        agentStateDir(t.root, "owner_page_id-wb", "helper"),
+        "workbenches",
+        "demo",
+      );
+      const base = "/api/projects/owner_page_id-wb/agents/helper/workbenches";
+      await writeDemo(dir);
+      const list = async () =>
+        ((await (await owner.get(base)).json()) as { workbenches: Array<{ pageId?: string }> })
+          .workbenches;
+
+      const [before] = await list();
+      expect(before?.pageId).toMatch(/^page-/);
+      const firstId = before!.pageId!;
+
+      const delAgent = await owner.delete("/api/projects/owner_page_id-wb/agents/helper");
+      expect(delAgent.status).toBe(202);
+      const recreatedAgent = await owner.post("/api/projects/owner_page_id-wb/agents", {
+        agentId: "helper",
+        name: "Helper",
+      });
+      expect(recreatedAgent.status).toBe(201);
+      await writeDemo(dir);
+
+      const [after] = await list();
+      expect(after?.pageId).toMatch(/^page-/);
+      expect(after?.pageId).not.toBe(firstId);
     } finally {
       await t.cleanup();
     }

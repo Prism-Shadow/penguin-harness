@@ -745,6 +745,9 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       } else if (rest.startsWith("test/server/")) {
         // The server's suites import the plugin's server-side test helpers directly.
         addServerAppEdge();
+      } else if (rest.startsWith("test/web/")) {
+        // The plugin's web-half suites run under the Web App's Vitest harness.
+        if (pluginHasWebHalf(owner)) add(`${prefix}web`);
       } else if (rest.startsWith("src/server/")) {
         addServerAppEdge();
         // The desktop's suite imports the agent-state-git module the packed app carries, and
@@ -795,6 +798,16 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       const directImportersForFile = [...directByImporter.entries()]
         .filter(([, closure]) => closure.has(rest))
         .map(([pkgName]) => pkgName);
+      if (
+        owner.dir === "library/observability" &&
+        side !== "web" &&
+        !rest.startsWith("test/") &&
+        byName.has(`${prefix}library-trace`)
+      ) {
+        // library/trace/test/trace-service.test.ts verifies UsageService cost parity against
+        // Trace via a Vitest source alias (without introducing a workspace dependency cycle).
+        addDirect(`${prefix}library-trace`);
+      }
       if (side === "both") {
         add(owner.name);
         for (const importer of directImportersForFile) add(importer);
@@ -855,6 +868,9 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         for (const project of owners) {
           add(project.name);
           relocked.add(project.name);
+          if (project.dir === "library/observability" && byName.has(`${prefix}library-trace`)) {
+            addDirect(`${prefix}library-trace`);
+          }
         }
         for (const project of owners) {
           if (!project.dir.startsWith("plugins/")) continue;

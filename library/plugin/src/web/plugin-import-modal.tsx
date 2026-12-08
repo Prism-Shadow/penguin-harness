@@ -6,7 +6,7 @@
  */
 import { useState, type ChangeEvent, type ReactNode } from "react";
 
-import type { PluginInstallOutcome } from "@prismshadow/penguin-server/api";
+import type { PluginInstallOutcome } from "@prismshadow/penguin-library-machine/contract";
 import {
   Button,
   ConfirmModal,

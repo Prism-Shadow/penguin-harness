@@ -22,7 +22,7 @@
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { PluginModuleStatus } from "@prismshadow/penguin-server/api";
+import type { PluginModuleStatus } from "@prismshadow/penguin-library-plugin/types";
 import { ConfirmModal, ICONS, toastSuccess } from "@prismshadow/penguin-ui";
 import {
   toastInstall,

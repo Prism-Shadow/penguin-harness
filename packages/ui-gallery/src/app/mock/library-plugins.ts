@@ -13,7 +13,11 @@
  * build the plugins' tables, and the SKILL.md bodies are too large to bundle into every frame for
  * one line each.
  */
-import type { IconRef, PluginItem, SkillMetadataItem } from "@prismshadow/penguin-server/api";
+import type {
+  IconRef,
+  PluginItem,
+  SkillMetadataItem,
+} from "@prismshadow/penguin-library-plugin/types";
 import aceIcon from "@penguinharness/ace-rsi-toolkit/icon.svg?raw";
 import acePkg from "@penguinharness/ace-rsi-toolkit/package.json";
 // The package's workbench manifest and icon, through its `./workbenches/*` and `./icon.svg` exports.

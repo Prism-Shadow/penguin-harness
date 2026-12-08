@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { UNKNOWN_ENVIRONMENT, buildReport, toldReport } from "@prismshadow/penguin-ui";
-import type { MachineJob, SshHostResponse } from "@prismshadow/penguin-server/api";
+import type { MachineJob, SshHostResponse } from "@prismshadow/penguin-library-machine/contract";
 import { machineJobFailure } from "@prismshadow/penguin-library-machine/web/machine-failure-report";
 
 const SSH_WORDS =

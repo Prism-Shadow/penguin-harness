@@ -20,13 +20,11 @@
  * asterisk). A rejection from the server lands under the form, and the dialog stays open.
  */
 import { useEffect, useState, type ReactNode } from "react";
+import type { ModelInfo, ModelRefDto, SessionInfo } from "@prismshadow/penguin-server/api";
 import type {
-  ModelInfo,
-  ModelRefDto,
   ScheduleItem,
   ScheduleUpsertRequest,
-  SessionInfo,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-session/schedules";
 import {
   Button,
   Checkbox,

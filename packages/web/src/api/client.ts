@@ -357,10 +357,21 @@ async function callOverSocket(
       if (retriesOverHttp(err, method, target !== null)) return null;
       if (isReadMethod(method)) throw new ApiError(0, "machine_no_answer", S.errors.networkError);
     }
-    // The socket closed under the call, or there was no socket to be had at all (the call is
-    // refused then, before any frame goes out). A lost answer is a lost answer whichever
-    // transport lost it, so this is not retried blindly: the frame may have been delivered and
-    // acted on — report it as a network error.
+    // For other failures, only a closed or unavailable socket permits local read fallback.
+    // A call refused on identity change or session revocation must not be reissued over HTTP.
+    if (err instanceof Error) {
+      if (err.message === "host_upgrade_required") {
+        throw new ApiError(
+          0,
+          "host_upgrade_required",
+          "API socket requires a host upgrade; update the Desktop app or server",
+        );
+      }
+      if (err.message === "identity_changed" || err.message === "session_revoked") {
+        throw new ApiError(0, err.message, S.errors.networkError);
+      }
+      if (err.message === "socket_closed" && target === null && isReadMethod(method)) return null;
+    }
     throw new ApiError(0, "network_error", S.errors.networkError);
   }
   // The socket frames a `text/*` answer as its text (server/src/socket/serve.ts answerOnce), so

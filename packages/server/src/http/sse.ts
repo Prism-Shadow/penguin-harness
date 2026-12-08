@@ -32,7 +32,11 @@ import { getCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
 import type { ServerEvent } from "@prismshadow/penguin-library-project";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { Channel, ChannelEvent, ChannelListener } from "../runtime/channel.js";
+import type {
+  Channel,
+  ChannelEvent,
+  ChannelListener,
+} from "@prismshadow/penguin-library-session/runtime/channel";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { bearerToken, sessionCookies } from "@prismshadow/penguin-library-auth/middleware";

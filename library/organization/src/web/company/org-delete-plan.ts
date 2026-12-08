@@ -7,7 +7,8 @@
  * employee's Agent is deleted for good. The server decides again when the delete runs; this is
  * what the confirmation shows.
  */
-import type { AgentSummary, UnreadableChart } from "@prismshadow/penguin-server/api";
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
+import type { UnreadableChart } from "@prismshadow/penguin-library-organization/types";
 import { employmentsOf, isBuiltinAgent } from "@prismshadow/penguin-web/internal";
 
 /**

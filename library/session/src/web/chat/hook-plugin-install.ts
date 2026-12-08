@@ -10,7 +10,7 @@
  * install is the Plugins page's own route, which also renews the Agent's cached runtimes, so the
  * next message already runs the package.
  */
-import type { AgentPluginsInstallResponse } from "@prismshadow/penguin-server/api";
+import type { AgentPluginsInstallResponse } from "@prismshadow/penguin-library-plugin/types";
 
 import { getAgentPlugins, installWithModules } from "@prismshadow/penguin-web/internal";
 

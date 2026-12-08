@@ -4,7 +4,7 @@
  * machines account (state/machines.tsx) through `machineLink`, the same reading the composer and
  * the Agent settings page take, so the chat never disagrees with the Machines page.
  */
-import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
+import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import { ApiError, MachineLink, S, machineLink } from "@prismshadow/penguin-web/internal";
 import { readMachine, retryReading } from "@prismshadow/penguin-web/internal-hub";
 import type { RetryReading } from "@prismshadow/penguin-web/internal-hub";

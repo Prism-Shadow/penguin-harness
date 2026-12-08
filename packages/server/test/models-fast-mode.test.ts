@@ -4,6 +4,7 @@
  * - Only `true` is persisted and read back; false or omission clears it (absent means off, so
  *   existing configs are untouched).
  * - A preset model takes the annotation too (it is the user's; the catalog never presets it).
+ *
  * - A non-boolean value is a 400.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -81,10 +82,10 @@ describe("models fast-mode annotation", () => {
     expect(body.models[0]!.fastMode).toBe(true);
   });
 
-  it("non-boolean fastMode returns 400", async () => {
-    const bad = await owner.put(`/api/projects/${projectId}/models`, {
-      models: [{ provider: "custom", modelId: "m-1", fastMode: "yes" }],
+  it("rejects a non-boolean fastMode with 400", async () => {
+    const put = await owner.put(`/api/projects/${projectId}/models`, {
+      models: [{ provider: "custom", modelId: "fast-model", fastMode: "yes" }],
     });
-    expect(bad.status).toBe(400);
+    expect(put.status).toBe(400);
   });
 });
