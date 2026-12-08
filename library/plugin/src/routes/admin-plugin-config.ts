@@ -31,6 +31,18 @@ export interface PluginConfigResponse {
   plugins: PluginConfigEntry[];
 }
 
+/**
+ * PUT /api/admin/plugin-config — one group's update. Every named field is validated
+ * against its type; an omitted field keeps its stored value; a secret sent as the masked
+ * value keeps the stored one, and `null` or `""` clears any field. 400 `plugin_config_invalid`
+ * (with `field`) on a value that does not fit or a required field left empty; 404
+ * `plugin_config_unknown` for a name no group answers to.
+ */
+export interface PluginConfigUpdateRequest {
+  name: string;
+  values: Record<string, unknown>;
+}
+
 export interface PluginConfigRouteDeps {
   /** A loaded plugin's icon by its specifier; undefined when it is not loaded or has none. */
   icon?: (plugin: string) => IconImage | undefined;

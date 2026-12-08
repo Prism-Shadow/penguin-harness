@@ -29,8 +29,24 @@ export interface ProjectsResponse {
   projects: ProjectSummary[];
 }
 
+export interface ProjectCreateRequest {
+  /**
+   * Semantic id, specified by the creator: `^[a-z][a-z0-9_-]{1,63}$`, immutable after creation.
+   * Non-admins must prefix it with `<username>-` (the web input locks the prefix segment);
+   * admins are unrestricted.
+   */
+  projectId: string;
+  /** Display name; defaults to projectId. */
+  name?: string;
+}
+
 export interface ProjectCreateResponse {
   project: ProjectSummary;
+}
+
+export interface ProjectUpdateRequest {
+  /** New display name. The projectId itself is immutable — only this label can change. */
+  name: string;
 }
 
 export interface ProjectUpdateResponse {

@@ -7,7 +7,7 @@
  *
  * The rule of what differs is plugin-status.ts `changedParts`; this module only draws it.
  */
-import type { PluginItem } from "@prismshadow/penguin-server/api";
+import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import { S } from "@prismshadow/penguin-web/internal";
 import { changedParts, type AgentInstalls } from "./plugin-status";
 

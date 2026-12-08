@@ -53,12 +53,12 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
-  AgentSummary,
   PluginHoldersResponse,
   PluginItem,
   QuickStartItem,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   Button,
   ConfirmModal,

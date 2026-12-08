@@ -1112,6 +1112,39 @@ export interface AgentPluginsInstallResponse {
   moduleActions?: PluginModuleAction[];
 }
 
+/** POST /api/projects/:p/agents/:a/hooks/archive: install one hook package from an uploaded zip.
+ * Layout: hooks.json and its scripts at the zip root, or exactly one top-level directory
+ * containing them (the directory name is then the package name). 201 returns the refreshed
+ * installed list (AgentHooksResponse); an already-installed name without `overwrite` is 409
+ * `hook_exists`. GET …/hooks/:name/archive is the matching export: the installed directory as
+ * a zip attachment, which round-trips through this POST. */
+export interface HookArchiveInstallRequest {
+  /** Base64-encoded zip archive (decoded size capped at 14MB, like the skill archive). */
+  dataBase64: string;
+  /** Replace an installed package of the same name instead of answering 409. */
+  overwrite?: boolean;
+}
+
+/**
+ * POST /api/projects/:p/agents/:a/skills/archive: install one Skill from an uploaded zip.
+ * Layout: SKILL.md at the zip root, or exactly one top-level directory containing SKILL.md
+ * (the directory name is then the Skill name). 201 returns the refreshed installed list
+ * (AgentSkillsResponse); an already-installed name without `overwrite` is 409 `skill_exists`.
+ */
+export interface SkillArchiveInstallRequest {
+  /** Base64-encoded zip archive (decoded size capped at 14MB, same as the Agent snapshot import). */
+  dataBase64: string;
+  /** Replace an already-installed Skill of the same name (deletes its directory first). */
+  overwrite?: boolean;
+}
+
+/** POST /api/projects/:projectId/plugins/installed/archive (admin): a plugin package zip, base64. */
+export interface PluginArchiveImportRequest {
+  dataBase64: string;
+  /** Replace another installed version of the package (the 409 `plugin_exists` question). */
+  overwrite?: boolean;
+}
+
 /** GET /api/projects/:p/agents/:a/mcp-servers: the Agent's MCP servers in config order; DELETE …/mcp-servers/:name removes one (204, 404 `unknown_mcp_server`). */
 export interface AgentMcpServersResponse {
   servers: AgentMcpServerItem[];

@@ -15,10 +15,8 @@ import { UsageRepo } from "../src/repos/usage.js";
 // db package's alias pattern), so the test runs the real ones; tsc does not follow — that
 // mapping would pull the server's runtime graph into this package's typecheck — and the
 // expect-error below pins exactly that, the alias being the test's own affair.
-// @ts-expect-error — resolved by the vitest alias to packages/server/src (see the config).
-import { ChannelHub } from "@prismshadow/penguin-server/src/runtime/channel.js";
-// @ts-expect-error — resolved by the vitest alias to packages/server/src (see the config).
-import { TitleGenerator } from "@prismshadow/penguin-server/src/runtime/title-generator.js";
+import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import { TitleGenerator } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { UsageRecorder } from "../src/usage-recorder.js";
 
 it.each(["main", "child"])(

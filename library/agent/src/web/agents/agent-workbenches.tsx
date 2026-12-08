@@ -51,7 +51,7 @@ import {
   workbenchLoadFailure,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { LoadFailedActions } from "@prismshadow/penguin-web/internal-hub";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import {
   Button,
   GlyphAction,

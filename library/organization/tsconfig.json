@@ -16,6 +16,7 @@
       "@prismshadow/penguin-hmr/manifest": ["../../packages/hmr/src/manifest.ts"],
       "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
       "@prismshadow/penguin-library-agent/avatar-file": ["../agent/src/avatar-file.ts"],
+      "@prismshadow/penguin-library-agent/ids": ["../agent/src/ids.ts"],
       "@prismshadow/penguin-library-agent/types": ["../agent/src/types.ts"],
       "@prismshadow/penguin-library-auth": ["../auth/src/index.ts"],
       "@prismshadow/penguin-library-auth/middleware": ["../auth/src/middleware.ts"],

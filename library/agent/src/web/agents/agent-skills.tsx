@@ -22,7 +22,7 @@
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { SkillMetadataItem } from "@prismshadow/penguin-server/api";
+import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import {
   ConfirmModal,
   DownloadIcon,

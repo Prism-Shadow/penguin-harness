@@ -57,18 +57,18 @@ import type { HeldSession } from "@prismshadow/penguin-library-machine/transport
 import type { RemoteTerminals } from "@prismshadow/penguin-library-machine/terminal-relay";
 import { identityFrom } from "@prismshadow/penguin-library-terminal/identity";
 import { bindTerminalStream } from "@prismshadow/penguin-library-terminal/stream";
-import { isApiSocketRef } from "../socket/ref.js";
-import type { AttachedStream } from "../socket/ref.js";
+import { isApiSocketRef } from "@prismshadow/penguin-library-terminal/socket-ref";
+import type { AttachedStream } from "@prismshadow/penguin-library-terminal/socket-ref";
 import { serveApiSocket } from "../socket/serve.js";
 import { carryStreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import { AgentStateStore } from "../runtime/agent-state.js";
-import type { SessionManager } from "../runtime/session-manager.js";
+import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
+import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
 import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { platformDef } from "../platform.js";
-import { SandboxModule } from "../sandbox/service.js";
+import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import ifaceTable from "../ifaces.json" with { type: "json" };
 import { declined, seamHttp } from "./hono-seam.js";
 import {
@@ -79,16 +79,16 @@ import {
   claimHmrCapabilities,
   Log,
 } from "./capabilities.js";
-import type { ChannelHub } from "../runtime/channel.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js";
 import { PLUGINS_RESOURCE_ID, pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { loadPluginHost, pluginBases } from "../plugin/loader.js";
 import { listPreinstalledOnce } from "../services/preinstall-once.js";
-import { relistSystemAppModules } from "../services/system-app-relist.js";
+import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
 import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
-import { migrateToRsiWorkbench } from "../services/rsi-workbench-migration.js";
+import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
 import {
   LayoutMigrationError,

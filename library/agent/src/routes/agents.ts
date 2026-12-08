@@ -52,17 +52,20 @@ import { migrateEmployeeAuthors } from "../agent-author-migration.js";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface AgentsRouteDeps {
-  agentApi: AgentApi;
-  agentConfigService: AgentConfig;
-  agentService: AgentLifecycle;
-  errorsRepo: ErrorLog;
+  agentApi: Pick<AgentApi, "enabledAgents" | "deleteByAgent">;
+  agentConfigService: Pick<AgentConfig, "requireExists" | "isBuiltinAgent" | "stampMissingAuthor">;
+  agentService: Pick<
+    AgentLifecycle,
+    "listAgents" | "createAgent" | "deleteAgent" | "agentDeletion"
+  >;
+  errorsRepo: Pick<ErrorLog, "deleteByAgent">;
   manager: AgentRoutesSessions;
-  access: Access;
+  access: Pick<Access, "requireProjectAccess" | "requireProjectOwner">;
   orgService: AgentEmploymentCensus;
-  schedulesRepo: Schedules;
-  sessionService: SessionService;
-  sessionsRepo: SessionIndex;
-  traceIndex: TraceIndex;
+  schedulesRepo: Pick<Schedules, "deleteByAgent">;
+  sessionService: Pick<SessionService, "sessionStats">;
+  sessionsRepo: Pick<SessionIndex, "deleteByAgent">;
+  traceIndex: Pick<TraceIndex, "removeAgent">;
   workbenches: AgentDeletionWorkbenches;
   /** Users' unsent drafts, which go with the Agent's Sessions. */
   drafts: Pick<UserDraftsStore, "deleteByAgent">;

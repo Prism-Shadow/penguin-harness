@@ -28,7 +28,7 @@ import {
   parseDraftsPatch,
 } from "@prismshadow/penguin-library-workspace/user-drafts";
 import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
-import { resolvePreviewTarget } from "../../services/preview-token.js";
+import { resolvePreviewTarget } from "@prismshadow/penguin-library-platform/preview-token";
 import type {
   Auth,
   Users,

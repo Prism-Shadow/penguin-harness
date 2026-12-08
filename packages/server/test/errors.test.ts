@@ -75,10 +75,10 @@ import {
   DEDUP_WINDOW_MS,
   ErrorRecorder,
   MESSAGE_MAX,
-} from "../src/runtime/error-recorder.js";
+} from "@prismshadow/penguin-library-observability/error-recorder";
 import { messagingErrorKind } from "@prismshadow/penguin-library-messaging/error-kind";
 import { MessagingConnectionClosedError } from "@prismshadow/penguin-library-messaging/connector";
-import { StreamErrorWatcher } from "../src/runtime/stream-error-watcher.js";
+import { StreamErrorWatcher } from "@prismshadow/penguin-library-session/runtime/stream-error-watcher";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";

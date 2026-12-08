@@ -9,8 +9,8 @@ import type {
   ModelRefDto,
   ModelsResponse,
   SessionInfo,
-  TaskInputPart,
 } from "@prismshadow/penguin-server/api";
+import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import {
   ApiError,
   S,

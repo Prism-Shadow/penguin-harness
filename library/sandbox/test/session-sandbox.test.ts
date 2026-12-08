@@ -13,7 +13,7 @@ import { SCHEMA_SQL } from "@prismshadow/penguin-library-db/schema";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionSandbox } from "@prismshadow/penguin-library-session";
-import { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
+import { SandboxService } from "../src/service.js";
 import {
   applySandboxPick,
   sessionSandboxOf,
