@@ -10,7 +10,8 @@
  *   the folder asks nothing more in the visit;
  * - a machine out of reach shows one quiet line in its section;
  * - without machines, there is no folder.
- * Searching filters across folders, never asks a machine, and Enter opens the first match. The
+ * Searching filters across folders, never asks a machine, and Enter opens the first match; the
+ * page opens with the box unfocused, and a key typed on the grid starts the search. The
  * recent row lists the apps opened, newest first, each once, and is absent while nothing was
  * opened or a search is under way.
  */
@@ -231,4 +232,33 @@ it("lists the apps opened last in the recent row, newest first and each once, an
   // A search hides the row.
   await type(searchBox(), "todo");
   expect(document.querySelector(`ul[aria-label="${en.appCenter.recent}"]`)).toBeNull();
+});
+
+it("opens with the search box unfocused and starts a search when a key is typed on the grid", async () => {
+  await open();
+  expect(document.activeElement).not.toBe(searchBox());
+  const press = (target: EventTarget, init: KeyboardEventInit) =>
+    run(() => target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init })));
+
+  // A shortcut and Space stay where they are.
+  await press(document.body, { key: "k", ctrlKey: true });
+  await press(document.body, { key: " " });
+  expect(searchBox().value).toBe("");
+
+  // Typed on the page, the character starts the search and the caret moves into the box.
+  await press(document.body, { key: "n" });
+  expect(searchBox().value).toBe("n");
+  expect(document.activeElement).toBe(searchBox());
+  expect(results()).toEqual([key("notes")]);
+
+  // Esc clears it; the grid is back.
+  await press(searchBox(), { key: "Escape" });
+  expect(searchBox().value).toBe("");
+  expect(grid()).not.toBeNull();
+
+  // With a tile focused, typing searches too.
+  tile(key("board"))!.focus();
+  await press(document.activeElement!, { key: "b" });
+  expect(searchBox().value).toBe("b");
+  expect(results()).toEqual([key("board")]);
 });

@@ -10,8 +10,9 @@
  * - The search box, the page header's own (PageSearch, as on the Agents page) at the start of the
  *   title row's actions, filters every app by name, in either language, folders opened in place
  *   (app-search.ts); a machine's apps join only once the remote folder has read them, and typing
- *   never asks a machine. Enter opens the first match; Esc clears the box. It takes the focus when
- *   the page opens on its grid with a pointer at hand.
+ *   never asks a machine. Enter opens the first match; Esc clears the box. The page opens with the
+ *   box unfocused, and typing on the grid moves the caret into it and starts the search
+ *   (type-to-search.ts).
  * - The page has two ruled sections: "Recently used", one row of the apps opened last, newest
  *   first (recent-apps.ts, recent-row.tsx), and "All apps", the grid. The first hides while
  *   searching and while empty, and the grid then stands alone without a header; the recent tiles
@@ -138,6 +139,7 @@ import { AppMenu, FolderMenu, GridMenu, type GridActions } from "./tile-menus";
 import { useTileDrag, type Drop, type Dragged } from "./tile-drag";
 import { searchApps } from "./app-search";
 import { useRecentApps } from "./recent-apps";
+import { useTypeToSearch } from "./type-to-search";
 import { RecentRow } from "./recent-row";
 import { REMOTE_FOLDER_ID, RemoteAppsPanel, RemoteFolderTile } from "./remote-apps-folder";
 import { useAppCenter } from "./use-app-center";
@@ -572,19 +574,13 @@ export function AppCenterPage() {
   const opens = (app: GridApp) =>
     !app.shortcut.unavailable && (app.shortcut.build !== "building" || runningIds.has(app.id));
 
-  // The search box takes the focus when the page opens on its own grid, with a pointer to type
-  // beside: never over an open window or folder, never beside a docked conversation's composer,
-  // and never on touch, where focus raises the on-screen keyboard.
-  const focusedOnce = useRef(false);
-  useEffect(() => {
-    if (focusedOnce.current || grid === null) return;
-    focusedOnce.current = true;
-    if (docked || openKey !== null || openFolderId !== null) return;
-    if (!window.matchMedia?.("(pointer: fine)").matches) return;
-    searchBox.current?.focus({ preventScroll: true });
-    // Once, when the grid first shows.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grid === null]);
+  // The page opens with the search box unfocused; typing on the grid starts a search
+  // (type-to-search.ts), while the grid shows rather than an app's window.
+  const pageRoot = useRef<HTMLDivElement>(null);
+  useTypeToSearch(pageRoot, searchBox, (character) => setQuery((q) => q + character), {
+    enabled: grid !== null && !windowShown,
+    ownsPage: !docked,
+  });
 
   const displayedFolder =
     displayedFolderId === null || grid === null
@@ -632,7 +628,11 @@ export function AppCenterPage() {
   return (
     <WindowStack className="h-full">
       <AppWindow shown={!windowShown}>
-        <div data-app-center-scroll className="@container/catalog h-full overflow-y-auto">
+        <div
+          ref={pageRoot}
+          data-app-center-scroll
+          className="@container/catalog h-full overflow-y-auto"
+        >
           <div
             className={`mx-auto flex min-h-full max-w-5xl flex-col ${docked ? "p-3 @md/catalog:p-6" : "p-4 md:p-6"}`}
           >
