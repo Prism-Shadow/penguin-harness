@@ -47,7 +47,7 @@ The `Calendar` component is built on top of [React DayPicker](https://react-day-
 
 ## Date Picker
 
-You can use the `<Calendar>` component to build a date picker. See the [Date Picker](/docs/components/base/date-picker) page for more information.
+You can use the `<Calendar>` component to build a date picker. See the [Date Picker](/docs/components/date-picker) page for more information.
 
 ## Persian / Hijri / Jalali Calendar
 
@@ -180,6 +180,22 @@ Use `showWeekNumber` to show week numbers.
   name="calendar-week-numbers"
   previewClassName="h-96"
 />
+
+## Language
+
+Without a `locale` prop, `Calendar` speaks the language of the nearest `KitProvider`: under `<KitProvider locale="zh">` it uses date-fns's `zhCN` for weekday and month names and every aria-label. Pass `locale` to use another one; it wins over the provider. Your own parts can read the same value with `useKitLocale()`.
+
+```tsx showLineNumbers
+import { Calendar, KitProvider } from "@prismshadow/penguin-kit"
+
+export function ZhCalendar() {
+  return (
+    <KitProvider locale="zh">
+      <Calendar mode="single" />
+    </KitProvider>
+  )
+}
+```
 
 ## API Reference
 

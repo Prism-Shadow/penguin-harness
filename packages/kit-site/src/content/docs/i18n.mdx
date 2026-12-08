@@ -31,6 +31,10 @@ Override single entries with `strings`:
 
 A prop that carries the same text still wins over the dictionary: `<DialogClose>Cancel</DialogClose>`, a `title`, an `aria-label` you pass.
 
+Most entries name controls that show no text of their own. `showOptions`, `clear` and `remove` are a combobox's: the icon-only button that opens the list, the clear button, and a chip's remove button, whose name is `remove` followed by the chip's text when that text is plain.
+
+Calendar reads the locale as well as the strings: under `locale="zh"` its weekday and month names and its day labels are Chinese (date-fns's `zhCN`). A `locale` passed to `Calendar` itself still wins. See [Calendar](/docs/components/calendar#language).
+
 Popups render in a portal, but React context still reaches them, so one `KitProvider` at the root covers dialogs, menus and the `<Toaster />` as long as they are inside it. See [Installation](/docs/installation).
 
 ## Reading the strings

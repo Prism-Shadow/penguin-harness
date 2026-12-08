@@ -131,6 +131,23 @@ Control submenu placement with side and align props.
 
 <ComponentPreview name="context-menu-sides" />
 
+## Keyboard
+
+Base UI opens a context menu on right-click and long-press only. The kit adds the platform's keyboard path: Shift+F10 or the ContextMenu key, pressed while focus is on the trigger area or inside it, opens the menu at the focused element. Arrow keys move through it and Escape returns focus where it was.
+
+The area is not a tab stop of its own, since it is often a large region. When nothing inside it is focusable, give it `tabIndex={0}` so keyboard users can reach it:
+
+```tsx showLineNumbers
+<ContextMenu>
+  <ContextMenuTrigger tabIndex={0}>Right click here, or focus and press Shift+F10</ContextMenuTrigger>
+  <ContextMenuContent>
+    <ContextMenuItem>Profile</ContextMenuItem>
+  </ContextMenuContent>
+</ContextMenu>
+```
+
+Most people never find a context menu, so keep each of its actions reachable another way too, such as a toolbar or a "More" menu.
+
 ## API Reference
 
 See the [Base UI](https://base-ui.com/react/components/context-menu#api-reference) documentation for more information.

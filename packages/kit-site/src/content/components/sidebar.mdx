@@ -24,8 +24,6 @@ to any application and often contain a lot of moving parts.
 We now have a solid foundation to build on top of. Composable. Themeable.
 Customizable.
 
-[Browse the Blocks Library](/blocks).
-
 ## Installation
 
 ```bash
@@ -212,6 +210,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
     </SidebarProvider>
   )
 }
+```
+
+`SidebarInset` renders a `<main>`. When your layout already has one, render it as a `div` instead so the page keeps a single main landmark:
+
+```tsx showLineNumbers
+<SidebarInset render={<div />}>
+  <SidebarTrigger />
+</SidebarInset>
 ```
 
 ## useSidebar
