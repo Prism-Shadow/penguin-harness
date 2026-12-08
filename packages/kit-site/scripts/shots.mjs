@@ -156,10 +156,25 @@ try {
         for (const lang of langs) {
           for (const worst of worstModes) {
             const q = new URLSearchParams({ mode, lang, ...(worst ? { worst: "1" } : {}) });
-            await page.goto(`${base}${p}?${q}`, { waitUntil: "load" });
-            await ready(page);
+            // Other agents editing the kit make Vite reload the page mid-shot: retry once.
+            for (let attempt = 0; ; attempt++) {
+              try {
+                await page.goto(`${base}${p}?${q}`, { waitUntil: "load" });
+                await ready(page);
+                break;
+              } catch (e) {
+                if (attempt >= 2) throw e;
+                await page.waitForTimeout(1000);
+              }
+            }
             await page.waitForTimeout(250);
             await settle(page);
+            // A reload between ready() and the shot leaves a blank page: wait for it to render again.
+            if (!(await page.locator("[data-page], [data-cards], [data-view] > *").count())) {
+              await ready(page);
+              await page.waitForTimeout(250);
+              await settle(page);
+            }
             const dir = path.join(repo, ".review", round, slug(p));
             fs.mkdirSync(dir, { recursive: true });
             const name = `${mode}-${lang}-${width}${worst ? "-worst" : ""}`;
