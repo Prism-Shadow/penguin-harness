@@ -234,6 +234,7 @@ export function createPenguinBwrapProvider(internals: PenguinBwrapInternals = {}
 @Component({
   contributes: {
     // How the Plugins page shows this backend (read from ifaces.json, never by booting it).
+    "DocsModule.entries": [{ id: "sandbox-bwrap.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "sandbox-bwrap.card",

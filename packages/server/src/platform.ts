@@ -76,6 +76,7 @@ import {
 } from "./services/update-check-service.js";
 import { UpdateJobService } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
+import { DocsModule } from "./services/docs-sync.js";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
@@ -324,6 +325,7 @@ export class Startup {
  * repos, the seams a test replaces, the route components — is visible only inside it.
  * A whole group is replaceable, and so is any node inside one.
  */
+/** Runtime-owned capabilities exposed to the platform tree: config, SQLite db, channels, proxy, HMR, desktop, auth state, and clock. */
 @Module({
   children: [
     RuntimeConfig,
@@ -360,6 +362,7 @@ export class Startup {
 })
 export class RuntimeModule {}
 
+/** User identity, password hashing, auth sessions, live streams, and admin/me/auth/remote routes. */
 @Module({
   children: [
     UsersRepo,
@@ -377,6 +380,7 @@ export class RuntimeModule {}
 })
 export class IdentityModule {}
 
+/** Projects, membership access control, model catalog/promotions, project settings, app seeds, and project routes. */
 @Module({
   children: [
     ProjectsRepo,
@@ -416,6 +420,7 @@ export class IdentityModule {}
 })
 export class ProjectsModule {}
 
+/** Session lifecycle, driver registry, agent state store, schedules, title generation, and session/scheduler HTTP routes. */
 @Module({
   children: [
     SessionsRepo,
@@ -454,6 +459,7 @@ export class ProjectsModule {}
 })
 export class SessionRuntimeModule {}
 
+/** Server-wide settings and per-user UI preferences repositories. */
 @Module({
   children: [ServerSettingsRepo, UiPrefsRepo],
   exports: [Settings, UiPrefsStore],
@@ -515,18 +521,21 @@ export class PluginIndexModule {}
 })
 export class SandboxSettingsModule {}
 
+/** Error logging and token/cost usage recording and query services. */
 @Module({
   children: [ErrorsRepo, ErrorRecorder, UsageRepo, UsageRecorder, UsageServiceProvider],
   exports: [ErrorLog, Errors, UsageStore, UsageRecording, UsageQueries],
 })
 export class ObservabilityModule {}
 
+/** Session trace indexing and trace history read services. */
 @Module({
   children: [TraceIndexRepo, TraceIndexServiceProvider, TraceServiceProvider],
   exports: [TraceIndexStore, TraceIndex, Traces],
 })
 export class TracesModule {}
 
+/** Agent configuration, snapshots, lifecycle, memory, installed skills, and agent HTTP routes. */
 @Module({
   children: [
     AgentConfigServiceProvider,
@@ -541,12 +550,14 @@ export class TracesModule {}
 })
 export class AgentsModule {}
 
+/** Workspace file access, desktop file reveal, and preview token issuance. */
 @Module({
   children: [WorkspaceFilesService, RevealService, PreviewModule],
   exports: [WorkspaceFiles, FileReveal, PreviewTokens],
 })
 export class WorkspaceModule {}
 
+/** External messaging connectors (Feishu, Telegram, QQ, WeChat), account stores, and message routing. */
 @Module({
   children: [
     FeishuSdkProvider,
@@ -576,6 +587,7 @@ export class MessagingHubModule {}
 })
 export class CompanyModule {}
 
+/** Top-level HTTP composition module wiring Hono routes, start page, web assets, HMR, plugins, and agent API. */
 @Module({
   children: [
     GlobalFetch,
@@ -615,6 +627,7 @@ export class ApiModule {}
  * Workbenches, and the Agent State history behind their versions: `AgentStateHistoryModule`
  * owns the `engines` slot a plugin contributes a faster engine to (./workbenches/engines.ts).
  */
+/** Agent-owned Workbenches runtime, Agent State history engines, and workbench HTTP routes. */
 @Module({
   children: [
     AgentStateHistoryModule,
@@ -687,6 +700,7 @@ export class PluginModulesModule {}
     ApiModule,
     PluginLibraryModule,
     PluginModulesModule,
+    DocsModule,
     SandboxModule,
     SandboxSettingsModule,
     TerminalModule,

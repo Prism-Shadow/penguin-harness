@@ -154,6 +154,11 @@ export interface LibraryPlugin {
    * an Agent also asks for its modules to run on the Agent's server (PRFC-0031).
    */
   modules: boolean;
+  /**
+   * Absolute path to the package's pre-generated Markdown reference docs directory
+   * (`PluginLibraryModule.docs`), when declared and present on disk.
+   */
+  docsDir?: string;
 }
 
 /** Reads one root: a shipped plugin that will not read throws; an installed one is left out (null) with a warning. */
@@ -494,6 +499,27 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
     ...(onboarding !== undefined ? { onboarding } : {}),
     // From the table already read and the entry's existence: no extra read of any Skill.
     modules: shipsServerModules(dir, table),
+    ...((): { docsDir?: string } => {
+      if (contributions.docs === undefined) return {};
+      const candidate = path.join(dir, ...contributions.docs.split("/"));
+      if (!isDirectory(candidate)) return {};
+      try {
+        const realRoot = fs.realpathSync(dir);
+        const realCandidate = fs.realpathSync(candidate);
+        const rel = path.relative(realRoot, realCandidate);
+        if (
+          !rel ||
+          rel === "." ||
+          rel === ".." ||
+          rel.startsWith(`..${path.sep}`) ||
+          path.isAbsolute(rel)
+        )
+          return {};
+        return { docsDir: realCandidate };
+      } catch {
+        return {};
+      }
+    })(),
   };
 }
 

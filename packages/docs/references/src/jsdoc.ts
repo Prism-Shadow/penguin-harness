@@ -1,3 +1,4 @@
+import { slugOf } from "@prismshadow/penguin-library-toolchain/docs-schema";
 import { parse as parseJsDocComment } from "comment-parser";
 import type { Element, ElementContent, Root, RootContent } from "hast";
 import { toHtml } from "hast-util-to-html";
@@ -46,17 +47,7 @@ export function isSafeUrl(rawUrl: string): boolean {
   }
 }
 
-export function slugOf(name: string): string {
-  const ascii = name
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1-$2")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  if (ascii) return ascii;
-  const codePoints = Array.from(name, (ch) => (ch.codePointAt(0) ?? 0).toString(16));
-  return codePoints.length > 0 ? `u-${codePoints.join("-")}` : "item";
-}
+export { slugOf };
 
 export function createAnchorAllocator(): (rawName: string) => string {
   const used = new Set<string>();

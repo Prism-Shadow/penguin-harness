@@ -20,6 +20,8 @@ import { StorageModule } from "./server/module.js";
  */
 @Component({
   contributes: {
+    "PluginLibraryModule.docs": [{ id: "storage.docs", path: "docs" }],
+    "DocsModule.entries": [{ id: "storage.server.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "storage.card",

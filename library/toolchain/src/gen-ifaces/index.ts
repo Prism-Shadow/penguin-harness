@@ -3,8 +3,11 @@
  * every `@Component` / `@Module` class of a package into the kernel's signature-level form
  * (`kernel/sig.ts`) and write ONE `ifaces.json` per package.
  */
+import type { Command } from "commander";
+import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
+import { collectOptionValue, nonEmptyOptionValue, UsageError } from "../kit-context.js";
 import {
   buildModuleManifests,
   collectModuleClasses,
@@ -21,71 +24,97 @@ import {
 } from "./literals.js";
 import { createNameResolvers, loadTypeScript, readInterfaceProject } from "./project.js";
 import { createTypeProjector } from "./type-projector.js";
-import type { CliOptions, GenState, SlotCompanion } from "./types.js";
+import type { CliOptions, GenIfacesHost, GenState, SlotCompanion } from "./types.js";
+export type { CliOptions, GenIfacesHost } from "./types.js";
 
-function parseCliArgs(argv: readonly string[]): CliOptions {
-  const projects: string[] = [];
-  const sourceRoots: string[] = [];
-  const projectSourceRoots: string[] = [];
-  const excludeGlobs: string[] = [];
-  let outPath: string | null = null;
-  let componentsOut: string | null = null;
-  let checkOnly = false;
-  let rootModulesOnly = false;
-
-  const takeOperand = (flag: string, next: string | undefined): string => {
-    if (next === undefined || next === "" || next.startsWith("-")) {
-      console.error(`gen-ifaces: missing value for ${flag}`);
-      process.exit(2);
-    }
-    return next;
-  };
-
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!;
-    if (arg === "--project") {
-      projects.push(takeOperand(arg, argv[++i]));
-    } else if (arg === "--out") {
-      outPath = takeOperand(arg, argv[++i]);
-    } else if (arg === "--components-out") {
-      componentsOut = takeOperand(arg, argv[++i]);
-    } else if (arg === "--sources") {
-      sourceRoots.push(`${path.resolve(takeOperand(arg, argv[++i])).split(path.sep).join("/")}/`);
-    } else if (arg === "--project-sources") {
-      projectSourceRoots.push(
-        `${path.resolve(takeOperand(arg, argv[++i])).split(path.sep).join("/")}/`,
-      );
-    } else if (arg === "--exclude") {
-      excludeGlobs.push(path.resolve(takeOperand(arg, argv[++i])).split(path.sep).join("/"));
-    } else if (arg === "--check") {
-      checkOnly = true;
-    } else if (arg === "--root-modules") {
-      rootModulesOnly = true;
-    }
-  }
-
-  if (projects.length === 0 || outPath === null) {
-    console.error(
-      "usage: gen-ifaces --project <tsconfig> [--project ...] [--project-sources <dir>] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
-    );
-    process.exit(2);
-  }
-
-  return {
-    projects,
-    outPath,
-    componentsOut,
-    checkOnly,
-    rootModulesOnly,
-    sourceRoots,
-    projectSourceRoots,
-    excludeGlobs,
-  };
+interface BuildOpts {
+  project: string[];
+  out: string;
+  componentsOut?: string;
+  sources: string[];
+  projectSources: string[];
+  exclude: string[];
+  check: boolean;
+  rootModules: boolean;
 }
 
-function runGenIfaces(argv: readonly string[] = process.argv.slice(2)): void {
+const normalizeDir = (dir: string): string => `${path.resolve(dir).split(path.sep).join("/")}/`;
+const normalizeGlob = (glob: string): string => path.resolve(glob).split(path.sep).join("/");
+
+/** Register `penguin-kit build` (and backward-compat `penguin-gen-ifaces`) on a Commander program. */
+export function registerBuildCommand(parent: Command, host: GenIfacesHost): void {
+  parent
+    .command("build")
+    .description("Project interfaces and module manifests into ifaces.json")
+    .option(
+      "-p, --project <tsconfig>",
+      "TypeScript project file(s) to inspect (defaults to tsconfig.json)",
+      collectOptionValue("--project"),
+      [],
+    )
+    .option(
+      "-o, --out <file>",
+      "Output path for projected ifaces.json",
+      nonEmptyOptionValue("--out"),
+      "ifaces.json",
+    )
+    .option(
+      "--components-out <file>",
+      "Optional generated CLI command table output path",
+      nonEmptyOptionValue("--components-out"),
+    )
+    .option(
+      "--sources <dir>",
+      "Restrict projection to source files under these directories",
+      collectOptionValue("--sources"),
+      [],
+    )
+    .option(
+      "--project-sources <dir>",
+      "Allow projection of workspace sources linked under node_modules",
+      collectOptionValue("--project-sources"),
+      [],
+    )
+    .option(
+      "--exclude <glob>",
+      "Exclude matching source file paths from projection",
+      collectOptionValue("--exclude"),
+      [],
+    )
+    .option("--check", "Verify existing outputs are up to date without writing", false)
+    .option(
+      "--root-modules",
+      "Only emit manifests for modules declared in configured project roots",
+      false,
+    )
+    .action((opts: BuildOpts) => {
+      const projects = [...opts.project];
+      if (projects.length === 0 && fs.existsSync(path.resolve("tsconfig.json"))) {
+        projects.push("tsconfig.json");
+      }
+      if (projects.length === 0) {
+        throw new UsageError(
+          "penguin-kit build: no tsconfig.json found; pass --project <tsconfig>",
+        );
+      }
+      runGenIfaces(
+        {
+          projects,
+          outPath: opts.out,
+          componentsOut: opts.componentsOut ?? null,
+          checkOnly: opts.check,
+          rootModulesOnly: opts.rootModules,
+          sourceRoots: opts.sources.map(normalizeDir),
+          projectSourceRoots: opts.projectSources.map(normalizeDir),
+          excludeGlobs: opts.exclude.map(normalizeGlob),
+        },
+        host,
+      );
+    });
+}
+
+export function runGenIfaces(options: CliOptions, host: GenIfacesHost): void {
   const tsMod = loadTypeScript();
-  const options = parseCliArgs(argv);
   const names = createNameResolvers();
 
   const excluded = (fileName: string): boolean =>
@@ -95,8 +124,8 @@ function runGenIfaces(argv: readonly string[] = process.argv.slice(2)): void {
         .replace(/(?<=^|\/)\*\*\//g, "\u0000")
         .replace(/\*\*/g, "\u0001")
         .replace(/\*/g, "[^/]*")
-        .replace(/\u0000/g, "(?:[^/]*/)*")
-        .replace(/\u0001/g, ".*");
+        .replaceAll("\u0000", "(?:[^/]*/)*")
+        .replaceAll("\u0001", ".*");
       return new RegExp(`^${pattern}$`).test(fileName);
     });
 
@@ -212,7 +241,7 @@ function runGenIfaces(argv: readonly string[] = process.argv.slice(2)): void {
     if (state.table[primary] !== undefined) state.table[alias] = state.table[primary]!;
   }
 
-  const extractedFeatures = extractFeatureTable(state);
+  const extractedFeatures = extractFeatureTable(state, host);
   if (extractedFeatures.features !== undefined) state.features = extractedFeatures.features;
   if (extractedFeatures.byFeature !== undefined) state.byFeature = extractedFeatures.byFeature;
   if (extractedFeatures.deps !== undefined) state.deps = extractedFeatures.deps;
@@ -225,11 +254,8 @@ function runGenIfaces(argv: readonly string[] = process.argv.slice(2)): void {
   }
   state.errors.unshift(...state.fatalErrors);
   if (state.errors.length > 0) {
-    for (const e of state.errors) console.error(`gen-ifaces: error: ${e}`);
-    process.exit(1);
+    throw new Error(state.errors.map((e) => `gen-ifaces: error: ${e}`).join("\n"));
   }
 
-  writeOrCheckOutputs(state);
+  writeOrCheckOutputs(state, host);
 }
-
-runGenIfaces();
