@@ -16,7 +16,7 @@ Reviewers check every component against this page. A finding that cites a rule h
 
 1. **Content is children, not props.** A dialog's buttons are `<DialogFooter><Button/></DialogFooter>`, not `footer={…}` or `confirmLabel="…"`. A menu is `<DropdownMenuItem>` children, not `items={[…]}`.
 2. **A data-driven shortcut is allowed only as an extra, never as the only way.** `Combobox` and `DataTable` take `items` / `columns` because shadcn/ui's do. Nothing else does.
-3. **No boolean-prop modes** (`danger`, `ghost`, `glass`, `shadow`, `block`). A visual mode is a `variant`; a structural mode is a different part. See the `vercel-composition-patterns` skill.
+3. **No boolean-prop modes** (`danger`, `ghost`, `glass`, `shadow`, `block`). A visual mode is a `variant`; a structural mode is a different part. See the `vercel-composition-patterns` skill. This binds props the kit adds; a prop the shadcn/ui source already has keeps its shadcn/ui shape (see 3.6).
 4. **Polymorphism uses Base UI's `render` prop**, never `asChild`: `<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`. The `shadcn` skill's `base-vs-radix.md` lists the differences agents trip on.
 
 ## 3. Props
@@ -29,6 +29,7 @@ Reviewers check every component against this page. A finding that cites a rule h
 3. **Controlled state uses Base UI's names:** `open` / `defaultOpen` / `onOpenChange`, `value` / `defaultValue` / `onValueChange`, `checked` / `onCheckedChange`. Never `onClose`, `setOpen`, `visible`, `onChange` for a non-input.
 4. Event callbacks start with `on`. Boolean props read as adjectives (`disabled`, `required`), never `isDisabled`.
 5. No `style`-shaped convenience props (`width`, `padding`, `gap`, `color`). Callers use `className`.
+6. **Parity wins over these naming rules.** A prop inherited from the shadcn/ui source of the same component keeps its name and shape even where 2.3 or 3.4 would name it differently: `showCloseButton` (DialogContent, DialogFooter, SheetContent, CommandDialog), `showClear` / `showTrigger` (ComboboxInput), `inset` (menu items and labels), `isActive` (SidebarMenuButton, PaginationLink). Rules 2.3 and 3.4 bind only props the kit adds. Likewise a Radix-era prop the kit accepts for first-guess compatibility (`onSelect` on menu items, Sonner's toast options) follows the Radix or Sonner shape.
 
 ## 4. Icons
 
