@@ -429,8 +429,10 @@
     @apply p-1 pb-0;
   }
 
+  /* The palette's search field is a quiet well, not a bordered control: the control-edge token
+     would make it read as a disabled field. */
   .pk-command-input-group {
-    @apply bg-input/30 border-input/30 h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!;
+    @apply bg-muted! border-transparent! h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!;
   }
 
   .pk-command-input-icon {
