@@ -1,38 +1,103 @@
+import * as React from "react"
+
 import { usePrefs } from "../site/prefs"
 
-const COLOR_GROUPS: { title: { zh: string; en: string }; tokens: [string, string?][] }[] = [
+type Role = { zh: string; en: string }
+type Token = { name: string; fg?: string; role: Role }
+
+/** One line per token, from DESIGN.md §Color. */
+const COLOR_GROUPS: { title: Role; note?: Role; tokens: Token[] }[] = [
   {
     title: { zh: "表面", en: "Surfaces" },
-    tokens: [["background", "foreground"], ["card", "card-foreground"], ["popover", "popover-foreground"], ["surface"], ["sidebar", "sidebar-foreground"]],
+    tokens: [
+      { name: "background", fg: "foreground", role: { zh: "雪原：应用画布", en: "Snow: the app canvas" } },
+      { name: "card", fg: "card-foreground", role: { zh: "纸面：放在画布上的卡片", en: "Sheet: cards on the canvas" } },
+      { name: "popover", fg: "popover-foreground", role: { zh: "浮层、菜单、下拉列表", en: "Popovers, menus, select lists" } },
+      { name: "surface", fg: "surface-foreground", role: { zh: "代码块与内嵌区域", en: "Code blocks and inset areas" } },
+      { name: "sidebar", fg: "sidebar-foreground", role: { zh: "侧边栏", en: "The sidebar" } },
+    ],
   },
   {
     title: { zh: "操作", en: "Actions" },
-    tokens: [["primary", "primary-foreground"], ["secondary", "secondary-foreground"], ["accent", "accent-foreground"], ["muted", "muted-foreground"], ["destructive", "destructive-foreground"]],
+    tokens: [
+      { name: "primary", fg: "primary-foreground", role: { zh: "墨色：文字与主操作，每屏一个", en: "Ink: text and the one primary action" } },
+      { name: "secondary", fg: "secondary-foreground", role: { zh: "冰色：次要按钮", en: "Ice: secondary buttons" } },
+      { name: "accent", fg: "accent-foreground", role: { zh: "冰色：悬停与选中", en: "Ice: hover and selected" } },
+      { name: "muted", fg: "muted-foreground", role: { zh: "冰色：安静的填充与次要文字", en: "Ice: quiet fills and secondary text" } },
+    ],
   },
   {
-    title: { zh: "品牌与状态", en: "Brand and status" },
-    tokens: [["brand", "brand-foreground"], ["brand-ink"], ["success", "success-foreground"], ["warning", "warning-foreground"], ["info", "info-foreground"]],
+    title: { zh: "品牌", en: "Brand" },
+    note: {
+      zh: "唯一的暖色，只用于品牌标记、选中标记和“进行中”。暗色模式下 brand-ink 与 brand 相同。",
+      en: "The one warm thing: brand mark, active marker and live state only. In dark mode brand-ink equals brand.",
+    },
+    tokens: [
+      { name: "brand", fg: "brand-foreground", role: { zh: "帝企鹅金：标记，不做大面积填充", en: "Emperor gold: marks, never a large fill" } },
+      { name: "brand-ink", role: { zh: "需要当文字或图标读时的金色", en: "Gold read as text or an icon on light" } },
+    ],
+  },
+  {
+    title: { zh: "状态", en: "Status" },
+    note: {
+      zh: "只表示状态，出现在图标、小徽章或细条上，不做装饰。",
+      en: "Status only, on an icon, a small badge or a thin bar; never decoration.",
+    },
+    tokens: [
+      { name: "success", fg: "success-foreground", role: { zh: "完成、在线", en: "Done, online" } },
+      { name: "warning", fg: "warning-foreground", role: { zh: "等待人处理，如待批准", en: "Needs the person, e.g. a pending approval" } },
+      { name: "destructive", fg: "destructive-foreground", role: { zh: "失败与危险操作", en: "Failures and destructive actions" } },
+      { name: "info", fg: "info-foreground", role: { zh: "信息提示", en: "Information" } },
+    ],
   },
   {
     title: { zh: "线与焦点", en: "Lines and focus" },
-    tokens: [["border"], ["input"], ["ring"], ["selection", "selection-foreground"]],
+    tokens: [
+      { name: "border", role: { zh: "发丝线：半透明，适用于任何表面", en: "Hairline: translucent, works on any surface" } },
+      { name: "input", role: { zh: "输入控件的边框", en: "Form control borders" } },
+      { name: "ring", role: { zh: "冰川蓝：键盘焦点环", en: "Glacier: the keyboard focus ring" } },
+      { name: "selection", fg: "selection-foreground", role: { zh: "文字选区", en: "Text selection" } },
+    ],
   },
   {
     title: { zh: "图表", en: "Charts" },
-    tokens: [["chart-1"], ["chart-2"], ["chart-3"], ["chart-4"], ["chart-5"]],
+    tokens: [1, 2, 3, 4, 5].map((i) => ({
+      name: `chart-${i}`,
+      role: { zh: `第 ${i} 个数据系列`, en: `Series ${i}` },
+    })),
   },
 ]
 
-function Swatch({ name, fg }: { name: string; fg?: string }) {
+/** Re-renders when the color mode flips, so the computed values follow it. */
+function useModeKey() {
+  const [key, setKey] = React.useState(0)
+  React.useEffect(() => {
+    const mo = new MutationObserver(() => setKey((k) => k + 1))
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] })
+    return () => mo.disconnect()
+  }, [])
+  return key
+}
+
+function Swatch({ token, lang }: { token: Token; lang: "zh" | "en" }) {
+  const modeKey = useModeKey()
+  const [value, setValue] = React.useState("")
+  React.useLayoutEffect(() => {
+    setValue(getComputedStyle(document.documentElement).getPropertyValue(`--${token.name}`).trim())
+  }, [token.name, modeKey])
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex min-w-0 flex-col gap-1.5" data-token={token.name}>
       <div
-        className="flex h-16 items-end rounded-lg p-2 text-xs font-medium shadow-sm"
-        style={{ background: `var(--${name})`, color: fg ? `var(--${fg})` : undefined }}
+        className="flex h-16 items-end rounded-lg border p-2 text-xs font-medium"
+        style={{ background: `var(--${token.name})`, color: token.fg ? `var(--${token.fg})` : undefined }}
       >
-        {fg ? "Aa 文字" : null}
+        {token.fg ? "Aa 文字" : null}
       </div>
-      <code className="text-muted-foreground font-mono text-[11px]">--{name}</code>
+      <code className="text-foreground font-mono text-[11px]">--{token.name}</code>
+      <code className="text-muted-foreground truncate font-mono text-[11px] tabular-nums" title={value}>
+        {value}
+      </code>
+      <p className="text-muted-foreground text-xs leading-snug">{token.role[lang]}</p>
     </div>
   )
 }
@@ -62,10 +127,11 @@ export function TokensPage() {
 
       {COLOR_GROUPS.map((g) => (
         <section key={g.title.en} className="mt-10">
-          <h2 className="font-heading mb-4 text-lg font-semibold">{g.title[lang]}</h2>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-            {g.tokens.map(([n, fg]) => (
-              <Swatch key={n} name={n} fg={fg} />
+          <h2 className="font-heading text-lg font-semibold">{g.title[lang]}</h2>
+          {g.note ? <p className="text-muted-foreground mt-1 max-w-2xl text-sm">{g.note[lang]}</p> : null}
+          <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
+            {g.tokens.map((t) => (
+              <Swatch key={t.name} token={t} lang={lang} />
             ))}
           </div>
         </section>
