@@ -116,7 +116,7 @@ function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="item-content"
       className={cn(
-        "pk-item-content flex flex-1 flex-col [&+[data-slot=item-content]]:flex-none",
+        "pk-item-content flex min-w-0 flex-1 flex-col [&+[data-slot=item-content]]:flex-none",
         className
       )}
       {...props}
@@ -124,16 +124,43 @@ function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function ItemTitle({ className, ...props }: React.ComponentProps<"div">) {
+/** Wraps each run of text children in a truncating span, so a long title ends in an ellipsis. */
+function truncateText(children: React.ReactNode) {
+  const out: React.ReactNode[] = []
+  let run: (string | number)[] = []
+  const flush = () => {
+    if (run.length === 0) return
+    out.push(
+      <span key={`text-${out.length}`} className="min-w-0 truncate">
+        {run.join("")}
+      </span>
+    )
+    run = []
+  }
+  // toArray drops null/boolean children and keys the elements, so the result renders as a list.
+  for (const child of React.Children.toArray(children)) {
+    if (typeof child === "string" || typeof child === "number") run.push(child)
+    else {
+      flush()
+      out.push(child)
+    }
+  }
+  flush()
+  return out
+}
+
+function ItemTitle({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="item-title"
       className={cn(
-        "pk-item-title line-clamp-1 flex w-fit items-center",
+        "pk-item-title flex w-fit max-w-full min-w-0 items-center",
         className
       )}
       {...props}
-    />
+    >
+      {truncateText(children)}
+    </div>
   )
 }
 
