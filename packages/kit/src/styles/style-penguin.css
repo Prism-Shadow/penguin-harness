@@ -703,7 +703,7 @@
   }
 
   .pk-field-legend {
-    @apply mb-1.5 font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base;
+    @apply mb-1.5 font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base data-[variant=legend]:font-semibold;
   }
 
   .pk-field-group {
@@ -879,7 +879,7 @@
 
   /* MARK: Menubar */
   .pk-menubar {
-    @apply h-8 gap-0.5 rounded-lg border p-[3px];
+    @apply w-fit max-w-full h-8 gap-0.5 rounded-lg border p-[3px];
   }
 
   .pk-menubar-trigger {
@@ -1033,7 +1033,7 @@
 
   /* MARK: Progress */
   .pk-progress {
-    @apply bg-muted h-1 rounded-full;
+    @apply bg-input-fill h-1 rounded-full;
   }
 
   .pk-progress-track {
@@ -1314,7 +1314,7 @@
 
   /* MARK: Skeleton */
   .pk-skeleton {
-    @apply bg-muted rounded-md;
+    @apply bg-input-fill rounded-md;
   }
 
   /* MARK: Slider */
@@ -1323,7 +1323,7 @@
   }
 
   .pk-slider-track {
-    @apply bg-muted rounded-full data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1;
+    @apply bg-input-fill rounded-full data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1;
   }
 
   .pk-slider-range {
@@ -1331,7 +1331,7 @@
   }
 
   .pk-slider-thumb {
-    @apply border-ring ring-ring/50 relative size-3 rounded-full border bg-white transition-[color,box-shadow] after:absolute after:-inset-2 hover:ring-3 has-focus-visible:ring-ring has-focus-visible:ring-2 has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background focus-visible:outline-hidden active:ring-3;
+    @apply border-ring relative size-3 rounded-full border bg-background transition-[color,box-shadow] after:absolute after:-inset-2 has-focus-visible:ring-ring has-focus-visible:ring-2 has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background focus-visible:outline-hidden;
   }
 
   /* MARK: Toast */

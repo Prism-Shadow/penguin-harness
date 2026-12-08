@@ -54,7 +54,7 @@ function CardAction({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-action"
       className={cn(
-        "pk-card-action col-start-2 row-span-2 row-start-1 max-w-[50cqw] min-w-0 self-start justify-self-end",
+        "pk-card-action col-start-2 row-span-2 row-start-1 -mt-1.5 max-w-[50cqw] min-w-0 self-start justify-self-end",
         className
       )}
       {...props}
