@@ -8,8 +8,10 @@
  *
  * Writes PNGs to .review/<round>/<page-slug>/<mode>-<lang>-<width>[-worst][-<state>].png at the repo
  * root and prints one line per file. `--pages components` expands to every component page;
- * `--pages all` adds the home, tokens and docs pages. `--states` also captures the open state of
- * each page's first menu-like trigger and the keyboard focus ring.
+ * `--pages all` adds the home, tokens and docs pages; `home` is an alias of `/`. `--states` also
+ * captures, for the page's first demo (or the home card wall), the keyboard focus ring on its first
+ * focusable control (`-focus`) and its first trigger opened (`-open`; tooltips are hovered).
+ * Demos previewed in an iframe (sidebar-*) are driven inside the frame.
  * The site must be running (pnpm --filter @prismshadow/penguin-kit-site dev).
  */
 import fs from "node:fs";
@@ -43,15 +45,78 @@ function componentSlugs() {
     .sort();
 }
 
-let pages = (args.pages ?? "/").split(",");
+let pages = (args.pages ?? "/").split(",").map((p) => (p === "home" ? "/" : p));
 if (pages.includes("components")) pages = [...pages.filter((p) => p !== "components"), ...componentSlugs()];
 if (pages.includes("all")) pages = ["/", "/tokens", "/docs", "/docs/components", ...componentSlugs()];
 
-/** Waits until every running CSS animation and transition has finished. */
+/** Waits until every finite CSS animation and transition has finished (spinners loop forever). */
 async function settle(page) {
   await page.evaluate(() =>
-    Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})))
+    Promise.race([
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => {}))
+      ),
+      new Promise((r) => setTimeout(r, 3000)),
+    ])
   );
+}
+
+const FOCUSABLE =
+  "a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])";
+/** Trigger kinds in order of preference: a popup beats a tab or a disclosure already shown. */
+const TRIGGERS = [
+  "select-trigger",
+  "dropdown-menu-trigger",
+  "combobox-trigger",
+  "popover-trigger",
+  "menubar-trigger",
+  "dialog-trigger",
+  "sheet-trigger",
+  "drawer-trigger",
+  "hover-card-trigger",
+  "tooltip-trigger",
+  "-trigger",
+];
+const POPUP =
+  "[data-slot$='-content']:visible, [role=dialog]:visible, [role=menu]:visible, [role=listbox]:visible";
+
+/** Waits for the routed page and its demos to render: `networkidle` can hang on a dev server. */
+async function ready(page) {
+  await page.waitForSelector("[data-page], [data-cards], [data-view] > *", { timeout: 15000 });
+  await page
+    .waitForFunction(
+      () =>
+        [...document.querySelectorAll(".kit-preview-stage")].every(
+          (s) => s.querySelector("iframe") || s.childElementCount > 0
+        ),
+      null,
+      { timeout: 10000 }
+    )
+    .catch(() => {});
+  for (const frame of page.frames().slice(1)) {
+    await frame.waitForSelector("[data-view] > *", { timeout: 10000 }).catch(() => {});
+    await frame.evaluate(() => document.fonts.ready).catch(() => {});
+  }
+  await page.evaluate(() => document.fonts.ready);
+}
+
+/**
+ * Where the states are captured: the first demo's stage, the home card wall, or the first block
+ * demo's iframe. Returns a Playwright frame (the page's main frame or the iframe) plus a root selector.
+ */
+async function stateScope(page) {
+  const first = page.locator(".kit-preview-stage, [data-cards]").first();
+  if (!(await first.count())) return null;
+  const iframe = first.locator("iframe");
+  if (await iframe.count()) {
+    const frame = await (await iframe.elementHandle()).contentFrame();
+    return frame ? { frame, root: "[data-view]", box: first } : null;
+  }
+  const root = (await first.getAttribute("data-cards")) !== null ? "[data-cards]" : ".kit-preview-stage >> nth=0";
+  return { frame: page.mainFrame(), root, box: first };
 }
 
 const slug = (p) => (p === "/" ? "home" : p.replace(/^\//, "").replace(/\//g, "_"));
@@ -72,8 +137,8 @@ try {
         for (const lang of langs) {
           for (const worst of worstModes) {
             const q = new URLSearchParams({ mode, lang, ...(worst ? { worst: "1" } : {}) });
-            await page.goto(`${base}${p}?${q}`, { waitUntil: "networkidle" });
-            await page.evaluate(() => document.fonts.ready);
+            await page.goto(`${base}${p}?${q}`, { waitUntil: "load" });
+            await ready(page);
             await page.waitForTimeout(250);
             await settle(page);
             const dir = path.join(repo, ".review", round, slug(p));
@@ -84,24 +149,48 @@ try {
             console.log(path.relative(repo, file));
             count++;
             if (states && !worst) {
-              await page.keyboard.press("Tab");
-              await page.keyboard.press("Tab");
-              const focusFile = path.join(dir, `${name}-focus.png`);
-              await page.screenshot({ path: focusFile });
-              console.log(path.relative(repo, focusFile));
-              const trigger = page
-                .locator(
-                  "[data-preview] [data-slot$='-trigger']:visible, [data-cards] [data-slot='select-trigger']:visible"
-                )
-                .first();
-              if (await trigger.count()) {
-                await trigger.click({ timeout: 2000 }).catch(() => {});
-                await page.waitForTimeout(150);
-                await settle(page);
-                const openFile = path.join(dir, `${name}-open.png`);
-                await page.screenshot({ path: openFile });
-                console.log(path.relative(repo, openFile));
-                await page.keyboard.press("Escape");
+              const scope = await stateScope(page);
+              if (scope) {
+                const { frame, root, box } = scope;
+                await box.scrollIntoViewIfNeeded();
+                // Focus: put focus on the demo's first control, then step out and back in with the
+                // keyboard so the browser applies :focus-visible.
+                const focusable = frame.locator(`${root} >> ${FOCUSABLE}`).first();
+                if (await focusable.count()) {
+                  await focusable.focus();
+                  await page.keyboard.press("Shift+Tab");
+                  await page.keyboard.press("Tab");
+                  await page.waitForTimeout(150);
+                  await settle(page);
+                  const focusFile = path.join(dir, `${name}-focus.png`);
+                  await page.screenshot({ path: focusFile });
+                  console.log(path.relative(repo, focusFile));
+                  count++;
+                  await frame.evaluate(() => document.activeElement?.blur());
+                }
+                // Open: the demo's first trigger, never the site's own Preview/Code tabs.
+                let trigger = null;
+                for (const kind of TRIGGERS) {
+                  const t = frame.locator(`${root} >> [data-slot$='${kind}']:visible`).first();
+                  if (await t.count()) {
+                    trigger = t;
+                    break;
+                  }
+                }
+                if (trigger) {
+                  const slot = await trigger.getAttribute("data-slot");
+                  if (slot === "tooltip-trigger" || slot === "hover-card-trigger") await trigger.hover();
+                  else await trigger.click({ timeout: 2000 }).catch(() => {});
+                  await frame.locator(POPUP).first().waitFor({ timeout: 2000 }).catch(() => {});
+                  await page.waitForTimeout(100);
+                  await settle(page);
+                  const openFile = path.join(dir, `${name}-open.png`);
+                  await page.screenshot({ path: openFile });
+                  console.log(path.relative(repo, openFile));
+                  count++;
+                  await page.keyboard.press("Escape");
+                  await page.mouse.move(0, 0);
+                }
               }
             }
           }
