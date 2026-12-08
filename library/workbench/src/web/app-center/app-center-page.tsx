@@ -585,6 +585,29 @@ export function AppCenterPage() {
     </>
   );
 
+  /**
+   * The search box: under the title on the page, and in the title row beside a docked
+   * conversation, where the narrow catalog keeps its first row of tiles near the top.
+   */
+  const searchField = (size: "sm" | "base") => (
+    <SearchInput
+      ref={searchBox}
+      icon
+      size={size}
+      value={query}
+      onChange={setQuery}
+      placeholder={S.appCenter.searchPlaceholder}
+      aria-label={S.appCenter.searchLabel}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+        const first = matches[0];
+        if (first === undefined || !opens(first)) return;
+        event.preventDefault();
+        launch(first);
+      }}
+    />
+  );
+
   return (
     <WindowStack className="h-full">
       <AppWindow shown={!windowShown}>
@@ -598,6 +621,7 @@ export function AppCenterPage() {
                 ? {
                     actions: docked ? (
                       <>
+                        <div className="w-36 @md/catalog:w-52">{searchField("sm")}</div>
                         <div className="hidden flex-wrap items-center justify-end gap-2 @lg/catalog:flex">
                           {headerActions}
                         </div>
@@ -661,26 +685,7 @@ export function AppCenterPage() {
             {projectId !== null && (
               <LegacyBenchmarkOffer projectId={projectId} onInstalled={reload} />
             )}
-            {grid !== null && (
-              <div className="mb-4 max-w-md">
-                <SearchInput
-                  ref={searchBox}
-                  icon
-                  size="base"
-                  value={query}
-                  onChange={setQuery}
-                  placeholder={S.appCenter.searchPlaceholder}
-                  aria-label={S.appCenter.searchLabel}
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-                    const first = matches[0];
-                    if (first === undefined || !opens(first)) return;
-                    event.preventDefault();
-                    launch(first);
-                  }}
-                />
-              </div>
-            )}
+            {grid !== null && !docked && <div className="mb-4 max-w-md">{searchField("base")}</div>}
             {grid !== null && searching ? (
               matches.length === 0 ? (
                 <p className="py-6 text-sm text-fg-muted">{S.appCenter.searchEmpty}</p>
