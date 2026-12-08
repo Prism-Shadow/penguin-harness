@@ -3,6 +3,7 @@
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
+import { useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
 
@@ -18,9 +19,16 @@ function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   )
 }
 
-function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
+function SelectValue({ className, ref, ...props }: SelectPrimitive.Value.Props) {
+  // The value is one line ending in an ellipsis; while it is cut, it carries its full text as a title.
+  const titleRef = useOverflowTitle<HTMLSpanElement>()
   return (
     <SelectPrimitive.Value
+      ref={(node: HTMLSpanElement | null) => {
+        titleRef.current = node
+        if (typeof ref === "function") ref(node)
+        else if (ref) ref.current = node
+      }}
       data-slot="select-value"
       className={cn("pk-select-value", className)}
       {...props}
@@ -41,7 +49,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "pk-select-trigger flex w-fit items-center justify-between whitespace-nowrap outline-none disabled:cursor-not-allowed disabled:opacity-50 *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "pk-select-trigger flex w-fit items-center justify-between whitespace-nowrap outline-none disabled:cursor-not-allowed disabled:opacity-50 *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate [&_svg]:pointer-events-none [&_svg]:shrink-0",
         className
       )}
       {...props}
@@ -125,7 +133,7 @@ function SelectItem({
       )}
       {...props}
     >
-      <SelectPrimitive.ItemText className="pk-select-item-text shrink-0 whitespace-nowrap">
+      <SelectPrimitive.ItemText className="pk-select-item-text min-w-0 flex-1 wrap-anywhere">
         {children}
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator

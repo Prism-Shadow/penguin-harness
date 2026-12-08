@@ -37,3 +37,29 @@ export function truncateText(children: React.ReactNode, className = "min-w-0 tru
   flush()
   return out
 }
+
+/**
+ * A ref for a single-line element that ends in an ellipsis: while its text overflows, the element
+ * carries that text as its `title` (api-spec 7.2). Re-checks on resize and on text changes.
+ */
+export function useOverflowTitle<T extends HTMLElement>() {
+  const ref = React.useRef<T>(null)
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const update = () => {
+      if (el.scrollWidth > el.clientWidth + 1) el.title = el.textContent?.trim() ?? ""
+      else el.removeAttribute("title")
+    }
+    update()
+    const resize = new ResizeObserver(update)
+    resize.observe(el)
+    const text = new MutationObserver(update)
+    text.observe(el, { childList: true, subtree: true, characterData: true })
+    return () => {
+      resize.disconnect()
+      text.disconnect()
+    }
+  }, [])
+  return ref
+}
