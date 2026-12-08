@@ -3,6 +3,7 @@
 - **Date:** 2026-12-08
 - **Type:** fix
 - **Scope:** `web`, `server`, `cli`, `ui`
+- **PR:** [#2079](https://github.com/Prism-Shadow/penguin-harness/pull/2079)
 
 [English](2026-12-08-plugin-remote-install.md)
 
