@@ -3,6 +3,8 @@
 import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import { initialFocusOutsideFooter } from "../lib/focus"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -41,16 +43,21 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  ref,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
 }) {
   const t = useKitStrings()
+  const popupRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(popupRef, ref)
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
+        ref={composedRef}
         data-slot="dialog-content"
+        initialFocus={() => initialFocusOutsideFooter(popupRef.current)}
         className={cn(
           "pk-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full grid-cols-[minmax(0,1fr)] -translate-x-1/2 -translate-y-1/2 outline-none",
           className
