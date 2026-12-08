@@ -15,6 +15,9 @@
  *   panel bodies — the same title, with the dock's own note — while its tab strip names the panel
  *   and its header stays usable; once the machine is back, the cover leaves and the same panel
  *   body is there again.
+ * - While the hub brings the machine back, the input box's retry row follows the hub's attempts
+ *   even when the push that told of one was missed: a reader back on the page sees the attempt
+ *   the hub is on, and a row whose attempt was due reads the list again by itself.
  */
 import { test, expect } from "@playwright/test";
 import { Agent } from "node:http";
@@ -257,6 +260,15 @@ async function fixture(context, sessions, tuning = undefined) {
       }
       announce();
     },
+    /**
+     * The hub's reconnect streak for the machine, as the list says it — told to every tab, or
+     * not: a push the tab missed (a window in the background, a socket back past the replay).
+     */
+    setReconnect(reconnect, { tell = true } = {}) {
+      machine.connection = null;
+      machine.reconnect = reconnect;
+      if (tell) announce();
+    },
     async close() {
       await context.close();
       sync.close();
@@ -453,6 +465,58 @@ test("the dock wears the machine's cover over its panels while it is away, and d
     await expect(dockCover).toHaveText("");
     await expect(pane.locator(":scope > div[inert]")).toHaveCount(0);
     expect(await body.evaluate((node) => node.isConnected)).toBe(true);
+  } finally {
+    await hub.close();
+  }
+});
+
+test("the retry row follows the hub's attempts when a push was missed: on the reader's return, and once an attempt was due", async ({
+  context,
+  page,
+}) => {
+  const create = await prepare(page);
+  const text = "A conversation on a machine that went away";
+  const sid = await create(text);
+  const hub = await fixture(context, [sid]);
+  const cover = page
+    .locator('[data-slot="composer"] [data-slot="cover"]')
+    .filter({ visible: true });
+  const streak = (attempts, inMs) => ({
+    since: new Date(Date.now() - 60_000).toISOString(),
+    attempts,
+    maxAttempts: 5,
+    nextAt: new Date(Date.now() + inMs).toISOString(),
+    lastError: "Office did not answer.",
+    diagnosis: null,
+  });
+  const shown = (state) =>
+    page.evaluate((visibility) => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => visibility,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, state);
+  try {
+    await page.goto("/chat/new");
+    await page.locator("[data-session-id='" + sid + "']").click();
+    await expect(transcript(page, text)).toBeVisible();
+    hub.setReconnect(streak(1, 60_000));
+    await expect(cover).toContainText(/Reconnecting in \d+ s \(attempt 2\/5\)/);
+
+    // In the background, the hub ran that attempt and waits for the next; the tab heard nothing.
+    await shown("hidden");
+    hub.setReconnect(streak(2, 120_000), { tell: false });
+    await shown("visible");
+    await expect(cover).toContainText(/Reconnecting in \d+ s \(attempt 3\/5\)/);
+
+    // An attempt due in two seconds; the word that it ran and failed never comes.
+    hub.setReconnect(streak(2, 2_000));
+    await expect(cover).toContainText(/attempt 3\/5/);
+    hub.setReconnect(streak(3, 240_000), { tell: false });
+    await expect(cover).toContainText(/Reconnecting in \d+ s \(attempt 4\/5\)/, {
+      timeout: 15_000,
+    });
   } finally {
     await hub.close();
   }
