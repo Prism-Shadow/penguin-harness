@@ -169,7 +169,8 @@ function Sidebar({
 
   if (collapsible === "none") {
     return (
-      <div
+      <aside
+        aria-label={t.sidebar}
         data-slot="sidebar"
         className={cn(
           "flex h-full w-(--sidebar-width) flex-col bg-sidebar text-sidebar-foreground",
@@ -178,7 +179,7 @@ function Sidebar({
         {...props}
       >
         {children}
-      </div>
+      </aside>
     )
   }
 
@@ -229,7 +230,10 @@ function Sidebar({
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
         )}
       />
-      <div
+      {/* A landmark, so its contents are not loose on the page (axe region); a caller's
+          aria-label, or a nav inside it, names what it holds. */}
+      <aside
+        aria-label={t.sidebar}
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
@@ -249,7 +253,7 @@ function Sidebar({
         >
           {children}
         </div>
-      </div>
+      </aside>
     </div>
   )
 }
@@ -307,17 +311,25 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
   )
 }
 
-function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
-  return (
-    <main
-      data-slot="sidebar-inset"
-      className={cn(
-        "pk-sidebar-inset relative flex w-full flex-1 flex-col",
-        className
-      )}
-      {...props}
-    />
-  )
+function SidebarInset({
+  className,
+  render,
+  ...props
+}: useRender.ComponentProps<"main"> & React.ComponentProps<"main">) {
+  // The page's <main> by default; `render={<div />}` when the layout already has one.
+  return useRender({
+    defaultTagName: "main",
+    props: mergeProps<"main">(
+      {
+        className: cn("pk-sidebar-inset relative flex w-full flex-1 flex-col", className),
+      },
+      props
+    ),
+    render,
+    state: {
+      slot: "sidebar-inset",
+    },
+  })
 }
 
 function SidebarInput({
