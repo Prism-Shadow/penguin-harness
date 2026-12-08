@@ -14,7 +14,7 @@ function Item({ to, children }: { to: string; children: React.ReactNode }) {
         cn(
           "kit-side-link relative flex h-7 items-center rounded-md px-2 text-[13px] transition-colors",
           isActive
-            ? "bg-accent text-foreground font-medium"
+            ? "bg-accent text-foreground before:bg-brand font-medium before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full"
             : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
         )
       }
@@ -28,9 +28,9 @@ export function DocsNav() {
   const { lang } = usePrefs()
   const t = strings[lang]
   return (
-    <div className="flex flex-col gap-6">
+    <nav aria-label={t.docsNav} className="flex flex-col gap-6">
       <section>
-        <h4 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{t.getStarted}</h4>
+        <h2 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{t.getStarted}</h2>
         <div className="flex flex-col gap-px">
           <Item to="/docs">{lang === "zh" ? "介绍" : "Introduction"}</Item>
           {docs
@@ -43,7 +43,7 @@ export function DocsNav() {
         </div>
       </section>
       <section>
-        <h4 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{t.componentsGroup}</h4>
+        <h2 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{t.componentsGroup}</h2>
         <div className="flex flex-col gap-px">
           {components.map((c) => (
             <Item key={c.slug} to={`/docs/components/${c.slug}`}>
@@ -52,7 +52,7 @@ export function DocsNav() {
           ))}
         </div>
       </section>
-    </div>
+    </nav>
   )
 }
 

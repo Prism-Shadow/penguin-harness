@@ -47,8 +47,8 @@ export function DocsToc({ deps }: { deps: unknown }) {
 
   if (!items.length) return null
   return (
-    <nav className="text-[13px]">
-      <h4 className="text-muted-foreground mb-2 text-xs font-medium">{strings[lang].onThisPage}</h4>
+    <nav aria-label={strings[lang].onThisPage} className="text-[13px]">
+      <h2 className="text-muted-foreground mb-2 text-xs font-medium">{strings[lang].onThisPage}</h2>
       <ul className="flex flex-col gap-1.5">
         {items.map((i) => (
           <li key={i.id} className={cn(i.level === 3 && "pl-3")}>

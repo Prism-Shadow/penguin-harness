@@ -20,6 +20,8 @@ const en = {
   language: "Language",
   github: "GitHub",
   menu: "Menu",
+  mainNav: "Main",
+  docsNav: "Docs",
   heroTitle: "The interface kit for agent tools",
   heroLead:
     "Base UI components with the shadcn/ui API your agents already know, in the PenguinHarness design language. Dense where it needs to be, calm everywhere else.",
@@ -49,6 +51,8 @@ const zh: Strings = {
   language: "语言",
   github: "GitHub",
   menu: "菜单",
+  mainNav: "主导航",
+  docsNav: "文档导航",
   heroTitle: "为 Agent 工具打造的界面组件库",
   heroLead:
     "基于 Base UI，API 与 shadcn/ui 一致，Agent 一写就对；视觉采用 PenguinHarness 的设计语言，该密的地方密，其余地方安静。",

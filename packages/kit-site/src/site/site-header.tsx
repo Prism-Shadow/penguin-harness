@@ -128,7 +128,7 @@ export function SiteHeader() {
           <Logo />
           <span className="font-heading text-[15px] font-semibold tracking-tight">{t.siteName}</span>
         </Link>
-        <nav className="hidden items-center gap-0.5 lg:flex">
+        <nav aria-label={t.mainNav} className="hidden items-center gap-0.5 lg:flex">
           {nav.map((n) => (
             <NavLink
               key={n.to}
@@ -136,8 +136,10 @@ export function SiteHeader() {
               end={n.end}
               className={({ isActive }) =>
                 cn(
-                  "kit-nav-link rounded-md px-2.5 py-1.5 text-sm transition-colors",
-                  isActive ? "text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
+                  "kit-nav-link relative rounded-md px-2.5 py-1.5 text-sm transition-colors",
+                  isActive
+                    ? "text-foreground after:bg-brand font-medium after:absolute after:inset-x-2.5 after:-bottom-[13px] after:h-0.5 after:rounded-full"
+                    : "text-muted-foreground hover:text-foreground"
                 )
               }
             >

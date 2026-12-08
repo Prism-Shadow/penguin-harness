@@ -81,3 +81,13 @@
     color: var(--shiki-dark);
   }
 }
+
+/* Site chrome links get the kit's keyboard focus: a 2px glacier ring offset by 2px. Kit controls set
+   their own ring and `outline-none`, which wins over this base rule. */
+@layer base {
+  a:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
