@@ -122,6 +122,7 @@ const zh: KitStrings = {
 const kitStrings: Record<KitLocale, KitStrings> = { en, zh }
 
 const KitStringsContext = React.createContext<KitStrings>(en)
+const KitLocaleContext = React.createContext<KitLocale>("en")
 
 /**
  * Sets the language of the kit's own strings. Without a provider the kit speaks English.
@@ -145,7 +146,11 @@ function KitProvider({
     () => (strings ? { ...kitStrings[locale], ...strings } : kitStrings[locale]),
     [locale, strings]
   )
-  return <KitStringsContext.Provider value={value}>{children}</KitStringsContext.Provider>
+  return (
+    <KitLocaleContext.Provider value={locale}>
+      <KitStringsContext.Provider value={value}>{children}</KitStringsContext.Provider>
+    </KitLocaleContext.Provider>
+  )
 }
 
 /** The kit strings in effect: the nearest `KitProvider`'s, or English. */
@@ -153,4 +158,9 @@ function useKitStrings(): KitStrings {
   return React.useContext(KitStringsContext)
 }
 
-export { KitProvider, kitStrings, useKitStrings, type KitLocale, type KitStrings }
+/** The locale in effect: the nearest `KitProvider`'s, or `"en"`. Calendar formats dates with it. */
+function useKitLocale(): KitLocale {
+  return React.useContext(KitLocaleContext)
+}
+
+export { KitProvider, kitStrings, useKitLocale, useKitStrings, type KitLocale, type KitStrings }

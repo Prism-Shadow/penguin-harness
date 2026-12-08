@@ -8,9 +8,14 @@ import {
   getDefaultClassNames,
   type DayButton,
   type Locale,
+  type NavProps,
+  UI,
+  useDayPicker,
 } from "react-day-picker"
+import { zhCN } from "react-day-picker/locale/zh-CN"
 
 import { Button, buttonVariants } from "./button"
+import { useKitLocale } from "./kit-provider"
 
 function Calendar({
   className,
@@ -18,7 +23,7 @@ function Calendar({
   showOutsideDays = true,
   captionLayout = "label",
   buttonVariant = "ghost",
-  locale,
+  locale: localeProp,
   formatters,
   components,
   ...props
@@ -26,6 +31,10 @@ function Calendar({
   buttonVariant?: React.ComponentProps<typeof Button>["variant"]
 }) {
   const defaultClassNames = getDefaultClassNames()
+  // Without a `locale`, the calendar speaks the KitProvider's language: weekday and month
+  // names and every aria-label.
+  const kitLocale = useKitLocale()
+  const locale = localeProp ?? (kitLocale === "zh" ? zhCN : undefined)
 
   return (
     <DayPicker
@@ -164,19 +173,72 @@ function Calendar({
         DayButton: ({ ...props }) => (
           <CalendarDayButton locale={locale} {...props} />
         ),
-        WeekNumber: ({ children, ...props }) => {
+        Nav: CalendarNav,
+        WeekNumber: ({ children, week: _week, ...props }) => {
+          // A row header, as react-day-picker's own: the `week` object is not an attribute.
           return (
-            <td {...props}>
+            <th scope="row" {...props}>
               <div className="flex size-(--cell-size) items-center justify-center text-center">
                 {children}
               </div>
-            </td>
+            </th>
           )
         },
         ...components,
       }}
       {...props}
     />
+  )
+}
+
+/**
+ * react-day-picker's month navigation, as a group instead of a `<nav>`: every calendar on a page
+ * would otherwise add a landmark with the same name (axe landmark-unique), and a pair of
+ * previous/next buttons is not site navigation.
+ */
+function CalendarNav({
+  onPreviousClick,
+  onNextClick,
+  previousMonth,
+  nextMonth,
+  ...props
+}: NavProps) {
+  const {
+    components,
+    classNames,
+    labels: { labelPrevious, labelNext },
+  } = useDayPicker()
+  return (
+    <div role="group" {...(props as React.ComponentProps<"div">)}>
+      <components.PreviousMonthButton
+        type="button"
+        className={classNames[UI.PreviousMonthButton]}
+        tabIndex={previousMonth ? undefined : -1}
+        aria-disabled={previousMonth ? undefined : true}
+        aria-label={labelPrevious(previousMonth)}
+        onClick={(e) => previousMonth && onPreviousClick?.(e)}
+      >
+        <components.Chevron
+          disabled={previousMonth ? undefined : true}
+          className={classNames[UI.Chevron]}
+          orientation="left"
+        />
+      </components.PreviousMonthButton>
+      <components.NextMonthButton
+        type="button"
+        className={classNames[UI.NextMonthButton]}
+        tabIndex={nextMonth ? undefined : -1}
+        aria-disabled={nextMonth ? undefined : true}
+        aria-label={labelNext(nextMonth)}
+        onClick={(e) => nextMonth && onNextClick?.(e)}
+      >
+        <components.Chevron
+          disabled={nextMonth ? undefined : true}
+          className={classNames[UI.Chevron]}
+          orientation="right"
+        />
+      </components.NextMonthButton>
+    </div>
   )
 }
 
