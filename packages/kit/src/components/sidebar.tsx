@@ -5,6 +5,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { truncateText } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -400,6 +401,7 @@ function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
 function SidebarGroupLabel({
   className,
   render,
+  children,
   ...props
 }: useRender.ComponentProps<"div"> & React.ComponentProps<"div">) {
   return useRender({
@@ -407,9 +409,11 @@ function SidebarGroupLabel({
     props: mergeProps<"div">(
       {
         className: cn(
-          "pk-sidebar-group-label flex shrink-0 items-center outline-hidden [&>svg]:shrink-0",
+          "pk-sidebar-group-label flex min-w-0 shrink-0 items-center outline-hidden [&>svg]:shrink-0",
           className
         ),
+        // One line: a long label ends in an ellipsis and keeps its full text as a title.
+        children: truncateText(children),
       },
       props
     ),
@@ -588,6 +592,7 @@ function SidebarMenuAction({
 
 function SidebarMenuBadge({
   className,
+  children,
   ...props
 }: React.ComponentProps<"div">) {
   return (
@@ -599,7 +604,9 @@ function SidebarMenuBadge({
         className
       )}
       {...props}
-    />
+    >
+      {truncateText(children)}
+    </div>
   )
 }
 
