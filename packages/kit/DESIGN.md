@@ -1,0 +1,130 @@
+# Penguin Kit design language: Emperor
+
+This is the design language of PenguinHarness. Reviewers check screenshots against it (docs/ui-rewrite/review-loop.md). Tokens live in `src/styles/tokens.css`; the component look lives in `src/styles/style-penguin.css`.
+
+## Brief
+
+PenguinHarness is where developers run, watch and steer AI agents: sessions that stream for minutes, tool calls that wait for approval, machines, models and budgets. People keep it open all day beside their editor, in Chinese and in English.
+
+The interface has one job: **let a person see at a glance what their agents are doing and step in quickly when needed.** Everything else is quiet.
+
+The name gives the material: an emperor penguin on the ice. That means snow and blue-black ink for the large surfaces, with a single warm gold mark like the one at the penguin's neck. It is a cold, clean, precise world where one warm detail stands out because nothing else is warm.
+
+## Principles
+
+1. **Calm by default, loud only when it needs the person.** Running work is quiet. A pending approval, a failure or a finished task is where color and weight go.
+2. **Dense, not cramped.** Desktop-first density (32px controls, 13–14px UI text), with whitespace used to group, never to fill.
+3. **Hierarchy through structure, not decoration.** Radius, elevation and weight follow how deep a surface sits. No gradients, no glow, no ornamental borders.
+4. **One warm thing.** Emperor gold appears in the brand mark, the active marker and "live" moments only. Never on a large fill, never as text on white.
+5. **Bilingual by construction.** Every layout holds Chinese and English. CJK text is never squeezed by tracking, never set in all caps, and never truncated without a tooltip.
+6. **Agents write this UI.** Prefer the obvious composition over the clever one. If a shadcn/ui-trained agent would build it differently, the agent's way wins unless it breaks a rule here.
+
+## Color
+
+| Role | Light | Dark | Use |
+|---|---|---|---|
+| Snow `background` | `oklch(0.984 0.003 250)` | `oklch(0.168 0.014 258)` | App canvas |
+| Sheet `card` / `popover` | white | one step and two steps above the canvas | Surfaces that sit on the canvas |
+| Ink `foreground` / `primary` | `oklch(0.215 0.022 258)` | snow | Text and primary actions |
+| Ice `muted` / `secondary` / `accent` | cool greys, hue 252 | cool greys, hue 258 | Hover, selected, quiet fills |
+| Hairline `border` | ink at 11% | snow at 9% | Translucent, so it works on any surface |
+| Emperor gold `brand` | `oklch(0.815 0.155 82)` | `oklch(0.83 0.15 84)` | Brand mark, active marker, live state |
+| `brand-ink` | `oklch(0.56 0.12 70)` | gold | Gold when it has to be read as text or an icon on light |
+| Glacier `ring` / `info` | hue 248 | hue 248 | Focus and information |
+| `success` / `warning` / `destructive` | hues 162 / 52 / 25 | lighter | Status only, never decoration |
+
+Rules:
+
+- Neutrals are always tinted toward hue 250–258. A pure grey (`oklch(x 0 0)`) is a bug.
+- Primary actions are ink. There is one primary action per view.
+- Status colors appear on an icon, a small badge or a thin bar, never as a large tinted panel unless it is an alert.
+- Warning (orange, hue 52) and brand gold (hue 82) must not appear side by side at the same size.
+
+## Typography
+
+| Role | Face | Size / line | Weight |
+|---|---|---|---|
+| Display | Mona Sans, width 112% | 36–48 / 1.1 | 600 |
+| Title | Mona Sans, width 110% | 20–24 / 1.25 | 600 |
+| Heading (card, dialog) | Mona Sans, width 110% | 15–16 / 1.35 | 600 |
+| Body | Mona Sans | 15–16 / 1.65 | 400 |
+| UI | Mona Sans | 14 / 1.45 | 400 / 500 |
+| Dense UI (lists, menus, tables) | Mona Sans | 13 / 1.4 | 400 / 500 |
+| Caption | Mona Sans | 12 / 1.35 | 400 |
+| Code | JetBrains Mono | 12.5–13 / 1.6 | 400 |
+
+- Chinese falls back to the platform UI face (PingFang SC, HarmonyOS Sans, MiSans, Microsoft YaHei UI). `text-autospace` adds the CJK–Latin gap; nobody types spaces by hand.
+- The signature is the **slightly widened heading**: Mona Sans's width axis at 110–112% on headings only. Body text stays at 100%.
+- Numbers that change or align use `tabular-nums`.
+- No all-caps labels, no tracked-out eyebrows, no monospace for anything that is not code, a path or an ID.
+
+## Shape
+
+Radius follows depth. The deeper the surface sits, the rounder it is.
+
+| Surface | Radius |
+|---|---|
+| Badge, kbd, inline code | `radius-sm` (≈5px) |
+| Control: button, input, select, menu item | `radius-md` (≈6.5px) |
+| Popover, menu, tooltip | `radius-lg` (8px) |
+| Card, preview, code block | `radius-xl` (≈11px) |
+| Dialog, sheet | `radius-2xl` (≈14px) |
+| Avatar, switch, slider thumb | full |
+
+Pills are reserved for switches, avatars and slider thumbs. Badges are small rounded rectangles, not pills.
+
+## Elevation
+
+Elevation is a hairline plus a cool-tinted shadow, never a grey drop shadow.
+
+| Level | Token | Use |
+|---|---|---|
+| 0 | none | Canvas, inline content |
+| 1 | `shadow-xs` | Outline controls |
+| 2 | `shadow-sm` | Cards, tabs' active pill |
+| 3 | `shadow-md` | Popovers, menus, select lists |
+| 4 | `shadow-lg` | Dialogs, sheets, command palette |
+
+In dark mode, elevation is mostly the surface stepping lighter; the shadow only separates.
+
+## Density and spacing
+
+- Spacing scale is Tailwind's 4px grid. Card padding is 16px (12px for `size="sm"`), and the gap between related controls is 8px.
+- Control heights are 24 (`xs`), 28 (`sm`), 32 (default) and 36 (`lg`).
+- List rows are 32–40px. Menus use 28px items.
+
+## Focus and state
+
+- Focus is a 2px glacier ring offset by 2px, visible only for keyboard focus (`:focus-visible`).
+- Hover changes the fill one step. It never moves anything.
+- Press scales the control to 0.98 over 100ms. Keyboard activation does not animate.
+- Selected items in navigation get the **gold marker**: a 2px gold bar on the leading edge, plus the `accent` fill.
+- Disabled is 50% opacity with no pointer events.
+
+## Motion
+
+- Default duration is 150ms for state and 200ms for overlays, with `ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`.
+- Overlays fade and scale from 0.97, growing from their trigger.
+- Nothing animates on page load except a single intentional moment, and nothing loops except a live indicator.
+- `prefers-reduced-motion` turns motion into an instant change.
+
+## Iconography
+
+- Lucide at 16px in controls and 14px in dense rows, with a 1.75 stroke where the size allows.
+- Icons accompany labels. An icon-only control has a tooltip and an accessible name.
+
+## Voice
+
+- Plain verbs and sentence case: "Allow once", "允许一次".
+- An action keeps its name through the flow: the "Archive" button leads to an "Archived" toast.
+- Errors say what happened and what to do, without apologizing.
+- Chinese uses full-width punctuation with no spaces around it, and half-width digits.
+
+## Things that are wrong here
+
+- Gradients, glows, glassmorphism on content, noise textures.
+- Gold as a fill behind text, or gold text on white.
+- Grey (`hue 0`) neutrals, `rgba(0,0,0,.1)` shadows.
+- One radius on everything, or pills on rectangular controls.
+- All-caps labels, middle-dot meta chains with three or more parts, "→" appended to buttons.
+- Colored dots that mean nothing.
