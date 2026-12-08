@@ -61,15 +61,15 @@ Reviewers check every component against this page. A finding that cites a rule h
 
 ## 8. Files per component
 
-Following LobeHub UI's `AGENTS.md`:
+Following LobeHub UI's `AGENTS.md`, adapted to where the repo keeps them:
 
 | File | Holds |
 |---|---|
-| `src/components/<name>.tsx` | the component family |
-| `src/styles/<style>/<name>.css` | the look, per style |
-| `site/content/components/<name>.mdx` | the page: preview, usage, examples, API reference |
-| `site/examples/<name>-<example>.tsx` | one file per demo |
-| `test/<name>.test.tsx` | behavior and a11y tests |
+| `packages/kit/src/components/<name>.tsx` | the component family |
+| `packages/kit/src/styles/style-penguin.css` | the look of every component, one `.pk-<component>` block each; a second style is a second file next to it (`style-<name>.css`), not a folder per component |
+| `packages/kit-site/src/content/components/<name>.mdx` | the page: preview, usage, examples, API reference |
+| `packages/kit-site/src/examples/<name>-<example>.tsx` | one file per demo |
+| `packages/kit/test/<name>.test.tsx` | behavior and a11y tests. None exist yet: `vitest run --passWithNoTests` passes with zero tests, so the behavior added since r1 (menu `onSelect`, the CommandDialog root, the toast option mapping, KitProvider, the overflow titles) is checked only by the review loop. |
 
 ## 9. What an API review checks
 
