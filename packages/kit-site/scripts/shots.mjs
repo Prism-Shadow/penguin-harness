@@ -66,7 +66,8 @@ if (pages.includes("all")) pages = ["/", "/tokens", "/docs", "/docs/components",
 async function settle(page) {
   // Stress pages hold open popups in iframes: let those finish opening too.
   for (const frame of page.frames().slice(1)) await settleFrame(frame).catch(() => {});
-  await settleFrame(page);
+  // A dev-server reload mid-settle destroys the context; the blank-page check below recovers.
+  await settleFrame(page).catch(() => {});
 }
 
 async function settleFrame(page) {

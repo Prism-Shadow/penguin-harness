@@ -8,7 +8,7 @@ export function ComponentsIndex() {
   const { lang } = usePrefs()
   const t = strings[lang]
   return (
-    <div className="min-w-0 flex-1 py-8 lg:py-10">
+    <div className="min-w-0 flex-1 py-8 lg:py-10" data-page="components">
       <h1 className="font-heading text-3xl font-semibold tracking-tight">{t.nav.components}</h1>
       <p className="text-muted-foreground mt-2 text-base">
         {lang === "zh"
