@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "shots": "node scripts/shots.mjs"
+    "shots": "node scripts/shots.mjs",
+    "check:snippets": "node scripts/check-snippets.mjs"
   },
   "dependencies": {
     "@prismshadow/penguin-kit": "workspace:*",
