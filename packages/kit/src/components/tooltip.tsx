@@ -3,8 +3,13 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { cn } from "../lib/utils"
 
+/**
+ * The first tooltip in a group waits `delay` ms (500 by default, DESIGN.md §Motion) so that a
+ * pointer passing over a row of icons does not fire one per icon; once one is open, its
+ * neighbours open at once and without animation.
+ */
 function TooltipProvider({
-  delay = 0,
+  delay = 500,
   ...props
 }: TooltipPrimitive.Provider.Props) {
   return (
