@@ -121,6 +121,8 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 
 - Focus is a 2px glacier ring offset by 2px, visible only for keyboard focus (`:focus-visible`).
   Every focusable control uses the same recipe (`ring-2 ring-ring ring-offset-2 ring-offset-background`); no translucent halos.
+  Where an offset ring would be clipped or would run into a neighbour (a tab inside its TabsList, a link inside a NavigationMenu panel), the same 2px ring is drawn inset. A scroll container that is a tab stop while it overflows (table, attachment row, scroll area) draws the ring inset too; the table's is an outline, so row fills cannot cover it.
+- A dialog or sheet opens with focus on its first control outside the footer, else on its close button; never on a footer action, where Enter right after opening would confirm.
 - Invalid is a destructive border at rest, with no halo. The ring turns destructive only while the invalid control has focus.
 - Hover changes the fill one step. It never moves anything.
 - Press scales the control to 0.98 over 100ms. Keyboard activation does not animate.
