@@ -1,11 +1,14 @@
 "use client"
 
 import * as React from "react"
+import { useScrollFocusable } from "../lib/scroll"
 import { cn } from "../lib/utils"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  // The container scrolls sideways when the table is wider; it is then a tab stop.
+  const containerRef = useScrollFocusable<HTMLDivElement>()
   return (
-    <div data-slot="table-container" className="pk-table-container">
+    <div ref={containerRef} data-slot="table-container" className="pk-table-container">
       <table
         data-slot="table"
         className={cn("pk-table", className)}

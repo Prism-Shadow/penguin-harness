@@ -1352,7 +1352,7 @@
 
   /* MARK: Table */
   .pk-table-container {
-    @apply relative w-full overflow-x-auto;
+    @apply relative w-full overflow-x-auto scroll-fade-x [--scroll-fade-reveal:--spacing(4)] rounded-md outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-table {
