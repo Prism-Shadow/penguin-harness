@@ -1,0 +1,50 @@
+import { Button as ButtonPrimitive } from "@base-ui/react/button"
+import { cva, type VariantProps } from "class-variance-authority"
+import { cn } from "../lib/utils"
+
+const buttonVariants = cva(
+  "pk-button group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  {
+    variants: {
+      variant: {
+        default: "pk-button-variant-default",
+        outline: "pk-button-variant-outline",
+        secondary: "pk-button-variant-secondary",
+        ghost: "pk-button-variant-ghost",
+        destructive: "pk-button-variant-destructive",
+        link: "pk-button-variant-link",
+      },
+      size: {
+        default: "pk-button-size-default",
+        xs: "pk-button-size-xs",
+        sm: "pk-button-size-sm",
+        lg: "pk-button-size-lg",
+        icon: "pk-button-size-icon",
+        "icon-xs": "pk-button-size-icon-xs",
+        "icon-sm": "pk-button-size-icon-sm",
+        "icon-lg": "pk-button-size-icon-lg",
+      },
+    },
+    defaultVariants: {
+      variant: "default",
+      size: "default",
+    },
+  }
+)
+
+function Button({
+  className,
+  variant = "default",
+  size = "default",
+  ...props
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+  return (
+    <ButtonPrimitive
+      data-slot="button"
+      className={cn(buttonVariants({ variant, size, className }))}
+      {...props}
+    />
+  )
+}
+
+export { Button, buttonVariants }
