@@ -3,7 +3,7 @@
  * for an Agent in a conversation or a script.
  *
  *   penguin agent plugin add <plugin...> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
- *   penguin agent plugin rm <plugin> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
+ *   penguin agent plugin rm <plugin> --agent-id <id> [--delete-data] [--project-id <id>] [--json] [--server <url>]
  *
  * A plugin is named as `penguin plugin list` prints it — the npm package name it was installed as
  * (`@acme/notes`) — or by its plugin name (`notes`); the server takes either for the one plugin.
@@ -11,7 +11,9 @@
  * library onto the agent, all of them or none (an unknown name, or an MCP server name the agent
  * already has from elsewhere, refuses the whole request), and says when a plugin's server module
  * now waits for an administrator. It works from the agent's next task. `rm` takes the plugin's
- * parts off the agent; it is a project owner's, as on the Agent page.
+ * parts off the agent; it is a project owner's, as on the Agent page. Its workbenches' data stays
+ * in the agent's folder — each kept folder is printed with its path, and installing the plugin
+ * again finds it — unless `--delete-data`.
  *
  * The plugin must already be in the server's library: `penguin plugin install` puts it there.
  */
@@ -28,6 +30,7 @@ interface AgentPluginOpts {
   projectId?: string;
   json?: boolean;
   server?: string;
+  deleteData?: boolean;
 }
 
 /** What an install answers, as far as this command reads it (the server's AgentPluginsInstallResponse). */
@@ -39,6 +42,7 @@ interface InstallAnswer {
 interface UninstallAnswer {
   removed: { skills: string[]; hooks: string[]; mcpServers: string[]; workbenches: string[] };
   failed?: Array<{ kind: string; name: string; error: string }>;
+  keptData?: Array<{ workbench: string; path: string }>;
 }
 
 /** The agent's plugin routes and how a line names the agent. */
@@ -93,21 +97,25 @@ export function registerAgentPluginCommands(agent: Command, t: AgentMessages): v
     },
   );
 
-  forAgent(plugin.command("rm <plugin>").description(t.agent.pluginRmDesc)).action(
-    async (name: string, opts: AgentPluginOpts) => {
+  forAgent(plugin.command("rm <plugin>").description(t.agent.pluginRmDesc))
+    .option("--delete-data", t.agent.pluginDeleteDataOpt)
+    .action(async (name: string, opts: AgentPluginOpts) => {
       const { ref, path } = target(opts);
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
-      const res = await client.request<UninstallAnswer>("DELETE", `${path}/${enc(name)}`);
+      const query = opts.deleteData === true ? "?deleteData=1" : "";
+      const res = await client.request<UninstallAnswer>("DELETE", `${path}/${enc(name)}${query}`);
       if (opts.json === true) {
         process.stdout.write(`${JSON.stringify(res)}\n`);
         return;
       }
       const lines = [t.agent.pluginRemoved(name, ref)];
+      for (const kept of res.keptData ?? []) {
+        lines.push(t.agent.pluginDataKept(kept.workbench, kept.path));
+      }
       for (const failure of res.failed ?? []) {
         lines.push(t.agent.pluginRemoveFailed(failure.kind, failure.name, failure.error));
       }
       process.stdout.write(`${lines.join("\n")}\n`);
       if ((res.failed ?? []).length > 0) process.exitCode = 1;
-    },
-  );
+    });
 }

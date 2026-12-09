@@ -26,6 +26,9 @@
  * - Given a Project's shared table lists it, the uninstall is refused (`plugin_shared`) and
  *   nothing is removed; a plugin the build ships is refused (`plugin_shipped`); a member may
  *   neither read the holders nor uninstall.
+ * - Given an Agent whose copy of the plugin's workbench keeps a finished run, the holders name the
+ *   data with its size; the server uninstall keeps it and says where, installing the plugin again
+ *   finds it, and an uninstall with `deleteData=1` deletes it.
  *
  * A member's Agent install of a plugin not on the server yet is a request:
  * - Given a member asks for a package the server does not have, a pending request is recorded
@@ -42,6 +45,7 @@ import type {
   PluginModuleRequestsResponse,
   PluginServerUninstallResponse,
 } from "../src/api/types.js";
+import { workbenchDataDir } from "@prismshadow/penguin-core";
 import { contentTable, decorators, lower, writeClassPackage } from "./plugin-fixtures.js";
 import { fakeNpm, type Files } from "./fake-npm.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
@@ -54,6 +58,32 @@ const notesPackage = (version = "1.0.0"): Files => ({
   "package.json": JSON.stringify({ name: NOTES, version }),
   "ifaces.json": contentTable(NOTES, { skills: ["notes"] }),
   "skills/notes/SKILL.md": "---\nname: notes\ndescription: keeps notes\n---\n\nKeeps notes.\n",
+});
+
+const BOARD = "@acme/board";
+
+/** A built package of one workbench, `board`, that keeps its runs in its data folder. */
+const boardPackage = (): Files => ({
+  "package.json": JSON.stringify({ name: BOARD, version: "1.0.0" }),
+  "ifaces.json": contentTable(BOARD, { workbenches: ["board"] }),
+  "workbenches/board/package.json": JSON.stringify({
+    name: "board",
+    version: "1.0.0",
+    type: "module",
+    penguin: {
+      version: "2026.12.08.1",
+      modules: [
+        {
+          name: "Workbench",
+          requires: { host: { iface: "@prismshadow/penguin-server#WorkbenchHost", from: "Host" } },
+          provides: { main: "@prismshadow/penguin-server#WorkbenchMain" },
+          contributes: {},
+          children: [],
+        },
+      ],
+    },
+  }),
+  "workbenches/board/index.ts": "export default { modules: {} };\n",
 });
 
 describe("a plugin's server and Agent installs", () => {
@@ -394,6 +424,63 @@ describe("a plugin's server and Agent installs", () => {
       expect(await agentSkills(mia, "mia-own", "helper")).not.toContain("notes");
       expect(npm.removed).toEqual([NOTES]);
       expect(await libraryNames()).not.toContain("notes");
+    });
+
+    it("keeps each Agent's workbench data, says where, and deletes it only when asked", async () => {
+      await boot();
+      npm.links.set(BOARD, boardPackage());
+      const install = async () => {
+        expect(
+          (
+            await admin.post("/api/projects/default_project/plugins/installed", {
+              specifier: BOARD,
+            })
+          ).status,
+        ).toBe(200);
+        const onAgent = await admin.post(
+          "/api/projects/default_project/agents/default_agent/plugins",
+          { names: ["board"] },
+        );
+        expect(onAgent.status, await onAgent.text()).toBe(201);
+      };
+      await install();
+      const data = workbenchDataDir(t.root, "default_project", "default_agent", "board");
+      await fs.mkdir(path.join(data, "runs"), { recursive: true });
+      await fs.writeFile(path.join(data, "runs", "run-1.json"), '{"done":true}');
+      const holders = async () =>
+        (await (
+          await admin.get(`/api/admin/plugins/holders?package=${encodeURIComponent(BOARD)}`)
+        ).json()) as PluginHoldersResponse;
+      expect((await holders()).agents.map((a) => [a.agentId, a.data])).toEqual([
+        [
+          "default_agent",
+          [{ workbench: "board", path: data, files: 1, bytes: 13, complete: true }],
+        ],
+      ]);
+
+      const res = await admin.delete(`/api/admin/plugins?package=${encodeURIComponent(BOARD)}`);
+      expect(res.status, await res.clone().text()).toBe(200);
+      const done = (await res.json()) as PluginServerUninstallResponse;
+      expect(done.agents.map((a) => [a.agentId, a.keptData])).toEqual([
+        ["default_agent", [{ workbench: "board", path: data }]],
+      ]);
+      expect(npm.removed).toEqual([BOARD]);
+      expect(await fs.readFile(path.join(data, "runs", "run-1.json"), "utf8")).toBe(
+        '{"done":true}',
+      );
+
+      // Installed again, the Agent's workbench finds its run where it left it.
+      await install();
+      expect((await holders()).agents[0]?.data?.[0]?.files).toBe(1);
+
+      const deleted = await admin.delete(
+        `/api/admin/plugins?package=${encodeURIComponent(BOARD)}&deleteData=1`,
+      );
+      expect(deleted.status, await deleted.clone().text()).toBe(200);
+      expect(
+        ((await deleted.json()) as PluginServerUninstallResponse).agents[0],
+      ).not.toHaveProperty("keptData");
+      await expect(fs.stat(data)).rejects.toThrow();
     });
 
     it("refuses while a Project's shared table lists it, and removes nothing", async () => {

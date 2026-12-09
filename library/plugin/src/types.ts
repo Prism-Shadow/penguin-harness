@@ -632,12 +632,40 @@ export interface PluginStatusCheck {
   page?: string;
 }
 
+/**
+ * One workbench data folder of a plugin on an Agent (`<agentDir>/app/data/<workbench>`), as an
+ * uninstall leaves it in place: the absolute path on the Agent's server, and what it holds —
+ * regular files counted and their bytes summed, links never followed. `complete` is false when the
+ * count stopped at its bound (see plugin-data.ts): the figures are then at least that much.
+ */
+export interface PluginDataFolder {
+  workbench: string;
+  path: string;
+  files: number;
+  bytes: number;
+  complete: boolean;
+}
+
+/**
+ * GET /api/projects/:p/agents/:a/plugins/:name/data (Project members): the data folders of the
+ * plugin's workbenches on the Agent that hold anything, for the uninstall confirm — an uninstall
+ * keeps them unless asked to delete them (`?deleteData=1`). Empty when there are none.
+ */
+export interface PluginDataResponse {
+  folders: PluginDataFolder[];
+}
+
 /** One Agent that carries a plugin, as the server-uninstall confirm names it. */
 export interface PluginHolder {
   projectId: string;
   projectName: string;
   agentId: string;
   agentName: string;
+  /**
+   * The data folders of the plugin's workbenches on this Agent, which the uninstall keeps unless
+   * asked to delete them. Absent from a server older than that rule, whose uninstall deletes them.
+   */
+  data?: PluginDataFolder[];
 }
 
 /**
@@ -1015,14 +1043,20 @@ export interface PluginModuleRequestView {
 
 /**
  * DELETE /api/admin/plugins?package=… (admin): uninstalls the plugin from every Agent here, then
- * from this server. 409 `plugin_shipped`, 404 `plugin_not_installed`, 409 `plugin_shared` (a
- * Project's shared table lists it), 409 `module_failed`, 500 `plugin_remove_failed`.
+ * from this server. Each Agent's workbench data stays unless `&deleteData=1` (see
+ * PluginUninstallResponse). 409 `plugin_shipped`, 404 `plugin_not_installed`, 409 `plugin_shared`
+ * (a Project's shared table lists it), 409 `module_failed`, 500 `plugin_remove_failed`.
  */
 export interface PluginServerUninstallResponse {
   package: string;
   plugin: string | null;
-  /** Each Agent it was uninstalled from, with the parts that could not be removed. */
-  agents: Array<PluginHolder & { failed?: PluginUninstallResponse["failed"] }>;
+  /** Each Agent it was uninstalled from, with the parts that could not be removed and the data kept. */
+  agents: Array<
+    PluginHolder & {
+      failed?: PluginUninstallResponse["failed"];
+      keptData?: PluginUninstallResponse["keptData"];
+    }
+  >;
 }
 
 /**
@@ -1032,6 +1066,10 @@ export interface PluginServerUninstallResponse {
  * (`agent_state/hooks/<name>/`), and every Skill whose name the library plugin contributes (none
  * when the plugin has left the library). A part that fails is reported in `failed` and the rest
  * are still removed; nothing is rolled back. Nothing to remove is 404 `plugin_not_installed`.
+ *
+ * A removed workbench's data folder (`<agentDir>/app/data/<workbench>`) stays, listed in
+ * `keptData`, so installing the plugin again finds it; `?deleteData=1` deletes it with the
+ * workbench. Its cache and runtime folders go either way.
  */
 export interface PluginUninstallResponse {
   removed: {
@@ -1045,6 +1083,8 @@ export interface PluginUninstallResponse {
     name: string;
     error: string;
   }>;
+  /** The data folders left in place, by workbench, with their absolute paths; absent when none. */
+  keptData?: Array<{ workbench: string; path: string }>;
 }
 
 /**

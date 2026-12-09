@@ -163,6 +163,7 @@ import {
 import { installOnAgent, toastWriteError, uninstallFromAgent } from "./agent-plugin-writes";
 import { StdioDisclosure, StdioInstallBody } from "./plugin-mcp";
 import { MarketNotice } from "./market-notice";
+import { ServerKeptPluginData } from "./plugin-kept-data";
 import { SourceFailuresNotice } from "./source-failures-notice";
 import { ImportPluginModal } from "./plugin-import-modal";
 import { PluginBatchInstallModal, type BatchPluginItem } from "./plugin-batch-install";
@@ -336,7 +337,8 @@ export function PluginsPage() {
     });
   /**
    * A server uninstall waiting for its confirmation (05 「插件库」 「安装模型」): the package, its
-   * name, the machine in view, and who would lose it — null until the server has said.
+   * name, the machine in view, and who would lose it — null until the server has said — and the
+   * confirm's unticked box that deletes the workbenches' data too.
    */
   const [pendingServerUninstall, setPendingServerUninstall] = useState<{
     specifier: string;
@@ -344,6 +346,7 @@ export function PluginsPage() {
     machineId: string;
     holders: PluginHoldersResponse | null;
     error: string | null;
+    deleteData: boolean;
   } | null>(null);
   const [serverUninstalling, setServerUninstalling] = useState(false);
   const isAdmin = user?.isAdmin === true;
@@ -653,7 +656,14 @@ export function PluginsPage() {
   const askServerUninstall = (specifier: string, name: string, machineId: string | undefined) => {
     if (projectId === null || machineId === undefined) return;
     const server = machineId === selfId ? null : machineId;
-    setPendingServerUninstall({ specifier, name, machineId, holders: null, error: null });
+    setPendingServerUninstall({
+      specifier,
+      name,
+      machineId,
+      holders: null,
+      error: null,
+      deleteData: false,
+    });
     api.getPluginHolders(specifier, server).then(
       (holders) =>
         setPendingServerUninstall((p) =>
@@ -675,7 +685,7 @@ export function PluginsPage() {
     setPendingSpecifier(target.specifier);
     try {
       if (server !== null) await api.uninstallPlugin(projectId, target.specifier, server);
-      const done = await api.uninstallPluginFromServer(target.specifier, server);
+      const done = await api.uninstallPluginFromServer(target.specifier, server, target.deleteData);
       const failed = done.agents.flatMap((a) =>
         (a.failed ?? []).map((f) =>
           S.agentPlugins.failedPart(`${a.agentName} · ${f.name}`, f.error),
@@ -1812,6 +1822,10 @@ export function PluginsPage() {
         >
           <ServerUninstallBody
             target={pendingServerUninstall}
+            busy={serverUninstalling}
+            onDeleteData={(deleteData) =>
+              setPendingServerUninstall((p) => (p === null ? p : { ...p, deleteData }))
+            }
             retry={() =>
               askServerUninstall(
                 pendingServerUninstall.specifier,
@@ -2044,18 +2058,25 @@ export function PluginsHeaderActions({
 
 /**
  * The server-uninstall confirm's body: how many Agents lose the plugin and which (named up to five,
- * the rest counted), and that their copies go with it — or why it cannot run (a Project's shared
- * table lists it). While the holders are being asked for, a line says so and the button waits.
+ * the rest counted), and that their copies go with it while their workbenches' data stays, with an
+ * unticked box to delete it too — or why it cannot run (a Project's shared table lists it). While
+ * the holders are being asked for, a line says so and the button waits. A server whose holders
+ * carry no data figures is older than the keep rule: its uninstall deletes the data, as it says.
  */
 function ServerUninstallBody({
   target,
   retry,
+  busy,
+  onDeleteData,
 }: {
   retry: () => void;
+  busy: boolean;
+  onDeleteData: (next: boolean) => void;
   target: {
     name: string;
     holders: PluginHoldersResponse | null;
     error: string | null;
+    deleteData: boolean;
   };
 }) {
   const words = S.plugins.installModel;
@@ -2097,7 +2118,12 @@ function ServerUninstallBody({
         pending={words.holdersLoading}
       />
       {holders !== null && holders.agents.length > 0 && (
-        <p className="text-xs text-fg-muted">{words.uninstallCopies}</p>
+        <ServerKeptPluginData
+          agents={holders.agents}
+          deleteData={target.deleteData}
+          onDeleteData={onDeleteData}
+          busy={busy}
+        />
       )}
     </div>
   );

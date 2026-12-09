@@ -151,6 +151,7 @@ import type {
   PluginModuleRequestsResponse,
   PluginLibraryResponse,
   PluginUninstallResponse,
+  PluginDataResponse,
   PrefsResponse,
   ProjectCreateRequest,
   ProjectCreateResponse,
@@ -2204,21 +2205,39 @@ export const askPluginPackage = (projectId: string, pkg: string, agentId: string
 
 /**
  * Uninstalls a whole plugin from the Agent on its server, in one request (Project owner): its
- * workbenches, its MCP server entries, its hook package and its Skills. The answer lists what was
- * removed, and `failed` what could not be (the rest is removed regardless). 404
- * `plugin_not_installed` when the Agent carries nothing of it; any other 404 is a server older
- * than the route.
+ * workbenches, its MCP server entries, its hook package and its Skills. The workbenches' data
+ * folders stay (`keptData`) unless `deleteData`. The answer lists what was removed, and `failed`
+ * what could not be (the rest is removed regardless). 404 `plugin_not_installed` when the Agent
+ * carries nothing of it; any other 404 is a server older than the route.
  */
 export const uninstallAgentPlugin = (
   projectId: string,
   agentId: string,
   name: string,
   machineId: string | null,
+  deleteData = false,
 ) =>
   apiFetch<PluginUninstallResponse>(
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}` +
       `/plugins/${encodeURIComponent(name)}`,
-    { method: "DELETE", server: machineId },
+    { method: "DELETE", server: machineId, query: { deleteData: deleteData ? "1" : undefined } },
+  );
+
+/**
+ * The data folders the plugin's workbenches keep on the Agent, measured, for the uninstall
+ * confirm (Project members). A 404 `not_found` is a server older than the rule that an uninstall
+ * keeps them: its uninstall deletes them.
+ */
+export const getAgentPluginData = (
+  projectId: string,
+  agentId: string,
+  name: string,
+  machineId: string | null,
+) =>
+  apiFetch<PluginDataResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}` +
+      `/plugins/${encodeURIComponent(name)}/data`,
+    { server: machineId },
   );
 
 /**
@@ -3352,13 +3371,14 @@ export const getPluginHolders = (pkg: string, server: string | null) =>
 
 /**
  * Uninstalls a plugin from the server (admin): from every Agent there first — their copies, local
- * edits and workbench data included — then from the server itself. 409 `plugin_shipped`,
- * `plugin_shared` or `module_failed`, 404 `plugin_not_installed`.
+ * edits included; the workbenches' data stays unless `deleteData` — then from the server itself.
+ * 409 `plugin_shipped`, `plugin_shared` or `module_failed`, 404 `plugin_not_installed`.
  */
-export const uninstallPluginFromServer = (pkg: string, server: string | null) =>
-  apiFetch<PluginServerUninstallResponse>(`/api/admin/plugins?package=${encodeURIComponent(pkg)}`, {
+export const uninstallPluginFromServer = (pkg: string, server: string | null, deleteData = false) =>
+  apiFetch<PluginServerUninstallResponse>("/api/admin/plugins", {
     method: "DELETE",
     server,
+    query: { package: pkg, deleteData: deleteData ? "1" : undefined },
   });
 
 /**
