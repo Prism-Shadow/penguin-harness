@@ -109,22 +109,24 @@
  * Motion (DESIGN.md §Motion). What answers a tap runs on one curve, --ease-out, in four durations:
  *   state  150ms  hover, checked, selected, colour and ring changes
  *   press  100ms  the 0.98 press scale of a pointer press
- *   enter  200ms  an overlay (popover, menu, tooltip, dialog, sheet, drawer) appearing
- *   exit   150ms  the same overlay leaving: dismissing is a system response, so it is quicker
- * What travels a distance runs on a spring (the generated block below). The drawer has its own
- * pair and curve, and toasts and the two loops have a fixed time each.
+ *   enter  200ms  a panel opening on its measured height; an element entering once by keyframe
+ *   exit   150ms  the same leaving: dismissing is a system response, so it is quicker
+ * What travels a distance, and every overlay, runs on a spring (the generated block below, and
+ * the motion-* overlay utilities after it). A drawer dismissed by a swipe leaves on its own curve,
+ * and the two loops have a fixed time each.
  */
 :root {
   --duration-state: 150ms;
   --duration-press: 100ms;
   --duration-enter: 200ms;
   --duration-exit: 150ms;
-  /* The drawer is the one overlay off the main curve: it follows a finger, so it settles on the
-     iOS sheet curve (Vaul's) and takes longer, scaled by swipe strength when released. */
+  /* A drawer dismissed by a swipe leaves on the iOS sheet curve (Vaul's), which starts at speed so
+     the drawer carries on at the finger's pace, scaled by the swipe's strength. --duration-drawer-
+     enter and --duration-toast are no longer used by a component (the drawer and toasts run on
+     springs); they stay while the Motion page lists them. */
   --duration-drawer-enter: 300ms;
   --duration-drawer-exit: 250ms;
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  /* Sonner's budget for a toast moving in its stack. */
   --duration-toast: 400ms;
   /* The two loops: the OTP caret's blink and one cycle of the loading dots. */
   --duration-caret-blink: 1s;
