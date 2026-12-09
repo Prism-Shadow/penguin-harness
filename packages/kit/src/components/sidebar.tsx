@@ -55,6 +55,37 @@ function useSidebar() {
   return context
 }
 
+/**
+ * Collapsing the sidebar (to icons, or off-canvas) hides some of its controls: a menu action, a
+ * sub-menu, the whole panel. If one of them has focus, the browser drops focus to <body> and the
+ * next Tab starts from the top of the page. Called just before a toggle: once the new state has
+ * rendered, focus that was inside the sidebar and is now hidden moves to the item's own menu
+ * button if it is still shown, else to the sidebar trigger.
+ */
+function keepFocusThroughCollapse() {
+  if (typeof document === "undefined") return
+  const previous = document.activeElement
+  if (!(previous instanceof HTMLElement) || !previous.closest('[data-slot="sidebar"]')) return
+  const shown = (el: Element | null): el is HTMLElement =>
+    el instanceof HTMLElement &&
+    el.getClientRects().length > 0 &&
+    getComputedStyle(el).visibility !== "hidden" &&
+    !el.closest("[inert]")
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (document.activeElement !== previous && document.activeElement !== document.body) return
+      if (shown(previous) && !previous.closest('[data-collapsible="offcanvas"]')) return
+      const itemButton = previous
+        .closest('[data-sidebar="menu-item"]')
+        ?.querySelector('[data-sidebar="menu-button"]')
+      const target = shown(itemButton ?? null) && !itemButton?.closest('[data-collapsible="offcanvas"]')
+        ? itemButton
+        : document.querySelector('[data-sidebar="trigger"]')
+      if (target instanceof HTMLElement) target.focus({ preventScroll: true })
+    })
+  )
+}
+
 function SidebarProvider({
   defaultOpen = true,
   open: openProp,
@@ -92,7 +123,9 @@ function SidebarProvider({
 
   // Helper to toggle the sidebar.
   const toggleSidebar = React.useCallback(() => {
-    return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open)
+    if (isMobile) return setOpenMobile((open) => !open)
+    keepFocusThroughCollapse()
+    return setOpen((open) => !open)
   }, [isMobile, setOpen, setOpenMobile])
 
   // Adds a keyboard shortcut to toggle the sidebar.
