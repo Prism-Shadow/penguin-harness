@@ -1762,7 +1762,7 @@
  "Run reports go here": "运行报告会发到这里",
  "Run scheduled": "已安排运行",
  "Run session": "运行会话",
- "Run sessions in a sandbox": "在沙盒中运行会话",
+ "Run sessions in a sandbox": "在沙箱中运行会话",
  "Run shell commands": "运行 shell 命令",
  "Run tests": "运行测试",
  "Run tests after each edit": "每次编辑后运行测试",

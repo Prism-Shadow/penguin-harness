@@ -1513,6 +1513,28 @@
         "summary": "Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13).",
         "example": "packages/kit-site/src/content/patterns/keyboard-shortcuts.zh.mdx"
       }
+    },
+    {
+      "id": "sandbox",
+      "en": "sandbox",
+      "zh": "沙箱",
+      "context": "noun: an isolated place where a session or a preview runs",
+      "enPattern": "\\bsandbox(es|ed)?\\b",
+      "accept": [
+        "沙箱"
+      ],
+      "forbidden": [
+        {
+          "pattern": "沙盒",
+          "label": "沙盒 for a sandbox"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added when a Field demo said 沙盒 beside 沙箱 on the same page; the demos and HTML Preview already say 沙箱.",
+        "example": "packages/kit-site/src/examples/zh.json \"Run sessions in a sandbox\""
+      }
     }
   ],
   "typography": [
