@@ -256,28 +256,28 @@ Sortable, filterable tables built with TanStack Table.
 
 ### Prerequisites
 
-We are going to build a table to show recent payments. Here's what our data looks like:
+We are going to build a table of sessions. Here's what our data looks like:
 
 ```tsx
-type Payment = {
+type Session = {
   id: string
-  amount: number
-  status: "pending" | "processing" | "success" | "failed"
-  email: string
+  cost: number
+  status: "running" | "needs-approval" | "done" | "failed"
+  title: string
 }
 
-export const payments: Payment[] = [
+export const sessions: Session[] = [
   {
-    id: "728ed52f",
-    amount: 100,
-    status: "pending",
-    email: "m@example.com",
+    id: "s_412",
+    cost: 0.84,
+    status: "running",
+    title: "Fix the flaky upload test",
   },
   {
-    id: "489e1d42",
-    amount: 125,
-    status: "processing",
-    email: "example@gmail.com",
+    id: "s_411",
+    cost: 0.12,
+    status: "needs-approval",
+    title: "Upgrade the test runner",
   },
   // ...
 ]
