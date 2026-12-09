@@ -1,7 +1,7 @@
 # The App Center shows this machine's apps, with search and a recently used row
 
 - **Date:** 2026-12-08
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `web`, `ui`, `library/workbench`, `library/agent`
 - **PR:** [#2074](https://github.com/Prism-Shadow/penguin-harness/pull/2074)
 

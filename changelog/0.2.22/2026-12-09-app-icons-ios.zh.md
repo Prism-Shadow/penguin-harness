@@ -1,7 +1,7 @@
 # 每个应用和插件都有一枚手机桌面风格的全彩图标；没有截图的插件以图标作封面
 
 - **Date:** 2026-12-09
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `ui`, `web`, `landing`
 - **PR:** [#2097](https://github.com/Prism-Shadow/penguin-harness/pull/2097)
 

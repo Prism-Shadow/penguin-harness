@@ -1,7 +1,7 @@
 # 插件市场改为简洁列表，安装走导引
 
 - **Date:** 2026-12-08
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `web`, `ui`, `server`, `library/plugin`, `library/auth`
 - **PR:** [#2075](https://github.com/Prism-Shadow/penguin-harness/pull/2075)
 

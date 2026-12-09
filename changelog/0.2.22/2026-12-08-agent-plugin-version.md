@@ -1,7 +1,7 @@
 # An agent's copy of a plugin records the plugin's version
 
 - **Date:** 2026-12-08
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `core`, `server`, `web`
 - **PR:** [#2087](https://github.com/Prism-Shadow/penguin-harness/pull/2087)
 

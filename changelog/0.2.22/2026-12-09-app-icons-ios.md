@@ -1,7 +1,7 @@
 # Every app and plugin gets a full-colour, phone-style icon, and a plugin without a screenshot wears its icon as its cover
 
 - **Date:** 2026-12-09
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `ui`, `web`, `landing`
 - **PR:** [#2097](https://github.com/Prism-Shadow/penguin-harness/pull/2097)
 

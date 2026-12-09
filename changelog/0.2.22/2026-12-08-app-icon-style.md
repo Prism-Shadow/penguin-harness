@@ -1,7 +1,7 @@
 # Every app and plugin of ours gets its own crafted icon, drawn on a calm tactile tile in the App Center and the sidebar and as a line glyph elsewhere
 
 - **Date:** 2026-12-08
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `ui`, `web`
 - **PR:** [#2076](https://github.com/Prism-Shadow/penguin-harness/pull/2076)
 

@@ -1,7 +1,7 @@
 # No letter monograms: every icon and avatar falls back to its kind's glyph
 
 - **Date:** 2026-12-08
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `ui`, `web`, `organization`, `browser-automation`
 - **PR:** [#2076](https://github.com/Prism-Shadow/penguin-harness/pull/2076)
 
