@@ -3,12 +3,12 @@ import { CodeEditor } from "@prismshadow/penguin-kit"
 export function CodeEditorWrap() {
   return (
     <CodeEditor
-      defaultValue=""
-      placeholder="Write a system prompt for this agent…"
+      defaultValue="pnpm install --frozen-lockfile && pnpm --filter @prismshadow/penguin-kit run build && pnpm test -- --reporter=dot"
+      placeholder="Commands to run before each session"
       wrap
       lineNumbers={false}
-      aria-label="System prompt"
-      className="h-40 w-full max-w-md"
+      aria-label="Setup script"
+      className="h-28 w-full max-w-md"
     />
   )
 }
