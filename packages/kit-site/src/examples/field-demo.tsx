@@ -46,7 +46,7 @@ export default function FieldDemo() {
               </Field>
               <Field>
                 <FieldLabel htmlFor="machine-host">Address</FieldLabel>
-                <Input id="machine-host" placeholder="mira@10.0.4.12" required />
+                <Input id="machine-host" placeholder="mia@10.0.4.12" required />
                 <FieldDescription>
                   <code className="font-mono">user@host</code> or an SSH config alias
                 </FieldDescription>

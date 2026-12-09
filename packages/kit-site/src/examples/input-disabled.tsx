@@ -12,7 +12,7 @@ export function InputDisabled() {
       <Input
         id="input-demo-disabled"
         type="email"
-        defaultValue="mira@example.com"
+        defaultValue="mia@example.com"
         disabled
       />
       <FieldDescription>Set by your organization; an admin can change it.</FieldDescription>
