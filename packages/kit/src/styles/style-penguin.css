@@ -3202,12 +3202,41 @@
   }
 
   /* MARK: Stat */
+  /* Flex column by default, a grid with a StatAction; set here, not as utilities, so the grid wins. */
   .pk-stat {
-    @apply gap-1;
+    @apply flex flex-col gap-1;
   }
 
+  /* The outline stat is a KPI tile at shadcn's dashboard scale (dashboard-01 section cards):
+     24px padding, a 14px label, a 30/36 value and a 14px footer set apart from it. */
   .pk-stat-variant-outline {
-    @apply bg-card text-card-foreground rounded-xl border p-3 shadow-xs;
+    @apply bg-card text-card-foreground gap-1.5 rounded-xl border p-6 shadow-xs;
+  }
+
+  /* With a StatAction the label and value take the first column, the action the trailing one. */
+  .pk-stat:has(> [data-slot=stat-action]) {
+    @apply grid grid-cols-[minmax(0,1fr)_auto] content-start gap-x-2;
+  }
+
+  .pk-stat:has(> [data-slot=stat-action]) > * {
+    @apply col-span-full;
+  }
+
+  .pk-stat:has(> [data-slot=stat-action]) > [data-slot=stat-label],
+  .pk-stat:has(> [data-slot=stat-action]) > [data-slot=stat-value] {
+    @apply col-span-1 col-start-1;
+  }
+
+  .pk-stat:has(> [data-slot=stat-action]) > [data-slot=stat-label] {
+    @apply row-start-1;
+  }
+
+  .pk-stat:has(> [data-slot=stat-action]) > [data-slot=stat-value] {
+    @apply row-start-2;
+  }
+
+  .pk-stat:has(> [data-slot=stat-action]) > [data-slot=stat-action] {
+    @apply col-span-1 col-start-2 row-span-2 row-start-1 self-start;
   }
 
   .pk-stat-group {
@@ -3215,7 +3244,7 @@
   }
 
   .pk-stat-label {
-    @apply text-muted-foreground gap-1.5 text-xs [&_svg:not([class*='size-'])]:size-3.5;
+    @apply text-muted-foreground gap-1.5 text-sm [&_svg:not([class*='size-'])]:size-4;
   }
 
   /* A single reading keeps proportional figures (DESIGN.md §Typography). */
@@ -3223,12 +3252,20 @@
     @apply font-heading gap-x-1 text-2xl leading-tight font-semibold tabular-nums @max-[11rem]/stat:text-xl @max-[8rem]/stat:text-lg;
   }
 
+  .pk-stat-variant-outline .pk-stat-value {
+    @apply text-3xl leading-9 @max-[12.5rem]/stat:text-2xl @max-[12.5rem]/stat:leading-8 @max-[9rem]/stat:text-xl;
+  }
+
   .pk-stat-unit {
     @apply text-muted-foreground font-sans text-sm font-normal;
   }
 
   .pk-stat-description {
-    @apply text-muted-foreground text-xs leading-snug;
+    @apply text-muted-foreground text-sm leading-snug;
+  }
+
+  .pk-stat-variant-outline .pk-stat-description {
+    @apply mt-4;
   }
 
   /* Chips update while a run streams: tabular figures keep a row of them from jittering. */
