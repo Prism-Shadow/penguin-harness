@@ -2505,6 +2505,12 @@
     @apply px-3;
   }
 
+  /* The model pill is the one toolbar control that may shrink: on a phone its name truncates and
+     the pill keeps its edge and caret, instead of being cut by the scrolling tools row. */
+  .pk-prompt-input-footer .pk-model-selector-trigger {
+    @apply shrink!;
+  }
+
   .pk-prompt-input-footer .pk-context-trigger {
     @apply h-8 min-h-8 rounded-full px-2.5;
   }
@@ -2545,7 +2551,7 @@
   }
 
   .pk-model-selector-caret {
-    @apply size-3.5! opacity-70;
+    @apply size-3.5! shrink-0 opacity-70;
   }
 
   .pk-model-selector-content {
@@ -2557,7 +2563,7 @@
   }
 
   .pk-model-selector-logo {
-    @apply size-4 rounded-sm bg-muted text-[10px] font-semibold leading-none text-foreground [&_svg]:size-full;
+    @apply size-4 shrink-0 rounded-sm bg-muted text-[10px] font-semibold leading-none text-foreground [&_svg]:size-full;
   }
 
   .pk-model-selector-logo-group {
