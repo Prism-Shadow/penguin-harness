@@ -16,7 +16,7 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 - [Kbd](/docs/components/kbd) and `KbdGroup`: keys in a tooltip, a button or the shortcut list.
 - `DropdownMenuShortcut` in a [Dropdown menu](/docs/components/dropdown-menu): keys in a menu item.
 - [Tooltip](/docs/components/tooltip): the name and keys of an icon-only control.
-- `formatHotkey` from [Hotkey input](/docs/components/hotkey-input): prints `"mod+k"` as ⌘K or Ctrl+K for the platform.
+- `formatHotkey` from [Hotkey input](/docs/components/hotkey-input): turns a stored `"shift+mod+o"` into the platform’s keys, in the stored order (⇧ ⌘ O on macOS, Shift Ctrl O elsewhere).
 - [Command](/docs/components/command) or a [Dialog](/docs/components/dialog): the list of every shortcut.
 
 ## States
@@ -31,7 +31,7 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 ## Behaviour rules
 
 1. Show the shortcut beside its action: `DropdownMenuShortcut` in a menu item, `Kbd` in the tooltip of an icon-only control, `Kbd` inside a pill or button that has one. Never only in the docs.
-2. Write keys for the platform with `formatHotkey`: ⌃ ⌥ ⇧ ⌘ in that order, with no separator, on macOS ("⇧⌘O"), "Ctrl+K" with a plus on Windows and Linux. Store shortcuts as `mod+k`.
+2. Write keys for the platform with `formatHotkey`: ⌘ on macOS, Ctrl on Windows and Linux. It keeps the stored order, so store modifiers in Apple’s order, ⌃ ⌥ ⇧ ⌘ (`shift+mod+o` shows ⇧⌘O). On macOS show the symbols with no separator; elsewhere join the keys with a plus (“Shift+Ctrl+O”).
 3. A global shortcut uses a modifier (⌘ or Ctrl, with ⇧ or ⌥ if needed). A single key (a letter, a digit, ?) works only while the focus is not in a text field, an editor or a terminal.
 4. Let the person turn single-key shortcuts off (WCAG 2.1.4 Character Key Shortcuts).
 5. Never take a key the browser, the OS, the editor or the terminal already uses: ⌘N, ⌘W, ⌘T, ⌘Q, ⌘L, ⌘R, ⌘U and ⌘, in the browser; Ctrl+C, Ctrl+D and Ctrl+Z in a terminal; ⌘P and ⌘F where the editor has them. Stop a run with Esc, not Ctrl+C.

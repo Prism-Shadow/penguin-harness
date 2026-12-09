@@ -133,7 +133,7 @@ function StateHero({
           </div>
         ))}
       </div>
-      <p className="text-muted-foreground text-center text-sm text-pretty break-keep">{current.caption}</p>
+      <p className="text-muted-foreground min-h-[2lh] text-center text-sm text-pretty break-keep">{current.caption}</p>
     </div>
   )
 }
@@ -419,7 +419,7 @@ function EmptyHero() {
           caption: t("Nothing to do, and nothing to add", "没有待办，也无需添加"),
           node: (
             <Panel title={t("Waiting for approval", "待审批")} className="min-h-60">
-              <EmptyBlock icon={<CircleCheckIcon />} title={t("Nothing is waiting for you", "没有需要你处理的审批")} />
+              <EmptyBlock icon={<CircleCheckIcon />} title={t("Nothing is waiting for you", "没有需要你处理的事")} />
             </Panel>
           ),
         },
@@ -454,7 +454,7 @@ const emptyArt: Record<string, () => React.ReactNode> = {
             <EmptyMedia variant="icon">
               <LayoutGridIcon />
             </EmptyMedia>
-            <EmptyTitle className="text-sm">{t("The App Center is empty", "应用中心是空的")}</EmptyTitle>
+            <EmptyTitle className="text-sm">{t("No apps yet", "还没有应用")}</EmptyTitle>
             <p className="text-muted-foreground text-xs text-pretty">
               {t(
                 "A workbench is a page an agent hosts beside the chat. Apps are built from workbenches, and each one runs in its own session with its own tools.",
@@ -943,7 +943,7 @@ const disabledArt: Record<string, () => React.ReactNode> = {
       <Panel bodyClassName="p-3">
         <Field data-disabled>
           <FieldLabel>{t("Session ID", "会话 ID")}</FieldLabel>
-          <Input disabled defaultValue="sess_01HZX8M4Q2K9WZ7RTV3B6N" tabIndex={-1} lang="en" />
+          <Input disabled defaultValue="sess_01HZX8M4Q2K9WZ7RTV3B6N" tabIndex={-1} lang="en" className="font-mono text-xs" />
         </Field>
       </Panel>
     )
@@ -1517,7 +1517,6 @@ const keyboardArt: Record<string, () => React.ReactNode> = {
           items={[
             { label: t("New session", "新建会话"), keys: ["⇧", "⌘", "O"] },
             { label: t("Search", "搜索"), keys: ["⌘", "K"] },
-            { label: t("Archive", "归档") },
           ]}
         />
       </div>
@@ -1527,7 +1526,7 @@ const keyboardArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <div className="flex w-full justify-center">
-        <StaticMenu items={[{ label: t("New session", "新建会话") }, { label: t("Search", "搜索") }, { label: t("Archive", "归档") }]} />
+        <StaticMenu items={[{ label: t("New session", "新建会话") }, { label: t("Search", "搜索") }]} />
       </div>
     )
   },
@@ -1707,7 +1706,7 @@ function ComposerChips({ all }: { all: boolean }) {
 const paths = [
   "packages/kit/src/components/confirmation.tsx",
   "packages/kit/src/components/permission-rule.tsx",
-  "packages/kit/src/components/tool.tsx",
+  "packages/kit/src/components/tool-call-input.tsx",
 ]
 
 function FileList({ middle }: { middle: boolean }) {
@@ -1758,7 +1757,7 @@ function LogWell({ widen }: { widen?: boolean }) {
   )
 }
 
-const heroPaths = ["packages/kit-site/src/content/patterns/tool-approval.mdx", "packages/kit/src/components/permission-rule.tsx"]
+const heroPaths = ["packages/kit-site/src/content/patterns/agent/notification-hierarchy.zh.md", "packages/kit-site/src/examples/pattern-destructive-type-name.tsx"]
 
 function LongHero() {
   const t = useT()
@@ -1788,7 +1787,7 @@ function LongHero() {
         </div>
         <div className="relative flex flex-col">
           {heroPaths.map((p) => (
-            <span key={p} className="flex min-h-6 items-center">
+            <span key={p} className="flex min-h-6 max-w-64 items-center">
               <Truncate position="middle" className="font-mono text-[11px]" lang="en">
                 {p}
               </Truncate>
@@ -1961,7 +1960,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
   "keyboard-shortcuts": () => (
     <ThumbCard className="items-center justify-center">
       <span className={cn(floating, "flex w-28 flex-col gap-1.5 rounded-md p-1.5")}>
-        {["⌘N", "⌘K", "Esc"].map((k) => (
+        {["⇧⌘O", "⌘K", "Esc"].map((k) => (
           <span key={k} className="flex items-center justify-between">
             <Line className="w-1/2" />
             <span className="bg-muted text-muted-foreground rounded-[3px] px-1 font-mono text-[8px] leading-3">{k}</span>

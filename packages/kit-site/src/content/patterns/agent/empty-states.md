@@ -37,7 +37,7 @@ An empty view says in one line why it is empty and offers the one action that fi
 6. Keep the header, the search box, the filters and the tabs on screen. Only the list area is replaced by the empty state.
 7. Use a Lucide icon in the media slot, not an illustration, in any view a person works in every day. An illustration is allowed on a first-run page that is shown once.
 8. Centre the empty state in the space the list would take, and keep that space, so the layout doesn’t jump when the first item arrives.
-9. Never show "No data", "Nothing here" or an empty table header with no rows.
+9. Never show “No data”, “Nothing here” or an empty table header with no rows.
 
 ## Copy
 

@@ -38,7 +38,7 @@ export function PatternSearchFilter() {
         <div className="flex flex-wrap items-center gap-1.5">
           {status ? (
             <Badge variant="secondary" className="gap-1 pr-0.5">
-              Status: {words[status]}
+              {`Status: ${words[status]}`}
               <Button variant="ghost" size="icon-xs" className="size-4 rounded-full" aria-label={`Remove the filter Status: ${words[status]}`} onClick={() => setStatus(null)}>
                 <XIcon />
               </Button>
@@ -55,9 +55,17 @@ export function PatternSearchFilter() {
           ) : null}
         </div>
         <span role="status" className="text-muted-foreground text-xs">
-          {`${shown.length} of ${sessions.length} sessions`}
+          {query || status ? `${shown.length} of ${sessions.length} sessions` : ""}
         </span>
       </div>
+      {shown.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 p-6 text-center">
+          <span className="font-medium">{`No sessions match “${query.trim()}” with these filters`}</span>
+          <Button size="sm" variant="outline" onClick={() => setStatus(null)}>
+            Clear filters
+          </Button>
+        </div>
+      ) : null}
       <ul>
         {shown.map((s) => (
           <li key={s.name} className="flex justify-between gap-3 border-b px-3 py-2 last:border-b-0">

@@ -15,7 +15,7 @@ When part of the product stops working, the rest keeps working. Say what failed,
 
 - [Alert](/docs/components/alert#banner) as `AlertBanner`: a lasting outage, across the top of the area it affects.
 - [Alert](/docs/components/alert) with `variant="destructive"`: a part that failed to load, in its place, with an `AlertAction` for Retry.
-- [Status](/docs/components/status): what each affected item is doing now (Paused, Not sent).
+- [Status](/docs/components/status): what each affected item is doing now (Paused, Sends when you reconnect).
 - [Spinner](/docs/components/spinner): inside Retry while it retries.
 - [Toast](/docs/components/toast): only when service comes back and something queued was sent.
 
@@ -25,7 +25,7 @@ When part of the product stops working, the rest keeps working. Say what failed,
 |---|---|---|---|
 | The connection (offline) | A warning banner at the top of the app | Reading everything already loaded; writing messages, which wait | The connection is back; queued messages are sent |
 | A provider | A warning banner over the sessions that use it; their status is Paused | Every session on another provider | The provider answers again |
-| A machine | Its row or card shows the error with Retry; its sessions show Not connected | Every other machine | It reconnects |
+| A machine | Its row or card shows the error with Retry; its sessions show Offline | Every other machine | It reconnects |
 | One part of a page | An inline destructive alert in that part, with Retry | The rest of the page | Retry succeeds |
 | Everything (the server is down) | A full-page error with Retry and the time of the next try | Nothing | The server answers |
 
@@ -35,12 +35,12 @@ When part of the product stops working, the rest keeps working. Say what failed,
 2. Never replace a page with an error when only a part of it failed. The parts that loaded stay on screen and usable.
 3. A lasting failure (offline, a provider down, a quota reached) gets an `AlertBanner variant="warning"` at the top of the area it affects, under the header. It names the cause and says what still works or what waits. It stays until the failure clears, and it has no close button.
 4. A part that failed to load shows an `Alert variant="destructive"` in its own place, sized to that part, with Retry as its `AlertAction`.
-5. Name the cause when it is known: the provider, the machine, the connection. "Network error" alone is not a cause.
-6. Keep what the person typed. A message written while offline waits in the conversation with a status that says when it will go ("Sends when you reconnect"); a form keeps its values.
+5. Name the cause when it is known: the provider, the machine, the connection. “Network error” alone is not a cause.
+6. Keep what the person typed. A message written while offline waits in the conversation with a status that says when it will go (“Sends when you reconnect”); a form keeps its values.
 7. Retry by itself with a growing interval (5 s, 10 s, 30 s, then every minute) for a connection or a provider, and say when the next try is if it is over 10 seconds away. A manual Retry is always there too.
 8. While retrying, show the spinner in the Retry button, not over the area.
-9. When the failure clears, remove the banner and the inline errors without a message. If something queued was sent, say so once with a toast ("2 messages sent").
-10. Mark affected items with their own status (`Status` Paused, Not sent), so a list read without the banner still says what is wrong.
+9. When the failure clears, remove the banner and the inline errors without a message. If something queued was sent, say so once with a toast (“2 messages sent”).
+10. Mark affected items with their own status (`Status` Paused, Offline, Sends when you reconnect), so a list read without the banner still says what is wrong.
 11. Use warning for a degraded state that will likely recover, destructive for a part that failed outright. Never both on one area.
 
 ## Copy

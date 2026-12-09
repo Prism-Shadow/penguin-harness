@@ -16,7 +16,7 @@
 - [Kbd](/docs/components/kbd) 与 `KbdGroup`：工具提示、按钮和快捷键列表里的按键。
 - [下拉菜单 Dropdown menu](/docs/components/dropdown-menu) 里的 `DropdownMenuShortcut`：菜单项里的按键。
 - [工具提示 Tooltip](/docs/components/tooltip)：只有图标的控件的名称和按键。
-- [Hotkey input](/docs/components/hotkey-input) 导出的 `formatHotkey`：按平台把 `"mod+k"` 显示为 ⌘K 或 Ctrl+K。
+- [Hotkey input](/docs/components/hotkey-input) 导出的 `formatHotkey`：把存储的 `"shift+mod+o"` 按平台转成按键，顺序与存储时相同（macOS 上是 ⇧ ⌘ O，其他平台是 Shift Ctrl O）。
 - [命令面板 Command](/docs/components/command) 或[对话框 Dialog](/docs/components/dialog)：全部快捷键的列表。
 
 ## 状态
@@ -31,7 +31,7 @@
 ## 行为规则
 
 1. 在操作旁边显示快捷键：菜单项里用 `DropdownMenuShortcut`，只有图标的控件在工具提示里用 `Kbd`，带快捷键的胶囊按钮或按钮里也用 `Kbd`。不要只写在文档里。
-2. 用 `formatHotkey` 按平台显示按键：macOS 上是 ⌃ ⌥ ⇧ ⌘，按这个顺序，不加分隔符（「⇧⌘O」）；Windows 和 Linux 上是「Ctrl+K」，用加号连接。快捷键存成 `mod+k` 的形式。
+2. 用 `formatHotkey` 按平台显示按键：macOS 上是 ⌘，Windows 和 Linux 上是 Ctrl。它保持存储时的顺序，所以修饰键要按 Apple 的顺序 ⌃ ⌥ ⇧ ⌘ 存储（`shift+mod+o` 显示为 ⇧⌘O）。macOS 上符号之间不加分隔符；其他平台用加号连接（「Shift+Ctrl+O」）。
 3. 全局快捷键要带修饰键（⌘ 或 Ctrl，必要时加 ⇧ 或 ⌥）。单个按键（字母、数字、?）只在焦点不在文本框、编辑器或终端里时生效。
 4. 让用户可以关闭单键快捷键（WCAG 2.1.4 Character Key Shortcuts）。
 5. 绝不占用浏览器、操作系统、编辑器或终端已经在用的按键：浏览器里的 ⌘N、⌘W、⌘T、⌘Q、⌘L、⌘R、⌘U 和 ⌘,；终端里的 Ctrl+C、Ctrl+D 和 Ctrl+Z；编辑器已占用时的 ⌘P 和 ⌘F。停止运行用 Esc，不用 Ctrl+C。

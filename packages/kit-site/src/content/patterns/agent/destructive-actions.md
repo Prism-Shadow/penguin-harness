@@ -1,6 +1,6 @@
 ## Summary
 
-Before asking "Are you sure?", ask whether the action can be undone. If it can, do it at once and offer Undo: a confirmation would slow down every use for a mistake that Undo already fixes. If it can’t, confirm once in an alert dialog that counts what will be lost and names the action on its button. Only when a great deal is lost at once (a workspace, every session of a project) ask the person to type its name.
+Before asking “Are you sure?”, ask whether the action can be undone. If it can, do it at once and offer Undo: a confirmation would slow down every use for a mistake that Undo already fixes. If it can’t, confirm once in an alert dialog that counts what will be lost and names the action on its button. Only when a great deal is lost at once (a workspace, every session of a project) ask the person to type its name.
 
 **Use when**
 
@@ -30,14 +30,14 @@ Before asking "Are you sure?", ask whether the action can be undone. If it can, 
 
 1. If the action can be undone, do it at once and show a toast with Undo (`duration: 10000`). Don’t ask first. The first match wins: can be undone → toast; can’t, much at once → type to confirm; can’t → alert dialog.
 2. Prefer making an action undoable (archive, a trash kept 30 days) over confirming it.
-3. If it can’t be undone, confirm in an `AlertDialog`. Its title is a question with the verb and the name: "Delete “Refactor auth”?". Its description counts what is lost ("Its 48 messages and 3 checkpoints will be deleted") and ends with "This can’t be undone."
-4. Name the confirm button with the verb and the object ("Delete session"), give it `variant="destructive"`, and put Cancel before it. Never Yes, No or OK.
+3. If it can’t be undone, confirm in an `AlertDialog`. Its title is a question with the verb and the name, such as Delete “Refactor auth”? Its description counts what is lost (“Its 48 messages and 3 checkpoints will be deleted”) and ends with “This can’t be undone.”
+4. Name the confirm button with the verb and the object (“Delete session”), give it `variant="destructive"`, and put Cancel before it. Never Yes, No or OK.
 5. Never open the dialog with focus on the destructive button, so Enter right after opening doesn’t delete. With a name to type, focus the field; otherwise focus the dialog itself (DESIGN.md §Focus and state). Escape and Cancel close it without acting.
 6. Ask the person to type the name only when much is lost at once: a workspace, a project, more than 10 items, or something other people use. Show the name to type in the code face in the label, and enable the destructive button only when it matches.
 7. Don’t ask for the name for a single ordinary item: it teaches people to type without reading.
-8. A bulk action says the count in its title ("Delete 12 sessions?"), not only in the description.
+8. A bulk action says the count in its title (“Delete 12 sessions?”), not only in the description.
 9. After the action, put focus on the next item in the list, or on the list if it is empty.
-10. Never confirm an action twice, and never confirm after the fact ("Deleted. Are you sure?").
+10. Never confirm an action twice, and never confirm after the fact (“Deleted. Are you sure?”).
 
 ## Copy
 

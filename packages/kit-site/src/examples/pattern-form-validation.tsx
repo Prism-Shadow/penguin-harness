@@ -9,7 +9,7 @@ function check(name: string, key: string) {
     name: name.trim() ? undefined : "Enter a name for the provider.",
     key: key.startsWith("sk-") ? undefined : (
       <>
-        This key is missing <code className="font-mono">sk-</code> at the start. Copy the whole key from the provider’s console.
+        This key is missing the <code className="font-mono">sk-</code> prefix. Copy the whole key from the provider’s console.
       </>
     ),
   }

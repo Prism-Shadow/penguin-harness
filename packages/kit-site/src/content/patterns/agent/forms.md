@@ -33,16 +33,16 @@ A form asks for a few facts and checks them once, when the person submits. Befor
 ## Behaviour rules
 
 1. Put a field’s rule (format, range, unit, what happens when empty, whether it can change later) in a `FieldDescription` above or under the control, visible before the person types. Never only in a placeholder: it reads like a value and disappears on the first key.
-2. Mark the optional fields with "(optional)" after the label. Mark nothing as required. If most fields are optional, ask whether they belong in the form at all.
+2. Mark the optional fields with “(optional)” after the label. Mark nothing as required. If most fields are optional, ask whether they belong in the form at all.
 3. Don’t check a field while the person is still typing in it for the first time, and don’t check on blur. Check the whole form on submit.
 4. After the first submit, recheck a field on every change, so its error goes away as soon as it is fixed.
-5. An error says what is wrong and how to fix it, in the person’s terms: "Enter a port from 1 to 65535", not "Invalid value". It never blames ("You entered…") and never apologizes.
+5. An error says what is wrong and how to fix it, in the person’s terms: “Enter a port from 1 to 65535”, not “Invalid value”. It never blames (“You entered…”) and never apologizes.
 6. Put the error under its field (`FieldError`), and set `aria-invalid` on the control so its edge turns destructive. The label and the typed value stay ink.
 7. With more than three wrong fields, also put an `Alert` at the top of the form that lists each error as a link to its field, and move focus to it.
 8. Otherwise move focus to the first wrong field.
 9. Keep the submit button enabled. Pressing it is how the person finds out what is missing. A disabled submit gives no reason (see [Disabled and read-only](/patterns/disabled-and-read-only)).
-10. Name the submit button with the verb and the object: "Add provider", "Connect machine". Not "Submit" or "OK".
-11. While submitting, keep the fields on screen, show a spinner in the button and change its label to the -ing form ("Adding…"). Don’t block the form with an overlay.
+10. Name the submit button with the verb and the object: “Add provider”, “Connect machine”. Not “Submit” or “OK”.
+11. While submitting, keep the fields on screen, show a spinner in the button and change its label to the -ing form (“Adding…”). Don’t block the form with an overlay.
 12. Never clear what the person typed after an error, including a server error. A password or a key may be cleared only if the server says it was wrong.
 
 ## Copy

@@ -32,9 +32,9 @@ Text longer than its space is cut where it says the least, and the whole of it i
 ## Behaviour rules
 
 1. Cut a path, an ID, a URL, a branch or a key in the middle with `Truncate position="middle"`, so its end stays. For a path, keep the whole last segment (`tail="segment"`).
-2. Cut a name, a title or a model at the end with `Truncate`, and show the full text in a `Tooltip` on hover and on keyboard focus. Don’t add a tooltip when nothing is cut.
+2. Cut a name, a title or a model at the end with `Truncate`; it puts the full text in its `title` when cut. Where the name must also be reachable by keyboard, wrap it in a `Tooltip` and pass `title=""` so only one shows. Don’t add a tooltip when nothing is cut.
 3. Clamp prose to 3 to 6 lines with `ClampedText` and Show more, expanding in place. Don’t open a dialog to show the rest.
-4. Never cut an error, a warning or a button label. Let it wrap, at any width and in any language; a button may grow taller, not wider than its container.
+4. Never cut an error, a warning or a button label. Let it wrap, at any width and in any language; a button may grow taller, not wider than its container. A toast is the one exception: its title clamps at 3 lines and its description at 4, with the rest behind Details (DESIGN.md §Long content).
 5. Scroll a log, code, terminal output or a wide table sideways inside its own frame. Nothing makes the page itself scroll sideways (DESIGN.md §Long content).
 6. Offer Copy beside an ID, a key or a path that people paste elsewhere, so they never select a cut string.
 7. Give every flex child that holds text `min-w-0`, so it can shrink and cut instead of pushing its row wider.

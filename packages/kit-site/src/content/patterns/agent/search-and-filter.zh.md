@@ -1,10 +1,10 @@
 ## 概述
 
-列表的搜索和筛选就地进行：边输入边更新结果，每个生效的条件显示为一个可单独移除的标签，并用计数说明匹配了几个、总共几个。每个结果都显示它匹配的文字。跨整个产品搜索是另一个工具：命令面板。没有结果时，空状态写明搜了什么，并提供清除。
+列表的搜索和筛选就地进行：边输入边更新结果，每个生效的条件显示为一个可单独移除的筛选条件，并用计数说明匹配了几个、总共几个。每个结果都显示它匹配的文字。跨整个产品搜索是另一个工具：命令面板。没有结果时，空状态写明搜了什么，并提供清除。
 
 **适用于**
 
-- 列表、表格或树的项目一屏放不下，或者用户要按名称找某一项。
+- 列表、表格或树的条目一屏放不下，或者用户要按名称找某一项。
 
 **不适用于**
 
@@ -25,7 +25,7 @@
 |---|---|
 | 没有搜索词和筛选 | 整个列表，不显示计数 |
 | 输入中 | 停止输入 150 毫秒后筛选列表，计数随之更新 |
-| 有筛选条件 | 每个条件一个标签、「全部清除」、计数 |
+| 有筛选条件 | 每个条件一个筛选条件、「全部清除」、计数 |
 | 无结果 | 写明搜索词和筛选条件的空状态，带「清除筛选」 |
 | 等待服务端搜索 | 当前结果保留，搜索框里显示 Spinner |
 
@@ -33,7 +33,7 @@
 
 1. 边输入边就地筛选列表，在最后一次按键 150 毫秒后执行。不要让用户按回车，也不要打开单独的结果页。
 2. 跨整个产品的搜索交给命令面板（⌘K），而不是列表自己的搜索框。
-3. 每个生效的条件显示为一个带移除按钮的标签，写成「字段：值」（「状态：待审批」）。不要把生效的条件藏在一个带圆点的按钮后面。
+3. 每个生效的条件显示为一个带移除按钮的筛选条件，写成「字段：值」（「状态：待审批」）。不要把生效的条件藏在一个带圆点的按钮后面。
 4. 只要有搜索词或筛选条件，就显示「全部清除」和计数：「48 个会话中的 3 个」。计数通过 `role="status"` 播报。
 5. 在每个结果中高亮匹配的文字，用中性底色和中等字重，不用状态色。
 6. 匹配时不区分大小写和重音符号，匹配名称中的任意词，而不只是开头。
@@ -47,7 +47,7 @@
 | 场景 | en | zh |
 |---|---|---|
 | 占位符 | Search sessions… | 搜索会话… |
-| 筛选标签 | Status: Waiting for approval | 状态：待审批 |
+| 筛选条件 | Status: Waiting for approval | 状态：待审批 |
 | 移除条件（无障碍名称） | Remove the filter Status: Waiting for approval | 移除筛选条件「状态：待审批」 |
 | 全部清除 | Clear all | 全部清除 |
 | 计数 | 3 of 48 sessions | 48 个会话中的 3 个 |
@@ -55,6 +55,6 @@
 
 ## 参考
 
-- Carbon Design System，[Search](https://carbondesignsystem.com/patterns/search-pattern/) 与 [Filtering](https://carbondesignsystem.com/patterns/filtering/)：即时筛选、以标签显示已生效的条件、全部清除、结果计数。
+- Carbon Design System，[Search](https://carbondesignsystem.com/patterns/search-pattern/) 与 [Filtering](https://carbondesignsystem.com/patterns/filtering/)：即时筛选、以标签形式显示已生效的条件、全部清除、结果计数。
 - GitHub Primer，[Empty states](https://primer.style/product/ui-patterns/empty-states/)：搜索后无结果时给出退路。
 - Nielsen Norman Group，[Applying filters: batch vs. interactive](https://www.nngroup.com/articles/applying-filters/)。

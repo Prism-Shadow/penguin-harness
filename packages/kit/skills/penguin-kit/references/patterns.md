@@ -388,16 +388,16 @@ A form asks for a few facts and checks them once, when the person submits. Befor
 #### Behaviour rules
 
 1. Put a field’s rule (format, range, unit, what happens when empty, whether it can change later) in a `FieldDescription` above or under the control, visible before the person types. Never only in a placeholder: it reads like a value and disappears on the first key.
-2. Mark the optional fields with "(optional)" after the label. Mark nothing as required. If most fields are optional, ask whether they belong in the form at all.
+2. Mark the optional fields with “(optional)” after the label. Mark nothing as required. If most fields are optional, ask whether they belong in the form at all.
 3. Don’t check a field while the person is still typing in it for the first time, and don’t check on blur. Check the whole form on submit.
 4. After the first submit, recheck a field on every change, so its error goes away as soon as it is fixed.
-5. An error says what is wrong and how to fix it, in the person’s terms: "Enter a port from 1 to 65535", not "Invalid value". It never blames ("You entered…") and never apologizes.
+5. An error says what is wrong and how to fix it, in the person’s terms: “Enter a port from 1 to 65535”, not “Invalid value”. It never blames (“You entered…”) and never apologizes.
 6. Put the error under its field (`FieldError`), and set `aria-invalid` on the control so its edge turns destructive. The label and the typed value stay ink.
 7. With more than three wrong fields, also put an `Alert` at the top of the form that lists each error as a link to its field, and move focus to it.
 8. Otherwise move focus to the first wrong field.
 9. Keep the submit button enabled. Pressing it is how the person finds out what is missing. A disabled submit gives no reason (see [Disabled and read-only](patterns.md#disabled-and-read-only)).
-10. Name the submit button with the verb and the object: "Add provider", "Connect machine". Not "Submit" or "OK".
-11. While submitting, keep the fields on screen, show a spinner in the button and change its label to the -ing form ("Adding…"). Don’t block the form with an overlay.
+10. Name the submit button with the verb and the object: “Add provider”, “Connect machine”. Not “Submit” or “OK”.
+11. While submitting, keep the fields on screen, show a spinner in the button and change its label to the -ing form (“Adding…”). Don’t block the form with an overlay.
 12. Never clear what the person typed after an error, including a server error. A password or a key may be cleared only if the server says it was wrong.
 
 #### Copy
@@ -505,7 +505,7 @@ An empty view says in one line why it is empty and offers the one action that fi
 6. Keep the header, the search box, the filters and the tabs on screen. Only the list area is replaced by the empty state.
 7. Use a Lucide icon in the media slot, not an illustration, in any view a person works in every day. An illustration is allowed on a first-run page that is shown once.
 8. Centre the empty state in the space the list would take, and keep that space, so the layout doesn’t jump when the first item arrives.
-9. Never show "No data", "Nothing here" or an empty table header with no rows.
+9. Never show “No data”, “Nothing here” or an empty table header with no rows.
 
 #### Copy
 
@@ -609,14 +609,14 @@ How much a wait shows depends on how long it lasts. Under a second, show nothing
 
 1. Wait 1 second before showing any loading indicator. If the content arrives first, show nothing. Once shown, keep an indicator for at least 500 ms so it doesn’t flicker.
 2. For content whose layout is known (a list, a table, a card), draw a `Skeleton` in the same shape and the same height. For content whose layout is unknown, use a spinner centred in the reserved space.
-3. For an action, put the `Spinner` inside the control that started it (`data-icon="inline-start"`), change the label to the -ing form ("Saving…") and disable only that control. Leave the rest of the page usable.
+3. For an action, put the `Spinner` inside the control that started it (`data-icon="inline-start"`), change the label to the -ing form (“Saving…”) and disable only that control. Leave the rest of the page usable.
 4. Never cover a page, a form or a panel with an overlay spinner.
-5. Past 3 seconds, if the amount is known, show `Progress` with what is done and what is left ("1,240 of 3,000 files"); if the task has named steps, show `StagedProgress`. Add a line that says what is happening ("Indexing the workspace").
-6. Past 10 seconds, offer a way to leave ("Run in background") and keep the task running. When it finishes, tell the person with a toast that opens the result.
+5. Past 3 seconds, if the amount is known, show `Progress` with what is done and what is left (“1,240 of 3,000 files”); if the task has named steps, show `StagedProgress`. Add a line that says what is happening (“Indexing the workspace”).
+6. Past 10 seconds, offer a way to leave (“Run in background”) and keep the task running. When it finishes, tell the person with a toast that opens the result.
 7. Reserve the content’s space while it loads, so nothing below it moves when it arrives.
-8. Mark the loading region `aria-busy="true"` and announce the result once through a `role="status"` region; the spinner itself is `role="status"` with the label "Loading".
+8. Mark the loading region `aria-busy="true"` and announce the result once through a `role="status"` region; the spinner itself is `role="status"` with the label “Loading”.
 9. A skeleton pulses; under reduced motion it is static.
-10. Never say "Please wait" or "Loading…" alone past 3 seconds. Say what is happening.
+10. Never say “Please wait” or “Loading…” alone past 3 seconds. Say what is happening.
 
 #### Copy
 
@@ -699,7 +699,7 @@ When part of the product stops working, the rest keeps working. Say what failed,
 
 - [Alert](feedback.md#alert) as `AlertBanner`: a lasting outage, across the top of the area it affects.
 - [Alert](feedback.md#alert) with `variant="destructive"`: a part that failed to load, in its place, with an `AlertAction` for Retry.
-- [Status](feedback.md#status): what each affected item is doing now (Paused, Not sent).
+- [Status](feedback.md#status): what each affected item is doing now (Paused, Sends when you reconnect).
 - [Spinner](feedback.md#spinner): inside Retry while it retries.
 - [Toast](feedback.md#toast): only when service comes back and something queued was sent.
 
@@ -709,7 +709,7 @@ When part of the product stops working, the rest keeps working. Say what failed,
 |---|---|---|---|
 | The connection (offline) | A warning banner at the top of the app | Reading everything already loaded; writing messages, which wait | The connection is back; queued messages are sent |
 | A provider | A warning banner over the sessions that use it; their status is Paused | Every session on another provider | The provider answers again |
-| A machine | Its row or card shows the error with Retry; its sessions show Not connected | Every other machine | It reconnects |
+| A machine | Its row or card shows the error with Retry; its sessions show Offline | Every other machine | It reconnects |
 | One part of a page | An inline destructive alert in that part, with Retry | The rest of the page | Retry succeeds |
 | Everything (the server is down) | A full-page error with Retry and the time of the next try | Nothing | The server answers |
 
@@ -719,12 +719,12 @@ When part of the product stops working, the rest keeps working. Say what failed,
 2. Never replace a page with an error when only a part of it failed. The parts that loaded stay on screen and usable.
 3. A lasting failure (offline, a provider down, a quota reached) gets an `AlertBanner variant="warning"` at the top of the area it affects, under the header. It names the cause and says what still works or what waits. It stays until the failure clears, and it has no close button.
 4. A part that failed to load shows an `Alert variant="destructive"` in its own place, sized to that part, with Retry as its `AlertAction`.
-5. Name the cause when it is known: the provider, the machine, the connection. "Network error" alone is not a cause.
-6. Keep what the person typed. A message written while offline waits in the conversation with a status that says when it will go ("Sends when you reconnect"); a form keeps its values.
+5. Name the cause when it is known: the provider, the machine, the connection. “Network error” alone is not a cause.
+6. Keep what the person typed. A message written while offline waits in the conversation with a status that says when it will go (“Sends when you reconnect”); a form keeps its values.
 7. Retry by itself with a growing interval (5 s, 10 s, 30 s, then every minute) for a connection or a provider, and say when the next try is if it is over 10 seconds away. A manual Retry is always there too.
 8. While retrying, show the spinner in the Retry button, not over the area.
-9. When the failure clears, remove the banner and the inline errors without a message. If something queued was sent, say so once with a toast ("2 messages sent").
-10. Mark affected items with their own status (`Status` Paused, Not sent), so a list read without the banner still says what is wrong.
+9. When the failure clears, remove the banner and the inline errors without a message. If something queued was sent, say so once with a toast (“2 messages sent”).
+10. Mark affected items with their own status (`Status` Paused, Offline, Sends when you reconnect), so a list read without the banner still says what is wrong.
 11. Use warning for a degraded state that will likely recover, destructive for a part that failed outright. Never both on one area.
 
 #### Copy
@@ -771,10 +771,10 @@ The line under it says how to change the model.
 The control is grey, and nothing says why.
 **Do**
 
-The ID reads at full contrast and copies in one click.
+The ID reads at full contrast.
 **Don't**
 
-A dimmed field is hard to read and looks broken.
+A dimmed field is hard to read.
 **Do**
 
 The menu lists only what this person can do.
@@ -825,18 +825,18 @@ A control the person can’t use right now is disabled, and the reason sits besi
 | Available | Normal | Yes | — |
 | Disabled until one change | 50% opacity, no hover | Yes, as unavailable, with the reason linked by `aria-describedby` | A line beside it |
 | Never available to this person | Not rendered | No | — |
-| Read-only value | Text at full contrast, selectable, with Copy | Yes | Only when it is not obvious ("Set by your admin") |
+| Read-only value | Text at full contrast, selectable, with Copy | Yes | Only when it is not obvious (“Set by your admin”) |
 | Busy while an action runs | The control’s own spinner | Yes | The -ing label |
 
 #### Behaviour rules
 
 1. If the person can never use a control (no permission, not in this plan, not on this platform), don’t render it. The first match wins: never → hide; after one change → disable; otherwise → enable.
-2. If one change makes it available, disable it, and put the reason beside it, saying what makes it available: "Stop the run to change the model". Link the reason to the control with `aria-describedby`.
-3. An icon-only control with no room for a line gives the reason in its tooltip: "Upload image · Not available for this model". Keep it focusable (`focusableWhenDisabled`) so the tooltip can be reached by keyboard.
+2. If one change makes it available, disable it, and put the reason beside it, saying what makes it available: “Stop the run to change the model”. Link the reason to the control with `aria-describedby`.
+3. An icon-only control with no room for a line gives the reason in its tooltip: “Upload image · Not available for this model”. Keep it focusable (`focusableWhenDisabled`) so the tooltip can be reached by keyboard.
 4. Don’t disable a form’s submit button for missing or invalid input; let it submit and show the errors.
 5. Show a value that can’t be changed as text, at full contrast, not as a disabled input. Keep it selectable and offer a `CopyButton` beside it.
 6. Use the code face for an ID, a path or a key, and cut a long one in the middle with `Truncate position="middle"` so its end stays.
-7. Say why a value is read-only only when it is not obvious: "Set by your admin", "Comes from `penguin.config.ts`".
+7. Say why a value is read-only only when it is not obvious: “Set by your admin”, “Comes from `penguin.config.ts`”.
 8. A whole page in a read-only mode (an archived session, a viewer’s access) gets one banner that says so, and its controls are hidden, not disabled one by one.
 9. Never dim status text or a status badge: status is information, not a control (DESIGN.md §Focus and state).
 10. Disabled is 50% opacity with no hover and no pointer events. Don’t invent another look for it.
@@ -906,7 +906,7 @@ The page shows the essentials; these are the complete rules, states, copy and re
 
 #### Summary
 
-Before asking "Are you sure?", ask whether the action can be undone. If it can, do it at once and offer Undo: a confirmation would slow down every use for a mistake that Undo already fixes. If it can’t, confirm once in an alert dialog that counts what will be lost and names the action on its button. Only when a great deal is lost at once (a workspace, every session of a project) ask the person to type its name.
+Before asking “Are you sure?”, ask whether the action can be undone. If it can, do it at once and offer Undo: a confirmation would slow down every use for a mistake that Undo already fixes. If it can’t, confirm once in an alert dialog that counts what will be lost and names the action on its button. Only when a great deal is lost at once (a workspace, every session of a project) ask the person to type its name.
 
 **Use when**
 
@@ -936,14 +936,14 @@ Before asking "Are you sure?", ask whether the action can be undone. If it can, 
 
 1. If the action can be undone, do it at once and show a toast with Undo (`duration: 10000`). Don’t ask first. The first match wins: can be undone → toast; can’t, much at once → type to confirm; can’t → alert dialog.
 2. Prefer making an action undoable (archive, a trash kept 30 days) over confirming it.
-3. If it can’t be undone, confirm in an `AlertDialog`. Its title is a question with the verb and the name: "Delete “Refactor auth”?". Its description counts what is lost ("Its 48 messages and 3 checkpoints will be deleted") and ends with "This can’t be undone."
-4. Name the confirm button with the verb and the object ("Delete session"), give it `variant="destructive"`, and put Cancel before it. Never Yes, No or OK.
+3. If it can’t be undone, confirm in an `AlertDialog`. Its title is a question with the verb and the name, such as Delete “Refactor auth”? Its description counts what is lost (“Its 48 messages and 3 checkpoints will be deleted”) and ends with “This can’t be undone.”
+4. Name the confirm button with the verb and the object (“Delete session”), give it `variant="destructive"`, and put Cancel before it. Never Yes, No or OK.
 5. Never open the dialog with focus on the destructive button, so Enter right after opening doesn’t delete. With a name to type, focus the field; otherwise focus the dialog itself (DESIGN.md §Focus and state). Escape and Cancel close it without acting.
 6. Ask the person to type the name only when much is lost at once: a workspace, a project, more than 10 items, or something other people use. Show the name to type in the code face in the label, and enable the destructive button only when it matches.
 7. Don’t ask for the name for a single ordinary item: it teaches people to type without reading.
-8. A bulk action says the count in its title ("Delete 12 sessions?"), not only in the description.
+8. A bulk action says the count in its title (“Delete 12 sessions?”), not only in the description.
 9. After the action, put focus on the next item in the list, or on the list if it is empty.
-10. Never confirm an action twice, and never confirm after the fact ("Deleted. Are you sure?").
+10. Never confirm an action twice, and never confirm after the fact (“Deleted. Are you sure?”).
 
 #### Copy
 
@@ -1030,14 +1030,14 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 #### Components used
 
 - [Status](feedback.md#status): `status` (`running`, `pending`, `success`, `warning`, `error`, `stopped`, `idle`) with the kit’s word or your own; `variant="dot"` beside a word that already says the state.
-- [Badge](data-display.md#badge): a count with a state on a group header or a tab ("1 waiting for approval").
+- [Badge](data-display.md#badge): a count with a state on a group header or a tab (“1 waiting for approval”).
 - [Spinner](feedback.md#spinner): inside Status for running; nowhere else for a state.
 
 #### States
 
 | State | `status` | Icon | Color | Word (en / zh) |
 |---|---|---|---|---|
-| Running | `running` | Spinner | Quiet (muted) | Running / 运行中 |
+| Running | `running` | Spinner | Quiet (muted; the dot variant is glacier, so it never reads as stopped) | Running / 运行中 |
 | Waiting for the person | `pending` | Hourglass | Warning | Waiting for approval / 待审批 |
 | Needs attention | `warning` | Triangle | Warning | Needs attention / 需要处理 |
 | Failed | `error` | Octagon | Destructive | Failed / 失败 |
@@ -1051,7 +1051,7 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 2. Put the color on the icon only; the word stays in the line’s muted ink (DESIGN.md §Color).
 3. Keep running work quiet: `running` takes no status hue. Color goes to states that need the person (`pending`, `warning`, `error`), and to `success` only where finishing is news.
 4. Use one word for a state everywhere it appears: the row, the group, the badge, the filter, the notification. Take it from the table above. For `pending` pass the word as children: the kit’s default is the shorter “Waiting”.
-5. A group (a project, a machine, a collapsed list) shows the most urgent state among its items, in this order: `pending`, `error`, `warning`, `running`, `stopped`, `success`, `idle`. Add the count when more than one item is in it ("2 waiting for approval").
+5. A group (a project, a machine, a collapsed list) shows the most urgent state among its items, in this order: `pending`, `error`, `warning`, `running`, `stopped`, `success`, `idle`. Add the count when more than one item is in it (“2 waiting for approval”).
 6. Animate only a state that is still changing: the spinner of `running`. Nothing else pulses or blinks.
 7. Use the dot variant only beside text that already names the state, or in a space too small for the icon; give a dot that stands alone an `aria-label`.
 8. Don’t turn a status into a filled badge in a list; a badge is for a count on a header or a tab.
@@ -1162,8 +1162,8 @@ A list is searched and filtered in place: results update as the person types, ev
 
 1. Filter the list in place as the person types, 150 ms after the last key. Don’t make them press Enter or open a results page.
 2. Search the product as a whole from the command palette (⌘K), not from a list’s own box.
-3. Show each applied filter as a chip with its own remove button, named as "Field: value" ("Status: Waiting for approval"). Never hide applied filters behind a button with a dot.
-4. When any query or filter applies, show Clear all and the count: "3 of 48 sessions". Announce the count through `role="status"`.
+3. Show each applied filter as a chip with its own remove button, named as “Field: value” (“Status: Waiting for approval”). Never hide applied filters behind a button with a dot.
+4. When any query or filter applies, show Clear all and the count: “3 of 48 sessions”. Announce the count through `role="status"`.
 5. Highlight the matched text in each result, with a neutral fill and medium weight, not a status color.
 6. Match without regard to case and accents, and on any word in the name, not only its start.
 7. With no results, show the empty state with the query in quotes and the filters, and one action: Clear filters if any apply, otherwise Clear search.
@@ -1258,7 +1258,7 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 - [Kbd](actions.md#kbd) and `KbdGroup`: keys in a tooltip, a button or the shortcut list.
 - `DropdownMenuShortcut` in a [Dropdown menu](overlays.md#dropdown-menu): keys in a menu item.
 - [Tooltip](overlays.md#tooltip): the name and keys of an icon-only control.
-- `formatHotkey` from [Hotkey input](forms.md#hotkey-input): prints `"mod+k"` as ⌘K or Ctrl+K for the platform.
+- `formatHotkey` from [Hotkey input](forms.md#hotkey-input): turns a stored `"shift+mod+o"` into the platform’s keys, in the stored order (⇧ ⌘ O on macOS, Shift Ctrl O elsewhere).
 - [Command](overlays.md#command) or a [Dialog](overlays.md#dialog): the list of every shortcut.
 
 #### States
@@ -1273,7 +1273,7 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 #### Behaviour rules
 
 1. Show the shortcut beside its action: `DropdownMenuShortcut` in a menu item, `Kbd` in the tooltip of an icon-only control, `Kbd` inside a pill or button that has one. Never only in the docs.
-2. Write keys for the platform with `formatHotkey`: ⌃ ⌥ ⇧ ⌘ in that order, with no separator, on macOS ("⇧⌘O"), "Ctrl+K" with a plus on Windows and Linux. Store shortcuts as `mod+k`.
+2. Write keys for the platform with `formatHotkey`: ⌘ on macOS, Ctrl on Windows and Linux. It keeps the stored order, so store modifiers in Apple’s order, ⌃ ⌥ ⇧ ⌘ (`shift+mod+o` shows ⇧⌘O). On macOS show the symbols with no separator; elsewhere join the keys with a plus (“Shift+Ctrl+O”).
 3. A global shortcut uses a modifier (⌘ or Ctrl, with ⇧ or ⌥ if needed). A single key (a letter, a digit, ?) works only while the focus is not in a text field, an editor or a terminal.
 4. Let the person turn single-key shortcuts off (WCAG 2.1.4 Character Key Shortcuts).
 5. Never take a key the browser, the OS, the editor or the terminal already uses: ⌘N, ⌘W, ⌘T, ⌘Q, ⌘L, ⌘R, ⌘U and ⌘, in the browser; Ctrl+C, Ctrl+D and Ctrl+Z in a terminal; ⌘P and ⌘F where the editor has them. Stop a run with Esc, not Ctrl+C.
@@ -1397,7 +1397,7 @@ People learn a feature when they need it, not before. The first run shows where 
 7. Never run a tour that steps through the page, dims it, or blocks it. A tip is non-modal and the page keeps working.
 8. Don’t show a tip while the person is typing, while a run is waiting for their approval, or in the first seconds of a view (wait until they pause).
 9. Every tip can be read again later in the docs; its Learn more links there. A tooltip only names the control.
-10. Never explain the obvious ("Click Send to send"). If a control needs a tip to be found, consider moving it first.
+10. Never explain the obvious (“Click Send to send”). If a control needs a tip to be found, consider moving it first.
 
 #### Copy
 
@@ -1440,7 +1440,7 @@ Group: General. Cut text where it says the least, and keep the whole of it one s
 The file names stay, so the rows can be told apart.
 **Don't**
 
-Every row is cut to the same start, and the file names are gone.
+Every row is cut at the end, where the file name is.
 **Do**
 
 The whole error, and the whole fix, can be read.
@@ -1502,9 +1502,9 @@ Text longer than its space is cut where it says the least, and the whole of it i
 #### Behaviour rules
 
 1. Cut a path, an ID, a URL, a branch or a key in the middle with `Truncate position="middle"`, so its end stays. For a path, keep the whole last segment (`tail="segment"`).
-2. Cut a name, a title or a model at the end with `Truncate`, and show the full text in a `Tooltip` on hover and on keyboard focus. Don’t add a tooltip when nothing is cut.
+2. Cut a name, a title or a model at the end with `Truncate`; it puts the full text in its `title` when cut. Where the name must also be reachable by keyboard, wrap it in a `Tooltip` and pass `title=""` so only one shows. Don’t add a tooltip when nothing is cut.
 3. Clamp prose to 3 to 6 lines with `ClampedText` and Show more, expanding in place. Don’t open a dialog to show the rest.
-4. Never cut an error, a warning or a button label. Let it wrap, at any width and in any language; a button may grow taller, not wider than its container.
+4. Never cut an error, a warning or a button label. Let it wrap, at any width and in any language; a button may grow taller, not wider than its container. A toast is the one exception: its title clamps at 3 lines and its description at 4, with the rest behind Details (DESIGN.md §Long content).
 5. Scroll a log, code, terminal output or a wide table sideways inside its own frame. Nothing makes the page itself scroll sideways (DESIGN.md §Long content).
 6. Offer Copy beside an ID, a key or a path that people paste elsewhere, so they never select a cut string.
 7. Give every flex child that holds text `min-w-0`, so it can shrink and cut instead of pushing its row wider.

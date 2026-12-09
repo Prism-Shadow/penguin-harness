@@ -13,9 +13,9 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const actions = [
-  { label: "New session", hotkey: "mod+n" },
+  { label: "New session", hotkey: "shift+mod+o" },
   { label: "Search", hotkey: "mod+k" },
-  { label: "Stop the run", hotkey: "escape" },
+  { label: "Plan mode", hotkey: "shift+tab" },
 ]
 
 export function PatternShortcutMenu() {

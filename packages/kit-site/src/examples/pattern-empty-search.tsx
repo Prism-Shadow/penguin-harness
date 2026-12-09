@@ -29,7 +29,7 @@ export function PatternEmptySearch() {
             <EmptyMedia variant="icon">
               <SearchXIcon />
             </EmptyMedia>
-            <EmptyTitle>No sessions match “{query.trim()}”</EmptyTitle>
+            <EmptyTitle>{`No sessions match “${query.trim()}”`}</EmptyTitle>
           </EmptyHeader>
           <EmptyContent>
             <Button variant="outline" size="sm" onClick={() => setQuery("")}>

@@ -29,7 +29,7 @@ export function PatternDestructiveTypeName() {
       <AlertDialogTrigger render={<Button variant="outline">Delete workspace</Button>} />
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete the workspace “{workspace}”?</AlertDialogTitle>
+          <AlertDialogTitle>{`Delete the workspace “${workspace}”?`}</AlertDialogTitle>
           <AlertDialogDescription>Its 12 sessions, 640 messages and every checkpoint will be deleted. This can’t be undone.</AlertDialogDescription>
         </AlertDialogHeader>
         <Field>

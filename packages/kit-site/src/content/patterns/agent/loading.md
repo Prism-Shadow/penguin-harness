@@ -35,14 +35,14 @@ How much a wait shows depends on how long it lasts. Under a second, show nothing
 
 1. Wait 1 second before showing any loading indicator. If the content arrives first, show nothing. Once shown, keep an indicator for at least 500 ms so it doesn’t flicker.
 2. For content whose layout is known (a list, a table, a card), draw a `Skeleton` in the same shape and the same height. For content whose layout is unknown, use a spinner centred in the reserved space.
-3. For an action, put the `Spinner` inside the control that started it (`data-icon="inline-start"`), change the label to the -ing form ("Saving…") and disable only that control. Leave the rest of the page usable.
+3. For an action, put the `Spinner` inside the control that started it (`data-icon="inline-start"`), change the label to the -ing form (“Saving…”) and disable only that control. Leave the rest of the page usable.
 4. Never cover a page, a form or a panel with an overlay spinner.
-5. Past 3 seconds, if the amount is known, show `Progress` with what is done and what is left ("1,240 of 3,000 files"); if the task has named steps, show `StagedProgress`. Add a line that says what is happening ("Indexing the workspace").
-6. Past 10 seconds, offer a way to leave ("Run in background") and keep the task running. When it finishes, tell the person with a toast that opens the result.
+5. Past 3 seconds, if the amount is known, show `Progress` with what is done and what is left (“1,240 of 3,000 files”); if the task has named steps, show `StagedProgress`. Add a line that says what is happening (“Indexing the workspace”).
+6. Past 10 seconds, offer a way to leave (“Run in background”) and keep the task running. When it finishes, tell the person with a toast that opens the result.
 7. Reserve the content’s space while it loads, so nothing below it moves when it arrives.
-8. Mark the loading region `aria-busy="true"` and announce the result once through a `role="status"` region; the spinner itself is `role="status"` with the label "Loading".
+8. Mark the loading region `aria-busy="true"` and announce the result once through a `role="status"` region; the spinner itself is `role="status"` with the label “Loading”.
 9. A skeleton pulses; under reduced motion it is static.
-10. Never say "Please wait" or "Loading…" alone past 3 seconds. Say what is happening.
+10. Never say “Please wait” or “Loading…” alone past 3 seconds. Say what is happening.
 
 ## Copy
 

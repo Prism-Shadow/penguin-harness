@@ -41,7 +41,7 @@ People learn a feature when they need it, not before. The first run shows where 
 7. Never run a tour that steps through the page, dims it, or blocks it. A tip is non-modal and the page keeps working.
 8. Don’t show a tip while the person is typing, while a run is waiting for their approval, or in the first seconds of a view (wait until they pause).
 9. Every tip can be read again later in the docs; its Learn more links there. A tooltip only names the control.
-10. Never explain the obvious ("Click Send to send"). If a control needs a tip to be found, consider moving it first.
+10. Never explain the obvious (“Click Send to send”). If a control needs a tip to be found, consider moving it first.
 
 ## Copy
 

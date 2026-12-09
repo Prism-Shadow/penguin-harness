@@ -33,8 +33,8 @@ A list is searched and filtered in place: results update as the person types, ev
 
 1. Filter the list in place as the person types, 150 ms after the last key. Don’t make them press Enter or open a results page.
 2. Search the product as a whole from the command palette (⌘K), not from a list’s own box.
-3. Show each applied filter as a chip with its own remove button, named as "Field: value" ("Status: Waiting for approval"). Never hide applied filters behind a button with a dot.
-4. When any query or filter applies, show Clear all and the count: "3 of 48 sessions". Announce the count through `role="status"`.
+3. Show each applied filter as a chip with its own remove button, named as “Field: value” (“Status: Waiting for approval”). Never hide applied filters behind a button with a dot.
+4. When any query or filter applies, show Clear all and the count: “3 of 48 sessions”. Announce the count through `role="status"`.
 5. Highlight the matched text in each result, with a neutral fill and medium weight, not a status color.
 6. Match without regard to case and accents, and on any word in the name, not only its start.
 7. With no results, show the empty state with the query in quotes and the filters, and one action: Clear filters if any apply, otherwise Clear search.
