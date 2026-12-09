@@ -244,6 +244,6 @@ describe("PermissionRule", () => {
     expect(el.querySelector('[data-slot="permission-rule-effect"]')!.textContent).toBe("Deny")
     const examples = el.querySelectorAll('[data-slot="permission-rule-example"]')
     expect(examples[0].textContent).toBe("Matches: git push origin main")
-    expect(examples[1].textContent).toBe("Doesn't match: git pull")
+    expect(examples[1].textContent).toBe("Doesn’t match: git pull")
   })
 })
