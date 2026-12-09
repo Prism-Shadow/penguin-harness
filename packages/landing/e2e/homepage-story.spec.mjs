@@ -4,7 +4,7 @@ for (const [lang, headline, subtitle, apps, steps] of [
   [
     "en",
     "From Vibe-Coding to Vibe-Finetuning",
-    "One base to manage and evolve every agent app. Dozens of times cheaper.",
+    "The unified self-evolving foundation for agent apps, dozens of times cheaper.",
     [
       "Competitor Watch",
       "Inventory",
@@ -21,7 +21,7 @@ for (const [lang, headline, subtitle, apps, steps] of [
   [
     "zh",
     "从 许愿式编程 到 许愿式调优",
-    "一个底座管理并进化所有 Agent 应用，成本降低几十倍",
+    "Agent 应用的统一自进化底座，成本降低几十倍",
     [
       "竞品监测",
       "库存管理",
@@ -50,8 +50,8 @@ for (const [lang, headline, subtitle, apps, steps] of [
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("PenguinHarness");
       await expect(page.locator(".hero-positioning")).toHaveText(headline);
       await expect(page.locator(".hero-automation")).toHaveText(subtitle);
-      // The cost claim is checkable: it links to the benchmark that measures it.
-      await expect(page.locator(".hero-automation a")).toHaveAttribute("href", /#benchmark$/);
+      // The tagline is plain text, with no link inside it.
+      await expect(page.locator(".hero-automation a")).toHaveCount(0);
       const backdrop = page.locator(".neon-bg");
       await expect(backdrop).toHaveCSS("pointer-events", "none");
       await expect(backdrop.locator(".neon-blob").first()).toHaveCSS("animation-name", "none");
@@ -79,7 +79,9 @@ for (const [lang, headline, subtitle, apps, steps] of [
       const appsDiagram = page.locator("#cases [data-story-diagram]");
       const platform = page.locator("#self-evolution [data-story-diagram]");
       await expect(page.locator("#cases h2")).toHaveText(
-        lang === "en" ? "Describe an app, then change it live" : "一句话生成小应用，改动即时生效",
+        lang === "en"
+          ? "Describe an agent app in a sentence, with hot reload"
+          : "一句话生成 Agent 应用，支持热更新",
       );
       await expect(platform.locator(".scene-workflow-pane")).toBeVisible();
       await expect(platform).not.toContainText("GDPEVO Essential");

@@ -58,10 +58,7 @@ export const en: Strings = {
       reachLead: "to ",
       reach: "Vibe-Finetuning",
     },
-    tagline: {
-      lead: "One base to manage and evolve every agent app. ",
-      cost: "Dozens of times cheaper.",
-    },
+    tagline: "The unified self-evolving foundation for agent apps, dozens of times cheaper.",
     downloadCta: "Download desktop",
     productHuntBadge: "PenguinHarness on Product Hunt",
     watcha: "Watcha",
@@ -200,8 +197,9 @@ export const en: Strings = {
       "An RSI toolkit changes your agent’s harness (its prompts and Skills) while the model stays fixed, and measures every change on a Benchmark.",
     evaluate: "Evaluate",
     optimize: "Optimize",
-    title: "Inside one round of self-evolution",
-    subtitle: "A Teacher Agent scores every case, then tunes the other agents' prompts and Skills.",
+    title: "A built-in multi-agent self-evolution workbench",
+    subtitle:
+      "An Optimizer dispatches parallel Evaluators to score every case, then rewrites the target agent's prompts and Skills, keeping only what scores higher.",
     nodeOptimizer: "Optimizer",
     nodeEvaluator: "Evaluator × N",
     nodeTarget: "Tested agent",
@@ -234,9 +232,9 @@ export const en: Strings = {
   },
 
   quickstart: {
-    title: "Install PenguinHarness",
+    title: "Install the desktop app in one step",
     subtitle:
-      "The desktop app works as soon as it's installed; the command line gives the Web UI or terminal.",
+      "The desktop app ships its own local server and full interface, ready once installed. On a server, one command installs it for the Web UI or terminal.",
     stepOne: "Step one",
     chooseInstall: "Choose an installation method",
     stepTwo: "Step two",
@@ -291,7 +289,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
 
   cases: {
     eyebrow: "Want an agent app of your own?",
-    os: "Describe an app, then change it live",
+    os: "Describe an agent app in a sentence, with hot reload",
     subtitle: [
       "Say what you need and the app lands in your App Center. Ask for a change and it hot-reloads, no restart.",
       "Share the ones you like on the app market.",
@@ -388,8 +386,8 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   pillars: {
-    title: "Lean agent architecture",
-    subtitle: "When an agent improves, its files change, not the model.",
+    title: "An extremely lightweight agent architecture",
+    subtitle: "An agent is a set of files. Self-evolution changes the files, never the model.",
     root: "PenguinHarness",
     diagramLabel:
       "PenguinHarness branches into AMSP, the Penguin SDK and Agent State, each leading to one card below",
@@ -416,8 +414,9 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   compare: {
-    title: "Every piece included",
-    subtitle: "An agent library runs only the loop that calls the model and its tools.",
+    title: "Every agent component, integrated",
+    subtitle:
+      "An agent library gives you only the loop that calls the model and its tools. PenguinHarness integrates the rest.",
     library: {
       name: "Agent library",
       mode: "You build each piece",
@@ -431,8 +430,8 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   scenarios: {
-    title: "Two agents in production",
-    subtitle: "Two companies had PenguinHarness build agents that now run in production.",
+    title: "Already in production at real companies",
+    subtitle: "Agents two companies built with PenguinHarness now run in production.",
     items: [
       {
         title: "Screening-report QC",
@@ -448,9 +447,9 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   benchmark: {
-    title: "Accuracy on par with Claude Code, OpenAI Codex, at a fraction of the cost",
+    title: "Dozens of times cheaper",
     subtitle:
-      "Each product runs on the model it is usually paired with; we compare accuracy, Tokens used and cost.",
+      "Accuracy on par with Claude Code and OpenAI Codex. Each product runs on the model it is usually paired with; we compare accuracy, Tokens used and cost.",
     higherBetter: "higher is better",
     lowerBetter: "lower is better",
     dimScore: "Accuracy",
@@ -479,7 +478,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   community: {
-    title: "Join the community",
+    title: "Join the community and explore the future of self-evolution",
     subtitle: "Ask a question, or open an Issue or a PR.",
     items: {
       discord: { name: "Discord", desc: "Talk with the team and other developers." },

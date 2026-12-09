@@ -59,11 +59,8 @@ export const zh = {
       reachLead: "到 ",
       reach: "许愿式调优",
     },
-    /** One short line; `cost` links to the benchmark section that measures it. */
-    tagline: {
-      lead: "一个底座管理并进化所有 Agent 应用，",
-      cost: "成本降低几十倍",
-    },
+    /** One short line under the positioning, in plain text. */
+    tagline: "Agent 应用的统一自进化底座，成本降低几十倍",
     downloadCta: "下载桌面版",
     productHuntBadge: "PenguinHarness Product Hunt 徽章",
     watcha: "观猹",
@@ -199,8 +196,9 @@ export const zh = {
       "RSI 工具包改的是 Agent 的 Harness，也就是它的提示词和 Skill，模型保持不动，每一处改动都在 Benchmark 上度量效果。",
     evaluate: "评估",
     optimize: "优化",
-    title: "一轮自进化如何运行",
-    subtitle: "Teacher Agent 逐题评估，再调优其他 Agent 的提示词与 Skill。",
+    title: "内置多 Agent 自进化工作台",
+    subtitle:
+      "Optimizer 并行派发多个 Evaluator 逐题打分，再改写被测 Agent 的提示词与 Skill，分数更高才保留。",
     nodeOptimizer: "Optimizer",
     nodeEvaluator: "Evaluator × N",
     nodeTarget: "被测 Agent",
@@ -238,8 +236,9 @@ export const zh = {
   },
 
   quickstart: {
-    title: "安装 PenguinHarness",
-    subtitle: "桌面版装好即用；命令行版装好后打开 Web 界面或在终端使用。",
+    title: "一键安装桌面版客户端",
+    subtitle:
+      "桌面版内置本地服务与完整界面，装好即用；服务器上也可以一行命令安装，再用 Web 界面或终端。",
     stepOne: "第一步",
     chooseInstall: "选择安装方式",
     stepTwo: "第二步",
@@ -289,7 +288,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   /** The home page's third question, an Agent app of your own (sections/cases.tsx). */
   cases: {
     eyebrow: "想要一个自己的 Agent 应用？",
-    os: "一句话生成小应用，改动即时生效",
+    os: "一句话生成 Agent 应用，支持热更新",
     subtitle: [
       "描述需求，应用直接装进应用中心；想改哪里接着说，热更新无需重启。",
       "做好的应用还能分享到应用市场。",
@@ -391,8 +390,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
    * both languages.
    */
   pillars: {
-    title: "精简 Agent 架构",
-    subtitle: "Agent 的进步靠改文件，模型不变。",
+    title: "极其轻量的 Agent 架构设计",
+    subtitle: "一个 Agent 就是一组文件，自进化只改文件，不动模型。",
     root: "PenguinHarness",
     diagramLabel: "PenguinHarness 分出 AMSP、Penguin SDK 和 Agent State 三支，各指向下方一张卡片",
     items: [
@@ -419,8 +418,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
 
   /** Building on an agent library against PenguinHarness (sections/compare.tsx). */
   compare: {
-    title: "组件一应俱全",
-    subtitle: "Agent 开发库只负责运行调用模型和工具的循环。",
+    title: "Agent 各个组件快速集成",
+    subtitle: "Agent 开发库只提供调用模型和工具的循环，其余组件 PenguinHarness 已经集成好。",
     library: {
       name: "Agent 开发库",
       mode: "每一块都自己搭",
@@ -434,8 +433,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   scenarios: {
-    title: "两个已上线的 Agent",
-    subtitle: "两家企业用 PenguinHarness 构建 Agent，已在生产中运行。",
+    title: "在真实企业场景已经落地",
+    subtitle: "两家企业用 PenguinHarness 构建的 Agent 已在生产环境中运行。",
     items: [
       {
         title: "体检报告质控",
@@ -451,8 +450,9 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   benchmark: {
-    title: "准确率比肩 Claude Code 与 OpenAI Codex，成本只要零头",
-    subtitle: "每个产品都跑在自己常用的模型上，我们对比准确率、Token 用量和成本。",
+    title: "成本只要几十分之一",
+    subtitle:
+      "准确率比肩 Claude Code 与 OpenAI Codex。每个产品都跑在自己常用的模型上，我们对比准确率、Token 用量和成本。",
     higherBetter: "越高越好",
     lowerBetter: "越低越好",
     dimScore: "准确率",
@@ -481,7 +481,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   community: {
-    title: "加入社区",
+    title: "加入社区，一起探索自进化的未来",
     subtitle: "有问题欢迎提问，或提交 Issue 与 PR。",
     items: {
       discord: { name: "Discord", desc: "和团队及其他开发者交流。" },
