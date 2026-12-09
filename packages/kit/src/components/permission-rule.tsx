@@ -67,13 +67,18 @@ function PermissionRuleEffect({ className, children, ...props }: React.Component
 }
 
 /** The pattern, verbatim and in mono: `Bash(npm test *)`, `WebFetch(domain:github.com)`. */
-function PermissionRulePattern({ className, ...props }: React.ComponentProps<"code">) {
+function PermissionRulePattern({ className, title, children, ...props }: React.ComponentProps<"code">) {
   return (
     <code
       data-slot="permission-rule-pattern"
-      className={cn("pk-permission-rule-pattern min-w-0 wrap-break-word", className)}
+      // One line, never broken inside a token; a pattern too long for it ends in an ellipsis and
+      // gives its full text on hover.
+      title={title ?? (typeof children === "string" ? children : undefined)}
+      className={cn("pk-permission-rule-pattern block min-w-0 truncate", className)}
       {...props}
-    />
+    >
+      {children}
+    </code>
   )
 }
 
