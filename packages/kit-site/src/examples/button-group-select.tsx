@@ -14,41 +14,40 @@ import {
   SelectTrigger,
 } from "@prismshadow/penguin-kit"
 
-const CURRENCIES = [
-  { label: "US Dollar", value: "$" },
-  { label: "Euro", value: "€" },
-  { label: "British Pound", value: "£" },
+const MACHINES = [
+  { label: "This Mac", value: "local" },
+  { label: "Build server", value: "build" },
+  { label: "GPU box", value: "gpu" },
 ]
 
 export default function ButtonGroupSelect() {
-  const [currency, setCurrency] = React.useState("$")
+  const [machine, setMachine] = React.useState("local")
 
   return (
     <ButtonGroup>
       <ButtonGroup>
         <Select
-          items={CURRENCIES}
-          value={currency}
-          onValueChange={(value) => setCurrency(value as string)}
+          items={MACHINES}
+          value={machine}
+          onValueChange={(value) => setMachine(value as string)}
         >
-          <SelectTrigger className="font-mono" aria-label="Currency">
-            {currency}
+          <SelectTrigger aria-label="Machine">
+            {MACHINES.find((item) => item.value === machine)?.label}
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false} align="start">
             <SelectGroup>
-              {CURRENCIES.map((item) => (
+              {MACHINES.map((item) => (
                 <SelectItem key={item.value} value={item.value}>
-                  {item.value}{" "}
-                  <span className="text-muted-foreground">{item.label}</span>
+                  {item.label}
                 </SelectItem>
               ))}
             </SelectGroup>
           </SelectContent>
         </Select>
-        <Input placeholder="10.00" pattern="[0-9]*" />
+        <Input placeholder="pnpm test" className="font-mono" aria-label="Command" />
       </ButtonGroup>
       <ButtonGroup>
-        <Button aria-label="Send" size="icon" variant="outline">
+        <Button aria-label="Run" size="icon" variant="outline">
           <ArrowRightIcon />
         </Button>
       </ButtonGroup>

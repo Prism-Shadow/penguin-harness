@@ -13,30 +13,10 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const tableData = [
-  {
-    id: "1",
-    name: "Sarah Chen",
-    email: "sarah.chen@example.com",
-    role: "Owner",
-  },
-  {
-    id: "2",
-    name: "Marcus Rodriguez",
-    email: "marcus.rodriguez@example.com",
-    role: "Member",
-  },
-  {
-    id: "3",
-    name: "Priya Patel",
-    email: "priya.patel@example.com",
-    role: "Member",
-  },
-  {
-    id: "4",
-    name: "David Kim",
-    email: "david.kim@example.com",
-    role: "Viewer",
-  },
+  { id: "1", name: "Fix the flaky upload test", machine: "This Mac", cost: "$0.42" },
+  { id: "2", name: "Refactor auth", machine: "Build server", cost: "$1.18" },
+  { id: "3", name: "Update the changelog", machine: "This Mac", cost: "$0.07" },
+  { id: "4", name: "Train the ranking model", machine: "GPU box", cost: "$3.65" },
 ]
 
 export function CheckboxInTable() {
@@ -77,9 +57,9 @@ export function CheckboxInTable() {
               onCheckedChange={handleSelectAll}
             />
           </TableHead>
-          <TableHead>Name</TableHead>
-          <TableHead>Email</TableHead>
-          <TableHead>Role</TableHead>
+          <TableHead>Session</TableHead>
+          <TableHead>Machine</TableHead>
+          <TableHead className="text-right">Cost</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -100,8 +80,8 @@ export function CheckboxInTable() {
               />
             </TableCell>
             <TableCell className="font-medium">{row.name}</TableCell>
-            <TableCell>{row.email}</TableCell>
-            <TableCell>{row.role}</TableCell>
+            <TableCell>{row.machine}</TableCell>
+            <TableCell className="text-right tabular-nums">{row.cost}</TableCell>
           </TableRow>
         ))}
       </TableBody>
