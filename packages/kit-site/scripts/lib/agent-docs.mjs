@@ -227,8 +227,8 @@ export async function designMarkdown(page, design, { origin = "", lang = "en", k
   if (!src) return null
   const withIndex = src
     .replace(/<DesignIndex\s*\/>/g, () => designIndexMarkdown(design, lang, origin))
-    .replace(/<Glossary\s*\/>/g, () => glossaryMarkdown(lang))
-    .replace(/<GlossaryTypography\s*\/>/g, () => glossaryTypographyMarkdown())
+    // The page shows the terms alone; agents also get the Chinese typography rules with their checks.
+    .replace(/<Glossary\s*\/>/g, () => `${glossaryMarkdown(lang)}\n\n## ${lang === "zh" ? "中文排版" : "Chinese typography"}\n\n${glossaryTypographyMarkdown()}`)
   return pageMarkdown({ src: withIndex, zhSrc: withIndex }, { origin, lang, kitStrings }).replace(/^# .*\n\n(.*\n\n)?/, head)
 }
 
@@ -250,7 +250,7 @@ function glossaryMarkdown(lang) {
   return `${head}\n${rows.join("\n")}`
 }
 
-/** The glossary's Chinese typography rules (`<GlossaryTypography />`), each with its check. */
+/** The glossary's Chinese typography rules, each with its check (in the Terminology page's `.md`). */
 function glossaryTypographyMarkdown() {
   const g = JSON.parse(fs.readFileSync(path.join(siteDir, "content/glossary.json"), "utf8"))
   return g.typography.map((r) => `- ${r.rule} (${r.check})`).join("\n")

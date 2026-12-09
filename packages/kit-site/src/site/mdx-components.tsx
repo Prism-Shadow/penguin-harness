@@ -6,7 +6,7 @@ import { CodeView } from "./code"
 import { Palette } from "../pages/colors"
 import { DesignIndex } from "./design-index"
 import { FullRules } from "./full-rules"
-import { Glossary, GlossaryTypography } from "./glossary-view"
+import { Glossary } from "./glossary-view"
 import { SpringCurves, SpringRace } from "./motion-viz"
 import { ComponentPreview } from "./component-preview"
 import { useScrollFocusable } from "./scroll-focus"
@@ -174,7 +174,6 @@ export const mdxComponents = {
   Palette,
   SpringCurves,
   Glossary,
-  GlossaryTypography,
   SpringRace,
   h2: heading(2),
   h3: heading(3),

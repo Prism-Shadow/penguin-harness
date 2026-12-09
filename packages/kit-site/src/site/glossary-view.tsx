@@ -47,11 +47,38 @@ const copy = {
 
 const fold = (s: string) => s.toLowerCase().normalize("NFKC")
 
+const cjk = /[\u3400-\u9fff]/
+
 /**
- * The Terminology page's table, from content/glossary.json: each term's English and Chinese, what
- * it means, the Chinese variants the checker rejects, and its status. A search box matches either
- * language, the context, the notes and the rejected variants; the status filter narrows to approved,
- * pending (a ruling the user has not made) or proposed terms.
+ * A rejected variant's label, split into the Chinese words that are wrong and the English that
+ * qualifies them: "对话 / 聊天 for a session" → words 对话, 聊天 and "for a session"; "Plan 模式 /
+ * 规划模式" keeps the capitalized Latin word that belongs to the term; "bare 提示 (means hint)" →
+ * 提示 and "bare (means hint)".
+ */
+export function splitForbidden(label: string): { words: string[]; qualifier: string } {
+  const paren = label.match(/\s*(\([^)]*\))\s*$/)
+  const main = paren ? label.slice(0, paren.index) : label
+  const tokens = main.trim().split(/\s+/)
+  const first = tokens.findIndex((t) => cjk.test(t))
+  if (first < 0) return { words: [label], qualifier: "" }
+  let last = tokens.length - 1
+  while (!cjk.test(tokens[last])) last--
+  const start = first > 0 && /^[A-Z][A-Za-z]*$/.test(tokens[first - 1]) ? first - 1 : first
+  const words = tokens
+    .slice(start, last + 1)
+    .join(" ")
+    .split(/\s*\/\s*/)
+    .filter(Boolean)
+  const qualifier = [...tokens.slice(0, start), ...tokens.slice(last + 1), paren?.[1] ?? ""].filter(Boolean).join(" ")
+  return { words, qualifier }
+}
+
+/**
+ * The Terminology page's list, from content/glossary.json: each term's English and Chinese, the
+ * Chinese variants the copy check rejects (struck through; the English that qualifies them stays
+ * plain, and the Chinese page leaves it out), and a badge on a term that is not approved yet. What
+ * a term means and the notes behind it are in the page's `.md`. A search box matches either
+ * language and the rejected variants; the status filter narrows to approved, pending or proposed.
  */
 export function Glossary() {
   const { lang } = usePrefs()
@@ -62,7 +89,7 @@ export function Glossary() {
   const shown = terms.filter(
     (term) =>
       (status === "all" || term.status === status) &&
-      (!q || fold([term.en, term.zh, term.context, term.notes, ...(term.forbidden ?? []).map((f) => f.label)].join(" ")).includes(q))
+      (!q || fold([term.en, term.zh, ...(term.forbidden ?? []).map((f) => f.label)].join(" ")).includes(q))
   )
   return (
     <div className="my-6 flex flex-col gap-4" data-glossary>
@@ -88,7 +115,7 @@ export function Glossary() {
       {shown.length ? (
         <ul className="border-t">
           {shown.map((term) => (
-            <li key={term.id} id={`term-${term.id}`} className="grid gap-x-6 gap-y-1 border-b py-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
+            <li key={term.id} id={`term-${term.id}`} className="grid gap-x-6 gap-y-1.5 border-b py-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
               <div className="flex min-w-0 flex-col">
                 <span lang="en" className="font-medium wrap-break-word">
                   {term.en}
@@ -103,28 +130,34 @@ export function Glossary() {
                   </Badge>
                 ) : null}
               </div>
-              <div className="flex min-w-0 flex-col gap-1.5 text-sm leading-relaxed">
-                {term.context ? (
-                  <p lang="en" className="text-muted-foreground">
-                    {term.context}
-                  </p>
-                ) : null}
-                {term.forbidden?.length ? (
-                  <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <span className="text-muted-foreground">{t.not}</span>
-                    {term.forbidden.map((f) => (
-                      <span key={f.label} className="inline-flex items-baseline gap-1">
-                        <XIcon aria-hidden className="text-destructive size-3.5 shrink-0 translate-y-0.5" />
-                        <span lang="zh-CN" className="line-through decoration-1">
-                          {f.label}
-                        </span>
-                        {f.anywhere ? <span className="text-muted-foreground">({t.anywhere})</span> : null}
-                      </span>
-                    ))}
-                  </p>
-                ) : null}
-                {term.notes ? <p lang="en">{term.notes}</p> : null}
-              </div>
+              {term.forbidden?.length ? (
+                <div className="flex min-w-0 flex-col gap-1 text-sm leading-relaxed sm:pt-0.5">
+                  <span className="text-muted-foreground">{t.not}</span>
+                  <ul className="flex flex-col gap-1">
+                    {term.forbidden.map((f) => {
+                      const { words, qualifier } = splitForbidden(f.label)
+                      return (
+                        <li key={f.label} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          {words.map((w) => (
+                            <span key={w} className="inline-flex items-baseline gap-1">
+                              <XIcon aria-hidden className="text-destructive size-3.5 shrink-0 translate-y-0.5" />
+                              <del lang="zh-CN" className="decoration-1">
+                                {w}
+                              </del>
+                            </span>
+                          ))}
+                          {qualifier && lang === "en" ? (
+                            <span lang="en" className="text-muted-foreground">
+                              {qualifier}
+                            </span>
+                          ) : null}
+                          {f.anywhere ? <span className="text-muted-foreground">({t.anywhere})</span> : null}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -137,19 +170,5 @@ export function Glossary() {
         </Empty>
       )}
     </div>
-  )
-}
-
-/** The Chinese typography rules of the glossary, each with what checks it. */
-export function GlossaryTypography() {
-  return (
-    <ul className="my-4 border-t" data-glossary-typography>
-      {glossary.typography.map((r) => (
-        <li key={r.id} lang="en" className="border-b py-3 text-[15px]">
-          {r.rule}
-          <span className="text-muted-foreground mt-1 block text-sm">{r.check}</span>
-        </li>
-      ))}
-    </ul>
   )
 }
