@@ -164,6 +164,17 @@ function VideoMedia({ className, onClick, ...props }: React.ComponentProps<"vide
       rate: v.playbackRate,
     }))
   }
+  // Metadata can arrive before React listens (a cached file, a fast disk): read what is there.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  React.useEffect(() => {
+    const v = video.current
+    if (!v) return
+    if (v.error) setState((s) => ({ ...s, status: "error" }))
+    else if (v.readyState >= 1) {
+      setState((s) => ({ ...s, status: "ready" }))
+      sync()
+    }
+  }, [])
   return (
     <>
       <video
