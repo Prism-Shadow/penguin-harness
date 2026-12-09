@@ -35,6 +35,7 @@ The name gives the material: an emperor penguin on the ice. That means snow and 
 | `brand-ink` | `oklch(0.56 0.12 70)` | gold | Gold when it has to be read as text or an icon on light |
 | Glacier `ring` / `info` | hue 248 | hue 248 | Focus and information |
 | `success` / `warning` / `destructive` | hues 162 / 52 / 25 | lighter | Status only, never decoration |
+| `chart-1`…`chart-5` | glacier 248, teal 195, violet 292, magenta 340, slate 258 | lighter | Chart series. Cool and off the brand and status hues, so a chart is never the largest gold area; a live series takes `brand` explicitly |
 
 Rules:
 
@@ -50,7 +51,7 @@ Rules:
 |---|---|---|---|
 | Display | Mona Sans, width 112% | 36–48 / 1.1 | 600 |
 | Title | Mona Sans, width 110% | 20–24 / 1.25 | 600 |
-| Heading (card, dialog) | Mona Sans, width 110% | 15–16 / 1.35 | 600 |
+| Heading (card 15, dialog and sheet 16) | Mona Sans, width 110% | 15–16 / 1.35 | 600 |
 | Body | Mona Sans | 15–16 / 1.65 | 400 |
 | UI | Mona Sans | 14 / 1.45 | 400 / 500 |
 | Dense UI (lists, menus, tables) | Mona Sans | 13 / 1.4 | 400 / 500 |

@@ -185,11 +185,14 @@
   --info: oklch(0.53 0.14 248);
   --info-foreground: oklch(0.985 0.005 248);
 
+  /* Series colours stay cool and off the status and brand hues (gold 82, warning 52,
+     destructive 25, success 162): a chart is the largest coloured area in the product, so gold
+     is never a series (DESIGN.md principle 4). Mark a live series with --brand explicitly. */
   --chart-1: oklch(0.56 0.14 248);
-  --chart-2: oklch(0.72 0.15 82);
-  --chart-3: oklch(0.6 0.12 175);
-  --chart-4: oklch(0.58 0.16 310);
-  --chart-5: oklch(0.65 0.16 40);
+  --chart-2: oklch(0.62 0.11 195);
+  --chart-3: oklch(0.54 0.17 292);
+  --chart-4: oklch(0.6 0.17 340);
+  --chart-5: oklch(0.6 0.04 258);
 
   --sidebar: oklch(0.968 0.005 252);
   --sidebar-foreground: var(--foreground);
@@ -248,10 +251,10 @@
   --info-foreground: oklch(0.18 0.03 248);
 
   --chart-1: oklch(0.7 0.13 248);
-  --chart-2: oklch(0.8 0.14 84);
-  --chart-3: oklch(0.72 0.11 175);
-  --chart-4: oklch(0.7 0.14 310);
-  --chart-5: oklch(0.74 0.14 40);
+  --chart-2: oklch(0.76 0.1 195);
+  --chart-3: oklch(0.7 0.14 292);
+  --chart-4: oklch(0.72 0.14 340);
+  --chart-5: oklch(0.72 0.035 258);
 
   --sidebar: oklch(0.183 0.015 258);
   --sidebar-accent: oklch(0.255 0.018 258);
