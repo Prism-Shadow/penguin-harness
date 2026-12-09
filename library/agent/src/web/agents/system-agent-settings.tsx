@@ -3,9 +3,8 @@ import { useNavigate } from "react-router";
 import type { AgentConfigResponse } from "@prismshadow/penguin-library-agent/types";
 import { AppTileIcon, Button, ListRow, Pill, SettingsList } from "@prismshadow/penguin-ui";
 import {
+  appArtOfEntry,
   appIdOf,
-  appMarkOf,
-  glyphOf,
   localizedText,
   S,
   useRestoreApp,
@@ -40,19 +39,13 @@ export function SystemAgentApps() {
       <SettingsList label={S.agentPlugins.subPages.workbenches} empty={S.agent.systemAppsEmpty}>
         {apps.map((app) => {
           const title = localizedText(locale, app.title, app.titleZh);
-          const appId = appIdOf({ workbenchId: app.key, system: true });
+          const entry = { workbenchId: app.key, system: true };
           return (
             <ListRow
               key={app.key}
               as="li"
               leading={
-                <AppTileIcon
-                  glyph={glyphOf(app.icon)}
-                  appId={appId}
-                  hue={appMarkOf(appId).hue}
-                  ink={appMarkOf(appId).ink}
-                  size={MARK_PX}
-                />
+                <AppTileIcon appId={appIdOf(entry)} art={appArtOfEntry(entry)} size={MARK_PX} />
               }
               title={title}
               titleTrail={<Pill>{S.agent.systemAppTag}</Pill>}

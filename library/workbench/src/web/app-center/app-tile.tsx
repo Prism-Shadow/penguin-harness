@@ -28,10 +28,11 @@
  * (`AppIconShape`), whose corner scales with the icon, so a folder's previews are the outline of
  * the icons they grow into when it opens.
  *
- * Every icon is the one app tile (`AppTileIcon`, the app's mark on its tile of the calm palette),
- * so the grid reads as one set. An app's own icon is an image from the URL the server serves it
- * at under a sandboxing policy, never markup put into the page, and is the mark only when it is a
- * monochrome SVG; otherwise, or when it fails to load, the app's glyph or the default app icon is.
+ * Every icon is the one app tile (`AppTileIcon`, the app's artwork on its tile of the calm
+ * palette), so the grid reads as one set. An app the registry does not draw may bring its own
+ * icon, an image from the URL the server serves it at under a sandboxing policy, never markup put
+ * into the page, which is its mark only when it is a monochrome SVG; otherwise, or when it fails
+ * to load, the default app icon is.
  */
 import type { DragEvent as ReactDragEvent, ReactNode } from "react";
 import {
@@ -47,7 +48,7 @@ import {
   LaunchTile,
   UpdateDot,
 } from "@prismshadow/penguin-ui";
-import { S, appGlyphOf, appIdOf, appMarkOf, toneInk } from "@prismshadow/penguin-web/internal";
+import { S, appArtOfEntry, appIdOf, toneInk } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut, Side } from "./arrangement";
 
@@ -79,12 +80,11 @@ export interface TileDragProps {
 
 /**
  * The app's icon, on the one app tile every app shares in the App Center (the UI package's
- * `AppTileIcon`), in the app's tile and ink from the shared app marks (lib/app-marks.ts): its own
- * image as the mark when that is a monochrome SVG, masked in the mark's colour; else — a coloured
- * or raster image, none, or one that fails to load — the app's glyph (`appGlyphOf`: a system
- * app's page glyph, its mapped glyph, else the default app icon), the same glyph the sidebar
- * draws on its disc and the docks draw bare. The tile is cut to the app icon shape at its size, so a small icon is the same
- * outline as a full one.
+ * `AppTileIcon`): the app's artwork from the shared registry (lib/app-marks.ts), the same drawing
+ * the sidebar shows in its disc; for an app the registry does not draw, its own image when that is
+ * a monochrome SVG, masked in the default tile's ink, else — a coloured or raster image, none, or
+ * one that fails to load — the default app icon. The tile is cut to the app icon shape at its
+ * size, so a small icon is the same outline as a full one.
  */
 interface TileOwner {
   id: string;
@@ -96,19 +96,16 @@ export function TileIcon({
   owner,
   size = ICON_PX,
 }: {
-  /** What draws it: the app's icon, else its glyph. */
+  /** What draws it: the app's artwork, else its own monochrome icon, else the default. */
   shortcut: Pick<LocatedShortcut, "workbenchId" | "icon" | "system" | "plugin">;
   size?: number;
   owner?: TileOwner | undefined;
 }) {
-  const appId = appIdOf(shortcut);
   const icon = (
     <AppTileIcon
-      appId={appId}
+      appId={appIdOf(shortcut)}
       size={size}
-      hue={appMarkOf(appId).hue}
-      ink={appMarkOf(appId).ink}
-      glyph={appGlyphOf(shortcut)}
+      art={appArtOfEntry(shortcut)}
       image={shortcut.icon ?? null}
     />
   );

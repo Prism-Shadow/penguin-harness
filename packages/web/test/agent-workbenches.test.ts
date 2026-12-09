@@ -174,13 +174,13 @@ it("leads the row with the workbench's own monochrome icon, masked on the app ti
   );
   expect(tile.querySelector("svg")).toBeNull();
 });
-it("leads the row with the anvil tile when the workbench's icon is a coloured picture", async () => {
+it("leads the row with the default app icon when the workbench's icon is a coloured picture", async () => {
   await open([], { icon: { url: "/api/icons/support.png?rev=1", tint: false } });
   const tile = row().querySelector("[data-app-tile]")!;
   expect(tile.querySelector("img")).toBeNull();
-  expect(tile.querySelector("svg")).not.toBeNull();
+  expect(tile.querySelector("[data-app-art]")).not.toBeNull();
 });
-it("leads the row with the anvil tile when the workbench names no icon", async () => {
+it("leads the row with the default app icon when the workbench names no icon", async () => {
   await open();
   expect(row().querySelector("img")).toBeNull();
 });

@@ -2,19 +2,21 @@
 /**
  * The three forms of an app's icon (src/components/icons/app-tile-icon/) on a real page
  * (test/helpers/dom.ts) — the App Center's tile (AppTileIcon), the sidebar's round mark
- * (AppFaviconIcon) and the bare glyph (AppGlyphIcon).
+ * (AppFaviconIcon) and the bare glyph (AppGlyphIcon) — drawn from the artwork registry.
  *
- * - Given a saturated or graphite tile, the tile draws the glyph white on that tile's two stops;
- *   given a light tile (white, silver), it draws the glyph in the app's ink instead; each with
- *   the shadow its size takes: the spread one at home-screen size, the tight one at a row's.
- * - Given the same glyph, the bare form draws it with no background and no colour of its own, and
- *   the round form draws it on a disc of the same tile in the same colour: one app, one tile and
- *   one glyph on its tile and its sidebar mark.
- * - Given no glyph, every form draws the default app icon, with no text; with no tile either, the
- *   tile and the mark take the default's white tile with the blue ink; a coloured picture gives
- *   way to it too.
- * - Given a monochrome image, the image is the mark, masked in the mark's colour; given a coloured
- *   or raster image, the glyph stands in; given an image that fails to load, the glyph stands in.
+ * - Given an app's artwork, the tile draws that drawing on the artwork's tile, lit from above:
+ *   on a light tile the body takes the app's ink, on a graphite or saturated tile it is white;
+ *   each with the shadow its size takes, the spread one at home-screen size, the tight one at a
+ *   row's.
+ * - Given the same artwork, the round mark draws it on a disc of the same tile, without the fine
+ *   marks that would blur at a row's size, and the bare form draws the app's line glyph with no
+ *   background and no colour of its own: one app, one drawing on its tile and its sidebar mark.
+ * - Given no artwork, every form draws the default app icon, with no text, on the default's white
+ *   tile; a third party's monochrome image is its mark on that tile instead, masked in the
+ *   default ink, and the default artwork stands in for a coloured picture or an image that fails
+ *   to load.
+ * - The registry draws our apps by app id and our plugins by package name, scoped or short; a
+ *   name it does not know, or another scope's, has no artwork.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { act, createElement as h } from "react";
@@ -22,13 +24,39 @@ import { AppTileIcon } from "../src/components/icons/app-tile-icon/app-tile-icon
 import { AppGlyphIcon } from "../src/components/icons/app-tile-icon/app-glyph-icon";
 import { AppFaviconIcon } from "../src/components/icons/app-tile-icon/app-favicon-icon";
 import {
+  DEFAULT_APP_ART,
   DEFAULT_APP_GLYPH,
   DEFAULT_APP_HUE,
 } from "../src/components/icons/app-tile-icon/default-app-icon";
+import {
+  appArtOf,
+  pluginArtOf,
+} from "../src/components/icons/app-tile-icon/app-art-registry";
+import type { AppArt } from "../src/components/icons/app-tile-icon/app-art";
 import { ICONS } from "../src/components/icons/icons";
 import { mount, unmountAll } from "./helpers/dom";
 
 afterEach(unmountAll);
+
+const art = (id: string): AppArt => appArtOf(id)!;
+
+/** The paths of the artwork an element draws, bottom to top. */
+const drawn = (el: Element) =>
+  [...el.querySelectorAll("[data-app-art] path")].map((p) => p.getAttribute("d"));
+
+/** The paths an artwork draws: all of them, or the round mark's without the fine marks. */
+const layersOf = (a: AppArt, compact = false) =>
+  a.layers.filter((layer) => !(compact && layer.fine)).map((layer) => layer.d);
+
+/** The paint of the first drawn layer of a role. */
+const paintOf = (el: Element, role: string) => {
+  const path = el.querySelector<SVGPathElement>(`[data-art-role="${role}"]`)!;
+  const ref = /url\("?#([^")]+)"?\)/.exec(path.style.fill)?.[1];
+  if (ref === undefined) return path.style.fill || path.style.stroke;
+  return [...el.querySelectorAll(`[id="${ref}"] stop`)]
+    .map((stop) => (stop as SVGStopElement).style.stopColor)
+    .join(" | ");
+};
 
 async function tile(props: Parameters<typeof AppTileIcon>[0]) {
   const { container } = await mount(h(AppTileIcon, props));
@@ -36,159 +64,136 @@ async function tile(props: Parameters<typeof AppTileIcon>[0]) {
 }
 
 describe("AppTileIcon", () => {
-  it("draws the glyph white on a saturated tile's two stops", async () => {
-    const el = await tile({ glyph: ICONS.gauge, hue: "green", ink: "amber", size: 56 });
+  it("draws the app's artwork on its tile's two stops, at home-screen size", async () => {
+    const el = await tile({ art: art("plugins"), size: 56 });
     expect(el.dataset.appHue).toBe("green");
     expect(el.getAttribute("aria-hidden")).toBe("true");
     expect(el.style.width).toBe("56px");
     expect(el.style.background).toContain("var(--ui-app-hue-green-top)");
     expect(el.style.background).toContain("var(--ui-app-hue-green-bottom)");
-    expect(el.style.color).toBe("var(--ui-app-tile-ink)");
     expect(el.style.boxShadow).toBe("var(--ui-app-tile-shadow)");
-    const svg = el.querySelector("svg")!;
-    expect(el.innerHTML).toContain(`d="${ICONS.gauge}"`);
-    // The mark sits well inside the tile, as on a phone's home screen.
-    expect(Number(svg.getAttribute("width"))).toBeLessThan(56 / 2);
+    expect(drawn(el)).toEqual(layersOf(art("plugins")));
+    // The drawing fills the tile's middle, as a phone's icon fills its mask.
+    const svg = el.querySelector("[data-app-art]")!;
+    expect(Number(svg.getAttribute("width"))).toBeGreaterThan(56 / 2);
+    expect(Number(svg.getAttribute("width"))).toBeLessThan(56);
   });
 
-  it("draws the glyph in the app's ink on a light tile, and white on graphite", async () => {
-    const white = await tile({ glyph: ICONS.gauge, hue: "white", ink: "green", size: 56 });
-    expect(white.style.background).toContain("var(--ui-app-hue-white-top)");
-    expect(white.style.color).toBe("var(--ui-app-ink-green)");
-    const silver = await tile({ glyph: ICONS.gauge, hue: "silver", ink: "amber", size: 56 });
-    expect(silver.style.color).toBe("var(--ui-app-ink-amber)");
-    const graphite = await tile({ glyph: ICONS.gauge, hue: "graphite", ink: "amber", size: 56 });
-    expect(graphite.style.color).toBe("var(--ui-app-tile-ink)");
+  it("lights the body in the app's ink on a light tile, and white on a saturated or graphite one", async () => {
+    const light = await tile({ art: art("usage"), size: 56 });
+    expect(paintOf(light, "body")).toContain("var(--ui-app-ink-green)");
+    const saturated = await tile({ art: art("builtin-browser"), size: 56 });
+    expect(paintOf(saturated, "body")).toContain("var(--ui-app-tile-ink)");
+    expect(paintOf(saturated, "body")).not.toContain("--ui-app-ink-");
+    const graphite = await tile({ art: art("terminal"), size: 56 });
+    expect(graphite.dataset.appHue).toBe("graphite");
+    expect(paintOf(graphite, "body")).toContain("var(--ui-app-tile-ink)");
   });
 
-  it("takes the tight shadow and a mark still large enough to read at a row's size", async () => {
-    const el = await tile({ glyph: ICONS.terminalPrompt, hue: "graphite", size: 16 });
+  it("takes the tight shadow at a row's size", async () => {
+    const el = await tile({ art: art("terminal"), size: 16 });
     expect(el.style.boxShadow).toBe("var(--ui-app-tile-shadow-sm)");
-    expect(Number(el.querySelector("svg")!.getAttribute("width"))).toBe(10);
   });
 
-  it("masks a monochrome image in the ink, and draws the glyph for a coloured one", async () => {
-    const mono = await tile({
-      glyph: ICONS.puzzle,
-      hue: "blue",
-      image: { url: "/api/icons/mono.svg", tint: true },
-    });
-    // The mask is the span around the image's error watcher.
-    const mask = mono.querySelector<HTMLElement>("img[hidden]")!.parentElement!;
-    expect(mask.style.backgroundColor).toBe("currentcolor");
-    expect(mask.style.maskImage || mask.getAttribute("style")).toContain("/api/icons/mono.svg");
-    expect(mono.querySelector("svg")).toBeNull();
-
-    const coloured = await tile({
-      glyph: ICONS.puzzle,
-      hue: "blue",
-      image: { url: "/api/icons/photo.png", tint: false },
-    });
-    expect(coloured.querySelector("img")).toBeNull();
-    expect(coloured.innerHTML).toContain(`d="${ICONS.puzzle}"`);
-  });
-
-  it("falls back to the glyph when the monochrome image does not load", async () => {
-    const el = await tile({
-      glyph: ICONS.puzzle,
-      hue: "blue",
-      image: { url: "/missing.svg", tint: true },
-    });
-    await act(async () => {
-      el.querySelector("img")!.dispatchEvent(new Event("error"));
-    });
-    expect(el.innerHTML).toContain(`d="${ICONS.puzzle}"`);
+  it("gives every icon on a page its own gradients", async () => {
+    const { container } = await mount(
+      h("div", null, h(AppTileIcon, { art: art("usage") }), h(AppTileIcon, { art: art("usage") })),
+    );
+    const ids = [...container.querySelectorAll("linearGradient")].map((g) => g.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
 
 describe("the forms outside the App Center", () => {
-  it("draws the same glyph bare, with no background and no colour of its own", async () => {
+  it("draws the app's line glyph bare, with no background and no colour of its own", async () => {
     const { container } = await mount(
-      h(AppGlyphIcon, { glyph: ICONS.gauge, size: 16, appId: "acme/board" }),
+      h(AppGlyphIcon, { glyph: art("tasks").glyph, size: 16, appId: "tasks" }),
     );
     const el = container.querySelector<HTMLElement>("[data-app-glyph]")!;
-    expect(el.dataset.appId).toBe("acme/board");
+    expect(el.dataset.appId).toBe("tasks");
     expect(el.style.background).toBe("");
     expect(el.style.color).toBe("");
-    expect(el.querySelector("[data-app-tile], [data-app-hue]")).toBeNull();
-    expect(el.innerHTML).toContain(`d="${ICONS.gauge}"`);
+    expect(el.querySelector("[data-app-tile], [data-app-hue], [data-app-art]")).toBeNull();
+    expect(el.innerHTML).toContain(`d="${ICONS.pulse}"`);
     expect(el.querySelector("svg")!.getAttribute("width")).toBe("16");
   });
 
-  it("draws the sidebar's mark as the glyph on a disc of the app's tile", async () => {
-    const { container } = await mount(
-      h(AppFaviconIcon, { glyph: ICONS.gauge, hue: "amber", size: 16, appId: "acme/board" }),
-    );
-    const el = container.querySelector<HTMLElement>("[data-app-favicon]")!;
-    expect(el.dataset.appId).toBe("acme/board");
-    expect(el.dataset.appHue).toBe("amber");
-    expect(el.style.borderRadius).toBe("50%");
-    expect(el.style.width).toBe("16px");
-    expect(el.style.background).toContain("var(--ui-app-hue-amber-top)");
-    expect(el.style.background).toContain("var(--ui-app-hue-amber-bottom)");
-    expect(el.style.color).toBe("var(--ui-app-tile-ink)");
-    expect(el.innerHTML).toContain(`d="${ICONS.gauge}"`);
-    // The glyph keeps inside the circle.
-    expect(Number(el.querySelector("svg")!.getAttribute("width"))).toBeLessThan(16);
-  });
-
-  it("draws one app on one tile, in one colour and one glyph, on its tile and its sidebar mark", async () => {
-    const app = {
-      glyph: ICONS.gauge,
-      hue: "silver" as const,
-      ink: "green" as const,
-      appId: "acme/board",
-    };
+  it("draws one app as one drawing on one tile, on its tile and its sidebar mark", async () => {
+    const app = { art: art("builtin-browser"), appId: "builtin-browser" };
     const tileEl = await tile({ ...app, size: 56 });
-    const { container } = await mount(h(AppFaviconIcon, { ...app, size: 14 }));
+    const { container } = await mount(h(AppFaviconIcon, { ...app, size: 16 }));
     const mark = container.querySelector<HTMLElement>("[data-app-favicon]")!;
+    expect(mark.dataset.appId).toBe(tileEl.dataset.appId);
     expect(mark.dataset.appHue).toBe(tileEl.dataset.appHue);
     expect(mark.style.background).toBe(tileEl.style.background);
-    expect(mark.style.color).toBe("var(--ui-app-ink-green)");
-    expect(mark.style.color).toBe(tileEl.style.color);
-    const paths = (el: Element) => [...el.querySelectorAll("path")].map((p) => p.getAttribute("d"));
-    expect(paths(mark)).toEqual(paths(tileEl));
-    expect(paths(mark)).toContain(ICONS.gauge);
-  });
-
-  it("draws a coloured image as the glyph, bare as on the tile", async () => {
-    const { container } = await mount(
-      h(AppGlyphIcon, {
-        glyph: ICONS.puzzle,
-        size: 16,
-        image: { url: "/api/icons/photo.png", tint: false },
-      }),
-    );
-    expect(container.querySelector("img")).toBeNull();
-    expect(container.innerHTML).toContain(`d="${ICONS.puzzle}"`);
+    expect(mark.style.borderRadius).toBe("50%");
+    expect(paintOf(mark, "body")).toBe(paintOf(tileEl, "body"));
+    // The round mark is the same drawing without the fine marks a row's size would blur.
+    expect(drawn(tileEl)).toEqual(layersOf(app.art));
+    expect(drawn(mark)).toEqual(layersOf(app.art, true));
+    expect(drawn(mark).length).toBeLessThan(drawn(tileEl).length);
+    // The drawing keeps inside the circle.
+    expect(Number(mark.querySelector("[data-app-art]")!.getAttribute("width"))).toBeLessThan(16);
   });
 });
 
-describe("an app with no glyph of its own", () => {
+describe("an app with no artwork of its own", () => {
   it("wears the default app icon in every form, and never a letter", async () => {
-    const tileEl = await tile({ hue: "green" });
-    const favicon = (await mount(h(AppFaviconIcon, { size: 14 }))).container;
-    const bare = (await mount(h(AppGlyphIcon, { size: 16 }))).container;
-    for (const el of [tileEl, favicon, bare]) {
-      expect(el.innerHTML).toContain(`d="${DEFAULT_APP_GLYPH}"`);
-      expect(el.textContent).toBe("");
-    }
-  });
-
-  it("takes the default's white tile with the blue mark when nobody assigned it one", async () => {
     const tileEl = await tile({});
-    const { container } = await mount(h(AppFaviconIcon, { size: 14 }));
-    const mark = container.querySelector<HTMLElement>("[data-app-favicon]")!;
-    for (const el of [tileEl, mark]) {
-      expect(el.dataset.appHue).toBe(DEFAULT_APP_HUE);
-      expect(el.style.background).toContain("var(--ui-app-hue-white-top)");
-      expect(el.style.color).toBe("var(--ui-app-ink-blue)");
-    }
+    const favicon = (await mount(h(AppFaviconIcon, { size: 16 }))).container;
+    const bare = (await mount(h(AppGlyphIcon, { size: 16 }))).container;
+    expect(tileEl.dataset.appHue).toBe(DEFAULT_APP_HUE);
+    expect(drawn(tileEl)).toEqual(layersOf(DEFAULT_APP_ART));
+    expect(drawn(favicon)).toEqual(layersOf(DEFAULT_APP_ART, true));
+    expect(bare.innerHTML).toContain(`d="${DEFAULT_APP_GLYPH}"`);
+    for (const el of [tileEl, favicon, bare]) expect(el.textContent).toBe("");
   });
 
-  it("wears the default app icon when its own image is a coloured picture", async () => {
-    const el = await tile({ hue: "blue", image: { url: "/api/icons/photo.png", tint: false } });
+  it("shows its own monochrome image on the default tile, masked in the default ink", async () => {
+    const el = await tile({ image: { url: "/api/icons/mono.svg", tint: true } });
+    expect(el.dataset.appHue).toBe(DEFAULT_APP_HUE);
+    expect(el.style.color).toBe("var(--ui-app-ink-blue)");
+    // The mask is the span around the image's error watcher.
+    const mask = el.querySelector<HTMLElement>("img[hidden]")!.parentElement!;
+    expect(mask.style.backgroundColor).toBe("currentcolor");
+    expect(mask.style.maskImage || mask.getAttribute("style")).toContain("/api/icons/mono.svg");
+    expect(el.querySelector("[data-app-art]")).toBeNull();
+  });
+
+  it("wears the default app icon for a coloured picture, or an image that fails to load", async () => {
+    const coloured = await tile({ image: { url: "/api/icons/photo.png", tint: false } });
+    expect(coloured.querySelector("img")).toBeNull();
+    expect(drawn(coloured)).toEqual(layersOf(DEFAULT_APP_ART));
+
+    const broken = await tile({ image: { url: "/missing.svg", tint: true } });
+    await act(async () => {
+      broken.querySelector("img")!.dispatchEvent(new Event("error"));
+    });
+    expect(drawn(broken)).toEqual(layersOf(DEFAULT_APP_ART));
+  });
+
+  it("keeps an app we draw on its artwork, whatever image it brings", async () => {
+    const el = await tile({
+      art: art("multimodal-tools/images"),
+      image: { url: "/api/icons/mono.svg", tint: true },
+    });
     expect(el.querySelector("img")).toBeNull();
-    expect(el.innerHTML).toContain(`d="${DEFAULT_APP_GLYPH}"`);
+    expect(drawn(el)).toEqual(layersOf(art("multimodal-tools/images")));
+  });
+});
+
+describe("the artwork registry", () => {
+  it("draws our plugins by package name, scoped or short, and no other scope's", () => {
+    expect(pluginArtOf("@penguinharness/goal")).toBeDefined();
+    expect(pluginArtOf("goal")).toBe(pluginArtOf("@penguinharness/goal"));
+    expect(pluginArtOf("@someone/goal")).toBeUndefined();
+    expect(pluginArtOf("acme-board")).toBeUndefined();
+    expect(appArtOf("acme/board")).toBeUndefined();
+  });
+
+  it("draws a plugin that is one app as that app", () => {
+    expect(pluginArtOf("use-bento-slides")).toBe(appArtOf("use-bento-slides/slides"));
+    expect(pluginArtOf("task-manager")).toBe(appArtOf("tasks"));
   });
 });

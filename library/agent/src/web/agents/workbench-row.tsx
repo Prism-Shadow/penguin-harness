@@ -3,25 +3,25 @@
  * that say what they do: the workbench's mark, its switches with their words beside them, and the
  * "More" menu in its file details.
  *
- * - The mark is the app tile in the app's tile and ink (lib/app-marks.ts): the workbench's own App
- *   Center icon when its manifest names a monochrome one that reads clean (drawn in the tile's
- *   ink), else its plugin's, else the glyph of a workbench we ship, else the anvil.
+ * - The mark is the app's tile (lib/app-marks.ts): the artwork of a workbench we ship; else the
+ *   workbench's own App Center icon when its manifest names a monochrome one that reads clean
+ *   (drawn in the default tile's ink), else its plugin's, else the default app icon.
  * - The Enable label toggles its switch. "More" offers reload, version history, export and removal.
  */
 import type { ReactNode } from "react";
 import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
-import { AppTileIcon, ICONS } from "@prismshadow/penguin-ui";
-import { appIdOf, appMarkOf } from "@prismshadow/penguin-web/internal";
+import { AppTileIcon } from "@prismshadow/penguin-ui";
+import { appArtOfEntry, appIdOf } from "@prismshadow/penguin-web/internal";
 
 /** Edge of the row's mark, in px: the tile every settings row leads with. */
 const MARK_PX = 36;
 
 /**
- * The row's mark: the app tile every app shares (`AppTileIcon`) in the app's tile and ink, as the
- * App Center draws it; its mark the declared App Center icon, else the plugin's icon, when it is a
- * monochrome SVG; else (and when that image fails to load) the glyph of a workbench we ship, or
- * the anvil. A coloured or raster icon is not drawn on the tile.
+ * The row's mark: the app's tile (`AppTileIcon`), as the App Center draws it — the artwork of a
+ * workbench we ship; else the declared App Center icon, else the plugin's icon, when it is a
+ * monochrome SVG; else (and when that image fails to load) the default app icon. A coloured or
+ * raster icon is not drawn on the tile.
  */
 export function WorkbenchMark({
   workbench,
@@ -36,14 +36,11 @@ export function WorkbenchMark({
 }) {
   const { icon } = workbench;
   const image = icon?.tint ? icon : pluginIcon?.tint ? pluginIcon : null;
-  const appId = appIdOf({ plugin, workbenchId: workbench.id });
-  const mark = appMarkOf(appId);
+  const entry = { plugin, workbenchId: workbench.id };
   return (
     <AppTileIcon
-      appId={appId}
-      glyph={mark.glyph ?? ICONS.anvil}
-      hue={mark.hue}
-      ink={mark.ink}
+      appId={appIdOf(entry)}
+      art={appArtOfEntry(entry)}
       image={image}
       size={MARK_PX}
     />

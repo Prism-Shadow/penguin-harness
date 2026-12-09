@@ -11,6 +11,7 @@ import {
   AgentAvatar,
   APP_ROW_ICON_PX,
   AppFaviconIcon,
+  appArtOf,
   AppRow,
   AppShell,
   AppWindowBar,
@@ -293,36 +294,28 @@ export function LayoutBoard() {
               <ul aria-label={t.appsGroup} className="space-y-px">
                 {(
                   [
-                    // A third party's app with no glyph of its own: the default app icon.
+                    // A third party's app with no artwork of its own: the default app icon.
                     {
                       key: "board",
-                      glyph: undefined,
-                      hue: "white",
-                      ink: "blue",
+                      art: undefined,
                       build: "ready",
                       running: false,
                     },
                     {
                       key: "notes",
-                      glyph: ICONS.penLine,
-                      hue: "silver",
-                      ink: "amber",
+                      art: appArtOf("use-bento-slides/slides"),
                       build: "ready",
                       running: true,
                     },
                     {
                       key: "build",
-                      glyph: ICONS.chip,
-                      hue: "graphite",
-                      ink: "graphite",
+                      art: appArtOf("models"),
                       build: "building",
                       running: false,
                     },
                     {
                       key: "broken",
-                      glyph: ICONS.alarmClock,
-                      hue: "white",
-                      ink: "red",
+                      art: appArtOf("schedules"),
                       build: "failed",
                       running: false,
                     },
@@ -342,12 +335,7 @@ export function LayoutBoard() {
                       key={app.key}
                       appKey={app.key}
                       icon={
-                        <AppFaviconIcon
-                          glyph={app.glyph}
-                          hue={app.hue}
-                          ink={app.ink}
-                          size={APP_ROW_ICON_PX}
-                        />
+                        <AppFaviconIcon art={app.art} size={APP_ROW_ICON_PX} />
                       }
                       name={name}
                       {...(label !== undefined ? { label, hint: label } : {})}

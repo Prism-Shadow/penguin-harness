@@ -2,7 +2,7 @@
 /** The real window host and Apps group share one page workspace. */
 import { createElement as h, useEffect } from "react";
 import { afterEach, expect, it } from "vitest";
-import { DEFAULT_APP_GLYPH } from "@prismshadow/penguin-ui";
+import { DEFAULT_APP_ART } from "@prismshadow/penguin-ui";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../src/api/endpoints";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
@@ -272,7 +272,7 @@ it("leaves installed workbenches out of Apps until this window opens them", asyn
   expect(server.writes().filter((request) => request.path.endsWith("/sidebar"))).toEqual([]);
 });
 
-it("marks an app's row with its App Center tile's colour and glyph: the default app icon for an app with none", async () => {
+it("marks an app's row with its App Center tile and drawing: the default app icon for an app with none", async () => {
   await open([workbench("board")], { at: "/apps" });
   await until(
     () => document.querySelector(`li[data-app="${key("board")}"] [data-app-tile]`) !== null,
@@ -283,17 +283,16 @@ it("marks an app's row with its App Center tile's colour and glyph: the default 
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
   const mark = row(key("board"))!.querySelector<HTMLElement>("[data-app-favicon]")!;
-  // The line drawing's own path, past the duotone body drawn under it.
-  const glyph = (el: Element) =>
-    el.querySelector('[data-set="line"] path:not([data-part])')?.getAttribute("d");
+  // The drawing's main shape, its first body layer.
+  const body = (el: Element) =>
+    el.querySelector('[data-app-art] [data-art-role="body"]')?.getAttribute("d");
 
   expect(mark.dataset.appId).toBe(tile.dataset.appId);
   expect(mark.dataset.appHue).toBe(tile.dataset.appHue);
   expect(mark.style.background).toBe(tile.style.background);
-  expect(mark.style.color).toBe(tile.style.color);
-  expect(glyph(mark)).toBe(glyph(tile));
-  // A third party's app with no glyph of its own wears the default app icon, never a letter.
-  expect(glyph(mark)).toBe(DEFAULT_APP_GLYPH);
+  expect(body(mark)).toBe(body(tile));
+  // A third party's app with no icon of its own wears the default app icon, never a letter.
+  expect(body(mark)).toBe(DEFAULT_APP_ART.layers.find((l) => l.role === "body")!.d);
   expect(mark.textContent).toBe("");
 });
 

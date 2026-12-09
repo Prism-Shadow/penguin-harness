@@ -28,9 +28,8 @@ import {
 import {
   PAGE_DRAG_TYPE,
   S,
-  appGlyphOf,
+  appArtOfEntry,
   appIdOf,
-  appMarkOf,
   reloadPage,
   usePageWorkspace,
 } from "@prismshadow/penguin-web/internal";
@@ -214,14 +213,12 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
                   },
                 }}
                 icon={
-                  // The app's glyph on a disc in its colour, as a browser tab wears its favicon:
-                  // the App Center tile's colour and mark at a row's size. The row's own fill
-                  // says which app is on screen, not the mark.
+                  // The app's artwork on a disc of its tile, as a browser tab wears its favicon:
+                  // the App Center tile at a row's size. The row's own fill says which app is on
+                  // screen, not the mark.
                   <AppFaviconIcon
                     appId={appIdOf(row)}
-                    hue={appMarkOf(appIdOf(row)).hue}
-                    ink={appMarkOf(appIdOf(row)).ink}
-                    glyph={appGlyphOf(row)}
+                    art={appArtOfEntry(row)}
                     image={row.icon}
                     size={APP_ROW_ICON_PX}
                   />

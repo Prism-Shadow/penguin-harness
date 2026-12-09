@@ -4,9 +4,8 @@
  *
  * - A tile is the app's icon and name only; its hint names the whole title and the Agent. The
  *   tiles keep the server's order until the viewer arranges them.
- * - A workbench we ship wears its own glyph and colour on the app tile, keyed by the plugin that
- *   installed it; any other app without a monochrome icon wears the default app icon, in a colour
- *   picked from its id.
+ * - A workbench we ship wears its own artwork on the app tile, keyed by the plugin that installed
+ *   it; any other app without a monochrome icon wears the default app icon on the default tile.
  * - A click opens the app windowed over the grid (`?app=`), whose close returns to the grid;
  *   "Open full screen" in the tile's menu opens the full page with the way back to the App Center.
  * - Back returns to the grid and the app keeps running: its frame stays mounted, out of sight and
@@ -40,10 +39,9 @@ import { act, createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import {
-  DEFAULT_APP_GLYPH,
+  DEFAULT_APP_ART,
   DEFAULT_APP_HUE,
-  DEFAULT_APP_INK,
-  ICONS,
+  appArtOf,
   closeReport,
   reportStore,
 } from "@prismshadow/penguin-ui";
@@ -430,7 +428,7 @@ it("lists the running apps outside the App Center and brings one back over the p
   expect(listed()).toEqual(["Board"]);
 });
 
-it("draws a workbench we ship with its own glyph and colour, and any other app with the default app icon on the default tile", async () => {
+it("draws a workbench we ship with its own artwork, and any other app with the default app icon on the default tile", async () => {
   await open([workbench("slides"), workbench("notes")], {
     receipts: [
       { name: "slides", plugin: "use-bento-slides", version: "1.0.0" },
@@ -438,13 +436,13 @@ it("draws a workbench we ship with its own glyph and colour, and any other app w
     ],
   });
   const tile = (id: string) => item(key(id)).querySelector<HTMLElement>("[data-app-tile]")!;
-  expect(tile("slides").innerHTML).toContain(`d="${ICONS.monitor}"`);
-  expect(tile("notes").innerHTML).toContain(`d="${DEFAULT_APP_GLYPH}"`);
-  expect(tile("notes").innerHTML).not.toContain(`d="${ICONS.monitor}"`);
+  const drawn = (el: Element) =>
+    [...el.querySelectorAll("[data-app-art] path")].map((p) => p.getAttribute("d"));
+  const layers = (art: { layers: readonly { d: string }[] }) => art.layers.map((l) => l.d);
+  expect(drawn(tile("slides"))).toEqual(layers(appArtOf("use-bento-slides/slides")!));
+  expect(drawn(tile("notes"))).toEqual(layers(DEFAULT_APP_ART));
   expect(tile("notes").dataset.appHue).toBe(DEFAULT_APP_HUE);
-  expect(tile("notes").dataset.appInk).toBe(DEFAULT_APP_INK);
-  // The shipped workbench is told apart by its colour too, not by its glyph alone.
-  expect(tile("slides").style.color).not.toBe(tile("notes").style.color);
+  expect(tile("notes").textContent).toBe("");
 });
 
 it("says how many apps of a folder are running, on the folder's tile", async () => {

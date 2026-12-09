@@ -3,8 +3,9 @@
  * lib/icon-registry.ts) drawn by the package's own renderer, `GlyphIcon`, grouped by the file that
  * declares it, after the size rungs of `ICON_SIZE`, and then the app icons (the App Center's
  * tile, the sidebar's round mark and the bare glyph every other surface draws, each at the sizes
- * it is drawn at; a home screen of twelve apps over the same apps' sidebar marks; and the default
- * app icon in each form) and the marks drawn as components.
+ * it is drawn at; the App Center's home screen over the same apps' sidebar marks; the default app
+ * icon in each form; and the contact sheet of every artwork, app-icon-sheet.tsx) and the marks
+ * drawn as components.
  * Each registry glyph and each mark is drawn in every icon set and the theme shows its own, so
  * switching the theme switches the set: Primer's line drawings, Frost's line drawings with their
  * duotone bodies, Console's pixel drawings. A path declared under several names shows once,
@@ -12,6 +13,7 @@
  */
 import type { ReactElement } from "react";
 import {
+  APP_ART,
   APP_ICON_PX,
   CheckIcon,
   Chevron,
@@ -22,15 +24,13 @@ import {
   AppGlyphIcon,
   AppTileIcon,
   GlyphIcon,
-  ICONS,
   ICON_SIZE,
   PlusIcon,
   UploadIcon,
-  type AppHue,
-  type AppInk,
 } from "@prismshadow/penguin-ui";
 import { WEB_ICON_SIZES, WEB_ICONS } from "../sources";
 import { useGallery } from "../state";
+import { AppIconSheet } from "./app-icon-sheet";
 import { BoardGroup } from "./shared";
 
 /** The marks drawn as components, by the key the icon sets name them under. */
@@ -45,24 +45,30 @@ const MARKS: readonly { key: string; mark: ReactElement }[] = [
 ];
 
 /**
- * A home screen of twelve apps, as the Web App's app marks assign them: most on a light neutral
- * tile with the glyph in colour, two on graphite, and three on a saturated tile — one per accent
- * hue — with a white glyph.
+ * The App Center's home screen as the registry draws it: the system apps, the browser and the
+ * terminal among them, and the workbenches our plugins ship — most on a light neutral tile, the
+ * machine room on graphite, three on a saturated tile.
  */
-const APP_GRID: readonly { d: string; hue: AppHue; ink: AppInk }[] = [
-  { d: ICONS.rectangleCheck, hue: "white", ink: "blue" },
-  { d: ICONS.penLine, hue: "silver", ink: "amber" },
-  { d: ICONS.bubbleLines, hue: "green", ink: "green" },
-  { d: ICONS.eye, hue: "white", ink: "graphite" },
-  { d: ICONS.barChart, hue: "white", ink: "green" },
-  { d: ICONS.monitor, hue: "blue", ink: "blue" },
-  { d: ICONS.calendar, hue: "white", ink: "red" },
-  { d: ICONS.bookOpen, hue: "silver", ink: "blue" },
-  { d: ICONS.microphone, hue: "graphite", ink: "graphite" },
-  { d: ICONS.dollarCircle, hue: "silver", ink: "green" },
-  { d: ICONS.gauge, hue: "amber", ink: "amber" },
-  { d: ICONS.puzzle, hue: "graphite", ink: "graphite" },
-];
+const APP_GRID = [
+  "models",
+  "plugins",
+  "machines",
+  "usage",
+  "rsi-workbench/benchmark",
+  "tasks",
+  "terminal",
+  "builtin-browser",
+  "use-bento-slides/slides",
+  "multimodal-tools/images",
+  "penguin-support/support",
+  "memory",
+] as const;
+
+/** The artwork of a home screen's app. */
+const gridArt = (id: string) => APP_ART.get(id)!;
+
+/** The app every form row shows. */
+const FORM_APP = "rsi-workbench/benchmark";
 
 /** Each form of an app icon and the sizes it is drawn at. */
 const APP_ICON_FORMS = [
@@ -139,11 +145,11 @@ export function IconsBoard() {
               {sizes.map((px) => (
                 <span key={px} className="gf-icon-size">
                   {form === "tile" ? (
-                    <AppTileIcon glyph={ICONS.gauge} hue="white" ink="amber" size={px} />
+                    <AppTileIcon art={gridArt(FORM_APP)} size={px} />
                   ) : form === "favicon" ? (
-                    <AppFaviconIcon glyph={ICONS.gauge} hue="white" ink="amber" size={px} />
+                    <AppFaviconIcon art={gridArt(FORM_APP)} size={px} />
                   ) : (
-                    <AppGlyphIcon glyph={ICONS.gauge} size={px} />
+                    <AppGlyphIcon glyph={gridArt(FORM_APP).glyph} size={px} />
                   )}
                   <span className="gf-caption gf-mono">{px}</span>
                 </span>
@@ -151,19 +157,19 @@ export function IconsBoard() {
             </div>
           ))}
           <div className="gf-app-grid">
-            {APP_GRID.map(({ d, hue, ink }, i) => (
-              <span key={d} className="gf-icon-size">
-                <AppTileIcon glyph={d} hue={hue} ink={ink} />
-                <span className="gf-caption">{S.foundations.appTileNames[i]}</span>
+            {APP_GRID.map((id) => (
+              <span key={id} className="gf-icon-size">
+                <AppTileIcon art={gridArt(id)} />
+                <span className="gf-caption gf-mono gf-icon-name">{id}</span>
               </span>
             ))}
           </div>
           <div className="gf-icon-sizes">
-            {APP_GRID.map(({ d, hue, ink }) => (
-              <AppFaviconIcon key={d} glyph={d} hue={hue} ink={ink} size={ICON_SIZE.navRow} />
+            {APP_GRID.map((id) => (
+              <AppFaviconIcon key={id} art={gridArt(id)} size={ICON_SIZE.navRow} />
             ))}
           </div>
-          {/* The default app icon, in each form: an app that brings no glyph of its own. */}
+          {/* The default app icon, in each form: an app that brings no artwork of its own. */}
           <div className="gf-icon-sizes" data-app-icon-board="default">
             <span className="gf-caption gf-app-tile-state">{S.foundations.appIconDefault}</span>
             <span className="gf-icon-size">
@@ -185,6 +191,7 @@ export function IconsBoard() {
           </div>
         </div>
       </BoardGroup>
+      <AppIconSheet />
       <BoardGroup title={S.foundations.iconMarks} aside={MARKS.length}>
         <div className="gf-icon-grid">
           {MARKS.map(({ key, mark }) => (

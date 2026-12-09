@@ -43,9 +43,9 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
   const tile = grid.getByRole("button", { name: /^Support/ });
   await expect(tile).toBeVisible();
   await expect(tile).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
-  // Its tile in its own colour with its line glyph, the mark every surface draws for it; a
-  // coloured image is not drawn on a tile (only a monochrome SVG would be, masked like a glyph).
-  await expect(tile.locator("[data-app-tile][data-app-hue] [data-app-glyph]")).toBeVisible();
+  // Its tile with its own artwork, the drawing the sidebar draws for it too; its coloured image
+  // is not drawn on a tile.
+  await expect(tile.locator("[data-app-tile][data-app-hue] [data-app-art]")).toBeVisible();
   await expect(tile.locator("img")).toHaveCount(0);
 
   await tile.click();

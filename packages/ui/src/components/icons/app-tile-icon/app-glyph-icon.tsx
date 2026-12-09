@@ -1,15 +1,15 @@
 /**
- * An app's line mark, bare: the form an app entry takes outside the App Center — a dock's tabs,
- * "+" menu and start page, the floating launcher's fan, a menu of apps. It has no tile, no
- * background and no colour of its own: it draws in the text colour around it, at the size the
- * surface's icon rung gives it, so a selected row's treatment is its selected state and a dimmed
- * row its unavailable one. The App Center draws the same mark on the app tile (`AppTileIcon`) and
- * the sidebar's app rows in a small circle (`AppFaviconIcon`), so one app shows one mark on every
- * surface.
+ * An app's line mark, bare: the form an app entry takes outside the App Center and the sidebar —
+ * a dock's tabs, "+" menu and start page, the floating launcher's fan, a menu of apps. It has no
+ * tile, no background and no colour of its own: it draws in the text colour around it, at the
+ * size the surface's icon rung gives it, so a selected row's treatment is its selected state and
+ * a dimmed row its unavailable one. These surfaces hold line icons besides the apps, so the app
+ * keeps to their scale here: its line glyph is the same metaphor its artwork draws on the App
+ * Center's tile (`AppTileIcon`) and the sidebar's round mark (`AppFaviconIcon`).
  *
  * What the mark is, in order: the app's own image when it is a monochrome SVG (`tint`), masked in
- * the text colour like a glyph; else the glyph (`glyph`, a registry path: the app's mapped glyph or
- * a system app's page glyph), else the default app icon (`DEFAULT_APP_GLYPH`) — never a letter. A
+ * the text colour like a glyph; else the glyph (`glyph`, a registry path: a system app's page
+ * glyph, else its artwork's), else the default app icon (`DEFAULT_APP_GLYPH`) — never a letter. A
  * coloured or raster image is not drawn — beside line glyphs it would be a blob — and an image
  * that fails to load falls back the same way.
  */

@@ -292,11 +292,11 @@ reads each set's filled table, so one key covers both states.
 
 **Never render a letter monogram as an icon or an avatar; use the default glyph for that kind.**
 A first letter on a coloured shape is the fallback this product does not use (owner 2026-12-08).
-An app, plugin app or workbench with no glyph of its own wears the default app icon
-(`DEFAULT_APP_GLYPH`, `ICONS.blocks`) in its surface's form — the App Center tile and the
-sidebar's disc on the default white tile with the mark in the accent blue (`DEFAULT_APP_HUE`,
-`DEFAULT_APP_INK`), bare elsewhere; `AppTileIcon`, `AppFaviconIcon` and `AppGlyphIcon` draw it when `glyph` is left
-out. A person is `UserAvatar`'s person glyph disc, an Agent its mascot (`AgentAvatar`), a
+An app, plugin app or workbench with no artwork of its own wears the default app icon
+(`DEFAULT_APP_ART`, its line glyph `DEFAULT_APP_GLYPH`) in its surface's form — the App Center
+tile and the sidebar's disc on the default white tile in blue (`DEFAULT_APP_HUE`,
+`DEFAULT_APP_INK`), bare elsewhere; `AppTileIcon`, `AppFaviconIcon` and `AppGlyphIcon` draw it
+when `art` / `glyph` is left out. A person is `UserAvatar`'s person glyph disc, an Agent its mascot (`AgentAvatar`), a
 user-defined provider group the cube on its hashed tint (`ProviderLogo`), a website the glyph of
 what it is for. An uploaded picture, where one exists, stays. Where several of a kind stand side
 by side, the name beside or over each tells them apart — never a letter.
@@ -304,11 +304,27 @@ by side, the name beside or over each tells them apart — never a letter.
 **App icons are calm: mostly neutral tiles, a few in colour.** After a phone launcher's tactile
 icons (owner 2026-12-08: "配色有点太花了"), the app palette (`APP_HUES`) is three neutral tiles —
 white, silver, graphite — and three accent tiles — blue, green, amber. Most apps sit on white or
-silver with the mark in one ink (`APP_INKS`: the three accents, graphite, and a red kept for a
-mark's accent, never a tile); graphite and the accent tiles carry a white mark, and only the few
-most used apps get an accent tile. Every app's tile and ink live in one table
-(`packages/web/src/lib/app-marks.ts`); a new app takes a neutral tile unless it is one of those
-few. In dark mode the light tiles are toned down to the surface, never glaring.
+silver in one ink (`APP_INKS`: the three accents, graphite, and a red kept for a small accent,
+never a tile); graphite and the accent tiles carry a white drawing, and only the few most used
+apps get an accent tile. In dark mode the light tiles are toned down to the surface, never glaring.
+
+**Each app is one drawing, designed on its own** (owner 2026-12-09: every plugin's icon crafted).
+An `AppArt` (`packages/ui/src/components/icons/app-tile-icon/`) is 2–5 path layers on a 48-unit
+grid, the subject inside 4–44, lit from above; each layer has a role that picks its paint —
+`body` (the ink's two-tone gradient), `tint` (its light tone), `face` (a near-white plane),
+`detail` (its deep tone, small), `accent` (at most one: blue, green, amber or red). Shapes are
+chunky, never hairlines; one metaphor per app; silhouettes stay apart at 16–20 px and in
+greyscale. Material — the tile gradient, highlight, shadow — belongs to the tile, never to the
+drawing, and every colour is derived from the existing app tokens with `color-mix` (no new
+tokens). The tile (`AppTileIcon`) and the sidebar disc (`AppFaviconIcon`, compact: `fine` layers
+drop out) draw the same artwork; every other surface draws its line glyph (`art.glyph`, or a
+system app's contribution glyph). The artwork lives in one registry, `app-art-registry.ts` —
+`APP_ART` by app id, `PLUGIN_ART` by our plugin's short name; `packages/web/src/lib/app-marks.ts`
+only turns an entry into its app id. A new app or plugin of ours gets a drawing there with a
+one-line brief above it; check it on the gallery's contact sheet (Foundations › Icons) at every
+size, in all three forms, light and dark, and the greyscale row. A third party's app or plugin
+gets no drawing: a monochrome SVG icon (`tint`) is masked on the default tile, anything else
+wears the default.
 
 Two marks deliberately live off that grid, because a two-stroke mark aliases when its grid and its
 render size disagree: `ChevronDown` (12×12, stroke 1.5) and `CloseIcon` (14×14, stroke 1.5). Charts,
