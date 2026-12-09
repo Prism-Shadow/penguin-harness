@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:4a16d42f74fc */}
+{/* en: sha256:229fd4218133 */}
 
 <ComponentPreview
   align="end"
@@ -204,7 +204,7 @@ Questionnaire 负责在问题间切换、校验答案和显示进度。关闭、
 
 ## 受控 \{#controlled\}
 
-由宿主状态控制当前问题，例如回到不合格的一步。
+由宿主状态控制当前问题，例如回到没通过校验的问题。
 
 <ComponentPreview
   align="end"
@@ -286,7 +286,7 @@ Questionnaire 负责在问题间切换、校验答案和显示进度。关闭、
 `QuestionnaireItem` 渲染为 `fieldset`，`QuestionnaireTitle` 渲染为它的 `legend`。
 
 - 按「下一页」后，焦点移到新问题；出错时移到第一个答案。
-- 给 `QuestionnaireInput` 一个可见标签或 `aria-label`；placeholder 不能当标签。
+- 给 `QuestionnaireInput` 一个可见标签或 `aria-label`；占位文字不能代替标签。
 
 键盘行为见 [Questionnaire 无障碍指南](https://ui.shadcn.com/docs/react/questionnaire#accessibility)。
 

@@ -1,12 +1,12 @@
 ---
 title: Sidebar
 description: A composable, themeable and customizable sidebar component.
-descriptionZh: "可组合、可定制主题的侧边栏组件。"
+descriptionZh: "应用的侧边导航，由分组和菜单组成，可收起为图标或滑出屏幕。"
 base: base
 component: true
 ---
 
-{/* en: sha256:a722480d063b */}
+{/* en: sha256:48f2d5bbbb23 */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -22,7 +22,7 @@ import { ExternalLinkIcon } from "lucide-react"
   </figcaption>
 </figure>
 
-侧边栏是应用的核心，涉及的部件很多。这个组件是一个基础，你可以在上面组合、换主题和定制。
+用这些部件组成侧边栏，可收起为图标或滑出屏幕。
 
 ## 安装 \{#installation\}
 
@@ -72,7 +72,7 @@ export function AppSidebar() {
 
 ## 组合 \{#composition\}
 
-用下面的结构搭建 `Sidebar`布局：
+各部件这样嵌套：
 
 ```text
 SidebarProvider
@@ -150,11 +150,11 @@ import {
 
 ## SidebarProvider
 
-`SidebarProvider` 组件为 `Sidebar` 组件提供侧边栏 context。应用外层始终要包一个 `SidebarProvider`。
+保存展开状态，用它包住整个应用。
 
 ### Props
 
-| 名称           | 类型                      | 说明                                  |
+| 属性           | 类型                      | 说明                                  |
 | -------------- | ------------------------- | -------------------------------------------- |
 | `defaultOpen`  | `boolean`                 | 侧边栏默认是否展开。           |
 | `open`         | `boolean`                 | 侧边栏是否展开（受控）。      |
@@ -193,7 +193,7 @@ import {
 
 ## Sidebar
 
-`Sidebar` 主组件，用来渲染可收起的侧边栏。
+面板本身：放在哪一侧、什么外观、怎样收起。
 
 ### Props
 
@@ -203,7 +203,7 @@ import {
 | `variant`     | `sidebar`、`floating` 或 `inset` | 侧边栏的变体。       |
 | `collapsible` | `offcanvas`、`icon` 或 `none`    | 侧边栏的收起方式。 |
 
-| Prop        | 说明                                                  |
+| 值          | 说明                                                  |
 | ----------- | ------------------------------------------------------------ |
 | `offcanvas` | 从左侧或右侧滑入的可收起侧边栏。 |
 | `icon`      | 收起为图标的侧边栏。                           |
@@ -234,7 +234,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
 ## useSidebar
 
-`useSidebar` hook 用来控制侧边栏。
+读取和设置侧边栏状态。
 
 ```tsx showLineNumbers
 import { useSidebar } from "@prismshadow/penguin-kit"
@@ -264,7 +264,7 @@ export function AppSidebar() {
 
 ## SidebarHeader
 
-用 `SidebarHeader` 组件给侧边栏加一个固定在顶部的页头。
+固定在侧边栏顶部，放工作区切换器或应用名称。
 
 ```tsx showLineNumbers title="components/app-sidebar.tsx"
 <Sidebar>
@@ -290,7 +290,7 @@ export function AppSidebar() {
 
 ## SidebarFooter
 
-用 `SidebarFooter` 组件给侧边栏加一个固定在底部的页脚。
+固定在侧边栏底部，放账户菜单。
 
 ```tsx showLineNumbers
 <Sidebar>
@@ -308,7 +308,7 @@ export function AppSidebar() {
 
 ## SidebarContent
 
-`SidebarContent` 组件包住侧边栏的内容，`SidebarGroup` 组件就放在这里。它可以滚动。
+在页头和页脚之间滚动，放各个分组。
 
 ```tsx showLineNumbers
 <Sidebar>
@@ -321,9 +321,7 @@ export function AppSidebar() {
 
 ## SidebarGroup
 
-用 `SidebarGroup` 组件在侧边栏里划出一个分区。
-
-`SidebarGroup` 包含 `SidebarGroupLabel`、`SidebarGroupContent`，以及可选的 `SidebarGroupAction`。
+侧边栏里的一个分区：一个 `SidebarGroupLabel`、一个 `SidebarGroupContent`，以及可选的 `SidebarGroupAction`。
 
 ```tsx showLineNumbers
 <SidebarGroup>
@@ -353,7 +351,7 @@ export function AppSidebar() {
 
 ## SidebarMenu
 
-`SidebarMenu` 组件用来在 `SidebarGroup` 里搭建菜单。
+分组里的条目列表。
 
 <ComponentPreview name="anatomy-sidebar-menu" hideCode />
 
@@ -372,11 +370,7 @@ export function AppSidebar() {
 
 ## SidebarMenuButton
 
-`SidebarMenuButton` 组件用来在 `SidebarMenuItem` 里渲染菜单按钮。
-
-`SidebarMenuButton` 默认渲染为按钮，你可以用 `render` prop 渲染成别的组件，比如 `Link` 或 `a` 标签。
-
-用 `isActive` prop 把菜单项标为当前项。
+菜单项里可点击的那一行。它默认渲染为按钮；要跳转页面，通过 `render` 传入 `Link` 或 `a`，并给当前页对应的项设置 `isActive`。
 
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
@@ -387,7 +381,7 @@ export function AppSidebar() {
 
 ## SidebarMenuAction
 
-`SidebarMenuAction` 组件用来在 `SidebarMenuItem` 里渲染菜单操作。
+菜单项末尾的第二个按钮。
 
 ```tsx showLineNumbers
 <SidebarMenuItem>
@@ -403,7 +397,7 @@ export function AppSidebar() {
 
 ## SidebarMenuSub
 
-`SidebarMenuSub` 组件用来在 `SidebarMenu` 里渲染子菜单。
+菜单项下的嵌套列表。
 
 ```tsx showLineNumbers
 <SidebarMenuItem>
@@ -418,7 +412,7 @@ export function AppSidebar() {
 
 ## SidebarMenuBadge
 
-`SidebarMenuBadge` 组件用来在 `SidebarMenuItem` 里渲染徽标。
+菜单项末尾的数量。
 
 ```tsx showLineNumbers
 <SidebarMenuItem>
@@ -429,7 +423,7 @@ export function AppSidebar() {
 
 ## SidebarMenuSkeleton
 
-`SidebarMenuSkeleton` 组件用来渲染 `SidebarMenu` 的骨架屏。
+菜单加载时的占位行。
 
 ```tsx showLineNumbers
 <SidebarMenu>
@@ -443,7 +437,7 @@ export function AppSidebar() {
 
 ## SidebarTrigger
 
-用 `SidebarTrigger` 组件渲染一个展开或收起侧边栏的按钮。
+展开或收起侧边栏的按钮。要用自己的按钮，从 `useSidebar` 取 `toggleSidebar`：
 
 ```tsx showLineNumbers
 import { useSidebar } from "@prismshadow/penguin-kit"
@@ -457,7 +451,7 @@ export function CustomTrigger() {
 
 ## SidebarRail
 
-`SidebarRail` 组件在 `Sidebar` 里渲染一条细条，可以用它展开或收起侧边栏。
+侧边栏边缘的细条，点按可展开或收起。
 
 ```tsx showLineNumbers
 <Sidebar>
@@ -502,7 +496,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 ```
 
-| Prop               | 类型                      | 默认值 |
+| 属性               | 类型                      | 默认值 |
 | ------------------ | ------------------------- | ------- |
 | `min`              | `number`                  | `200`   |
 | `max`              | `number`                  | `480`   |
@@ -512,7 +506,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
 ## 受控侧边栏 \{#controlled-sidebar\}
 
-用 `open` 和 `onOpenChange` props 控制侧边栏。
+传入 `open` 和 `onOpenChange` 自己保存状态，比如在两次访问之间记住它。
 
 ```tsx showLineNumbers
 export function AppSidebar() {
@@ -528,35 +522,28 @@ export function AppSidebar() {
 
 ## 主题 \{#theming\}
 
-侧边栏的主题用下面这些 CSS 变量设置。
+侧边栏读取这些变量，除 `--sidebar` 外都默认取对应的基础 Token。覆盖其中一个，只改侧边栏。
 
 ```css
 :root {
   --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 .dark {
   --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.439 0 0);
 }
 ```
 
 ## 样式 \{#styling\}
 
-下面是按不同状态给侧边栏设置样式的一些技巧。
+用这些选择器按状态设置样式。第一个在侧边栏收起为图标时隐藏一个分组；第二个让当前项的菜单操作保持可见。
 
 ```tsx
 <Sidebar collapsible="icon">

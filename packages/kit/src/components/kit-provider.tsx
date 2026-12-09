@@ -410,7 +410,7 @@ const en: KitStrings = {
   permissionAsk: "Ask",
   permissionDeny: "Deny",
   permissionMatches: "Matches:",
-  permissionNoMatch: "Doesn't match:",
+  permissionNoMatch: "Doesn’t match:",
   contextUsage: "Context {percent} used, {used} of {max} tokens",
   searchModels: "Search models",
   noModelsFound: "No models found",

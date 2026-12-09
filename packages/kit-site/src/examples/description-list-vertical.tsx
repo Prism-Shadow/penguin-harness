@@ -16,12 +16,12 @@ export function DescriptionListVertical() {
       </DescriptionListItem>
       <DescriptionListItem>
         <DescriptionListTerm>Author</DescriptionListTerm>
-        <DescriptionListDetails>Mia Chen</DescriptionListDetails>
+        <DescriptionListDetails>Mia Lin</DescriptionListDetails>
       </DescriptionListItem>
       <DescriptionListItem>
         <DescriptionListTerm>Message</DescriptionListTerm>
         <DescriptionListDetails>
-          Keep the composer's draft when switching sessions
+          Keep the composer’s draft when switching sessions
         </DescriptionListDetails>
       </DescriptionListItem>
     </DescriptionList>

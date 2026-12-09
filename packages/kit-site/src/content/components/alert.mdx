@@ -96,8 +96,6 @@ Use `AlertBanner` for a notice across the top of an app or a column, such as a l
 
 ### Alert
 
-The `Alert` component displays a callout for user attention.
-
 | Prop      | Type                         | Default     |
 | --------- | ---------------------------- | ----------- |
 | `variant` | `"default" \| "destructive" \| "success" \| "warning" \| "info"` | `"default"` |
@@ -108,15 +106,11 @@ Takes the same props as `Alert`. It has `role="status"`; pass `role="alert"` whe
 
 ### AlertTitle
 
-The `AlertTitle` component displays the title of the alert.
-
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
 | `className` | `string` | -       |
 
 ### AlertDescription
-
-The `AlertDescription` component displays the description or content of the alert.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
@@ -124,7 +118,7 @@ The `AlertDescription` component displays the description or content of the aler
 
 ### AlertAction
 
-The `AlertAction` component displays an action (like a button) beside the title. In an alert narrower than 28rem it moves below the description.
+Sits beside the title, and below the description when the alert is narrower than 28rem.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |

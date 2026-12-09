@@ -13,10 +13,10 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const tableData = [
-  { id: "1", name: "Fix the flaky upload test", machine: "This Mac", cost: "$0.42" },
-  { id: "2", name: "Refactor auth", machine: "Build server", cost: "$1.18" },
-  { id: "3", name: "Update the changelog", machine: "This Mac", cost: "$0.07" },
-  { id: "4", name: "Train the ranking model", machine: "GPU box", cost: "$3.65" },
+  { id: "1", name: "Fix the flaky upload test", machine: "This Mac", cost: "$0.84" },
+  { id: "2", name: "Migrate settings forms to Field", machine: "build-box-02", cost: "$3.71" },
+  { id: "3", name: "Draft release notes for 0.3", machine: "This Mac", cost: "$0.05" },
+  { id: "4", name: "Bump Base UI to 1.6", machine: "build-box-02", cost: "$0.37" },
 ]
 
 export function CheckboxInTable() {

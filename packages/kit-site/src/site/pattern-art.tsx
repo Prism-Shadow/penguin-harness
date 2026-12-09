@@ -445,14 +445,14 @@ const ownArt: Record<string, () => React.ReactNode> = {
         <div className={cn(dialogSurface, "absolute inset-x-5 top-12 flex flex-col gap-1.5 rounded-xl p-3 text-xs")}>
           <span className="text-sm font-medium">{t("Delete “Refactor auth”?", "删除「重构认证」？")}</span>
           <span className="text-muted-foreground text-pretty">
-            {t("Its 48 messages and checkpoints will be deleted. This can’t be undone.", "它的 48 条消息和检查点都会被删除，无法恢复。")}
+            {t("Its 48 messages and 3 checkpoints will be deleted. This can’t be undone.", "它的 48 条消息和 3 个检查点都会被删除，无法恢复。")}
           </span>
           <span className="mt-1 flex justify-end gap-1.5">
             <Button size="xs" variant="outline" tabIndex={-1}>
               {t("Cancel", "取消")}
             </Button>
             <Button size="xs" variant="destructive" tabIndex={-1}>
-              {t("Delete", "删除")}
+              {t("Delete session", "删除会话")}
             </Button>
           </span>
         </div>

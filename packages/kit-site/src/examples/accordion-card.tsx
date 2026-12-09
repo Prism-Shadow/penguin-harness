@@ -16,12 +16,12 @@ const items = [
     value: "counts",
     trigger: "What counts toward the budget?",
     content:
-      "Input and output tokens on every model, at each model's own price. Cached input costs a tenth of the price.",
+      "Input and output tokens on every model, at each model’s own price. Cached input costs a tenth of the price.",
   },
   {
     value: "reset",
     trigger: "When does the budget reset?",
-    content: "On the first of each month, at 00:00 in your workspace's time zone.",
+    content: "On the first of each month, at 00:00 in your workspace’s time zone.",
   },
   {
     value: "over",

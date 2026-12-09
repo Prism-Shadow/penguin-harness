@@ -578,10 +578,13 @@ function straightQuotes(file) {
     let text = null
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) text = node.text
     else if (ts.isTemplateExpression(node)) text = [node.head.text, ...node.templateSpans.map((t) => t.literal.text)].join(" ")
-    else if (ts.isJsxText(node)) text = node.getText(sf)
+    // JSX text spans lines, so its whitespace collapses to one space before the prose test.
+    else if (ts.isJsxText(node)) text = node.getText(sf).replace(/\s+/g, " ")
     if (text != null) {
-      const prose = /[A-Za-z]{2,} [A-Za-z]/.test(text) && !/[{}<>=;()`\\]|\n|https?:|^\.?\/|\w[_/]\w|\s--?[a-z]/.test(text) && !/[\u3400-\u9fff]/.test(text)
-      if (prose && STRAIGHT.test(decode(text))) out.push({ line: lineOf(sf, node), text: text.trim() })
+      // Entities (&apos; &quot;) decode first: their ";" is not code punctuation.
+      const shown = decode(text)
+      const prose = /[A-Za-z]{2,} [A-Za-z]/.test(shown.replace(/'/g, "")) && !/[{}<>=;()`\\]|\n|https?:|^\.?\/|\w[_/]\w|\s--?[a-z]/.test(shown) && !/[\u3400-\u9fff]/.test(shown)
+      if (prose && STRAIGHT.test(shown)) out.push({ line: lineOf(sf, node), text: text.trim() })
     }
     ts.forEachChild(node, visit)
   }

@@ -4,10 +4,12 @@ import * as React from "react"
 
 import { SortableItem, SortableItemHandle, SortableItemLabel, SortableList } from "@prismshadow/penguin-kit"
 
+import { models as catalog } from "../blocks/demo-data"
+
 const models: Record<string, string> = {
-  opus: "Claude Opus",
-  sonnet: "Claude Sonnet",
-  haiku: "Claude Haiku",
+  opus: catalog.opus.name,
+  sonnet: catalog.sonnet.name,
+  haiku: catalog.haiku.name,
   local: "Local model on this Mac",
 }
 

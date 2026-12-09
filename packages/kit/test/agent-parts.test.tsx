@@ -189,6 +189,21 @@ describe("Compaction", () => {
     expect(el.textContent).toContain("182K → 24K tokens")
   })
 
+  it("keeps both numbers on a phone by dropping the unit, not truncating them", () => {
+    const el = render(
+      <Compaction before={182_000} after={24_000}>
+        <CompactionTrigger />
+      </Compaction>
+    )
+    const figures = el.querySelector("[data-slot=compaction-figures]")!
+    expect(figures.getAttribute("title")).toBe("182K → 24K tokens")
+    const [wide, narrow] = Array.from(figures.children)
+    expect(wide.className).toContain("max-sm:hidden")
+    expect(wide.textContent).toBe("182K → 24K tokens")
+    expect(narrow.className).toContain("sm:hidden")
+    expect(narrow.textContent).toBe("182K → 24K")
+  })
+
   it("shows no figures while it runs, and says when it failed", () => {
     const running = render(
       <Compaction status="running" before={182_000}>

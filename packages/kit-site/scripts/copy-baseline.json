@@ -3,57 +3,9 @@
   "entries": [
     {
       "check": "43",
-      "file": "packages/kit-site/src/examples/accordion-basic.tsx",
+      "file": "packages/kit-site/src/examples/empty-avatar.tsx",
       "lang": "en",
-      "text": "Into the Project's folder on the machine that ran it. The session lists every file it changed."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/accordion-basic.tsx",
-      "lang": "en",
-      "text": "Where do a run's files go?"
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/accordion-card.tsx",
-      "lang": "en",
-      "text": "Input and output tokens on every model, at each model's own price. Cached input costs a tenth of the price."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/accordion-card.tsx",
-      "lang": "en",
-      "text": "On the first of each month, at 00:00 in your workspace's time zone."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/accordion-disabled.tsx",
-      "lang": "en",
-      "text": "Can I see a session's past runs?"
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/breadcrumb-trail.tsx",
-      "lang": "en",
-      "text": "Drag the box's corner to narrow it."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/dialog-scrollable-content.tsx",
-      "lang": "en",
-      "text": "The terminal in the Dock follows the session's working directory."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/dialog-sticky-footer.tsx",
-      "lang": "en",
-      "text": "What's new in 0.3"
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/drawer-demo.tsx",
-      "lang": "en",
-      "text": "After the team's last push"
+      "text": "They&apos;ll see it when they&apos;re back."
     },
     {
       "check": "43",
@@ -87,9 +39,27 @@
     },
     {
       "check": "43",
+      "file": "packages/kit-site/src/examples/input-group-label.tsx",
+      "lang": "en",
+      "text": "We&apos;ll use this to send you notifications"
+    },
+    {
+      "check": "43",
       "file": "packages/kit-site/src/examples/input-group-textarea-examples.tsx",
       "lang": "en",
       "text": "Instructions can't be empty."
+    },
+    {
+      "check": "43",
+      "file": "packages/kit-site/src/examples/input-group-tooltip.tsx",
+      "lang": "en",
+      "text": "We&apos;ll use this to send you notifications"
+    },
+    {
+      "check": "43",
+      "file": "packages/kit-site/src/examples/link-demo.tsx",
+      "lang": "en",
+      "text": "Agents follow the rules in your project&apos;s"
     },
     {
       "check": "43",
@@ -147,6 +117,12 @@
     },
     {
       "check": "43",
+      "file": "packages/kit-site/src/examples/spinner-empty.tsx",
+      "lang": "en",
+      "text": "Don&apos;t refresh the page."
+    },
+    {
+      "check": "43",
       "file": "packages/kit-site/src/examples/timeline-demo.tsx",
       "lang": "en",
       "text": "#4821 Keep the composer's draft when switching sessions."
@@ -156,6 +132,18 @@
       "file": "packages/kit-site/src/examples/toast-details.tsx",
       "lang": "en",
       "text": "Couldn't sync the workspace"
+    },
+    {
+      "check": "43",
+      "file": "packages/kit-site/src/examples/typography-demo.tsx",
+      "lang": "en",
+      "text": "Every tool call an agent makes is checked against the project's policy before it runs. This release makes that check something a person can follow."
+    },
+    {
+      "check": "43",
+      "file": "packages/kit-site/src/examples/typography-lead.tsx",
+      "lang": "en",
+      "text": "Every tool call an agent makes is checked against the project's policy before it runs."
     }
   ]
 }

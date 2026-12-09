@@ -8,7 +8,7 @@ export function CodeEditorWrap() {
       wrap
       lineNumbers={false}
       aria-label="Setup script"
-      className="h-28 w-full max-w-md"
+      className="min-h-28 w-full max-w-md"
     />
   )
 }

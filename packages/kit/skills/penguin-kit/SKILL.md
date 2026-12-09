@@ -238,17 +238,17 @@ Reference: [references/forms.md](references/forms.md)
 
 Reference: [references/data-display.md](references/data-display.md)
 
-- **Card** ([card](references/data-display.md#card)): Displays a card with header, content, and footer.
+- **Card** ([card](references/data-display.md#card)): Groups one subject: a header, content and actions.
 - **Item** ([item](references/data-display.md#item)): A row with media, a title, a description and actions.
 - **Glide Highlight** ([glide-highlight](references/data-display.md#glide-highlight)): One hover fill that glides between the items of a list, a nav row or a grid.
 - **Motion List** ([motion-list](references/data-display.md#motion-list)): Animates rows as they are added, removed or reordered.
-- **Table** ([table](references/data-display.md#table)): A responsive table component.
+- **Table** ([table](references/data-display.md#table)): Rows and columns of data, with an optional caption and footer.
 - **Data Table** ([data-table](references/data-display.md#data-table)): Sortable, filterable tables built with TanStack Table.
 - **Badge** ([badge](references/data-display.md#badge)): A small label for a status, a count or a tag.
 - **Avatar** ([avatar](references/data-display.md#avatar)): An image element with a fallback for representing the user.
 - **Typography** ([typography](references/data-display.md#typography)): Styles for headings, body text, lists, quotes, tables and code.
 - **Empty** ([empty](references/data-display.md#empty)): What a list or panel shows when there’s nothing in it yet.
-- **Skeleton** ([skeleton](references/data-display.md#skeleton)): Use to show a placeholder while content is loading.
+- **Skeleton** ([skeleton](references/data-display.md#skeleton)): Shapes that hold the layout in place while its content loads, so nothing jumps when it arrives.
 - **Chart** ([chart](references/data-display.md#chart)): Charts built on Recharts, styled by the kit.
 - **Description List** ([description-list](references/data-display.md#description-list)): Label and value pairs, such as the details of a session, a machine or a release.
 - **Meta Line** ([meta-line](references/data-display.md#meta-line)): Short facts on one line, such as a version, a status and a count.
@@ -284,7 +284,7 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Alert Dialog** ([alert-dialog](references/overlays.md#alert-dialog)): A modal dialog that interrupts the user with important content and expects a response.
 - **Sheet** ([sheet](references/overlays.md#sheet)): Extends the Dialog component to display content that complements the main content of the screen.
 - **Drawer** ([drawer](references/overlays.md#drawer)): A panel that slides in from an edge of the screen and swipes away.
-- **Popover** ([popover](references/overlays.md#popover)): Displays rich content in a portal, triggered by a button.
+- **Popover** ([popover](references/overlays.md#popover)): A panel that opens from a button, for a short note or a few settings beside it.
 - **Hover Card** ([hover-card](references/overlays.md#hover-card)): Preview what a link points to when the pointer rests on it.
 - **Tooltip** ([tooltip](references/overlays.md#tooltip)): A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.
 - **Dropdown Menu** ([dropdown-menu](references/overlays.md#dropdown-menu)): A list of actions or options that opens from a button.
@@ -302,11 +302,11 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Breadcrumb** ([breadcrumb](references/navigation.md#breadcrumb)): Displays the path to the current resource using a hierarchy of links.
 - **Pagination** ([pagination](references/navigation.md#pagination)): Pagination with page navigation, next and previous links.
 - **Navigation Menu** ([navigation-menu](references/navigation.md#navigation-menu)): Top-level links that open panels of destinations, for an app or site header.
-- **Sidebar** ([sidebar](references/navigation.md#sidebar)): A composable, themeable and customizable sidebar component.
+- **Sidebar** ([sidebar](references/navigation.md#sidebar)): The app’s side navigation, built from groups and menus, that collapses to icons or slides off-canvas.
 - **Resizable** ([resizable](references/navigation.md#resizable)): Accessible resizable panel groups and layouts with keyboard support.
 - **Scroll Area** ([scroll-area](references/navigation.md#scroll-area)): Augments native scroll functionality for custom, cross-browser styling.
 - **Separator** ([separator](references/navigation.md#separator)): Visually or semantically separates content.
-- **Aspect Ratio** ([aspect-ratio](references/navigation.md#aspect-ratio)): Displays content within a desired ratio.
+- **Aspect Ratio** ([aspect-ratio](references/navigation.md#aspect-ratio)): Keeps media at a fixed width-to-height ratio as it resizes.
 - **Carousel** ([carousel](references/navigation.md#carousel)): A carousel with motion and swipe built using Embla.
 - **Direction** ([direction](references/navigation.md#direction)): A provider component that sets the text direction for your application.
 - **Stepper** ([stepper](references/navigation.md#stepper)): The steps of a process and where it stands.
@@ -338,7 +338,7 @@ Reference: [references/chat.md](references/chat.md)
 
 - **Message Scroller** ([message-scroller](references/chat.md#message-scroller)): A chat scroll container that keeps the reader’s place while replies stream.
 - **Message** ([message](references/chat.md#message)): Displays a message in a conversation, with optional avatar, header, footer, and alignment.
-- **Bubble** ([bubble](references/chat.md#bubble)): Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content.
+- **Bubble** ([bubble](references/chat.md#bubble)): One message in a conversation, aligned to the side of who sent it.
 - **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments, a toolbar and a send button that turns into a stop button.
 - **Attachment** ([attachment](references/chat.md#attachment)): Displays a file or image attachment with media, metadata, upload state, and actions.
 - **Reasoning** ([reasoning](references/chat.md#reasoning)): The model’s thinking, as one line that streams with a live clock and folds to “Thought for 12s”.

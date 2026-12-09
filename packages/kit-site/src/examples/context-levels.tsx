@@ -16,7 +16,7 @@ const readings = [
 
 export function ContextLevels() {
   return (
-    <div className="flex flex-wrap items-center gap-4">
+    <div className="grid grid-cols-2 items-center gap-4 sm:grid-cols-4">
       {readings.map((reading) => (
         <div key={reading.label} className="flex flex-col items-center gap-1">
           <Context usedTokens={reading.used} maxTokens={200_000}>

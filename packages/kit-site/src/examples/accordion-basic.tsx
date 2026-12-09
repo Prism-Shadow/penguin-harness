@@ -20,9 +20,9 @@ const items = [
   },
   {
     value: "item-3",
-    trigger: "Where do a run's files go?",
+    trigger: "Where do a run’s files go?",
     content:
-      "Into the Project's folder on the machine that ran it. The session lists every file it changed.",
+      "Into the Project’s folder on the machine that ran it. The session lists every file it changed.",
   },
 ]
 

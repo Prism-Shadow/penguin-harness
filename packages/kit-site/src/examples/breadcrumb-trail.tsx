@@ -16,7 +16,7 @@ export default function BreadcrumbTrailDemo() {
       <div className="min-w-48 max-w-full resize-x overflow-hidden rounded-lg border p-3">
         <BreadcrumbTrail items={path} aria-label="File path" />
       </div>
-      <p className="text-muted-foreground text-sm">Drag the box's corner to narrow it.</p>
+      <p className="text-muted-foreground text-sm">Drag the box’s corner to narrow it.</p>
       <div className="w-72 max-w-full rounded-lg border p-3">
         <BreadcrumbTrail items={path} aria-label="File path, narrow" />
       </div>

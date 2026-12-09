@@ -22,13 +22,14 @@ export function CitationDemo() {
           </CitationDescription>
         </CitationContent>
       </Citation>
-      {". Colonies huddle to save heat."}<Citation index={2} href="https://www.antarctica.gov.au/about-antarctica/animals/penguins/">
+      {". Colonies huddle together"}<Citation index={2} href="https://www.antarctica.gov.au/about-antarctica/animals/penguins/">
         <CitationTrigger />
         <CitationContent>
           <CitationSource>Australian Antarctic Program</CitationSource>
           <CitationTitle>Penguins</CitationTitle>
         </CitationContent>
       </Citation>
+      {" to save heat."}
     </p>
   )
 }

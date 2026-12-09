@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-// PenguinHarness's own sidebar: Kubai line icons sized by NavIcon to match Lucide, toggle included.
 import {
   BotIcon,
   FolderGitIcon,

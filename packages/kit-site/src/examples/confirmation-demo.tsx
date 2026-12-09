@@ -26,7 +26,7 @@ export function ConfirmationDemo() {
         This session wants to push to <code>origin/main</code>. Allow it?
       </ConfirmationTitle>
       <ConfirmationDescription>
-        The project asks before any push, whatever the session's approval mode.
+        The project asks before any push, whatever the session’s approval mode.
       </ConfirmationDescription>
       <ConfirmationRequest>
         <CodeBlock size="sm">

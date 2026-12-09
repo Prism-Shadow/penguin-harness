@@ -27,7 +27,7 @@ type ToolCall = {
   error?: string
 }
 
-const question = "Which package managers are installed on build-01?"
+const question = "Which package managers are installed on build-box-02?"
 
 const calls: ToolCall[] = [
   { command: "node --version", ms: 900, output: "v24.18.0" },

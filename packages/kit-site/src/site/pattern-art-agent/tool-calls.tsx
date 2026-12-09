@@ -153,22 +153,6 @@ export const toolCallsArt = {
       </Trace>
     </Pane>
   ),
-  "tools-error-open": () => (
-    <Pane className="p-3">
-      <Trace>
-        <Done verb={["Edited", "编辑了"]} path="src/auth/refresh.ts" note="+2 −1" />
-        <Failed cmd="npm test" />
-      </Trace>
-    </Pane>
-  ),
-  "tools-error-closed": () => (
-    <Pane className="p-3">
-      <Trace>
-        <Done verb={["Edited", "编辑了"]} path="src/auth/refresh.ts" note="+2 −1" />
-        <Failed cmd="npm test" open={false} summary={false} />
-      </Trace>
-    </Pane>
-  ),
   "tools-reads-grouped": () => (
     <Pane className="p-3">
       <Trace>

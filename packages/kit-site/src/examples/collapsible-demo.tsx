@@ -20,7 +20,7 @@ export default function CollapsibleDemo() {
       className="flex w-[350px] flex-col gap-2"
     >
       <div className="flex items-center justify-between gap-4 px-4">
-        <h3 className="text-sm font-semibold">Fix the flaky upload test</h3>
+        <h3 className="text-sm font-semibold">Draft release notes for 0.3</h3>
         <CollapsibleTrigger
           render={<Button variant="ghost" size="icon" className="size-8" />}
         >
@@ -35,15 +35,15 @@ export default function CollapsibleDemo() {
       <CollapsibleContent className="flex flex-col gap-2">
         <div className="flex items-center justify-between rounded-md border px-4 py-2 text-sm">
           <span className="text-muted-foreground">Model</span>
-          <span className="font-medium">Claude Sonnet 5.5</span>
+          <span className="font-medium">Claude Haiku 5.5</span>
         </div>
         <div className="flex items-center justify-between rounded-md border px-4 py-2 text-sm">
           <span className="text-muted-foreground">Machine</span>
-          <span className="font-medium">build-box-02</span>
+          <span className="font-medium">This Mac</span>
         </div>
         <div className="flex items-center justify-between rounded-md border px-4 py-2 text-sm">
           <span className="text-muted-foreground">Cost</span>
-          <span className="font-medium tabular-nums">$0.84</span>
+          <span className="font-medium tabular-nums">$0.05</span>
         </div>
       </CollapsibleContent>
     </Collapsible>

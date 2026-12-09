@@ -1,6 +1,6 @@
 ---
 title: Sidebar
-description: A composable, themeable and customizable sidebar component.
+description: The app's side navigation, built from groups and menus, that collapses to icons or slides off-canvas.
 descriptionZh: "可组合、可定制主题的侧边栏组件。"
 base: base
 component: true
@@ -19,7 +19,7 @@ import { ExternalLinkIcon } from "lucide-react"
   </figcaption>
 </figure>
 
-Sidebars are central to any app and have many moving parts. This one is a base you can compose, theme and customize.
+Compose a sidebar from these parts. It collapses to icons or slides off-canvas.
 
 ## Installation
 
@@ -69,7 +69,7 @@ export function AppSidebar() {
 
 ## Composition
 
-Use the following composition to build a `Sidebar` layout:
+The parts nest like this:
 
 ```text
 SidebarProvider
@@ -147,11 +147,11 @@ import {
 
 ## SidebarProvider
 
-The `SidebarProvider` component is used to provide the sidebar context to the `Sidebar` component. You should always wrap your application in a `SidebarProvider` component.
+Holds the open state. Wrap the app in it.
 
 ### Props
 
-| Name           | Type                      | Description                                  |
+| Prop           | Type                      | Description                                  |
 | -------------- | ------------------------- | -------------------------------------------- |
 | `defaultOpen`  | `boolean`                 | Default open state of the sidebar.           |
 | `open`         | `boolean`                 | Open state of the sidebar (controlled).      |
@@ -190,7 +190,7 @@ The sidebar is `16rem` wide, `3rem` when it collapses to icons, and `18rem` as a
 
 ## Sidebar
 
-The main `Sidebar` component used to render a collapsible sidebar.
+The panel itself: which side it sits on, how it looks and how it collapses.
 
 ### Props
 
@@ -200,7 +200,7 @@ The main `Sidebar` component used to render a collapsible sidebar.
 | `variant`     | `sidebar`, `floating`, or `inset` | The variant of the sidebar.       |
 | `collapsible` | `offcanvas`, `icon`, or `none`    | Collapsible state of the sidebar. |
 
-| Prop        | Description                                                  |
+| Value       | Description                                                  |
 | ----------- | ------------------------------------------------------------ |
 | `offcanvas` | A collapsible sidebar that slides in from the left or right. |
 | `icon`      | A sidebar that collapses to icons.                           |
@@ -232,7 +232,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
 ## useSidebar
 
-The `useSidebar` hook is used to control the sidebar.
+Reads and sets the sidebar state.
 
 ```tsx showLineNumbers
 import { useSidebar } from "@prismshadow/penguin-kit"
@@ -262,7 +262,7 @@ export function AppSidebar() {
 
 ## SidebarHeader
 
-Use the `SidebarHeader` component to add a sticky header to the sidebar.
+Sticks to the top of the sidebar. Put the workspace switcher or the app's name here.
 
 ```tsx showLineNumbers title="components/app-sidebar.tsx"
 <Sidebar>
@@ -288,7 +288,7 @@ Use the `SidebarHeader` component to add a sticky header to the sidebar.
 
 ## SidebarFooter
 
-Use the `SidebarFooter` component to add a sticky footer to the sidebar.
+Sticks to the bottom of the sidebar. Put the account menu here.
 
 ```tsx showLineNumbers
 <Sidebar>
@@ -306,7 +306,7 @@ Use the `SidebarFooter` component to add a sticky footer to the sidebar.
 
 ## SidebarContent
 
-The `SidebarContent` component is used to wrap the content of the sidebar. This is where you add your `SidebarGroup` components. It is scrollable.
+Scrolls between the header and footer; holds the groups.
 
 ```tsx showLineNumbers
 <Sidebar>
@@ -319,9 +319,7 @@ The `SidebarContent` component is used to wrap the content of the sidebar. This 
 
 ## SidebarGroup
 
-Use the `SidebarGroup` component to create a section within the sidebar.
-
-A `SidebarGroup` has a `SidebarGroupLabel`, a `SidebarGroupContent` and an optional `SidebarGroupAction`.
+A section of the sidebar: a `SidebarGroupLabel`, a `SidebarGroupContent` and an optional `SidebarGroupAction`.
 
 ```tsx showLineNumbers
 <SidebarGroup>
@@ -351,7 +349,7 @@ To make a `SidebarGroup` collapsible, wrap it in a `Collapsible`.
 
 ## SidebarMenu
 
-The `SidebarMenu` component is used for building a menu within a `SidebarGroup`.
+The list of items inside a group.
 
 <ComponentPreview name="anatomy-sidebar-menu" hideCode />
 
@@ -370,11 +368,7 @@ The `SidebarMenu` component is used for building a menu within a `SidebarGroup`.
 
 ## SidebarMenuButton
 
-The `SidebarMenuButton` component is used to render a menu button within a `SidebarMenuItem`.
-
-By default, the `SidebarMenuButton` renders a button but you can use the `render` prop to render a different component such as a `Link` or an `a` tag.
-
-Use the `isActive` prop to mark a menu item as active.
+The clickable row of a menu item. It renders a button; pass a `Link` or an `a` through `render` to navigate, and set `isActive` on the current page's item.
 
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
@@ -385,7 +379,7 @@ Use the `isActive` prop to mark a menu item as active.
 
 ## SidebarMenuAction
 
-The `SidebarMenuAction` component is used to render a menu action within a `SidebarMenuItem`.
+A second button at the end of a menu item.
 
 ```tsx showLineNumbers
 <SidebarMenuItem>
@@ -401,7 +395,7 @@ The `SidebarMenuAction` component is used to render a menu action within a `Side
 
 ## SidebarMenuSub
 
-The `SidebarMenuSub` component is used to render a submenu within a `SidebarMenu`.
+A nested list under a menu item.
 
 ```tsx showLineNumbers
 <SidebarMenuItem>
@@ -416,7 +410,7 @@ The `SidebarMenuSub` component is used to render a submenu within a `SidebarMenu
 
 ## SidebarMenuBadge
 
-The `SidebarMenuBadge` component is used to render a badge within a `SidebarMenuItem`.
+A count at the end of a menu item.
 
 ```tsx showLineNumbers
 <SidebarMenuItem>
@@ -427,7 +421,7 @@ The `SidebarMenuBadge` component is used to render a badge within a `SidebarMenu
 
 ## SidebarMenuSkeleton
 
-The `SidebarMenuSkeleton` component is used to render a skeleton for a `SidebarMenu`.
+A placeholder row while the menu loads.
 
 ```tsx showLineNumbers
 <SidebarMenu>
@@ -441,7 +435,7 @@ The `SidebarMenuSkeleton` component is used to render a skeleton for a `SidebarM
 
 ## SidebarTrigger
 
-Use the `SidebarTrigger` component to render a button that toggles the sidebar.
+A button that toggles the sidebar. For your own button, call `toggleSidebar` from `useSidebar`:
 
 ```tsx showLineNumbers
 import { useSidebar } from "@prismshadow/penguin-kit"
@@ -455,7 +449,7 @@ export function CustomTrigger() {
 
 ## SidebarRail
 
-The `SidebarRail` component is used to render a rail within a `Sidebar`. This rail can be used to toggle the sidebar.
+A thin edge strip that toggles the sidebar.
 
 ```tsx showLineNumbers
 <Sidebar>
@@ -510,7 +504,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
 ## Controlled Sidebar
 
-Use the `open` and `onOpenChange` props to control the sidebar.
+Pass `open` and `onOpenChange` to keep the state yourself, for example to remember it between visits.
 
 ```tsx showLineNumbers
 export function AppSidebar() {
@@ -526,35 +520,28 @@ export function AppSidebar() {
 
 ## Theming
 
-We use the following CSS variables to theme the sidebar.
+The sidebar reads these variables, and all but `--sidebar` default to a base token. Override one to change the sidebar alone.
 
 ```css
 :root {
   --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 .dark {
   --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.439 0 0);
 }
 ```
 
 ## Styling
 
-Here are some tips for styling the sidebar based on different states.
+Style by state with these selectors. The first hides a group when the sidebar collapses to icons; the second keeps a menu action visible on the active item.
 
 ```tsx
 <Sidebar collapsible="icon">

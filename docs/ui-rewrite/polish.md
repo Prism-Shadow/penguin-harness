@@ -184,7 +184,7 @@ These are review findings we chose not to fix during the copy cleanup (P3.4). So
 - **Approval-mode labels** (「每次都询问 / 允许编辑文件 / 允许项目内的一切操作」) are pending the glossary's approval-mode-names ruling.
 - **The questionnaire's zh "下一页"** comes from the kit's shared `next` string, which pagination also uses. Saying 「下一题」 needs its own key.
 - **Trace page length (v3r1-cc-028).** The page still renders all nine More Patterns demos inline. shadcn's page lists the patterns in a two-column table (Pattern / Shows) and keeps one demo per pattern. Dropping queue-descriptions, terminal-error, test-results-suites and stack-trace-frames is a page-structure change for a later pass. Only the repeated TraceCollapsible sentence was cut.
-- **Sidebar demo copy.** sidebar-demo still uses shadcn's team and project names (Acme Inc, Design Engineering, Sales & Marketing, Travel). sidebar-resize-handle's header line "Drag the sidebar's edge" narrates the demo.
+- **Sidebar resize demo copy.** sidebar-resize-handle's header line "Drag the sidebar's edge" narrates the demo. (sidebar-demo now tells demo-data's story: v3 r3.)
 - **Block previews on a phone.** At 390, sidebar-* previews show the phone layout, with the sidebar in its sheet behind the trigger. That is the real phone behaviour, but the stage shows no sidebar until it is opened.
 - **Questionnaire Controlled demo.** "Now answering: …" sits on the progress row, absolutely positioned. A long question label would run into the counter.
 
@@ -257,6 +257,28 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **PermissionRulePattern at 390 truncates** "Bash(git push --force…" (R2-b-018). It already carries `title` with the full pattern, which touch can't reach; wrapping at spaces would reopen R1-b-035. A tap-to-expand or a tooltip would settle it.
 - **The frame chip of FileUploadOverlay stacks its icon above its label** although its CSS asks for a row: the card's base `flex-col` in the TSX wins.
 - **Unused upstream demos remain in `src/examples`** (`input-group-tooltip`, `input-group-label`, `input-group-with-*`, `input-group-basic`, …): no page shows them, but their shadcn copy is still in zh.json.
+
+## V3 R3 patterns and design
+
+- **Subagents at 390: a finished row's cost leaves the column.** A done row's status is sr-only, and the status column's `min-w-22` applies from `sm` up, so Researcher's $0.31 sits flush right while the others sit before their status. The hero and the cost pair show it. A fixed status width at every size, in the kit's SubagentTree, would settle it.
+- **Forms pair 2 and Disabled pair 1 teach nearly the same lesson** (a grey control that doesn't say why), on two pages. Now that the Disabled Don't shows the person asking, the Forms one could show the submit doing nothing on press instead.
+
+## V3 R3 site rest (home, docs, blocks, charts)
+
+- **The dashboard's trends are now derived** (supersedes the R2 note above): the 7 days compare with the week before from the series, the 30 days with a given previous month (`previousMonth` in demo-data.ts). Because a period's cost is the month's cost by its share of tokens, the 7-day Cost trend always equals the Tokens trend (+14.3%). A per-model cost would split them. The model filter still does not filter.
+- **The month now has 1,283 sessions, not 1,284**: they are the sum of the daily series (`dailyTokensK[].sessions`), scaled to about 1,284 and rounded per day. The charts note above should read the series, not `monthSessions`, which no longer exists.
+- **Other demos label the mode picker "Approval mode"** (`dropdown-menu-radio-icons`, `typography-small`). Their mode names are already the glossary's; the label could become Permission mode too. That's left to the component fixers.
+- **The bento's budget bar is labelled "Last 7 days"** for assistive tech, the same as the visible stat label. "Weekly budget" would describe the bar better.
+- **zh approval reason breaks `fix/session-list` at the hyphen** in the home card's narrow column.
+
+## V3 R3 components a (accordion to dropdown-menu)
+
+- **zh punctuation after inline code or a link can open a line** at 390 (code-editor, code-block, data-table, drawer; en `;` and `,` on command and combobox). The punctuation is its own text node after the inline element. A word joiner inserted by the MDX pipeline before closing punctuation would settle it site-wide; the pipeline belongs to the shell fixer.
+- **A long code-block filename runs under the copy icon** at 390 (data-table `app/sessions/data-table-features.ts`, date-picker `components/example-date-picker.tsx`). The title needs end padding or an ellipsis; that is the copy-button owner's file.
+- **Drawer's Styling variables table scrolls sideways at 390** because the `--drawer-*` names set the first column's width. The shared table layout could stack two-column tables on a phone as it does the attribute list.
+- **Dock's tab strip clips its last tab at 390** with no fade, so the half globe icon reads as a stray "(". A fade at the scrolling edge is a kit change to the dock tab list.
+- **Date demos stay English on zh pages** (still): `format(date, "MMM d, yyyy")` and "In 2 days" on date-picker. Needs a locale hook the demos don't have.
+- **Two stages leave empty space at rest**: the dock "Right, in the app shell" terminal (about 1000px at 390) and the closed collapsible.
 
 ## V3 R3 components b (editable-text to permission-rule)
 

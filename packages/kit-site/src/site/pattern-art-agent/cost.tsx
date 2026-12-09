@@ -16,7 +16,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { dialogSurface, Line, scrim } from "../pattern-art"
-import { AgentSays, C, Composer, Pane, StateStage, useT } from "./common"
+import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./common"
 
 /* Cost and usage: the running cost beside the composer, a warning on the cost itself, a pause at
    the limit, and the cost by tool. */
@@ -216,7 +216,16 @@ export const costArt = {
   "cost-near-meter": () => <Streaming value={1.64} />,
   "cost-near-dialog": () => <WarningDialog />,
   "cost-by-tool": () => <ByTool />,
-  "cost-total-only": () => <ByTool split={false} />,
+  // What a bare total leads to: the person guesses, and cuts the cheaper of the two tools.
+  "cost-total-only": function CostTotalOnly() {
+    const t = useT()
+    return (
+      <div className="flex w-full flex-col gap-3">
+        <ByTool split={false} />
+        <UserSays>{t("Read fewer files to save money.", "少读点文件，省点钱。")}</UserSays>
+      </div>
+    )
+  },
 }
 
 export function CostThumb() {

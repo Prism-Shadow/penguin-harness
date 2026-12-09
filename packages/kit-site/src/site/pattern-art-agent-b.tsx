@@ -386,10 +386,13 @@ const dropCommand = "psql -c \"DROP TABLE sessions_old\""
 function AgentTree({
   fixerStatus = rollupSubagentStatus(["running", "waiting"]),
   costs = true,
+  researcherStatus = "done",
   statuses = true,
   pins = false,
 }: {
   fixerStatus?: React.ComponentProps<typeof SubagentTreeItem>["status"]
+  /** The Researcher's own mark: "stopped" where the person stopped the wrong agent. */
+  researcherStatus?: React.ComponentProps<typeof SubagentTreeItem>["status"]
   costs?: boolean
   /** Each row's status as a mark and a word (the Status pattern). Off where the picture is about
    *  something else, rather than a mark without its word. */
@@ -403,7 +406,7 @@ function AgentTree({
     costs ? (
       <SubagentTreeMeta className="relative">
         {v}
-        {pin ? <Pin n={3} className="top-1/2 -right-7 -translate-y-1/2" /> : null}
+        {pin ? <Pin n={3} className="top-1/2 -left-7 -translate-y-1/2" /> : null}
       </SubagentTreeMeta>
     ) : null
   return (
@@ -423,7 +426,7 @@ function AgentTree({
           {cost("$0.20")}
         </SubagentTreeRow>
         <TreeGroup>
-          <SubagentTreeItem value="researcher" status="done">
+          <SubagentTreeItem value="researcher" status={researcherStatus}>
             <SubagentTreeRow>
               <SubagentChipAvatar>
                 <SearchIcon />
@@ -580,8 +583,8 @@ const subagentArt: Record<string, () => React.ReactNode> = {
   "subagent-cost-per-row": function SubagentCostPerRow() {
     const t = useT()
     return (
-      <div className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1">
-        <AgentTree statuses={false} />
+      <div className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1 [&_[data-slot=subagent-chip-tag]]:hidden">
+        <AgentTree fixerStatus="running" />
         <span className="text-muted-foreground mt-1 flex justify-between border-t px-2 pt-2 text-xs">
           <span>{t("Total", "合计")}</span>
           <span className="tabular-nums">$1.64</span>
@@ -591,9 +594,11 @@ const subagentArt: Record<string, () => React.ReactNode> = {
   },
   "subagent-cost-total": function SubagentCostTotal() {
     const t = useT()
+    // The decision a bare total leads to: the person guessed, stopped the Researcher, and the
+    // Fixer, the agent actually spending, kept running.
     return (
-      <div className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1">
-        <AgentTree costs={false} statuses={false} />
+      <div className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1 [&_[data-slot=subagent-chip-tag]]:hidden">
+        <AgentTree costs={false} researcherStatus="stopped" fixerStatus="running" />
         <span className="text-muted-foreground mt-1 flex justify-between border-t px-2 pt-2 text-xs">
           <span>{t("Total", "合计")}</span>
           <span className="tabular-nums">$1.64</span>
@@ -601,6 +606,7 @@ const subagentArt: Record<string, () => React.ReactNode> = {
       </div>
     )
   },
+
 }
 
 /* -------------------------------------------------------------------------------------------- */

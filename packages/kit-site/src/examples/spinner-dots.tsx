@@ -5,7 +5,7 @@ export function SpinnerDots() {
     <div className="flex flex-col items-start gap-6">
       <Bubble variant="muted">
         <BubbleContent>
-          <LoadingDots aria-label="Assistant is writing" />
+          <LoadingDots aria-label="Agent is writing" />
         </BubbleContent>
       </Bubble>
       <p className="text-muted-foreground flex items-center gap-2 text-sm">

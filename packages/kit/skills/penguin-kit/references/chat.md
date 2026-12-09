@@ -164,7 +164,7 @@ MessageGroup
 
 ## Bubble
 
-Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content.
+One message in a conversation, aligned to the side of who sent it.
 
 - Exports: `BubbleGroup`, `Bubble`, `BubbleContent`, `BubbleReactions`, `bubbleVariants`, `bubbleReactionsVariants`
 - Full page, every example's source inline: `/docs/components/bubble.md` on the kit site

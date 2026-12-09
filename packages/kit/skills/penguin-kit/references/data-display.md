@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## Card
 
-Displays a card with header, content, and footer.
+Groups one subject: a header, content and actions.
 
 - Exports: `Card`, `CardHeader`, `CardFooter`, `CardTitle`, `CardAction`, `CardDescription`, `CardContent`
 - Full page, every example's source inline: `/docs/components/card.md` on the kit site
@@ -179,7 +179,7 @@ import { MotionItem, MotionList } from "@prismshadow/penguin-kit"
 
 ## Table
 
-A responsive table component.
+Rows and columns of data, with an optional caption and footer.
 
 - Exports: `Table`, `TableHeader`, `TableBody`, `TableFooter`, `TableHead`, `TableRow`, `TableCell`, `TableCaption`
 - Full page, every example's source inline: `/docs/components/table.md` on the kit site
@@ -256,7 +256,7 @@ Sortable, filterable tables built with TanStack Table.
 
 ### Prerequisites
 
-We are going to build a table of sessions. Here’s what our data looks like:
+The table shows sessions. The data looks like this:
 
 ```tsx
 type Session = {
@@ -436,7 +436,7 @@ Empty
 
 ## Skeleton
 
-Use to show a placeholder while content is loading.
+Shapes that hold the layout in place while its content loads, so nothing jumps when it arrives.
 
 - Exports: `Skeleton`
 - Full page, every example's source inline: `/docs/components/skeleton.md` on the kit site

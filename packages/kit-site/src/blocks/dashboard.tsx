@@ -93,11 +93,14 @@ import {
   sessionCost,
   sessions as allSessions,
   tokensLabel,
+  percentChange,
   usagePeriod,
   usd,
   waitingSessions,
   type Lang,
   type Session,
+  type UsagePeriod,
+  zhSpaced,
 } from "./demo-data"
 
 export const meta: BlockMeta = {
@@ -115,7 +118,7 @@ type RunState = Session["status"]
 type Period = "7d" | "30d"
 
 /** What a period's stats are built from (demo-data.ts): its tokens, cost and sessions. */
-type Usage = ReturnType<typeof usagePeriod>
+type Usage = UsagePeriod
 
 // The one session waiting for an approval, and where it waits.
 const waiting = waitingSessions[0]
@@ -137,9 +140,9 @@ const copy = {
     apply: "Apply filters",
     reset: "Reset",
     stats: (u: Usage) => [
-      { label: "Tokens", value: tokensLabel(u.tokens, "en"), trend: tokensTrend(u), up: true, headline: `Up ${tokensUp(u, "en")} on last period`, note: "Input and output, all models" },
-      { label: "Cost", value: usd(u.cost), trend: "+8.1%", up: true, headline: "Most of it on Opus", trendHeadline: false, note: `${usd(u.cost / u.sessions)} per session on average` },
-      { label: "Sessions", value: u.sessions.toLocaleString("en"), trend: "-4.2%", up: false, headline: "Fewer, longer sessions", note: "Median run 6.4 min" },
+      { label: "Tokens", value: tokensLabel(u.tokens, "en"), trend: percentChange(u.tokens, u.previous.tokens), up: true, headline: `Up ${tokensUp(u, "en")} on last ${u.days === 7 ? "week" : "month"}`, note: "Input and output, all models" },
+      { label: "Cost", value: usd(u.cost), trend: percentChange(u.cost, u.previous.cost), up: u.cost > u.previous.cost, headline: "Most of it on Opus", trendHeadline: false, note: `${usd(u.cost / u.sessions)} per session on average` },
+      { label: "Sessions", value: u.sessions.toLocaleString("en"), trend: percentChange(u.sessions, u.previous.sessions), up: u.sessions > u.previous.sessions, headline: "Fewer, longer sessions", note: "Median run 6.4 min" },
       { label: "Approvals waiting", value: String(waitingSessions.length), queue: `${waitingSessions.length} new`, headline: `Waiting ${sessionAge(waiting, "en", true)}`, note: `On ${machineName(allMachines[waiting.machine], "en").replace("This", "this")}` },
     ],
     daily: "Tokens per day",
@@ -170,10 +173,10 @@ const copy = {
     apply: "应用筛选",
     reset: "重置",
     stats: (u: Usage) => [
-      { label: "Token", value: tokensLabel(u.tokens, "zh"), trend: tokensTrend(u), up: true, headline: `比上一周期多 ${tokensUp(u, "zh")}`, note: "输入和输出，全部模型" },
-      { label: "费用", value: usd(u.cost), trend: "+8.1%", up: true, headline: "大部分花在 Opus 上", trendHeadline: false, note: `平均每个会话 ${usd(u.cost / u.sessions)}` },
-      { label: "会话", value: u.sessions.toLocaleString("en"), trend: "-4.2%", up: false, headline: "会话更少，但更长", note: "运行时长中位数 6.4 分钟" },
-      { label: "待审批", value: String(waitingSessions.length), queue: `新增 ${waitingSessions.length} 条`, headline: `已等 ${sessionAge(waiting, "zh")}`, note: `在${machineName(allMachines[waiting.machine], "zh")}上` },
+      { label: "Token", value: tokensLabel(u.tokens, "zh"), trend: percentChange(u.tokens, u.previous.tokens), up: true, headline: `比上${u.days === 7 ? "周" : "月"}多 ${tokensUp(u, "zh")}`, note: "输入和输出，全部模型" },
+      { label: "费用", value: usd(u.cost), trend: percentChange(u.cost, u.previous.cost), up: u.cost > u.previous.cost, headline: "大部分花在 Opus 上", trendHeadline: false, note: `平均每个会话 ${usd(u.cost / u.sessions)}` },
+      { label: "会话", value: u.sessions.toLocaleString("en"), trend: percentChange(u.sessions, u.previous.sessions), up: u.sessions > u.previous.sessions, headline: "会话更少，但更长", note: "运行时长中位数 6.4 分钟" },
+      { label: "待审批", value: String(waitingSessions.length), queue: `新增 ${waitingSessions.length} 条`, headline: `已等 ${sessionAge(waiting, "zh")}`, note: zhSpaced("在", machineName(allMachines[waiting.machine], "zh"), "上") },
     ],
     daily: "每日 Token",
     dailyLead: "单位：千 Token",
@@ -198,12 +201,11 @@ function useCopy(): Copy {
   return copy[useLang()]
 }
 
-/** A week against the week before it, from the series; the month's trend is given (+12.5%, up 2M). */
-function tokensTrend(u: Usage) {
-  return u.previousTokens == null ? "+12.5%" : `+${(((u.tokens - u.previousTokens) / u.previousTokens) * 100).toFixed(1)}%`
-}
+/** How many more tokens than the period before: 676k / 68 万 for a week, 2M / 200 万 for a month. */
 function tokensUp(u: Usage, lang: Lang) {
-  return u.previousTokens == null ? (lang === "zh" ? "200 万" : "2M") : tokensLabel(u.tokens - u.previousTokens, lang)
+  const n = u.tokens - u.previous.tokens
+  if (lang === "zh") return `${Math.round(n / 10_000)} 万`
+  return n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${Math.round(n / 100_000) / 10}M`
 }
 
 const navIcons = [LayoutGridIcon, MessageCircleIcon, ServerIcon, BrainIcon, ActivityIcon]

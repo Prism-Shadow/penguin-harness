@@ -251,7 +251,7 @@ Drawer
 
 ## Popover
 
-Displays rich content in a portal, triggered by a button.
+A panel that opens from a button, for a short note or a few settings beside it.
 
 - Exports: `Popover`, `PopoverContent`, `PopoverDescription`, `PopoverHeader`, `PopoverTitle`, `PopoverTrigger`
 - Base UI: https://base-ui.com/react/components/popover

@@ -11,7 +11,7 @@ export default function AccordionDemo() {
       <AccordionItem value="budget">
         <AccordionTrigger>What counts toward the budget?</AccordionTrigger>
         <AccordionContent>
-          Input and output tokens on every model, at each model&apos;s own
+          Input and output tokens on every model, at each model’s own
           price. Cached input costs a tenth of the price.
         </AccordionContent>
       </AccordionItem>
