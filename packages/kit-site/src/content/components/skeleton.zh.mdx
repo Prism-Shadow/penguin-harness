@@ -1,0 +1,59 @@
+---
+title: Skeleton
+description: Use to show a placeholder while content is loading.
+descriptionZh: "在内容加载时显示占位。"
+base: base
+component: true
+---
+
+{/* en: sha256:1d38f15abebd */}
+
+
+<ComponentPreview name="skeleton-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Skeleton } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Skeleton className="h-[20px] w-[100px] rounded-full" />
+```
+
+## 头像 \{#avatar\}
+
+<ComponentPreview name="skeleton-avatar" />
+
+## 卡片 \{#card\}
+
+<ComponentPreview
+  name="skeleton-card"
+  previewClassName="h-80"
+/>
+
+## 文字 \{#text\}
+
+<ComponentPreview name="skeleton-text" />
+
+## 表单 \{#form\}
+
+<ComponentPreview name="skeleton-form" />
+
+## 表格 \{#table\}
+
+<ComponentPreview name="skeleton-table" />
+
+## 延迟显示 \{#delayed\}
+
+稍等片刻再淡入骨架屏，这样加载很快时什么都不显示，不会闪一下。用带有这些 class 的元素把它们包起来：
+
+```text
+animate-in fade-in [animation-delay:400ms] [animation-fill-mode:backwards]
+```
+
+<ComponentPreview name="skeleton-delay" />

@@ -224,3 +224,9 @@ Logged by the fixer of `.review/v3/r1/patterns-design` (screenshots in `.review/
 - **Data table at 390**: the session title truncates and the cost and actions columns sit off-screen behind a sideways scroll. Hiding Machine below `sm` or stacking rows is a demo-layout decision.
 - **Unused code-block examples**: `code-block-height`, `code-block-show-more` and `code-block-typeset` are no longer previewed on the page after the Long Code and In a Conversation merge (V3R2-ca-012).
 - **Demo dates stay English on zh pages**: the date demos format with date-fns in English; a zh date format needs a locale hook the demos don't have.
+
+## V3 R2 components c (plan to video)
+
+- **Stat demo descriptions wrap at 1440** ("12 more than / last week", cc-011). The tiles hit `--stat-min` in a three-up group; the `%` gap is fixed, the wrap is left as the narrow-tile behaviour the kit documents.
+- **The English quote and apostrophe pass** is left to the mechanical pass after this round.
+- **The old shadcn sidebar diagrams** (`public/images/sidebar-*.png`) stay on disk: Image's own page still uses `sidebar-menu.png` as its sample picture. The Sidebar page now draws both diagrams live, in neutrals.

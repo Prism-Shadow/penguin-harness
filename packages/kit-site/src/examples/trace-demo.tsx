@@ -3,8 +3,9 @@
 import * as React from "react"
 import {
   ArrowUpRightIcon,
-  CircleAlertIcon,
+  BrainIcon,
   CircleCheckIcon,
+  CircleXIcon,
   GlobeIcon,
   LoaderCircleIcon,
 } from "lucide-react"
@@ -129,7 +130,7 @@ function ThinkingRow({ text, running }: { text: string; running: boolean }) {
   const line = (
     <TraceLine status={running ? "running" : undefined}>
       <TraceIcon>
-        {running ? <LoaderCircleIcon className="animate-spin" /> : <CircleCheckIcon />}
+        <BrainIcon />
       </TraceIcon>
       <TraceTitle>{running ? "Thinking" : "Thought for 2s"}</TraceTitle>
     </TraceLine>
@@ -171,7 +172,7 @@ function ToolRow({
     <TraceCollapsible defaultOpen={defaultOpen}>
       <TraceCollapsibleTrigger>
         <TraceLine status={failed ? "error" : undefined}>
-          <TraceIcon>{failed ? <CircleAlertIcon /> : <CircleCheckIcon />}</TraceIcon>
+          <TraceIcon>{failed ? <CircleXIcon /> : <CircleCheckIcon />}</TraceIcon>
           <TraceTitle>
             {failed ? "Failed to run" : "Ran"}{" "}
             <code className="font-mono">{part.command}</code>

@@ -1,7 +1,7 @@
 import {
-  CircleAlertIcon,
   CircleCheckIcon,
   CircleIcon,
+  CircleXIcon,
   LoaderCircleIcon,
 } from "lucide-react"
 
@@ -23,7 +23,7 @@ export function TraceStatus() {
       </TraceLine>
       <TraceLine status="error">
         <TraceIcon>
-          <CircleAlertIcon />
+          <CircleXIcon />
         </TraceIcon>
         <TraceTitle>Failed to run <code className="font-mono">pnpm lint</code></TraceTitle>
       </TraceLine>

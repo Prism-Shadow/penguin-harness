@@ -1,0 +1,99 @@
+---
+title: Entity Card
+description: A card for one plugin, model or agent in a grid.
+descriptionZh: "网格中的一张卡片，代表一个插件、模型或 Agent。"
+base: base
+component: true
+---
+
+{/* en: sha256:32ab7c35182f */}
+
+<ComponentPreview name="entity-card-demo" />
+
+把标题渲染成链接或按钮，整张卡片就可以点击。`EntityCardActions` 里的按钮仍各自生效。不要用按钮包住整张卡片，否则屏幕阅读器读不到里面的控件。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Button,
+  EntityCard,
+  EntityCardActions,
+  EntityCardContent,
+  EntityCardDescription,
+  EntityCardMedia,
+  EntityCardTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<EntityCard>
+  <EntityCardMedia>
+    <PuzzleIcon />
+  </EntityCardMedia>
+  <EntityCardContent>
+    <EntityCardTitle render={<a href="/plugins/charts" />}>Charts</EntityCardTitle>
+    <EntityCardDescription>Draws charts from data in the conversation.</EntityCardDescription>
+  </EntityCardContent>
+  <EntityCardActions>
+    <Button variant="outline" size="sm">
+      Configure
+    </Button>
+  </EntityCardActions>
+</EntityCard>
+```
+
+## 结构 \{#composition\}
+
+```text
+EntityCard
+├── EntityCardMedia
+├── EntityCardContent
+│   ├── EntityCardTitle
+│   ├── EntityCardDescription
+│   └── EntityCardFooter
+└── EntityCardActions
+```
+
+标题超过一行、描述超过两行会被截断，悬停可看全文。`EntityCardFooter` 里可以放 [Meta Line](/docs/components/meta-line) 或 [Badge](/docs/components/badge)。
+
+## 网格 \{#grid\}
+
+用 CSS grid 排列卡片。点击后打开对话框时，把标题渲染成 `button`。
+
+<ComponentPreview name="entity-card-grid" />
+
+## 纵向 \{#vertical\}
+
+以图片开头的卡片，用 `orientation="vertical"` 配合 `EntityCardMedia variant="image"`。
+
+<ComponentPreview name="entity-card-vertical" />
+
+## API 参考 \{#api-reference\}
+
+### EntityCard
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------------- | ---------------------------- | -------------- | -------------------------------------------- |
+| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | 媒体在内容旁边还是上方。 |
+| `className`   | `string`                     | -              | 附加到卡片上的类名。 |
+
+### EntityCardMedia
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --------- | --------------------- | -------- | ----------------------------------------------------- |
+| `variant` | `"icon" \| "image"`   | `"icon"` | 图标方块，或图片（纵向时占满宽度）。 |
+
+### EntityCardTitle
+
+| 属性 | 类型 | 默认值 | 说明 |
+| -------- | -------------------- | ------- | --------------------------------------------------------------- |
+| `render` | `React.ReactElement` | -       | 链接或按钮，让整张卡片可点击。 |
+
+### EntityCardContent, EntityCardDescription, EntityCardFooter, EntityCardActions
+
+各自接受对应元素的属性。

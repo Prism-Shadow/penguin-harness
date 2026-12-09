@@ -1,0 +1,73 @@
+---
+title: Chat Header
+description: "The bar above a conversation: its title on one side, its actions on the other."
+descriptionZh: "对话上方的栏：一侧是标题，另一侧是操作。"
+base: base
+component: true
+---
+
+{/* en: sha256:96a006135057 */}
+
+<ComponentPreview
+  name="chat-header-demo"
+  previewClassName="h-auto"
+/>
+
+需要返回按钮或头像时，放在最前面。标题过长会被截断，操作按钮始终留在屏幕上；悬停标题可查看全文。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderDescription,
+  ChatHeaderTitle,
+  Button,
+} from "@prismshadow/penguin-kit"
+import { EllipsisIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<ChatHeader>
+  <ChatHeaderContent>
+    <ChatHeaderTitle>Fix flaky e2e in session list</ChatHeaderTitle>
+    <ChatHeaderDescription>Claude Opus 5.5</ChatHeaderDescription>
+  </ChatHeaderContent>
+  <ChatHeaderActions>
+    <Button variant="ghost" size="icon-sm" aria-label="More">
+      <EllipsisIcon />
+    </Button>
+  </ChatHeaderActions>
+</ChatHeader>
+```
+
+## 组合 \{#composition\}
+
+```text
+ChatHeader
+├── (Button, Avatar)
+├── ChatHeaderContent
+│   ├── ChatHeaderTitle
+│   └── ChatHeaderDescription
+└── ChatHeaderActions
+```
+
+## API 参考 \{#api-reference\}
+
+### ChatHeader \{#chatheader\}
+
+下方带边框的 `header`。加 `sticky top-0 z-10` 让它始终可见。
+
+### ChatHeaderTitle \{#chatheadertitle\}
+
+单行的 `h2`。
+
+### ChatHeaderContent、ChatHeaderDescription、ChatHeaderActions \{#chatheadercontent-chatheaderdescription-chatheaderactions\}
+
+`ChatHeaderContent` 把标题和描述上下排列。`ChatHeaderDescription` 是标题下方的一行。`ChatHeaderActions` 在末端放按钮。

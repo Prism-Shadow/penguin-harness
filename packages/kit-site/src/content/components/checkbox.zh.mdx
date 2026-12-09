@@ -1,0 +1,86 @@
+---
+title: Checkbox
+description: A control that allows the user to toggle between checked and not checked.
+descriptionZh: "让用户在选中与未选中之间切换的控件。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/checkbox
+  api: https://base-ui.com/react/components/checkbox#api-reference
+---
+
+{/* en: sha256:e62ec61648ca */}
+
+<ComponentPreview
+  name="checkbox-demo"
+  previewClassName="h-80"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Checkbox } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Checkbox />
+```
+
+## 选中状态 \{#checked-state\}
+
+非受控的复选框用 `defaultChecked`；要控制状态，就用 `checked` 和 `onCheckedChange`。
+
+```tsx showLineNumbers
+import * as React from "react"
+
+export function Example() {
+  const [checked, setChecked] = React.useState(false)
+
+  return <Checkbox checked={checked} onCheckedChange={setChecked} />
+}
+```
+
+## 无效状态 \{#invalid-state\}
+
+在复选框上设 `aria-invalid`，在字段容器上设 `data-invalid`，就会显示无效样式。
+
+<ComponentPreview name="checkbox-invalid" />
+
+## 基础 \{#basic\}
+
+把复选框和 `Field`、`FieldLabel` 搭配使用，布局和标签才正确。
+
+<ComponentPreview name="checkbox-basic" />
+
+## 描述 \{#description\}
+
+用 `FieldContent` 和 `FieldDescription` 放辅助文字。
+
+<ComponentPreview name="checkbox-description" />
+
+## 禁用 \{#disabled\}
+
+用 `disabled` 属性禁止交互，并给 `<Field>` 组件加上 `data-disabled` 属性以显示禁用样式。
+
+<ComponentPreview name="checkbox-disabled" />
+
+## 分组 \{#group\}
+
+用多个字段组成一个复选框列表。
+
+<ComponentPreview name="checkbox-group" />
+
+## 表格 \{#table\}
+
+<ComponentPreview
+  name="checkbox-table"
+  previewClassName="p-4 md:p-8"
+/>
+
+## API 参考 \{#api-reference\}
+
+详见 [Base UI](https://base-ui.com/react/components/checkbox#api-reference) 文档。

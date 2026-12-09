@@ -1,0 +1,125 @@
+---
+title: Stat
+description: One reading, such as a count, a spend or a duration, with its label and a line of detail.
+descriptionZh: "一个读数，例如数量、花费或时长，带标签和一行说明。"
+base: base
+component: true
+---
+
+{/* en: sha256:6e7daaaeb650 */}
+
+
+<ComponentPreview name="stat-demo" />
+
+Stat 不是控件。要链接到详情，在 `StatAction` 或描述里放链接或按钮。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Stat,
+  StatAction,
+  StatDescription,
+  StatLabel,
+  StatUnit,
+  StatValue,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Stat>
+  <StatLabel>Spend</StatLabel>
+  <StatValue>
+    $42.10<StatUnit>of $50</StatUnit>
+  </StatValue>
+  <StatDescription>Resets Monday at 00:00</StatDescription>
+</Stat>
+```
+
+## 组合 \{#composition\}
+
+```text
+StatGroup
+└── Stat
+    ├── StatLabel
+    ├── StatValue
+    │   └── StatUnit
+    ├── StatAction
+    └── StatDescription
+```
+
+`StatGroup` 尽量多放几列，每列至少 12rem 宽。设置 `--stat-min` 可以修改这个宽度。
+
+## 描边与操作 \{#outline-and-action\}
+
+`variant="outline"` 把 stat 放进单独的方块。`StatAction` 在右上角放趋势徽标或链接。趋势徽标里只给图标上色。
+
+<ComponentPreview name="stat-action" />
+
+## 无边框 \{#plain\}
+
+不设变体时，stat 没有边框。用于卡片或页头里的一排数值。
+
+<ComponentPreview name="stat-plain" />
+
+## 状态色 \{#status-color\}
+
+要标出数值的好坏（比如失败的运行次数），给 `StatValue` 加状态色 class，例如 `text-destructive`。描述里也要写明；只靠颜色不够。
+
+<ComponentPreview name="stat-card" />
+
+## Stat Chip
+
+`StatChip` 由图标和数值组成，用于一排小数值，比如一条回复的 Token 数、速度和费用。它的 `label` 既是工具提示，也是无障碍名称。
+
+<ComponentPreview name="stat-chip" />
+
+## 数值动画 \{#animated-values\}
+
+要让数值滚动到新值，在 `StatValue` 里放一个 [Animated Number](/docs/components/animated-number)。
+
+## API 参考 \{#api-reference\}
+
+### Stat
+
+| Prop        | 类型                     | 默认值     | 说明                                  |
+| ----------- | ------------------------ | ----------- | -------------------------------------------- |
+| `variant`   | `"default" \| "outline"` | `"default"` | `outline` 把 stat 放进单独的方块。     |
+| `className` | `string`                 | -           | 加在 stat 上的额外 class。     |
+
+### StatGroup
+
+| Prop        | 类型     | 默认值 | 说明                               |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | -       | 加在组上的额外 class。 |
+
+### StatLabel
+
+数值的含义，可带图标。文字过长时截断，完整内容显示在工具提示里。
+
+### StatValue
+
+数值本身。stat 很窄时，它会缩小而不是换行，`StatUnit` 则移到下一行。
+
+### StatUnit
+
+数字后的单位或后缀，字号更小、颜色更弱。
+
+### StatAction
+
+stat 右上角的徽标或按钮。
+
+### StatDescription
+
+数值下方一行弱化文字。
+
+### StatChip
+
+| Prop        | 类型     | 默认值 | 说明                                               |
+| ----------- | -------- | ------- | --------------------------------------------------------- |
+| `label`     | `string` | -       | 数值的含义：既是工具提示，也是无障碍名称。 |
+| `className` | `string` | -       | 加在 chip 上的额外 class。                  |

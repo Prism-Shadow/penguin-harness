@@ -1,7 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { FileDiffIcon, FilePenIcon, FileTextIcon, MessageSquareIcon, PanelRightIcon, TerminalIcon } from "lucide-react"
+import { FileDiffIcon, FilePenIcon, TerminalIcon } from "lucide-react"
+// PenguinHarness's own sidebar and the bar that toggles it and the dock: Kubai line icons sized
+// by NavIcon to match Lucide. The dock's own tabs keep Lucide.
+import { FileTextIcon, MessageCircleIcon, PanelRightIcon, SidebarIcon } from "kubai-icons-react/line"
+import { NavIcon } from "../site/nav-icon"
 
 import {
   AppShell,
@@ -47,6 +51,7 @@ const files = [
   { path: "playwright.config.ts", additions: 1, deletions: 1 },
 ]
 
+
 export default function AppShellDockDemo() {
   const [open, setOpen] = React.useState(true)
   return (
@@ -59,13 +64,13 @@ export default function AppShellDockDemo() {
                 <SidebarMenu>
                   <SidebarMenuItem>
                     <SidebarMenuButton tooltip="Sessions" isActive>
-                      <MessageSquareIcon />
+                      <NavIcon icon={MessageCircleIcon} />
                       <span>Sessions</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>
                     <SidebarMenuButton tooltip="Files">
-                      <FileTextIcon />
+                      <NavIcon icon={FileTextIcon} />
                       <span>Files</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -75,12 +80,14 @@ export default function AppShellDockDemo() {
           </Sidebar>
           <SidebarInset>
             <AppShellHeader>
-              <SidebarTrigger />
+              <SidebarTrigger>
+                <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+              </SidebarTrigger>
               <span className="min-w-0 flex-1 truncate text-sm font-medium">
                 Fix the flaky upload test
               </span>
               <Toggle size="sm" aria-label="Side panel" pressed={open} onPressedChange={setOpen}>
-                <PanelRightIcon />
+                <NavIcon icon={PanelRightIcon} />
               </Toggle>
             </AppShellHeader>
             <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4">

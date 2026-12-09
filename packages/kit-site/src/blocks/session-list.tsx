@@ -1,17 +1,23 @@
 import * as React from "react"
+import { MessageCircleIcon, SquarePenIcon } from "lucide-react"
+// The session sidebar is PenguinHarness's own: every icon in it, its row menu included, is a Kubai
+// line icon sized by NavIcon to match Lucide. The empty pane beside it keeps Lucide.
 import {
   ArchiveIcon,
   CalendarClockIcon,
   CircleAlertIcon,
-  MessageCircleIcon,
+  LoaderCircleIcon,
+  MessageCircleIcon as KubaiMessageCircleIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PinIcon,
   PinOffIcon,
   SearchIcon,
-  SquarePenIcon,
-  Trash2Icon,
-} from "lucide-react"
+  SquarePenIcon as KubaiSquarePenIcon,
+  TrashIcon,
+} from "kubai-icons-react/line"
+import { NavIcon } from "../site/nav-icon"
+
 
 import {
   Button,
@@ -44,7 +50,6 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   Skeleton,
-  Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -165,10 +170,10 @@ function LiveMark({ live, t }: { live?: Live; t: (typeof copy)["en"] }) {
   return (
     <span className="flex size-4 shrink-0 items-center justify-center">
       {live === "running" ? (
-        <Spinner className="size-3.5" aria-label={t.running} />
+        <NavIcon icon={LoaderCircleIcon} data-slot="spinner" role="status" aria-hidden={false} aria-label={t.running} box={14} className="animate-spin" />
       ) : live === "waiting" ? (
         <>
-          <CircleAlertIcon className="text-warning size-3.5" aria-hidden />
+          <NavIcon icon={CircleAlertIcon} box={14} className="text-warning" />
           <span className="sr-only">{t.waiting}</span>
         </>
       ) : live === "unread" ? (
@@ -210,13 +215,13 @@ function SessionRow({
         <span className="min-w-0 flex-1 truncate">{title}</span>
         {session.channel ? (
           <>
-            <MessageCircleIcon className="text-muted-foreground size-3.5!" aria-hidden />
+            <NavIcon icon={KubaiMessageCircleIcon} box={14} className="text-muted-foreground" />
             <span className="sr-only">{t.channel}</span>
           </>
         ) : null}
         {session.scheduled ? (
           <>
-            <CalendarClockIcon className="text-muted-foreground size-3.5!" aria-hidden />
+            <NavIcon icon={CalendarClockIcon} box={14} className="text-muted-foreground" />
             <span className="sr-only">{t.scheduled}</span>
           </>
         ) : null}
@@ -227,24 +232,24 @@ function SessionRow({
       </SidebarMenuButton>
       <DropdownMenu>
         <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={t.more} />}>
-          <MoreHorizontalIcon />
+          <NavIcon icon={MoreHorizontalIcon} />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="start">
           <DropdownMenuItem onClick={onPin}>
-            {pinned ? <PinOffIcon /> : <PinIcon />}
+            {pinned ? <NavIcon icon={PinOffIcon} /> : <NavIcon icon={PinIcon} />}
             {pinned ? t.unpin : t.pin}
           </DropdownMenuItem>
           <DropdownMenuItem>
-            <PencilIcon />
+            <NavIcon icon={PencilIcon} />
             {t.rename}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={onRemove}>
-            <ArchiveIcon />
+            <NavIcon icon={ArchiveIcon} />
             {t.archive}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={onRemove}>
-            <Trash2Icon />
+            <NavIcon icon={TrashIcon} />
             {t.delete}
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -312,14 +317,14 @@ export default function SessionList() {
             <h1 className="text-sm font-semibold">{t.title}</h1>
             <Tooltip>
               <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.newSession} onClick={create} />}>
-                <SquarePenIcon />
+                <NavIcon icon={KubaiSquarePenIcon} />
               </TooltipTrigger>
               <TooltipContent>{t.newSession}</TooltipContent>
             </Tooltip>
           </div>
           <InputGroup className="h-8">
             <InputGroupAddon>
-              <SearchIcon />
+              <NavIcon icon={SearchIcon} />
             </InputGroupAddon>
             <InputGroupInput value={query} onChange={(e) => {
                 setTyping(true)

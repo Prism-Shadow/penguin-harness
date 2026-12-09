@@ -21,6 +21,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
+  ItemMedia,
   ItemSeparator,
   ItemTitle,
   Sheet,
@@ -28,9 +29,12 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
+  ModelSelectorLogo,
   cn,
   useKitLocale,
 } from "@prismshadow/penguin-kit"
+
+import { brandMark } from "../site/brand-mark"
 
 import { models } from "./demo-data"
 
@@ -262,6 +266,12 @@ export default function FilterSidebarBlock() {
               <React.Fragment key={m.id}>
                 {i > 0 ? <ItemSeparator /> : null}
                 <Item>
+                  {/* The provider's Simple Icons mark, or its initial when there is none (OpenAI). */}
+                  <ItemMedia>
+                    <ModelSelectorLogo provider={m.provider} className="size-8 rounded-md text-sm [&_svg]:size-4">
+                      {brandMark(m.provider)}
+                    </ModelSelectorLogo>
+                  </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{m.name}</ItemTitle>
                     <ItemDescription>{m.note[lang]}</ItemDescription>

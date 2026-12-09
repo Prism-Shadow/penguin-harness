@@ -1,0 +1,93 @@
+---
+title: Usage Bar
+description: One stacked bar that shows how a total splits into its parts.
+descriptionZh: "用一根堆叠条展示总量由哪些部分组成。"
+base: base
+component: true
+---
+
+{/* en: sha256:545412f14f73 */}
+
+
+<ComponentPreview name="usage-bar-demo" />
+
+用来显示一个总量由哪些部分组成，比如按类型划分的存储空间，或按来源划分的上下文窗口。单个任务的进度用 [`Progress`](/docs/components/progress)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { UsageBar, UsageBarLegend, UsageBarTrack } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<UsageBar
+  label="Storage used"
+  max={64}
+  items={[
+    { key: "sessions", label: "Sessions", value: 18.4, display: "18.4 GB" },
+    { key: "models", label: "Models", value: 9.1, display: "9.1 GB" },
+  ]}
+>
+  <UsageBarTrack />
+  <UsageBarLegend />
+</UsageBar>
+```
+
+不传 `max` 时，各部分填满整条轨道。很小的部分仍显示为一条细线；为零的部分不显示。屏幕阅读器读图例；没有图例时，读 `label` 和各个部分。
+
+## 组合 \{#composition\}
+
+```text
+UsageBar
+├── UsageBarTrack
+└── UsageBarLegend
+```
+
+没有 children 时，`UsageBar` 只渲染轨道。
+
+## 示例 \{#examples\}
+
+### 在列表中 \{#in-a-list\}
+
+在列表行里用 `size="sm"`。给每一行相同的 `max`（取最大的总量），各条才能相互比较。
+
+<ComponentPreview name="usage-bar-list" />
+
+### 颜色 \{#colors\}
+
+各部分依次使用图表颜色。传 `color` 指定颜色，比如开销部分用 `var(--muted-foreground)`。不要给各部分用状态色。
+
+<ComponentPreview name="usage-bar-colors" />
+
+## API 参考 \{#api-reference\}
+
+### UsageBar
+
+接受 `<div>` 的 props。
+
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `items` | `UsageBarItem[]` | - | 各个部分，按堆叠顺序排列。 |
+| `label` | `string` | - | 条的无障碍名称。 |
+| `max` | `number` | 各部分之和 | 整条轨道代表的量。 |
+| `size` | `"default" \| "sm"` | `"default"` | 10px 的条，或列表行用的 6px 条。 |
+
+### UsageBarItem
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `key` | `string` | 在多次渲染之间保持稳定。 |
+| `label` | `string` | 这一部分的名称。 |
+| `value` | `number` | 数量；小于等于零时不占位置。 |
+| `display` | `string` | 读者看到的数值（「1.6 GB」）；不传时显示数字。 |
+| `color` | `string` | 任意 CSS 颜色。默认依次使用五种图表颜色；第六个部分需要传入。 |
+
+### UsageBarTrack, UsageBarLegend
+
+条本身，以及条下方的各部分列表。分别接受 `<div>` 和 `<ul>` 的 props。
+
+`usageBarPlaces(items)` 以百分比返回每一部分的 `{ key, left, width }`，用于你自己画的图表。
