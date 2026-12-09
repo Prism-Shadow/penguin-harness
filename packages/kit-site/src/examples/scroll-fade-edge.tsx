@@ -1,22 +1,23 @@
 const items = [
-  "Fix the flaky checkout test",
-  "Bump pnpm to 10",
-  "Review the approval policy",
-  "Migrate to Base UI",
-  "Profile the cold start",
-  "Write the release notes",
+  "Migrate settings forms to Field",
+  "Fix flaky e2e in session list",
+  "Fix the flaky upload test",
+  "Bump Vite and fix the build",
+  "Draft release notes for 0.3",
+  "Audit theme-pack importer",
 ]
 
-// Session tags
+// Session filters, as in the horizontal demo
 const tags = [
-  "frontend",
-  "backend",
-  "ci",
+  "All sessions",
+  "Running",
+  "Waiting for you",
+  "Done",
+  "Failed",
+  "Scheduled",
+  "penguin-harness",
+  "theme-pack",
   "docs",
-  "infra",
-  "release",
-  "research",
-  "triage",
 ]
 
 export function ScrollFadeEdge() {
