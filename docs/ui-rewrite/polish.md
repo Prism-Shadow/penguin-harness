@@ -258,6 +258,14 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **The frame chip of FileUploadOverlay stacks its icon above its label** although its CSS asks for a row: the card's base `flex-col` in the TSX wins.
 - **Unused upstream demos remain in `src/examples`** (`input-group-tooltip`, `input-group-label`, `input-group-with-*`, `input-group-basic`, …): no page shows them, but their shadcn copy is still in zh.json.
 
+## V3 R3 site rest (home, docs, blocks, charts)
+
+- **The dashboard's trends are now derived** (supersedes the R2 note above): the 7 days compare with the week before from the series, the 30 days with a given previous month (`previousMonth` in demo-data.ts). Because a period's cost is the month's cost by its share of tokens, the 7-day Cost trend always equals the Tokens trend (+14.3%). A per-model cost would split them. The model filter still does not filter.
+- **The month now has 1,283 sessions, not 1,284**: they are the sum of the daily series (`dailyTokensK[].sessions`), scaled to about 1,284 and rounded per day. The charts note above should read the series, not `monthSessions`, which no longer exists.
+- **Other demos label the mode picker "Approval mode"** (`dropdown-menu-radio-icons`, `typography-small`). Their mode names are already the glossary's; the label could become Permission mode too. That's left to the component fixers.
+- **The bento's budget bar is labelled "Last 7 days"** for assistive tech, the same as the visible stat label. "Weekly budget" would describe the bar better.
+- **zh approval reason breaks `fix/session-list` at the hyphen** in the home card's narrow column.
+
 ## V3 R3 components a (accordion to dropdown-menu)
 
 - **zh punctuation after inline code or a link can open a line** at 390 (code-editor, code-block, data-table, drawer; en `;` and `,` on command and combobox). The punctuation is its own text node after the inline element. A word joiner inserted by the MDX pipeline before closing punctuation would settle it site-wide; the pipeline belongs to the shell fixer.

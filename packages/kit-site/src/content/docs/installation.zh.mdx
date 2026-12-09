@@ -94,7 +94,7 @@ pnpm approve @prismshadow/penguin-kit
 在根组件挂载一次：
 
 - `KitProvider` 决定组件库内置文案（如「关闭」）的语言，默认英文。见[多语言](/docs/i18n)。
-- `TooltipProvider` 让所有提示共用一个延迟：一个提示打开后，再移到别的控件上会立即弹出。
+- `TooltipProvider` 让所有工具提示共用一个延迟：一个工具提示打开后，再移到别的控件上会立即弹出。
 - `<Toaster />` 显示 `toast()` 发出的通知，要放在 `KitProvider` 里面，否则它的内置文字仍是英文。
 
 ```tsx title="src/main.tsx" fragment

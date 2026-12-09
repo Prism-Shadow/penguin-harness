@@ -15,24 +15,24 @@ export function RadioFields() {
   return (
     <FieldGroup>
       <FieldSet>
-        <FieldLegend variant="label">Approvals</FieldLegend>
+        <FieldLegend variant="label">Permission mode</FieldLegend>
         <RadioGroup defaultValue="ask">
           <Field orientation="horizontal">
             <RadioGroupItem value="ask" id="radio-ask" />
             <FieldLabel htmlFor="radio-ask" className="font-normal">
-              Ask every time
+              Always ask
             </FieldLabel>
           </Field>
           <Field orientation="horizontal">
             <RadioGroupItem value="edits" id="radio-edits" />
             <FieldLabel htmlFor="radio-edits" className="font-normal">
-              Allow file edits
+              Allow edits
             </FieldLabel>
           </Field>
           <Field orientation="horizontal">
             <RadioGroupItem value="all" id="radio-all" />
             <FieldLabel htmlFor="radio-all" className="font-normal">
-              Allow everything in the project
+              Allow all
             </FieldLabel>
           </Field>
         </RadioGroup>
