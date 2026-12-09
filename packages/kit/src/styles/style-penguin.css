@@ -2269,7 +2269,7 @@
 
   /* MARK: File Upload */
   .pk-file-upload-dropzone {
-    @apply border-input bg-card text-muted-foreground gap-1 rounded-xl border border-dashed px-6 py-8 text-sm transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-dragging:border-ring data-dragging:bg-ring/5 dark:bg-input-fill/10;
+    @apply border-muted-foreground/30 bg-card text-muted-foreground gap-1 rounded-xl border border-dashed px-6 py-8 text-sm transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-dragging:border-ring data-dragging:bg-ring/5 dark:bg-input-fill/10;
   }
 
   .pk-file-upload-dropzone-icon {
