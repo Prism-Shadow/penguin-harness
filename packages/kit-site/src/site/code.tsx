@@ -1,35 +1,14 @@
 import * as React from "react"
 import { CheckIcon, CopyIcon } from "lucide-react"
-import { Button, cn } from "@prismshadow/penguin-kit"
-import type { HighlighterCore } from "shiki/core"
+import { Button, cn, highlightCode } from "@prismshadow/penguin-kit"
 
 import { usePrefs } from "./prefs"
 import { strings } from "./strings"
 
-let highlighter: Promise<HighlighterCore> | null = null
-
-function getHighlighter() {
-  highlighter ??= (async () => {
-    const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([
-      import("shiki/core"),
-      import("shiki/engine/javascript"),
-    ])
-    return createHighlighterCore({
-      themes: [import("shiki/themes/github-light-default.mjs"), import("shiki/themes/github-dark-default.mjs")],
-      langs: [
-        import("shiki/langs/tsx.mjs"),
-        import("shiki/langs/bash.mjs"),
-        import("shiki/langs/css.mjs"),
-        import("shiki/langs/json.mjs"),
-      ],
-      engine: createJavaScriptRegexEngine(),
-    })
-  })()
-  return highlighter
-}
-
-const LANGS = new Set(["tsx", "bash", "css", "json"])
-
+/**
+ * A docs code block. Highlighting is the kit's own (highlightCode, with the token-drawn
+ * penguinCodeTheme), so the site's snippets and the kit's CodeBlock colour code the same way.
+ */
 export function CodeView({
   code,
   lang = "tsx",
@@ -39,36 +18,34 @@ export function CodeView({
   lang?: string
   className?: string
 }) {
-  const [html, setHtml] = React.useState<string | null>(null)
-  const language = LANGS.has(lang) ? lang : lang === "ts" || lang === "jsx" || lang === "js" ? "tsx" : null
+  const text = code.trimEnd()
+  const [lines, setLines] = React.useState<React.ReactNode[] | null>(null)
 
   React.useEffect(() => {
     let live = true
-    if (!language) return
-    getHighlighter().then((h) => {
-      if (!live) return
-      setHtml(
-        h.codeToHtml(code.trimEnd(), {
-          lang: language,
-          themes: { light: "github-light-default", dark: "github-dark-default" },
-          defaultColor: false,
-        }).replace("<pre ", '<pre tabindex="0" ')
-      )
+    setLines(null)
+    highlightCode(text, lang).then((l) => {
+      if (live) setLines(l)
     })
     return () => {
       live = false
     }
-  }, [code, language])
+  }, [text, lang])
 
   return (
     <div className={cn("group/code relative", className)}>
-      {html ? (
-        <div className="kit-code" dangerouslySetInnerHTML={{ __html: html }} />
-      ) : (
-        <pre className="kit-code-plain" tabIndex={0}>
-          <code>{code.trimEnd()}</code>
-        </pre>
-      )}
+      <pre className="kit-code-plain" tabIndex={0} data-language={lang}>
+        <code>
+          {lines
+            ? lines.map((line, i) => (
+                <React.Fragment key={i}>
+                  {line}
+                  {i < lines.length - 1 ? "\n" : null}
+                </React.Fragment>
+              ))
+            : text}
+        </code>
+      </pre>
       <CopyCode code={code} />
     </div>
   )

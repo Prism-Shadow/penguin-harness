@@ -3,6 +3,7 @@ import {
   createHighlighterCore,
   type GrammarState,
   type HighlighterCore,
+  type ThemeRegistration,
 } from "shiki/core"
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
 
@@ -35,14 +36,108 @@ const aliases: Record<string, keyof typeof languages> = {
   zsh: "bash",
 }
 
+/**
+ * The kit's syntax theme. Its colours are CSS variables from tokens.css (`--code-keyword`,
+ * `--code-string`…), so one theme serves light and dark and follows a theme's tokens: keywords
+ * ink at 600, strings glacier, tags teal, constants violet, comments muted, and red only for a
+ * diff's deleted lines.
+ */
+export const penguinCodeTheme: ThemeRegistration = {
+  name: "penguin",
+  type: "light",
+  fg: "var(--code-foreground)",
+  bg: "var(--code)",
+  // ANSI output (terminal logs) maps onto the same roles: red is a failure, green a pass.
+  colors: Object.fromEntries(
+    (
+      [
+        ["Black", "var(--code-foreground)"],
+        ["Red", "var(--code-deleted)"],
+        ["Green", "var(--code-inserted)"],
+        ["Yellow", "var(--code-warning)"],
+        ["Blue", "var(--code-string)"],
+        ["Magenta", "var(--code-constant)"],
+        ["Cyan", "var(--code-tag)"],
+        ["White", "var(--code-comment)"],
+      ] as const
+    ).flatMap(([name, color]) => [
+      [`terminal.ansi${name}`, color],
+      [`terminal.ansiBright${name}`, color],
+    ])
+  ),
+  settings: [
+    { settings: { foreground: "var(--code-foreground)" } },
+    {
+      scope: ["comment", "punctuation.definition.comment", "string.comment"],
+      settings: { foreground: "var(--code-comment)" },
+    },
+    {
+      scope: [
+        "keyword",
+        "storage",
+        "storage.type",
+        "storage.modifier",
+        "keyword.operator.new",
+        "keyword.operator.expression",
+        "keyword.operator.logical.python",
+        "variable.language",
+      ],
+      settings: { foreground: "var(--code-keyword)", fontStyle: "bold" },
+    },
+    {
+      scope: ["keyword.operator", "punctuation"],
+      settings: { foreground: "var(--code-foreground)", fontStyle: "" },
+    },
+    {
+      scope: [
+        "string",
+        "string.quoted",
+        "string.template",
+        "punctuation.definition.string",
+        "markup.inline.raw",
+        "string.unquoted.plain",
+      ],
+      settings: { foreground: "var(--code-string)" },
+    },
+    {
+      scope: [
+        "entity.name.tag",
+        "support.class.component",
+        "punctuation.definition.tag",
+        "entity.name.type",
+        "support.type",
+        "entity.name.class",
+        "support.class",
+        "markup.heading",
+      ],
+      settings: { foreground: "var(--code-tag)" },
+    },
+    {
+      scope: [
+        "constant",
+        "constant.numeric",
+        "constant.language",
+        "support.constant",
+        "entity.other.attribute-name",
+        "support.type.property-name",
+        "meta.object-literal.key",
+        "variable.other.enummember",
+      ],
+      settings: { foreground: "var(--code-constant)" },
+    },
+    { scope: ["markup.inserted", "meta.diff.header.to-file"], settings: { foreground: "var(--code-inserted)" } },
+    { scope: ["markup.deleted", "meta.diff.header.from-file"], settings: { foreground: "var(--code-deleted)" } },
+    { scope: ["markup.bold"], settings: { fontStyle: "bold" } },
+    { scope: ["markup.italic"], settings: { fontStyle: "italic" } },
+  ],
+}
+
+// shiki's FontStyle flags: 1 italic, 2 bold.
 let highlighter: Promise<HighlighterCore> | undefined
 
 function getHighlighter() {
   highlighter ??= createHighlighterCore({
-    themes: [
-      import("shiki/themes/github-light.mjs"),
-      import("shiki/themes/github-dark.mjs"),
-    ],
+    themes: [penguinCodeTheme],
     langs: [],
     engine: createJavaScriptRegexEngine({ forgiving: true }),
   })
@@ -86,8 +181,7 @@ export async function loadHighlighter(language: string) {
       const tokenize = (text: string) =>
         shiki.codeToTokens(text, {
           lang,
-          themes: { light: "github-light", dark: "github-dark" },
-          defaultColor: false,
+          theme: "penguin",
           grammarState: state,
         }).tokens
 
@@ -103,8 +197,17 @@ export async function loadHighlighter(language: string) {
           line.map((token, index) => (
             <span
               key={index}
-              style={token.htmlStyle as React.CSSProperties}
-              className="text-(--shiki-light) dark:text-(--shiki-dark)"
+              style={{ color: token.color }}
+              className={
+                token.fontStyle && token.fontStyle > 0
+                  ? [
+                      token.fontStyle & 2 ? "font-semibold" : "",
+                      token.fontStyle & 1 ? "italic" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ") || undefined
+                  : undefined
+              }
             >
               {token.content}
             </span>

@@ -90,22 +90,8 @@
     @apply bg-background rounded-xl border;
   }
 
-  .kit-code pre,
   .kit-code-plain {
-    @apply bg-code max-h-[32rem] overflow-auto rounded-xl border p-4 font-mono text-[13px] leading-6;
-  }
-  .kit-code .shiki span {
-    color: var(--shiki-light);
-  }
-  .dark .kit-code .shiki span {
-    color: var(--shiki-dark);
-  }
-  /* github-light-default's comment grey is 4.2:1 on the code surface; darken it to pass AA. */
-  .kit-code .shiki span[style*="--shiki-light:#6E7781"] {
-    color: oklch(0.47 0.02 250);
-  }
-  .dark .kit-code .shiki span[style*="--shiki-light:#6E7781"] {
-    color: var(--shiki-dark);
+    @apply bg-code text-code-foreground max-h-[32rem] overflow-auto rounded-xl border p-4 font-mono text-[13px] leading-6;
   }
 }
 
