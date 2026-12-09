@@ -564,7 +564,7 @@ import {
 </Carousel>
 ```
 
-Name each carousel with `aria-label` (what it shows). The carousel is a region announced as "carousel" and has no name of its own, so without your label two carousels on a page cannot be told apart. Each slide is named "1 of 5", "2 of 5" … for you; pass `aria-label` on a `CarouselItem` to name it yourself.
+Give each carousel an `aria-label` that says what it shows. Slides are announced as "1 of 5" unless you pass an `aria-label` to `CarouselItem`.
 
 ### Composition
 

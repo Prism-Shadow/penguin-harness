@@ -8,13 +8,11 @@ component: true
 
 <ComponentPreview name="clamped-text-demo" />
 
-`ClampedText` cuts long text after `lines` lines and puts "Show more" under it. The toggle shows only when the text is longer than that, and the text is measured again whenever its width changes, so a description that fits on a wide screen gets the toggle on a phone. The toggle tells screen readers whether the text is open with `aria-expanded`.
-
-For a single line that is cut with an ellipsis and shows in full on hover, use `truncate` with a `title` instead.
+"Show more" appears only when the text is longer than `lines` at the current width. For a single line, use `truncate` with a `title` instead.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -34,7 +32,7 @@ import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshado
 
 ## Text that fits
 
-When the text fits, the toggle is not rendered at all.
+Short text gets no toggle.
 
 <ComponentPreview name="clamped-text-short" />
 

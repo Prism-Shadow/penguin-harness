@@ -780,7 +780,7 @@ See the [React DayPicker](https://react-day-picker.js.org) documentation for mor
 
 ### Composition
 
-A date picker is built from `Popover` and `Calendar`. shadcn/ui has no `DatePicker` component, only this composition; the kit adds one for the common fields (see DatePicker field), built from the same parts:
+Build a date picker from `Popover` and `Calendar`, or use the ready-made `DatePicker` field.
 
 ```text
 Popover
@@ -789,7 +789,7 @@ Popover
     └── Calendar
 ```
 
-**This differs from shadcn/ui.** When the popover opens, focus goes to the selected day, else today, so the arrow keys move through the calendar at once (see [Popover](overlays.md#popover)). Pass `initialFocus` to `PopoverContent` to override: `true` for Base UI's default, `false` to leave focus on the trigger. Give the `PopoverContent` an `aria-label` ("Choose a date"), since the popup is a dialog with no visible title.
+When the popover opens, focus goes to the selected day, or today. Pass `initialFocus={false}` to `PopoverContent` to leave it on the trigger. Give `PopoverContent` an `aria-label` such as "Choose a date", since it has no visible title.
 
 ## Calendar
 
@@ -842,7 +842,7 @@ import { ColorPicker, ColorPickerContent, ColorPickerTrigger } from "@prismshado
 </ColorPicker>
 ```
 
-The value is a lowercase `#rrggbb` string. The trigger shows the color and its hex; the popover holds a saturation and brightness area (a 2D slider: the arrow keys move it, Shift by 10%), a hue slider and a hex box that applies what is typed once it is a valid color. `ColorPicker` is a [`Popover`](overlays.md#popover) underneath, so `open` and `onOpenChange` work as there.
+The value is a lowercase `#rrggbb` string. `ColorPicker` takes the props of [`Popover`](overlays.md#popover), such as `open` and `onOpenChange`.
 
 ### Composition
 

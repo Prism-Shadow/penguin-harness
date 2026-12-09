@@ -51,102 +51,6 @@
     },
     {
       "check": "42",
-      "file": "packages/kit-site/src/content/components/app-shell.mdx",
-      "lang": "en",
-      "text": "The row of columns under the title bar. The sidebar inside it is laid out in thi"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/attachment.mdx",
-      "lang": "en",
-      "text": "- Icon and image media through `AttachmentMedia`"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/breadcrumb.mdx",
-      "lang": "en",
-      "text": "`BreadcrumbTrail` builds the trail from `items` and folds crumbs into a \"…\" menu"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/bubble.mdx",
-      "lang": "en",
-      "text": "- Seven visual variants, from a strong primary bubble to unframed ghost content"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/bubble.mdx",
-      "lang": "en",
-      "text": "Reactions render as a row of emoji. A screen reader reads each glyph with no con"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/bubble.mdx",
-      "lang": "en",
-      "text": "Use `BubbleReactions` for bubble reactions. You can use it to display reactions "
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/chart.mdx",
-      "lang": "en",
-      "text": "A sparkline is a series as one small line beside its number, with no axes, grid "
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/code-block.mdx",
-      "lang": "en",
-      "text": "- **It streams cheaply.** A string child renders as one text node, and the highl"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/code-block.mdx",
-      "lang": "en",
-      "text": "- `CodeBlockContent` is a `pre` with a `code` element and always sets `dir=\"ltr\""
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/color-picker.mdx",
-      "lang": "en",
-      "text": "`ColorSwatches` is a row of round swatches with one chosen, for a short list of "
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/confirmation.mdx",
-      "lang": "en",
-      "text": "- The buttons are words (\"Allow once\", \"Deny\"), never icons alone. Deny comes fi"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/confirmation.mdx",
-      "lang": "en",
-      "text": "`ConfirmationScope` asks how far the approval reaches: this call, the session, t"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/context.mdx",
-      "lang": "en",
-      "text": "The trigger's name says the share and the figures (\"Context 42% used, 84.3K of 2"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/dialog.mdx",
-      "lang": "en",
-      "text": "**This differs from shadcn/ui.** When the dialog opens, focus goes to its first "
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/drawer.mdx",
-      "lang": "en",
-      "text": "Use `snapPoints` to snap a drawer to preset heights. Numbers between `0` and `1`"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/editable-text.mdx",
-      "lang": "en",
-      "text": "For a name that is usually read and sometimes renamed: a session title, a projec"
-    },
-    {
-      "check": "42",
       "file": "packages/kit-site/src/content/components/emoji-picker.mdx",
       "lang": "en",
       "text": "`EmojiPicker` picks an emoji: an agent's icon, a reaction, a label. It is built "
@@ -267,30 +171,6 @@
     },
     {
       "check": "42",
-      "file": "packages/kit-site/src/content/components/prompt-input.mdx",
-      "lang": "en",
-      "text": "Put `PromptInputAttachments` in `PromptInputHeader`. Files arrive from the attac"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/rating.mdx",
-      "lang": "en",
-      "text": "A radio group on Base UI's [Radio Group](https://base-ui.com/react/components/ra"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/segmented.mdx",
-      "lang": "en",
-      "text": "Use it for a short, exclusive choice that changes a view or a setting at once: a"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/sheet.mdx",
-      "lang": "en",
-      "text": "**This differs from shadcn/ui.** When the sheet opens, focus goes to its first c"
-    },
-    {
-      "check": "42",
       "file": "packages/kit-site/src/content/components/sidebar.mdx",
       "lang": "en",
       "text": "- **SidebarProvider** — Handles collapsible state and provides sidebar context t"
@@ -303,42 +183,6 @@
     },
     {
       "check": "42",
-      "file": "packages/kit-site/src/content/components/sortable-list.mdx",
-      "lang": "en",
-      "text": "`SortableList` lets people put a short list in order, such as a model fallback o"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/spinner.mdx",
-      "lang": "en",
-      "text": "`LoadingDots` is three dots that rise and fall in turn: the \"still writing\" mark"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/tab-bar.mdx",
-      "lang": "en",
-      "text": "A button by default; a link with `render={<a href=\"…\" />}` or your router's `Lin"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/tag-input.mdx",
-      "lang": "en",
-      "text": "Enter, a comma, or Tab with text in the box adds the text as a tag. Backspace in"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/toast.mdx",
-      "lang": "en",
-      "text": "`toast.progress(title, { progress, description })` shows a bar under the title f"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/toc.mdx",
-      "lang": "en",
-      "text": "`Toc` lists a page's sections and marks the one being read in ink and the medium"
-    },
-    {
-      "check": "42",
       "file": "packages/kit-site/src/content/components/trace.mdx",
       "lang": "en",
       "text": "- A `TraceLine` on its own is a `span`. It is read as text and is not a tab stop"
@@ -348,60 +192,6 @@
       "file": "packages/kit-site/src/content/components/trace.mdx",
       "lang": "en",
       "text": "- One row for reasoning, tool calls, sources, plans and tasks"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/trace.mdx",
-      "lang": "en",
-      "text": "Render a reasoning part of your own message. The row is a `TraceLine` until the "
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/tree.mdx",
-      "lang": "en",
-      "text": "`Tree` is the WAI-ARIA tree pattern with one tab stop. Up and Down move between "
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/typography.mdx",
-      "lang": "en",
-      "text": "`Typography` is a reading box: the recipes on this page applied to the plain `h1"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/docs/coming-from-radix.mdx",
-      "lang": "en",
-      "text": "Most shadcn/ui snippets on the web, and most of what coding agents have read, us"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/docs/coming-from-radix.zh.mdx",
-      "lang": "zh",
-      "text": "网上大多数 shadcn/ui 代码片段，以及编程 Agent 读过的大部分代码，用的都是 Radix 原语。Penguin Kit 保留 shadcn/ui "
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/docs/installation.mdx",
-      "lang": "en",
-      "text": "- `lucide-react` (`^1.0.0`): icons. Every example passes them as children, so ad"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/docs/installation.zh.mdx",
-      "lang": "zh",
-      "text": "- `lucide-react`（`^1.0.0`）：图标。所有示例都把图标作为 children 传入，因此总是需要它。"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/docs/skills.mdx",
-      "lang": "en",
-      "text": "- **When to use it**: any code that imports `@prismshadow/penguin-kit`, and any "
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/docs/skills.zh.mdx",
-      "lang": "zh",
-      "text": "- **何时使用**：任何导入 `@prismshadow/penguin-kit` 的代码，以及要移植过来的 shadcn/ui 或 Radix 代码。"
     },
     {
       "check": "42",

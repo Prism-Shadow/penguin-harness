@@ -11,13 +11,13 @@ component: true
   previewClassName="h-auto theme-blue"
 />
 
-The `Bubble` component displays framed conversational content. Use it for chat text, short structured output, quoted replies, suggestions, and reactions.
+Use `Bubble` for chat text, short structured output, quoted replies, suggestions and reactions.
 
-For full-featured chat interfaces, use the [`Message`](/docs/components/message) component. `Bubble` is intentionally scoped to the bubble surface. Place avatars, names, timestamps, metadata, and message-level actions in [`Message`](/docs/components/message).
+In a chat, wrap it in [`Message`](/docs/components/message), which holds the avatar, name, time and actions.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -63,12 +63,10 @@ BubbleGroup
 
 ## Features
 
-- Seven visual variants, from a strong primary bubble to unframed ghost content
-- Start and end alignment for sender and receiver bubbles
-- Reactions that anchor to the bubble edge with configurable side and alignment
-- Bubbles size to their content, up to 80% of the container width
-- Polymorphic content via `render` for link and button bubbles
-- Customizable styling through the `className` prop on every part
+- Seven variants, from a strong primary bubble to unframed text
+- Start and end alignment for the two sides of a conversation
+- Reactions on the top or bottom edge
+- Link and button bubbles through `render`
 
 ## Variants
 
@@ -89,7 +87,7 @@ Use `variant` to change the visual treatment of the bubble.
 | `ghost`       | Unframed content for assistant text or rich content.   |
 | `destructive` | A destructive bubble for error or failed actions.      |
 
-A bubble sizes to its content, up to 80% of the container width. The `ghost` variant removes the max-width so assistant text and rich content can span the full row.
+A bubble is as wide as its content, up to 80% of the container. A `ghost` bubble can span the full width.
 
 ## Alignment
 
@@ -105,11 +103,11 @@ Use `align` on `Bubble` to align the bubble to the start or end of the conversat
 | `start` | Align the bubble to the start of the conversation. |
 | `end`   | Align the bubble to the end of the conversation.   |
 
-**Note:** When building chat interfaces, you probably want to use alignment on the `Message` component itself, not the `Bubble` component. You can use the `role` prop on the `Message` component to automatically align the bubble to the start or end of the conversation.
+**Note:** In a chat, set `role` on [`Message`](/docs/components/message) instead. It aligns the bubble for you.
 
 ## Bubble Group
 
-Use `BubbleGroup` to group consecutive bubbles from the same sender. Note the `align` prop should be set on the `Bubble` component itself, not the `BubbleGroup` component.
+Use `BubbleGroup` to group consecutive bubbles from the same sender. Set `align` on each `Bubble`, not on the group.
 
 ```text
 BubbleGroup
@@ -147,7 +145,7 @@ export function BubbleLinkDemo() {
 
 ## Reactions
 
-Use `BubbleReactions` for bubble reactions. You can use it to display reactions or quick action buttons. Use `side` and `align` to position the row — `side="top"` anchors it to the upper edge. Reactions overlap the bubble edge, so leave vertical space between rows — the examples below use a larger `gap` for this reason.
+Use `BubbleReactions` for reactions or quick actions. Position the row with `side` and `align`. Reactions overlap the bubble's edge, so leave extra space between rows.
 
 <ComponentPreview
   name="bubble-reactions"
@@ -156,7 +154,7 @@ Use `BubbleReactions` for bubble reactions. You can use it to display reactions 
 
 ## Show More / Collapsible
 
-Long bubble content can be composed with [`Collapsible`](/docs/components/collapsible) to allow for a show more or show less interaction. Use the `CollapsibleTrigger` component to trigger the collapsible content.
+Wrap long content in a [`Collapsible`](/docs/components/collapsible) to add a Show more / Show less toggle.
 
 <ComponentPreview
   name="bubble-collapsible"
@@ -183,11 +181,11 @@ Pair a bubble with a [`Popover`](/docs/components/popover) to surface more infor
 
 ## Accessibility
 
-`Bubble` renders the presentational message surface. Keep conversation-level semantics on the surrounding container and follow the guidelines below.
+`Bubble` is only the visual surface. Put the conversation's roles and labels on the container around it.
 
 ### Labeling Reactions
 
-Reactions render as a row of emoji. A screen reader reads each glyph with no context, and counters like `+8` are announced as "plus eight". Group the row as a single image with a descriptive `aria-label` so it announces once. `role="img"` also hides the individual emoji from assistive tech, so no `aria-hidden` is needed.
+A screen reader reads each emoji on its own and `+8` as "plus eight". Give the row `role="img"` and an `aria-label` that describes it, so it is read once.
 
 ```tsx showLineNumbers
 <BubbleReactions role="img" aria-label="Reactions: thumbs up, fire, and 8 more">
@@ -209,7 +207,7 @@ When reactions are interactive, render buttons instead and give icon-only button
 
 ### Interactive Bubbles
 
-When a bubble is clickable, render it as a real `<button>` or `<a>` with the `render` prop so it is focusable and exposes the correct role. `BubbleContent` ships a visible focus ring for interactive elements, and the accessible name comes from the bubble text. No extra label is needed.
+Render a clickable bubble as a `<button>` or `<a>` with the `render` prop. It gets a focus ring, and its text names it, so it needs no `aria-label`.
 
 ```tsx showLineNumbers
 export function SuggestedReply({ onReply }: { onReply: () => void }) {
@@ -225,7 +223,7 @@ export function SuggestedReply({ onReply }: { onReply: () => void }) {
 
 ### Meaning Beyond Color
 
-Bubble variants signal role and tone with color. Pair them with text, alignment, or icons so meaning is not conveyed by color alone. For a `destructive` bubble, keep the error context in the message text rather than relying on the color treatment.
+Don't rely on a bubble's color alone. For a `destructive` bubble, say what went wrong in the text.
 
 ## API Reference
 

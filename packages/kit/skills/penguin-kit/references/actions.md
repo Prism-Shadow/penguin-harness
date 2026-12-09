@@ -143,9 +143,9 @@ import { CopyButton } from "@prismshadow/penguin-kit"
 <CopyButton value="pnpm add @prismshadow/penguin-kit" />
 ```
 
-The icon turns into a check only once the text has reached the clipboard: a write the browser refused shows nothing and calls `onCopyError`, so the copy can simply be tried again. The button's name and label never change; a polite live region beside it says "Copied" to screen readers. Without the async Clipboard API (an insecure context, an older webview) it falls back to `execCommand("copy")`.
+The icon turns into a check once the text is on the clipboard. If the browser refuses, nothing changes and `onCopyError` runs. Screen readers hear "Copied".
 
-Icon-only by default (`size="icon-sm"`, named "Copy" from `KitProvider`). An icon-only button needs a tooltip: wrap it in `Tooltip` as the preview does.
+By default it is an icon button named "Copy". Wrap it in a `Tooltip` that says "Copy", as the demo does.
 
 ## Kbd
 

@@ -758,3 +758,31 @@
     opacity: 0;
   }
 }
+
+/* A disclosure panel opening and closing on its measured height (DESIGN.md §Motion): the height
+   on the spatial spring, the contents fading on the effects spring, both quicker on the way out.
+   The element sets its own height from Base UI's panel variable (`h-(--collapsible-panel-height)`
+   or `h-(--accordion-panel-height)`); this adds the transitions and the closed state Base UI
+   marks with `data-starting-style` / `data-ending-style`. A transition, not a keyframe, so a
+   click mid-way reverses from where the panel is. */
+@utility motion-panel {
+  transition-property: height, opacity;
+  transition-duration: var(--duration-spring-spatial-default), var(--duration-spring-effects-default);
+  transition-timing-function: var(--ease-spring-spatial-default), var(--ease-spring-effects-default);
+  &[data-starting-style],
+  &[data-ending-style] {
+    height: 0;
+    opacity: 0;
+  }
+  &[data-ending-style] {
+    transition-duration: var(--duration-spring-spatial-fast), var(--duration-spring-effects-fast);
+    transition-timing-function: var(--ease-spring-spatial-fast), var(--ease-spring-effects-fast);
+  }
+}
+
+/* A chevron that turns with its panel: a small move, on the fast spatial spring. */
+@utility motion-chevron {
+  transition-property: rotate, transform;
+  transition-duration: var(--duration-spring-spatial-fast);
+  transition-timing-function: var(--ease-spring-spatial-fast);
+}
