@@ -1,21 +1,22 @@
 const items = [
-  "Inbox triage",
-  "Design review",
-  "API contract",
-  "QA pass",
-  "Launch notes",
-  "Metrics follow-up",
+  "Fix the flaky checkout test",
+  "Bump pnpm to 10",
+  "Review the approval policy",
+  "Migrate to Base UI",
+  "Profile the cold start",
+  "Write the release notes",
 ]
 
+// Session tags
 const tags = [
-  "Design",
-  "Engineering",
-  "Marketing",
-  "Product",
-  "Research",
-  "Sales",
-  "Support",
-  "Operations",
+  "frontend",
+  "backend",
+  "ci",
+  "docs",
+  "infra",
+  "release",
+  "research",
+  "triage",
 ]
 
 export function ScrollFadeEdge() {
