@@ -15,7 +15,9 @@
     "check:skill": "node scripts/gen-skill.mjs --check",
     "check:served": "node scripts/check-served.mjs",
     "check:demo-zh": "node scripts/check-demo-zh.mjs",
-    "test": "node scripts/check-snippets.mjs && node scripts/check-demo-zh.mjs && node scripts/check-links.mjs && node scripts/gen-skill.mjs --check && node scripts/check-served.mjs"
+    "check:glossary": "node scripts/check-glossary.mjs && node scripts/gen-glossary.mjs --check",
+    "gen:glossary": "node scripts/gen-glossary.mjs",
+    "test": "node scripts/check-snippets.mjs && node scripts/check-demo-zh.mjs && node scripts/check-glossary.mjs && node scripts/gen-glossary.mjs --check && node scripts/check-links.mjs && node scripts/gen-skill.mjs --check && node scripts/check-served.mjs"
   },
   "dependencies": {
     "@prismshadow/penguin-kit": "workspace:*",
@@ -31,6 +33,7 @@
     "recharts": "3.8.0"
   },
   "devDependencies": {
+    "@huacnlee/autocorrect": "2.16.2",
     "@mdx-js/rollup": "^3.1.0",
     "@playwright/test": "^1.61.1",
     "@tailwindcss/vite": "^4.1.0",

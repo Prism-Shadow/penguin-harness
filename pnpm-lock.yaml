@@ -1943,6 +1943,9 @@ importers:
         specifier: 3.8.0
         version: 3.8.0(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react-is@19.3.1)(react@19.2.7)(redux@5.0.1)
     devDependencies:
+      '@huacnlee/autocorrect':
+        specifier: 2.16.2
+        version: 2.16.2
       '@mdx-js/rollup':
         specifier: ^3.1.0
         version: 3.1.1(rollup@4.62.0)(supports-color@10.2.2)
@@ -4053,6 +4056,9 @@ packages:
     engines: {node: '>=20'}
     peerDependencies:
       hono: ^4
+
+  '@huacnlee/autocorrect@2.16.2':
+    resolution: {integrity: sha512-biXuVuT5rUN8zm1FZzdiTPIOCpXfNrJitx6fk8monhkr0dpcwWh3GKTW9oTdqFu6mUOekY2HQbCJWIg4qE7Amg==}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -9797,6 +9803,8 @@ snapshots:
   '@hono/node-server@2.0.12(hono@4.13.13)':
     dependencies:
       hono: 4.13.13
+
+  '@huacnlee/autocorrect@2.16.2': {}
 
   '@iconify/types@2.0.0': {}
 
