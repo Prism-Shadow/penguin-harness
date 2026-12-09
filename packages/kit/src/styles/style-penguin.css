@@ -1536,7 +1536,7 @@
 
   /* MARK: Input Group */
   .pk-input-group {
-    @apply border-input dark:bg-input-fill/30 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-ring has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:ring-destructive has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:border-destructive has-disabled:[&:not(:has([popover]_:disabled))]:bg-input-fill/25 dark:has-disabled:[&:not(:has([popover]_:disabled))]:bg-input-fill/40 has-disabled:[&:not(:has([popover]_:disabled))]:border-input/50 h-8 rounded-lg border transition-colors in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-2 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-background has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5;
+    @apply border-input dark:bg-input-fill/30 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-ring has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:ring-destructive has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:border-destructive has-[>[data-slot=input-group-control]:disabled]:bg-input-fill/25 dark:has-[>[data-slot=input-group-control]:disabled]:bg-input-fill/40 has-[>[data-slot=input-group-control]:disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 h-8 rounded-lg border transition-colors in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-2 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-background has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5;
   }
 
   .pk-input-group-addon {
@@ -1546,8 +1546,11 @@
   /* A disabled group dims its parts, not itself: the control dims through its own :disabled
      style, and each addon dims here, except an addon that reports a status (it holds a Spinner or
      another role="status" element). "Validating…" beside a spinner is read, not operated, so it
-     keeps full contrast. The fill and edge above are halved to match the old whole-group fade. */
-  .pk-input-group:has(:disabled):not(:has([popover] :disabled)) > .pk-input-group-addon:not(:has([role=status])) {
+     keeps full contrast. The fill and edge above are halved to match the old whole-group fade.
+     Only the group's own control (or `data-disabled` on the group) disables the group: a greyed
+     send button or a find bar's spent "next" is one disabled button, and the attach button and
+     model picker beside it stay at full contrast. */
+  .pk-input-group:is([data-disabled=true], :has(> [data-slot=input-group-control]:disabled)) > .pk-input-group-addon:not(:has([role=status])) {
     @apply opacity-50;
   }
 
@@ -2316,14 +2319,14 @@
     @apply rounded-xl bg-card dark:bg-input-fill/30 in-data-dragging:border-dashed in-data-dragging:border-ring;
   }
 
-  /* A greyed send button is not a disabled composer: the group dims only when its text body is
-     disabled, not whenever any control inside it is (InputGroup's rule). */
-  .pk-prompt-input-group:not(:has(textarea:disabled)) {
-    @apply bg-card! dark:bg-input-fill/30! border-input! in-data-dragging:border-ring!;
+  /* The composer is disabled when its text body is, also inside a PromptInputBody (a
+     `display: contents` wrapper InputGroup's direct-child rule cannot see through). */
+  .pk-prompt-input-group:has(textarea:disabled) {
+    @apply bg-input-fill/25 dark:bg-input-fill/40 border-input/50;
   }
 
-  .pk-prompt-input-group:not(:has(textarea:disabled)) > .pk-input-group-addon {
-    @apply opacity-100!;
+  .pk-prompt-input-group:has(textarea:disabled) > .pk-input-group-addon:not(:has([role=status])) {
+    @apply opacity-50;
   }
 
   .pk-prompt-input-header {
