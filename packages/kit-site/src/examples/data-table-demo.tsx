@@ -37,13 +37,13 @@ type Session = {
 }
 
 const data: Session[] = [
-  { id: "ses_8f2k1", title: "Fix the flaky upload test", machine: "build-01", status: "waiting", cost: 1.42 },
-  { id: "ses_3m9x7", title: "Bump the lockfile after the zod upgrade", machine: "build-02", status: "done", cost: 0.38 },
-  { id: "ses_7q4n2", title: "Write release notes for 0.9", machine: "laptop", status: "running", cost: 0.91 },
-  { id: "ses_1c6v8", title: "Profile the slow session list query", machine: "gpu-west", status: "failed", cost: 2.07 },
-  { id: "ses_5h0p3", title: "Translate the settings page to Chinese", machine: "build-01", status: "done", cost: 0.64 },
-  { id: "ses_9t2r5", title: "Triage new GitHub issues", machine: "staging", status: "running", cost: 0.12 },
-  { id: "ses_4b8w6", title: "Migrate the docs site to the kit", machine: "build-02", status: "waiting", cost: 3.55 },
+  { id: "ses_8f2k1", title: "Fix the flaky upload test", machine: "This Mac", status: "running", cost: 0.84 },
+  { id: "ses_3m9x7", title: "Fix flaky e2e in session list", machine: "This Mac", status: "waiting", cost: 0.71 },
+  { id: "ses_7q4n2", title: "Migrate settings forms to Field", machine: "build-box-02", status: "running", cost: 3.71 },
+  { id: "ses_1c6v8", title: "Bump Base UI to 1.6", machine: "build-box-02", status: "failed", cost: 0.37 },
+  { id: "ses_5h0p3", title: "Draft release notes for 0.3", machine: "This Mac", status: "done", cost: 0.05 },
+  { id: "ses_9t2r5", title: "Bump Vite and fix the build", machine: "build-box-02", status: "running", cost: 0.58 },
+  { id: "ses_4b8w6", title: "Audit theme-pack importer", machine: "This Mac", status: "done", cost: 2.75 },
 ]
 
 const statusLabel: Record<Session["status"], string> = {
@@ -241,7 +241,7 @@ export function DataTableDemo() {
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 py-4">
         <div className="flex-1 text-sm text-muted-foreground">
-          {filtered.filter((row) => selected.has(row.id)).length} of {filtered.length} sessions selected.
+          {`${filtered.filter((row) => selected.has(row.id)).length} of ${filtered.length} sessions selected`}
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="sm" onClick={() => setPage(current - 1)} disabled={current === 0}>
