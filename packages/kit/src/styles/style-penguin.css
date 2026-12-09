@@ -181,11 +181,15 @@
   }
 
   .pk-breadcrumb-item {
-    @apply gap-1;
+    /* An icon button around the ellipsis (a menu trigger) keeps the trail's rhythm: its padding
+       beyond the 20px ellipsis is cancelled. */
+    @apply gap-1 [&>button:has([data-slot=breadcrumb-ellipsis])]:-mx-1 [&>button:has([data-slot=breadcrumb-ellipsis])]:max-w-none!;
   }
 
   .pk-breadcrumb-link {
-    @apply hover:text-foreground rounded-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+    /* The ring sits on a 4px pad (cancelled by a negative margin, so the trail does not move)
+       instead of an offset: on bare text an offset ring paints over the neighbouring glyphs. */
+    @apply hover:text-foreground -mx-1 rounded-sm px-1 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring;
   }
 
   .pk-breadcrumb-page {
