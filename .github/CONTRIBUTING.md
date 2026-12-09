@@ -257,9 +257,7 @@ pnpm test:e2e                                        # core live-model e2e, need
 - README assets under `assets/readme/` are generated — the benchmark charts from the
   landing benchmark data, and the demo screenshots via
   `node packages/landing/scripts/capture-readme-demo.mjs` (build first; needs Playwright
-  chromium); the film posters `promo-poster-{en,zh}.jpg` are end-card frames of the
-  [promotion video](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases)
-  with a play badge. Regenerate rather than hand-editing.
+  chromium). Regenerate rather than hand-editing.
 
 ## Reporting a bug or proposing a feature
 

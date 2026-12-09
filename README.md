@@ -43,9 +43,7 @@
 
 <p align="center">English | <a href="README.zh.md">简体中文</a></p>
 
-[![The PenguinHarness film: how to manage, tune and customise agent apps on one Harness OS (2:20)](assets/readme/promo-poster-en.jpg)](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases/download/v10/penguinharness-promo-en-v10-720p.mp4)
-
-The PenguinHarness film (2:20, 720p). [All cuts and subtitles](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases/tag/v10) · [中文版](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases/download/v10/penguinharness-promo-zh-v10-720p.mp4)
+https://github.com/user-attachments/assets/dd5a9885-9e2e-4219-bf0a-534856528e71
 
 ## Why PenguinHarness?
 

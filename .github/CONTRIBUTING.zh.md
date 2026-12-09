@@ -190,8 +190,7 @@ pnpm test:e2e                                        # core 的真实模型 e2e�
   重新发布）。在发布分支之外想补验一次：
   `gh workflow run desktop-build.yml --ref <分支> -f require_macos_signing=true -f require_windows_signing=true`。
 - `assets/readme/` 下的 README 素材是生成物——基准测试图表由落地页的基准数据生成，演示截图由
-  `node packages/landing/scripts/capture-readme-demo.mjs` 生成（需先构建；需要 Playwright chromium）；宣传片封面
-  `promo-poster-{en,zh}.jpg` 取自[宣传片](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases)的片尾帧，并加上播放标记。
+  `node packages/landing/scripts/capture-readme-demo.mjs` 生成（需先构建；需要 Playwright chromium）。
   请重新生成，而不要手工编辑。
 
 ## 报告缺陷或提出功能建议

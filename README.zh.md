@@ -43,9 +43,7 @@
 
 <p align="center"><a href="README.md">English</a> | 简体中文</p>
 
-[![PenguinHarness 宣传片：在同一个 Harness OS 上管理、调优和定制 Agent 应用（2:10）](assets/readme/promo-poster-zh.jpg)](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases/download/v10/penguinharness-promo-zh-v10-720p.mp4)
-
-PenguinHarness 宣传片（2:10，720p）。[全部版本与字幕](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases/tag/v10) · [English cut](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases/download/v10/penguinharness-promo-en-v10-720p.mp4)
+https://github.com/user-attachments/assets/6169ea4a-fa88-415e-8fbb-3fec16cd3021
 
 ## 为什么选择 PenguinHarness？
 
