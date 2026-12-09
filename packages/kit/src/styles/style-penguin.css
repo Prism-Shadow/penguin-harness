@@ -2689,6 +2689,15 @@
     @apply text-xs font-medium text-muted-foreground;
   }
 
+  .pk-tool-header-row {
+    @apply gap-2;
+  }
+
+  /* The line keeps at least half the row, as in Plan. */
+  .pk-tool-action {
+    @apply ms-auto max-w-1/2 justify-end gap-1;
+  }
+
   /* MARK: Confirmation */
   .pk-confirmation {
     /* Status on an icon only (DESIGN.md §Color): the block keeps the card surface, ink text and

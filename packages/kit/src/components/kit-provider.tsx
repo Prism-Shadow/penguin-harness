@@ -146,6 +146,7 @@ interface KitStrings {
   toolCompleted: string
   toolError: string
   toolDenied: string
+  toolCancelled: string
   /** ToolInput's heading. */
   toolParameters: string
   /** ToolOutput's heading. */
@@ -386,6 +387,7 @@ const en: KitStrings = {
   toolCompleted: "Completed",
   toolError: "Failed",
   toolDenied: "Denied",
+  toolCancelled: "Cancelled",
   toolParameters: "Parameters",
   toolResult: "Result",
   approvalScope: "Allow for",
@@ -577,6 +579,7 @@ const zh: KitStrings = {
   toolCompleted: "已完成",
   toolError: "失败",
   toolDenied: "已拒绝",
+  toolCancelled: "已取消",
   toolParameters: "参数",
   toolResult: "结果",
   approvalScope: "允许范围",
