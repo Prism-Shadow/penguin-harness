@@ -7,8 +7,22 @@ import { families } from "../site/color-families"
 import { PageHero } from "../site/page-hero"
 import { usePrefs } from "../site/prefs"
 
-/** Display order: rows of 9 + 2, 3 + 4 + 4, 5 and 11 swatches on the 11-column grid. */
-const order = ["ice", "brand", "ink", "lines", "status", "chart", "code"]
+/** Display order on the 11-column grid: neutrals, ink and lines; status and chart; code; then
+ *  Emperor gold on a row of its own, so the loudest color never sits beside the near-white tiles. */
+const order = ["ice", "ink", "lines", "status", "chart", "code", "brand"]
+
+/** Tokens of one family that hold the same value in the current mode share one swatch (white is
+ *  background, card and surface), so the neutrals row shows each distinct value once. */
+function groupByValue(tokens: string[], values: Record<string, string>) {
+  const groups: { token: string; aliases: string[] }[] = []
+  for (const token of tokens) {
+    const v = values[token]
+    const same = v ? groups.find((g) => values[g.token] === v) : undefined
+    if (same) same.aliases.push(token)
+    else groups.push({ token, aliases: [] })
+  }
+  return groups
+}
 
 const formats = ["class", "var", "oklch", "hex", "rgb"] as const
 type Format = (typeof formats)[number]
@@ -136,15 +150,21 @@ export function ColorsPage() {
             </SelectContent>
           </Select>
         </div>
-        {order.map((id) => families.find((f) => f.id === id)!).map((f) => (
+        {order.map((id) => families.find((f) => f.id === id)!).map((f) => {
+          const groups = groupByValue(f.tokens, values)
+          return (
           // From xl a family's header and swatches sit on the grid's rows (subgrid), so families
           // that share a row line their swatches up whatever the length of their notes.
           <section
             key={f.id}
             id={f.id}
             aria-labelledby={`${f.id}-title`}
-            className="grid min-w-0 scroll-mt-20 content-start gap-y-4 xl:row-span-2 xl:grid-rows-subgrid xl:[grid-column:span_var(--n)/span_var(--n)]"
-            style={{ "--n": Math.min(f.tokens.length, 11) } as React.CSSProperties}
+            className={cn(
+              "grid min-w-0 scroll-mt-20 content-start gap-y-4 xl:row-span-2 xl:grid-rows-subgrid xl:[grid-column:span_var(--n)/span_var(--n)]",
+              f.id === "brand" && "xl:col-start-1"
+            )}
+            // At least three columns, so a family of one swatch (gold in dark) still has room for its note.
+            style={{ "--n": Math.min(Math.max(groups.length, 3), 11) } as React.CSSProperties}
           >
             <div className="min-w-0">
               <h2 id={`${f.id}-title`} className="font-heading text-base font-semibold">
@@ -153,10 +173,11 @@ export function ColorsPage() {
               {f.note ? <p className="text-muted-foreground mt-1 text-sm text-pretty">{f.note[lang]}</p> : null}
             </div>
             <div className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-[repeat(var(--n),minmax(0,1fr))]">
-              {f.tokens.map((token) => (
+              {groups.map(({ token, aliases }) => (
                 <Swatch
                   key={token}
                   token={token}
+                  aliases={aliases}
                   value={values[token] ?? ""}
                   format={format}
                   onCopied={(text) => setAnnouncement(`${t.copied}: ${text}`)}
@@ -164,7 +185,8 @@ export function ColorsPage() {
               ))}
             </div>
           </section>
-        ))}
+          )
+        })}
       </div>
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}
@@ -173,22 +195,20 @@ export function ColorsPage() {
   )
 }
 
-/** A token name or value that may wrap only after a "-" (or a space), never mid-word. */
-function Breakable({ text }: { text: string }) {
-  const parts = text.split(/(?<=-)/)
-  return (
-    <>
-      {parts.map((p, i) => (
-        <React.Fragment key={i}>
-          {p}
-          {i < parts.length - 1 ? <wbr /> : null}
-        </React.Fragment>
-      ))}
-    </>
-  )
-}
-
-function Swatch({ token, value, format, onCopied }: { token: string; value: string; format: Format; onCopied: (text: string) => void }) {
+function Swatch({
+  token,
+  aliases,
+  value,
+  format,
+  onCopied,
+}: {
+  token: string
+  /** Other tokens of the family with the same value in this mode. */
+  aliases: string[]
+  value: string
+  format: Format
+  onCopied: (text: string) => void
+}) {
   const [copied, setCopied] = React.useState(false)
   const text = formatToken(token, value, format)
   return (
@@ -201,7 +221,7 @@ function Swatch({ token, value, format, onCopied }: { token: string; value: stri
         onCopied(text)
         setTimeout(() => setCopied(false), 1500)
       }}
-      title={text}
+      title={[text, ...aliases.map((a) => formatToken(a, value, format))].join("\n")}
       data-token={token}
     >
       <span
@@ -222,13 +242,23 @@ function Swatch({ token, value, format, onCopied }: { token: string; value: stri
         ) : null}
       </span>
       <span className="flex min-w-0 flex-col px-0.5">
-        {/* The page is for reading and copying these names, so they wrap at "-" rather than truncate. */}
-        <span className="font-mono text-xs [overflow-wrap:anywhere]">
-          <Breakable text={token} />
-        </span>
-        <span className="text-muted-foreground group-hover/swatch:text-foreground font-mono text-[11px] [overflow-wrap:anywhere]">
-          <Breakable text={text} />
-        </span>
+        {/* One line each, as on ui.shadcn.com: a name that does not fit ends in an ellipsis and the
+            swatch's title holds it whole (a name broken at its hyphen read as two names). */}
+        <span className="truncate font-mono text-xs">{token}</span>
+        {aliases.length ? (
+          // The aliases wrap between names, never inside one.
+          <span className="text-muted-foreground font-mono text-[11px]">
+            {aliases.map((a, i) => (
+              <React.Fragment key={a}>
+                <span className="inline-block max-w-full truncate align-bottom">
+                  {a}
+                  {i < aliases.length - 1 ? "," : ""}
+                </span>{" "}
+              </React.Fragment>
+            ))}
+          </span>
+        ) : null}
+        <span className="text-muted-foreground group-hover/swatch:text-foreground truncate font-mono text-[11px]">{text}</span>
       </span>
     </button>
   )
