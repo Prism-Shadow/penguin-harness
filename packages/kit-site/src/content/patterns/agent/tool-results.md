@@ -26,7 +26,7 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
 | Arguments arriving | `TOOL_CALL_START`, `TOOL_CALL_ARGS` | The line, pending, with the tool's name | `TOOL_CALL_END` |
-| Running | `TOOL_CALL_END` | The line shimmers; a timer after 2 s | `TOOL_CALL_RESULT` |
+| Running | `TOOL_CALL_END` | The line shimmers; a timer after 2s | `TOOL_CALL_RESULT` |
 | Done | `TOOL_CALL_RESULT` | The line in the past tense, with a short outcome (“24 passed”), closed | — |
 | Failed | `TOOL_CALL_RESULT` whose content reports an error | The line in ink with a failure mark, open on the output | — |
 | Denied | the person or a rule denied it | See [Tool approval](/patterns/tool-approval) | — |
@@ -59,7 +59,7 @@ Cards:
 |---|---|---|
 | Command, done | Ran `{command}` | 运行了 `{command}` |
 | Command, running | Running `{command}` | 正在运行 `{command}` |
-| Command, ran and failed | Ran `{command}` · {outcome} (1 failed) | 运行了 `{command}` · {outcome}（1 个失败） |
+| Command, ran and failed | Ran `{command}` {failed} failed | 运行了 `{command}` {failed} 个失败 |
 | Command, couldn’t start | Couldn’t run `{command}` | 无法运行 `{command}` |
 | Reads, folded | Read {count} files | 读取了 {count} 个文件 |
 | Search, folded | Searched {count} times | 搜索了 {count} 次 |

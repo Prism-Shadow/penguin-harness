@@ -148,11 +148,11 @@ function Switcher<T extends string>({
           </SegmentedItem>
         ))}
       </Segmented>
-      <div className={cn("grid w-full max-w-md", className)}>
+      <div className={cn("grid w-full max-w-md grid-cols-[minmax(0,1fr)]", className)}>
         {states.map((s) => (
           <div
             key={s.id}
-            className={cn("col-start-1 row-start-1 flex flex-col justify-center gap-3", s.id !== state && "invisible")}
+            className={cn("col-start-1 row-start-1 flex min-w-0 flex-col justify-center gap-3", s.id !== state && "invisible")}
             inert={s.id !== state}
             aria-hidden={s.id !== state || undefined}
           >
@@ -388,7 +388,7 @@ function AgentTree({
     costs ? (
       <SubagentTreeMeta className="relative">
         {v}
-        {pin ? <Pin n={3} className="top-1/2 -left-7 -translate-y-1/2" /> : null}
+        {pin ? <Pin n={3} className="top-1/2 -right-7 -translate-y-1/2" /> : null}
       </SubagentTreeMeta>
     ) : null
   return (
@@ -651,9 +651,13 @@ const toolArt: Record<string, () => React.ReactNode> = {
       ["src/auth/session.ts", "export function getSession(req) {"],
       ["src/auth/token.ts", "export const TTL = 15 * 60"],
       ["src/auth/refresh.ts", "export async function refresh() {"],
+      ["src/auth/index.ts", "export * from \"./session\""],
+      ["src/server.ts", "app.use(session())"],
+      ["package.json", "{ \"name\": \"api\" }"],
     ]
+    // All six reads, open; the frame cuts them off before the answer, which is the point.
     return (
-      <Trace className="w-full">
+      <Trace className="max-h-80 w-full overflow-hidden [mask-image:linear-gradient(to_bottom,black_75%,transparent)]">
         {files.map(([f, line]) => (
           <Tool key={f} state="output-available" defaultOpen>
             <ToolHeader>
@@ -816,12 +820,14 @@ function CitedAnswer({ markers = true, pin = false }: { markers?: boolean; pin?:
   const t = useT()
   return (
     <p className="relative text-sm leading-6 text-pretty">
-      {pin ? <Pin n={1} className="top-0.5 -left-8" /> : null}
       {/* The marker stays on the line with the word before it and the punctuation after it. */}
       {t("A session expires after 15 ", "会话在 15 分钟后")}
       <span className="whitespace-nowrap">
         {t("minutes", "过期")}
-        {markers ? <Marker n={1} /> : null}
+        <span className="relative">
+          {markers ? <Marker n={1} /> : null}
+          {pin ? <Pin n={1} className="-top-6 left-1/2 -translate-x-1/2" /> : null}
+        </span>
         {t(",", "，")}
       </span>
       {t(" but the docs still say an ", "但文档里写的仍是一")}
@@ -1082,7 +1088,7 @@ const askingArt: Record<string, () => React.ReactNode> = {
     return (
       <div className="bg-card ring-foreground/10 flex w-full flex-col gap-3 rounded-xl p-4 text-sm ring-1">
         <span className="flex flex-col gap-1">
-          <span className="font-medium">{t("Which database should the migration run on?", "迁移要在哪个数据库上运行？")}</span>
+          <span className="text-base leading-snug font-medium">{t("Which database should the migration run on?", "迁移要在哪个数据库上运行？")}</span>
           <span className="text-muted-foreground">
             <code className={mono}>DATABASE_URL</code>
             {t(" isn’t set, so I can’t tell.", " 没有设置，我无法判断。")}
@@ -1090,7 +1096,7 @@ const askingArt: Record<string, () => React.ReactNode> = {
         </span>
         <Textarea className="min-h-16 resize-none" tabIndex={-1} readOnly />
         <span className="flex justify-end">
-          <Button size="sm" className="rounded-full px-3" tabIndex={-1}>
+          <Button className="rounded-full px-3" tabIndex={-1}>
             {t("Send", "发送")}
           </Button>
         </span>
@@ -1113,7 +1119,7 @@ const askingArt: Record<string, () => React.ReactNode> = {
       <div className="bg-card relative flex w-full flex-col gap-3 overflow-hidden rounded-lg border p-3">
         <p className="text-sm">{t("The migration is ready to run.", "迁移已经可以运行了。")}</p>
         <span className={scrim} />
-        <Question className={cn(dialogSurface, "relative mx-2")} />
+        <Question className={cn(dialogSurface, "relative mx-3 w-auto")} />
         <Line className="w-3/5" />
       </div>
     )
