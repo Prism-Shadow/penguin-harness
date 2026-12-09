@@ -22,7 +22,7 @@ import { TagInput } from "@prismshadow/penguin-kit"
 <TagInput defaultValue={["frontend", "kit"]} placeholder="Add a label…" />
 ```
 
-Enter, a comma or Tab adds a tag; Backspace in an empty box removes the last one. A pasted list splits on commas and new lines. A duplicate, or a tag `validate` refuses, stays in the box to be fixed.
+Enter, a comma or Tab adds what is typed as a tag; in an empty box Tab moves focus as usual, and Backspace removes the last tag. A pasted list splits on commas and new lines. A duplicate, or a tag that `validate` refuses, stays in the box to be fixed.
 
 `id`, `aria-*`, `placeholder` and `name` go to the text box, so `FieldLabel htmlFor` works; with `name`, each tag is sent as its own form value. To pick from a known list, use a [multiple Combobox](/docs/components/combobox).
 
@@ -32,7 +32,7 @@ Enter, a comma or Tab adds a tag; Backspace in an empty box removes the last one
 
 ## Tags on their own
 
-Use `TagInputItem` alone for a row of removable values, such as the files a message quotes. Long labels truncate.
+Use `TagInputItem` alone for a row of removable values, such as the agents a message is handed to. A long label truncates and shows in full on hover.
 
 <ComponentPreview name="tag-input-items" />
 

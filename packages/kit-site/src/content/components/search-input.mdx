@@ -22,9 +22,9 @@ import { SearchInput } from "@prismshadow/penguin-kit"
 <SearchInput placeholder="Search sessions…" onValueChange={(query) => console.log(query)} />
 ```
 
-Use it to filter what is already on screen. It has no visible label, so pass an `aria-label`; the default is "Search".
+Use it to filter what is already on screen. It has no visible label. Screen readers call it "Search" unless you pass an `aria-label`.
 
-Escape clears the text. Only in an empty box does it close the dialog or popover around it. A `ref` reaches the `<input>`.
+With text in the box, Escape only clears it; the dialog or popover around it stays open until the next press. Its `ref` points at the `<input>`.
 
 For other addons, such as a result count, build it from an [`InputGroup`](/docs/components/input-group).
 

@@ -8,8 +8,6 @@ component: true
 
 <ComponentPreview name="sortable-list-demo" />
 
-Drag an item by its handle, or focus the handle and use the keyboard. `value` is the item ids in order: render from it, and store the new order in `onValueChange`.
-
 ## Installation
 
 It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
@@ -44,6 +42,8 @@ export function FallbackOrder() {
 }
 ```
 
+`value` is the item ids in order. Render the items from it, and set it again from `onValueChange`. Name the list with `aria-label`.
+
 Screen readers use `SortableItemLabel` to name the item, such as "Drag to reorder: Claude Opus".
 
 ## With actions
@@ -54,7 +54,7 @@ Only the handle drags, so buttons beside the label keep working.
 
 ## Keyboard
 
-| Key                    | While the item is down | While the item is picked up      |
+| Key                    | Before picking it up   | While it is picked up            |
 | ---------------------- | ---------------------- | -------------------------------- |
 | Space, Enter           | Picks it up            | Drops it                         |
 | Arrow keys             | -                      | Moves it one place               |
@@ -70,8 +70,6 @@ Only the handle drags, so buttons beside the label keep working.
 | `value`         | `string[]`                  | -       | The item ids, in order.                      |
 | `defaultValue`  | `string[]`                  | `[]`    | The starting order, uncontrolled.            |
 | `onValueChange` | `(value: string[]) => void` | -       | Called with the new order after a drop.      |
-
-Name the list with `aria-label`.
 
 ### SortableItem
 

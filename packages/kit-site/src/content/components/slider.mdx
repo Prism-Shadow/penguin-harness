@@ -55,7 +55,7 @@ Use the `disabled` prop to disable the slider.
 
 ## Accessible Names
 
-An `aria-label` on `Slider` names each thumb, numbered when there are several; `getAriaLabel` names them one by one. When a value reads better as words, pass `getAriaValueText`: a seek bar reads "0:42 / 3:10".
+Name the slider with `aria-label`. With two thumbs and `aria-label="Price"`, they are read as "Price (1/2)" and "Price (2/2)"; pass `getAriaLabel` to name each one yourself. To read the value another way, pass `getAriaValueText`, such as "0:42 / 3:10" for a seek bar.
 
 ## API Reference
 
