@@ -444,3 +444,861 @@ After the decision:
 - Cursor, [Agent modes](https://docs.cursor.com/agent/modes): run modes and an allow list. The address now redirects to Cursor's new documentation.
 - AG-UI, [Events](https://docs.ag-ui.com/concepts/events): tool call events and the interrupt outcome of `RUN_FINISHED`.
 - Shape of AI, [AI UX patterns](https://www.shapeof.ai/): a catalogue of agent interface patterns. Linked and cited only: its content is CC BY-NC-SA.
+
+## Context window
+
+Group: Agent. Warn before the window fills, and say what a compaction dropped.
+
+### Guidelines
+
+- Show how full the window is beside the composer, orange from 80%.
+- Leave a line where the context was compacted, with its size before and after.
+- List what the compaction dropped, so the person knows what to give back.
+- Let the person pin files and instructions that must survive a compaction.
+
+### Do and don’t
+
+**Do**
+
+The person sees the window filling while there’s still room.
+**Don't**
+
+The first sign is an error, after the turn is lost.
+**Do**
+
+The person sees the `npm test` output is gone.
+**Don't**
+
+Nothing says what the agent no longer sees.
+**Do**
+
+`AGENTS.md` comes through word for word, so the agent still runs `pnpm test`.
+**Don't**
+
+`AGENTS.md` was summarized, and the agent now runs `npm test`.
+
+### Related
+
+- [Context](chat.md#context)
+- [Compaction](chat.md#compaction)
+- [Trace](chat.md#trace)
+- [Sub-agents](patterns.md#sub-agents)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+A model sees a fixed number of tokens. A long session fills that window, and something must give: the harness compacts the conversation into a summary, or the next turn fails. The person should see the window filling while there is still room, see where a compaction happened and what it cost, and be able to keep the things that must not be summarized.
+
+**Use when**
+
+- A session can run long enough to reach the model's context window.
+- The harness compacts, trims tool results or drops files from the context on its own.
+
+**Don't use when**
+
+- You are showing spend, not space: cost belongs with the run's usage (see [Context](chat.md#context) for the breakdown).
+- The person picks a model by its window size: that is the model selector's description.
+
+#### Components used
+
+- [Context](chat.md#context): the meter beside the composer. It turns orange at 80% (`CONTEXT_WARNING`) and red at 95% (`CONTEXT_DANGER`), and opens to the input, output, reasoning and cache breakdown.
+- [Compaction](chat.md#compaction): the line a compaction leaves, with the size before and after, opening to what was pinned, kept, summarized and dropped.
+- [Trace](chat.md#trace): the line sits among the turn's other lines.
+- [Toast](feedback.md#toast): Undo after unpinning.
+
+#### States
+
+| State | Trigger | On screen | Ends when |
+|---|---|---|---|
+| Not measured | No usage reported yet | The meter shows “–” | The first `RUN_FINISHED` with usage |
+| Calm | Under 80% | The meter, neutral | 80% is crossed |
+| Filling | 80% to 95% | The meter turns orange; beside it, the point where it compacts (“Compacts at 95%”) | The person compacts, or 95% is crossed |
+| Compacting | The harness starts a compaction (a `STEP_STARTED` or an `ACTIVITY_SNAPSHOT` of its own type) | A Compaction line, running, with no figures; the composer stays usable | The summary is ready |
+| Compacted | The compaction finished | The Compaction line with before → after, closed; the meter drops | The next compaction |
+| Failed | The compaction errored | “Couldn’t compact the context”; the context is unchanged | The person retries, or starts a new session |
+
+AG-UI has no compaction event: report it as a step or an activity, and send the before and after counts with it.
+
+#### Behaviour rules
+
+The meter:
+
+1. Show the meter beside the composer whenever a session is open, with the percentage of the window used.
+2. Turn it orange at 80% and red at 95%. Never use color below 80%.
+3. From 80%, say what happens next beside the meter: the point where it compacts, or that the next turn may fail if the harness doesn't compact.
+4. Base the meter on what the next request will send, not on what has been spent.
+
+The compaction:
+
+5. Leave one Compaction line in the conversation where the compaction happened, never only a toast.
+6. Show the size before and after on the line once it is done.
+7. Keep the line closed. It opens to four groups in this order: pinned, kept, summarized, dropped. Leave out an empty group.
+8. Name each item by what the person would recognise: a file path, a tool call with its command, “the first 40 turns”. Give each its size.
+9. If the compaction fails, say so and keep the context as it was. Never drop parts silently instead.
+
+Pinning:
+
+10. Let the person pin a file, an instruction or a message. A pinned part is sent word for word after every compaction.
+11. Pin the project's instruction files (`AGENTS.md`, `CLAUDE.md`) by default, and show them under Pinned.
+12. Show the pinned total in the meter's breakdown. If pinned parts alone pass 50% of the window, say so when the person pins.
+13. Unpinning applies from the next compaction and offers Undo in a toast.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Meter, filling | Compacts at 95% | 达到 95% 时压缩 |
+| Meter, no compaction | The next turn may not fit | 下一轮可能放不下 |
+| Running | Compacting the context | 正在压缩上下文 |
+| Done | Compacted the context · `{before} → {after} tokens` | 已压缩上下文 · `{before} → {after} Token` |
+| Failed | Couldn’t compact the context | 上下文压缩失败 |
+| Groups | Pinned / Kept / Summarized / Dropped | 已固定 / 原样保留 / 已概括 / 已丢弃 |
+| Pin | Pin to context | 固定到上下文 |
+| Unpinned | Unpinned `{name}` · Undo | 已取消固定 `{name}` · 撤销 |
+
+#### References
+
+- Claude Code, [Manage costs effectively](https://code.claude.com/docs/en/costs): automatic compaction, `/compact` and `/context`.
+- AI Elements, [Context](https://ui.shadcn.com/docs/ai-elements/context): the meter and its breakdown.
+- NN/g, [Agent harness](https://www.nngroup.com/articles/agent-harness/): context as a limit the person should see.
+- AG-UI, [Events](https://docs.ag-ui.com/concepts/events): steps and activity events, used here for a compaction.
+
+## Sub-agents
+
+Group: Agent. Show which agent did what, and bring each one’s questions to the person.
+
+1. Who started whom
+2. A collapsed row shows what waits inside it
+3. The cost of each agent
+4. The approval names the agent that asks
+
+### Guidelines
+
+- Show every agent in one tree, under the agent that started it.
+- Give a collapsed row the most urgent status under it.
+- Name the agent in every approval it sends up.
+- Show each agent’s cost on its row, not only the run’s total.
+
+### Do and don’t
+
+**Do**
+
+The collapsed row shows that an approval waits under it.
+**Don't**
+
+The row says running while a sub-agent waits for the person.
+**Do**
+
+The person knows which agent wants to drop the table.
+**Don't**
+
+The person can’t tell which of four agents is asking.
+**Do**
+
+The person sees the Fixer spent most of the run.
+**Don't**
+
+The total doesn’t say which agent spent it.
+
+### Related
+
+- [Subagent Tree](chat.md#subagent-tree)
+- [Subagent Chip](chat.md#subagent-chip)
+- [Confirmation](chat.md#confirmation)
+- [Tool approval](patterns.md#tool-approval)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+An agent can start other agents and hand each a side task. The person still talks to one conversation, but the work happens in several. They need to see which agents exist and who started whom, which one is waiting for them, what each one cost, and which agent wrote what they are reading.
+
+**Use when**
+
+- An agent starts sub-agents, in parallel or in a chain.
+- A sub-agent can ask for an approval or a question while the person reads the lead's conversation.
+
+**Don't use when**
+
+- A tool runs a fixed program and returns: that is a tool call ([Tool results](patterns.md#tool-results)).
+- Several independent sessions run side by side: that is a list of sessions, not one run.
+
+#### Components used
+
+- [Subagent Tree](chat.md#subagent-tree): every agent of the run under the one that started it, with its status, cost and drill-in.
+- [Subagent Chip](chat.md#subagent-chip): the row a sub-agent leaves in its parent's conversation.
+- [Confirmation](chat.md#confirmation): an approval brought up from a sub-agent, named after it.
+- [Trace](chat.md#trace): a sub-agent's steps, inline, when the person opens its chip in place.
+
+#### States
+
+Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Started | `SUBAGENT_STARTED` (`subagentRunId`, `name`, `parentSubagentRunId`, `parentToolCallId`) | A row in the tree under its parent; a chip in the parent's conversation where the tool call started it | It finishes or fails |
+| Running | the child's own text and tool events | A spinner at the row's end; the parent row rolls it up | `SUBAGENT_FINISHED` or `SUBAGENT_ERROR` |
+| Waiting | `SUBAGENT_FINISHED` with `outcome: { type: "suspended", interruptIds }`, or an interrupt inside the child's run | A warning dot on its row and on every collapsed row above it; the approval or question shown where the person is, named after the agent | The person answers |
+| Done | `SUBAGENT_FINISHED` with `outcome: { type: "success" }` | No mark; the chip shows its result line | — |
+| Failed | `SUBAGENT_ERROR` (`message`, `code`) | A failure mark; the parent's next step says what it does instead | — |
+| Stopped | the person or the parent stopped it | A stop mark | — |
+
+#### Behaviour rules
+
+The tree:
+
+1. Show every agent of a run in one tree, under the agent that started it (`parentSubagentRunId`). Start with the lead and its children open.
+2. Use a tree, not side-by-side lanes. Lanes are for a fixed number of parallel siblings that the person compares; even then, keep the tree as the index.
+3. Give each row a name and a short tag that tells two runs of the same agent apart.
+4. Give a parent row the most urgent status in its subtree: waiting, then failed, running, stopped, done (`rollupSubagentStatus`). A collapsed row must still show an approval waiting under it.
+5. Selecting a row opens that agent's own conversation. Keep the tree visible beside it, with the row selected.
+
+Approvals and questions:
+
+6. Bring a sub-agent's approval or question to where the person is: the lead's conversation, and the queue of waiting approvals.
+7. Name the agent in it: its name and avatar in the title (“Allow Migrator to run this command?”), and a link to its conversation.
+8. Decide a sub-agent's approval by the same rules as the lead's ([Tool approval](patterns.md#tool-approval)). A rule the person saves applies to every agent of the run.
+
+Attribution and cost:
+
+9. Mark everything a sub-agent wrote into the lead's conversation with its chip. Text without a chip is the lead's.
+10. Show each agent's cost and time on its row, and the parent's own cost apart from its children's. Show the run's total once, at the root.
+11. When a sub-agent fails, show the failure on its row and let the parent's next step say what it does instead. Don't hide the failure because the parent recovered.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Tree name | Sub-agents | 子 Agent |
+| Lead | Lead | 主 Agent |
+| Approval title | Allow `{agent}` to run this command? | 允许 `{agent}` 运行这条命令吗？ |
+| Row read out | `{agent}`, Awaiting approval | `{agent}`，等待审批 |
+| Chip, waiting | Waiting for approval | 等待审批 |
+| Chip, failed | Failed: `{reason}` | 失败：`{reason}` |
+| Open | Open `{agent}`’s conversation | 打开 `{agent}` 的对话 |
+| Total | Total `{cost}` | 合计 `{cost}` |
+
+#### References
+
+- AG-UI, [Events](https://docs.ag-ui.com/concepts/events): `SubagentStarted`, `SubagentFinished` (with the suspended outcome) and `SubagentError`.
+- Claude Code, [Subagents](https://code.claude.com/docs/en/sub-agents): sub-agents with their own context, foreground and background, and permissions.
+- Visual Studio Code, [Subagents](https://code.visualstudio.com/docs/copilot/chat/subagents): sub-agents run from the chat and their results.
+- SetProduct, [AI agent UI design patterns](https://www.setproduct.com/blog/ai-agent-ui-design-patterns): handoff and background work.
+
+## Tool results
+
+Group: Agent. Show each call as one line, and draw a card only when the person acts on it.
+
+1. Calls of one kind fold into one line
+2. A failed call stays open, with its output
+3. A card, only for a result the person acts on
+
+### Guidelines
+
+- Show each call as one line: what ran and how it ended.
+- Fold a run of reads or searches into one line, like “Read 6 files”.
+- Keep a failed call open, with its output exactly as the tool printed it.
+- Draw a card only for a result the person acts on, with at most two actions.
+
+### Do and don’t
+
+**Do**
+
+The answer stays in view.
+**Don't**
+
+File contents push the answer out of view.
+**Do**
+
+The person sees why the test failed without a click.
+**Don't**
+
+The person has to open it to see why it failed.
+
+### Related
+
+- [Tool](chat.md#tool)
+- [Trace](chat.md#trace)
+- [Changes](chat.md#changes)
+- [Tool approval](patterns.md#tool-approval)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+An agent turn is mostly tool calls: reads, searches, commands, edits. Each one leaves a line in the conversation that says what ran and how it ended, and opens to the input and output. Calls of one kind fold into one line, a failure stays open, and a card is drawn only for a result the person acts on, such as changed files to review.
+
+**Use when**
+
+- You render tool calls in a transcript.
+- You decide whether a tool's result gets its own card.
+
+**Don't use when**
+
+- The call waits for the person's yes: see [Tool approval](patterns.md#tool-approval).
+- The tool started another agent: see [Sub-agents](patterns.md#sub-agents).
+
+#### Components used
+
+- [Tool](chat.md#tool): one call as a line, opening to its input and output.
+- [Trace](chat.md#trace): the turn's lines, and a group line that folds several calls.
+- [Code Block](content.md#code-block): output, verbatim.
+- [Changes](chat.md#changes): the card for edited files.
+
+#### States
+
+Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Arguments arriving | `TOOL_CALL_START`, `TOOL_CALL_ARGS` | The line, pending, with the tool's name | `TOOL_CALL_END` |
+| Running | `TOOL_CALL_END` | The line shimmers; a timer after 2 s | `TOOL_CALL_RESULT` |
+| Done | `TOOL_CALL_RESULT` | The line in the past tense, with a short outcome (“24 passed”), closed | — |
+| Failed | `TOOL_CALL_RESULT` with an error | The line in ink with a failure mark, open on the output | — |
+| Denied | the person or a rule denied it | See [Tool approval](patterns.md#tool-approval) | — |
+| Result for the person | `TOOL_CALL_RESULT` of a tool whose result has a card | The card, under the line | The person acts on it |
+
+#### Behaviour rules
+
+The line:
+
+1. One line per call: the verb in the past tense once done (Ran, Read, Edited, Searched) and the object in the code face. Never the tool's internal name alone.
+2. After the line, a short outcome when the tool gives one: “24 passed”, “3 matches”, “+12 −3”.
+3. Fold consecutive calls of the same kind (reads, searches, listings) into one line with a count: “Read 6 files”. It opens to one line per call.
+4. Never fold a failure, an edit or a command that changed something into a group.
+
+Output:
+
+5. Show output as the tool printed it, in a code well, never paraphrased. Cut long output to its first and last lines with a count of the lines left out, and a way to see all of it.
+6. Keep a failed call open, with its output. Keep a successful call closed.
+7. Show the input when the line opens: the full command, path or query.
+
+Cards:
+
+8. Draw a card only for a result the person acts on: files to review, a preview to open, a choice to make. Everything else stays a line.
+9. A card has a title and at most two actions, at its end. It never repeats what the line above already says.
+10. Put the agent's own words about the result after the lines, not inside the card.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Command, done | Ran `{command}` | 运行了 `{command}` |
+| Command, running | Running `{command}` | 正在运行 `{command}` |
+| Command, failed | Failed to run `{command}` | 运行 `{command}` 失败 |
+| Reads, folded | Read `{count}` files | 读取了 `{count}` 个文件 |
+| Search, folded | Searched `{count}` times | 搜索了 `{count}` 次 |
+| Edit | Edited `{path}` | 编辑了 `{path}` |
+| Output cut | `{count}` more lines | 还有 `{count}` 行 |
+| Edits card | `{count}` files changed · Review | 改动了 `{count}` 个文件 · 审查 |
+
+#### References
+
+- OpenAI, [Apps SDK UI guidelines](https://developers.openai.com/apps-sdk/concepts/ui-guidelines): inline cards only when visual interaction helps; at most two actions; no content redundant with the card.
+- AI Elements, [Tool](https://ui.shadcn.com/docs/ai-elements/tool): the tool line and its states.
+- AG-UI, [Events](https://docs.ag-ui.com/concepts/events): the tool call events.
+- SetProduct, [AI agent UI design patterns](https://www.setproduct.com/blog/ai-agent-ui-design-patterns): tool cards and the step ledger.
+
+## Reasoning
+
+Group: Agent. Show the thinking as one quiet line, folded once the answer starts.
+
+### Guidelines
+
+- Stream the thinking in muted text under a live “Thinking” line.
+- Fold it when the answer starts, to “Thought for 12s”.
+- Keep the thinking muted and indented, never in the answer’s style.
+- When the model doesn’t share its thinking, say so instead of opening to nothing.
+
+### Do and don’t
+
+**Do**
+
+The answer is the first thing the person reads.
+**Don't**
+
+The answer sits under a wall of thinking.
+**Do**
+
+The person learns why there is nothing to read.
+**Don't**
+
+The line opens to nothing.
+
+### Related
+
+- [Reasoning](chat.md#reasoning)
+- [Trace](chat.md#trace)
+- [Tool results](patterns.md#tool-results)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+Some models think before they answer. The thinking streams first and can run for minutes, and it is not the answer. It gets one quiet line with a live timer, its text streams under it in muted type, and it folds to “Thought for 12s” once the answer starts. When the model doesn't share its thinking, the line says so.
+
+**Use when**
+
+- The model streams reasoning (`REASONING_*` events), or reports that it reasoned without sharing it.
+
+**Don't use when**
+
+- The agent narrates what it will do next (“I’ll run the tests”): that is part of the answer.
+- You show a plan the person approves: that is a plan, not reasoning.
+
+#### Components used
+
+- [Reasoning](chat.md#reasoning): the line, the timer, the folding and the muted, indented text.
+- [Trace](chat.md#trace): the line sits with the turn's tool calls.
+
+#### States
+
+Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events). The `THINKING_*` events are deprecated in favour of these.
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Thinking | `REASONING_START`, `REASONING_MESSAGE_START`, `REASONING_MESSAGE_CONTENT` | “Thinking” with a live timer, open, the text streaming under it | `REASONING_MESSAGE_END` |
+| Answering | `REASONING_END`, then `TEXT_MESSAGE_START` | The line folds to “Thought for 12s” | — |
+| Opened | the person opens it | The full thinking, muted and indented, above the answer | The person closes it |
+| Hidden | `REASONING_ENCRYPTED_VALUE`, or reasoning tokens with no content | “Thought for 12s”, opening to one line saying the model doesn't share its thinking | — |
+| Stopped | the run stopped while thinking | “Thought for 12s”, with what streamed so far | — |
+
+#### Behaviour rules
+
+1. Open the line while the thinking streams, with a live timer: the person sees work happening.
+2. Fold it one second after the answer starts. If the person opened or closed it themselves, leave it as they set it.
+3. Name the folded line by its duration: “Thought for 12s”. Under one second, “Thought briefly”.
+4. Set the thinking in muted text, indented under the line, never in the answer's style or inside the answer's bubble.
+5. Keep the thinking out of copy, export and the next prompt unless the person asks for it.
+6. When the model doesn't share its thinking, keep the line and its duration, and open it to one sentence saying so. Never show an empty panel or invented text.
+7. When the run stops mid-thought, keep what streamed and the duration. Never show a spinner after the stop.
+8. Show one reasoning line per stretch of thinking. When the model thinks between tool calls, each stretch gets its own line, in order with the calls.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Streaming | Thinking | 思考中 |
+| Folded | Thought for `{duration}` | 思考了 `{duration}` |
+| Under a second | Thought briefly | 简单思考了一下 |
+| Hidden | This model doesn’t share its thinking. | 这个模型不公开思考内容。 |
+
+#### References
+
+- AI Elements, [Reasoning](https://ui.shadcn.com/docs/ai-elements/reasoning) and [Chain of Thought](https://ui.shadcn.com/docs/ai-elements/chain-of-thought): the line, auto-open while streaming, auto-close after.
+- AG-UI, [Events](https://docs.ag-ui.com/concepts/events): `ReasoningStart`, `ReasoningMessageContent`, `ReasoningEnd` and `ReasoningEncryptedValue`.
+- Shape of AI, [Stream of Thought](https://www.shapeof.ai/patterns/stream-of-thought): showing reasoning without mistaking it for the answer. Linked and cited only: its content is CC BY-NC-SA.
+
+## Citations
+
+Group: Agent. Tie each claim to where it came from: a file and line, or a page.
+
+1. The marker, right after the claim
+2. Code: the file and line
+3. A page: its title and site
+4. Every source, numbered as in the text
+
+### Guidelines
+
+- Put the marker right after the claim it supports.
+- Cite code by file and line, like `src/auth/token.ts:12`, and open it there.
+- Cite a page by its title and site, never a bare URL or “here”.
+- List every source once under the answer, numbered as in the text.
+
+### Do and don’t
+
+**Do**
+
+The person can open the line the claim rests on.
+**Don't**
+
+“The auth module” could be any of 14 files.
+**Do**
+
+Each claim shows which source backs it.
+**Don't**
+
+Two claims, two sources, and no way to match them.
+
+### Related
+
+- [Citation](content.md#citation)
+- [Trace](chat.md#trace)
+- [Verification](patterns.md#verification)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+An agent's claims rest on files it read and pages it fetched. Each claim carries a numbered marker right after it; the marker opens the source. Code is cited by file and line, and opens there. A page is cited by its title and site. Every source is listed once under the answer, numbered as in the text.
+
+**Use when**
+
+- The agent states facts it took from the codebase, documents or the web.
+
+**Don't use when**
+
+- You list what the agent read without tying it to claims: that is the tool lines ([Tool results](patterns.md#tool-results)).
+- You report checks the agent ran: see [Verification](patterns.md#verification).
+
+#### Components used
+
+- [Citation](content.md#citation): the numbered marker and the card it opens.
+- [Trace](chat.md#trace): the folded list of sources under the answer.
+- [Markdown](content.md#markdown): markers inside rendered answers.
+
+#### States
+
+| State | Trigger | On screen | Ends when |
+|---|---|---|---|
+| Streaming | `TEXT_MESSAGE_CONTENT` with a marker | The marker appears with its number as soon as it streams | — |
+| Resolved | the source is known | The marker opens a card: site or path, title, the quoted line | — |
+| Source unavailable | the file changed or the page is gone | The card says so and keeps the quoted text | — |
+
+AG-UI has no citation event: send sources with the message, or as an activity the client joins to markers by number.
+
+#### Behaviour rules
+
+1. Put the marker right after the claim it supports, before the punctuation that ends the claim.
+2. Number sources in order of first use. A source cited twice keeps its first number.
+3. Cite code by path and line (`src/auth/token.ts:12`), or a range (`:12-18`). Opening it goes to that line in the editor or the file view.
+4. Cite a page by its title and site (Sessions and tokens · docs.acme.dev). Never a bare URL, never “here” or “this page”.
+5. The card shows the quoted line or passage the claim rests on, not only the title.
+6. List every source once under the answer, folded, with the same numbers.
+7. Never cite a source the agent didn't read in this session. A claim from the model's own knowledge has no marker.
+8. If the file has changed since the agent read it, say so in the card and keep what it read.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Marker read out | Source `{index}` | 来源 `{index}` |
+| Source list | `{count}` sources | `{count}` 个来源 |
+| File changed | This file changed after it was read. | 读取后这个文件已改动。 |
+| Page gone | This page is no longer available. | 这个网页已无法访问。 |
+
+#### References
+
+- AI Elements, [Inline Citation](https://ui.shadcn.com/docs/ai-elements/inline-citation) and [Sources](https://ui.shadcn.com/docs/ai-elements/sources): the marker and the source list.
+- Shape of AI, [Citations](https://www.shapeof.ai/patterns/citations): tying claims to sources. Linked and cited only: its content is CC BY-NC-SA.
+
+## Verification
+
+Group: Agent. End the work by saying what was checked, what was assumed and what was skipped.
+
+1. What was checked, with the command and its result
+2. What was assumed, and what it rests on
+3. What was skipped, and why
+4. The skipped check, offered as the next step
+
+### Guidelines
+
+- Name each check that passed: the command and its result.
+- Write an assumption as an assumption, with what it rests on.
+- Say what was skipped and why, instead of leaving it out.
+- Offer the skipped check as the next step.
+
+### Do and don’t
+
+**Do**
+
+The person can see which checks passed.
+**Don't**
+
+“Verified” with nothing to show how.
+**Do**
+
+The person knows the end-to-end tests never ran.
+**Don't**
+
+Nothing says the end-to-end tests never ran.
+
+### Related
+
+- [Trace](chat.md#trace)
+- [Tool](chat.md#tool)
+- [Citations](patterns.md#citations)
+- [Tool results](patterns.md#tool-results)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+When an agent finishes, the person must decide whether to trust the work. The closing summary says what was checked and how (the command and its result), what was assumed and what the assumption rests on, and what was skipped and why. The skipped check is offered as the next step.
+
+**Use when**
+
+- An agent finishes a task that changed code, data or settings.
+
+**Don't use when**
+
+- The agent answered a question and changed nothing: cite the sources instead ([Citations](patterns.md#citations)).
+
+#### Components used
+
+- [Trace](chat.md#trace): one line per check, under a heading for each group.
+- [Tool](chat.md#tool): the call each verified line points to.
+- [Button](actions.md#button): the next step, as a pill.
+
+#### States
+
+| State | Trigger | On screen | Ends when |
+|---|---|---|---|
+| Verified | a check ran and passed in this turn | A success mark, the command, its result | — |
+| Failed | a check ran and failed | The failure stays in the tool lines; the summary says it failed | The agent fixes it |
+| Assumed | the agent relied on something it didn't check | A dashed mark and what it rests on | — |
+| Skipped | a check that applies didn't run | A slashed mark and why | The person runs it |
+
+#### Behaviour rules
+
+1. End a turn that changed something with three groups, in this order: Verified, Assumed, Skipped. Leave out an empty group.
+2. Under Verified, name each check: the command or the action, and its result (“Ran `npm test`: 24 passed”). Link it to its tool line.
+3. Only a check that ran in this turn and passed is verified. Never “I verified that everything works”.
+4. Under Assumed, say what the agent took as true and what it rests on (“per `.env.example`”).
+5. Under Skipped, list every check that applies and didn't run, with the reason. Never leave a skipped check out.
+6. Offer the first skipped check as a pill under the summary. It runs the check, or says what the person must do.
+7. Keep marks neutral except a passed check's: an assumption and a skip are not errors.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Groups | Verified / Assumed / Skipped | 已验证 / 假设 / 已跳过 |
+| Verified line | Ran `{command}`: `{result}` | 运行了 `{command}`：`{result}` |
+| Assumed line | `{assumption}`, per `{source}` | `{assumption}`，依据 `{source}` |
+| Skipped line | `{check}`: `{reason}` | `{check}`：`{reason}` |
+| Next step | Run `{check}` | 运行`{check}` |
+
+#### References
+
+- SetProduct, [AI agent UI design patterns](https://www.setproduct.com/blog/ai-agent-ui-design-patterns): confidence and gaps in the result.
+- Smashing Magazine, [Designing for agentic AI](https://www.smashingmagazine.com/2026/02/designing-agentic-ai-practical-ux-patterns/): the confidence signal.
+- Google PAIR, [Guidebook patterns](https://pair.withgoogle.com/guidebook-v2/patterns): calibrating trust. Linked and cited only: CC BY-NC-SA.
+
+## Asking the user
+
+Group: Agent. Ask only what blocks the work, as choices the agent can act on.
+
+1. Why it blocks the work
+2. Choices, the likely one first
+3. Room for another answer
+4. What skipping does
+
+### Guidelines
+
+- Ask only when the work can’t go on without the answer.
+- Say why it blocks, in one line under the question.
+- Offer the likely answers as choices, the most likely first, with room for another.
+- Say what the agent will do if the person skips.
+- Ask in the conversation, never in a dialog over it.
+
+### Do and don’t
+
+**Do**
+
+One click answers it.
+**Don't**
+
+The person has to write the answer from nothing.
+**Do**
+
+The person can scroll up to check before answering.
+**Don't**
+
+The dialog hides the conversation the question is about.
+
+### Related
+
+- [Questionnaire](chat.md#questionnaire)
+- [Suggestions](chat.md#suggestions)
+- [Tool approval](patterns.md#tool-approval)
+- [Surfaces](patterns.md#surfaces)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+An agent sometimes can't go on without a decision only the person can make. It asks one question in the conversation, says in one line why it is stuck, offers the likely answers as choices with the most likely first, leaves room for another answer, and says what it will do if the person skips.
+
+**Use when**
+
+- The agent pauses for a decision: which database, which of two fixes, what to name a thing.
+
+**Don't use when**
+
+- The agent asks permission for an operation: see [Tool approval](patterns.md#tool-approval).
+- The agent could find the answer itself by reading the code or running a command.
+
+#### Components used
+
+- [Questionnaire](chat.md#questionnaire): the question, its choices, a free answer, Skip and Continue, with number keys.
+- [Suggestions](chat.md#suggestions): one-tap replies after an answer, when there is no blocking question.
+
+#### States
+
+Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Asking | `RUN_FINISHED` with `outcome: { type: "interrupt" }` carrying the question | The questionnaire in the conversation; the waiting count rises | The person answers or skips |
+| Answered | `RUN_STARTED` resuming with the answer | The question folds to the answer given | — |
+| Skipped | `RUN_STARTED` resuming with no answer | The question folds to “Skipped” and the default the agent used | — |
+| Run stopped | `RUN_ERROR`, or the run is cancelled | The question says it was not answered | — |
+
+#### Behaviour rules
+
+1. Ask only when the work can't go on without the answer and the agent can't find it itself.
+2. Ask one question at a time. A second question waits until the first is answered, unless they are independent and short.
+3. Under the question, say in one line why it blocks (“`DATABASE_URL` isn't set, so I can't tell”).
+4. Offer the likely answers as choices, two to four, the most likely first, each with a short reason when it isn't obvious. Mark none as recommended unless the agent has evidence.
+5. Always leave room for another answer.
+6. Name the Skip button by what happens: “Skip, use Postgres”. If nothing sensible can happen without an answer, offer no Skip.
+7. Ask in the conversation, never in a dialog over it. The person may need to read what came before.
+8. Don't take the focus when the question arrives; count it in the waiting queue, as approvals are.
+9. After the answer, fold the question to one line with the answer, and go on.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Free answer | Something else… | 其他… |
+| Skip | Skip, `{default}` | 跳过，`{default}` |
+| Submit | Continue | 继续 |
+| Answered | Answered: `{answer}` | 已回答：`{answer}` |
+| Skipped | Skipped. Used `{default}`. | 已跳过，使用了 `{default}`。 |
+| Not answered | Not answered. The run stopped. | 未回答，运行已停止。 |
+
+#### References
+
+- OpenAI, [Apps SDK UI guidelines](https://developers.openai.com/apps-sdk/concepts/ui-guidelines): inline cards for a single decision.
+- CopilotKit, [Human in the loop](https://docs.copilotkit.ai/): pausing an agent to ask a person.
+- Smashing Magazine, [Designing for agentic AI](https://www.smashingmagazine.com/2026/02/designing-agentic-ai-practical-ux-patterns/): the escalation pathway.
+- AG-UI, [Events](https://docs.ag-ui.com/concepts/events): the interrupt outcome of `RUN_FINISHED`.
+
+## Feedback
+
+Group: Agent. Let the person rate, retry or branch a response without losing the one they had.
+
+1. Edit a prompt to branch from it
+2. Copy, rate and retry, under the response
+3. Earlier versions stay one click away
+
+### Guidelines
+
+- Put copy, rate and retry under the response they act on.
+- Keep the earlier version when the person retries, with arrows between versions.
+- Start a branch when the person edits a prompt, and keep the old one reachable.
+- After a thumbs down, offer a few reasons to tap, never a required form.
+
+### Do and don’t
+
+**Do**
+
+The first answer is one click away.
+**Don't**
+
+Retry replaced the first answer for good.
+**Do**
+
+One tap says why, or nothing at all.
+**Don't**
+
+A required form stops the person to rate one answer.
+
+### Related
+
+- [Message](chat.md#message)
+- [Bubble](chat.md#bubble)
+- [Copy Button](actions.md#copy-button)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+The person can copy a response, rate it, ask for another version, or edit their prompt and start over from there. None of these loses what they had: a retry adds a version, an edit starts a branch, and the arrows move between them. A thumbs down asks why with a few reasons to tap, never a required form.
+
+**Use when**
+
+- A conversation with a model shows responses the person may want to rate, retry or branch.
+
+**Don't use when**
+
+- The response changed files or ran commands: a retry can't undo those. Offer a checkpoint rewind instead, and say what it restores.
+
+#### Components used
+
+- [Message](chat.md#message): the response and its footer of actions.
+- [Button](actions.md#button): icon buttons with names and tooltips.
+- [Bubble](chat.md#bubble): the person's prompt, with Edit.
+- [Copy Button](actions.md#copy-button): copy with its confirmation.
+
+#### States
+
+| State | Trigger | On screen | Ends when |
+|---|---|---|---|
+| Idle | the response finished | Copy, thumbs up, thumbs down, Retry, under the response | — |
+| Rated up | thumbs up | The thumb is pressed | The person presses it again |
+| Rated down | thumbs down | The thumb is pressed; a row of reasons to tap, optional | A reason is tapped, or the person moves on |
+| Retrying | Retry | A new version streams in place; the arrows show `2 / 2` | It finishes |
+| Versions | more than one version | `‹ 2 / 3 ›` in the footer | — |
+| Branched | the person edits a prompt and sends it | A new branch from that prompt; the prompt shows `‹ 2 / 2 ›` | — |
+
+#### Behaviour rules
+
+1. Put the actions under the response they act on: Copy, thumbs up, thumbs down, Retry, in that order. Icon buttons, each with a name and a tooltip.
+2. Show the actions on the last response always, and on earlier ones on hover or focus.
+3. Retry adds a version. Never replace the response: show `‹ 2 / 2 ›` and keep every version.
+4. Editing a prompt starts a branch from it. Show the arrows on the prompt; the old branch stays as it was.
+5. If the turn ran tools that changed something, Retry and Edit say they don't undo those changes, and offer the checkpoint.
+6. A thumbs down shows a row of two to four reasons to tap, and a way to say more. Nothing is required, and the person can carry on without answering.
+7. A rating changes nothing on screen but the pressed thumb. Never thank the person in a toast.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Actions | Copy / Good response / Bad response / Retry | 复制 / 回答得好 / 回答得不好 / 重试 |
+| Versions | Previous version / Next version · `{current} / {total}` | 上一个版本 / 下一个版本 · `{current} / {total}` |
+| Edit prompt | Edit | 编辑 |
+| Reasons | What was wrong? · Not correct · Didn’t follow the request · Too long | 哪里不好？· 不正确 · 没有按要求做 · 太长 |
+| Tools ran | Retrying won’t undo the 2 files it changed. | 重试不会撤销它改动的 2 个文件。 |
+
+#### References
+
+- Apple, [Human Interface Guidelines: Generative AI](https://developer.apple.com/design/human-interface-guidelines/generative-ai): refining results and giving feedback.
+- AI Elements, [Message](https://ui.shadcn.com/docs/ai-elements/message): actions and branches under a message.
+- assistant-ui, [Docs](https://www.assistant-ui.com/docs): branching on edit and regenerate.
+- Shape of AI, [AI UX patterns](https://www.shapeof.ai/): regenerate and branches. Linked and cited only: CC BY-NC-SA.

@@ -384,6 +384,14 @@ When to use which component and how a flow behaves (which surface, which notific
 ### Agent
 
 - **Tool approval** ([tool-approval](references/patterns.md#tool-approval)): Allow what this one command needs, and nothing more.
+- **Context window** ([context-window](references/patterns.md#context-window)): Warn before the window fills, and say what a compaction dropped.
+- **Sub-agents** ([subagents](references/patterns.md#sub-agents)): Show which agent did what, and bring each one’s questions to the person.
+- **Tool results** ([tool-results](references/patterns.md#tool-results)): Show each call as one line, and draw a card only when the person acts on it.
+- **Reasoning** ([reasoning](references/patterns.md#reasoning)): Show the thinking as one quiet line, folded once the answer starts.
+- **Citations** ([citations](references/patterns.md#citations)): Tie each claim to where it came from: a file and line, or a page.
+- **Verification** ([verification](references/patterns.md#verification)): End the work by saying what was checked, what was assumed and what was skipped.
+- **Asking the user** ([asking-the-user](references/patterns.md#asking-the-user)): Ask only what blocks the work, as choices the agent can act on.
+- **Feedback** ([response-feedback](references/patterns.md#feedback)): Let the person rate, retry or branch a response without losing the one they had.
 <!-- /generated:patterns -->
 
 ## References
