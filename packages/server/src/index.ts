@@ -823,7 +823,7 @@ class PenguinServer {
     if (this.shuttingDown) return;
     this.shuttingDown = true;
     console.log(`Received ${signal}, shutting down…`);
-    this.l0Surface?.dispose();
+    await this.l0Surface?.dispose();
     if (this.promoteInFlight !== null) {
       // Wait up to 5s for an in-flight promotion to settle before sweeping shared resources;
       // if boot is stuck past the deadline, exit directly rather than racing teardown with boot.

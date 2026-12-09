@@ -246,8 +246,9 @@ export async function bootAppDeps(
   control?: Hmr<PlatformApi>,
 ): Promise<ServerBoot> {
   const db = openDatabase(config.dbPath);
-
-  const usersRepo = wire(UsersRepo, { db: db });
+  let channelsToClose: ChannelHub | null = null;
+  try {
+    const usersRepo = wire(UsersRepo, { db: db });
 
   // Hoisted above the services so its registry can be populated before anything boots
   // against it. index.ts builds both and hands them in (hmrMain owns them there); a test
@@ -266,7 +267,8 @@ export async function bootAppDeps(
   // business question: the App installs the answer itself via setActivityProbe at every
   // create (see hmr/platform.ts) — ordinary use of the claimed capability, re-installed
   // by each generation. Until the first App boots, nothing is active.
-  const channels = new ChannelHub();
+    const channels = new ChannelHub();
+    channelsToClose = channels;
 
   // Authentication itself is business behaviour and is built per App (buildAppDeps), so a
   // change to it ships by push. Only the values that must survive a push live out here.
@@ -374,11 +376,24 @@ export async function bootAppDeps(
   // members: the runtime singletons published above, and `tree` — which follows the
   // instance of the moment, so a re-assembly (a plugin change, no push) is never missed.
   // Per-request business dispatch rides the seam.
-  booted = liveTree(
-    { config, db, channels, hmr, control: ctl, desktop, instance, shellFrames },
-    tree,
-  );
-  return booted;
+    booted = liveTree(
+      { config, db, channels, hmr, control: ctl, desktop, instance, shellFrames },
+      tree,
+    );
+    return booted;
+  } catch (err) {
+    try {
+      channelsToClose?.dispose();
+    } catch {
+      // Best-effort cleanup on failed boot.
+    }
+    try {
+      db.close();
+    } catch {
+      // Best-effort cleanup on failed boot.
+    }
+    throw err;
+  }
 }
 
 /**

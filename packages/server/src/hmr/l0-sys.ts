@@ -39,6 +39,9 @@ export const L0_TLS_CIPHERS = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA2
 const MAX_BOOTSTRAP_BYTES = 256 * 1024;
 const MAX_CONCURRENT_SPAWNS = 32;
 const MAX_WS_PAYLOAD_BYTES = 4 * 1024 * 1024;
+const MAX_FORWARD_INGRESS_BYTES = 16 * 1024 * 1024;
+const FORWARD_STALL_MS = 30_000;
+const DISPOSE_KILL_GRACE_MS = 500;
 const WS_HIGH_WATER = 256 * 1024;
 const HMR_PROBE_MAX_BYTES = 1 * 1024 * 1024;
 const HMR_BLOB_MAX_BYTES = 64 * 1024 * 1024;
@@ -78,7 +81,7 @@ export interface L0SysSurface {
   readonly instanceId: string;
   fetch(request: Request): Promise<Response>;
   attachUpgrade(server: HttpServer): void;
-  dispose(): void;
+  dispose(): Promise<void>;
 }
 
 export function isL0SysPath(pathname: string): boolean {
@@ -246,12 +249,17 @@ function pipeReadableToWs(
   });
 }
 
-function createWsIngressWriter(
-  ws: WebSocket,
-  dest: NodeJS.WritableStream & { destroyed?: boolean },
-): (chunk: Buffer) => void {
+function createForwardIngressWriter(ws: WebSocket, dest: net.Socket): (chunk: Buffer) => void {
   let paused = false;
+  let stallTimer: ReturnType<typeof setTimeout> | null = null;
+  const clearStall = () => {
+    if (stallTimer !== null) {
+      clearTimeout(stallTimer);
+      stallTimer = null;
+    }
+  };
   const resume = () => {
+    clearStall();
     if (!paused) return;
     paused = false;
     if (ws.readyState === ws.OPEN || ws.readyState === ws.CLOSING) ws.resume();
@@ -260,11 +268,28 @@ function createWsIngressWriter(
   dest.once("finish", resume);
   dest.once("close", resume);
   dest.once("error", resume);
+  ws.once("close", clearStall);
+  ws.once("error", clearStall);
   return (chunk: Buffer) => {
     if (dest.destroyed) return;
+    if (dest.writableLength + chunk.byteLength > MAX_FORWARD_INGRESS_BYTES) {
+      clearStall();
+      ws.close(1009, "ingress_backpressure_exceeded");
+      dest.destroy();
+      return;
+    }
     if (!dest.write(chunk) && !paused) {
       paused = true;
       ws.pause();
+      stallTimer = setTimeout(() => {
+        stallTimer = null;
+        if (ws.readyState === ws.OPEN || ws.readyState === ws.CLOSING) {
+          ws.resume();
+          ws.close(1011, "forward_backpressure_timeout");
+        }
+        dest.destroy();
+      }, FORWARD_STALL_MS);
+      stallTimer.unref();
     }
   };
 }
@@ -315,7 +340,6 @@ export function createL0SysSurface(
   function handleSpawn(ws: WebSocket): void {
     activeWs.add(ws);
     let child: ChildProcess | null = null;
-    let writeStdin: ((chunk: Buffer) => void) | null = null;
     let started = false;
     let finished = false;
     let cleaned = false;
@@ -384,10 +408,7 @@ export function createL0SysSurface(
 
         child = proc;
         activeChildren.add(proc);
-        if (proc.stdin) {
-          proc.stdin.on("error", () => {});
-          writeStdin = createWsIngressWriter(ws, proc.stdin);
-        }
+        proc.stdin?.on("error", () => {});
 
         let stdoutDone = false;
         let stderrDone = false;
@@ -441,8 +462,14 @@ export function createL0SysSurface(
 
       if (child === null) return;
       if (isBinary) {
-        if (buf.length >= 1 && buf[0] === 0x00 && writeStdin !== null) {
-          writeStdin(buf.subarray(1));
+        if (buf.length >= 1 && buf[0] === 0x00 && child.stdin && !child.stdin.destroyed) {
+          const payload = buf.subarray(1);
+          // Bound queued stdin bytes without pausing WS so kill/stdinEOF/close frames stay live.
+          if (child.stdin.writableLength + payload.byteLength > MAX_WS_PAYLOAD_BYTES) {
+            ws.close(1009, "stdin_backpressure_exceeded");
+            return;
+          }
+          child.stdin.write(payload);
         }
         return;
       }
@@ -481,7 +508,7 @@ export function createL0SysSurface(
     sock = net.connect({ host: "127.0.0.1", port });
     const target = sock;
     activeSockets.add(target);
-    const writeSock = createWsIngressWriter(ws, target);
+    const writeSock = createForwardIngressWriter(ws, target);
 
     pipeReadableToWs(target, ws);
     target.on("end", () => {
@@ -591,21 +618,43 @@ export function createL0SysSurface(
         });
       });
     },
-    dispose(): void {
-      for (const proc of activeChildren) {
-        proc.stdin?.end();
-        if (proc.exitCode === null && proc.signalCode === null) {
-          proc.kill("SIGTERM");
-          setTimeout(() => {
-            if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
-          }, 500).unref();
-        }
-      }
+    async dispose(): Promise<void> {
       for (const sock of activeSockets) sock.destroy();
       activeSockets.clear();
       for (const ws of activeWs) ws.close(1001, "server_shutdown");
       activeWs.clear();
       wss.close();
+
+      const live = [...activeChildren].filter(
+        (proc) => proc.exitCode === null && proc.signalCode === null,
+      );
+      if (live.length === 0) return;
+      const exited = Promise.all(
+        live.map(
+          (proc) =>
+            new Promise<void>((resolve) => {
+              if (proc.exitCode !== null || proc.signalCode !== null) return void resolve();
+              const done = () => {
+                proc.off("exit", done);
+                proc.off("error", done);
+                resolve();
+              };
+              proc.once("exit", done);
+              proc.once("error", done);
+            }),
+        ),
+      );
+      for (const proc of live) {
+        proc.stdin?.end();
+        proc.kill("SIGTERM");
+      }
+      await Promise.race([
+        exited,
+        new Promise<void>((resolve) => setTimeout(resolve, DISPOSE_KILL_GRACE_MS).unref()),
+      ]);
+      for (const proc of live) {
+        if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
+      }
     },
   };
 }

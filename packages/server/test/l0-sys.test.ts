@@ -161,7 +161,7 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
         )
       ).status,
     ).toBe(200);
-    pinned443.dispose();
+    await pinned443.dispose();
 
     const health = await req(L0_SYS_HEALTH_PATH, { headers: auth });
     expect(health.status).toBe(200);
@@ -192,7 +192,7 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
       ((await (await req(L0_SYS_HEALTH_PATH, { headers: auth })).json()) as { mode: string }).mode,
     ).toBe("full");
     expect((await req("/api/hmr/assets/probe", { method: "POST", headers: auth })).status).toBe(404);
-    surface.dispose();
+    await surface.dispose();
   });
 
   it("runs spawn (catching sync errors) and loopback forward over TLS 1.3", async () => {
@@ -266,7 +266,7 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
     } finally {
       if (prevL0 === undefined) delete process.env.PENGUIN_L0_MODE;
       else process.env.PENGUIN_L0_MODE = prevL0;
-      surface.dispose();
+      await surface.dispose();
       await Promise.all([
         new Promise<void>((r) => server.close(() => r())),
         new Promise<void>((r) => echoServer.close(() => r())),
