@@ -109,7 +109,7 @@ export function DatePickerNaturalLanguage() {
                 <InputGroupButton
                   variant="ghost"
                   size="icon-xs"
-                  aria-label="Select date"
+                  aria-label="Pick a date"
                 />
               }
             >

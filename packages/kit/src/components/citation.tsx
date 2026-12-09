@@ -48,17 +48,22 @@ function Citation({
 function CitationTrigger({ className, children, ...props }: PopoverPrimitive.Trigger.Props) {
   const t = useKitStrings()
   const { index } = React.useContext(CitationContext)
+  // A word joiner binds the marker to the word it cites, so a line never starts with the marker
+  // (or, in Chinese, with the 。 after it).
   return (
-    <PopoverPrimitive.Trigger
-      data-slot="citation-trigger"
-      openOnHover
-      delay={200}
-      aria-label={index != null ? fill(t.citationSource, { index }) : undefined}
-      className={cn("pk-citation-trigger inline-flex items-center justify-center align-super", className)}
-      {...props}
-    >
-      {children ?? index}
-    </PopoverPrimitive.Trigger>
+    <>
+      {"\u2060"}
+      <PopoverPrimitive.Trigger
+        data-slot="citation-trigger"
+        openOnHover
+        delay={200}
+        aria-label={index != null ? fill(t.citationSource, { index }) : undefined}
+        className={cn("pk-citation-trigger inline-flex items-center justify-center align-super", className)}
+        {...props}
+      >
+        {children ?? index}
+      </PopoverPrimitive.Trigger>
+    </>
   )
 }
 

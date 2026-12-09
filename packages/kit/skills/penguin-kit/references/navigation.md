@@ -513,7 +513,7 @@ import { Separator } from "@prismshadow/penguin-kit"
 
 ## Aspect Ratio
 
-Displays content within a desired ratio.
+Keeps media at a fixed width-to-height ratio as it resizes.
 
 - Exports: `AspectRatio`
 - Full page, every example's source inline: `/docs/components/aspect-ratio.md` on the kit site

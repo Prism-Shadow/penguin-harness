@@ -23,7 +23,7 @@ export function ChatHeaderDemo() {
         </Avatar>
         <ChatHeaderContent>
           <ChatHeaderTitle>Fix flaky e2e in session list</ChatHeaderTitle>
-          <ChatHeaderDescription>Claude Opus 5.5 · build-box-02</ChatHeaderDescription>
+          <ChatHeaderDescription>Claude Sonnet 5.5 · This Mac</ChatHeaderDescription>
         </ChatHeaderContent>
         <ChatHeaderActions>
           <Button variant="ghost" size="icon-sm" aria-label="Share">

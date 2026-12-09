@@ -28,12 +28,12 @@ export function DialogStickyFooter() {
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>What&apos;s new in 0.3</DialogTitle>
+          <DialogTitle>What’s new in 0.3</DialogTitle>
         </DialogHeader>
         <div
           tabIndex={0}
           role="region"
-          aria-label="What's new in 0.3"
+          aria-label="What’s new in 0.3"
           className="-mx-4 no-scrollbar max-h-[50vh] overflow-y-auto rounded-md px-4 outline-none scroll-hint-b [--scroll-hint-pad-x:--spacing(4)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         >
           {notes.map((note) => (

@@ -238,7 +238,7 @@ Reference: [references/forms.md](references/forms.md)
 
 Reference: [references/data-display.md](references/data-display.md)
 
-- **Card** ([card](references/data-display.md#card)): Displays a card with header, content, and footer.
+- **Card** ([card](references/data-display.md#card)): Groups one subject: a header, content and actions.
 - **Item** ([item](references/data-display.md#item)): A versatile component for displaying content with media, title, description, and actions.
 - **Glide Highlight** ([glide-highlight](references/data-display.md#glide-highlight)): One hover fill that glides between the items of a list, a nav row or a grid.
 - **Motion List** ([motion-list](references/data-display.md#motion-list)): Animates rows as they are added, removed or reordered.
@@ -306,7 +306,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Resizable** ([resizable](references/navigation.md#resizable)): Accessible resizable panel groups and layouts with keyboard support.
 - **Scroll Area** ([scroll-area](references/navigation.md#scroll-area)): Augments native scroll functionality for custom, cross-browser styling.
 - **Separator** ([separator](references/navigation.md#separator)): Visually or semantically separates content.
-- **Aspect Ratio** ([aspect-ratio](references/navigation.md#aspect-ratio)): Displays content within a desired ratio.
+- **Aspect Ratio** ([aspect-ratio](references/navigation.md#aspect-ratio)): Keeps media at a fixed width-to-height ratio as it resizes.
 - **Carousel** ([carousel](references/navigation.md#carousel)): A carousel with motion and swipe built using Embla.
 - **Direction** ([direction](references/navigation.md#direction)): A provider component that sets the text direction for your application.
 - **Stepper** ([stepper](references/navigation.md#stepper)): The steps of a process and where it stands.
@@ -338,7 +338,7 @@ Reference: [references/chat.md](references/chat.md)
 
 - **Message Scroller** ([message-scroller](references/chat.md#message-scroller)): A chat scroll container that keeps the reader’s place while replies stream.
 - **Message** ([message](references/chat.md#message)): Displays a message in a conversation, with optional avatar, header, footer, and alignment.
-- **Bubble** ([bubble](references/chat.md#bubble)): Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content.
+- **Bubble** ([bubble](references/chat.md#bubble)): One message in a conversation, aligned to the side of who sent it.
 - **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments, a toolbar and a send button that turns into a stop button.
 - **Attachment** ([attachment](references/chat.md#attachment)): Displays a file or image attachment with media, metadata, upload state, and actions.
 - **Reasoning** ([reasoning](references/chat.md#reasoning)): The model’s thinking, as one line that streams with a live clock and folds to “Thought for 12s”.

@@ -1,7 +1,7 @@
 ---
 title: Card
-description: Displays a card with header, content, and footer.
-descriptionZh: "带页头、内容和页脚的卡片。"
+description: "Groups one subject: a header, content and actions."
+descriptionZh: "把同一件事的标题、内容和操作放在一起。"
 base: base
 component: true
 ---
@@ -97,8 +97,6 @@ Add an image before the card header to create a card with an image.
 
 ### Card
 
-The `Card` component is the root container for card content.
-
 | Prop        | Type                | Default     |
 | ----------- | ------------------- | ----------- |
 | `size`      | `"default" \| "sm"` | `"default"` |
@@ -106,7 +104,7 @@ The `Card` component is the root container for card content.
 
 ### CardHeader
 
-The `CardHeader` component is used for a title, description, and optional action.
+Holds the title, the description and an optional `CardAction`.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
@@ -114,15 +112,11 @@ The `CardHeader` component is used for a title, description, and optional action
 
 ### CardTitle
 
-The `CardTitle` component is used for the card title.
-
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
 | `className` | `string` | -       |
 
 ### CardDescription
-
-The `CardDescription` component is used for helper text under the title.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
@@ -130,7 +124,7 @@ The `CardDescription` component is used for helper text under the title.
 
 ### CardAction
 
-The `CardAction` component places content in the top-right of the header (for example, a button or a badge).
+Places a button or badge at the top end of the header.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
@@ -138,15 +132,11 @@ The `CardAction` component places content in the top-right of the header (for ex
 
 ### CardContent
 
-The `CardContent` component is used for the main card body.
-
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
 | `className` | `string` | -       |
 
 ### CardFooter
-
-The `CardFooter` component is used for actions and secondary content at the bottom of the card.
 
 Buttons that don't fit wrap onto a second line. Add `flex-nowrap` to keep them on one line.
 

@@ -83,10 +83,10 @@ function CompactionTrigger({
   const t = useKitStrings()
   const { status, before, after, format } = useCompaction()
   const title = status === "running" ? t.compacting : status === "error" ? t.compactionFailed : t.compacted
-  const figures =
-    status === "done" && before !== undefined && after !== undefined
-      ? fill(t.compactionFigures, { before: format(before), after: format(after) })
-      : undefined
+  const done = status === "done" && before !== undefined && after !== undefined
+  const figures = done ? fill(t.compactionFigures, { before: format(before), after: format(after) }) : undefined
+  // Below sm the unit goes, so the two numbers fit beside the title on a phone.
+  const shortFigures = done ? `${format(before)} → ${format(after)}` : undefined
   return (
     <TraceCollapsibleTrigger
       data-slot="compaction-trigger"
@@ -100,8 +100,9 @@ function CompactionTrigger({
         {/* What happened stays whole; the figures give way first. */}
         <TraceTitle className="shrink-0">{children ?? title}</TraceTitle>
         {figures && (
-          <TraceDescription data-slot="compaction-figures" className="min-w-0 shrink truncate">
-            {figures}
+          <TraceDescription data-slot="compaction-figures" className="min-w-0 shrink truncate" title={figures}>
+            <span className="max-sm:hidden">{figures}</span>
+            <span className="sm:hidden">{shortFigures}</span>
           </TraceDescription>
         )}
       </TraceLine>

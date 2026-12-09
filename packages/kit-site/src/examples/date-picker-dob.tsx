@@ -29,7 +29,7 @@ export function DatePickerSimple() {
             />
           }
         >
-          {date ? format(date, "MMM d, yyyy") : "Select date"}
+          {date ? format(date, "MMM d, yyyy") : "Pick a date"}
         </PopoverTrigger>
         <PopoverContent aria-label="Choose a date" className="w-auto overflow-hidden p-0" align="start">
           <Calendar

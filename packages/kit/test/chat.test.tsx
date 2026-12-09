@@ -282,6 +282,21 @@ describe("Citation (F1-a11y-011)", () => {
     const title = document.querySelector<HTMLElement>('[data-slot="citation-title"]')!
     expect(popup.getAttribute("aria-labelledby")).toBe(title.id)
   })
+
+  // V3R3-ca-005: the marker wrapped to the start of a line, cut from the word it cites, and in
+  // Chinese the line then opened on 。. A word joiner before the trigger forbids that break.
+  it("binds the marker to the word before it", () => {
+    render(
+      <p>
+        two months<Citation index={1} href="https://example.com">
+          <CitationTrigger />
+        </Citation>
+      </p>
+    )
+    const trigger = document.querySelector<HTMLElement>('[data-slot="citation-trigger"]')!
+    expect(trigger.previousSibling?.nodeType).toBe(Node.TEXT_NODE)
+    expect(trigger.previousSibling?.textContent).toBe("\u2060")
+  })
 })
 
 describe("Plan (F1-api-001)", () => {

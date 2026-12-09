@@ -32,7 +32,7 @@ pnpm add @tanstack/react-table
 
 ## Prerequisites
 
-We are going to build a table of sessions. Here's what our data looks like:
+The table shows sessions. The data looks like this:
 
 ```tsx showLineNumbers
 type Session = {
@@ -77,7 +77,7 @@ The example is a Next.js page, but the same code works in any React framework.
 - `columns.tsx` (client component) will contain our column definitions.
 - `data-table-features.ts` will contain the shared `features` object that tells TanStack Table which behavior to enable.
 - `data-table.tsx` (client component) will contain our `<DataTable />` component.
-- `page.tsx` (server component) is where we'll fetch data and render our table.
+- `page.tsx` (server component) fetches the data and renders the table.
 
 ## Set up Table Features
 
@@ -127,13 +127,11 @@ export type DataTableFeatures = typeof features
 
 ## Basic Table
 
-Let's start by building a basic table.
-
 <Steps className="mb-0 pt-2">
 
 ### Column Definitions
 
-First, we'll define our columns.
+Define the columns.
 
 ```tsx showLineNumbers title="app/sessions/columns.tsx" {3,5,16-17,19-29} fragment
 "use client"
@@ -177,7 +175,7 @@ formatted, sorted and filtered.
 
 ### `<DataTable />` component
 
-Next, we'll create a `<DataTable />` component to render our table.
+Create a `<DataTable />` component that renders the table.
 
 ```tsx showLineNumbers title="app/sessions/data-table.tsx" fragment
 "use client"
@@ -272,7 +270,7 @@ export function DataTable<TData extends RowData>({
 
 ### Render the table
 
-Finally, we'll render our table in our page component.
+Render the table in the page.
 
 ```tsx showLineNumbers title="app/sessions/page.tsx" {22} fragment
 import { columns, Session } from "./columns"
@@ -306,7 +304,7 @@ export default async function DemoPage() {
 
 ## Cell Formatting
 
-Let's format the cost cell as dollars. We'll also align the cell to the right.
+Format the cost as dollars and right-align it.
 
 <Steps className="mb-0 pt-2">
 
@@ -337,13 +335,13 @@ You can use the same approach to format other cells and headers.
 
 ## Row Actions
 
-Let's add row actions to our table. We'll use a `<DropdownMenu />` component for this.
+Add a row menu with `<DropdownMenu />`.
 
 <Steps className="mb-0 pt-2">
 
 ### Update columns definition
 
-Update our columns definition to add a new `actions` column. The `actions` cell returns a `<DropdownMenu />` component.
+Update the column definitions to add a new `actions` column. The `actions` cell returns a `<DropdownMenu />` component.
 
 ```tsx showLineNumbers title="app/sessions/columns.tsx" {4,6-14,18-45} fragment
 "use client"
@@ -401,8 +399,6 @@ You can access the row data using `row.original` in the `cell` function. For exa
 
 ## Pagination
 
-Next, we'll add pagination to our table.
-
 <Steps className="mb-0 pt-2">
 
 ### Pagination is already enabled
@@ -411,7 +407,7 @@ The features object already includes pagination, so rows come in pages of 10. Se
 
 ### Add pagination controls
 
-We can add pagination controls to our table using the `<Button />` component and the `table.previousPage()`, `table.nextPage()` API methods.
+Add pagination controls with `<Button />` and the `table.previousPage()` and `table.nextPage()` methods.
 
 ```tsx showLineNumbers title="app/sessions/data-table.tsx" {1,20-37} fragment
 import { Button } from "@prismshadow/penguin-kit"
@@ -460,9 +456,7 @@ export function DataTable<TData extends RowData>({
 
 ## Sorting
 
-Let's make the title column sortable.
-
-The `rowSortingFeature` and sorted row model are already registered in our features object, so all that's left is wiring up the sorting state.
+The `rowSortingFeature` and sorted row model are already registered in the features object, so all that's left is wiring up the sorting state.
 
 <Steps className="mb-0 pt-2">
 
@@ -507,7 +501,7 @@ export function DataTable<TData extends RowData>({
 
 ### Make header cell sortable
 
-We can now update the `title` header cell to add sorting controls.
+Add sorting controls to the `title` header cell.
 
 ```tsx showLineNumbers title="app/sessions/columns.tsx" {4,8-18} fragment
 "use client"
@@ -538,9 +532,9 @@ This will automatically sort the table (asc and desc) when the user toggles on t
 
 ## Filtering
 
-Let's add a search input to filter sessions by title.
+Add a search box that filters sessions by title.
 
-The `columnFilteringFeature` and filtered row model are already part of our features object, so we only need to wire up the filter state and render an input.
+The `columnFilteringFeature` and filtered row model are already part of the features object, so we only need to wire up the filter state and render an input.
 
 <Steps className="mb-0 pt-2">
 
@@ -711,8 +705,6 @@ This adds a dropdown menu that you can use to toggle column visibility.
 </Steps>
 
 ## Row Selection
-
-Next, we're going to add row selection to our table.
 
 <Steps className="mb-0 pt-2">
 

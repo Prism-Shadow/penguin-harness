@@ -297,11 +297,18 @@ Code colors are CSS variables. They follow light and dark mode and your theme:
 
 | Token | Colors |
 | --- | --- |
-| `--code`, `--code-foreground` | The block's surface and plain text |
-| `--code-highlight`, `--code-number` | A highlighted line, line numbers |
-| `--code-keyword`, `--code-string`, `--code-comment` | Keywords, strings, comments |
-| `--code-tag`, `--code-constant` | Tags and types, constants and numbers |
-| `--code-inserted`, `--code-deleted`, `--code-warning` | A diff's inserted and deleted lines, warnings |
+| `--code` | The block's surface |
+| `--code-foreground` | Plain text |
+| `--code-highlight` | A highlighted line |
+| `--code-number` | Line numbers |
+| `--code-keyword` | Keywords |
+| `--code-string` | Strings |
+| `--code-comment` | Comments |
+| `--code-tag` | Tags and types |
+| `--code-constant` | Constants and numbers |
+| `--code-inserted` | A diff's inserted lines |
+| `--code-deleted` | A diff's deleted lines |
+| `--code-warning` | Warnings |
 
 Set them on any parent to recolor code. To highlight with your own Shiki instance, pass it `penguinCodeTheme`. Install the same `shiki` version the kit uses, as [Installation](/docs/installation#packages-you-import-yourself) describes.
 

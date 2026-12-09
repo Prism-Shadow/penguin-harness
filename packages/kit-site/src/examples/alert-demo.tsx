@@ -13,7 +13,7 @@ export default function AlertDemo() {
         <CheckCircle2Icon />
         <AlertTitle>Session finished</AlertTitle>
         <AlertDescription>
-          Fix the flaky upload test: 3 files changed.
+          Draft release notes for 0.3: 2 files changed.
         </AlertDescription>
       </Alert>
       <Alert>

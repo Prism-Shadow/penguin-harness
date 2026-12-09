@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## Card
 
-Displays a card with header, content, and footer.
+Groups one subject: a header, content and actions.
 
 - Exports: `Card`, `CardHeader`, `CardFooter`, `CardTitle`, `CardAction`, `CardDescription`, `CardContent`
 - Full page, every example's source inline: `/docs/components/card.md` on the kit site
@@ -256,7 +256,7 @@ Sortable, filterable tables built with TanStack Table.
 
 ### Prerequisites
 
-We are going to build a table of sessions. Here’s what our data looks like:
+The table shows sessions. The data looks like this:
 
 ```tsx
 type Session = {

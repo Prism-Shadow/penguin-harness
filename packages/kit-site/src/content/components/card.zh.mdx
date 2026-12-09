@@ -1,12 +1,12 @@
 ---
 title: Card
-description: Displays a card with header, content, and footer.
-descriptionZh: "带页头、内容和页脚的卡片。"
+description: "Groups one subject: a header, content and actions."
+descriptionZh: "把同一件事的标题、内容和操作放在一起。"
 base: base
 component: true
 ---
 
-{/* en: sha256:f2bb7b97386c */}
+{/* en: sha256:3a66dfe7b33c */}
 
 <ComponentPreview
   name="card-demo"
@@ -99,8 +99,6 @@ Card
 
 ### Card \{#card\}
 
-`Card` 组件是卡片内容的根容器。
-
 | 属性 | 类型 | 默认值 |
 | ----------- | ------------------- | ----------- |
 | `size` | `"default" \| "sm"` | `"default"` |
@@ -108,7 +106,7 @@ Card
 
 ### CardHeader \{#cardheader\}
 
-`CardHeader` 组件放标题、描述和可选的操作。
+放标题、描述和可选的 `CardAction`。
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
@@ -116,15 +114,11 @@ Card
 
 ### CardTitle \{#cardtitle\}
 
-`CardTitle` 组件放卡片标题。
-
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
 | `className` | `string` | - |
 
 ### CardDescription \{#carddescription\}
-
-`CardDescription` 组件放标题下方的辅助文字。
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
@@ -132,7 +126,7 @@ Card
 
 ### CardAction \{#cardaction\}
 
-`CardAction` 组件把内容放在头部的右上角（比如一个按钮或徽标）。
+把按钮或徽标放在页头末端。
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
@@ -140,15 +134,11 @@ Card
 
 ### CardContent \{#cardcontent\}
 
-`CardContent` 组件放卡片的主体内容。
-
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
 | `className` | `string` | - |
 
 ### CardFooter \{#cardfooter\}
-
-`CardFooter` 组件放卡片底部的操作和次要内容。
 
 放不下的按钮会换到第二行。加 `flex-nowrap` 可以让它们留在一行。
 
