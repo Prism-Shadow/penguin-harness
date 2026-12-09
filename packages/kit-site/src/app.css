@@ -182,7 +182,7 @@
     @apply w-[1%] tabular-nums;
   }
   /* A page that ends on its rules: the list's last hairline is the one line above the footer link. */
-  .kit-design-body.kit-prose-body > :is(ul, ol) + .kit-full-rules {
+  .kit-design-body.kit-prose-body > :is(ul, ol, [data-glossary]) + .kit-full-rules {
     @apply mt-0! border-t-0! pt-2!;
   }
   .kit-design-body.kit-prose-body > ol > li {
