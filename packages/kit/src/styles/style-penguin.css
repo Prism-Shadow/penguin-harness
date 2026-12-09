@@ -4021,8 +4021,10 @@
     @apply -my-1 -me-1.5 gap-1;
   }
 
+  /* The frame never matches :focus-visible, so the ring is drawn on its wrapper while it has focus;
+     the source draws the same inset ring when it has keyboard focus. */
   .pk-html-preview-content {
-    @apply max-h-[32rem] min-h-32 overflow-hidden;
+    @apply max-h-[32rem] min-h-32 overflow-hidden data-frame-focused:outline-2 data-frame-focused:outline-solid data-frame-focused:-outline-offset-2 data-frame-focused:outline-ring has-[>pre:focus-visible]:outline-2 has-[>pre:focus-visible]:outline-solid has-[>pre:focus-visible]:-outline-offset-2 has-[>pre:focus-visible]:outline-ring;
   }
 
   /* A page is drawn on white, as a browser would: the author wrote it for a page, not for the

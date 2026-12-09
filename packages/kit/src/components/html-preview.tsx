@@ -4,7 +4,7 @@ import * as React from "react"
 import { useHighlightedCode } from "../hooks/use-highlighted-code"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
-import { useKitStrings } from "./kit-provider"
+import { useKitLocale, useKitStrings } from "./kit-provider"
 
 import { CodeBlockContent, CodeBlockLine } from "./code-block"
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group"
@@ -115,6 +115,35 @@ function HtmlPreviewToggle({ className, ...props }: Omit<React.ComponentProps<ty
 /** Reports the page's height to the frame's owner, so the frame can fit it. */
 const MEASURE = `<script>(function(){var s=function(){parent.postMessage({pkHtmlPreviewHeight:Math.ceil(document.documentElement.getBoundingClientRect().height)},"*")};new ResizeObserver(s).observe(document.documentElement);addEventListener("load",s);s()})()</script>`
 
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!)
+
+/**
+ * Gives the framed document a language and a title when its author left them out, so a screen
+ * reader reads it in the right voice and names it (axe html-has-lang, document-title). The
+ * author's own `<html lang>` and `<title>` are kept.
+ */
+function withDocumentDefaults(html: string, lang: string, title: string) {
+  let out = html
+  const tag = /<html\b[^>]*>/i.exec(out)
+  if (tag) {
+    if (!/\slang\s*=/i.test(tag[0])) {
+      const at = tag.index + 5
+      out = `${out.slice(0, at)} lang="${lang}"${out.slice(at)}`
+    }
+  } else {
+    const doctype = /^\s*<!doctype[^>]*>/i.exec(out)
+    const at = doctype ? doctype[0].length : 0
+    out = `${out.slice(0, at)}<html lang="${lang}">${out.slice(at)}`
+  }
+  if (!/<title[\s>]/i.test(out)) {
+    const head = /<head\b[^>]*>/i.exec(out) ?? /<html\b[^>]*>/i.exec(out)!
+    const at = head.index + head[0].length
+    out = `${out.slice(0, at)}<title>${escapeHtml(title)}</title>${out.slice(at)}`
+  }
+  return out
+}
+
 function Source({ html }: { html: string }) {
   const lines = useHighlightedCode(html, "html")
   return (
@@ -152,10 +181,14 @@ function HtmlPreviewContent({
   title?: string
 }) {
   const t = useKitStrings()
+  const locale = useKitLocale()
   const { mode } = React.useContext(HtmlPreviewContext)
   const html = children ?? ""
   const frame = React.useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = React.useState<number>()
+  // A frame never matches :focus or :focus-visible once focus is inside its page, so the wrapper is
+  // told while the frame holds focus and draws the ring.
+  const [frameFocused, setFrameFocused] = React.useState(false)
 
   React.useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -163,20 +196,31 @@ function HtmlPreviewContent({
       const next = (event.data as { pkHtmlPreviewHeight?: unknown } | null)?.pkHtmlPreviewHeight
       if (typeof next === "number" && Number.isFinite(next)) setHeight(next)
     }
+    // Focus moving into the frame blurs this window; moving back focuses it.
+    const onFocusChange = () =>
+      requestAnimationFrame(() => setFrameFocused(document.activeElement === frame.current && frame.current !== null))
     window.addEventListener("message", onMessage)
-    return () => window.removeEventListener("message", onMessage)
+    window.addEventListener("blur", onFocusChange)
+    window.addEventListener("focus", onFocusChange)
+    return () => {
+      window.removeEventListener("message", onMessage)
+      window.removeEventListener("blur", onFocusChange)
+      window.removeEventListener("focus", onFocusChange)
+    }
   }, [])
 
-  const srcDoc = React.useMemo(
-    () => (sandbox.split(/\s+/).includes("allow-scripts") ? html + MEASURE : html),
-    [html, sandbox]
-  )
+  const name = title ?? t.htmlPreview
+  const srcDoc = React.useMemo(() => {
+    const page = withDocumentDefaults(html, locale, name)
+    return sandbox.split(/\s+/).includes("allow-scripts") ? page + MEASURE : page
+  }, [html, sandbox, locale, name])
   const showSource = mode === "source" || streaming
 
   return (
     <div
       data-slot="html-preview-content"
       data-view={showSource ? "source" : "preview"}
+      data-frame-focused={(!showSource && frameFocused) || undefined}
       className={cn("pk-html-preview-content relative flex min-h-0 min-w-0 flex-col", className)}
       {...props}
     >
@@ -186,7 +230,7 @@ function HtmlPreviewContent({
         <iframe
           ref={frame}
           data-slot="html-preview-frame"
-          title={title ?? t.htmlPreview}
+          title={name}
           sandbox={sandbox}
           srcDoc={srcDoc}
           referrerPolicy="no-referrer"
