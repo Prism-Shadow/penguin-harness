@@ -8,6 +8,8 @@ import {
   InputGroupAddon,
   InputGroupInput,
   Progress,
+  Segmented,
+  SegmentedItem,
   Separator,
   Table,
   TableBody,
@@ -15,8 +17,6 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-  ToggleGroup,
-  ToggleGroupItem,
 } from "@prismshadow/penguin-kit"
 
 export const meta = {
@@ -79,21 +79,18 @@ export default function StatusPage() {
 
       {/* Sub-page bar: the switch, then the current sub-page's own controls. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="w-full sm:w-72">
-        <ToggleGroup
-          variant="outline"
-          value={[page]}
-          onValueChange={(v) => v[0] && setPage(v[0] as (typeof subPages)[number])}
+        <Segmented
+          value={page}
+          onValueChange={(v) => setPage(v as (typeof subPages)[number])}
           aria-label="Server pages"
-          className="grid w-full grid-cols-3"
+          className="w-full sm:w-72"
         >
           {subPages.map((p) => (
-            <ToggleGroupItem key={p} value={p}>
+            <SegmentedItem key={p} value={p}>
               {p}
-            </ToggleGroupItem>
+            </SegmentedItem>
           ))}
-        </ToggleGroup>
-        </div>
+        </Segmented>
         <div className="flex flex-wrap gap-2 max-sm:w-full">
           <InputGroup className="w-full sm:w-56">
             <InputGroupAddon>
