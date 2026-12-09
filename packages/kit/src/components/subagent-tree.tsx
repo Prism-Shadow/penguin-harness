@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CircleXIcon, Loader2Icon, SquareIcon } from "lucide-react"
+import { CircleStopIcon, CircleXIcon, Loader2Icon } from "lucide-react"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -78,7 +78,7 @@ function SubagentTreeRow({ className, children, ...props }: React.ComponentProps
       <span data-slot="subagent-tree-status" className="pk-subagent-tree-status flex shrink-0 items-center justify-center">
         {status === "running" && <Loader2Icon aria-hidden="true" className="animate-spin" />}
         {status === "error" && <CircleXIcon aria-hidden="true" className="text-destructive" />}
-        {status === "stopped" && <SquareIcon aria-hidden="true" />}
+        {status === "stopped" && <CircleStopIcon aria-hidden="true" />}
         {status === "waiting" && <StatusIcon status="pending" />}
       </span>
       <span className="sr-only">, {label}</span>

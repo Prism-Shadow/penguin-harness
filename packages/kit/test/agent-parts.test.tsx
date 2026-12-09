@@ -12,6 +12,7 @@ import {
   SubagentTreeMeta,
   SubagentTreeRow,
 } from "../src/components/subagent-tree"
+import { Status, StatusIcon } from "../src/components/status"
 import { TreeGroup } from "../src/components/tree"
 
 // The parts of the context-pressure and sub-agent patterns: Compaction and SubagentTree.
@@ -116,6 +117,23 @@ describe("SubagentTree", () => {
       fixer.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
     })
     expect(onValueChange).toHaveBeenCalledWith("fixer")
+  })
+})
+
+describe("Status stopped", () => {
+  it("draws a square in a circle, not a bare square that reads as a checkbox", () => {
+    const el = render(
+      <>
+        <StatusIcon status="stopped" />
+        <Status status="stopped" />
+      </>
+    )
+    const icons = el.querySelectorAll('[data-slot="status-icon"][data-status="stopped"]')
+    expect(icons.length).toBe(2)
+    for (const icon of icons) {
+      expect(icon.getAttribute("class")).toContain("lucide-circle-stop")
+      expect(icon.getAttribute("class")).not.toMatch(/lucide-square(\s|$)/)
+    }
   })
 })
 
