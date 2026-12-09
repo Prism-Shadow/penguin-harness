@@ -3,11 +3,11 @@
  * system apps (the App Center's own pages) and the workbenches of our plugins, each drawn for
  * what it does around one metaphor (`app-art.ts` for the system; the brief of each is the line
  * above it). As on a phone's home screen, about half sit on a saturated tile with a white object
- * — Agents blue, the plugin market green, memory purple, the cost centre yellow, the slides
- * orange, messaging sky, traces teal, the machine room (terminal, models) graphite — and half on
- * the white tile with a vivid object, so the grid reads varied and every app its own.
+ * — Agents blue, the plugin market green, memory and the models purple, the cost centre yellow,
+ * the slides orange, messaging sky, traces teal, the terminal graphite — and half on the white
+ * tile with a vivid object, so the grid reads varied and every app its own.
  */
-import { circle, ellipse, poly, polyline, rect, spark, turnedRect } from "./art-shapes";
+import { circle, ellipse, poly, polyline, rect, ring, spark } from "./art-shapes";
 import { deep, gloss, lit, pale, porcelain, t, W } from "./art-paints";
 import type { AppArt } from "./app-art";
 import { ART_NIGHT as N } from "./app-art-palette";
@@ -196,44 +196,20 @@ export const BROWSER_ART: AppArt = {
 
 // ---------------------------------------------------------------------- system apps
 
-/** Models — the models an Agent thinks with: a silver chip, its die in violet, a spark of AI. */
+/**
+ * Models — the models an Agent thinks with: a white isometric box on violet, lit from above (its
+ * top face brightest, the right one deepest), a violet spark of AI on its lid.
+ */
 export const MODELS_ART: AppArt = {
-  tile: "graphite",
-  hue: "graphite",
-  glyph: ICONS.chip,
+  tile: "purple",
+  hue: "purple",
+  glyph: ICONS.cube,
   layers: [
-    {
-      d: [16.5, 22.5, 28.5]
-        .map(
-          (p) =>
-            rect(p, 5, 3, 8, 1.5) +
-            rect(p, 35, 3, 8, 1.5) +
-            rect(5, p, 8, 3, 1.5) +
-            rect(35, p, 8, 3, 1.5),
-        )
-        .join(""),
-      fill: t("graphite", 200),
-    },
-    { d: rect(10.5, 10.5, 27, 27, 6), fill: [W, t("graphite", 200)] },
-    { d: rect(15, 15, 18, 18, 4), fill: [t("purple", 500), t("blue", 700)] },
-    { d: spark(24, 24, 6.2), fill: W },
-  ],
-  mark: [
-    {
-      d: [15, 28]
-        .map(
-          (p) =>
-            rect(p, 3, 5, 9, 2.5) +
-            rect(p, 36, 5, 9, 2.5) +
-            rect(3, p, 9, 5, 2.5) +
-            rect(36, p, 9, 5, 2.5),
-        )
-        .join(""),
-      fill: t("graphite", 200),
-    },
-    { d: rect(9, 9, 30, 30, 7), fill: [W, t("graphite", 200)] },
-    { d: rect(14, 14, 20, 20, 5), fill: [t("purple", 500), t("blue", 700)] },
-    { d: spark(24, 24, 7.5), fill: W },
+    { d: poly(24, 6, 40, 15, 24, 24, 8, 15), fill: W },
+    { d: poly(8, 15, 24, 24, 24, 42, 8, 33), fill: pale("purple") },
+    { d: poly(40, 15, 40, 33, 24, 42, 24, 24), fill: [t("purple", 200), t("purple", 300)] },
+    gloss(poly(8, 15, 24, 24, 24, 27.5, 8, 18.5), 0.5),
+    { d: spark(24, 15, 4.6), fill: lit("purple") },
   ],
 };
 
@@ -418,16 +394,30 @@ export const BENCHMARK_ART: AppArt = {
 
 // ---------------------------------------------------------------------- the default
 
-/** Any app without its own — a third party's, one an Agent wrote: building blocks, one lifted. */
+/**
+ * Any app without its own — a third party's, one an Agent wrote: the blank icon's template, a
+ * pale grey square with its guide circle and the corner lines running to it, and a blue dot where
+ * the app's own drawing would go. One round guide in a plain square, so it reads apart from the
+ * App Center's four tiles even small and grey.
+ */
 export const DEFAULT_APP_ART: AppArt = {
   tile: "white",
   hue: "blue",
-  glyph: ICONS.blocks,
+  glyph: ICONS.appTemplate,
   layers: [
+    { d: rect(6.5, 6.5, 35, 35, 10), fill: [t("graphite", 100), t("graphite", 200)] },
+    { d: ring(24, 24, 12.5, 2.6), fill: t("graphite", 300) },
     {
-      d: rect(6, 26, 16, 16, 4.5) + rect(26, 26, 16, 16, 4.5) + rect(6, 6, 16, 16, 4.5),
-      fill: [t("graphite", 200), t("graphite", 300)],
+      d:
+        polyline(11, 11, 15.2, 15.2) +
+        polyline(37, 11, 32.8, 15.2) +
+        polyline(11, 37, 15.2, 32.8) +
+        polyline(37, 37, 32.8, 32.8),
+      fill: t("graphite", 200),
+      stroke: 2,
+      fine: true,
     },
-    { d: turnedRect(33.5, 13.5, 15, 15, 4.5, 34), fill: lit("blue") },
+    { d: circle(24, 24, 7.5), fill: lit("blue") },
+    gloss(ellipse(24, 20.8, 4, 2), 0.45),
   ],
 };

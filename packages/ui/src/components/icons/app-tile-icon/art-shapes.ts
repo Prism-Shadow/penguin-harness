@@ -69,31 +69,6 @@ export function spark(cx: number, cy: number, r: number): string {
   );
 }
 
-/**
- * A rectangle `w` by `h` with corner radius `r`, centred on (cx, cy) and turned `deg` degrees
- * clockwise: a tilted card, a lifted block.
- */
-export function turnedRect(
-  cx: number,
-  cy: number,
-  w: number,
-  h: number,
-  r: number,
-  deg: number,
-): string {
-  const k = Math.min(r, w / 2, h / 2);
-  const a = (deg * Math.PI) / 180;
-  const at = (x: number, y: number) =>
-    `${n(cx + x * Math.cos(a) - y * Math.sin(a))} ${n(cy + x * Math.sin(a) + y * Math.cos(a))}`;
-  const x = w / 2;
-  const y = h / 2;
-  const arc = (px: number, py: number) => `A${n(k)} ${n(k)} 0 0 1 ${at(px, py)}`;
-  return (
-    `M${at(-x + k, -y)}L${at(x - k, -y)}${arc(x, -y + k)}L${at(x, y - k)}${arc(x - k, y)}` +
-    `L${at(-x + k, y)}${arc(-x, y - k)}L${at(-x, -y + k)}${arc(-x + k, -y)}Z`
-  );
-}
-
 /** A shield, its top edge at `top` and its point at `bottom`, `w` wide, centred on x = 24. */
 export function shield(top: number, bottom: number, w: number): string {
   const l = 24 - w / 2;

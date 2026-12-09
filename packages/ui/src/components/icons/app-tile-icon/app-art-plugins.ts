@@ -8,7 +8,7 @@
  * toolkits (a toolbox, one colour per algorithm). Keyed by the package's short name
  * (`@penguinharness/<name>`), including the built-in plugins other repositories publish.
  */
-import { circle, poly, polyline, rect, shield, shieldLeft, spark } from "./art-shapes";
+import { circle, ellipse, poly, polyline, rect, shield, shieldLeft, spark } from "./art-shapes";
 import { deep, gloss, lit, porcelain, t, W } from "./art-paints";
 import {
   BENCHMARK_ART,
@@ -111,14 +111,26 @@ const GOAL_ART: AppArt = {
   ],
 };
 
-/** Model development — fine-tune and run models on your hardware: a model as a lit orange cube. */
+/**
+ * Model development — training and evaluating models: a small neural network, two inputs, three
+ * hidden nodes and one output, joined by its links, in orange.
+ */
 const MODEL_DEVELOPMENT_ART: AppArt = {
   tile: "white",
   hue: "orange",
   layers: [
-    { d: poly(24, 5, 41, 14.5, 24, 24, 7, 14.5), fill: [t("orange", 200), t("orange", 300)] },
-    { d: poly(7, 14.5, 24, 24, 24, 43.5, 7, 34), fill: [t("orange", 300), t("orange", 500)] },
-    { d: poly(41, 14.5, 41, 34, 24, 43.5, 24, 24), fill: [t("orange", 500), t("orange", 700)] },
+    {
+      d: [14, 34]
+        .map((y) => [9.5, 24, 38.5].map((h) => polyline(10, y, 24, h)).join(""))
+        .concat([9.5, 24, 38.5].map((h) => polyline(24, h, 37.5, 24)))
+        .join(""),
+      fill: t("orange", 200),
+      stroke: 2.4,
+    },
+    { d: circle(10, 14, 5) + circle(10, 34, 5), fill: lit("orange") },
+    { d: circle(24, 9.5, 5) + circle(24, 24, 5) + circle(24, 38.5, 5), fill: lit("orange") },
+    { d: circle(37.5, 24, 6), fill: deep("orange") },
+    gloss(ellipse(37.5, 21.2, 3.4, 1.8), 0.45),
   ],
 };
 
