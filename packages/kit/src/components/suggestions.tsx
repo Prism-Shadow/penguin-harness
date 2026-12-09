@@ -48,10 +48,11 @@ function Suggestion({
       variant={variant}
       size={size}
       className={cn("pk-suggestion shrink-0", className)}
+      title={children ? undefined : suggestion}
       onClick={(event) => onClick?.(suggestion, event)}
       {...props}
     >
-      {children ?? suggestion}
+      {children ?? <span className="truncate">{suggestion}</span>}
     </Button>
   )
 }

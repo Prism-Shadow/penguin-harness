@@ -162,8 +162,8 @@ function ChangesStat({
       className={cn("pk-changes-stat flex shrink-0 items-center font-mono tabular-nums", className)}
       {...props}
     >
-      {additions > 0 && <span className="pk-changes-stat-added">+{additions}</span>}
-      {deletions > 0 && <span className="pk-changes-stat-removed">−{deletions}</span>}
+      {additions > 0 && <span className="pk-changes-stat-added">+{additions.toLocaleString("en-US")}</span>}
+      {deletions > 0 && <span className="pk-changes-stat-removed">−{deletions.toLocaleString("en-US")}</span>}
     </span>
   )
 }

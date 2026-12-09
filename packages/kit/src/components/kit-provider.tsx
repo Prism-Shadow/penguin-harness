@@ -100,7 +100,6 @@ interface KitStrings {
   /** PlanTrigger's progress; `{done}` and `{total}` are replaced. */
   planProgress: string
   /** LauncherTrigger's default name. */
-  openLauncher: string
 }
 
 type KitLocale = "en" | "zh"
@@ -167,7 +166,6 @@ const en: KitStrings = {
   showMore: "Show {count} more",
   showLess: "Show less",
   planProgress: "{done} of {total} done",
-  openLauncher: "Open launcher",
 }
 
 const zh: KitStrings = {
@@ -232,7 +230,6 @@ const zh: KitStrings = {
   showMore: "再显示 {count} 项",
   showLess: "收起",
   planProgress: "已完成 {done}/{total}",
-  openLauncher: "打开启动器",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

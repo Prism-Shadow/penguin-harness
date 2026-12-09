@@ -2182,6 +2182,9 @@
   .pk-suggestions {
     @apply gap-2 py-0.5;
   }
+  .pk-suggestion {
+    @apply max-w-80 whitespace-nowrap;
+  }
 
   /* MARK: Subagent Chip */
   .pk-subagent-chip {
@@ -2201,7 +2204,7 @@
   }
 
   .pk-subagent-chip-description {
-    @apply text-muted-foreground;
+    @apply shrink-[4] text-muted-foreground;
   }
 
   .pk-subagent-chip-status {
