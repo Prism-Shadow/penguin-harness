@@ -1,7 +1,7 @@
 import * as React from "react"
 import { SettingsIcon } from "lucide-react"
-// The page nav is PenguinHarness's own settings sidebar: Kubai line icons at Lucide's size and
-// stroke. The button that opens the dialog keeps Lucide.
+// The page nav is PenguinHarness's own settings sidebar: Kubai line icons sized by NavIcon to
+// match Lucide. The button that opens the dialog keeps Lucide.
 import {
   BellIcon,
   BotIcon,
@@ -11,6 +11,7 @@ import {
   SettingsIcon as GeneralIcon,
   ShieldCheckIcon,
 } from "kubai-icons-react/line"
+import { NavIcon } from "../site/nav-icon"
 
 import {
   Badge,
@@ -177,7 +178,7 @@ export default function SettingsDialog() {
                         : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
                     )}
                   >
-                    <p.icon size={16} strokeWidth={1.75} />
+                    <NavIcon icon={p.icon} />
                     <span className="flex-1">{t.pages[p.id]}</span>
                     {p.count ? (
                       <Badge variant="secondary" className="ml-1">

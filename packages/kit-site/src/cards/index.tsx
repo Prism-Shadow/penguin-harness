@@ -20,14 +20,15 @@ import {
   TrendingUpIcon,
   XIcon,
 } from "lucide-react"
-// The Workspace card is PenguinHarness's own sidebar: Kubai line icons at Lucide's size and stroke.
+// The Workspace card is PenguinHarness's own sidebar: Kubai line icons sized by NavIcon to match Lucide.
 import {
   BrainIcon as KubaiBrainIcon,
   LayoutDashboardIcon as KubaiLayoutDashboardIcon,
-  MessagesSquareIcon as KubaiMessagesSquareIcon,
+  MessageCircleIcon as KubaiMessageCircleIcon,
   ServerIcon as KubaiServerIcon,
   SettingsIcon as KubaiSettingsIcon,
 } from "kubai-icons-react/line"
+import { NavIcon } from "../site/nav-icon"
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 import {
   Badge,
@@ -360,7 +361,7 @@ function Controls() {
 
 function Workspace() {
   const c = useContent().workspace
-  const icons = [KubaiMessagesSquareIcon, KubaiLayoutDashboardIcon, KubaiServerIcon, KubaiBrainIcon, KubaiSettingsIcon]
+  const icons = [KubaiMessageCircleIcon, KubaiLayoutDashboardIcon, KubaiServerIcon, KubaiBrainIcon, KubaiSettingsIcon]
   return (
     <Card data-card="workspace" size="sm">
       <CardHeader>
@@ -373,7 +374,7 @@ function Workspace() {
             return (
               <Item key={label} size="xs" className={i === 0 ? "bg-accent px-2" : "px-2"} render={<a href="#" onClick={(e) => e.preventDefault()} />}>
                 <ItemMedia variant="icon">
-                  <Icon size={16} strokeWidth={1.75} />
+                  <NavIcon icon={Icon} />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{label}</ItemTitle>

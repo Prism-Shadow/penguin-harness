@@ -11,16 +11,17 @@ import {
   SparklesIcon,
   TerminalIcon,
 } from "lucide-react"
-// The shell's sidebar is PenguinHarness's own: Kubai line icons at Lucide's size and stroke, its
+// The shell's sidebar is PenguinHarness's own: Kubai line icons sized by NavIcon to match Lucide, its
 // toggles included. The tab bar, title bars and the rest of the page keep Lucide.
 import {
   BotIcon as KubaiBotIcon,
-  MessageSquareIcon as KubaiMessageSquareIcon,
+  MessageCircleIcon as KubaiMessageCircleIcon,
   PlusIcon as KubaiPlusIcon,
   ServerIcon as KubaiServerIcon,
   SettingsIcon as KubaiSettingsIcon,
   SidebarIcon as KubaiSidebarIcon,
 } from "kubai-icons-react/line"
+import { NavIcon } from "../site/nav-icon"
 import {
   AppShell,
   AppShellBody,
@@ -271,8 +272,7 @@ const worst: Record<"en" | "zh", Copy> = {
 }
 
 const navIcons = [MessageSquareIcon, BotIcon, ServerIcon, SettingsIcon]
-const sidebarIcons = [KubaiMessageSquareIcon, KubaiBotIcon, KubaiServerIcon, KubaiSettingsIcon]
-const kubai = { size: 16, strokeWidth: 1.75 } as const
+const sidebarIcons = [KubaiMessageCircleIcon, KubaiBotIcon, KubaiServerIcon, KubaiSettingsIcon]
 
 export default function ShellStress() {
   const { pick } = useStress()
@@ -287,7 +287,7 @@ export default function ShellStress() {
             <AppShell>
               <TitleBar platform="windows">
                 <SidebarTrigger className="max-md:hidden">
-                  <KubaiSidebarIcon {...kubai} className="pk-rtl-flip" />
+                  <NavIcon icon={KubaiSidebarIcon} className="pk-rtl-flip" />
                 </SidebarTrigger>
                 <TitleBarTitle>{c.app}</TitleBarTitle>
                 <TitleBarControls>
@@ -301,7 +301,7 @@ export default function ShellStress() {
                   <SidebarContent>
                     <SidebarGroup>
                       <Button className="justify-start group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0">
-                        <KubaiPlusIcon {...kubai} />
+                        <NavIcon icon={KubaiPlusIcon} />
                         <span className="truncate group-data-[collapsible=icon]:hidden">{c.newSession}</span>
                       </Button>
                     </SidebarGroup>
@@ -312,7 +312,7 @@ export default function ShellStress() {
                           return (
                             <SidebarMenuItem key={i}>
                               <SidebarMenuButton tooltip={label} isActive={i === 0}>
-                                <Icon {...kubai} />
+                                <NavIcon icon={Icon} />
                                 <span>{label}</span>
                               </SidebarMenuButton>
                             </SidebarMenuItem>
@@ -326,7 +326,7 @@ export default function ShellStress() {
                         {c.sessions.map((s, i) => (
                           <SidebarMenuItem key={i}>
                             <SidebarMenuButton tooltip={s.title}>
-                              <KubaiMessageSquareIcon {...kubai} />
+                              <NavIcon icon={KubaiMessageCircleIcon} />
                               <span>{s.title}</span>
                             </SidebarMenuButton>
                             {s.badge > 0 && <SidebarMenuBadge>{compact(s.badge)}</SidebarMenuBadge>}
@@ -341,7 +341,7 @@ export default function ShellStress() {
                 <SidebarInset render={<div />}>
                   <AppShellHeader>
                     <SidebarTrigger className="md:hidden">
-                      <KubaiSidebarIcon {...kubai} className="pk-rtl-flip" />
+                      <NavIcon icon={KubaiSidebarIcon} className="pk-rtl-flip" />
                     </SidebarTrigger>
                     <Breadcrumb className="min-w-0">
                       <BreadcrumbList>

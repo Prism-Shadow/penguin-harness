@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
-// PenguinHarness's own sidebar: Kubai line icons at Lucide's size and stroke, toggle included.
-import { BotIcon, MessageSquareIcon, ServerIcon, SidebarIcon } from "kubai-icons-react/line"
+// PenguinHarness's own sidebar: Kubai line icons sized by NavIcon to match Lucide, toggle included.
+import { BotIcon, MessageCircleIcon, ServerIcon, SidebarIcon } from "kubai-icons-react/line"
+import { NavIcon } from "../site/nav-icon"
 
 import {
   Sidebar,
@@ -17,7 +18,6 @@ import {
   SidebarTrigger,
 } from "@prismshadow/penguin-kit"
 
-const kubai = { size: 16, strokeWidth: 1.75 } as const
 
 export default function SidebarResizeHandleDemo() {
   // Store the committed width (localStorage, a setting) and hand it back on the next visit.
@@ -32,19 +32,19 @@ export default function SidebarResizeHandleDemo() {
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton isActive>
-                  <MessageSquareIcon {...kubai} />
+                  <NavIcon icon={MessageCircleIcon} />
                   <span>Sessions</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton>
-                  <BotIcon {...kubai} />
+                  <NavIcon icon={BotIcon} />
                   <span>Agents</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton>
-                  <ServerIcon {...kubai} />
+                  <NavIcon icon={ServerIcon} />
                   <span>Machines</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -56,7 +56,7 @@ export default function SidebarResizeHandleDemo() {
       <SidebarInset>
         <header className="flex h-12 items-center gap-2 border-b px-3">
           <SidebarTrigger>
-            <SidebarIcon {...kubai} className="pk-rtl-flip" />
+            <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
           </SidebarTrigger>
           <span className="text-muted-foreground text-sm">
             {width ? `Sidebar width: ${width}px` : "Drag the sidebar's edge"}
