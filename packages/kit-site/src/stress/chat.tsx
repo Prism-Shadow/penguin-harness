@@ -158,9 +158,9 @@ const normal: Record<"en" | "zh", Copy> = {
       { name: "release-notes.md", size: 1_840 },
       { name: "screenshot.png", size: 482_000 },
     ],
-    model: "Claude Opus 4.5",
+    model: "Claude Opus 5.5",
     models: [
-      { provider: "Anthropic", names: ["Claude Opus 4.5", "Claude Sonnet 4.5", "Claude Haiku 4.5"] },
+      { provider: "Anthropic", names: ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5"] },
       { provider: "OpenAI", names: ["GPT-5", "GPT-5 mini"] },
     ],
     context: [
@@ -207,7 +207,7 @@ const normal: Record<"en" | "zh", Copy> = {
     ],
     preview: "Preview",
     headerTitle: "Fix flaky e2e in session list",
-    headerDescription: "Claude Opus 4.5 on build-box-02",
+    headerDescription: "Claude Opus 5.5 on build-box-02",
   },
   zh: {
     sections: {
@@ -229,9 +229,9 @@ const normal: Record<"en" | "zh", Copy> = {
       { name: "发布说明.md", size: 1_840 },
       { name: "截图.png", size: 482_000 },
     ],
-    model: "Claude Opus 4.5",
+    model: "Claude Opus 5.5",
     models: [
-      { provider: "Anthropic", names: ["Claude Opus 4.5", "Claude Sonnet 4.5", "Claude Haiku 4.5"] },
+      { provider: "Anthropic", names: ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5"] },
       { provider: "深度求索", names: ["DeepSeek V3.2", "DeepSeek R1"] },
     ],
     context: [
@@ -278,7 +278,7 @@ const normal: Record<"en" | "zh", Copy> = {
     ],
     preview: "预览",
     headerTitle: "修复会话列表里时好时坏的端到端测试",
-    headerDescription: "Claude Opus 4.5，运行在 build-box-02",
+    headerDescription: "Claude Opus 5.5，运行在 build-box-02",
   },
 }
 

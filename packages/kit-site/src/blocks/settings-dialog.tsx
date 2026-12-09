@@ -68,8 +68,8 @@ const languages = [
 
 const models = [
   { label: "Claude Opus 5.5", value: "opus" },
-  { label: "Claude Sonnet 5", value: "sonnet" },
-  { label: "Claude Haiku 5", value: "haiku" },
+  { label: "Claude Sonnet 5.5", value: "sonnet" },
+  { label: "Claude Haiku 5.5", value: "haiku" },
 ]
 
 export default function SettingsDialog() {

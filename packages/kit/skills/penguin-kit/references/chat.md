@@ -901,19 +901,19 @@ import {
 ```
 
 ```tsx
-<ModelSelector defaultValue="claude-sonnet-4-5">
+<ModelSelector defaultValue="claude-opus-5-5">
   <ModelSelectorTrigger>
     <ModelSelectorLogo provider="Anthropic" />
-    <ModelSelectorName>Claude Sonnet 4.5</ModelSelectorName>
+    <ModelSelectorName>Claude Opus 5.5</ModelSelectorName>
   </ModelSelectorTrigger>
   <ModelSelectorContent>
     <ModelSelectorInput />
     <ModelSelectorList>
       <ModelSelectorEmpty />
       <ModelSelectorGroup heading="Anthropic">
-        <ModelSelectorItem value="claude-sonnet-4-5">
+        <ModelSelectorItem value="claude-opus-5-5">
           <ModelSelectorLogo provider="Anthropic" />
-          <ModelSelectorName>Claude Sonnet 4.5</ModelSelectorName>
+          <ModelSelectorName>Claude Opus 5.5</ModelSelectorName>
         </ModelSelectorItem>
       </ModelSelectorGroup>
     </ModelSelectorList>
@@ -1060,7 +1060,7 @@ import { EllipsisIcon } from "lucide-react"
 <ChatHeader>
   <ChatHeaderContent>
     <ChatHeaderTitle>Fix flaky e2e in session list</ChatHeaderTitle>
-    <ChatHeaderDescription>Claude Opus 4.5</ChatHeaderDescription>
+    <ChatHeaderDescription>Claude Opus 5.5</ChatHeaderDescription>
   </ChatHeaderContent>
   <ChatHeaderActions>
     <Button variant="ghost" size="icon-sm" aria-label="More">

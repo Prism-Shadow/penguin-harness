@@ -1,6 +1,6 @@
 import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit"
 
-const output = `Error: The model "anthropic/claude-sonnet-4.5" returned an error: Request too large. The prompt is 212,431 tokens and the context window is 200,000 tokens. Remove some messages or summarize the conversation and try again.`
+const output = `Error: The model "anthropic/claude-sonnet-5-5.5" returned an error: Request too large. The prompt is 212,431 tokens and the context window is 200,000 tokens. Remove some messages or summarize the conversation and try again.`
 
 export function CodeBlockWrap() {
   return (
