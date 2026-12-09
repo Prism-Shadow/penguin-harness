@@ -1,0 +1,103 @@
+---
+title: Description List
+titleZh: 描述列表
+description: Label and value pairs, such as the details of a session, a machine or a release.
+base: base
+component: true
+---
+
+<ComponentPreview name="description-list-demo" />
+
+`DescriptionList` is a `<dl>`: the labels form one column, as wide as the longest label, and the values take the rest. A long value (a path, a hash, an email) breaks onto the next line instead of widening the list.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<DescriptionList>
+  <DescriptionListItem>
+    <DescriptionListTerm>Model</DescriptionListTerm>
+    <DescriptionListDetails>Opus 5.5</DescriptionListDetails>
+  </DescriptionListItem>
+</DescriptionList>
+```
+
+## Composition
+
+```text
+DescriptionList
+└── DescriptionListItem
+    ├── DescriptionListTerm
+    └── DescriptionListDetails
+```
+
+`DescriptionListItem` is the `<div>` HTML allows around a term and its details. It is a subgrid row, so every label in the list shares one column.
+
+## Vertical
+
+Use `orientation="vertical"` to put each label above its value, for a narrow column or long values.
+
+<ComponentPreview name="description-list-vertical" />
+
+## Bordered
+
+Use `variant="bordered"` for a ruled list inside a hairline box, as on a details page.
+
+<ComponentPreview name="description-list-bordered" />
+
+## Size
+
+Use `size="sm"` inside a small card or a popover.
+
+<ComponentPreview name="description-list-card" />
+
+## Facts on one line
+
+To show a few facts on one line under a title instead, use [Meta Line](/docs/components/meta-line).
+
+## API Reference
+
+### DescriptionList
+
+| Prop          | Type                         | Default        | Description                                           |
+| ------------- | ---------------------------- | -------------- | ----------------------------------------------------- |
+| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | Labels in their own column, or above their values.    |
+| `variant`     | `"default" \| "bordered"`    | `"default"`    | `bordered` rules the rows inside a hairline box.      |
+| `size`        | `"default" \| "sm"`          | `"default"`    | `sm` sets 12px text and tighter rows.                 |
+| `className`   | `string`                     | -              | Additional classes to apply to the list.              |
+
+### DescriptionListItem
+
+One pair. Renders a `<div>`.
+
+| Prop        | Type     | Default | Description                              |
+| ----------- | -------- | ------- | ---------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the row.  |
+
+### DescriptionListTerm
+
+The label. Renders a `<dt>` in the muted ink.
+
+| Prop        | Type     | Default | Description                               |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the label. |
+
+### DescriptionListDetails
+
+The value. Renders a `<dd>` that breaks long words.
+
+| Prop        | Type     | Default | Description                               |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the value. |

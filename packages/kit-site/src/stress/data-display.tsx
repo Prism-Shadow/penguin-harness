@@ -1,0 +1,156 @@
+import * as React from "react"
+import { CheckCircle2Icon, PuzzleIcon } from "lucide-react"
+import {
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+  MetaLine,
+  MetaLineItem,
+} from "@prismshadow/penguin-kit"
+
+import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from "../site/stress"
+
+export const meta: StressMeta = {
+  title: { en: "Data display", zh: "数据展示" },
+  covers: ["description-list", "meta-line"],
+}
+
+const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
+const EMAIL = "bartholomew.fitzgerald@northwind-industries-holdings.example.com"
+const HASH = "7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b47f3a9c2b"
+const PATH = "/Users/aleksandra.wisniewska-kowalczyk/Developer/northwind-industries-holdings/monorepo/packages/web/src"
+
+type Pair = [string, string]
+
+/* MARK: Description list */
+
+const dlCopy = {
+  normal: {
+    en: {
+      title: "Description list",
+      pairs: [
+        ["Model", "Opus 5.5"],
+        ["Machine", "build-box-02"],
+        ["Workspace", "~/Developer/penguin-harness"],
+        ["Started", "Today at 09:41"],
+      ] as Pair[],
+    },
+    zh: {
+      title: "描述列表",
+      pairs: [
+        ["模型", "Opus 5.5"],
+        ["机器", "build-box-02"],
+        ["工作区", "~/Developer/penguin-harness"],
+        ["开始时间", "今天 09:41"],
+      ] as Pair[],
+    },
+  },
+  worst: {
+    en: {
+      title: "Description list",
+      pairs: [
+        ["M", LONG_MACHINE],
+        ["Requested by the account that owns this workspace", EMAIL],
+        ["Workspace", PATH],
+        ["Commit", HASH],
+        ["🐧", "🐧🐧🐧 Ship it 发布"],
+        ["Empty", ""],
+      ] as Pair[],
+    },
+    zh: {
+      title: "描述列表",
+      pairs: [
+        ["机", LONG_MACHINE],
+        ["发起这次运行并拥有该工作区的账号", EMAIL],
+        ["工作区", PATH],
+        ["提交", HASH],
+        ["🐧", "🐧🐧🐧 发布吧 Ship it"],
+        ["空值", ""],
+      ] as Pair[],
+    },
+  },
+}
+
+function DescriptionListSection() {
+  const { pick } = useStress()
+  const c = pick(dlCopy.normal, dlCopy.worst)
+  const list = (props: React.ComponentProps<typeof DescriptionList>) => (
+    <DescriptionList {...props}>
+      {c.pairs.map(([term, details], i) => (
+        <DescriptionListItem key={i}>
+          <DescriptionListTerm>{term}</DescriptionListTerm>
+          <DescriptionListDetails>{details || "-"}</DescriptionListDetails>
+        </DescriptionListItem>
+      ))}
+    </DescriptionList>
+  )
+  return (
+    <Section id="description-list" title={c.title}>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        {list({})}
+        {list({ variant: "bordered" })}
+        {list({ orientation: "vertical", size: "sm" })}
+      </div>
+    </Section>
+  )
+}
+
+/* MARK: Meta line */
+
+const mlCopy = {
+  normal: {
+    en: { title: "Meta line", name: "Charts", facts: ["v2.4.1", "Installed", "Used by 3 agents in Research and Writing"] },
+    zh: { title: "信息行", name: "图表", facts: ["v2.4.1", "已安装", "研究与写作中的 3 个智能体在用"] },
+  },
+  worst: {
+    en: { title: "Meta line", name: LONG_MACHINE, facts: ["v2026.12.09-preview.1234567890", "Installed", `Owned by ${EMAIL}`] },
+    zh: { title: "信息行", name: LONG_MACHINE, facts: ["v2026.12.09-preview.1234567890", "已安装", `所有者：${EMAIL}`] },
+  },
+}
+
+function MetaLineSection() {
+  const { pick } = useStress()
+  const fmt = useFormat()
+  const c = pick(mlCopy.normal, mlCopy.worst)
+  return (
+    <Section id="meta-line" title={c.title}>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="bg-muted flex size-10 shrink-0 items-center justify-center rounded-lg">
+            <PuzzleIcon className="text-muted-foreground size-5" />
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="truncate text-sm font-medium">{c.name}</div>
+            <MetaLine>
+              <MetaLineItem>{c.facts[0]}</MetaLineItem>
+              <MetaLineItem>
+                <CheckCircle2Icon className="text-success" />
+                {c.facts[1]}
+              </MetaLineItem>
+              <MetaLineItem>{c.facts[2]}</MetaLineItem>
+            </MetaLine>
+          </div>
+        </div>
+        <Row>
+          <MetaLine>
+            <MetaLineItem>{fmt(1234567890)}</MetaLineItem>
+          </MetaLine>
+          <MetaLine className="max-w-40">
+            <MetaLineItem>{c.facts[1]}</MetaLineItem>
+            <MetaLineItem>{c.facts[2]}</MetaLineItem>
+          </MetaLine>
+        </Row>
+      </div>
+    </Section>
+  )
+}
+
+export default function DataDisplayStress() {
+  return (
+    <StressPage name="data-display" meta={meta}>
+      <DescriptionListSection />
+      <MetaLineSection />
+    </StressPage>
+  )
+}

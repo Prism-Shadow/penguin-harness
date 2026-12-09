@@ -1969,3 +1969,65 @@
     @apply group-data-[variant=default]/tabs-list:data-[selected]:shadow-sm group-data-[variant=line]/tabs-list:data-[selected]:shadow-none;
   }
 }
+
+/* data display build-out */
+.style-penguin {
+  /* MARK: Description List */
+  .pk-description-list {
+    @apply text-sm;
+  }
+
+  .pk-description-list-orientation-horizontal {
+    @apply gap-x-6 gap-y-2;
+  }
+
+  .pk-description-list-orientation-vertical {
+    @apply gap-y-3;
+  }
+
+  .pk-description-list-orientation-vertical .pk-description-list-item {
+    @apply gap-y-0.5;
+  }
+
+  .pk-description-list-size-sm {
+    @apply gap-x-4 gap-y-1.5 text-xs;
+  }
+
+  .pk-description-list-term {
+    @apply text-muted-foreground;
+  }
+
+  .pk-description-list-details {
+    @apply text-foreground;
+  }
+
+  /* Bordered: a ruled list inside a hairline box, the rows' padding spaces them. */
+  .pk-description-list-variant-bordered {
+    @apply gap-y-0 rounded-xl border;
+  }
+
+  .pk-description-list-variant-bordered .pk-description-list-item {
+    @apply px-4 py-2.5 not-last:border-b;
+  }
+
+  .pk-description-list-variant-bordered.pk-description-list-size-sm .pk-description-list-item {
+    @apply px-3 py-2;
+  }
+
+  /* MARK: Meta Line */
+  .pk-meta-line {
+    @apply text-muted-foreground text-xs;
+  }
+
+  .pk-meta-line-item {
+    @apply gap-1 [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  .pk-meta-line-item:last-child > svg {
+    @apply inline-block align-[-0.2em] me-1;
+  }
+
+  .pk-meta-line-item:not(:first-child) {
+    @apply ms-2 border-s ps-2;
+  }
+}
