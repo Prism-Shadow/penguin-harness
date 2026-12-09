@@ -58,8 +58,10 @@ import type {
 } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolResult } from "../tools/types.js";
 import {
+  DEFAULT_MCP_IDLE_TIMEOUT_MS,
   mcpSkipMessage,
   resolveMCPServers,
+  type MCPServerExposure,
   type ResolvedMCPServer,
   type SkippedMCPServer,
 } from "./config.js";
@@ -123,11 +125,62 @@ export interface McpToolProviderOptions {
   warn?: (message: string) => void;
 }
 
+/** Metadata for one discovered MCP tool on a server (used by `penguin mcp` and CodeMode). */
+export interface McpDiscoveredTool {
+  server: string;
+  tool: string;
+  alias?: string;
+  title?: string;
+  description: string;
+  permission: ToolPermission;
+  inputSchema: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
+  wrapper?: BuiltinTool;
+}
+
+/** Status entry returned by `penguin mcp servers`. */
+export interface McpServerStatusEntry {
+  server: string;
+  exposure: MCPServerExposure;
+  transport: ResolvedMCPServer["transport"]["kind"];
+  status: "connected" | "pending" | "needs_setup" | "sign_in_required" | "unavailable";
+  description?: string;
+  tools?: number;
+  resources?: number;
+  error_code?: string;
+  error_message?: string;
+}
+
+/** Search match entry returned by `penguin mcp search`. */
+export interface McpToolSearchMatch {
+  server: string;
+  tool: string;
+  alias?: string;
+  permission: ToolPermission;
+  description: string;
+}
+
+/** Resource entry returned by `penguin mcp resources`. */
+export interface McpResourceEntry {
+  server: string;
+  uri?: string;
+  uriTemplate?: string;
+  name: string;
+  description?: string;
+  mimeType?: string;
+  kind: "resource" | "template";
+}
+
 /** One connected server: its client and the executable wrappers built from the usable tools discovered on it (registered into the toolset in config order, see `rebuildRegistry`). */
 interface McpConnection {
   server: ResolvedMCPServer;
   client: Client;
   wrappers: BuiltinTool[];
+  discoveredTools: McpDiscoveredTool[];
+  byRemoteToolName: Map<string, BuiltinTool>;
+  hasResourcesCapability: boolean;
+  inFlight: number;
+  idleTimer?: ReturnType<typeof setTimeout>;
 }
 
 function describeError(err: unknown): string {
@@ -247,74 +300,116 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function decodedBase64ByteLength(b64: string): number {
+  try {
+    return Buffer.from(b64, "base64").byteLength;
+  } catch {
+    return 0;
+  }
+}
+
 /**
- * Sanitizes one MCP content block for mixed-content structured projection, stripping raw
- * base64 / binary blobs while preserving structural metadata (`type`, `mimeType`, `uri`, `text`).
+ * Sanitizes one MCP content block for the unified MCP call result contract (PRFC-0047),
+ * stripping raw base64 / binary blobs while preserving structural metadata (`type`, `mimeType`,
+ * `uri`, `text`, `annotations`, and decoded `byteLength`).
  */
-function sanitizeMcpContentBlock(block: unknown): JsonValue {
+function sanitizeMcpContentBlock(block: unknown, maxOutputLength?: number): JsonValue {
   if (!isPlainRecord(block)) {
     return { type: "unknown" };
   }
   const type = typeof block["type"] === "string" ? block["type"] : "unknown";
+  const annotations = isPlainRecord(block["annotations"])
+    ? (block["annotations"] as JsonValue)
+    : undefined;
+  const withAnnotations = (base: Record<string, JsonValue>): JsonValue =>
+    annotations !== undefined ? { ...base, annotations } : base;
+
   switch (type) {
-    case "text":
-      return {
+    case "text": {
+      const rawText = typeof block["text"] === "string" ? block["text"] : "";
+      const truncated =
+        typeof maxOutputLength === "number" &&
+        maxOutputLength > 0 &&
+        rawText.length > maxOutputLength;
+      const text = truncated ? rawText.slice(0, maxOutputLength) : rawText;
+      return withAnnotations({
         type: "text",
-        text: typeof block["text"] === "string" ? block["text"] : "",
-      };
+        text,
+        ...(truncated ? { truncated: true } : {}),
+      });
+    }
     case "image":
-      return {
+      return withAnnotations({
         type: "image",
         mimeType:
           typeof block["mimeType"] === "string" ? block["mimeType"] : "application/octet-stream",
-      };
+        ...(typeof block["data"] === "string"
+          ? { byteLength: decodedBase64ByteLength(block["data"]) }
+          : {}),
+      });
     case "audio":
-      return {
+      return withAnnotations({
         type: "audio",
         mimeType:
           typeof block["mimeType"] === "string" ? block["mimeType"] : "application/octet-stream",
-      };
+        ...(typeof block["data"] === "string"
+          ? { byteLength: decodedBase64ByteLength(block["data"]) }
+          : {}),
+      });
     case "resource_link":
-      return {
+      return withAnnotations({
         type: "resource_link",
         uri: String(block["uri"] ?? ""),
         ...(typeof block["name"] === "string" ? { name: block["name"] } : {}),
         ...(typeof block["description"] === "string" ? { description: block["description"] } : {}),
         ...(typeof block["mimeType"] === "string" ? { mimeType: block["mimeType"] } : {}),
-      };
+      });
     case "resource": {
       const resource = isPlainRecord(block["resource"]) ? block["resource"] : {};
-      return {
+      const rawText = typeof resource["text"] === "string" ? resource["text"] : undefined;
+      const truncated =
+        rawText !== undefined &&
+        typeof maxOutputLength === "number" &&
+        maxOutputLength > 0 &&
+        rawText.length > maxOutputLength;
+      const text = rawText !== undefined && truncated ? rawText.slice(0, maxOutputLength) : rawText;
+      return withAnnotations({
         type: "resource",
         resource: {
           uri: String(resource["uri"] ?? "unknown"),
           ...(typeof resource["mimeType"] === "string" ? { mimeType: resource["mimeType"] } : {}),
-          ...(typeof resource["text"] === "string" ? { text: resource["text"] } : {}),
+          ...(text !== undefined ? { text } : {}),
+          ...(truncated ? { truncated: true } : {}),
+          ...(typeof resource["blob"] === "string"
+            ? { byteLength: decodedBase64ByteLength(resource["blob"]) }
+            : {}),
         },
-      };
+      });
     }
     default:
-      return { type };
+      return withAnnotations({ type });
   }
 }
 
 /**
- * Projects an MCP `CallToolResult` into the CodeMode structured contract (PRFC-0044 §3.5 / §4.5):
- * 1. `isError === true` rejects with `mcp_tool_error`.
- * 2. When `structuredContent` is present, it takes priority.
- * 3. When all content blocks are text blocks, merges them into a single newline-joined string.
- * 4. When content blocks are mixed or non-text, preserves the block array with raw base64/binary stripped.
- * 5. Rejects serialized payloads exceeding 2 MiB with `result_too_large`.
+ * Projects an MCP `CallToolResult` into the unified MCP call result contract shared by
+ * `penguin mcp call --json` and CodeMode (PRFC-0047 § "One MCP call result contract" & PRFC-0044):
+ * 1. `isError === true` rejects with `mcp_tool_error` (while still carrying the projected result).
+ * 2. When `structuredContent` is present, it is the primary value.
+ * 3. Otherwise `content[]` is preserved block-for-block as an array of sanitized blocks (never joining text blocks into a single string), with binary bytes stripped and replaced by `byteLength`.
+ * 4. Applies optional `maxOutputLength` (UTF-16 code units) per text block and rejects serialized payloads exceeding 2 MiB with `result_too_large`.
  */
 export function projectMcpCallToolResult(
   resultOrToolName: CallToolResult | string,
   toolNameOrResult?: string | CallToolResult,
+  options?: { maxOutputLength?: number },
 ):
   | { ok: true; status: "completed"; structured: JsonValue }
   | {
       ok: false;
       status: "fatal";
       error: { code: "mcp_tool_error" | "result_too_large"; message: string };
+      structured?: JsonValue;
     } {
   const result =
     typeof resultOrToolName === "string" ? (toolNameOrResult as CallToolResult) : resultOrToolName;
@@ -325,31 +420,12 @@ export function projectMcpCallToolResult(
         ? toolNameOrResult
         : "mcp_tool";
 
-  if (result.isError === true) {
-    const rendered = renderCallToolResult(result);
-    const message =
-      rendered.text !== "" ? rendered.text : "[tool reported an error with no message]";
-    return {
-      ok: false,
-      status: "fatal",
-      error: { code: "mcp_tool_error", message },
-    };
-  }
-
   let structured: JsonValue;
   if (result.structuredContent !== undefined) {
     structured = result.structuredContent as JsonValue;
   } else {
     const blocks = Array.isArray(result.content) ? result.content : [];
-    if (blocks.length === 0) {
-      structured = "";
-    } else if (
-      blocks.every((b) => isPlainRecord(b) && b["type"] === "text" && typeof b["text"] === "string")
-    ) {
-      structured = blocks.map((b) => (b as { text: string }).text).join("\n");
-    } else {
-      structured = blocks.map(sanitizeMcpContentBlock);
-    }
+    structured = blocks.map((b) => sanitizeMcpContentBlock(b, options?.maxOutputLength));
   }
 
   const serialized = JSON.stringify(structured);
@@ -365,8 +441,125 @@ export function projectMcpCallToolResult(
     };
   }
 
+  if (result.isError === true) {
+    const rendered = renderCallToolResult(result);
+    const message =
+      rendered.text !== "" ? rendered.text : "[tool reported an error with no message]";
+    return {
+      ok: false,
+      status: "fatal",
+      error: { code: "mcp_tool_error", message },
+      structured,
+    };
+  }
+
   return { ok: true, status: "completed", structured };
 }
+
+function tokenizeForMcpSearch(input: string): string[] {
+  const expanded = input.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+  return expanded
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length > 0);
+}
+
+/**
+ * Deterministic lexical search scorer shared by `penguin mcp search` and CodeMode's `searchTools`:
+ * exact server/tool/alias match > prefix match > substring match > BM25-like token overlap,
+ * breaking ties by server configuration order and then tool discovery order.
+ */
+export function scoreMcpToolCandidate(
+  query: string,
+  candidate: {
+    server: string;
+    tool: string;
+    alias?: string;
+    title?: string;
+    description: string;
+  },
+): number {
+  const trimmed = query.trim().toLowerCase();
+  if (trimmed === "") return 1;
+
+  const serverLower = candidate.server.toLowerCase();
+  const toolLower = candidate.tool.toLowerCase();
+  const aliasLower = (candidate.alias ?? `${candidate.server}__${candidate.tool}`).toLowerCase();
+  const descLower = `${candidate.title ?? ""} ${candidate.description}`.toLowerCase();
+
+  let tierScore = 0;
+  if (toolLower === trimmed || aliasLower === trimmed || serverLower === trimmed) {
+    tierScore = 10_000;
+  } else if (
+    toolLower.startsWith(trimmed) ||
+    aliasLower.startsWith(trimmed) ||
+    serverLower.startsWith(trimmed)
+  ) {
+    tierScore = 5_000;
+  } else if (
+    toolLower.includes(trimmed) ||
+    aliasLower.includes(trimmed) ||
+    serverLower.includes(trimmed)
+  ) {
+    tierScore = 2_000;
+  } else if (descLower.includes(trimmed)) {
+    tierScore = 500;
+  }
+
+  const queryTokens = tokenizeForMcpSearch(trimmed);
+  if (queryTokens.length === 0) return tierScore;
+
+  const idTokens = new Set([
+    ...tokenizeForMcpSearch(candidate.server),
+    ...tokenizeForMcpSearch(candidate.tool),
+  ]);
+  const allTokens = new Set([
+    ...idTokens,
+    ...tokenizeForMcpSearch(candidate.title ?? ""),
+    ...tokenizeForMcpSearch(candidate.description),
+  ]);
+
+  let tokenScore = 0;
+  for (const qt of queryTokens) {
+    if (idTokens.has(qt)) {
+      tokenScore += 100;
+    } else if (allTokens.has(qt)) {
+      tokenScore += 30;
+    } else {
+      for (const tok of idTokens) {
+        if (tok.startsWith(qt) || tok.includes(qt)) {
+          tokenScore += 40;
+          break;
+        }
+      }
+      for (const tok of allTokens) {
+        if (tok.startsWith(qt)) {
+          tokenScore += 10;
+          break;
+        }
+      }
+    }
+  }
+
+  return tierScore + tokenScore;
+}
+
+function redactJsonValue(value: JsonValue, values: VaultValues): JsonValue {
+  if (values.length === 0) return value;
+  if (typeof value === "string") return redactVaultValues(value, values);
+  if (Array.isArray(value)) return value.map((item) => redactJsonValue(item, values));
+  if (value !== null && typeof value === "object") {
+    const out: Record<string, JsonValue> = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = redactJsonValue(v as JsonValue, values);
+    }
+    return out;
+  }
+  return value;
+}
+
+const ON_DEMAND_DISCOVERY_CONCURRENCY = 4;
+const ON_DEMAND_DISCOVERY_CEILING_MS = 30_000;
 
 export class McpToolProvider {
   /** The servers of the current model context to connect (config order, vault references filled in); replaced by `reconfigure`. */
@@ -376,24 +569,45 @@ export class McpToolProvider {
   /** Every configured server's name, connectable or skipped, in config order: the order the phase results follow. */
   private order: string[] = [];
   private configWarnings: string[] = [];
+  private warningsEmitted = false;
   /** The vault the current server list was resolved against: where a server's values are looked up to keep them out of its error texts. */
   private vault: Readonly<Record<string, string>> = {};
   private readonly workspaceDir: string | undefined;
   private readonly confineSpawn: (() => SpawnConfiner | null) | undefined;
   private readonly scratchpadDir: string | undefined;
   private readonly warn: (message: string) => void;
-  /** Single-flight connect+discovery of the servers still pending; resolved results live in the fields below. */
+  /** Single-flight connect+discovery of the `"direct"` servers still pending; resolved results live in the fields below. */
   private ensurePromise: Promise<void> | null = null;
+  /** Single-flight per-server connect promises for `"on-demand"` servers. */
+  private readonly inFlightOnDemand = new Map<string, Promise<McpConnection>>();
+  /** Cached discovery metadata per server (survives idle shutdown of `"on-demand"` servers within the shard). */
+  private readonly discoveredByServer = new Map<
+    string,
+    {
+      server: ResolvedMCPServer;
+      wrappers: BuiltinTool[];
+      discoveredTools: McpDiscoveredTool[];
+      byRemoteToolName: Map<string, BuiltinTool>;
+      hasResourcesCapability: boolean;
+    }
+  >();
+  /** Last known error for an `"on-demand"` server that failed its most recent connect attempt. */
+  private readonly onDemandErrors = new Map<string, { code: string; message: string }>();
+  /** Shard-reserved flat aliases (`mcp__<server>__<tool>`) → `{ server, tool }`. */
+  private readonly reservedAliases = new Map<string, { server: string; tool: string }>();
   /** Attempt token + abort handle of the in-flight connect; cancelConnect() invalidates the token so a cancelled attempt registers nothing. */
   private attempt = 0;
+  private configGeneration = 0;
   private connectAbort: AbortController | null = null;
   /** Live connections, kept across `reconfigure` while their entry is unchanged, and closed by close(). */
   private connections: McpConnection[] = [];
-  /** Full tool name (`mcp__server__tool`) → executable wrapper. */
+  /** Full tool name (`mcp__server__tool`) → executable wrapper (includes `"direct"` and discovered `"on-demand"` tools). */
   private readonly byName = new Map<string, BuiltinTool>();
-  /** LLM-facing definitions in stable server-config order. */
+  /** Direct-only tool names (`mcp__server__tool`) exposed in `UniConfig.tools` and `tool_list_ready`. */
+  private readonly directByName = new Map<string, BuiltinTool>();
+  /** LLM-facing definitions in stable server-config order (`"direct"` servers only). */
   private defs: ToolDefinition[] = [];
-  /** Per-server outcomes of the latest connect phase (config order) — every server on the first phase, only the pending ones after a `reconfigure`; feeds the mcp_connect_end event. */
+  /** Per-server outcomes of the latest `"direct"` connect phase (config order) — feeds the mcp_connect_end event. */
   private results: McpServerConnectResult[] = [];
   private closed = false;
 
@@ -405,21 +619,28 @@ export class McpToolProvider {
     this.warn = options?.warn ?? ((message) => process.stderr.write(`[penguin] ${message}\n`));
   }
 
-  /** Connects the pending servers (once per phase) and returns the LLM-facing definitions of every discovered MCP tool. */
+  private emitConfigWarningsOnce(): void {
+    if (this.warningsEmitted) return;
+    this.warningsEmitted = true;
+    for (const warning of this.configWarnings) this.warn(warning);
+  }
+
+  /** Connects the pending `"direct"` servers (once per phase) and returns the LLM-facing definitions of every discovered `"direct"` MCP tool. */
   async listTools(): Promise<ToolDefinition[]> {
     await this.ensure();
     return this.defs;
   }
 
-  /** Connects the pending servers (once per phase) and returns the full local `ToolDefinitionConfig` of every discovered MCP tool (including `outputSchema` and `permission`). */
+  /** Connects the pending `"direct"` servers (once per phase) and returns the full local `ToolDefinitionConfig` of every discovered `"direct"` and already-discovered `"on-demand"` MCP tool (never force-connecting cold `"on-demand"` servers). */
   async listToolConfigs(): Promise<ToolDefinitionConfig[]> {
     await this.ensure();
     return this.listToolDefinitions();
   }
 
-  /** Returns the full local `ToolDefinitionConfig` of every currently discovered MCP tool (synchronous snapshot). */
-  listToolDefinitions(): ToolDefinitionConfig[] {
-    return Array.from(this.byName.values()).map((w) => w.definition);
+  /** Returns the full local `ToolDefinitionConfig` of currently discovered MCP tools (`"direct"` only by default, or including discovered `"on-demand"` tools when `includeOnDemand: true`; synchronous snapshot, never connects). */
+  listToolDefinitions(options?: { includeOnDemand?: boolean }): ToolDefinitionConfig[] {
+    const source = options?.includeOnDemand ? this.byName : this.directByName;
+    return Array.from(source.values()).map((w) => w.definition);
   }
 
   /** Returns the local `ToolDefinitionConfig` of a discovered MCP tool by name (undefined before discovery or for unknown names). */
@@ -427,17 +648,34 @@ export class McpToolProvider {
     return this.byName.get(name)?.definition;
   }
 
+  /** Whether any `"on-demand"` servers are configured in this Session. */
+  hasOnDemandServers(): boolean {
+    return (
+      this.servers.some((s) => s.exposure === "on-demand") ||
+      this.skipped.some((s) => s.exposure === "on-demand")
+    );
+  }
+
+  /** Whether any MCP servers (`"direct"` or `"on-demand"`) are configured in this Session. */
+  hasAnyServers(): boolean {
+    return this.servers.length > 0 || this.skipped.length > 0;
+  }
+
   /**
-   * Configured servers without a live connection — never connected yet, failed on their
+   * Configured `"direct"` servers without a live connection — never connected yet, failed on their
    * last phase, changed by `reconfigure`, or skipped (needs setup, sign-in): the ones the next
-   * listTools() will contact or report. Empty once every configured server is connected.
+   * listTools() will contact or report. `"on-demand"` servers are never listed here (PRFC-0047).
    */
   pendingServerNames(): string[] {
     const connected = new Set(this.connections.map((c) => c.server.name));
-    return this.order.filter((name) => !connected.has(name));
+    const directNames = new Set([
+      ...this.servers.filter((s) => s.exposure === "direct").map((s) => s.name),
+      ...this.skipped.filter((s) => s.exposure === "direct").map((s) => s.name),
+    ]);
+    return this.order.filter((name) => directNames.has(name) && !connected.has(name));
   }
 
-  /** Per-server outcomes of the latest connect phase; empty before it completed, and after a phase that had nothing to connect. */
+  /** Per-server outcomes of the latest `"direct"` connect phase; empty before it completed, and after a phase that had nothing to connect. */
   connectResults(): McpServerConnectResult[] {
     return this.results;
   }
@@ -446,22 +684,29 @@ export class McpToolProvider {
    * Replaces the server list for a new model context, keeping what it can: a server whose
    * resolved config is unchanged keeps its live connection and discovered tools — no
    * respawn, no re-discovery — a removed or changed server is closed, and a new or changed
-   * one connects lazily on the next listTools(), exactly like a first connect, bounded by
-   * its own connectTimeoutMs. A server that failed last time is pending again, so a rotation
-   * retries it. Not for use while a connect is in flight (the composition layer calls it
-   * between turns, after the first run's connect completed).
+   * one connects lazily on the next listTools() (for `"direct"`) or on demand (for `"on-demand"`).
    */
   reconfigure(entries: MCPServerConfig[], vault: Readonly<Record<string, string>> = {}): void {
+    this.configGeneration += 1;
     this.configure(entries, vault);
-    // The resolved server is plain data produced by one resolver — vault values filled in, so
-    // a changed value reconnects — and its JSON is a stable identity for "the same entry".
     const wanted = new Map(this.servers.map((s) => [s.name, JSON.stringify(s)]));
     const kept: McpConnection[] = [];
     for (const conn of this.connections) {
-      if (wanted.get(conn.server.name) === JSON.stringify(conn.server)) kept.push(conn);
-      else void conn.client.close().catch(() => {});
+      if (wanted.get(conn.server.name) === JSON.stringify(conn.server)) {
+        kept.push(conn);
+      } else {
+        this.clearIdleTimer(conn);
+        void conn.client.close().catch(() => {});
+      }
+    }
+    for (const [name, cached] of this.discoveredByServer.entries()) {
+      if (wanted.get(name) !== JSON.stringify(cached.server)) {
+        this.discoveredByServer.delete(name);
+      }
     }
     this.connections = kept;
+    this.reservedAliases.clear();
+    this.onDemandErrors.clear();
     this.ensurePromise = null;
     this.results = [];
     this.rebuildRegistry();
@@ -474,6 +719,7 @@ export class McpToolProvider {
     this.servers = resolved.servers;
     this.skipped = resolved.skipped;
     this.configWarnings = resolved.warnings;
+    this.warningsEmitted = false;
     const rank = new Map<string, number>();
     entries.forEach((entry, index) => {
       if (typeof entry?.name === "string" && !rank.has(entry.name)) rank.set(entry.name, index);
@@ -492,32 +738,655 @@ export class McpToolProvider {
   }
 
   /**
-   * Resolves an executable wrapper by full tool name; connects first if discovery has not
-   * run yet (executeTool can arrive without a prior listTools on embedder-driven runs).
-   * Non-MCP names resolve to undefined without triggering a connect.
+   * Resolves an executable wrapper by full tool name (`mcp__<server>__<tool>`).
+   * - `surface === "direct"` (default): connects `"direct"` servers only; rejects `"on-demand"` tools without connecting them.
+   * - `surface === "codemode"` or `"cli"`: also resolves `"on-demand"` tools, connecting the owning `"on-demand"` server on demand if needed.
    */
-  async resolveTool(name: string): Promise<BuiltinTool | undefined> {
+  async resolveTool(
+    name: string,
+    options?: { surface?: "direct" | "codemode" | "cli"; signal?: AbortSignal },
+  ): Promise<BuiltinTool | undefined> {
     if (!name.startsWith(MCP_TOOL_PREFIX)) return undefined;
+    const surface = options?.surface ?? "direct";
     await this.ensure();
+    if (surface === "direct") {
+      return this.directByName.get(name);
+    }
+    const existing = this.byName.get(name);
+    if (existing) return existing;
+
+    // Check if the alias belongs to a configured `"on-demand"` server that has not been discovered yet.
+    for (const server of this.servers) {
+      if (server.exposure !== "on-demand") continue;
+      const prefix = `${MCP_TOOL_PREFIX}${server.name}__`;
+      if (name.startsWith(prefix)) {
+        await this.ensureServerConnected(server, options?.signal).catch(() => null);
+        break;
+      }
+    }
     return this.byName.get(name);
+  }
+
+  /** Resolves an MCP tool by explicit `(server, tool)` tuple (used by `penguin mcp call <server> <tool>`). */
+  async resolveServerTool(
+    serverName: string,
+    toolName: string,
+    signal?: AbortSignal,
+  ): Promise<
+    | { ok: true; tool: BuiltinTool; discovered: McpDiscoveredTool }
+    | { ok: false; code: string; message: string }
+  > {
+    this.emitConfigWarningsOnce();
+    const skipped = this.skipped.find((s) => s.name === serverName);
+    if (skipped) {
+      const code =
+        skipped.skip.reason === "needs_setup" ? "mcp_needs_setup" : "mcp_sign_in_required";
+      return {
+        ok: false,
+        code,
+        message: `MCP server "${serverName}" ${mcpSkipMessage(skipped.skip)}.`,
+      };
+    }
+    const server = this.servers.find((s) => s.name === serverName);
+    if (!server) {
+      return {
+        ok: false,
+        code: "mcp_unknown_server",
+        message: `Unknown MCP server "${serverName}".`,
+      };
+    }
+    try {
+      const conn = await this.ensureServerConnected(server, signal);
+      const wrapper = conn.byRemoteToolName.get(toolName);
+      const discovered = conn.discoveredTools.find((d) => d.tool === toolName);
+      if (!wrapper || !discovered) {
+        const suggestions = conn.discoveredTools
+          .map((d) => d.tool)
+          .filter(
+            (t) =>
+              t.toLowerCase().includes(toolName.toLowerCase()) ||
+              toolName.toLowerCase().includes(t.toLowerCase()),
+          )
+          .slice(0, 5);
+        const hint = suggestions.length > 0 ? ` Did you mean: ${suggestions.join(", ")}?` : "";
+        return {
+          ok: false,
+          code: "mcp_unknown_tool",
+          message: `Unknown tool "${toolName}" on MCP server "${serverName}".${hint}`,
+        };
+      }
+      return { ok: true, tool: wrapper, discovered };
+    } catch (err) {
+      const detail = redactVaultValues(describeError(err), this.vaultValuesOf(server));
+      return {
+        ok: false,
+        code: "connect_failed",
+        message: `MCP server "${serverName}" unavailable: ${detail}`,
+      };
+    }
+  }
+
+  /** Warms pending `"on-demand"` servers with bounded concurrency (4) and wall-clock ceiling (30s) before a CodeMode run or unscoped search. */
+  async warmOnDemandServers(
+    signal?: AbortSignal,
+    targetServer?: string,
+  ): Promise<{ warnings: string[] }> {
+    this.emitConfigWarningsOnce();
+    await this.ensure();
+    const warnings: string[] = [];
+    const candidates = this.servers.filter((s) => {
+      if (targetServer !== undefined) return s.name === targetServer;
+      return s.exposure === "on-demand" && !this.discoveredByServer.has(s.name);
+    });
+    if (candidates.length === 0) return { warnings };
+
+    const timeoutSignal = AbortSignal.timeout(ON_DEMAND_DISCOVERY_CEILING_MS);
+    const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
+
+    let cursor = 0;
+    const workerCount = Math.min(ON_DEMAND_DISCOVERY_CONCURRENCY, candidates.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (cursor < candidates.length && !combinedSignal.aborted) {
+          const server = candidates[cursor++]!;
+          try {
+            await this.ensureServerConnected(server, combinedSignal);
+          } catch (err) {
+            const detail = redactVaultValues(describeError(err), this.vaultValuesOf(server));
+            warnings.push(`MCP server "${server.name}" unavailable: ${detail}`);
+          }
+        }
+      }),
+    );
+    return { warnings };
+  }
+
+  /** Lists configured MCP servers and their status in config order (`penguin mcp servers`). */
+  async listServerStatuses(opts?: {
+    connect?: boolean;
+    signal?: AbortSignal;
+  }): Promise<McpServerStatusEntry[]> {
+    this.emitConfigWarningsOnce();
+    if (opts?.connect) {
+      await this.ensure();
+      await this.warmOnDemandServers(opts.signal);
+    }
+    const byLive = new Map(this.connections.map((c) => [c.server.name, c]));
+    const byServer = new Map(this.servers.map((s) => [s.name, s]));
+    const bySkipped = new Map(this.skipped.map((s) => [s.name, s]));
+    const byDirectResult = new Map(this.results.map((r) => [r.server, r]));
+
+    return this.order.map((name): McpServerStatusEntry => {
+      const skipped = bySkipped.get(name);
+      if (skipped) {
+        const message = mcpSkipMessage(skipped.skip);
+        return {
+          server: name,
+          exposure: skipped.exposure,
+          transport: skipped.transport,
+          status: skipped.skip.reason === "needs_setup" ? "needs_setup" : "sign_in_required",
+          ...(skipped.description !== undefined ? { description: skipped.description } : {}),
+          error_code:
+            skipped.skip.reason === "needs_setup" ? "mcp_needs_setup" : "mcp_sign_in_required",
+          error_message: message,
+        };
+      }
+      const server = byServer.get(name)!;
+      const live = byLive.get(name);
+      const cached = this.discoveredByServer.get(name);
+      if (live || cached) {
+        const toolsCount = (live ?? cached)!.discoveredTools.length;
+        return {
+          server: name,
+          exposure: server.exposure,
+          transport: server.transport.kind,
+          status: "connected",
+          ...(server.description !== undefined ? { description: server.description } : {}),
+          tools: toolsCount,
+        };
+      }
+      const directResult = byDirectResult.get(name);
+      if (directResult && directResult.status === "fatal") {
+        return {
+          server: name,
+          exposure: server.exposure,
+          transport: server.transport.kind,
+          status: "unavailable",
+          ...(server.description !== undefined ? { description: server.description } : {}),
+          ...(directResult.error_code ? { error_code: directResult.error_code } : {}),
+          ...(directResult.error_message ? { error_message: directResult.error_message } : {}),
+        };
+      }
+      const onDemandErr = this.onDemandErrors.get(name);
+      if (onDemandErr) {
+        return {
+          server: name,
+          exposure: server.exposure,
+          transport: server.transport.kind,
+          status: "unavailable",
+          ...(server.description !== undefined ? { description: server.description } : {}),
+          error_code: onDemandErr.code,
+          error_message: onDemandErr.message,
+        };
+      }
+      return {
+        server: name,
+        exposure: server.exposure,
+        transport: server.transport.kind,
+        status: "pending",
+        ...(server.description !== undefined ? { description: server.description } : {}),
+      };
+    });
+  }
+
+  /** Searches discovered tools across one or all configured MCP servers (`penguin mcp search`). */
+  async searchTools(
+    query: string,
+    opts?: { server?: string; limit?: number; signal?: AbortSignal },
+  ): Promise<
+    | { ok: true; matches: McpToolSearchMatch[]; warnings: string[] }
+    | { ok: false; code: string; message: string }
+  > {
+    this.emitConfigWarningsOnce();
+    const limit = Math.min(100, Math.max(1, opts?.limit ?? 20));
+    const warnings: string[] = [];
+
+    if (opts?.server !== undefined) {
+      const targetName = opts.server;
+      const skipped = this.skipped.find((s) => s.name === targetName);
+      if (skipped) {
+        return {
+          ok: false,
+          code: skipped.skip.reason === "needs_setup" ? "mcp_needs_setup" : "mcp_sign_in_required",
+          message: `MCP server "${targetName}" ${mcpSkipMessage(skipped.skip)}.`,
+        };
+      }
+      const server = this.servers.find((s) => s.name === targetName);
+      if (!server) {
+        return {
+          ok: false,
+          code: "mcp_unknown_server",
+          message: `Unknown MCP server "${targetName}".`,
+        };
+      }
+      try {
+        await this.ensureServerConnected(server, opts.signal);
+      } catch (err) {
+        const detail = redactVaultValues(describeError(err), this.vaultValuesOf(server));
+        return {
+          ok: false,
+          code: "connect_failed",
+          message: `MCP server "${targetName}" unavailable: ${detail}`,
+        };
+      }
+    } else {
+      const warmed = await this.warmOnDemandServers(opts?.signal);
+      warnings.push(...warmed.warnings);
+    }
+
+    const scored: Array<{
+      score: number;
+      serverOrder: number;
+      toolOrder: number;
+      match: McpToolSearchMatch;
+    }> = [];
+
+    for (let sIdx = 0; sIdx < this.servers.length; sIdx++) {
+      const srv = this.servers[sIdx]!;
+      if (opts?.server !== undefined && srv.name !== opts.server) continue;
+      const discovered = this.discoveredByServer.get(srv.name)?.discoveredTools ?? [];
+      for (let tIdx = 0; tIdx < discovered.length; tIdx++) {
+        const d = discovered[tIdx]!;
+        const score = scoreMcpToolCandidate(query, d);
+        if (score <= 0) continue;
+        scored.push({
+          score,
+          serverOrder: sIdx,
+          toolOrder: tIdx,
+          match: {
+            server: d.server,
+            tool: d.tool,
+            ...(d.alias ? { alias: d.alias } : {}),
+            permission: d.permission,
+            description: d.description,
+          },
+        });
+      }
+    }
+
+    scored.sort(
+      (a, b) => b.score - a.score || a.serverOrder - b.serverOrder || a.toolOrder - b.toolOrder,
+    );
+
+    return {
+      ok: true,
+      matches: scored.slice(0, limit).map((s) => s.match),
+      warnings,
+    };
+  }
+
+  /** Inspects the full schema of one MCP tool (`penguin mcp schema <server> <tool>`). */
+  async getToolSchema(
+    serverName: string,
+    toolName: string,
+    signal?: AbortSignal,
+  ): Promise<
+    | {
+        ok: true;
+        schema: {
+          server: string;
+          tool: string;
+          alias?: string;
+          permission: ToolPermission;
+          description: string;
+          inputSchema: Record<string, unknown>;
+          outputSchema?: Record<string, unknown>;
+        };
+      }
+    | { ok: false; code: string; message: string }
+  > {
+    const resolved = await this.resolveServerTool(serverName, toolName, signal);
+    if (!resolved.ok) return resolved;
+    const d = resolved.discovered;
+    return {
+      ok: true,
+      schema: {
+        server: d.server,
+        tool: d.tool,
+        ...(d.alias ? { alias: d.alias } : {}),
+        permission: d.permission,
+        description: d.description,
+        inputSchema: d.inputSchema,
+        ...(d.outputSchema !== undefined ? { outputSchema: d.outputSchema } : {}),
+      },
+    };
+  }
+
+  /** Lists MCP resources and URI templates across one or all servers (`penguin mcp resources`). */
+  async listResources(opts?: {
+    server?: string;
+    signal?: AbortSignal;
+  }): Promise<
+    | { ok: true; resources: McpResourceEntry[]; warnings: string[] }
+    | { ok: false; code: string; message: string }
+  > {
+    this.emitConfigWarningsOnce();
+    const warnings: string[] = [];
+    const targetServers: ResolvedMCPServer[] = [];
+
+    if (opts?.server !== undefined) {
+      const targetName = opts.server;
+      const skipped = this.skipped.find((s) => s.name === targetName);
+      if (skipped) {
+        return {
+          ok: false,
+          code: skipped.skip.reason === "needs_setup" ? "mcp_needs_setup" : "mcp_sign_in_required",
+          message: `MCP server "${targetName}" ${mcpSkipMessage(skipped.skip)}.`,
+        };
+      }
+      const server = this.servers.find((s) => s.name === targetName);
+      if (!server) {
+        return {
+          ok: false,
+          code: "mcp_unknown_server",
+          message: `Unknown MCP server "${targetName}".`,
+        };
+      }
+      targetServers.push(server);
+    } else {
+      targetServers.push(...this.servers);
+    }
+
+    const resources: McpResourceEntry[] = [];
+    for (const server of targetServers) {
+      let conn: McpConnection;
+      try {
+        conn = await this.ensureServerConnected(server, opts?.signal);
+      } catch (err) {
+        const detail = redactVaultValues(describeError(err), this.vaultValuesOf(server));
+        if (opts?.server !== undefined) {
+          return {
+            ok: false,
+            code: "connect_failed",
+            message: `MCP server "${server.name}" unavailable: ${detail}`,
+          };
+        }
+        warnings.push(`MCP server "${server.name}" unavailable: ${detail}`);
+        continue;
+      }
+      if (!conn.hasResourcesCapability) continue;
+      const values = this.vaultValuesOf(server);
+      this.beginInFlight(conn);
+      try {
+        const listed = await conn.client
+          .listResources(undefined, {
+            timeout: server.timeoutMs ?? server.connectTimeoutMs,
+            ...(opts?.signal ? { signal: opts.signal } : {}),
+          })
+          .catch(() => ({ resources: [] }));
+        for (const r of listed.resources ?? []) {
+          resources.push({
+            server: server.name,
+            uri: redactVaultValues(String(r.uri ?? ""), values),
+            name: redactVaultValues(String(r.name ?? r.uri ?? ""), values),
+            ...(typeof r.description === "string"
+              ? { description: redactVaultValues(r.description, values) }
+              : {}),
+            ...(typeof r.mimeType === "string" ? { mimeType: r.mimeType } : {}),
+            kind: "resource",
+          });
+        }
+        const templates = await conn.client
+          .listResourceTemplates(undefined, {
+            timeout: server.timeoutMs ?? server.connectTimeoutMs,
+            ...(opts?.signal ? { signal: opts.signal } : {}),
+          })
+          .catch(() => ({ resourceTemplates: [] }));
+        for (const t of templates.resourceTemplates ?? []) {
+          resources.push({
+            server: server.name,
+            uriTemplate: redactVaultValues(String(t.uriTemplate ?? ""), values),
+            name: redactVaultValues(String(t.name ?? t.uriTemplate ?? ""), values),
+            ...(typeof t.description === "string"
+              ? { description: redactVaultValues(t.description, values) }
+              : {}),
+            ...(typeof t.mimeType === "string" ? { mimeType: t.mimeType } : {}),
+            kind: "template",
+          });
+        }
+      } finally {
+        this.endInFlight(conn);
+      }
+    }
+
+    return { ok: true, resources, warnings };
+  }
+
+  /** Reads an MCP resource by URI from a configured server (`penguin mcp read-resource <server> <uri>`). */
+  async readResource(
+    serverName: string,
+    uri: string,
+    signal?: AbortSignal,
+  ): Promise<
+    | {
+        ok: true;
+        text: string;
+        contents: JsonValue[];
+        permission: ToolPermission;
+      }
+    | { ok: false; code: string; message: string }
+  > {
+    this.emitConfigWarningsOnce();
+    const skipped = this.skipped.find((s) => s.name === serverName);
+    if (skipped) {
+      return {
+        ok: false,
+        code: skipped.skip.reason === "needs_setup" ? "mcp_needs_setup" : "mcp_sign_in_required",
+        message: `MCP server "${serverName}" ${mcpSkipMessage(skipped.skip)}.`,
+      };
+    }
+    const server = this.servers.find((s) => s.name === serverName);
+    if (!server) {
+      return {
+        ok: false,
+        code: "mcp_unknown_server",
+        message: `Unknown MCP server "${serverName}".`,
+      };
+    }
+    let conn: McpConnection;
+    try {
+      conn = await this.ensureServerConnected(server, signal);
+    } catch (err) {
+      const detail = redactVaultValues(describeError(err), this.vaultValuesOf(server));
+      return {
+        ok: false,
+        code: "connect_failed",
+        message: `MCP server "${serverName}" unavailable: ${detail}`,
+      };
+    }
+    const values = this.vaultValuesOf(server);
+    this.beginInFlight(conn);
+    try {
+      const res = await conn.client.readResource(
+        { uri },
+        {
+          timeout: server.timeoutMs ?? MAX_SDK_TIMEOUT_MS,
+          ...(signal ? { signal } : {}),
+        },
+      );
+      const rawContents = Array.isArray(res.contents) ? res.contents : [];
+      const sanitizedContents: JsonValue[] = [];
+      const textParts: string[] = [];
+      for (const item of rawContents) {
+        const rec: Record<string, unknown> = isPlainRecord(item) ? item : {};
+        const itemUri = redactVaultValues(String(rec["uri"] ?? uri), values);
+        const mimeType = typeof rec["mimeType"] === "string" ? rec["mimeType"] : undefined;
+        if (typeof rec["text"] === "string") {
+          let cleaned = redactVaultValues(rec["text"], values);
+          const truncated =
+            server.maxOutputLength !== undefined &&
+            server.maxOutputLength > 0 &&
+            cleaned.length > server.maxOutputLength;
+          if (truncated) cleaned = cleaned.slice(0, server.maxOutputLength);
+          sanitizedContents.push({
+            uri: itemUri,
+            ...(mimeType ? { mimeType } : {}),
+            text: cleaned,
+            ...(truncated ? { truncated: true } : {}),
+          });
+          textParts.push(cleaned);
+        } else if (typeof rec["blob"] === "string") {
+          const bytes = decodedBase64ByteLength(rec["blob"]);
+          sanitizedContents.push({
+            uri: itemUri,
+            ...(mimeType ? { mimeType } : {}),
+            byteLength: bytes,
+          });
+          textParts.push(`[binary resource: ${itemUri} (${bytes} bytes)]`);
+        } else {
+          sanitizedContents.push({
+            uri: itemUri,
+            ...(mimeType ? { mimeType } : {}),
+          });
+        }
+      }
+      const serialized = JSON.stringify(sanitizedContents);
+      const byteLength = Buffer.byteLength(serialized, "utf8");
+      if (byteLength > MAX_MCP_STRUCTURED_RESULT_BYTES) {
+        return {
+          ok: false,
+          code: "mcp_result_too_large",
+          message: `MCP resource "${uri}" on "${serverName}" (${byteLength} bytes) exceeds the 2 MiB limit.`,
+        };
+      }
+      return {
+        ok: true,
+        text: textParts.join("\n"),
+        contents: sanitizedContents,
+        permission: server.permission ?? "r",
+      };
+    } catch (err) {
+      const detail = redactVaultValues(describeError(err), values);
+      return {
+        ok: false,
+        code: "mcp_resource_error",
+        message: detail,
+      };
+    } finally {
+      this.endInFlight(conn);
+    }
+  }
+
+  /** Permission for reading resources on `serverName` (`server.permission ?? "r"`). */
+  resourcePermission(serverName: string): ToolPermission {
+    const server = this.servers.find((s) => s.name === serverName);
+    return server?.permission ?? "r";
   }
 
   /** Permission of a discovered MCP tool (undefined before discovery or for unknown names). */
   toolPermission(name: string): ToolPermission | undefined {
     const def = this.byName.get(name)?.definition;
-    return def?.permission;
+    if (def) return def.permission;
+    for (const source of this.discoveredByServer.values()) {
+      for (const d of source.discoveredTools) {
+        if (d.alias === name || `${MCP_TOOL_PREFIX}${d.server}__${d.tool}` === name) {
+          return d.permission;
+        }
+      }
+    }
+    return undefined;
   }
 
   /** Closes every connected client (stdio child processes included). Idempotent. */
   async close(): Promise<void> {
     this.closed = true;
     const open = this.connections.splice(0);
+    for (const conn of open) this.clearIdleTimer(conn);
     await Promise.allSettled(open.map((conn) => conn.client.close()));
   }
 
   /** Fire-and-forget close for Environment's synchronous dispose(). */
   closeQuietly(): void {
     void this.close().catch(() => {});
+  }
+
+  private clearIdleTimer(conn: McpConnection): void {
+    if (conn.idleTimer !== undefined) {
+      clearTimeout(conn.idleTimer);
+      conn.idleTimer = undefined;
+    }
+  }
+
+  private beginInFlight(conn: McpConnection): void {
+    conn.inFlight += 1;
+    this.clearIdleTimer(conn);
+  }
+
+  private endInFlight(conn: McpConnection): void {
+    conn.inFlight = Math.max(0, conn.inFlight - 1);
+    if (conn.inFlight > 0 || conn.server.exposure !== "on-demand" || this.closed) return;
+    const idleMs = conn.server.idleTimeoutMs ?? DEFAULT_MCP_IDLE_TIMEOUT_MS;
+    if (idleMs <= 0) return;
+    this.clearIdleTimer(conn);
+    const timer = setTimeout(() => {
+      conn.idleTimer = undefined;
+      if (conn.inFlight > 0) return;
+      const idx = this.connections.indexOf(conn);
+      if (idx >= 0) this.connections.splice(idx, 1);
+      void conn.client.close().catch(() => {});
+    }, idleMs);
+    timer.unref?.();
+    conn.idleTimer = timer;
+  }
+
+  private async ensureServerConnected(
+    server: ResolvedMCPServer,
+    signal?: AbortSignal,
+  ): Promise<McpConnection> {
+    if (server.exposure === "direct") {
+      await this.ensure();
+      const live = this.connections.find((c) => c.server.name === server.name);
+      if (live) return live;
+      throw new Error(`MCP server "${server.name}" is not connected`);
+    }
+    const existing = this.connections.find((c) => c.server.name === server.name);
+    if (existing) return existing;
+
+    let inFlight = this.inFlightOnDemand.get(server.name);
+    if (!inFlight) {
+      const gen = this.configGeneration;
+      inFlight = (async () => {
+        try {
+          const conn = await this.connectServer(server, signal);
+          if (this.closed || gen !== this.configGeneration) {
+            void conn.client.close().catch(() => {});
+            throw new Error("MCP connect superseded by reconfigure or close");
+          }
+          this.onDemandErrors.delete(server.name);
+          this.connections.push(conn);
+          this.discoveredByServer.set(server.name, {
+            server,
+            wrappers: conn.wrappers,
+            discoveredTools: conn.discoveredTools,
+            byRemoteToolName: conn.byRemoteToolName,
+            hasResourcesCapability: conn.hasResourcesCapability,
+          });
+          this.rebuildRegistry();
+          this.endInFlight(conn);
+          return conn;
+        } catch (err) {
+          const detail = redactVaultValues(describeError(err), this.vaultValuesOf(server));
+          if (!signal?.aborted) {
+            this.onDemandErrors.set(server.name, { code: "connect_failed", message: detail });
+          }
+          throw err;
+        } finally {
+          this.inFlightOnDemand.delete(server.name);
+        }
+      })();
+      this.inFlightOnDemand.set(server.name, inFlight);
+    }
+    return await inFlight;
   }
 
   private ensure(): Promise<void> {
@@ -545,15 +1414,14 @@ export class McpToolProvider {
   }
 
   private async connectAll(): Promise<void> {
-    for (const warning of this.configWarnings) this.warn(warning);
+    this.emitConfigWarningsOnce();
     const connected = new Set(this.connections.map((c) => c.server.name));
-    const pending = this.servers.filter((s) => !connected.has(s.name));
+    const pending = this.servers.filter((s) => s.exposure === "direct" && !connected.has(s.name));
     const attempt = ++this.attempt;
     const ac = new AbortController();
     this.connectAbort = ac;
-    // Connect the pending servers in parallel, then register in config order so tool listing
-    // order is stable. Each server's outcome (status + wall time, feeding the mcp_connect_end
-    // event) is recorded either way; a failure also keeps the existing warning behavior.
+    // Connect the pending `"direct"` servers in parallel, then register in config order so tool listing
+    // order is stable. `"on-demand"` servers never handshake during shard open (PRFC-0047).
     const settled = await Promise.all(
       pending.map(
         async (server): Promise<{ conn: McpConnection | null; result: McpServerConnectResult }> => {
@@ -606,45 +1474,62 @@ export class McpToolProvider {
       throw new Error("MCP connect cancelled");
     }
     this.connectAbort = null;
-    // A skipped server is a failed result of every phase, with its reason — key names only —
+    // A skipped `"direct"` server is a failed result of every phase, with its reason — key names only —
     // and no time spent: nothing was contacted.
-    const skippedResults = this.skipped.map((server): McpServerConnectResult => {
-      const message = mcpSkipMessage(server.skip);
-      this.warn(`MCP server "${server.name}" skipped: ${message}`);
-      return {
-        server: server.name,
-        transport: server.transport,
-        status: "fatal",
-        duration_ms: 0,
-        error_code:
-          server.skip.reason === "needs_setup" ? "mcp_needs_setup" : "mcp_sign_in_required",
-        error_message: message,
-      };
-    });
+    const skippedResults = this.skipped
+      .filter((server) => server.exposure === "direct")
+      .map((server): McpServerConnectResult => {
+        const message = mcpSkipMessage(server.skip);
+        this.warn(`MCP server "${server.name}" skipped: ${message}`);
+        return {
+          server: server.name,
+          transport: server.transport,
+          status: "fatal",
+          duration_ms: 0,
+          error_code:
+            server.skip.reason === "needs_setup" ? "mcp_needs_setup" : "mcp_sign_in_required",
+          error_message: message,
+        };
+      });
     this.results = [...settled.map((s) => s.result), ...skippedResults].sort(
       (a, b) => this.order.indexOf(a.server) - this.order.indexOf(b.server),
     );
-    for (const { conn, result } of settled) {
+    for (const { conn } of settled) {
       if (!conn) continue;
       if (this.closed) {
         void conn.client.close().catch(() => {});
         continue;
       }
       this.connections.push(conn);
+      this.discoveredByServer.set(conn.server.name, {
+        server: conn.server,
+        wrappers: conn.wrappers,
+        discoveredTools: conn.discoveredTools,
+        byRemoteToolName: conn.byRemoteToolName,
+        hasResourcesCapability: conn.hasResourcesCapability,
+      });
     }
     this.rebuildRegistry();
   }
 
-  /** Rebuilds the name → wrapper map and the definition list from the live connections, in config order (kept connections keep their place; a closed server's tools drop out). */
+  /** Rebuilds the name → wrapper map and the `"direct"` definition list from live and cached discoveries, in config order. */
   private rebuildRegistry(): void {
     this.byName.clear();
+    this.directByName.clear();
     this.defs = [];
     const byServer = new Map(this.connections.map((c) => [c.server.name, c]));
+
+    // 1. Register `"direct"` servers first in configuration order, reserving their `mcp__*` aliases.
     for (const server of this.servers) {
+      if (server.exposure !== "direct") continue;
       const conn = byServer.get(server.name);
       if (!conn) continue;
       for (const wrapper of conn.wrappers) {
+        const reserved = this.reservedAliases.get(wrapper.name);
+        if (reserved && reserved.server !== server.name) continue;
+        this.reservedAliases.set(wrapper.name, { server: server.name, tool: wrapper.name });
         this.byName.set(wrapper.name, wrapper);
+        this.directByName.set(wrapper.name, wrapper);
         this.defs.push({
           name: wrapper.name,
           description: wrapper.definition.description,
@@ -652,6 +1537,26 @@ export class McpToolProvider {
             ? { parameters: wrapper.definition.parameters }
             : {}),
         });
+      }
+    }
+
+    // 2. Register discovered `"on-demand"` servers in `byName` (for CodeMode / CLI) without adding them to `this.defs`.
+    for (const server of this.servers) {
+      if (server.exposure !== "on-demand") continue;
+      const source = byServer.get(server.name) ?? this.discoveredByServer.get(server.name);
+      if (!source) continue;
+      for (const d of source.discoveredTools) {
+        if (!d.alias || !d.wrapper) continue;
+        const reserved = this.reservedAliases.get(d.alias);
+        if (reserved && (reserved.server !== server.name || reserved.tool !== d.tool)) {
+          this.warn(
+            `MCP server "${server.name}" tool "${d.tool}" flat alias "${d.alias}" collides with already-reserved alias on "${reserved.server}"; skipping flat alias.`,
+          );
+          continue;
+        }
+        if (this.byName.has(d.alias)) continue;
+        this.reservedAliases.set(d.alias, { server: server.name, tool: d.tool });
+        this.byName.set(d.alias, d.wrapper);
       }
     }
   }
@@ -708,24 +1613,66 @@ export class McpToolProvider {
         timeout: server.connectTimeoutMs,
         ...(signal ? { signal } : {}),
       });
+      const caps = (
+        client as unknown as { getServerCapabilities?: () => Record<string, unknown> | undefined }
+      ).getServerCapabilities?.();
+      const hasToolsCapability = caps === undefined || caps["tools"] !== undefined;
+      const hasResourcesCapability = caps !== undefined && caps["resources"] !== undefined;
+
       // One budget covers connect + discovery: the SDK's `timeout` is per-request, so
       // discovery gets whatever the handshake left over — granting the full value to
       // both calls would let the worst case run to twice the documented total.
       const remainingMs = Math.max(1, server.connectTimeoutMs - (Date.now() - startedAt));
-      const listed = await client.listTools(undefined, {
-        timeout: remainingMs,
-        ...(signal ? { signal } : {}),
-      });
+      const listed = hasToolsCapability
+        ? await client.listTools(undefined, {
+            timeout: remainingMs,
+            ...(signal ? { signal } : {}),
+          })
+        : { tools: [] };
       // Wrappers are built once, here — the usable-name check and its warning fire at
       // connect time, not at every registry rebuild a later context triggers.
       const wrappers: BuiltinTool[] = [];
+      const discoveredTools: McpDiscoveredTool[] = [];
+      const byRemoteToolName = new Map<string, BuiltinTool>();
       const seen = new Set<string>();
+      const seenRemote = new Set<string>();
       const values = this.vaultValuesOf(server);
       for (const tool of listed.tools) {
-        const wrapper = this.wrap(server, client, tool, seen, values);
-        if (wrapper) wrappers.push(wrapper);
+        if (
+          typeof tool.name !== "string" ||
+          tool.name.trim() === "" ||
+          /[\s\p{Cc}\p{Cf}]/u.test(tool.name)
+        ) {
+          this.warn(
+            `MCP server "${server.name}" skipped invalid tool name ${JSON.stringify(tool.name)}.`,
+          );
+          continue;
+        }
+        if (seenRemote.has(tool.name)) {
+          this.warn(
+            `MCP server "${server.name}" listed tool "${tool.name}" twice; keeping the first.`,
+          );
+          continue;
+        }
+        seenRemote.add(tool.name);
+        const built = this.wrap(server, client, tool, seen, values);
+        if (built.wrapper) {
+          byRemoteToolName.set(tool.name, built.wrapper);
+          if (built.discovered.alias) {
+            wrappers.push(built.wrapper);
+          }
+        }
+        discoveredTools.push(built.discovered);
       }
-      return { server, client, wrappers };
+      return {
+        server,
+        client,
+        wrappers,
+        discoveredTools,
+        byRemoteToolName,
+        hasResourcesCapability,
+        inFlight: 0,
+      };
     } catch (err) {
       await client.close().catch(() => {});
       await transport.close().catch(() => {});
@@ -762,42 +1709,48 @@ export class McpToolProvider {
    */
   private wrap(
     server: ResolvedMCPServer,
-    client: Client,
+    initialClient: Client,
     tool: Tool,
     seen: Set<string>,
     values: VaultValues,
-  ): BuiltinTool | null {
-    const name = mcpToolName(server.name, tool.name);
-    if (!LLM_TOOL_NAME_PATTERN.test(name)) {
+  ): { wrapper: BuiltinTool | null; discovered: McpDiscoveredTool } {
+    const provider = this;
+    const candidateAlias = mcpToolName(server.name, tool.name);
+    const aliasValid = LLM_TOOL_NAME_PATTERN.test(candidateAlias) && !seen.has(candidateAlias);
+    if (!LLM_TOOL_NAME_PATTERN.test(candidateAlias) && server.exposure === "direct") {
       this.warn(
         `MCP server "${server.name}" tool "${tool.name}" skipped: the prefixed name ` +
           `is not usable as an LLM tool name (allowed: letters, digits, _ and -, ≤128 chars total).`,
       );
-      return null;
-    }
-    if (seen.has(name)) {
+    } else if (seen.has(candidateAlias)) {
       this.warn(`MCP server "${server.name}" listed tool "${tool.name}" twice; keeping the first.`);
-      return null;
     }
-    seen.add(name);
+    if (aliasValid) seen.add(candidateAlias);
+
+    const name = aliasValid ? candidateAlias : `${MCP_TOOL_PREFIX}${server.name}__${tool.name}`;
     const description =
       tool.description ?? tool.title ?? `MCP tool "${tool.name}" on server "${server.name}".`;
     // The entry's own permission wins over the annotation for every tool of the server;
     // without one, readOnlyHint is an untrusted hint and only an explicit true relaxes to "r".
     const permission: ToolPermission =
       server.permission ?? (tool.annotations?.readOnlyHint === true ? "r" : "rw");
+    const inputSchema = (tool.inputSchema as Record<string, unknown>) ?? {
+      type: "object",
+      properties: {},
+    };
     const outputSchema = isPlainRecord((tool as { outputSchema?: unknown }).outputSchema)
       ? ((tool as { outputSchema?: Record<string, unknown> }).outputSchema as Record<
           string,
           unknown
         >)
       : undefined;
-    return {
+
+    const wrapper: BuiltinTool = {
       name,
       definition: {
         name,
         description,
-        parameters: tool.inputSchema as Record<string, unknown>,
+        parameters: inputSchema,
         permission,
         ...(outputSchema !== undefined ? { outputSchema } : {}),
         ...(server.timeoutMs !== undefined ? { timeoutMs: server.timeoutMs } : {}),
@@ -806,38 +1759,92 @@ export class McpToolProvider {
           : {}),
       },
       execute: async function* (args, ctx): AsyncGenerator<AmspRecord, ToolResult> {
-        const result = await client
-          .callTool(
-            { name: tool.name, arguments: args },
-            {
-              timeout: MAX_SDK_TIMEOUT_MS,
-              ...(ctx.signal ? { signal: ctx.signal } : {}),
-            },
-          )
-          .catch((err: unknown) => {
-            throw redactError(err, values);
-          });
-        const rendered = renderCallToolResult(result);
-        const projected = projectMcpCallToolResult(result, name);
-        const failed = result.isError === true || (ctx.projection === "codemode" && !projected.ok);
-        const text =
-          rendered.text === "" && failed && rendered.images.length === 0
-            ? !projected.ok
-              ? projected.error.message
-              : "[tool reported an error with no message]"
-            : rendered.text;
-        if (text !== "") {
-          yield partialToolCallOutput({
-            eventType: "delta",
-            output: text,
-            toolCallId: ctx.toolCallId,
-          });
+        let activeConn: McpConnection | undefined;
+        let client = initialClient;
+        if (server.exposure === "on-demand") {
+          activeConn = await provider
+            .ensureServerConnected(server, ctx.signal)
+            .catch((err: unknown) => {
+              throw redactError(err, values);
+            });
+          client = activeConn.client;
+          provider.beginInFlight(activeConn);
         }
-        return {
-          status: failed ? "fatal" : "completed",
-          ...(rendered.images.length > 0 ? { images: rendered.images } : {}),
-          ...(projected.ok ? { structured: projected.structured } : { error: projected.error }),
-        };
+        try {
+          const result = await client
+            .callTool(
+              { name: tool.name, arguments: args },
+              {
+                timeout: MAX_SDK_TIMEOUT_MS,
+                ...(ctx.signal ? { signal: ctx.signal } : {}),
+              },
+            )
+            .catch((err: unknown) => {
+              if (activeConn) {
+                const idx = provider.connections.indexOf(activeConn);
+                if (idx >= 0) provider.connections.splice(idx, 1);
+                provider.clearIdleTimer(activeConn);
+                void activeConn.client.close().catch(() => {});
+              }
+              throw redactError(err, values);
+            });
+          const rendered = renderCallToolResult(result);
+          const projected = projectMcpCallToolResult(result, name, {
+            ...(server.maxOutputLength !== undefined
+              ? { maxOutputLength: server.maxOutputLength }
+              : {}),
+          });
+          const failed =
+            result.isError === true || (ctx.projection === "codemode" && !projected.ok);
+          const rawText =
+            rendered.text === "" && failed && rendered.images.length === 0
+              ? !projected.ok
+                ? redactVaultValues(projected.error.message, values)
+                : "[tool reported an error with no message]"
+              : rendered.text;
+          const text = failed ? redactVaultValues(rawText, values) : rawText;
+          if (text !== "") {
+            yield partialToolCallOutput({
+              eventType: "delta",
+              output: text,
+              toolCallId: ctx.toolCallId,
+            });
+          }
+          return {
+            status: failed ? "fatal" : "completed",
+            ...(rendered.images.length > 0 ? { images: rendered.images } : {}),
+            ...(projected.ok
+              ? { structured: redactJsonValue(projected.structured, values) }
+              : {
+                  error: {
+                    code: projected.error.code,
+                    message: redactVaultValues(projected.error.message, values),
+                  },
+                  ...(projected.structured !== undefined
+                    ? { structured: redactJsonValue(projected.structured, values) }
+                    : {}),
+                }),
+          };
+        } finally {
+          if (activeConn) {
+            provider.endInFlight(activeConn);
+          }
+        }
+      },
+    };
+
+    return {
+      wrapper,
+      discovered: {
+        server: server.name,
+        tool: tool.name,
+        ...(aliasValid ? { alias: candidateAlias } : {}),
+        ...(typeof tool.title === "string" ? { title: tool.title } : {}),
+        description,
+        permission,
+        inputSchema,
+        ...(outputSchema !== undefined ? { outputSchema } : {}),
+        wrapper,
       },
     };
   }

@@ -31,10 +31,21 @@
  * names), so one typo in a hand-edited YAML cannot take the whole Agent down.
  * Docs: /docs/tools § "MCP servers".
  */
-import type { MCPServerConfig, ToolPermission } from "../../interfaces/index.js";
+import type { MCPServerConfig, MCPServerExposure, ToolPermission } from "../../interfaces/index.js";
+
+export type { MCPServerExposure };
 
 /** Default per-server budget for connecting + initial handshake (ms). */
 export const DEFAULT_MCP_CONNECT_TIMEOUT_MS = 10_000;
+
+/** Default idle shutdown timeout for `"on-demand"` servers (10 minutes). */
+export const DEFAULT_MCP_IDLE_TIMEOUT_MS = 10 * 60_000;
+
+/** Maximum length of a sanitized MCP server `description` before truncation. */
+export const MAX_MCP_DESCRIPTION_CHARS = 160;
+
+/** Exposure mode of an entry that omits `exposure` (PRFC-0047). */
+export const DEFAULT_MCP_EXPOSURE: MCPServerExposure = "direct";
 
 /**
  * How a server's tools get their permission: `"auto"` trusts each tool's `readOnlyHint`
@@ -65,12 +76,18 @@ export interface ResolvedMCPServer {
   /** Server name; scopes its tools as `mcp__<name>__<tool>`. */
   name: string;
   transport: ResolvedMCPTransport;
+  /** Exposure mode: `"direct"` (default when omitted) or `"on-demand"`. */
+  exposure: MCPServerExposure;
+  /** Sanitized single-line literal description for `# Environment` and `penguin mcp servers`. */
+  description?: string;
   /** Budget for connect + handshake + tool discovery, per server (ms). */
   connectTimeoutMs: number;
   /** Per-call execution timeout applied to every tool of this server (Environment default when unset). */
   timeoutMs?: number;
   /** Output cap applied to every tool of this server (Environment default when unset). */
   maxOutputLength?: number;
+  /** Idle timeout (ms) before stopping an inactive `"on-demand"` connection (`0` disables idle stop). */
+  idleTimeoutMs?: number;
   /**
    * Permission forced onto every tool of this server. Unset means `"auto"`: each tool keeps
    * the permission its own `readOnlyHint` annotation implies.
@@ -96,6 +113,8 @@ export type MCPServerSkip =
 export interface SkippedMCPServer {
   name: string;
   transport: ResolvedMCPTransport["kind"];
+  exposure: MCPServerExposure;
+  description?: string;
   skip: MCPServerSkip;
 }
 
@@ -133,10 +152,40 @@ export function mapConfigStrings(value: unknown, fn: (text: string) => string): 
   return value;
 }
 
-/** Every distinct `${KEY}` referenced by any string value of `config`, in first-seen order (`${PLUGIN_ROOT}` excluded). */
+const PUBLIC_METADATA_KEYS = new Set(["description", "exposure"]);
+
+/** Strips public display/exposure metadata keys from a `config` object before Vault or `${PLUGIN_ROOT}` passes run (PRFC-0047). */
+export function withoutMcpPublicMetadata(config: Record<string, unknown>): Record<string, unknown> {
+  if (!Object.keys(config).some((k) => PUBLIC_METADATA_KEYS.has(k))) return config;
+  return Object.fromEntries(Object.entries(config).filter(([k]) => !PUBLIC_METADATA_KEYS.has(k)));
+}
+
+/** Sanitizes an optional literal MCP server `description` (strips control chars, collapses whitespace, caps at 160 chars with `…`). */
+export function sanitizeMcpServerDescription(raw: unknown): {
+  description?: string;
+  warning?: string;
+} {
+  if (raw === undefined) return {};
+  if (typeof raw !== "string") {
+    return { warning: `"description" must be a string; ignoring description` };
+  }
+  const cleaned = raw
+    .replace(/[\p{Cc}\p{Cf}]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned === "") return {};
+  return {
+    description:
+      cleaned.length > MAX_MCP_DESCRIPTION_CHARS
+        ? `${cleaned.slice(0, MAX_MCP_DESCRIPTION_CHARS - 1)}…`
+        : cleaned,
+  };
+}
+
+/** Every distinct `${KEY}` referenced by any transport string value of `config`, in first-seen order (`${PLUGIN_ROOT}` and public display metadata excluded). */
 export function collectVaultRefs(config: Record<string, unknown>): string[] {
   const keys: string[] = [];
-  mapConfigStrings(config, (text) => {
+  mapConfigStrings(withoutMcpPublicMetadata(config), (text) => {
     for (const match of text.matchAll(VAULT_REF_PATTERN)) {
       const key = match[1]!;
       if (key !== PLUGIN_ROOT_KEY && !keys.includes(key)) keys.push(key);
@@ -149,8 +198,8 @@ export function collectVaultRefs(config: Record<string, unknown>): string[] {
 /**
  * `config` with every `${KEY}` replaced by the vault's value, or the keys the vault does not
  * hold (then nothing is substituted: a server never connects with a literal placeholder). One
- * pass: a value that itself contains `${…}` is not read again. A config without references
- * comes back as the same object.
+ * pass: a value that itself contains `${…}` is not read again, and public display metadata
+ * (`description`, `exposure`) stays literal. A config without references comes back as the same object.
  */
 export function substituteVaultRefs(
   config: Record<string, unknown>,
@@ -160,13 +209,17 @@ export function substituteVaultRefs(
   if (refs.length === 0) return { config };
   const missing = refs.filter((key) => !Object.hasOwn(vault, key));
   if (missing.length > 0) return { missing };
-  return {
-    config: mapConfigStrings(config, (text) =>
-      text.replace(VAULT_REF_PATTERN, (whole, key: string) =>
-        key === PLUGIN_ROOT_KEY ? whole : vault[key]!,
-      ),
-    ) as Record<string, unknown>,
-  };
+  const substituted = mapConfigStrings(withoutMcpPublicMetadata(config), (text) =>
+    text.replace(VAULT_REF_PATTERN, (whole, key: string) =>
+      key === PLUGIN_ROOT_KEY ? whole : vault[key]!,
+    ),
+  ) as Record<string, unknown>;
+  for (const key of PUBLIC_METADATA_KEYS) {
+    if (Object.hasOwn(config, key)) {
+      substituted[key] = config[key];
+    }
+  }
+  return { config: substituted };
 }
 
 /**
@@ -247,6 +300,22 @@ function readPermission(value: unknown): ToolPermission | undefined | null {
   if (mode === "auto") return undefined;
   if (mode === "r" || mode === "rw") return mode;
   return null;
+}
+
+function readExposure(
+  entry: MCPServerConfig,
+  config: Record<string, unknown>,
+): MCPServerExposure | null {
+  const raw = entry.exposure !== undefined ? entry.exposure : config["exposure"];
+  if (raw === undefined) return DEFAULT_MCP_EXPOSURE;
+  if (raw === "on-demand" || raw === "direct") return raw;
+  return null;
+}
+
+function readNonNegativeInt(value: unknown): number | undefined | null {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  return Math.floor(value);
 }
 
 /**
@@ -342,17 +411,31 @@ export function resolveMCPServer(entry: MCPServerConfig): ResolvedMCPServer {
   if (timeoutMs === null) throw new Error(`"timeoutMs" must be a positive number of milliseconds`);
   const maxOutputLength = readPositiveInt(config["maxOutputLength"]);
   if (maxOutputLength === null) throw new Error(`"maxOutputLength" must be a positive number`);
+  const idleTimeoutMs = readNonNegativeInt(config["idleTimeoutMs"]);
+  if (idleTimeoutMs === null) {
+    throw new Error(`"idleTimeoutMs" must be a non-negative number of milliseconds`);
+  }
   const permission = readPermission(config["permission"]);
   if (permission === null) {
     throw new Error(`"permission" must be "auto", "r" or "rw"`);
   }
+  const exposure = readExposure(entry, config);
+  if (exposure === null) {
+    throw new Error(`"exposure" must be "on-demand" or "direct"`);
+  }
+  const rawDescription =
+    entry.description !== undefined ? entry.description : config["description"];
+  const { description } = sanitizeMcpServerDescription(rawDescription);
 
   return {
     name,
     transport,
+    exposure,
+    ...(description !== undefined ? { description } : {}),
     connectTimeoutMs: connectTimeoutMs ?? DEFAULT_MCP_CONNECT_TIMEOUT_MS,
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
     ...(maxOutputLength !== undefined ? { maxOutputLength } : {}),
+    ...(idleTimeoutMs !== undefined ? { idleTimeoutMs } : {}),
     ...(permission !== undefined ? { permission } : {}),
   };
 }
@@ -390,6 +473,12 @@ export function resolveMCPServers(
       continue;
     }
     seen.add(name);
+    const rawDescription =
+      entry.description !== undefined ? entry.description : entry.config["description"];
+    const descResult = sanitizeMcpServerDescription(rawDescription);
+    if (descResult.warning) {
+      warnings.push(`MCP server "${name}": ${descResult.warning}`);
+    }
     const transport = resolved.transport.kind;
     let config = entry.config;
     if (readsVaultReferences(entry)) {
@@ -398,6 +487,8 @@ export function resolveMCPServers(
         skipped.push({
           name,
           transport,
+          exposure: resolved.exposure,
+          ...(resolved.description !== undefined ? { description: resolved.description } : {}),
           skip: { reason: "needs_setup", keys: substituted.missing },
         });
         continue;
@@ -405,7 +496,13 @@ export function resolveMCPServers(
       config = substituted.config;
     }
     if (needsSignIn(config)) {
-      skipped.push({ name, transport, skip: { reason: "sign_in_required" } });
+      skipped.push({
+        name,
+        transport,
+        exposure: resolved.exposure,
+        ...(resolved.description !== undefined ? { description: resolved.description } : {}),
+        skip: { reason: "sign_in_required" },
+      });
       continue;
     }
     if (config !== entry.config) {

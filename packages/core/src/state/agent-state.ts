@@ -32,6 +32,8 @@ import {
   mapConfigStrings,
   needsSignIn,
   readsVaultReferences,
+  resolveMCPServer,
+  withoutMcpPublicMetadata,
 } from "../environment/mcp/config.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
 import {
@@ -137,6 +139,8 @@ export interface SessionEnvironmentValues {
   /** The shell command sessions run in (system Prompt placeholder {{SHELL}}; e.g. "bash", "pwsh") — tells the model which command syntax exec_command speaks. */
   shell: string;
   date: string;
+  /** Whether the `penguin mcp` CLI host bridge is reachable from `exec_command` in this Session (defaults to true when `exec_command` is enabled). */
+  mcpCliReachable?: boolean;
 }
 
 /** Reads the Agent's `AGENTS.md` as it is on disk right now; a missing file reads as the default content (see `loadAgentState`). */
@@ -774,7 +778,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 export function pluginMcpServerEntries(plugin: LibraryPlugin): MCPServerConfig[] {
   const rooted = plugin.mcpServers.some((server) =>
-    JSON.stringify(server.config).includes(PLUGIN_ROOT_REF),
+    JSON.stringify(withoutMcpPublicMetadata(server.config)).includes(PLUGIN_ROOT_REF),
   );
   const dir = rooted ? libraryPluginPackage(plugin.name)?.dir : undefined;
   if (rooted && dir === undefined) {
@@ -782,17 +786,26 @@ export function pluginMcpServerEntries(plugin: LibraryPlugin): MCPServerConfig[]
       `Plugin ${plugin.name}: an MCP server refers to ${PLUGIN_ROOT_REF}, but the plugin's package is not in the library on this machine.`,
     );
   }
-  return plugin.mcpServers.map((server) => ({
-    name: server.name,
-    plugin: plugin.name,
-    ...(plugin.version !== "" ? { pluginVersion: plugin.version } : {}),
-    config:
-      dir === undefined
-        ? server.config
-        : (mapConfigStrings(server.config, (text) =>
-            text.split(PLUGIN_ROOT_REF).join(dir),
-          ) as Record<string, unknown>),
-  }));
+  return plugin.mcpServers.map((server) => {
+    let config = server.config;
+    if (dir !== undefined) {
+      const replaced = mapConfigStrings(withoutMcpPublicMetadata(server.config), (text) =>
+        text.split(PLUGIN_ROOT_REF).join(dir),
+      ) as Record<string, unknown>;
+      for (const key of ["description", "exposure"] as const) {
+        if (Object.hasOwn(server.config, key)) {
+          replaced[key] = server.config[key];
+        }
+      }
+      config = replaced;
+    }
+    return {
+      name: server.name,
+      plugin: plugin.name,
+      ...(plugin.version !== "" ? { pluginVersion: plugin.version } : {}),
+      config,
+    };
+  });
 }
 
 /**
@@ -1282,6 +1295,102 @@ function withShellLineFallback(
   return `${assembled}\n${line}`;
 }
 
+const ON_DEMAND_MCP_MAX_SERVERS = 32;
+const ON_DEMAND_MCP_MAX_CHARS = 2_000;
+
+/**
+ * Appends the shard-frozen `# Environment` summary block for `exposure: "on-demand"` MCP servers
+ * literally after placeholder expansion (PRFC-0047). Never rescans placeholders.
+ */
+function withOnDemandMcpSummary(
+  assembled: string,
+  state: AgentState,
+  sessionEnvironment?: SessionEnvironmentValues,
+): string {
+  const rawServers = state.systemConfig.tools?.mcpServers;
+  if (!Array.isArray(rawServers) || rawServers.length === 0) return assembled;
+
+  const seen = new Set<string>();
+  const onDemand: Array<{ name: string; description?: string }> = [];
+  for (const entry of rawServers) {
+    try {
+      const resolved = resolveMCPServer(entry);
+      if (seen.has(resolved.name)) continue;
+      seen.add(resolved.name);
+      if (resolved.exposure === "on-demand") {
+        onDemand.push({
+          name: resolved.name,
+          ...(resolved.description !== undefined ? { description: resolved.description } : {}),
+        });
+      }
+    } catch {
+      // Invalid entries are skipped during Environment resolution.
+    }
+  }
+  if (onDemand.length === 0) return assembled;
+
+  const builtin = state.systemConfig.tools?.builtin ?? defaultSystemConfig().tools?.builtin ?? [];
+  const hasExecCommand = builtin.some((t) => t.name === "exec_command");
+  const cliReachable =
+    sessionEnvironment?.mcpCliReachable !== undefined
+      ? sessionEnvironment.mcpCliReachable && hasExecCommand
+      : hasExecCommand;
+  const codemodeReachable = resolveCodemodeMode(state.systemConfig.codemode) === "on";
+  if (!cliReachable && !codemodeReachable) return assembled;
+
+  const headerLine = "- MCP Servers (on-demand):";
+  const guidanceLine =
+    cliReachable && codemodeReachable
+      ? "  Discovery & execution: run `penguin mcp search <query>`, `penguin mcp schema <server> <tool>`, `penguin mcp call <server> <tool> '<json>'`, `penguin mcp resources`, or `penguin mcp read-resource <server> <uri>`, or use `searchTools`, `describeTool`, and `tools[\"mcp__<server>__<tool>\"]` in codemode."
+      : cliReachable
+        ? "  Discovery & execution: run `penguin mcp search <query>`, `penguin mcp schema <server> <tool>`, `penguin mcp call <server> <tool> '<json>'`, `penguin mcp resources`, or `penguin mcp read-resource <server> <uri>`."
+        : '  Discovery & execution: use `searchTools`, `describeTool`, and `tools["mcp__<server>__<tool>"]` in codemode.';
+  const overflowFor = (omitted: number): string =>
+    cliReachable
+      ? `  (+${omitted} more configured; run penguin mcp servers)`
+      : `  (+${omitted} more configured; inspect ALL_TOOLS or searchTools("") in codemode for available tools)`;
+
+  const keptLines: string[] = [];
+  for (let i = 0; i < onDemand.length && keptLines.length < ON_DEMAND_MCP_MAX_SERVERS; i++) {
+    const srv = onDemand[i]!;
+    const itemLine = srv.description ? `  - ${srv.name}: ${srv.description}` : `  - ${srv.name}`;
+    const remainingAfter = onDemand.length - (keptLines.length + 1);
+    const candidateLines = [
+      headerLine,
+      ...keptLines,
+      itemLine,
+      ...(remainingAfter > 0 ? [overflowFor(remainingAfter)] : []),
+      guidanceLine,
+    ];
+    if (candidateLines.join("\n").length > ON_DEMAND_MCP_MAX_CHARS && keptLines.length > 0) {
+      break;
+    }
+    keptLines.push(itemLine);
+  }
+
+  const omitted = onDemand.length - keptLines.length;
+  const blockLines = [
+    headerLine,
+    ...keptLines,
+    ...(omitted > 0 ? [overflowFor(omitted)] : []),
+    guidanceLine,
+  ];
+  const block = blockLines.join("\n");
+
+  const heading = /^#+ Environment[ \t]*$/m.exec(assembled);
+  if (heading) {
+    const afterHeading = heading.index + heading[0].length;
+    const rest = assembled.slice(afterHeading);
+    const nextHeading = /\n#+ [^\n]+/.exec(rest);
+    if (nextHeading) {
+      const insertAt = afterHeading + nextHeading.index;
+      const before = assembled.slice(0, insertAt).replace(/\s+$/, "");
+      return `${before}\n${block}${assembled.slice(insertAt)}`;
+    }
+  }
+  return `${assembled}\n${block}`;
+}
+
 /** The four section placeholders, expanded together in one final pass (see assembleSystemPrompt). */
 const SECTION_PLACEHOLDER_PATTERN = /\{\{(?:MEMORY|VAULT|SKILLS|SCHEDULES)\}\}/g;
 
@@ -1386,7 +1495,11 @@ export function assembleSystemPrompt(
     // continues after it, so nothing a section carries is ever expanded again.
     .replace(SECTION_PLACEHOLDER_PATTERN, (token) => sections[token] ?? token)
     .trim();
-  return withShellLineFallback(assembled, template, sessionEnvironment);
+  return withOnDemandMcpSummary(
+    withShellLineFallback(assembled, template, sessionEnvironment),
+    state,
+    sessionEnvironment,
+  );
 }
 
 /**

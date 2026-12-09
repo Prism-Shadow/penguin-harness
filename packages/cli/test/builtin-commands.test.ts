@@ -31,6 +31,7 @@ const KEYS = [
   "chat",
   "codemode",
   "exec",
+  "mcp",
   "plugin",
   "run",
   "server",
@@ -147,5 +148,22 @@ describe("help lists the collected commands", () => {
       expect(out).toContain(`Usage: penguin ${command.key.split(".").join(" ")}`);
       expect(flat(out)).toContain(flat(command.summary.en));
     }
+  });
+
+  it("penguin mcp subcommands validate arguments and communicate over PENGUIN_MCP_LEASE", async () => {
+    process.env.PENGUIN_LANG = "en";
+    // Without lease, exits 1
+    delete process.env.PENGUIN_MCP_LEASE;
+    delete process.env.PENGUIN_CODEMODE_LEASE;
+    const noLease = await run(["mcp", "servers"]);
+    expect(noLease.code).toBe(1);
+
+    // Invalid --limit exits 2 before admission
+    const badLimit = await run(["mcp", "search", "echo", "--limit", "999"]);
+    expect(badLimit.code).toBe(2);
+
+    // Non-object JSON argument exits 2 before admission
+    const badArgs = await run(["mcp", "call", "fx", "echo", "[1,2,3]"]);
+    expect(badArgs.code).toBe(2);
   });
 });

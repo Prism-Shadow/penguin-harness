@@ -196,6 +196,7 @@ interface SessionTools {
 | --- | --- |
 | `read_file` | 文本不带行号前缀，分页或工具自身裁剪以 `truncated` 标明，能继续分页时返回 `nextOffset`。图片返回类型和 MIME。首版需要把图片交给模型时直接使用现有读图工具 |
 | `edit_file`、`write_file` | 校验并登记新内容后返回 `{ planned: true }`。校验失败时拒绝对应 Promise |
+| `mcp__<server>__<tool>` | 共用统一的 MCP 调用结果契约（[PRFC-0047](./PRFC-0047-on-demand-mcp.zh.md#统一的-mcp-调用结果契约)）：提供 `structuredContent` 时直接返回该结构，否则逐块保留 `content[]` 数组（二进制载荷替换为元数据与 `byteLength`）；`isError === true` 时以 `mcp_tool_error` 拒绝 Promise |
 
 保留 AMSP 线格式 `ToolDefinition` 的现有字段。供代码使用的 `outputSchema` 和可见性信息留在本地 `ToolDefinitionConfig`。
 

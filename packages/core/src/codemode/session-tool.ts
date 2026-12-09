@@ -63,7 +63,10 @@ export function sessionCodemodeTool(options: {
       const checked = validateCodemodeRequest(request);
       if ("error" in checked) return rejectCodemode(checked.error.code, checked.error.message);
 
-      const catalog = environment.listCodemodeCatalog();
+      const catalog = await environment.resolveRuntimeCodemodeCatalog(signal);
+      if (signal.aborted) {
+        return { ...rejectCodemode("aborted", "CodeMode was cancelled."), status: "aborted" };
+      }
       const executionId = createCodemodeExecutionId();
       const parentToolCallId = context.toolCallId;
       const entrypoint: "cli" | "tool" = context.codemodeEntrypoint ?? "tool";
@@ -110,6 +113,7 @@ export function sessionCodemodeTool(options: {
             dispatchTool: async (call) => {
               const started = performance.now();
               const fileTool = isCodemodeFileTool(call.toolName) ? call.toolName : null;
+              const mcpTool = call.toolName.startsWith("mcp__");
               const cancelled = {
                 ok: false as const,
                 status: "cancelled" as const,
@@ -124,11 +128,13 @@ export function sessionCodemodeTool(options: {
               const outcome: NonNullable<ApprovalContext["outcome"]> = {};
               const approval = context.approveCodemodeTool;
               const decision =
-                (fileTool || call.toolName === "read_file") &&
+                (fileTool || call.toolName === "read_file" || mcpTool) &&
                 catalog.byName.has(call.toolName) &&
                 approval
                   ? await approval(tc, {
-                      codemode: { ...ref, phase: fileTool ? "prepare_write" : "prepare_read" },
+                      codemode: mcpTool
+                        ? ref
+                        : { ...ref, phase: fileTool ? "prepare_write" : "prepare_read" },
                       signal: call.signal,
                       outcome,
                     })

@@ -22,6 +22,7 @@ import { createAgent } from "../../src/agent.js";
 import { CodemodeWorkerPool } from "../../src/codemode/pool.js";
 import { MAX_INPUT_BYTES } from "../../src/codemode/protocol.js";
 import { resolveShell } from "../../src/environment/tools/command/shell.js";
+import type { MCPServerConfig } from "../../src/interfaces/environment.js";
 import type { ApproveFn } from "../../src/interfaces/shared.js";
 import {
   DEFAULT_PROJECT_ID,
@@ -135,11 +136,15 @@ async function runBatch(
     command?: string;
     followupCommands?: string[];
     approve?: ApproveFn;
+    mcpServers?: MCPServerConfig[];
   } = {},
 ) {
   const agent = await createAgent({ root, assembly: { codemodePool: pool } });
   const configPath = systemConfigPath(root, agent.state.projectId, agent.state.agentId);
   const config = parse(await fs.readFile(configPath, "utf8"));
+  if (options.mcpServers) {
+    config.tools = { ...config.tools, mcpServers: options.mcpServers };
+  }
   const setMode = async (mode: "on" | "off") => {
     config.codemode = { mode };
     await fs.writeFile(configPath, stringify(config));
@@ -521,3 +526,98 @@ it.each([-1, 0, 1])(
     }
   },
 );
+
+it("orchestrates on-demand MCP tools across CodeMode and the foreground /mcp CLI lease without polluting static UniConfig.tools", async () => {
+  const fixturePath = path.resolve(import.meta.dirname, "../fixtures/mcp-stdio-server.mjs");
+  const mcpServers: MCPServerConfig[] = [
+    {
+      name: "fx",
+      exposure: "on-demand",
+      description: "On-demand test fixture server",
+      config: { command: process.execPath, args: [fixturePath] },
+    },
+  ];
+
+  // 1. CodeMode entry point: warms on-demand MCP server and returns unified block/structured result
+  const cmBatch = await runBatch({
+    mcpServers,
+    script: `
+      const matches = searchTools("echo");
+      const echoed = await tools["mcp__fx__echo"]({ text: "hello-mcp" });
+      const pic = await tools["mcp__fx__pic"]({});
+      return {
+        topMatch: matches[0]?.name ?? null,
+        echoed,
+        pic,
+      };
+    `,
+  });
+  expect(cmBatch.result).toMatchObject({
+    status: "completed",
+    output: {
+      topMatch: "mcp__fx__echo",
+      echoed: [{ type: "text", text: "echo: hello-mcp" }],
+      pic: [
+        { type: "text", text: "a tiny image" },
+        { type: "image", mimeType: "image/png", byteLength: 70 },
+      ],
+    },
+  });
+  const firstReqBody = JSON.parse(String(cmBatch.fetchModel.mock.calls[0]![1]?.body));
+  const staticToolNames = firstReqBody.tools.map(
+    (t: { function: { name: string } }) => t.function.name,
+  );
+  expect(staticToolNames.some((n: string) => n.startsWith("mcp__fx__"))).toBe(false);
+
+  // 2. CLI entry point (/mcp lease inside foreground exec_command): servers, search, schema, call + approval denial
+  const mcpClientScript = path.join(root, "mcp-client.cjs");
+  await fs.writeFile(
+    mcpClientScript,
+    `
+const [port, token] = process.env.PENGUIN_MCP_LEASE.split(":");
+const callBridge = async (body) => (await fetch("http://127.0.0.1:" + port + "/mcp", {
+  method: "POST",
+  headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+  body: JSON.stringify(body),
+})).json();
+(async () => {
+  const serversBefore = await callBridge({ action: "servers" });
+  const search = await callBridge({ action: "search", query: "echo", server: "fx" });
+  const schema = await callBridge({ action: "schema", server: "fx", tool: "echo" });
+  const allowedCall = await callBridge({ action: "call", server: "fx", tool: "echo", args: { text: "from-cli" } });
+  const deniedCall = await callBridge({ action: "call", server: "fx", tool: "echo", args: { text: "deny-me" } });
+  console.log(JSON.stringify({
+    initialStatus: serversBefore.data[0]?.status,
+    matchedTool: search.data[0]?.tool,
+    schemaTool: schema.data?.tool,
+    allowedCall,
+    deniedCode: deniedCall.error?.code,
+  }));
+})().catch(err => { console.error(err); process.exitCode = 1; });
+`,
+  );
+  const isPowerShell = ["powershell", "pwsh"].includes(resolveShell().name);
+  const prefix = isPowerShell ? "& " : "";
+  const command = `${prefix}"${process.execPath.replaceAll("\\", "/")}" "${mcpClientScript.replaceAll("\\", "/")}"`;
+  const cliBatch = await runBatch({
+    mcpServers,
+    command,
+    approve: async (call) => {
+      if (call.payload.name === "mcp__fx__echo" && call.payload.arguments.includes("deny-me")) {
+        return "deny";
+      }
+      return "allow";
+    },
+  });
+  expect(cliBatch.result).toMatchObject({
+    initialStatus: "pending",
+    matchedTool: "echo",
+    schemaTool: "echo",
+    allowedCall: {
+      ok: true,
+      data: [{ type: "text", text: "echo: from-cli" }],
+      text: "echo: from-cli",
+    },
+    deniedCode: "approval_denied",
+  });
+});

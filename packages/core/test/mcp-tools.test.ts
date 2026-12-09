@@ -14,6 +14,8 @@ import { Environment } from "../src/environment/index.js";
 import { createCodemodeToolDefinition } from "../src/environment/tools/codemode.js";
 import { rmEventually } from "./rm-eventually.js";
 import { McpToolProvider, renderCallToolResult } from "../src/environment/mcp/provider.js";
+import { resolveMCPServers, sanitizeMcpServerDescription } from "../src/environment/mcp/config.js";
+import { assembleSystemPrompt, defaultSystemConfig } from "../src/state/index.js";
 import { Session } from "../src/session.js";
 import {
   assistantText,
@@ -976,7 +978,7 @@ describe("Session first-run bootstrap events", () => {
     }
   });
 
-  it("keeps MCP tools direct-only in the CodeMode catalog after a cancelled discovery reconnects", async () => {
+  it("refreshes the CodeMode catalog with direct MCP tools after a cancelled discovery reconnects while keeping on-demand MCP tools out of static catalogs", async () => {
     const env = new Environment({
       workspaceDir: tmpdir(),
       toolConfig: {
@@ -984,7 +986,15 @@ describe("Session first-run bootstrap events", () => {
           { name: "read_file", description: "Read a file." },
           createCodemodeToolDefinition([]),
         ],
-        mcpServers: [fixtureEntry()],
+        mcpServers: [
+          fixtureEntry(),
+          {
+            name: "lazy",
+            exposure: "on-demand",
+            description: "Lazy fixture server",
+            config: { command: process.execPath, args: [FIXTURE] },
+          },
+        ],
       },
     });
     try {
@@ -998,7 +1008,17 @@ describe("Session first-run bootstrap events", () => {
         .filter((tool) => tool.name.startsWith("mcp__"))
         .map((tool) => tool.name);
       expect(mcpNames.length).toBeGreaterThan(0);
-      expect(catalog.ALL_TOOLS.map((tool) => tool.name)).toEqual(["read_file"]);
+      expect(mcpNames.every((name) => name.startsWith("mcp__fx__"))).toBe(true);
+      const expectedStatic = ["read_file", ...mcpNames].sort();
+      expect(catalog.ALL_TOOLS.map((tool) => tool.name)).toEqual(expectedStatic);
+
+      // Runtime CodeMode catalog warms on-demand servers on execution
+      const runtimeCatalog = await env.resolveRuntimeCodemodeCatalog();
+      expect(runtimeCatalog.ALL_TOOLS.some((tool) => tool.name.startsWith("mcp__lazy__"))).toBe(
+        true,
+      );
+      // Static catalog stays unchanged after warming on-demand servers
+      expect(env.listCodemodeCatalog().ALL_TOOLS.map((tool) => tool.name)).toEqual(expectedStatic);
     } finally {
       await env.dispose();
     }
@@ -1116,6 +1136,120 @@ describe("MCP over Streamable HTTP", () => {
     } finally {
       env.dispose();
       await rmEventually(tmp);
+    }
+  });
+});
+
+describe("On-Demand MCP Discovery & Execution (PRFC-0047)", () => {
+  it("isolates description and exposure from Vault substitution and renders the # Environment summary block", () => {
+    const warnings: string[] = [];
+    const resolved = resolveMCPServers(
+      [
+        {
+          name: "github",
+          exposure: "on-demand",
+          description: "GitHub API with literal ${SECRET_TOKEN} and\nnewlines   collapsed",
+          config: { command: process.execPath, args: [FIXTURE] },
+        },
+        {
+          name: "legacy",
+          config: { command: process.execPath, args: [FIXTURE] },
+        },
+      ],
+      {},
+    );
+    expect(resolved.warnings).toEqual([]);
+    expect(resolved.skipped).toEqual([]);
+    expect(resolved.servers[0]?.exposure).toBe("on-demand");
+    expect(resolved.servers[0]?.description).toBe(
+      "GitHub API with literal ${SECRET_TOKEN} and newlines collapsed",
+    );
+    expect(resolved.servers[1]?.exposure).toBe("direct");
+
+    const longDesc = sanitizeMcpServerDescription("a".repeat(200));
+    expect(longDesc.description?.length).toBe(160);
+    expect(longDesc.description?.endsWith("…")).toBe(true);
+
+    const sysConfig = defaultSystemConfig();
+    sysConfig.tools = {
+      ...sysConfig.tools,
+      mcpServers: [
+        {
+          name: "github",
+          exposure: "on-demand",
+          description: "Issues and PRs (${VAULT_KEYS})",
+          config: { command: process.execPath, args: [FIXTURE] },
+        },
+      ],
+    };
+    const prompt = assembleSystemPrompt(
+      {
+        agentId: "agent-1",
+        agentDir: "/tmp/agent-1",
+        agentsMd: "",
+        systemConfig: sysConfig,
+      },
+      { cwd: "/workspace" },
+      ["SECRET_KEY"],
+    );
+    expect(prompt).toContain("- MCP Servers (on-demand):");
+    expect(prompt).toContain("  - github: Issues and PRs (${VAULT_KEYS})");
+    expect(prompt).toContain("penguin mcp search <query>");
+  });
+
+  it("supports non-connecting servers status, on-demand search, schema, and approved tool calls via McpToolProvider", async () => {
+    const provider = new McpToolProvider(
+      [
+        {
+          name: "fx",
+          exposure: "on-demand",
+          description: "Fixture MCP server",
+          config: { command: process.execPath, args: [FIXTURE] },
+        },
+      ],
+      { warn: () => {} },
+    );
+    try {
+      // Cold on-demand server is never in pendingServerNames() or listTools()
+      expect(provider.pendingServerNames()).toEqual([]);
+      expect(await provider.listTools()).toEqual([]);
+      expect(provider.connectResults()).toEqual([]);
+
+      // Non-connecting status check stays pending
+      const initialStatuses = await provider.listServerStatuses();
+      expect(initialStatuses).toEqual([
+        {
+          server: "fx",
+          exposure: "on-demand",
+          transport: "stdio",
+          status: "pending",
+          description: "Fixture MCP server",
+        },
+      ]);
+
+      // Search connects on demand and ranks matching tools
+      const searchRes = await provider.searchTools("echo", { server: "fx" });
+      expect(searchRes.ok).toBe(true);
+      if (searchRes.ok) {
+        expect(searchRes.matches[0]?.tool).toBe("echo");
+        expect(searchRes.matches[0]?.server).toBe("fx");
+      }
+
+      // Status is now connected while static listTools() is still empty!
+      const connectedStatuses = await provider.listServerStatuses();
+      expect(connectedStatuses[0]?.status).toBe("connected");
+      expect(await provider.listTools()).toEqual([]);
+
+      // Schema inspection returns inputSchema and permission
+      const schemaRes = await provider.getToolSchema("fx", "echo");
+      expect(schemaRes.ok).toBe(true);
+      if (schemaRes.ok) {
+        expect(schemaRes.schema.server).toBe("fx");
+        expect(schemaRes.schema.tool).toBe("echo");
+        expect(schemaRes.schema.inputSchema).toHaveProperty("properties");
+      }
+    } finally {
+      await provider.close();
     }
   });
 });

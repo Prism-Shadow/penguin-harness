@@ -20,6 +20,7 @@ import type { LLMInterface } from "./llm.js";
 import type { CommandSessionManager } from "../environment/tools/command/session-manager.js";
 import type { SubagentSessionManager } from "../environment/tools/subagent/session-manager.js";
 import type { CodemodeToolExecutorService } from "../environment/tools/codemode.js";
+import type { McpCliRequest, McpCliResponse } from "../codemode/protocol.js";
 
 // ---------------------------------------------------------------------------
 // Tool configuration
@@ -30,6 +31,9 @@ export type ToolPermission = "r" | "rw";
 
 /** Visibility of a tool across direct LLM tool calling vs. the CodeMode catalog (PRFC-0044 §4.8). */
 export type CodemodeToolVisibility = "all" | "direct-only" | "codemode-only";
+
+/** Exposure mode of an MCP Server (PRFC-0047): `"direct"` injects tool schemas into `UniConfig.tools` at shard open; `"on-demand"` defers discovery and execution to `penguin mcp` and `codemode`. */
+export type MCPServerExposure = "on-demand" | "direct";
 
 /**
  * Runtime configuration for a single tool.
@@ -88,6 +92,10 @@ export interface ToolDefinitionConfig {
 export interface MCPServerConfig {
   name: string;
   config: Record<string, unknown>;
+  /** Optional exposure mode (`"on-demand"` or `"direct"`, default `"direct"` when omitted; may also be set inside `config.exposure`). */
+  exposure?: MCPServerExposure;
+  /** Optional single-line literal description for `# Environment` and `penguin mcp servers` (never passed through Vault substitution; may also be set inside `config.description`). */
+  description?: string;
   /**
    * Provenance: the plugin whose install wrote this entry (its `mcpServers` contribution). Absent
    * on an entry the user added. Uninstalling or reinstalling that plugin touches exactly the
@@ -264,6 +272,18 @@ export interface VisionDescriberService {
   createLLM?: () => LLMInterface;
 }
 
+export interface McpCliBridgeService {
+  handleRequest(
+    request: McpCliRequest,
+    context: {
+      toolCallId: string;
+      signal: AbortSignal;
+      approve?: ApproveFn;
+      forward?: (record: AmspRecord) => void;
+    },
+  ): Promise<McpCliResponse>;
+}
+
 /**
  * Runtime services Environment injects into individual tools (e.g. `run_subagent` needs `SubagentRunner`); most tools don't use these.
  * Docs: /docs/interfaces § "ToolExecutionRequest and EnvironmentConfig".
@@ -271,6 +291,7 @@ export interface VisionDescriberService {
 export interface EnvironmentServices {
   subagentRunner?: SubagentRunner;
   codemodeExecutor?: CodemodeToolExecutorService;
+  mcpBridge?: McpCliBridgeService;
   /** Injected when (and only when) the running context's model doesn't support images: read_file then describes an image through it instead of returning image content. Follows the model across an in-session switch (`Environment.reconfigure` re-injects or removes it as each context opens). */
   visionDescriber?: VisionDescriberService;
   /** Registry of long-running command sessions (shared by `exec_command` / `input_command`); constructed and injected internally by Environment. */

@@ -194,6 +194,7 @@ interface SessionTools {
 | --- | --- |
 | `read_file` | Text has no line-number prefix. Paging or clipping by the tool sets `truncated`, with `nextOffset` when paging can continue. An image returns its kind and MIME type. In the first release, use the existing direct image-read tool to show an image to the model |
 | `edit_file`, `write_file` | Return `{ planned: true }` after validating and staging the new content. Validation failures reject the Promise |
+| `mcp__<server>__<tool>` | Shares the unified MCP call result contract ([PRFC-0047](./PRFC-0047-on-demand-mcp.md#one-mcp-call-result-contract)): `structuredContent` wins when present; otherwise `content[]` is preserved block for block (replacing binary payloads with metadata and `byteLength`); `isError === true` rejects the Promise with `mcp_tool_error` |
 
 Keep the existing fields of the AMSP wire `ToolDefinition`. Code-facing `outputSchema` and visibility metadata stay in local `ToolDefinitionConfig`.
 

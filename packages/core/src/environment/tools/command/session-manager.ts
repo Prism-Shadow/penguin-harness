@@ -281,6 +281,7 @@ export class CommandSessionManager {
     cmd: string;
     cwd: string;
     codemodeLease?: string;
+    mcpLease?: string;
     codemodeDataRoot?: string;
   }): ManagedSession {
     if (this.registry.isDisposed) {
@@ -331,6 +332,7 @@ export class CommandSessionManager {
         ...this.vault,
         ...(this.controlEnv?.() ?? {}),
         PENGUIN_CODEMODE_LEASE: opts.codemodeLease,
+        PENGUIN_MCP_LEASE: opts.mcpLease,
         PENGUIN_CODEMODE_DATA_ROOT: opts.codemodeDataRoot,
         ...HARDENED_ENV,
       },

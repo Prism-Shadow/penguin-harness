@@ -41,6 +41,7 @@ export const MAX_INPUT_BYTES = MAX_JSON_ARGUMENT_BYTES;
 export const MAX_RESULT_BYTES = 16 * 1024 * 1024;
 export const MAX_CLI_REQUEST_BYTES = 6 * MAX_CODE_BYTES + MAX_INPUT_BYTES + 128;
 export const CODEMODE_LEASE_ENV = "PENGUIN_CODEMODE_LEASE";
+export const MCP_LEASE_ENV = "PENGUIN_MCP_LEASE";
 export const CODEMODE_DATA_ROOT_ENV = "PENGUIN_CODEMODE_DATA_ROOT";
 export const CODEMODE_DISABLED_MESSAGE = "此 Session 未启用 CodeMode。";
 export const MAX_PREVIEW_TOKENS = 10_000;
@@ -127,6 +128,28 @@ export interface CodemodeResult {
   warnings?: CodemodeWarningPayload[];
   error?: CodemodeErrorPayload;
 }
+
+export type McpCliRequest =
+  | { action: "servers"; connect?: boolean }
+  | { action: "search"; query?: string; server?: string; limit?: number }
+  | { action: "schema"; server: string; tool: string }
+  | { action: "call"; server: string; tool: string; args?: Record<string, JsonValue> }
+  | { action: "resources"; server?: string }
+  | { action: "read-resource"; server: string; uri: string };
+
+export type McpCliResponse =
+  | {
+      ok: true;
+      data: JsonValue;
+      text?: string;
+      warnings?: string[];
+    }
+  | {
+      ok: false;
+      error: { code: string; message: string };
+      data?: JsonValue;
+      text?: string;
+    };
 
 export interface CodemodeCatalogEntry {
   name: string;

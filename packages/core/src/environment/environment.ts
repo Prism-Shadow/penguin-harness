@@ -28,9 +28,16 @@
  * Docs: /docs/tools § "Execution contract".
  */
 import path from "node:path";
-import { partialToolCallOutput, toolCallOutput, userText } from "@prismshadow/amsp/records";
+import {
+  approvalDecision,
+  partialToolCallOutput,
+  toolCall,
+  toolCallOutput,
+  userText,
+} from "@prismshadow/amsp/records";
 import type { McpServerConnectResult, AmspRecord, ToolStatus } from "@prismshadow/amsp/records";
 import type {
+  ApprovalContext,
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
@@ -54,6 +61,7 @@ import type {
   ToolPermission,
   VisionDescriberService,
 } from "../interfaces/index.js";
+import type { McpCliRequest, McpCliResponse } from "../codemode/protocol.js";
 import type { BuiltinTool, ToolResult } from "./tools/types.js";
 import { BUILTIN_TOOL_FACTORIES } from "./tools/registry.js";
 import {
@@ -211,6 +219,7 @@ export class Environment implements EnvironmentInterface {
   private codemodeCatalog: CodemodeToolCatalog | null = null;
   private readonly lifetime = new AbortController();
   private sequentialCalls: Promise<unknown> = Promise.resolve();
+  private mcpCliSeq = 0;
   /** Cached frozen `ToolDefinition[]` returned by `listTools()` for the current context once MCP discovery settles. */
   private frozenListedTools: ToolDefinition[] | null = null;
   /** MCP Server bridge of the running context (null when its config lists no servers): lazily connects and exposes `mcp__<server>__<tool>` entries. */
@@ -270,6 +279,9 @@ export class Environment implements EnvironmentInterface {
       ...config.services,
       commandSessions: this.commandSessions,
       subagentSessions: this.subagentSessions,
+      mcpBridge: {
+        handleRequest: (req, ctx) => this.handleMcpCliRequest(req, ctx),
+      },
       // Completion reports of run_in_background launches converge here; the Session attaches
       // the single consumer via setBackgroundTaskListener (events before that are buffered).
       backgroundDone: (event: BackgroundTaskDoneEvent) => this.emitBackgroundDone(event),
@@ -821,8 +833,8 @@ export class Environment implements EnvironmentInterface {
   }
 
   /**
-   * Connects any pending MCP servers (via `listTools()`) and returns the frozen CodeMode tool
-   * catalog for the current context.
+   * Connects any pending `"direct"` MCP servers (via `listTools()`) and returns the frozen
+   * static CodeMode tool catalog for the current context.
    */
   async ensureCodemodeCatalog(): Promise<CodemodeToolCatalog> {
     if (this.codemodeCatalog === null || (this.mcp && this.mcp.pendingServerNames().length > 0)) {
@@ -832,13 +844,26 @@ export class Environment implements EnvironmentInterface {
   }
 
   /**
+   * Warms any pending `"on-demand"` MCP servers (with bounded concurrency and ceiling) and
+   * returns the runtime CodeMode tool catalog including both `"direct"` and `"on-demand"` MCP tools.
+   */
+  async resolveRuntimeCodemodeCatalog(signal?: AbortSignal): Promise<CodemodeToolCatalog> {
+    if (!this.mcp) {
+      return this.listCodemodeCatalog();
+    }
+    await this.mcp.warmOnDemandServers(signal);
+    const mcpDefs = this.mcp.listToolDefinitions({ includeOnDemand: true });
+    return this.buildCurrentCodemodeCatalog(mcpDefs);
+  }
+
+  /**
    * Looks up the full `ToolDefinitionConfig` (including `outputSchema`, `sequential`,
    * `codemodeVisibility`, `codemodeExcluded`, `guidance`) for an assembled built-in or MCP tool.
    */
   getToolConfig(name: string): ToolDefinitionConfig | undefined {
     const builtin = this.tools.get(name);
     if (builtin) return builtin.definition;
-    const mcpDefs = this.mcp?.listToolDefinitions?.() ?? [];
+    const mcpDefs = this.mcp?.listToolDefinitions?.({ includeOnDemand: true }) ?? [];
     return mcpDefs.find((d) => d.name === name);
   }
 
@@ -855,11 +880,210 @@ export class Environment implements EnvironmentInterface {
   /** Looks up a tool's permission level (for the frontend's permission-mode decisions); returns undefined for an unknown tool. Checks assembled tool definitions first (covering dynamically synthesized tools such as `codemode`), then customTools and MCP tools. */
   toolPermission(name: string): ToolPermission | undefined {
     if (name === CODEMODE_TOOL_NAME && this.services.codemodeExecutor) return "r";
+    if (name.startsWith("mcp_resource__")) {
+      return this.mcp?.resourcePermission(name.slice("mcp_resource__".length));
+    }
     return (
       this.tools.get(name)?.definition.permission ??
       this.toolConfig.customTools.find((t) => t.name === name)?.permission ??
       this.mcp?.toolPermission(name)
     );
+  }
+
+  private async handleMcpCliRequest(
+    request: McpCliRequest,
+    context: {
+      toolCallId: string;
+      signal: AbortSignal;
+      approve?: ApproveFn;
+      forward?: (record: AmspRecord) => void;
+    },
+  ): Promise<McpCliResponse> {
+    if (!this.mcp) {
+      if (request.action === "servers") {
+        return { ok: true, data: [] };
+      }
+      if (request.action === "search" && !request.server) {
+        return { ok: true, data: [], warnings: [] };
+      }
+      if (request.action === "resources" && !request.server) {
+        return { ok: true, data: [], warnings: [] };
+      }
+      const srv = "server" in request && request.server ? request.server : "";
+      return {
+        ok: false,
+        error: {
+          code: "mcp_unknown_server",
+          message: srv ? `Unknown MCP server "${srv}".` : "No MCP servers are configured.",
+        },
+      };
+    }
+
+    switch (request.action) {
+      case "servers": {
+        const servers = await this.mcp.listServerStatuses({
+          connect: request.connect === true,
+          signal: context.signal,
+        });
+        return { ok: true, data: servers as unknown as JsonValue };
+      }
+      case "search": {
+        const res = await this.mcp.searchTools(request.query ?? "", {
+          ...(request.server !== undefined ? { server: request.server } : {}),
+          ...(request.limit !== undefined ? { limit: request.limit } : {}),
+          signal: context.signal,
+        });
+        if (!res.ok) {
+          return { ok: false, error: { code: res.code, message: res.message } };
+        }
+        return {
+          ok: true,
+          data: res.matches as unknown as JsonValue,
+          ...(res.warnings.length > 0 ? { warnings: res.warnings } : {}),
+        };
+      }
+      case "schema": {
+        const res = await this.mcp.getToolSchema(request.server, request.tool, context.signal);
+        if (!res.ok) {
+          return { ok: false, error: { code: res.code, message: res.message } };
+        }
+        return { ok: true, data: res.schema as unknown as JsonValue };
+      }
+      case "resources": {
+        const res = await this.mcp.listResources({
+          ...(request.server !== undefined ? { server: request.server } : {}),
+          signal: context.signal,
+        });
+        if (!res.ok) {
+          return { ok: false, error: { code: res.code, message: res.message } };
+        }
+        return {
+          ok: true,
+          data: res.resources as unknown as JsonValue,
+          ...(res.warnings.length > 0 ? { warnings: res.warnings } : {}),
+        };
+      }
+      case "read-resource": {
+        const childId = `${context.toolCallId}_mcp_${++this.mcpCliSeq}`;
+        const tc = toolCall({
+          name: `mcp_resource__${request.server}`,
+          toolCallId: childId,
+          arguments: JSON.stringify({ server: request.server, uri: request.uri }),
+        });
+        const outcome: NonNullable<ApprovalContext["outcome"]> = {};
+        const decision = context.approve
+          ? await context.approve(tc, { signal: context.signal, outcome })
+          : "allow";
+        if (!context.signal.aborted && context.forward) {
+          context.forward(
+            approvalDecision(decision, childId, {
+              parent_tool_call_id: context.toolCallId,
+              tool_name: tc.payload.name,
+            }),
+          );
+        }
+        if (context.signal.aborted) {
+          return {
+            ok: false,
+            error: { code: "aborted", message: "The MCP resource read was cancelled." },
+          };
+        }
+        if (decision !== "allow") {
+          return {
+            ok: false,
+            error: {
+              code: outcome.code ?? "approval_denied",
+              message: outcome.message ?? "The MCP resource read was denied.",
+            },
+          };
+        }
+        const res = await this.mcp.readResource(request.server, request.uri, context.signal);
+        if (!res.ok) {
+          return { ok: false, error: { code: res.code, message: res.message } };
+        }
+        return {
+          ok: true,
+          data: res.contents as unknown as JsonValue,
+          text: res.text,
+        };
+      }
+      case "call": {
+        const resolved = await this.mcp.resolveServerTool(
+          request.server,
+          request.tool,
+          context.signal,
+        );
+        if (!resolved.ok) {
+          return { ok: false, error: { code: resolved.code, message: resolved.message } };
+        }
+        const childId = `${context.toolCallId}_mcp_${++this.mcpCliSeq}`;
+        const toolName = resolved.discovered.alias ?? resolved.tool.name;
+        const canonicalArgs = JSON.stringify(request.args ?? {});
+        const tc = toolCall({
+          name: toolName,
+          toolCallId: childId,
+          arguments: canonicalArgs,
+        });
+        const outcome: NonNullable<ApprovalContext["outcome"]> = {};
+        const decision = context.approve
+          ? await context.approve(tc, { signal: context.signal, outcome })
+          : "allow";
+        if (!context.signal.aborted && context.forward) {
+          context.forward(
+            approvalDecision(decision, childId, {
+              parent_tool_call_id: context.toolCallId,
+              tool_name: toolName,
+            }),
+          );
+        }
+        if (context.signal.aborted) {
+          return {
+            ok: false,
+            error: { code: "aborted", message: "The MCP tool call was cancelled." },
+          };
+        }
+        if (decision !== "allow") {
+          return {
+            ok: false,
+            error: {
+              code: outcome.code ?? "approval_denied",
+              message: outcome.message ?? "The MCP tool call was denied.",
+            },
+          };
+        }
+        const gen = resolved.tool.execute(request.args ?? {}, {
+          workspaceDir: this.workspaceDir,
+          toolCallId: childId,
+          signal: context.signal,
+          projection: "codemode",
+        });
+        let text = "";
+        for (;;) {
+          const step = await gen.next();
+          if (step.done) {
+            const tr = step.value;
+            if (!tr || tr.status === "completed") {
+              return {
+                ok: true,
+                data: (tr?.structured ?? null) as JsonValue,
+                text,
+              };
+            }
+            return {
+              ok: false,
+              error: tr.error ?? { code: "mcp_tool_error", message: text || "MCP tool failed." },
+              ...(tr.structured !== undefined ? { data: tr.structured } : {}),
+              ...(text !== "" ? { text } : {}),
+            };
+          }
+          const rec = step.value;
+          const p = rec.payload as { type?: string; event_type?: string; output?: string };
+          if (p.type === "partial_tool_call_output" && p.event_type === "delta" && p.output) {
+            text += p.output;
+          }
+        }
+      }
+    }
   }
 
   /**
@@ -893,7 +1117,10 @@ export class Environment implements EnvironmentInterface {
       this.tools.get(name) ??
       (name === CODEMODE_TOOL_NAME && this.services.codemodeExecutor
         ? createCodemodeTool(createCodemodeToolDefinition([]), this.services)
-        : await this.mcp?.resolveTool(name));
+        : await this.mcp?.resolveTool(name, {
+            surface: request.projection === "codemode" ? "codemode" : "direct",
+            ...(request.signal ? { signal: request.signal } : {}),
+          }));
     if (!tool) {
       const message = `Unknown tool: ${name}`;
       yield* emitFailure(toolCallId, message);

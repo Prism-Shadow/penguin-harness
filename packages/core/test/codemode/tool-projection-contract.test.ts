@@ -521,7 +521,7 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
   });
 
   describe("MCP Dual Projection (projectMcpCallToolResult)", () => {
-    it("prioritizes structuredContent, joins pure text blocks, strips binary from mixed blocks, and enforces isError and 2 MiB limits", () => {
+    it("prioritizes structuredContent, preserves content[] blocks in order without joining text, replaces binary bytes with byteLength, and enforces isError and 2 MiB limits", () => {
       // 1. structuredContent priority
       const withStructured = projectMcpCallToolResult("mcp__srv__tool", {
         structuredContent: { items: [1, 2, 3], ok: true },
@@ -533,27 +533,30 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
         ok: true,
       });
 
-      // 2. Pure text blocks -> joined string
+      // 2. Pure text blocks -> preserved block-for-block (never joined into one string)
       const pureText = projectMcpCallToolResult("mcp__srv__tool", {
         content: [
-          { type: "text", text: "first line" },
+          { type: "text", text: "first line", annotations: { priority: 1 } },
           { type: "text", text: "second line" },
         ],
       });
       expect(pureText.status).toBe("completed");
-      expect(pureText.ok && pureText.structured).toBe("first line\nsecond line");
+      expect(pureText.ok && pureText.structured).toEqual([
+        { type: "text", text: "first line", annotations: { priority: 1 } },
+        { type: "text", text: "second line" },
+      ]);
 
-      // 3. Mixed blocks -> array of sanitized blocks without raw base64 data
+      // 3. Mixed blocks -> array of sanitized blocks with byteLength instead of raw base64 data
       const mixed = projectMcpCallToolResult("mcp__srv__tool", {
         content: [
           { type: "text", text: "caption" },
-          { type: "image", mimeType: "image/png", data: "AAAA_BASE64_DATA" },
+          { type: "image", mimeType: "image/png", data: "QUFBQQ==" },
           {
             type: "resource",
             resource: {
               uri: "file:///doc.pdf",
               mimeType: "application/pdf",
-              blob: "BBBB_BLOB_DATA",
+              blob: "QkJCQg==",
             },
           },
         ],
@@ -561,14 +564,14 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
       expect(mixed.status).toBe("completed");
       expect(mixed.ok && mixed.structured).toEqual([
         { type: "text", text: "caption" },
-        { type: "image", mimeType: "image/png" },
+        { type: "image", mimeType: "image/png", byteLength: 4 },
         {
           type: "resource",
-          resource: { uri: "file:///doc.pdf", mimeType: "application/pdf" },
+          resource: { uri: "file:///doc.pdf", mimeType: "application/pdf", byteLength: 4 },
         },
       ]);
 
-      // 4. isError: true -> fatal status + mcp_tool_error
+      // 4. isError: true -> fatal status + mcp_tool_error + preserved structured blocks
       const errored = projectMcpCallToolResult("mcp__srv__tool", {
         isError: true,
         content: [{ type: "text", text: "database connection refused" }],
@@ -578,6 +581,9 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
         code: "mcp_tool_error",
         message: "database connection refused",
       });
+      expect(!errored.ok && errored.structured).toEqual([
+        { type: "text", text: "database connection refused" },
+      ]);
 
       // 5. > 2 MiB serialized -> fatal result_too_large
       const huge = projectMcpCallToolResult("mcp__srv__tool", {

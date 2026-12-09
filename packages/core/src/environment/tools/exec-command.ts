@@ -129,15 +129,19 @@ export function createExecCommandTool(
       if (signal?.aborted) return { status: "aborted" };
 
       const executor = services?.codemodeExecutor;
+      const mcpBridge = services?.mcpBridge;
       let forward = (_record: AmspRecord): void => {};
-      const connection =
+      const codemodeMode =
         !background && executor && ctx.approveCodemodeTool && !ctx.codemodeContext
-          ? await executor
-              .readMode()
-              .then(async (mode) => {
-                if (mode === "off") return "off" as const;
-                return await openCodemodeCliLease(async (request, requestSignal) => {
-                  const signal = AbortSignal.any([
+          ? await executor.readMode().catch(() => undefined)
+          : undefined;
+      const shouldOpenLease =
+        !background && !ctx.codemodeContext && (codemodeMode === "on" || mcpBridge !== undefined);
+      const lease = shouldOpenLease
+        ? await openCodemodeCliLease(
+            codemodeMode === "on" && executor
+              ? async (request, requestSignal) => {
+                  const reqSignal = AbortSignal.any([
                     requestSignal,
                     ...[ctx.signal, ctx.detachSignal].filter(
                       (value): value is AbortSignal => value !== undefined,
@@ -145,7 +149,7 @@ export function createExecCommandTool(
                   ]);
                   const script = executor.execute(request, {
                     ...ctx,
-                    signal,
+                    signal: reqSignal,
                     codemodeEntrypoint: "cli",
                   });
                   for (;;) {
@@ -153,11 +157,26 @@ export function createExecCommandTool(
                     if (next.done) return next.value;
                     forward(next.value);
                   }
-                });
-              })
-              .catch(() => undefined)
-          : undefined;
-      const lease = connection === "off" ? undefined : connection;
+                }
+              : undefined,
+            mcpBridge
+              ? async (request, requestSignal) => {
+                  const reqSignal = AbortSignal.any([
+                    requestSignal,
+                    ...[ctx.signal, ctx.detachSignal].filter(
+                      (value): value is AbortSignal => value !== undefined,
+                    ),
+                  ]);
+                  return await mcpBridge.handleRequest(request, {
+                    toolCallId: ctx.toolCallId,
+                    signal: reqSignal,
+                    ...(ctx.approveCodemodeTool ? { approve: ctx.approveCodemodeTool } : {}),
+                    forward: (record) => forward(record),
+                  });
+                }
+              : undefined,
+          ).catch(() => undefined)
+        : undefined;
       let session;
       try {
         if (signal?.aborted) {
@@ -167,7 +186,12 @@ export function createExecCommandTool(
         session = manager.spawn({
           cmd,
           cwd: workdir,
-          ...(connection ? { codemodeLease: connection === "off" ? "off" : connection.value } : {}),
+          ...(codemodeMode === "off"
+            ? { codemodeLease: "off" }
+            : codemodeMode === "on" && lease
+              ? { codemodeLease: lease.value }
+              : {}),
+          ...(mcpBridge && lease ? { mcpLease: lease.value } : {}),
           ...(lease && executor?.dataRoot ? { codemodeDataRoot: executor.dataRoot } : {}),
         });
       } catch (err) {

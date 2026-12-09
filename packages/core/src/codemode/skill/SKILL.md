@@ -14,4 +14,6 @@ Use `tools.edit_file` and `tools.write_file` to stage concrete UTF-8 file change
 
 A read that requires separate approval returns `approval_unavailable` during preparation. Read it directly before preparing the plan. For a single file whose full content the model needs, use `read_file` directly.
 
+Configured MCP tools (both `"direct"` and `"on-demand"`) are available as `tools["mcp__<server>__<tool>"]` and discoverable via `ALL_TOOLS`, `searchTools(query)`, and `describeTool(name)`. Each MCP call returns `structuredContent` when provided by the server, or `{ content: [...] }` preserving the server's content blocks in order; `isError: true` rejects the call with `mcp_tool_error`.
+
 In an active Agent foreground command, use `penguin codemode --file <script.js> --json` to submit an existing script. Use `penguin codemode - --json` when piping in the script. Supply parameters with either `--input-json` or `--input-file`.
