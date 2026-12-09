@@ -3797,6 +3797,11 @@ export class MachinesService {
    * credential either — the two do not contend for the shell.
    */
   async syncConfigEverywhere(projectId: string): Promise<void> {
+    // A stopped generation reads nothing: its store may already be closed, and stop() closed
+    // every connection a sync would go over. Callers fire this and forget it, so a request that
+    // outlives its generation (a hot push, a shutdown) would otherwise end in a rejection no
+    // one handles.
+    if (this.#stopped) return;
     // A machine left on another build than this server's image keeps the config it has: what
     // this server writes is for its own build (#inLine says the same at connect). Updating the
     // machine is what brings it back into the sync.

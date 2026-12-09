@@ -585,7 +585,11 @@ async function bootTestApp(
     // Consistent with the startup entrypoint: seed the built-in admin (owning default_project).
     await flattenForTests(boot).authService.seedAdmin();
   } catch (error) {
-    if (boot !== undefined) flattenForTests(boot).db.close();
+    // The platform is already up when the seed fails, its fire-and-forget starts included: it
+    // goes down as cleanup takes it down. Closing only the database would leave its timers (the
+    // machines' look-over) reading a closed store, as unhandled rejections in whichever file
+    // the worker runs next.
+    if (boot !== undefined) disposeApp(flattenForTests(boot), config.root);
     throw error;
   }
   const deps = flattenForTests(boot);
@@ -606,16 +610,21 @@ async function bootTestApp(
     root,
     adminPassword,
     cleanup: async () => {
-      replacedHistorySyncs.get(config.root)?.close();
-      replacedHistorySyncs.delete(config.root);
-      // Terminals are real child processes owned by the platform: disposing the hot host
-      // sweeps its resource registry, which is where every live pty is registered.
-      deps.hmr.dispose();
-      deps.channels.dispose();
-      deps.db.close();
+      disposeApp(deps, config.root);
       await removeTempRoot(root);
     },
   };
+}
+
+/** Takes a booted App down: its platform and channels disposed, then its database closed. */
+function disposeApp(deps: TestDeps, configRoot: string): void {
+  replacedHistorySyncs.get(configRoot)?.close();
+  replacedHistorySyncs.delete(configRoot);
+  // Terminals are real child processes owned by the platform: disposing the hot host sweeps its
+  // resource registry, which is where every live pty is registered.
+  deps.hmr.dispose();
+  deps.channels.dispose();
+  deps.db.close();
 }
 
 /** The desktop-mode fixture token (see createDesktopApp). */
