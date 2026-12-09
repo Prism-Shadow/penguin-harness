@@ -12,6 +12,13 @@ pnpm --filter @prismshadow/penguin-web test:e2e          # build + start the ser
 SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e   # skip the build
 ```
 
+A spec that needs a theme, a light or dark mode, a language or a background sets it on the
+account with `account-prefs.mjs`, after logging in and before the page loads. These preferences
+belong to the account, and at sign-in its copy replaces whatever the browser's `localStorage`
+holds, so a seeded `penguin.themeId` or `penguin.lang` gives way to what an earlier test of the
+same user left there. Keys that stay in the browser, such as `penguin.sidebarGroupMode`, are
+still seeded with `addInitScript`.
+
 PR CI runs `smoke.spec.mjs`, three browser scenarios against the real HTTP server and core:
 sign-in and its cookie across reload; a pending approval that must not write until allowed;
 and completed history plus a working follow-up after reload. The last scenario covers the
@@ -36,12 +43,17 @@ pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.sp
 SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
 ```
 
+`copy-style.spec.mjs` is run on demand, not in CI: copying selected text in the dark theme —
+⌘C on the conversation, its menu's Copy row, the Files panel's Markdown preview — writes the
+selection's text as `text/plain` alone, and a selection in the composer still copies the
+composer's own.
+
 Arguments are forwarded to Playwright, so a spec path or `--grep` selects a focused run.
 With no arguments the runner executes every browser spec. `SKIP_BUILD=1` requires a current
 server/web build and their workspace dependencies; the default runner builds them in dependency
 order. It uses a temporary data root and stops its server and mock on exit.
 
-The first run requires `pnpm --filter @prismshadow/penguin-web exec playwright install chromium`
+The first run requires `pnpm --filter @prismshadow/penguin-web exec playwright install chromium webkit`
 (add `--with-deps` on Linux CI). No provider credentials or external LLM service are needed.
 Failed tests retain a trace and screenshot under `packages/web/test-results/`. Server and mock
 logs are written to `packages/web/e2e-logs/` (override with `E2E_LOG_DIR`) and their tails are

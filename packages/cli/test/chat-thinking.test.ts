@@ -9,13 +9,9 @@
 import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
-import {
-  partialToolCall,
-  partialToolCallOutput,
-  type OmniMessage,
-} from "@prismshadow/penguin-core";
+import { partialToolCall, partialToolCallOutput, type AmspRecord } from "@prismshadow/penguin-core";
 import { registerChatCommand } from "../src/commands/chat.js";
-import { getMessages } from "../src/i18n.js";
+import { getMessages } from "@prismshadow/penguin-server/cli";
 import { FakeServer } from "./fake-server.js";
 
 const t = getMessages("en");
@@ -58,7 +54,7 @@ async function driveChat(lines: string[], argv: string[] = []): Promise<string> 
   try {
     const program = new Command();
     program.exitOverride();
-    registerChatCommand(program, t);
+    registerChatCommand(program.command("chat"), t);
     const done = program.parseAsync(["node", "penguin", "chat", ...argv]);
     for (let i = 0; i < lines.length; i++) {
       await Promise.race([waitForPrompt(i + 1), done]);
@@ -161,7 +157,7 @@ describe("chat /thinking (the Session's pinned thinking level, applied per model
 
 describe("chat /verbose (tool-output collapsing)", () => {
   /** One exec_command call whose output streams 12 lines (l1..l12). */
-  function longToolOutput(): OmniMessage[] {
+  function longToolOutput(): AmspRecord[] {
     const id = "call_c9";
     return [
       partialToolCall({ eventType: "start", name: "exec_command", toolCallId: id }),

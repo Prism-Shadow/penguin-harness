@@ -10,12 +10,19 @@
  *    own (the Session sat idle), the second one's fails and is steered into that running Task;
  * 4. a run the weekly schedule fired into the Session (`[scheduled_task]`), whose first request
  *    reconnects once;
- * 5. a reply the person interrupts, then a request the provider refuses outright;
- * 6. the model switch that follows: its summarize compaction (thinking and result) and the
- *    divider the next context's `session_meta` draws;
+ * 5. a reply the person interrupts, a `/compact` the provider refuses for the account's balance
+ *    (`denied`) — the next context opens with the harness's Trace hand-off note instead — then
+ *    a request the provider refuses for the same reason;
+ * 6. the model switch that follows: its summarize compaction (thinking, the record it writes to
+ *    its hand-off folder, and result) and the divider the next context's `session_meta` draws;
  * 7. a goal run on the new model: the round-1 protocol behind the person's objective, a steering
- *    message inside that round, the stop hook's injected round 2, and the goal banner;
- * 8. every Task's stats line.
+ *    message inside that round, the stop hook's injected round 2 — whose request the provider
+ *    refuses as too long for a window smaller than the configured one, so the context is handed
+ *    off with no compaction request and the turn sent again (the retry line, the compaction
+ *    row, and the composer's notice asking for the window or the threshold to be corrected) —
+ *    and the goal banner;
+ * 8. every Task's stats line, and in the Trace every Task's `task_begin` / `task_end` pair (none
+ *    around the model switch, which is no Task).
  *
  * Plus the small desk Session an organization's scheduler opened (`[org_trigger]`), which the
  * development list never shows.
@@ -34,9 +41,14 @@ import {
   buildSkillsMessage,
   markerBlock,
   MARKER_TAGS,
+  transcribeRequestError,
+  transcribeText,
+  transcribeToolCall,
+  transcribeToolCallOutput,
+  transcribeUserInput,
   userSteeringText,
-} from "@prismshadow/penguin-core/markers";
-import type { BackgroundTaskDone } from "@prismshadow/penguin-core/markers";
+} from "@prismshadow/amsp/markers";
+import type { BackgroundTaskDone } from "@prismshadow/amsp/markers";
 import { IDS } from "./ids";
 import {
   abortEvent,
@@ -45,6 +57,8 @@ import {
   meta,
   requestBegin,
   requestEnd,
+  taskBegin,
+  taskEnd,
   thinking,
   tokenUsage,
   toolCall,
@@ -52,7 +66,7 @@ import {
   userText,
 } from "./transcripts";
 import type { ModelRef, Transcript } from "./transcripts";
-import type { Lang, OmniMessage } from "./types";
+import type { Lang, AmspRecord } from "./types";
 
 const DAY = 86_400_000;
 const MIN = 60_000;
@@ -92,6 +106,8 @@ const AGENT_DIR = `/home/demo/.penguin/data/projects/${IDS.project}/agents/${IDS
 const SCRATCHPAD = `${AGENT_DIR}/scratchpad/${IDS.sessions.harness}`;
 const DRAFT = `${SCRATCHPAD}/release-0.2.13-draft.md`;
 const GOAL_FILE = `${SCRATCHPAD}/GOAL.json`;
+/** The record of the conversation the model switch's compaction writes before its summary. */
+const SWITCH_RECORD = `${SCRATCHPAD}/handoff/${IDS.sessions.harness}-record.md`;
 const SYNC = { id: "proc-5c1e9a0b", cmd: "node scripts/sync-corpus.mjs" };
 const LINKS = { id: "proc-8d24f7b1", cmd: "node scripts/check-links.mjs --all" };
 const GOAL_BUDGET = 200_000;
@@ -111,13 +127,49 @@ const BROKEN = {
   sdk: "✗ 404     corpus/claude-code-docs/sdk.md",
 };
 
+/** The new model's gateway refusing a context its configured million-token window would hold. */
+const TOO_LONG = "400 Bad Request: prompt is too long: 16502 tokens > 16384 maximum";
+
+/** The Session's n-th Trace file, in the date folder of the day it opened. */
+function traceFile(sessionId: string, openedAt: number, n: number): string {
+  return `${AGENT_DIR}/traces/${iso(openedAt).slice(0, 10)}/${sessionId}_${String(n).padStart(3, "0")}.jsonl`;
+}
+
+/** A hand-off note as the harness fills the default `compaction.handoff_note` template. */
+function handoffNoteText(
+  error: string,
+  users: readonly string[],
+  turn: readonly string[],
+  tracePath: string,
+): string {
+  return buildContextSummaryText(
+    [
+      "No summary of the earlier conversation could be written, so the harness wrote this note in its place. That conversation is no longer in your context; what is quoted below is copied from its Trace file, shortened where marked.",
+      "",
+      "Why there is no summary (if it is about size, do not rebuild the same input: read large files and outputs in parts):",
+      error,
+      "",
+      "The user's messages, oldest first:",
+      ...users.map(transcribeUserInput),
+      "",
+      "The last completed turn:",
+      ...turn,
+      "",
+      `Trace file (JSONL, one record per line): ${tracePath}`,
+      `Hand-off files written earlier, if any, are under ${SCRATCHPAD}/handoff/.`,
+      "",
+      "Carry on with the task from where it stopped. Consent does not carry over: anything that needed a go-ahead is asked again.",
+    ].join("\n"),
+  );
+}
+
 /** The harness's completion notice of a background command, worded as the Session words it. */
 function backgroundNotice(
   ms: number,
   done: BackgroundTaskDone,
   cmd: string,
   output: string,
-): OmniMessage {
+): AmspRecord {
   const verb = done.status === "completed" ? "finished" : "failed";
   const head = `Background command ${verb}: \`${cmd}\` (process_id ${done.id}) — ${done.detail}`;
   return userText(ms, buildBackgroundTaskDoneMessage(done, `${head}\n\n${output}`), "harness");
@@ -167,7 +219,7 @@ function goalRound(objective: string, round: number, tokensUsed: number): string
 }
 
 /** The goal plugin's stop-hook record: its one line for people and its scalar output. */
-function goalHook(ms: number, round: number, tokensUsed: number, done: boolean): OmniMessage {
+function goalHook(ms: number, round: number, tokensUsed: number, done: boolean): AmspRecord {
   const tokens = `tokens ${tokensUsed} / ${GOAL_BUDGET}`;
   return event(ms, {
     type: "hook",
@@ -206,10 +258,44 @@ export function harnessTranscript(lang: Lang, now: number, ref: ModelRef): Trans
 - Do not rewrite the hooks.md intro.`,
   );
   const checkLinks = (description: string) => ({ cmd: LINKS.cmd, description });
+  const rewriteIntro = L(
+    "顺便把 hooks.md 的导语也改写一下。",
+    "Rewrite the intro of hooks.md while you're at it.",
+  );
+  // The manual compaction's note: the provider's refusal, the user messages abridged to the
+  // request the person interrupted, and the weekly check's last reply.
+  const handoffNote = handoffNoteText(
+    transcribeRequestError("denied", "402 Insufficient Balance"),
+    [rewriteIntro],
+    [
+      transcribeText(
+        L(
+          "坏的还是之前那 3 条，这周没有新坏掉的链接。",
+          "The same three links as before are broken; nothing new broke this week.",
+        ),
+      ),
+    ],
+    traceFile(id, startedAt, 1),
+  );
+  const steer = L("用新的锚点，别用重定向。", "Use the new anchors, not redirects.");
+  const recheck = checkLinks(L("重新检查链接", "Re-check the links"));
+  // The goal's hand-off note: the file the refusal closed opened with the switch's summary,
+  // held the objective and the steering message, and last completed round 2's re-check; the
+  // provider's refusal of the request after it is quoted, so the model does not rebuild it.
+  const refusalNote = handoffNoteText(
+    transcribeRequestError("rejected", TOO_LONG),
+    [summary, objective, steer],
+    [
+      transcribeToolCall("exec_command", "call_round2_links", JSON.stringify(recheck)),
+      transcribeToolCallOutput("call_round2_links", "completed", "211 links checked, 0 broken."),
+    ],
+    traceFile(id, b(741.4), 3),
+  );
 
-  const history: OmniMessage[] = [
+  const history: AmspRecord[] = [
     // ---- The handoff, the prompt and the first run's bootstrap -------------------------------
     meta(a(0), id, ref, IDS.workspace),
+    taskBegin(a(0)),
     userText(
       a(0),
       buildHandoffMessage({
@@ -308,8 +394,10 @@ export function harnessTranscript(lang: Lang, now: number, ref: ModelRef): Trans
     ),
     tokenUsage(a(24.1), 21_600, 8_100),
     requestEnd(a(24.1)),
+    taskEnd(a(24.1)),
 
     // ---- Task: the sync's notice starts it; the link check's failure is steered in -----------
+    taskBegin(a(190)),
     backgroundNotice(
       a(190),
       { kind: "command", id: SYNC.id, status: "completed", detail: "exit code 0" },
@@ -374,8 +462,10 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
     ),
     tokenUsage(a(214.1), 33_900, 9_400),
     requestEnd(a(214.1)),
+    taskEnd(a(214.1)),
 
     // ---- Task: the weekly schedule fires; the first request reconnects once -------------------
+    taskBegin(b(0)),
     userText(
       b(0),
       buildScheduledMessage(
@@ -417,12 +507,11 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
     ),
     tokenUsage(b(47.1), 45_200, 9_800),
     requestEnd(b(47.1)),
+    taskEnd(b(47.1)),
 
     // ---- Task: the person interrupts the reply ------------------------------------------------
-    userText(
-      b(600),
-      L("顺便把 hooks.md 的导语也改写一下。", "Rewrite the intro of hooks.md while you're at it."),
-    ),
+    taskBegin(b(600)),
+    userText(b(600), rewriteIntro),
     requestBegin(b(600.3)),
     assistantText(
       b(607),
@@ -430,12 +519,40 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
         "导语现在先介绍各个钩子点，再引导读者去看",
         "The intro now opens with the hook points and sends readers to",
       ),
-      "aborted",
     ),
     event(b(607.1), { type: "request_end", status: "aborted" }),
     abortEvent(b(607.1)),
+    taskEnd(b(607.1)),
+
+    // ---- A manual compaction the provider refuses: the next context opens on the note ---------
+    event(b(612), {
+      type: "compaction_begin",
+      reason: "manual",
+      mode: "summarize",
+      context: 51_300,
+      turns: 62,
+    }),
+    requestBegin(b(612.2)),
+    event(b(613.4), {
+      type: "request_end",
+      status: "fatal",
+      error_code: "denied",
+      error_message: "402 Insufficient Balance",
+    }),
+    event(b(613.5), {
+      type: "compaction_end",
+      reason: "manual",
+      mode: "summarize",
+      status: "completed",
+      attempt: 1,
+      error_code: "denied",
+      error_message: "402 Insufficient Balance",
+    }),
 
     // ---- Task: the provider refuses the request ----------------------------------------------
+    meta(b(660), id, ref, IDS.workspace),
+    userText(b(660), handoffNote),
+    taskBegin(b(660)),
     userText(
       b(660),
       L(
@@ -447,9 +564,10 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
     event(b(662.8), {
       type: "request_end",
       status: "fatal",
-      error_code: "rejected",
+      error_code: "denied",
       error_message: "402 Insufficient Balance",
     }),
+    taskEnd(b(662.8)),
 
     // ---- The model switch: a summarize compaction, then the next context on the new model -----
     event(b(720), {
@@ -467,6 +585,15 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
         "The next context needs the draft's path, the three broken links and what replaced each upstream, and that the user asked to leave the hooks.md intro alone.",
       ),
     ),
+    // The compaction keeps a record of the conversation in its hand-off folder first: a tool
+    // step of its own, which the row lists beside its thinking.
+    toolCall(b(729), "call_switch_record", "write_file", {
+      file_path: SWITCH_RECORD,
+      content: summary,
+    }),
+    requestEnd(b(729.2)),
+    toolOutput(b(731.7), "call_switch_record", `Created "${SWITCH_RECORD}".`),
+    requestBegin(b(731.9)),
     assistantText(b(741), markerBlock(MARKER_TAGS.summary, summary)),
     tokenUsage(b(741.1), 54_100, 8_900),
     requestEnd(b(741.1)),
@@ -479,7 +606,9 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
     meta(b(741.4), id, SWITCHED_MODEL, IDS.workspace),
 
     // ---- Goal round 1: the objective, the protocol behind it, a steering message inside ------
+    // The switch wrote the summary with the new context's head; the goal's Task opens behind it.
     userText(b(780), buildContextSummaryText(summary)),
+    taskBegin(b(780)),
     userText(b(780), objective),
     userText(b(780), goalRound(objective, 1, 0), "harness"),
     requestBegin(b(780.4)),
@@ -503,17 +632,9 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
     requestEnd(b(789.4)),
     toolOutput(b(789.6), "call_fix_events", "Edited release-0.2.13-draft.md (+1 -1)."),
     toolOutput(b(789.7), "call_fix_matchers", "Edited release-0.2.13-draft.md (+1 -1)."),
-    userText(
-      b(789.8),
-      userSteeringText(L("用新的锚点，别用重定向。", "Use the new anchors, not redirects.")),
-    ),
+    userText(b(789.8), userSteeringText(steer)),
     requestBegin(b(790)),
-    toolCall(
-      b(793),
-      "call_round1_links",
-      "exec_command",
-      checkLinks(L("重新检查链接", "Re-check the links")),
-    ),
+    toolCall(b(793), "call_round1_links", "exec_command", recheck),
     requestEnd(b(793.1)),
     toolOutput(b(821), "call_round1_links", `${BROKEN.sdk}\n211 links checked, 1 broken.`),
     requestBegin(b(821.3)),
@@ -527,8 +648,10 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
     tokenUsage(b(829.1), 79_800, 13_700),
     requestEnd(b(829.1)),
     goalHook(b(829.6), 2, 18_200, false),
+    taskEnd(b(829.6)),
 
     // ---- Goal round 2: injected by the stop hook; the goal ends complete ---------------------
+    taskBegin(b(830)),
     userText(b(830), goalRound(objective, 2, 18_200), "harness"),
     requestBegin(b(830.4)),
     thinking(
@@ -546,21 +669,44 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
     requestEnd(b(836.1)),
     toolOutput(b(836.4), "call_fix_sdk", "Edited release-0.2.13-draft.md (+1 -1)."),
     requestBegin(b(836.7)),
-    toolCall(
-      b(839),
-      "call_round2_links",
-      "exec_command",
-      checkLinks(L("重新检查链接", "Re-check the links")),
-    ),
+    toolCall(b(839), "call_round2_links", "exec_command", recheck),
     requestEnd(b(839.1)),
     toolOutput(b(866), "call_round2_links", "211 links checked, 0 broken."),
+
+    // ---- The gateway refuses the next request: a hand-off with no request, then the resend ----
     requestBegin(b(866.3)),
+    event(b(867.4), {
+      type: "request_end",
+      status: "retryable",
+      error_code: "rejected",
+      error_message: TOO_LONG,
+      attempt: 1,
+      retry_in_ms: 0,
+    }),
+    event(b(867.5), {
+      type: "compaction_begin",
+      reason: "context",
+      mode: "summarize",
+      context: 16_100,
+      turns: 9,
+    }),
+    event(b(867.9), {
+      type: "compaction_end",
+      reason: "context",
+      mode: "summarize",
+      status: "completed",
+      error_code: "rejected",
+      error_message: TOO_LONG,
+    }),
+    meta(b(868), id, SWITCHED_MODEL, IDS.workspace),
+    userText(b(868), refusalNote),
+    requestBegin(b(868.2)),
     toolCall(b(869), "call_goal_done", "edit_file", {
       path: GOAL_FILE,
       old_string: '"status": "active"',
       new_string: '"status": "complete"',
     }),
-    requestEnd(b(869.1)),
+    event(b(869.1), { type: "request_end", status: "completed", attempt: 2 }),
     toolOutput(b(869.4), "call_goal_done", "Edited GOAL.json (+1 -1)."),
     requestBegin(b(869.7)),
     assistantText(
@@ -573,6 +719,7 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
     tokenUsage(b(878.1), 101_400, 15_200),
     requestEnd(b(878.1)),
     goalHook(b(END_SEC), 2, 31_900, true),
+    taskEnd(b(END_SEC)),
   ];
 
   return {
@@ -593,7 +740,7 @@ export function orgDeskTranscript(lang: Lang, now: number, ref: ModelRef): Trans
   const { startedAt } = orgDeskTimeline(now);
   const s = (sec: number) => startedAt + sec * 1000;
   const weekAgo = iso(startedAt - 7 * DAY).slice(0, 10);
-  const sessionMeta: OmniMessage = {
+  const sessionMeta: AmspRecord = {
     timestamp: iso(s(0)),
     type: "session_meta",
     payload: {

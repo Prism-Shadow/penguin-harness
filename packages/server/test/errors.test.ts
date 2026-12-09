@@ -23,12 +23,18 @@
  * - An LLM failure the retry ladder carried is expected under its own code; an exhausted or
  *   fatal one is unexpected, worded from the abort reason, the request's own detail or the
  *   status text in that order; a user's Stop and a completion are not errors.
- * - A command tool's ordinary non-zero exit is information, not an error; a signal, a spawn
- *   failure, a timeout or a missing session manager are recorded; any other tool failure is
- *   expected under the tool's name, legacy spellings included.
+ * - A command that ran is not an error, whatever its exit code or signal (it completes); a
+ *   spawn failure, a timeout or a missing session manager are recorded; any other tool failure
+ *   is expected under the tool's name, and a denial is none.
  * - Parallel and nested (child Session) calls never swap names or reasons, and a child's
  *   failures are attributed to the child Agent and Session.
- * - An abandoned compaction is one unexpected row carrying its attempts and error.
+ * - A compaction that completed without a full summary (its end carries the error pair) is one
+ *   expected row carrying its attempts and why; one whose next context could not be opened, or
+ *   an older core's abandoned one, is one unexpected row; the two never dedup each other. Its
+ *   own failed requests, streamed inside its span, add no LLM row of their own. A hand-off that
+ *   answers a refused request — an ordinary one or the compaction's own — is its own expected
+ *   row naming the window to correct; the refused ordinary request is a retried one, and a
+ *   request the provider will not serve (`denied`) stays a fatal LLM row.
  *
  * Through HTTP (onError):
  * - A business error is expected, an internal one unexpected with a 500, each attributed to
@@ -46,7 +52,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DatabaseSync } from "node:sqlite";
 import {
   abortEvent,
+  approvalDecision,
   assistantText,
+  compactionBegin,
   compactionEnd,
   partialToolCallOutput,
   requestBegin,
@@ -56,21 +64,21 @@ import {
   toolCallOutput,
   withOrigin,
 } from "@prismshadow/penguin-core";
-import type { OmniMessage, StopReason } from "@prismshadow/penguin-core";
+import type { AmspRecord, StopReason } from "@prismshadow/penguin-core";
 import type { ProjectCreateResponse, UsageErrorsPage, UsageResponse } from "../src/api/types.js";
-import { openDatabase } from "../src/db/database.js";
-import { ErrorsRepo } from "../src/db/repos/errors.js";
-import type { ErrorRecordInsert } from "../src/db/repos/errors.js";
-import { HttpError } from "../src/http/errors.js";
+import { openDatabase } from "@prismshadow/penguin-library-db";
+import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
+import type { ErrorRecordInsert } from "@prismshadow/penguin-library-observability/repos/errors";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   DEDUP_KEYS_MAX,
   DEDUP_WINDOW_MS,
   ErrorRecorder,
   MESSAGE_MAX,
-} from "../src/runtime/error-recorder.js";
-import { messagingErrorKind } from "../src/runtime/messaging/error-kind.js";
-import { MessagingConnectionClosedError } from "../src/runtime/messaging/qq-api.js";
-import { StreamErrorWatcher } from "../src/runtime/stream-error-watcher.js";
+} from "@prismshadow/penguin-library-observability/error-recorder";
+import { messagingErrorKind } from "@prismshadow/penguin-library-messaging/error-kind";
+import { MessagingConnectionClosedError } from "@prismshadow/penguin-library-messaging/connector";
+import { StreamErrorWatcher } from "@prismshadow/penguin-library-session/runtime/stream-error-watcher";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
@@ -447,7 +455,7 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
     db.prepare("SELECT * FROM error_records ORDER BY id").all() as Array<Record<string, unknown>>;
 
   /** A legacy stream's abort: prose reason only (cores from before the unified error pair). */
-  function legacyAbort(reason: string): OmniMessage {
+  function legacyAbort(reason: string): AmspRecord {
     const msg = abortEvent();
     delete (msg.payload as { error_code?: string }).error_code;
     (msg.payload as { reason?: string }).reason = reason;
@@ -455,7 +463,7 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
   }
 
   /** Feeds a sequence of messages and finalizes (close: persists any still-pending failure), returning the persisted rows. */
-  function feed(msgs: OmniMessage[]): Array<Record<string, unknown>> {
+  function feed(msgs: AmspRecord[]): Array<Record<string, unknown>> {
     const w = watcher();
     for (const m of msgs) w.observe(m);
     w.close();
@@ -690,112 +698,85 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
 
   const call = (name: string, id: string) => toolCall({ name, arguments: "{}", toolCallId: id });
 
-  it("a command tool's ordinary non-zero exit is not recorded: an exit status is information", () => {
-    // Both command tools end in resultForExit, which maps ANY non-zero exit to `failed`, so
-    // grep finding nothing (exit 1), `test -f` on a missing file, or a diff that differs would
-    // all land in the cost center and bury the real errors. input_command is covered alongside
-    // exec_command because it is how a backgrounded command is polled for its eventual exit —
-    // dropping one but not the other would depend on where the command happened to finish.
-    // Every other tool still records, whatever its output says.
+  it("a command that ran is not recorded, whatever its exit status; a tool that failed is", () => {
+    // Core records a command that ran as completed and puts its exit status in the last note:
+    // grep finding nothing (exit 1) or a process killed by a signal is the command's result,
+    // not the tool's failure. A failed tool still records, whatever its output says.
     const got = feed([
       call("exec_command", "tc-1"),
       toolCallOutput({
         output: "grep: no match\n[exit code: 1]",
         toolCallId: "tc-1",
-        stopReason: "fatal",
+        status: "completed",
       }),
       call("input_command", "tc-2"),
       toolCallOutput({
-        output: "make: *** [build] Error 2\n[exit code: 2]",
+        output: "cc1plus: out of memory\n[terminated by signal SIGKILL]",
         toolCallId: "tc-2",
-        stopReason: "fatal",
+        status: "completed",
       }),
       call("write_file", "tc-3"),
-      toolCallOutput({
-        output: "EACCES\n[exit code: 1]",
-        toolCallId: "tc-3",
-        stopReason: "fatal",
-      }),
+      toolCallOutput({ output: "EACCES", toolCallId: "tc-3", status: "fatal" }),
     ]);
     expect(got.map((r) => r.code)).toEqual(["tool_fatal:write_file"]);
   });
 
-  it("a command tool killed by a signal, or that never spawned, is still recorded", () => {
-    // `failed` from these tools is not only "exited non-zero": an OOM kill or a segfault
-    // (resultForExit's signal branch) and a spawn failure (nonexistent workdir, EMFILE, an
-    // unresolvable shell) are config/environment faults — the recorder's "needs a human"
-    // category — that no amount of Agent self-correction gets around. Only the exit marker
-    // separates them, which is why the rule reads the note rather than the tool name.
+  it("a failed tool whose call was never seen is filed under tool_fatal:unknown", () => {
+    const got = feed([toolCallOutput({ output: "boom", toolCallId: "tc-9", status: "fatal" })]);
+    expect(got.map((r) => [r.code, r.message])).toEqual([["tool_fatal:unknown", "boom"]]);
+  });
+
+  it("a command tool that never spawned is recorded", () => {
+    // A spawn failure (nonexistent workdir, EMFILE, an unresolvable shell) is a config or
+    // environment fault that no amount of Agent self-correction gets around.
     const got = feed([
-      call("exec_command", "tc-1"),
-      toolCallOutput({
-        output: "cc1plus: out of memory\n[terminated by signal SIGKILL]",
-        toolCallId: "tc-1",
-        stopReason: "fatal",
-      }),
       call("input_command", "tc-2"),
       toolCallOutput({
         output: "[spawn error: ENOENT: no such file or directory, posix_spawn '/bin/nope']",
         toolCallId: "tc-2",
-        stopReason: "fatal",
+        status: "fatal",
       }),
     ]);
-    expect(got.map((r) => r.code)).toEqual(["tool_fatal:exec_command", "tool_fatal:input_command"]);
+    expect(got.map((r) => r.code)).toEqual(["tool_fatal:input_command"]);
   });
 
   it("a command tool's timeout and a missing session manager are recorded (neither is an exit)", () => {
-    // Environment finalizes a tool timeout as stop_reason `failed` plus its own note — it never
-    // emits stop_reason "timeout" for these tools — so a hung command surfaces as tool_failed
-    // with no exit marker to drop it. A missing command session manager is a server
-    // misconfiguration and produces no exit marker either.
+    // Environment finalizes a tool timeout as status `fatal` plus its own note, so a hung
+    // command surfaces as tool_fatal.
+    // A missing command session manager is a server misconfiguration.
     const got = feed([
       call("exec_command", "tc-1"),
       toolCallOutput({
         output: "still building…\n[tool timeout: exceeded 60000ms]",
         toolCallId: "tc-1",
-        stopReason: "fatal",
+        status: "fatal",
       }),
       call("input_command", "tc-2"),
       toolCallOutput({
         output: "[input_command unavailable: no command session manager configured]",
         toolCallId: "tc-2",
-        stopReason: "fatal",
+        status: "fatal",
       }),
     ]);
     expect(got.map((r) => r.code)).toEqual(["tool_fatal:exec_command", "tool_fatal:input_command"]);
   });
 
-  it("an exit marker with no cached tool name is dropped, not filed under tool_fatal:unknown", () => {
-    // Only the command tools ever write that marker, so a cache miss (the tool_call evicted, or
-    // never seen) is still that noise — recording it nameless would defeat the exclusion.
-    const got = feed([
-      toolCallOutput({ output: "[exit code: 1]", toolCallId: "tc-1", stopReason: "fatal" }),
-      toolCallOutput({ output: "boom", toolCallId: "tc-2", stopReason: "fatal" }),
-    ]);
-    expect(got.map((r) => [r.code, r.message])).toEqual([["tool_fatal:unknown", "boom"]]);
-  });
-
-  it("a tool fatal → environment + expected, code carries the tool name; legacy failed/timeout spellings still record", () => {
-    const legacyOutput = (args: { output: string; toolCallId: string; stopReason: string }) =>
-      toolCallOutput(args as Parameters<typeof toolCallOutput>[0]);
+  it("a tool fatal → environment + expected, code carries the tool name; a denial is no error", () => {
     const got = feed([
       call("write_file", "tc-1"),
       toolCallOutput({
         output: "EACCES: permission denied\n[tool error] write failed",
         toolCallId: "tc-1",
-        stopReason: "fatal",
+        status: "fatal",
       }),
-      // Traces written before the stop-reason unification spell tool failures failed/timeout.
       call("read_file", "tc-2"),
-      legacyOutput({
-        output: "[tool timeout: exceeded 30000ms]",
+      toolCallOutput({
+        output: "Tool call denied by user.",
         toolCallId: "tc-2",
-        stopReason: "timeout",
+        status: "aborted",
       }),
-      call("edit_file", "tc-3"),
-      legacyOutput({ output: "[tool error] boom", toolCallId: "tc-3", stopReason: "failed" }),
     ]);
-    expect(got).toHaveLength(3);
+    expect(got).toHaveLength(1);
     expect(got[0]).toMatchObject({
       source: "environment",
       kind: "expected", // error fed back to the model; the Agent adjusts on its own — no human needed
@@ -805,8 +786,6 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       session_id: "s1",
     });
     expect(got[0]!.message).toContain("[tool error] write failed"); // the actual error text
-    expect(got[1]).toMatchObject({ code: "tool_timeout:read_file", kind: "expected" });
-    expect(got[2]).toMatchObject({ code: "tool_failed:edit_file", kind: "expected" });
   });
 
   it("tool aborted (denial / user interrupt) and completed are not recorded", () => {
@@ -816,10 +795,10 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
         toolCallOutput({
           output: "Tool call denied by user.",
           toolCallId: "tc-1",
-          stopReason: "aborted",
+          status: "aborted",
         }),
         call("read_file", "tc-2"),
-        toolCallOutput({ output: "ok", toolCallId: "tc-2", stopReason: "completed" }),
+        toolCallOutput({ output: "ok", toolCallId: "tc-2", status: "completed" }),
       ]),
     ).toHaveLength(0);
   });
@@ -829,9 +808,9 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       call("write_file", "tc-1"),
       call("read_file", "tc-2"),
       call("write_file", "tc-3"),
-      toolCallOutput({ output: "boom-2", toolCallId: "tc-2", stopReason: "fatal" }),
-      toolCallOutput({ output: "ok", toolCallId: "tc-3", stopReason: "completed" }),
-      toolCallOutput({ output: "boom-1", toolCallId: "tc-1", stopReason: "fatal" }),
+      toolCallOutput({ output: "boom-2", toolCallId: "tc-2", status: "fatal" }),
+      toolCallOutput({ output: "ok", toolCallId: "tc-3", status: "completed" }),
+      toolCallOutput({ output: "boom-1", toolCallId: "tc-1", status: "fatal" }),
     ]);
     expect(got.map((r) => r.code)).toEqual(["tool_fatal:read_file", "tool_fatal:write_file"]);
     expect(got.map((r) => r.message)).toEqual(["boom-2", "boom-1"]);
@@ -842,10 +821,10 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       call("read_file", "tc-1"), // parent session
       withOrigin(call("write_file", "tc-1"), "session-child"), // sub-session happens to share the same id
       withOrigin(
-        toolCallOutput({ output: "child boom", toolCallId: "tc-1", stopReason: "fatal" }),
+        toolCallOutput({ output: "child boom", toolCallId: "tc-1", status: "fatal" }),
         "session-child",
       ),
-      toolCallOutput({ output: "parent boom", toolCallId: "tc-1", stopReason: "fatal" }),
+      toolCallOutput({ output: "parent boom", toolCallId: "tc-1", status: "fatal" }),
     ]);
     expect(got).toHaveLength(2);
     expect(got[0]).toMatchObject({
@@ -862,7 +841,7 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       toolCallOutput({
         output: `${"x".repeat(2000)}\n[tool error] boom`,
         toolCallId: "tc-1",
-        stopReason: "fatal",
+        status: "fatal",
       }),
     ]);
     const message = got[0]!.message as string;
@@ -876,7 +855,7 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       feed([
         assistantText("normal output"),
         call("write_file", "tc-1"),
-        partialToolCallOutput({ eventType: "stop", toolCallId: "tc-1", stopReason: "fatal" }),
+        partialToolCallOutput({ eventType: "stop", toolCallId: "tc-1" }),
       ]),
     ).toHaveLength(0);
   });
@@ -906,7 +885,7 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       childMeta("session-child", "/data/agents/agent-child/agent_state"),
       withOrigin(call("write_file", "tc-1"), "session-child"),
       withOrigin(
-        toolCallOutput({ output: "child boom", toolCallId: "tc-1", stopReason: "fatal" }),
+        toolCallOutput({ output: "child boom", toolCallId: "tc-1", status: "fatal" }),
         "session-child",
       ),
     ]);
@@ -930,11 +909,11 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       withOrigin(legacyAbort("llm request error: 401 dead key"), "session-child"),
       withOrigin(call("write_file", "tc-9"), "session-child"),
       withOrigin(
-        toolCallOutput({ output: "child tool boom", toolCallId: "tc-9", stopReason: "fatal" }),
+        toolCallOutput({ output: "child tool boom", toolCallId: "tc-9", status: "fatal" }),
         "session-child",
       ),
       call("read_file", "tc-9"), // parent session happens to share the same id
-      toolCallOutput({ output: "parent tool boom", toolCallId: "tc-9", stopReason: "fatal" }),
+      toolCallOutput({ output: "parent tool boom", toolCallId: "tc-9", status: "fatal" }),
       requestEnd("retryable"), // the parent session's LLM failure only wraps up now
       legacyAbort("llm request error: 500 upstream"),
     ]);
@@ -968,10 +947,138 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
 
   // —— Compaction ——
 
-  it("an abandoned compaction records one error row; the message carries attempts and the error", () => {
-    // Issue #170: a compaction is an ordinary LLM request whose failures core retries under
-    // the standard budget — a retryable end means the retries ran out, and the cost
-    // center's row shows how many attempts were spent and what the last failure was.
+  it("a compaction refused by the model hands off: one expected context_refused row naming the window to correct, no LLM row", () => {
+    // The request was refused, so the next context opened with the harness's hand-off note:
+    // the run carried on, nobody has to step in, and the row says what to correct.
+    const got = feed([
+      compactionBegin({ reason: "context", mode: "summarize", context: 190_000, turns: 12 }),
+      requestBegin(),
+      requestEnd("fatal", { errorCode: "rejected", errorMessage: "prompt is too long" }),
+      compactionEnd({
+        reason: "context",
+        mode: "summarize",
+        status: "completed",
+        attempt: 1,
+        errorCode: "rejected",
+        errorMessage: "prompt is too long",
+      }),
+    ]);
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({
+      source: "compaction",
+      kind: "expected",
+      code: "context_refused",
+      message:
+        "the provider refused a request on this context: prompt is too long; it was handed off to a new context from its Trace. Too little room was left under the model's window: check the model's context_window or lower compaction.max_context_length.",
+      project_id: "p1",
+      agent_id: "a1",
+      session_id: "s1",
+    });
+  });
+
+  it("an ordinary request the provider refused, answered by a hand-off: one context_refused row and the request as a retried one, no fatal LLM row", () => {
+    // The refused request is recorded as a retried attempt, the span that follows holds no
+    // request, and the next context's first request is the resend.
+    const got = feed([
+      requestBegin(),
+      requestEnd("completed"),
+      requestBegin(),
+      requestEnd("retryable", {
+        errorCode: "rejected",
+        errorMessage: "prompt is too long",
+        attempt: 1,
+        retryInMs: 0,
+      }),
+      compactionBegin({ reason: "context", mode: "summarize", context: 9_000, turns: 3 }),
+      compactionEnd({
+        reason: "context",
+        mode: "summarize",
+        status: "completed",
+        errorCode: "rejected",
+        errorMessage: "prompt is too long",
+      }),
+      requestBegin(),
+      requestEnd("completed"),
+    ]);
+    expect(got.map((r) => [r.source, r.code, r.kind])).toEqual([
+      ["compaction", "context_refused", "expected"],
+      ["llm", "llm_retried", "expected"],
+    ]);
+    expect(got[0]!.message).toBe(
+      "the provider refused a request on this context: prompt is too long; it was handed off to a new context from its Trace. Too little room was left under the model's window: check the model's context_window or lower compaction.max_context_length.",
+    );
+    expect(got[1]!.message).toBe("prompt is too long");
+  });
+
+  it("a request the provider will not serve (denied) ends the run as a fatal LLM row, no compaction row", () => {
+    const got = feed([
+      requestBegin(),
+      requestEnd("fatal", { errorCode: "denied", errorMessage: "insufficient balance" }),
+    ]);
+    expect(got.map((r) => [r.source, r.code, r.kind])).toEqual([
+      ["llm", "llm_fatal", "unexpected"],
+    ]);
+    expect(got[0]!.message).toBe("llm request error: insufficient balance");
+  });
+
+  it("a degraded completion whose end carries only the error code gives the code as the reason", () => {
+    // The transport ladder ran out on requests that reported no detail of their own.
+    const got = feed([
+      compactionBegin({ reason: "turns", mode: "summarize", context: 900, turns: 40 }),
+      requestBegin(),
+      requestEnd("retryable", { errorCode: "timeout", retryInMs: 2000 }),
+      requestBegin(),
+      requestEnd("retryable", { errorCode: "timeout", attempt: 2 }),
+      compactionEnd({
+        reason: "turns",
+        mode: "summarize",
+        status: "completed",
+        attempt: 2,
+        errorCode: "timeout",
+      }),
+    ]);
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({
+      code: "compaction_degraded",
+      kind: "expected",
+      message:
+        "summarize compaction completed without a full summary after 2 attempts: timeout; the next context opens with a Trace hand-off note.",
+    });
+  });
+
+  it("a compaction whose next context could not be opened is unexpected, and no degraded row dedups it away", () => {
+    // A degraded completion, then a compaction that could not open its next context at all —
+    // the original context is kept, and the trigger still holds: a human has to look.
+    const got = feed([
+      compactionEnd({
+        reason: "context",
+        mode: "summarize",
+        status: "completed",
+        attempt: 1,
+        errorCode: "output_truncated",
+        errorMessage: "the summary was cut off at the output limit",
+      }),
+      compactionEnd({
+        reason: "context",
+        mode: "summarize",
+        status: "fatal",
+        attempt: 1,
+        errorMessage: "no client can be built for the model",
+      }),
+    ]);
+    expect(got.map((r) => [r.code, r.kind])).toEqual([
+      ["compaction_degraded", "expected"],
+      ["compaction_failed", "unexpected"],
+    ]);
+    expect(got[1]!.message).toBe(
+      "summarize compaction failed after 1 attempt: no client can be built for the model; the next context could not be opened; original context kept.",
+    );
+  });
+
+  it("an older core's abandoned compaction records one error row; the message carries attempts and the error", () => {
+    // Issue #170: an older core gave up on a compaction whose retries ran out and ended it
+    // `retryable`, keeping the context; the cost center's row shows how many attempts were
+    // spent and what the last failure was.
     const got = feed([
       compactionEnd({
         reason: "context",
@@ -992,6 +1099,62 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       agent_id: "a1",
       session_id: "s1",
     });
+  });
+
+  it("a compaction's own failed requests are the compaction's: one compaction row, no LLM row", () => {
+    const got = feed([
+      compactionBegin({ reason: "context", mode: "summarize", context: 900, turns: 2 }),
+      requestBegin(),
+      requestEnd("retryable", { errorCode: "timeout", errorMessage: "idle", retryInMs: 2000 }),
+      requestBegin(),
+      requestEnd("retryable", { errorCode: "timeout", errorMessage: "idle", attempt: 2 }),
+      compactionEnd({
+        reason: "context",
+        mode: "summarize",
+        status: "retryable",
+        attempt: 2,
+        errorMessage: "idle",
+      }),
+    ]);
+    expect(got.map((r) => r.source)).toEqual(["compaction"]);
+  });
+
+  it("a compaction call the harness refused is no error; one it ran that failed is", () => {
+    const tc = (name: string, id: string) => toolCall({ name, arguments: "{}", toolCallId: id });
+    const got = feed([
+      compactionBegin({ reason: "context", mode: "summarize", context: 900, turns: 2 }),
+      requestBegin(),
+      tc("exec_command", "c1"),
+      tc("write_file", "c2"),
+      requestEnd("completed"),
+      // Refused by the compaction's tool gate: never put to approval.
+      toolCallOutput({
+        output:
+          "[tool error] only read_file, and write_file/edit_file inside this Session's scratchpad, are available while compacting",
+        toolCallId: "c1",
+        status: "fatal",
+      }),
+      // Approved, run, and failed in the sandbox.
+      approvalDecision("allow", "c2"),
+      toolCallOutput({ output: "[tool error] EACCES", toolCallId: "c2", status: "fatal" }),
+      requestBegin(),
+      tc("write_file", "c3"),
+      requestEnd("completed"),
+      // No tool round is left: refused outright.
+      toolCallOutput({
+        output: "[tool error] the compaction request expects a summary, not tool calls",
+        toolCallId: "c3",
+        status: "fatal",
+      }),
+      requestBegin(),
+      requestEnd("completed"),
+      compactionEnd({ reason: "context", mode: "summarize", status: "completed", attempt: 2 }),
+      // Outside the span an unapproved fatal output is an ordinary tool failure again.
+      tc("read_file", "t1"),
+      toolCallOutput({ output: "[tool error] no such file", toolCallId: "t1", status: "fatal" }),
+    ]);
+    expect(got.map((r) => r.code)).toEqual(["tool_fatal:write_file", "tool_fatal:read_file"]);
+    expect(got[0]!.message).toContain("EACCES");
   });
 
   it("compaction completed / aborted are not errors; fatal and an old-core failed still record", () => {

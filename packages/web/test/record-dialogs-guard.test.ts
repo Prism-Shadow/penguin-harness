@@ -2,40 +2,40 @@
 /**
  * Record dialogs under the settings commit model: the ssh host forms — a new host filled in by
  * hand in the add dialog (features/machines/add-machine-dialog.tsx), and a host's configure
- * dialog (features/machines/ssh-host-dialog.tsx) — the manual Benchmark form
- * (features/benchmark/create-benchmark-modal.tsx), the chat's shortcut editor
- * (features/chat/shortcuts-folder.tsx) and the built-in browser's homepage
- * (features/builtin-browser/homepage-dialog.tsx).
+ * dialog (features/machines/ssh-host-dialog.tsx) — the chat's shortcut editor
+ * (library/session/src/web/chat/saved-prompts.tsx) and the built-in browser's homepage
+ * (plugins/browser-automation/src/web/homepage-dialog.tsx).
  *
  * - The verb waits for what it needs: a new ssh host's name and address, a malformed value — or a
  *   name the page already has — said under its field as it is typed; a change to a configured
- *   host; every required field of a Benchmark and of each of its cases; a homepage entry that
- *   opens another page than the saved one.
+ *   host; a homepage entry that opens another page than the saved one.
  * - A name the ssh config refuses leaves the add dialog open with the typing and the reason under
  *   the name.
- * - Closing with typing — or, in the add dialog, a host ticked — asks first; a blank form, and a
- *   Benchmark whose added case was removed again, close at once.
+ * - Closing with typing — or, in the add dialog, a host ticked — asks first; a blank form closes
+ *   at once.
  * - A shortcut's save waits for its write: a refused one leaves the dialog open with the typing
  *   and the list as it was; a landed one closes it and lists the shortcut. A new shortcut
  *   opened from the composer's text can be saved as it stands, and closes untouched without a
  *   question.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { createElement as h, Fragment } from "react";
-import type { ReactElement } from "react";
+import { createElement as h, Fragment, type ReactElement } from "react";
+
+// The browser reaches the app's own helpers through the plugin face; this hands them over.
+import "../src/web-app/plugin-host";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
+import { en as browserEn } from "../../../plugins/browser-automation/src/web/strings";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
 import type {
   MachineInfo,
   MachinesResponse,
   SshHostResponse,
 } from "@prismshadow/penguin-server/api";
-import { AddMachineDialog } from "../src/features/machines/add-machine-dialog";
-import { SshHostDialog } from "../src/features/machines/ssh-host-dialog";
-import { CreateBenchmarkModal } from "../src/features/benchmark/create-benchmark-modal";
-import { ShortcutsFolder } from "../src/features/chat/shortcuts-folder";
-import { HomepageDialog } from "../src/features/builtin-browser/homepage-dialog";
+import { AddMachineDialog } from "@prismshadow/penguin-library-machine/web/add-machine-dialog";
+import { SshHostDialog } from "@prismshadow/penguin-library-machine/web/ssh-host-dialog";
+import { SavedPrompts } from "@prismshadow/penguin-library-session/web/chat/saved-prompts";
+import { HomepageDialog } from "../../../plugins/browser-automation/src/web/homepage-dialog";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 import {
   button,
@@ -70,6 +70,7 @@ describe("record dialogs", () => {
       machineId: null,
       local: false,
       connection: null,
+      socket: null,
       api: null,
       status: null,
       root: "$HOME/.penguin/data",
@@ -198,50 +199,6 @@ describe("record dialogs", () => {
     });
   });
 
-  describe("the manual Benchmark form", () => {
-    const b = en.benchmark;
-
-    async function openCreate() {
-      stubFetch(() => apiError(404, "not_found"));
-      const onClose = vi.fn();
-      await mount(
-        withPrompt(
-          h(CreateBenchmarkModal, { open: true, onClose, projectId: "p1", onCreated: () => {} }),
-        ),
-      );
-      return onClose;
-    }
-
-    it("waits for every required field of the form and of its case", async () => {
-      await openCreate();
-      expect(button(b.createSubmit).disabled).toBe(true);
-      await type(field(b.titleField), "Docs QA");
-      await type(field(b.idField), "docs-qa");
-      await type(field(b.caseSlugField), "install");
-      await type(field(b.caseTitleField), "Install steps");
-      await type(field(b.caseStatementField), "Explain how to install.");
-      expect(button(b.createSubmit).disabled).toBe(true);
-      await type(field(b.caseRubricField), "Names every step.");
-      expect(button(b.createSubmit).disabled).toBe(false);
-    });
-
-    it("asks before Cancel drops a typed case, and closes once an added case is removed again", async () => {
-      const onClose = await openCreate();
-      await type(field(b.caseStatementField), "Explain how to install.");
-      await click(button(en.common.cancel));
-      expect(promptOpen()).toBe(true);
-      await click(button(en.common.keepEditing));
-      await type(field(b.caseStatementField), "");
-
-      await click(button(b.addCase));
-      expect(document.querySelectorAll(`button[aria-label="${b.removeCase}"]`)).toHaveLength(2);
-      await click(document.querySelectorAll(`button[aria-label="${b.removeCase}"]`)[0]!);
-      await click(button(en.common.cancel));
-      expect(promptOpen()).toBe(false);
-      expect(onClose).toHaveBeenCalledTimes(1);
-    });
-  });
-
   describe("the shortcut editor", () => {
     const s = en.chat.shortcuts;
 
@@ -267,13 +224,12 @@ describe("record dialogs", () => {
       };
     }
 
-    async function openFolder() {
+    async function openShortcuts() {
       const server = prefsServer();
       await mount(
         withPrompt(
-          h(ShortcutsFolder, {
-            open: true,
-            onOpen: () => {},
+          h(SavedPrompts, {
+            locale: "en",
             readComposerText: () => "Summarize the diff",
             onFill: () => {},
           }),
@@ -283,8 +239,27 @@ describe("record dialogs", () => {
       return server;
     }
 
+    it("reloads saved shortcuts before allowing edits when the initial read fails", async () => {
+      const stored = { id: "sc-notes", title: "Notes", prompt: "Summarize my notes" };
+      let reads = 0;
+      stubFetch((req) => {
+        expect(req.path).toBe("/api/me/prefs");
+        expect(req.method).toBe("GET");
+        return ++reads === 1
+          ? apiError(500, "internal")
+          : json({ prefs: { draftShortcuts: [stored] } });
+      });
+      await mount(h(SavedPrompts, { locale: "en", readComposerText: () => "", onFill: () => {} }));
+      await waitFor(() => hasButton(s.retry));
+      expect(hasButton(s.new)).toBe(false);
+      expect(hasButton(s.manage)).toBe(false);
+      await click(button(s.retry));
+      await waitFor(() => hasButton(stored.title));
+      expect(hasButton(s.manage)).toBe(true);
+    });
+
     it("keeps the dialog and the typing when the write is refused, and lists the shortcut once it lands", async () => {
-      const server = await openFolder();
+      const server = await openShortcuts();
       await click(button(s.new));
       await type(field(s.titleLabel), "Diff summary");
       server.refuseNext();
@@ -300,7 +275,7 @@ describe("record dialogs", () => {
     });
 
     it("saves a new shortcut as the composer filled it, and closes it untouched without a question", async () => {
-      await openFolder();
+      await openShortcuts();
       await click(button(s.new));
       expect(button(en.common.save).disabled).toBe(false);
       await pressEscape();
@@ -315,7 +290,7 @@ describe("record dialogs", () => {
   });
 
   describe("the homepage", () => {
-    const bb = en.builtinBrowser;
+    const bb = browserEn.builtinBrowser;
 
     it("waits for an entry that opens another page than the saved one, and asks before Esc drops it", async () => {
       stubFetch(() => apiError(404, "not_found"));

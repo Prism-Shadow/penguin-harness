@@ -28,8 +28,8 @@
  * Docs: /docs/tools § "Execution contract".
  */
 import path from "node:path";
-import { partialToolCallOutput, toolCallOutput, userText } from "../omnimessage/index.js";
-import type { McpServerConnectResult, OmniMessage, StopReason } from "../omnimessage/index.js";
+import { partialToolCallOutput, toolCallOutput, userText } from "@prismshadow/amsp/records";
+import type { McpServerConnectResult, AmspRecord, ToolStatus } from "@prismshadow/amsp/records";
 import type {
   ApproveFn,
   BackgroundCommandInfo,
@@ -46,6 +46,7 @@ import type {
   ToolConfig,
   ToolDefinition,
   ToolDetachResult,
+  ToolCallListing,
   ToolExecutionRequest,
   ToolPermission,
   VisionDescriberService,
@@ -57,7 +58,7 @@ import { lazyToolFs, localFsPort } from "./tools/fs-port.js";
 import type { ToolFs } from "./tools/fs-port.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
-import { ManagedSubagentSession, SubagentSessionManager } from "./tools/subagent/index.js";
+import { SubagentSessionManager } from "./tools/subagent/index.js";
 import {
   TRUNCATED_TOOL_OUTPUT_FILE_LIMIT_BYTES,
   TruncatedToolOutputArchive,
@@ -77,6 +78,39 @@ const TOOL_ABORTED_NOTE = "[interrupted: tool aborted by user]";
 
 /** Placeholder marker used when a tool produces no output at all (tool_call_output content is never empty). */
 const TOOL_EMPTY_NOTE = "[no output]";
+
+/** Primary target keys inspected on tool call arguments to summarize what a running call is acting on. */
+const DETAIL_ARG_KEYS = [
+  "cmd",
+  "command",
+  "file_path",
+  "path",
+  "process_id",
+  "subagent_id",
+  "url",
+  "query",
+] as const;
+
+function extractToolCallMeta(args: Record<string, unknown>): {
+  detail?: string;
+  description?: string;
+} {
+  let detail: string | undefined;
+  for (const key of DETAIL_ARG_KEYS) {
+    const val = args[key];
+    if (typeof val === "string" && val.trim().length > 0) {
+      detail = val.trim();
+      break;
+    }
+  }
+  const rawDesc = args["description"];
+  const description =
+    typeof rawDesc === "string" && rawDesc.trim().length > 0 ? rawDesc.trim() : undefined;
+  return {
+    ...(detail !== undefined ? { detail } : {}),
+    ...(description !== undefined ? { description } : {}),
+  };
+}
 
 /**
  * Explanation for a failed argument JSON parse. The normal pipeline never reaches this: bad
@@ -215,7 +249,7 @@ export class Environment implements EnvironmentInterface {
       // the single consumer via setBackgroundTaskListener (events before that are buffered).
       backgroundDone: (event: BackgroundTaskDoneEvent) => this.emitBackgroundDone(event),
       // Live-forwarded background-subagent messages, same single-consumer pattern.
-      backgroundForward: (msg: OmniMessage) => this.emitBackgroundForward(msg),
+      backgroundForward: (msg: AmspRecord) => this.emitBackgroundForward(msg),
     };
     this.equip(config.toolConfig);
     this.mcp = this.newMcpProvider(config.toolConfig.mcpServers, config.vault ?? {});
@@ -331,16 +365,17 @@ export class Environment implements EnvironmentInterface {
   }
 
   /** Releases runtime resources held by Environment: finalizes all managed background sessions (command and subagent), closes MCP clients (stdio server processes included) and stops the file tools' sandboxed helper. Idempotent. */
-  dispose(): void {
+  dispose(): Promise<void> {
     // Suppress completion reports first: dispose kills the remaining background sessions, and
     // their exits must not masquerade as task completions after the Session has ended.
     this.bgDisposed = true;
     this.bgBuffer = [];
     this.bgFwdBuffer = [];
     this.commandSessions.dispose();
-    this.subagentSessions.dispose();
+    const settled = this.subagentSessions.dispose();
     this.mcp?.closeQuietly();
     this.fsHost.dispose();
+    return settled;
   }
 
   // Background completion reports: a single listener (the owning Session), with events fired
@@ -374,17 +409,17 @@ export class Environment implements EnvironmentInterface {
 
   // Live-forwarded background-subagent messages: same single-listener + buffer-until-attach
   // pattern as the completion reports above.
-  private bgFwdListener: ((msg: OmniMessage) => void) | null = null;
-  private bgFwdBuffer: OmniMessage[] = [];
+  private bgFwdListener: ((msg: AmspRecord) => void) | null = null;
+  private bgFwdBuffer: AmspRecord[] = [];
 
-  private emitBackgroundForward(msg: OmniMessage): void {
+  private emitBackgroundForward(msg: AmspRecord): void {
     if (this.bgDisposed) return;
     if (this.bgFwdListener) this.bgFwdListener(msg);
     else this.bgFwdBuffer.push(msg);
   }
 
   /** Attaches the single background-message listener, flushing buffered messages (see EnvironmentInterface). */
-  setBackgroundMessageListener(listener: (msg: OmniMessage) => void): void {
+  setBackgroundMessageListener(listener: (msg: AmspRecord) => void): void {
     this.bgFwdListener = listener;
     const buffered = this.bgFwdBuffer;
     this.bgFwdBuffer = [];
@@ -411,7 +446,10 @@ export class Environment implements EnvironmentInterface {
     );
   }
 
-  /** Whether a managed subagent session is mid-round (see EnvironmentInterface.hasRunningBackgroundSubagents). */
+  disposeSubagents(): Promise<void> {
+    return this.subagentSessions.dispose();
+  }
+
   hasRunningBackgroundSubagents(): boolean {
     return this.subagentSessions.hasRunning();
   }
@@ -425,7 +463,7 @@ export class Environment implements EnvironmentInterface {
    * Host-initiated message to one child session — a user's input on the child, whatever its
    * state: steering mid-run, a follow-up run when idle, a revival through the runner when the
    * session is no longer live (see EnvironmentInterface.sendToBackgroundSubagent). Converges
-   * on the same managed-session channel input_subagent uses, taking the same OmniMessage list;
+   * on the same managed-session channel input_subagent uses, taking the same AmspRecord list;
    * the caller's messages carry no sender (human origin), unlike the model path's
    * "parent_agent" — and they reach both branches unchanged, so a steered round and a started
    * round record the same author. The child runs every round at its own context's thinking
@@ -433,7 +471,7 @@ export class Environment implements EnvironmentInterface {
    */
   async sendToBackgroundSubagent(
     childSessionId: string,
-    messages: OmniMessage[],
+    messages: AmspRecord[],
     opts?: SubagentMessageOptions,
   ): Promise<SubagentMessageOutcome> {
     const session = this.subagentSessions.bySessionId(childSessionId);
@@ -459,7 +497,7 @@ export class Environment implements EnvironmentInterface {
    */
   private async resumeAndRun(
     childSessionId: string,
-    messages: OmniMessage[],
+    messages: AmspRecord[],
     opts?: SubagentMessageOptions,
   ): Promise<SubagentMessageOutcome> {
     const agentId = opts?.resume?.agentId;
@@ -469,17 +507,12 @@ export class Environment implements EnvironmentInterface {
     }
     // Same admission rule as a spawn: never evict a running child to make room.
     if (!this.subagentSessions.makeRoom()) return "busy";
-    let session: ManagedSubagentSession;
-    try {
-      session = new ManagedSubagentSession(
-        await runner.resume({ agentId, sessionId: childSessionId }),
-        { resumeAgentId: agentId },
-      );
-    } catch {
-      return "gone"; // No trace to resume from, or the agent is gone: nothing to revive.
-    }
-    this.subagentSessions.track(session);
-    this.subagentSessions.register(session);
+    const session = await this.subagentSessions
+      .restore({ sessionId: childSessionId, agentId }, runner, opts?.resume?.subagentId)
+      .catch(() => null);
+    if (!session) return "gone";
+    if (session.steer(messages)) return "steered";
+    if (session.running) return "busy";
     this.attachHostTap(session);
     try {
       // Host-initiated like the started path: no completion notice at the parent.
@@ -490,12 +523,36 @@ export class Environment implements EnvironmentInterface {
     return "resumed";
   }
 
+  setSubagentResolver(resolve: import("../interfaces/index.js").SubagentResolver): void {
+    this.subagentSessions.resolveHistorical = resolve;
+  }
+
   /** Host-initiated abort of one child session's current run (see EnvironmentInterface.abortBackgroundSubagentRun). */
   abortBackgroundSubagentRun(childSessionId: string): boolean {
     const session = this.subagentSessions.bySessionId(childSessionId);
-    if (!session) return false;
+    if (!session) return this.subagentSessions.abortNestedRun(childSessionId);
     this.attachHostTap(session);
     return session.abortRun();
+  }
+
+  /** Executing tool calls of one live subagent child session. */
+  listSubagentToolCalls(childSessionId: string): ToolCallListing[] {
+    return this.subagentSessions.listToolCalls(childSessionId);
+  }
+
+  /** Background command processes owned by one live subagent child session. */
+  listSubagentBackgroundCommands(childSessionId: string): BackgroundCommandInfo[] {
+    return this.subagentSessions.listBackgroundCommands(childSessionId);
+  }
+
+  /** Kills one background command process of one live subagent child session. */
+  killSubagentBackgroundCommand(childSessionId: string, processId: string): boolean {
+    return this.subagentSessions.killBackgroundCommand(childSessionId, processId);
+  }
+
+  /** Detaches one executing tool call of one live subagent child session. */
+  detachSubagentToolCall(childSessionId: string, toolCallId: string): ToolDetachResult {
+    return this.subagentSessions.detachToolCall(childSessionId, toolCallId);
   }
 
   /** Host-initiated pin of one live child session's thinking level (see EnvironmentInterface.setBackgroundSubagentThinkingLevel). */
@@ -515,8 +572,12 @@ export class Environment implements EnvironmentInterface {
 
   /** Attaches the host's session-lifetime fallback approval sink for child sessions (see EnvironmentInterface.setSubagentApprovalFallback). */
   setSubagentApprovalFallback(approve: ApproveFn): void {
-    this.subagentSessions.setApprovalFallback((toolCall) =>
-      this.bgDisposed ? Promise.resolve("deny") : approve(toolCall),
+    this.subagentSessions.setApprovalFallback((toolCall, context) =>
+      this.bgDisposed
+        ? Promise.resolve("deny")
+        : context === undefined
+          ? approve(toolCall)
+          : approve(toolCall, context),
     );
   }
 
@@ -528,7 +589,7 @@ export class Environment implements EnvironmentInterface {
    */
   private attachHostTap(session: {
     hasMessageTap: boolean;
-    setMessageTap(tap: (msg: OmniMessage) => void): void;
+    setMessageTap(tap: (msg: AmspRecord) => void): void;
   }): void {
     if (session.hasMessageTap) return;
     session.setMessageTap((msg) => this.emitBackgroundForward(msg));
@@ -547,7 +608,18 @@ export class Environment implements EnvironmentInterface {
    * has no background form still gets an entry, so the registry can tell "nothing is running"
    * apart from "that tool cannot be detached".
    */
-  private readonly inFlight = new Map<string, { detach: AbortController; detachable: boolean }>();
+  private readonly inFlight = new Map<
+    string,
+    {
+      detach: AbortController;
+      detachable: boolean;
+      name: string;
+      startedAtMs: number;
+      args: Record<string, unknown>;
+      pid?: number | null;
+      subagentSessionId?: string;
+    }
+  >();
 
   /**
    * Asks one executing call to continue as a background task (see
@@ -561,6 +633,25 @@ export class Environment implements EnvironmentInterface {
     if (!entry.detachable) return "not_detachable";
     entry.detach.abort();
     return "detached";
+  }
+
+  /**
+   * The calls currently executing (EnvironmentInterface.listToolCalls): what a task monitor
+   * reads. Order is unspecified — the registry is a map; a render layer orders by its own key.
+   * Argument metadata (`detail`, `description`) is extracted lazily here so normal tool execution
+   * pays zero overhead when no task monitor is reading.
+   */
+  listToolCalls(): ToolCallListing[] {
+    return [...this.inFlight.entries()].map(([toolCallId, entry]) => ({
+      toolCallId,
+      name: entry.name,
+      startedAtMs: entry.startedAtMs,
+      ...extractToolCallMeta(entry.args),
+      ...(entry.pid !== undefined ? { pid: entry.pid } : {}),
+      ...(entry.subagentSessionId !== undefined
+        ? { subagentSessionId: entry.subagentSessionId }
+        : {}),
+    }));
   }
 
   /**
@@ -612,14 +703,14 @@ export class Environment implements EnvironmentInterface {
    * `tool_call_output`; nested messages carrying origin pass through unchanged. Dispatches by
    * looking up the tool name; any exception collapses into an explanatory output — never throws.
    *
-   * The priority for deciding stop_reason is: user interruption > timeout > tool throw > tool
-   * self-report. Interruption is determined by the `signal` held by Environment, and is
-   * compatible with both a tool self-reporting aborted and an AbortError raised by the
+   * The priority for deciding the result's status is: user interruption > timeout > tool
+   * throw > tool self-report. Interruption is determined by the `signal` held by Environment,
+   * and is compatible with both a tool self-reporting aborted and an AbortError raised by the
    * interruption. An internal abort raised by a timeout does not count as a user interruption —
    * it's finalized as failed, with the timeout reason written into the output.
    * Docs: /docs/tools § "Execution contract".
    */
-  async *executeTool(request: ToolExecutionRequest): AsyncGenerator<OmniMessage> {
+  async *executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord> {
     const payload = request.toolCall.payload;
     // tool_call_id is passed through unchanged, so context_engine and the LLM can associate the
     // request with its result.
@@ -667,7 +758,13 @@ export class Environment implements EnvironmentInterface {
     // (see detachToolCall). Kept separate from `ac`: that signal means "stop", this one means
     // "hand your work back and let the turn close".
     const detachCtrl = new AbortController();
-    this.inFlight.set(toolCallId, { detach: detachCtrl, detachable: tool.detachable === true });
+    this.inFlight.set(toolCallId, {
+      detach: detachCtrl,
+      detachable: tool.detachable === true,
+      name,
+      startedAtMs: Date.now(),
+      args,
+    });
     let timedOut = false;
     const timer =
       timeoutMs > 0
@@ -696,7 +793,7 @@ export class Environment implements EnvironmentInterface {
     let withheld = ""; // Rolling buffer of text past the head window (<= withheldCapacity)
     let contentLen = 0; // Total length of content produced by the tool (including evicted parts)
     let toolOutput: string | null = null; // Fallback: content basis when the tool produces a full message itself
-    let selfReported: StopReason | undefined; // Tool's self-reported stop reason (return value takes priority over the full message)
+    let selfReported: ToolStatus | undefined; // Tool's self-reported status (return value takes priority over the full message)
     let selfNote: string | null = null; // Tool's self-reported end marker (e.g. exit code), appended outside truncation
     let selfImages: string[] | undefined; // Tool's self-reported images (data URL), carried via a single streamed delta and the full message
     let thrown: unknown = null;
@@ -712,6 +809,14 @@ export class Environment implements EnvironmentInterface {
       // The file system a file tool works through, decided from the Session's confiner
       // when the tool first touches a file (see fileSystem below).
       fs: lazyToolFs(() => this.fileSystem()),
+      onSpawnPid: (pid) => {
+        const entry = this.inFlight.get(toolCallId);
+        if (entry) entry.pid = pid;
+      },
+      onSubagentSession: (subagentSessionId) => {
+        const entry = this.inFlight.get(toolCallId);
+        if (entry) entry.subagentSessionId = subagentSessionId;
+      },
       // Pass through the parent's approve callback (run_subagent uses it so the child Session
       // inherits the parent's approval mode; other tools ignore it).
       ...(request.approve ? { approve: request.approve } : {}),
@@ -721,7 +826,7 @@ export class Environment implements EnvironmentInterface {
         const res = await gen.next();
         if (res.done) {
           const result: ToolResult | void = res.value;
-          if (result?.stopReason) selfReported = result.stopReason;
+          if (result?.status) selfReported = result.status;
           if (result?.note) selfNote = result.note;
           if (result?.images && result.images.length > 0) selfImages = result.images;
           break;
@@ -734,7 +839,7 @@ export class Environment implements EnvironmentInterface {
         const p = out.payload as {
           type?: string;
           event_type?: string;
-          stop_reason?: string;
+          status?: string;
           output?: string;
         };
         if (p.type === "partial_tool_call_output") {
@@ -797,7 +902,7 @@ export class Environment implements EnvironmentInterface {
             }
           }
         } else if (p.type === "tool_call_output") {
-          // Fallback: if the tool still produces a full message, use it as the basis for content and stop reason (not needed under the new contract).
+          // Fallback: if the tool still produces a full message, use it as the basis for content and status (not needed under the new contract).
           toolOutput = p.output ?? "";
           if (
             maxOutputLength > 0 &&
@@ -811,8 +916,8 @@ export class Environment implements EnvironmentInterface {
             // also becomes the recovery basis instead of any deltas it happened to emit.
             archiveCapture.replace(toolOutput);
           }
-          if (selfReported === undefined && p.stop_reason) {
-            selfReported = p.stop_reason as StopReason;
+          if (selfReported === undefined && p.status) {
+            selfReported = p.status as ToolStatus;
           }
         } else {
           // Other message types without origin: protocol misuse, ignore and warn (keep the parent stream clean).
@@ -872,7 +977,7 @@ export class Environment implements EnvironmentInterface {
       archiveCapture?.cancel();
     }
 
-    let stopReason: StopReason;
+    let status: ToolStatus;
     const notes: string[] = [];
     if (truncated) {
       if (archiveResult?.status === "saved") {
@@ -896,18 +1001,18 @@ export class Environment implements EnvironmentInterface {
       notes.push(selfNote);
     }
     if (aborted) {
-      stopReason = "aborted";
+      status = "aborted";
       notes.push(TOOL_ABORTED_NOTE);
     } else if (timedOut) {
       // A tool timeout or error is definitive for this call — nothing in the harness
       // retries a tool, so the result is fed back to the model as fatal.
-      stopReason = "fatal";
+      status = "fatal";
       notes.push(`[tool timeout: exceeded ${timeoutMs}ms]`);
     } else if (thrown != null) {
-      stopReason = "fatal";
+      status = "fatal";
       notes.push(`[tool error] ${thrown instanceof Error ? thrown.message : String(thrown)}`);
     } else {
-      stopReason = selfReported ?? "completed";
+      status = selfReported ?? "completed";
     }
     // The tool's reply must never be empty: an empty tool_result leaves the model unable to
     // tell "silent success" apart from "call failed", and some Providers outright reject empty
@@ -941,23 +1046,23 @@ export class Environment implements EnvironmentInterface {
     // "streamed concatenation == full message" the same way text does (truncation only applies
     // to text, never touches images).
     // Only carried on normal completion; interruption/timeout/error paths carry no images, to keep finalization simple.
-    const images = stopReason === "completed" ? selfImages : undefined;
+    const images = status === "completed" ? selfImages : undefined;
     if (images) {
       yield partialToolCallOutput({ eventType: "delta", toolCallId, images });
     }
-    yield partialToolCallOutput({ eventType: "stop", toolCallId, stopReason });
+    yield partialToolCallOutput({ eventType: "stop", toolCallId });
     yield toolCallOutput({
       output: fullOutput,
       toolCallId,
-      stopReason,
+      status,
       ...(images ? { images } : {}),
     });
   }
 }
 
 /** Upfront failure (unknown tool/argument parse failure): delta(explanation) -> stop -> full failed output (start already emitted by the caller). */
-function* emitFailure(toolCallId: string, message: string): Generator<OmniMessage> {
+function* emitFailure(toolCallId: string, message: string): Generator<AmspRecord> {
   yield partialToolCallOutput({ eventType: "delta", output: message, toolCallId });
-  yield partialToolCallOutput({ eventType: "stop", toolCallId, stopReason: "fatal" });
-  yield toolCallOutput({ output: message, toolCallId, stopReason: "fatal" });
+  yield partialToolCallOutput({ eventType: "stop", toolCallId });
+  yield toolCallOutput({ output: message, toolCallId, status: "fatal" });
 }

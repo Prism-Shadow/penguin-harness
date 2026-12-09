@@ -6,7 +6,7 @@ description: The terms PenguinHarness uses, grouped by topic, each with a link t
 PenguinHarness uses a small set of terms with specific meanings. This page defines them, grouped by topic, and each entry links to the page that covers the term in depth.
 
 - [How work is organized](#how-work-is-organized): Project, agent, Agent State, Workspace, data root
-- [How work runs](#how-work-runs): Session, Task, Trace, OmniMessage, approval mode, subagent
+- [How work runs](#how-work-runs): Session, Task, Trace, AMSP record, approval mode, subagent
 - [What an agent can use](#what-an-agent-can-use): tools, Skill, plugin, hook package, MCP server, memory, Vault, scheduled task
 - [How agents improve](#how-agents-improve): Benchmark, case, evaluation, optimization, version, snapshot
 - [Models](#models): provider, model, thinking level, Token
@@ -16,7 +16,7 @@ PenguinHarness uses a small set of terms with specific meanings. This page defin
 
 ### Project
 
-A Project is the top-level unit that groups agents. It holds the model table and credentials its agents use, and its Benchmarks. Every user starts with an initial Project and can create more, and several users can share a Project.
+A Project is the top-level unit that groups agents. It holds the model table and credentials its agents use. Every user starts with an initial Project and can create more, and several users can share a Project.
 
 See [Web App](/web-app).
 
@@ -28,7 +28,7 @@ See [Agents](/agents).
 
 ### Agent State
 
-Agent State is an agent's persistent directory, `agent_state/`. It holds the agent's configuration (`system_config.yaml`), its editable prompt file `AGENTS.md`, tool and MCP server settings, Skills, hook packages, memory, Vault and scheduled tasks. An agent's behavior lives entirely in these files: you can change it by editing them, and so can another agent.
+Agent State is an agent's persistent directory, `agent_state/`. It holds the agent's configuration (`system_config.yaml`), its editable prompt file `AGENTS.md`, tool and MCP server settings, Skills, hook packages, workbenches, memory, Vault and scheduled tasks. An agent's behavior lives entirely in these files: you can change it by editing them, and so can another agent.
 
 See [Configuration Reference](/configuration).
 
@@ -64,11 +64,11 @@ A Trace is the record of a Session: every message, tool call, approval decision 
 
 See [Sessions & Traces](/sessions-and-traces).
 
-### OmniMessage
+### AMSP record
 
-OmniMessage is the single message format PenguinHarness uses everywhere: the SDK streams it, the Trace stores it, and the engine works with it internally. Marketing materials also call it Penguin Message; the documentation uses OmniMessage.
+An AMSP record is one message of the single format PenguinHarness uses everywhere: the SDK streams records, the Trace stores them, and the engine works with them internally. AMSP is the stream they travel on. Marketing materials also call a record a Penguin Message; the documentation says AMSP record.
 
-See [The OmniMessage Protocol](/omni-message).
+See [AMSP Records](/amsp-records).
 
 ### Approval mode
 
@@ -136,9 +136,9 @@ See [Scheduled tasks](/schedules).
 
 ### Benchmark
 
-A Benchmark is a set of cases that measures how well an agent handles a kind of work. It belongs to the Project, not to one agent, so it can evaluate any agent in the Project.
+A Benchmark is a set of cases that measures how well an agent handles a kind of work. It is kept in the Self-Evolution Workbench of an agent, the default agent's unless you install the workbench elsewhere, and it can evaluate any agent in the Project.
 
-See [Evaluation Center](/evaluation-center).
+See [Self-Evolution Workbench](/self-evolution-workbench).
 
 ### Case
 
@@ -150,7 +150,7 @@ See [Self-Improvement](/self-improvement#benchmark-storage).
 
 An evaluation runs an agent through every case of a Benchmark, a set number of times per case, and records the scores, cost and duration on the Benchmark's scoreboard. Scores are comparable only when the agent, the model and the thinking level are the same.
 
-See [Evaluation Center](/evaluation-center).
+See [Self-Evolution Workbench](/self-evolution-workbench).
 
 ### Optimization
 

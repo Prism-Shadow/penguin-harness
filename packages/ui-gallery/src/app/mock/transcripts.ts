@@ -1,5 +1,5 @@
 /**
- * The demo conversations as OmniMessage transcripts, in both languages, plus the scripted
+ * The demo conversations as record transcripts, in both languages, plus the scripted
  * reply a sent message streams. Every message is built by the small builders below, so the
  * envelopes (timestamps, roles, stop reasons) are always well-formed, and the running states
  * the gallery exists to show are set up the way the server produces them:
@@ -9,9 +9,9 @@
  * - an open `partial_text` fragment, carried the same way, is a reply streaming in;
  * - a tool call the stream has escalated with `approval_request` is waiting on a human.
  */
-import type { GoalServerEvent } from "@prismshadow/penguin-server/api";
+import type { ApprovalReason, GoalServerEvent } from "@prismshadow/penguin-server/api";
 import { IDS } from "./ids";
-import type { Lang, OmniMessage, PayloadOf, ToolCallMessage } from "./types";
+import type { Lang, AmspRecord, PayloadOf, ThinkingLevel, ToolCallMessage } from "./types";
 
 // ---------------------------------------------------------------------------------------------
 // Builders
@@ -22,9 +22,9 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const model = <T extends PayloadOf<"text" | "thinking" | "tool_call" | "tool_call_output">>(
   ms: number,
   payload: T,
-): OmniMessage => ({ timestamp: iso(ms), type: "model_msg", payload });
+): AmspRecord => ({ timestamp: iso(ms), type: "model_msg", payload });
 
-export const event = (ms: number, payload: OmniMessage["payload"]): OmniMessage => ({
+export const event = (ms: number, payload: AmspRecord["payload"]): AmspRecord => ({
   timestamp: iso(ms),
   type: "event_msg",
   payload,
@@ -40,7 +40,7 @@ export const meta = (
   ref: { provider: string; modelId: string; contextWindow: number },
   workspace: string,
   who: { agentId?: string; systemPrompt?: string; source?: "user" | "subagent" | "cli" } = {},
-): OmniMessage => ({
+): AmspRecord => ({
   timestamp: iso(ms),
   type: "session_meta",
   payload: {
@@ -63,16 +63,13 @@ export const userText = (
   ms: number,
   text: string,
   sender?: "harness" | "server" | "parent_agent",
-): OmniMessage => model(ms, { type: "text", role: "user", text, ...(sender ? { sender } : {}) });
+): AmspRecord => model(ms, { type: "text", role: "user", text, ...(sender ? { sender } : {}) });
 
-export const assistantText = (
-  ms: number,
-  text: string,
-  stopReason: "completed" | "aborted" = "completed",
-): OmniMessage => model(ms, { type: "text", role: "assistant", text, stop_reason: stopReason });
+export const assistantText = (ms: number, text: string): AmspRecord =>
+  model(ms, { type: "text", role: "assistant", text });
 
-export const thinking = (ms: number, text: string): OmniMessage =>
-  model(ms, { type: "thinking", role: "assistant", thinking: text, stop_reason: "completed" });
+export const thinking = (ms: number, text: string): AmspRecord =>
+  model(ms, { type: "thinking", role: "assistant", thinking: text });
 
 export const toolCall = (
   ms: number,
@@ -88,25 +85,31 @@ export const toolCall = (
     name,
     arguments: JSON.stringify(args),
     tool_call_id: id,
-    stop_reason: "completed",
   },
 });
 
-export const toolOutput = (ms: number, id: string, output: string): OmniMessage =>
+export const toolOutput = (ms: number, id: string, output: string): AmspRecord =>
   model(ms, {
     type: "tool_call_output",
     role: "user",
     output,
     tool_call_id: id,
-    stop_reason: "completed",
+    status: "completed",
   });
 
-export const requestBegin = (ms: number): OmniMessage => event(ms, { type: "request_begin" });
+/** A Task's start and end: the pair the Session writes around each Task (none around a switch). */
+export const taskBegin = (ms: number): AmspRecord => event(ms, { type: "task_begin" });
 
-export const requestEnd = (ms: number): OmniMessage =>
+export const taskEnd = (ms: number): AmspRecord => event(ms, { type: "task_end" });
+
+/** A request's start, at the thinking level it went out at when the transcript says one. */
+export const requestBegin = (ms: number, level?: ThinkingLevel): AmspRecord =>
+  event(ms, { type: "request_begin", ...(level !== undefined ? { thinking_level: level } : {}) });
+
+export const requestEnd = (ms: number): AmspRecord =>
   event(ms, { type: "request_end", status: "completed" });
 
-export const tokenUsage = (ms: number, sessionTotal: number, requestTotal: number): OmniMessage =>
+export const tokenUsage = (ms: number, sessionTotal: number, requestTotal: number): AmspRecord =>
   event(ms, {
     type: "token_usage",
     session: {
@@ -123,10 +126,10 @@ export const tokenUsage = (ms: number, sessionTotal: number, requestTotal: numbe
     },
   });
 
-export const approvalDecision = (ms: number, id: string, decision: "allow" | "deny"): OmniMessage =>
+export const approvalDecision = (ms: number, id: string, decision: "allow" | "deny"): AmspRecord =>
   event(ms, { type: "approval_decision", decision, tool_call_id: id });
 
-export const abortEvent = (ms: number): OmniMessage =>
+export const abortEvent = (ms: number): AmspRecord =>
   event(ms, { type: "abort", error_code: "user_abort" });
 
 /** A streaming fragment; `event_type` says whether it opens, extends or closes the fragment. */
@@ -137,7 +140,7 @@ export const partial = (
     | PayloadOf<"partial_thinking">
     | PayloadOf<"partial_tool_call">
     | PayloadOf<"partial_tool_call_output">,
-): OmniMessage => ({ timestamp: iso(ms), type: "model_msg", payload });
+): AmspRecord => ({ timestamp: iso(ms), type: "model_msg", payload });
 
 // ---------------------------------------------------------------------------------------------
 // The content, per language
@@ -230,7 +233,7 @@ Nothing else in the corpus changed, so the index rebuild took 12.4 ms [1].
       prompt: "Read CHANGELOG.md and draft the structure of the 0.3 release notes.",
       sentences: [
         "The changelog has forty-one unreleased entries. ",
-        "Grouping them by the surface they touch reads better than by type: the chat, the Agents page, the Evaluation Center, machines. ",
+        "Grouping them by the surface they touch reads better than by type: the chat, the Agents page, the Self-Evolution Workbench, machines. ",
         "Three entries carry a Breaking marker, so the notes need a compatibility section up front. ",
         "The migration entries reference each other; I should name the one a reader has to act on and fold the rest under it. ",
         "The highlight is remote machines — every other entry is a refinement. ",
@@ -372,7 +375,7 @@ rank("如何配置 hooks？", index)[0].source;
       prompt: "读一下 CHANGELOG.md，起草 0.3 发布说明的结构。",
       sentences: [
         "变更日志里有四十一条未发布的条目。",
-        "按它们触及的界面分组比按类型分组更好读：对话、智能体页、评估中心、机器。",
+        "按它们触及的界面分组比按类型分组更好读：对话、智能体页、自进化工作台、机器。",
         "有三条带 Breaking 标记，所以说明开头需要一节兼容性说明。",
         "迁移相关的条目互相引用；应该点名读者必须动手的那一条，其余折叠在它下面。",
         "亮点是远程机器——其他条目都是打磨。",
@@ -484,13 +487,15 @@ export const TOOL_CALL_IDS = {
 } as const;
 
 export interface Transcript {
-  history: OmniMessage[];
+  history: AmspRecord[];
   /** An open thinking fragment the live tail carries (running thinking). */
   openThinking?: { startedAt: number; text: string };
   /** An open text fragment the live tail carries (a reply streaming in). */
   openText?: { startedAt: number; text: string };
   /** A tool call awaiting a human decision. */
   pendingApproval?: ToolCallMessage;
+  /** Why it waits, when a command-policy rule rather than the approval mode asked. */
+  pendingReason?: ApprovalReason;
   /** Goal-mode events a fresh subscription is told after the run state (the goal banner's). */
   goalEvents?: GoalServerEvent[];
   running: boolean;
@@ -506,12 +511,14 @@ export function doneTranscript(lang: Lang, now: number, ref: ModelRef): Transcri
     history: [
       meta(s(0), IDS.sessions.done, ref, IDS.workspace),
       userText(s(0), c.prompt),
-      requestBegin(s(0.4)),
+      // The finished Task ran at medium; the scripted reply a sent message plays goes out at
+      // high, so the Trace tab marks where the level changed.
+      requestBegin(s(0.4), "medium"),
       thinking(s(6), c.thinking),
       toolCall(s(7), "call_read_rag", "read_file", { path: "src/rag.ts" }),
       requestEnd(s(7.1)),
       toolOutput(s(7.5), "call_read_rag", RAG_EXCERPT),
-      requestBegin(s(7.8)),
+      requestBegin(s(7.8), "medium"),
       toolCall(s(14), "call_edit_rag", "edit_file", {
         path: "src/rag.ts",
         old_string: RAG_OLD,
@@ -519,14 +526,14 @@ export function doneTranscript(lang: Lang, now: number, ref: ModelRef): Transcri
       }),
       requestEnd(s(14.1)),
       toolOutput(s(14.6), "call_edit_rag", "Edited src/rag.ts (+3 -1)."),
-      requestBegin(s(15)),
+      requestBegin(s(15), "medium"),
       toolCall(s(18), "call_test", "exec_command", {
         cmd: "pnpm vitest run test/rag.test.ts",
         description: lang === "zh" ? "运行检索测试" : "Run the retrieval tests",
       }),
       requestEnd(s(18.1)),
       toolOutput(s(20.2), "call_test", TEST_OUTPUT),
-      requestBegin(s(20.5)),
+      requestBegin(s(20.5), "medium"),
       assistantText(s(31), c.answer),
       tokenUsage(s(31.2), 43_800, 12_400),
       requestEnd(s(31.2)),
@@ -602,7 +609,7 @@ export function streamingTranscript(lang: Lang, now: number, ref: ModelRef): Tra
   };
 }
 
-/** A Task waiting on a human: the publish command awaits approval. */
+/** A Task waiting on a human: the publish command awaits approval, which the factory `package-publish` rule asked for. */
 export function approvalTranscript(lang: Lang, now: number, ref: ModelRef): Transcript {
   const c = COPY[lang].approval;
   const t0 = now - 30_000;
@@ -614,6 +621,7 @@ export function approvalTranscript(lang: Lang, now: number, ref: ModelRef): Tran
   return {
     running: true,
     pendingApproval: call,
+    pendingReason: { kind: "policy", rule: "package-publish" },
     history: [
       meta(s(0), IDS.sessions.approval, ref, IDS.workspace),
       userText(s(0), c.prompt),
@@ -653,7 +661,7 @@ export function shortTranscript(
 /** One step of a script: what to publish, `at` ms after the script starts. */
 export interface ScriptStep {
   at: number;
-  msg: OmniMessage;
+  msg: AmspRecord;
 }
 
 /** Splits text into word-sized chunks so a stream reads as one. */
@@ -670,10 +678,10 @@ export function scriptedReply(lang: Lang, callId: string): ScriptStep[] {
   const c = COPY[lang].reply;
   const steps: ScriptStep[] = [];
   let at = 250;
-  const push = (msg: OmniMessage) => steps.push({ at, msg });
+  const push = (msg: AmspRecord) => steps.push({ at, msg });
   const p = (ms: number, payload: Parameters<typeof partial>[1]) => partial(ms, payload);
 
-  push(requestBegin(0));
+  push(requestBegin(0, "high"));
   at += 300;
   push(p(0, { type: "partial_thinking", role: "assistant", event_type: "start", thinking: "" }));
   for (const chunk of chunks(c.thinking)) {
@@ -725,7 +733,7 @@ export function scriptedReply(lang: Lang, callId: string): ScriptStep[] {
   at += 1400;
   push(toolOutput(0, callId, RAG_EXCERPT));
   at += 300;
-  push(requestBegin(0));
+  push(requestBegin(0, "high"));
 
   at += 500;
   push(p(0, { type: "partial_text", role: "assistant", event_type: "start", text: "" }));

@@ -36,8 +36,8 @@ PenguinHarness 用真实凭据在真实机器上运行 Agent，所以值得弄�
 - `desktop`：桌面应用自己的窗口
 - `setup`：新服务器上的登录链接
 - `cli`：由 `penguin auth token` 铸造的会话在内部存储的来源
-- `remote`：由本地 API token 为 Penguin Remote 签发的一小时浏览器会话
-- `token`：本地 API token 所代表的权限，通过 Bearer 头或兑换后的 Remote Cookie 认证
+- `remote`：由本地 API token 为 Penguin Remote 签发的一小时浏览器会话，算作人的登录
+- `token`：本地 API token 本身，通过 Bearer 头出示
 
 ## 认领新服务器
 
@@ -117,11 +117,13 @@ CLI 命令访问本机上的服务器时，用本地 API token 认证；服务�
 
 本地 API token 不能改变 Agent 的对外暴露：开启 Agent 的 API、无密钥访问、审批模式、密钥，以及整台服务器的 Agent API 开关，都需要人的登录，因为每个 Agent 的命令都带着这个 token。服务器以 `403` `human_required` 拒绝携带 token 的这类请求，在 Session 之外，CLI 随即带着你保存的登录（如果有）把请求再发一次；下文的 `penguin auth token` 能为 CLI 提供这样的登录。这防止 Agent 借 harness 交给它的凭据自行对外开放，但不是边界：以数据根目录所属操作系统账号运行的进程同样能铸造会话。约束 Agent 的是沙盒。
 
+出于同样的原因，这个 token 能读取插件设置（设置 › 插件），但不能保存，也不能运行其中的操作，Agent 因此无法自行放宽自己的沙盒，或打开某个插件风险更高的能力。插件命令还可以要求为某个人运行，而不是为 token 所代表的管理员运行：这时 Agent 的调用必须指明 Session，并以该 Session 此刻正在处理其消息的那位已登录者的身份运行。没有这样的运行在进行——无人署名的定时任务、Agent API、公司模式、目标模式，或被他人插话过的运行——时一律拒绝。定时任务的运行算作以自己的登录保存它的人，直到 Agent 或其他人改动了它的文件。这同样是对 token 的收窄，而不是边界：Agent 可以指明它能触及的 Project 中的另一个 Session，借用那里正在进行的运行的发起者。真正的隔离要等每个 Session 有了自己的凭据。
+
 Penguin Remote 可以凭这种本地所有权，通过 `POST /api/remote/session` 兑换浏览器会话。请求必须携带 `Authorization: Bearer <本地 API token>`、`Content-Type: application/json` 和空 JSON 对象。它只接受这一种凭证：即使属于管理员，密码、桌面、首次登录和 Remote Cookie 也会被拒绝。被拒绝的 Cookie 请求不会续期会话，也不会设置 Cookie。
 
 响应会返回一个以内置管理员身份创建的全新原始 `penguin_session` token，有效期固定为一小时，内部标记为 `via: remote`。响应带有 `Cache-Control: no-store`，Harness 本身不设置 Cookie。Penguin Remote 的本地代理必须在公网域名的响应中设置 Cookie，并把返回的 token 当作凭据处理：不得记录、缓存或暴露到其他位置。该接口不会开放 CORS。
 
-公开 API 将这个会话标记为 `token`：兑换会话保留原 token 的人工操作限制和 Agent 身份规则。修改 Agent 的对外暴露、浏览器后端或浏览器配对时，需要退出登录后使用密码登录。Remote 代理应保留这次密码登录，不能用新兑换的会话覆盖它。
+公开 API 将这个会话标记为 `remote`，并把它算作人的登录：与密码登录一样，它可以修改 Agent 的对外暴露、选择浏览器后端、配对浏览器。只属于桌面应用自己窗口的功能它打不开，用它修改密码仍需输入当前密码。这个会话由本地 API token 兑换而来，所以持有 token 的 Agent 也能先兑换一个会话，再做这些修改。如上文所说，token 的这些限制不是边界，约束 Agent 的是沙盒。
 
 脚本需要自己的会话时，就自己铸造一个。会话是数据根目录下 `web.db` 里的一行记录，所以 CLI 直接写入一行：
 
@@ -199,8 +201,16 @@ Cookie 设置为 HttpOnly 和 SameSite=Lax。请求确实是 https，或者**受
 
 ### 网络暴露面
 
-服务器默认绑定 `127.0.0.1`。要对外暴露（`HOST=0.0.0.0`），那是部署层面的决定，必须放在 TLS 终结之后，并由代理设置 `x-forwarded-proto`。
+服务器默认绑定 `127.0.0.1`。对外暴露（`HOST=0.0.0.0`）属于部署层面的决定，必须放在 TLS 终结之后。这样的部署需要设置 `PENGUIN_TRUST_PROXY=1`，代理要原样转发外部的 `Host` 请求头，并把 `x-forwarded-proto` 覆盖为 `https`，只带一个值。缺任何一条，浏览器的每个写请求（包括登录）都会被 `403` `cross_origin_write` 拒绝。代理还应当用外部主机名覆盖 `x-forwarded-host`，或者干脆删掉它：不少代理保留 `Host`，却把客户端自己送来的 `x-forwarded-host` 原样转发。外部主机名也应当启用 HSTS，让浏览器永远不去加载它的 `http://` 页面：浏览器网络路径上的任何人都能冒充它提供这样的页面。
+
+浏览器所在的地址是服务器的**公共源**（public origin）。代理受信任时，协议取自 `x-forwarded-proto`，主机取自 `x-forwarded-host`，没有时取 `Host`。每个头都只认单个值：`https, http` 这样的列表（代理追加而不是覆盖时就会出现）一律忽略，`http`、`https` 以外的协议，或者不是裸 `host[:port]` 的主机，也同样忽略。代理不受信任时，公共源就是连接本身的协议与 `Host` 请求头。服务器交还给浏览器的地址都以它为准：模型厂商授权后的跳转地址，以及 Chrome 扩展配对时连接的地址。下文的来源检查读得更少：只取转发的协议，配上原样的 `Host`，从不读 `x-forwarded-host`；代理受信任时，转发头不是单个值的写请求直接拒绝。
+
+桌面应用内嵌的服务端信任这两个转发头。它只监听回环地址，但这挡不住所有网页：域名被重新绑定（DNS rebinding）到 `127.0.0.1` 的页面，以及回环预览主机上的预览页，都能连上它的端口，并在各自的同源请求里设置任意请求头。它们都拿不到 App 的会话 Cookie，而把预览主机挡在 API 之外的那道检查只读原始的 `Host`，从不读转发头。其他源的页面无法在跨源请求（那需要一次服务器从不放行的预检）或 WebSocket 握手里设置这些转发头。从外部访问这个服务端只有 Penguin Remote 中继一条路，中继在它前面终结 TLS。中继的最后一跳，即用户机器上的 Penguin Remote 客户端，应当让 `Host` 保持为公网主机名，并把 `X-Forwarded-Proto` 覆盖为 `https`、把 `X-Forwarded-Host` 覆盖为公网主机名，各只带一个值，服务器由此看到浏览器所在的 `https://` 地址。
+
+过渡期内，仅在桌面应用的服务端上，`Origin` 等于请求自身来源（连接的协议加 `Host`）的写请求同样放行。公共源之前发布的桌面端只拿 `Origin` 与这个来源比对，所以中继的一跳（目前是 Penguin Remote 客户端）在 `Origin` 指向隧道自己的主机时，把浏览器的 `https://` 改写成 `http://`。其他服务端只认公共源。在终结 TLS 的代理之后，请求自身的来源是公网主机上的 `http://`：浏览器网络路径上的任何人都能提供这个页面，而 `SameSite` 不区分 `http://` 与 `https://` 的浏览器，会让它发出的 WebSocket 握手和不带请求体的写请求带上会话 Cookie，这两种请求都不经过预检。0.3.0 之前，客户端不再改写 `Origin`，改为发送那两个转发头；从 0.3.0 起，桌面端也只认公共源。
 
 API 只在规范的应用主机名下应答，这样用户生成的预览内容与应用的 cookie 就处于不同的浏览器源（origin）。
 
-跨站请求伪造要面对两层相互独立的防线：SameSite=Lax 的 cookie，以及 Content-Type 检查：凡是 HTML 表单能产生的 Content-Type，对应的写请求一律拒绝。
+针对跨站请求伪造，共有三层相互独立的防线：SameSite=Lax 的 Cookie、写请求的来源检查，以及 Content-Type 检查。SameSite=Lax 的 Cookie 阻止其他站点上的页面借用会话。来源检查用 `403` `cross_origin_write` 拒绝来自其他源的写请求。浏览器发送 `Sec-Fetch-Site` 时，检查还要求它的值是 `same-origin`；这个头由浏览器自己算出，协议也计算在内。API socket 与终端的握手遵守同样两条规则。之所以需要这项检查，是因为 `SameSite` 把同一主机的另一个端口视为同一站点，否则本机其他程序提供的页面就能借用会话；有些浏览器还把同一主机的 `http://` 与 `https://` 视为同一站点。Content-Type 检查会拒绝 HTML 表单能产生的那些类型的写请求，也会拒绝带请求体却没有 `Content-Type` 的写请求；两种拒绝都返回 `415` `unsupported_media_type`。
+
+有两种写请求不受来源检查的约束：`/api/amsp/v1` 下携带 `Authorization: Bearer …` 密钥的 Agent API 写请求，由 Agent API 自己的校验判定；浏览器扩展的配对请求，服务器只对来自扩展自身来源的请求作答。

@@ -8,11 +8,17 @@ export const en: Strings = {
     home: "Home",
     blog: "Blog",
     download: "Download",
+    plugins: "Plugins",
+    benchmarks: "Benchmarks",
+    leaderboards: "Leaderboards",
+    rfcs: "RFCs",
+    amsp: "AMSP",
     docs: "Docs",
-    gallery: "Gallery",
+    gallery: "Theme Packs",
+    more: "More",
     github: "GitHub",
-    openMenu: "Open navigation",
-    closeMenu: "Close navigation",
+    openMenu: "Open menu",
+    closeMenu: "Close menu",
   },
 
   theme: {
@@ -35,7 +41,7 @@ export const en: Strings = {
     advanced: "Advanced",
     design: "How It Works",
     reference: "Reference",
-  } as Record<string, string>,
+  },
 
   doc: {
     toc: "On this page",
@@ -45,6 +51,7 @@ export const en: Strings = {
     next: "Next",
     notFound: "Page not found",
     backHome: "Back to docs home",
+    apiReference: "API Reference",
   },
 
   search: {
@@ -63,6 +70,6 @@ export const en: Strings = {
     repo: "GitHub repository",
     license: "Apache-2.0 License",
     site: "Website",
-    copyright: "© 2026 Prism Shadow · Open source under Apache-2.0",
+    copyright: "© 2026 Prism Shadow. Open source under Apache-2.0.",
   },
 };

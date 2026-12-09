@@ -9,10 +9,10 @@
  * work in `act`, so effects have run and state has settled by the time it returns. A node suite
  * that only asks where a click landed uses the stand-in elements of `fake-dom.ts`.
  */
-import { act } from "react";
-import type { ReactElement } from "react";
-import { createRoot } from "react-dom/client";
-import type { Root } from "react-dom/client";
+import { act, type ReactElement } from "react";
+
+import { createRoot, type Root } from "react-dom/client";
+import { resetReadStores } from "../../src/lib/read-store";
 
 // React only flushes effects inside `act` when told it is running under a test.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -83,7 +83,10 @@ export async function mount(element: ReactElement): Promise<Mounted> {
   };
 }
 
-/** Unmounts every tree a test mounted; call it from `afterEach`. */
+/**
+ * Unmounts every tree a test mounted, and drops what the read stores hold in memory, so the next
+ * test starts as a fresh page load (storage is the test's to clear); call it from `afterEach`.
+ */
 export async function unmountAll(): Promise<void> {
   for (const { root, container } of [...roots]) {
     await act(async () => {
@@ -93,6 +96,7 @@ export async function unmountAll(): Promise<void> {
   }
   roots.clear();
   document.body.innerHTML = "";
+  resetReadStores();
 }
 
 /** Lets pending promises (a request's answer, an awaited prompt) settle and React commit. */
@@ -193,6 +197,18 @@ export function hasButton(name: string): boolean {
   );
 }
 
+/** The row of an open menu whose label (its own line, apart from any description) is `label`. */
+export function menuItem(label: string): HTMLElement {
+  const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')];
+  const found = rows.find((row) =>
+    [...row.querySelectorAll("span")].some(
+      (line) => line.children.length === 0 && line.textContent?.trim() === label,
+    ),
+  );
+  if (found === undefined) throw new Error(`no menu item labelled ${JSON.stringify(label)}`);
+  return found;
+}
+
 /** The text field named `label` (its `aria-label`, or the label it is associated with). */
 export function field(label: string): HTMLInputElement | HTMLTextAreaElement {
   const fields = [
@@ -219,4 +235,67 @@ export function switchNamed(label: string): HTMLButtonElement {
 /** The open dialogs, topmost last. */
 export function dialogs(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('[role="dialog"]')];
+}
+
+/**
+ * The words assistive technology reads in a node: its text, minus anything hidden from it
+ * (`aria-hidden`) — a mark that draws a count as a figure and says it as a sentence reads as the
+ * sentence.
+ */
+export function spokenText(node: Element): string {
+  const copy = node.cloneNode(true) as Element;
+  for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return copy.textContent ?? "";
+}
+
+/** What {@link watchText} has seen. */
+export interface TextWatch {
+  /** Every text the node has shown, in order, each differing from the one before it. */
+  texts(): string[];
+  stop(): void;
+}
+
+/**
+ * A status-sequence probe: records the text of the first node matching `selector` each time it
+ * changes, from the first moment one is there. A test then asserts the whole sequence — a
+ * status that went "Installed" → "Available" → "Installed" reads as three entries, where a check
+ * of the final state alone would pass. A node that goes away after it was there reads as an
+ * empty text (a placeholder took its place), and one put back as a new entry.
+ *
+ * The node is read once per batch of DOM changes (a MutationObserver), which is what a browser
+ * could paint: two changes within one task that undo each other were never on screen. `read`
+ * says what of the node counts as its text (its `textContent` unless told otherwise; {@link
+ * spokenText} for a mark whose words are for assistive technology alone).
+ */
+export function watchText(
+  selector: string,
+  read: (node: Element) => string = (node) => node.textContent ?? "",
+): TextWatch {
+  const seen: string[] = [];
+  let present = false;
+  const look = () => {
+    const node = document.querySelector(selector);
+    if (node === null && !present) return;
+    present = true;
+    const text = node === null ? "" : read(node);
+    if (seen.at(-1) !== text) seen.push(text);
+  };
+  const observer = new MutationObserver(look);
+  observer.observe(document.body, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+    attributes: true,
+  });
+  look();
+  return {
+    texts: () => {
+      if (observer.takeRecords().length > 0) look();
+      return [...seen];
+    },
+    stop: () => {
+      if (observer.takeRecords().length > 0) look();
+      observer.disconnect();
+    },
+  };
 }

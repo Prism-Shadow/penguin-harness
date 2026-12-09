@@ -2,6 +2,10 @@
  * Agent.createSession's Workspace handling and vault injection (no network needed; only
  * constructs the Session, never sends a request).
  *
+ * A host recreating a Session that never ran passes its id: the Session keeps it until its
+ * first record lands in a Trace, after which the id refuses a second creation; an id that
+ * could name a path outside the Trace directory is refused before any workspace is created.
+ *
  * Regression: an explicitly given Workspace must be an existing directory. When it
  * does not exist, a clear error must be thrown rather than auto-creating it, and bash must not
  * be started with an invalid cwd after Session creation, which would throw a misleading
@@ -15,18 +19,29 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import type { OmniMessage } from "../src/omnimessage/index.js";
-import type { ModelRef, OpenContextOptions, OpenedContext, SystemConfig } from "../src/index.js";
+import type { AmspRecord } from "@prismshadow/amsp/records";
+import type {
+  CompactionSettings,
+  ModelRef,
+  OpenContextOptions,
+  OpenedContext,
+  SystemConfig,
+} from "../src/index.js";
 import {
   agentsMdPath,
   hooksDir,
   projectConfigPath,
+  sessionScratchpadDir,
   skillsDir,
   systemConfigPath,
   tracesDir,
+  workspacesDir,
 } from "../src/state/paths.js";
 import {
   addModel,
+  assistantText,
+  compactionBegin,
+  compactionEnd,
   createAgent,
   DEFAULT_AGENT_ID,
   DEFAULT_PROJECT_ID,
@@ -34,7 +49,11 @@ import {
   installSkill,
   loadProjectConfig,
   ModelSwitchRefusedError,
+  requestBegin,
+  requestEnd,
   saveProjectConfig,
+  sessionMeta,
+  sessionUpdate,
   setProviderConnection,
   setVaultEntry,
   userText,
@@ -71,12 +90,61 @@ vi.mock("../src/environment/index.js", async (importOriginal) => {
 // is no longer observable through session_meta (it holds invariants only) — assertions read
 // the construction default from the captured config instead.
 const capturedLLMConfigs = vi.hoisted(() => ({ list: [] as { thinkingLevel?: string }[] }));
+
+/**
+ * The provider stream, scripted for the few tests that run a Session for real: while `replies`
+ * is set, every GenerativeModel constructed has its provider client's stream replaced by one
+ * that answers each request with the next reply, as a text-only response, and keeps the
+ * messages it was sent. Everything above the provider client runs for real. A request past the
+ * script is answered with a text that says so, which the test's assertions then name.
+ */
+const scriptedProvider = vi.hoisted(() => {
+  const state = { replies: null as string[] | null, requests: [] as unknown[] };
+  const install = (model: unknown): void => {
+    const client = (model as { client: { _client: { _streamingResponseInternal: unknown } } })
+      .client._client;
+    client._streamingResponseInternal = async function* (options: { messages: unknown[] }) {
+      state.requests.push(JSON.parse(JSON.stringify(options.messages)) as unknown);
+      const text = state.replies?.shift() ?? "(a request the script did not expect)";
+      const usage = (prompt: number | null, response: number | null) => ({
+        cached_tokens: prompt === null ? null : 0,
+        prompt_tokens: prompt,
+        thoughts_tokens: null,
+        response_tokens: response,
+      });
+      yield {
+        role: "assistant",
+        event_type: "stop",
+        content_items: [],
+        usage_metadata: usage(10, null),
+        finish_reason: null,
+      };
+      yield {
+        role: "assistant",
+        event_type: "delta",
+        content_items: [{ type: "text.delta", text }],
+        usage_metadata: null,
+        finish_reason: null,
+      };
+      yield {
+        role: "assistant",
+        event_type: "stop",
+        content_items: [],
+        usage_metadata: usage(null, 1),
+        finish_reason: "stop",
+      };
+    };
+  };
+  return { state, install };
+});
+
 vi.mock("../src/llm/index.js", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../src/llm/index.js")>();
   class CapturingGenerativeModel extends mod.GenerativeModel {
     constructor(config: ConstructorParameters<typeof mod.GenerativeModel>[0]) {
       super(config);
       capturedLLMConfigs.list.push(config as { thinkingLevel?: string });
+      if (scriptedProvider.state.replies !== null) scriptedProvider.install(this);
     }
   }
   return { ...mod, GenerativeModel: CapturingGenerativeModel };
@@ -99,6 +167,8 @@ afterEach(async () => {
   if (prevHome === undefined) delete process.env.PENGUIN_HOME;
   else process.env.PENGUIN_HOME = prevHome;
   restoreKeys();
+  scriptedProvider.state.replies = null;
+  scriptedProvider.state.requests = [];
   await fs.rm(tmpRoot, { recursive: true, force: true });
 });
 
@@ -122,6 +192,16 @@ async function bootstrapped(session: unknown): Promise<void> {
   const gen = (session as { ensureReady(): AsyncGenerator<unknown> }).ensureReady();
   for await (const _ of gen) {
     // drain: the bootstrap's own events aren't under test here
+  }
+}
+
+/** Runs a Session stream (a run, a compaction, a switch) to its end, keeping what it streamed. */
+async function drain(gen: AsyncGenerator<AmspRecord, unknown>): Promise<AmspRecord[]> {
+  const all: AmspRecord[] = [];
+  for (;;) {
+    const res = await gen.next();
+    if (res.done) return all;
+    all.push(res.value);
   }
 }
 
@@ -193,6 +273,39 @@ describe("Agent.createSession workspace handling", () => {
     const llm = (session as unknown as { engine: { deps: { llm: unknown } } }).engine.deps.llm;
 
     expect((llm as { requestTimeoutMs?: number }).requestTimeoutMs).toBe(3456);
+  });
+});
+
+describe("Agent.createSession under a given id (a host recreating a Session that never ran)", () => {
+  const ID = "session-2026-07-06-11-00-00-abcd0001";
+
+  it("keeps the given id until the Session's first record lands, and refuses it from then on", async () => {
+    const agent = await createAgent();
+    const first = await agent.createSession({ sessionId: ID });
+    expect(first.sessionId).toBe(ID);
+    // Never ran: nothing is on disk under the id, so a host that lost the object recreates it.
+    const again = await agent.createSession({ sessionId: ID });
+    expect(again.sessionId).toBe(ID);
+
+    await bootstrapped(again);
+    const located = await findLatestTraceFile(
+      tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      ID,
+    );
+    const head = (await readTrace(located!.path))[0]!;
+    expect((head.payload as { session_id?: string }).session_id).toBe(ID);
+    // A Trace exists now: only a resume may continue it.
+    await expect(agent.createSession({ sessionId: ID })).rejects.toThrow(/already has a Trace/);
+  });
+
+  it("refuses an id that could name a path outside the Trace directory, creating no workspace", async () => {
+    const agent = await createAgent();
+    const workspaces = workspacesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const before = await fs.readdir(workspaces).catch(() => []);
+    await expect(agent.createSession({ sessionId: "../elsewhere" })).rejects.toThrow(
+      /may contain only letters, digits/,
+    );
+    expect(await fs.readdir(workspaces).catch(() => [])).toEqual(before);
   });
 });
 
@@ -398,14 +511,14 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       const gen = handle.run({ messages: [userText("noop")] });
       const first = await gen.next();
       expect(first.done).toBe(false);
-      const msg = first.value as OmniMessage;
+      const msg = first.value as AmspRecord;
       expect(msg.type).toBe("session_meta");
       // Child messages are stamped with the child Session id as the origin hop.
       expect(msg.origin?.[0]).toBe(handle.sessionId);
       for (;;) {
         const next = await gen.next();
         expect(next.done).toBe(false);
-        if (((next.value as OmniMessage).payload as { type?: string }).type === "tool_list_ready") {
+        if (((next.value as AmspRecord).payload as { type?: string }).type === "tool_list_ready") {
           llm = capturedLLMConfigs.list.at(-1)!;
           break;
         }
@@ -585,6 +698,44 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
     }
   });
 
+  it("resuming a released child session does not re-emit session_meta onto the parent stream", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-resume-no-meta");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    const runner = lastSpawnedRunner();
+    try {
+      const spawned = await runner.spawn({});
+      const childSessionId = spawned.sessionId;
+      // First run emits session_meta (or takeMeta takes it) and persists the child Trace.
+      expect(spawned.takeMeta?.()?.type).toBe("session_meta");
+      scriptedProvider.state.replies = ["done"];
+      for await (const _ of spawned.run({ messages: [userText("initial")] })) {
+        // drain first run so the Trace file is written
+      }
+      spawned.dispose();
+
+      // Resuming the same child session later (e.g. via input_subagent after release) must not
+      // emit session_meta a second time, which would write a duplicate subagent pointer in the
+      // parent Trace.
+      const resumed = await runner.resume!({ sessionId: childSessionId });
+      try {
+        expect(resumed.takeMeta?.() ?? null).toBeNull();
+        scriptedProvider.state.replies = ["done again"];
+        const emitted: AmspRecord[] = [];
+        for await (const msg of resumed.run({ messages: [userText("follow-up")] })) {
+          emitted.push(msg);
+        }
+        expect(emitted.length).toBeGreaterThan(0);
+        expect(emitted.some((m) => m.type === "session_meta")).toBe(false);
+      } finally {
+        resumed.dispose();
+      }
+    } finally {
+      parent.dispose();
+    }
+  });
+
   it("inherits the parent's CURRENT model: a child spawned after an in-session switch runs on the switched-to model", async () => {
     const agent = await createAgent();
     const ws = path.join(tmpRoot, "ws-inherit-switched");
@@ -607,7 +758,7 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
     }
   });
 
-  it("forwards the run input as an origin-tagged user message, after session_meta and before any model output", async () => {
+  it("forwards the run input as an origin-tagged user message, after session_meta and the child's task_begin, before any model output", async () => {
     const agent = await createAgent();
     const ws = path.join(tmpRoot, "ws-input-forward");
     await fs.mkdir(ws, { recursive: true });
@@ -626,10 +777,14 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       const gen = handle.run({ messages: [userText("count the TODO items")] });
       const first = (await gen.next()).value as { type: string };
       expect(first.type).toBe("session_meta");
-      // The input yield precedes childSession.run: pulling it never issues an LLM request.
-      const second = await gen.next();
-      expect(second.done).toBe(false);
-      const msg = second.value as {
+      // The child's Task opens first, the order its own Trace has: task_begin, then the input.
+      const second = (await gen.next()).value as { origin?: string[]; payload: { type: string } };
+      expect(second.origin).toEqual([handle.sessionId]);
+      expect(second.payload.type).toBe("task_begin");
+      // The input follows before the child's run goes on: pulling it never issues an LLM request.
+      const third = await gen.next();
+      expect(third.done).toBe(false);
+      const msg = third.value as {
         type: string;
         origin?: string[];
         payload: { type: string; role?: string; text?: string };
@@ -881,10 +1036,10 @@ describe("Agent.createSession skill metadata injection", () => {
 });
 
 describe("Agent model contexts are assembled from the Agent State on disk, at every context open", () => {
-  const promptOf = (session: { metaMessage: OmniMessage }): string =>
+  const promptOf = (session: { metaMessage: AmspRecord }): string =>
     (session.metaMessage.payload as { system_prompt: string }).system_prompt;
   const mdFile = () => agentsMdPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
-  const typeOf = (msg: OmniMessage | undefined): string | undefined =>
+  const typeOf = (msg: AmspRecord | undefined): string | undefined =>
     (msg?.payload as { type?: string } | undefined)?.type;
   /** The engine-facing context opener (the Session's wrapper around the Agent's factory), reachable once the first-run bootstrap has resolved the toolset. */
   const openerOf = (session: unknown) =>
@@ -900,8 +1055,8 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
   /** Opens the Session's next context through its opener, collecting the records the opener publishes. */
   async function openNext(
     session: unknown,
-  ): Promise<{ opened: OpenedContext; records: OmniMessage[] }> {
-    const records: OmniMessage[] = [];
+  ): Promise<{ opened: OpenedContext; records: AmspRecord[] }> {
+    const records: AmspRecord[] = [];
     const opened = await openerOf(session)({ emit: (msg) => records.push(msg) });
     return { opened, records };
   }
@@ -964,6 +1119,63 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
         cfg.compaction = { ...(cfg.compaction ?? {}), max_context_length: 199000 };
       });
       expect((await readCompaction()).maxContextLength).toBe(199000);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it("the compaction texts reach the engine with the Session's scratchpad filled in: keys the file lacks read as the defaults, and an edit on disk is what the next checkpoint reads", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-compaction-texts");
+    await fs.mkdir(ws, { recursive: true });
+    const session = await agent.createSession({ workspaceDir: ws });
+    try {
+      const deps = (
+        session as unknown as {
+          engineDeps: {
+            compaction?: CompactionSettings;
+            readCompaction?: () => Promise<CompactionSettings>;
+          };
+        }
+      ).engineDeps;
+      const scratchpad = sessionScratchpadDir(
+        tmpRoot,
+        DEFAULT_PROJECT_ID,
+        DEFAULT_AGENT_ID,
+        session.sessionId,
+      ).replaceAll("\\", "/");
+      const defaults = await deps.readCompaction!();
+      expect(deps.compaction).toEqual(defaults);
+      for (const text of [defaults.prompt, defaults.handoffNote!]) {
+        expect(text).toContain(`${scratchpad}/handoff/`);
+        expect(text).not.toContain("{{SCRATCHPAD_DIR}}");
+      }
+
+      // A file from before the keys existed runs on what a new Agent's file holds.
+      await patchSystemConfig((cfg) => {
+        for (const key of ["prompt", "max_rounds", "reminder", "handoff_note"] as const) {
+          delete cfg.compaction?.[key];
+        }
+      });
+      expect(await deps.readCompaction!()).toEqual(defaults);
+
+      await patchSystemConfig((cfg) => {
+        cfg.compaction = {
+          ...(cfg.compaction ?? {}),
+          prompt: "P {{SCRATCHPAD_DIR}}",
+          max_rounds: 2,
+          reminder: "R {{ROUNDS_USED}}/{{ROUNDS_LEFT}} in {{SCRATCHPAD_DIR}}",
+          handoff_note: "",
+        };
+      });
+      expect(await deps.readCompaction!()).toMatchObject({
+        prompt: `P ${scratchpad}`,
+        maxRounds: 2,
+        // The round counts are the engine's to fill, when it sends the line.
+        reminder: `R {{ROUNDS_USED}}/{{ROUNDS_LEFT}} in ${scratchpad}`,
+        // Blank stays blank: no harness prose, not the default.
+        handoffNote: "",
+      });
     } finally {
       session.dispose();
     }
@@ -1089,7 +1301,7 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     const agent = await createAgent();
     const ws = path.join(tmpRoot, "ws-thinking-meta");
     await fs.mkdir(ws, { recursive: true });
-    const levelOf = (session: { metaMessage: OmniMessage }) =>
+    const levelOf = (session: { metaMessage: AmspRecord }) =>
       (session.metaMessage.payload as { thinking_level?: string }).thinking_level;
 
     // The seeded config pins "medium"; a `null` pin (a subagent whose parent has none) runs
@@ -1151,7 +1363,7 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     const agent = await createAgent();
     const ws = path.join(tmpRoot, "ws-thinking-pin");
     await fs.mkdir(ws, { recursive: true });
-    const levelOf = (session: { metaMessage: OmniMessage }) =>
+    const levelOf = (session: { metaMessage: AmspRecord }) =>
       (session.metaMessage.payload as { thinking_level?: string }).thinking_level;
     const engineLevelOf = (session: unknown) =>
       (session as { engine: { thinkingLevel?: string } }).engine.thinkingLevel;
@@ -1224,21 +1436,53 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     }
   });
 
-  it("an Agent State that cannot be assembled fails the context open outright — no silent fallback", async () => {
+  it("an Agent State that stops parsing before a rotation: the Session compacts, reopens the prompt and tools it had, and carries on from the summary", async () => {
     const agent = await createAgent();
     const ws = path.join(tmpRoot, "ws-unreadable");
     await fs.mkdir(ws, { recursive: true });
-    const session = await agent.createSession({ workspaceDir: ws });
+    scriptedProvider.state.replies = [
+      "Started.",
+      "[summary]\n## Request\nFinish the task.\n## Next steps\nCarry on.\n[/summary]",
+      "Carrying on.",
+    ];
+    const session = await agent.createSession({
+      workspaceDir: ws,
+      provider: "anthropic",
+      modelId: "claude-sonnet-4-6",
+    });
+    // The compaction re-read and the opener both report the unreadable file on stderr.
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
-      await bootstrapped(session);
-      const before = promptOf(session);
+      await drain(session.run([userText("Start the task.")]));
+      const prompt = promptOf(session);
+      const tools = toolNames(lastBuilt()!.tools);
+      const built = capturedLLMConfigs.list.length;
       // system_config.yaml no longer parses — an edit gone wrong mid-context.
       await fs.writeFile(systemConfigPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "");
 
-      await expect(openNext(session)).rejects.toThrow("Invalid Agent State config");
-      // Nothing was adopted: the Session still describes the context that is running.
-      expect(promptOf(session)).toBe(before);
+      const compaction = await drain(session.compact());
+
+      const end = compaction.find((m) => typeOf(m) === "compaction_end");
+      expect((end?.payload as { status?: string } | undefined)?.status).toBe("completed");
+      // The next context runs on a fresh LLM object with the prompt and tools in force.
+      expect(capturedLLMConfigs.list.length).toBe(built + 1);
+      expect(lastBuilt()!.systemPrompt).toBe(prompt);
+      expect(toolNames(lastBuilt()!.tools)).toEqual(tools);
+      expect(promptOf(session)).toBe(prompt);
+      expect(stderr).toHaveBeenCalledWith(
+        expect.stringContaining(
+          "[penguin] the next context could not be assembled from the Agent State: Invalid Agent State config",
+        ),
+      );
+
+      await drain(session.run([userText("Go on.")]));
+
+      // The new context's first request opens with the summary.
+      expect(scriptedProvider.state.replies).toEqual([]);
+      const opening = JSON.stringify(scriptedProvider.state.requests.at(-1));
+      expect(opening).toContain("[context_summary]");
     } finally {
+      stderr.mockRestore();
       session.dispose();
     }
   });
@@ -1246,19 +1490,10 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
 
 describe("Session.switchModel on a real Agent (the composition layer's half)", () => {
   const TARGET = { provider: "anthropic", modelId: "claude-sonnet-4-6" };
-  /** Runs a switch to its end, keeping what it streamed. */
-  async function drain(gen: AsyncGenerator<OmniMessage, unknown>): Promise<OmniMessage[]> {
-    const all: OmniMessage[] = [];
-    for (;;) {
-      const res = await gen.next();
-      if (res.done) return all;
-      all.push(res.value);
-    }
-  }
   const lastBuilt = () =>
     capturedLLMConfigs.list.at(-1) as
       { modelId?: string; apiKey?: string; baseUrl?: string; systemPrompt?: string } | undefined;
-  const modelIdOf = (session: { metaMessage: OmniMessage }): string =>
+  const modelIdOf = (session: { metaMessage: AmspRecord }): string =>
     (session.metaMessage.payload as { model_id: string }).model_id;
   /**
    * The opener the Session's engine calls for its next context, and the Session's way of
@@ -1311,6 +1546,76 @@ describe("Session.switchModel on a real Agent (the composition layer's half)", (
       const head = (await readTrace(located!.path))[0]!;
       expect(head.type).toBe("session_meta");
       expect((head.payload as { model_id: string }).model_id).toBe("claude-sonnet-4-6");
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it("a Session resumed with a switch still pending sends its first message on the target: the left file gains only the task_begin, the next opens with the target's meta and the summary, sent once", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-switch-pending");
+    await fs.mkdir(ws, { recursive: true });
+    const sessionId = "session-2026-07-06-12-00-00-abcdef03";
+    const dir = path.join(tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "2026-07-06");
+    await fs.mkdir(dir, { recursive: true });
+    const left = path.join(dir, `${sessionId}_001.jsonl`);
+    // A context on the default model, closed by the switch's manual compaction, its target
+    // recorded behind it by a harness that writes the record.
+    const records: AmspRecord[] = [
+      sessionMeta({
+        session_id: sessionId,
+        provider: "deepseek",
+        model_id: "deepseek-flash",
+        model_context_window: 1_000_000,
+        system_prompt: "LEFT PROMPT",
+        agent_state: "/agent/state",
+        workspace: ws,
+        source: "user",
+      }),
+      userText("Start the task."),
+      requestBegin(),
+      assistantText("Started."),
+      requestEnd("completed"),
+      compactionBegin({ reason: "manual", mode: "summarize", context: 10, turns: 1 }),
+      userText("COMPACT NOW"),
+      requestBegin(),
+      assistantText("[summary]the story so far[/summary]"),
+      requestEnd("completed"),
+      compactionEnd({ reason: "manual", mode: "summarize", status: "completed" }),
+      sessionUpdate({ provider: TARGET.provider, model_id: TARGET.modelId }),
+    ];
+    await fs.writeFile(left, records.map((m) => JSON.stringify(m) + "\n").join(""), "utf8");
+
+    const session = await agent.resumeSession({ sessionId });
+    try {
+      scriptedProvider.state.replies = ["On it."];
+      await drain(session.run([userText("Next step.")]));
+
+      expect(lastBuilt()!.modelId).toBe(TARGET.modelId);
+      const typeOf = (m: AmspRecord): string | undefined =>
+        m.type === "session_meta" ? "session_meta" : (m.payload as { type?: string }).type;
+      // The left file keeps what it had; the new Task's task_begin lands behind the record.
+      const leftNow = await readTrace(left);
+      expect(leftNow.length).toBe(records.length + 1);
+      expect(typeOf(leftNow.at(-1)!)).toBe("task_begin");
+      const located = await findLatestTraceFile(
+        tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+        sessionId,
+      );
+      expect(located!.index).toBe(2);
+      const opened = await readTrace(located!.path);
+      expect(opened[0]!.type).toBe("session_meta");
+      expect((opened[0]!.payload as { model_id: string }).model_id).toBe(TARGET.modelId);
+      const texts = opened
+        .filter((m) => typeOf(m) === "text" && (m.payload as { role?: string }).role === "user")
+        .map((m) => (m.payload as { text: string }).text);
+      expect(texts[0]).toMatch(/^\[context_summary\]/);
+      expect(texts[0]).toContain("the story so far");
+      expect(texts[1]).toBe("Next step.");
+      // The request carries the summary once, then the message.
+      const sent = JSON.stringify(scriptedProvider.state.requests.at(-1));
+      expect(sent.split("the story so far").length - 1).toBe(1);
+      expect(sent).toContain("Next step.");
     } finally {
       session.dispose();
     }
@@ -1369,7 +1674,7 @@ describe("Session.switchModel on a real Agent (the composition layer's half)", (
         const gen = child.run({ messages: [userText("noop")] });
         const first = await gen.next();
         await gen.return(null);
-        expect((first.value as OmniMessage).payload).toMatchObject({
+        expect((first.value as AmspRecord).payload).toMatchObject({
           provider: "myproxy",
           model_id: "claude-sonnet-4-6",
         });
@@ -1424,7 +1729,7 @@ describe("Session.switchModel on a real Agent (the composition layer's half)", (
       const { foldInputImages } = (
         session as unknown as {
           engine: {
-            deps: { foldInputImages: (messages: OmniMessage[]) => Promise<OmniMessage[] | null> };
+            deps: { foldInputImages: (messages: AmspRecord[]) => Promise<AmspRecord[] | null> };
           };
         }
       ).engine.deps;
@@ -1498,6 +1803,48 @@ describe("Session.switchModel on a real Agent (the composition layer's half)", (
       expect(gone).not.toBeInstanceOf(ModelSwitchRefusedError);
       expect((gone as Error).message).toMatch(/is not in the Project config/);
     } finally {
+      session.dispose();
+    }
+  });
+
+  it("an Agent State that stops parsing refuses a switch's context, while a rotation reopens the one in force until the file is fixed", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-switch-unreadable");
+    await fs.mkdir(ws, { recursive: true });
+    const session = await agent.createSession({ workspaceDir: ws });
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const configFile = systemConfigPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const promptOf = () => (session.metaMessage.payload as { system_prompt: string }).system_prompt;
+    try {
+      await bootstrapped(session);
+      const open = openerOf(session);
+      const config = await fs.readFile(configFile, "utf8");
+      const prompt = promptOf();
+      const built = capturedLLMConfigs.list.length;
+      await fs.writeFile(configFile, "");
+
+      // A switch keeps the model it was on: the target's context is refused, nothing is built
+      // for it, and the Session still describes the context that is running.
+      await expect(open({ provider: "anthropic", model_id: "claude-sonnet-4-6" })).rejects.toThrow(
+        "Invalid Agent State config",
+      );
+      expect(capturedLLMConfigs.list.length).toBe(built);
+      expect(session.modelId).toBe("deepseek-flash");
+      expect(promptOf()).toBe(prompt);
+
+      // A rotation on the same file reopens what is running.
+      await open();
+      expect(lastBuilt()!.modelId).toBe("deepseek-flash");
+      expect(lastBuilt()!.systemPrompt).toBe(prompt);
+
+      // The file is read again at the next rotation: once it parses, the context is assembled
+      // from it.
+      await fs.writeFile(configFile, config);
+      await fs.writeFile(agentsMdPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "FIXED");
+      await open();
+      expect(lastBuilt()!.systemPrompt).toContain("FIXED");
+    } finally {
+      stderr.mockRestore();
       session.dispose();
     }
   });

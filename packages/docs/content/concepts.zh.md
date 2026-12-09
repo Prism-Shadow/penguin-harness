@@ -6,7 +6,7 @@ description: PenguinHarness 使用的术语，按主题分组，每条都附有�
 PenguinHarness 用到一组含义明确的术语。本页按主题分组给出定义，每条定义都链接到详细讲解它的页面。
 
 - [工作如何组织](#工作如何组织)：Project、Agent、Agent State、Workspace、数据目录
-- [工作如何运行](#工作如何运行)：Session、Task、Trace、OmniMessage、审批模式、子 Agent
+- [工作如何运行](#工作如何运行)：Session、Task、Trace、AMSP 记录、审批模式、子 Agent
 - [Agent 可用的能力](#agent-可用的能力)：工具、Skill、插件、钩子包、MCP Server、记忆、Vault、定时任务
 - [Agent 如何进化](#agent-如何进化)：Benchmark、题目、评估、优化、版本、快照
 - [模型与 Token](#模型与-token)：供应商、模型、思考等级、Token
@@ -16,7 +16,7 @@ PenguinHarness 用到一组含义明确的术语。本页按主题分组给出�
 
 ### Project
 
-Project 是组织 Agent 的顶层单位，保存其下 Agent 共用的模型表与凭据，以及属于它的 Benchmark。每个用户都自带一个初始 Project，还可以创建更多；一个 Project 也可以由多个用户共同使用。
+Project 是组织 Agent 的顶层单位，保存其下 Agent 共用的模型表与凭据。每个用户都自带一个初始 Project，还可以创建更多；一个 Project 也可以由多个用户共同使用。
 
 见 [Web App](/web-app)。
 
@@ -28,7 +28,7 @@ Agent 是执行你所交代目标的主体。每个 Agent 都有自己的 Agent 
 
 ### Agent State
 
-Agent State 是 Agent 的持久化目录 `agent_state/`，存放 Agent 的配置（`system_config.yaml`）、可编辑的提示词文件 `AGENTS.md`、工具与 MCP Server 设置、Skill、钩子包、记忆、Vault 和定时任务。Agent 的行为完全由这些文件决定：你可以通过编辑文件改变它，其他 Agent 也可以。
+Agent State 是 Agent 的持久化目录 `agent_state/`，存放 Agent 的配置（`system_config.yaml`）、可编辑的提示词文件 `AGENTS.md`、工具与 MCP Server 设置、Skill、钩子包、工作台、记忆、Vault 和定时任务。Agent 的行为完全由这些文件决定：你可以通过编辑文件改变它，其他 Agent 也可以。
 
 见[配置参考](/configuration)。
 
@@ -64,11 +64,11 @@ Trace 是一个 Session 的记录：每条消息、每次工具调用、每个�
 
 见 [Session 与 Trace](/sessions-and-traces)。
 
-### OmniMessage
+### AMSP 记录
 
-OmniMessage 是 PenguinHarness 各处通用的统一消息格式：SDK 用它流式输出，Trace 用它存储，引擎内部也用它运转。产品宣传中也叫 Penguin Message，文档一律使用 OmniMessage。
+AMSP 记录是 PenguinHarness 各处通用的统一消息格式中的一条消息：SDK 用它流式输出，Trace 用它存储，引擎内部也用它运转；AMSP 即记录所在的流。产品宣传中也叫 Penguin Message，文档一律称 AMSP 记录。
 
-见 [OmniMessage 协议](/omni-message)。
+见 [AMSP 记录](/amsp-records)。
 
 ### 审批模式
 
@@ -136,9 +136,9 @@ Vault 以环境变量的形式保存 Agent 的密钥等机密。变量值只会�
 
 ### Benchmark
 
-Benchmark 是一组题目，用来衡量 Agent 处理某类工作的能力。Benchmark 属于 Project 而不属于某个 Agent，因此可以评估 Project 里的任何 Agent。
+Benchmark 是一组题目，用来衡量 Agent 处理某类工作的能力。它存放在某个 Agent 的自进化工作台里（除非你把工作台装到别处，否则是默认 Agent 的），可以评估 Project 里的任何 Agent。
 
-见[评估中心](/evaluation-center)。
+见[自进化工作台](/self-evolution-workbench)。
 
 ### 题目
 
@@ -150,7 +150,7 @@ Benchmark 是一组题目，用来衡量 Agent 处理某类工作的能力。Ben
 
 评估让 Agent 把 Benchmark 的每道题目按设定的次数跑完，并把分数、成本和耗时记录到 Benchmark 的记分板上。只有 Agent、模型和思考等级都相同时，分数之间才可以比较。
 
-见[评估中心](/evaluation-center)。
+见[自进化工作台](/self-evolution-workbench)。
 
 ### 优化
 

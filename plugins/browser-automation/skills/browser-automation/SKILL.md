@@ -1,7 +1,7 @@
 ---
 name: browser-automation
-description: Drive the PenguinHarness agent browser — the desktop app's built-in browser or the user's own Chrome — from the shell with `penguin browser`: open pages, read them as simplified HTML or text, act with JavaScript and trusted clicks and typing, and pull structured data out of them (orders, search results, tables), signed in with the user's own accounts. Use it for any task on a website that needs a real browser or the user's sign-in, such as finding an Amazon order.
-version: 2026.10.15.1
+description: "Operate websites as a person would, in the PenguinHarness agent browser — the desktop app's built-in browser or the user's own Chrome — from the shell with `penguin browser`: open pages, click, type and fill in forms, run JavaScript in the page and pull structured data out of it, signed in with the user's own accounts. Use it only when the user asks for the browser or for actions on a site (sign in and click through, fill in a form, download from their account, scrape pages that need a session or clicking through, drive their Chrome or the built-in browser), or when the task cannot be done without their signed-in session, such as finding their Amazon order. Not for looking things up, research or reading a public page or URL: those go to web search and page fetch (multimodal-tools)."
+version: 2026.11.28.1
 ---
 
 # Browser automation
@@ -70,6 +70,7 @@ EOF
 - **Dialogs** are answered for you during exec, click and type: an alert is accepted; a confirm, a prompt or a leave-page dialog is dismissed and printed as `dialog: confirm "…" → dismissed (rerun with --accept-dialogs to accept)`. Rerun with `--accept-dialogs` only when accepting is what the task asks for, never to confirm a purchase, a payment or a deletion the user has not approved.
 - File uploads, cross-origin iframes and closed shadow roots: see [reference/page-recipes.md](reference/page-recipes.md) (`DataTransfer`, and raw DevTools Protocol commands through `penguin browser cdp`).
 - When layout matters or text is drawn in a canvas or an image, `penguin browser screenshot -o shot.png` (`--full-page` for the whole page), then look at the file.
+- **Page size.** A tab fits the user's Browser panel unless given a size, so its width changes with their layout. To see or capture the page at a chosen size, `penguin browser resize 1200x660` (`--scale 2` for a sharper screenshot: it is width × 2 pixels wide); the page really becomes that size, the panel shows it scaled to fit, and the size stays with the tab across navigations. `penguin browser resize` alone prints the current size. Use this, not `penguin browser cdp Emulation.*`. When done, `penguin browser resize --fit` gives the user their panel's size back.
 - Verify figures on the detail page rather than a summary or a list: a list's total can differ from the order's.
 - `error: tab_crashed` means the tab's page crashed (often from running out of memory). Retrying in that tab will not work: close it (`penguin browser close <tab-id>`) and open the page again with `penguin browser open <url> --new-tab`.
 - `error: tab_released` (Chrome) means the user took that tab back from you in their Chrome. Never retry it: open a new tab (`penguin browser open <url> --new-tab`), or ask the user to hand the tab over again with the extension's toolbar icon.
@@ -88,7 +89,7 @@ A redirect to a sign-in page (`/signin`, `/ap/signin`, `accounts.google.com`, a 
   penguin browser import --from chrome --cookies --domain amazon.com
   ```
 
-  `--from` takes a browser (its Default profile) or a source id from `--list`; `--domain` limits the import to the sites the task needs, subdomains included. On macOS the system may ask the user to allow Keychain access. On Windows, Chrome 127 and later keep most cookies under app-bound encryption that no other program can read; the result says so in a `warning:` line, and the user signs in in the panel instead.
+  `--from` takes a browser (its Default profile) or a source id from `--list`; `--domain` limits the import to the sites the task needs, subdomains included. On macOS the system may ask the user to allow Keychain access. On Windows, Chrome 127 and later keep most cookies under app-bound encryption that no other program can read; the result's `skipped:` line counts them. When `--list` shows `chrome-extension` (the user's connected Chrome), `--from chrome-extension --cookies` brings them through it once the user selects Allow on the page Chrome opens (`import_declined` if they do not); otherwise the user signs in in the panel.
 
 ## Safety
 
@@ -110,8 +111,9 @@ Finding and listing Amazon orders — the sign-in check, searching, extracting r
 | --- | --- |
 | `penguin browser tabs` | The open tabs (`*` marks the active one) |
 | `penguin browser switch <id>` / `close [<id>]` | Change or close tabs |
+| `penguin browser resize [<w>x<h>] [--scale <n>]` / `resize --fit` | Fix the tab's page size, read it, or fit it to the panel again |
 | `penguin browser cdp <Domain.method> --params '<json>'` | A raw Chrome DevTools Protocol command |
 | `penguin browser history [<query>] [-n 20]` | Pages visited in the built-in browser, and imported history (built-in only) |
 | `--json` on any command | The raw response |
 
-An error is one line, `error: <code>: <message>`, with exit code 1. The codes: `browser_unavailable` (see Before you start; also when the user paused the extension in Chrome — ask them to resume it), `no_tab` (open a page first), `no_such_tab`, `tab_crashed`, `tab_released` (see Rules), `keyboard_focus_failed` (the built-in browser could not give the tab keyboard focus, so nothing was typed; retry once), `cdp_refused` (a raw command outside the tab; the user's Chrome also refuses its cookies, storage and file paths), `not_supported` (import and history on the user's Chrome), `timeout`, `invalid_url`, `script_error`, `source_not_found`, `import_failed`, and `invalid_argument` for a command typed wrong.
+An error is one line, `error: <code>: <message>`, with exit code 1. The codes: `browser_unavailable` (see Before you start; also when the user paused the extension in Chrome — ask them to resume it), `no_tab` (open a page first), `no_such_tab`, `tab_crashed`, `tab_released` (see Rules), `keyboard_focus_failed` (the built-in browser could not give the tab keyboard focus, so nothing was typed; retry once), `cdp_refused` (a raw command outside the tab; the user's Chrome also refuses its cookies, storage and file paths), `not_supported` (import and history on the user's Chrome), `timeout`, `invalid_url`, `script_error`, `source_not_found`, `import_failed`, `import_declined` (the user did not allow the import in Chrome), `extension_outdated` (the user's extension needs an update), and `invalid_argument` for a command typed wrong.

@@ -1,0 +1,10 @@
+# Import edges in packages/web/src that break the module boundaries (module-boundaries.test.ts).
+# One line per edge, sorted: `importing-file -> imported-file` (paths relative to src/), or
+# `cycle: features/a -> features/b` for an edge between two feature directories that lies on a cycle.
+# This list only shrinks: never add a line; delete each line whose edge your change removes.
+#
+# `internal-hub.ts` is the web app's single re-export hub for the domain packages' web halves
+# (compiled in via `@prismshadow/penguin-web/internal-hub`): each line below is a feature module
+# still under `features/` whose surface a moved half consumes. These lines are the migration seam
+# and leave as the features they name grow faces of their own.
+internal-hub.ts -> features/semantic-id/index.ts

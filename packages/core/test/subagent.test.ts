@@ -14,12 +14,13 @@ import {
   abortEvent,
   assistantText,
   partialText,
+  sessionMeta,
   toolCall,
   userText,
   withOrigin,
-} from "../src/omnimessage/index.js";
+} from "@prismshadow/amsp/records";
 import { collectWindow } from "../src/environment/tools/subagent/collect.js";
-import type { MessageOrigin, OmniMessage } from "../src/omnimessage/index.js";
+import type { MessageOrigin, AmspRecord } from "@prismshadow/amsp/records";
 import type {
   ApproveFn,
   RunCutoff,
@@ -55,29 +56,29 @@ interface LoosePayload {
   type?: string;
   event_type?: string;
   output?: string;
-  stop_reason?: string;
+  status?: string;
   tool_call_id?: string;
 }
-const pl = (m: OmniMessage): LoosePayload => m.payload as LoosePayload;
+const pl = (m: AmspRecord): LoosePayload => m.payload as LoosePayload;
 
 type RunInput = { prompt: string; signal?: AbortSignal; approve?: ApproveFn };
 
 /**
- * Test fakes still talk in prompt strings; the contract now takes the OmniMessage list a
+ * Test fakes still talk in prompt strings; the contract now takes the AmspRecord list a
  * Session's `run` takes, so the adapters below unwrap it once (see SubagentHandle.run).
  */
-const promptOf = (messages: OmniMessage[]): string =>
+const promptOf = (messages: AmspRecord[]): string =>
   messages.map((m) => (m.payload as { text?: string }).text ?? "").join("");
 
-/** Adapts a prompt-string fake to SubagentHandle.run's OmniMessage input. */
+/** Adapts a prompt-string fake to SubagentHandle.run's AmspRecord input. */
 const asHandleRun =
-  <T extends RunInput>(run: (input: T) => AsyncGenerator<OmniMessage>): SubagentHandle["run"] =>
+  <T extends RunInput>(run: (input: T) => AsyncGenerator<AmspRecord>): SubagentHandle["run"] =>
   ({ messages, ...rest }) =>
     run({ prompt: promptOf(messages), ...rest } as unknown as T);
 
 /** Builds a SubagentRunner from a run implementation (spawn arguments observed via a spy). */
 function runnerOf(
-  run: (input: RunInput) => AsyncGenerator<OmniMessage>,
+  run: (input: RunInput) => AsyncGenerator<AmspRecord>,
   spawnSpy?: (input: {
     agentId?: string;
     modelId?: string;
@@ -119,9 +120,9 @@ async function until(cond: () => boolean, ms = 3000): Promise<void> {
 /** Collects yielded messages and captures the generator's return value (the tool reports its
  *  finish reason via the return value). */
 async function collectWithReturn(
-  gen: AsyncGenerator<OmniMessage, ToolResult | void>,
-): Promise<{ out: OmniMessage[]; result: ToolResult | void }> {
-  const out: OmniMessage[] = [];
+  gen: AsyncGenerator<AmspRecord, ToolResult | void>,
+): Promise<{ out: AmspRecord[]; result: ToolResult | void }> {
+  const out: AmspRecord[] = [];
   for (;;) {
     const res = await gen.next();
     if (res.done) return { out, result: res.value };
@@ -130,7 +131,7 @@ async function collectWithReturn(
 }
 
 /** Concatenates the tool's own (origin-free) output deltas. */
-const ownDeltas = (out: OmniMessage[]): string =>
+const ownDeltas = (out: AmspRecord[]): string =>
   out
     .filter(
       (m) =>
@@ -143,7 +144,7 @@ const ownDeltas = (out: OmniMessage[]): string =>
 
 /** Extracts the subagent_id from run_subagent's finishing note. */
 function extractSubagentId(result: ToolResult | void): string {
-  const m = (result?.note ?? "").match(/subagent_id (subagent-[0-9a-f]+)/);
+  const m = (result?.note ?? "").match(/subagent_id ([0-9a-f]{8})/);
   expect(m, `expected a subagent_id in: ${JSON.stringify(result?.note)}`).toBeTruthy();
   return m![1]!;
 }
@@ -166,6 +167,70 @@ afterEach(() => {
 });
 
 describe("run_subagent tool (foreground)", () => {
+  it.each([
+    ["spawn", "abort"],
+    ["spawn", "dispose"],
+    ["metadata", "abort"],
+    ["metadata", "dispose"],
+    ["live", "none"],
+  ] as const)("launch at %s handles %s before the first child run", async (when, cause) => {
+    const controller = new AbortController();
+    let releaseSpawn!: () => void;
+    const spawning = new Promise<void>((resolve) => {
+      releaseSpawn = resolve;
+    });
+    let runs = 0,
+      disposals = 0;
+    const { services, manager } = makeServices({
+      spawn: async () => {
+        await spawning;
+        return {
+          sessionId: HOP,
+          takeMeta: () =>
+            withOrigin(
+              sessionMeta({
+                session_id: HOP,
+                provider: "custom",
+                model_id: "test",
+                model_context_window: 1000,
+                system_prompt: "test",
+                agent_state: "/tmp/state",
+                workspace: "/tmp/ws",
+                source: "subagent",
+              }),
+              HOP,
+            ),
+          async *run() {
+            runs++;
+            return null;
+          },
+          dispose() {
+            disposals++;
+          },
+        };
+      },
+    });
+    const tool = createSubagentTool(DEF, services);
+    const iterator = tool.execute(
+      { prompt: "work", run_in_background: true },
+      { ...CTX, signal: controller.signal },
+    );
+    const first = iterator.next();
+    const cancel = () => {
+      if (cause === "abort") controller.abort();
+      else void manager.dispose();
+    };
+    if (when === "spawn") cancel();
+    releaseSpawn();
+    await first;
+    if (when === "metadata") cancel();
+    const { result } = await collectWithReturn(iterator);
+    expect(runs).toBe(when === "live" ? 1 : 0);
+    if (when === "metadata") expect(result?.status).toBe("aborted");
+    await manager.dispose();
+    expect(disposals).toBe(1);
+  });
+
   it("forwards stamped child messages and mirrors child text as its own output deltas", async () => {
     const seen: Array<{
       prompt?: string;
@@ -206,7 +271,7 @@ describe("run_subagent tool (foreground)", () => {
     // The child's text deltas are mirrored as this tool's own output (Environment derives the
     // complete tool_call_output from this).
     expect(ownDeltas(out)).toBe("Hello world");
-    expect(result?.stopReason).toBe("completed");
+    expect(result?.status).toBe("completed");
     // The model is free to choose the agent, model, and thinking level (spawn arguments); the
     // prompt is handed to run.
     expect(seen[0]).toEqual({
@@ -233,7 +298,7 @@ describe("run_subagent tool (foreground)", () => {
       const { services } = makeServices(runner);
       const tool = createSubagentTool(DEF, services);
       const { out, result } = await collectWithReturn(tool.execute(args, CTX));
-      expect(result?.stopReason).toBe("fatal");
+      expect(result?.status).toBe("fatal");
       expect(ownDeltas(out)).toContain("must be given together");
       expect(spawned).toHaveLength(0);
     }
@@ -253,7 +318,7 @@ describe("run_subagent tool (foreground)", () => {
     const { services } = makeServices(runner);
     const tool = createSubagentTool(DEF, services);
     const { result } = await collectWithReturn(tool.execute({ prompt: "x" }, CTX));
-    expect(result?.stopReason).toBe("completed");
+    expect(result?.status).toBe("completed");
     expect(seen).toHaveLength(1);
     expect(seen[0]?.modelId).toBeUndefined();
     expect(seen[0]?.provider).toBeUndefined();
@@ -274,7 +339,7 @@ describe("run_subagent tool (foreground)", () => {
       const { out, result } = await collectWithReturn(
         tool.execute({ prompt: "x", thinking_level }, CTX),
       );
-      expect(result?.stopReason).toBe("fatal");
+      expect(result?.status).toBe("fatal");
       expect(ownDeltas(out)).toContain("invalid `thinking_level`");
       expect(ownDeltas(out)).toContain("low / medium / high / xhigh / max");
       expect(spawned).toHaveLength(0);
@@ -296,7 +361,7 @@ describe("run_subagent tool (foreground)", () => {
       const { services } = makeServices(runner);
       const tool = createSubagentTool(DEF, services);
       const { result } = await collectWithReturn(tool.execute(args, CTX));
-      expect(result?.stopReason).toBe("completed");
+      expect(result?.status).toBe("completed");
       expect(seen).toHaveLength(1);
       expect("thinkingLevel" in seen[0]!).toBe(false);
     }
@@ -321,7 +386,7 @@ describe("run_subagent tool (foreground)", () => {
     const { services } = makeServices();
     const tool = createSubagentTool(DEF, services);
     const { out, result } = await collectWithReturn(tool.execute({ prompt: "x" }, CTX));
-    expect(result?.stopReason).toBe("fatal");
+    expect(result?.status).toBe("fatal");
     expect(ownDeltas(out)).toContain("no subagent runner");
   });
 
@@ -335,7 +400,7 @@ describe("run_subagent tool (foreground)", () => {
     const { services } = makeServices(runner);
     const tool = createSubagentTool(DEF, services);
     const { out, result } = await collectWithReturn(tool.execute({}, CTX));
-    expect(result?.stopReason).toBe("fatal");
+    expect(result?.status).toBe("fatal");
     expect(ownDeltas(out)).toContain("prompt");
   });
 
@@ -349,7 +414,7 @@ describe("run_subagent tool (foreground)", () => {
     const { services } = makeServices(runner);
     const tool = createSubagentTool(DEF, services);
     const { result } = await collectWithReturn(tool.execute({ prompt: "x" }, CTX));
-    expect(result?.stopReason).toBe("completed");
+    expect(result?.status).toBe("completed");
     expect(result?.note).toContain("without a text answer");
   });
 
@@ -362,7 +427,7 @@ describe("run_subagent tool (foreground)", () => {
     const { services } = makeServices(runner);
     const tool = createSubagentTool(DEF, services);
     const { result } = await collectWithReturn(tool.execute({ prompt: "x" }, CTX));
-    expect(result?.stopReason).toBe("fatal");
+    expect(result?.status).toBe("fatal");
     expect(result?.note).toContain("subagent aborted: user_abort");
   });
 
@@ -386,7 +451,7 @@ describe("run_subagent tool (foreground)", () => {
     const { out, result } = await collectWithReturn(
       tool.execute({ prompt: "x" }, { ...CTX, approve }),
     );
-    expect(result?.stopReason).toBe("completed");
+    expect(result?.status).toBe("completed");
     expect(ownDeltas(out)).toContain("decision:allow");
     expect(askedFor).toEqual(["exec_command"]);
   });
@@ -405,7 +470,7 @@ describe("run_subagent tool (foreground)", () => {
     const { result } = await collectWithReturn(
       tool.execute({ prompt: "x", yield_time_ms: 10_000 }, { ...CTX, signal: controller.signal }),
     );
-    expect(result?.stopReason).toBe("aborted");
+    expect(result?.status).toBe("aborted");
     await until(() => sawAbort);
   });
 });
@@ -414,14 +479,14 @@ describe("run_subagent backgrounding + input_subagent", () => {
   /** A child Agent whose first-turn task is stuck on a gate: after backgrounding, the test
    *  controls when it finishes. */
   function gatedChild(): {
-    run: (input: RunInput) => AsyncGenerator<OmniMessage>;
+    run: (input: RunInput) => AsyncGenerator<AmspRecord>;
     release: () => void;
     prompts: string[];
   } {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     const prompts: string[] = [];
-    const run = async function* ({ prompt, signal }: RunInput): AsyncGenerator<OmniMessage> {
+    const run = async function* ({ prompt, signal }: RunInput): AsyncGenerator<AmspRecord> {
       prompts.push(prompt);
       if (prompts.length === 1) {
         yield withOrigin(partialText("delta", `start:${prompt} `), HOP);
@@ -444,12 +509,12 @@ describe("run_subagent backgrounding + input_subagent", () => {
     const { out, result } = await collectWithReturn(
       tool.execute({ prompt: "task", yield_time_ms: 250 }, CTX),
     );
-    expect(result?.stopReason).toBe("completed");
+    expect(result?.status).toBe("completed");
     expect(ownDeltas(out)).toBe("start:task ");
     const id = extractSubagentId(result);
     // subagent_id is derived from the tail of the child Session id: it can be correlated with
     // the message origin / frontend nesting tag.
-    expect(id).toBe(`subagent-${HOP.slice(-8)}`);
+    expect(id).toBe(HOP.slice(-8));
     expect(manager.get(id)).toBeDefined();
     child.release();
   });
@@ -471,7 +536,7 @@ describe("run_subagent backgrounding + input_subagent", () => {
     // Output buffered while backgrounded is delivered on the tail via polling; after a turn
     // ends, the session is kept (resumable).
     expect(ownDeltas(out)).toContain("end:task");
-    expect(result?.stopReason).toBe("completed");
+    expect(result?.status).toBe("completed");
     expect(result?.note).toContain(`subagent idle with subagent_id ${id}`);
   });
 
@@ -492,7 +557,7 @@ describe("run_subagent backgrounding + input_subagent", () => {
       writeTool.execute({ subagent_id: id, prompt: "two", yield_time_ms: 3000 }, CTX),
     );
     expect(ownDeltas(out)).toContain("ran:two");
-    expect(result?.stopReason).toBe("completed");
+    expect(result?.status).toBe("completed");
     expect(child.prompts).toEqual(["one", "two"]);
   });
 
@@ -509,7 +574,7 @@ describe("run_subagent backgrounding + input_subagent", () => {
     const { out, result } = await collectWithReturn(
       writeTool.execute({ subagent_id: id, prompt: "more", yield_time_ms: 250 }, CTX),
     );
-    expect(result?.stopReason).toBe("fatal");
+    expect(result?.status).toBe("fatal");
     expect(ownDeltas(out)).toContain("still running");
     child.release();
   });
@@ -520,7 +585,7 @@ describe("run_subagent backgrounding + input_subagent", () => {
     const { out, result } = await collectWithReturn(
       writeTool.execute({ subagent_id: "subagent-deadbeef" }, CTX),
     );
-    expect(result?.stopReason).toBe("fatal");
+    expect(result?.status).toBe("fatal");
     expect(ownDeltas(out)).toContain("unknown subagent_id subagent-deadbeef");
   });
 
@@ -553,7 +618,7 @@ describe("run_subagent backgrounding + input_subagent", () => {
       writeTool.execute({ subagent_id: id, yield_time_ms: 3000 }, { ...CTX, approve }),
     );
     expect(ownDeltas(out)).toContain("approved:allow");
-    expect(result?.stopReason).toBe("completed");
+    expect(result?.status).toBe("completed");
   });
 
   it("refuses to spawn beyond the background subagent capacity", async () => {
@@ -568,7 +633,7 @@ describe("run_subagent backgrounding + input_subagent", () => {
       const session = new ManagedSubagentSession({
         sessionId: `session-occupy-0000000${i}`,
         // eslint-disable-next-line require-yield
-        run: async function* ({ signal }): AsyncGenerator<OmniMessage> {
+        run: async function* ({ signal }): AsyncGenerator<AmspRecord> {
           await aborted(signal);
         },
         dispose() {},
@@ -578,7 +643,7 @@ describe("run_subagent backgrounding + input_subagent", () => {
     }
     const tool = createSubagentTool(DEF, services);
     const { out, result } = await collectWithReturn(tool.execute({ prompt: "x" }, CTX));
-    expect(result?.stopReason).toBe("fatal");
+    expect(result?.status).toBe("fatal");
     expect(ownDeltas(out)).toContain("too many background subagents");
   });
 
@@ -607,6 +672,47 @@ describe("run_subagent backgrounding + input_subagent", () => {
     expect(decision).toBe("deny");
   });
 
+  it("disposal resolves once every child has finished its cancellation writes, a cancelled one the live list hides included", async () => {
+    // The host deletes a Session's files once its disposal resolves: a child still writing its
+    // abort records then would bring them back. The foreground child was already cancelled by
+    // its parent's stop, and listing the live children no longer shows it.
+    let finishCleanup!: () => void;
+    const cleanup = new Promise<void>((resolve) => (finishCleanup = resolve));
+    const released: string[] = [];
+    const child = (sessionId: string) =>
+      new ManagedSubagentSession({
+        sessionId,
+        // eslint-disable-next-line require-yield
+        async *run({ signal }) {
+          await aborted(signal);
+          await cleanup;
+          return null;
+        },
+        dispose() {
+          released.push(sessionId);
+        },
+      });
+    const { manager } = makeServices();
+    const background = child("session-background");
+    const foreground = child("session-foreground");
+    for (const session of [background, foreground]) {
+      manager.track(session);
+      session.startRun([userText("work")]);
+    }
+    manager.register(background);
+    foreground.kill();
+    expect(manager.listLive().map((info) => info.sessionId)).toEqual(["session-background"]);
+
+    let settled = false;
+    const disposal = manager.dispose().then(() => (settled = true));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(settled).toBe(false);
+    expect(released).toEqual([]);
+    finishCleanup();
+    await disposal;
+    expect(released.sort()).toEqual(["session-background", "session-foreground"]);
+  });
+
   it("delivers output arriving while the consumer is suspended without waiting out the window", async () => {
     // Wake-race regression: when output arrives while suspended at `yield`, its wakeup happens
     // before the next wait begins (so it would be missed). collectWindow must re-check the
@@ -615,7 +721,7 @@ describe("run_subagent backgrounding + input_subagent", () => {
     let emitSecond: (() => void) | null = null;
     const session = new ManagedSubagentSession({
       sessionId: HOP,
-      run: async function* ({ signal }): AsyncGenerator<OmniMessage> {
+      run: async function* ({ signal }): AsyncGenerator<AmspRecord> {
         yield withOrigin(partialText("delta", "first"), HOP);
         await new Promise<void>((resolve) => {
           emitSecond = resolve;
@@ -640,7 +746,7 @@ describe("run_subagent backgrounding + input_subagent", () => {
       for (;;) {
         const res = await gen.next();
         expect(res.done).toBe(false);
-        const p = pl(res.value as OmniMessage);
+        const p = pl(res.value as AmspRecord);
         if (p.type === "partial_text" || p.type === "partial_tool_call_output") {
           out += (res.value.payload as { text?: string; output?: string }).text ?? p.output ?? "";
         }
@@ -664,15 +770,15 @@ describe("subagent steering and per-run abort", () => {
     runner: SubagentRunner;
     prompts: string[];
     /** Each round's raw input messages (the contract's own shape — sender included). */
-    inputs: OmniMessage[][];
-    steers: OmniMessage[][];
+    inputs: AmspRecord[][];
+    steers: AmspRecord[][];
     /** Levels pinned on the child through the handle, in order. */
     pins: string[];
     release: () => void;
   } {
     const prompts: string[] = [];
-    const inputs: OmniMessage[][] = [];
-    const steers: OmniMessage[][] = [];
+    const inputs: AmspRecord[][] = [];
+    const steers: AmspRecord[][] = [];
     const pins: string[] = [];
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
@@ -680,7 +786,7 @@ describe("subagent steering and per-run abort", () => {
       async spawn() {
         const handle: SubagentHandle = {
           sessionId: HOP,
-          async *run({ messages, signal }): AsyncGenerator<OmniMessage, RunCutoff | null> {
+          async *run({ messages, signal }): AsyncGenerator<AmspRecord, RunCutoff | null> {
             const prompt = promptOf(messages);
             inputs.push(messages);
             prompts.push(prompt);
@@ -728,7 +834,7 @@ describe("subagent steering and per-run abort", () => {
       writeTool.execute({ subagent_id: id, prompt: "go left", yield_time_ms: 250 }, CTX),
     );
     expect(ownDeltas(out)).toContain(`steering message queued for subagent ${id}`);
-    expect(result?.stopReason).toBe("completed");
+    expect(result?.status).toBe("completed");
     expect(result?.note).toContain("still running");
     expect(child.steers).toHaveLength(1);
     const payload = child.steers[0]![0]!.payload as { text?: string; sender?: string };
@@ -754,7 +860,7 @@ describe("subagent steering and per-run abort", () => {
     );
     expect(ownDeltas(out)).toContain(`aborting subagent ${id}'s current run`);
     // The aborted round settles as failed with the child's abort reason; the session is kept.
-    expect(result?.stopReason).toBe("fatal");
+    expect(result?.status).toBe("fatal");
     expect(result?.note).toContain("subagent aborted");
     expect(result?.note).toContain(`subagent idle with subagent_id ${id}`);
     expect(manager.get(id)).toBeDefined();
@@ -763,7 +869,7 @@ describe("subagent steering and per-run abort", () => {
       writeTool.execute({ subagent_id: id, prompt: "again", yield_time_ms: 3000 }, CTX),
     );
     expect(ownDeltas(followUp.out)).toContain("ran:again");
-    expect(followUp.result?.stopReason).toBe("completed");
+    expect(followUp.result?.status).toBe("completed");
     expect(child.prompts).toEqual(["task", "again"]);
   });
 
@@ -784,7 +890,7 @@ describe("subagent steering and per-run abort", () => {
       ),
     );
     expect(ownDeltas(out)).toContain("ran:redirect");
-    expect(result?.stopReason).toBe("completed");
+    expect(result?.status).toBe("completed");
     expect(child.prompts).toEqual(["task", "redirect"]);
     // The redirect ran fresh — nothing was delivered as steering.
     expect(child.steers).toHaveLength(0);
@@ -806,7 +912,7 @@ describe("subagent steering and per-run abort", () => {
       writeTool.execute({ subagent_id: id, abort: true, yield_time_ms: 250 }, CTX),
     );
     expect(ownDeltas(out)).toContain("already idle; nothing to abort");
-    expect(result?.stopReason).toBe("completed");
+    expect(result?.status).toBe("completed");
   });
 
   it("exposes list/steer/abort to the host via Environment, converging on the same channel", async () => {
@@ -821,7 +927,7 @@ describe("subagent steering and per-run abort", () => {
       env.setSubagentStateListener(() => {
         pings += 1;
       });
-      const forwarded: OmniMessage[] = [];
+      const forwarded: AmspRecord[] = [];
       env.setBackgroundMessageListener((msg) => forwarded.push(msg));
 
       // Spawn through the real tool path; the window expires with the child still running.
@@ -838,7 +944,7 @@ describe("subagent steering and per-run abort", () => {
       }
 
       expect(env.listBackgroundSubagents()).toEqual([
-        { sessionId: HOP, subagentId: `subagent-${HOP.slice(-8)}`, running: true },
+        { sessionId: HOP, subagentId: HOP.slice(-8), running: true },
       ]);
 
       // Host steering while running: human sender (field absent), same handle channel.
@@ -865,7 +971,7 @@ describe("subagent steering and per-run abort", () => {
       // The caller's own message reaches the child unchanged: a human's panel round records
       // no sender, exactly like the steering above — only the model's dispatch is
       // "parent_agent" (round one, through run_subagent).
-      const [dispatched, panelRound] = child.inputs as [OmniMessage[], OmniMessage[]];
+      const [dispatched, panelRound] = child.inputs as [AmspRecord[], AmspRecord[]];
       expect((dispatched[0]!.payload as { sender?: string }).sender).toBe("parent_agent");
       expect((panelRound[0]!.payload as { sender?: string }).sender).toBeUndefined();
       await until(() =>
@@ -915,7 +1021,7 @@ describe("subagent steering and per-run abort", () => {
           toolCallId: "c_fallback",
         }),
       });
-      const out: OmniMessage[] = [];
+      const out: AmspRecord[] = [];
       for (;;) {
         const res = await gen.next();
         if (res.done) break;
@@ -932,7 +1038,7 @@ describe("subagent steering and per-run abort", () => {
   it("revives a released child through the runner's resume and starts its next round", async () => {
     const prompts: string[] = [];
     const resumes: { agentId?: string; sessionId: string }[] = [];
-    const run = async function* ({ prompt }: RunInput): AsyncGenerator<OmniMessage> {
+    const run = async function* ({ prompt }: RunInput): AsyncGenerator<AmspRecord> {
       prompts.push(prompt);
       yield withOrigin(partialText("delta", `ran:${prompt}`), HOP);
     };
@@ -976,17 +1082,79 @@ describe("subagent steering and per-run abort", () => {
       ).toBe("resumed");
       expect(resumes).toEqual([{ agentId: "owner_agent", sessionId: HOP }]);
       await until(() => env.listBackgroundSubagents()[0]?.running === false);
-      expect(env.listBackgroundSubagents()[0]!.subagentId).toBe(`subagent-${HOP.slice(-8)}`);
+      expect(env.listBackgroundSubagents()[0]!.subagentId).toBe(HOP.slice(-8));
       expect(prompts).toEqual(["task", "wake up"]);
     } finally {
       env.dispose();
     }
   });
 
+  it("requires a longer real address when two child Session IDs have the same final eight characters", () => {
+    const { manager } = makeServices();
+    const child = (sessionId: string) =>
+      new ManagedSubagentSession({
+        sessionId,
+        async *run() {
+          yield assistantText("ready");
+          return null;
+        },
+        dispose() {},
+      });
+    const first = child("session-a-12ab34cd");
+    const second = child("session-b-12ab34cd");
+    expect(manager.remember(first)).toBe("12ab34cd");
+    expect(manager.remember(second)).toBe(second.sessionId);
+    expect(() => manager.localTarget("12ab34cd")).toThrow(/ambiguous/i);
+    expect(manager.localTarget("a-12ab34cd")?.sessionId).toBe(first.sessionId);
+    expect(manager.localTarget(second.sessionId)?.sessionId).toBe(second.sessionId);
+  });
+
+  it("a panel and a restored model handle share one revival and keep the originally issued alias", async () => {
+    const manager = new SubagentSessionManager();
+    let resumeCalls = 0;
+    let release!: () => void;
+    const wait = new Promise<void>((ok) => {
+      release = ok;
+    });
+    const runner: SubagentRunner = {
+      async spawn() {
+        throw new Error("this fixture only resumes");
+      },
+      async resume({ sessionId }) {
+        resumeCalls++;
+        await wait;
+        return {
+          sessionId,
+          async *run() {
+            yield withOrigin(assistantText("ready"), sessionId);
+            return null;
+          },
+          dispose() {},
+        };
+      },
+    };
+    try {
+      const clue = { sessionId: HOP, agentId: "owner_agent" };
+      const control = new AbortController();
+      const one = manager.restore(clue, runner, "subagent-ffff0123", control.signal);
+      const two = manager.restore(clue, runner, "subagent-ffff0123");
+      control.abort();
+      release();
+      const [panel, model] = await Promise.all([one, two]);
+      expect(resumeCalls).toBe(1);
+      expect(panel).toBe(model);
+      expect(manager.listLive()).toEqual([
+        { sessionId: HOP, subagentId: "subagent-ffff0123", running: false },
+      ]);
+    } finally {
+      await manager.dispose();
+    }
+  });
+
   it("input_subagent revives a released id through the runner (a subagent is never destroyed)", async () => {
     const prompts: string[] = [];
     const resumes: { agentId?: string; sessionId: string }[] = [];
-    const run = async function* ({ prompt }: RunInput): AsyncGenerator<OmniMessage> {
+    const run = async function* ({ prompt }: RunInput): AsyncGenerator<AmspRecord> {
       prompts.push(prompt);
       yield withOrigin(assistantText(`ran:${prompt}`), HOP);
     };
@@ -1032,7 +1200,7 @@ describe("subagent steering and per-run abort", () => {
     );
     expect(ownDeltas(out)).toContain(`[subagent ${id} resumed]`);
     expect(ownDeltas(out)).toContain("ran:again");
-    expect(result?.stopReason).toBe("completed");
+    expect(result?.status).toBe("completed");
     expect(resumes).toEqual([{ sessionId: HOP }]);
     expect(prompts).toContain("again");
     expect(manager.get(id)).toBeDefined();
@@ -1044,7 +1212,7 @@ describe("subagent steering and per-run abort", () => {
     const session = new ManagedSubagentSession({
       sessionId: HOP,
       // eslint-disable-next-line require-yield
-      async *run({ signal }): AsyncGenerator<OmniMessage> {
+      async *run({ signal }): AsyncGenerator<AmspRecord> {
         await aborted(signal);
       },
       dispose() {},

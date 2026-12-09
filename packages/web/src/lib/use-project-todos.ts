@@ -29,7 +29,7 @@
 import { useEffect, useState } from "react";
 import type { ModelsResponse, UsageErrorsPage } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
-import { presetRange } from "../features/usage/usage-controls";
+import { presetRange } from "./usage-controls";
 
 /** The unexpected-error probe's window: the cost center's own default preset (see the header). */
 const ERROR_RANGE_PRESET = "7d";
@@ -95,7 +95,7 @@ function current(projectId: string, at: number): boolean {
 function fetchModels(projectId: string): void {
   if (modelsPromise.has(projectId)) return;
   const at = generation.get(projectId) ?? 0;
-  const promise = api.getModels(projectId).then((res) => {
+  const promise = api.getModels(projectId, null).then((res) => {
     if (!current(projectId, at)) return res;
     modelsCache.set(projectId, res);
     snapshotCache.delete(projectId);

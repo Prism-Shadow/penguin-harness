@@ -22,36 +22,53 @@
  *   nothing; a machine already on this build is a result, and still gets pushed state.
  * - Given installed machines, status is probed only when asked, once per round, and a stopped
  *   server or an unreachable machine is an answer; a restart follows an install only where a
- *   server was running.
+ *   server was running, and is done when its App answers, not when its port does.
+ * - Given a successful Windows install and an unreachable status probe, the install job still
+ *   succeeds. On Linux the same probe failure is reported as a restart failure.
  * - Given a connect, the remembered port is the one used, a dead server is started, a live one
  *   is left alone, and a held session is re-held at start() and at the App's boot — never
  *   after a disconnect.
  * - Given a model edit during a sync, it is written once afterwards, never dropped; what travels
  *   is every group connection and every row, a bare preset included.
  * - Given a Project config sync, the command policy and the new-chat defaults travel with the
- *   models — the machine keeps its own workspace, and its own default Agent when it lacks ours —
+ *   models — a policy block that never says `enabled = true` goes over switched off, the machine
+ *   keeps its own workspace, and its own default Agent when it lacks ours —
  *   and a value from this server's environment is named as not carried; a part the machine refuses
  *   is said and the rest still lands. Sync config checks the build first and refuses a machine on
  *   another build, writing nothing, and one not connected; a command policy saved here reaches the
- *   Project's machines.
+ *   Project's machines. A server still starting is waited for; one whose platform did not boot is
+ *   handed nothing, and the sync says the reason that server gave.
+ * - Given an SSH host write with a port of the wrong JSON type or outside the allowed range,
+ *   the API names the port error and leaves the config unchanged.
  * - Given a connected machine, its directories are listed through the alias holding it.
  * - Given a probe, the machine's own id is learned and kept; this machine's id is minted once.
  *   A machine is adopted when this server first records it (hearing its id later changes nothing),
  *   and a repointed alias adopts the newcomer; a machine recorded before adoption times were kept
  *   never gets one, whatever a probe or a connect hears later.
  * - Given a batch to use, machines work side by side and each ends connected; stop using keeps
- *   the install.
+ *   the install, and lets go of the answers the proxy kept from that machine alone.
  * - Given an ssh-config edit, a new block is appended, this app's block is rewritten in place,
  *   and a hand-written one is refused. A password is stored beside the config, never in it or in
  *   an answer, set even on a hand-written block, and deleted by key sign-in and with the machine.
  * - Given a stored password the machine refuses, a machine kept connected stops retrying — a
  *   person's Retry is refused too — until a password is saved for it again.
- * - Given a machine kept connected that does not come back, eight failures in a row stop the
+ * - Given a machine kept connected that does not come back, five failures in a row stop the
  *   automatic attempts, and an ssh refusal no retry mends stops them at the first, with no check;
  *   the look-over then tries nothing. A person's Retry runs one attempt at once: a stopped streak
- *   counts from the first again, a waiting one keeps its count, one running is left alone, and a
- *   host that answers again ends the streak connected. A machine not kept connected, one a job is
- *   working on and an unknown host are refused before anything runs; a connected one is left alone.
+ *   counts from the first again, a waiting one keeps its count, one running is left alone — unless
+ *   it has run past what an attempt takes: then it is cut, uncounted, and a fresh one runs — and a
+ *   host that answers again ends the streak connected. An attempt that hangs with nothing said is
+ *   cut at its own deadline and counted. An attempt that comes due while this server's own settle
+ *   for a stream holds the machine cuts that settle and runs, and one that was not yet due when a
+ *   look found the machine held still runs at its moment; a read of the list after the process's
+ *   timers fell behind the clock runs the attempt whose moment passed. A machine not kept
+ *   connected, one a job is working on and an unknown host are refused before anything runs; a
+ *   connected one is left alone.
+ * - Given a person's Stop retrying, a waiting streak stops at once and nothing runs after it
+ *   until a Retry, which counts from the first again; an attempt already under way is cut and not
+ *   counted, a job pressed then starts at once, and a Retry runs a new attempt at once.
+ * - Given a person's job during an attempt, the job starts at once and the attempt is cut, not
+ *   counted; the streak looks again once the job is done.
  * - Given a refusal decidable without ssh (self-install, a second install, an unknown host, no
  *   image), nothing runs. Given ssh's own refusal, the job ends at the first step with why, for
  *   the page to say, and no offer to install anyway.
@@ -72,29 +89,35 @@
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
+import net from "node:net";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import zlib from "node:zlib";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { VERSION } from "@prismshadow/penguin-core";
+import { VERSION, projectDir } from "@prismshadow/penguin-core";
 import type {
   MachinesUseResponse,
   MachinesResponse,
   ModelsUpdateRequest,
 } from "../src/api/types.js";
 import type { DatabaseSync } from "node:sqlite";
-import { openDatabase } from "../src/db/database.js";
-import { MachinesRepo } from "../src/db/repos/machines.js";
+import { openDatabase } from "@prismshadow/penguin-library-db";
+import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
+import { MachineAnswers } from "@prismshadow/penguin-library-machine/answer-cache";
 import { MachinesService } from "../src/machines/service.js";
+import { TraceCache, dirNameOf } from "@prismshadow/penguin-library-machine/trace-cache";
 import type { MachinesEffects } from "../src/machines/service.js";
-import { remoteLayoutFor } from "../src/machines/layout.js";
-import type { RemoteLayout } from "../src/machines/layout.js";
-import type { PushPlan, RemoteInstallOutcome } from "../src/machines/install-server.js";
-import type { RemoteIdentity } from "../src/machines/detect.js";
+import { remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
+import type { RemoteLayout } from "@prismshadow/penguin-library-machine/layout";
+import type {
+  PushPlan,
+  RemoteInstallOutcome,
+} from "@prismshadow/penguin-library-machine/install-server";
+import type { RemoteIdentity } from "@prismshadow/penguin-library-machine/detect";
 import type { CheckoutPacker } from "../src/machines/checkout-image.js";
-import type { EventRelay } from "../src/machines/event-relay.js";
-import { readPushedBuild } from "../src/hmr/pushed-build.js";
-import { readPushedCli } from "../src/hmr/manifest.js";
+import { readPushedBuild, writePushedBuild } from "../src/hmr/pushed-build.js";
+import { readHarnessMeta } from "../src/harness-meta.js";
+import { noPlatformResponse, startingResponse } from "../src/hmr/starting.js";
 import type { PushedBuild } from "../src/hmr/pushed-build.js";
 import {
   apiClient,
@@ -102,6 +125,7 @@ import {
   loginAdmin,
   makeTempRoot,
   provisionUser,
+  removeTempRoot,
   waitFor,
 } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -155,31 +179,17 @@ const CHECKOUT_BUILD: PushedBuild = {
   },
 };
 
-/**
- * The event relay's stand-in: it remembers which machines it was asked to subscribe to, and
- * opens nothing. What the relay does on the wire is machines-event-relay.test.ts's.
- */
-export function quietRelay(): EventRelay & { subscribed: Set<string> } {
-  const subscribed = new Set<string>();
-  return {
-    subscribed,
-    start: (address) => void subscribed.add(address),
-    stop: (address) => void subscribed.delete(address),
-    stopAll: () => subscribed.clear(),
-    active: (address) => subscribed.has(address),
-  };
-}
-
 /** An effects set that names two hosts and installs successfully, with the parts a test cares about overridden. */
 function effects(over: Partial<MachinesEffects> = {}): Partial<MachinesEffects> {
   return {
-    relay: () => quietRelay(),
     // The transport's own registry is not this suite's: its ups and downs are told by hand.
     watchSessions: () => () => {},
     // What a connection check asks when the POSIX probe has no answer; never a real ssh here.
     detect: async () => ({ error: "the fake machine said nothing" }),
     listAliases: () => ["build-box", "nas"],
     resolvePlan: () => ({ baseVersion: "9.9.9", harness: null, hmrDir: null, version: "9.9.9" }),
+    // The images are laid from the server's own push seam, as the assembly binds it.
+    writeBuild: writePushedBuild,
     now: () => new Date("2026-08-24T12:00:00.000Z"),
     startServer: async () => ({ ok: true }),
     stopServer: async () => ({ ok: true as const }),
@@ -205,6 +215,25 @@ function effects(over: Partial<MachinesEffects> = {}): Partial<MachinesEffects> 
     },
     ...over,
   };
+}
+
+/**
+ * A port this host is not listening on: bound once and released. Lets a case use a layout port
+ * of its own, since a shared default can have an unrelated server on it — and a connect asks
+ * that server its identity now.
+ */
+async function quietPort(): Promise<number> {
+  const server = http.createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = (server.address() as AddressInfo).port;
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return port;
+}
+
+/** Writes one of the server entry's own answers (hmr/starting.ts) onto a raw node response. */
+async function answerWith(response: Response, res: http.ServerResponse): Promise<void> {
+  res.writeHead(response.status, Object.fromEntries(response.headers));
+  res.end(await response.text());
 }
 
 describe("machines API", () => {
@@ -328,6 +357,9 @@ describe("machines API", () => {
           installed: null,
           local: false,
           connection: null,
+          // No stream has asked for a socket to this machine, so there is nothing to report;
+          // `machineId` is null here, which is also what decides that.
+          socket: null,
           api: null,
           // The release profile's root over there, in the shell a machine of unknown
           // platform is assumed to speak.
@@ -341,6 +373,7 @@ describe("machines API", () => {
           installed: null,
           local: false,
           connection: null,
+          socket: null,
           api: null,
           // The release profile's root over there, in the shell a machine of unknown
           // platform is assumed to speak.
@@ -350,6 +383,28 @@ describe("machines API", () => {
       ]);
       expect(body.imageVersion).toBe("9.9.9");
       expect(body.job).toBeNull();
+    });
+
+    it("says what the socket to each machine is doing, so a stuck stream is visible on the page", async () => {
+      await boot({
+        socketFact: (machineId) =>
+          machineId === "kUkIyqU-1GOfXgKD"
+            ? { state: "dialling", since: "2026-09-26T00:00:00.000Z" }
+            : null,
+      });
+      machinesRepo.patch("ssh:nas", {
+        version: "9.9.9",
+        installedAt: "2026-08-01T00:00:00.000Z",
+        machineId: "kUkIyqU-1GOfXgKD",
+      });
+      const body = (await (
+        await admin.get("/api/projects/default_project/machines")
+      ).json()) as MachinesResponse;
+      expect(body.machines[0]?.socket).toBeNull(); // the local entry is nobody's socket
+      expect(body.machines.find((machine) => machine.id === "ssh:nas")?.socket).toEqual({
+        state: "dialling",
+        since: "2026-09-26T00:00:00.000Z",
+      });
     });
 
     it("an empty or unreadable ssh config leaves this machine alone in the list, not an error", async () => {
@@ -479,6 +534,54 @@ describe("machines API", () => {
       await admin.post(`/api/projects/${PROJECT}/machines/probe`);
       expect(dialects).toEqual([null, "win32", "win32"]);
     });
+
+    it.each(["win32", "linux"] as const)(
+      "handles an unreachable post-install status probe on %s",
+      async (platform) => {
+        const stopServer = vi.fn(async () => ({ ok: true as const }));
+        const startServer = vi.fn(async () => ({ ok: true as const }));
+        const dialects: (string | null)[] = [];
+        await boot({
+          install: async () => ({
+            kind: "installed",
+            output: "done",
+            identity: { ...IDENTITY, platform },
+          }),
+          probe: async (_target, _layout, _run, dialect) => {
+            dialects.push(dialect ?? null);
+            return {
+              state: {
+                kind: "unreachable" as const,
+                detail: "'sh' is not recognized as an internal or external command",
+              },
+              machineId: null,
+            };
+          },
+          stopServer,
+          startServer,
+        });
+        await admin.post(`/api/projects/${PROJECT}/machines/ssh:nas/install`);
+        await waitFor(() => t.deps.machines.job()?.running === false);
+
+        expect(t.deps.machines.job()?.result).toMatchObject(
+          platform === "win32"
+            ? { ok: true, installed: "installed", version: "9.9.9" }
+            : {
+                ok: false,
+                step: "restart its server",
+                message: expect.stringContaining("restart was not attempted"),
+              },
+        );
+        expect(machinesRepo.get("ssh:nas")).toMatchObject({
+          platform,
+          version: "9.9.9",
+          installedAt: "2026-08-24T12:00:00.000Z",
+        });
+        expect(dialects).toEqual([null, platform]);
+        expect(stopServer).not.toHaveBeenCalled();
+        expect(startServer).not.toHaveBeenCalled();
+      },
+    );
 
     it("re-running an install keeps the machine id the record already carried", async () => {
       await boot({
@@ -930,6 +1033,45 @@ describe("machines API", () => {
       expect(t.deps.machines.job()?.log.join(" ")).toContain("Stopping its server");
     });
 
+    it("a restart is done when its server's App answers, not when its port does", async () => {
+      // A server binds its port, and its status says running, before the App behind it is
+      // built: until then the port answers that it is starting.
+      const answers: string[] = [];
+      let starting = 1;
+      const far = http.createServer((req, res) => {
+        if (starting > 0) {
+          starting -= 1;
+          answers.push(`${req.url} starting`);
+          void answerWith(startingResponse(), res);
+          return;
+        }
+        answers.push(`${req.url} the App`);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ version: "9.9.9" }));
+      });
+      const port = await new Promise<number>((resolve) =>
+        far.listen(0, "127.0.0.1", () => resolve((far.address() as AddressInfo).port)),
+      );
+      try {
+        await boot({
+          probe: async () => ({ state: { kind: "running", port, pid: 99 }, machineId: null }),
+        });
+        machinesRepo.patch("ssh:nas", {
+          version: "9.9.9",
+          installedAt: "2026-08-01T00:00:00.000Z",
+        });
+
+        await admin.post("/api/projects/default_project/machines/ssh:nas/restart");
+        await waitFor(() => t.deps.machines.job()?.running === false, 4000);
+
+        expect(t.deps.machines.job()?.result).toEqual({ ok: true, connected: true });
+        expect(answers).toEqual(["/api/version starting", "/api/version the App"]);
+        expect(t.deps.machines.job()?.log.at(-1)).toBe(`Restarted on port ${port}.`);
+      } finally {
+        far.close();
+      }
+    });
+
     it("leaves a machine that was NOT running down — installing is not a decision to serve", async () => {
       const calls: string[] = [];
       await boot({
@@ -1065,13 +1207,20 @@ describe("machines API", () => {
     });
 
     it("a machine never reached before starts on the profile's own default port", async () => {
+      // The dev profile's layout, with its port replaced by one of this host's own: the case is
+      // about the port coming from the layout rather than from a guess, and on a shared default
+      // an unrelated server may be listening — one a connect now asks its identity.
       const starts: number[] = [];
       let up = false;
+      const layout = { ...remoteLayoutFor("dev"), defaultPort: await quietPort() };
       await boot(
         {
           probe: async () =>
             up
-              ? { state: { kind: "running" as const, port: 7371, pid: 4242 }, machineId: null }
+              ? {
+                  state: { kind: "running" as const, port: layout.defaultPort, pid: 4242 },
+                  machineId: null,
+                }
               : { state: { kind: "stopped" as const }, machineId: null },
           startServer: async (_t, port) => {
             starts.push(port);
@@ -1079,14 +1228,14 @@ describe("machines API", () => {
             return { ok: true };
           },
         },
-        remoteLayoutFor("dev"),
+        layout,
       );
       installed("9.9.9");
       await admin.post("/api/projects/default_project/machines/ssh:nas/connect");
       await waitFor(() => t.deps.machines.job()?.running === false);
       expect(t.deps.machines.job()?.result).toEqual({ ok: true, connected: true });
-      expect(starts).toEqual([7371]);
-      expect(machinesRepo.get("ssh:nas")?.remotePort).toBe(7371);
+      expect(starts).toEqual([layout.defaultPort]);
+      expect(machinesRepo.get("ssh:nas")?.remotePort).toBe(layout.defaultPort);
     });
 
     it("remembers the port the machine says it serves on, not the one that was asked for", async () => {
@@ -1304,9 +1453,16 @@ describe("machines API", () => {
         },
       },
     });
-    /** A machine's server: says what runs there, and keeps the Model config it is handed. */
-    const machineServer = async (initially: Runs) => {
-      const state = { runs: initially, puts: [] as ModelsUpdateRequest[] };
+    /**
+     * A machine's server: says what runs there, and keeps the Model config it is handed.
+     *
+     * `runs` is what its disk holds (GET /api/version); `processRuns` is the build the process
+     * loaded at its start (GET /api/handshake), this hub's image unless a case says a hot update
+     * moved the disk and not the process — these cases are about the version gate below the
+     * handshake, and a machine the handshake already judges in line is what leaves it to decide.
+     */
+    const machineServer = async (initially: Runs, processRuns: Runs = "the image") => {
+      const state = { runs: initially, process: processRuns, puts: [] as ModelsUpdateRequest[] };
       const server = http.createServer((req, res) => {
         let body = "";
         req.on("data", (chunk: Buffer) => (body += chunk.toString("utf8")));
@@ -1316,11 +1472,13 @@ describe("machines API", () => {
           }
           res.writeHead(200, { "content-type": "application/json" });
           res.end(
-            req.url === "/api/version"
-              ? JSON.stringify(versionReport(state.runs))
-              : req.url === "/api/projects"
-                ? JSON.stringify({ projects: [{ projectId: PROJECT }] })
-                : JSON.stringify({ models: [] }),
+            req.url === "/api/handshake"
+              ? JSON.stringify({ identity: versionReport(state.process) })
+              : req.url === "/api/version"
+                ? JSON.stringify(versionReport(state.runs))
+                : req.url === "/api/projects"
+                  ? JSON.stringify({ projects: [{ projectId: PROJECT }] })
+                  : JSON.stringify({ models: [] }),
           );
         });
       });
@@ -1499,6 +1657,44 @@ describe("machines API", () => {
       }
     });
 
+    it("a machine whose process is behind its disk is installed on and restarted once, then handed the config", async () => {
+      // The report's machine: a hot update moved the disk to this hub's image, the process went
+      // on serving the one before it, and every stream over there fails with nothing saying why.
+      const remote = await machineServer("the image", "an older image");
+      const done: string[] = [];
+      try {
+        await bootOn(remote, {
+          install: async (opts) => {
+            done.push(`install(force: ${String(opts.forceInstaller)})`);
+            return { kind: "installed", output: "done", identity: IDENTITY };
+          },
+          stopServer: async () => {
+            done.push("stop");
+            return { ok: true as const };
+          },
+          startServer: async () => {
+            done.push("start");
+            // What comes back is the build the install left on the disk.
+            remote.state.process = "the image";
+            return { ok: true };
+          },
+        });
+
+        const job = await connect();
+
+        expect(job.result).toEqual({ ok: true, connected: true });
+        expect(done).toEqual(["install(force: true)", "stop", "start"]);
+        expect(job.log.join("\n")).toContain(
+          "It answers 9.9.9+hmr.0123456789ab, not 9.9.9+hmr.cafe01234567; installing 9.9.9+hmr.cafe01234567 there…",
+        );
+        expect(machinesRepo.get("ssh:nas")?.version).toBe(IMAGE.version);
+        // Handed over once, and only to the build it now serves.
+        expect(remote.state.puts).toHaveLength(1);
+      } finally {
+        remote.close();
+      }
+    });
+
     it("a model edit is not handed to a connected machine left on another build", async () => {
       const remote = await machineServer("an older image");
       try {
@@ -1631,13 +1827,34 @@ describe("machines API", () => {
       opts: {
         runs?: string;
         refuse?: (method: string, url: string, body: unknown) => unknown;
+        /**
+         * What its process answers before its App does: the starting response to the first
+         * `starting` requests, or — a platform that could not boot — `noPlatform`'s to every one.
+         */
+        entry?: { starting: number } | { noPlatform: string };
       } = {},
     ) => {
       const writes: Array<{ method: string; url: string; body: unknown }> = [];
+      /** Every request, and what answered it: the process's entry, or the App. */
+      const answers: Array<{ asked: string; by: "starting" | "no platform" | "the App" }> = [];
+      let starting = opts.entry !== undefined && "starting" in opts.entry ? opts.entry.starting : 0;
       const server = http.createServer((req, res) => {
         let text = "";
         req.on("data", (chunk: Buffer) => (text += chunk.toString("utf8")));
         req.on("end", () => {
+          const asked = `${req.method ?? "GET"} ${req.url ?? ""}`;
+          if (opts.entry !== undefined && "noPlatform" in opts.entry) {
+            answers.push({ asked, by: "no platform" });
+            void answerWith(noPlatformResponse(opts.entry.noPlatform), res);
+            return;
+          }
+          if (starting > 0) {
+            starting -= 1;
+            answers.push({ asked, by: "starting" });
+            void answerWith(startingResponse(), res);
+            return;
+          }
+          answers.push({ asked, by: "the App" });
           const url = req.url ?? "";
           const method = req.method ?? "GET";
           const body: unknown = text === "" ? undefined : JSON.parse(text);
@@ -1664,9 +1881,12 @@ describe("machines API", () => {
       const port = await new Promise<number>((resolve) =>
         server.listen(0, "127.0.0.1", () => resolve((server.address() as AddressInfo).port)),
       );
-      return { writes, port, close: () => server.close() };
+      return { writes, answers, port, close: () => server.close() };
     };
-    /** This server's Project: a model keyed from its environment, a policy and new-chat defaults of its own. */
+    /**
+     * This server's Project: a model keyed from its environment, a policy and new-chat defaults
+     * of its own. The policy's block stores rules but no `enabled`, which is off.
+     */
     const bootOn = async (remote: Awaited<ReturnType<typeof machineServer>>) => {
       await boot({
         loadConfig: async () =>
@@ -1675,7 +1895,7 @@ describe("machines API", () => {
               { provider: "deepseek", model_id: "deepseek-v4-flash", api_key: "sk-x" },
               { provider: "openai", model_id: "gpt-5" },
             ],
-            command_policy: { enabled: false, rules: [{ name: "no-rm", pattern: "rm -rf" }] },
+            command_policy: { rules: [{ name: "no-rm", pattern: "rm -rf" }] },
             default_chat: { agent_id: "ours", workspace: "/home/me/here", thinking_level: "high" },
           }) as never,
         env: () => ({ OPENAI_API_KEY: "sk-env-0123456789" }),
@@ -1701,7 +1921,7 @@ describe("machines API", () => {
       return t.deps.machines.job()!;
     };
 
-    it("carries the command policy and the new-chat defaults, keeping the machine's own workspace and, when it lacks ours, its default Agent", async () => {
+    it("carries the command policy, off unless it says enabled = true, and the new-chat defaults, keeping the machine's own workspace and, when it lacks ours, its default Agent", async () => {
       const remote = await machineServer({
         refuse: (method, url, body) =>
           method === "PUT" &&
@@ -1814,12 +2034,106 @@ describe("machines API", () => {
       }
     });
 
+    it("Sync config on a machine whose server is still starting waits for its App, then syncs", async () => {
+      // The report: its server had bound its port, so it read as running, and its App was not
+      // built yet. The version question met the starting answer, and nothing was synced.
+      const remote = await machineServer({ entry: { starting: 1 } });
+      try {
+        await bootOn(remote);
+
+        const res = await admin.post(`/api/projects/${PROJECT}/machines/ssh:nas/sync`);
+        expect(res.status).toBe(202);
+        await waitFor(() => t.deps.machines.job()?.running === false, 4000);
+        const job = t.deps.machines.job()!;
+
+        expect(job.result).toEqual({ ok: true, synced: true });
+        expect(remote.answers.slice(0, 2)).toEqual([
+          { asked: "GET /api/version", by: "starting" },
+          { asked: "GET /api/version", by: "the App" },
+        ]);
+        expect(remote.writes.map((w) => w.url)).toContain(`/api/projects/${PROJECT}/models`);
+        expect(nas().configSync).toMatchObject({ ok: true });
+      } finally {
+        remote.close();
+      }
+    });
+
+    it("a machine whose platform did not boot is handed nothing, and its sync says the reason its server gave", async () => {
+      const why = "Cannot find module '/srv/penguin/hmr/store/platform/cafe0123456789ab.mjs'";
+      const remote = await machineServer({ entry: { noPlatform: why } });
+      try {
+        await bootOn(remote);
+
+        await admin.post(`/api/projects/${PROJECT}/machines/ssh:nas/connect`);
+        await waitFor(() => t.deps.machines.job()?.running === false);
+        const job = t.deps.machines.job()!;
+
+        const said = `Config not synced — could not ask that machine what it runs: it answered 503 when asked its version: penguin-server has no running platform: ${why}`;
+        expect(nas().configSync).toMatchObject({ ok: false, detail: said });
+        expect(job.log.join("\n")).toContain(said);
+        // Asked once each, not waited for — a platform that could not boot does not come up by
+        // itself — and nothing written.
+        expect(remote.answers).toEqual([
+          { asked: "GET /api/handshake", by: "no platform" },
+          { asked: "GET /api/version", by: "no platform" },
+        ]);
+      } finally {
+        remote.close();
+      }
+    });
+
     it("a command policy saved here reaches the Project's machines", async () => {
       await boot();
       const synced = vi.spyOn(service, "syncConfigEverywhere").mockResolvedValue();
       const res = await admin.put(`/api/projects/${PROJECT}/command-policy`, { rules: [] });
       expect(res.status).toBe(200);
       expect(synced).toHaveBeenCalledWith(PROJECT);
+    });
+  });
+
+  describe("a machine's link", () => {
+    it("is heard whenever bytes come back on a connection dialled to the machine, and they all reach the reader", async () => {
+      const ID = "Q2pLinkHeard0001";
+      const body = "x".repeat(64 * 1024);
+      const far = http.createServer((_req, res) => res.end(body));
+      await new Promise<void>((resolve) => far.listen(0, "127.0.0.1", resolve));
+      const farPort = (far.address() as AddressInfo).port;
+      try {
+        // The agent a dial hands out reaches the machine's server, wherever it is asked to go.
+        await boot({
+          agent: () => {
+            const agent = new http.Agent();
+            (agent as unknown as { createConnection: unknown }).createConnection = () =>
+              net.connect(farPort, "127.0.0.1");
+            return agent;
+          },
+        });
+        machinesRepo.patch("ssh:nas", {
+          version: "9.9.9",
+          installedAt: "2026-08-01T00:00:00.000Z",
+          machineId: ID,
+          remotePort: 7364,
+        });
+        connected.add("ssh:nas");
+        const target = await service.proxyTarget(ID);
+        expect(service.links.heardAt(ID)).toBeNull();
+
+        const got = await new Promise<string>((resolve, reject) => {
+          const req = http.get(
+            { agent: target!.agent, host: "127.0.0.1", port: target!.port, path: "/" },
+            (res) => {
+              const chunks: Buffer[] = [];
+              res.on("data", (c: Buffer) => chunks.push(c));
+              res.on("end", () => resolve(Buffer.concat(chunks).toString()));
+            },
+          );
+          req.on("error", reject);
+        });
+        expect(got).toBe(body);
+        expect(service.links.heardAt(ID)).not.toBeNull();
+      } finally {
+        await new Promise<void>((resolve) => far.close(() => resolve()));
+      }
     });
   });
 
@@ -2364,6 +2678,28 @@ describe("machines API", () => {
       expect(machinesRepo.get("ssh:nas")?.sessionPid ?? null).toBeNull();
     });
 
+    it("stop using lets go of the answers the proxy kept from that machine, and only that machine's", async () => {
+      const answers = new MachineAnswers();
+      await boot({ answers });
+      machinesRepo.patch("ssh:nas", { machineId: "kUkIyqU-1GOfXgKD" });
+      machinesRepo.patch("ssh:build-box", { machineId: "Bu1Ld-b0x-000001" });
+      const kept = {
+        etag: 'W/"a"',
+        headers: [["content-type", "application/json"]] as [string, string][],
+        body: new TextEncoder().encode("{}"),
+      };
+      const nas = MachineAnswers.key("kUkIyqU-1GOfXgKD", "admin", "/api/me");
+      const box = MachineAnswers.key("Bu1Ld-b0x-000001", "admin", "/api/me");
+      answers.keep(nas, kept);
+      answers.keep(box, kept);
+
+      await admin.post("/api/projects/default_project/machines/stop-using", {
+        machines: ["ssh:nas"],
+      });
+      expect(answers.get(nas)).toBeNull();
+      expect(answers.get(box)).not.toBeNull();
+    });
+
     it("a machine whose re-hold failed waits out a backoff before the next try", async () => {
       // A host that is down costs one ssh per try; without a backoff the standing intent
       // would knock on it every few seconds forever.
@@ -2389,29 +2725,22 @@ describe("machines API", () => {
       expect(reconnect()).toMatchObject({
         since: "2026-08-24T12:00:00.000Z",
         attempts: 1,
-        nextAt: "2026-08-24T12:00:10.000Z",
+        nextAt: "2026-08-24T12:00:30.000Z",
         lastError: "Connection refused",
       });
-      // Within ten seconds after the first failure: not tried again.
-      clock = new Date(clock.getTime() + 9_000);
+      // Within thirty seconds after the first failure: not tried again.
+      clock = new Date(clock.getTime() + 29_000);
       await t.deps.machines.autoConnect();
       expect(holds).toBe(1);
       // Once the wait has passed, it is.
       clock = new Date(clock.getTime() + 2_000);
       await t.deps.machines.autoConnect();
       expect(holds).toBe(2);
-      // The second failure doubles the wait: twenty seconds now, so fifteen later is too soon.
-      clock = new Date(clock.getTime() + 15_000);
+      // The second failure doubles the wait: a minute now, so forty-five seconds later is too soon.
+      clock = new Date(clock.getTime() + 45_000);
       await t.deps.machines.autoConnect();
       expect(holds).toBe(2);
-      // However long it stays down, the wait stops growing at five minutes (attempts 3 to 7 here;
-      // the eighth ends the streak — see "keeping machines connected").
-      for (let i = 0; i < 5; i++) {
-        clock = new Date(clock.getTime() + 5 * 60_000);
-        await t.deps.machines.autoConnect();
-      }
-      expect(reconnect()?.attempts).toBe(7);
-      expect(Date.parse(reconnect()!.nextAt!) - clock.getTime()).toBe(5 * 60_000);
+      expect(Date.parse(reconnect()!.nextAt!) - clock.getTime()).toBe(15_000);
     });
   });
 
@@ -2521,13 +2850,11 @@ describe("machines API", () => {
     };
     const nas = () => t.deps.machines.list(PROJECT).find((m) => m.id === "ssh:nas");
 
-    it("a connection that drops is brought back on its own, and its events taken up again", async () => {
-      const relay = quietRelay();
+    it("a connection that drops is brought back on its own", async () => {
       let holds = 0;
       let clock = new Date("2026-08-24T12:00:00.000Z");
       await boot({
         now: () => clock,
-        relay: () => relay,
         watchSessions: watch,
         hold: async (target) => {
           holds += 1;
@@ -2538,30 +2865,27 @@ describe("machines API", () => {
       kept();
       await t.deps.machines.autoConnect();
       expect(holds).toBe(1);
-      expect(relay.subscribed.has("ssh:nas")).toBe(true);
       expect(nas()?.keepConnected).toBe(true);
       expect(nas()?.reconnect).toBeUndefined();
 
       // The ssh session dies under it.
       connected.delete("ssh:nas");
-      relay.stop("ssh:nas");
       tell!("ssh:nas", false);
       expect(nas()?.reconnect).toMatchObject({
         since: "2026-08-24T12:00:00.000Z",
         attempts: 0,
-        // Its first try is a few seconds out, so a server restarting itself is back by then.
-        nextAt: "2026-08-24T12:00:05.000Z",
+        // Its first try is a while out, so a server restarting itself is back by then.
+        nextAt: "2026-08-24T12:00:15.000Z",
         lastError: null,
         diagnosis: null,
       });
       await t.deps.machines.autoConnect();
       expect(holds).toBe(1);
-      clock = new Date(clock.getTime() + 5_000);
+      clock = new Date(clock.getTime() + 15_000);
       await t.deps.machines.autoConnect();
       expect(holds).toBe(2);
       expect(nas()?.reconnect).toBeUndefined();
       expect(nas()?.connection).not.toBeNull();
-      expect(relay.subscribed.has("ssh:nas")).toBe(true);
     });
 
     it("three failures in a row run the connection check, and its answer is the explanation", async () => {
@@ -2603,12 +2927,10 @@ describe("machines API", () => {
     });
 
     it("a stopped machine stays stopped: no retries, and no reconnect after a restart", async () => {
-      const relay = quietRelay();
       let holds = 0;
       let stops = 0;
       let running = true;
       await boot({
-        relay: () => relay,
         watchSessions: watch,
         hold: async (target) => {
           holds += 1;
@@ -2638,7 +2960,6 @@ describe("machines API", () => {
       expect(machinesRepo.get("ssh:nas")?.sessionPid).toBeNull();
       connected.delete("ssh:nas");
       expect(nas()?.keepConnected).toBeUndefined();
-      expect(relay.subscribed.has("ssh:nas")).toBe(false);
       // Its events stopping is the stop's own doing; nothing brings it back, now or at a boot.
       tell?.("ssh:nas", false);
       expect(nas()?.reconnect).toBeUndefined();
@@ -2652,14 +2973,12 @@ describe("machines API", () => {
     });
 
     it("a stop while the boot is still bringing machines back leaves nothing behind it", async () => {
-      const relay = quietRelay();
       let release!: () => void;
       const answered = new Promise<void>((resolve) => {
         release = resolve;
       });
       let holds = 0;
       await boot({
-        relay: () => relay,
         watchSessions: watch,
         hold: async (target) => {
           holds += 1;
@@ -2682,9 +3001,6 @@ describe("machines API", () => {
         expect(vi.getTimerCount()).toBe(0);
         await t.deps.machines.autoConnect();
         expect(holds).toBe(1);
-        // The connection that landed after the stop carries no events here: the successor
-        // subscribes for itself, and two subscriptions would say every event twice.
-        expect(relay.subscribed.has("ssh:nas")).toBe(false);
       } finally {
         vi.useRealTimers();
       }
@@ -2751,15 +3067,23 @@ describe("machines API", () => {
     /**
      * A service keeping nas connected, whose host answers each probe with ssh's `said` — null for
      * up and running — after `hold` settles when one is set. `probes` counts the probes, one per
-     * attempt or connect; the connection check asks through `runOn`, never the probe.
+     * attempt or connect; the connection check asks through `runOn`, never the probe. A probe
+     * whose work is cut answers at once, as the transport's own cut does.
      */
-    const host = async (now: () => Date) => {
+    const host = async (now: () => Date, over: Partial<MachinesEffects> = {}) => {
       const far = { said: REFUSED as string | null, probes: 0, hold: null as Promise<void> | null };
       await boot({
+        ...over,
         now,
-        probe: async () => {
+        probe: async (target) => {
           far.probes += 1;
-          if (far.hold !== null) await far.hold;
+          const cut = new Promise<void>((resolve) =>
+            target.signal?.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          if (far.hold !== null) await Promise.race([far.hold, cut]);
+          if (target.signal?.aborted === true) {
+            return { state: { kind: "unreachable", detail: "stopped" }, machineId: null };
+          }
           return far.said === null
             ? { state: { kind: "running", port: 7364, pid: 4242 }, machineId: null }
             : { state: { kind: "unreachable", detail: far.said }, machineId: null };
@@ -2785,28 +3109,28 @@ describe("machines API", () => {
       }
     };
 
-    it("eight failures in a row stop the automatic attempts, and the look-over tries nothing after", async () => {
+    it("five failures in a row stop the automatic attempts, and the look-over tries nothing after", async () => {
       const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
       const far = await host(() => clock.now);
-      await lookOver(clock, 8);
-      expect(far.probes).toBe(8);
+      await lookOver(clock, 5);
+      expect(far.probes).toBe(5);
       expect(nas()?.reconnect).toMatchObject({
-        attempts: 8,
-        maxAttempts: 8,
+        attempts: 5,
+        maxAttempts: 5,
         gaveUp: "attempts",
         nextAt: null,
         sshReason: "refused",
       });
       // An hour of look-overs later: not one more try, and still saying it stopped.
       await lookOver(clock, 13);
-      expect(far.probes).toBe(8);
-      expect(nas()?.reconnect).toMatchObject({ attempts: 8, gaveUp: "attempts" });
+      expect(far.probes).toBe(5);
+      expect(nas()?.reconnect).toMatchObject({ attempts: 5, gaveUp: "attempts" });
     });
 
     it("Retry after the stop runs one attempt at once and counts from the first again; a second press meanwhile starts nothing", async () => {
       const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
       const far = await host(() => clock.now);
-      await lookOver(clock, 8);
+      await lookOver(clock, 5);
       expect(nas()?.reconnect?.gaveUp).toBe("attempts");
       let release!: () => void;
       far.hold = new Promise((resolve) => {
@@ -2820,15 +3144,15 @@ describe("machines API", () => {
       )?.reconnect;
       expect(answered).toMatchObject({ since: at(clock.now.getTime()), attempts: 0, nextAt: null });
       expect(answered?.gaveUp).toBeUndefined();
-      await waitFor(() => far.probes === 9);
+      await waitFor(() => far.probes === 6);
       expect((await admin.post(RECONNECT)).status).toBe(200);
       release();
       await waitFor(() => typeof nas()?.reconnect?.nextAt === "string");
-      expect(far.probes).toBe(9);
+      expect(far.probes).toBe(6);
       // It failed again: the first of a new streak, waiting the first doubled wait.
       expect(nas()?.reconnect).toMatchObject({
         attempts: 1,
-        nextAt: at(clock.now.getTime() + 10_000),
+        nextAt: at(clock.now.getTime() + 30_000),
       });
       expect(nas()?.reconnect?.gaveUp).toBeUndefined();
     });
@@ -2836,17 +3160,255 @@ describe("machines API", () => {
     it("Retry while a streak waits out its backoff runs the attempt now, and the count goes on", async () => {
       const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
       const far = await host(() => clock.now);
-      await lookOver(clock, 4);
+      await lookOver(clock, 3);
       expect(nas()?.reconnect).toMatchObject({
-        attempts: 4,
-        nextAt: at(clock.now.getTime() + 80_000),
+        attempts: 3,
+        nextAt: at(clock.now.getTime() + 120_000),
       });
       expect((await admin.post(RECONNECT)).status).toBe(200);
+      await waitFor(() => far.probes === 4 && typeof nas()?.reconnect?.nextAt === "string");
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 4,
+        nextAt: at(clock.now.getTime() + 240_000),
+      });
+    });
+
+    it("an attempt that hangs without a word is cut at its own deadline and counted, and the next wait follows", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now, { reconnectQuietMs: 50 });
+      await lookOver(clock, 1);
+      // The link now drops everything: the probe never answers on its own.
+      far.hold = new Promise(() => {});
+      clock.now = new Date(clock.now.getTime() + 30_000);
+      await t.deps.machines.autoConnect();
+      expect(far.probes).toBe(2);
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 2,
+        nextAt: at(clock.now.getTime() + 60_000),
+        lastError: expect.stringMatching(/stopped answering/),
+      });
+    });
+
+    it("Retry while an attempt has run past what one takes cuts it uncounted and runs a fresh one; a young attempt is left alone", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await lookOver(clock, 1);
+      far.hold = new Promise(() => {});
+      clock.now = new Date(clock.now.getTime() + 30_000);
+      const running = t.deps.machines.autoConnect();
+      await waitFor(() => far.probes === 2);
+      // Pressed as it starts: it is the attempt the press asks for.
+      expect((await admin.post(RECONNECT)).status).toBe(200);
+      expect(far.probes).toBe(2);
+      // Forty seconds on, it still runs: a press now starts a fresh one at once.
+      far.hold = null;
+      clock.now = new Date(clock.now.getTime() + 40_000);
+      const pressed = await admin.post(RECONNECT);
+      const answered = ((await pressed.json()) as MachinesResponse).machines.find(
+        (m) => m.id === "ssh:nas",
+      )?.reconnect;
+      expect(answered).toMatchObject({ attempts: 1, nextAt: null });
+      await running;
+      await waitFor(() => far.probes === 3 && typeof nas()?.reconnect?.nextAt === "string");
+      // The cut attempt was not counted; the fresh one was.
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 2,
+        nextAt: at(clock.now.getTime() + 60_000),
+      });
+    });
+
+    it("an attempt that comes due while a stream's settle holds the machine cuts the settle and runs", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await lookOver(clock, 1);
+      // A stream that found no socket asks for a settle, which asks a machine that does not answer.
+      far.hold = new Promise(() => {});
+      expect(t.deps.machines.settleForStream("NASmachineID0000")?.kind).toBe("upgrading");
+      await waitFor(() => far.probes === 2);
+      far.hold = null;
+      clock.now = new Date(clock.now.getTime() + 30_000);
+      await t.deps.machines.autoConnect();
+      expect(far.probes).toBe(3);
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 2,
+        nextAt: at(clock.now.getTime() + 60_000),
+      });
+    });
+
+    it("a look that finds the machine held before its attempt is due leaves that attempt's moment armed: it runs then, with no look-over", async () => {
+      // The attempts' timers are real, so this clock runs with real time, `shift` ahead of it.
+      let shift = 0;
+      const far = await host(() => new Date(Date.now() + shift));
+      await t.deps.machines.autoConnect();
+      expect(nas()?.reconnect?.attempts).toBe(1);
+      // A stream's settle holds the machine while the look-over passes, six seconds before the
+      // attempt is due.
+      let release!: () => void;
+      far.hold = new Promise((resolve) => {
+        release = resolve;
+      });
+      t.deps.machines.settleForStream("NASmachineID0000");
+      await waitFor(() => far.probes === 2);
+      shift += 24_000;
+      await t.deps.machines.autoConnect();
+      far.hold = null;
+      release();
+      // Nothing else looks at it: the attempt runs at its moment all the same.
+      await waitFor(() => far.probes === 3 && typeof nas()?.reconnect?.nextAt === "string", 10_000);
+      expect(nas()?.reconnect?.attempts).toBe(2);
+    }, 15_000);
+
+    it("a read of the list after this process's timers fell behind the clock runs the attempt whose moment passed", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await t.deps.machines.start();
+      expect(far.probes).toBeGreaterThan(0);
+      const before = far.probes;
+      const next = nas()?.reconnect?.nextAt;
+      expect(next).toEqual(at(clock.now.getTime() + 30_000));
+      // The laptop slept through the wait: the clock moved on, the attempt's timer did not fire.
+      clock.now = new Date(clock.now.getTime() + 10 * 60_000);
+      const read = await admin.get("/api/projects/default_project/machines");
+      const answered = ((await read.json()) as MachinesResponse).machines.find(
+        (m) => m.id === "ssh:nas",
+      )?.reconnect;
+      expect(answered).toMatchObject({ attempts: 1, nextAt: null });
+      await waitFor(
+        () => far.probes === before + 1 && typeof nas()?.reconnect?.nextAt === "string",
+      );
+      expect(nas()?.reconnect?.attempts).toBe(2);
+    });
+
+    const STOP = "/api/projects/default_project/machines/ssh:nas/stop-reconnecting";
+
+    it("Stop retrying while a streak waits stops it at once: nothing runs after it until a Retry, which counts from the first again", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await lookOver(clock, 2);
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 2,
+        nextAt: at(clock.now.getTime() + 60_000),
+      });
+      const stopped = await admin.post(STOP);
+      expect(stopped.status).toBe(200);
+      const answered = ((await stopped.json()) as MachinesResponse).machines.find(
+        (m) => m.id === "ssh:nas",
+      )?.reconnect;
+      expect(answered).toMatchObject({ attempts: 2, gaveUp: "cancelled", nextAt: null });
+      // An hour of look-overs: not one more try, and a second press changes nothing.
+      await lookOver(clock, 13);
+      expect((await admin.post(STOP)).status).toBe(200);
+      expect(far.probes).toBe(2);
+      expect(nas()?.reconnect).toMatchObject({ attempts: 2, gaveUp: "cancelled" });
+      expect((await admin.post(RECONNECT)).status).toBe(200);
+      await waitFor(() => far.probes === 3 && typeof nas()?.reconnect?.nextAt === "string");
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 1,
+        nextAt: at(clock.now.getTime() + 30_000),
+      });
+      expect(nas()?.reconnect?.gaveUp).toBeUndefined();
+    });
+
+    it("Stop retrying during an attempt ends it at once: Update starts straight away, and the cut attempt is not counted", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await lookOver(clock, 1);
+      let release!: () => void;
+      far.hold = new Promise((resolve) => {
+        release = resolve;
+      });
+      clock.now = new Date(clock.now.getTime() + 60_000);
+      const running = t.deps.machines.autoConnect();
+      await waitFor(() => far.probes === 2);
+      expect((await admin.post(STOP)).status).toBe(200);
+      // The machine is free at once: the job runs now, it does not wait behind the attempt.
+      const used = await admin.post("/api/projects/default_project/machines/use", {
+        machines: ["ssh:nas"],
+      });
+      expect(used.status).toBe(202);
+      const job = ((await used.json()) as MachinesUseResponse).jobs.find(
+        (entry) => entry.machineId === "ssh:nas",
+      );
+      expect(job).toMatchObject({ queued: false, running: true });
+      release();
+      await running;
+      await waitFor(() => t.deps.machines.jobs().every((entry) => !entry.running && !entry.queued));
+      // The cut attempt is neither counted nor said, and nothing is scheduled after it.
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 1,
+        gaveUp: "cancelled",
+        nextAt: null,
+        lastError: REFUSED,
+      });
+      await lookOver(clock, 13);
+      expect(far.probes).toBe(2);
+    });
+
+    it("a job pressed during an attempt starts at once; the attempt is not counted, and the streak looks again once the job is done", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await lookOver(clock, 1);
+      let release!: () => void;
+      far.hold = new Promise((resolve) => {
+        release = resolve;
+      });
+      clock.now = new Date(clock.now.getTime() + 60_000);
+      const running = t.deps.machines.autoConnect();
+      await waitFor(() => far.probes === 2);
+      const restarted = await admin.post("/api/projects/default_project/machines/ssh:nas/restart");
+      expect(restarted.status).toBe(202);
+      const job = ((await restarted.json()) as MachinesResponse).jobs.find(
+        (entry) => entry.machineId === "ssh:nas",
+      );
+      expect(job).toMatchObject({ kind: "restart", queued: false, running: true });
+      await running;
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 1,
+        lastError: REFUSED,
+        nextAt: at(clock.now.getTime() + 5_000),
+      });
+      expect(nas()?.reconnect?.gaveUp).toBeUndefined();
+      // The host answers again, and the restart goes through.
+      far.said = null;
+      release();
+      await waitFor(() => t.deps.machines.jobs().every((entry) => !entry.running && !entry.queued));
+      expect(t.deps.machines.jobs().find((entry) => entry.machineId === "ssh:nas")?.result).toEqual(
+        { ok: true, connected: true },
+      );
+      clock.now = new Date(clock.now.getTime() + 5_000);
+      await t.deps.machines.autoConnect();
+      expect(nas()?.reconnect).toBeUndefined();
+      expect(nas()?.connection).not.toBeNull();
+    });
+
+    it("Retry after stopping an attempt runs a new one at once, the first of a new round", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await lookOver(clock, 3);
+      let release!: () => void;
+      far.hold = new Promise((resolve) => {
+        release = resolve;
+      });
+      clock.now = new Date(clock.now.getTime() + 5 * 60_000);
+      const running = t.deps.machines.autoConnect();
+      await waitFor(() => far.probes === 4);
+      expect((await admin.post(STOP)).status).toBe(200);
+      far.hold = null;
+      const retried = await admin.post(RECONNECT);
+      const answered = ((await retried.json()) as MachinesResponse).machines.find(
+        (m) => m.id === "ssh:nas",
+      )?.reconnect;
+      expect(answered).toMatchObject({ attempts: 0, nextAt: null });
+      expect(answered?.gaveUp).toBeUndefined();
       await waitFor(() => far.probes === 5 && typeof nas()?.reconnect?.nextAt === "string");
       expect(nas()?.reconnect).toMatchObject({
-        attempts: 5,
-        nextAt: at(clock.now.getTime() + 160_000),
+        attempts: 1,
+        nextAt: at(clock.now.getTime() + 30_000),
       });
+      release();
+      await running;
+      expect(far.probes).toBe(5);
+      expect(nas()?.reconnect?.attempts).toBe(1);
     });
 
     it("Retry brings back a machine whose host answers again: the streak ends, and it is connected", async () => {
@@ -2977,10 +3539,53 @@ describe("machines API", () => {
       expect(machinesRepo.get("ssh:nas")?.sessionPid).toBe(4242);
     });
 
+    /** A copy of one file of one machine's history, as a history stream leaves it. */
+    const holdHistoryOf = async (cache: TraceCache, machineId: string) => {
+      const line = `${JSON.stringify({ type: "model_msg", payload: { type: "text", role: "user", text: "hi" } })}\n`;
+      const k = "default_agent/session-1/1";
+      await cache.reconcile(machineId, "session-1", [
+        { k, ino: "1", birthtimeMs: 1, size: line.length, records: 1, final: true },
+      ]);
+      await cache.commit(machineId, { k, off: 0, ord: 0, text: line });
+    };
+    /** Whether a machine's history copy is still on disk (its removal runs on its own). */
+    const holds = (cacheRoot: string, machineId: string) =>
+      fs.existsSync(path.join(cacheRoot, dirNameOf(machineId)));
+    const untilGone = async (cacheRoot: string, machineId: string) => {
+      const deadline = Date.now() + 2_000;
+      while (holds(cacheRoot, machineId)) {
+        if (Date.now() > deadline) throw new Error(`the copy of ${machineId} was never dropped`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+    };
+
+    it("drops at start the history copies of machines it no longer lists, unless its ssh config cannot be read", async () => {
+      const cacheRoot = path.join(await makeTempRoot(), "traces");
+      try {
+        for (const readable of [false, true]) {
+          const cache = new TraceCache(cacheRoot);
+          await holdHistoryOf(cache, "NASmachineID0000");
+          await holdHistoryOf(cache, "GONEmachineID000");
+          await boot({ historyCache: cache, readConfig: () => (readable ? "Host nas\n" : null) });
+          installedNas();
+          await t.deps.machines.start();
+          expect(holds(cacheRoot, "GONEmachineID000")).toBe(!readable);
+          expect(holds(cacheRoot, "NASmachineID0000")).toBe(true);
+          t.deps.machines.stop();
+        }
+      } finally {
+        await removeTempRoot(path.dirname(cacheRoot));
+      }
+    });
+
     it("an uninstall stops the server, removes the program and keeps the data unless asked", async () => {
       const commands: string[] = [];
       let running = true;
+      const cacheRoot = path.join(await makeTempRoot(), "traces");
+      const historyCache = new TraceCache(cacheRoot);
+      await holdHistoryOf(historyCache, "NASmachineID0000");
       await boot({
+        historyCache,
         probe: async () =>
           running
             ? { state: { kind: "running", port: 7364, pid: 4242 }, machineId: "NASmachineID0000" }
@@ -3011,6 +3616,8 @@ describe("machines API", () => {
       // Still on the Project's list, as not installed; its id kept with its data.
       expect(nas).toMatchObject({ member: true, installed: null, machineId: "NASmachineID0000" });
       expect(nas?.keepConnected).toBeUndefined();
+      // The data stays, and so does this server's copy of the history read from it.
+      expect(holds(cacheRoot, "NASmachineID0000")).toBe(true);
 
       // Again, with the data: the id goes with it.
       installedNas();
@@ -3023,6 +3630,9 @@ describe("machines API", () => {
       expect(jobOf("ssh:nas")?.result).toEqual({ ok: true, uninstalled: true, dataRemoved: true });
       expect(commands.find((c) => c.includes("rm -rf"))).toContain('rm -rf "$dir/data"');
       expect(t.deps.machines.list(PROJECT).find((m) => m.id === "ssh:nas")?.machineId).toBeNull();
+      // With the data goes the copy of the history read from it.
+      await untilGone(cacheRoot, "NASmachineID0000");
+      await removeTempRoot(path.dirname(cacheRoot));
     });
 
     it("refuses what it cannot do before any ssh runs", async () => {
@@ -3065,31 +3675,103 @@ describe("machines API", () => {
     const HOSTS = "/api/projects/default_project/machines/ssh-hosts";
     const post = (body: Record<string, unknown>) => admin.post(HOSTS, body);
 
-    it("appends the block, and the list names the new host at once", async () => {
+    it.each([2222, "2222", " 2222 "])(
+      "appends a block with SSH port %j and lists the new host at once",
+      async (port) => {
+        const written: string[] = [];
+        const aliases = ["build-box", "nas"];
+        await boot({
+          listAliases: () => aliases,
+          appendHost: (block) => {
+            written.push(block);
+            aliases.push("orchid-2");
+          },
+        });
+        const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", user: "k", port });
+        expect(res.status).toBe(201);
+        expect(written).toEqual([
+          [
+            "# Added by PenguinHarness on 2026-08-24T12:00:00.000Z",
+            "Host orchid-2",
+            "  HostName 10.0.0.9",
+            "  User k",
+            "  Port 2222",
+            "  StrictHostKeyChecking accept-new",
+            "",
+          ].join("\n"),
+        ]);
+        const body = (await res.json()) as MachinesResponse;
+        expect(body.machines.some((m) => m.id === "ssh:orchid-2")).toBe(true);
+      },
+    );
+
+    it.each([undefined, "", "   "])("treats SSH port %j as omitted", async (port) => {
       const written: string[] = [];
-      const aliases = ["build-box", "nas"];
-      await boot({
-        listAliases: () => aliases,
-        appendHost: (block) => {
-          written.push(block);
-          aliases.push("orchid-2");
+      await boot({ appendHost: (block) => void written.push(block) });
+      const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", port });
+      expect(res.status).toBe(201);
+      expect(written).toHaveLength(1);
+      expect(written[0]).not.toContain("  Port ");
+    });
+
+    it.each([
+      0,
+      -1,
+      65536,
+      99999,
+      22.5,
+      false,
+      "22abc",
+      "22.5",
+      "0",
+      "65536",
+      "0x16",
+      "2e2",
+      "+22",
+      {},
+      null,
+    ])("rejects invalid SSH port %j with a range message and writes nothing", async (port) => {
+      const written: string[] = [];
+      await boot({ appendHost: (block) => void written.push(block) });
+      const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", port });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: {
+          code: "ssh_host_invalid",
+          message: "port: must be an integer between 1 and 65535",
         },
       });
-      const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", user: "k", port: "2222" });
-      expect(res.status).toBe(201);
-      expect(written).toEqual([
-        [
-          "# Added by PenguinHarness on 2026-08-24T12:00:00.000Z",
-          "Host orchid-2",
-          "  HostName 10.0.0.9",
-          "  User k",
-          "  Port 2222",
-          "  StrictHostKeyChecking accept-new",
-          "",
-        ].join("\n"),
-      ]);
-      const body = (await res.json()) as MachinesResponse;
-      expect(body.machines.some((m) => m.id === "ssh:orchid-2")).toBe(true);
+      expect(written).toEqual([]);
+    });
+
+    it("creates and edits a build+lab alias", async () => {
+      let config = "";
+      await boot({
+        listAliases: () => (config === "" ? [] : ["build+lab"]),
+        readConfig: () => config,
+        appendHost: (block) => {
+          config += block;
+        },
+        writeConfig: (text) => {
+          config = text;
+        },
+      });
+      const created = await post({ alias: "build+lab", hostName: "10.0.0.9" });
+      expect(created.status).toBe(201);
+      expect(config).toContain("Host build+lab\n");
+      const updated = await admin.put(`${HOSTS}/build+lab`, {
+        hostName: "10.0.0.10",
+        port: "2222",
+      });
+      expect(updated.status).toBe(200);
+      const host = await admin.get(`${HOSTS}/build+lab`);
+      expect(await host.json()).toMatchObject({
+        alias: "build+lab",
+        hostName: "10.0.0.10",
+        port: 2222,
+        editable: true,
+      });
+      expect(config).toContain("Host build+lab\n  HostName 10.0.0.10\n  Port 2222\n");
     });
 
     it("refuses an alias the config already declares, writing nothing", async () => {
@@ -3122,6 +3804,23 @@ describe("machines API", () => {
       expect(((await theirs.json()) as { editable: boolean }).editable).toBe(false);
       const none = await admin.get("/api/projects/default_project/machines/ssh-hosts/nope");
       expect(none.status).toBe(404);
+    });
+
+    it("rejects a null port on PUT and preserves the existing port", async () => {
+      const written: string[] = [];
+      const config = CONFIG.replace("Host nas\n", "Host nas\n  Port 2222\n");
+      await boot({ readConfig: () => config, writeConfig: (text) => void written.push(text) });
+      const res = await admin.put(`${HOSTS}/nas`, { hostName: "10.0.0.2", port: null });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: {
+          code: "ssh_host_invalid",
+          message: "port: must be an integer between 1 and 65535",
+        },
+      });
+      expect(written).toEqual([]);
+      const host = await admin.get(`${HOSTS}/nas`);
+      expect(await host.json()).toMatchObject({ port: 2222 });
     });
 
     it("rewrites a block this app wrote in place, and refuses one written by hand", async () => {
@@ -3215,6 +3914,34 @@ describe("machines API", () => {
         error: { code: "ssh_password_unsupported", details: { ssh: "OpenSSH_for_Windows_8.1p1" } },
       });
       expect(fs.existsSync(stored("nas"))).toBe(false);
+    });
+
+    it("keeps a host's password while another Project under projects/ still uses the machine", async () => {
+      await boot({
+        listAliases: () => ["build-box", "nas"],
+        readConfig: () => CONFIG,
+        passwordSignIn: async () => ({ ok: true, detached: false }),
+      });
+      const stored = path.join(
+        machinesRoot,
+        "machines",
+        "ssh-passwords",
+        Buffer.from("build-box").toString("hex"),
+      );
+      store
+        .prepare("INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, ?, ?)")
+        .run("acme", "admin", "2026-08-24T00:00:00.000Z");
+      fs.mkdirSync(projectDir(machinesRoot, "acme"), { recursive: true });
+      machinesRepo.setMembers("default_project", ["ssh:build-box"]);
+      machinesRepo.setMembers("acme", ["ssh:build-box"]);
+      expect(
+        (await admin.put(`${HOSTS}/build-box`, { hostName: "box.example.net", password: "pw" }))
+          .status,
+      ).toBe(200);
+      await admin.post("/api/projects/default_project/machines/stop-using", {
+        machines: ["ssh:build-box"],
+      });
+      expect(fs.existsSync(stored)).toBe(true);
     });
 
     it("names the field that would not survive as one config line", async () => {
@@ -3599,9 +4326,12 @@ describe("machines API", () => {
         cli: CHECKOUT_BUILD.cli,
         web: CHECKOUT_BUILD.web,
       });
-      const cli = await readPushedCli(image);
-      expect(cli.kind).toBe("bundle");
-      expect(fs.readFileSync((cli as { file: string }).file, "utf8")).toBe(CHECKOUT_BUILD.cli);
+      const meta = await readHarnessMeta(image);
+      expect(meta.kind).toBe("meta");
+      if (meta.kind === "meta")
+        expect(fs.readFileSync(path.join(image, "hmr", meta.manifest.cli!.bundle!), "utf8")).toBe(
+          CHECKOUT_BUILD.cli,
+        );
       expect(fs.existsSync(path.join(machinesRoot, "hmr"))).toBe(false);
 
       expect(recordsInStore()["ssh:nas"]?.version).toBe(version);

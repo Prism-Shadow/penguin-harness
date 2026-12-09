@@ -1,0 +1,16 @@
+name: Check RFCs
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+    paths:
+      - "rfcs/**"
+      - ".github/workflows/check-rfcs.yml"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  check-rfcs:
+    uses: Prism-Shadow/artspec/.github/workflows/check-rfcs.yml@main

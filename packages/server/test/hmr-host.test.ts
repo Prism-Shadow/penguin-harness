@@ -12,7 +12,7 @@ import zlib from "node:zlib";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Hono } from "hono";
-import type { AppEnv } from "../src/auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HmrHost } from "@prismshadow/penguin-hmr";
 import type { PlatformApi } from "../src/hmr/platform.js";
 import { packagedPlatform } from "../src/hmr/platform.js";

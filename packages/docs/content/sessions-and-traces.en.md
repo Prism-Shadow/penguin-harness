@@ -22,19 +22,24 @@ For how the levels work together, see [Architecture](/architecture). For how Req
 
 ## Data layout
 
-The data root is the `PENGUIN_HOME` environment variable, `~/.penguin/data` by default. The layout is defined in one place, `packages/core/src/state/paths.ts`:
+The data root is the `PENGUIN_HOME` environment variable, `~/.penguin/data` by default. Its top level holds the server's own files and folders (`web.db`, `server.lock`, `bin/`, `logs/`, `plugins/`, `machines/`, `app/`, `run/`, …); every Project is a folder of `projects/`. The layout is defined in one place, `packages/core/src/state/paths.ts`:
 
 ```text
-<root>/<project>/
+<root>/projects/<project>/
 ├── .project_config.toml          # Project-level models & credentials (hidden file, 0600)
-├── benchmarks/                   # capability Benchmark cases and scores, one directory per
-│                                 # Benchmark — a peer of the Agents, evaluating any of them
 └── agents/
+    ├── system_agent/             # the system Agent, host of the App Center's system apps
     └── <agent>/
         ├── agent_state/              # system_config.yaml, AGENTS.md, .vault.toml,
         │                             # tools/, skills/, hooks/, schedule/
-        │   └── memory/               # Memory: user/ plus one directory per Workspace,
-        │                             # each with its own MEMORY.md index
+        │   ├── memory/               # Memory: user/ plus one directory per Workspace,
+        │   │                         # each with its own MEMORY.md index
+        │   └── workbenches/          # one folder per workbench: source, ui/, state.json
+        ├── agent_state.git/          # bare git repository the server writes: workbench versions
+        ├── app/                      # workbench folders beside the Agent State: data/<workbench>/
+        │                             # (exported with the workbench's data) and cache/<workbench>/;
+        │                             # data/benchmark/ holds the Self-Evolution Workbench's
+        │                             # Benchmarks, one directory per Benchmark
         ├── traces/
         │   └── <yyyy-mm-dd>/<sessionId>_<index3>.jsonl
         ├── scratchpad/               # temp files, one subdirectory per Session id (e.g. pasted images)
@@ -47,18 +52,33 @@ The data root is the `PENGUIN_HOME` environment variable, `~/.penguin/data` by d
         └── snapshots/                # Agent State version snapshots
 ```
 
+Workbench runtime files — Unix sockets, pipes, locks — sit apart at `<root>/run/<project>/<agent>/<workbench>/`, each level a 10-character hash of its id, so that a socket path stays under the 103 bytes a Unix socket path holds. They are never exported and go with their workbench, agent or Project. A workbench installed from a plugin may also keep files shared by every copy of that app: on this server at `<root>/app/{data,cache}/<plugin>/<workbench>/` (its state under `<root>/run/server/`), and for this OS user on this computer at `~/.penguin/machine/` (or `PENGUIN_MACHINE_HOME`). Neither is exported or removed with a workbench.
+
+A data root from before November 2026 kept its Projects at the top level (`<root>/<project>/`) and its Benchmarks in `<project>/benchmarks/`. The first start of a newer version moves them, before it serves anything, and leaves a link at each old place, so a path recorded before the move — in a Trace, or in an open conversation — still reaches the same files. The links stay until 1.0. The Benchmarks, which that move put in the system Agent's `app/data/benchmark/`, now belong to the default agent's Self-Evolution Workbench: the first start of a release that has it moves them into `agents/default_agent/app/data/benchmark/` and leaves a link there too (see [After an upgrade](/self-evolution-workbench#after-an-upgrade)). A Project named `projects` stops the move: the server does not start, and its message says how to rename that Project with the previous version.
+
 For the fields of each config file, see the [Configuration Reference](/configuration).
 
 ## Trace design
 
-A Trace is an append-only JSON Lines file. Each line is one OmniMessage envelope; see the [OmniMessage Protocol](/omni-message). History is only ever appended, never modified in place.
+A Trace is an append-only JSON Lines file. Each line is one AMSP record; see [AMSP Records](/amsp-records). History is only ever appended, never modified in place.
 
 - One Trace file corresponds to one complete model context. When compaction produces a new context segment, the writer rotates to a new file with an incrementing index: `_002`, `_003`, …
 - Recorded: `session_meta`, complete `model_msg`, and all `event_msg`.
 - Not recorded:
   - Streaming `partial_*` fragments. The producer appends the complete message once the segment ends.
   - Nested messages tagged with `origin`. A subagent's messages go to the child Session's own Trace. The parent Trace keeps a single `subagent` pointer event at the spawn site, recording the child Session id.
-- `request_begin` and `request_end(status)` come in pairs and delimit one Request. Replay uses `request_end.status === "completed"` as the commit criterion for that turn.
+- `request_begin` and `request_end(status)` come in pairs and delimit one Request. Replay uses `request_end.status === "completed"` as the commit criterion for that turn. `request_begin` also records the thinking level the Request went out at (`thinking_level`), which is how the Trace view finds where the level changed; replay does not read it.
+- `task_begin` and `task_end` come in pairs and delimit one Task: one prompt's run plus the `hook` records of its stop hooks; each goal round is a Task of its own, while a manual compaction and a model switch are none. The Session writes them itself:
+  - `task_begin` comes before everything the Task writes, its input included, so a Task opens with it. The Session's first file still starts with `session_meta`.
+  - Task records never open a file. When a Task ends on a completed compaction, its `task_end`, and the next Task's `task_begin`, are appended behind the `compaction_end` in the old file; the next context's first message opens the new one. A Task with a compaction in its middle therefore ends in a later file than it began.
+  - A `task_begin` with no `task_end` before the next `task_begin` or the end of the Trace is a Task that never reached its end: the process exited or the run failed. While the Session runs, the last one is the Task in progress.
+  - Traces written before these records have none. Readers derive the boundaries for them from the user's prompts, as before, and Traces are never rewritten.
+- The main Session's `session_meta` is also streamed, once, when it is written, and never sent again. That happens at three moments:
+  - a new Session's first message writes it at the head of the first file, before that Task's `task_begin`;
+  - the context a compaction opens writes it when the new file opens, just before the first record written after the compaction. When the compaction ended the previous Task, that is after the next Task's `task_begin` and before its input, since Task records never open a file;
+  - the context a model switch opens writes it the same way, when its file opens with the next message: after the next Task's `task_begin` and before its input. The switch itself streams a `session_update` naming the target as its last record (see [In-session model switch](#in-session-model-switch)).
+
+  A reader that needs it later reads the Session, or the whole history, which carries every file's `session_meta`. See [AMSP](/amsp).
 - Appends are serialized inside the writer. Records from concurrent producers (the model stream, parallel tool executions) land strictly one after another, each as a single uninterrupted line. A multi-megabyte record, such as a base64 image Data URL, can never be torn apart by a concurrent append. File rotation never splits a record.
 - Each record is appended with a single `write(2)`, not `fs.appendFile`, which splits payloads larger than 512 KiB into several underlying writes. An abnormal process exit can therefore at most truncate the last record; it can never tear one apart in the middle.
 - Before Session resumption continues an existing file, the writer probes the file tail. If a previous crash left a torn line (no trailing newline), the next record is preceded by a newline, so the torn line never swallows the records appended after it.
@@ -67,22 +87,24 @@ See `packages/core/src/trace/writer.ts` for the implementation.
 
 ### Head of a Trace
 
-An illustrative Trace head follows, one OmniMessage envelope per line. Note the order:
+An illustrative Trace head follows, one record per line. Note the order:
 
+- The Task's `task_begin` comes first, after the file's `session_meta`.
 - The user's input is written before the `request_begin` it is sent with.
 - What the [user-prompt hooks](/agent-loop#user-prompt-hooks) answer follows the user's input directly: a harness-stamped user text per context, or a `hook` event for a hook that failed.
 - On the first run, the toolset follows the input as a `tool_list_ready` event, after an `mcp_connect_begin` / `mcp_connect_end` pair when MCP servers are configured. `session_meta` does not carry the tool definitions.
 
 ```jsonl
 {"timestamp":"2026-07-18T03:10:22.531Z","type":"session_meta","payload":{"session_id":"session-2026-07-18-11-10-22-3f8a1c2d","provider":"deepseek","model_id":"deepseek-v4-pro","model_context_window":1000000,"system_prompt":"…","agent_state":"/home/u/.penguin/data/default_project/agents/default_agent/agent_state","workspace":"/home/u/work"}}
+{"timestamp":"…","type":"event_msg","payload":{"type":"task_begin"}}
 {"timestamp":"…","type":"model_msg","payload":{"type":"text","role":"user","text":"Create hello.txt"}}
 {"timestamp":"…","type":"event_msg","payload":{"type":"tool_list_ready","tools":[…]}}
-{"timestamp":"…","type":"event_msg","payload":{"type":"request_begin"}}
-{"timestamp":"…","type":"model_msg","payload":{"type":"tool_call","role":"assistant","name":"exec_command","arguments":"{\"cmd\":\"printf hi > hello.txt\"}","tool_call_id":"call_0","stop_reason":"completed"}}
+{"timestamp":"…","type":"event_msg","payload":{"type":"request_begin","thinking_level":"medium"}}
+{"timestamp":"…","type":"model_msg","payload":{"type":"tool_call","role":"assistant","name":"exec_command","arguments":"{\"cmd\":\"printf hi > hello.txt\"}","tool_call_id":"call_0"}}
 {"timestamp":"…","type":"event_msg","payload":{"type":"approval_decision","decision":"allow","tool_call_id":"call_0"}}
 {"timestamp":"…","type":"event_msg","payload":{"type":"token_usage","session":{…},"request":{…}}}
 {"timestamp":"…","type":"event_msg","payload":{"type":"request_end","status":"completed"}}
-{"timestamp":"…","type":"model_msg","payload":{"type":"tool_call_output","role":"user","output":"[no output]","tool_call_id":"call_0","stop_reason":"completed"}}
+{"timestamp":"…","type":"model_msg","payload":{"type":"tool_call_output","role":"user","output":"[no output]","tool_call_id":"call_0","status":"completed"}}
 ```
 
 ### Truncated tool output
@@ -97,7 +119,7 @@ The Trace is the single source of truth for recovery. There is no separate sessi
 
 1. Locate the highest-index Trace file of the Session.
 2. Read the runtime configuration from its `session_meta`:
-   - the Workspace, which is immutable for the lifetime of the Session, and the model that context runs on (a model switch opens a new file, so the latest file always names the current model);
+   - the Workspace, which is immutable for the lifetime of the Session, and the model that context runs on (or, when the file ends with a model switch's `session_update` that no request followed, the model that record names: the switch completed and its file has not opened yet);
    - the system prompt that the context opened with.
 3. Replay the committed history into a fresh LLM context.
 4. Reconstruct the carry-over (undelivered tool outputs, interruption markers) and the turn and Token counters.
@@ -124,7 +146,7 @@ See `packages/core/src/trace/resume.ts`.
 
 ### After a completed compaction
 
-If the latest Trace file ends with a completed compaction, that context is closed as a whole. Resume starts from an empty context.
+If the latest Trace file ends with a completed compaction, that context is closed as a whole. Resume starts from an empty context. Task records after the `compaction_end` do not count: a restart between the end of one Task and the first message of the next still finds the summary there.
 
 In summarize mode, the `[context_summary]` is reconstructed and prepended to the first input after resume. Older Traces using the earlier angle-bracket `<summary>` form are still understood.
 
@@ -137,13 +159,15 @@ An open context behaves differently: it keeps the prompt its file recorded. Its 
 The model picker in an active conversation's toolbar switches the model inside the same Session. A switch is a context rotation:
 
 1. The context is compacted on the current model, always in summarize mode, even when the agent's `compaction.mode` is `discard`: the summary is what reaches the new model. The request is an ordinary compaction request — the current model, system prompt, toolset and parameters, plus one user turn — so it extends the prefix the provider has cached, and nothing about the target model reaches it.
-2. The next context opens on the target model in a new Trace file, whose `session_meta` records that context's model. The file opens as soon as the switch completes, headed by the `session_meta` and then the summary, and that `session_meta` is also streamed.
+2. The next context opens on the target model. The switch appends a `session_update` naming the target to the current Trace file and streams it as its last record; it opens no file. The next context's file opens with the next message, as after any compaction: the next Task's `task_begin` goes to the old file, then the new file opens headed by the target's `session_meta`, the connect pair (if any) and `tool_list_ready`, then the summary, before the input. That `session_meta` streams when it is written, behind the `task_begin`. Neither consecutive switches nor a switch with no message after it leave a file behind.
 
-The compaction is an ordinary `manual` one: nothing on the `compaction_begin` / `compaction_end` pair names a model. A context with no completed turn has nothing to summarize, so the switch sends no request and records no pair. One that was just compacted hands its held summary to the new file. One whose first request failed or was stopped is left as it is: the summary it opened with, if any, is written again at the head of the new file, and of its other pending input only the text rides on, in memory. A switch carries no image to the new context.
+The compaction is an ordinary `manual` one: nothing on the `compaction_begin` / `compaction_end` pair names a model. A context with no completed turn has nothing to summarize, so the switch sends no request and records no pair. One that was just compacted hands its held summary to the next context. One whose first request failed or was stopped gets nothing appended but the `session_update`: the summary it opened with, if any, is written again at the head of the next file when that opens, and of its other pending input only the text rides on, in memory. A switch carries no image to the new context.
 
-The Session keeps its model when the compaction fails or is aborted. The target must be in the Project configuration and constructible (credentials in place), or the switch is refused before any request. A Session that never ran has no context to compact: it switches directly and writes nothing.
+When the summary cannot be had, the switch hands the history over by its Trace path instead, the way `/model` does. That happens when the compaction ends any way other than completed or stopped (the provider is down, a timeout or network error, a rate limit the retries did not outlast, a rejected credential, a context too long to summarize), and when the current model is unavailable: removed from the Project configuration, or without a credential. An unavailable model is sent nothing. The next context then opens on the target with a user message that is one `[model_switch_from]` block, in the summary's place: it names this Session, the absolute path of the Trace file of the context it left (the path on the machine the Session runs on), the Workspace and the previous model pair, and tells the model to read that file, and the conversation's earlier files, when it needs the history. It is written and carried the way a summary is: it streams right after the `session_update` and is written at the head of the next file when that opens. The file it names is left as it was. Of the pending input only the text rides on.
 
-Resume reads the model from the latest file, so a Session restarted right after a switch runs on the new model with the summary pending. The summary is still known as the one that file opened with: another switch before the first turn completes writes it on to the next file, restart or not. A switch that dies before its new file exists is lost, the summary is not: the Session resumes on the model it was on, with the summary pending.
+The Session keeps its model only when you stop the compaction. The target must be in the Project configuration and constructible (credentials in place), or the switch is refused before any request. A Session that never ran has no context to compact: it switches directly and writes nothing. A Session whose model became unavailable while the server was down can still be switched: the server resumes it for the switch alone.
+
+A Session restarted after a switch and before the next message resumes from the file it left: a `session_update` with no `request_begin` after it closes that file's context, and the next context opens on the model the record names (the last one, after several switches). It opens with the summary; with the `[model_switch_from]` block, generated again, when the current model was unavailable; with the hand-off note rebuilt from the file when the switch's own compaction got no summary (see [When no summary can be had](/agent-loop#when-no-summary-can-be-had)), the one difference from the live switch, which opened with the block; or, for a context that never answered, with the text it opened with and the text that got no answer. A switch that dies before its `session_update` is written is lost, the summary is not: the Session resumes on the model it was on, with the summary pending. Once the next file has opened, including one an older release opened at the switch, its summary is still known as the one that context opened with: another switch before its first turn completes writes it on to the next file, restart or not.
 
 For how to use the picker, see [Switch the model](/chat#switch-the-model).
 
@@ -164,7 +188,7 @@ Each content message carries an opaque provider `fidelity` payload: thinking sig
 - Some models require it byte-for-byte on history replay.
 - Any rewriting would break compatibility.
 
-This is one reason the Trace stores raw OmniMessage envelopes rather than a post-processed format.
+This is one reason the Trace stores raw records rather than a post-processed format.
 
 ## Observability
 

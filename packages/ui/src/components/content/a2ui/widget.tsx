@@ -1,6 +1,6 @@
 /**
  * The surface every A2UI widget sits on — a weather card, a clock, a countdown, a dashboard of
- * readings: one rounded box set apart from the prose, its head naming it on the left and saying
+ * readings, a chart, a machine's resources: one rounded box set apart from the prose, its head naming it on the left and saying
  * when its data was read on the right, its body the widget, and an optional quiet foot (where the
  * data came from).
  *
@@ -15,11 +15,11 @@
  */
 import { createContext, useContext, useRef } from "react";
 import type { ReactNode } from "react";
-import { formatAsOf } from "@prismshadow/penguin-core/a2ui";
+import { formatAsOf } from "@prismshadow/a2ui";
 import { useUiStrings } from "../../../strings";
 import { useInView, useNow } from "./use-now";
 
-export type WidgetKind = "weather" | "clock" | "countdown" | "metrics";
+export type WidgetKind = "weather" | "clock" | "countdown" | "metrics" | "chart" | "resources";
 
 const InView = createContext(true);
 
@@ -68,7 +68,7 @@ export function WidgetSurface({
         aria-label={label}
         data-widget={kind}
         data-offscreen={inView ? undefined : ""}
-        className={`ui-widget rounded-md border border-line bg-surface p-3 text-fg ${fit ? "w-fit min-w-64 max-w-full" : ""}`}
+        className={`ui-widget rounded-md border border-line bg-surface p-3 text-fg ${fit ? "w-fit min-w-[min(16rem,100%)] max-w-full" : ""}`}
       >
         {(title !== undefined || stamp !== undefined) && (
           <div

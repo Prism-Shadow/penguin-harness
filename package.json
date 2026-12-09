@@ -1,9 +1,9 @@
 {
   "name": "penguin-harness",
-  "version": "0.2.16",
+  "version": "0.2.21",
   "private": true,
   "type": "module",
-  "description": "PenguinHarness \u2014 Unified and Stable RSI Framework (TypeScript SDK, CLI, server and Web App). Fully automatic optimization: any model, any algorithm, any benchmark.",
+  "description": "PenguinHarness — Unified and Stable RSI Framework (TypeScript SDK, CLI, server and Web App). Fully automatic optimization: any model, any algorithm, any benchmark.",
   "engines": {
     "node": ">=24"
   },
@@ -11,15 +11,15 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "oxlint",
-    "gen:ifaces": "node scripts/gen-ifaces.mjs --project packages/server/tsconfig.json --out packages/server/src/ifaces.json",
+    "gen:ifaces": "pnpm --filter @prismshadow/penguin-server gen:ifaces && pnpm --filter @prismshadow/penguin-web gen:ifaces && pnpm --filter @prismshadow/penguin-cli gen:ifaces",
     "ifaces:page": "pnpm gen:ifaces && node scripts/iface-page.mjs --in packages/server/src/ifaces.json --out dist-ifaces",
-    "typecheck": "pnpm gen:ifaces && pnpm -r typecheck",
+    "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:e2e": "pnpm --filter @prismshadow/penguin-core test:e2e",
-    "build": "pnpm -r build && pnpm link:cli",
+    "build": "pnpm -r build && pnpm link:cli && node scripts/stage-dev-plugins.mjs",
     "link:cli": "node scripts/dev-cli-link/link.mjs",
     "penguin": "node scripts/run-with-env.mjs --unset=PENGUIN_CLI_ENTRY PENGUIN_HOME=~/.penguin/dev-data-cli PENGUIN_PROFILE=dev PORT=7369 -- tsx packages/cli/src/penguin.ts",
-    "dev": "concurrently -n server,web -c cyan,magenta \"pnpm dev:server\" \"pnpm dev:web\"",
+    "dev": "node scripts/run-with-env.mjs PENGUIN_DEV_APP_PORT=7365 -- concurrently -n server,web -c cyan,magenta \"pnpm dev:server\" \"pnpm dev:web\"",
     "dev:server": "pnpm --filter @prismshadow/penguin-server dev",
     "dev:web": "node scripts/dev-prebuild.mjs && pnpm --filter @prismshadow/penguin-web dev",
     "dev:docs": "node scripts/dev-prebuild.mjs --install-only && pnpm --filter @prismshadow/penguin-docs dev",
@@ -33,13 +33,13 @@
     "@prismshadow/penguin-cli": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
     "@types/node": "^24.0.0",
-    "concurrently": "^10.0.4",
+    "concurrently": "^10.0.6",
     "esbuild": "^0.28.1",
     "oxlint": "^1.81.0",
     "prettier": "^3.9.4",
     "tsx": "^4.20.0",
     "typescript": "^5.6.0",
-    "vitest": "^3.2.6"
+    "vitest": "^4.1.12"
   },
   "packageManager": "pnpm@11.18.0"
 }

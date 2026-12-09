@@ -1,5 +1,5 @@
 /**
- * Type-level markers the interface generator (scripts/gen-ifaces.mjs) recognizes in a
+ * Type-level markers the interface generator (bin/gen-ifaces.mjs) recognizes in a
  * package. They exist only to be projected; at runtime they are the types
  * they wrap.
  */
@@ -28,9 +28,7 @@ export type IfaceHandle<T> = (abstract new () => T) &
  * structural (kernel/sig.ts); the class is only the handle. The generator projects the
  * instance type like any other interface.
  *
- * Two spellings, for two different things.
- *
- * **The interface declares its own members** — `@Interface()`, and the members are the
+ * The interface declares its own members — `@Interface()`, and the members are the
  * class's, which is where their doc comments belong:
  *
  * ```ts
@@ -45,18 +43,13 @@ export type IfaceHandle<T> = (abstract new () => T) &
  * concrete or private member. The generator rejects the rest rather than deciding what
  * belongs in the contract.
  *
- * **The interface IS an existing type** — the base-class form, which the decorator
- * cannot express: TypeScript has no way to carry a decorator's type argument into the
- * instance type, so the members would be invisible to every consumer.
- *
- * ```ts
- * export abstract class Config extends Interface<ServerConfig>() {}
- * ```
+ * The optional `key` pins the interface-table key the host ships the class under — a
+ * plugin-facing interface keeps its key while its declaration moves between packages,
+ * so the manifests that require it by name keep resolving.
  */
-export function Interface<T = unknown>(): IfaceHandle<T> {
+export function Interface<T = unknown>(key?: string): IfaceHandle<T> {
   // Applied as a decorator it is called with the class and hands it back untouched;
-  // named in a heritage clause it is the (never constructed) base. One function does both
-  // — a `class {}` would throw "cannot be invoked without 'new'" in the first position.
+  // a `class {}` would throw "cannot be invoked without 'new'" in that position.
   function handle(target?: unknown, _context?: unknown): unknown {
     return target;
   }

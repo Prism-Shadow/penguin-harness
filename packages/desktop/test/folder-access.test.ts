@@ -5,7 +5,7 @@
  * answers without touching the disk.
  */
 import { describe, expect, it, vi } from "vitest";
-import type { DesktopFolderAccessResultMessage } from "@prismshadow/penguin-server/api";
+import type { DesktopFolderAccessResultMessage } from "@prismshadow/penguin-library-setting/types";
 import {
   folderAccessReply,
   handleFolderAccessFrame,

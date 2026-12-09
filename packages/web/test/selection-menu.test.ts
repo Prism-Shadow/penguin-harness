@@ -5,14 +5,14 @@
  * - The menu opens on a secondary click or the keyboard's request over a selection inside the
  *   stream, and declines a touch or pen press-and-hold, an empty or whitespace selection, a
  *   selection running out of the stream or made of several ranges, and a gesture in a field.
+ *   Every selection it takes is one the copy rule takes too, so its Copy row and ⌘C agree.
  * - A keyboard-opened menu hangs at the end of the selection's last line (or the bounding box
  *   without line boxes), and at a link's first line.
  * - An excerpt is trimmed at both ends with normalized line endings, carried into the message
  *   as a blockquote (blank lines inside kept), and labelled on its chip by its first characters,
  *   cut by characters rather than UTF-16 units.
  * - Only an absolute web address counts as a link for the menu (normalized); a Workspace file,
- *   an anchor, a relative href or another scheme does not. The built-in browser is offered
- *   first only where it can open the link.
+ *   an anchor, a relative href or another scheme does not.
  * - On a link the menu shows the link's rows, adding the selection's after them when the
  *   selection rules take it; off a link it opens exactly as the selection rules say.
  */
@@ -23,14 +23,15 @@ import {
   excerptLabel,
   excerptReference,
   linkAnchor,
-  linkMenuItems,
   menuLinkHref,
   normalizeExcerpt,
   opensSelectionMenu,
   selectionEndAnchor,
   streamMenuContent,
+  type SelectionMenuRequest,
+  type StreamMenuRequest,
 } from "../src/lib/selection-menu";
-import type { SelectionMenuRequest, StreamMenuRequest } from "../src/lib/selection-menu";
+import { takesSelectionCopy } from "../src/lib/selection-copy";
 
 /** A right-click on a selection of reply text: the case the menu exists for. */
 const REQUEST: SelectionMenuRequest = {
@@ -74,6 +75,22 @@ describe("opensSelectionMenu", () => {
 
   it("declines a gesture on a field, whose own menu (paste, spelling) belongs there", () => {
     expect(opensSelectionMenu({ ...REQUEST, onEditable: true })).toBe(false);
+  });
+
+  it("takes only selections ⌘C copies the same way: what it declines past the copy rule is a pointer or the stream's bounds", () => {
+    expect(takesSelectionCopy(REQUEST)).toBe(true);
+    // A press-and-hold, or a selection reaching past the stream: no menu, though ⌘C still copies.
+    expect(opensSelectionMenu({ ...REQUEST, pointerType: "touch" })).toBe(false);
+    expect(opensSelectionMenu({ ...REQUEST, firstRangeInStream: false })).toBe(false);
+    // Whatever the copy rule declines, the menu declines too.
+    for (const declined of [
+      { ...REQUEST, onEditable: true },
+      { ...REQUEST, rangeCount: 2 },
+      { ...REQUEST, selectedText: "  " },
+    ]) {
+      expect(takesSelectionCopy(declined)).toBe(false);
+      expect(opensSelectionMenu(declined)).toBe(false);
+    }
   });
 });
 
@@ -173,16 +190,6 @@ describe("menuLinkHref", () => {
       expect(menuLinkHref(href)).toBeNull();
     }
     expect(menuLinkHref(null)).toBeNull();
-  });
-});
-
-describe("linkMenuItems", () => {
-  it("offers the built-in browser first where it can open the link", () => {
-    expect(linkMenuItems(true)).toEqual(["openInBuiltinBrowser", "openExternal", "copyLink"]);
-  });
-
-  it("leaves it out everywhere else", () => {
-    expect(linkMenuItems(false)).toEqual(["openExternal", "copyLink"]);
   });
 });
 

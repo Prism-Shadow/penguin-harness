@@ -9,12 +9,32 @@
  * language, and re-creatable for tests. Nothing here touches the DOM.
  */
 import type { ServerEvent, SessionInfo } from "@prismshadow/penguin-server/api";
-import { buildFixtures, DEFAULT_MODEL } from "./fixtures";
+import type { VoicePolishSettings } from "../../../../web/src/api/tool-types";
+import { ApiError } from "./errors";
+import { buildFixtures, DEFAULT_MODEL, effectiveOf } from "./fixtures";
 import type { DemoFixtures } from "./fixtures";
 import { harnessTranscript, orgDeskTranscript } from "./harness-transcript";
 import { IDS } from "./ids";
-import { rsiEvaluatorTranscript, rsiTestTranscript, rsiTranscript } from "./rsi-transcript";
+import { seedFreshProject, seedPresetWorkbenches } from "./fresh-project";
+import { raiseNotices } from "./notices";
+import {
+  applyLink,
+  linkDown,
+  remoteSessionRow,
+  remoteTranscript,
+  type DemoLink,
+} from "./remote-machine";
+import {
+  rsiEvaluatorTranscript,
+  rsiPrompt,
+  rsiTestTranscript,
+  rsiTitle,
+  rsiTranscript,
+  RSI_WORKSPACE,
+} from "./rsi-transcript";
 import { streamScript } from "./stream-script";
+import { evolutionReply } from "./evolution-reply";
+import { EvolutionClock } from "../evolution-clock";
 import {
   abortEvent,
   approvalDecision,
@@ -39,7 +59,7 @@ import {
 } from "./transcripts";
 import type { Transcript } from "./transcripts";
 import { payloadOf } from "./types";
-import type { Lang, OmniMessage, StreamHandlers } from "./types";
+import type { Lang, AmspRecord, StreamHandlers } from "./types";
 
 // ---------------------------------------------------------------------------------------------
 // Channels
@@ -54,6 +74,8 @@ export const REPLY_LEAD_MS = 700;
 export const REPLY_HOLD_MS = 2600;
 /** The wait between a round's last delta and the fragment's close. */
 export const REPLY_CLOSE_MS = 160;
+/** How long the attempt a Retry starts runs before the machine is back. */
+export const RECONNECT_MS = 1_200;
 
 /** A channel: subscribers, and the running id the server stamps on every event. */
 class Channel {
@@ -75,9 +97,9 @@ class Channel {
     return `${EPOCH}-${this.seq}`;
   }
 
-  message(msg: OmniMessage, only?: StreamHandlers): void {
+  message(msg: AmspRecord, only?: StreamHandlers): void {
     const id = this.nextId();
-    for (const s of only ? [only] : this.subscribers) s.onOmniMessage(msg, id);
+    for (const s of only ? [only] : this.subscribers) s.onRecord(msg, id);
   }
 
   event(ev: ServerEvent, only?: StreamHandlers): void {
@@ -95,26 +117,99 @@ interface Live {
   transcript: Transcript;
   channel: Channel;
   /** Timers of a running script, cleared on abort or dispose. */
-  timers: number[];
+  timers: (() => void)[];
   /** The history length the looping reply rewinds to (the streaming Session only). */
   loopFrom?: number;
   /** A stop left the turn held: the next message carries it, or a Retry resends it alone. */
   held?: boolean;
+  evolution?: boolean;
 }
 
 export class DemoStore {
   readonly f: DemoFixtures;
+  /** Transcript editing's switch and instructions (the multimodal tools plugin's settings). */
+  voicePolish: VoicePolishSettings = {
+    enabled: false,
+    prompt: "Edit the transcript.",
+    defaultPrompt: "Edit the transcript.",
+  };
   readonly lang: Lang;
   /** Signed in as the fixtures' admin, or nobody. */
   signedIn: boolean;
   readonly userChannel = new Channel();
+  readonly evolutionPlayback = new EvolutionClock();
+  private demoTakenOver = false;
   private readonly live = new Map<string, Live>();
   private created = 0;
+  private readonly installedAtStart: DemoFixtures["installed"];
+  private readonly remoteSessions = new Map<string, DemoStore>();
+  /** The remote conversation's machine link, while a frame moves it (remote-machine.ts). */
+  private link: DemoLink = "connected";
+  private linkTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(lang: Lang, now: number, signedIn: boolean) {
+  constructor(
+    private readonly init: StoreInit,
+    now: number,
+    private readonly machine?: {
+      id: string;
+      catalog: DemoFixtures;
+      installed: DemoFixtures["installed"];
+    },
+  ) {
+    const { lang, signedIn, embedded, evolutionDemo, notices } = init;
     this.lang = lang;
     this.signedIn = signedIn;
-    this.f = buildFixtures(lang, now);
+    if (machine) {
+      this.installedAtStart = machine.installed;
+      this.f = {
+        ...machine.catalog,
+        installed: structuredClone(this.installedAtStart),
+        sessions: [],
+      };
+      if (init.remote && machine.id === IDS.remote.machineId) {
+        this.f.sessions = [remoteSessionRow(lang, now, DEFAULT_MODEL)];
+        this.live.set(IDS.remote.session, {
+          transcript: remoteTranscript(lang, now, DEFAULT_MODEL),
+          channel: new Channel(),
+          timers: [],
+        });
+      }
+      return;
+    }
+    this.f = buildFixtures(lang, now, embedded);
+    if (init.freshProject) {
+      const f = this.f;
+      // Only the evaluator and test sessions belong to the example. They are hidden from the sidebar.
+      const children = new Set<string>([...IDS.sessions.evaluators, ...IDS.sessions.tests]);
+      f.sessions = evolutionDemo ? f.sessions.filter((s) => children.has(s.sessionId)) : [];
+      seedFreshProject(f, evolutionDemo === true);
+      f.schedules = [];
+      f.usage = [];
+      if (!evolutionDemo) {
+        delete f.models.defaultModel;
+        delete f.models.visionModel;
+        for (const provider of Object.values(f.models.providers ?? {}))
+          delete provider.apiKeyMasked;
+        for (const model of f.models.models) {
+          model.isDefault = false;
+          delete model.envKeyMasked;
+          if (model.credential) delete model.credential.apiKeyMasked;
+          model.effective = effectiveOf(model, f.models.providers ?? {});
+        }
+      }
+    }
+    seedPresetWorkbenches(this.f, init.freshProject === true);
+    this.installedAtStart = structuredClone(this.f.installed);
+    if (evolutionDemo) {
+      this.f.chatDefaults.agentId = IDS.agents.general;
+      this.f.chatDefaults.workspace = RSI_WORKSPACE;
+    }
+    if (notices) raiseNotices(this.f);
+    if (init.member) {
+      this.f.user = { ...this.f.user, isAdmin: false };
+      this.f.project = { ...this.f.project, role: "member" };
+    }
+    if (init.freshProject && embedded) this.f.prefs.initialPasswordBannerDismissed = true;
     const ref = DEFAULT_MODEL;
     const seeded: Record<string, Transcript> = {
       [IDS.sessions.done]: doneTranscript(lang, now, ref),
@@ -144,6 +239,37 @@ export class DemoStore {
 
   // ---- Sessions --------------------------------------------------------------------------
 
+  /**
+   * A machine shares the Project catalog but owns its conversations and event channels. A machine
+   * this server holds no connection to answers nothing, except the hub's cached copy of its
+   * conversations (`cached`).
+   */
+  sessionsOn(machineId: string | null, cached = false): DemoStore {
+    if (machineId === null) return this;
+    const machine = this.f.machines.machines.find(
+      (candidate) =>
+        candidate.machineId === machineId ||
+        candidate.id === machineId ||
+        candidate.alias === machineId,
+    );
+    if (machine?.local) return this;
+    if (!machine?.machineId || !machine.api || (!cached && machine.connection === null)) {
+      throw new ApiError(503, "not_connected", "The machine is not connected.");
+    }
+    const owner = machine.machineId;
+    let store = this.remoteSessions.get(owner);
+    if (!store) {
+      const { remote } = this.init;
+      store = new DemoStore(
+        { lang: this.lang, signedIn: this.signedIn, ...(remote ? { remote } : {}) },
+        Date.now(),
+        { id: owner, catalog: this.f, installed: this.installedAtStart },
+      );
+      this.remoteSessions.set(owner, store);
+    }
+    return store;
+  }
+
   session(sessionId: string): SessionInfo | undefined {
     return this.f.sessions.find((s) => s.sessionId === sessionId);
   }
@@ -157,10 +283,10 @@ export class DemoStore {
   }
 
   /** The live tail of a running Session: the open fragments and the channel cursor they cover. */
-  liveTail(sessionId: string): { cursor: string; fragments: OmniMessage[] } | undefined {
+  liveTail(sessionId: string): { cursor: string; fragments: AmspRecord[] } | undefined {
     const live = this.live.get(sessionId);
     if (!live || !live.transcript.running) return undefined;
-    const fragments: OmniMessage[] = [];
+    const fragments: AmspRecord[] = [];
     const thinking = live.transcript.openThinking;
     if (thinking)
       fragments.push(
@@ -193,7 +319,7 @@ export class DemoStore {
     this.created += 1;
     const now = Date.now();
     const row: SessionInfo = {
-      sessionId: `s-new-${this.created}`,
+      sessionId: `s-${this.machine ? this.machine.id + "-" : ""}new-${this.created}`,
       projectId: IDS.project,
       agentId,
       provider: body.provider ?? DEFAULT_MODEL.provider,
@@ -238,6 +364,25 @@ export class DemoStore {
     return true;
   }
 
+  /** Stop the scripted reply, leaving its Session and all manual controls available. */
+  takeOverEvolution(): void {
+    this.demoTakenOver = true;
+    for (const [sessionId, live] of this.live) {
+      if (live.evolution) this.abort(sessionId);
+    }
+    this.evolutionPlayback.dispose();
+  }
+
+  /** Discard only the completed automatic round before the walkthrough starts its next one. */
+  clearEvolutionRounds(): void {
+    for (const [sessionId, live] of this.live) {
+      const row = this.session(sessionId);
+      if (!live.evolution || row?.status !== "idle") continue;
+      this.deleteSession(sessionId);
+      this.userChannel.event({ type: "session_deleted", sessionId, projectId: row.projectId });
+    }
+  }
+
   patchSession(sessionId: string, patch: Partial<SessionInfo>): SessionInfo | undefined {
     const row = this.session(sessionId);
     if (!row) return undefined;
@@ -260,7 +405,13 @@ export class DemoStore {
     const row = this.session(sessionId);
     live.channel.event({ type: "task_state", state: row?.status ?? "idle" }, handlers);
     const pending = live.transcript.pendingApproval;
-    if (pending) live.channel.event({ type: "approval_request", toolCall: pending }, handlers);
+    const reason = live.transcript.pendingReason;
+    if (pending) {
+      live.channel.event(
+        { type: "approval_request", toolCall: pending, ...(reason ? { reason } : {}) },
+        handlers,
+      );
+    }
     for (const goal of live.transcript.goalEvents ?? []) live.channel.event(goal, handlers);
     if (sessionId === IDS.sessions.thinking) this.keepThinking(live);
     if (sessionId === IDS.sessions.streaming) this.keepStreaming(sessionId, live);
@@ -286,19 +437,24 @@ export class DemoStore {
   }
 
   private schedule(live: Live, at: number, run: () => void): void {
-    live.timers.push(setTimeout(run, at) as unknown as number);
+    if (live.evolution) {
+      live.timers.push(this.evolutionPlayback.schedule(run, at));
+    } else {
+      const timer = setTimeout(run, at);
+      live.timers.push(() => clearTimeout(timer));
+    }
   }
 
   private stopScript(sessionId: string): void {
     const live = this.live.get(sessionId);
     if (!live) return;
-    for (const timer of live.timers) clearTimeout(timer);
+    for (const cancel of live.timers) cancel();
     live.timers = [];
   }
 
   /** Publishes a message on a Session's channel and records it as history, stamped now. */
-  private emit(live: Live, msg: OmniMessage): void {
-    const stamped: OmniMessage = { ...msg, timestamp: new Date().toISOString() };
+  private emit(live: Live, msg: AmspRecord): void {
+    const stamped: AmspRecord = { ...msg, timestamp: new Date().toISOString() };
     live.channel.message(stamped);
     const payload = payloadOf(stamped);
     if (payload === null || !payload.type.startsWith("partial_"))
@@ -387,6 +543,12 @@ export class DemoStore {
     if (!live || !row) return false;
     if (row.status !== "idle") return false;
     const firstTurn = live.transcript.history.length === 0;
+    live.evolution =
+      this.init.evolutionDemo &&
+      !this.demoTakenOver &&
+      firstTurn &&
+      row.agentId === IDS.agents.general &&
+      text === rsiPrompt(this.lang);
     this.stopScript(sessionId);
     delete live.held;
     this.setStatus(sessionId, "running");
@@ -412,11 +574,29 @@ export class DemoStore {
   /** The scripted reply of a running Task, then the Session settles (titled on its first turn). */
   private playReply(sessionId: string, live: Live, firstTurn: boolean): void {
     const callId = `call_${Date.now().toString(36)}`;
-    const steps = scriptedReply(this.lang, callId);
-    for (const step of steps) this.schedule(live, step.at, () => this.emit(live, step.msg));
+    const steps = live.evolution
+      ? evolutionReply(this.lang, Date.now(), DEFAULT_MODEL)
+      : scriptedReply(this.lang, callId);
+    for (const step of steps)
+      this.schedule(live, step.at, () => {
+        if (live.evolution && !step.msg.origin) {
+          const p = payloadOf(step.msg);
+          if (p?.type === "partial_text") {
+            if (p.event_type === "start")
+              live.transcript.openText = { startedAt: Date.now(), text: "" };
+            else if (p.event_type === "delta" && live.transcript.openText)
+              live.transcript.openText.text += p.text;
+            else if (p.event_type === "stop") delete live.transcript.openText;
+          }
+        }
+        this.emit(live, step.msg);
+      });
     const last = steps[steps.length - 1]?.at ?? 0;
     this.schedule(live, last + 200, () => {
-      if (firstTurn) this.patchSession(sessionId, { title: replyTitle(this.lang) });
+      if (firstTurn)
+        this.patchSession(sessionId, {
+          title: live.evolution ? rsiTitle(this.lang) : replyTitle(this.lang),
+        });
       this.setStatus(sessionId, "idle");
       live.timers = [];
     });
@@ -430,19 +610,13 @@ export class DemoStore {
     if (live.transcript.openThinking) delete live.transcript.openThinking;
     const open = live.transcript.openText;
     if (open) {
-      // The streamed part stays, closed as aborted, as the engine records a cut-off reply.
+      // The streamed part stays, as the engine records a cut-off reply.
       delete live.transcript.openText;
       this.emit(
         live,
-        partial(0, {
-          type: "partial_text",
-          role: "assistant",
-          event_type: "stop",
-          text: "",
-          stop_reason: "aborted",
-        }),
+        partial(0, { type: "partial_text", role: "assistant", event_type: "stop", text: "" }),
       );
-      if (open.text !== "") this.emit(live, assistantText(0, open.text, "aborted"));
+      if (open.text !== "") this.emit(live, assistantText(0, open.text));
     }
     if (live.transcript.pendingApproval) {
       delete live.transcript.pendingApproval;
@@ -499,7 +673,51 @@ export class DemoStore {
     return true;
   }
 
+  // ---- The remote conversation's machine ------------------------------------------------
+
+  /** Moves the machine's link to `link` and says the machines list changed, as the server does. */
+  setMachineLink(link: DemoLink, fresh = false): void {
+    if (this.linkTimer !== null) clearTimeout(this.linkTimer);
+    this.linkTimer = null;
+    this.link = link;
+    applyLink(this.f.machines, link, Date.now(), fresh);
+    this.userChannel.event({ type: "machines_changed" });
+  }
+
+  /**
+   * A Retry (or Retry now) on the machine while a frame holds it down: an attempt runs, and this
+   * one brings the machine back. Nothing changes for a machine the frame never took down.
+   */
+  reconnectMachine(id: string): void {
+    if (id !== IDS.remote.machine || !linkDown(this.link) || this.link === "signInRefused") return;
+    this.setMachineLink("trying", true);
+    this.linkTimer = setTimeout(() => this.setMachineLink("connected"), RECONNECT_MS);
+  }
+
+  /**
+   * Whether ssh cannot reach the machine (`machineId`, its own id): its link is down and being
+   * brought back, or stopped trying, or its password refused. A stopped server or a job leaves
+   * ssh working, so its folders still list.
+   */
+  sshDown(machineId: string): boolean {
+    return (
+      machineId === IDS.remote.machineId &&
+      linkDown(this.link) &&
+      this.link !== "stopped" &&
+      this.link !== "updating"
+    );
+  }
+
+  /** Stop retrying: the streak ends where it stood, and waits on a Retry. */
+  stopReconnectingMachine(id: string): void {
+    if (id !== IDS.remote.machine || (this.link !== "trying" && this.link !== "waiting")) return;
+    this.setMachineLink("cancelled");
+  }
+
   dispose(): void {
+    if (this.linkTimer !== null) clearTimeout(this.linkTimer);
+    for (const remote of this.remoteSessions.values()) remote.dispose();
+    this.evolutionPlayback.dispose();
     for (const id of this.live.keys()) this.stopScript(id);
   }
 }
@@ -510,17 +728,30 @@ export class DemoStore {
 
 let current: DemoStore | null = null;
 
+/** What a frame asks of its store: its language, its sign-in state, and the notices raised. */
+interface StoreInit {
+  lang: Lang;
+  signedIn: boolean;
+  /** Raise the notices a conversation can carry (notices.ts). */
+  notices?: boolean;
+  /** The account is a Project member and no admin. */
+  member?: boolean;
+  /** The public site embeds a working Project. Gallery boards also exercise maintenance states. */
+  embedded?: boolean;
+  evolutionDemo?: boolean;
+  freshProject?: boolean;
+  /** Seed a conversation on the connected machine, whose link the frame can move (remote-machine.ts). */
+  remote?: boolean;
+}
+
 /** The store the frame's language and sign-in state ask for; created once per document. */
-export function getStore(init?: { lang: Lang; signedIn: boolean }): DemoStore {
-  if (current === null) {
-    current = new DemoStore(init?.lang ?? "en", Date.now(), init?.signedIn ?? true);
-  }
-  return current;
+export function getStore(init: StoreInit = { lang: "en", signedIn: true }): DemoStore {
+  return (current ??= new DemoStore(init, Date.now()));
 }
 
 /** A fresh store (tests, and a frame that re-seeds itself). */
-export function resetStore(init: { lang: Lang; signedIn: boolean; now?: number }): DemoStore {
+export function resetStore(init: StoreInit & { now?: number }): DemoStore {
   current?.dispose();
-  current = new DemoStore(init.lang, init.now ?? Date.now(), init.signedIn);
+  current = new DemoStore(init, init.now ?? Date.now());
   return current;
 }

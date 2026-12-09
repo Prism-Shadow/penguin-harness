@@ -59,6 +59,17 @@ Delete these on sight, and do not write new ones:
   one guard file per rule (`deslop.test.ts`, `no-native-title.test.ts`, `shortcut-guard.test.ts`,
   the plugin-version check). A new one needs the same justification.
 - **Type-level facts** the compiler already enforces.
+- **Sync checks between a hand-kept list and its source.** "Every `rsi` plugin has an entry in the
+  landing's list", "the list names exactly the Benchmarks the catalogue ships", an id list or a
+  count pinned to a directory, a catalogue or another package's table. They fail on somebody
+  else's legitimate change, never on a bug. Where the source is another repository's live branch
+  (the benchmark repository the landing's hub pages clone afresh on every build), a merge there
+  turns every open pull request red at once. If a list must follow its source, derive it from the source at build or run time.
+  Otherwise keep it by hand and let review catch it. If a label must exist for every entry, key
+  the dictionary by the entry so the compiler checks it.
+- **Tests that read what this repository does not pin.** Another repository's live branch or
+  release, the real network (a vendor's API, GitHub's), today's date. The answer changes without a
+  commit here. Fake the boundary (§3) or feed a fixture.
 - **Duplicates.** The same scenario tested at two layers: keep the one closest to the user, unless
   the lower one covers branches the upper cannot reach cheaply.
 
@@ -70,7 +81,7 @@ Fake at the edge of the system, never inside it. Each package keeps its fakes in
 
 | Boundary | The one fake |
 | --- | --- |
-| An LLM provider | The package's mock LLM (a scripted MMSP client in core; `mock-llm.mjs` for e2e). Never `vi.mock("@prismshadow/agenthub")` in a new test when the scripted client can do it. |
+| An LLM provider | The package's mock LLM (a scripted MMSP client in core; `mock-llm.mjs` for e2e). Never `vi.mock("@prismshadow/mmsp")` in a new test when the scripted client can do it. |
 | Outbound HTTP (vendors, gateways, messaging platforms) | One fetch fake per package that records requests and answers from a script; installed with `vi.stubGlobal("fetch", …)` and restored in `afterEach`. No real network. |
 | The server, from a test | The package's `createTestApp()` / request helpers against a temp data root. Build one app per `describe` when the scenarios do not interfere, not one per `it`. |
 | Filesystem | A real temp directory (`mkdtemp`) removed in `afterEach`. Do not mock `fs`. |
@@ -83,7 +94,7 @@ own, and the real integration goes unchecked (see the seam-fakes note in `verifi
 
 ## 4. Coverage is measured by branches
 
-- Each package can run `vitest run --coverage` (v8 provider, `coverage.all` over `src/`). What
+- Each package can run `vitest run --coverage` (v8 provider, `coverage.include` over `src/`). What
   matters is **branch** coverage of the code a change touches: every `if`, `??`, early return and
   error path the change adds is taken by some scenario, both ways where both ways are behaviour.
 - A PR that adds branches without scenarios for them is unfinished. A PR that deletes tests must
@@ -98,20 +109,25 @@ own, and the real integration goes unchecked (see the seam-fakes note in `verifi
 - Share expensive setup across a `describe` (`beforeAll`) when the scenarios read but do not
   mutate; reset only what they mutate.
 - Parameterize instead of copying: `it.each` over the table of cases for one behaviour.
-- CI runs every suite on Linux, macOS and Windows. A slow or flaky test costs three times.
+- Every suite runs on Linux, macOS and Windows: Linux on every pull request and push, all three
+  every night and at every release. A slow or flaky test costs three times.
 
 ## 6. CI time is a cost
 
-Every minute a suite takes is paid on Linux, macOS and Windows, on every pull request and every
-push to `main`, and a slow suite is a flaky one: the Windows runner has four vCPUs, scans every
-file a test creates, and runs a file several times slower than a dev box.
+Every minute a suite takes is paid on Linux on every pull request and every push to `main`, and
+on macOS and Windows in the nightly run and every release, and a slow suite is a flaky one: the
+Windows runner has four vCPUs, scans every file a test creates, and runs a file several times
+slower than a dev box. A Windows-only slowdown no longer shows on the pull request that caused
+it; it lands on the next nightly run.
 
 - Keep a test well under 1 s. Nothing may come near its per-test timeout on a loaded Windows
   runner (5 s, and the server's and core's larger Windows budgets are not headroom to spend).
 - Count what a fixture writes, not only what the test asserts. A file every app boot or every
   new Project writes is written again by every test that boots one; that is how the built-in
-  Benchmarks a new Project gets made the Windows server shards several times slower within a
-  week. Shrink the fixture, or give the boot a test seam the way `passwordHashCost` does.
+  Benchmarks a new Project got made the Windows server shards several times slower within a
+  week, and they still arrive with every new Project, now as the seeds the Self-Evolution
+  Workbench copies into its data folder on its first load. Shrink the fixture, or give the boot a
+  test seam the way `passwordHashCost` does.
 - No large real fixtures (thousands of files, multi-megabyte archives — declare the size
   instead), no sleeps, no polling loops with long deadlines. Wait on the event.
 - Share setup across a `describe`; type into a terminal only after the previous command's
@@ -124,7 +140,8 @@ file a test creates, and runs a file several times slower than a dev box.
 ## Checklist for a test PR
 
 - [ ] The scenario list is in the file header, and each `it` name is a behaviour.
-- [ ] Every assertion is observable by the caller; nothing restates a constant or the source.
+- [ ] Every assertion is observable by the caller; nothing restates a constant, a string or the source.
+- [ ] Nothing pins a hand-kept list to its source, or reads another repository, the network or the date.
 - [ ] Fakes come from the package's helpers; nothing of the package's own is `vi.mock`ed.
 - [ ] The branches the change adds are exercised; pruning did not lower branch coverage.
 - [ ] No real sleeps, no network, no per-test servers where one per `describe` would do.

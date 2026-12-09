@@ -5,8 +5,9 @@
  * Markdown reader over a long document under a title row that holds its outline and find buttons,
  * as the app's hosts place them (wide, with the outline as a rail, and narrow, with the outline
  * behind its button; the find opens from the button or with Mod+F inside the reader, in the title
- * row's place), a code block and a bare code surface with its gutter, the diff viewer unified,
- * side by side and read from a patch, and a reply carrying A2UI blocks — all from the package.
+ * row's place), a code block, a bare code surface with its gutter and a long wrapped one in a
+ * scroll box, the diff viewer unified, side by side and read from a patch, and a reply carrying
+ * A2UI blocks — all from the package.
  * Code is highlighted by the highlighter the frame provides, as in the app.
  *
  * The A2UI reply carries every block the catalog has, in each of its layouts: the four widgets
@@ -15,7 +16,9 @@
  * steps, two callouts, a diagram, and a block that cannot be drawn. It is live: the clock ticks
  * and the countdown counts down, a pick or a submit shows the text the app would put in the
  * composer as a toast, in the gallery's language, and the invalid block shows the fallback every
- * surface does. The widgets' data is a fixed snapshot, as a model's would be.
+ * surface does. The widgets' data is a fixed snapshot, as a model's would be. Below it the two
+ * choices and the form a reader answered come once more as an older reply shows them: read-only,
+ * their answers read back from the message the reader sent.
  */
 import { useMemo } from "react";
 import {
@@ -54,6 +57,21 @@ const CODE = `export function greet(name: string, excited = false): string {
   return \`Hello, \${name}\${mark}\`;
 }
 `;
+
+/** A file of several chunks of lines (CodeSurface draws them by 100), some long enough to wrap. */
+const LONG_CODE = Array.from(
+  { length: 40 },
+  (_, i) => `/**
+ * Step ${i + 1} folds a run of readings into one figure: each reading is weighted by how recent it is, the weights are normalised to sum to one, and the result is rounded to two places.
+ */
+export function step${i + 1}(readings: readonly number[]): number {
+  const weights = readings.map((_, at) => at + 1);
+  const sum = weights.reduce((a, b) => a + b, 0);
+  const total = readings.reduce((acc, value, at) => acc + (value * weights[at]!) / sum, 0);
+  return Math.round(total * 100) / 100;
+}
+`,
+).join("\n");
 
 const BEFORE = `import { readFile } from "node:fs/promises";
 
@@ -141,11 +159,36 @@ function a2uiReply(t: GalleryStrings["library"]["content"]): string {
   ].join("\n\n");
 }
 
+/** An answered block as an older reply shows it: its Markdown, and read-only actions with its answer. */
+interface AnsweredReply {
+  text: string;
+  actions: A2uiActions;
+}
+
+/** Every block of the sample reply that carries a reader's answer, once more, answered. */
+function answeredReplies(
+  t: GalleryStrings["library"]["content"],
+  lang: A2uiActions["lang"],
+): AnsweredReply[] {
+  return t.a2uiReply.flatMap(({ lead, spec, answer }) =>
+    answer === undefined
+      ? []
+      : [
+          {
+            text: [lead, fence("a2ui", JSON.stringify(spec, null, 2))].join("\n\n"),
+            actions: { interactive: false, fill: showFill, lang, answeredWith: answer },
+          },
+        ],
+  );
+}
+
 export function ContentBoard() {
   const { S, state } = useGallery();
   const t = S.library.content;
   // One string per language, so the memoised Markdown parses it once.
   const reply = useMemo(() => a2uiReply(t), [t]);
+  // One actions object per answered block and language, so its blocks keep their value.
+  const answered = useMemo(() => answeredReplies(t, state.lang), [t, state.lang]);
   return (
     <div className="gf-board">
       <BoardGroup title={t.headings} aside={t.headingsHint}>
@@ -208,6 +251,12 @@ export function ContentBoard() {
           <div className="lib-box text-xs leading-relaxed">
             <CodeSurface language="ts" code={CODE} lineNumbers />
           </div>
+          <span className="lib-caption">{t.surfaceLong}</span>
+          <div className="lib-box">
+            <div className="h-[22rem] overflow-auto text-xs leading-relaxed">
+              <CodeSurface language="ts" code={LONG_CODE} lineNumbers wrap />
+            </div>
+          </div>
         </div>
       </BoardGroup>
       <BoardGroup title={t.diff}>
@@ -231,6 +280,12 @@ export function ContentBoard() {
           <A2uiActionsProvider value={A2UI_ACTIONS[state.lang]}>
             <Prose text={reply} className="text-base leading-relaxed text-fg" />
           </A2uiActionsProvider>
+          <span className="lib-caption">{t.a2uiAnswered}</span>
+          {answered.map(({ text, actions }) => (
+            <A2uiActionsProvider key={text} value={actions}>
+              <Prose text={text} className="text-base leading-relaxed text-fg" />
+            </A2uiActionsProvider>
+          ))}
         </div>
       </BoardGroup>
     </div>

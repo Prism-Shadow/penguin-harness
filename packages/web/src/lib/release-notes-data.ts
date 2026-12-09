@@ -9,6 +9,94 @@ import type { ReleaseNote } from "./release-notes";
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "0.2.21",
+    date: "2026-12-04",
+    zh: [
+      "远程机器上的对话可以使用你自己的浏览器：桌面应用的内置浏览器，或你配对的 Chrome。在「机器管理」里把机器更新到本版本即可使用。Agent 浏览器还可以设定固定的页面尺寸。",
+      "自进化工作台改为内置插件，每个 Agent 有自己的 Benchmark；已有的 Benchmark 会在首次启动时迁移过去。",
+      "插件下载的进度显示在右下角的下载面板里；应用中心新增「任务管理器」，显示当前正在运行的内容。",
+      "较旧的 Linux 系统上终端恢复可用，服务端启动时收到连接不再退出，连不上的机器上的对话照常可读，QQ 和微信也能收发图片和文件。",
+    ],
+    en: [
+      "A conversation on a remote machine can use your own browser: the desktop app's built-in browser, or your paired Chrome. Update the machine from Machines to use it. The agent browser can also take a fixed page size.",
+      "The Self-Evolution Workbench now comes as a built-in plugin, and each agent keeps its own Benchmarks; existing Benchmarks move over at the first start.",
+      "Plugin downloads show their progress in a download panel at the bottom right, and the App Center has a Task Manager that shows what is running right now.",
+      "Terminals work again on older Linux systems, the server no longer exits when a connection arrives while it starts, a conversation on an unreachable machine stays readable, and QQ and WeChat carry images and files.",
+    ],
+  },
+  {
+    version: "0.2.20",
+    date: "2026-11-26",
+    zh: [
+      "桌面应用里的工作台恢复正常加载。",
+      "工作台加载失败时，除了「重新加载」，还可以「用 AI 修复」：确认后会打开一个新对话，修复说明已填好，由你决定是否发送。也可以直接报告问题。",
+      "压缩或切换模型没能生成完整摘要时，展开「压缩完毕」一行即可查看交接说明：没有摘要的原因、Trace 文件和新上下文开头的交接内容。",
+      "插件市场恢复列出发布的插件索引。有插件来源读取失败时，点「详情」可以看到每个来源的地址和失败原因。插件安装失败时，显示的是 npm 给出的错误。",
+      "连接远程机器时会等它的服务端启动完成，提示气泡里的长路径会在气泡内折行。",
+    ],
+    en: [
+      "Workbenches load again in the desktop app.",
+      "A workbench that fails to load offers Fix with AI beside Reload: after you confirm, it opens a new chat with the repair request filled in, for you to send. You can also report the problem directly.",
+      "When a compaction or a model switch could not produce a full summary, its Compacted row opens to the hand-off note: why there is no summary, the Trace file, and the text the next context starts with.",
+      "The plugin market lists the published plugin index again. When a plugin source cannot be read, Details shows each source's address and the reason. A failed plugin install shows npm's own error.",
+      "Connecting a remote machine waits for its server to finish starting, and long paths wrap inside tooltips.",
+    ],
+  },
+  {
+    version: "0.2.19",
+    date: "2026-11-26",
+    zh: [
+      "「应用中心」是主屏幕。Project 的每个应用都有一个图标，可以拖进文件夹。点击图标，应用会在独立窗口打开。「模型库」「插件市场」等系统页面也有图标。",
+      "「新建对话页」上的「构建新应用」「优化已有应用」「发布应用」各自填入一条对应的消息，让 Agent 构建、优化或发布应用。",
+      "「插件市场」页面有封面卡片或紧凑列表两种视图，还有搜索和筛选。安装时有一条进度条显示各个步骤。更新会先显示已安装版本和目标版本。",
+      "主题就是主题包，管理员往服务器添加一个文件即可，每个账号都可以选用。新的 Doodle（卡通）主题与 Frost（白领）、Console（极客）、Primer（朴素）并列。有三种方式可以跟踪对话中的思考过程和工具步骤。",
+      "选定语音模型后，可以用麦克风把语音听写成消息草稿，回复消息上的扬声器会朗读最终答案。「计划模式」让 Agent 先定下方案再执行。「存储空间」页显示数据占用情况，可以审查后再清理缓存和临时工作文件。",
+    ],
+    en: [
+      "The App Center is the home screen: every app of the Project is a tile, tiles drag into folders, a click opens an app in its own window, and Models, Plugins and the other system pages are tiles too.",
+      "Build New App, Optimize App and Publish App on the new chat page each fill a message that asks the agent to build, improve or publish an app.",
+      "The Plugins page is a market with cover cards or a compact list, search and filters; installing runs through one progress bar that shows its steps, and updates show the installed and target versions first.",
+      "Themes are packs an administrator adds to the server as one file and every account can pick; the new Doodle theme joins Frost, Console and Primer; and there are three ways to follow a conversation's reasoning and tool steps.",
+      "With a voice model chosen, the microphone dictates into the message draft and the speaker on a reply reads the final answer aloud; Plan mode asks the agent to settle on an approach before carrying it out; and the Storage page shows what the data takes up and cleans up caches and temporary work after a review.",
+    ],
+  },
+  {
+    version: "0.2.18",
+    date: "2026-10-27",
+    zh: [
+      "设置和未发送的草稿跟着账号走，主题、语言和草稿在每个浏览器和桌面应用里都一致。",
+      "工作台页面能实时跟随 Agent，PenguinHarness 问答助手边写边显示答案。",
+      "页面先显示本服务器保存的内容，不用等远程机器或互联网。",
+      "机器重连和模型请求重试合并到一行，随时可以停止。",
+      "删除大型 Agent 不再卡死应用，连接 TokenDance 后会回到你之前打开的地址。",
+    ],
+    en: [
+      "Settings and unsent drafts follow your account, so every browser and the desktop app show the same theme, language and drafts.",
+      "Workbench pages can follow their agent live, and PenguinHarness Support shows the answer as it is written.",
+      "Pages show what this server holds first, without waiting for remote machines or the internet.",
+      "Machine reconnects and model request retries share one row, and you can stop them at any time.",
+      "Deleting a large agent no longer freezes the app, and connecting TokenDance returns you to the address you opened.",
+    ],
+  },
+  {
+    version: "0.2.17",
+    date: "2026-10-26",
+    zh: [
+      "Agent API 边记录对话边流式传输，你的程序可以跟进不是自己发起的对话。",
+      "回复可以显示统计图与表单，填过的表单重新加载后仍显示答案。",
+      "轨迹观测面板重新构建，核心是固定在顶部的工具栏、轮次导航和每轮的精确 Token 数据。",
+      "远程机器上的对话读取该机器自己的 Agent、记忆和模型，机器连不上时明确告知。",
+      "Kimi K3.1 Pro 和 MiniMax M3.1 Flash 加入模型库；Markdown 文档在 Markdown 阅读器中打开，内置目录和在文档中查找。",
+    ],
+    en: [
+      "The Agent API streams a conversation as it is recorded, and your programs can follow conversations they did not start.",
+      "Replies can show charts and forms, and an answered form still shows its answers after a reload.",
+      "The Trajectories panel is rebuilt around a sticky toolbar, a turn index and each turn's exact token figures.",
+      "A conversation on a remote machine reads that machine's own agents, memory and models, and says plainly when the machine is out of reach.",
+      "Kimi K3.1 Pro and MiniMax M3.1 Flash join the model catalog, and Markdown documents open in a reader with an outline and in-page find.",
+    ],
+  },
+  {
     version: "0.2.16",
     date: "2026-10-14",
     zh: [

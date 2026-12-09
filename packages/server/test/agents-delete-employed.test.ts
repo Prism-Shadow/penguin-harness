@@ -17,9 +17,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AgentsResponse, OrgStatus } from "../src/api/types.js";
-import { ORG_CONFIG_DEFAULTS } from "../src/organization/files.js";
-import type { OrgEmployee } from "../src/organization/files.js";
-import { OrgStore } from "../src/organization/store.js";
+import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
+import type { OrgEmployee } from "@prismshadow/penguin-library-organization/files";
+import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -101,7 +101,7 @@ describe("deleting an Agent an organization employs", () => {
   async function deleteAgent(agentId: string) {
     const res = await api.delete(`${agentsPath}/${agentId}`);
     const body =
-      res.status === 204
+      res.status === 202
         ? null
         : ((await res.json()) as { error: { code: string; message: string } });
     return { status: res.status, error: body?.error };
@@ -168,7 +168,7 @@ describe("deleting an Agent an organization employs", () => {
     await createAgent("solo_helper");
     const sessionId = insertSession("solo_helper");
 
-    expect((await deleteAgent("solo_helper")).status).toBe(204);
+    expect((await deleteAgent("solo_helper")).status).toBe(202);
     expect((await listAgents()).map((a) => a.agentId)).not.toContain("solo_helper");
     expect(t.deps.sessionsRepo.findById(sessionId)).toBeNull();
   });
@@ -190,7 +190,7 @@ describe("deleting an Agent an organization employs", () => {
     );
     expect(left.status).toBeLessThan(300);
 
-    expect((await deleteAgent("leaving_temp")).status).toBe(204);
+    expect((await deleteAgent("leaving_temp")).status).toBe(202);
     expect((await listAgents()).map((a) => a.agentId)).not.toContain("leaving_temp");
   });
 

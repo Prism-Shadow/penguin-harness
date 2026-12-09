@@ -14,7 +14,7 @@ import fs from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import type { AppEnv } from "../src/auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hmr } from "@prismshadow/penguin-hmr";
 import { platformHttpSeam } from "../src/hmr/http-seam.js";
 import type { PlatformApi } from "../src/hmr/platform.js";
@@ -74,6 +74,16 @@ describe("platform HTTP seam", () => {
     await pushPlatform(t.app, cookie, bundle);
 
     expect(await (await api.get("/api/version")).json()).toEqual({ version: "from-platform" });
+  });
+
+  it("host commands ship by push: what /api/command answers is the platform's to change", async () => {
+    // The surface that proved the rule (packages/hmr/README.md): while it was mounted above the seam,
+    // a change to its shape could not reach a running installation at all.
+    expect(await (await api.get("/api/command")).json()).toEqual({ commands: [], offers: [] });
+
+    await pushPlatform(t.app, cookie, bundle);
+
+    expect(await (await api.get("/api/command")).json()).toMatchObject({ from: "pushed-platform" });
   });
 
   it("the layer serves nothing but /api/hmr: what a platform declines is not found", async () => {

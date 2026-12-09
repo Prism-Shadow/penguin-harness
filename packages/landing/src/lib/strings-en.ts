@@ -8,13 +8,14 @@ import type { Strings } from "./strings";
 
 export const en: Strings = {
   siteName: "PenguinHarness",
+  backToTop: "Back to top",
 
   announcement: {
     label: "Announcements",
     prev: "Previous announcement",
     next: "Next announcement",
-    geminiArgon: "Gemini 4 Argon is now available — see the 0.2.16 release notes",
-    tokenDanceChallenge: "TokenDance Agent Challenge: ¥15,000 in token credits, through October 23",
+    release0221:
+      "PenguinHarness 0.2.21: your own browser on remote machines, the Self-Evolution Workbench as a plugin — see release notes",
     penguinGo: "Penguin Go official Token packs are live: 50% off every Gemini model",
   },
 
@@ -22,8 +23,14 @@ export const en: Strings = {
     home: "Home",
     blog: "Blog",
     download: "Download",
+    plugins: "Plugins",
+    benchmarks: "Benchmarks",
+    leaderboards: "Leaderboards",
+    rfcs: "RFCs",
+    amsp: "AMSP",
     docs: "Docs",
-    gallery: "Gallery",
+    gallery: "Theme Packs",
+    more: "More",
     github: "GitHub",
     openMenu: "Open menu",
     closeMenu: "Close menu",
@@ -44,34 +51,39 @@ export const en: Strings = {
   },
 
   hero: {
-    positioning: "Unified and Stable RSI Framework",
-    badge: "for free",
-    /** No-break spaces keep each "any …" pair on one line when a phone wraps the tagline. */
-    automation:
-      "Fully automatic optimization: any\u00a0model, any\u00a0algorithm, any\u00a0benchmark",
+    positioning: {
+      growthLead: "From ",
+      growth: "Vibe-Coding",
+      separator: " ",
+      reachLead: "to ",
+      reach: "Vibe-Finetuning",
+    },
+    subtitle: "Unified Self-Evolving Foundation for Millions of AI Apps.",
     downloadCta: "Download desktop",
+    productHuntBadge: "PenguinHarness on Product Hunt",
+    watcha: "Watcha",
+    watchaBadge: "PenguinHarness Watcha badge",
     cliInstall: "Command-line install",
     stats: [
-      { value: "Cross-platform", label: "Linux · Windows · macOS" },
+      { value: "Cross-platform", label: "Linux, Windows, macOS" },
       { value: "100% open source", label: "Apache 2.0 licensed" },
       {
         value: "First self-improving harness",
         label: "A native agent self-evolution engine",
       },
     ],
-    supportedModelsCount: "1000+",
     supportedModelsLabel: "Supported Models",
     supportedModelsMore: "and more",
     algorithmsLabel: "RSI Algorithms",
     benchmarksLabel: "Benchmarks",
-    benchmarkKinds: [
-      "Data analysis",
-      "Software engineering",
-      "Business automation",
-      "Scientific research",
-      "Terminal tasks",
-      "Agent self-evolution",
-    ],
+    benchmarkKinds: {
+      dataAnalysis: "Data analysis",
+      softwareEngineering: "Software engineering",
+      businessAutomation: "Business automation",
+      scientificResearch: "Scientific research",
+      terminalTasks: "Terminal tasks",
+      agentSelfEvolution: "Agent self-evolution",
+    },
     externalLink: {
       title: "You're about to open an external link",
       body: "This link goes to a site outside PenguinHarness and opens in a new tab:",
@@ -100,7 +112,6 @@ export const en: Strings = {
   },
 
   download: {
-    eyebrow: "Download",
     title: "Download the desktop app",
     recommended: "Your system",
     platforms: {
@@ -162,37 +173,33 @@ export const en: Strings = {
   },
 
   live: {
-    open: "Open in the gallery",
+    open: "Open in Theme Packs",
     loading: "Loading the live demo…",
-  },
-
-  showcase: {
-    start: "Start page (live demo)",
-    evolve: {
-      title: "Start agent self-evolution with one sentence",
-      text: "Name the agent, the Benchmark and the target score. PenguinHarness edits the agent, evaluates it again, and keeps the version that scores higher.",
-      link: "How self-evolution works",
-      frame: "A self-evolution round in a conversation (live demo)",
-    },
-    evaluate: {
-      title: "Every version gets a score",
-      text: "Each evaluation on a Benchmark adds a point to its agent and model's line, so the better version is plain to see.",
-      link: "About the Evaluation Center",
-      frame: "A Benchmark in the Evaluation Center (live demo)",
-    },
-    toolkits: {
-      title: "Self-evolution algorithms are added as plugins",
-      text: (names: string) =>
-        `Besides the default loop, ${names} each come as a toolkit that runs the algorithm the way its paper describes.`,
-      link: "Browse the plugin library",
-      frame: "The plugin market (live demo)",
-    },
+    playDemo: "Play demo",
+    stopDemo: "Stop demo",
+    evolutionFrame: "A self-evolution round in a conversation (live demo)",
   },
 
   selfImprove: {
-    title: "A multi-agent self-evolution framework",
+    workbench: {
+      title: "Self-Evolution Workbench",
+      agents: "Agent",
+      stages: ["Evaluate", "Improve", "Retest", "Next round"],
+      activeStages: ["Evaluating", "Improving", "Retesting", "Next round"],
+      tasks: [
+        { name: "Coverage Review", task: "Cross-check claims against policy terms" },
+        { name: "Service Ticket Resolution", task: "Verify and resolve pending tickets" },
+        { name: "Financial Control", task: "Reconcile accounts at close" },
+        { name: "Court Clerk Operations", task: "Verify case filings and organize records" },
+      ],
+    },
+    toolkit:
+      "An RSI toolkit changes your agent’s harness (its prompts and Skills) while the model stays fixed, and measures every change on a Benchmark.",
+    evaluate: "Evaluate",
+    optimize: "Optimize",
+    title: "Self-evolution for any agent",
     subtitle:
-      "By default the General Agent runs the optimization Skill. Each round it makes one change to the tested agent. Evaluator subagents running the evaluation Skill score the changed agent on every case of the Benchmark.",
+      "One sentence starts the loop: a Teacher Agent automatically evaluates and tunes other agents' prompts and Skills.",
     nodeOptimizer: "Optimizer",
     nodeEvaluator: "Evaluator × N",
     nodeTarget: "Tested agent",
@@ -202,26 +209,20 @@ export const en: Strings = {
     edgeImprove: "edit AGENTS.md, a Skill or config",
     noteOld: "snapshot before editing",
     noteNew: "kept only if the score is higher",
+    sampleTrends: "Evolution trends",
     trends: [
-      { label: "Score", hint: "out of 100" },
+      { label: "Accuracy", hint: "out of 100" },
       { label: "Cost", hint: "per run" },
       { label: "Duration", hint: "per run" },
     ],
-    trendsNote:
-      "The scoreboard records each version's score, cost and duration. The values here are illustrative.",
-    demo: {
-      caption:
-        "Demo: a decision agent is evaluated, revises its working method once and is retested on the same model. Its score goes from 84 to 100.",
-      cost: "Six test-agent runs cost $0.0373, not counting Benchmark creation, scoring or the optimizer.",
-    },
     diagramLabel:
       "One round of self-evolution: the Optimizer runs agent-optimization and dispatches Evaluator subagents running agent-evaluation. They run the tested agent on each Benchmark case and score it. From the scores and Traces, the Optimizer edits version N into version N+1. Version N+1 is kept only if its score is higher. Version N is saved as a snapshot before it is edited.",
   },
 
   quickstart: {
-    title: "Install PenguinHarness, then pick how to start it",
+    title: "Install PenguinHarness",
     subtitle:
-      "The desktop app works as soon as it is installed. After a command-line install, open the Web UI or use it in the terminal.",
+      "The desktop app works as soon as it's installed; the command line gives the Web UI or terminal.",
     stepOne: "Step one",
     chooseInstall: "Choose an installation method",
     stepTwo: "Step two",
@@ -275,82 +276,133 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   cases: {
-    title: "One sentence and $0.10 build a legal agent app",
+    os: "Build a self-evolving Harness OS",
     subtitle:
-      "Describe what you need in one request. PenguinHarness builds a legal agent app that takes contract uploads, identifies risks and produces review reports to download.",
-    prompt:
-      "Build a legal review agent with a simple workspace where users upload contracts, track the review, and download a report with risky clauses, explanations, and suggested revisions.",
-    caption:
-      "The app it built: upload contracts, follow each file's review and download a report of risky clauses with suggested revisions",
-    cost: "Five sample reviews cost $0.0423 in model calls.",
+      "One sentence turns an idea into an app that keeps iterating, and can be shared through the app market.",
+    workspace: {
+      title: "App Center",
+      project: "Harness OS",
+      builderLabel: "A2APP Builder",
+      generating: "Generating app…",
+      installing: "Installed in Harness OS",
+      newFolder: "New folder",
+      createWithAi: "Create with AI",
+      prompts: {
+        competitor:
+          "Build a competitor watch app: check rival sites daily and summarize what changed",
+        inventory: "Create an inventory app: scan items in and out and warn when stock runs low",
+        weekly:
+          "Build a weekly report app: read this week’s commits and tickets into a one-page report",
+        monitor: "Create a brand monitor app: follow brand keywords and alert on negative mentions",
+        quotes:
+          "Build a quote builder app: pick products and quantities and export the quote as a PDF",
+        audit: "Create a security audit app: scan dependencies on a schedule and list the fixes",
+        alerts: "Build an ops alerts app: group monitoring alerts and suggest likely causes",
+        tutor:
+          "Create a study coach app: turn missed questions into similar exercises with worked answers",
+        contracts:
+          "Build a contract ledger app: record each contract’s amount and end date and remind before renewal",
+      },
+      apps: {
+        docs: "Document Q&A",
+        investment: "Investment Analyst",
+        legal: "Legal Assistant",
+        slides: "AI Slides",
+        images: "Image Studio",
+        support: "Support",
+        expenses: "Expense log",
+        terminal: "Terminal",
+        browser: "Browser",
+        meetings: "Meeting Notes",
+        data: "Data Analyst",
+        board: "Project Board",
+        review: "Code Review",
+        mail: "Mail Assistant",
+        sales: "Sales Dashboard",
+        hiring: "Resume Screening",
+        translate: "Translator",
+        planner: "Planner",
+        competitor: "Competitor Watch",
+        inventory: "Inventory",
+        weekly: "Weekly Report",
+        monitor: "Brand Monitor",
+        quotes: "Quote Builder",
+        audit: "Security Audit",
+        alerts: "Ops Alerts",
+        tutor: "Study Coach",
+        models: "Models",
+        plugins: "Plugins",
+        machines: "Machines",
+        usage: "Cost Center",
+        contracts: "Contract Ledger",
+      },
+    },
   },
 
   pillars: {
-    title: "A minimal, file-centric agent architecture",
-    subtitle: "When an agent improves, its files change and the model does not.",
+    title: "Lean agent architecture",
+    subtitle: "When an agent improves, its files change, not the model.",
     root: "PenguinHarness",
     diagramLabel:
-      "PenguinHarness branches into OmniMessage, the Penguin SDK and Agent State, each leading to one card below",
+      "PenguinHarness branches into AMSP, the Penguin SDK and Agent State, each leading to one card below",
     items: [
       {
-        concept: "OmniMessage",
+        concept: "AMSP",
         title: "Simplest is the best",
-        desc: "The engine streams OmniMessage, the Trace stores it and the Web App renders it, with no second format in between. Models are reached over MMSP. The Agent API streams each run as AMSP.",
-        link: "The OmniMessage protocol",
+        desc: "The engine streams AMSP records, the Trace stores them, the Web App renders them, the Agent API serves them. No second format.",
+        link: "AMSP records",
       },
       {
         concept: "Penguin SDK",
         title: "Harness for building agents",
-        desc: "Every Task in PenguinHarness runs on @prismshadow/penguin-core. You can install the same package from npm. With the penguin-sdk Skill, an agent builds a standalone app on it, such as a RAG app that cites its sources.",
+        desc: "Tasks run on @prismshadow/penguin-core, also on npm. With the penguin-sdk Skill an agent builds a standalone app, such as a RAG app.",
         link: "SDK quick start",
       },
       {
         concept: "Agent State",
         title: "Harness for recursive self-improvement",
-        desc: "Its prompt, Skills and settings are files in its Agent State. Self-evolution edits these files and snapshots each version before changing it.",
+        desc: "Its prompt, Skills and settings are files in its Agent State. Self-evolution edits them and snapshots each version first.",
         link: "Configuration reference",
       },
     ],
   },
 
   compare: {
-    title: "Build enterprise-grade agents fast",
-    subtitle:
-      "An agent library runs the loop that calls the model and its tools. Around that loop you still need an interface, a record of each run, a way to score the agent and an API to call it.",
+    title: "Every piece included",
+    subtitle: "An agent library runs only the loop that calls the model and its tools.",
     library: {
       name: "Agent library",
       mode: "You build each piece",
-      note: "Write each part yourself, or wire in a separate product for it.",
+      note: "You build the interface, run records, scoring and API.",
     },
     penguin: {
       name: "PenguinHarness",
       mode: "Already built",
-      note: "A Web App, Traces, the Evaluation Center with built-in Benchmarks, self-evolution toolkits, a sandbox and the Agent API.",
+      note: "Web App, Traces, the Self-Evolution Workbench with built-in Benchmarks, self-evolution toolkits, Agent API, sandbox.",
     },
   },
 
   scenarios: {
-    title: "From screening centers to factory floors",
-    subtitle:
-      "Two companies had PenguinHarness build their agents. Both now run them in production.",
+    title: "Two agents in production",
+    subtitle: "Two companies had PenguinHarness build agents that now run in production.",
     items: [
       {
         title: "Screening-report QC",
         alt: "A CT scanner room at a health screening center",
-        body: "A health-screening group used PenguinHarness to automatically build a report-QC agent and deploy it into its production environment on a local Qwen3 14B, so data never leaves the facility. A review round that took 30 minutes by hand now clears 30 reports a minute, with findings in line with medical experts and several times the review capacity.",
+        body: "A health-screening group's report-QC agent runs on a local Qwen3 14B, so data never leaves the facility. A review round that took 30 minutes by hand now clears 30 reports a minute.",
       },
       {
         title: "Production-line inspection",
         alt: "An automated semiconductor production line",
-        body: "A manufacturer used PenguinHarness to automatically build a production-line inspection agent and deploy it across multiple live lines. The agent watches equipment around the clock and tries automated recovery first when something goes wrong; after deployment, downtime fell 65% and output roughly doubled.",
+        body: "A manufacturer's inspection agent runs across multiple live lines, watching equipment around the clock. It tries automated recovery first when something goes wrong. Downtime fell 65% and output roughly doubled.",
       },
     ],
   },
 
   benchmark: {
-    title: "Accuracy on par with Claude Code and Codex, at a fraction of the cost",
+    title: "Accuracy on par with Claude Code, OpenAI Codex, at a fraction of the cost",
     subtitle:
-      "Each product runs on the model it is usually paired with, on two task suites. We compare accuracy, Tokens used and cost.",
+      "Each product runs on the model it is usually paired with; we compare accuracy, Tokens used and cost.",
     higherBetter: "higher is better",
     lowerBetter: "lower is better",
     dimScore: "Accuracy",
@@ -358,14 +410,14 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     dimCost: "Cost",
     dataTitle: "Complex data analysis",
     dataDesc:
-      "Best accuracy of the three (66.67%, against 53.33% for both rivals), at 1/35 of OpenAI Codex's cost and 1/70 of Claude Code's.",
+      "Best accuracy: 66.67% against 53.33% for both rivals, at 1/35 of OpenAI Codex's cost and 1/70 of Claude Code's.",
     dataFootnote:
-      "15 complex data-analysis tasks · single run · Tokens and cost are suite totals · estimated at official pricing.",
+      "15 complex data-analysis tasks, one run each. Tokens and cost are suite totals, estimated at official pricing.",
     codeTitle: "Coding tasks",
     codeDesc:
-      "Ties OpenAI Codex on accuracy (71.25%) and trails Claude Code (86.25%) — at 1/58 and 1/39 of their cost.",
+      "Ties OpenAI Codex on accuracy (71.25%), trails Claude Code (86.25%), at 1/58 and 1/39 of their cost.",
     codeFootnote:
-      "40 coding tasks × 2 runs (accuracy over all 80 outcomes) · Tokens and cost are suite totals · estimated at official pricing.",
+      "40 coding tasks, two runs each, with accuracy over all 80 outcomes. Tokens and cost are suite totals, estimated at official pricing.",
     colFramework: "Framework",
     colModel: "Model",
     colAccuracy: "Accuracy (%)",
@@ -380,8 +432,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
 
   community: {
     title: "Join the community",
-    subtitle:
-      "Ask questions on Discord or in the WeChat group, or open an Issue or a PR on GitHub.",
+    subtitle: "Ask a question, or open an Issue or a PR.",
     items: {
       discord: { name: "Discord", desc: "Talk with the team and other developers." },
       x: { name: "X (Twitter)", desc: "Product updates and releases." },
@@ -391,15 +442,15 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   cta: {
-    title: "Download PenguinHarness and run your first self-evolution round",
-    subtitle: "Every version is scored and snapshotted, so a worse one rolls back in one step.",
+    title: "Run your first self-evolution round",
+    subtitle: "Every version is scored and snapshotted; a worse one rolls back in one step.",
     download: "Download the desktop app",
     quickstart: "Get started",
     docs: "Read the docs",
   },
 
   footer: {
-    tagline: "Unified and Stable RSI Framework.",
+    tagline: "Out-of-the-Box RSI Framework.",
     product: "Product",
     resources: "Resources",
     quickstart: "Quick start",
@@ -409,7 +460,237 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     docs: "Documentation",
     releases: "Releases",
     license: "Apache-2.0 License",
-    copyright: "© 2026 Prism Shadow · Open source under Apache-2.0",
+    copyright: "© 2026 Prism Shadow. Open source under Apache-2.0.",
+  },
+
+  hub: {
+    source: "Source",
+    searchPlaceholder: "Search by name, summary or author",
+    clearSearch: "Clear search",
+    all: "All",
+    sortLabel: "Sort",
+    sortLatest: "Recently updated",
+    sortName: "Name",
+    empty: "Nothing matches. Clear the search or the filters to see more.",
+    clearFilters: "Clear filters",
+    count: (n: number) => `${n}`,
+    listSeparator: ", ",
+    viewSource: "View on GitHub",
+    details: "Details",
+    pageTitle: (name: string) => `${name} | PenguinHarness`,
+    notFound: "Nothing here. It may have been renamed or removed.",
+    backToList: "Back to the list",
+    /** The detail page's back control, for assistive technology: its visible text is the list's name. */
+    backTo: (list: string) => `Back to ${list}`,
+    meta: {
+      author: "Author",
+      version: "Version",
+      license: "License",
+      category: "Category",
+      package: "npm package",
+      preinstall: "Preinstalled on new agents",
+      yes: "Yes",
+      no: "No",
+      status: "Status",
+      updated: "Updated",
+      tasks: "Tasks",
+    },
+    status: { published: "Published", draft: "Draft" } as Record<string, string>,
+    references: "References",
+    plugins: {
+      title: "Plugins",
+      description:
+        "The PenguinHarness plugin library: self-evolution toolkits, Skills, Hooks and workbenches.",
+      directoryUnavailable: "The plugin directory could not be loaded.",
+      retryDirectory: "Retry",
+      /** The directory's first category tab. */
+      allCategories: "All",
+      facetCategory: "Category",
+      categories: {
+        rsi: "Agent Self-Evolution",
+        "office-productivity": "Office Productivity",
+        "software-development": "Software Development",
+        "ai-app-development": "AI App Development",
+        "learning-life": "Learning & Life",
+        utilities: "Utilities",
+        entertainment: "Entertainment",
+        sandbox: "Agent Sandbox",
+        other: "Other",
+      } as Record<string, string>,
+      about: "About",
+      quickStart: "Quick start",
+      quickStartSkills: "Skills it selects",
+      skills: "Skills",
+      hooks: "Hooks",
+      workbenches: "Workbenches",
+      extensions: "Hooks and workbenches",
+      skillCount: (n: number) => (n === 1 ? "1 Skill" : `${n} Skills`),
+      preinstalled: "Preinstalled",
+      /** The market's curation: the carousel's eyebrow and a card's tag. */
+      selected: "Selected",
+      /** The selected carousel's accessible name. */
+      selectedPlugins: "Selected plugins",
+      viewDetails: "View details",
+      sortSelected: "Selected first",
+      screenshots: "Screenshots",
+      whatItInstalls: "What it installs",
+      downloadPlugin: "Download plugin",
+      getPenguin: "Get PenguinHarness",
+      source: "Source",
+      carousel: {
+        previous: "Previous",
+        next: "Next",
+        pause: "Pause rotation",
+        play: "Resume rotation",
+        position: (index: number, count: number) => `${index} of ${count}`,
+      },
+      /** The leaderboards whose entries ran a plugin (an RSI toolkit's algorithm). */
+      measuredBy: "Leaderboards that measured it",
+      /** A part's kind on a plugin's page, under "What it installs". */
+      partKinds: { skill: "Skill", hook: "Hook", workbench: "Workbench" },
+    },
+    benchmarks: {
+      title: "Benchmarks",
+      description: "PenguinHarness benchmarks: the tasks and rubrics agents are measured on.",
+      facetTimeout: "Time limit per task",
+      timeout: {
+        short: "Up to 15 minutes",
+        hour: "Up to 1 hour",
+        long: "Over 1 hour",
+        none: "No limit",
+      } as Record<string, string>,
+      facetLeaderboard: "Leaderboards",
+      onLeaderboard: "On a leaderboard",
+      facetStatus: "Status",
+      facetAuthor: "Author",
+      taskCount: (n: number) => (n === 1 ? "1 task" : `${n} tasks`),
+      about: "About",
+      tasks: "Tasks",
+      budget: { timeout: "Time", cpus: "CPU", ram: "Memory", disk: "Disk", gpus: "GPU" },
+      minutes: (n: number) => `${n} min`,
+      hours: (n: number) => (n === 1 ? "1 hour" : `${n} hours`),
+      cores: (n: number) => (n === 1 ? "1 core" : `${n} cores`),
+      gigabytes: (n: number) => `${n} GB`,
+      cards: (n: number) => (n === 1 ? "1 card" : `${n} cards`),
+      unlimited: "No limit",
+      leaderboards: "Leaderboards that use it",
+      taskParts: "Task contents",
+      statement: "Statement",
+      rubric: "Rubric",
+      data: "Data",
+      instruction: "Instruction given to the agent",
+      files: (n: number) => (n === 1 ? "Files (1)" : `Files (${n})`),
+      allFiles: (n: number) =>
+        n === 1 ? "View the file on GitHub" : `View all ${n} files on GitHub`,
+      dataFolder: "View the data folder on GitHub",
+      showAll: "Show all",
+      showLess: "Show less",
+      fileCount: (n: number) => (n === 1 ? "1 file" : `${n} files`),
+      upTo: (time: string) => `Up to ${time} a task`,
+      withData: "Includes data",
+    },
+    leaderboards: {
+      title: "Leaderboards",
+      description:
+        "PenguinHarness leaderboards: agents compared by score and cost on the benchmarks.",
+      facetAuthor: "Author",
+      entryCount: (n: number) => (n === 1 ? "1 entry" : `${n} entries`),
+      benchmarkCount: (n: number) => (n === 1 ? "1 benchmark" : `${n} benchmarks`),
+      charts: { table: "Table", pareto: "Pareto", waffle: "Waffle" },
+      chartsLabel: "Views",
+      results: "Results",
+      entries: "Entries",
+      baseline: "Baseline",
+      rank: "Rank",
+      model: "Model",
+      score: "Score",
+      modelThinking: (model: string, level: string) => `${model} (${level})`,
+      columnNames: {
+        harness: "Harness",
+        algorithm: "Algorithm",
+        released: "Released",
+        cost: "Cost",
+      } as Record<"harness" | "algorithm" | "released" | "cost", string>,
+      columns: "Columns",
+      /** The columns button's hint in the views that have no table. */
+      columnsTableOnly: "Columns apply to the table",
+      /** Under the table: what the ± and the score bar's whiskers are. */
+      tableNote: "± and the whiskers are one standard deviation.",
+      /** A thinking level after the model's name, in the muted ink. */
+      thinkingNote: (level: string) => ` (${level})`,
+      filter: "Filter",
+      sortBy: (name: string) => `Sort by ${name.toLowerCase()}`,
+      filters: {
+        model: "Model",
+        harness: "Harness",
+        algorithm: "Algorithm",
+        thinking: "Thinking level",
+      } as Record<"model" | "harness" | "algorithm" | "thinking", string>,
+      filterLabel: (name: string) => `Filter by ${name.toLowerCase()}`,
+      noMatch: "No entry matches these filters.",
+      rawData: "Show the raw data",
+      raw: {
+        harness: "Harness",
+        provider: "Model provider",
+        thinking: "Thinking level",
+        phase: "Phase",
+        std: "Standard deviation",
+        stdAttempts: (n: number) => `Across ${n} attempts`,
+        stdExperiments: "From each experiment's score_std",
+        experiments: "Experiments",
+        benchmark: "Benchmark and experiment",
+        value: "Score",
+        attempts: "Attempts",
+        tokens: "Tokens in / cache / out",
+        finished: "Finished",
+        harnessSetting: "Harness setting",
+        notRecorded: "Not recorded",
+      },
+      cost: "Cost",
+      duration: "Time",
+      tokens: "Tokens",
+      axisLabel: "Horizontal axis",
+      frontier: "Pareto frontier",
+      hoursShort: (value: string) => `${value} h`,
+      minutesShort: (value: string) => `${value} min`,
+      scale: "Score",
+      noScore: "Not scored",
+      task: "Task",
+      attemptsPerCell: (n: number) =>
+        n === 1 ? "One square per task" : `${n} squares per cell, one per attempt`,
+      cellScores: (scores: string[]) => `Attempts: ${scores.join(", ")}`,
+      methodOnModel: (method: string, model: string) => `${method} (${model})`,
+      paretoPoint: (method: string, score: string, axis: string, value: string) =>
+        `${method}: score ${score}, ${axis.toLowerCase()} ${value}`,
+      paretoSummary: (axis: string, points: string[], frontier: string[]) =>
+        `Horizontal axis: ${axis}. ${points.join("; ")}. Pareto frontier: ${frontier.join(", ")}.`,
+      benchmarks: "Benchmarks",
+      method: {
+        title: "Method and sources",
+        matrixLead: (metric: string, phase: string) =>
+          `Each cell is one experiment's \`${metric}\` from its \`${phase}\` summary; the rows under the line are what each column comes to.`,
+        listLead:
+          "Each entry's expression, argument by argument: the experiment it reads, the phase and metric, and the value there.",
+        stdAttempts: (n: number | null) =>
+          `± is the sample standard deviation across ${n === null ? "the" : `the ${n}`} attempts, each attempt's task scores combined the same way as the score.`,
+        stdExperiments:
+          "± is composed from each experiment's own `score_std`, taken as independent.",
+        stdExperimentsSome:
+          "± is taken across attempts; where an entry's experiments ran different numbers of attempts, it is composed from each experiment's `score_std` instead.",
+        benchmark: "Benchmark",
+        experiment: "Experiment",
+        phase: "Phase",
+        metric: "Metric",
+        value: "Value",
+        opName: (op: string | null) => (op === null ? "the value" : op),
+        opRow: (op: string | null) => (op === null ? "Score" : `Score (${op})`),
+        stdRow: "± std",
+        costRow: "Cost (one run, summed)",
+        timeRow: "Time (one run, summed)",
+        config: "Configuration",
+        experiments: "Experiments",
+      },
+    },
   },
 
   blog: {
@@ -428,5 +709,437 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     notFound: "Post not found",
     backHome: "Back to home",
     toc: "On this page",
+    references: "References",
+    backToRef: (n: number, k: number) =>
+      k > 1 ? `Back to reference ${n}, citation ${k}` : `Back to reference ${n}`,
+  },
+
+  /** The RFC pages (pages/rfcs.tsx, pages/rfc-doc.tsx): the repository's design RFCs as a docs-style section. */
+  rfcs: {
+    /** The tab title and description while the index page is open. */
+    title: "RFC index",
+    sidebarTitle: "RFCs",
+    description:
+      "Every design decision PenguinHarness makes is recorded as an RFC: the index, and the conventions for this surface.",
+    indexLabel: "RFC index",
+    notFound: "That RFC does not exist.",
+    backToIndex: "Back to the RFC index",
+    editOnGithub: "Edit this page on GitHub",
+    copyMarkdown: "Copy Markdown",
+    copied: "Copied",
+    toc: "On this page",
+    prev: "Previous",
+    next: "Next",
+    sectionAll: "The RFCs",
+    colRfc: "RFC",
+    colTitle: "Title",
+    colStatus: "Pull Request",
+    statusMerged: "Merged",
+    statusOpen: "Open",
+    statusDraft: "Draft",
+    statusClosed: "Closed",
+    /** The row's link to the open design PR carrying a revision newer than the merged version. */
+    openRevision: "unmerged revision",
+    expandAll: "Expand all",
+    collapseAll: "Collapse all",
+    expandNode: (name: string) => `Expand ${name}`,
+    collapseNode: (name: string) => `Collapse ${name}`,
+    filterMerged: "Merged",
+    filterOpen: "Open & Draft",
+    filterAll: "All",
+    openRevisions: (count: number) => `${count} open ${count === 1 ? "PR" : "PRs"}`,
+    draftBadge: "Draft",
+    /** An RFC page's computed header (RfcDocMeta). */
+    metaVersion: "Current version",
+    metaUpdated: "Updated",
+    metaPrs: "Latest PR",
+    metaNoPrs: "None yet",
+    notes: [
+      "**Pull Request**: Each entry shows the `request-for-comments` PR carrying it (`[icon] #PR-number` with GitHub's `Merged`, `Open`, or `Draft` status icon); merged RFCs in `rfcs/` link to their in-site page.",
+      "**Single index**: The tree above is generated from `rfcs/` and `request-for-comments` PR statuses at build time.",
+      "**Computed header, not hand-kept bullets**: An RFC page lists the `request-for-comments` pull requests that edit the document, and its update date is the last day one of them was opened or merged.",
+    ],
+    colFile: "File",
+    colContent: "Holds",
+    files: [
+      {
+        file: "rfcs/",
+        path: "tree/main/rfcs",
+        content: "One decision per file (`PRFC-NNNN-<slug>.md`) and its `.zh.md` twin",
+      },
+      {
+        file: "TEMPLATE.md",
+        path: "blob/main/rfcs/TEMPLATE.md",
+        content: "Starting template for new RFCs (English only)",
+      },
+    ],
+    bilingualNote:
+      "**Bilingual mirror**: Every file except `TEMPLATE.md` has a `<name>.zh.md` twin aligned section for section, rendered at `/rfcs/`.",
+    search: {
+      open: "Search",
+      label: "Search RFCs",
+      placeholder: "Search RFC titles, sections, and content",
+      start: "Enter a keyword to search all RFCs in the current language",
+      noResults: "No matching RFCs",
+      noResultsHint: "Try a shorter or different search term",
+      results: "Search results",
+      close: "Close search",
+      keyboardHint: "Use the arrow keys to select, then press Enter to open",
+    },
+  },
+
+  amsp: {
+    title: "AMSP: Agent Message Stream Protocol",
+    description:
+      "Stream, parse and store agent messages with one protocol: AMSP, the Session stream of a PenguinHarness agent.",
+    headline: "One protocol for agent communication",
+    subline: "Stream, parse and store agent messages with one protocol",
+    lineage: " streams one model call; AMSP streams an agent's Session.",
+    reference: "Protocol reference",
+    copyPrompt: "Copy prompt for a coding agent",
+    copied: "Copied",
+    agentPrompt: (docsUrl: string) =>
+      `Read the PenguinHarness Agent API guide at ${docsUrl}, then help me write code to call an agent.\n\nBase URL and Agent ID: from the agent's API tab in PenguinHarness.\n\nUse the @prismshadow/amsp SDK: stream() for the records as they arrive and await run() for the complete result. When a key is required, read PENGUIN_AGENT_KEY from the environment; do not hardcode it. Continue existing conversations with sessionId. Follow the guide for approval requests and HTTP 429, respecting Retry-After on 429 responses.`,
+
+    player: {
+      label: "Example runs",
+      scenarios: { first: "First request", continue: "Continue", interrupt: "Interrupt" },
+      pause: "Pause",
+      play: "Play",
+      input: "Just one codebase",
+      events: "Streamed events",
+      stored: "Stored in the Trace",
+      besideStream: "beside the stream",
+      assembled: "Parsed message",
+      request: (n: number) => `Request ${n}`,
+      thinking: (level: string) => `thinking ${level}`,
+      streaming: "streaming",
+      result: "Result",
+      requests: (n: number) => (n === 1 ? "1 Request" : `${n} Requests`),
+      tokens: (n: string) => `${n} tokens`,
+    },
+
+    structure: {
+      title: "Message structure",
+      subtitle:
+        "A run nests three spans, longest first: the Task, each Request to the model, and the messages that fill each Request, each one ending in its complete record.",
+      figureLabel:
+        "A run with two tool rounds on one time axis, in three rows from longest to shortest. The Task runs from task_begin to task_end. Under it, three Requests each run from request_begin to request_end. Under them, the messages fill each Request, each ending in its complete record: the thinking and a tool call in the first, a second tool call in the second, the answer in the third. Between two Requests a tool runs, and its tool_call_output completes where the next Request begins.",
+      levels: { task: "Task", request: "Request", message: "Message" },
+      steps: [
+        "task_begin opens a Task and task_end closes it; a task_begin still open at [DONE] means the run did not reach its end.",
+        "Each Request opens with request_begin, which carries the thinking level, and closes with request_end.",
+        "A message streams as partial_* fragments (start, delta, stop), then its complete record follows, an interrupted message's included.",
+        "A tool runs once its call is complete; its tool_call_output completes after request_end, and the next Request starts from it.",
+      ],
+      boundaries: "event_msg: a Task or a Request, from its begin record to its end record",
+      /** What each colour is, in the terms of the Web App Trace view's legend. */
+      kinds: {
+        thinking: "thinking",
+        text: "text, the reply",
+        tool_call: "tool_call, the call being written",
+        tool_call_output: "tool_call_output, the tool running",
+      },
+      complete:
+        "model_msg: a message streams as partial_* fragments (live only) and ends in its complete record, stored in the Trace",
+    },
+
+    records: {
+      title: "Every record, field by field",
+      subtitle:
+        "Each record is a line of the Trace, byte for byte; only the partial_* fragments are live only. Pick one to see an example and all of its fields. A client ignores a type or a field it does not know.",
+      choose: "Choose a record",
+      families: {
+        envelope: "Envelope",
+        session: "Session",
+        complete: "Complete messages",
+        partial: "Fragments",
+        boundaries: "Task and Request",
+        interventions: "Aborts, approvals, hooks",
+        context: "Context and tools",
+        control: "Control frames",
+      },
+      stored: "stored in the Trace",
+      live: "live only",
+      firstMessage: "sent with a Session's first message",
+      frame: "control frame, not a record",
+      example: "Example",
+      wire: "On the wire",
+      envelopeFields: "Envelope fields",
+      payloadFields: "Payload fields",
+      head: {
+        field: "Field",
+        type: "Type",
+        required: "Required",
+        meaning: "Meaning",
+        example: "Example",
+      },
+      required: "required",
+      optional: "optional",
+      frameNote:
+        "A control frame carries no id: it moves no resume position and is never replayed.",
+      frames: {
+        ping: "Sent as soon as a stream opens, so a run stream's first line, then every 20 seconds.",
+        done: "A run stream's last line.",
+      },
+      common: {
+        type: "Which payload this is.",
+        role: "Who the message is from.",
+        event_type: "The fragment's phase: start, delta or stop.",
+        tool_call_id: "The id of the call it belongs to; pairs a call with its output.",
+        fidelity: "Data the provider needs back on replay, kept as it came.",
+        error_code:
+          "The machine-readable cause, stable across versions; what a client localizes from.",
+        error_message: "The raw failure text, shown as it came.",
+      },
+      items: {
+        envelope: {
+          summary: "Every record has the same envelope; only the payload varies.",
+          fields: {
+            timestamp: "When the record was made, ISO 8601 in UTC.",
+            type: "session_meta, model_msg or event_msg.",
+            payload: "The record itself, told apart by its own type.",
+            origin:
+              "The chain of child Sessions a subagent's record came through, outer to inner; absent on the main Session's own records.",
+          },
+        },
+        session_meta: {
+          summary:
+            "A model context opened: the model, the system prompt, the paths and the source. It is the first record on a Session's first message, and the first line of every Trace file.",
+          fields: {
+            session_id: "The Session's id; a later request sends it to continue.",
+            provider: "The provider group of the model.",
+            model_id: "The model id sent to the provider.",
+            model_context_window:
+              'The model\'s context window in tokens, or "unknown" when none is set.',
+            system_prompt: "The assembled system prompt this context runs with.",
+            agent_state: "The Agent State's absolute path.",
+            workspace: "The Workspace's absolute path.",
+            source:
+              "What opened the Session: user, api, schedule, subagent, cli, company or workbench.",
+          },
+        },
+        session_update: {
+          summary:
+            "A Session setting changed, with its new value. Today the one setting is the model the next context opens on, written when an in-session model switch completes, at the end of the Trace file it leaves.",
+          fields: {
+            provider:
+              "The provider group of the model the next context opens on; comes with model_id.",
+            model_id: "The model id the next context sends to the provider; comes with provider.",
+          },
+        },
+        text: {
+          summary: "A complete text: the user's input or the model's reply.",
+          fields: {
+            text: "The text.",
+            sender:
+              "Who wrote a user-role text: the user, a parent agent, the harness or the server. Absent means the user.",
+          },
+        },
+        thinking: {
+          summary: "The model's complete thinking.",
+          fields: { thinking: "The thinking text." },
+        },
+        tool_call: {
+          summary:
+            "A complete tool call the model made. One whose Request was cut short holds the raw arguments, which may not parse, and never runs.",
+          fields: { name: "The tool's name.", arguments: "The arguments, as a JSON string." },
+        },
+        tool_call_output: {
+          summary: "A tool's result, fed back to the model.",
+          fields: {
+            output: "What the tool returned, as text.",
+            images: "Images the tool returned, as data URLs.",
+            status:
+              "What the result is: completed (the tool ran to its end), fatal (the call failed) or aborted (it never ran, denied by the user, the policy or a hook, or it was interrupted while running).",
+          },
+        },
+        image_url: {
+          summary: "An image the user sent by URL.",
+          fields: { image_url: "A web URL or a base64 data URL." },
+        },
+        inline_data: {
+          summary: "Inline bytes, such as an image or audio, from the user or the model.",
+          fields: { data: "The bytes, base64-encoded.", mime_type: "The bytes' media type." },
+        },
+        inline_thinking: {
+          summary: "Thinking as inline bytes, such as an image an image model thinks with.",
+          fields: { data: "The bytes, base64-encoded.", mime_type: "The bytes' media type." },
+        },
+        partial_text: {
+          summary: "A piece of a reply as it streams.",
+          fields: { text: "The text this fragment adds." },
+        },
+        partial_thinking: {
+          summary: "A piece of thinking as it streams.",
+          fields: { thinking: "The thinking this fragment adds." },
+        },
+        partial_tool_call: {
+          summary: "A piece of a tool call as it streams.",
+          fields: {
+            name: "The tool's name, on the start fragment.",
+            arguments: "The piece of the arguments' JSON this fragment adds.",
+          },
+        },
+        partial_tool_call_output: {
+          summary: "A piece of a tool's output as it streams.",
+          fields: {
+            output: "The output this fragment adds.",
+            images: "Images the tool returned, carried whole by one fragment.",
+          },
+        },
+        task_begin: {
+          summary: "Opens a Task, one input's whole run; every record of the Task comes after it.",
+          fields: {},
+        },
+        task_end: {
+          summary:
+            "Closes the Task. A task_begin with no task_end means the run did not reach its end.",
+          fields: {},
+        },
+        request_begin: {
+          summary: "Opens one request to the model.",
+          fields: {
+            thinking_level:
+              "The thinking level the request went out at; absent when none was sent.",
+          },
+        },
+        request_end: {
+          summary: "Closes the request and says how it ended.",
+          fields: {
+            status:
+              "completed, aborted (the turn was not committed), retryable (retried while attempts remain; output cut at its cap reads error_code output_truncated) or fatal; the one record of why the request ended.",
+            attempt: "The attempt's number among its retries; absent on a clean first try.",
+            retry_in_ms:
+              "The wait before the next attempt, present only when the engine will retry.",
+          },
+        },
+        token_usage: {
+          summary: "The tokens counted for the latest request and for the Session so far.",
+          fields: {
+            session: "The Session's running totals.",
+            "session.cache_read": "Input tokens read from the provider's cache.",
+            "session.cache_write": "Input tokens written to the cache.",
+            "session.output": "Output tokens, thinking included.",
+            "session.total": "Every token counted.",
+            request: "This request's counts.",
+            "request.cache_read": "Input tokens this request read from the cache.",
+            "request.cache_write": "Input tokens this request wrote to the cache.",
+            "request.output": "This request's output tokens, thinking included.",
+            "request.total": "Every token this request counted.",
+          },
+        },
+        abort: {
+          summary:
+            "The run was stopped: the caller interrupted it, or the Task reached its turn cap.",
+          fields: {
+            error_code: "user_abort for an interruption, max_turns for the turn cap.",
+            error_message: "The detail, such as the cap that was reached.",
+            reason: "The prose cause in older Traces; read only when there is no error_code.",
+          },
+        },
+        approval_decision: {
+          summary: "The answer to a tool call that needed approval.",
+          fields: {
+            decision: "allow, deny, or forbidden (the project's command policy refused it).",
+          },
+        },
+        hook: {
+          summary: "What a hook answered at a hook point.",
+          fields: {
+            hook: "The hook point: stop, pre_tool_use or user_prompt.",
+            name: "The hook's registered name.",
+            decision: "continue or stop at the stop point; allow or deny before a tool call.",
+            reason: "One line from the hook, for people.",
+            output: "The hook's own record, scalars only.",
+          },
+        },
+        compaction_begin: {
+          summary: "The context starts being compacted.",
+          fields: {
+            reason: "Why: context, turns or manual.",
+            mode: "summarize or discard.",
+            context: "The context's tokens when it began.",
+            turns: "The Session's turn count when it began.",
+          },
+        },
+        compaction_end: {
+          summary: "The compaction ended.",
+          fields: {
+            reason: "Why: context, turns or manual.",
+            mode: "summarize or discard.",
+            status:
+              "completed, or how it was given up: aborted, retryable or fatal; unless completed, the original context is kept.",
+            attempt: "The last attempt's number.",
+          },
+        },
+        tool_list_ready: {
+          summary: "The Session's tools as sent to the model, once its MCP servers have connected.",
+          fields: {
+            tools: "Every tool definition.",
+            "tools[].name": "The tool's name.",
+            "tools[].description": "What the tool does.",
+            "tools[].parameters": "Its arguments, as a JSON Schema.",
+          },
+        },
+        mcp_connect_begin: {
+          summary: "MCP servers start connecting.",
+          fields: { servers: "The servers being contacted." },
+        },
+        mcp_connect_end: {
+          summary: "The MCP servers have connected, or some failed.",
+          fields: {
+            status: "completed, fatal (a server failed and was skipped) or aborted.",
+            results: "One result per server.",
+            "results[].server": "The server's name.",
+            "results[].transport": "stdio, http or sse.",
+            "results[].status": "completed, fatal or aborted.",
+            "results[].duration_ms": "How long its connect and tool discovery took.",
+            "results[].tools": "The tools discovered, on completed.",
+            "results[].error_code":
+              "Why it failed: connect_failed, mcp_needs_setup or mcp_sign_in_required.",
+            "results[].error_message": "The raw failure text.",
+          },
+        },
+        subagent: {
+          summary:
+            "Points the parent Session's Trace at a child Session it started; written to the Trace, not streamed.",
+          fields: { session_id: "The child Session's id." },
+        },
+      },
+    },
+
+    quickstart: {
+      title: "From zero to the first run",
+      enable: {
+        title: "Turn the agent's API on",
+        text: "In PenguinHarness, open Agents, pick an agent, go to its API tab, switch on Enable API access, then click New key.",
+        link: "Agent API guide",
+      },
+      run: {
+        title: "Run it",
+        label: "How to run it",
+        typescript: "TypeScript",
+        curl: "curl",
+      },
+      curl: {
+        response: "response",
+        elided: "one event per record",
+      },
+    },
+
+    links: {
+      title: "Read on",
+      items: {
+        reference: {
+          name: "AMSP reference",
+          text: "Every record and control frame, field by field",
+        },
+        records: { name: "AMSP records", text: "The payload fields of every record kind" },
+        guide: { name: "Agent API guide", text: "Keys, approval modes, routes and errors" },
+        npm: { name: "@prismshadow/amsp", text: "The SDK on npm, for Node 24 and browsers" },
+        source: { name: "Source", text: "packages/amsp, Apache-2.0" },
+      },
+    },
   },
 };

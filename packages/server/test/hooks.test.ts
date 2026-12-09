@@ -23,14 +23,14 @@ import path from "node:path";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { hooksDir } from "@prismshadow/penguin-core";
-import type { OmniMessage } from "@prismshadow/penguin-core";
+import type { AmspRecord } from "@prismshadow/penguin-core";
 import type {
   AgentHooksResponse,
   MessagesResponse,
   ProjectCreateResponse,
   SessionCreateResponse,
 } from "../src/api/types.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import {
@@ -76,9 +76,12 @@ describe("hooks api", () => {
     await t.cleanup();
   });
 
-  /** Creates a plain Agent with no plugins preinstalled. */
+  /** Creates a plain Agent with no plugins installed, not even the ones every new Agent gets. */
   async function createPlainAgent(agentId: string): Promise<void> {
-    const res = await owner.post(`/api/projects/${projectId}/agents`, { agentId });
+    const res = await owner.post(`/api/projects/${projectId}/agents`, {
+      agentId,
+      defaultPlugins: false,
+    });
     expect(res.status).toBe(201);
   }
 
@@ -522,8 +525,8 @@ describe("hook packages in a conversation", { timeout: 30_000 }, () => {
     await waitFor(() => t.deps.manager.statusOf(sessionId) === "idle", 20_000);
   }
 
-  const streamed = (events: ChannelEvent[]): OmniMessage[] =>
-    events.filter((e) => e.event === undefined).map((e) => JSON.parse(e.data) as OmniMessage);
+  const streamed = (events: ChannelEvent[]): AmspRecord[] =>
+    events.filter((e) => e.event === undefined).map((e) => JSON.parse(e.data) as AmspRecord);
 
   it("an ordinary task: a hand-written every-prompt package's context follows the user's message, stamped harness, live and in the history", async () => {
     await writeClockPackage(hooksDir(t.root, projectId, "default_agent"));

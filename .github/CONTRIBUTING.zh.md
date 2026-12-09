@@ -37,11 +37,15 @@ BASE_PATH=/ pnpm build:site   # 完全按 Pages 部署的方式组装落地页 +
 Vite 依赖缓存（`packages/web/node_modules/.vite`）——该缓存仅以 lockfile/配置为键，否则会继续把
 上一版 core 喂给浏览器。`dev:docs` / `dev:landing` 只跑安装检查（`--install-only`）。
 
-该预处理步骤还会构建 `packages/cli`：开发版 server 会把它所在检出的 CLI 交给它运行的 Agent——在
-`<root>/bin/penguin` 写下一个指向 `packages/cli/dist/penguin.js` 的启动脚本，并把该目录置于每条命令
-PATH 的最前。dev server 运行期间没有任何东西会重建那个文件（`tsx watch` 只覆盖 server 自身的源码），
-因此改完 CLI 源码后，要先跑 `pnpm --filter @prismshadow/penguin-cli build`（或重启 `pnpm dev`），
-再让 Agent 去用它。
+预处理步骤会构建 `packages/cli`：构建会生成 CLI 读取的命令表，也留下一份备用的 CLI 构建产物。
+dev server 会在数据根目录的 `bin/` 下写入启动脚本，并把该目录放在 Agent 和终端的 PATH 最前面。
+server 从 TypeScript 源码运行，所以启动脚本优先通过当前检出的 `tsx` 加载器运行
+`packages/cli/src/penguin.ts`：改动 `packages/cli/src` 后，下次调用 CLI 就会读到新源码，无需重启
+server；CLI 从 `packages/server`、`packages/core` 引入的代码仍来自它们的构建产物。
+新增命令或修改命令的 `contributes` 条目后，先运行 `pnpm --filter @prismshadow/penguin-cli gen:ifaces`
+更新生成的命令表，再调用 CLI。无法从源码运行时，启动脚本改用 `packages/cli/dist/penguin.js`；
+从构建产物启动的 server 也优先用它，这时改完 CLI 要运行 `pnpm --filter @prismshadow/penguin-cli build`
+重新构建。
 
 绕开 dev 命令时有一条规则：**通过 pnpm 重新构建 skills/core，并按此顺序**（`pnpm build`，或重启
 `pnpm dev`）——工作区使用注入式依赖（pnpm-workspace.yaml 中的 `injectWorkspacePackages`），因此
@@ -50,13 +54,15 @@ web/server 消费的是快照副本，只有当该包的 `build` 脚本经由 pn
 `packages/core/dist`，却把那些快照——以及任何已经填充的 Vite 依赖缓存——留在旧构建上；如果手工重建
 之后，正在运行的开发 Web App 仍在提供陈旧的 core，删掉 `packages/web/node_modules/.vite` 再重启。
 
-插件不受快照规则约束：在工作区检出里，core 的 loader 直接读取仓库的 `plugins/<name>/` 目录，而非
-pnpm 注入的副本（插件没有 `build` 脚本，副本永远不会重新同步），因此 `plugins/` 下的改动——新增的
-Skill、改过的 SKILL.md、改过的 `package.json`——在 `pnpm dev` 与测试中立即生效。插件自身的版本就是
-它的 npm 版本（`package.json`，随发行递增）；日期版本（`YYYY.MM.DD.N`）属于安装时写进 Agent 的部件：
-改了 `skills/<name>/` 下的任何文件，就要递增该 Skill 的 SKILL.md frontmatter 中的 `version`；改了钩子
-脚本或 `penguin.hooks` 中的命令，就要递增 `package.json` 的 `penguin.hooks.version`。已装副本正是靠这些版本得知自己
-落后，部件改动而版本未递增的 PR 会被 CI 拒绝（`scripts/check-plugin-versions.mjs`）。
+插件不受快照规则约束：在工作区检出里，插件库的 loader 直接读取仓库的 `plugins/<name>/` 目录，而非
+pnpm 注入的副本，因此插件文件的改动——改过的 SKILL.md、改过的钩子脚本——在 `pnpm dev` 与测试中立即
+生效。插件声明的内容（卡片、Skill、钩子命令、MCP Server）写在它的 `src/index.ts` 里，经插件 `build`
+写出的 `ifaces.json` 到达 loader：`pnpm -r build` 构建全部插件，`pnpm dev` 会先构建内容插件；改了声明
+就要重新运行该插件的 `build`。插件自身的版本就是它的 npm 版本（`package.json`，随发行递增）；日期版本
+（`YYYY.MM.DD.N`）属于安装时写进 Agent 的部件：改了 `skills/<name>/` 下的任何文件，就要递增该 Skill 的
+SKILL.md frontmatter 中的 `version`；改了钩子脚本或 `src/index.ts` 中 hooks 贡献的命令，就要递增该贡献的
+`version`。已装副本正是靠这些版本得知自己落后，部件改动而版本未递增的 PR 会被 CI 拒绝
+（`scripts/check-plugin-versions.mjs`）。
 
 会触及数据的开发入口默认使用各自独立的数据根目录，与已安装 CLI/server 的 `~/.penguin/data`
 分开——在仓库上折腾永远不会把状态与你真实的 Agent 混在一起。`pnpm dev`、`pnpm dev:server` 与
@@ -89,14 +95,14 @@ userData 目录随其名称一并搬家，Chromium 配置文件也跟着走，�
 ## 仓库结构
 
 一个 pnpm monorepo（TypeScript，Node >= 24）。一次安装交付四个层次，它们共享同一个数据目录
-（`~/.penguin/data`）与同一套消息协议（OmniMessage）：
+（`~/.penguin/data`）与同一种消息格式（AMSP 记录）：
 
 | 包                                        | 名称                          | 职责                                                                        |
 | ----------------------------------------- | ----------------------------- | --------------------------------------------------------------------------- |
-| [`packages/core`](../packages/core)       | `@prismshadow/penguin-core`   | SDK 与引擎：ReAct 循环、OmniMessage 协议、LLM/Environment 接口契约、Agent State、Trace |
+| [`packages/core`](../packages/core)       | `@prismshadow/penguin-core`   | SDK 与引擎：ReAct 循环、LLM/Environment 接口契约、Agent State、Trace |
 | [`packages/cli`](../packages/cli)         | `@prismshadow/penguin-cli`    | `penguin` 命令：REPL、单次运行、模型与 vault 配置、服务启动器               |
 | [`packages/server`](../packages/server)   | `@prismshadow/penguin-server` | Web 后端：HTTP API + SSE 流式传输、多用户认证、Project 鉴权、用量统计       |
-| [`packages/amsp`](../packages/amsp) | `@prismshadow/amsp` | AMSP（Agent API 的事件流）：传输类型（服务器也引用）和零依赖的客户端，适用于 Node 与浏览器 |
+| [`packages/amsp`](../packages/amsp) | `@prismshadow/amsp` | AMSP 记录（类型、判别函数、构造函数与标记，core 再导出）、Agent API 的传输类型，以及零依赖的客户端，适用于 Node 与浏览器 |
 | [`packages/web`](../packages/web)         | `@prismshadow/penguin-web`    | Web App：多会话聊天，Agent/Skill/模型管理，Trace 可观测性，评测中心         |
 | [`plugins/*`](../plugins) | `@penguinharness/<name>` | 内置插件，一插件一 npm 包：Skill（软件开发、模型开发、Agent 开发/调优……）与会话钩子（目标模式、技能沉淀）；loader 在 `packages/core` |
 | [`packages/landing`](../packages/landing) | —                             | 产品落地页（本仓库的官网）                                                 |
@@ -109,8 +115,11 @@ userData 目录随其名称一并搬家，Chromium 配置文件也跟着走，�
 
 ## 质量门禁
 
-PR 和 `main` 推送通过 pnpm 的依赖图选择变更包及其下游，先构建所需依赖，再执行类型检查和测试。
-浏览器与站点测试在 Linux 运行，受影响的原生运行时包还会在 macOS 和 Windows 运行。
+PR 和 `main` 推送通过 pnpm 的依赖图选择变更包及其下游，先构建所需依赖，再执行类型检查和测试，只在 Linux 运行。
+macOS 和 Windows 在每晚的定时工作流（三个平台上的全量检查）和每次发布前运行，浏览器与站点测试只在这次全量检查中才会在这两个平台运行。
+PR 若改动了与操作系统相关的输入（plan 任务的摘要会注明），可在合并前用
+`gh workflow run ci.yml --ref <分支> -f platforms=all` 或 `ci:full` 标签跑一遍 macOS 和 Windows。
+标签只在添加的那一刻对 PR 当时的 head 运行一次；之后有新提交时，先移除再重新添加标签（或执行上面的 `gh workflow run` 命令），才会检查新的 head。
 公共构建脚本、lockfile 或无法归类的输入变更会触发全量检查。plan 任务会列出选择结果及原因。
 
 core、server 和 web 在已有的 Linux 测试运行中统计分支与行覆盖率，各分片上传 LCOV 和 JSON 摘要。
@@ -134,13 +143,16 @@ pnpm test           # 每个包的单元测试
 
 用编码 Agent 在本仓库上开发：[`.agents/skills/penguin-harness-dev/`](../.agents/skills/penguin-harness-dev/SKILL.md)
 收集了那些从外部看最容易搞错的约定——双仓库软链接布局、CI 同链路验证、record-and-ship 契约、模型目录的
-定价规则，以及那些有意为之的接缝。`.claude` 是指向 `.agents` 的软链接，因此 Claude Code 会话与其他任何
-Agent 读到的是同一个目录。
+定价规则，以及那些有意为之的接缝。撰写设计 RFC 与变更日志时，请务必配合内置的
+[ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 技能
+[`.agents/skills/artspec-rfcs/`](../.agents/skills/artspec-rfcs/SKILL.md) 与
+[`.agents/skills/artspec-changelog/`](../.agents/skills/artspec-changelog/SKILL.md)。`.claude` 是指向
+`.agents` 的软链接，因此 Claude Code 会话与其他任何 Agent 读到的是同一个目录。
 
 端到端测试（本地可选，较慢）：
 
 ```bash
-npx playwright install chromium                      # 一次即可
+npx playwright install chromium webkit                      # 一次即可
 pnpm --filter @prismshadow/penguin-web test:e2e      # 针对 mock LLM 的浏览器 e2e
 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs  # CI 所跑的部分
 pnpm test:e2e                                        # core 的真实模型 e2e，需要 DEEPSEEK_API_KEY

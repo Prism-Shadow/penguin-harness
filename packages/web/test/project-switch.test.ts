@@ -23,16 +23,15 @@
  *   them, not even the one before the lists hear of the switch.
  * - Given the cost center filtered to A's Agent by its deep link, with A's answer late: after the
  *   switch to B no usage read names that Agent under B, and A's answer never shows under B.
- * - Given a Benchmark's page under A: a switch to B asks B nothing about that Benchmark and
- *   leaves for the Benchmarks list.
  * - Given A's organization Sessions answering after B's: B's stay.
+ * - Given a switch to B with B's Session list held: every render under B before that list says
+ *   loading, with no rows; the list clears it, and it never rises again under B.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Fragment, createElement as h, useEffect } from "react";
-import { MemoryRouter, Outlet, RouterProvider, createMemoryRouter } from "react-router";
+import { MemoryRouter } from "react-router";
 import type {
   AgentSummary,
-  BenchmarkSummary,
   OrganizationSummary,
   OrgSessionsResponse,
   SessionInfo,
@@ -41,16 +40,14 @@ import type {
   UsageResponse,
 } from "@prismshadow/penguin-server/api";
 import { AuthProvider } from "../src/state/auth";
-import { LocaleProvider } from "../src/state/locale";
 import { ThemeProvider } from "../src/state/theme";
 import { ProjectProvider, useProject } from "../src/state/project";
 import { SessionsProvider, createSessionsStore, useSessions } from "../src/state/sessions";
-import { createCompanyStore } from "../src/state/company";
-import { useMemoryListing } from "../src/features/chat/use-memory-listing";
+import { createCompanyStore } from "@prismshadow/penguin-library-organization/web/company/company-state";
+import { useMemoryListing } from "@prismshadow/penguin-library-session/web/chat/use-memory-listing";
 import { useMachineAgents } from "../src/lib/machine-agent-lists";
-import { AgentSettingsPage } from "../src/features/agents/agent-settings-page";
-import { UsagePage } from "../src/features/usage/usage-page";
-import { BenchmarkDetailPage } from "../src/features/benchmark/benchmark-detail-page";
+import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
+import { UsagePage } from "@prismshadow/penguin-library-observability/web/usage/usage-page";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import {
   AGENT_ID,
@@ -64,7 +61,6 @@ import type { FakeMachine } from "./helpers/agent-app";
 import { button, click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 import type { FetchRequest } from "./helpers/fetch";
-import { stubEventSource } from "./helpers/event-source";
 
 const A = "proj-a";
 const B = "proj-b";
@@ -120,6 +116,8 @@ const usageOf = (projectId: string): UsageResponse => {
     requests: 1,
     cost: null,
     hasUncosted: false,
+    toolRequests: 0,
+    toolCost: null,
   };
   return {
     summary: { today: bucket, last7d: bucket, total: bucket },
@@ -129,20 +127,11 @@ const usageOf = (projectId: string): UsageResponse => {
     series: [],
     byAgentSeries: [],
     byModelSeries: [],
+    tools: [],
     agentIds: (AGENTS[projectId] ?? []).filter((agentId) => agentId !== "default_agent"),
     models: [],
     errors: { total: 0, unexpected: 0, rows: 0, recent: [], topCode: null },
   };
-};
-
-/** A published Benchmark only A has. */
-const ALPHA_BENCHMARK: BenchmarkSummary = {
-  id: "alpha-bench",
-  title: "Alpha bench",
-  status: "published",
-  caseCount: 0,
-  evaluations: [],
-  agentIds: [],
 };
 
 /** Every Agent a request names — in its path, an `agentId` query or a batch body — with the Project it names. */
@@ -204,12 +193,6 @@ function twoProjectServer() {
     if (/^\/api\/projects\/[^/]+\/usage\/errors$/.test(path)) {
       return json({ items: [], total: 0, rows: 0 });
     }
-    const benchmarks = /^\/api\/projects\/([^/]+)\/benchmarks$/.exec(path);
-    if (benchmarks && method === "GET") {
-      return json({ benchmarks: benchmarks[1] === A ? [ALPHA_BENCHMARK] : [] });
-    }
-    const cases = /^\/api\/projects\/([^/]+)\/benchmarks\/([^/]+)\/cases$/.exec(path);
-    if (cases && cases[1] === A && cases[2] === ALPHA_BENCHMARK.id) return json({ cases: [] });
     const batch = /^\/api\/projects\/([^/]+)\/sessions\/batch$/.exec(path);
     if (batch && method === "POST") {
       const projectId = batch[1]!;
@@ -260,20 +243,22 @@ interface Seen {
   projectId: string | null;
   agentIds: string[];
   rowAgentIds: string[];
+  /** The Session list's flag: no list of this context yet (the sidebar's skeleton). */
+  loading: boolean;
 }
 
 /** Mounts the providers with a page that records what it is handed, under the Project A. */
 async function mountShell() {
   localStorage.setItem("penguin.lastProjectId", A);
-  stubEventSource();
   const seen: Seen[] = [];
   function Page() {
     const { currentProject, agents, setCurrentProjectId, reloadProjects } = useProject();
-    const { sessions } = useSessions();
+    const { sessions, loading } = useSessions();
     const now = {
       projectId: currentProject?.projectId ?? null,
       agentIds: agents.map((a) => a.agentId),
       rowAgentIds: sessions.map((s) => s.agentId),
+      loading,
     };
     seen.push({ phase: "render", ...now });
     useEffect(() => {
@@ -287,7 +272,13 @@ async function mountShell() {
       h("p", null, `${now.projectId}: ${now.agentIds.join(",")} | ${now.rowAgentIds.join(",")}`),
     );
   }
-  await mount(h(AuthProvider, null, h(ProjectProvider, null, h(SessionsProvider, null, h(Page)))));
+  await mount(
+    h(
+      AuthProvider,
+      null,
+      h(ProjectProvider, null, h(SessionsProvider, { userEvents: [], children: null }, h(Page))),
+    ),
+  );
   await settle();
   return {
     seen,
@@ -346,6 +337,25 @@ describe("switching Projects in the shell", () => {
     await waitFor(() => shell.text() === `${B}: default_agent,beta | default_agent,beta`);
     expect(shell.strays()).toEqual([]);
     expect(strayRequests(server.fetch.requests)).toEqual([]);
+  });
+
+  it("a switch says loading with no rows until the new Project's first list, and never again after it", async () => {
+    const server = twoProjectServer();
+    const shell = await mountShell();
+    await waitFor(() => shell.text() === `${A}: default_agent,alpha | default_agent,alpha`);
+    const releaseSessionsB = server.hold(sessionsOf(B));
+
+    await click(button("switch to B"));
+    await waitFor(() => server.fetch.requests.some(sessionsOf(B)));
+    const underB = () => shell.seen.filter((s) => s.phase === "render" && s.projectId === B);
+    expect(underB().every((s) => s.loading && s.rowAgentIds.length === 0)).toBe(true);
+
+    await releaseSessionsB();
+    await waitFor(() => shell.text() === `${B}: default_agent,beta | default_agent,beta`);
+    const renders = underB();
+    const cleared = renders.findIndex((s) => !s.loading);
+    expect(renders[cleared]?.rowAgentIds).toEqual(["default_agent", "beta"]);
+    expect(renders.slice(cleared).some((s) => s.loading)).toBe(false);
   });
 
   it("a late Session list of the Project just left never lands under the new one", async () => {
@@ -504,44 +514,6 @@ describe("pages over a Project switch", () => {
     expect(screen()).not.toContain(String(TOKENS[A]));
     expect(screen()).not.toContain("alpha");
     expect(strayRequests(server.fetch.requests)).toEqual([]);
-  });
-
-  it("a Benchmark's page asks the next Project nothing about that Benchmark and leaves for the Benchmarks list", async () => {
-    const server = twoProjectServer();
-    localStorage.setItem("penguin.lastProjectId", A);
-    stubEventSource();
-    const router = createMemoryRouter(
-      [
-        {
-          element: h(ProjectProvider, null, h(SessionsProvider, null, h(SwitchToB), h(Outlet))),
-          children: [
-            { path: "/benchmark", element: h("p", null, "Benchmarks list") },
-            { path: "/benchmark/:benchmarkId", element: h(BenchmarkDetailPage) },
-          ],
-        },
-      ],
-      { initialEntries: ["/benchmark", `/benchmark/${ALPHA_BENCHMARK.id}`] },
-    );
-    await mount(
-      h(
-        LocaleProvider,
-        null,
-        h(AuthProvider, null, h(ThemeProvider, null, h(RouterProvider, { router }))),
-      ),
-    );
-    await waitFor(() =>
-      server.fetch.requests.some(
-        (r) => r.path === `/api/projects/${A}/benchmarks/${ALPHA_BENCHMARK.id}/cases`,
-      ),
-    );
-
-    await click(button("switch to B"));
-    await waitFor(() => whereIs(router) === "/benchmark");
-    expect(
-      server.fetch.requests.filter((r) =>
-        r.path.startsWith(`/api/projects/${B}/benchmarks/${ALPHA_BENCHMARK.id}`),
-      ),
-    ).toEqual([]);
   });
 
   it("an organization Sessions answer for the Project just left does not replace the current one's", async () => {

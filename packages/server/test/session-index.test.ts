@@ -35,14 +35,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { sessionMeta, userText } from "@prismshadow/penguin-core";
-import type { OmniMessage, SessionMetaPayload } from "@prismshadow/penguin-core";
+import type { AmspRecord, SessionMetaPayload } from "@prismshadow/penguin-core";
 import type {
   ProjectCreateResponse,
   SessionCreateResponse,
   SessionResponse,
   SessionsResponse,
 } from "../src/api/types.js";
-import { sessionIdCreatedAt } from "../src/services/session-service.js";
+import { sessionIdCreatedAt } from "@prismshadow/penguin-library-session/session-service";
 import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -173,7 +173,8 @@ describe("session-index", () => {
     // Stand in for a run that advanced the stamp while the PATCH was in flight: the route
     // reads its row before awaiting, so without a re-read the response would carry — and
     // the web store would adopt — a value older than what is on disk.
-    const advanced = "2027-01-01T00:00:00.000Z";
+    // A day past its creation, so the stamp moves forward whatever today's date is.
+    const advanced = new Date(Date.parse(session.createdAt) + 86_400_000).toISOString();
     t.deps.sessionsRepo.touchLastActive(session.sessionId, advanced);
     const patched = (await (
       await api.patch(`/api/sessions/${session.sessionId}`, { title: "renamed" })
@@ -217,6 +218,54 @@ describe("session-index", () => {
       expect((await api.get(`${base()}${bad}`)).status, bad).toBe(400);
     }
     expect((await api.get(`${base()}?limit=2&offset=-1`)).status).toBe(400);
+  });
+
+  it("searches the full authorized Agent list before paging, including children outside the sidebar categories", async () => {
+    const oldest = "session-2026-07-01-00-00-00-dead0001";
+    const second = "session-2026-07-02-00-00-00-dead0002";
+    for (const [id, at] of [
+      [oldest, "2026-07-01"],
+      [second, "2026-07-02"],
+    ] as const) {
+      const stamp = at + "T00:00:00.000Z";
+      t.deps.sessionsRepo.insert({
+        sessionId: id,
+        projectId,
+        agentId,
+        provider: "custom",
+        modelId: "m1",
+        workspace: "/work/past",
+        title: "Prior child",
+        approvalMode: "allow-all",
+        hasTrace: true,
+        createdAt: stamp,
+        lastActiveAt: stamp,
+      });
+      await writeTraceFile(t.root, projectId, agentId, at, id, 1, [
+        sessionMeta({
+          session_id: id,
+          provider: "custom",
+          model_id: "m1",
+          model_context_window: 1000,
+          system_prompt: "",
+          agent_state: "/tmp/a",
+          workspace: "/work/past",
+          source: "subagent",
+        }),
+      ]);
+    }
+    const get = async (query: string) =>
+      ((await (await api.get(base() + query)).json()) as SessionsResponse).sessions;
+    expect(
+      (await get("?limit=1&order=activity&search=" + encodeURIComponent("PRIOR CHILD")))[0]
+        ?.sessionId,
+    ).toBe(second);
+    expect((await get("?limit=1&order=activity&search=dead0001"))[0]).toMatchObject({
+      sessionId: oldest,
+      source: "subagent",
+    });
+    expect(await get("?limit=1&search=dead0001&category=active")).toHaveLength(0);
+    expect(await get("?limit=1&search=dead0001&category=archived")).toHaveLength(0);
   });
 
   it("workspaceGroup pages one Workspace group's own stream, temporary workspaces as one group", async () => {
@@ -506,7 +555,7 @@ describe("session-index", () => {
 
   it("an explicit Workspace only needs to exist; it may live outside the Project directory", async () => {
     await configureModels();
-    const inside = path.join(t.root, projectId, "my-workdir");
+    const inside = path.join(t.root, "projects", projectId, "my-workdir");
     await fs.mkdir(inside, { recursive: true });
     const ok = await api.post(base(), { workspace: inside });
     expect(ok.status).toBe(201);
@@ -521,7 +570,8 @@ describe("session-index", () => {
 
     // A nonexistent directory is still 400 (not auto-created).
     expect(
-      (await api.post(base(), { workspace: path.join(t.root, projectId, "ghost") })).status,
+      (await api.post(base(), { workspace: path.join(t.root, "projects", projectId, "ghost") }))
+        .status,
     ).toBe(400);
   });
 
@@ -686,7 +736,7 @@ describe("session-index", () => {
 
   it("DELETE Session: the Workspace directory is not removed (user-supplied directories must survive)", async () => {
     await configureModels();
-    const inside = path.join(t.root, projectId, "keep-me");
+    const inside = path.join(t.root, "projects", projectId, "keep-me");
     await fs.mkdir(inside, { recursive: true });
     const { session } = (await (
       await api.post(base(), { workspace: inside })
@@ -764,9 +814,12 @@ describe("session-index", () => {
     // pass has not stamped yet: the same predicate must catch it through `orgId`.
     const desk = "session-2027-01-01-09-00-00-0abc0011";
     const ticket = "session-2027-01-01-09-30-00-0abc0012";
+    // Stamped a day ahead of now, so they stay the newest rows whatever today's date is.
+    const deskAt = new Date(Date.now() + 86_400_000).toISOString();
+    const ticketAt = new Date(Date.now() + 86_400_000 + 30 * 60_000).toISOString();
     for (const [sessionId, createdAt, client] of [
-      [desk, "2027-01-01T09:00:00.000Z", "org"],
-      [ticket, "2027-01-01T09:30:00.000Z", undefined],
+      [desk, deskAt, "org"],
+      [ticket, ticketAt, undefined],
     ] as const) {
       t.deps.sessionsRepo.insert({
         sessionId,
@@ -798,7 +851,7 @@ describe("session-index", () => {
     expect(ids(full)).toEqual([ticket, own]);
     expect(full.counts!.active).toBe(2);
     expect(full.workspaceCounts!["/tmp/w-org"]!.active).toBe(1);
-    expect(full.workspaceLatest!["/tmp/w-org"]).toBe("2027-01-01T09:30:00.000Z");
+    expect(full.workspaceLatest!["/tmp/w-org"]).toBe(ticketAt);
 
     // With it, the organization's rows are gone from every part of the answer at once — a
     // total or a stamp that still counted them would conjure their Workspace as a group.
@@ -986,7 +1039,7 @@ describe("session-index", () => {
     // them into the objective as path lines from there. startGoal stands in for the run so
     // the assertion is about validation alone — a real goal loop would still be settling
     // after the test closed its database.
-    const started: OmniMessage[][] = [];
+    const started: AmspRecord[][] = [];
     vi.spyOn(t.deps.manager, "startGoal").mockImplementation(async (sessionId, args) => {
       started.push(args.messages);
       return { sessionId };

@@ -1,9 +1,9 @@
 /**
  * Given a CI plan, when the required gate evaluates its jobs:
  * - selected successful jobs and explicitly unselected skipped jobs pass;
- * - a README-only run passes with its catalog check and style, while package jobs skip;
  * - a failed/cancelled/missing planner or job, or an unexpected skip, fails;
- * - missing/malformed selections cannot turn an untested commit green.
+ * - missing/malformed selections cannot turn an untested commit green;
+ * - the Windows installer job follows its own selection, not the Linux installer job's.
  */
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -11,7 +11,6 @@ import { checkCIGate } from "../ci-gate.mjs";
 
 function run(selected = true) {
   const flags = [
-    "readme",
     "plugins",
     "packaging",
     "typecheck",
@@ -19,18 +18,21 @@ function run(selected = true) {
     "macos_tests",
     "windows_tests",
     "installer",
+    "windows_installer",
     "runtime",
     "e2e",
+    "live_provider",
   ];
   const jobs = [
-    "readme",
     "plugin-versions",
+    "linux-pty",
     "npm-packaging",
     "typecheck",
     "test",
     "test-macos",
     "test-windows",
     "installer-e2e",
+    "live-provider-e2e",
     "installer-windows",
     "runtime",
     "browser-smoke",
@@ -50,11 +52,25 @@ it("passes successful selected work and only the skips authorized by the plan", 
   assert.doesNotThrow(() => checkCIGate(run(false)));
 });
 
-it("passes a README-only run with its catalog check and no package jobs", () => {
+it("passes a plan that runs the Linux suite while macOS and Windows are skipped", () => {
+  // Pull requests and pushes test on Linux alone; macOS and Windows run nightly.
   const needs = run(false);
-  needs.plan.outputs.readme = "true";
-  needs.readme.result = "success";
+  needs.plan.outputs.tests = "true";
+  needs.plan.outputs.typecheck = "true";
+  needs.plan.outputs.e2e = "true";
+  needs.test.result = "success";
+  needs.typecheck.result = "success";
+  needs["browser-smoke"].result = "success";
   assert.doesNotThrow(() => checkCIGate(needs));
+});
+
+it("passes the Linux installer job while the Windows installer job is skipped, and not the reverse", () => {
+  const linuxOnly = run(false);
+  linuxOnly.plan.outputs.installer = "true";
+  linuxOnly["installer-e2e"].result = "success";
+  assert.doesNotThrow(() => checkCIGate(linuxOnly));
+  linuxOnly["installer-windows"].result = "success";
+  assert.throws(() => checkCIGate(linuxOnly), /installer-windows: expected skipped/);
 });
 
 it("fails when planning failed, was cancelled/skipped, or is absent", () => {

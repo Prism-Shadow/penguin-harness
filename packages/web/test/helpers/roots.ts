@@ -16,15 +16,19 @@
  * Files are named by repo-relative id (`packages/web/src/components/ui/icons.tsx`), which stays
  * unambiguous across roots and reads the same on Windows.
  */
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect } from "vitest";
 import {
   filesNamed,
   findSourceFile,
+  pluginWebRoots,
   scanSourceRoots,
   unscannedRoots,
+  type SourceFile,
+  type SourceScan,
 } from "../../../ui/src/testing/source-roots";
-import type { SourceFile, SourceScan } from "../../../ui/src/testing/source-roots";
 
 export type { SourceFile, SourceScan };
 
@@ -32,13 +36,55 @@ export type { SourceFile, SourceScan };
 export const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
 /**
- * Every root a guard scans. The gallery (`packages/ui-gallery/src`) joins when that package lands;
- * its chrome is deliberately unthemed, so each guard decides then whether it applies there.
+ * Every root a guard scans: the app, the shared UI package, and every plugin's web half the app
+ * compiles in (`plugin:<name>`, `plugins/<name>/src/web/`). The gallery (`packages/ui-gallery/src`)
+ * joins when that package lands; its chrome is deliberately unthemed, so each guard decides then
+ * whether it applies there.
  */
-export const SOURCE_ROOTS = {
+export const SOURCE_ROOTS: Readonly<Record<string, string>> = {
   web: fileURLToPath(new URL("../../src", import.meta.url)),
   ui: fileURLToPath(new URL("../../../ui/src", import.meta.url)),
-} as const;
+  ...pluginWebRoots(fileURLToPath(new URL("../../../../", import.meta.url))),
+  ...libraryWebRoots(fileURLToPath(new URL("../../../../", import.meta.url))),
+};
+
+/**
+ * The web half of every domain library package that has one (`library/<domain>/src/web/`), keyed
+ * `library:<domain>`: TypeScript the Web App compiles in (its source, through the package's
+ * `./web` face), so every guard over the app's source scans it too. Like {@link pluginWebRoots},
+ * only the directories that exist are named.
+ */
+function libraryWebRoots(repoRoot: string): Record<string, string> {
+  const libraries = join(repoRoot, "library");
+  if (!existsSync(libraries)) return {};
+  const roots: Record<string, string> = {};
+  for (const entry of readdirSync(libraries, { withFileTypes: true })) {
+    const web = join(libraries, entry.name, "src", "web");
+    if (entry.isDirectory() && existsSync(web) && statSync(web).isDirectory()) {
+      roots[`library:${entry.name}`] = web;
+    }
+  }
+  return roots;
+}
+
+/** Whether the file is the app's: the web tree's own, a plugin web half or a library web half compiled into it. */
+export function isAppFile(file: SourceFile): boolean {
+  return file.root === "web" || file.root.startsWith("plugin:") || file.root.startsWith("library:");
+}
+
+/**
+ * How a guard's lists name an app file: its path under `packages/web/src/` for the app's own,
+ * its repo path (`plugins/<name>/src/web/…`) for a plugin web half's.
+ */
+export function appKeyOf(id: string): string {
+  const web = "packages/web/src/";
+  return id.startsWith(web) ? id.slice(web.length) : id;
+}
+
+/** The repo-relative id of the app file a guard's list names (the inverse of {@link appKeyOf}). */
+export function appIdOf(key: string): string {
+  return key.startsWith("plugins/") || key.startsWith("library/") ? key : `packages/web/src/${key}`;
+}
 
 /** `.ts`, `.tsx` and `.css` under every root. */
 export function scanSources(extensions?: readonly string[]): SourceScan {

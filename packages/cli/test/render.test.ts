@@ -1,5 +1,11 @@
+/**
+ * Compaction replay spans belong to their originating Session. Only the generated
+ * opening of a rotated context disappears. User-quoted markers remain visible in
+ * history and on another surface's live stream.
+ */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Writable } from "node:stream";
+import type { MessageOrigin } from "@prismshadow/penguin-core";
 import {
   approvalDecision,
   abortEvent,
@@ -13,6 +19,9 @@ import {
   toolCallOutput,
   tokenUsage,
   sessionMeta,
+  sessionUpdate,
+  taskBegin,
+  taskEnd,
   userText,
   partialText,
   partialThinking,
@@ -20,15 +29,9 @@ import {
   partialToolCallOutput,
   withOrigin,
 } from "@prismshadow/penguin-core";
-import type { MessageOrigin } from "@prismshadow/penguin-core";
-import {
-  StreamRenderer,
-  formatAbort,
-  humanizeTokens,
-  renderHistory,
-  supportsColor,
-} from "../src/render.js";
-import { getMessages } from "../src/i18n.js";
+
+import { StreamRenderer, formatAbort, renderHistory, supportsColor } from "../src/render.js";
+import { humanizeTokens, getMessages } from "@prismshadow/penguin-server/cli";
 
 const t = getMessages("en");
 
@@ -76,9 +79,16 @@ describe("humanizeTokens", () => {
     expect(humanizeTokens(32000)).toBe("32k");
     expect(humanizeTokens(1_500_000)).toBe("1.5M");
     // A lifetime total reaches this tier; the web formatter it is meant to match already had it.
-    expect(humanizeTokens(999_999_999)).toBe("1000M");
     expect(humanizeTokens(2_000_000_000)).toBe("2B");
     expect(humanizeTokens(2_500_000_000)).toBe("2.5B");
+  });
+
+  it("a value that rounds up to 1000 carries into the next unit", () => {
+    // Picking the unit from the raw value would print 1000k / 1000M.
+    expect(humanizeTokens(999_950)).toBe("1M");
+    expect(humanizeTokens(999_999_999)).toBe("1B");
+    // Just below the carry the unit is unchanged.
+    expect(humanizeTokens(999_949)).toBe("999.9k");
   });
 });
 
@@ -89,8 +99,28 @@ describe("pure formatters", () => {
 
   it("renderHistory includes abort events from resumed sessions", () => {
     const { stream, text } = collector();
-    renderHistory([assistantText("partial", "aborted"), abortEvent()], stream, t);
-    expect(stripAnsi(text())).toBe("partial [aborted]\n[abort]: aborted by user\n");
+    renderHistory([assistantText("partial"), abortEvent()], stream, t);
+    expect(stripAnsi(text())).toBe("partial\n[abort]: aborted by user\n");
+  });
+
+  it("renderHistory marks a tool result that is not completed, and names the turn cap", () => {
+    const { stream, text } = collector();
+    renderHistory(
+      [
+        toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "call_7" }),
+        toolCallOutput({
+          output: "Tool call denied by user.",
+          toolCallId: "call_7",
+          status: "aborted",
+        }),
+        abortEvent("max_turns", "reached max turns (3)"),
+      ],
+      stream,
+      t,
+    );
+    const s = stripAnsi(text());
+    expect(s).toContain("[tool-l_7] exec_command [aborted]");
+    expect(s).toContain("[stopped]: reached the maximum turns per task");
   });
 
   it("a legacy abort without an error_code renders its reason prose verbatim", () => {
@@ -113,7 +143,7 @@ describe("StreamRenderer", () => {
     r.handle(partialText("start", "Hel"));
     r.handle(partialText("delta", "lo "));
     r.handle(partialText("delta", "world"));
-    r.handle(partialText("stop", "", "completed"));
+    r.handle(partialText("stop", ""));
     r.handle(assistantText("Hello world")); // complete message: must not be re-rendered
     expect(stripAnsi(text())).toBe("Hello world\n");
   });
@@ -126,6 +156,20 @@ describe("StreamRenderer", () => {
     r.handle(partialThinking("stop"));
     r.handle(thinkingMessage("thinking")); // must not be re-rendered
     expect(stripAnsi(text())).toBe("thinking\n");
+  });
+
+  it("prints nothing for a Task's task_begin / task_end, live or from history", () => {
+    const live = collector();
+    const r = new StreamRenderer(live.stream, t);
+    r.handle(taskBegin());
+    r.handle(partialText("start", "Hi"));
+    r.handle(partialText("stop", ""));
+    r.handle(assistantText("Hi"));
+    r.handle(taskEnd());
+    expect(stripAnsi(live.text())).toBe("Hi\n");
+    const history = collector();
+    renderHistory([taskBegin(), assistantText("Hi"), taskEnd()], history.stream, t);
+    expect(stripAnsi(history.text())).toBe("Hi\n");
   });
 
   it("does not render a complete tool_call without partials", () => {
@@ -246,7 +290,7 @@ describe("StreamRenderer", () => {
     r.handle(partialToolCallOutput({ eventType: "delta", output: "line1\n", toolCallId: "c3" }));
     r.handle(partialToolCallOutput({ eventType: "delta", output: "line2", toolCallId: "c3" }));
     r.handle(partialToolCallOutput({ eventType: "stop", toolCallId: "c3" }));
-    r.handle(toolCallOutput({ output: "line1\nline2", toolCallId: "c3" })); // must not be re-rendered
+    r.handle(toolCallOutput({ output: "line1\nline2", toolCallId: "c3", status: "completed" })); // must not be re-rendered
     // Call line first, then each output line repeats the `[tool-xxx] <toolName>` prefix.
     expect(stripAnsi(text())).toBe(
       "[tool-c3] exec_command <- $ ls\n[tool-c3] exec_command -> line1\n[tool-c3] exec_command -> line2\n",
@@ -408,7 +452,7 @@ describe("StreamRenderer", () => {
     // No call preceded tA in this stream: the gutter falls back to the pairing tag.
     expect(stripAnsi(text())).toBe("[tool-tA] -> a1\n[tool-tA] -> a2\n"); // hello is still queued
     r.handle(partialToolCallOutput({ eventType: "stop", toolCallId: "tA" }));
-    r.handle(partialText("stop", "", "completed"));
+    r.handle(partialText("stop", ""));
     expect(stripAnsi(text())).toBe("[tool-tA] -> a1\n[tool-tA] -> a2\nhello\n");
   });
 
@@ -418,11 +462,85 @@ describe("StreamRenderer", () => {
     r.beginUserPrompt();
     r.handle(partialText("start", ""));
     r.handle(partialText("delta", "after prompt"));
-    r.handle(partialText("stop", "", "completed"));
+    r.handle(partialText("stop", ""));
     expect(text()).toBe(""); // the screen is locked while waiting for user input
     r.endUserPrompt();
     expect(stripAnsi(text())).toBe("after prompt\n");
   });
+
+  it("prints nothing for the session_meta and task_begin a Session's first message streams", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    r.handle(
+      sessionMeta({
+        session_id: "s",
+        provider: "custom",
+        model_id: "m",
+        model_context_window: 1,
+        system_prompt: "sp",
+        agent_state: "/a",
+        workspace: "/w",
+        source: "user",
+      }),
+    );
+    r.handle(taskBegin());
+    expect(stripAnsi(text())).toBe("");
+    r.handle(partialText("start", ""));
+    r.handle(partialText("delta", "hello"));
+    r.handle(partialText("stop", ""));
+    expect(stripAnsi(text())).toBe("hello\n");
+  });
+
+  it("prints nothing for a switch's session_update, and the next Task's clock starts at that Task, not at the switch", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    // A switch made elsewhere (another client watching the Session), an hour before the next Task.
+    r.handle(
+      at("2026-11-19T08:00:00.000Z", sessionUpdate({ provider: "openai", model_id: "b-2" })),
+    );
+    expect(stripAnsi(text())).toBe("");
+    r.handle(at("2026-11-19T09:00:00.000Z", taskBegin()));
+    r.handle(at("2026-11-19T09:00:01.000Z", requestBegin()));
+    r.handle(at("2026-11-19T09:00:02.000Z", usage(4000, 4000)));
+    r.handle(at("2026-11-19T09:00:03.000Z", requestEnd("completed")));
+    r.endTask(999);
+    expect(stripAnsi(text())).toBe("[stats] context 4k (+4k) · tokens 4k (+4k) · 3s (+3s)\n");
+  });
+
+  it.each(["en", "zh"] as const)(
+    "uses the current parent window and the complete context for %s",
+    (lang) => {
+      const { stream, text } = collector();
+      const renderer = new StreamRenderer(stream, getMessages(lang));
+      const head = (window: number | string) =>
+        sessionMeta({
+          session_id: "parent",
+          provider: "custom",
+          model_id: "selected-model",
+          model_context_window: window,
+          system_prompt: "",
+          agent_state: "/agent",
+          workspace: "/work",
+          source: "user",
+        });
+      renderer.handle(head(64000));
+      renderer.handle(usage(8500, 8500));
+      renderer.endTask(1300);
+      renderer.handle(usage(0, 8500));
+      renderer.endTask(1000);
+      renderer.handle(head(32000));
+      renderer.handle(usage(8000, 16500));
+      renderer.endTask(1000);
+      renderer.handle(head("unknown"));
+      renderer.handle(usage(7000, 23500));
+      renderer.endTask(1000);
+      const stats = stripAnsi(text()).trimEnd().split("\n");
+      expect(stats[0]).toContain("8.5k (+8.5k, 13%)");
+      expect(stats[1]).toContain("0 (-8.5k, 0%)");
+      expect(stats[2]).toContain("8k (+8k, 25%)");
+      expect(stats[3]).toContain("7k (-1k)");
+    },
+  );
 
   it("does not print token_usage per turn; endTask prints [stats] line with per-task deltas", () => {
     const { stream, text } = collector();
@@ -432,7 +550,7 @@ describe("StreamRenderer", () => {
         session_id: "s",
         provider: "custom",
         model_id: "m",
-        model_context_window: 1,
+        model_context_window: 32000,
         system_prompt: "sp",
         agent_state: "/a",
         workspace: "/w",
@@ -459,7 +577,7 @@ describe("StreamRenderer", () => {
     // per-task delta 5.5k (1500 + 4000), elapsed 2.3s (first task: session equals the delta);
     // this also implies session_meta is not rendered (no /w or similar field appears in the output).
     expect(stripAnsi(text())).toBe(
-      "[stats] context 4k (+4k) · tokens 12k (+5.5k) · 2.3s (+2.3s)\n",
+      "[stats] context 4k (+4k, 13%) · tokens 12k (+5.5k) · 2.3s (+2.3s)\n",
     );
   });
 
@@ -549,6 +667,104 @@ describe("StreamRenderer", () => {
     );
   });
 
+  it("a completion without a full summary says so on its completion line, and what to correct when the provider refused it; nothing from inside the span prints", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    // An empty reply with no round left to ask again in: no full summary, for a reason of its own.
+    r.handle(compactionBegin({ reason: "context", mode: "summarize", context: 150, turns: 3 }));
+    r.handle(requestBegin());
+    r.handle(requestEnd("completed"));
+    r.handle(
+      compactionEnd({
+        reason: "context",
+        mode: "summarize",
+        status: "completed",
+        attempt: 1,
+        errorCode: "malformed",
+        errorMessage: "the response contained no usable summary",
+      }),
+    );
+    // Refused outright after a short draft: too little room was left under the model's window.
+    r.handle(compactionBegin({ reason: "manual", mode: "summarize", context: 150, turns: 3 }));
+    r.handle(requestBegin());
+    r.handle(assistantText("[summary]\n## Request\nFix the li"));
+    r.handle(requestEnd("retryable", { errorCode: "network", attempt: 1, retryInMs: 2000 }));
+    r.handle(requestBegin());
+    r.handle(requestEnd("fatal", { errorCode: "rejected", errorMessage: "400 Bad Request" }));
+    r.handle(
+      compactionEnd({
+        reason: "manual",
+        mode: "summarize",
+        status: "completed",
+        attempt: 2,
+        errorCode: "rejected",
+        errorMessage: "400 Bad Request",
+      }),
+    );
+    expect(stripAnsi(text())).toBe(
+      [
+        "[compaction] summarizing context (context)…",
+        "[compaction] done; continuing with the summarized context (no full summary: a Trace hand-off note — the response contained no usable summary)",
+        "[compaction] summarizing context (manual)…",
+        "[compaction] done; continuing with the summarized context (no full summary: a Trace hand-off note — 400 Bad Request; too little room was left for compaction: correct the model's context_window or lower compaction.max_context_length)",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  /** An ordinary request the provider refuses as sent, answered by a hand-off: no compaction request is made. */
+  const refusedHandOff = (status: "completed" | "fatal") => [
+    requestBegin(),
+    requestEnd("retryable", {
+      errorCode: "rejected",
+      errorMessage: "400 prompt is too long",
+      attempt: 1,
+      retryInMs: 0,
+    }),
+    compactionBegin({ reason: "context", mode: "summarize", context: 150, turns: 3 }),
+    compactionEnd({
+      reason: "context",
+      mode: "summarize",
+      status,
+      ...(status === "completed"
+        ? { errorCode: "rejected" as const, errorMessage: "400 prompt is too long" }
+        : { errorMessage: "no model client could be built" }),
+    }),
+  ];
+
+  it("a request the provider refused hands the context off: no error line, the completion line says what to correct, and the resend's retry line prints as it goes out", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    for (const msg of refusedHandOff("completed")) r.handle(msg);
+    r.handle(requestBegin());
+    r.handle(partialText("start"));
+    r.handle(partialText("delta", "back to the task"));
+    r.handle(partialText("stop"));
+    r.handle(requestEnd("completed"));
+    const out = stripAnsi(text());
+    expect(out).not.toContain("[error]");
+    expect(out.split("\n").slice(0, 3)).toEqual([
+      "[compaction] summarizing context (context)…",
+      "[compaction] done; continuing with the summarized context (no full summary: a Trace hand-off note — 400 prompt is too long; too little room was left for compaction: correct the model's context_window or lower compaction.max_context_length)",
+      "[retry] the model provider rejected the request; sending retry #1…",
+    ]);
+    expect(out).toContain("back to the task");
+  });
+
+  it("a refusal whose hand-off could not open the next context announces no resend on the next run", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    for (const msg of refusedHandOff("fatal")) r.handle(msg);
+    r.handle(requestBegin());
+    expect(stripAnsi(text())).toBe(
+      [
+        "[compaction] summarizing context (context)…",
+        "[compaction] failed (no model client could be built); the next context could not be opened; keeping the current context",
+        "",
+      ].join("\n"),
+    );
+  });
+
   it("the thinking and summary streamed inside a compaction span stay off the terminal (issue #290)", () => {
     // Between the paired events the stream carries the compaction request's thinking and the
     // summary being written as ordinary partial_thinking / partial_text; the CLI keeps its
@@ -576,6 +792,51 @@ describe("StreamRenderer", () => {
     expect(out).not.toContain("the plan");
     expect(out).toContain("thinking again");
     expect(out).toContain("back to the task");
+  });
+
+  it("a compaction's tool round and its requests stay off the terminal too: no call, output, decision or retry line", () => {
+    const { stream, text } = collector();
+    const r = new StreamRenderer(stream, t);
+    r.handle(compactionBegin({ reason: "manual", mode: "summarize", context: 150, turns: 3 }));
+    r.handle(requestBegin());
+    r.handle(partialToolCall({ eventType: "start", name: "write_file", toolCallId: "toolu_h1" }));
+    r.handle(
+      partialToolCall({
+        eventType: "delta",
+        name: "",
+        arguments: '{"file_path":"/s/handoff/plan.md","content":"the plan"}',
+        toolCallId: "toolu_h1",
+      }),
+    );
+    r.handle(partialToolCall({ eventType: "stop", name: "", toolCallId: "toolu_h1" }));
+    r.handle(
+      toolCall({
+        name: "write_file",
+        arguments: '{"file_path":"/s/handoff/plan.md","content":"the plan"}',
+        toolCallId: "toolu_h1",
+      }),
+    );
+    r.handle(requestEnd("retryable", { retryInMs: 2000 }));
+    r.handle(requestBegin());
+    r.handle(requestEnd("completed"));
+    r.handle(approvalDecision("allow", "toolu_h1"));
+    r.handle(partialToolCallOutput({ eventType: "start", toolCallId: "toolu_h1" }));
+    r.handle(
+      partialToolCallOutput({
+        eventType: "delta",
+        output: "Wrote plan.md",
+        toolCallId: "toolu_h1",
+      }),
+    );
+    r.handle(partialToolCallOutput({ eventType: "stop", toolCallId: "toolu_h1" }));
+    r.handle(compactionEnd({ reason: "manual", mode: "summarize", status: "completed" }));
+    expect(stripAnsi(text())).toBe(
+      [
+        "[compaction] summarizing context (manual)…",
+        "[compaction] done; continuing with the summarized context",
+        "",
+      ].join("\n"),
+    );
   });
 
   it("compaction after the turn ends: the completion line shows its own cost, excluded from the turn stats delta; context not updated", () => {
@@ -832,7 +1093,7 @@ describe("StreamRenderer", () => {
     r.handle(partialToolCall({ eventType: "stop", name: "", toolCallId: "c5" }));
     r.handle(partialText("start", ""));
     r.handle(partialText("delta", "hi"));
-    r.handle(partialText("stop", "", "completed"));
+    r.handle(partialText("stop", ""));
     // Auto-approval: the call line is no longer adjacent -> it is re-rendered in place, with the result immediately following it as a pair.
     r.noteApprovalDecision(
       toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c5" }),
@@ -991,8 +1252,8 @@ describe("renderHistory (resume)", () => {
         thinkingMessage("pondering"),
         assistantText("hi there"),
         toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "call_653" }),
-        toolCallOutput({ output: "a.txt\nb.txt", toolCallId: "call_653" }),
-        assistantText("half answer", "aborted"),
+        toolCallOutput({ output: "a.txt\nb.txt", toolCallId: "call_653", status: "completed" }),
+        assistantText("half answer"),
       ],
       stream,
     );
@@ -1003,8 +1264,8 @@ describe("renderHistory (resume)", () => {
     expect(s).toContain("[tool-653] exec_command <- $ ls");
     expect(s).toContain("[tool-653] exec_command -> a.txt");
     expect(s).toContain("[tool-653] exec_command -> b.txt");
-    // An interrupted message carries a marker (rendering includes the interrupted turn).
-    expect(s).toContain("half answer [aborted]");
+    // The interrupted reply renders as it was recorded; the abort line says how it ended.
+    expect(s).toContain("half answer");
   });
 
   it("skips events and renders nothing for empty history", async () => {
@@ -1020,6 +1281,153 @@ describe("renderHistory (resume)", () => {
       stream,
     );
     expect(text()).toBe("");
+  });
+
+  it.each([
+    ["[context_summary]", "[/context_summary]"],
+    ["<context_summary>", "</context_summary>"],
+  ])("hides a rotated %s opening and shows a user's quoted markers", (open, close) => {
+    const { stream, text } = collector();
+    const meta = sessionMeta({
+      session_id: "sess-1",
+      provider: "custom",
+      model_id: "m",
+      model_context_window: 64000,
+      system_prompt: "",
+      agent_state: "/a",
+      workspace: "/w",
+      source: "user",
+    });
+    const quoted = `${open}\nMy example\n${close}`;
+    renderHistory(
+      [
+        meta,
+        userText(quoted),
+        compactionBegin({ mode: "summarize", reason: "manual", context: 4000, turns: 1 }),
+        compactionEnd({ mode: "summarize", reason: "manual", status: "completed" }),
+        taskBegin(),
+        userText("Input from a stopped run before rotation"),
+        taskEnd(),
+        meta,
+        withOrigin(userText(`${open} This is a child prompt`), "child"),
+        userText(`${open}\nInternal context opening\n${close}`),
+        userText(`${open} is literal here`),
+        userText(quoted),
+        compactionEnd({ mode: "summarize", reason: "manual", status: "completed" }),
+        requestBegin(),
+        requestEnd("completed"),
+        meta,
+        userText(`${open}\nLiteral after reopening\n${close}`),
+      ],
+      stream,
+      t,
+    );
+    const plain = stripAnsi(text());
+    expect(plain).not.toContain("Internal context opening");
+    expect(plain).toContain("> Input from a stopped run before rotation");
+    expect(plain).toContain(`> ${open}\nLiteral after reopening\n${close}`);
+    expect(plain).toContain(`> ${open} This is a child prompt`);
+    expect(plain).toContain(`> ${open} is literal here`);
+    expect(plain.split(`> ${quoted}`)).toHaveLength(3);
+  });
+
+  it("skips compaction-internal model messages per origin, resets on session_meta, and isolates parent and subagent spans", () => {
+    const { stream, text } = collector();
+    renderHistory(
+      [
+        sessionMeta({
+          session_id: "sess-1",
+          provider: "custom",
+          model_id: "m",
+          model_context_window: 64000,
+          system_prompt: "",
+          agent_state: "/a",
+          workspace: "/w",
+          source: "user",
+        }),
+        compactionBegin({ mode: "summarize", reason: "context", context: 50000, turns: 5 }),
+        userText("Summarize the conversation so far."),
+        thinkingMessage("internal compaction thought"),
+        toolCall({ name: "exec_command", arguments: '{"cmd":"pwd"}', toolCallId: "cmp1" }),
+        toolCallOutput({ output: "/work", toolCallId: "cmp1", status: "completed" }),
+        // A nested subagent's compaction_end or session_meta must not close the parent's compaction span.
+        withOrigin(
+          compactionEnd({ mode: "summarize", reason: "context", status: "completed" }),
+          "child-1",
+        ),
+        withOrigin(
+          sessionMeta({
+            session_id: "child-1",
+            provider: "custom",
+            model_id: "m",
+            model_context_window: 64000,
+            system_prompt: "",
+            agent_state: "/a",
+            workspace: "/w",
+            source: "subagent",
+          }),
+          "child-1",
+        ),
+        // A nested subagent's own model_msg during parent compaction stays visible.
+        withOrigin(
+          toolCall({ name: "exec_command", arguments: '{"cmd":"echo sub"}', toolCallId: "sub1" }),
+          "child-1",
+        ),
+        assistantText("[summary]internal summary text[/summary]"),
+        compactionEnd({ mode: "summarize", reason: "context", status: "completed" }),
+        // A nested subagent's compaction hides its own draft without hiding parent messages.
+        withOrigin(
+          compactionBegin({ mode: "summarize", reason: "context", context: 50000, turns: 5 }),
+          "child-1",
+        ),
+        withOrigin(assistantText("[summary]child compaction draft[/summary]"), "child-1"),
+        userText("visible parent prompt"),
+        assistantText("visible parent reply"),
+        withOrigin(
+          compactionEnd({ mode: "summarize", reason: "context", status: "completed" }),
+          "child-1",
+        ),
+        // An unclosed compaction span resets when a new context's session_meta opens.
+        compactionBegin({ mode: "summarize", reason: "manual", context: 50000, turns: 5 }),
+        assistantText("[summary]unclosed compaction draft[/summary]"),
+        sessionMeta({
+          session_id: "sess-1",
+          provider: "custom",
+          model_id: "m",
+          model_context_window: 64000,
+          system_prompt: "",
+          agent_state: "/a",
+          workspace: "/w",
+          source: "user",
+        }),
+        userText("after new context"),
+      ],
+      stream,
+      t,
+    );
+    const plain = stripAnsi(text());
+    expect(plain).not.toContain("Summarize the conversation so far.");
+    expect(plain).not.toContain("internal compaction thought");
+    expect(plain).not.toContain("internal summary text");
+    expect(plain).not.toContain("child compaction draft");
+    expect(plain).not.toContain("[tool-mp1]");
+    expect(plain).not.toContain("unclosed compaction draft");
+    expect(plain).toContain("[tool-ub1] exec_command <- $ echo sub");
+    expect(plain).toContain("> visible parent prompt");
+    expect(plain).toContain("visible parent reply");
+    expect(plain).toContain("> after new context");
+  });
+
+  it("echoes another surface's literal summary markers and deduplicates the local input", () => {
+    const { stream, text } = collector();
+    const renderer = new StreamRenderer(stream, t, { echoInput: true });
+    const local = "[context_summary] typed here";
+    const remote = "<context_summary>\nTyped in the Web App\n</context_summary>";
+    renderer.expectInput(local);
+    renderer.handle(userText(local));
+    renderer.handle(userText(remote));
+    renderer.handle(userText(local));
+    expect(stripAnsi(text())).toBe(`\n> ${remote}\n\n> ${local}\n`);
   });
 });
 
@@ -1141,7 +1549,7 @@ describe("tool-output collapsing (chat display; the Trace keeps the full text)",
     renderHistory(
       [
         toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "call_653" }),
-        toolCallOutput({ output: lines, toolCallId: "call_653" }),
+        toolCallOutput({ output: lines, toolCallId: "call_653", status: "completed" }),
       ],
       stream,
       t,
@@ -1166,7 +1574,11 @@ describe("tool-output collapsing (chat display; the Trace keeps the full text)",
     renderHistory(
       [
         toolCall({ name: "exec_command", arguments: '{"cmd":"x"}', toolCallId: "call_0c9" }),
-        toolCallOutput({ output: `${body.join("\n")}\n`, toolCallId: "call_0c9" }),
+        toolCallOutput({
+          output: `${body.join("\n")}\n`,
+          toolCallId: "call_0c9",
+          status: "completed",
+        }),
       ],
       history.stream,
       t,
@@ -1183,7 +1595,11 @@ describe("tool-output collapsing (chat display; the Trace keeps the full text)",
   it("renderHistory leaves outputs whole by default", () => {
     const { stream, text } = collector();
     const lines = Array.from({ length: 20 }, (_, i) => `l${i + 1}`).join("\n");
-    renderHistory([toolCallOutput({ output: lines, toolCallId: "call_653" })], stream, t);
+    renderHistory(
+      [toolCallOutput({ output: lines, toolCallId: "call_653", status: "completed" })],
+      stream,
+      t,
+    );
     expect(stripAnsi(text())).toContain("-> l10\n");
   });
 });
@@ -1309,7 +1725,7 @@ describe("StreamRenderer color wiring (issue #102)", () => {
         userText("hi"),
         thinkingMessage("t"),
         toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "h1" }),
-        toolCallOutput({ output: "a.txt\n", toolCallId: "h1" }),
+        toolCallOutput({ output: "a.txt\n", toolCallId: "h1", status: "completed" }),
       ],
       stream,
       t,
@@ -1345,7 +1761,7 @@ describe("a2ui blocks (the Web App's components, printed as their text fallback)
     const r = new StreamRenderer(stream, t);
     r.handle(partialText("start", ""));
     for (let i = 0; i < reply.length; i += 5) r.handle(partialText("delta", reply.slice(i, i + 5)));
-    r.handle(partialText("stop", "", "completed"));
+    r.handle(partialText("stop", ""));
     return stripAnsi(text());
   }
 

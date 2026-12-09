@@ -8,7 +8,7 @@
  * running in the background) goes into a buffer, delivered all at once on the next access.
  *
  * Three kinds of output, each with its own destination:
- * - **Message buffer**: all of the child session's OmniMessage (already tagged with origin), for
+ * - **Message buffer**: all of the child session's AmspRecord (already tagged with origin), for
  *   the parent tool call to forward to the frontend for rendering; capped in count, overflow
  *   drops the oldest (only affects frontend replay — the child Session's own Trace loses no
  *   data);
@@ -33,12 +33,17 @@
  * need for a separate synchronous hard-kill path (its command sessions are reaped by their own
  * exit fallback); `killHard` is equivalent to `kill`.
  */
-import type { OmniMessage, ApprovalDecision, ToolCallPayload } from "../../../omnimessage/index.js";
+import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow/amsp/records";
 import type {
+  ApprovalContext,
   ApproveFn,
+  BackgroundCommandInfo,
+  BackgroundSubagentInfo,
   RunCutoff,
   SubagentHandle,
   ThinkingLevelName,
+  ToolCallListing,
+  ToolDetachResult,
 } from "../../../interfaces/index.js";
 import type { ToolResult } from "../types.js";
 import { CappedTextBuffer, WakeSignal } from "../background/index.js";
@@ -54,9 +59,14 @@ export interface SubagentExit {
   note?: string;
 }
 
-/** A pending approval request: the settled guard makes the decision first-to-arrive-wins (late/duplicate decisions are ignored). */
+/**
+ * A pending approval request: the settled guard makes the decision first-to-arrive-wins
+ * (late/duplicate decisions are ignored). `context` is what the child's policy wrapper said
+ * about the call (a command-policy `ask` reason), handed on to whichever sink answers it.
+ */
 interface PendingApproval {
-  toolCall: OmniMessage<ToolCallPayload>;
+  toolCall: AmspRecord<ToolCallPayload>;
+  context?: ApprovalContext;
   settled: boolean;
   resolve: (decision: ApprovalDecision) => void;
 }
@@ -74,10 +84,12 @@ export class ManagedSubagentSession {
    */
   private runCtrl: AbortController | null = null;
 
-  private messages: OmniMessage[] = [];
+  private messages: AmspRecord[] = [];
   private readonly textBuffer = new CappedTextBuffer(OUTPUT_BUFFER_CAP, "earlier subagent output");
 
   private isRunning = false;
+  /** The current round, then the handle's release after a kill: what whenSettled resolves on. */
+  private settled: Promise<void> = Promise.resolve();
   private exitInfo: SubagentExit | null = null;
   private killed = false;
 
@@ -99,7 +111,7 @@ export class ManagedSubagentSession {
    * the pump produces them instead of waiting in the message buffer for the next poll. Set
    * once at launch; anything already buffered flushes through it first (order preserved).
    */
-  private forwardTap: ((msg: OmniMessage) => void) | null = null;
+  private forwardTap: ((msg: AmspRecord) => void) | null = null;
 
   // Single wake point: new message / run finished / new approval request all wake a waiting waitWake through it.
   private readonly wakeSignal = new WakeSignal();
@@ -107,6 +119,7 @@ export class ManagedSubagentSession {
   constructor(handle: SubagentHandle, opts?: { resumeAgentId?: string }) {
     this.handle = handle;
     this.resumeAgentId = opts?.resumeAgentId;
+    this.handle.onSubagentState?.(() => this.notifyState());
   }
 
   /**
@@ -122,7 +135,7 @@ export class ManagedSubagentSession {
   }
 
   /** One-shot take of the child's origin-tagged session_meta (see SubagentHandle.takeMeta); null when the handle predates the seam or the meta already went out. */
-  takeMeta(): OmniMessage | null {
+  takeMeta(): AmspRecord | null {
     return this.handle.takeMeta?.() ?? null;
   }
 
@@ -153,14 +166,14 @@ export class ManagedSubagentSession {
 
   /**
    * Starts a new round of the task on the child Session (async pump, doesn't block the caller).
-   * `messages` is the round's input in the same OmniMessage shape `steer` takes — the caller
+   * `messages` is the round's input in the same AmspRecord shape `steer` takes — the caller
    * owns their `sender`, so a model dispatch and a human's panel message stay distinguishable
    * in the child's Trace. `opts.suppressDoneReport` keeps the settle watcher quiet for this round — a HOST-initiated
    * round is the user's own conversation with the child, not work the model dispatched, so the
    * parent must not receive a completion notice for it. Throws if already disposed or still
    * running (converted to an explanatory output by the caller).
    */
-  startRun(messages: OmniMessage[], opts?: { suppressDoneReport?: boolean }): void {
+  startRun(messages: AmspRecord[], opts?: { suppressDoneReport?: boolean }): void {
     if (this.killed) throw new Error("subagent session disposed");
     if (this.isRunning) throw new Error("subagent is still running");
     this.isRunning = true;
@@ -168,7 +181,12 @@ export class ManagedSubagentSession {
     this.reportCurrentRun = opts?.suppressDoneReport !== true;
     this.runCtrl = new AbortController();
     this.notifyState();
-    void this.pump(messages, this.runCtrl);
+    this.settled = this.pump(messages, this.runCtrl);
+  }
+
+  /** Resolves once the current round has finished writing, its release after a kill included. */
+  whenSettled(): Promise<void> {
+    return this.settled;
   }
 
   /**
@@ -176,7 +194,7 @@ export class ManagedSubagentSession {
    * session with — see SubagentHandle.steer). False when idle, killed, or the handle predates
    * steering: the caller then falls back to a follow-up run or reports "not running".
    */
-  steer(messages: OmniMessage[]): boolean {
+  steer(messages: AmspRecord[]): boolean {
     if (this.killed || !this.isRunning) return false;
     return this.handle.steer?.(messages) ?? false;
   }
@@ -193,6 +211,7 @@ export class ManagedSubagentSession {
     // (the input_subagent call's own result, or the panel the user pressed stop on): the
     // settling round must not additionally fire a completion report at the parent.
     this.reportCurrentRun = false;
+    for (const req of [...this.approvals]) this.settle(req, "deny");
     this.runCtrl?.abort();
     return true;
   }
@@ -202,6 +221,42 @@ export class ManagedSubagentSession {
     if (this.killed || !this.handle.setThinkingLevel) return false;
     this.handle.setThinkingLevel(level);
     return true;
+  }
+
+  /** Executing tool calls of this child Session (or a nested child when `targetSessionId` is given). */
+  listToolCalls(targetSessionId?: string): ToolCallListing[] {
+    if (this.killed) return [];
+    return this.handle.listToolCalls?.(targetSessionId) ?? [];
+  }
+
+  /** Background command processes owned by this child Session (or a nested child when `targetSessionId` is given). */
+  listBackgroundCommands(targetSessionId?: string): BackgroundCommandInfo[] {
+    if (this.killed) return [];
+    return this.handle.listBackgroundCommands?.(targetSessionId) ?? [];
+  }
+
+  /** Kills one background command process of this child Session (or a nested child when `targetSessionId` is given). */
+  killBackgroundCommand(processId: string, targetSessionId?: string): boolean {
+    if (this.killed) return false;
+    return this.handle.killBackgroundCommand?.(processId, targetSessionId) ?? false;
+  }
+
+  /** Detaches one executing tool call of this child Session (or a nested child when `targetSessionId` is given). */
+  detachToolCall(toolCallId: string, targetSessionId?: string): ToolDetachResult {
+    if (this.killed) return "not_running";
+    return this.handle.detachToolCall?.(toolCallId, targetSessionId) ?? "not_running";
+  }
+
+  /** Live nested subagent child sessions owned by this child Session. */
+  listNestedSubagents(): BackgroundSubagentInfo[] {
+    if (this.killed) return [];
+    return this.handle.listBackgroundSubagents?.() ?? [];
+  }
+
+  /** Aborts one nested subagent child session's current run. */
+  abortNestedSubagentRun(childSessionId: string): boolean {
+    if (this.killed) return false;
+    return this.handle.abortBackgroundSubagentRun?.(childSessionId) ?? false;
   }
 
   // Run-state observer (host liveness): fired on every isRunning flip — startRun and the
@@ -218,7 +273,7 @@ export class ManagedSubagentSession {
   }
 
   /** Takes the buffered child-session messages (already tagged with origin, for the parent tool to forward). */
-  drainMessages(): OmniMessage[] {
+  drainMessages(): AmspRecord[] {
     if (this.messages.length === 0) return [];
     const out = this.messages;
     this.messages = [];
@@ -243,9 +298,9 @@ export class ManagedSubagentSession {
     this.wakeSignal.notify();
   }
 
-  // Settle watcher (run_in_background completion reports): fires at the end of EVERY round of a
-  // background-launched session (later input_subagent rounds included), until disarmed. A kill
-  // by an explicit per-run abort stays silent — the aborter reads the outcome directly.
+  // Settle watcher (completion reports of a session left running unattended): once armed, fires
+  // at the end of EVERY round (later input_subagent rounds included), until disarmed. A round
+  // ended by an explicit per-run abort stays silent — the aborter reads the outcome directly.
   private settleWatcher: (() => void) | null = null;
 
   /** Arms the completion-report watcher (replacing any previous one); fires immediately (microtask) when the session is already idle with a terminal state. */
@@ -290,7 +345,7 @@ export class ManagedSubagentSession {
   }
 
   /** Attaches the live forwarding tap of a background launch (see forwardTap), flushing the buffered backlog through it in order. */
-  setMessageTap(tap: (msg: OmniMessage) => void): void {
+  setMessageTap(tap: (msg: AmspRecord) => void): void {
     const backlog = this.messages;
     this.messages = [];
     this.forwardTap = tap;
@@ -337,7 +392,7 @@ export class ManagedSubagentSession {
     this.abortCtrl.abort();
     for (const req of [...this.approvals]) this.settle(req, "deny");
     // If running, released by pump's finally after it finishes; otherwise released immediately.
-    if (!this.isRunning) this.handle.dispose();
+    if (!this.isRunning) this.settled = Promise.resolve(this.handle.dispose());
     this.wakeSignal.notify();
   }
 
@@ -351,7 +406,7 @@ export class ManagedSubagentSession {
   // -------------------------------------------------------------------------
 
   /** Drives one round of `handle.run`: buffers messages and text, settling the terminal state when it ends. */
-  private async pump(messages: OmniMessage[], runCtrl: AbortController): Promise<void> {
+  private async pump(messages: AmspRecord[], runCtrl: AbortController): Promise<void> {
     let wroteAny = false;
     // Whether the round was cut off early (a user abort, a terminal LLM failure, a
     // mid-task compaction failure): read from the run generator's return value — the
@@ -424,15 +479,19 @@ export class ManagedSubagentSession {
       const message = err instanceof Error ? err.message : String(err);
       this.exitInfo = { status: "failed", note: `[subagent error: ${message}]` };
     } finally {
-      this.isRunning = false;
-      if (this.killed) this.handle.dispose();
-      this.wakeSignal.notify();
-      this.notifyState();
-      this.fireSettleWatcher();
+      try {
+        // The round is over only once the killed child's own release (its children's) is.
+        if (this.killed) await this.handle.dispose();
+      } finally {
+        this.isRunning = false;
+        this.wakeSignal.notify();
+        this.notifyState();
+        this.fireSettleWatcher();
+      }
     }
   }
 
-  private bufferMessage(msg: OmniMessage): void {
+  private bufferMessage(msg: AmspRecord): void {
     // A live tap (background launch) replaces buffering outright: the frontend receives the
     // message immediately, and a later poll must not deliver a second copy.
     if (this.forwardTap) {
@@ -453,10 +512,15 @@ export class ManagedSubagentSession {
   // -------------------------------------------------------------------------
 
   /** Approval callback handed to the child Session: the request is queued and waits for some parent tool call to consult Human and give a decision. */
-  private readonly childApprove: ApproveFn = (toolCall) => {
+  private readonly childApprove: ApproveFn = (toolCall, context) => {
     if (this.killed) return Promise.resolve("deny");
     return new Promise<ApprovalDecision>((resolve) => {
-      this.approvals.push({ toolCall, settled: false, resolve });
+      this.approvals.push({
+        toolCall,
+        ...(context !== undefined ? { context } : {}),
+        settled: false,
+        resolve,
+      });
       this.wakeSignal.notify(); // Wake the parent tool call waiting within the window, so it can consult as soon as possible
       void this.pumpApprovals();
     });
@@ -489,13 +553,13 @@ export class ManagedSubagentSession {
         const req = this.approvals[0]!;
         const sink = this.sink;
         if (sink === null) {
-          await this.standingApprove()!(req.toolCall).then(
+          await this.standingApprove()!(...consultArgs(req)).then(
             (d) => this.settle(req, d),
             () => this.settle(req, "deny"), // An approval sink error is treated as a denial (avoids leaving the child session stuck forever)
           );
           continue;
         }
-        const answer = sink.approve(req.toolCall).then(
+        const answer = sink.approve(...consultArgs(req)).then(
           (d) => this.settle(req, d),
           () => this.settle(req, "deny"),
         );
@@ -511,11 +575,16 @@ export class ManagedSubagentSession {
   }
 }
 
+/** The arguments a sink is consulted with: the call, plus its context when the child's wrapper attached one. */
+function consultArgs(req: PendingApproval): Parameters<ApproveFn> {
+  return req.context === undefined ? [req.toolCall] : [req.toolCall, req.context];
+}
+
 /** Converts a run's terminal state into a tool result (note is appended outside the truncation, so it isn't lost with long output). A failed child run is fatal for this call — nothing retries a tool. */
 export function resultForSubagentExit(exit: SubagentExit | null): ToolResult {
-  if (!exit) return { stopReason: "completed" };
+  if (!exit) return { status: "completed" };
   return {
-    stopReason: exit.status === "failed" ? "fatal" : exit.status,
+    status: exit.status === "failed" ? "fatal" : exit.status,
     ...(exit.note !== undefined ? { note: exit.note } : {}),
   };
 }

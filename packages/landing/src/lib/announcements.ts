@@ -17,9 +17,8 @@ type AnnouncementTarget =
  * freshest news goes at the front.
  */
 export const ANNOUNCEMENTS = [
-  { key: "geminiArgon", to: "/blog/penguinharness-0-2-16" },
-  { key: "tokenDanceChallenge", to: "/blog/tokendance-agent-challenge" },
-  { key: "penguinGo", href: "https://token.penguin.ooo/" },
+  { key: "release0221", to: "/blog/penguinharness-0-2-21" },
+  { key: "penguinGo", href: "https://go.penguin.ooo/" },
 ] as const satisfies ReadonlyArray<{ key: string } & AnnouncementTarget>;
 
 /**

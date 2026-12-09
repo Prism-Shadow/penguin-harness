@@ -13,7 +13,7 @@ Work through these pages in order:
 2. [Key concepts](/concepts): learn the terms these docs use, such as Project, Session, Task and Workspace.
 3. [Conversations](/chat): work with an agent in a conversation and follow what it does.
 4. [Agents](/agents): create agents and configure their prompts, Skills, memory and tools.
-5. [Evaluation Center](/evaluation-center): measure an agent against a Benchmark and improve it with the self-evolution algorithm of your choice.
+5. [Self-Evolution Workbench](/self-evolution-workbench): measure an agent against a Benchmark and improve it with the self-evolution algorithm of your choice.
 
 ## What ships in the box
 
@@ -21,10 +21,10 @@ PenguinHarness is made of these components. They share one data root and one mes
 
 | Component | Package | Description |
 | --- | --- | --- |
-| SDK | `@prismshadow/penguin-core` | The core engine: the ReAct loop, the [OmniMessage protocol](/omni-message), the LLM and Environment [interface contracts](/interfaces), Agent State and Trace. |
+| SDK | `@prismshadow/penguin-core` | The core engine: the ReAct loop, [AMSP records](/amsp-records) (from `@prismshadow/amsp`), the LLM and Environment [interface contracts](/interfaces), Agent State and Trace. |
 | CLI | `@prismshadow/penguin-cli` | The `penguin` command: an interactive REPL, one-shot Task runs, and model and Vault configuration. |
 | Server | `@prismshadow/penguin-server` | The Web backend: the HTTP [API and SSE streaming](/server-api), multi-user auth, Project authorization and usage statistics. |
-| Web App | `@prismshadow/penguin-web` | The browser UI: multi-session chat, agent management, the plugin library, model configuration, Trace observability and the Evaluation Center. |
+| Web App | `@prismshadow/penguin-web` | The browser UI: multi-session chat, agent management, the plugin library, model configuration, Trace observability and the App Center. |
 | Desktop app | `@prismshadow/penguin-desktop` | The Web App as a standalone application for macOS, Windows and Linux. It embeds the server and installs the `penguin` command. |
 
 ## The three pillars
@@ -35,7 +35,7 @@ PenguinHarness is summed up in one line as the **Unified and Stable RSI Framewor
 | --- | --- |
 | **Simplest Is the Best** | A deliberately minimal toolset over clean low-level interfaces: fewer tool calls, fewer Tokens, and complex tasks done efficiently. |
 | **Harness for Building Agents** | With the PenguinHarness SDK, an agent builds complete agent applications for you, autonomously and from scratch. |
-| **Harness for Recursive Self-Improvement** | With the RSI toolkits — the Default loop, OPRO, APE, ACE and AWM — an agent evaluates and optimizes itself, improving recursively over time; see [Self-Improvement](/self-improvement). |
+| **Harness for Recursive Self-Improvement** | With the RSI toolkits — the Default loop, OPRO, APE, ACE, AWM, SkillAdam, OpenSkill and TRACE — an agent evaluates and optimizes itself, improving recursively over time; see [Self-Improvement](/self-improvement). |
 
 ## Design tenets
 
@@ -50,7 +50,7 @@ These principles run through every component, and the design pages keep coming b
 
 ## A note on naming
 
-The unified message protocol is called **OmniMessage** in technical writing, and marketing materials also call it Penguin Message. This documentation uses OmniMessage throughout.
+One message of the unified format is called an **AMSP record** in technical writing (AMSP is the stream it travels on), and marketing materials also call it Penguin Message. This documentation says AMSP record throughout.
 
 ## Learn how it works
 

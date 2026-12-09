@@ -5,11 +5,15 @@
  * The server holds one Project with one Agent (`helper`) here, and one connected machine
  * ({@link MACHINE}) holding an Agent of the same id. It creates, lists, reads and deletes
  * Sessions the way the real routes do, each on the server the request reached, and pushes the
- * user events the real server pushes over its event stream (a fake `EventSource`): a create here
- * announces `session_created`, a delete here `session_deleted`, which is how a row reaches, and
- * leaves, every tab's list. A test can refuse the next create or the next task with an error,
- * hold creates or tasks until {@link DraftWorld.release}, and have the next task answer with a
- * self-healed id, as a restarted server does for a Session with no Trace.
+ * user events the real server pushes over its `/api/events` stream on the API socket (played by
+ * {@link socketWorld}): a create here announces `session_created`, a delete here
+ * `session_deleted`, which is how a row reaches, and leaves, every tab's list. A test can refuse
+ * the next create or the next task with an error, hold creates or tasks until
+ * {@link DraftWorld.release}, and have the next task answer with a self-healed id, as a
+ * restarted server does for a Session with no Trace. Given a plugin library, it answers the
+ * library and the Agent's plugin lists, and installs a plugin's hook package on the Agent as the
+ * plugin routes do (refusable too). A world can also give the Project another model table (one
+ * with no default model, say) and make the signed-in user a member of it.
  *
  * The frame is the app's own shape at the route level: a memory data router at `/chat/new`
  * whose root holds the Project, machines and Session-list providers around the draft and a
@@ -20,8 +24,11 @@ import { vi } from "vitest";
 import { createElement as h } from "react";
 import { Outlet, RouterProvider, createMemoryRouter } from "react-router";
 import type {
+  ChatDefaultsDto,
   MachinesResponse,
+  ProjectRole,
   ModelsResponse,
+  PluginItem,
   ServerEvent,
   SessionInfo,
   SessionsBatchRequest,
@@ -31,10 +38,11 @@ import { LocaleProvider } from "../../src/state/locale";
 import { ProjectProvider, useProject } from "../../src/state/project";
 import { MachinesProvider } from "../../src/state/machines";
 import { SessionsProvider, useSessions } from "../../src/state/sessions";
-import { DraftView } from "../../src/features/chat/draft-view";
+import { DraftView } from "@prismshadow/penguin-library-session/web/chat/body/draft-view";
 import { ADMIN_ME } from "./admin-settings";
+import { socketWorld } from "./api-socket-world";
 import { mount } from "./dom";
-import { stubEventSource } from "./event-source";
+import { SignedIn } from "./signed-in";
 import { apiError, json, stubFetch } from "./fetch";
 import type { FakeFetch, FetchRequest } from "./fetch";
 
@@ -58,6 +66,7 @@ const machines: MachinesResponse = {
       machineId: "local-machine",
       local: true,
       connection: null,
+      socket: null,
       api: null,
       status: null,
       root: "/data",
@@ -70,6 +79,7 @@ const machines: MachinesResponse = {
       machineId: MACHINE,
       local: false,
       connection: { pid: 4242 },
+      socket: null,
       keepConnected: true,
       api: null,
       status: { state: "running", checkedAt: "2026-10-15T00:00:00Z", port: 7371 },
@@ -97,8 +107,10 @@ export interface DraftWorld {
   tasks(): FetchRequest[];
   /** Deletes (DELETE /api/sessions/:id), on any server, so far. */
   deletes(): FetchRequest[];
-  /** The next create, or the next task, answers this error instead. */
-  refuseNext(what: "create" | "task", refusal: Refusal): void;
+  /** Plugin installs on the Agent (POST …/agents/helper/plugins), on any server, so far. */
+  installs(): FetchRequest[];
+  /** The next create, task or plugin install answers this error instead. */
+  refuseNext(what: "create" | "task" | "install", refusal: Refusal): void;
   /** Creates, or tasks, wait until {@link release}. */
   hold(what: "create" | "task"): void;
   /** Lets every held request go on (and holds no more); the caller settles the page. */
@@ -107,21 +119,53 @@ export interface DraftWorld {
   healNext(): void;
 }
 
-export function draftWorld(): DraftWorld {
+/** The model table the current world's Project answers with, and the draft is handed. */
+let projectModels: ModelsResponse = MODELS;
+
+/**
+ * `chatDefaults` is the Project's `[default_chat]` block the server answers with (none by
+ * default), or what each server answers (null for this one: a block, a refusal, or a promise
+ * the test settles); `models` its model table ({@link MODELS} by default); `role` the signed-in
+ * user's role in it (owner by default). `plugins` is the plugin library and the hook packages the
+ * Agent starts with; without it the plugin routes are not there. `extra` answers what this world
+ * does not (another surface's routes, on any server), or passes with undefined.
+ */
+export function draftWorld(
+  options: {
+    chatDefaults?:
+      | ChatDefaultsDto
+      | ((machine: string | null) => ChatDefaultsDto | Response | Promise<ChatDefaultsDto>);
+    models?: ModelsResponse;
+    role?: ProjectRole;
+    plugins?: { library: PluginItem[]; hooks: string[] };
+    extra?: (request: FetchRequest) => Response | Promise<Response> | undefined;
+  } = {},
+): DraftWorld {
+  socketWorld.reset();
+  projectModels = options.models ?? MODELS;
   /** Every Session by id, with the server that holds it (null = this one). */
   const sessions = new Map<string, { info: SessionInfo; machine: string | null }>();
   let seq = 0;
-  const refusals: { create: Refusal | null; task: Refusal | null } = { create: null, task: null };
+  const refusals: Record<"create" | "task" | "install", Refusal | null> = {
+    create: null,
+    task: null,
+    install: null,
+  };
+  /** The hook packages the Agent has (the same on every server). */
+  const hooks = [...(options.plugins?.hooks ?? [])];
+  const pluginLists = () => ({
+    skills: [],
+    hooks: hooks.map((name) => ({ name, description: "", version: "", events: ["user_prompt"] })),
+    mcpServers: [],
+    workbenches: [],
+  });
   const holding = { create: false, task: false };
   let waiting: Array<() => void> = [];
   let heal = false;
-  const events = stubEventSource();
 
   /** A user event, pushed the way the server pushes it: on this server's own stream. */
   const push = (event: ServerEvent) => {
-    for (const source of events) {
-      if (source.url.startsWith("/api/events")) source.emit("server_event", JSON.stringify(event));
-    }
+    socketWorld.push("/api/events", event);
   };
   const row = (sessionId: string, workspace: string): SessionInfo =>
     ({
@@ -145,7 +189,7 @@ export function draftWorld(): DraftWorld {
   const wait = async (what: "create" | "task") => {
     if (holding[what]) await new Promise<void>((resolve) => waiting.push(resolve));
   };
-  const refused = (what: "create" | "task") => {
+  const refused = (what: "create" | "task" | "install") => {
     const refusal = refusals[what];
     refusals[what] = null;
     return refusal === null ? null : apiError(refusal.status, refusal.code);
@@ -161,7 +205,7 @@ export function draftWorld(): DraftWorld {
           {
             projectId: PROJECT_ID,
             name: "Project",
-            role: "owner",
+            role: options.role ?? "owner",
             ownerUserId: "admin",
             createdAt: "2026-01-01T00:00:00Z",
           },
@@ -170,8 +214,13 @@ export function draftWorld(): DraftWorld {
     }
     const project = `/api/projects/${PROJECT_ID}`;
     if (path === `${project}/machines`) return json(machines);
-    if (path === `${project}/chat-defaults`) return json({});
-    if (path === `${project}/models`) return json(MODELS);
+    if (path === `${project}/chat-defaults`) {
+      const defaults = options.chatDefaults;
+      if (typeof defaults !== "function") return json(defaults ?? {});
+      const answered = await defaults(machine);
+      return answered instanceof Response ? answered : json(answered);
+    }
+    if (path === `${project}/models`) return json(projectModels);
     if (path === `${project}/agents` && method === "GET") {
       return json({
         agents: [
@@ -186,6 +235,18 @@ export function draftWorld(): DraftWorld {
       });
     }
     if (path === `${project}/agents/${AGENT_ID}/skills`) return json({ skills: [] });
+    if (options.plugins !== undefined && path === "/api/plugins") {
+      return json({ groups: [{ id: "other", title: "Other", plugins: options.plugins.library }] });
+    }
+    if (options.plugins !== undefined && path === `${project}/agents/${AGENT_ID}/plugins`) {
+      if (method !== "POST") return json(pluginLists());
+      const refusal = refused("install");
+      if (refusal !== null) return refusal;
+      for (const name of (request.body as { names: string[] }).names) {
+        if (!hooks.includes(name)) hooks.push(name);
+      }
+      return json(pluginLists(), 201);
+    }
     if (path === `${project}/sessions/batch` && method === "POST") {
       const { requests } = request.body as SessionsBatchRequest;
       const here = [...sessions.values()].filter((s) => s.machine === machine);
@@ -243,6 +304,8 @@ export function draftWorld(): DraftWorld {
       }
       return new Response(null, { status: 204 });
     }
+    const extra = options.extra?.(request);
+    if (extra !== undefined) return extra;
     return apiError(404, "not_found");
   };
 
@@ -255,6 +318,7 @@ export function draftWorld(): DraftWorld {
     creates: ofKind((r) => r.method === "POST" && r.path.endsWith(`/agents/${AGENT_ID}/sessions`)),
     tasks: ofKind((r) => r.method === "POST" && /^\/api\/sessions\/[^/]+\/tasks$/.test(r.path)),
     deletes: ofKind((r) => r.method === "DELETE" && r.path.startsWith("/api/sessions/")),
+    installs: ofKind((r) => r.method === "POST" && r.path.endsWith(`/agents/${AGENT_ID}/plugins`)),
     refuseNext: (what, refusal) => {
       refusals[what] = refusal;
     },
@@ -288,7 +352,7 @@ function Rows() {
 function Draft() {
   const { currentProject } = useProject();
   if (currentProject === null) return null;
-  return h(DraftView, { projectId: currentProject.projectId, models: MODELS });
+  return h(DraftView, { projectId: currentProject.projectId, models: projectModels });
 }
 
 /** A media query that never matches, and never changes (jsdom has no `matchMedia`). */
@@ -309,9 +373,13 @@ export async function mountDraft() {
     [
       {
         element: h(
-          ProjectProvider,
+          SignedIn,
           null,
-          h(MachinesProvider, null, h(SessionsProvider, null, h(Rows), h(Outlet))),
+          h(
+            ProjectProvider,
+            null,
+            h(MachinesProvider, null, h(SessionsProvider, null, h(Rows), h(Outlet))),
+          ),
         ),
         children: [
           { path: "/chat/new", element: h(Draft) },
@@ -320,6 +388,29 @@ export async function mountDraft() {
       },
     ],
     { initialEntries: ["/chat/new"] },
+  );
+  vi.stubGlobal("matchMedia", unmatchedQuery);
+  await mount(h(LocaleProvider, null, h(AuthProvider, null, h(RouterProvider, { router }))));
+  return router;
+}
+
+/**
+ * Mounts `element` inside the same frame — the Project, machines and Session-list providers, under
+ * the sign-in gate — for a surface that reads the Project's connected machines.
+ */
+export async function mountInWorld(element: ReturnType<typeof h>) {
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/",
+        element: h(
+          SignedIn,
+          null,
+          h(ProjectProvider, null, h(MachinesProvider, null, h(SessionsProvider, null, element))),
+        ),
+      },
+    ],
+    { initialEntries: ["/"] },
   );
   vi.stubGlobal("matchMedia", unmatchedQuery);
   await mount(h(LocaleProvider, null, h(AuthProvider, null, h(RouterProvider, { router }))));

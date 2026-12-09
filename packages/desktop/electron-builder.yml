@@ -12,10 +12,10 @@
 # files sidestep every asar edge (fork-from-archive, unpacked-tree resolution splits)
 # at the cost of some inodes.
 #
-# macOS release artifacts are Developer ID signed and notarized in CI when the signing
-# secrets are present. Windows release artifacts are Authenticode-signed through EVSign
-# during packaging so update metadata is generated from the final signed bytes. Unsigned
-# dry-run builds remain possible outside the release path.
+# macOS release artifacts are Developer ID signed and notarized in CI when the build requires
+# signing. Windows release artifacts are Authenticode-signed through EVSign during packaging
+# so update metadata is generated from the final signed bytes. A desktop-build.yml dry run,
+# which does not require signing, is unsigned.
 appId: com.prismshadow.penguinharness
 productName: PenguinHarness
 # Declaring the publish target is what makes electron-builder emit the update metadata
@@ -52,6 +52,10 @@ files:
   # that must ship, named for the same reason dist/node_modules is above.
   - plugins/**/*
   - package.json
+  # A `from:` entry is a file set of its own, and electron-builder adds its default exclusions
+  # (`!**/node_modules/**`, every `*.d.ts`) only to the set rooted at the app directory. That is
+  # what ships workbench-runtime/types/ — the declarations TSX workbench pages are checked
+  # against, laid out under a node_modules root — so keep this an entry, never a pattern.
   - from: ../web/dist
     to: web-dist
 # The compiler's default library files (scripts/build-assets.mjs stages them beside its entry,
@@ -60,11 +64,23 @@ files:
 # the packed app would carry `typescript.js` alone, and every workflow would fail for want of
 # `lib.es2022.full.d.ts`. Extra resources are not filtered that way; asar is off, so `app/…`
 # under the resources directory is the app's own tree and they land beside the entry again.
+# The same goes for the Node declarations workbench code is checked with (@types/node and the
+# undici-types it references, staged by the same script): without their `*.d.ts` the packed app
+# holds a package.json with nothing behind it, and every workbench fails to load with TS2688.
+# Their package.json files ride along in `files` (dist/node_modules/**/*).
 extraResources:
   - from: dist/node_modules/typescript/lib
     to: app/dist/node_modules/typescript/lib
     filter:
       - "lib.*.d.ts"
+  - from: dist/node_modules/@types/node
+    to: app/dist/node_modules/@types/node
+    filter:
+      - "**/*.d.ts"
+  - from: dist/node_modules/undici-types
+    to: app/dist/node_modules/undici-types
+    filter:
+      - "**/*.d.ts"
 # The app's own metadata, which the workspace package.json cannot carry: deb and AppImage
 # derive package and executable names from `name`, where "@prismshadow/…" is invalid, and
 # fpm refuses to build without a homepage. It does NOT decide the app data directory: the
@@ -76,8 +92,9 @@ extraMetadata:
 asar: false
 # Nothing to rebuild: the only native module is node-pty, staged into dist/node_modules as
 # the binaries its npm tarball prebuilds (darwin, win32) or as the binding pnpm's install
-# already compiled on this host (Linux). Both are N-API, so Electron's Node loads them as
-# published — scripts/terminal-smoke.mjs is what proves it.
+# already compiled on this host (Linux) — which a release build replaces with the portable
+# Linux ones (scripts/stage-linux-pty.mjs, glibc 2.28). All are N-API, so Electron's Node
+# loads them as published — scripts/terminal-smoke.mjs is what proves it.
 npmRebuild: false
 nodeGypRebuild: false
 
@@ -97,6 +114,7 @@ mac:
   # every agent and nothing ever explains why. The server and the agents' shells run as
   # descendants of this app, so the one prompt the user answers covers all of them.
   extendInfo:
+    NSMicrophoneUsageDescription: PenguinHarness uses your microphone when you choose to dictate a chat message.
     NSDesktopFolderUsageDescription: PenguinHarness needs access to your Desktop when an agent's workspace is a folder on it.
     NSDocumentsFolderUsageDescription: PenguinHarness needs access to your Documents when an agent's workspace is a folder in it.
     NSDownloadsFolderUsageDescription: PenguinHarness needs access to your Downloads when an agent's workspace is a folder in it.
@@ -145,9 +163,15 @@ win:
     - from: build/minigit
       to: git
 
+# One hook, two platform steps: on macOS the Agent State Git plugin's own-architecture Git is
+# unpacked so the signing pass below reaches it (build/mac-native-git.cjs); on Windows the
+# uninstaller's list of program files is written (build/windows-program-inventory.cjs).
+afterPack: build/after-pack.cjs
+
 nsis:
   oneClick: false
-  allowToChangeInstallationDirectory: true
+  # The custom program directory page shows the final path before installation.
+  include: build/windows-installer.nsh
 
 linux:
   # Pre-rendered freedesktop icon set (scripts/render-icon.mjs): a directory of NxN.png

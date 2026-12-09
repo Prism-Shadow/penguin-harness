@@ -5,22 +5,21 @@
  * keyboard asked for it, and what an excerpt becomes once it is added to the conversation.
  * Kept free of the DOM so they can be tested in this package's node-only vitest environment.
  */
-import { isLongPressPointer } from "@prismshadow/penguin-ui";
-import type { AnchorRect } from "@prismshadow/penguin-ui";
-import type { ExcerptReference } from "./workspace-tree";
+import { isLongPressPointer, type AnchorRect } from "@prismshadow/penguin-ui";
 
-/** What the rules need to know about a gesture and the selection it found. */
-export interface SelectionMenuRequest {
-  /** The document's selected text at the gesture (`Selection.toString()`); "" when nothing is selected. */
-  selectedText: string;
-  /** How many ranges the selection holds (`Selection.rangeCount`). */
-  rangeCount: number;
+import type { ExcerptReference } from "./workspace-tree";
+import { takesSelectionCopy } from "./selection-copy";
+import type { SelectionCopyRequest } from "./selection-copy";
+
+/**
+ * What the rules need to know about a gesture and the selection it found: the copy rule's
+ * request (`onEditable` naming the field the gesture landed on), and where and how it happened.
+ */
+export interface SelectionMenuRequest extends SelectionCopyRequest {
   /** Both ends of the selection's first range lie inside the message stream. */
   firstRangeInStream: boolean;
   /** The pointer behind the gesture ("mouse", "pen", "touch"), or "" when the keyboard asked. */
   pointerType: string;
-  /** The gesture landed on an editable field (an input, a textarea, contenteditable). */
-  onEditable: boolean;
 }
 
 /**
@@ -35,12 +34,13 @@ export interface SelectionMenuRequest {
  *   lies inside the stream: the text such a selection reads is every range's text, so one
  *   range in the composer would ride into the clipboard and into the excerpt, and putting the
  *   highlight back afterwards can only restore the one range that was captured.
+ * Past the pointer and the stream's bounds it is the copy rule itself (selection-copy.ts), so
+ * every selection the menu's Copy row acts on is one ⌘C would copy the same way.
  */
 export function opensSelectionMenu(request: SelectionMenuRequest): boolean {
   if (isLongPressPointer(request.pointerType)) return false;
-  if (request.onEditable) return false;
-  if (request.rangeCount !== 1 || !request.firstRangeInStream) return false;
-  return request.selectedText.trim() !== "";
+  if (!request.firstRangeInStream) return false;
+  return takesSelectionCopy(request);
 }
 
 /** One row of the selection menu. */
@@ -133,19 +133,14 @@ export function menuLinkHref(rawHref: string | null): string | null {
     : null;
 }
 
-/** One row of the menu for a web link. */
-export type LinkMenuItem = "openInBuiltinBrowser" | "openExternal" | "copyLink";
+/** One of the app's own rows of the menu for a web link. */
+export type LinkMenuItem = "openExternal" | "copyLink";
 
 /**
- * A web link's rows, in order: open it in the agent browser, open it outside the app, copy its
- * address. The first only where the agent browser can open the page — the desktop app's window
- * with the built-in browser available, or any window while the user's Chrome is connected.
+ * The app's own rows for a web link, in order: open it outside the app, copy its address. Rows
+ * other modules contribute (`ChatModule.linkActions`) come before these.
  */
-export function linkMenuItems(agentBrowser: boolean): readonly LinkMenuItem[] {
-  return agentBrowser
-    ? ["openInBuiltinBrowser", "openExternal", "copyLink"]
-    : ["openExternal", "copyLink"];
-}
+export const LINK_MENU_ITEMS: readonly LinkMenuItem[] = ["openExternal", "copyLink"];
 
 /** A gesture as the whole menu takes it: the selection rules' request, and the link it landed on. */
 export interface StreamMenuRequest extends SelectionMenuRequest {

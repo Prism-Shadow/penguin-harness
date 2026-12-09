@@ -31,14 +31,18 @@ export const SURFACE_IDS = [
   "agents",
   "agent-settings",
   "schedules",
+  "apps",
   "plugins",
   "models",
   "machines",
   "usage",
+  "tasks",
   "benchmark",
   "benchmark-detail",
   "settings",
   "settings-appearance",
+  "settings-storage",
+  "desktop-window",
   "login",
 ] as const;
 export type SurfaceId = (typeof SURFACE_IDS)[number];
@@ -54,6 +58,8 @@ export interface Surface {
   /** Start signed out: the frame lands on the login page and signs in from there. */
   signedOut?: true;
   open?: SurfaceOpen;
+  /** Frame the app as the desktop shell's main window on this platform (the title band). */
+  window?: "darwin" | "win32" | "linux";
 }
 
 export const SURFACES: readonly Surface[] = [
@@ -70,12 +76,20 @@ export const SURFACES: readonly Surface[] = [
   { id: "agents", group: "workbench", route: "/agents" },
   { id: "agent-settings", group: "workbench", route: "/agents/docs-expert" },
   { id: "schedules", group: "workbench", route: "/agents/docs-expert?tab=schedules" },
+  { id: "apps", group: "workbench", route: "/apps" },
   { id: "plugins", group: "resources", route: "/plugins" },
   { id: "models", group: "resources", route: "/models" },
   { id: "machines", group: "resources", route: "/machines" },
   { id: "usage", group: "measure", route: "/usage" },
-  { id: "benchmark", group: "measure", route: "/benchmark" },
-  { id: "benchmark-detail", group: "measure", route: "/benchmark/docs-qa-v1" },
+  { id: "tasks", group: "measure", route: "/tasks" },
+  // The default Agent's Self-Evolution Workbench in the App Center's window, at its list and at
+  // one Benchmark's page (the window's `at`).
+  { id: "benchmark", group: "measure", route: "/apps?app=default_agent%2Fbenchmark" },
+  {
+    id: "benchmark-detail",
+    group: "measure",
+    route: "/apps?app=default_agent%2Fbenchmark&at=%2Fdocs-qa-v1",
+  },
   { id: "settings", group: "system", route: "/chat/s-hooks-index", open: "settings" },
   {
     id: "settings-appearance",
@@ -83,6 +97,14 @@ export const SURFACES: readonly Surface[] = [
     route: "/chat/s-hooks-index",
     open: "settings.appearance",
   },
+  {
+    id: "settings-storage",
+    group: "system",
+    route: "/chat/s-hooks-index",
+    open: "settings.storage",
+  },
+  // A page whose scroller fills the main column, so its scrollbar runs to the window's corner.
+  { id: "desktop-window", group: "system", route: "/plugins", window: "win32" },
   { id: "login", group: "system", route: "/login", signedOut: true },
 ];
 

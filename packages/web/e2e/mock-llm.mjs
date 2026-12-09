@@ -25,6 +25,8 @@
  *    every 200ms for ~8s (reload-midstream.spec reloads while its output streams)
  *  - "slow text test" -> a long text streamed one delta every 200ms for ~8s
  *    (reload-midstream.spec reloads while the TEXT streams)
+ *  - "scroll bounce test" -> a three-line paragraph every 50ms for ~4s, for every request of
+ *    that conversation (scroll-follow-bounce.spec wheels up while each reply streams)
  *  - "sticky rows test" -> thinking + three tool_use(exec_command) printing long runs of numbers
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
  *  - last message has tool_result -> final text (turn 2)
@@ -241,6 +243,38 @@ const server = http.createServer((req, res) => {
         },
       ]);
       messageStop(res, "end_turn", 8);
+      return;
+    }
+
+    if (json.model === "claude-bento-first" || json.model === "claude-bento-second") {
+      block(res, 0, { type: "text", text: "" }, [
+        { type: "text_delta", text: "Served by " + json.model },
+      ]);
+      messageStop(res, "end_turn", 8);
+      return;
+    }
+
+    if (flat.includes("prepare the A2UI review card")) {
+      const spec = {
+        type: "form",
+        title: "Review request",
+        fields: [
+          { id: "owner", label: "Reviewer", kind: "text", required: true },
+          { id: "notes", label: "Release notes", kind: "textarea" },
+        ],
+        submitLabel: "Use answers",
+      };
+      const reply = [
+        "Review the changes before scheduling the release.",
+        "",
+        "```a2ui",
+        JSON.stringify(spec),
+        "```",
+        "",
+        "Send the review when you are ready.",
+      ].join("\n");
+      block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: reply }]);
+      messageStop(res, "end_turn", 80);
       return;
     }
 
@@ -507,6 +541,149 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    if (flat.includes("activity clock fixture") && !isTitle) {
+      const scenario = flat.includes("activity clock fixture tool")
+        ? "tool"
+        : flat.includes("activity clock fixture thinking")
+          ? "thinking"
+          : "text";
+      const answer = (index) => {
+        const chunk = (text) =>
+          sse(res, "content_block_delta", {
+            type: "content_block_delta",
+            index,
+            delta: { type: "text_delta", text },
+          });
+        sse(res, "content_block_start", {
+          type: "content_block_start",
+          index,
+          content_block: { type: "text", text: "" },
+        });
+        let n = 0;
+        const next = () => {
+          chunk(`answer-part-${++n} `);
+          if (n < 16) setTimeout(next, 180);
+          else {
+            sse(res, "content_block_stop", { type: "content_block_stop", index });
+            messageStop(res, "end_turn", 24);
+          }
+        };
+        next();
+      };
+      if (scenario === "text" || hasToolResult) {
+        answer(0);
+      } else {
+        sse(res, "content_block_start", {
+          type: "content_block_start",
+          index: 0,
+          content_block: { type: "thinking", thinking: "" },
+        });
+        sse(res, "content_block_delta", {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "thinking_delta", thinking: "Reviewing the notes." },
+        });
+        const thinkingMs = flat.includes("thinking reload") ? 4500 : 700;
+        setTimeout(() => {
+          sse(res, "content_block_delta", {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "signature_delta", signature: "sig_activity_clock" },
+          });
+          sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
+          if (scenario === "thinking") answer(1);
+          else {
+            block(res, 1, { type: "tool_use", id: "clock_tool", name: "exec_command", input: {} }, [
+              { type: "input_json_delta", partial_json: '{"cmd":"pwd"}' },
+            ]);
+            messageStop(res, "tool_use", 12);
+          }
+        }, thinkingMs);
+      }
+      return;
+    }
+
+    // Ten tool calls interleaved with thinking exercise a saved two-digit tool count.
+    if (flat.includes("ten-step work history") && !isTitle) {
+      const path = "资料/每周 总结/评审 记录.md";
+      const calls = [
+        ["write_file", { file_path: path, content: "Draft", description: "起草评审记录" }],
+        ["read_file", { file_path: path, description: "阅读初稿" }],
+        [
+          "edit_file",
+          {
+            file_path: path,
+            old_string: "Draft",
+            new_string: "Reviewed",
+            description: "修订评审记录",
+          },
+        ],
+        ["exec_command", { cmd: "pwd", description: "确认工作目录" }],
+        ...Array.from({ length: 6 }, () => [
+          "read_file",
+          { file_path: path, description: "核对本周评审记录" },
+        ]),
+      ];
+      const completed = [...flat.matchAll(/toolu_work_history_(\d+)/g)].reduce(
+        (n, match) => Math.max(n, Number(match[1])),
+        0,
+      );
+      const call = calls[completed];
+      if (!call) {
+        block(res, 0, { type: "text", text: "" }, [
+          { type: "text_delta", text: "The review notes are ready." },
+        ]);
+        messageStop(res, "end_turn", 12);
+      } else {
+        block(
+          res,
+          0,
+          { type: "thinking", thinking: "" },
+          [{ type: "thinking_delta", thinking: `Reviewing item ${completed + 1}.` }],
+          { type: "signature_delta", signature: "sig_mock_review" },
+        );
+        block(
+          res,
+          1,
+          { type: "tool_use", id: `toolu_work_history_${completed + 1}`, name: call[0], input: {} },
+          [{ type: "input_json_delta", partial_json: JSON.stringify(call[1]) }],
+        );
+        messageStop(res, "tool_use", 24);
+      }
+      return;
+    }
+
+    // Two approval gates let the real Session stay on each page until the browser advances it.
+    if (flat.includes("activity pages test") && !isTitle) {
+      if (flat.includes("toolu_activity_2")) {
+        block(res, 0, { type: "text", text: "" }, [
+          { type: "text_delta", text: "Both tools finished." },
+        ]);
+        messageStop(res, "end_turn", 12);
+      } else {
+        const step = hasToolResult ? 2 : 1;
+        const thinking =
+          step === 1 ? "I will check the first entry." : "I will compare the second entry.";
+        block(res, 0, { type: "thinking", thinking: "" }, [{ type: "thinking_delta", thinking }], {
+          type: "signature_delta",
+          signature: "sig_mock_activity",
+        });
+        block(
+          res,
+          1,
+          { type: "tool_use", id: `toolu_activity_${step}`, name: "exec_command", input: {} },
+          [
+            {
+              type: "input_json_delta",
+              partial_json: JSON.stringify({ cmd: `printf 'entry ${step}'` }),
+            },
+          ],
+        );
+        messageStop(res, "tool_use", 24);
+      }
+      return;
+    }
+
     // Sticky-rows test case (sticky-rows.spec): one work group of a thinking step and three
     // exec_command calls whose output is one long run of numbers, so every line of an open
     // output block is full of text, edge to edge, while it scrolls under the pinned rows.
@@ -552,6 +729,39 @@ const server = http.createServer((req, res) => {
         } else {
           sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
           messageStop(res, "end_turn", 80);
+        }
+      };
+      tick();
+      return;
+    }
+
+    // Scroll-bounce test case (scroll-follow-bounce.spec): a reply that grows by a visible step
+    // on every commit — one three-line paragraph every 50ms for ~4s — so the reader can wheel up
+    // from the bottom while the transcript is still following new text. Every request of that
+    // conversation answers this way, so the spec can stream one reply per gesture.
+    if (flat.includes("scroll bounce test")) {
+      sse(res, "content_block_start", {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "" },
+      });
+      const filler =
+        "The transcript keeps following this reply while it grows, and a reader who scrolls " +
+        "up from the bottom must stay exactly where the gesture left them, however much text " +
+        "arrives below, until they scroll back down or press the button that returns them.";
+      let n = 0;
+      const tick = () => {
+        n += 1;
+        sse(res, "content_block_delta", {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text: `Paragraph ${n}. ${filler}\n\n` },
+        });
+        if (n < 80) {
+          setTimeout(tick, 50);
+        } else {
+          sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
+          messageStop(res, "end_turn", 4000);
         }
       };
       tick();

@@ -48,7 +48,7 @@ const en = {
 
   pairHeading: "PenguinHarness Browser",
   pairIntro:
-    "Lets the agents of a PenguinHarness server drive the Chrome tabs you hand them: the tabs they open in the Penguin group, and tabs you add with the toolbar icon. Your other tabs, your browsing history and Chrome's cookie store stay out of reach.",
+    "Lets the agents of a PenguinHarness server drive the Chrome tabs you hand them: the tabs they open in the Penguin group, and tabs you add with the toolbar icon. Those tabs keep your sign-ins, but agents cannot see your other tabs or your browsing history, or read and change Chrome's cookies directly.",
   pairedTitle: "Paired servers",
   pairedNone: "No server is paired yet.",
   pairedBy: (user: string) => `paired by ${user}`,
@@ -108,6 +108,19 @@ const en = {
   popupPaused: "Paused: agents cannot act in any tab until you resume.",
   popupSettings: "Settings",
   popupNotPaired: "No server is paired. Open Settings to pair one.",
+
+  /** The consent page a server's cookie import opens: who asks, what it means, Allow or Deny. */
+  consentTitle: "Copy this Chrome profile's cookies?",
+  consentBody: (origin: string) =>
+    `${origin} asks for the cookies of this Chrome profile, to sign its built-in browser in to the same sites. They go to that server only; Chrome keeps its own.`,
+  consentCaution:
+    "Cookies hold your sign-ins: whoever has them can act as you on those sites. Allow only if you just started an import in PenguinHarness.",
+  consentAllow: "Allow",
+  consentDeny: "Deny",
+  consentAllowed: "Allowed. The cookies are on their way; you can close this tab.",
+  consentDenied: "Denied. Nothing was sent.",
+  consentGone:
+    "This request is no longer open. Start the import again in PenguinHarness if you still want it.",
 };
 
 export type Strings = typeof en;
@@ -128,7 +141,7 @@ const zh: Strings = {
 
   pairHeading: "PenguinHarness Browser",
   pairIntro:
-    "让 PenguinHarness 服务器上的 Agent 驱动你交给它的 Chrome 标签页：它在 Penguin 标签组里打开的标签页，以及你用工具栏图标添加的标签页。其他标签页、浏览历史和 Chrome 的 Cookie 存储都不会被触及。",
+    "让 PenguinHarness 服务器上的 Agent 操作你交给它的 Chrome 标签页：它在 Penguin 标签组里打开的，以及你用工具栏图标添加的。这些标签页沿用你的登录状态，但 Agent 看不到你的其他标签页和浏览历史，也不能直接读取或修改 Chrome 的 Cookie。",
   pairedTitle: "已配对的服务器",
   pairedNone: "还没有配对任何服务器。",
   pairedBy: (user) => `由 ${user} 配对`,
@@ -172,14 +185,25 @@ const zh: Strings = {
   popupAdd: "添加此标签页",
   popupAddTo: (label) => `将此标签页交给 ${label}`,
   popupRelease: "收回此标签页",
-  popupDriven: (label) => `${label} 可以驱动此标签页。`,
+  popupDriven: (label) => `${label} 可以操作此标签页。`,
   popupReleased: "你已停止 Agent 操作此标签页。再次添加即可交还。",
-  popupRestricted: "Chrome 不允许扩展驱动此页面。",
+  popupRestricted: "Chrome 不允许扩展操作此页面。",
   popupPause: "暂停",
   popupResume: "继续",
   popupPaused: "已暂停：恢复之前，Agent 无法在任何标签页中操作。",
   popupSettings: "设置",
   popupNotPaired: "还没有配对服务器。打开「设置」进行配对。",
+
+  consentTitle: "复制这个 Chrome 个人资料的 Cookie？",
+  consentBody: (origin) =>
+    `${origin} 请求读取这个 Chrome 个人资料的 Cookie，让它的内置浏览器登录同样的网站。Cookie 只发给这台服务器，Chrome 中的数据不变。`,
+  consentCaution:
+    "Cookie 保存着你的登录状态，拿到它的人可以在这些网站上以你的身份操作。只有在你刚刚从 PenguinHarness 发起导入时才选择允许。",
+  consentAllow: "允许",
+  consentDeny: "拒绝",
+  consentAllowed: "已允许，Cookie 正在发送，可以关闭此标签页。",
+  consentDenied: "已拒绝，没有发送任何内容。",
+  consentGone: "这次请求已经结束。如果仍要导入，请在 PenguinHarness 中重新发起。",
 };
 
 export function stringsFor(language: UiLanguage): Strings {

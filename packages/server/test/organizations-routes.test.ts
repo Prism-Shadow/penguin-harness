@@ -9,6 +9,7 @@
  *   only the owner deletes an organization (pausing stays a setting any writer may change).
  * - Bodies are validated before the service is asked: organizations, tickets (owner and slug
  *   included), handbook documents by their relative path, the channel family and its members.
+ * - A long generated id is accepted as a parent, blocker and channel reference.
  * - The organization's language, a ticket's owner and slug, and the channel of the path reach
  *   the service.
  * - The calling session and employee ride a read's query and a write's body only from the
@@ -29,9 +30,9 @@ import type {
   SessionResponse,
   SessionsResponse,
 } from "../src/api/types.js";
-import { ORG_CONFIG_DEFAULTS } from "../src/organization/files.js";
-import { OrgStore } from "../src/organization/store.js";
-import type { OrganizationService } from "../src/runtime/organization/service.js";
+import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
+import { OrgStore } from "@prismshadow/penguin-library-organization/store";
+import type { OrganizationService } from "@prismshadow/penguin-library-organization/runtime/service";
 import { apiClient, createTestApp, loginAdmin, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -207,7 +208,7 @@ describe("organization routes", () => {
     calls.length = 0;
     expect((await apiClient(t.app, mira.cookie).delete(path)).status).toBe(403);
     expect(calls).toEqual([]);
-    expect((await owner.delete(path)).status).toBe(204);
+    expect((await owner.delete(path)).status).toBe(200);
     expect(calls.at(-1)).toEqual({ method: "delete", args: [ownerProject, "acme"] });
     const patch = await owner.patch(`/api/projects/${ownerProject}/organizations/acme`, {
       status: "paused",
@@ -265,6 +266,8 @@ describe("organization routes", () => {
         ownerProject,
         { orgId: "acme", mission: "Build a marketplace", name: "Acme" },
         "olivia",
+        // Who creates it, for the CEO's plugins' server modules.
+        { userId: "olivia", isAdmin: false },
       ],
     });
   });
@@ -279,7 +282,12 @@ describe("organization routes", () => {
     ).toBe(201);
     expect(calls.at(-1)).toMatchObject({
       method: "create",
-      args: [ownerProject, { orgId: "acme", mission: "做一个市场", language: "zh" }, "olivia"],
+      args: [
+        ownerProject,
+        { orgId: "acme", mission: "做一个市场", language: "zh" },
+        "olivia",
+        { userId: "olivia", isAdmin: false },
+      ],
     });
     expect((await owner.patch(`${base}/acme`, { language: "de" })).status).toBe(400);
     expect((await owner.patch(`${base}/acme`, { language: "en" })).status).toBe(200);
@@ -321,6 +329,40 @@ describe("organization routes", () => {
     expect(calls).toEqual([]);
     // An owner cannot be cleared: a ticket always has one, so `null` is refused as a shape.
     expect((await owner.put(`${base}/tickets/2026-09-01-site`, { owner: null })).status).toBe(400);
+  });
+
+  it("accepts full ticket ids as parents, blockers and message references", async () => {
+    const base = `/api/projects/${ownerProject}/organizations/acme`;
+    const longId = `ticket-2026-09-01-${Array(6).fill("a".repeat(20)).join("-")}-b`;
+    const child = "ticket-2026-09-02-follow-up";
+    expect(
+      (await owner.post(`${base}/tickets`, { title: "Follow up", parent: longId })).status,
+    ).toBe(201);
+    expect((await owner.put(`${base}/tickets/${child}`, { parent: longId })).status).toBe(200);
+    expect(
+      (await owner.post(`${base}/tickets/${child}/block`, { reason: "Waiting", by: longId }))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await owner.post(`${base}/channels/default_channel/messages`, {
+          text: "Follow up",
+          refs: { ticket: longId },
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await owner.post(`${base}/tickets/${child}/block`, {
+          reason: "Waiting",
+          by: "u".repeat(101),
+        })
+      ).status,
+    ).toBe(400);
+    const malformed = "ticket-ticket-2026-09-01-follow-up";
+    expect((await owner.get(`${base}/tickets/${malformed}`)).status).toBe(400);
+    const tooLong = `ticket-2026-09-01-${"a".repeat(255)}`;
+    expect((await owner.get(`${base}/tickets/${tooLong}`)).status).toBe(400);
   });
 
   it("routes handbook documents by their relative path and keeps the index", async () => {

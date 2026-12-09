@@ -1,11 +1,11 @@
 {
   "name": "@prismshadow/penguin-core",
-  "version": "0.2.16",
+  "version": "0.2.21",
   "type": "module",
   "engines": {
     "node": ">=24"
   },
-  "description": "PenguinHarness core SDK: context_engine, OmniMessage protocol, LLM/Environment interfaces.",
+  "description": "PenguinHarness core SDK: context_engine, the AMSP records it speaks, LLM/Environment interfaces.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -17,14 +17,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./omnimessage": {
-      "types": "./dist/omnimessage/index.d.ts",
-      "import": "./dist/omnimessage/index.js"
-    },
-    "./markers": {
-      "types": "./dist/omnimessage/markers/index.d.ts",
-      "import": "./dist/omnimessage/markers/index.js"
-    },
     "./interfaces": {
       "types": "./dist/interfaces/index.d.ts",
       "import": "./dist/interfaces/index.js"
@@ -32,6 +24,18 @@
     "./plugin": {
       "types": "./dist/plugin/index.d.ts",
       "import": "./dist/plugin/index.js"
+    },
+    "./plugin-index": {
+      "types": "./dist/plugin/index-document.d.ts",
+      "import": "./dist/plugin/index-document.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
+    },
+    "./plugin-categories": {
+      "types": "./dist/plugin/category-manifest.d.ts",
+      "import": "./dist/plugin/category-manifest.js"
     },
     "./context-limits": {
       "types": "./dist/llm/context-limits.d.ts",
@@ -41,10 +45,6 @@
       "types": "./dist/state/model-connection.d.ts",
       "import": "./dist/state/model-connection.js"
     },
-    "./a2ui": {
-      "types": "./dist/a2ui/index.d.ts",
-      "import": "./dist/a2ui/index.js"
-    },
     "./kernel": {
       "types": "./dist/kernel/index.d.ts",
       "import": "./dist/kernel/index.js",
@@ -53,53 +53,47 @@
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "bin": {
+    "penguin-kit": "./bin/penguin-kit.mjs",
+    "pek": "./bin/penguin-kit.mjs",
+    "penguin-gen-ifaces": "./bin/gen-ifaces.mjs"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
     "test:e2e": "node ../../scripts/run-with-env.mjs PENGUIN_E2E=1 -- vitest run test/llm.e2e.test.ts",
-    "build": "tsup"
+    "build": "node -e \"import('node:fs').then(f => f.rmSync('dist', { recursive: true, force: true }))\" && tsup",
+    "prepack": "node -e \"import('node:fs').then(f => { if (!f.existsSync('dist/penguin-kit/cli.js')) { console.error('penguin-core: dist/penguin-kit/cli.js missing; run pnpm build before packing'); process.exit(1); } })\""
   },
   "dependencies": {
-    "@modelcontextprotocol/client": "^2.0.0",
-    "@penguinharness/a2ui": "workspace:*",
-    "@penguinharness/ace-rsi-toolkit": "workspace:*",
-    "@penguinharness/agent-company": "workspace:*",
-    "@penguinharness/agent-development": "workspace:*",
-    "@penguinharness/agent-evaluation": "workspace:*",
-    "@penguinharness/ape-rsi-toolkit": "workspace:*",
-    "@penguinharness/awm-rsi-toolkit": "workspace:*",
-    "@penguinharness/browser-automation": "workspace:*",
-    "@penguinharness/continual-learning": "workspace:*",
-    "@penguinharness/data-analysis": "workspace:*",
-    "@penguinharness/default-rsi-toolkit": "workspace:*",
-    "@penguinharness/goal": "workspace:*",
-    "@penguinharness/humanizer": "workspace:*",
-    "@penguinharness/model-development": "workspace:*",
-    "@penguinharness/opro-rsi-toolkit": "workspace:*",
-    "@penguinharness/penguin-support": "workspace:*",
-    "@penguinharness/skill-porting": "workspace:*",
-    "@penguinharness/software-development": "workspace:*",
-    "@penguinharness/use-bento-slides": "workspace:*",
-    "@penguinharness/use-firecrawl": "workspace:*",
-    "@penguinharness/use-claude-code": "workspace:*",
-    "@prismshadow/mmsp": "^0.5.4",
+    "@modelcontextprotocol/client": "^2.3.1",
+    "@napi-rs/triples": "^2.2.1",
+    "@prismshadow/amsp": "workspace:*",
+    "@prismshadow/mmsp": "^0.5.12",
     "arktype": "^2.2.3",
-    "smol-toml": "^1.3.0",
+    "chevrotain": "^13.2.0",
+    "detect-libc": "^2.1.2",
+    "semver": "^7.8.6",
+    "smol-toml": "^1.9.1",
     "yaml": "^2.5.0"
   },
   "devDependencies": {
-    "@modelcontextprotocol/node": "^2.0.0",
-    "@modelcontextprotocol/server": "^2.0.0",
+    "@modelcontextprotocol/node": "^2.1.1",
+    "@modelcontextprotocol/server": "^2.3.1",
+    "@prismshadow/penguin-library-toolchain": "workspace:*",
+    "@prismshadow/skills": "workspace:*",
     "@types/node": "^24.0.0",
-    "@vitest/coverage-v8": "3.2.7",
+    "@types/semver": "^7.8.0",
+    "@vitest/coverage-v8": "4.1.12",
     "dotenv": "^17.0.0",
     "tsup": "^8.3.0",
     "typescript": "^5.6.0",
-    "vitest": "^3.2.6",
+    "vitest": "^4.1.12",
     "zod": "^4.2.0"
   },
   "files": [
     "dist",
+    "bin",
     "LICENSE"
   ],
   "publishConfig": {

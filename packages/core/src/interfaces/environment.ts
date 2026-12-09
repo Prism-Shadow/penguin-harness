@@ -3,8 +3,8 @@
  * call through, plus the configuration and runtime services an Environment is built with.
  *
  * Two planes live in this file and must not be confused (see the docs page):
- * - the **message plane** — `executeTool`, which the engine drives: an OmniMessage tool call
- *   in, a stream of OmniMessage out, nothing else;
+ * - the **message plane** — `executeTool`, which the engine drives: a `tool_call` record
+ *   in, a stream of records out, nothing else;
  * - the **management plane** — the tool list, the permission lookup, the background command
  *   and subagent listings, their stop/steer entry points and the listener attachments. These
  *   never pass through `context_engine`: they serve a host's own UI (the Web App's process
@@ -13,7 +13,7 @@
  *
  * Docs: packages/docs/content/interfaces.{zh,en}.md (site path /docs/interfaces).
  */
-import type { OmniMessage, ToolCallPayload, ToolDefinition } from "../omnimessage/types.js";
+import type { AmspRecord, ToolCallPayload, ToolDefinition } from "@prismshadow/amsp/records";
 import type { ApproveFn, RunCutoff, ThinkingLevelName } from "./shared.js";
 import type { LLMInterface } from "./llm.js";
 // Concrete classes, used only for EnvironmentServices type annotations (type-only import; no runtime dependency, no circular reference).
@@ -75,7 +75,7 @@ export interface MCPServerConfig {
   name: string;
   config: Record<string, unknown>;
   /**
-   * Provenance: the plugin whose install wrote this entry (its `penguin.mcp_servers`). Absent
+   * Provenance: the plugin whose install wrote this entry (its `mcpServers` contribution). Absent
    * on an entry the user added. Uninstalling or reinstalling that plugin touches exactly the
    * entries carrying its name.
    */
@@ -109,7 +109,7 @@ export interface SubagentHandle {
    * once taken (or once `run` already sent it). Optional — older embedders' handles simply
    * leave background launches without an upfront meta.
    */
-  takeMeta?(): OmniMessage | null;
+  takeMeta?(): AmspRecord | null;
   /**
    * Runs one turn of a task on the child Session. Emitted child-session messages **all already
    * carry the origin marker** (the child Session id); the first message of the first run is the
@@ -120,16 +120,16 @@ export interface SubagentHandle {
    */
   run(input: {
     /**
-     * The round's input, in the shape `Session.run` takes a Prompt in — the same OmniMessage
+     * The round's input, in the shape `Session.run` takes a Prompt in — the same AmspRecord
      * list `steer` carries, so both ways into a child session speak one vocabulary. The
      * caller owns the messages' `sender`: the model's dispatch is `parent_agent`, a human's
      * message from a host panel carries none.
      */
-    messages: OmniMessage[];
+    messages: AmspRecord[];
     signal?: AbortSignal;
     /** The parent Agent's approval callback; forwarded to the child Session to inherit the parent's approval mode. */
     approve?: ApproveFn;
-  }): AsyncGenerator<OmniMessage, RunCutoff | null>;
+  }): AsyncGenerator<AmspRecord, RunCutoff | null>;
   /**
    * Queues a steering message for the child Session's running Task (the same mechanism as a
    * user steering the main session: delivered as a `[user_steering]` user message at the
@@ -137,11 +137,25 @@ export interface SubagentHandle {
    * falls back to a follow-up run. Optional so older embedders' handles keep compiling; a
    * handle without it simply reports "not steerable".
    */
-  steer?(messages: OmniMessage[]): boolean;
+  steer?(messages: AmspRecord[]): boolean;
   /** Pins the child Session's thinking level (`Session.thinkingLevel`: applied from its next LLM request) — a host panel's pick on a live child. Optional, like `steer`. */
   setThinkingLevel?(level: ThinkingLevelName): void;
+  /** Executing tool calls of the child Session (or a nested child when `targetSessionId` is given). Optional. */
+  listToolCalls?(targetSessionId?: string): ToolCallListing[];
+  /** Background command processes owned by the child Session (or a nested child when `targetSessionId` is given). Optional. */
+  listBackgroundCommands?(targetSessionId?: string): BackgroundCommandInfo[];
+  /** Kills one background command process of the child Session (or a nested child when `targetSessionId` is given). Optional. */
+  killBackgroundCommand?(processId: string, targetSessionId?: string): boolean;
+  /** Detaches one executing tool call of the child Session (or a nested child when `targetSessionId` is given). Optional. */
+  detachToolCall?(toolCallId: string, targetSessionId?: string): ToolDetachResult;
+  /** Live nested subagent child sessions of the child Session. Optional. */
+  listBackgroundSubagents?(): BackgroundSubagentInfo[];
+  /** Aborts one nested child session's current run. Optional. */
+  abortBackgroundSubagentRun?(childSessionId: string): boolean;
+  /** Subscribes nested subagent run-state changes on the child Session. Optional. */
+  onSubagentState?(listener: () => void): void;
   /** Releases runtime resources held by the child Session (e.g. its managed command sessions). Idempotent. */
-  dispose(): void;
+  dispose(): void | Promise<void>;
 }
 
 /** Every thinking level name, the `ThinkingLevelName` vocabulary as a runtime list (validating a wire value — the server's PATCH and Agent-config routes). */
@@ -160,9 +174,10 @@ export const THINKING_LEVEL_NAMES: readonly ThinkingLevelName[] = [
  * user-facing pickers (many models cannot disable thinking; see the web picker's
  * SELECTABLE_THINKING_LEVELS and project-config's DEFAULT_CHAT_THINKING_LEVELS). Omitting the
  * argument inherits the parent Session's effective level, so a parent genuinely running
- * without a level still passes that down.
+ * without a level still passes that down. The element type keeps `"none"` out at compile time.
+ * This is the one selectable ladder: project-config's DEFAULT_CHAT_THINKING_LEVELS is this list.
  */
-export const SUBAGENT_THINKING_LEVELS: readonly ThinkingLevelName[] = [
+export const SUBAGENT_THINKING_LEVELS: readonly Exclude<ThinkingLevelName, "none">[] = [
   "low",
   "medium",
   "high",
@@ -254,7 +269,7 @@ export interface EnvironmentServices {
    * the durable record). Injected internally by Environment; forwarded to the listener the
    * Session attached (see EnvironmentInterface.setBackgroundMessageListener).
    */
-  backgroundForward?: (msg: OmniMessage) => void;
+  backgroundForward?: (msg: AmspRecord) => void;
 }
 
 /**
@@ -411,8 +426,8 @@ export interface ConfinedSpawn {
  * Docs: /docs/interfaces § "ToolExecutionRequest and EnvironmentConfig".
  */
 export interface ToolExecutionRequest {
-  /** The OmniMessage whose payload.type === "tool_call". */
-  toolCall: OmniMessage<ToolCallPayload>;
+  /** The AmspRecord whose payload.type === "tool_call". */
+  toolCall: AmspRecord<ToolCallPayload>;
   signal?: AbortSignal;
   /** The parent Agent's approval callback; forwarded to tools that need to derive a child Session (run_subagent), implementing approval inheritance. */
   approve?: ApproveFn;
@@ -427,6 +442,24 @@ export interface ToolExecutionRequest {
  * permanent property of the tool, while the first two describe a moment.
  */
 export type ToolDetachResult = "detached" | "not_running" | "not_detachable";
+
+/** One executing tool call, as a monitor reads it: what `listToolCalls` hands back. */
+export interface ToolCallListing {
+  /** The call's own id — the handle `detachToolCall` takes. */
+  toolCallId: string;
+  /** The tool's name. */
+  name: string;
+  /** Epoch milliseconds: when the call entered execution. */
+  startedAtMs: number;
+  /** Primary target or command text from the call's arguments (e.g. `cmd`, `file_path`), when present. */
+  detail?: string;
+  /** The call's human-readable `description` argument, when present. */
+  description?: string;
+  /** OS pid of the foreground subprocess spawned by this call (e.g. `exec_command` within its yield window), when any. */
+  pid?: number | null;
+  /** Child Session id associated with a subagent tool call (`run_subagent` / `input_subagent`), when known. */
+  subagentSessionId?: string;
+}
 
 /**
  * The opening phrase of the note a detached call returns. Shared because a render layer has
@@ -480,6 +513,23 @@ export interface BackgroundSubagentInfo {
  * live child and no way to resume (resume not requested/available, or the session's record
  * is unrecoverable).
  */
+/** A host can deliver to a child already driven by another runtime in the same authorized Project. */
+export interface HostedSubagentAccess {
+  access(options: {
+    prompt: string;
+    abort: boolean;
+    yieldMs: number;
+    signal?: AbortSignal;
+  }): Promise<{ action?: string; text?: string; running: boolean }>;
+}
+
+export type SubagentResolver = (handle: string) => Promise<{
+  sessionId: string;
+  agentId: string | null;
+  alias: string;
+  hosted?: HostedSubagentAccess;
+} | null>;
+
 export type SubagentMessageOutcome = "steered" | "started" | "resumed" | "busy" | "gone";
 
 /** Options of a host-initiated subagent message (see EnvironmentInterface.sendToBackgroundSubagent). */
@@ -490,7 +540,7 @@ export interface SubagentMessageOptions {
    * re-managed, and the text starts its next round. `agentId` names the Agent that owns the
    * child session (the host reads it from its session registry).
    */
-  resume?: { agentId: string };
+  resume?: { agentId: string; subagentId?: string };
 }
 
 /**
@@ -505,7 +555,7 @@ export interface SubagentMessageOptions {
  */
 export interface EnvironmentInterface {
   listTools(): Promise<ToolDefinition[]>;
-  executeTool(request: ToolExecutionRequest): AsyncGenerator<OmniMessage>;
+  executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord>;
   /** Looks up a tool's permission level (for frontend permission-mode decisions); returns undefined for unknown tools. */
   toolPermission(name: string): ToolPermission | undefined;
   /** Background command processes this environment currently owns (host UI process list). Optional — standalone embedders may not track any. */
@@ -521,12 +571,28 @@ export interface EnvironmentInterface {
    */
   detachToolCall?(toolCallId: string): ToolDetachResult;
   /**
+   * The calls currently executing, keyed by tool_call_id (see detachToolCall): what a task
+   * monitor reads to show what a Session is doing right now. An entry lives exactly as long
+   * as its call. Optional, like listBackgroundCommands.
+   */
+  listToolCalls?(): ToolCallListing[];
+  /** Executing tool calls of one live subagent child session. Optional. */
+  listSubagentToolCalls?(childSessionId: string): ToolCallListing[];
+  /** Background command processes owned by one live subagent child session. Optional. */
+  listSubagentBackgroundCommands?(childSessionId: string): BackgroundCommandInfo[];
+  /** Kills one background command process of one live subagent child session. Optional. */
+  killSubagentBackgroundCommand?(childSessionId: string, processId: string): boolean;
+  /** Detaches one executing tool call of one live subagent child session. Optional. */
+  detachSubagentToolCall?(childSessionId: string, toolCallId: string): ToolDetachResult;
+  /**
    * Whether a background subagent session is mid-round. Hosts pin a Session's runtime entry
    * on it: a `run_in_background` child outlives the call that launched it, and evicting the
    * Session while it works strands its completion report and live messages. Optional, like
    * listBackgroundCommands.
    */
   hasRunningBackgroundSubagents?(): boolean;
+  /** On parent removal, close child admission immediately and drain pending revivals and runs. */
+  disposeSubagents?(): Promise<void>;
   /**
    * All live subagent child sessions (foreground-window ones included), for a host UI's
    * subagents panel. Optional, like listBackgroundCommands.
@@ -537,11 +603,11 @@ export interface EnvironmentInterface {
    * child runs, a follow-up run while it is idle, a revival (`opts.resume`) when the session
    * is no longer live (see SubagentMessageOutcome/SubagentMessageOptions). The human and the
    * model (`input_subagent`) converge on the managed session's same channel, and both hand
-   * it the same thing — an OmniMessage list, whichever state the child is in. Optional.
+   * it the same thing — an AmspRecord list, whichever state the child is in. Optional.
    */
   sendToBackgroundSubagent?(
     childSessionId: string,
-    messages: OmniMessage[],
+    messages: AmspRecord[],
     opts?: SubagentMessageOptions,
   ): Promise<SubagentMessageOutcome>;
   /**
@@ -581,6 +647,7 @@ export interface EnvironmentInterface {
    * Window sinks and standing sinks keep precedence while present. Optional: hosts that
    * never attach one (e.g. the CLI) keep the poll-window-only approval semantics.
    */
+  setSubagentResolver?(resolve: SubagentResolver): void;
   setSubagentApprovalFallback?(approve: ApproveFn): void;
   /**
    * Refreshes the listen-port probe behind `BackgroundCommandInfo.serviceUrl` for running
@@ -600,7 +667,7 @@ export interface EnvironmentInterface {
    * EnvironmentServices.backgroundForward). Same buffering and dispose semantics as
    * setBackgroundTaskListener. Optional.
    */
-  setBackgroundMessageListener?(listener: (msg: OmniMessage) => void): void;
-  /** Releases runtime resources held by the environment (e.g. managed long-running command sessions); called by the host when the Session ends. Optional, idempotent. */
-  dispose?(): void;
+  setBackgroundMessageListener?(listener: (msg: AmspRecord) => void): void;
+  /** Releases runtime resources when the Session ends; a returned promise waits for background child cleanup. Optional, idempotent. */
+  dispose?(): void | Promise<void>;
 }

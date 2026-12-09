@@ -5,7 +5,9 @@
  *   block shows its code as text before any highlighter answers; with the docs' dialect a run
  *   of `tab="…"` fences becomes one tab strip showing only the first panel, and a `[!INFO]-`
  *   quote becomes a collapsed box with its title; a host's link adapter replaces the links
- *   while the headings stay the shared ones.
+ *   while the headings stay the shared ones; a host's footnote options name the citations and
+ *   label their list, and the label keeps the id every citation is described by; a run of
+ *   citations reads as one bracketed group, each number its own link, tied to the text before it.
  * - The highlighter a site hands its articles colours a PowerShell and a JSON Lines fence with
  *   both themes baked in, and answers nothing for a language it does not carry.
  * - The footer: an external link opens a new tab and a route link renders through the host's
@@ -14,17 +16,31 @@
  * - The docs sidebar marks the current page, lists sub-pages under their parent, and leads with
  *   a search button that names its shortcut.
  * - A code card mutes `#` comment lines only, and its copy button names the action.
+ * - The site bar lists every page once, in the shared order, under the host's words, and marks
+ *   the landing page's download page current when it is opened with a trailing slash.
+ * - Its row ends in a closed "More" menu holding AMSP and the gallery, which reads as current
+ *   while one of them is; the phone menu lists those two under "More" as a named group.
+ * - The data pages' controls: a back link renders through the host's router and names where it
+ *   goes back to; a view switch marks only the current view (selected as tabs, checked as a
+ *   setting); a menu button the view has no use for stays mounted, greyed out and closed, and
+ *   its hint says where it applies.
  */
 import { createElement as h } from "react";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
-import { SiteCodeCard } from "../src/components/site/site-code";
+import { SiteCodeCard } from "../src/components/site/site-code-card";
 import { SiteFooter } from "../src/components/site/site-footer";
-import type { SiteLinkProps } from "../src/components/site/site-header";
+import { SiteNavLinks } from "../src/components/site/site-header";
+import type { SiteLinkProps } from "../src/components/site/site-link";
+import { landingPageAt, siteNavLinks } from "../src/components/site/site-nav";
+import type { SiteNavLabels } from "../src/components/site/site-nav";
 import { highlightSiteCode } from "../src/components/site/site-highlight";
 import { extractToc } from "../src/components/site/markdown-text";
 import { SITE_DOC_REMARK_PLUGINS, SiteMarkdown } from "../src/components/site/site-markdown";
 import type { SiteMarkdownComponents } from "../src/components/site/site-markdown";
+import { SiteBackLink } from "../src/components/site/site-back-link";
+import { SiteMenuButton, SiteMenuCheck } from "../src/components/site/site-menu-button";
+import { SiteSegmented } from "../src/components/site/site-segmented";
 import { SiteSidebarNav } from "../src/components/site/site-sidebar";
 import { SiteToc } from "../src/components/site/site-toc";
 import { renderStatic } from "../src/testing";
@@ -63,9 +79,7 @@ describe("an article", () => {
     const html = article("> [!INFO]- First launch blocked\n>\n> Allow it.", {
       remarkPlugins: SITE_DOC_REMARK_PLUGINS,
     });
-    expect(html).toMatch(
-      /<details class="callout callout-info">\s*<summary[^>]*>First launch blocked/,
-    );
+    expect(html).toMatch(/<details class="[^"]*">\s*<summary[^>]*>First launch blocked/);
     expect(html).not.toContain("<details open");
   });
 
@@ -76,6 +90,30 @@ describe("an article", () => {
     const html = article("## Links\n\n[repo](https://example.test)", { components });
     expect(html).toContain('<a href="https://example.test" target="_blank">repo</a>');
     expect(html).toContain('id="links"');
+  });
+
+  it("names citations and labels their list with the host's footnote options", () => {
+    const html = article("A claim.[^1]\n\n[^1]: A source.", {
+      remarkRehypeOptions: {
+        clobberPrefix: "",
+        footnoteLabel: "References",
+        footnoteLabelProperties: { className: ["refs"] },
+      },
+    });
+    expect(html).toContain('href="#fn-1" id="fnref-1"');
+    expect(html).toContain('aria-describedby="footnote-label"');
+    expect(html).toMatch(/<h2 id="footnote-label" class="[^"]*">References<\/h2>/);
+  });
+
+  it("sets a run of citations as one bracketed group, each number its own link", () => {
+    const html = article("A claim[^1][^2]. Another[^2].\n\n[^1]: One.\n[^2]: Two.");
+    const ref = (n: number) => `<a [^>]*data-footnote-ref[^>]*>${n}</a>`;
+    expect(html).toMatch(
+      new RegExp(`A claim\u2060<sup class="site-cite">\\[${ref(1)},\u00a0${ref(2)}\\]</sup>\\.`),
+    );
+    expect(html).toMatch(
+      new RegExp(`Another\u2060<sup class="site-cite">\\[${ref(2)}\\]</sup>\\.`),
+    );
   });
 });
 
@@ -191,5 +229,146 @@ describe("a code card", () => {
     expect(html.match(/data-comment="true"/g)).toHaveLength(1);
     expect(html).toMatch(/data-comment="true"[^>]*># Linux</);
     expect(html).toMatch(/<button[^>]*>.*<span>Copy<\/span><\/button>/);
+  });
+});
+
+describe("the site bar", () => {
+  const labels: SiteNavLabels = {
+    home: "Home",
+    blog: "Blog",
+    download: "Download",
+    plugins: "Plugins",
+    benchmarks: "Benchmarks",
+    leaderboards: "Leaderboards",
+    rfcs: "RFCs",
+    amsp: "AMSP",
+    docs: "Docs",
+    gallery: "Theme Packs",
+    more: "More",
+    github: "GitHub",
+    openMenu: "Open menu",
+    closeMenu: "Close menu",
+  };
+
+  const barAt = (pathname: string, mobile = false) =>
+    renderStatic(
+      h(SiteNavLinks, {
+        links: siteNavLinks({ siteRoot: "/", labels, current: landingPageAt(pathname) }),
+        mobile,
+      }),
+    );
+  const anchorsAt = (pathname: string, mobile = false) =>
+    [...barAt(pathname, mobile).matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)].map(([, attrs, text]) => ({
+      text,
+      current: attrs!.includes('aria-current="page"'),
+    }));
+  /** The "More" trigger in the row, as `<button …>More`. */
+  const moreTriggerAt = (pathname: string) => /<button [^>]*>More/.exec(barAt(pathname))?.[0];
+  const currentAt = (pathname: string) =>
+    anchorsAt(pathname)
+      .filter((anchor) => anchor.current)
+      .map((anchor) => anchor.text);
+
+  it("lists the row's pages in order, ends it in a closed More menu, and marks /download/", () => {
+    expect(anchorsAt("/download/").map((anchor) => anchor.text)).toEqual([
+      "Home",
+      "Blog",
+      "Download",
+      "Plugins",
+      "Benchmarks",
+      "Leaderboards",
+      "Docs",
+    ]);
+    expect(moreTriggerAt("/download/")).toContain('aria-expanded="false"');
+    expect(moreTriggerAt("/download/")).not.toContain("data-current");
+    expect(currentAt("/download/")).toEqual(["Download"]);
+  });
+
+  it("marks More as current on the AMSP page, and AMSP inside it in the phone menu", () => {
+    expect(moreTriggerAt("/amsp")).toContain("data-current");
+    expect(currentAt("/amsp")).toEqual([]);
+    const group =
+      /<div role="group" aria-labelledby="([^"]+)"[^>]*><span id="\1"[^>]*>More<\/span>(.*?)<\/div>/.exec(
+        barAt("/amsp", true),
+      );
+    expect(group).not.toBeNull();
+    expect(
+      [...group![2]!.matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)].map(([, attrs, text]) => [
+        text,
+        attrs!.includes('aria-current="page"'),
+      ]),
+    ).toEqual([
+      ["RFCs", false],
+      ["AMSP", true],
+      ["Theme Packs", false],
+    ]);
+  });
+
+  it("marks a list page as current on its detail pages, and nothing on a lookalike path", () => {
+    expect(currentAt("/plugins/goal/")).toEqual(["Plugins"]);
+    expect(currentAt("/leaderboards")).toEqual(["Leaderboards"]);
+    expect(currentAt("/benchmarks-old")).toEqual([]);
+  });
+});
+
+describe("the data pages' controls", () => {
+  it("renders a back link through the host's router, named as going back", () => {
+    const html = renderStatic(
+      h(SiteBackLink, {
+        href: "/plugins?q=x",
+        label: "Back to Plugins",
+        render: routed,
+        children: "Plugins",
+      }),
+    );
+    expect(html).toContain('href="/base/plugins?q=x"');
+    expect(html).toContain("data-routed");
+    expect(html).toContain('aria-label="Back to Plugins"');
+    expect(html).toMatch(/>Plugins<\/a>$/);
+  });
+
+  it.each([
+    ["tablist", "aria-selected"],
+    ["radiogroup", "aria-checked"],
+  ] as const)("marks only the current option of a %s switch", (role, state) => {
+    const html = renderStatic(
+      h(SiteSegmented, {
+        role,
+        label: "Views",
+        options: [
+          { id: "table", label: "Table" },
+          { id: "pareto", label: "Pareto" },
+          { id: "waffle", label: "Waffle" },
+        ],
+        value: "pareto",
+        onChange: () => undefined,
+      }),
+    );
+    expect(html.match(new RegExp(`${state}="true"`, "g"))).toHaveLength(1);
+    expect(html.match(new RegExp(`${state}="false"`, "g"))).toHaveLength(2);
+    expect(html).toMatch(new RegExp(`${state}="true"[^>]*>Pareto<`));
+  });
+
+  it("keeps a menu button the view does not use in place, greyed out and closed, saying why", () => {
+    const html = renderStatic(
+      h(SiteMenuButton, {
+        label: "Columns",
+        icon: h("svg"),
+        disabled: true,
+        hint: "Columns apply to the table",
+        count: 2,
+        children: h(SiteMenuCheck, {
+          checked: true,
+          onChange: () => undefined,
+          children: "Cost",
+        }),
+      }),
+    );
+    expect(html).toContain('aria-label="Columns"');
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).toContain('title="Columns apply to the table"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("Cost");
+    expect(html).not.toContain(">2<");
   });
 });

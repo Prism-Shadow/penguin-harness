@@ -46,7 +46,6 @@
  * all only when the output stream supports color (see `supportsColor`): piped output, e.g. a
  * nested `penguin run` driven through `exec_command`, must stay plain (#102).
  */
-import { isEventMessage, isModelMessage, parseUserSteeringText } from "@prismshadow/penguin-core";
 import type {
   AbortPayload,
   ApprovalDecision,
@@ -57,24 +56,33 @@ import type {
   McpConnectBeginPayload,
   McpConnectEndPayload,
   MessageOrigin,
-  OmniMessage,
+  AmspRecord,
   PartialTextPayload,
   PartialThinkingPayload,
   PartialToolCallOutputPayload,
   PartialToolCallPayload,
   RequestEndPayload,
+  SessionMetaPayload,
   TextPayload,
   TokenUsagePayload,
   ToolCallPayload,
   ToolDefinition,
   ToolListReadyPayload,
 } from "@prismshadow/penguin-core";
-import { toFallbackMarkdown } from "@prismshadow/penguin-core/a2ui";
+import {
+  isEventMessage,
+  isHarnessInput,
+  isModelMessage,
+  parseInPlaceModelSwitch,
+  parseUserSteeringText,
+} from "@prismshadow/penguin-core";
+
+import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { A2uiStreamFilter } from "./a2ui-stream.js";
 import { renderFileToolApprovalPayload, renderPartialToolCall } from "./tool-render.js";
 import { ToolOutputCollapser, collapseLines } from "./output-collapse.js";
-import { defaultMessages } from "./i18n.js";
-import type { Messages } from "./i18n.js";
+import type { Messages } from "@prismshadow/penguin-server/cli";
+import { defaultMessages, humanizeTokens } from "@prismshadow/penguin-server/cli";
 
 /** The ANSI codes the renderer uses; the plain palette maps every code to "" so all writes degrade to uncolored text with no further branching. */
 export interface Palette {
@@ -158,22 +166,6 @@ function callTag(toolCallId: string, origin?: readonly MessageOrigin[]): string 
   return origin && origin.length > 0 ? `agent-${shortId(origin[origin.length - 1]!)}-${tid}` : tid;
 }
 
-/** Converts a token count to a human-readable abbreviation: 1234->1.2k, 1500000->1.5M, 2e9->2B, <1000 unchanged. */
-export function humanizeTokens(n: number): string {
-  const abs = Math.abs(n);
-  if (abs < 1000) return `${n}`;
-  if (abs < 1_000_000) {
-    const v = n / 1000;
-    return `${trimZero(v)}k`;
-  }
-  if (abs < 1_000_000_000) {
-    const v = n / 1_000_000;
-    return `${trimZero(v)}M`;
-  }
-  const v = n / 1_000_000_000;
-  return `${trimZero(v)}B`;
-}
-
 /** Keeps one decimal place but drops a trailing `.0`. */
 function trimZero(v: number): string {
   const s = v.toFixed(1);
@@ -216,33 +208,65 @@ export interface RenderOptions {
    * REPL turns it on unless `--verbose`.
    */
   collapseToolOutput?: boolean;
+  /**
+   * Print the input a run opens with (`> text`), as history shows it. The chat REPL follows
+   * runs it did not start — another surface's, or one under way when it resumed — whose input
+   * nobody typed on this screen; its own message is on the screen already (see expectInput).
+   * Off for `penguin run`, whose input is its argument.
+   */
+  echoInput?: boolean;
+  /** Vacate an editable line before an approval or task completion takes the screen. */
+  hideInput?: () => (() => void) | undefined;
 }
 
 /**
  * Statically renders resumed history messages (`--resume`: full-message semantics, no
- * partial_*, including interrupted messages and their markers). Uses the
- * same color scheme as streaming rendering: user input `> `, dim thinking, cyan tool
- * calls, dim tool-output gutter; a message whose `stop_reason` isn't completed gets a
- * dim marker appended at the end of its line.
+ * partial_*, including the abort markers). Uses the same color scheme as streaming rendering:
+ * user input `> `, dim thinking, cyan tool calls, dim tool-output gutter; a tool result whose
+ * `status` isn't completed gets a dim marker after its last line.
  */
 export function renderHistory(
-  messages: OmniMessage[],
+  messages: AmspRecord[],
   out: NodeJS.WritableStream,
   t: Messages = defaultMessages(),
-  opts: RenderOptions = {},
+  opts: RenderOptions & { tail?: number } = {},
 ): void {
   const c = paletteFor(out);
+  const first = opts.tail === undefined ? 0 : Math.max(0, messages.length - opts.tail);
   // tool_call_id -> tool name (keyed with the origin chain: parent/child ids may collide),
   // so output lines can be labeled with the tool name of their preceding call.
   const toolNames = new Map<string, string>();
-  const nameKey = (msg: OmniMessage, id: string): string => `${msg.origin?.join("/") ?? ""}:${id}`;
-  for (const msg of messages) {
-    if (isEventMessage(msg)) {
-      const p = msg.payload as { type?: string } & AbortPayload;
-      if (p.type === "abort") out.write(`${formatAbort(p, t, c)}\n`);
+  const originKey = (msg: AmspRecord): string => msg.origin?.join("/") ?? "";
+  const nameKey = (msg: AmspRecord, id: string): string => `${originKey(msg)}:${id}`;
+  // A successful summary rotates the Trace. Its new file starts with metadata, bootstrap
+  // events and the generated opening, before the first real input. Read boundaries even
+  // before --tail's display cutoff, so a tail beginning inside a span inherits its state.
+  const compactions = new Map<string, "active" | "rotating" | "opening">();
+  for (const [index, msg] of messages.entries()) {
+    const origin = originKey(msg);
+    if (msg.type === "session_meta") {
+      if (compactions.get(origin) === "rotating") compactions.set(origin, "opening");
+      else compactions.delete(origin);
       continue;
     }
-    if (!isModelMessage(msg)) continue;
+    if (isEventMessage(msg)) {
+      const p = msg.payload;
+      if (p.type === "compaction_begin") compactions.set(origin, "active");
+      else if (p.type === "compaction_end") {
+        if (p.mode === "summarize" && p.status === "completed") compactions.set(origin, "rotating");
+        else compactions.delete(origin);
+      } else if (p.type === "request_begin" && compactions.get(origin) === "rotating") {
+        // A request in the old file reopens that context. An input alone can be left there
+        // by a run stopped during bootstrap, before the pending rotation took place.
+        compactions.delete(origin);
+      } else if (p.type === "abort" && index >= first)
+        out.write(`${formatAbort(p as AbortPayload, t, c)}\n`);
+      continue;
+    }
+    if (!isModelMessage(msg) || compactions.get(origin) === "active") continue;
+    const opening = compactions.get(origin) === "opening";
+    if (opening) compactions.delete(origin);
+    if (index < first) continue;
     const p = msg.payload as {
       type?: string;
       role?: string;
@@ -253,38 +277,43 @@ export function renderHistory(
       output?: string;
       images?: string[];
       tool_call_id?: string;
-      stop_reason?: string;
+      status?: string;
     };
-    const marker =
-      p.stop_reason && p.stop_reason !== "completed" ? dim(` [${p.stop_reason}]`, c) : "";
     switch (p.type) {
       case "text":
         if (p.role === "user") {
+          const text = p.text ?? "";
+          if (
+            opening &&
+            ((text.startsWith("[context_summary]") && text.endsWith("[/context_summary]")) ||
+              (text.startsWith("<context_summary>") && text.endsWith("</context_summary>")))
+          )
+            break;
           // Mid-run steering ([user_steering]-wrapped user text delivered between turns):
           // rendered as distinct user-speech lines instead of a raw marker block or a prompt.
-          const steering = parseUserSteeringText(p.text ?? "");
+          const steering = parseUserSteeringText(text);
           if (steering !== null) {
             writeSteeringLines(out, steering, t, c);
           } else {
-            out.write(`\n> ${p.text ?? ""}\n`);
+            out.write(`\n> ${text}\n`);
           }
         } else {
           // A reply's a2ui blocks print as their text fallback, as they do while streaming.
-          out.write(`${toFallbackMarkdown(p.text ?? "")}${marker}\n`);
+          out.write(`${toFallbackMarkdown(p.text ?? "")}\n`);
         }
         break;
       case "image_url":
         out.write(`\n> ${dim("[image]", c)}\n`);
         break;
       case "thinking":
-        out.write(`${dim(p.thinking ?? "", c)}${marker}\n`);
+        out.write(`${dim(p.thinking ?? "", c)}\n`);
         break;
       case "tool_call": {
         if (p.name) toolNames.set(nameKey(msg, p.tool_call_id ?? ""), p.name);
         const preview =
           renderPartialToolCall(p.name ?? "", p.arguments ?? "", { final: true }) ??
           `${p.name} ${p.arguments}`;
-        out.write(`${cyan(`[${callTag(p.tool_call_id ?? "")}] ${preview}`, c)}${marker}\n`);
+        out.write(`${cyan(`[${callTag(p.tool_call_id ?? "")}] ${preview}`, c)}\n`);
         break;
       }
       case "tool_call_output": {
@@ -322,6 +351,8 @@ export function renderHistory(
         for (const _ of p.images ?? []) {
           out.write(`${c.dim}${label} -> [image]${c.reset}\n`);
         }
+        if (p.status && p.status !== "completed")
+          out.write(`${dim(`${label} [${p.status}]`, c)}\n`);
         break;
       }
       default:
@@ -343,7 +374,7 @@ function writeSteeringLines(
 }
 
 /**
- * Streaming renderer: writes the OmniMessage stream to the output stream. The display
+ * Streaming renderer: writes the AmspRecord stream to the output stream. The display
  * text for tool calls is decided locally by `tool-render.ts`; it no longer accepts a
  * tool-render callback from core (rendering has moved down into the CLI).
  */
@@ -354,11 +385,16 @@ export class StreamRenderer {
   private readonly c: Palette;
   /** Collapse long tool outputs to head/tail + a dim elision marker (see RenderOptions); toggled live by the chat REPL's `/verbose`. */
   private collapseToolOutput: boolean;
+  /** Print a run's input (see RenderOptions.echoInput). */
+  private readonly echoInput: boolean;
+  private readonly hideInput?: () => (() => void) | undefined;
+  /** The message this screen just sent, whose echoed input is not printed again (expectInput). */
+  private expectedInput: string | null = null;
   /** Per-stream collapse state (keyed by tool_call_id), created lazily on the first output delta; settled and dropped at the stream's stop (endTask settles leftovers of aborted streams). */
   private readonly toolOutCollapsers = new Map<string, ToolOutputCollapser>();
 
   /** Pending render queue: while the screen is held (a streaming segment is in progress / awaiting user input), messages queue up here. */
-  private pending: OmniMessage[] = [];
+  private pending: AmspRecord[] = [];
   /** The streaming segment currently holding the screen ("llm" or "out:<tool_call_id>"); null = idle. */
   private holder: string | null = null;
   /** Awaiting user input (approval prompt): locks the screen, all messages queue up. */
@@ -379,11 +415,12 @@ export class StreamRenderer {
    * endUserPrompt unlocks the screen.
    */
   private deferredDecisions: Array<{
-    toolCall: OmniMessage<ToolCallPayload>;
+    toolCall: AmspRecord<ToolCallPayload>;
     decision: ApprovalDecision;
   }> = [];
   /** Reentrancy guard for drain. */
   private draining = false;
+  private notices: string[] = [];
   /**
    * Keys (origin chain + tool_call_id) of call lines already **rendered in place** from
    * a complete message: rendered ahead of the streaming copy at approval time, so any
@@ -447,6 +484,7 @@ export class StreamRenderer {
    */
   private subagentTotal = 0;
   /** Current context (= input+output = total of the most recent request), the context at the end of the previous task, and cumulative Session elapsed time (ms). */
+  private contextWindow: number | undefined;
   private contextNow = 0;
   private contextAtTaskStart = 0;
   private sessionElapsedMs = 0;
@@ -487,6 +525,8 @@ export class StreamRenderer {
   private pendingRetryCode: string | undefined;
   /** The pending failure's attempt ordinal (request_end.attempt — the core's authoritative count, printed on the retry line). */
   private pendingRetryAttempt: number | undefined;
+  /** The Session the stream is of — as its last main-session session_meta named it, or as the follower named it (see `followSession`): what tells a model switch's Trace handoff (it names this Session) from any other origin block. */
+  private sessionId: string | undefined;
 
   constructor(
     out: NodeJS.WritableStream = process.stdout,
@@ -497,6 +537,16 @@ export class StreamRenderer {
     this.t = t;
     this.c = paletteFor(out);
     this.collapseToolOutput = opts.collapseToolOutput === true;
+    this.echoInput = opts.echoInput === true;
+    this.hideInput = opts.hideInput;
+  }
+
+  /**
+   * The text this screen just sent as a message: its input record, when the run echoes it, is
+   * not printed again under the line typed. Null forgets it (the message did not start a run).
+   */
+  expectInput(text: string | null): void {
+    this.expectedInput = text;
   }
 
   /**
@@ -508,9 +558,25 @@ export class StreamRenderer {
     this.collapseToolOutput = collapse;
   }
 
-  handle(msg: OmniMessage): void {
+  handle(msg: AmspRecord): void {
     this.pending.push(msg);
     this.drain();
+  }
+
+  /**
+   * Names the Session the stream is of, ahead of any session_meta: a switch streams its
+   * `session_update` and then its handoff, and the new context's session_meta comes only with
+   * the next message — a chat that resumed a Session and has sent nothing yet has seen none.
+   */
+  followSession(sessionId: string): void {
+    if (this.sessionId !== sessionId) this.contextWindow = undefined;
+    this.sessionId = sessionId;
+  }
+
+  /** Adopt the effective window of the parent context, including a move to an unknown model. */
+  setContextWindow(raw: number | string): void {
+    const window = typeof raw === "number" ? raw : Number(raw);
+    this.contextWindow = Number.isFinite(window) && window > 0 ? window : undefined;
   }
 
   /**
@@ -521,7 +587,8 @@ export class StreamRenderer {
    * arrive in the meantime — guaranteeing "tool call -> approval prompt" stay adjacent,
    * for both the main Agent and subagents.
    */
-  beginUserPrompt(toolCall?: OmniMessage<ToolCallPayload>): void {
+  beginUserPrompt(toolCall?: AmspRecord<ToolCallPayload>): void {
+    this.hideInput?.();
     if (toolCall) this.ensureAdjacentCallLine(toolCall);
     this.finishLine();
     // File-tool approvals: the one-line preview shows only the (shortened) path, but the
@@ -555,7 +622,7 @@ export class StreamRenderer {
    * Idempotent (a given call's result is rendered only once); a subsequent
    * approval_decision event arriving through the pipeline is deduplicated by key.
    */
-  noteApprovalDecision(toolCall: OmniMessage<ToolCallPayload>, decision: ApprovalDecision): void {
+  noteApprovalDecision(toolCall: AmspRecord<ToolCallPayload>, decision: ApprovalDecision): void {
     const key = this.callLineKey(toolCall.payload.tool_call_id, toolCall.origin);
     // The screen is locked by **another call's** interactive prompt (e.g. auto-approval
     // of a concurrent subagent): must not write straight into the middle of an
@@ -567,10 +634,12 @@ export class StreamRenderer {
     }
     if (this.renderedDecisions.has(key)) return;
     this.renderedDecisions.add(key);
+    const redraw = this.hideInput?.();
     this.ensureAdjacentCallLine(toolCall);
     this.finishLine();
     this.out.write(`${dim(this.t.approvalDecision(decision), this.c)}\n`);
     this.lastLineKey = null;
+    redraw?.();
   }
 
   /** Call-line dedup key: origin chain + tool_call_id (parent/child session ids may collide, so the chain is needed to disambiguate). */
@@ -584,7 +653,7 @@ export class StreamRenderer {
    * (re-)rendered in place from the complete message, and registered so any late
    * streaming/nested copy is deduplicated and skipped.
    */
-  private ensureAdjacentCallLine(tc: OmniMessage<ToolCallPayload>): void {
+  private ensureAdjacentCallLine(tc: AmspRecord<ToolCallPayload>): void {
     const key = this.callLineKey(tc.payload.tool_call_id, tc.origin);
     // The call line is already the last content line and its streaming segment has
     // already finished: already adjacent, nothing to do. If it's still mid-stream (the
@@ -623,7 +692,8 @@ export class StreamRenderer {
   setInputHold(active: boolean): void {
     if (this.inputHold === active) return;
     this.inputHold = active;
-    if (!active) this.drain();
+    if (active) this.finishLine();
+    else this.drain();
   }
 
   /**
@@ -636,6 +706,20 @@ export class StreamRenderer {
     this.finishLine();
     this.out.write(`${text}\n`);
     this.lastLineKey = null;
+  }
+
+  /** An asynchronous submission result waits for the current draft or approval to finish. */
+  printSubmissionResult(text: string): void {
+    this.notices.push(text);
+    this.drain();
+  }
+
+  /** A goal round can finish while the same draft is still being edited. */
+  printGoalRound(text: string, previousRoundElapsed?: number): void {
+    const redraw = this.hideInput?.();
+    if (previousRoundElapsed !== undefined) this.endTask(previousRoundElapsed);
+    this.printLine(text);
+    redraw?.();
   }
 
   /** User interaction ends: unlocks the screen, first renders approval results deferred during the lock, then drains the queue. */
@@ -655,7 +739,7 @@ export class StreamRenderer {
   }
 
   /** Streaming segment ownership: the LLM stream (text/thinking/tool_call share one stream serially) or a given tool's output stream; null = atomic message. */
-  private streamOwner(msg: OmniMessage): string | null {
+  private streamOwner(msg: AmspRecord): string | null {
     if (msg.origin && msg.origin.length > 0) return null; // nested messages render as atomic lines
     if (!isModelMessage(msg)) return null;
     const type = msg.payload.type;
@@ -668,7 +752,7 @@ export class StreamRenderer {
     return null;
   }
 
-  private isStop(msg: OmniMessage): boolean {
+  private isStop(msg: AmspRecord): boolean {
     return (msg.payload as { event_type?: string }).event_type === "stop";
   }
 
@@ -683,6 +767,9 @@ export class StreamRenderer {
     if (this.draining) return;
     this.draining = true;
     try {
+      if (!this.promptActive && !this.inputHold) {
+        for (const notice of this.notices.splice(0)) this.printLine(notice);
+      }
       while (!this.promptActive && !this.inputHold && this.pending.length > 0) {
         if (this.holder === null) {
           const msg = this.pending.shift()!;
@@ -695,7 +782,7 @@ export class StreamRenderer {
         // pass (avoiding the quadratic cost of rescanning from the queue head after
         // each message); once the holder releases mid-scan (stop), put the remaining
         // messages back in original order, returning to plain FIFO.
-        const keep: OmniMessage[] = [];
+        const keep: AmspRecord[] = [];
         let progressed = false;
         for (let i = 0; i < this.pending.length; i++) {
           if (this.promptActive || this.inputHold || this.holder === null) {
@@ -720,11 +807,16 @@ export class StreamRenderer {
   }
 
   /** Actually renders one message (queue scheduling is already done by drain). */
-  private renderNow(msg: OmniMessage): void {
+  private renderNow(msg: AmspRecord): void {
     if (msg.origin && msg.origin.length > 0) {
       this.handleNested(msg);
       return;
     }
+    // A session_update (a Session setting changed: today the model the next context opens on)
+    // prints nothing — the switch's "model: A → B" line is read from the Session it returns —
+    // and is no part of a Task: it lands at a Task boundary, possibly long before the next Task,
+    // so it must not start that Task's clock either.
+    if (isEventMessage(msg) && msg.payload.type === "session_update") return;
     // The timestamp of this task's first (non-session_meta) message = the start point for
     // the stats-line elapsed time. session_meta can predate this turn by a long time (a
     // session may sit idle for a day before the first question), so it is excluded,
@@ -732,6 +824,11 @@ export class StreamRenderer {
     if (this.taskFirstTsMs === null && msg.type !== "session_meta") {
       const ms = Date.parse(msg.timestamp);
       if (Number.isFinite(ms)) this.taskFirstTsMs = ms;
+    }
+    if (msg.type === "session_meta") {
+      const meta = msg.payload as SessionMetaPayload;
+      this.sessionId = meta.session_id;
+      this.setContextWindow(meta.model_context_window);
     }
     if (isModelMessage(msg)) {
       const payload = msg.payload;
@@ -768,9 +865,33 @@ export class StreamRenderer {
               writeSteeringLines(this.out, steering, this.t, this.c);
               this.lastLineKey = null;
             }
+            // And a model switch's Trace handoff (it streams right after the switch's
+            // session_update): one line naming the file the new model reads the history from.
+            const handover = parseInPlaceModelSwitch(p.text, this.sessionId);
+            if (handover !== null) {
+              this.finishLine();
+              this.out.write(`${dim(this.t.switchModelHandedOver(handover.tracePath), this.c)}\n`);
+              this.lastLineKey = null;
+            }
+            if (steering === null && handover === null && this.echoInput && !isHarnessInput(msg)) {
+              if (this.expectedInput === p.text) {
+                this.expectedInput = null;
+              } else {
+                this.finishLine();
+                this.out.write(`\n> ${p.text}\n`);
+                this.lastLineKey = null;
+              }
+            }
           }
           return;
         }
+        case "image_url":
+          if (this.echoInput && (payload as { role?: string }).role === "user") {
+            this.finishLine();
+            this.out.write(`\n> ${dim("[image]", this.c)}\n`);
+            this.lastLineKey = null;
+          }
+          return;
         default:
           return;
       }
@@ -778,6 +899,21 @@ export class StreamRenderer {
 
     if (isEventMessage(msg)) {
       const payload = msg.payload;
+      // A compaction's own requests and tool-round decisions print nothing (no retry, error or
+      // decision line); a decision an approval prompt already printed is forgotten as below.
+      if (
+        this.compactionActive &&
+        (payload.type === "request_begin" ||
+          payload.type === "request_end" ||
+          payload.type === "approval_decision")
+      ) {
+        if (payload.type === "approval_decision") {
+          this.renderedDecisions.delete(
+            this.callLineKey((payload as ApprovalDecisionPayload).tool_call_id),
+          );
+        }
+        return;
+      }
       if (payload.type === "token_usage") {
         // Accumulate this task's usage, printed together when the task ends (endTask),
         // not shown after every tool call/round.
@@ -900,6 +1036,18 @@ export class StreamRenderer {
         const p = payload as CompactionEndPayload;
         this.finishLine();
         this.compactionActive = false;
+        // Completed with the error pair: no full summary. A refusal or a summary cut off at the
+        // output limit means too little room was left for it.
+        const degraded =
+          p.status === "completed" && (p.error_code !== undefined || p.error_message !== undefined)
+            ? { room: p.error_code === "rejected" || p.error_code === "output_truncated" }
+            : undefined;
+        // A refused request's announced resend that its hand-off then prevented never goes out.
+        if (p.status === "fatal") {
+          this.pendingRetry = null;
+          this.pendingRetryAttempt = undefined;
+          this.pendingRetryCode = undefined;
+        }
         // Same accounting as the stats line: total = Session cumulative (parent + child), delta = usage of this compaction.
         const tokens =
           this.compactionTokens > 0
@@ -910,7 +1058,7 @@ export class StreamRenderer {
             : undefined;
         this.compactionTokens = 0;
         this.out.write(
-          `${dim(this.t.compactionStop(p.mode, p.status, tokens, p.error_message), this.c)}\n`,
+          `${dim(this.t.compactionStop(p.mode, p.status, tokens, p.error_message, degraded), this.c)}\n`,
         );
         this.lastLineKey = null;
       } else if (payload.type === "mcp_connect_begin") {
@@ -984,7 +1132,7 @@ export class StreamRenderer {
    * result; the request delta of a child token_usage counts toward this task's usage;
    * everything else is not rendered (see the rendering rule at the top of this file).
    */
-  private handleNested(msg: OmniMessage): void {
+  private handleNested(msg: AmspRecord): void {
     const origin = msg.origin!;
     if (isModelMessage(msg)) {
       if (msg.payload.type === "tool_call") {
@@ -1082,6 +1230,9 @@ export class StreamRenderer {
   }
 
   private handlePartialToolCall(p: PartialToolCallPayload): void {
+    // A compaction's tool round prints nothing (an approval prompt still renders the call it
+    // asks about, through beginUserPrompt).
+    if (this.compactionActive) return;
     // The call line was already rendered in place from the complete message at approval time: skip the whole late-arriving streaming copy (clean up the buffer on stop).
     if (this.ensuredCallLines.has(this.callLineKey(p.tool_call_id))) {
       if (p.event_type === "stop") this.partialToolCalls.delete(p.tool_call_id);
@@ -1137,6 +1288,7 @@ export class StreamRenderer {
   }
 
   private handlePartialToolOutput(p: PartialToolCallOutputPayload): void {
+    if (this.compactionActive) return; // a compaction tool round's output: see above
     const label = this.outputLabel(p.tool_call_id);
     const name = this.toolNames.get(p.tool_call_id);
     const colorDiff = name !== undefined && DIFF_OUTPUT_TOOLS.has(name);
@@ -1267,6 +1419,7 @@ export class StreamRenderer {
    * reset.
    */
   endTask(elapsedMs = 0): void {
+    this.hideInput?.();
     this.promptActive = false;
     this.promptKey = null;
     this.inputHold = false;
@@ -1297,6 +1450,10 @@ export class StreamRenderer {
           this.t.taskStats({
             context: humanizeTokens(this.contextNow),
             contextDelta: signedDelta(humanizeTokens(contextDelta)),
+            contextPercent:
+              this.contextWindow === undefined
+                ? undefined
+                : Math.round((this.contextNow / this.contextWindow) * 100),
             tokens: humanizeTokens(this.sessionTotal + this.subagentTotal),
             tokensDelta: signedDelta(humanizeTokens(this.taskTokens)),
             elapsed: humanizeDuration(this.sessionElapsedMs),

@@ -7,6 +7,8 @@
  * - Given a draft on a machine's Workspace, the first send creates the Session on that machine,
  *   starts its task there, lists the row, opens the conversation, clears the draft and hands the
  *   draft's docks to the new Session.
+ * - Given a draft on this server's temporary Workspace that then moves to a machine's temporary
+ *   Workspace (the path is "" both times), the send creates the Session on the machine.
  * - Given the create refused, nothing else is sent, no row is listed, the page stays on the draft
  *   with the text in the composer, and one toast says why.
  * - Given the task refused after the create, the Session just created is deleted, and once the
@@ -19,10 +21,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { toastStore } from "@prismshadow/penguin-ui";
-import { currentDockScope } from "../src/features/dock/dock-state";
+import { currentDockScope } from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import { LISTING_CHANGE_DELAY_MS } from "../src/state/sessions";
 import { S } from "../src/lib/strings";
-import { draftKey, loadDraft, saveDraft } from "../src/features/chat/draft-cache";
+import {
+  draftKey,
+  loadDraft,
+  saveDraft,
+} from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { whereIs } from "./helpers/agent-app";
 import { button, click, hasButton, settle, type, unmountAll, waitFor } from "./helpers/dom";
@@ -34,6 +40,17 @@ import {
   listedRows,
   mountDraft,
 } from "./helpers/draft-world";
+
+// The page's socket is the test's to drive: the draft world pushes the server's user events
+// into the handlers the page registers (helpers/api-socket-world.ts) and carries calls over
+// the suite's fetch, as test/socket-stand-in.ts does for every suite. Mocked at the stand-in
+// the app imports (vitest.config.ts) — the one seam; the transport itself, frames, reconnects
+// and deadlines, is pinned by api-socket.test.ts.
+vi.mock("../test/socket-stand-in", async (importActual) => {
+  const actual = await importActual<typeof import("../src/api/socket")>();
+  const { socketWorld } = await import("./helpers/api-socket-world");
+  return { ...actual, apiSocket: socketWorld.apiSocket };
+});
 
 const DRAFT_KEY = draftKey(ADMIN_ME.user.userId, PROJECT_ID);
 /** The Send button's name in the active language (the locale follows the browser's). */
@@ -77,6 +94,22 @@ describe("a new conversation's first send", () => {
     expect(listedRows()).toContain("session-1");
     expect(loadDraft(DRAFT_KEY).text).toBeUndefined();
     expect(currentDockScope()).toBe("session-1");
+  });
+
+  it("creates the Session on the machine a temporary Workspace moved to, though the path stayed empty", async () => {
+    const world = draftWorld();
+    const router = await mountDraft();
+    await waitFor(() => composer() !== null);
+    await act(async () => {
+      await router.navigate("/chat/new", { state: { workspace: "", machineId: MACHINE } });
+    });
+    await type(composer(), "Look at the build");
+    await waitFor(() => hasButton(S.chat.send) && !send().disabled, 40);
+    await click(send());
+    await waitFor(() => whereIs(router) === "/chat/session-1", 40);
+
+    // The temporary Workspace sends no path; the machine is what the Session is created on.
+    expect(world.creates().map((r) => r.machine)).toEqual([MACHINE]);
   });
 
   it("sends nothing else when the create is refused, lists nothing, and keeps the text", async () => {

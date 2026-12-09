@@ -1,24 +1,21 @@
-/**
- * Product-first hero: the positioning line with its badge, two direct installation paths, three
- * stat tiles (the small label over the big value), three catalogue rows (supported models,
- * self-evolution algorithms, Benchmarks) each led by its count, whose outside links confirm
- * before they open, and then the app itself, live: the start page in a frame. What the rows list,
- * and where each entry links, is lib/rsi-stats.ts; the algorithm and Benchmark counts are those
- * lists' lengths.
- */
-import type { ReactNode } from "react";
+/** The product brand and installation paths, followed by its platform claims, catalogues and live app. */
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { useSiteLocale } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
+import { mmspModelsUrl } from "../lib/links";
 import { RELEASE_VERSION } from "../lib/version";
 import { BENCHMARKS, MODEL_PROVIDERS, RSI_TOOLKITS } from "../lib/rsi-stats";
 import {
   DownloadIcon,
   ExternalLinkIcon,
   ModelProviderLogo,
+  AirplaneIcon,
   TerminalIcon,
 } from "../components/icons";
 import { ExternalLink, ExternalLinkScope } from "../components/external-link";
 import { LiveAppFrame } from "../components/live-app-frame";
+import { useVisibleActivity } from "../lib/visible-activity";
 
 /**
  * An entry of a text catalogue row: plain text on the page, no box of its own — the row is a
@@ -56,9 +53,7 @@ function CatalogRow({
         <span className="text-2xl leading-none font-semibold tracking-tight text-brand-600 tabular-nums dark:text-brand-300">
           {count}
         </span>
-        <span className="text-xs font-semibold tracking-wide text-gray-500 dark:text-gray-400">
-          {label}
-        </span>
+        <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">{label}</span>
       </dt>
       {/* Spaced by margin, not `gap`: a gap on the subgrid would override the catalogue's own. */}
       <dd className="mt-2.5 sm:mt-0">
@@ -72,34 +67,96 @@ function CatalogRow({
   );
 }
 
+function HeroWord({ text, variant }: { text: string; variant: "growth" | "reach" }) {
+  return (
+    <span className={`hero-word hero-word-${variant}`}>
+      <span className="hero-word-ink">{text}</span>
+      <span className="hero-word-trace" aria-hidden="true">
+        <span className="hero-word-flight">
+          <span className="hero-word-trail" />
+          <AirplaneIcon className="hero-word-plane" />
+        </span>
+      </span>
+    </span>
+  );
+}
+
+/** The link and its reserved bounds are available while the external artwork loads. */
+function ListingBadge({
+  href,
+  src,
+  name,
+  label,
+}: {
+  href: string;
+  src: string;
+  name: string;
+  label: string;
+}) {
+  const [ready, setReady] = useState(false);
+  return (
+    <ExternalLink
+      href={href}
+      aria-label={label}
+      className="flex min-h-11 min-w-0 flex-1 items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2"
+    >
+      <span className="relative block aspect-[250/54] w-full">
+        {!ready && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 flex items-center justify-center rounded-md border border-gray-300 bg-white text-sm font-semibold text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+          >
+            {name}
+          </span>
+        )}
+        <img
+          alt=""
+          width="250"
+          height="54"
+          src={src}
+          onLoad={() => setReady(true)}
+          onError={() => setReady(false)}
+          className={`absolute inset-0 h-full w-full object-contain ${ready ? "visible" : "invisible"}`}
+        />
+      </span>
+    </ExternalLink>
+  );
+}
+
 export function Hero() {
+  const { locale } = useSiteLocale();
+  const { ref: motion, active } = useVisibleActivity<HTMLParagraphElement>();
   return (
     <section className="relative overflow-hidden">
       <div className="hero-dots pointer-events-none absolute inset-0" aria-hidden="true" />
       <div className="relative mx-auto max-w-6xl px-4 pt-12 pb-12 text-center sm:px-6 sm:pt-24 sm:pb-14">
-        <h1 className="anim-rise flex items-center justify-center gap-2.5 sm:gap-3.5">
+        <h1
+          id="home-top"
+          tabIndex={-1}
+          className="anim-rise flex items-center justify-center gap-2.5 sm:gap-3.5"
+        >
           <img
             src={`${import.meta.env.BASE_URL}penguin-logo.svg`}
             alt=""
             className="h-12 w-12 sm:h-16 sm:w-16"
           />
-          <span className="text-[1.7rem] font-semibold tracking-tight sm:text-4xl">
-            {S.siteName}
-          </span>
+          <span className="text-2xl font-semibold tracking-tight sm:text-4xl">{S.siteName}</span>
         </h1>
 
         <p
-          className="hero-positioning anim-rise mx-auto mt-6 leading-tight font-semibold tracking-[-0.035em] text-balance break-keep [overflow-wrap:break-word]"
+          ref={motion}
+          className={`hero-positioning anim-rise mx-auto mt-6 font-semibold tracking-[-0.035em] text-balance break-keep [overflow-wrap:break-word] ${active ? "" : "hero-motion-paused"}`}
           style={{ animationDelay: "70ms" }}
         >
-          {/* The badge is a superscript on the line's top-right corner, set as type rather than a
-              chip: brand colour, no box. On a phone it sits above the corner instead, inside the
-              column, where the line already reaches the edge. */}
-          <span className="relative inline-block">
-            {S.hero.positioning}
-            <span className="absolute right-0 bottom-full mb-1 text-sm leading-none font-semibold tracking-normal whitespace-nowrap text-brand-600 sm:right-auto sm:bottom-auto sm:top-[0.1em] sm:left-full sm:mb-0 sm:ml-[0.3em] sm:text-[0.42em] dark:text-brand-300">
-              {S.hero.badge}
-            </span>
+          <span className="hero-positioning-clause">
+            {S.hero.positioning.growthLead}
+            <HeroWord text={S.hero.positioning.growth} variant="growth" />
+          </span>
+          {S.hero.positioning.separator}
+          <wbr />
+          <span className="hero-positioning-clause">
+            {S.hero.positioning.reachLead}
+            <HeroWord text={S.hero.positioning.reach} variant="reach" />
           </span>
         </p>
 
@@ -107,7 +164,7 @@ export function Hero() {
           className="hero-automation anim-rise mt-5 leading-6 text-balance break-keep text-gray-600 [overflow-wrap:break-word] sm:leading-8 dark:text-gray-300"
           style={{ animationDelay: "120ms" }}
         >
-          {S.hero.automation}
+          {S.hero.subtitle}
         </p>
 
         <div
@@ -120,7 +177,7 @@ export function Hero() {
           >
             <DownloadIcon className="h-4 w-4" />
             <span>{S.hero.downloadCta}</span>
-            <span className="border-l border-white/25 pl-2 text-xs font-medium text-white/70 tabular-nums dark:border-gray-900/20 dark:text-gray-900/60">
+            <span className="text-xs font-medium text-gray-400 tabular-nums dark:text-gray-600">
               {RELEASE_VERSION}
             </span>
           </Link>
@@ -133,16 +190,36 @@ export function Hero() {
           </Link>
         </div>
 
+        <ExternalLinkScope>
+          <div
+            className="anim-rise mx-auto mt-4 flex max-w-[360px] items-center justify-center gap-2"
+            style={{ animationDelay: "210ms" }}
+          >
+            <ListingBadge
+              href="https://www.producthunt.com/products/penguinharness"
+              src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1202577&theme=light&t=1784804711946"
+              name="Product Hunt"
+              label={S.hero.productHuntBadge}
+            />
+            <ListingBadge
+              href="https://watcha.cn/products/penguinharness"
+              src="https://watcha.cn/api/v2/products/penguinharness/badge?style=1&dark=false"
+              name={S.hero.watcha}
+              label={S.hero.watchaBadge}
+            />
+          </div>
+        </ExternalLinkScope>
+
         <dl
-          className="anim-rise mx-auto mt-10 grid max-w-5xl gap-y-5 sm:mt-12 sm:grid-cols-3 sm:gap-x-6"
+          className="anim-rise mx-auto mt-10 grid max-w-5xl grid-cols-3 gap-x-3 sm:mt-12 sm:gap-x-6"
           style={{ animationDelay: "250ms" }}
         >
           {S.hero.stats.map((stat) => (
             <div key={stat.value} className="min-w-0">
-              <dt className="mx-auto mt-1 max-w-64 text-xs leading-5 text-gray-500 dark:text-gray-400">
+              <dt className="mx-auto mt-1 min-h-8 max-w-64 text-xs leading-4 text-gray-500 sm:min-h-0 sm:leading-5 dark:text-gray-400">
                 {stat.label}
               </dt>
-              <dd className="hero-stat-value mx-auto mt-0.5 text-xl leading-tight font-semibold tracking-tight text-balance text-gray-900 sm:text-[22px] dark:text-gray-100">
+              <dd className="hero-stat-value mx-auto mt-0.5 text-base leading-tight font-semibold tracking-tight text-balance text-gray-900 sm:text-xl dark:text-gray-100">
                 {stat.value}
               </dd>
             </div>
@@ -152,7 +229,7 @@ export function Hero() {
         <ExternalLinkScope>
           <dl className="mx-auto mt-10 grid w-fit max-w-full gap-y-6 sm:mt-12 sm:grid-cols-[max-content_minmax(0,1fr)] sm:gap-x-6 sm:gap-y-4">
             <CatalogRow
-              count={S.hero.supportedModelsCount}
+              count="1000+"
               label={S.hero.supportedModelsLabel}
               delay={300}
               listClassName="gap-x-2 gap-y-1"
@@ -169,13 +246,16 @@ export function Hero() {
                   </ExternalLink>
                 </li>
               ))}
-              <li className="ml-1 text-sm font-medium whitespace-nowrap text-gray-500 dark:text-gray-400">
-                {S.hero.supportedModelsMore}
+              <li className="ml-1">
+                <ExternalLink href={mmspModelsUrl(locale)} className={ENTRY_LINK}>
+                  {S.hero.supportedModelsMore}
+                  <ExternalLinkIcon className="h-3 w-3 text-gray-400 dark:text-gray-500" />
+                </ExternalLink>
               </li>
             </CatalogRow>
 
             <CatalogRow
-              count={String(RSI_TOOLKITS.length)}
+              count="10+"
               label={S.hero.algorithmsLabel}
               delay={340}
               listClassName="gap-x-5 gap-y-1.5"
@@ -195,15 +275,15 @@ export function Hero() {
             </CatalogRow>
 
             <CatalogRow
-              count={String(BENCHMARKS.length)}
+              count="20+"
               label={S.hero.benchmarksLabel}
               delay={380}
               listClassName="gap-x-5 gap-y-1.5"
             >
-              {BENCHMARKS.map((benchmark, index) => (
+              {BENCHMARKS.map((benchmark) => (
                 <li key={benchmark.href}>
                   <ExternalLink href={benchmark.href} className={ENTRY_LINK}>
-                    {S.hero.benchmarkKinds[index]}
+                    {S.hero.benchmarkKinds[benchmark.kind]}
                     <ExternalLinkIcon className="h-3 w-3 text-gray-400 dark:text-gray-500" />
                   </ExternalLink>
                 </li>
@@ -214,7 +294,8 @@ export function Hero() {
 
         <LiveAppFrame
           surface="chat-new"
-          title={S.showcase.start}
+          autoplay="evolution"
+          title={S.live.evolutionFrame}
           className="anim-rise mx-auto mt-14 max-w-6xl text-left sm:mt-16"
         />
       </div>

@@ -1,10 +1,13 @@
 /**
  * 图表: the chart foundation's page — first the primitives every chart draws through, then the
- * current theme's chart tokens, live, then every chart kind the app draws, on fixed demo data
- * so the themes' chart styles compare: the token donut, the ring gauge, the legend in both
- * layouts, the cost trend line, the stacked token bars with their cache-hit curve and legend,
- * the requests-and-success-rate stack, the sparkline at both scales, and the Trace timeline's
- * lanes.
+ * current theme's chart tokens, live, then the basic charts drawn from data (basic-charts.tsx),
+ * then every chart kind the app draws, on fixed demo data so the themes' chart styles compare:
+ * the token donut, the ring gauge, the legend in both layouts, the cost trend line, the stacked
+ * token bars with their cache-hit curve and legend, the requests-and-success-rate stack, the
+ * sparkline at both scales, the Trace timeline's lanes, and the usage bar (usage-bars.tsx). The
+ * demo days include an idle stretch for one agent and a day with no cache traffic, so the rate
+ * lines show their breaks and a lone point; the cost, token and requests charts are inspectable
+ * (Tab, then the arrow keys).
  *
  * Every input a chart receives is built once, at module level or memoized: a chart keeps
  * effects keyed on its data (the timeline re-measures its scroller whenever its groups change),
@@ -21,25 +24,32 @@ import type {
 import { ContextRing, Legend, Ring, Sparkline, TokenDonut } from "@prismshadow/penguin-ui";
 import type { LegendItem, RingSegment, ToneName } from "@prismshadow/penguin-ui";
 import { humanizeTokens } from "../../../../web/src/lib/format";
-import { TimelineChart } from "../../../../web/src/features/traces/timeline-chart";
-import type { TraceHighlight } from "../../../../web/src/features/traces/timeline-chart";
-import { TrendChart } from "../../../../web/src/features/usage/trend-chart";
+import {
+  TimelineChart,
+  type TraceHighlight,
+} from "@prismshadow/penguin-library-trace/web/traces/timeline-chart";
+import { TrendChart } from "@prismshadow/penguin-library-observability/web/usage/trend-chart";
 import {
   RequestsChart,
   TokenBarChart,
   TokenLegend,
-} from "../../../../web/src/features/usage/usage-charts";
-import type { TokenLegendKey } from "../../../../web/src/features/usage/usage-charts";
-import type { EntityCounts } from "../../../../web/src/features/usage/usage-controls";
+} from "@prismshadow/penguin-library-observability/web/usage/usage-charts";
+import type { TokenLegendKey } from "@prismshadow/penguin-library-observability/web/usage/usage-charts";
+import type { EntityCounts } from "../../../../web/src/lib/usage-controls";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
+import { BasicCharts } from "./basic-charts";
 import { ChartPrimitives } from "./chart-primitives";
 import { ChartTokenTable } from "./chart-tokens";
+import { UsageBars } from "./usage-bars";
 
 /** Fourteen days ending on a fixed date, so the charts are the same on every visit. */
 const DAY_COSTS = [
   0.41, 0.63, 0.22, 0.98, 1.24, 0.77, 0.15, 0.09, 0.88, 1.43, 1.02, 0.56, 0.71, 0.93,
 ];
+
+/** The day the demo records output but no cache traffic: the hit-rate curve breaks there. */
+const NO_CACHE_DAY = 7;
 
 function daySeries(): UsageSeriesPoint[] {
   const end = Date.UTC(2026, 8, 28);
@@ -47,8 +57,9 @@ function daySeries(): UsageSeriesPoint[] {
     const date = new Date(end - (DAY_COSTS.length - 1 - index) * 86_400_000);
     const requests = Math.round(cost * 40) + 3;
     const output = Math.round(cost * 30_000);
-    const cacheRead = output * 6;
-    const cacheWrite = Math.round(output * 0.8);
+    const cached = index !== NO_CACHE_DAY;
+    const cacheRead = cached ? output * 6 : 0;
+    const cacheWrite = cached ? Math.round(output * 0.8) : 0;
     return {
       bucket: date.toISOString().slice(0, 10),
       cacheRead,
@@ -65,6 +76,9 @@ function daySeries(): UsageSeriesPoint[] {
 
 const SERIES: UsageSeriesPoint[] = daySeries();
 
+/** Days the second agent sits idle: its rate line breaks there, and the day between is a point. */
+const IDLE_DAYS = new Set([5, 7]);
+
 /** The day series split between two agents, the first taking the larger share. */
 function agentCounts(
   series: readonly UsageSeriesPoint[],
@@ -72,7 +86,9 @@ function agentCounts(
 ): EntityCounts[] {
   const shares = [0.6, 0.4];
   return shares.map((share, entity) => {
-    const requests = series.map((point) => Math.round(point.requests * share));
+    const requests = series.map((point, day) =>
+      entity === 1 && IDLE_DAYS.has(day) ? 0 : Math.round(point.requests * share),
+    );
     return {
       label: labels[entity] ?? `agent-${entity + 1}`,
       requests,
@@ -239,6 +255,9 @@ export function ChartsBoard() {
       <Part title={t.parts.tokens} hint={t.parts.tokensHint}>
         <ChartTokenTable />
       </Part>
+      <Part title={t.basic.part} hint={t.basic.partHint}>
+        <BasicCharts />
+      </Part>
       <Part title={t.parts.charts} hint={t.parts.chartsHint}>
         <BoardGroup title={t.donut} aside={t.donutHint}>
           <div className="lib-row">
@@ -297,18 +316,23 @@ export function ChartsBoard() {
         </BoardGroup>
         <BoardGroup title={t.trend} aside={t.trendHint}>
           <div className="lib-box p-3">
-            <TrendChart series={SERIES} granularity="day" />
+            <TrendChart label={t.trend} series={SERIES} granularity="day" />
           </div>
         </BoardGroup>
         <BoardGroup title={t.tokens} aside={t.tokensHint}>
           <div className="lib-box p-3">
-            <TokenBarChart series={SERIES} granularity="day" legend={legend} />
+            <TokenBarChart label={t.tokens} series={SERIES} granularity="day" legend={legend} />
             <TokenLegend active={legend} onHover={setLegend} />
           </div>
         </BoardGroup>
         <BoardGroup title={t.requests} aside={t.requestsHint}>
           <div className="lib-box p-3">
-            <RequestsChart series={SERIES} entities={entities} granularity="day" />
+            <RequestsChart
+              label={t.requests}
+              series={SERIES}
+              entities={entities}
+              granularity="day"
+            />
           </div>
         </BoardGroup>
         <BoardGroup title={t.activity} aside={t.activityHint}>
@@ -344,6 +368,7 @@ export function ChartsBoard() {
             />
           </div>
         </BoardGroup>
+        <UsageBars />
       </Part>
     </div>
   );
