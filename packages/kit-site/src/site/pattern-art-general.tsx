@@ -213,7 +213,7 @@ function AlertCard({ title, body, children, className }: { title: string; body?:
   return (
     <div className={cn(dialogSurface, "flex w-full max-w-72 flex-col gap-2 rounded-xl p-3 text-xs", className)}>
       <span className="text-sm font-medium text-pretty">{title}</span>
-      {body ? <span className="text-muted-foreground text-pretty break-keep">{body}</span> : null}
+      {body ? <span className="text-muted-foreground text-pretty">{body}</span> : null}
       {children}
     </div>
   )
@@ -240,7 +240,7 @@ function FormsHero() {
           </Pinned>
           <Input aria-invalid defaultValue="or-v1-8f2c" tabIndex={-1} readOnly lang="en" />
           <Pinned n={2} depth={1}>
-            <FieldError className="break-keep text-pretty">
+            <FieldError className="text-pretty">
               {t("This key is missing ", "密钥开头缺少 ")}<code className="font-mono">sk-</code>{t(" at the start. Copy the whole key from the OpenRouter console.", "。请从 OpenRouter 控制台复制完整的密钥。")}
             </FieldError>
           </Pinned>
@@ -273,7 +273,7 @@ function PortField({ error }: { error: string }) {
       <Field>
         <FieldLabel>{t("Port", "端口")}</FieldLabel>
         <Input aria-invalid defaultValue="80800" tabIndex={-1} readOnly />
-        <FieldError className="break-keep text-pretty">{error}</FieldError>
+        <FieldError className="text-pretty">{error}</FieldError>
       </Field>
     </Panel>
   )
@@ -1586,7 +1586,7 @@ function PlanTip({ className }: { className?: string }) {
   const t = useT()
   return (
     <div className={cn(floating, "flex w-60 flex-col gap-2 rounded-lg p-3 text-xs", className)}>
-      <span className="text-pretty break-keep">
+      <span className="text-pretty">
         {t("In plan mode the agent proposes a plan before it edits files.", "在计划模式下，Agent 会先提出计划，再修改文件。")}
       </span>
       <span className="flex items-center justify-between gap-2">
@@ -1817,7 +1817,7 @@ function KeyError({ cut }: { cut?: boolean }) {
       <Field>
         <FieldLabel>{t("API key", "API 密钥")}</FieldLabel>
         <Input aria-invalid defaultValue="sk-or-v1-8f2c" tabIndex={-1} readOnly lang="en" />
-        <FieldError className={cut ? "truncate" : "break-keep text-pretty"}>{text}</FieldError>
+        <FieldError className={cut ? "truncate" : "text-pretty"}>{text}</FieldError>
       </Field>
     </Panel>
   )
