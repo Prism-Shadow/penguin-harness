@@ -219,6 +219,26 @@
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
 
+  /* A focusable scroller (a table, an attachment row) draws its focus ring as an inset outline,
+     which the fade mask would also fade at the edge it can scroll toward. While focused, the
+     outermost --scroll-fade-ring band (default 2px, the ring's width) is added back to the mask,
+     so the ring is whole. */
+  &:focus-visible {
+    -webkit-mask-image: var(--scroll-fade-mask, var(--scroll-fade-block)), var(--_scroll-fade-frame), var(--_scroll-fade-frame),
+      var(--_scroll-fade-frame), var(--_scroll-fade-frame);
+    mask-image: var(--scroll-fade-mask, var(--scroll-fade-block)), var(--_scroll-fade-frame), var(--_scroll-fade-frame),
+      var(--_scroll-fade-frame), var(--_scroll-fade-frame);
+    --_scroll-fade-frame: linear-gradient(#000, #000);
+    -webkit-mask-size: 100% 100%, 100% var(--scroll-fade-ring, 2px), 100% var(--scroll-fade-ring, 2px),
+      var(--scroll-fade-ring, 2px) 100%, var(--scroll-fade-ring, 2px) 100%;
+    mask-size: 100% 100%, 100% var(--scroll-fade-ring, 2px), 100% var(--scroll-fade-ring, 2px),
+      var(--scroll-fade-ring, 2px) 100%, var(--scroll-fade-ring, 2px) 100%;
+    -webkit-mask-position: 0 0, 0 0, 0 100%, 0 0, 100% 0;
+    mask-position: 0 0, 0 0, 0 100%, 0 0, 100% 0;
+    -webkit-mask-composite: source-over;
+    mask-composite: add;
+  }
+
   @supports (animation-timeline: scroll()) {
     animation:
       scroll-fade-reveal-t 1ms ease-in-out,
@@ -267,6 +287,26 @@
   mask-composite: intersect;
   -webkit-mask-repeat: no-repeat;
   mask-repeat: no-repeat;
+
+  /* A focusable scroller (a table, an attachment row) draws its focus ring as an inset outline,
+     which the fade mask would also fade at the edge it can scroll toward. While focused, the
+     outermost --scroll-fade-ring band (default 2px, the ring's width) is added back to the mask,
+     so the ring is whole. */
+  &:focus-visible {
+    -webkit-mask-image: var(--scroll-fade-mask, var(--scroll-fade-inline)), var(--_scroll-fade-frame), var(--_scroll-fade-frame),
+      var(--_scroll-fade-frame), var(--_scroll-fade-frame);
+    mask-image: var(--scroll-fade-mask, var(--scroll-fade-inline)), var(--_scroll-fade-frame), var(--_scroll-fade-frame),
+      var(--_scroll-fade-frame), var(--_scroll-fade-frame);
+    --_scroll-fade-frame: linear-gradient(#000, #000);
+    -webkit-mask-size: 100% 100%, 100% var(--scroll-fade-ring, 2px), 100% var(--scroll-fade-ring, 2px),
+      var(--scroll-fade-ring, 2px) 100%, var(--scroll-fade-ring, 2px) 100%;
+    mask-size: 100% 100%, 100% var(--scroll-fade-ring, 2px), 100% var(--scroll-fade-ring, 2px),
+      var(--scroll-fade-ring, 2px) 100%, var(--scroll-fade-ring, 2px) 100%;
+    -webkit-mask-position: 0 0, 0 0, 0 100%, 0 0, 100% 0;
+    mask-position: 0 0, 0 0, 0 100%, 0 0, 100% 0;
+    -webkit-mask-composite: source-over;
+    mask-composite: add;
+  }
 
   @supports (animation-timeline: scroll()) {
     animation:
