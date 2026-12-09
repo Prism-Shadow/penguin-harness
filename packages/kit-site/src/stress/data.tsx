@@ -93,7 +93,7 @@ const normal = {
     usage: { title: "模型用量", description: "本周，所有会话。", total: 1840000, unit: "Token", action: "详情", footer: "每周一 00:00 重置。" },
     approval: {
       title: "运行 Shell 命令？",
-      description: "智能体想在 penguin-harness 中运行这条命令。",
+      description: "Agent 想在 penguin-harness 中运行这条命令。",
       command: "pnpm --filter @prismshadow/penguin-kit test -- --update",
       deny: "拒绝",
       allow: "允许一次",

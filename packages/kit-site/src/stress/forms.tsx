@@ -83,7 +83,7 @@ const normal = {
   zh: {
     sections: { text: "文本输入", groups: "输入组", choices: "开关、复选框和单选", sliders: "滑块" },
     name: { label: "机器名称", value: "build-box-02", description: "显示在会话列表中。" },
-    dir: { label: "工作目录", value: "~/Developer/penguin-harness", description: "智能体从这里开始工作。" },
+    dir: { label: "工作目录", value: "~/Developer/penguin-harness", description: "Agent 从这里开始工作。" },
     key: { label: "API 密钥", value: "sk-ant-api03-…f3a9", error: "此密钥已被吊销，请粘贴新的密钥。" },
     email: { label: "通知邮箱", placeholder: "you@example.com", error: "请输入邮箱地址。" },
     prompt: {
@@ -94,10 +94,10 @@ const normal = {
     disabled: { label: "模型", value: "Claude Opus 5.5", description: "由你的组织设置。" },
     search: { placeholder: "搜索会话…", results: "12 条结果" },
     url: { label: "网关地址", prefix: "https://", value: "penguin.ooo", suffix: ".com" },
-    composer: { placeholder: "让智能体修改点什么…", attach: "附件", send: "发送", hint: "⌘↵ 发送" },
+    composer: { placeholder: "让 Agent 修改点什么…", attach: "附件", send: "发送", hint: "⌘↵ 发送" },
     permissions: {
       legend: "权限",
-      description: "智能体无需询问即可执行的操作。",
+      description: "Agent 无需询问即可执行的操作。",
       items: [
         { label: "读取项目中的文件", description: "始终允许。", on: true },
         { label: "运行 Shell 命令", description: "每条命令运行前都会询问。", on: false },
@@ -192,7 +192,7 @@ const worst: Record<"en" | "zh", Copy> = {
     url: { label: "网关地址", prefix: "https://", value: "northwind-industries-holdings-agent-gateway.internal.example.com/v1/sessions", suffix: ".example.com" },
     composer: { placeholder: "把 packages/web 里的所有设置表单改成新的 Field 组件，并保证测试全部通过…", attach: "添加文件或文件夹", send: "发送", hint: "⌘↵ 发送，⇧↵ 换行" },
     permissions: {
-      legend: "在 gpu-runner-eu-central-1-spot-instance-7f3a9c 上运行的智能体的权限",
+      legend: "在 gpu-runner-eu-central-1-spot-instance-7f3a9c 上运行的 Agent 的权限",
       description: "",
       items: [
         { label: `读取 ${PATH} 下的文件`, description: "", on: true },
@@ -210,7 +210,7 @@ const worst: Record<"en" | "zh", Copy> = {
       items: [
         { value: "ask", label: "问", description: "" },
         { value: "edits", label: "允许直接编辑 packages/kit/src/components 下的文件，但运行任何 Shell 命令前都要询问", description: PATH },
-        { value: "all", label: "🚨 全部允许", description: "仅用于可信且有沙箱的机器。智能体可以推送、部署，并在每个会话中消耗多达 1,234,567 个 Token。" },
+        { value: "all", label: "🚨 全部允许", description: "仅用于可信且有沙箱的机器。Agent 可以推送、部署，并在每个会话中消耗多达 1,234,567 个 Token。" },
       ],
     },
     sliders: [

@@ -69,7 +69,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
   { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "markdown", "diff", "log-view", "code-editor", "mermaid", "math-formula", "html-preview", "find-bar", "editable-text", "citation", "qr-code", "video", "emoji-picker"] },
   {
     id: "chat",
-    title: { en: "Chat and agent", zh: "对话与智能体" },
+    title: { en: "Chat and agent", zh: "对话与 Agent" },
     slugs: ["message-scroller", "message", "bubble", "prompt-input", "attachment", "reasoning", "tool", "confirmation", "trace", "plan", "questionnaire", "marker", "suggestions", "context-usage", "model-selector", "subagent-chip", "changes", "chat-header"],
   },
   // app shell build-out (Section and TabBar belong under Navigation and layout, FloatingPanel under
