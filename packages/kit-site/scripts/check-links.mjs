@@ -4,19 +4,25 @@
  *
  *   node packages/kit-site/scripts/check-links.mjs
  *
- * Scans every MDX page under src/content and the site's own TSX (src/main.tsx, src/site, src/pages,
- * src/cards) for internal links: `](/…)`, `href="/…"`, `to="/…"` and `{ to: "/…" }` objects. Code fences and inline code in
- * MDX are skipped, since they show code rather than link. Demos (src/examples) are skipped too: their
- * hrefs are sample data.
+ * Scans every MDX page under src/content and the site's own TS/TSX (src/main.tsx, src/site,
+ * src/pages, src/cards) for internal links: Markdown `](…)` links, reference definitions
+ * (`[r]: /…`), `href` / `to` attributes in double or single quotes or `{"…"}` braces, and
+ * `to:` / `href:` / `url:` / `path:` keys in objects. Code fences and inline code in MDX are skipped,
+ * since they show code rather than link. Demos (src/examples) are skipped too: their hrefs are
+ * sample data.
  *
- * The real routes come from the `<Route path>` list in src/main.tsx. A route with a parameter is
- * expanded from the files that serve it (see `collections`), and every file under public/ is a route
- * of its own. A `#hash` or `?query` is ignored. Exits 1 when any link misses, printing
- * `file:line: /target`.
+ * A relative MDX link (`./x`, `x`, `../x`) is resolved against the page's own URL. The real routes
+ * come from the `<Route path>` list in src/main.tsx. A route with a parameter is expanded from the
+ * files that serve it (see `collections`), and every file under public/ is a route of its own. A
+ * `?query` is ignored. A `#hash` (same page or another page) must name a heading id of the target
+ * MDX page, computed with the site's own slugger (src/site/slug.ts); a hash on a non-MDX page is
+ * not checked. Exits 1 when any link misses, printing `file:line: target`.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { createSlugger } from "../src/site/slug.ts";
 
 const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const src = path.join(site, "src");
@@ -65,27 +71,71 @@ for (const f of walk(pub)) routes.add("/" + path.relative(pub, f).split(path.sep
 const files = [
   ...walk(path.join(src, "content")).filter((f) => f.endsWith(".mdx")),
   path.join(src, "main.tsx"),
-  ...["site", "pages", "cards"].flatMap((d) => walk(path.join(src, d))).filter((f) => f.endsWith(".tsx")),
+  ...["site", "pages", "cards"].flatMap((d) => walk(path.join(src, d))).filter((f) => /\.tsx?$/.test(f)),
 ];
 
 // Blank out code (keeping newlines, so line numbers hold) before looking for links.
 const blank = (s) => s.replace(/[^\n]/g, " ");
-const stripCode = (s) =>
-  s.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, blank).replace(/`[^`\n]*`/g, blank);
+const stripFences = (s) => s.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, blank);
+const stripCode = (s) => stripFences(s).replace(/`[^`\n]*`/g, blank);
 
-const linkRes = [/\]\((\/[^)\s]*)/g, /\bhref="(\/[^"]*)"/g, /\bto="(\/[^"]*)"/g, /\b(?:to|href):\s*"(\/[^"]*)"/g];
+// The URL an MDX page is served at, and the heading ids it renders.
+const contentDir = path.join(src, "content");
+function pageUrl(file) {
+  const rel = path.relative(contentDir, file).split(path.sep).join("/").replace(/(\.zh)?\.mdx$/, "");
+  if (rel.startsWith("components/")) return `/docs/components/${rel.slice("components/".length)}`;
+  return rel === "docs/index" ? "/docs" : `/${rel}`;
+}
+/** The heading text as the rendered page has it: inline code kept, link targets and emphasis dropped. */
+const headingText = (s) =>
+  s
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|__|\*|_)(\S[\s\S]*?)\1/g, "$2")
+    .replace(/\\(.)/g, "$1")
+    .trim();
+const anchors = new Map(); // page URL → Set of heading ids (every language of the page)
+for (const file of files.filter((f) => f.endsWith(".mdx"))) {
+  const url = pageUrl(file);
+  const ids = anchors.get(url) ?? new Set();
+  const slug = createSlugger();
+  for (const m of stripFences(fs.readFileSync(file, "utf8")).matchAll(/^(#{2,3})\s+(.+?)\s*#*\s*$/gm)) ids.add(slug(headingText(m[2])));
+  anchors.set(url, ids);
+}
+
+const q = `(?:"([^"]*)"|'([^']*)')`;
+const linkRes = [
+  /\]\(([^)\s]+)/g, // [text](target)
+  /^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)/gm, // [ref]: target
+  new RegExp(`\\b(?:href|to)=\\{?${q}`, "g"), // href="…", href='…', href={"…"}
+  new RegExp(`\\b(?:to|href|url|path):\\s*${q}`, "g"), // { to: "…" }, { url: '…' }
+];
+const external = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
 const problems = [];
 let count = 0;
 for (const file of files) {
+  const mdx = file.endsWith(".mdx");
   let text = fs.readFileSync(file, "utf8");
-  if (file.endsWith(".mdx")) text = stripCode(text);
+  if (mdx) text = stripCode(text);
+  const base = mdx ? pageUrl(file) : null;
   for (const re of linkRes) {
     for (const m of text.matchAll(re)) {
+      const raw = m.slice(1).find((x) => x !== undefined);
+      if (!raw || external.test(raw)) continue;
+      // Outside MDX only absolute and #hash links are links; other strings are data (route params, ids).
+      if (!mdx && !raw.startsWith("/") && !raw.startsWith("#")) continue;
+      if (!mdx && raw.startsWith("#")) continue;
       count++;
-      const target = m[1].replace(/[?#].*$/, "").replace(/(.)\/$/, "$1") || "/";
-      if (routes.has(target)) continue;
       const line = text.slice(0, m.index).split("\n").length;
-      problems.push(`${path.relative(site, file)}:${line}: ${m[1]}`);
+      const miss = (why) => problems.push(`${path.relative(site, file)}:${line}: ${raw}${why ? ` (${why})` : ""}`);
+      const resolved = new URL(raw, `http://site${base ?? "/"}`);
+      const target = decodeURI(resolved.pathname).replace(/(.)\/$/, "$1") || "/";
+      if (!routes.has(target)) {
+        miss(raw.startsWith("/") ? "" : `resolves to ${target}`);
+        continue;
+      }
+      const hash = decodeURIComponent(resolved.hash.slice(1));
+      if (hash && anchors.has(target) && !anchors.get(target).has(hash)) miss(`no heading #${hash} on ${target}`);
     }
   }
 }
