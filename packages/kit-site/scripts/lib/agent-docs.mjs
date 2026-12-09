@@ -155,7 +155,9 @@ export async function loadSite() {
 export const mdRoute = (route) => `${route}.md`
 
 /** Rewrites a site link (`/docs/x#h`) to its Markdown variant on `origin`; other links are kept. */
-function rewriteLink(href, origin) {
+function rewriteLink(href, origin, link) {
+  const mapped = link?.(href)
+  if (mapped) return mapped
   const m = href.match(/^(\/docs(?:\/[\w/-]*)?)(#[\w-]*)?$/)
   if (!m) return href.startsWith("/") ? `${origin}${href}` : href
   return `${origin}${mdRoute(m[1].replace(/\/$/, ""))}${m[2] ?? ""}`
@@ -215,7 +217,7 @@ export function exampleSource(name) {
  * MDX body → Markdown. `examples: "inline"` puts each preview's source in a fence (the page .md
  * variants); `"omit"` drops previews (the skill, which links the page instead).
  */
-export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrings } = {}) {
+export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrings, link } = {}) {
   const out = []
   let step = 0
   for (const chunk of splitFences(body)) {
@@ -238,7 +240,7 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
       )
       return ["| Key | en | zh |", "|---|---|---|", ...rows].join("\n")
     })
-    text = text.replace(/<Image\b([\s\S]*?)\/>/g, (_, a) => `![${attr(a, "alt") ?? ""}](${rewriteLink(attr(a, "src") ?? "", origin)})`)
+    text = text.replace(/<Image\b([\s\S]*?)\/>/g, (_, a) => `![${attr(a, "alt") ?? ""}](${rewriteLink(attr(a, "src") ?? "", origin, link)})`)
     text = text.replace(/<Callout\b([^>]*)>([\s\S]*?)<\/Callout>/g, (_, a, inner) => {
       const title = attr(a, "title")
       const lines = [...(title ? [`**${title}**`, ""] : []), ...inner.trim().split("\n")]
@@ -249,7 +251,7 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
     // Any other JSX element outside code: keep its text, drop the tags.
     text = text.replace(/<\/?[A-Z][\w.]*\b[^>]*?\/?>/g, "")
     text = text.replace(/^(#{1,6} .*?)\s*\\\{#[\w-]+\\\}\s*$/gm, "$1")
-    text = text.replace(/\]\((\/[^)\s]*)\)/g, (_, href) => `](${rewriteLink(href, origin)})`)
+    text = text.replace(/\]\((\/[^)\s]*)\)/g, (_, href) => `](${rewriteLink(href, origin, link)})`)
     out.push(text)
   }
   return out
@@ -259,14 +261,14 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
 }
 
 /** One page as a Markdown document: title, description, the page URL and the body. */
-export function pageMarkdown(page, { origin = "", lang = "en", kitStrings } = {}) {
+export function pageMarkdown(page, { origin = "", lang = "en", kitStrings, link } = {}) {
   const src = lang === "zh" && page.zhSrc ? page.zhSrc : page.src
   const { data, body } = parseFrontmatter(src)
   const title = lang === "zh" && data.titleZh ? data.titleZh : data.title
   const head = [`# ${title}`, "", data.description ? `${data.description}\n` : ""]
   const links = data.links ? Object.entries(data.links).map(([k, v]) => `- ${k === "doc" ? "Base UI docs" : k === "api" ? "Base UI API reference" : k}: ${v}`) : []
   if (links.length) head.push(links.join("\n"), "")
-  return `${head.join("\n").trimEnd()}\n\n${mdxToMarkdown(body, { origin, kitStrings })}\n`
+  return `${head.join("\n").trimEnd()}\n\n${mdxToMarkdown(body, { origin, kitStrings, link })}\n`
 }
 
 /** The `##` sections of an MDX body: [{ heading, text }], text without the heading line. */
