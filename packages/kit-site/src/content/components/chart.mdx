@@ -524,6 +524,33 @@ const chartConfig = {
 
 This will use `Chrome` and `Safari` for the legend names.
 
+## Sparklines
+
+A sparkline is a series as one small line beside its number, with no axes, grid or tooltip: the number is the value, the line only its ups and downs. It is an ordinary `LineChart` or `AreaChart` in a small `ChartContainer` (`aspect-auto` and a fixed height), with a hidden `YAxis` that sets the scale: `["dataMin", "dataMax"]` to fill the box with the range (a score), `[0, "dataMax"]` to measure from zero (a count). Hide it from screen readers with `aria-hidden`, since the number beside it says what it means. See [the sparkline recipes](/charts/sparkline).
+
+```tsx fragment
+<ChartContainer config={chartConfig} className="aspect-auto h-10 w-28" aria-hidden>
+  <LineChart data={data} margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
+    <YAxis hide domain={["dataMin", "dataMax"]} />
+    <Line isAnimationActive={false} dataKey="value" type="monotone" stroke="var(--color-value)" strokeWidth={1.5} dot={false} />
+  </LineChart>
+</ChartContainer>
+```
+
+## Scatter
+
+A scatter chart puts each item at two values: a `ScatterChart` with two `type="number"` axes and one `Scatter` per series, colored from the config like any other series. See [the scatter recipes](/charts/scatter).
+
+```tsx fragment
+<ScatterChart accessibilityLayer>
+  <CartesianGrid />
+  <XAxis type="number" dataKey="prompt" name="Prompt" unit="k" />
+  <YAxis type="number" dataKey="latency" name="Seconds" unit="s" />
+  <ChartTooltip content={<ChartTooltipContent hideLabel />} />
+  <Scatter isAnimationActive={false} name="fast" data={fast} fill="var(--color-fast)" />
+</ScatterChart>
+```
+
 ## Accessibility
 
 You can turn on the `accessibilityLayer` prop to add an accessible layer to your chart.

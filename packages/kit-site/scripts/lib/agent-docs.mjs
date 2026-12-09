@@ -297,6 +297,8 @@ const CHART_TYPES = [
   ["pie", "Pie charts"],
   ["radar", "Radar charts"],
   ["radial", "Radial charts"],
+  ["scatter", "Scatter charts"],
+  ["sparkline", "Sparklines"],
   ["tooltip", "Tooltips"],
 ]
 
@@ -309,7 +311,7 @@ const tsxFiles = (dir) =>
 
 /** The site's own pages that are not MDX, with their Markdown variants. */
 export const SITE_PAGES = [
-  { route: "/charts", title: "Charts", description: "Every chart recipe (area, bar, line, pie, donut, radar, radial, tooltips), each with its full source." },
+  { route: "/charts", title: "Charts", description: "Every chart recipe (area, bar, line, pie, donut, radar, radial, scatter, sparkline, tooltips), each with its full source." },
   { route: "/blocks", title: "Blocks", description: "Whole screens built from the kit (chat, dashboard, settings, files, login…), each with its full source." },
   { route: "/colors", title: "Colors", description: "Every color token by family, with its role and its light and dark values." },
 ]
