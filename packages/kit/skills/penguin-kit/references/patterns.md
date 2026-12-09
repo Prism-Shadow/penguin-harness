@@ -657,7 +657,7 @@ One machine failed; the other two still show.
 One failed part takes the whole page down.
 **Do**
 
-The message waits and says when it will go.
+Once back online, the queued message goes on its own.
 **Don’t**
 
 The message failed, and nothing will send it again.

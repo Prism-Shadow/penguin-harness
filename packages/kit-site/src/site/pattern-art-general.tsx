@@ -726,7 +726,16 @@ function Sent({ children, note }: { children?: React.ReactNode; note?: React.Rea
   )
 }
 
-function OfflineSession({ banner = true, lost, short }: { banner?: boolean; lost?: boolean; short?: boolean }) {
+function OfflineSession({
+  banner = true,
+  lost,
+  delivered,
+}: {
+  banner?: boolean
+  lost?: boolean
+  /** Back online: the queued message has gone out on its own and the agent has answered it. */
+  delivered?: boolean
+}) {
   const t = useT()
   return (
     <Panel>
@@ -734,7 +743,7 @@ function OfflineSession({ banner = true, lost, short }: { banner?: boolean; lost
         <AlertBanner variant="warning">
           <WifiOffIcon />
           <AlertDescription className="break-keep">
-            {short ? t("You’re offline.", "你已离线。") : t("You’re offline. Messages you send now are queued and sent when you reconnect.", "你已离线。现在发送的消息会先排队，重新连接后再发出。")}
+            {t("You’re offline. Messages you send now are queued and sent when you reconnect.", "你已离线。现在发送的消息会先排队，重新连接后再发出。")}
           </AlertDescription>
         </AlertBanner>
       ) : null}
@@ -751,6 +760,11 @@ function OfflineSession({ banner = true, lost, short }: { banner?: boolean; lost
           >
             {t("Open a pull request for it", "为它开一个 PR")}
           </Sent>
+        ) : delivered ? (
+          <>
+            <Sent>{t("Open a pull request for it", "为它开一个 PR")}</Sent>
+            <span className="text-sm text-pretty">{t("Opened #482.", "已开 #482。")}</span>
+          </>
         ) : (
           <Sent
             note={
@@ -894,7 +908,7 @@ const degradedArt: Record<string, () => React.ReactNode> = {
       </Panel>
     )
   },
-  "degraded-queued": () => <OfflineSession short />,
+  "degraded-queued": () => <OfflineSession banner={false} delivered />,
   "degraded-lost": () => <OfflineSession banner={false} lost />,
   "degraded-cause": () => <ProviderSessions banner="named" />,
   "degraded-vague": () => <ProviderSessions banner="vague" />,
