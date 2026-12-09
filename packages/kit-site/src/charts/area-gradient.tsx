@@ -41,8 +41,9 @@ export default function ChartAreaGradient() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Area Chart - Gradient</CardTitle>
-        <CardDescription>Sessions run in the last 6 months</CardDescription>
+        <CardTitle>Sessions and approvals</CardTitle>
+        {/* copy-ignore-next-line 41: every chart in the gallery plots the same six months */}
+        <CardDescription>Per month, last 6 months</CardDescription>
       </CardHeader>
       <CardContent>
         <ChartContainer config={chartConfig}>
@@ -87,9 +88,8 @@ export default function ChartAreaGradient() {
       </CardContent>
       <CardFooter className="flex-col items-start gap-1 text-sm">
         <div className="flex items-center gap-2 leading-none font-medium">
-          Trending up by 5.2% this month <TrendingUpIcon className="size-4" />
+          Up 5.2% on last month <TrendingUpIcon className="size-4" />
         </div>
-        <div className="text-muted-foreground leading-none">January – June 2026</div>
       </CardFooter>
     </Card>
   )

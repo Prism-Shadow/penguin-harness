@@ -37,8 +37,8 @@ export default function ChartLineDots() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Line Chart - Dots</CardTitle>
-        <CardDescription>Sessions run in the last 6 months</CardDescription>
+        <CardTitle>Sessions per month</CardTitle>
+        <CardDescription>Last 6 months</CardDescription>
       </CardHeader>
       <CardContent>
         <ChartContainer config={chartConfig}>
@@ -65,9 +65,8 @@ export default function ChartLineDots() {
       </CardContent>
       <CardFooter className="flex-col items-start gap-1 text-sm">
         <div className="flex items-center gap-2 leading-none font-medium">
-          Trending up by 5.2% this month <TrendingUpIcon className="size-4" />
+          Up 5.2% on last month <TrendingUpIcon className="size-4" />
         </div>
-        <div className="text-muted-foreground leading-none">January – June 2026</div>
       </CardFooter>
     </Card>
   )

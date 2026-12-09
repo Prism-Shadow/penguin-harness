@@ -55,8 +55,8 @@ export default function ChartPieLabel() {
   return (
     <Card>
       <CardHeader className="items-center pb-0 text-center">
-        <CardTitle>Pie Chart - Label</CardTitle>
-        <CardDescription>Sessions run in the last 6 months</CardDescription>
+        <CardTitle>Sessions by model</CardTitle>
+        <CardDescription>Last 6 months</CardDescription>
       </CardHeader>
       <CardContent className="flex-1 pb-0">
         <ChartContainer config={chartConfig} className="[&_.recharts-pie-label-text]:fill-foreground mx-auto aspect-square max-h-[250px] pb-0">
@@ -68,9 +68,8 @@ export default function ChartPieLabel() {
       </CardContent>
       <CardFooter className="flex-col gap-1 text-sm">
         <div className="flex items-center gap-2 leading-none font-medium">
-          Trending up by 5.2% this month <TrendingUpIcon className="size-4" />
+          Up 5.2% on last month <TrendingUpIcon className="size-4" />
         </div>
-        <div className="text-muted-foreground leading-none">Sessions by model, January – June 2026</div>
       </CardFooter>
     </Card>
   )

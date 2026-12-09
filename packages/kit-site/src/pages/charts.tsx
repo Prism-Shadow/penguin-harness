@@ -37,8 +37,8 @@ import { usePrefs, type Lang } from "../site/prefs"
  * (`/charts/<type>`), the type's interactive chart across the page, then a grid of variants. Each
  * variant is one self-contained file under src/charts (`<type>-<variant>.tsx`) exporting the chart
  * as its default, a `title` and a `description`; the grid reads them by globbing, so a new file
- * appears with no registration. The charts are English; unlike the component demos
- * (src/examples/zh.json) they are not translated yet.
+ * appears with no registration. Like the component demos, a chart speaks the site language: the
+ * `?zh` import is the same file with its copy swapped for the Chinese in src/examples/zh.json.
  */
 
 interface ChartModule {
@@ -48,13 +48,19 @@ interface ChartModule {
 }
 
 const modules = import.meta.glob<ChartModule>("../charts/*.tsx", { eager: true })
+const modulesZh = import.meta.glob<ChartModule>("../charts/*.tsx", { eager: true, query: "?zh" })
 const sources = import.meta.glob<string>("../charts/*.tsx", { eager: true, query: "?raw", import: "default" })
 
 const isPlain = (n: string) => /-(default|simple)$/.test(n)
 const name = (p: string) => p.replace(/^.*\//, "").replace(/\.tsx$/, "")
 
 const charts = Object.entries(modules)
-  .map(([p, m]) => ({ name: name(p), Comp: m.default, title: m.title ?? name(p), source: sources[p] ?? "" }))
+  .map(([p, m]) => ({
+    name: name(p),
+    Comp: { en: m.default, zh: modulesZh[p]?.default ?? m.default } satisfies Record<Lang, React.ComponentType>,
+    title: m.title ?? name(p),
+    source: sources[p] ?? "",
+  }))
   // The plain chart of each type leads its grid, as on ui.shadcn.com; the variants follow by name.
   .sort((a, b) => Number(isPlain(b.name)) - Number(isPlain(a.name)) || a.name.localeCompare(b.name))
 
@@ -73,7 +79,7 @@ const TYPES: { id: string; icon: LucideIcon; label: Record<Lang, string>; one: R
 const STRINGS = {
   en: {
     title: "Charts for agent dashboards",
-    lead: "Ready-to-use charts built from the kit's Chart and Recharts, in the kit's chart colors. Copy one into your app.",
+    lead: "Built on Recharts, in the kit's chart colors.",
     browse: "Browse Charts",
     docs: "Documentation",
     types: "Chart types",
@@ -83,7 +89,7 @@ const STRINGS = {
   },
   zh: {
     title: "为 Agent 仪表盘准备的图表",
-    lead: "用组件库的 Chart 和 Recharts 搭好的图表，使用组件库的图表配色，复制即可放进你的应用。",
+    lead: "基于 Recharts，使用组件库的图表配色。",
     browse: "浏览图表",
     docs: "文档",
     types: "图表类型",
@@ -154,6 +160,7 @@ function ChartCell({ chart, type }: { chart: (typeof charts)[number]; type: (typ
   const t = STRINGS[lang]
   const [copied, setCopied] = React.useState(false)
   const Icon = type.icon
+  const Comp = chart.Comp[lang]
   const copy = async () => {
     await navigator.clipboard.writeText(chart.source)
     setCopied(true)
@@ -189,8 +196,8 @@ function ChartCell({ chart, type }: { chart: (typeof charts)[number]; type: (typ
           </SheetContent>
         </Sheet>
       </div>
-      <div lang="en" className="[&>[data-slot=card]]:h-full">
-        <chart.Comp />
+      <div className="[&>[data-slot=card]]:h-full">
+        <Comp />
       </div>
     </div>
   )

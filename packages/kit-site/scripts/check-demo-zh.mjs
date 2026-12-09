@@ -1,5 +1,5 @@
 /**
- * Every demo speaks the site language (scripts/lib/demo-i18n.mjs). This fails when a demo has copy
+ * Every demo and chart speaks the site language (scripts/lib/demo-i18n.mjs). This fails when a demo has copy
  * with no entry in src/examples/zh.json (a new demo, or edited copy), or when zh.json holds an entry
  * no demo uses any more. A string that stays English maps to itself. It also fails when a Chinese
  * entry ends a phrase in three ASCII dots instead of "…", or when a Chinese value holds an HTML entity
@@ -21,10 +21,17 @@ const map = JSON.parse(fs.readFileSync(path.join(dir, "zh.json"), "utf8"))
 
 const used = new Set()
 const missing = new Map()
-for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".tsx")).sort()) {
-  for (const h of findCopy(fs.readFileSync(path.join(dir, f), "utf8"), f)) {
-    used.add(h.key)
-    if (map[h.key] == null && !missing.has(h.key)) missing.set(h.key, f)
+// The charts (src/charts) speak the site language the same way; their `export const` index entries stay English.
+const sources = [
+  [dir, {}],
+  [path.join(root, "src/charts"), { skipExports: true }],
+]
+for (const [d, opts] of sources) {
+  for (const f of fs.readdirSync(d).filter((f) => f.endsWith(".tsx")).sort()) {
+    for (const h of findCopy(fs.readFileSync(path.join(d, f), "utf8"), f, opts)) {
+      used.add(h.key)
+      if (map[h.key] == null && !missing.has(h.key)) missing.set(h.key, f)
+    }
   }
 }
 const stale = Object.keys(map).filter((k) => !used.has(k))

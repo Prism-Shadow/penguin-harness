@@ -30,8 +30,8 @@ export default function ChartSparkline() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Sparkline</CardTitle>
-        <CardDescription>The last 12 days</CardDescription>
+        <CardTitle>Daily activity</CardTitle>
+        <CardDescription>Last 12 days</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-1">
         {metrics.map((m) => (
