@@ -44,7 +44,7 @@ import {
   switchTabControl,
 } from "./browser-actions";
 import { BrowserTabStrip } from "./browser-tab-strip";
-import { AgentBusyMark, HandBackButton, ToolButton } from "./browser-toolbar";
+import { AgentBusyMark, ToolButton } from "./browser-toolbar";
 import { ChromeStatusRow, chromeStanding } from "./chrome-status-row";
 import {
   agentHoldsAlone,
@@ -102,7 +102,17 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
               <Button size="sm" onClick={() => activateBrowserTab(tab.id, "chrome")}>
                 {S.builtinBrowser.showInChrome}
               </Button>
-              {held && <HandBackButton onClick={() => void switchTabControl(tab.id, "agent")} />}
+              {held && (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  title={S.builtinBrowser.handBackHint}
+                  data-testid="builtin-browser-hand-back"
+                  onClick={() => void switchTabControl(tab.id, "agent")}
+                >
+                  {S.builtinBrowser.handBack}
+                </Button>
+              )}
               {takeable && (
                 <Button
                   size="sm"
