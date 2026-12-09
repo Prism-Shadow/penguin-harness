@@ -46,7 +46,8 @@ function applyMode(mode: Mode) {
 
 export function PrefsProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = React.useState<Mode>(() => read("mode", "system"))
-  const [lang, setLangState] = React.useState<Lang>(() => read("lang", "zh"))
+  // With nothing chosen yet, the site speaks the browser's language.
+  const [lang, setLangState] = React.useState<Lang>(() => read("lang", navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en"))
   const worst = new URLSearchParams(location.search).get("worst") === "1"
 
   React.useEffect(() => {

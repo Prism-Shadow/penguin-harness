@@ -36,7 +36,7 @@ Status:
 | sub-agent | **子 Agent** | noun | 子智能体 (anywhere); 子代理 (anywhere) | Follows agent. | approved (D1) |
 | workspace | **工作区** | noun | 工作空间 (anywhere) | Kit and app UI say 工作区. The penguin.ooo docs prose keeps its own rule (Workspace in English). | approved (D8) |
 | approve | **批准** | verb, button, resolved state (已批准) | 审批 on a button; 通过 / 同意 / 采纳 | The decision on a request or a plan: the 批准 button, 已批准. The button never says 审批. A call let through without a decision is 放行 (see auto-approve). | approved (D2) |
-| allow (scope) | **允许** | button with a scope: 仅本次允许 / 本会话内允许 / 始终允许 | 放行 for a person's allow: 放行 is only for calls let through without a decision (D2) | Scope words: 仅本次 (this time), 本会话内 (this session), 始终 (always). Not 总是允许 / 永久允许. The resolved state of an allow is 已允许 (已在本会话内允许); 已批准 is the resolved state of 批准. Resolved, once: 已允许（仅本次） (en: Allowed only this time). The confirm button: when the card lets the person choose the scope (a radio list), it is a bare 允许 / Allow, since the choice above names the scope; when the card offers no scope, the button names it: 仅本次允许 / Allow once. | approved (D2) |
+| allow (scope) | **允许** | button with a scope: 仅本次允许 / 本会话内允许 / 始终允许 | 放行 for a person's allow (放行 is only for calls let through without a decision) | Scope words: 仅本次 (this time), 本会话内 (this session), 始终 (always). Not 总是允许 / 永久允许. The resolved state of an allow is 已允许 (已在本会话内允许); 已批准 is the resolved state of 批准. Resolved, once: 已允许（仅本次） (en: Allowed only this time). The confirm button: when the card lets the person choose the scope (a radio list), it is a bare 允许 / Allow, since the choice above names the scope; when the card offers no scope, the button names it: 仅本次允许 / Allow once. | approved (D2) |
 | always allow | **始终允许** | button | 总是 / 永久 / 永远 / 一律允许 (anywhere) |  | approved (D2) |
 | approval | **审批** | noun: the request or the process (审批请求, 待审批, 审批模式) | 授权请求 |  | approved |
 | deny / reject | **拒绝** | verb, button, resolved state (已拒绝) | 驳回 / 否决 |  | approved |
@@ -74,9 +74,8 @@ Status:
 | server (PenguinHarness) | **服务端** | noun: the PenguinHarness server process. A machine that serves is 服务器 | — | 服务端 is PenguinHarness's server; 服务器 only for a machine that serves. | approved (P1) |
 | memory | **记忆** | noun (agent memory; RAM is 内存) | — |  | approved (P1) |
 | always-ask / allow-reads / allow-edits / auto-review / allow-all (deny-all) | **总是询问 / 放行只读 / 放行编辑 / 自动审查 / 全部放行（全部拒绝）** | names of the permission modes, which decide how much an agent does without asking (Permission modes pattern) | — | 总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are "Approve everything" / "Approve read-only" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button "Approve all" is a decision, 全部批准. The kit's mode names (Permission modes pattern): Always ask 总是询问, Allow reads 放行只读, Allow edits 放行编辑, Auto-review 自动审查 (a model checks each call), Allow all 全部放行. Allow here is a mode letting calls through, so it takes 放行, not 允许. | approved (D2) |
-| toast | **Toast** | noun: the transient notice (toast(), Toast); keep English, capital T | — | No Chinese term is settled (吐司 / 轻提示 / 消息提示 all appear in other systems), so the English stays, spaced from Chinese. | proposed |
 | blocked (by a deny rule) | **已拦截** | resolved state when a deny rule matches and nobody is asked; 已拒绝 is a person's deny | 自动拒绝 for a call a rule blocked | Blocked by `{rule}` → 已被 `{rule}` 拦截. A bare "Blocked by" is the first half of a sentence split around a code span; its zh half carries 拦截. | proposed |
-| API key | **API 密钥** | noun: a provider's secret key | API 令牌 / API Key for a key (令牌 stays for tokens) |  | proposed |
+| API key | **API 密钥** | noun: a provider's secret key | API 令牌 / API Key (令牌 stays for tokens) |  | proposed |
 | popover | **弹出层** | noun: the Popover component; pair as 弹出层 Popover | 弹出框\|气泡卡片 for popover |  | proposed |
 | sheet | **侧边面板** | noun: the Sheet component (a panel from an edge); pair as 侧边面板 Sheet. The dock is Dock, not 侧边面板 | 抽屉面板 for sheet | A sheet from the bottom edge (on a phone) is 底部面板. | proposed |
 | alert dialog | **警示对话框** | noun: the AlertDialog component; pair as 警示对话框 Alert dialog | 警告对话框 for alert dialog |  | proposed |
@@ -235,7 +234,6 @@ compare the same English string's Chinese.
 | server (PenguinHarness) | 服务端 | — | Web App pairs for “server”: 服务端 133, 服务器 47 of 230. |  |
 | memory | 记忆 | Agrees | Web App pairs: 记忆 42 of 48. |  |
 | always-ask / allow-reads / allow-edits / auto-review / allow-all (deny-all) | 总是询问 / 放行只读 / 放行编辑 / 自动审查 / 全部放行（全部拒绝） | Agrees | 放行 is the original's word for an approval mode letting calls through: Web App, docs (chat, agents, concepts, agent-api) and four blog posts. | `packages/web/src/lib/strings.ts:4601 全部放行` |
-| toast | Toast | Agrees | The Web App and the kit say Toast in Chinese UI and docs. | `packages/kit-site/src/content/components/toast.mdx` |
 | blocked (by a deny rule) | 已拦截 | Agrees | New with the tool approval pattern. | `packages/kit-site/src/content/patterns/tool-approval.mdx` |
 | API key | API 密钥 | Agrees | The Web App's provider settings say API 密钥. | `packages/kit-site/src/site/pattern-art.tsx` |
 | popover | 弹出层 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |

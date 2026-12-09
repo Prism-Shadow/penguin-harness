@@ -2,9 +2,9 @@
 
 # Coming from Radix
 
-What changes when shadcn/ui code written for Radix meets the Base UI kit.
+Most Radix habits fail at type-check. Three don't.
 
-Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base-ui.com) instead of Radix, so a few Radix habits are spelled differently. Most mistakes fail at type-check. The three below don't, so check them first.
+Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base-ui.com). Check the three silent ones first.
 
 ## Habits that fail silently
 

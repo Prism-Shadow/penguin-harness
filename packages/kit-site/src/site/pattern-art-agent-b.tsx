@@ -1,6 +1,7 @@
 import * as React from "react"
 import {
   BotIcon,
+  BrainIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CircleCheckIcon,
@@ -102,6 +103,7 @@ import {
   TreeGroup,
 } from "@prismshadow/penguin-kit"
 
+import { AgentSays, Composer, UserSays } from "./pattern-art-agent/common"
 import { Pin } from "./pattern-art"
 import { usePrefs } from "./prefs"
 
@@ -121,6 +123,8 @@ const mono = "font-mono"
 // overlay token at this size (DESIGN.md §Elevation, scaled-down pictures).
 const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 ring-1"
 const scrim = "bg-black/25 dark:bg-black/65 absolute inset-0"
+// A popup drawn still: the popover surface, its ring and shadow (pattern-art.tsx `floating`).
+const floatingCard = "bg-popover text-popover-foreground ring-foreground/10 shadow-md ring-1"
 
 /** A short placeholder line, as in pattern-art.tsx. */
 function Line({ className }: { className?: string }) {
@@ -166,20 +170,21 @@ function Switcher<T extends string>({
   )
 }
 
-/** The composer's footer row: the model, and the context meter at its end. */
+/** The kit composer (the shared picture of PromptInput), with the model in its tools and the
+ *  context meter before the send button. */
 function ComposerStrip({ used, children }: { used: number; children?: React.ReactNode }) {
-  const t = useT()
   return (
-    <div className="bg-card flex w-full flex-col gap-2 rounded-xl border px-3 py-2.5 text-sm">
-      <span className="text-muted-foreground">{t("Ask for a change…", "描述要做的修改…")}</span>
-      <div className="flex items-center gap-2">
-        <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">Claude Opus 5.5</span>
-        {children}
-        <Context usedTokens={used} maxTokens={200_000}>
-          <ContextTrigger tabIndex={-1} />
-        </Context>
-      </div>
-    </div>
+    <Composer
+      tools={<span className="text-muted-foreground truncate px-1 text-xs">Claude Opus 5.5</span>}
+      end={
+        <span className="flex items-center gap-2">
+          {children}
+          <Context usedTokens={used} maxTokens={200_000}>
+            <ContextTrigger tabIndex={-1} />
+          </Context>
+        </span>
+      }
+    />
   )
 }
 
@@ -293,10 +298,7 @@ const contextArt: Record<string, () => React.ReactNode> = {
           <AlertTitle>{t("Context limit reached", "已达到上下文上限")}</AlertTitle>
           <AlertDescription>{t("Start a new session to continue.", "请新建会话后继续。")}</AlertDescription>
         </Alert>
-        <div className="bg-card flex w-full flex-col gap-2 rounded-xl border px-3 py-2.5 text-sm">
-          <span className="text-muted-foreground">{t("Ask for a change…", "描述要做的修改…")}</span>
-          <span className="text-muted-foreground text-xs">Claude Opus 5.5</span>
-        </div>
+        <Composer tools={<span className="text-muted-foreground truncate px-1 text-xs">Claude Opus 5.5</span>} />
       </div>
     )
   },
@@ -358,12 +360,17 @@ const contextArt: Record<string, () => React.ReactNode> = {
             </CompactionGroup>
           </CompactionContent>
         </Compaction>
-        <Tool state="output-error">
+        {/* The cost shows in the next step: the summary lost the project's own command. */}
+        <Tool state="output-error" defaultOpen>
           <ToolHeader>
             <ToolTitle>
               {t("Ran", "运行了")} <code className={mono}>npm test</code>
             </ToolTitle>
+            <ToolDescription>{t("Failed", "失败")}</ToolDescription>
           </ToolHeader>
+          <ToolContent>
+            <ToolOutput output={"$ npm test\nzsh: command not found: npm"} />
+          </ToolContent>
         </Tool>
       </Trace>
     )
@@ -379,15 +386,22 @@ const dropCommand = "psql -c \"DROP TABLE sessions_old\""
 function AgentTree({
   fixerStatus = rollupSubagentStatus(["running", "waiting"]),
   costs = true,
+  words = false,
   pins = false,
 }: {
   fixerStatus?: React.ComponentProps<typeof SubagentTreeItem>["status"]
   costs?: boolean
+  /** The status in words at the row's end (in place of the costs), as the Status pattern pairs
+   *  every mark with a word. */
+  words?: boolean
   pins?: boolean
 }) {
   const t = useT()
-  const cost = (v: string, pin?: boolean) =>
-    costs ? (
+  const word = fixerStatus === "waiting" ? t("1 waiting", "1 个待审批") : t("Running", "运行中")
+  const cost = (v: string, pin?: boolean, own?: string) =>
+    words ? (
+      own ? <SubagentTreeMeta className={fixerStatus === "waiting" ? "text-foreground" : undefined}>{own}</SubagentTreeMeta> : null
+    ) : costs ? (
       <SubagentTreeMeta className="relative">
         {v}
         {pin ? <Pin n={3} className="top-1/2 -right-7 -translate-y-1/2" /> : null}
@@ -402,7 +416,7 @@ function AgentTree({
             <BotIcon />
           </SubagentChipAvatar>
           <SubagentChipName>{t("Lead", "主 Agent")}</SubagentChipName>
-          {cost("$0.20")}
+          {cost("$0.20", false, word)}
         </SubagentTreeRow>
         <TreeGroup>
           <SubagentTreeItem value="researcher" status="done">
@@ -423,7 +437,7 @@ function AgentTree({
               </SubagentChipAvatar>
               <SubagentChipName>{t("Fixer", "修复者")}</SubagentChipName>
               <SubagentChipTag>7c21</SubagentChipTag>
-              {cost("$0.98")}
+              {cost("$0.98", false, word)}
             </SubagentTreeRow>
             <TreeGroup>
               <SubagentTreeItem value="migrator" status="waiting">
@@ -498,12 +512,12 @@ function SubagentsHero() {
 const subagentArt: Record<string, () => React.ReactNode> = {
   "subagent-rollup": () => (
     <div className="bg-card ring-foreground/10 w-full rounded-xl p-2 ring-1">
-      <AgentTree costs={false} />
+      <AgentTree words fixerStatus="waiting" />
     </div>
   ),
   "subagent-rollup-hidden": () => (
     <div className="bg-card ring-foreground/10 w-full rounded-xl p-2 ring-1">
-      <AgentTree costs={false} fixerStatus="running" />
+      <AgentTree words fixerStatus="running" />
     </div>
   ),
   "subagent-approval-named": () => <SubagentApproval />,
@@ -889,15 +903,37 @@ function CitationsHero() {
   )
 }
 
+/**
+ * The source card a citation opens, drawn still under its marker or link (a picture: the kit's
+ * Citation card is a popup, so its open state is drawn with the popup surface): the file and line,
+ * and the line itself.
+ */
+function CitedLineCard({ className }: { className?: string }) {
+  return (
+    <div className={cn(floatingCard, "flex w-full max-w-72 flex-col gap-2 rounded-lg p-2.5", className)}>
+      <span className="flex min-w-0 items-center gap-1.5 text-xs">
+        <FileTextIcon aria-hidden="true" className="text-muted-foreground size-3.5 shrink-0" />
+        <code className={cn(mono, "min-w-0 break-all")}>src/auth/token.ts:12</code>
+      </span>
+      <CodeBlock size="sm" className="rounded-md">
+        <CodeBlockContent>{"export const TOKEN_TTL = 15 * 60"}</CodeBlockContent>
+      </CodeBlock>
+    </div>
+  )
+}
+
 const citationArt: Record<string, () => React.ReactNode> = {
   "citation-file-line": function CitationFileLine() {
     const t = useT()
     return (
-      <p className="w-full text-sm leading-6 text-pretty">
-        {t("The token lives for 15 minutes, set in ", "令牌的有效期是 15 分钟，在 ")}
-        <code className={cn(mono, "decoration-foreground/40 underline underline-offset-2")}>src/auth/token.ts:12</code>
-        {t(".", " 里设置。")}
-      </p>
+      <div className="flex w-full flex-col gap-2">
+        <p className="text-sm leading-6 text-pretty">
+          {t("The token lives for 15 minutes, set in ", "令牌的有效期是 15 分钟，在 ")}
+          <code className={cn(mono, "decoration-foreground/40 underline underline-offset-2")}>src/auth/token.ts:12</code>
+          {t(".", " 里设置。")}
+        </p>
+        <CitedLineCard />
+      </div>
     )
   },
   "citation-vague": function CitationVague() {
@@ -909,9 +945,9 @@ const citationArt: Record<string, () => React.ReactNode> = {
     )
   },
   "citation-inline": () => (
-    <div className="flex w-full flex-col gap-3">
+    <div className="flex w-full flex-col gap-2">
       <CitedAnswer />
-      <SourceList />
+      <CitedLineCard />
     </div>
   ),
   "citation-list-only": () => (
@@ -1105,27 +1141,43 @@ const askingArt: Record<string, () => React.ReactNode> = {
       </div>
     )
   },
-  "ask-inline": function AskInline() {
-    const t = useT()
-    return (
-      <div className="flex w-full flex-col gap-3">
-        <p className="text-sm">{t("The migration is ready to run.", "迁移已经可以运行了。")}</p>
-        <Question />
+  "ask-inline": () => (
+    <div className="bg-card flex w-full flex-col gap-3 rounded-lg border p-3 text-sm">
+      <MigrationTurns />
+      <Question />
+    </div>
+  ),
+  "ask-dialog": () => (
+    // The same turns, with the question in a dialog over them: they are there, and out of reach.
+    <div className="bg-card relative grid w-full overflow-hidden rounded-lg border text-sm">
+      <div className="col-start-1 row-start-1 flex flex-col gap-3 p-3">
+        <MigrationTurns />
       </div>
-    )
-  },
-  "ask-dialog": function AskDialog() {
-    const t = useT()
-    // The same question as the Do, in a dialog over the conversation it is about.
-    return (
-      <div className="bg-card relative flex w-full flex-col gap-3 overflow-hidden rounded-lg border p-3">
-        <p className="text-sm">{t("The migration is ready to run.", "迁移已经可以运行了。")}</p>
-        <span className={scrim} />
-        <Question className={cn(dialogSurface, "relative mx-3 w-auto")} />
-        <Line className="w-3/5" />
+      <span className={scrim} />
+      <div className="relative col-start-1 row-start-1 px-4 pt-16 pb-4">
+        <Question className={dialogSurface} />
       </div>
-    )
-  },
+    </div>
+  ),
+}
+
+/** The two turns before the question: what the person asked for, and the plan it led to. */
+function MigrationTurns() {
+  const t = useT()
+  return (
+    <>
+      <UserSays>{t("Drop the old sessions table.", "把旧的 sessions 表删掉。")}</UserSays>
+      <AgentSays>
+        <p>
+          {t("I wrote ", "我写好了 ")}
+          <code className={mono}>drop_sessions_old.sql</code>
+          {t(". It runs on the database in ", "，它会在 ")}
+          <code className={mono}>DATABASE_URL</code>
+          {t(".", " 指向的数据库上运行。")}
+        </p>
+      </AgentSays>
+    </>
+  )
 }
 
 /* -------------------------------------------------------------------------------------------- */
@@ -1159,11 +1211,14 @@ function Answer({
   versions,
   rated,
   pins = false,
+  body,
   children,
 }: {
   versions?: [number, number]
   rated?: "down"
   pins?: boolean
+  /** The response itself, when it is not the usual one (an earlier version). */
+  body?: React.ReactNode
   children?: React.ReactNode
 }) {
   const t = useT()
@@ -1171,7 +1226,7 @@ function Answer({
   return (
     <Message className="w-full">
       <MessageContent>
-        <p className="text-sm text-pretty">{answer}</p>
+        {body ?? <p className="text-sm text-pretty">{answer}</p>}
         <MessageFooter className="relative -ml-2 flex-wrap">
           {pins ? <Pin n={2} className="top-1/2 -left-6 -translate-y-1/2" /> : null}
           <IconAction label={t("Copy", "复制")}>
@@ -1205,7 +1260,7 @@ function Prompt({ pin = false, branches }: { pin?: boolean; branches?: [number, 
   return (
     <Message align="end" className="w-full">
       <MessageContent>
-        <Bubble>
+        <Bubble variant="muted" align="end">
           <BubbleContent>{t("Why do expired sessions get a 401?", "为什么过期的会话会返回 401？")}</BubbleContent>
         </Bubble>
         <MessageFooter className="relative">
@@ -1244,7 +1299,26 @@ function ReasonChips() {
 }
 
 const feedbackArt: Record<string, () => React.ReactNode> = {
-  "feedback-versions": () => <Answer versions={[2, 2]} />,
+  // The first response, reached with the arrows after a retry: a different answer, with code, so
+  // the picture shows what Retry kept rather than one more control.
+  "feedback-versions": function FeedbackVersions() {
+    const t = useT()
+    return (
+      <Answer
+        versions={[1, 2]}
+        body={
+          <div className="flex flex-col gap-2">
+            <p className="text-sm text-pretty">
+              {t("Refresh the token in the client, 30 seconds before it expires:", "在客户端提前 30 秒刷新令牌：")}
+            </p>
+            <CodeBlock size="sm" className="rounded-md">
+              <CodeBlockContent wrap>{"if (token.expiresAt - Date.now() < 30_000) await refresh()"}</CodeBlockContent>
+            </CodeBlock>
+          </div>
+        }
+      />
+    )
+  },
   "feedback-replaced": () => <Answer />,
   "feedback-reason-inline": () => (
     <Answer rated="down">
@@ -1270,7 +1344,6 @@ const feedbackArt: Record<string, () => React.ReactNode> = {
             </Button>
           </span>
         </div>
-        <Line className="w-3/5" />
       </div>
     )
   },
@@ -1285,20 +1358,18 @@ function ThumbCard({ children, className }: { children: React.ReactNode; classNa
 }
 
 function ContextThumb() {
+  // The ring is the pattern: how full the window is, at a glance.
   return (
-    <ThumbCard>
-      <span className="flex items-center gap-1.5">
-        <span className="bg-muted-foreground/25 h-px flex-1" />
-        <Line className="w-12" />
-        <span className="bg-muted-foreground/25 h-px flex-1" />
+    <ThumbCard className="flex-row items-center gap-3">
+      <span className="flex flex-1 flex-col gap-2">
+        <Line className="w-3/4" />
+        <Line className="w-1/2" />
+        <Line className="w-2/3" />
       </span>
-      <Line className="w-3/4" />
-      <Line className="w-1/2" />
-      <span className="mt-1 flex items-center gap-1.5 rounded-md border px-1.5 py-1">
-        <Line className="w-1/3" />
-        <span className="flex-1" />
-        <span className="border-warning size-2.5 rounded-full border-2 border-r-transparent" />
-      </span>
+      <svg aria-hidden="true" viewBox="0 0 36 36" className="size-12 shrink-0 -rotate-90">
+        <circle cx="18" cy="18" r="14" fill="none" strokeWidth="4" className="stroke-muted" />
+        <circle cx="18" cy="18" r="14" fill="none" strokeWidth="4" strokeDasharray="88" strokeDashoffset="18" strokeLinecap="round" className="stroke-warning" />
+      </svg>
     </ThumbCard>
   )
 }
@@ -1322,31 +1393,28 @@ function ToolResultsThumb() {
   return (
     <ThumbCard>
       <span className="flex items-center gap-1.5">
-        <FileTextIcon aria-hidden="true" className="text-muted-foreground size-2.5" />
-        <Line className="w-1/2" />
+        <OctagonXIcon aria-hidden="true" className="text-destructive size-3" />
+        <span className="font-mono text-[9px] leading-none">pnpm test</span>
       </span>
-      <span className="flex items-center gap-1.5">
-        <OctagonXIcon aria-hidden="true" className="text-destructive size-2.5" />
-        <Line className="w-2/5" />
-      </span>
-      <span className="bg-code ring-foreground/5 ml-1 flex flex-col gap-1 rounded-md p-1.5 ring-1">
-        <span className="bg-muted-foreground/40 block h-1 w-3/4 rounded-full" />
-        <span className="bg-muted-foreground/40 block h-1 w-1/2 rounded-full" />
+      <span className="bg-code ring-foreground/5 flex flex-col gap-0.5 rounded-md p-1.5 font-mono text-[8px] leading-tight ring-1">
+        <span className="text-muted-foreground">✓ 41 passed</span>
+        <span className="text-destructive">✗ 2 failed</span>
       </span>
     </ThumbCard>
   )
 }
 
 function ReasoningThumb() {
+  // Folded thinking above the answer: the brain and the chevron are the pattern.
   return (
     <ThumbCard>
-      <span className="flex items-center gap-1.5">
+      <span className="text-muted-foreground flex items-center gap-1.5">
+        <BrainIcon aria-hidden="true" className="size-3.5" />
         <Line className="w-1/3" />
-        <ChevronRightIcon aria-hidden="true" className="text-muted-foreground size-2.5" />
+        <ChevronRightIcon aria-hidden="true" className="size-3" />
       </span>
-      <Line className="bg-foreground/30 w-full" />
-      <Line className="bg-foreground/30 w-4/5" />
-      <Line className="bg-foreground/30 w-2/3" />
+      <Line className="w-full" />
+      <Line className="w-4/5" />
     </ThumbCard>
   )
 }

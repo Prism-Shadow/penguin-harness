@@ -21,6 +21,8 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
+import { machineName, machines } from "./demo-data"
+
 export const meta = {
   description: {
     en: "Status page with sub-pages",
@@ -73,17 +75,19 @@ const copy = {
   },
 }
 
-const clients: { name: string; address: string; state: ClientState }[] = [
-  { name: "MacBook Pro", address: "127.0.0.1", state: "connected" },
-  { name: "build-box-02", address: "10.0.4.18", state: "connected" },
+// The same machines, in the same states, as every other block (demo-data.ts), plus a phone.
+const clients = (lang: "en" | "zh"): { name: string; address: string; state: ClientState }[] => [
+  { name: machineName(machines.local, lang), address: machines.local.address, state: "connected" },
+  { name: machines.buildBox.name, address: machines.buildBox.address, state: "connected" },
   { name: "iPhone", address: "192.168.1.23", state: "idle" },
-  { name: "gpu-runner", address: "10.0.4.31", state: "offline" },
+  { name: machines.gpuRunner.name, address: machines.gpuRunner.address, state: "offline" },
 ]
 
 const dot = { connected: "success", idle: "idle", offline: "stopped" } as const
 
 export default function StatusPage() {
-  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  const lang = useKitLocale() === "zh" ? "zh" : "en"
+  const t = copy[lang]
   const [page, setPage] = React.useState<SubPage>("clients")
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-6 p-4 sm:p-8">
@@ -153,7 +157,7 @@ export default function StatusPage() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {clients.map((c, i) => (
+          {clients(lang).map((c, i) => (
             <TableRow key={c.name}>
               <TableCell className="max-w-48 truncate font-medium" title={c.name}>
                 {c.name}

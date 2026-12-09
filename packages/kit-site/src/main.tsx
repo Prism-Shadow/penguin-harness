@@ -16,6 +16,7 @@ import { ExampleView, isBlockExample, SiteToaster } from "./site/component-previ
 import { DesignSidebar } from "./site/design-sidebar"
 import { DocsSidebar } from "./site/docs-sidebar"
 import { DocumentTitle } from "./site/document-title"
+import { NotFound } from "./site/not-found"
 import { PatternsNav } from "./site/patterns-nav"
 import { PrefsKitProvider, PrefsProvider } from "./site/prefs"
 import { SiteFooter } from "./site/site-footer"
@@ -137,6 +138,7 @@ function App() {
                 <Route path="/docs/components/:name" element={<DocsPage kind="component" />} />
                 <Route path="/docs/:slug" element={<DocsPage kind="doc" />} />
               </Route>
+              <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>
         </BrowserRouter>

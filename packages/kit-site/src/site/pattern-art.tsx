@@ -6,6 +6,8 @@ import {
   AlertBanner,
   AlertDescription,
   AlertTitle,
+  Bubble,
+  BubbleContent,
   Button,
   Checkbox,
   CodeBlock,
@@ -22,7 +24,15 @@ import {
   FieldError,
   FieldLabel,
   Input,
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemSeparator,
+  ItemTitle,
   Kbd,
+  Message,
+  MessageContent,
   PermissionRule,
   PermissionRuleActions,
   PermissionRuleEffect,
@@ -96,6 +106,35 @@ function MiniWindow({ children, className }: { children?: React.ReactNode; class
   )
 }
 
+/** The sessions behind a banner, a toast or a dialog: the kit's Item list, with real copy.
+ *  `skip` leaves one out (the row a toast just archived). */
+function SessionItems({ n = 3, skip }: { n?: number; skip?: number }) {
+  const t = useT()
+  const rows = [
+    { title: t("Refactor auth", "重构认证"), meta: t("Running · 4 min", "运行中 · 4 分钟") },
+    { title: t("Fix flaky tests", "修复不稳定的测试"), meta: t("Done · 12:40", "已完成 · 12:40") },
+    { title: t("Release notes", "发布说明"), meta: t("Done · 11:05", "已完成 · 11:05") },
+    { title: t("Migrate the docs site", "迁移文档站"), meta: t("Stopped · yesterday", "已停止 · 昨天") },
+  ]
+    .slice(0, n)
+    .filter((_, i) => i !== skip)
+  return (
+    <ItemGroup>
+      {rows.map((r, i) => (
+        <React.Fragment key={r.title}>
+          {i ? <ItemSeparator /> : null}
+          <Item size="sm" className="py-2">
+            <ItemContent>
+              <ItemTitle className="text-xs">{r.title}</ItemTitle>
+              <ItemDescription className="text-xs">{r.meta}</ItemDescription>
+            </ItemContent>
+          </Item>
+        </React.Fragment>
+      ))}
+    </ItemGroup>
+  )
+}
+
 /** Rows of a list, for the page behind a surface. */
 export function Rows({ n = 4 }: { n?: number }) {
   return (
@@ -124,11 +163,11 @@ const sheetScrim = "bg-overlay dark:bg-black/45 absolute inset-0"
 /* -------------------------------------------------------------------------------------------- */
 
 const surfaces = [
-  { id: "inline", en: "Inline", zh: "内联", forEn: "Detail in place", forZh: "就地展开细节" },
-  { id: "popover", en: "Popover", zh: "弹出层", forEn: "A few quick settings", forZh: "几个即时设置" },
-  { id: "sheet", en: "Sheet", zh: "侧边面板", forEn: "A side task, with the page in view", forZh: "旁支任务，页面仍在眼前" },
-  { id: "dialog", en: "Dialog", zh: "对话框", forEn: "A decision that blocks", forZh: "必须先做的决定" },
-  { id: "page", en: "Page", zh: "页面", forEn: "A task of its own", forZh: "独立的任务" },
+  { id: "inline", en: "Inline", zh: "内联", forEn: "Detail in place.", forZh: "就地展开细节。" },
+  { id: "popover", en: "Popover", zh: "弹出层", forEn: "A few quick settings.", forZh: "几个即时设置。" },
+  { id: "sheet", en: "Sheet", zh: "侧边面板", forEn: "A side task, with the page in view.", forZh: "旁支任务，页面仍在眼前。" },
+  { id: "dialog", en: "Dialog", zh: "对话框", forEn: "A decision that blocks.", forZh: "必须先做的决定。" },
+  { id: "page", en: "Page", zh: "页面", forEn: "A task of its own.", forZh: "独立的任务。" },
 ] as const
 
 function SurfaceWire({ id, className }: { id: (typeof surfaces)[number]["id"]; className?: string }) {
@@ -209,6 +248,30 @@ function surfaceWire(id: (typeof surfaces)[number]["id"]) {
   }
 }
 
+/** A session opened as a page: its conversation, from the kit's Message and Tool. */
+function SessionPage() {
+  const t = useT()
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <Message align="end">
+        <MessageContent>
+          <Bubble variant="muted" align="end">
+            <BubbleContent>{t("Why does upload.spec.ts fail on CI?", "upload.spec.ts 为什么在 CI 上失败？")}</BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </Message>
+      <Tool state="output-available">
+        <ToolHeader>
+          <ToolTitle>
+            {t("Ran", "运行了")} <code className="font-mono">npm test</code>
+          </ToolTitle>
+        </ToolHeader>
+      </Tool>
+      <p className="text-pretty">{t("The retry gives up before the backoff ends. I’ll raise the timeout.", "重试在退避结束前就放弃了，我来调大超时。")}</p>
+    </div>
+  )
+}
+
 /** The five surfaces, from least to most disruptive: one list, opened five ways. */
 function SurfacesHero() {
   const t = useT()
@@ -237,7 +300,7 @@ function SurfacesHero() {
           {t("Sessions", "会话")}
         </span>
         <span className="font-heading text-sm font-semibold">{t("Fix flaky tests", "修复不稳定的测试")}</span>
-        <Rows n={4} />
+        <SessionPage />
       </div>
     ),
   }
@@ -517,9 +580,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
             </Button>
           </AlertAction>
         </AlertBanner>
-        <div className="flex flex-col gap-2 p-3">
-          <Rows n={3} />
-        </div>
+        <SessionItems />
       </div>
     )
   },
@@ -527,8 +588,8 @@ const ownArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <div className="bg-card relative w-full overflow-hidden rounded-lg border text-xs">
-        <div className="flex flex-col gap-2 p-3 pb-16">
-          <Rows n={3} />
+        <div className="pb-14">
+          <SessionItems />
         </div>
         <StaticToast className="absolute right-2 bottom-2 left-8" icon={<WifiOffIcon />} title={t("You’re offline", "你已离线")} />
       </div>
@@ -567,9 +628,8 @@ const ownArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <div className="bg-card relative w-full overflow-hidden rounded-lg border text-xs">
-        <div className="flex flex-col gap-2 p-3 pb-16">
-          <Rows n={2} />
-          <span className="border-muted-foreground/30 h-4 rounded-sm border border-dashed" />
+        <div className="pb-14">
+          <SessionItems skip={0} />
         </div>
         <StaticToast className="absolute right-2 bottom-2 left-8" title={t("Archived “Refactor auth”", "已归档「重构认证」")} action={t("Undo", "撤销")} />
       </div>
@@ -579,8 +639,8 @@ const ownArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <div className="bg-card relative w-full overflow-hidden rounded-lg border text-xs">
-        <div className="flex flex-col gap-2 p-3 pb-16">
-          <Rows n={4} />
+        <div className="pb-6">
+          <SessionItems n={4} skip={0} />
         </div>
         <span className={scrim} />
         <div className={cn(dialogSurface, "absolute inset-x-6 top-5 flex flex-col gap-2 rounded-xl p-3")}>

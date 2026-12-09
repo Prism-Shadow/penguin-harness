@@ -26,6 +26,8 @@ import {
   AlertDescription,
   AlertTitle,
   Badge,
+  Bubble as KitBubble,
+  BubbleContent,
   Button,
   ClampedText,
   ClampedTextContent,
@@ -44,6 +46,12 @@ import {
   Input,
   Kbd,
   KbdGroup,
+  LogView,
+  LogViewContent,
+  LogViewHeader,
+  LogViewTitle,
+  Message,
+  MessageContent,
   Progress,
   ProgressLabel,
   ProgressValue,
@@ -378,7 +386,7 @@ function EmptyHero() {
         {
           id: "first",
           label: t("First use", "首次使用"),
-          caption: t("The action that creates the first one", "给出创建第一项的操作"),
+          caption: t("The action that creates the first one.", "给出创建第一项的操作。"),
           node: (
             <Panel title={t("Sessions", "会话")} className="min-h-60">
               <EmptyBlock
@@ -397,7 +405,7 @@ function EmptyHero() {
         {
           id: "results",
           label: t("No results", "无结果"),
-          caption: t("What was searched, and a way back", "说明搜了什么，并给出退路"),
+          caption: t("What was searched, and a way back.", "说明搜了什么，并给出退路。"),
           node: (
             <Panel title={t("Sessions", "会话")} className="min-h-60">
               <SessionsSearch query="flaky" />
@@ -416,10 +424,11 @@ function EmptyHero() {
         {
           id: "done",
           label: t("All done", "全部完成"),
-          caption: t("Nothing to do, and nothing to add", "没有待办，也无需添加"),
+          caption: t("Nothing to do, and nothing to add.", "没有待办，也无需添加。"),
           node: (
-            <Panel title={t("Waiting for approval", "待审批")} className="min-h-60">
-              <EmptyBlock icon={<CircleCheckIcon />} title={t("Nothing is waiting for you", "没有需要你处理的事")} />
+            <Panel title={t("Waiting for approval", "待审批")} className="flex min-h-60 flex-col" bodyClassName="flex flex-1 flex-col">
+              {/* The body fills the card, so the empty state sits in its middle. */}
+              <EmptyBlock className="flex-1" icon={<CircleCheckIcon />} title={t("Nothing is waiting for you", "没有需要你处理的事")} />
             </Panel>
           ),
         },
@@ -598,7 +607,7 @@ function LoadingHero() {
         {
           id: "1s",
           label: t("Under 1 s", "1 秒内"),
-          caption: t("Nothing: the content arrives before a spinner would register", "什么都不显示：内容在 Spinner 出现前就到了"),
+          caption: t("Nothing: the content arrives before a spinner would register.", "什么都不显示：内容在 Spinner 出现前就到了。"),
           node: (
             <Panel title={t("Sessions", "会话")}>
               <SessionRows />
@@ -608,7 +617,7 @@ function LoadingHero() {
         {
           id: "3s",
           label: t("1–3 s", "1–3 秒"),
-          caption: t("A skeleton in the shape of what is coming", "按即将出现的内容画出骨架屏"),
+          caption: t("A skeleton in the shape of what is coming.", "按即将出现的内容画出骨架屏。"),
           node: (
             <Panel title={t("Sessions", "会话")}>
               <SkeletonRows />
@@ -618,13 +627,13 @@ function LoadingHero() {
         {
           id: "10s",
           label: t("3–10 s", "3–10 秒"),
-          caption: t("Progress, and what is happening", "显示进度，并说明在做什么"),
+          caption: t("Progress, and what is happening.", "显示进度，并说明在做什么。"),
           node: <LongTask />,
         },
         {
           id: "long",
           label: t("Over 10 s", "10 秒以上"),
-          caption: t("Progress, and a way to leave", "显示进度，并让人可以离开"),
+          caption: t("Progress, and a way to leave.", "显示进度，并让人可以离开。"),
           node: <LongTask leave />,
         },
       ]}
@@ -695,18 +704,17 @@ const loadingArt: Record<string, () => React.ReactNode> = {
 /* Degraded service                                                                              */
 /* -------------------------------------------------------------------------------------------- */
 
-function Bubble({ children, queued }: { children?: React.ReactNode; queued?: boolean }) {
-  const t = useT()
+/** The person's message, the kit's user bubble, with a line under it: queued, or not sent. */
+function Sent({ children, note }: { children?: React.ReactNode; note?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-end gap-1">
-      <span className="bg-muted max-w-[85%] rounded-2xl px-3 py-1.5 text-xs text-pretty">{children}</span>
-      {queued ? (
-        <span className="text-muted-foreground flex items-center gap-1 text-[11px]">
-          <ClockIcon aria-hidden="true" className="size-3" />
-          {t("Sends when you reconnect", "重新连接后发送")}
-        </span>
-      ) : null}
-    </div>
+    <Message align="end">
+      <MessageContent className="items-end gap-1">
+        <KitBubble variant="muted" align="end">
+          <BubbleContent>{children}</BubbleContent>
+        </KitBubble>
+        {note}
+      </MessageContent>
+    </Message>
   )
 }
 
@@ -722,17 +730,30 @@ function OfflineSession({ banner = true, lost, short }: { banner?: boolean; lost
           </AlertDescription>
         </AlertBanner>
       ) : null}
-      <div className="flex flex-col gap-2.5 p-3">
-        <span className="text-xs text-pretty">{t("All 24 tests pass. I pushed the branch.", "24 个测试全部通过，分支已推送。")}</span>
+      <div className="flex flex-col gap-3 p-3">
+        <span className="text-sm text-pretty">{t("All 24 tests pass. I pushed the branch.", "24 个测试全部通过，分支已推送。")}</span>
         {lost ? (
-          <div className="flex flex-col items-end gap-1">
-            <span className="bg-muted max-w-[85%] rounded-2xl px-3 py-1.5 text-xs">{t("Open a pull request for it", "为它开一个 PR")}</span>
-            <Status status="error" className="text-[11px]">
-              {t("Not sent", "未发送")}
-            </Status>
-          </div>
+          // No banner and no queue: the failure itself is the whole story.
+          <Sent
+            note={
+              <Status status="error" className="text-xs">
+                {t("Not sent", "未发送")}
+              </Status>
+            }
+          >
+            {t("Open a pull request for it", "为它开一个 PR")}
+          </Sent>
         ) : (
-          <Bubble queued>{t("Open a pull request for it", "为它开一个 PR")}</Bubble>
+          <Sent
+            note={
+              <span className="text-muted-foreground flex items-center gap-1 text-xs">
+                <ClockIcon aria-hidden="true" className="size-3" />
+                {t("Sends when you reconnect", "重新连接后发送")}
+              </span>
+            }
+          >
+            {t("Open a pull request for it", "为它开一个 PR")}
+          </Sent>
         )}
       </div>
     </Panel>
@@ -813,19 +834,19 @@ function DegradedHero() {
         {
           id: "offline",
           label: t("Offline", "离线"),
-          caption: t("A banner until the connection is back; the message waits", "横幅一直留到网络恢复；消息先排队"),
+          caption: t("A banner until the connection is back; the message waits.", "横幅一直留到网络恢复；消息先排队。"),
           node: <OfflineSession />,
         },
         {
           id: "provider",
           label: t("Provider down", "Provider 无响应"),
-          caption: t("Only the sessions on that provider pause", "只有用这个 Provider 的会话暂停"),
+          caption: t("Only the sessions on that provider pause.", "只有用这个 Provider 的会话暂停。"),
           node: <ProviderSessions banner="named" />,
         },
         {
           id: "partial",
           label: t("Part failed", "部分失败"),
-          caption: t("The part that failed says so in its place, with Retry", "出错的部分就地说明，并提供「重试」"),
+          caption: t("The part that failed says so in its place, with Retry.", "出错的部分就地说明，并提供「重试」。"),
           node: <MachinesPartial />,
         },
       ]}
@@ -852,7 +873,7 @@ const degradedArt: Record<string, () => React.ReactNode> = {
     )
   },
   "degraded-queued": () => <OfflineSession short />,
-  "degraded-lost": () => <OfflineSession short lost />,
+  "degraded-lost": () => <OfflineSession banner={false} lost />,
   "degraded-cause": () => <ProviderSessions banner="named" />,
   "degraded-vague": () => <ProviderSessions banner="vague" />,
 }
@@ -1083,9 +1104,9 @@ function DestructiveHero() {
     <StateHero
       label={t("Can it be undone", "能否撤销")}
       states={[
-        { id: "undo", label: t("Undoable", "可撤销"), caption: t("Do it at once, and offer Undo", "立即执行，并提供「撤销」"), node: <UndoScene /> },
-        { id: "confirm", label: t("Final", "不可撤销"), caption: t("Ask once, and say what will be lost", "先确认一次，说明会失去什么"), node: <DeleteSessionScene /> },
-        { id: "type", label: t("Loses a lot", "影响很大"), caption: t("Ask for the name when much is lost at once", "一次失去很多时，要求输入名称"), node: <TypeToConfirm /> },
+        { id: "undo", label: t("Undoable", "可撤销"), caption: t("Do it at once, and offer Undo.", "立即执行，并提供「撤销」。"), node: <UndoScene /> },
+        { id: "confirm", label: t("Final", "不可撤销"), caption: t("Ask once, and say what will be lost.", "先确认一次，说明会失去什么。"), node: <DeleteSessionScene /> },
+        { id: "type", label: t("Loses a lot", "影响很大"), caption: t("Ask for the name when much is lost at once.", "一次失去很多时，要求输入名称。"), node: <TypeToConfirm /> },
       ]}
     />
   )
@@ -1468,34 +1489,6 @@ function KeyboardHero() {
   )
 }
 
-function MacWindow({ children }: { children?: React.ReactNode }) {
-  return (
-    <div className="bg-card w-full overflow-hidden rounded-xl border text-xs">
-      <div className="flex h-6 items-center gap-1 border-b px-2.5">
-        {[0, 1, 2].map((i) => (
-          <span key={i} className="bg-muted-foreground/25 size-2 rounded-full" />
-        ))}
-      </div>
-      <div className="p-3">{children}</div>
-    </div>
-  )
-}
-
-function SearchBox({ keys }: { keys: string[] }) {
-  const t = useT()
-  return (
-    <span className="bg-muted/60 text-muted-foreground flex h-8 items-center gap-2 rounded-lg px-2.5">
-      <SearchIcon aria-hidden="true" className="size-3.5" />
-      <span className="flex-1">{t("Search…", "搜索…")}</span>
-      <KbdGroup>
-        {keys.map((k) => (
-          <Kbd key={k}>{k}</Kbd>
-        ))}
-      </KbdGroup>
-    </span>
-  )
-}
-
 function TerminalDock({ stopKeys }: { stopKeys: string[] }) {
   const t = useT()
   return (
@@ -1503,9 +1496,12 @@ function TerminalDock({ stopKeys }: { stopKeys: string[] }) {
       <div className="flex justify-end">
         <StaticMenu items={[{ label: t("Stop the run", "停止运行"), keys: stopKeys }, { label: t("Rename", "重命名") }]} />
       </div>
-      <pre className="bg-code text-code-foreground rounded-lg border p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap" lang="en">
-        {"$ npm run dev\n  ready on http://localhost:5173\n  ▍"}
-      </pre>
+      <LogView className="text-xs" lang="en">
+        <LogViewHeader>
+          <LogViewTitle>{t("Terminal", "终端")}</LogViewTitle>
+        </LogViewHeader>
+        <LogViewContent lines={["$ npm run dev", "  ready on http://localhost:5173"]} aria-label={t("Terminal", "终端")} />
+      </LogView>
     </div>
   )
 }
@@ -1532,16 +1528,6 @@ const keyboardArt: Record<string, () => React.ReactNode> = {
       </div>
     )
   },
-  "keys-platform": () => (
-    <MacWindow>
-      <SearchBox keys={["⌥", "⌘", "S"]} />
-    </MacWindow>
-  ),
-  "keys-wrong-platform": () => (
-    <MacWindow>
-      <SearchBox keys={["Ctrl", "Alt", "S"]} />
-    </MacWindow>
-  ),
   "keys-esc": () => <TerminalDock stopKeys={["Esc"]} />,
   "keys-ctrl-c": () => <TerminalDock stopKeys={["Ctrl", "C"]} />,
 }
