@@ -5,6 +5,12 @@ import {
   Badge,
   Button,
   Countdown,
+  Citation,
+  CitationContent,
+  CitationDescription,
+  CitationSource,
+  CitationTitle,
+  CitationTrigger,
   DescriptionList,
   DescriptionListDetails,
   DescriptionListItem,
@@ -74,7 +80,7 @@ import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from 
 
 export const meta: StressMeta = {
   title: { en: "Data display", zh: "数据展示" },
-  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card", "image", "stepper", "staged-progress", "toc", "sortable-list"],
+  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card", "image", "stepper", "staged-progress", "toc", "sortable-list", "citation"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -662,6 +668,32 @@ function SortableListSection() {
   )
 }
 
+/* MARK: Citation */
+
+function CitationSection() {
+  const { pick, worst } = useStress()
+  const c = pick(tocCopy.normal, tocCopy.worst)
+  return (
+    <Section id="citation" title="Citation">
+      <p className="max-w-md text-sm leading-6">
+        {c.items[3]}
+        {Array.from({ length: worst ? 3 : 1 }, (_, i) => (
+          <Citation key={i} index={worst ? 100 + i : i + 1} href={`https://${LONG_MACHINE}.example.com/a/very/long/path`} defaultOpen={i === 0}>
+            <CitationTrigger />
+            <CitationContent side="bottom">
+              <CitationSource />
+              <CitationTitle>{c.items[0]}</CitationTitle>
+              <CitationDescription>{`${c.items[3]} ${c.items[2]} ${c.items[0]}`}</CitationDescription>
+            </CitationContent>
+          </Citation>
+        ))}
+        {c.items[1]}
+      </p>
+      <div className="h-48" />
+    </Section>
+  )
+}
+
 export default function DataDisplayStress() {
   return (
     <StressPage name="data-display" meta={meta}>
@@ -677,6 +709,7 @@ export default function DataDisplayStress() {
       <StepperSection />
       <TocSection />
       <SortableListSection />
+      <CitationSection />
     </StressPage>
   )
 }
