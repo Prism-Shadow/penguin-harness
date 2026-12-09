@@ -12,7 +12,7 @@ let loading: Promise<Katex> | undefined
 function loadKatex() {
   loading ??= Promise.all([
     import("katex"),
-    // @ts-expect-error -- a style sheet has no types; the bundler adds it to the page.
+    // A style sheet: the bundler adds it to the page. Typed in css.d.ts.
     import("katex/dist/katex.min.css"),
   ]).then(
     ([mod]) => mod.default,
