@@ -41,3 +41,4 @@ The context engine was rebuilt around one core file. `packages/core/src/engine/c
 
 - An embedder that constructs `ContextEngine` itself and supplies `buildHandoff` must take the closing `compaction_end` from the callback's second argument: the callback runs before that record is written, so the Trace file does not hold it yet. Sessions created through `Agent` needed no change.
 - A build older than this one ignores `handoff` and reads a Trace written with it as before. Nothing on disk needed migrating.
+- Traces written before `handoff` are covered in [the batch's backward-compatibility note](2026-12-08-backward-compatibility.md) (section 3).

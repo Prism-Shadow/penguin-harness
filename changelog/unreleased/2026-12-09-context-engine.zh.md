@@ -41,3 +41,4 @@
 
 - 自行构造 `ContextEngine` 并提供 `buildHandoff` 的嵌入方，须改从回调的第二个参数取得收尾的 `compaction_end`：回调在这条记录写下之前运行，此时 Trace 文件里还没有它。经 `Agent` 创建的 Session 无须改动。
 - 早于本次改动的版本会忽略 `handoff`，读带有它的 Trace 与此前相同。磁盘上的数据无须迁移。
+- `handoff` 出现之前写下的 Trace 见[本批次的向后兼容说明](2026-12-08-backward-compatibility.zh.md)（第 3 节）。

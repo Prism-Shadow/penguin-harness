@@ -1,13 +1,13 @@
-# Backward compatibility: market documents that still carry `cover`; agent plugin copies that record no plugin version
+# Backward compatibility: market documents that still carry `cover`; agent plugin copies that record no plugin version; compactions recorded without `handoff`
 
 - **Date:** 2026-12-08
 - **Type:** process
-- **Scope:** `core`, `server`, `web`, `landing`
-- **PR:** [#2073](https://github.com/Prism-Shadow/penguin-harness/pull/2073), [#2087](https://github.com/Prism-Shadow/penguin-harness/pull/2087)
+- **Scope:** `core`, `server`, `web`, `landing`, `trace`
+- **PR:** [#2073](https://github.com/Prism-Shadow/penguin-harness/pull/2073), [#2087](https://github.com/Prism-Shadow/penguin-harness/pull/2087), [#1950](https://github.com/Prism-Shadow/penguin-harness/pull/1950)
 
 [中文版](2026-12-08-backward-compatibility.zh.md)
 
-This batch tolerates two old shapes. Each has its own scope and its own removal condition.
+This batch tolerates three old shapes. Each has its own scope and its own removal condition.
 
 ## 1. Market documents that still carry `cover` ([#2073](https://github.com/Prism-Shadow/penguin-harness/pull/2073))
 
@@ -44,3 +44,21 @@ No. Reinstalling a plugin on an agent makes its row show the version, but nothin
 ### When it can be removed
 
 There is nothing to remove. The field is additive, and an absent field is a normal, permanent form: a hand-written Skill or hook package never has one. No compatibility branch needs cleaning up later.
+
+## 3. Compactions recorded without `handoff` ([#1950](https://github.com/Prism-Shadow/penguin-harness/pull/1950))
+
+### What old shape is tolerated
+
+A Trace whose `compaction_end` records were written before `compaction_end.handoff` existed. The error pair still decides which way a compaction completed, so such a record reads as before. The Web App's 「交接说明」 section of a compaction row that has no `handoff` is derived, as before, from the text the next context opened with. Replay never reads `handoff`: when a pending context is opened again, its opening is rebuilt the way it was before this batch, for old and new Traces alike, so there is one replay path and nothing to migrate.
+
+### Scope
+
+The Web App's stream model (`packages/web/src/lib/amsp/stream-model.ts`) for compaction rows. The engine and replay need no compatibility code.
+
+### Do users need to do anything
+
+No.
+
+### When it can be removed
+
+At 1.0 (compatibility code lives until the next major version). Removing it means the compaction row reads its hand-over from `handoff` only; Traces older than this batch then show the row without the 「交接说明」 section. Reading `handoff` on replay is a separate, later decision and is not part of this removal.
