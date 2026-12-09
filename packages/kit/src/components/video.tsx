@@ -392,7 +392,6 @@ function VideoEmbed({
       loading="lazy"
       referrerPolicy="strict-origin-when-cross-origin"
       allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-      allowFullScreen
       className={cn("pk-video-embed aspect-video w-full border-0", className)}
       {...props}
     />
