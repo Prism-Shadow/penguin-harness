@@ -1473,9 +1473,9 @@ export const zh = {
     aiCreateTitle: "用 AI 创建应用",
     aiCreateDescription: "选定的 Agent 会做一个 Workbench，并让它出现在应用中心。",
     aiCreatePlaceholder: "描述你想要的应用，例如：一个记录每日待办的看板",
-    /** The fixed instruction after the user's draft: a Workbench of the Agent's own, shown here. */
+    /** The fixed instruction after the user's draft: an app of the Agent's own, a plugin package with a workbench, shown here. */
     aiCreateTail:
-      "请把它做成你自己的 Workbench（工作台页面），不要另建独立项目：先按 web-design Skill 定下界面，再按 penguin-plugin Skill 编写并检查加载结果；在它的 package.json 中设置 penguin.appCenter.show 为 true，让它出现在应用中心。完成后告诉我它的名称。",
+      "请把它做成你自己的应用，不要另建独立项目：先按 web-design Skill 定下界面，再按 penguin-plugin Skill 把它做成带工作台（Workbench）的插件包，安装到当前 Agent 上，检查它能正常加载、并且在应用中心有它的图标。完成后告诉我它的名称。",
     aiCreateExamples: {
       board: {
         label: "每日待办看板",
@@ -4628,7 +4628,7 @@ export const zh = {
       buildApp: {
         label: "构建新应用",
         desc: "为当前 Agent 构建一个上线到应用中心的工作台应用",
-        prompt: `为我构建一个新的工作台（Workbench）应用，安装到当前 Agent 并上线到应用中心（在 package.json 中开启 penguin.appCenter.show）。构建时应当采用最现代的设计，达到真实商业产品一样的质量，并在完成后验证应用能够正常加载运行：
+        prompt: `为我构建一个新应用：做成带工作台（Workbench）的插件包，安装到当前 Agent 并上线到应用中心。构建时应当采用最现代的设计，达到真实商业产品一样的质量，并在完成后验证应用能够正常加载运行：
 <输入你的想法>
 
 示例：构建一个 PenguinHarness 客服应用，类似一个工单系统，可以解答 PenguinHarness 相关的使用问题，并且给出问题引用来源。`,

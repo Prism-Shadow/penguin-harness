@@ -2,17 +2,18 @@
  * An app's icon in the App Center: the app's artwork (`app-art.ts`) on its small tactile tile —
  * the launcher grid's tiles, its folders' previews and the folder dialog's rows, and the settings
  * rows that list an Agent's apps the way the App Center does — and a plugin's in the plugin market.
- * Every app shares the tile's shape and light, after a phone launcher's icons: most apps sit on a
- * neutral tile (white, silver or graphite) and only a few of the most used on a saturated one
- * (blue, green or amber), so the set reads calm and the few colours stand out. The sidebar's app
+ * Every app shares the tile's shape and light, after a phone's home screen: each its own
+ * full-colour icon, about half on a saturated tile with a white object and half on the white
+ * tile with a vivid one, in the palette's fixed colours (`app-art-palette.ts`). The sidebar's app
  * rows draw the same artwork in a small disc (`AppFaviconIcon`); a dock and the floating launcher
  * draw the app's line glyph bare (`AppGlyphIcon`).
  *
  * The tile is the app icon shape (`AppIconShape`, whose corner scales with the size), filled by
  * the shared material (`appTileMaterial`), with `--ui-app-tile-shadow` — a top highlight, a
  * hairline and a soft drop — or, under 28px where a spread shadow would smear, the tight
- * `--ui-app-tile-shadow-sm`. The artwork fills the tile's middle at four fifths of its edge, its
- * shapes inside the grid's live area, as a phone's icon fills its mask.
+ * `--ui-app-tile-shadow-sm`. The artwork covers the tile, its grid filling the middle four fifths
+ * of the edge, as a phone's icon fills its mask; at the same 28px and up its object casts its
+ * soft shadow on the tile, below it the object stays flat.
  *
  * An app with no artwork — one we do not ship — wears the default app icon (`DEFAULT_APP_ART`),
  * never a letter; when it brings a monochrome SVG of its own, that image is its mark on the
@@ -21,16 +22,19 @@
 import { APP_ICON_PX, AppIconShape } from "../app-icon-shape/app-icon-shape";
 import { AppArtSvg } from "./app-art-svg";
 import { appTileMaterial } from "./app-tile-material";
-import { DEFAULT_APP_ART, DEFAULT_APP_INK } from "./default-app-icon";
+import { DEFAULT_APP_ART } from "./default-app-icon";
 import { ImageIcon, type ImageIconSource } from "../image-icon/image-icon";
 import type { AppArt } from "./app-art";
 
 /** Below this edge (px) the tile drops its spread shadow for the tight one. */
 const SMALL_TILE_PX = 28;
 
-/** The artwork's edge on a tile `size` px wide: four fifths of the tile. */
+/** The share of the tile the artwork's 48-unit grid fills: four fifths, the rest its margin. */
+export const APP_TILE_ART_FRACTION = 0.8;
+
+/** The edge of the artwork's grid on a tile `size` px wide: where a line icon's box goes. */
 export function appTileArtPx(size: number): number {
-  return Math.round(size * 0.8);
+  return Math.round(size * APP_TILE_ART_FRACTION);
 }
 
 export interface AppTileIconProps {
@@ -57,7 +61,14 @@ export function AppTileIcon({
 }: AppTileIconProps) {
   const drawn = art ?? DEFAULT_APP_ART;
   const ownImage = art === undefined && image?.tint === true ? image : null;
-  const artwork = <AppArtSvg art={drawn} size={appTileArtPx(size)} />;
+  const artwork = (
+    <AppArtSvg
+      art={drawn}
+      size={size}
+      fraction={APP_TILE_ART_FRACTION}
+      lift={size >= SMALL_TILE_PX}
+    />
+  );
   return (
     <AppIconShape
       aria-hidden
@@ -66,7 +77,8 @@ export function AppTileIcon({
       data-app-id={appId}
       size={size}
       style={{
-        ...appTileMaterial(drawn.tile, DEFAULT_APP_INK),
+        ...appTileMaterial(drawn.tile),
+        overflow: "hidden",
         boxShadow:
           size < SMALL_TILE_PX ? "var(--ui-app-tile-shadow-sm)" : "var(--ui-app-tile-shadow)",
       }}

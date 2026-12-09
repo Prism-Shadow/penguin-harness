@@ -117,7 +117,7 @@ describe("an icon", () => {
       h(SkillTile, { icon, name: "@acme/photo", fallback: ICONS.puzzle }),
     );
     if (fail) await failToLoad(container);
-    const firstBody = DEFAULT_APP_ART.layers.find((layer) => layer.role === "body")!.d;
+    const firstBody = DEFAULT_APP_ART.layers[0]!.d;
     expect(
       container.querySelector(`[data-app-tile] [data-app-art] path[d="${firstBody}"]`),
     ).not.toBeNull();

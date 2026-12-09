@@ -8,10 +8,7 @@ import {
 } from "../../../ui/src/components/icons/app-tile-icon/app-tile-icon";
 import { appArtOf } from "../../../ui/src/components/icons/app-tile-icon/app-art-registry";
 import { appTileMaterial } from "../../../ui/src/components/icons/app-tile-icon/app-tile-material";
-import {
-  DEFAULT_APP_HUE,
-  DEFAULT_APP_INK,
-} from "../../../ui/src/components/icons/app-tile-icon/default-app-icon";
+import { DEFAULT_APP_HUE } from "../../../ui/src/components/icons/app-tile-icon/default-app-icon";
 import type { AppArt } from "../../../ui/src/components/icons/app-tile-icon/app-art";
 import { usePrefersReducedMotion } from "../lib/reduced-motion";
 import { useVisibleActivity } from "../lib/visible-activity";
@@ -38,10 +35,10 @@ function shipped(appId: string): { art: AppArt } {
 }
 
 /**
- * Every app the demo project holds, drawn as the App Center draws it (its tiles of the calm
- * palette): the system apps, the session tools and the workbenches our plugins ship wear their
- * own artwork; every other app is one an agent built, so it wears its monochrome line icon on
- * the default tile, in the default ink, as the product draws a third party's monochrome SVG.
+ * Every app the demo project holds, drawn as the App Center draws it: the system apps, the
+ * session tools and the workbenches our plugins ship wear their own full-colour artwork; every
+ * other app is one an agent built, so it wears its monochrome line icon on the default white
+ * tile, as the product draws a third party's monochrome SVG.
  */
 const appTiles = {
   models: shipped("models"),
@@ -149,7 +146,7 @@ export function AppMark({ app, size = ICON_PX }: { app: AppKey; size?: number })
       aria-hidden
       className="scene-app-mark flex items-center justify-center"
       style={{
-        ...appTileMaterial(DEFAULT_APP_HUE, DEFAULT_APP_INK),
+        ...appTileMaterial(DEFAULT_APP_HUE),
         boxShadow:
           size < SMALL_TILE_PX ? "var(--ui-app-tile-shadow-sm)" : "var(--ui-app-tile-shadow)",
       }}

@@ -6,8 +6,8 @@
 
 [中文版](2026-12-09-landing-app-icons-palette.zh.md)
 
-The App Center scene on the home page, and the app marks the Harness OS and RSI sections reuse from it, now draw every app with the product's app icons from [#2076](https://github.com/Prism-Shadow/penguin-harness/pull/2076) instead of the old two-colour glyph tiles.
+The App Center scene on the home page, and the app marks the Harness OS and RSI sections reuse from it, now draw every app with the product's full-colour app icons from [#2097](https://github.com/Prism-Shadow/penguin-harness/pull/2097) instead of the old two-colour glyph tiles.
 
-- The apps the product ships (Models, Plugins, Machines, Cost Center, Terminal, Browser, the Self-Evolution Workbench, AI Slides, Image Studio and Support) wear their crafted drawing on the calm tactile tile (`AppTileIcon`).
-- The demo's agent-built apps wear their line icon on the default white tile in the default ink, as the product draws a third party's monochrome icon.
-- The scene declares the app tile tokens of the default theme for light and dark, since the public site does not load the app's themes.
+- The apps the product ships (Models, Plugins, Machines, Cost Center, Terminal, Browser, the Self-Evolution Workbench, AI Slides, Image Studio and Support) wear their own full-colour icon (`AppTileIcon`).
+- The demo's agent-built apps wear their line icon on the default white tile, as the product draws a third party's monochrome icon.
+- The scene declares the shadow an icon casts, as the default theme sets it in light and dark, since the public site does not load the app's themes; an icon's colours are its own.

@@ -1,5 +1,5 @@
 /* Both scenes use the landing's reading sizes and the loop diagram's blue. The launcher's
-   tiles are the product's app icons, on the calm palette the App Center draws them in. The film's
+   tiles are the product's app icons, in their own colours as the App Center draws them. The film's
    scenes further down the page (story-scenes.css) read the same palette, framed or not. */
 .product-scene,
 .story-stage {
@@ -14,30 +14,12 @@
   --scene-blue-wash: var(--color-brand-50);
   --scene-ring-track: var(--color-gray-300);
   --ui-radius-lg: 14px;
-  /* The app tiles' material, as the product's default theme, Frost, declares it
-     (packages/ui/src/themes/modern/tokens.css). */
-  --ui-app-tile-ink: #ffffff;
+  /* The shadow an app icon casts, as the product's default theme, Frost, declares it
+     (packages/ui/src/themes/modern/tokens.css); an icon's colours are its own. */
   --ui-app-tile-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px rgb(24 25 27 / 0.07),
     0 1px 2px rgb(24 25 27 / 0.06), 0 4px 10px -3px rgb(24 25 27 / 0.14);
   --ui-app-tile-shadow-sm: 0 0 0 1px rgb(24 25 27 / 0.09), 0 1px 1.5px rgb(24 25 27 / 0.1);
-  --ui-app-hue-white-top: #ffffff;
-  --ui-app-hue-white-bottom: #eceef1;
-  --ui-app-hue-silver-top: #eef0f3;
-  --ui-app-hue-silver-bottom: #d6dbe1;
-  --ui-app-hue-graphite-top: #5d626a;
-  --ui-app-hue-graphite-bottom: #3a3e44;
-  --ui-app-hue-blue-top: #3b95f7;
-  --ui-app-hue-blue-bottom: #1166e0;
-  --ui-app-hue-green-top: #3fbf5f;
-  --ui-app-hue-green-bottom: #1e9440;
-  --ui-app-hue-amber-top: #ffbf2e;
-  --ui-app-hue-amber-bottom: #db7700;
-  --ui-app-ink-blue: #1a66e0;
-  --ui-app-ink-green: #17803a;
-  --ui-app-ink-amber: #b45f00;
-  --ui-app-ink-red: #d93226;
-  --ui-app-ink-graphite: #4a4f56;
 }
 .product-scene {
   max-width: 56rem;
@@ -73,23 +55,6 @@
     0 6px 14px -4px rgb(0 0 0 / 0.45);
   --ui-app-tile-shadow-sm:
     inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.35);
-  --ui-app-hue-white-top: #4b4f56;
-  --ui-app-hue-white-bottom: #3d4148;
-  --ui-app-hue-silver-top: #3f434a;
-  --ui-app-hue-silver-bottom: #33363c;
-  --ui-app-hue-graphite-top: #34373c;
-  --ui-app-hue-graphite-bottom: #26282c;
-  --ui-app-hue-blue-top: #3a8ff0;
-  --ui-app-hue-blue-bottom: #165fcf;
-  --ui-app-hue-green-top: #38b257;
-  --ui-app-hue-green-bottom: #1a873b;
-  --ui-app-hue-amber-top: #f2ad1f;
-  --ui-app-hue-amber-bottom: #c46f00;
-  --ui-app-ink-blue: #6cb0ff;
-  --ui-app-ink-green: #5ad07f;
-  --ui-app-ink-amber: #f5b84a;
-  --ui-app-ink-red: #ff7b6b;
-  --ui-app-ink-graphite: #c4c8cf;
 }
 .scene-bar,
 .scene-title {
