@@ -34,6 +34,14 @@ Each role is a separate subagent with its own skills. A role reports only on its
 | Motion | Short recordings or frame strips of open/close, hover, press | `review-animations`, `animation-performance`, `fixing-motion-performance` |
 | Edge cases | Worst-case screenshots, overflow, truncation, empty and error states | `break-ui`, `impeccable` (harden) |
 
+### Rule: nothing on screen may conflict with our own norms
+
+Every reviewer, whatever its role, holds the screen against the whole of our written norms, not only its own dimension's: `packages/kit/DESIGN.md` (every section: color, shape, type, layout, focus, motion, Voice R1–R12 and its length budgets, "Things that are wrong here"), `docs/ui-rewrite/glossary.md` (terms and zh typography), `docs/ui-rewrite/api-spec.md`, and the Patterns pages once they hold a rule. The site that documents the norms is held to them first: a docs page, a pattern page, a sidebar, a nav label or an index is product UI.
+
+1. Before looking, list the rules that apply to the screen (by section and number).
+2. Any conflict is a finding of at least P1, citing the rule. A norm that is wrong or missing is a finding too (P2, `rule: "norm"`): fix the norm in DESIGN.md first, then the screen.
+3. Judge as a reader, not as a checklist: a page that obeys every rule but nobody would want to read (a wall of numbered rules, a spec table dumped on a human page, a preview stage that shows nothing until clicked, a do and a don't that look the same, a title too long for its sidebar) is a P1 against DESIGN.md's quality bar (shadcn/ui).
+
 ### Rubric: secondary text earns its place
 
 The visual and content reviewer scores every screen it reports on (rules R1–R12 in `packages/kit/DESIGN.md` §Voice):
