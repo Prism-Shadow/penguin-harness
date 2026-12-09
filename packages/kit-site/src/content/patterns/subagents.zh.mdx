@@ -1,0 +1,78 @@
+---
+title: "Sub-agents"
+titleZh: "子 Agent"
+description: "Show which agent did what, and bring each one’s questions to the person."
+descriptionZh: "标明每件事由哪个 Agent 完成，并把它们的提问带到用户面前。"
+covers: "Tree, rollup status, approvals, cost"
+coversZh: "树、状态汇总、审批、花费"
+group: agent
+order: 11
+---
+
+<Hero name="subagents" />
+
+<Anatomy>
+
+1. 谁启动了谁
+2. 收起的行也显示里面有什么在等待
+3. 每个 Agent 的花费
+4. 审批写明是哪个 Agent 在请求
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 把所有 Agent 放进一棵树，挂在启动它的 Agent 下面。
+- 收起的行显示它下面最紧急的状态。
+- 子 Agent 发上来的每个审批都写明是谁在请求。
+- 在每个 Agent 的行上显示它的花费，而不只显示整次运行的合计。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="subagent-rollup">
+
+收起的行显示它下面有审批在等待。
+
+</Do>
+<Dont art="subagent-rollup-hidden">
+
+子 Agent 在等用户，这一行却显示运行中。
+
+</Dont>
+<Do art="subagent-approval-named">
+
+用户知道是哪个 Agent 要删除这张表。
+
+</Do>
+<Dont art="subagent-approval-anonymous">
+
+用户分不清是四个 Agent 中的哪一个在请求。
+
+</Dont>
+<Do art="subagent-cost-per-row">
+
+用户看得到修复者花掉了这次运行的大部分费用。
+
+</Do>
+<Dont art="subagent-cost-total">
+
+合计看不出是哪个 Agent 花的。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [子 Agent 树 Subagent Tree](/docs/components/subagent-tree)
+- [子 Agent 行 Subagent Chip](/docs/components/subagent-chip)
+- [确认 Confirmation](/docs/components/confirmation)
+- [工具审批](/patterns/tool-approval)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-subagent-tree" label="带审批汇总的树" />

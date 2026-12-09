@@ -1,0 +1,78 @@
+---
+title: "Sub-agents"
+titleZh: "子 Agent"
+description: "Show which agent did what, and bring each one’s questions to the person."
+descriptionZh: "标明每件事由哪个 Agent 完成，并把它们的提问带到用户面前。"
+covers: "Tree, rollup status, approvals, cost"
+coversZh: "树、状态汇总、审批、花费"
+group: agent
+order: 11
+---
+
+<Hero name="subagents" />
+
+<Anatomy>
+
+1. Who started whom
+2. A collapsed row shows what waits inside it
+3. The cost of each agent
+4. The approval names the agent that asks
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Show every agent in one tree, under the agent that started it.
+- Give a collapsed row the most urgent status under it.
+- Name the agent in every approval it sends up.
+- Show each agent’s cost on its row, not only the run’s total.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="subagent-rollup">
+
+The collapsed row shows that an approval waits under it.
+
+</Do>
+<Dont art="subagent-rollup-hidden">
+
+The row says running while a sub-agent waits for the person.
+
+</Dont>
+<Do art="subagent-approval-named">
+
+The person knows which agent wants to drop the table.
+
+</Do>
+<Dont art="subagent-approval-anonymous">
+
+The person can’t tell which of four agents is asking.
+
+</Dont>
+<Do art="subagent-cost-per-row">
+
+The person sees the Fixer spent most of the run.
+
+</Do>
+<Dont art="subagent-cost-total">
+
+The total doesn’t say which agent spent it.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Subagent Tree](/docs/components/subagent-tree)
+- [Subagent Chip](/docs/components/subagent-chip)
+- [Confirmation](/docs/components/confirmation)
+- [Tool approval](/patterns/tool-approval)
+
+## Code
+
+<PatternCode example="pattern-subagent-tree" label="The tree with a rolled-up approval" />
