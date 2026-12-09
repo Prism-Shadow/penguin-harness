@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** process
 - **Scope:** `ci`
+- **PR:** [#2109](https://github.com/Prism-Shadow/penguin-harness/pull/2109)
 
 [English](2026-12-09-nightly-failure-issue.md)
 
