@@ -158,7 +158,7 @@ export function MessageScrollerDemo() {
   return (
     <MessageScrollerProvider>
       <div className="relative flex w-full flex-col gap-4">
-        <Card className="mx-auto h-140 w-full max-w-sm gap-0">
+        <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
           <CardHeader className="gap-1 border-b">
             <CardTitle>Fix the flaky upload test</CardTitle>
             <CardDescription>Running on build-01</CardDescription>
@@ -214,7 +214,7 @@ export function MessageScrollerDemo() {
               </MessageScroller>
             )}
           </CardContent>
-          <CardFooter className="flex-col gap-2">
+          <CardFooter className="flex-col gap-2 border-t-0 bg-transparent">
             <Composer
               next={chat.next}
               status={chat.status}
@@ -255,7 +255,7 @@ function Composer({
         if (next && !busy) onSend()
       }}
     >
-      <InputGroup>
+      <InputGroup className="rounded-2xl border-transparent bg-input-fill/40 shadow-none dark:bg-input-fill/50">
         {/* The demo is read only: the box shows the next scripted message. */}
         <div className="h-14 w-full px-3 py-2.5 text-sm">
           <span
