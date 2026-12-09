@@ -38,8 +38,7 @@ export function ScrollAreaHorizontalDemo() {
               />
             </div>
             <figcaption className="pt-2 text-xs text-muted-foreground">
-              Photo by{" "}
-              <span className="font-semibold text-foreground">
+              Photo by <span className="font-semibold text-foreground">
                 {artwork.artist}
               </span>
             </figcaption>
