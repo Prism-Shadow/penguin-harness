@@ -105,20 +105,14 @@ const stats = [
   { label: "Approvals waiting", value: "3", trend: "2 new", up: true, note: "Oldest waiting 14 min" },
 ]
 
-const daily = [
-  { day: "Jun 1", input: 410, output: 160 },
-  { day: "Jun 3", input: 520, output: 210 },
-  { day: "Jun 5", input: 480, output: 190 },
-  { day: "Jun 7", input: 690, output: 260 },
-  { day: "Jun 9", input: 610, output: 240 },
-  { day: "Jun 11", input: 760, output: 300 },
-  { day: "Jun 13", input: 720, output: 280 },
-  { day: "Jun 15", input: 880, output: 350 },
-  { day: "Jun 17", input: 810, output: 320 },
-  { day: "Jun 19", input: 940, output: 390 },
-  { day: "Jun 21", input: 870, output: 360 },
-  { day: "Jun 23", input: 1020, output: 420 },
-]
+// Thirty days of plausible usage: a steady climb with a weekday rhythm (weekends run lighter),
+// computed rather than random so the chart is the same on every load.
+const daily = Array.from({ length: 30 }, (_, i) => {
+  const weekday = Math.cos(((i - 2) / 7) * 2 * Math.PI)
+  const input = Math.round(480 + i * 16 + weekday * 70)
+  return { day: `Jun ${i + 1}`, input, output: Math.round(input * 0.38 + weekday * 12) }
+})
+const dailyTicks = ["Jun 1", "Jun 8", "Jun 15", "Jun 22", "Jun 29"]
 
 const dailyConfig = {
   input: { label: "Input", color: "var(--chart-1)" },
@@ -326,9 +320,9 @@ export default function DashboardBlock() {
               </CardHeader>
               <CardContent>
                 <ChartContainer config={dailyConfig} className="aspect-auto h-60 w-full">
-                  <AreaChart accessibilityLayer data={daily} margin={{ left: 0, right: 8 }}>
+                  <AreaChart accessibilityLayer data={daily} margin={{ left: 14, right: 14 }}>
                     <CartesianGrid vertical={false} />
-                    <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
+                    <XAxis dataKey="day" ticks={dailyTicks} interval={0} tickLine={false} axisLine={false} tickMargin={8} />
                     <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
                     <Area dataKey="output" type="natural" stackId="a" fill="var(--color-output)" fillOpacity={0.35} stroke="var(--color-output)" isAnimationActive={false} />
                     <Area dataKey="input" type="natural" stackId="a" fill="var(--color-input)" fillOpacity={0.35} stroke="var(--color-input)" isAnimationActive={false} />
