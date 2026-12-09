@@ -238,7 +238,7 @@ function SortableItemHandle({
       ref={ref}
       type="button"
       data-slot="sortable-item-handle"
-      aria-label={props["aria-label"] ?? (id ? `${t.dragToReorder}: ${ctx.labelOf(id)}` : t.dragToReorder)}
+      aria-label={props["aria-label"] ?? (id ? t.dragToReorderItem.replace("{item}", ctx.labelOf(id)) : t.dragToReorder)}
       aria-pressed={grabbed}
       aria-describedby={props["aria-describedby"]}
       className={cn("pk-sortable-item-handle flex shrink-0 items-center justify-center", className)}

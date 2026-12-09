@@ -186,6 +186,8 @@ interface KitStrings {
   openSource: string
   /** SortableList's drag handle, and its screen reader announcements. `{item}`, `{position}` and `{count}` are replaced. */
   dragToReorder: string
+  /** The handle of a named item; `{item}` is replaced. */
+  dragToReorderItem: string
   sortableGrabbed: string
   sortableMoved: string
   sortableDropped: string
@@ -371,6 +373,7 @@ const en: KitStrings = {
   citationSource: "Source {index}",
   openSource: "Open source",
   dragToReorder: "Drag to reorder",
+  dragToReorderItem: "Drag to reorder: {item}",
   sortableGrabbed: "Picked up {item}. Use the arrow keys to move it, Space to drop it, Escape to cancel.",
   sortableMoved: "{item} moved to position {position} of {count}.",
   sortableDropped: "{item} dropped at position {position} of {count}.",
@@ -538,6 +541,7 @@ const zh: KitStrings = {
   citationSource: "来源 {index}",
   openSource: "打开来源",
   dragToReorder: "拖动以排序",
+  dragToReorderItem: "拖动以排序：{item}",
   sortableGrabbed: "已拿起{item}。用方向键移动，按空格键放下，按 Esc 取消。",
   sortableMoved: "{item}已移到第 {position} 位，共 {count} 项。",
   sortableDropped: "{item}已放在第 {position} 位，共 {count} 项。",
