@@ -6,14 +6,14 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 
 - A session, a run, a machine, a task or any item has a state the person scans for.
 
-**Don't use when**
+**Don’t use when**
 
 - A message about something that happened: see [Notifications](/patterns/notification-hierarchy).
 - A count of unread items with no state: use a Badge with the number.
 
 ## Components used
 
-- [Status](/docs/components/status): `status` (`running`, `pending`, `success`, `warning`, `error`, `stopped`, `idle`) with the kit's word or your own; `variant="dot"` beside a word that already says the state.
+- [Status](/docs/components/status): `status` (`running`, `pending`, `success`, `warning`, `error`, `stopped`, `idle`) with the kit’s word or your own; `variant="dot"` beside a word that already says the state.
 - [Badge](/docs/components/badge): a count with a state on a group header or a tab ("1 waiting for approval").
 - [Spinner](/docs/components/spinner): inside Status for running; nowhere else for a state.
 
@@ -32,13 +32,13 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 ## Behaviour rules
 
 1. Show a state with `Status`: its icon and its word. Never with color alone (a colored dot, colored text, a colored row).
-2. Put the color on the icon only; the word stays in the line's muted ink (DESIGN.md §Color).
+2. Put the color on the icon only; the word stays in the line’s muted ink (DESIGN.md §Color).
 3. Keep running work quiet: `running` takes no status hue. Color goes to states that need the person (`pending`, `warning`, `error`), and to `success` only where finishing is news.
-4. Use one word for a state everywhere it appears: the row, the group, the badge, the filter, the notification. Take it from the table above or from `useStatusLabel`.
+4. Use one word for a state everywhere it appears: the row, the group, the badge, the filter, the notification. Take it from the table above. For `pending` pass the word as children: the kit’s default is the shorter “Waiting”.
 5. A group (a project, a machine, a collapsed list) shows the most urgent state among its items, in this order: `pending`, `error`, `warning`, `running`, `stopped`, `success`, `idle`. Add the count when more than one item is in it ("2 waiting for approval").
 6. Animate only a state that is still changing: the spinner of `running`. Nothing else pulses or blinks.
 7. Use the dot variant only beside text that already names the state, or in a space too small for the icon; give a dot that stands alone an `aria-label`.
-8. Don't turn a status into a filled badge in a list; a badge is for a count on a header or a tab.
+8. Don’t turn a status into a filled badge in a list; a badge is for a count on a header or a tab.
 9. When a state changes while the person is looking, change it in place without animation, and announce it only if it needs the person (`pending`, `error`) through a `role="status"` region.
 
 ## Copy
@@ -47,7 +47,7 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 |---|---|---|
 | Running | Running | 运行中 |
 | Waiting | Waiting for approval | 待审批 |
-| Group roll-up | 2 waiting for approval | 2 项等待审批 |
+| Group roll-up | 2 waiting for approval | 2 项待审批 |
 | Failed | Failed | 失败 |
 | Completed | Completed | 已完成 |
 | Paused | Paused | 已暂停 |

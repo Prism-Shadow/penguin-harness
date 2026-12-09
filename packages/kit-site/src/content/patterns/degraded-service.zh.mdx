@@ -2,7 +2,7 @@
 title: Degraded service
 titleZh: 服务降级
 description: Keep what still works usable, and mark only the part that failed.
-descriptionZh: 能用的部分照常可用，只标出出错的部分。
+descriptionZh: 其余部分照常可用，只标出出错的部分。
 covers: Offline, provider down, partial failure
 coversZh: 离线、Provider 无响应、部分失败
 group: general
@@ -52,7 +52,7 @@ order: 6
 </Do>
 <Dont art="degraded-vague">
 
-「网络错误」没有原因，也和下面的列表对不上。
+「网络错误」没说清为什么有两个会话暂停了。
 
 </Dont>
 </DoDont>
@@ -60,7 +60,7 @@ order: 6
 ## 相关 \{#related\}
 
 - [提示块 Alert](/docs/components/alert)
-- [横幅 Banner](/docs/components/alert#banner)
+- [Toast](/docs/components/toast)
 - [状态 Status](/docs/components/status)
 - [通知](/patterns/notification-hierarchy)
 - [加载](/patterns/loading)

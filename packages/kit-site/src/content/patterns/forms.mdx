@@ -4,7 +4,7 @@ titleZh: 表单
 description: Check on submit, and put each error under its field with the fix.
 descriptionZh: 提交时校验，错误写在字段下面，并说明怎么改。
 covers: Hints, optional fields, errors, submit
-coversZh: 提示文字、选填字段、错误、提交
+coversZh: 提示文字、可选字段、错误、提交
 group: general
 order: 3
 ---
@@ -26,7 +26,7 @@ order: 3
 
 - Put a field’s rule in a hint the person sees before typing.
 - Mark the optional fields, not the required ones.
-- Check the form on submit, then recheck a field as it is corrected.
+- Check the whole form on submit, not while the person types.
 - Under the field, say what is wrong and how to fix it.
 - Keep the submit button enabled, so pressing it shows what is missing.
 
@@ -47,12 +47,12 @@ The error says it is wrong, not what is right.
 </Dont>
 <Do art="forms-submit-enabled">
 
-Pressing Connect says what is missing.
+Pressing Connect machine says what is missing.
 
 </Do>
 <Dont art="forms-submit-disabled">
 
-Connect is greyed out, and nothing says why.
+Connect machine is greyed out, and nothing says why.
 
 </Dont>
 <Do art="forms-hint-visible">
@@ -62,7 +62,7 @@ The rule stays above the field while typing.
 </Do>
 <Dont art="forms-hint-placeholder">
 
-The rule is a placeholder: it reads like a value, and goes on the first key.
+The rule was only a placeholder, so with a value typed it is gone.
 
 </Dont>
 </DoDont>

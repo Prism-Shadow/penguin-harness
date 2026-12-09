@@ -7,7 +7,11 @@ import { Button, Field, FieldDescription, FieldError, FieldLabel, Input } from "
 function check(name: string, key: string) {
   return {
     name: name.trim() ? undefined : "Enter a name for the provider.",
-    key: key.startsWith("sk-") ? undefined : "The key starts with sk-. Copy the whole key from the provider’s console.",
+    key: key.startsWith("sk-") ? undefined : (
+      <>
+        This key is missing <code className="font-mono">sk-</code> at the start. Copy the whole key from the provider’s console.
+      </>
+    ),
   }
 }
 
@@ -39,7 +43,9 @@ export function PatternFormValidation() {
       </Field>
       <Field data-invalid={errors.key ? true : undefined}>
         <FieldLabel htmlFor="provider-key">API key</FieldLabel>
-        <FieldDescription id="provider-key-hint">Starts with sk-. Stored on this machine only.</FieldDescription>
+        <FieldDescription id="provider-key-hint">
+          Starts with <code className="font-mono">sk-</code>. Stored on this machine only.
+        </FieldDescription>
         <Input
           id="provider-key"
           ref={keyRef}
@@ -55,7 +61,7 @@ export function PatternFormValidation() {
         <FieldLabel htmlFor="provider-url">
           Base URL <span className="text-muted-foreground font-normal">(optional)</span>
         </FieldLabel>
-        <Input id="provider-url" placeholder="https://openrouter.ai/api/v1" />
+        <Input id="provider-url" />
       </Field>
       <div className="flex items-center justify-end gap-3">
         <span role="status" className="text-muted-foreground text-sm">

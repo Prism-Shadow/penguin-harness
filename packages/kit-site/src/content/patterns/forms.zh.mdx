@@ -4,7 +4,7 @@ titleZh: 表单
 description: Check on submit, and put each error under its field with the fix.
 descriptionZh: 提交时校验，错误写在字段下面，并说明怎么改。
 covers: Hints, optional fields, errors, submit
-coversZh: 提示文字、选填字段、错误、提交
+coversZh: 提示文字、可选字段、错误、提交
 group: general
 order: 3
 ---
@@ -15,7 +15,7 @@ order: 3
 
 1. 写明规则的提示文字
 2. 说明改法的错误
-3. 标出「选填」
+3. 标出「可选」
 4. 提交按钮始终可用
 
 </Anatomy>
@@ -25,8 +25,8 @@ order: 3
 <Guidelines>
 
 - 字段的规则写在提示文字里，输入前就能看到。
-- 标出选填字段，而不是必填字段。
-- 提交时校验整张表单，之后在改正时重新校验该字段。
+- 标出可选字段，而不是必填字段。
+- 提交时校验整张表单，输入时不校验。
 - 在字段下面说明哪里不对、怎么改。
 - 提交按钮保持可用，按下后指出缺了什么。
 
@@ -47,12 +47,12 @@ order: 3
 </Dont>
 <Do art="forms-submit-enabled">
 
-按下「连接」后，指出缺了什么。
+按下「连接机器」后，指出缺了什么。
 
 </Do>
 <Dont art="forms-submit-disabled">
 
-「连接」是灰的，却没有说明原因。
+「连接机器」是灰的，却没有说明原因。
 
 </Dont>
 <Do art="forms-hint-visible">
@@ -62,7 +62,7 @@ order: 3
 </Do>
 <Dont art="forms-hint-placeholder">
 
-规则写在占位符里，看着像已填的值，一输入就不见了。
+规则只写在占位符里，填了值就看不到了。
 
 </Dont>
 </DoDont>

@@ -50,7 +50,7 @@
 | 场景 | en | zh |
 |---|---|---|
 | 选填标记 | (optional) | （可选） |
-| 写明规则的提示 | 2–64 lowercase letters, digits or dashes. Can't be changed later. | 2–64 位小写字母、数字或连字符，创建后不可修改。 |
+| 写明规则的提示 | 2–64 lowercase letters, digits or dashes. Can’t be changed later. | 2–64 位小写字母、数字或连字符，创建后不可修改。 |
 | 缺少值 | Enter a name for the machine. | 请填写机器名称。 |
 | 超出范围 | Enter a port from 1 to 65535. | 请输入 1 到 65535 之间的端口。 |
 | 格式不对 | This key is missing `sk-` at the start. Copy the whole key from the OpenRouter console. | 密钥开头缺少 `sk-`。请从 OpenRouter 控制台复制完整的密钥。 |

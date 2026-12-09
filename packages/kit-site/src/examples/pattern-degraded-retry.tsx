@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { RefreshCwIcon, TriangleAlertIcon } from "lucide-react"
+import { RefreshCwIcon, OctagonXIcon } from "lucide-react"
 
 import { Alert, AlertAction, AlertTitle, Button, Item, ItemContent, ItemDescription, ItemGroup, ItemTitle, Spinner } from "@prismshadow/penguin-kit"
 
@@ -28,8 +28,8 @@ export function PatternDegradedRetry() {
         </ItemContent>
         {state !== "loaded" ? (
           <Alert variant="destructive">
-            <TriangleAlertIcon />
-            <AlertTitle className="font-normal">Couldn’t load its sessions.</AlertTitle>
+            <OctagonXIcon />
+            <AlertTitle className="font-normal">Couldn’t load the sessions on mac-mini.</AlertTitle>
             <AlertAction>
               <Button size="xs" variant="outline" onClick={retry} disabled={state === "retrying"}>
                 {state === "retrying" ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}

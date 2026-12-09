@@ -4,9 +4,9 @@ When part of the product stops working, the rest keeps working. Say what failed,
 
 **Use when**
 
-- The connection is lost, a provider or a machine doesn't respond, or one part of a page fails to load while the rest does.
+- The connection is lost, a provider or a machine doesn’t respond, or one part of a page fails to load while the rest does.
 
-**Don't use when**
+**Don’t use when**
 
 - One action failed and nothing is degraded afterwards: report it where the action was ([Notifications](/patterns/notification-hierarchy), rule 5 or 6).
 - A form field is wrong: see [Forms](/patterns/forms).
@@ -47,11 +47,11 @@ When part of the product stops working, the rest keeps working. Say what failed,
 
 | Moment | en | zh |
 |---|---|---|
-| Offline banner | You're offline. Messages wait here until you reconnect. | 你已离线，消息会先留在这里，重新连接后再发出。 |
+| Offline banner | You’re offline. Messages you send now are queued and sent when you reconnect. · Retry now | 你已离线。现在发送的消息会先排队，重新连接后再发出。 · 立即重试 |
 | Queued message | Sends when you reconnect | 重新连接后发送 |
-| Provider down | OpenRouter isn't responding. Sessions that use it are paused. | OpenRouter 没有响应，使用它的会话已暂停。 |
+| Provider down | OpenRouter isn’t responding. Sessions that use it are paused. | OpenRouter 没有响应，使用它的会话已暂停。 |
 | Paused session | Paused | 已暂停 |
-| Part failed | Couldn't load its sessions. · Retry | 无法加载它的会话。 · 重试 |
+| Part failed | Couldn’t load the sessions on mac-mini. · Retry | 无法加载 mac-mini 上的会话。 · 重试 |
 | Next try | Trying again in 30 s · Retry now | 30 秒后重试 · 立即重试 |
 | Back | 2 messages sent | 已发送 2 条消息 |
 

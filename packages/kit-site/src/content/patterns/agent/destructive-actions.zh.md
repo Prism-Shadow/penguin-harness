@@ -30,9 +30,9 @@
 
 1. 操作可以撤销时，立即执行，并显示带「撤销」的 Toast（`duration: 10000`），不要先确认。以第一条匹配的为准：可撤销 → Toast；不可撤销且影响很大 → 输入名称确认；不可撤销 → 警示对话框。
 2. 能把操作做成可撤销（归档、保留 30 天的回收站），就不要靠确认框。
-3. 不能撤销时，用 `AlertDialog` 确认。标题是带动词和名称的问句：「删除「重构认证」？」。描述写明会失去多少（「它的 48 条消息和 3 个检查点都会被删除」），并以「无法恢复」结尾。
+3. 不能撤销时，用 `AlertDialog` 确认。标题是带动词和名称的问句：「删除『重构认证』？」。描述写明会失去多少（「它的 48 条消息和 3 个检查点都会被删除」），并以「无法恢复」结尾。
 4. 确认按钮写明动作和对象（「删除会话」），用 `variant="destructive"`，「取消」放在它前面。不要写「是」「否」或「确定」。
-5. 对话框打开时，焦点放在对话框本身，而不是危险按钮上，这样打开后立刻按 Enter 不会误删（DESIGN.md §Focus and state）。Esc 和「取消」都只关闭对话框。
+5. 对话框打开时，焦点绝不放在危险按钮上，这样打开后立刻按 Enter 不会误删。需要输入名称时，焦点放在输入框；否则放在对话框本身（DESIGN.md §Focus and state）。Esc 和「取消」都只关闭对话框。
 6. 只有一次会失去很多时，才要求输入名称：工作区、项目、超过 10 项，或其他人也在用的东西。在标签里用等宽字体写出要输入的名称，名称一致时才启用危险按钮。
 7. 删除单个普通项目时不要求输入名称：这只会让人习惯不看内容就照着输入。
 8. 批量操作把数量写进标题（「删除 12 个会话？」），不要只写在描述里。
@@ -45,7 +45,7 @@
 |---|---|---|
 | 可撤销 | Archived “`{name}`” · Undo | 已归档「`{name}`」 · 撤销 |
 | 确认标题 | Delete “`{name}`”? | 删除「`{name}`」？ |
-| 确认描述 | Its 48 messages and 3 checkpoints will be deleted. This can't be undone. | 它的 48 条消息和 3 个检查点都会被删除，无法恢复。 |
+| 确认描述 | Its 48 messages and 3 checkpoints will be deleted. This can’t be undone. | 它的 48 条消息和 3 个检查点都会被删除，无法恢复。 |
 | 确认按钮 | Delete session | 删除会话 |
 | 批量标题 | Delete 12 sessions? | 删除 12 个会话？ |
 | 输入名称确认 | Type `{name}` to confirm | 输入 `{name}` 以确认 |
@@ -54,5 +54,5 @@
 ## 参考
 
 - Carbon Design System，[Dialogs](https://carbondesignsystem.com/patterns/dialog-pattern/)：危险对话框、在按钮上写明操作、高影响删除时输入名称确认。
-- GitHub Primer，[Notification messaging](https://primer.style/product/ui-patterns/notification-messaging/)，以及仓库设置里的危险区域：删除仓库要输入仓库名。
+- GitHub Docs，[Deleting a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/deleting-a-repository)：删除仓库要输入仓库名。
 - Nielsen Norman Group，[Confirmation dialogs can prevent user errors (if not overused)](https://www.nngroup.com/articles/confirmation-dialog/)。

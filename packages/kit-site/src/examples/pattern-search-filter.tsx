@@ -3,13 +3,16 @@
 import * as React from "react"
 import { XIcon } from "lucide-react"
 
-import { Badge, Button, SearchInput } from "@prismshadow/penguin-kit"
+import { Badge, Button, SearchInput, Status } from "@prismshadow/penguin-kit"
 
-const sessions = [
-  { name: "Refactor auth middleware", status: "Waiting" },
-  { name: "Fix the auth token refresh", status: "Running" },
-  { name: "Upgrade Base UI", status: "Waiting" },
-  { name: "Write release notes", status: "Completed" },
+const words = { pending: "Waiting for approval", running: "Running", success: "Completed" } as const
+type State = keyof typeof words
+
+const sessions: { name: string; status: State }[] = [
+  { name: "Refactor auth middleware", status: "pending" },
+  { name: "Fix the auth token refresh", status: "running" },
+  { name: "Upgrade Base UI", status: "pending" },
+  { name: "Write release notes", status: "success" },
 ]
 
 function Highlight({ text, query }: { text: string; query: string }) {
@@ -18,7 +21,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
   return (
     <>
       {text.slice(0, at)}
-      <mark className="bg-warning/25 text-foreground rounded-[3px]">{text.slice(at, at + query.length)}</mark>
+      <mark className="bg-foreground/10 text-foreground rounded-[3px] font-medium">{text.slice(at, at + query.length)}</mark>
       {text.slice(at + query.length)}
     </>
   )
@@ -26,7 +29,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
 
 export function PatternSearchFilter() {
   const [query, setQuery] = React.useState("auth")
-  const [status, setStatus] = React.useState<string | null>("Waiting")
+  const [status, setStatus] = React.useState<State | null>("pending")
   const shown = sessions.filter((s) => s.name.toLowerCase().includes(query.trim().toLowerCase()) && (!status || s.status === status))
   return (
     <div className="flex w-full max-w-sm flex-col rounded-xl border text-sm">
@@ -35,14 +38,14 @@ export function PatternSearchFilter() {
         <div className="flex flex-wrap items-center gap-1.5">
           {status ? (
             <Badge variant="secondary" className="gap-1 pr-0.5">
-              Status: {status}
-              <Button variant="ghost" size="icon-xs" className="size-4 rounded-full" aria-label={`Remove the filter Status: ${status}`} onClick={() => setStatus(null)}>
+              Status: {words[status]}
+              <Button variant="ghost" size="icon-xs" className="size-4 rounded-full" aria-label={`Remove the filter Status: ${words[status]}`} onClick={() => setStatus(null)}>
                 <XIcon />
               </Button>
             </Badge>
           ) : (
-            <Button size="xs" variant="outline" onClick={() => setStatus("Waiting")}>
-              Status: Waiting
+            <Button size="xs" variant="outline" onClick={() => setStatus("pending")}>
+              Status: Waiting for approval
             </Button>
           )}
           {query || status ? (
@@ -61,7 +64,9 @@ export function PatternSearchFilter() {
             <span className="min-w-0 truncate">
               <Highlight text={s.name} query={query.trim()} />
             </span>
-            <span className="text-muted-foreground">{s.status}</span>
+            <Status status={s.status} className="shrink-0">
+              {words[s.status]}
+            </Status>
           </li>
         ))}
       </ul>

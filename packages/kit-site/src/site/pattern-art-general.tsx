@@ -6,7 +6,7 @@ import {
   ClockIcon,
   FilterIcon,
   FolderGitIcon,
-  ImageIcon,
+  ListTodoIcon,
   LayoutGridIcon,
   MessageSquarePlusIcon,
   PlusIcon,
@@ -15,6 +15,7 @@ import {
   SearchXIcon,
   ServerIcon,
   TriangleAlertIcon,
+  OctagonXIcon,
   WifiOffIcon,
   XIcon,
 } from "lucide-react"
@@ -183,7 +184,7 @@ function StaticMenu({ items, className }: { items: { label: string; keys?: strin
       {items.map((it) => (
         <span key={it.label} className={cn("flex min-h-7 items-center justify-between gap-6 rounded-md px-2", it.disabled && "opacity-50")}>
           {it.label}
-          {it.keys ? <span className="text-muted-foreground ml-auto text-xs tracking-widest">{it.keys.join(it.keys.some((k) => k.length > 1) ? "+" : "")}</span> : null}
+          {it.keys ? <span className="text-muted-foreground ml-auto text-xs">{it.keys.join(it.keys.some((k) => k.length > 1) ? "+" : "")}</span> : null}
         </span>
       ))}
     </div>
@@ -251,7 +252,7 @@ function FormsHero() {
               {t("Base URL", "Base URL")} <span className="text-muted-foreground font-normal">{t("(optional)", "（可选）")}</span>
             </FieldLabel>
           </Pinned>
-          <Input placeholder="https://openrouter.ai/api/v1" tabIndex={-1} readOnly lang="en" />
+          <Input tabIndex={-1} readOnly lang="en" />
         </Field>
         <Pinned n={4} depth={1} className="flex justify-end gap-2">
           <Button size="sm" variant="outline" tabIndex={-1}>
@@ -290,7 +291,7 @@ function MachineForm({ submitted }: { submitted: boolean }) {
       </Field>
       <span className="flex justify-end">
         <Button size="sm" disabled={!submitted} tabIndex={-1}>
-          {t("Connect", "连接")}
+          {t("Connect machine", "连接机器")}
         </Button>
       </span>
     </Panel>
@@ -326,7 +327,7 @@ const formsArt: Record<string, () => React.ReactNode> = {
       <Panel bodyClassName="p-3">
         <Field>
           <FieldLabel>{t("Agent ID", "Agent ID")}</FieldLabel>
-          <Input placeholder={t("2–64 lowercase letters, digits or dashes", "2–64 位小写字母、数字或连字符")} tabIndex={-1} readOnly />
+          <Input defaultValue="review-bot" tabIndex={-1} readOnly lang="en" />
         </Field>
       </Panel>
     )
@@ -519,7 +520,16 @@ const emptyArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <Panel>
-        <EmptyBlock className="py-10" icon={<ArchiveIcon />} title={t("No archived sessions", "没有已归档的会话")} />
+        <EmptyBlock
+          className="py-10"
+          icon={<ArchiveIcon />}
+          title={t("No archived sessions", "没有已归档的会话")}
+          action={
+            <Button size="sm" variant="outline" tabIndex={-1}>
+              {t("Show all sessions", "显示全部会话")}
+            </Button>
+          }
+        />
       </Panel>
     )
   },
@@ -534,7 +544,6 @@ function SkeletonRows({ n = 3 }: { n?: number }) {
     <>
       {Array.from({ length: n }, (_, i) => (
         <div key={i} className="flex min-h-9 items-center gap-2.5 border-b px-3 py-2 last:border-b-0">
-          <Skeleton className="size-4 rounded-full" />
           <Skeleton className={cn("h-3", i % 2 ? "w-2/5" : "w-3/5")} />
           <Skeleton className="ml-auto h-3 w-10" />
         </div>
@@ -589,7 +598,7 @@ function LoadingHero() {
         {
           id: "1s",
           label: t("Under 1 s", "1 秒内"),
-          caption: t("Nothing: the content arrives before a spinner would register", "什么都不显示：转圈还没被看清，内容就到了"),
+          caption: t("Nothing: the content arrives before a spinner would register", "什么都不显示：内容在 Spinner 出现前就到了"),
           node: (
             <Panel title={t("Sessions", "会话")}>
               <SessionRows />
@@ -669,7 +678,7 @@ const loadingArt: Record<string, () => React.ReactNode> = {
     )
   },
   "loading-button": () => <SettingsForm saving />,
-  "loading-blocking": () => <SettingsForm blocked />,
+  "loading-blocking": () => <SettingsForm saving blocked />,
   "loading-progress": () => <LongTask />,
   "loading-please-wait": function LoadingPleaseWait() {
     const t = useT()
@@ -701,19 +710,28 @@ function Bubble({ children, queued }: { children?: React.ReactNode; queued?: boo
   )
 }
 
-function OfflineSession({ banner = true }: { banner?: boolean }) {
+function OfflineSession({ banner = true, lost }: { banner?: boolean; lost?: boolean }) {
   const t = useT()
   return (
     <Panel>
       {banner ? (
         <AlertBanner variant="warning">
           <WifiOffIcon />
-          <AlertDescription className="break-keep">{t("You’re offline. Messages wait here until you reconnect.", "你已离线，消息会先留在这里，重新连接后再发出。")}</AlertDescription>
+          <AlertDescription className="break-keep">{t("You’re offline. Messages you send now are queued and sent when you reconnect.", "你已离线。现在发送的消息会先排队，重新连接后再发出。")}</AlertDescription>
         </AlertBanner>
       ) : null}
       <div className="flex flex-col gap-2.5 p-3">
         <span className="text-xs text-pretty">{t("All 24 tests pass. I pushed the branch.", "24 个测试全部通过，分支已推送。")}</span>
-        <Bubble queued>{t("Open a pull request for it", "为它开一个 PR")}</Bubble>
+        {lost ? (
+          <div className="flex flex-col items-end gap-1">
+            <span className="bg-muted max-w-[85%] rounded-2xl px-3 py-1.5 text-xs">{t("Open a pull request for it", "为它开一个 PR")}</span>
+            <Status status="error" className="text-[11px]">
+              {t("Not sent", "未发送")}
+            </Status>
+          </div>
+        ) : (
+          <Bubble queued>{t("Open a pull request for it", "为它开一个 PR")}</Bubble>
+        )}
       </div>
     </Panel>
   )
@@ -764,8 +782,8 @@ function MachinesPartial() {
           mac-mini
         </span>
         <Alert variant="destructive" className="py-2">
-          <TriangleAlertIcon />
-          <AlertTitle className="font-normal break-keep">{t("Couldn’t load its sessions.", "无法加载它的会话。")}</AlertTitle>
+          <OctagonXIcon />
+          <AlertTitle className="font-normal break-keep">{t("Couldn’t load the sessions on mac-mini.", "无法加载 mac-mini 上的会话。")}</AlertTitle>
           <AlertAction>
             <Button size="xs" variant="outline" tabIndex={-1}>
               <RefreshCwIcon data-icon="inline-start" />
@@ -793,7 +811,7 @@ function DegradedHero() {
         {
           id: "offline",
           label: t("Offline", "离线"),
-          caption: t("A banner until it reconnects; what was typed waits", "横幅一直留到重新连接；已输入的内容先留着"),
+          caption: t("A banner until the connection is back; the message waits", "横幅一直留到网络恢复；消息先排队"),
           node: <OfflineSession />,
         },
         {
@@ -805,7 +823,7 @@ function DegradedHero() {
         {
           id: "partial",
           label: t("One part failed", "部分失败"),
-          caption: t("The part that failed says so in its place, with Retry", "出错的部分就地说明，并提供重试"),
+          caption: t("The part that failed says so in its place, with Retry", "出错的部分就地说明，并提供「重试」"),
           node: <MachinesPartial />,
         },
       ]}
@@ -832,22 +850,7 @@ const degradedArt: Record<string, () => React.ReactNode> = {
     )
   },
   "degraded-queued": () => <OfflineSession />,
-  "degraded-lost": function DegradedLost() {
-    const t = useT()
-    return (
-      <Panel>
-        <div className="flex flex-col gap-2.5 p-3">
-          <span className="text-xs text-pretty">{t("All 24 tests pass. I pushed the branch.", "24 个测试全部通过，分支已推送。")}</span>
-          <div className="flex flex-col items-end gap-1">
-            <span className="bg-muted max-w-[85%] rounded-2xl px-3 py-1.5 text-xs">{t("Open a pull request for it", "为它开一个 PR")}</span>
-            <Status status="error" className="text-[11px]">
-              {t("Not sent", "未发送")}
-            </Status>
-          </div>
-        </div>
-      </Panel>
-    )
-  },
+  "degraded-lost": () => <OfflineSession lost />,
   "degraded-cause": () => <ProviderSessions banner="named" />,
   "degraded-vague": () => <ProviderSessions banner="vague" />,
 }
@@ -909,7 +912,7 @@ function DisabledHero() {
         <Pinned n={3} depth={1} at="top">
           <ReadOnlyValue label={t("Workspace", "工作区")} value="~/Developer/penguin-harness/packages/kit" middle />
         </Pinned>
-        <ReadOnlyValue label={t("Session ID", "会话 ID")} value="sess_01HZX8M4Q2K9WZ7RTV3B6N" after={<Pin n={4} className="static ml-1" />} />
+        <ReadOnlyValue label={t("Session ID", "会话 ID")} value="sess_01HZX8M4Q2K9WZ7RTV3B6N" middle after={<Pin n={4} className="static ml-1" />} />
       </div>
     </PinFrame>
   )
@@ -1131,11 +1134,11 @@ function useRuns(): Run[] {
   ]
 }
 
-function machineStates(t: T) {
+function dotStates(t: T) {
   return [
-    { name: "macbook-pro", status: "success" as const, word: t("Online", "在线") },
-    { name: "mac-mini", status: "stopped" as const, word: t("Offline", "离线") },
-    { name: "gpu-runner", status: "warning" as const, word: t("Update needed", "需要更新") },
+    { name: t("Refactor auth", "重构认证"), status: "running" as const, word: t("Running", "运行中") },
+    { name: t("Fix flaky tests", "修复不稳定的测试"), status: "pending" as const, word: t("Waiting for approval", "待审批") },
+    { name: t("Upgrade Base UI", "升级 Base UI"), status: "error" as const, word: t("Failed", "失败") },
   ]
 }
 
@@ -1160,8 +1163,8 @@ function StatusHero() {
       <div className="bg-card ring-foreground/10 rounded-xl text-xs ring-1">
         <div className="relative flex min-h-10 items-center justify-between gap-2 border-b px-3 py-2">
           <span className="text-sm font-medium">{t("Sessions", "会话")}</span>
-          <Badge variant="warning">{t("1 waiting for approval", "1 项等待审批")}</Badge>
-          <Pin n={4} className="top-1/2 -left-8 -translate-y-1/2" />
+          <Status status="pending" className="shrink-0">{t("1 waiting for approval", "1 项待审批")}</Status>
+          <Pin n={1} className="top-1/2 -left-8 -translate-y-1/2" />
         </div>
         {runs.map((r, i) => (
           <div key={r.name} className="relative flex min-h-9 items-center justify-between gap-3 border-b px-3 py-2 last:border-b-0">
@@ -1169,15 +1172,10 @@ function StatusHero() {
             <Status status={r.status} className="shrink-0">
               {r.word}
             </Status>
-            {i === 0 ? <Pin n={3} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
-            {i === 1 ? <Pin n={1} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
+            {i < 3 ? <Pin n={i + 2} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
           </div>
         ))}
       </div>
-      <p className="text-muted-foreground mt-3 flex items-center gap-2 text-xs">
-        <Pin n={2} className="static" />
-        {t("Each state has its own shape and word, as well as its color", "每种状态都有自己的形状和文字，不只是颜色")}
-      </p>
     </PinFrame>
   )
 }
@@ -1186,10 +1184,10 @@ const statusArt: Record<string, () => React.ReactNode> = {
   "status-icon-word": function StatusIconWord() {
     const t = useT()
     return (
-      <Panel title={t("Machines", "机器")}>
-        {machineStates(t).map((m) => (
+      <Panel title={t("Sessions", "会话")}>
+        {dotStates(t).map((m) => (
           <Row key={m.name} end={<Status status={m.status} className="shrink-0">{m.word}</Status>}>
-            <span lang="en">{m.name}</span>
+            {m.name}
           </Row>
         ))}
       </Panel>
@@ -1197,12 +1195,12 @@ const statusArt: Record<string, () => React.ReactNode> = {
   },
   "status-dot-only": function StatusDotOnly() {
     const t = useT()
-    const dot = { success: "bg-success", stopped: "bg-muted-foreground", warning: "bg-warning" } as const
+    const dot = { running: "bg-muted-foreground", pending: "bg-warning", error: "bg-destructive" } as const
     return (
-      <Panel title={t("Machines", "机器")}>
-        {machineStates(t).map((m) => (
+      <Panel title={t("Sessions", "会话")}>
+        {dotStates(t).map((m) => (
           <Row key={m.name} end={<span className={cn("size-2 shrink-0 rounded-full", dot[m.status])} />}>
-            <span lang="en">{m.name}</span>
+            {m.name}
           </Row>
         ))}
       </Panel>
@@ -1238,17 +1236,11 @@ const statusArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <Panel>
-        <Row end={<Status status="pending" className="shrink-0">{t("1 waiting for approval", "1 项等待审批")}</Status>}>
+        <Row end={<Status status="pending" className="shrink-0">{t("1 waiting for approval", "1 项待审批")}</Status>}>
           <span className="flex items-center gap-1.5 font-medium">
-            <ChevronDownIcon aria-hidden="true" className="text-muted-foreground size-3" />
+            <ChevronDownIcon aria-hidden="true" className="text-muted-foreground size-3 -rotate-90" />
             penguin-harness
           </span>
-        </Row>
-        <Row className="pl-7" end={<Status status="running" className="shrink-0">{t("Running", "运行中")}</Status>}>
-          {t("Refactor auth", "重构认证")}
-        </Row>
-        <Row className="pl-7" end={<Status status="pending" className="shrink-0">{t("Waiting for approval", "待审批")}</Status>}>
-          {t("Fix flaky tests", "修复不稳定的测试")}
         </Row>
       </Panel>
     )
@@ -1296,7 +1288,7 @@ function Results({ highlight = true }: { highlight?: boolean }) {
     [t("Test ", "测试 "), "auth", t(" on mac-mini", "（mac-mini）")],
   ]
   return (
-    <>
+    <div>
       {rows.map(([a, m, b]) => (
         <Row key={a + b} end={<span className="text-muted-foreground shrink-0" lang="en">mac-mini</span>}>
           {a}
@@ -1304,7 +1296,7 @@ function Results({ highlight = true }: { highlight?: boolean }) {
           {b}
         </Row>
       ))}
-    </>
+    </div>
   )
 }
 
@@ -1318,17 +1310,19 @@ function FilterBar({ query = "auth", chips = true, count = true, pins = false }:
       </div>
       {chips ? (
         <div className="relative flex flex-wrap items-center gap-1.5">
-          <Chip>{t("Status: Waiting", "状态：等待中")}</Chip>
+          <Chip>{t("Status: Waiting for approval", "状态：待审批")}</Chip>
           <Chip>{t("Machine: mac-mini", "机器：mac-mini")}</Chip>
-          <Button size="xs" variant="ghost" tabIndex={-1} className="relative h-5 px-1.5">
-            {t("Clear all", "全部清除")}
-          </Button>
           {pins ? <Pin n={2} className="top-1/2 -left-10.5 -translate-y-1/2" /> : null}
         </div>
       ) : null}
       {count ? (
-        <span className="text-muted-foreground relative text-xs">
+        <span className="text-muted-foreground relative flex items-center justify-between gap-2 text-xs">
           {t("3 of 48 sessions", "48 个会话中的 3 个")}
+          {chips ? (
+            <Button size="xs" variant="ghost" tabIndex={-1} className="h-5 px-1.5">
+              {t("Clear all", "全部清除")}
+            </Button>
+          ) : null}
           {pins ? <Pin n={3} className="top-1/2 -left-10.5 -translate-y-1/2" /> : null}
         </span>
       ) : null}
@@ -1403,9 +1397,7 @@ const searchArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <Panel>
-        <div className="border-b p-2.5">
-          <SearchInput defaultValue="auht" aria-label={t("Search sessions", "搜索会话")} tabIndex={-1} readOnly className="h-7 text-xs" />
-        </div>
+        <FilterBar query="auht" count={false} />
         <p className="text-muted-foreground p-6 text-center">{t("No results", "无结果")}</p>
       </Panel>
     )
@@ -1436,29 +1428,29 @@ function KeyboardHero() {
         <Pinned n={1} at="top">
           <StaticMenu
             items={[
-              { label: t("New session", "新建会话"), keys: ["⌘", "N"] },
+              { label: t("New session", "新建会话"), keys: ["⇧", "⌘", "O"] },
               { label: t("Search", "搜索"), keys: ["⌘", "K"] },
-              { label: t("Stop the run", "停止运行"), keys: ["Esc"] },
+              { label: t("Archive", "归档") },
               { label: t("Rename", "重命名") },
             ]}
           />
         </Pinned>
         <div className="flex flex-col items-start gap-6">
           <Pinned n={2} at="top" className="flex flex-col items-start gap-1.5">
-            <Button size="icon-sm" variant="outline" tabIndex={-1} aria-label={t("Upload image", "上传图片")}>
-              <ImageIcon />
+            <Button size="icon-sm" variant="outline" tabIndex={-1} aria-label={t("Plan mode", "计划模式")}>
+              <ListTodoIcon />
             </Button>
             <StaticTooltip>
-              {t("Upload image", "上传图片")}
+              {t("Plan mode", "计划模式")}
               <KbdGroup>
-                <Kbd>⌘</Kbd>
-                <Kbd>U</Kbd>
+                <Kbd>⇧</Kbd>
+                <Kbd>Tab</Kbd>
               </KbdGroup>
             </StaticTooltip>
           </Pinned>
           <Pinned n={3}>
             <Button size="sm" variant="secondary" tabIndex={-1} className="rounded-full px-3">
-              {t("2 waiting for approval", "2 项等待审批")}
+              {t("2 waiting for approval", "2 项待审批")}
               <Kbd aria-hidden="true">J</Kbd>
             </Button>
           </Pinned>
@@ -1523,9 +1515,9 @@ const keyboardArt: Record<string, () => React.ReactNode> = {
       <div className="flex w-full justify-center">
         <StaticMenu
           items={[
-            { label: t("New session", "新建会话"), keys: ["⌘", "N"] },
+            { label: t("New session", "新建会话"), keys: ["⇧", "⌘", "O"] },
             { label: t("Search", "搜索"), keys: ["⌘", "K"] },
-            { label: t("Stop the run", "停止运行"), keys: ["Esc"] },
+            { label: t("Archive", "归档") },
           ]}
         />
       </div>
@@ -1535,7 +1527,7 @@ const keyboardArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <div className="flex w-full justify-center">
-        <StaticMenu items={[{ label: t("New session", "新建会话") }, { label: t("Search", "搜索") }, { label: t("Stop the run", "停止运行") }]} />
+        <StaticMenu items={[{ label: t("New session", "新建会话") }, { label: t("Search", "搜索") }, { label: t("Archive", "归档") }]} />
       </div>
     )
   },
@@ -1585,7 +1577,8 @@ function Composer({ plan = true, badge = true, children }: { plan?: boolean; bad
 function PlanTip({ className }: { className?: string }) {
   const t = useT()
   return (
-    <div className={cn(floating, "flex w-60 flex-col gap-2 rounded-lg p-3 text-xs", className)}>
+    <div className={cn(floating, "relative ml-8 flex w-60 flex-col gap-2 rounded-lg p-3 text-xs", className)}>
+      <span aria-hidden="true" className="bg-popover ring-foreground/10 absolute -top-1 left-10 size-2 rotate-45 [clip-path:polygon(0_0,100%_0,0_100%)] ring-1" />
       <span className="text-pretty">
         {t("In plan mode the agent proposes a plan before it edits files.", "在计划模式下，Agent 会先提出计划，再修改文件。")}
       </span>
@@ -1626,10 +1619,10 @@ function OnboardingHero() {
           <Composer />
           <Pin n={2} className="bottom-2.5 -left-12" />
         </div>
-        <div className="relative w-full max-w-72">
-          <PlanTip className="w-full" />
+        <div className="relative -mt-2.5 w-full">
+          <PlanTip className="max-w-64" />
           <Pin n={3} className="top-3 -left-12" />
-          <Pin n={4} className="-right-8 bottom-3.5" />
+          <Pin n={4} className="bottom-3.5 -left-12" />
         </div>
       </div>
     </PinFrame>
@@ -1638,7 +1631,7 @@ function OnboardingHero() {
 
 const onboardingArt: Record<string, () => React.ReactNode> = {
   "onboard-tip": () => (
-    <div className="flex w-full flex-col gap-2">
+    <div className="flex w-full flex-col gap-1.5">
       <Composer />
       <PlanTip />
     </div>
@@ -1658,7 +1651,7 @@ const onboardingArt: Record<string, () => React.ReactNode> = {
           </AlertCard>
         }
       >
-        <div className="flex min-h-56 w-full flex-col justify-end">
+        <div className="flex min-h-72 w-full flex-col justify-end">
           <Composer />
         </div>
       </ModalOver>
@@ -1679,25 +1672,32 @@ const onboardingArt: Record<string, () => React.ReactNode> = {
       <Composer plan={false} />
     </div>
   ),
-  "onboard-new-once": () => <Composer />,
-  "onboard-new-everywhere": function OnboardNewEverywhere() {
-    const t = useT()
-    return (
-      <div className="border-input bg-card flex w-full flex-col gap-2 rounded-2xl border p-2.5 text-xs">
-        <span className="text-muted-foreground px-1">{t("Ask the agent…", "向 Agent 提问…")}</span>
-        <span className="flex flex-wrap items-center gap-1.5">
-          {[t("Plan mode", "计划模式"), t("Model", "模型"), t("Files", "文件"), t("Voice", "语音")].map((l) => (
-            <Button key={l} size="xs" variant="outline" tabIndex={-1} className="rounded-full">
-              {l}
+  "onboard-new-once": () => <ComposerChips all={false} />,
+  "onboard-new-everywhere": () => <ComposerChips all />,
+}
+
+function ComposerChips({ all }: { all: boolean }) {
+  const t = useT()
+  return (
+    <div className="border-input bg-card flex w-full flex-col gap-2 rounded-2xl border p-2.5 text-xs">
+      <span className="text-muted-foreground px-1">{t("Ask the agent…", "向 Agent 提问…")}</span>
+      <span className="flex flex-wrap items-center gap-1.5">
+        <Button size="icon-xs" variant="ghost" tabIndex={-1} aria-label={t("Add files", "添加文件")}>
+          <PlusIcon />
+        </Button>
+        {[t("Plan mode", "计划模式"), t("Model", "模型"), t("Voice", "语音")].map((l, i) => (
+          <Button key={l} size="xs" variant="outline" tabIndex={-1} className="rounded-full">
+            {l}
+            {all || i === 0 ? (
               <Badge variant="info" className="h-4 px-1.5 text-[10px]">
                 {t("New", "新")}
               </Badge>
-            </Button>
-          ))}
-        </span>
-      </div>
-    )
-  },
+            ) : null}
+          </Button>
+        ))}
+      </span>
+    </div>
+  )
 }
 
 /* -------------------------------------------------------------------------------------------- */
@@ -1758,7 +1758,7 @@ function LogWell({ widen }: { widen?: boolean }) {
   )
 }
 
-const heroPaths = ["packages/kit-site/src/content/patterns/agent/tool-approval.md", "packages/kit/src/components/permission-rule.tsx"]
+const heroPaths = ["packages/kit-site/src/content/patterns/tool-approval.mdx", "packages/kit/src/components/permission-rule.tsx"]
 
 function LongHero() {
   const t = useT()
@@ -1767,10 +1767,10 @@ function LongHero() {
       <div className="bg-card ring-foreground/10 flex flex-col gap-3 rounded-xl p-4 text-xs ring-1">
         <div className="relative flex flex-col items-start gap-1.5">
           <Truncate className="max-w-full text-sm font-medium">
-            {t("Refactor the auth module and move the token refresh into a hook", "重构认证模块，并把令牌刷新移到一个 Hook 里，再补上缺少的测试")}
+            {t("Refactor the auth module and move the token refresh into a hook", "重构认证模块，并把令牌刷新移到一个 Hook 里")}
           </Truncate>
           <StaticTooltip className="max-w-full whitespace-normal">
-            {t("Refactor the auth module and move the token refresh into a hook", "重构认证模块，并把令牌刷新移到一个 Hook 里，再补上缺少的测试")}
+            {t("Refactor the auth module and move the token refresh into a hook", "重构认证模块，并把令牌刷新移到一个 Hook 里")}
           </StaticTooltip>
           <Pin n={1} className="top-0 -left-12" />
         </div>
@@ -1952,7 +1952,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
       {[0, 1].map((i) => (
         <span key={i} className="flex items-center gap-1">
           <Line className="w-1/5" />
-          <span className="bg-warning/40 block h-1.5 w-5 rounded-full" />
+          <span className="bg-foreground/15 block h-1.5 w-5 rounded-full" />
           <Line className="w-1/4" />
         </span>
       ))}

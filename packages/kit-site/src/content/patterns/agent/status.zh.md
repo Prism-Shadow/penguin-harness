@@ -14,7 +14,7 @@
 ## 用到的组件
 
 - [状态 Status](/docs/components/status)：`status`（`running`、`pending`、`success`、`warning`、`error`、`stopped`、`idle`），用组件自带的词或自己的词；文字已经说明状态时，旁边用 `variant="dot"`。
-- [徽标 Badge](/docs/components/badge)：分组标题或标签页上带状态的数量（「1 项等待审批」）。
+- [徽标 Badge](/docs/components/badge)：分组标题或标签页上带状态的数量（「1 项待审批」）。
 - [Spinner](/docs/components/spinner)：只在 Status 的运行中状态里使用，不单独表示状态。
 
 ## 状态
@@ -34,8 +34,8 @@
 1. 用 `Status` 表示状态：图标加文字。不要只靠颜色（彩色圆点、彩色文字、整行着色）。
 2. 颜色只放在图标上，文字保持所在行的次要色（DESIGN.md §Color）。
 3. 运行中的工作保持安静：`running` 不用状态色。颜色留给需要人处理的状态（`pending`、`warning`、`error`），`success` 只在「完成」本身是新消息时才着色。
-4. 同一状态在各处用同一个词：行、分组、徽标、筛选、通知。词取自上表或 `useStatusLabel`。
-5. 分组（项目、机器、折叠的列表）显示其中最紧急的状态，顺序为：`pending`、`error`、`warning`、`running`、`stopped`、`success`、`idle`。处于该状态的项目不止一个时，加上数量（「2 项等待审批」）。
+4. 同一状态在各处用同一个词：行、分组、徽标、筛选、通知。词取自上表。`pending` 要把这个词作为 children 传入：组件默认的是更短的「等待中」。
+5. 分组（项目、机器、折叠的列表）显示其中最紧急的状态，顺序为：`pending`、`error`、`warning`、`running`、`stopped`、`success`、`idle`。处于该状态的项目不止一个时，加上数量（「2 项待审批」）。
 6. 只有仍在变化的状态才有动画：`running` 的 Spinner。其他状态都不闪烁、不脉动。
 7. 只有旁边的文字已经说明状态，或空间放不下图标时，才用圆点样式；单独出现的圆点要设置 `aria-label`。
 8. 列表里不要把状态做成实心徽标；徽标用于标题或标签页上的数量。
@@ -47,7 +47,7 @@
 |---|---|---|
 | 运行中 | Running | 运行中 |
 | 等待 | Waiting for approval | 待审批 |
-| 分组汇总 | 2 waiting for approval | 2 项等待审批 |
+| 分组汇总 | 2 waiting for approval | 2 项待审批 |
 | 失败 | Failed | 失败 |
 | 已完成 | Completed | 已完成 |
 | 已暂停 | Paused | 已暂停 |

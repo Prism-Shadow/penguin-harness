@@ -1,12 +1,12 @@
 ## Summary
 
-Before asking "Are you sure?", ask whether the action can be undone. If it can, do it at once and offer Undo: a confirmation would slow down every use for a mistake that Undo already fixes. If it can't, confirm once in an alert dialog that counts what will be lost and names the action on its button. Only when a great deal is lost at once (a workspace, every session of a project) ask the person to type its name.
+Before asking "Are you sure?", ask whether the action can be undone. If it can, do it at once and offer Undo: a confirmation would slow down every use for a mistake that Undo already fixes. If it can’t, confirm once in an alert dialog that counts what will be lost and names the action on its button. Only when a great deal is lost at once (a workspace, every session of a project) ask the person to type its name.
 
 **Use when**
 
 - The person deletes, removes, resets, revokes or overwrites something.
 
-**Don't use when**
+**Don’t use when**
 
 - An agent asks to run something: that is a decision in the transcript, see [Tool approval](/patterns/tool-approval).
 - Leaving a form with unsaved changes: that is a dialog about the changes, not about deleting.
@@ -23,18 +23,18 @@ Before asking "Are you sure?", ask whether the action can be undone. If it can, 
 | The action | Ask first | Afterwards |
 |---|---|---|
 | Can be undone (archive, remove from a list, move to trash) | No | A toast with Undo for 10 s; the item can also be restored where it went |
-| Can't be undone, one item | An alert dialog that counts what is lost | A quiet toast if the result is out of view |
-| Can't be undone, much at once (a workspace, a project, more than 10 items, anything shared with others) | An alert dialog and the name typed | A toast; for a shared thing, the others are told |
+| Can’t be undone, one item | An alert dialog that counts what is lost | A quiet toast if the result is out of view |
+| Can’t be undone, much at once (a workspace, a project, more than 10 items, anything shared with others) | An alert dialog and the name typed | A toast; for a shared thing, the others are told |
 
 ## Behaviour rules
 
-1. If the action can be undone, do it at once and show a toast with Undo (`duration: 10000`). Don't ask first. The first match wins: can be undone → toast; can't, much at once → type to confirm; can't → alert dialog.
+1. If the action can be undone, do it at once and show a toast with Undo (`duration: 10000`). Don’t ask first. The first match wins: can be undone → toast; can’t, much at once → type to confirm; can’t → alert dialog.
 2. Prefer making an action undoable (archive, a trash kept 30 days) over confirming it.
-3. If it can't be undone, confirm in an `AlertDialog`. Its title is a question with the verb and the name: "Delete “Refactor auth”?". Its description counts what is lost ("Its 48 messages and 3 checkpoints will be deleted") and ends with "This can't be undone."
+3. If it can’t be undone, confirm in an `AlertDialog`. Its title is a question with the verb and the name: "Delete “Refactor auth”?". Its description counts what is lost ("Its 48 messages and 3 checkpoints will be deleted") and ends with "This can’t be undone."
 4. Name the confirm button with the verb and the object ("Delete session"), give it `variant="destructive"`, and put Cancel before it. Never Yes, No or OK.
-5. Open the dialog with focus on the dialog itself, not on the destructive button, so Enter right after opening doesn't delete (DESIGN.md §Focus and state). Escape and Cancel close it without acting.
+5. Never open the dialog with focus on the destructive button, so Enter right after opening doesn’t delete. With a name to type, focus the field; otherwise focus the dialog itself (DESIGN.md §Focus and state). Escape and Cancel close it without acting.
 6. Ask the person to type the name only when much is lost at once: a workspace, a project, more than 10 items, or something other people use. Show the name to type in the code face in the label, and enable the destructive button only when it matches.
-7. Don't ask for the name for a single ordinary item: it teaches people to type without reading.
+7. Don’t ask for the name for a single ordinary item: it teaches people to type without reading.
 8. A bulk action says the count in its title ("Delete 12 sessions?"), not only in the description.
 9. After the action, put focus on the next item in the list, or on the list if it is empty.
 10. Never confirm an action twice, and never confirm after the fact ("Deleted. Are you sure?").
@@ -45,7 +45,7 @@ Before asking "Are you sure?", ask whether the action can be undone. If it can, 
 |---|---|---|
 | Undoable | Archived “`{name}`” · Undo | 已归档「`{name}`」 · 撤销 |
 | Confirm title | Delete “`{name}`”? | 删除「`{name}`」？ |
-| Confirm description | Its 48 messages and 3 checkpoints will be deleted. This can't be undone. | 它的 48 条消息和 3 个检查点都会被删除，无法恢复。 |
+| Confirm description | Its 48 messages and 3 checkpoints will be deleted. This can’t be undone. | 它的 48 条消息和 3 个检查点都会被删除，无法恢复。 |
 | Confirm button | Delete session | 删除会话 |
 | Bulk title | Delete 12 sessions? | 删除 12 个会话？ |
 | Type to confirm | Type `{name}` to confirm | 输入 `{name}` 以确认 |
@@ -54,5 +54,5 @@ Before asking "Are you sure?", ask whether the action can be undone. If it can, 
 ## References
 
 - Carbon Design System, [Dialogs](https://carbondesignsystem.com/patterns/dialog-pattern/): danger dialogs, naming the action on the button, typing to confirm for high-impact deletions.
-- GitHub Primer, [Notification messaging](https://primer.style/product/ui-patterns/notification-messaging/) and the danger zone in repository settings: type the name to delete a repository.
+- GitHub Docs, [Deleting a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/deleting-a-repository): type the name to delete a repository.
 - Nielsen Norman Group, [Confirmation dialogs can prevent user errors (if not overused)](https://www.nngroup.com/articles/confirmation-dialog/).

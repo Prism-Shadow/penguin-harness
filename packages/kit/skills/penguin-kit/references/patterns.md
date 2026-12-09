@@ -314,7 +314,7 @@ Group: General. Check on submit, and put each error under its field with the fix
 
 - Put a field’s rule in a hint the person sees before typing.
 - Mark the optional fields, not the required ones.
-- Check the form on submit, then recheck a field as it is corrected.
+- Check the whole form on submit, not while the person types.
 - Under the field, say what is wrong and how to fix it.
 - Keep the submit button enabled, so pressing it shows what is missing.
 
@@ -328,16 +328,16 @@ The error gives the range to type.
 The error says it is wrong, not what is right.
 **Do**
 
-Pressing Connect says what is missing.
+Pressing Connect machine says what is missing.
 **Don't**
 
-Connect is greyed out, and nothing says why.
+Connect machine is greyed out, and nothing says why.
 **Do**
 
 The rule stays above the field while typing.
 **Don't**
 
-The rule is a placeholder: it reads like a value, and goes on the first key.
+The rule was only a placeholder, so with a value typed it is gone.
 
 ### Related
 
@@ -359,9 +359,9 @@ A form asks for a few facts and checks them once, when the person submits. Befor
 
 **Use when**
 
-- The person enters values that are checked before they are saved: a provider, a machine, an agent's settings.
+- The person enters values that are checked before they are saved: a provider, a machine, an agent’s settings.
 
-**Don't use when**
+**Don’t use when**
 
 - A setting applies as soon as it changes (a switch, a select in Settings): there is nothing to submit. Save it at once and show the result.
 - The thing to show is a state of the whole page, not of a field: see [Notifications](patterns.md#notifications).
@@ -380,24 +380,24 @@ A form asks for a few facts and checks them once, when the person submits. Befor
 | Untouched | Labels, hints, optional marks; no errors | Where the person puts it |
 | Typing before the first submit | Nothing is checked | Unchanged |
 | Submitted with errors | An error under each wrong field; with more than three, an alert at the top that lists them as links | The first wrong field (or the alert, when there is one) |
-| Correcting | A field's error clears as soon as its value is valid, and updates if it is still wrong | Unchanged |
+| Correcting | A field’s error clears as soon as its value is valid, and updates if it is still wrong | Unchanged |
 | Submitting | The submit button shows a spinner and its verb in the -ing form; fields stay readable | Unchanged |
 | Server rejected it | The error goes under the field the server names; an error with no field goes in an alert above the buttons | That field, or the alert |
 | Saved | The form closes, or a quiet status says it was saved | The next sensible place |
 
 #### Behaviour rules
 
-1. Put a field's rule (format, range, unit, what happens when empty, whether it can change later) in a `FieldDescription` above or under the control, visible before the person types. Never only in a placeholder: it reads like a value and disappears on the first key.
+1. Put a field’s rule (format, range, unit, what happens when empty, whether it can change later) in a `FieldDescription` above or under the control, visible before the person types. Never only in a placeholder: it reads like a value and disappears on the first key.
 2. Mark the optional fields with "(optional)" after the label. Mark nothing as required. If most fields are optional, ask whether they belong in the form at all.
-3. Don't check a field while the person is still typing in it for the first time, and don't check on blur. Check the whole form on submit.
+3. Don’t check a field while the person is still typing in it for the first time, and don’t check on blur. Check the whole form on submit.
 4. After the first submit, recheck a field on every change, so its error goes away as soon as it is fixed.
-5. An error says what is wrong and how to fix it, in the person's terms: "Enter a port from 1 to 65535", not "Invalid value". It never blames ("You entered…") and never apologizes.
+5. An error says what is wrong and how to fix it, in the person’s terms: "Enter a port from 1 to 65535", not "Invalid value". It never blames ("You entered…") and never apologizes.
 6. Put the error under its field (`FieldError`), and set `aria-invalid` on the control so its edge turns destructive. The label and the typed value stay ink.
 7. With more than three wrong fields, also put an `Alert` at the top of the form that lists each error as a link to its field, and move focus to it.
 8. Otherwise move focus to the first wrong field.
 9. Keep the submit button enabled. Pressing it is how the person finds out what is missing. A disabled submit gives no reason (see [Disabled and read-only](patterns.md#disabled-and-read-only)).
 10. Name the submit button with the verb and the object: "Add provider", "Connect machine". Not "Submit" or "OK".
-11. While submitting, keep the fields on screen, show a spinner in the button and change its label to the -ing form ("Adding…"). Don't block the form with an overlay.
+11. While submitting, keep the fields on screen, show a spinner in the button and change its label to the -ing form ("Adding…"). Don’t block the form with an overlay.
 12. Never clear what the person typed after an error, including a server error. A password or a key may be cleared only if the server says it was wrong.
 
 #### Copy
@@ -405,7 +405,7 @@ A form asks for a few facts and checks them once, when the person submits. Befor
 | Moment | en | zh |
 |---|---|---|
 | Optional mark | (optional) | （可选） |
-| Hint with a rule | 2–64 lowercase letters, digits or dashes. Can't be changed later. | 2–64 位小写字母、数字或连字符，创建后不可修改。 |
+| Hint with a rule | 2–64 lowercase letters, digits or dashes. Can’t be changed later. | 2–64 位小写字母、数字或连字符，创建后不可修改。 |
 | Missing value | Enter a name for the machine. | 请填写机器名称。 |
 | Out of range | Enter a port from 1 to 65535. | 请输入 1 到 65535 之间的端口。 |
 | Wrong format | This key is missing `sk-` at the start. Copy the whole key from the OpenRouter console. | 密钥开头缺少 `sk-`。请从 OpenRouter 控制台复制完整的密钥。 |
@@ -450,7 +450,7 @@ It names the search and offers a way back.
 The filter stays, so the person can change it.
 **Don't**
 
-The header and filter are gone, so nothing explains the empty list.
+The header and filter are gone, so the filter can’t be changed.
 
 ### Related
 
@@ -468,13 +468,13 @@ The page shows the essentials; these are the complete rules, states, copy and re
 
 #### Summary
 
-An empty view says in one line why it is empty and offers the one action that fills it. Which line depends on why it is empty: nothing has been made yet, a search or filter matched nothing, the person cleared everything, or the content failed to load. The header and controls around it stay, so the person can still change what led here.
+An empty view says in one line why it is empty and offers the one action that fills it. Which line depends on why it is empty: nothing has been made yet, a search or filter matched nothing, the person cleared everything, or the person has no access. The header and controls around it stay, so the person can still change what led here.
 
 **Use when**
 
 - A list, a table, a panel or a page has nothing to show.
 
-**Don't use when**
+**Don’t use when**
 
 - The content is still loading: see [Loading](patterns.md#loading).
 - The content failed to load: say so in its place with Retry, as [Degraded service](patterns.md#degraded-service) shows. An error is not an empty state.
@@ -493,18 +493,18 @@ An empty view says in one line why it is empty and offers the one action that fi
 | Nothing made yet (first use) | No `{things}` yet | Create the first one: New session, Connect machine |
 | Search or filter matched nothing | No `{things}` match “`{query}`” (with the filters named when there are any) | Clear search, or Clear filters |
 | Everything is done | Nothing is waiting for you; No unread messages | None |
-| The person has no access | You don't have access to `{thing}` | Ask for access, when there is a way to |
+| The person has no access | You don’t have access to `{thing}` | Ask for access, when there is a way to |
 
 #### Behaviour rules
 
-1. Pick the row of the table above by why the view is empty; the first match wins, in the table's order.
+1. Pick the row of the table above by why the view is empty; the first match wins, in the table’s order.
 2. Write one line. A second line is allowed only for a fact the person needs and the title cannot hold (a limit, who can grant access). The concept of the feature goes in the docs, behind a link if at all.
 3. Offer at most one action, the one that fills the space. Give it the primary look on first use only; after a search or filter it is outline.
 4. Name what was searched for, in quotes, and the filters that apply. Offer the action that undoes the most likely cause: clear the search, or clear the filters.
-5. When the person has finished everything (no approvals, no unread messages), say so plainly and offer nothing. Don't celebrate.
+5. When the person has finished everything (no approvals, no unread messages), say so plainly and offer nothing. Don’t celebrate.
 6. Keep the header, the search box, the filters and the tabs on screen. Only the list area is replaced by the empty state.
 7. Use a Lucide icon in the media slot, not an illustration, in any view a person works in every day. An illustration is allowed on a first-run page that is shown once.
-8. Centre the empty state in the space the list would take, and keep that space, so the layout doesn't jump when the first item arrives.
+8. Centre the empty state in the space the list would take, and keep that space, so the layout doesn’t jump when the first item arrives.
 9. Never show "No data", "Nothing here" or an empty table header with no rows.
 
 #### Copy
@@ -516,8 +516,8 @@ An empty view says in one line why it is empty and offers the one action that fi
 | No results | No sessions match “`{query}`” · Clear search | 没有会话匹配「`{query}`」 · 清除搜索 |
 | No results with filters | No sessions match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有会话匹配「`{query}`」 · 清除筛选 |
 | Filter with nothing in it | No archived sessions · Show all sessions | 没有已归档的会话 · 显示全部会话 |
-| All done | Nothing is waiting for you | 没有需要你处理的审批 |
-| No access | You don't have access to this project · Ask for access | 你没有这个 Project 的访问权限 · 申请访问 |
+| All done | Nothing is waiting for you | 没有需要你处理的事 |
+| No access | You don’t have access to this project · Ask for access | 你没有这个 Project 的访问权限 · 申请访问 |
 
 #### References
 
@@ -556,7 +556,7 @@ An overlay blocks the whole form for one save.
 It says what is done and what is left.
 **Don't**
 
-“Please wait” says neither what nor how long.
+“Please wait” says neither how far along it is nor how long is left.
 
 ### Related
 
@@ -581,7 +581,7 @@ How much a wait shows depends on how long it lasts. Under a second, show nothing
 - Content, a page or a panel is on its way.
 - An action the person started has not finished.
 
-**Don't use when**
+**Don’t use when**
 
 - An agent is working on a turn: the conversation shows that with its own parts ([Message](chat.md#message), [Tool](chat.md#tool), [Reasoning](chat.md#reasoning)).
 - The wait ended in an error: see [Degraded service](patterns.md#degraded-service).
@@ -599,7 +599,7 @@ How much a wait shows depends on how long it lasts. Under a second, show nothing
 | Wait | What shows | Where |
 |---|---|---|
 | Under 1 s | Nothing | — |
-| 1–3 s, content | A skeleton in the shape of what is coming | In the content's place |
+| 1–3 s, content | A skeleton in the shape of what is coming | In the content’s place |
 | 1–3 s, action | A spinner, and the verb in the -ing form | In the control that started it |
 | 3–10 s | Progress (an amount or steps) and a line saying what is happening | In place |
 | Over 10 s | Progress, a time left when it can be estimated, and a way to leave (Run in background) | In place; a toast when done |
@@ -607,15 +607,15 @@ How much a wait shows depends on how long it lasts. Under a second, show nothing
 
 #### Behaviour rules
 
-1. Wait 1 second before showing any loading indicator. If the content arrives first, show nothing. Once shown, keep an indicator for at least 500 ms so it doesn't flicker.
+1. Wait 1 second before showing any loading indicator. If the content arrives first, show nothing. Once shown, keep an indicator for at least 500 ms so it doesn’t flicker.
 2. For content whose layout is known (a list, a table, a card), draw a `Skeleton` in the same shape and the same height. For content whose layout is unknown, use a spinner centred in the reserved space.
 3. For an action, put the `Spinner` inside the control that started it (`data-icon="inline-start"`), change the label to the -ing form ("Saving…") and disable only that control. Leave the rest of the page usable.
 4. Never cover a page, a form or a panel with an overlay spinner.
 5. Past 3 seconds, if the amount is known, show `Progress` with what is done and what is left ("1,240 of 3,000 files"); if the task has named steps, show `StagedProgress`. Add a line that says what is happening ("Indexing the workspace").
 6. Past 10 seconds, offer a way to leave ("Run in background") and keep the task running. When it finishes, tell the person with a toast that opens the result.
-7. Reserve the content's space while it loads, so nothing below it moves when it arrives (DESIGN.md §Density and spacing).
+7. Reserve the content’s space while it loads, so nothing below it moves when it arrives.
 8. Mark the loading region `aria-busy="true"` and announce the result once through a `role="status"` region; the spinner itself is `role="status"` with the label "Loading".
-9. A skeleton doesn't shimmer for longer than the wait it stands in for; under reduced motion it is static.
+9. A skeleton pulses; under reduced motion it is static.
 10. Never say "Please wait" or "Loading…" alone past 3 seconds. Say what is happening.
 
 #### Copy
@@ -666,12 +666,12 @@ The message failed, and nothing will send it again.
 The banner names the provider and what stopped.
 **Don't**
 
-“Network error” names no cause and changes nothing below it.
+“Network error” doesn’t say why two sessions paused.
 
 ### Related
 
 - [Alert](feedback.md#alert)
-- [Banner](feedback.md#alert)
+- [Toast](feedback.md#toast)
 - [Status](feedback.md#status)
 - [Notifications](patterns.md#notifications)
 - [Loading](patterns.md#loading)
@@ -688,9 +688,9 @@ When part of the product stops working, the rest keeps working. Say what failed,
 
 **Use when**
 
-- The connection is lost, a provider or a machine doesn't respond, or one part of a page fails to load while the rest does.
+- The connection is lost, a provider or a machine doesn’t respond, or one part of a page fails to load while the rest does.
 
-**Don't use when**
+**Don’t use when**
 
 - One action failed and nothing is degraded afterwards: report it where the action was ([Notifications](patterns.md#notifications), rule 5 or 6).
 - A form field is wrong: see [Forms](patterns.md#forms).
@@ -731,11 +731,11 @@ When part of the product stops working, the rest keeps working. Say what failed,
 
 | Moment | en | zh |
 |---|---|---|
-| Offline banner | You're offline. Messages wait here until you reconnect. | 你已离线，消息会先留在这里，重新连接后再发出。 |
+| Offline banner | You’re offline. Messages you send now are queued and sent when you reconnect. · Retry now | 你已离线。现在发送的消息会先排队，重新连接后再发出。 · 立即重试 |
 | Queued message | Sends when you reconnect | 重新连接后发送 |
-| Provider down | OpenRouter isn't responding. Sessions that use it are paused. | OpenRouter 没有响应，使用它的会话已暂停。 |
+| Provider down | OpenRouter isn’t responding. Sessions that use it are paused. | OpenRouter 没有响应，使用它的会话已暂停。 |
 | Paused session | Paused | 已暂停 |
-| Part failed | Couldn't load its sessions. · Retry | 无法加载它的会话。 · 重试 |
+| Part failed | Couldn’t load the sessions on mac-mini. · Retry | 无法加载 mac-mini 上的会话。 · 重试 |
 | Next try | Trying again in 30 s · Retry now | 30 秒后重试 · 立即重试 |
 | Back | 2 messages sent | 已发送 2 条消息 |
 
@@ -798,17 +798,17 @@ The page shows the essentials; these are the complete rules, states, copy and re
 
 #### Summary
 
-A control the person can't use right now is disabled, and the reason sits beside it, with what makes it available. A control the person can never use is hidden. A value that can't be changed is not a dimmed field: it is shown as text, at full contrast, selectable, with Copy. Status text is information, so it is never dimmed.
+A control the person can’t use right now is disabled, and the reason sits beside it, with what makes it available. A control the person can never use is hidden. A value that can’t be changed is not a dimmed field: it is shown as text, at full contrast, selectable, with Copy. Status text is information, so it is never dimmed.
 
 **Use when**
 
 - A control depends on something the person can change: a run that must stop first, a field that must be filled, a plan that must be upgraded.
 - A value is shown that the person can read but not edit: an ID, a path, a value set by an admin or by the system.
 
-**Don't use when**
+**Don’t use when**
 
 - The submit button of a form is missing input: keep it enabled ([Forms](patterns.md#forms), rule 9).
-- An action is waiting for the person's approval: see [Tool approval](patterns.md#tool-approval).
+- An action is waiting for the person’s approval: see [Tool approval](patterns.md#tool-approval).
 
 #### Components used
 
@@ -826,20 +826,20 @@ A control the person can't use right now is disabled, and the reason sits beside
 | Disabled until one change | 50% opacity, no hover | Yes, as unavailable, with the reason linked by `aria-describedby` | A line beside it |
 | Never available to this person | Not rendered | No | — |
 | Read-only value | Text at full contrast, selectable, with Copy | Yes | Only when it is not obvious ("Set by your admin") |
-| Busy while an action runs | The control's own spinner | Yes | The -ing label |
+| Busy while an action runs | The control’s own spinner | Yes | The -ing label |
 
 #### Behaviour rules
 
-1. If the person can never use a control (no permission, not in this plan, not on this platform), don't render it. The first match wins: never → hide; after one change → disable; otherwise → enable.
+1. If the person can never use a control (no permission, not in this plan, not on this platform), don’t render it. The first match wins: never → hide; after one change → disable; otherwise → enable.
 2. If one change makes it available, disable it, and put the reason beside it, saying what makes it available: "Stop the run to change the model". Link the reason to the control with `aria-describedby`.
 3. An icon-only control with no room for a line gives the reason in its tooltip: "Upload image · Not available for this model". Keep it focusable (`focusableWhenDisabled`) so the tooltip can be reached by keyboard.
-4. Don't disable a form's submit button for missing or invalid input; let it submit and show the errors.
-5. Show a value that can't be changed as text, at full contrast, not as a disabled input. Keep it selectable and offer a `CopyButton` beside it.
+4. Don’t disable a form’s submit button for missing or invalid input; let it submit and show the errors.
+5. Show a value that can’t be changed as text, at full contrast, not as a disabled input. Keep it selectable and offer a `CopyButton` beside it.
 6. Use the code face for an ID, a path or a key, and cut a long one in the middle with `Truncate position="middle"` so its end stays.
 7. Say why a value is read-only only when it is not obvious: "Set by your admin", "Comes from `penguin.config.ts`".
-8. A whole page in a read-only mode (an archived session, a viewer's access) gets one banner that says so, and its controls are hidden, not disabled one by one.
+8. A whole page in a read-only mode (an archived session, a viewer’s access) gets one banner that says so, and its controls are hidden, not disabled one by one.
 9. Never dim status text or a status badge: status is information, not a control (DESIGN.md §Focus and state).
-10. Disabled is 50% opacity with no hover and no pointer events. Don't invent another look for it.
+10. Disabled is 50% opacity with no hover and no pointer events. Don’t invent another look for it.
 
 #### Copy
 
@@ -876,7 +876,7 @@ Group: General. Offer Undo when you can, and confirm first only when you can’t
 Archived at once, with Undo.
 **Don't**
 
-Asking first slows down every archive, and it could be undone.
+A dialog asks first, though Archive could be undone.
 **Do**
 
 The dialog counts what will be lost, and the button names it.
@@ -888,7 +888,7 @@ The dialog counts what will be lost, and the button names it.
 Twelve sessions are lost at once, so the name is typed.
 **Don't**
 
-Typing a name to delete one draft teaches people to type without reading.
+Typing a name to delete one untitled draft.
 
 ### Related
 
@@ -906,13 +906,13 @@ The page shows the essentials; these are the complete rules, states, copy and re
 
 #### Summary
 
-Before asking "Are you sure?", ask whether the action can be undone. If it can, do it at once and offer Undo: a confirmation would slow down every use for a mistake that Undo already fixes. If it can't, confirm once in an alert dialog that counts what will be lost and names the action on its button. Only when a great deal is lost at once (a workspace, every session of a project) ask the person to type its name.
+Before asking "Are you sure?", ask whether the action can be undone. If it can, do it at once and offer Undo: a confirmation would slow down every use for a mistake that Undo already fixes. If it can’t, confirm once in an alert dialog that counts what will be lost and names the action on its button. Only when a great deal is lost at once (a workspace, every session of a project) ask the person to type its name.
 
 **Use when**
 
 - The person deletes, removes, resets, revokes or overwrites something.
 
-**Don't use when**
+**Don’t use when**
 
 - An agent asks to run something: that is a decision in the transcript, see [Tool approval](patterns.md#tool-approval).
 - Leaving a form with unsaved changes: that is a dialog about the changes, not about deleting.
@@ -929,18 +929,18 @@ Before asking "Are you sure?", ask whether the action can be undone. If it can, 
 | The action | Ask first | Afterwards |
 |---|---|---|
 | Can be undone (archive, remove from a list, move to trash) | No | A toast with Undo for 10 s; the item can also be restored where it went |
-| Can't be undone, one item | An alert dialog that counts what is lost | A quiet toast if the result is out of view |
-| Can't be undone, much at once (a workspace, a project, more than 10 items, anything shared with others) | An alert dialog and the name typed | A toast; for a shared thing, the others are told |
+| Can’t be undone, one item | An alert dialog that counts what is lost | A quiet toast if the result is out of view |
+| Can’t be undone, much at once (a workspace, a project, more than 10 items, anything shared with others) | An alert dialog and the name typed | A toast; for a shared thing, the others are told |
 
 #### Behaviour rules
 
-1. If the action can be undone, do it at once and show a toast with Undo (`duration: 10000`). Don't ask first. The first match wins: can be undone → toast; can't, much at once → type to confirm; can't → alert dialog.
+1. If the action can be undone, do it at once and show a toast with Undo (`duration: 10000`). Don’t ask first. The first match wins: can be undone → toast; can’t, much at once → type to confirm; can’t → alert dialog.
 2. Prefer making an action undoable (archive, a trash kept 30 days) over confirming it.
-3. If it can't be undone, confirm in an `AlertDialog`. Its title is a question with the verb and the name: "Delete “Refactor auth”?". Its description counts what is lost ("Its 48 messages and 3 checkpoints will be deleted") and ends with "This can't be undone."
+3. If it can’t be undone, confirm in an `AlertDialog`. Its title is a question with the verb and the name: "Delete “Refactor auth”?". Its description counts what is lost ("Its 48 messages and 3 checkpoints will be deleted") and ends with "This can’t be undone."
 4. Name the confirm button with the verb and the object ("Delete session"), give it `variant="destructive"`, and put Cancel before it. Never Yes, No or OK.
-5. Open the dialog with focus on the dialog itself, not on the destructive button, so Enter right after opening doesn't delete (DESIGN.md §Focus and state). Escape and Cancel close it without acting.
+5. Never open the dialog with focus on the destructive button, so Enter right after opening doesn’t delete. With a name to type, focus the field; otherwise focus the dialog itself (DESIGN.md §Focus and state). Escape and Cancel close it without acting.
 6. Ask the person to type the name only when much is lost at once: a workspace, a project, more than 10 items, or something other people use. Show the name to type in the code face in the label, and enable the destructive button only when it matches.
-7. Don't ask for the name for a single ordinary item: it teaches people to type without reading.
+7. Don’t ask for the name for a single ordinary item: it teaches people to type without reading.
 8. A bulk action says the count in its title ("Delete 12 sessions?"), not only in the description.
 9. After the action, put focus on the next item in the list, or on the list if it is empty.
 10. Never confirm an action twice, and never confirm after the fact ("Deleted. Are you sure?").
@@ -951,7 +951,7 @@ Before asking "Are you sure?", ask whether the action can be undone. If it can, 
 |---|---|---|
 | Undoable | Archived “`{name}`” · Undo | 已归档「`{name}`」 · 撤销 |
 | Confirm title | Delete “`{name}`”? | 删除「`{name}`」？ |
-| Confirm description | Its 48 messages and 3 checkpoints will be deleted. This can't be undone. | 它的 48 条消息和 3 个检查点都会被删除，无法恢复。 |
+| Confirm description | Its 48 messages and 3 checkpoints will be deleted. This can’t be undone. | 它的 48 条消息和 3 个检查点都会被删除，无法恢复。 |
 | Confirm button | Delete session | 删除会话 |
 | Bulk title | Delete 12 sessions? | 删除 12 个会话？ |
 | Type to confirm | Type `{name}` to confirm | 输入 `{name}` 以确认 |
@@ -960,17 +960,17 @@ Before asking "Are you sure?", ask whether the action can be undone. If it can, 
 #### References
 
 - Carbon Design System, [Dialogs](https://carbondesignsystem.com/patterns/dialog-pattern/): danger dialogs, naming the action on the button, typing to confirm for high-impact deletions.
-- GitHub Primer, [Notification messaging](https://primer.style/product/ui-patterns/notification-messaging/) and the danger zone in repository settings: type the name to delete a repository.
+- GitHub Docs, [Deleting a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/deleting-a-repository): type the name to delete a repository.
 - Nielsen Norman Group, [Confirmation dialogs can prevent user errors (if not overused)](https://www.nngroup.com/articles/confirmation-dialog/).
 
 ## Status
 
 Group: General. Show a state with an icon and a word, and keep color for what needs the person.
 
-1. Icon and word
-2. A shape for each state
-3. Running work stays quiet
-4. The group rolls up
+1. The group rolls up
+2. Running work stays quiet
+3. Icon and word
+4. A shape for each state
 
 ### Guidelines
 
@@ -1022,14 +1022,14 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 
 - A session, a run, a machine, a task or any item has a state the person scans for.
 
-**Don't use when**
+**Don’t use when**
 
 - A message about something that happened: see [Notifications](patterns.md#notifications).
 - A count of unread items with no state: use a Badge with the number.
 
 #### Components used
 
-- [Status](feedback.md#status): `status` (`running`, `pending`, `success`, `warning`, `error`, `stopped`, `idle`) with the kit's word or your own; `variant="dot"` beside a word that already says the state.
+- [Status](feedback.md#status): `status` (`running`, `pending`, `success`, `warning`, `error`, `stopped`, `idle`) with the kit’s word or your own; `variant="dot"` beside a word that already says the state.
 - [Badge](data-display.md#badge): a count with a state on a group header or a tab ("1 waiting for approval").
 - [Spinner](feedback.md#spinner): inside Status for running; nowhere else for a state.
 
@@ -1048,13 +1048,13 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 #### Behaviour rules
 
 1. Show a state with `Status`: its icon and its word. Never with color alone (a colored dot, colored text, a colored row).
-2. Put the color on the icon only; the word stays in the line's muted ink (DESIGN.md §Color).
+2. Put the color on the icon only; the word stays in the line’s muted ink (DESIGN.md §Color).
 3. Keep running work quiet: `running` takes no status hue. Color goes to states that need the person (`pending`, `warning`, `error`), and to `success` only where finishing is news.
-4. Use one word for a state everywhere it appears: the row, the group, the badge, the filter, the notification. Take it from the table above or from `useStatusLabel`.
+4. Use one word for a state everywhere it appears: the row, the group, the badge, the filter, the notification. Take it from the table above. For `pending` pass the word as children: the kit’s default is the shorter “Waiting”.
 5. A group (a project, a machine, a collapsed list) shows the most urgent state among its items, in this order: `pending`, `error`, `warning`, `running`, `stopped`, `success`, `idle`. Add the count when more than one item is in it ("2 waiting for approval").
 6. Animate only a state that is still changing: the spinner of `running`. Nothing else pulses or blinks.
 7. Use the dot variant only beside text that already names the state, or in a space too small for the icon; give a dot that stands alone an `aria-label`.
-8. Don't turn a status into a filled badge in a list; a badge is for a count on a header or a tab.
+8. Don’t turn a status into a filled badge in a list; a badge is for a count on a header or a tab.
 9. When a state changes while the person is looking, change it in place without animation, and announce it only if it needs the person (`pending`, `error`) through a `role="status"` region.
 
 #### Copy
@@ -1063,7 +1063,7 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 |---|---|---|
 | Running | Running | 运行中 |
 | Waiting | Waiting for approval | 待审批 |
-| Group roll-up | 2 waiting for approval | 2 项等待审批 |
+| Group roll-up | 2 waiting for approval | 2 项待审批 |
 | Failed | Failed | 失败 |
 | Completed | Completed | 已完成 |
 | Paused | Paused | 已暂停 |
@@ -1086,7 +1086,7 @@ Group: General. Filter in place as the person types, and show every filter that 
 
 ### Guidelines
 
-- Filter the list in place as the person types; search the whole product from the command palette.
+- Filter the list in place as the person types.
 - Show every applied filter as a chip with its own remove button.
 - Show how many results match, out of how many.
 - Highlight the matched text in each result.
@@ -1108,7 +1108,7 @@ It names the query and clears the filters in one press.
 “No results” leaves the person to guess why.
 **Do**
 
-The match and the count show why these rows are here.
+The highlight shows why each row matched.
 **Don't**
 
 Nothing shows why these rows matched.
@@ -1135,7 +1135,7 @@ A list is searched and filtered in place: results update as the person types, ev
 
 - A list, a table or a tree has more items than fit on one screen, or the person looks for one item by name.
 
-**Don't use when**
+**Don’t use when**
 
 - The person wants to jump anywhere in the product: use the command palette ([Command](overlays.md#command)), opened with ⌘K.
 - The person picks one value for a field: use a [Combobox](forms.md#combobox).
@@ -1160,24 +1160,24 @@ A list is searched and filtered in place: results update as the person types, ev
 
 #### Behaviour rules
 
-1. Filter the list in place as the person types, 150 ms after the last key. Don't make them press Enter or open a results page.
-2. Search the product as a whole from the command palette (⌘K), not from a list's own box.
-3. Show each applied filter as a chip with its own remove button, named as "Field: value" ("Status: Waiting"). Never hide applied filters behind a button with a dot.
+1. Filter the list in place as the person types, 150 ms after the last key. Don’t make them press Enter or open a results page.
+2. Search the product as a whole from the command palette (⌘K), not from a list’s own box.
+3. Show each applied filter as a chip with its own remove button, named as "Field: value" ("Status: Waiting for approval"). Never hide applied filters behind a button with a dot.
 4. When any query or filter applies, show Clear all and the count: "3 of 48 sessions". Announce the count through `role="status"`.
 5. Highlight the matched text in each result, with a neutral fill and medium weight, not a status color.
 6. Match without regard to case and accents, and on any word in the name, not only its start.
 7. With no results, show the empty state with the query in quotes and the filters, and one action: Clear filters if any apply, otherwise Clear search.
 8. Escape in a box with text clears it; in an empty box it passes through (the Search input does this).
 9. Keep the query and the filters while the person is in the view and when they come back to it; put them in the URL so a filtered view can be shared.
-10. While a server search is pending, keep the previous results on screen and show a spinner in the search box; don't blank the list.
+10. While a server search is pending, keep the previous results on screen and show a spinner in the search box; don’t blank the list.
 
 #### Copy
 
 | Moment | en | zh |
 |---|---|---|
 | Placeholder | Search sessions… | 搜索会话… |
-| Filter chip | Status: Waiting | 状态：等待中 |
-| Remove a filter (accessible name) | Remove the filter Status: Waiting | 移除筛选条件「状态：等待中」 |
+| Filter chip | Status: Waiting for approval | 状态：待审批 |
+| Remove a filter (accessible name) | Remove the filter Status: Waiting for approval | 移除筛选条件「状态：待审批」 |
 | Clear all | Clear all | 全部清除 |
 | Count | 3 of 48 sessions | 48 个会话中的 3 个 |
 | No results | No sessions match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有会话匹配「`{query}`」 · 清除筛选 |
@@ -1190,7 +1190,7 @@ A list is searched and filtered in place: results update as the person types, ev
 
 ## Keyboard shortcuts
 
-Group: General. Show each shortcut beside its action, and never take a key people type with.
+Group: General. Show each shortcut beside its action, and never take a key the browser or terminal owns.
 
 1. In the menu item
 2. In the tooltip
@@ -1201,7 +1201,7 @@ Group: General. Show each shortcut beside its action, and never take a key peopl
 
 - Show the shortcut beside its action: in the menu item, the tooltip or the button.
 - Write the platform’s keys: ⌘ on macOS, Ctrl on Windows and Linux.
-- Use a single-letter key only where nothing is typed, and let the person turn it off.
+- Use a single-letter key only where nothing is typed.
 - Never take a key the browser, the editor or the terminal already uses.
 - List every shortcut in one place, opened with the ? key.
 
@@ -1209,10 +1209,10 @@ Group: General. Show each shortcut beside its action, and never take a key peopl
 
 **Do**
 
-The menu teaches the keys as it is used.
+Each item shows its key.
 **Don't**
 
-The keys exist, but only the docs say so.
+No item shows a key.
 **Do**
 
 A Mac shows ⌘.
@@ -1248,7 +1248,7 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 
 - An action is used many times a day: start a session, search, stop a run, approve, jump to the next approval.
 
-**Don't use when**
+**Don’t use when**
 
 - The action is rare or destructive: a shortcut makes a mistake one key away. Leave it in its menu.
 - A field captures keys the person types (a terminal, an editor, the composer): those keys belong to the field.
@@ -1265,7 +1265,7 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 
 | Scope | Works when | Examples |
 |---|---|---|
-| Global | Anywhere in the app, also while typing | ⌘K search, ⌘N new session, ⌘, settings |
+| Global | Anywhere in the app, also while typing | ⌘K search, ⇧⌘O new session |
 | View | The focus is in that view and not in a text field | J next approval, Y allow, N deny |
 | Field | The focus is in that field | Enter send, ⇧Enter new line, Esc clear |
 | Running agent | A run is active in the session | Esc stop the run |
@@ -1273,24 +1273,24 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 #### Behaviour rules
 
 1. Show the shortcut beside its action: `DropdownMenuShortcut` in a menu item, `Kbd` in the tooltip of an icon-only control, `Kbd` inside a pill or button that has one. Never only in the docs.
-2. Write keys for the platform with `formatHotkey`: ⌘ ⌥ ⇧ ⌃ with no separator on macOS ("⌘K"), "Ctrl+K" with a plus on Windows and Linux. Store shortcuts as `mod+k`.
+2. Write keys for the platform with `formatHotkey`: ⌃ ⌥ ⇧ ⌘ in that order, with no separator, on macOS ("⇧⌘O"), "Ctrl+K" with a plus on Windows and Linux. Store shortcuts as `mod+k`.
 3. A global shortcut uses a modifier (⌘ or Ctrl, with ⇧ or ⌥ if needed). A single key (a letter, a digit, ?) works only while the focus is not in a text field, an editor or a terminal.
 4. Let the person turn single-key shortcuts off (WCAG 2.1.4 Character Key Shortcuts).
-5. Never take a key the browser, the OS, the editor or the terminal already uses: ⌘W, ⌘T, ⌘Q, ⌘L, ⌘R, Ctrl+C, Ctrl+D, Ctrl+Z in a terminal, ⌘P and ⌘F where the editor has them. Stop a run with Esc, not Ctrl+C.
+5. Never take a key the browser, the OS, the editor or the terminal already uses: ⌘N, ⌘W, ⌘T, ⌘Q, ⌘L, ⌘R, ⌘U and ⌘, in the browser; Ctrl+C, Ctrl+D and Ctrl+Z in a terminal; ⌘P and ⌘F where the editor has them. Stop a run with Esc, not Ctrl+C.
 6. Escape closes the innermost thing first: a menu, then a popover, then a dialog, then stops a run. One press does one thing.
 7. List every shortcut in one place, grouped by scope, opened with ? (when the focus is not in a text field) and from the Help menu.
 8. If the person rebinds a shortcut, show the new keys everywhere the old ones were.
-9. Give the action's element `aria-keyshortcuts` with the keys, and hide the `Kbd` from screen readers when the label already has them.
-10. Don't show key hints on touch-only devices.
+9. Give the action’s element `aria-keyshortcuts` with the keys, and hide the `Kbd` from screen readers when the label already has them.
+10. Don’t show key hints on touch-only devices.
 
 #### Copy
 
 | Moment | en | zh |
 |---|---|---|
-| Menu item | New session ⌘N | 新建会话 ⌘N |
-| Tooltip | Upload image ⌘U | 上传图片 ⌘U |
-| Next approval | 2 waiting for approval J | 2 项等待审批 J |
-| Stop | Stop the run Esc | 停止运行 Esc |
+| Menu item | New session ⇧⌘O | 新建会话 ⇧⌘O |
+| Tooltip | Plan mode ⇧Tab | 计划模式 ⇧Tab |
+| Next approval | 2 waiting for approval J | 2 项待审批 J |
+| Stop | Stop the run · Esc | 停止运行 · Esc |
 | List title | Keyboard shortcuts | 快捷键 |
 | List hint | All shortcuts ? | 全部快捷键 ? |
 | Setting | Single-key shortcuts | 单键快捷键 |
@@ -1326,7 +1326,7 @@ Group: General. Teach a feature where it’s used, once, and let the person clos
 The tip sits beside the control it explains.
 **Don't**
 
-A tour blocks the page before anything has been tried.
+A tour covers the page on first open.
 **Do**
 
 Three examples show what to ask.
@@ -1345,8 +1345,8 @@ New on everything, so nothing stands out.
 - [Popover](overlays.md#popover)
 - [Badge](data-display.md#badge)
 - [Suggestions](chat.md#suggestions)
-- [Empty](data-display.md#empty)
 - [Empty states](patterns.md#empty-states)
+- [Keyboard shortcuts](patterns.md#keyboard-shortcuts)
 
 ### Code
 
@@ -1361,13 +1361,13 @@ People learn a feature when they need it, not before. The first run shows where 
 **Use when**
 
 - The person opens the product for the first time, or a view with nothing in it yet.
-- A feature is new since the person's last visit, or is easy to miss.
+- A feature is new since the person’s last visit, or is easy to miss.
 
-**Don't use when**
+**Don’t use when**
 
 - A view is empty for another reason (no results, everything done): see [Empty states](patterns.md#empty-states).
 - The person must set something up before anything works (connect a provider): that is a form in the first-run view, see [Forms](patterns.md#forms).
-- Announcing a release: link to the changelog from the Help menu; don't put it on the page.
+- Announcing a release: link to the changelog from the Help menu; don’t put it on the page.
 
 #### Components used
 
@@ -1382,21 +1382,21 @@ People learn a feature when they need it, not before. The first run shows where 
 |---|---|---|
 | First run | Where to start: one action and 3 or 4 prompts to try | The first session is created |
 | New feature | A New badge on its control | It is first opened, or 30 days pass |
-| Hard-to-find feature | One tip beside it, opened once, on the person's first visit to that view | Got it; or the person uses the feature |
+| Hard-to-find feature | One tip beside it, opened once, on the person’s first visit to that view | Got it; or the person uses the feature |
 | Tip dismissed | Nothing | Never shown again, on any device |
-| Later | The feature is explained in its tooltip and the docs | — |
+| Later | The docs explain the feature, linked from Learn more | — |
 
 #### Behaviour rules
 
-1. On the first run, show where to start in the space the content will take: one action and 3 or 4 example prompts the person can send as they are. Don't ask for anything that isn't needed yet.
+1. On the first run, show where to start in the space the content will take: one action and 3 or 4 example prompts the person can send as they are. Don’t ask for anything that isn’t needed yet.
 2. Mark a new feature with `Badge variant="info"` reading New, on its control, until the person first opens it or 30 days pass. Put it on at most one control per view.
 3. Explain a feature that needs it in one sentence beside the control, in a `Popover` anchored to it, with a link for more and Got it.
 4. Show at most one tip at a time, and at most one per view per visit. Queue the rest for later visits.
-5. Got it closes the tip for good; remember it per account, so it doesn't come back on another machine. Escape or a click outside closes it for now.
-6. Don't show a tip about a feature the person has already used.
+5. Got it closes the tip for good; remember it per account, so it doesn’t come back on another machine. Escape or a click outside closes it for now.
+6. Don’t show a tip about a feature the person has already used.
 7. Never run a tour that steps through the page, dims it, or blocks it. A tip is non-modal and the page keeps working.
-8. Don't show a tip while the person is typing, while a run is waiting for their approval, or in the first seconds of a view (wait until they pause).
-9. Every tip and every badge can be read later: the feature's tooltip and the docs say the same thing.
+8. Don’t show a tip while the person is typing, while a run is waiting for their approval, or in the first seconds of a view (wait until they pause).
+9. Every tip can be read again later in the docs; its Learn more links there. A tooltip only names the control.
 10. Never explain the obvious ("Click Send to send"). If a control needs a tip to be found, consider moving it first.
 
 #### Copy
@@ -1476,7 +1476,7 @@ Text longer than its space is cut where it says the least, and the whole of it i
 
 - A path, an ID, a name, a model, a branch, a URL, a message, a log or a table can be longer than the space it is given, at any width or in any language.
 
-**Don't use when**
+**Don’t use when**
 
 - A list has too many items, not too long ones: see [Search and filter](patterns.md#search-and-filter).
 
@@ -1496,19 +1496,19 @@ Text longer than its space is cut where it says the least, and the whole of it i
 | Name, title, model | At the end, on one line | Tooltip on hover and focus |
 | Prose (a message, a description) | After 3 to 6 lines | Show more, in place |
 | Log, code, terminal output | Not cut; scrolls sideways inside its frame | The frame itself |
-| Wide table | Columns cut by the rules above; the table scrolls sideways inside its frame | The cell's tooltip |
-| Error, warning, button label, status word | Never cut; wraps | Always shown |
+| Wide table | Columns cut by the rules above; the table scrolls sideways inside its frame | The cell’s tooltip |
+| Error, warning, button label | Never cut; wraps | Always shown |
 
 #### Behaviour rules
 
 1. Cut a path, an ID, a URL, a branch or a key in the middle with `Truncate position="middle"`, so its end stays. For a path, keep the whole last segment (`tail="segment"`).
-2. Cut a name, a title or a model at the end with `Truncate`, and show the full text in a `Tooltip` on hover and on keyboard focus. Don't add a tooltip when nothing is cut.
-3. Clamp prose to 3 to 6 lines with `ClampedText` and Show more, expanding in place. Don't open a dialog to show the rest.
-4. Never cut an error, a warning, a status word or a button label. Let it wrap, at any width and in any language; a button may grow taller, not wider than its container.
-5. Scroll a log, code, terminal output or a wide table sideways inside its own frame. Nothing makes the page itself scroll sideways (DESIGN.md §Layout).
+2. Cut a name, a title or a model at the end with `Truncate`, and show the full text in a `Tooltip` on hover and on keyboard focus. Don’t add a tooltip when nothing is cut.
+3. Clamp prose to 3 to 6 lines with `ClampedText` and Show more, expanding in place. Don’t open a dialog to show the rest.
+4. Never cut an error, a warning or a button label. Let it wrap, at any width and in any language; a button may grow taller, not wider than its container.
+5. Scroll a log, code, terminal output or a wide table sideways inside its own frame. Nothing makes the page itself scroll sideways (DESIGN.md §Long content).
 6. Offer Copy beside an ID, a key or a path that people paste elsewhere, so they never select a cut string.
 7. Give every flex child that holds text `min-w-0`, so it can shrink and cut instead of pushing its row wider.
-8. Use the code face for paths, IDs and keys, and don't cut inside a word in zh: let lines break between characters, and give short zh status and error lines `break-keep`.
+8. Use the code face for paths, IDs and keys. zh text may wrap between any two characters, except short zh status and error lines, which get `break-keep`.
 9. Test every place with the worst case: the longest real path, a 64-character name, zh and en, at 390 px wide.
 
 #### Copy

@@ -2,7 +2,7 @@
 title: Degraded service
 titleZh: 服务降级
 description: Keep what still works usable, and mark only the part that failed.
-descriptionZh: 能用的部分照常可用，只标出出错的部分。
+descriptionZh: 其余部分照常可用，只标出出错的部分。
 covers: Offline, provider down, partial failure
 coversZh: 离线、Provider 无响应、部分失败
 group: general
@@ -52,7 +52,7 @@ The banner names the provider and what stopped.
 </Do>
 <Dont art="degraded-vague">
 
-“Network error” names no cause and changes nothing below it.
+“Network error” doesn’t say why two sessions paused.
 
 </Dont>
 </DoDont>
@@ -60,7 +60,7 @@ The banner names the provider and what stopped.
 ## Related
 
 - [Alert](/docs/components/alert)
-- [Banner](/docs/components/alert#banner)
+- [Toast](/docs/components/toast)
 - [Status](/docs/components/status)
 - [Notifications](/patterns/notification-hierarchy)
 - [Loading](/patterns/loading)

@@ -387,7 +387,7 @@ When to use which component and how a flow behaves (which surface, which notific
 - **Destructive actions** ([destructive-actions](references/patterns.md#destructive-actions)): Offer Undo when you can, and confirm first only when you can’t.
 - **Status** ([status](references/patterns.md#status)): Show a state with an icon and a word, and keep color for what needs the person.
 - **Search and filter** ([search-and-filter](references/patterns.md#search-and-filter)): Filter in place as the person types, and show every filter that applies.
-- **Keyboard shortcuts** ([keyboard-shortcuts](references/patterns.md#keyboard-shortcuts)): Show each shortcut beside its action, and never take a key people type with.
+- **Keyboard shortcuts** ([keyboard-shortcuts](references/patterns.md#keyboard-shortcuts)): Show each shortcut beside its action, and never take a key the browser or terminal owns.
 - **Onboarding** ([onboarding](references/patterns.md#onboarding)): Teach a feature where it’s used, once, and let the person close it for good.
 - **Long content** ([long-content](references/patterns.md#long-content)): Cut text where it says the least, and keep the whole of it one step away.
 
