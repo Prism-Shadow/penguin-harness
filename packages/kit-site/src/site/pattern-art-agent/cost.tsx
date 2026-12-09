@@ -195,7 +195,7 @@ export function CostHero() {
         tools: <ByTool />,
       }}
       caption={{
-        running: t("The cost so far, against the limit the person set.", "目前花了多少，对照用户设的上限。"),
+        running: t("The cost stays beside the composer, quiet until 80%.", "费用一直显示在输入框旁，到 80% 前都不提醒。"),
         near: t("Past 80%, the cost itself turns into the warning.", "超过 80% 时，费用本身变成提醒。"),
         limit: t(
           "At the limit the run pauses after the current step and asks.",

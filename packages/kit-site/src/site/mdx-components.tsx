@@ -7,7 +7,7 @@ import { Palette } from "../pages/colors"
 import { DesignIndex } from "./design-index"
 import { FullRules } from "./full-rules"
 import { Glossary } from "./glossary-view"
-import { SpringCurves, SpringRace } from "./motion-viz"
+import { PlaybackSpeed, SpringCurves, SpringRace } from "./motion-viz"
 import { ComponentPreview } from "./component-preview"
 import { useScrollFocusable } from "./scroll-focus"
 import { Anatomy, Do, DoDont, Dont, Guidelines, Hero, PatternCode } from "./pattern-template"
@@ -176,6 +176,7 @@ export const mdxComponents = {
   DesignIndex,
   FullRules,
   Palette,
+  PlaybackSpeed,
   SpringCurves,
   Glossary,
   SpringRace,

@@ -106,7 +106,7 @@ export function TokensPage() {
       <section className="mt-12">
         <h2 className="font-heading text-lg font-semibold">{zh ? "阴影" : "Shadow"}</h2>
         <p className="mt-1 mb-4 max-w-2xl text-[15px] text-pretty">
-          {zh ? "标签页、滑块和浮起的表面有阴影；按钮、输入框和代码块没有。" : "Tabs, thumbs and floating surfaces cast a shadow; buttons, fields and code blocks don't."}
+          {zh ? "标签页、滑块和浮起的表面有阴影；按钮、输入框和代码块没有。" : "Tabs, thumbs and floating surfaces cast a shadow; buttons, fields and code blocks don’t."}
         </p>
         <div className="bg-muted grid grid-cols-1 gap-6 rounded-xl p-5 sm:grid-cols-3">
           {SHADOWS.map((s) => (

@@ -83,9 +83,7 @@ function Notification({
   const t = useT()
   return (
     <div className={cn(floating, "flex w-full items-start gap-2.5 rounded-2xl p-3 text-xs shadow-lg", className)}>
-      <span className="bg-foreground text-background flex size-8 shrink-0 items-center justify-center rounded-lg text-[10px] font-semibold">
-        PH
-      </span>
+      <img src="/penguin-logo.svg" alt="" className="size-8 shrink-0 rounded-lg" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-muted-foreground">PenguinHarness</span>
         <span className="font-medium">
@@ -117,12 +115,13 @@ function BrowserTab() {
     <div className="ring-foreground/10 flex w-full flex-col overflow-hidden rounded-lg ring-1">
       <div className="bg-muted flex items-end px-2 pt-2">
         <span className="bg-card flex max-w-full min-w-0 items-center gap-1.5 rounded-t-md px-2.5 py-1.5 text-xs">
-          <span className="bg-foreground size-2.5 shrink-0 rounded-[3px]" />
+          <img src="/penguin-logo.svg" alt="" className="size-3 shrink-0 rounded-[3px]" />
           <span className="truncate">{t("(1) Needs you · Fix token refresh", "(1) 需要你处理 · 修复令牌刷新")}</span>
         </span>
       </div>
       <div className="bg-card flex h-24 flex-col justify-end gap-1.5 p-3">
-        <Line className="w-2/3" />
+        {/* The page the person is on: another session, where they are writing. */}
+        <UserSays>{t("Draft the release notes for 0.3.", "起草 0.3 的发布说明。")}</UserSays>
         <div className={cn(floating, "ms-auto flex items-center gap-2 rounded-2xl px-3 py-2 text-xs")}>
           <span className="font-medium">{t("“Fix token refresh” needs you", "「修复令牌刷新」需要你处理")}</span>
           <Button size="xs" variant="outline" tabIndex={-1}>
@@ -201,7 +200,6 @@ function FromTheTop() {
           </Tool>
         ))}
       </Trace>
-      <span className="bg-muted-foreground/30 absolute top-2 right-1 h-6 w-1 rounded-full" />
     </Pane>
   )
 }
