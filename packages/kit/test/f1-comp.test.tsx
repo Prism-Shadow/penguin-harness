@@ -259,6 +259,23 @@ describe("HtmlPreview srcdoc (F1-a11y-026)", () => {
     expect(own).not.toContain("lang=&quot;en&quot;")
     expect(own.match(/&lt;title&gt;/g)?.length).toBe(1)
   })
+
+  it("starts the page in the app's colour scheme, at zero specificity (F1-vis-comp-003)", () => {
+    document.documentElement.classList.add("dark")
+    try {
+      render(
+        <HtmlPreview>
+          <HtmlPreviewContent>{"<html><head><style>body{color:red}</style></head></html>"}</HtmlPreviewContent>
+        </HtmlPreview>
+      )
+      const doc = host!.querySelector("iframe")!.getAttribute("srcdoc")!
+      expect(doc).toMatch(/<head><title>[^<]*<\/title><style>:where\(html\)\{color-scheme:dark;/)
+      // The page's own style comes after the defaults.
+      expect(doc.indexOf("color-scheme:dark")).toBeLessThan(doc.indexOf("body{color:red}"))
+    } finally {
+      document.documentElement.classList.remove("dark")
+    }
+  })
 })
 
 describe("TitleBar (F1-a11y-024)", () => {

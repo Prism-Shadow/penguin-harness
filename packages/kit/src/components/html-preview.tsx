@@ -123,7 +123,49 @@ const escapeHtml = (text: string) =>
  * reader reads it in the right voice and names it (axe html-has-lang, document-title). The
  * author's own `<html lang>` and `<title>` are kept.
  */
-function withDocumentDefaults(html: string, lang: string, title: string) {
+type FrameTheme = { scheme: "light" | "dark"; background: string; foreground: string }
+
+/**
+ * The kit's colour scheme, background and text colour where the preview sits, re-read when the
+ * theme class on the root changes, so a page with no colours of its own matches the app.
+ */
+function useFrameTheme(ref: React.RefObject<HTMLElement | null>) {
+  const [theme, setTheme] = React.useState<FrameTheme | null>(null)
+  React.useLayoutEffect(() => {
+    const read = () => {
+      const el = ref.current
+      if (!el) return
+      const style = getComputedStyle(el)
+      const next: FrameTheme = {
+        scheme: el.closest(".dark") ? "dark" : "light",
+        background: style.getPropertyValue("--background").trim() || "Canvas",
+        foreground: style.getPropertyValue("--foreground").trim() || "CanvasText",
+      }
+      setTheme((prev) =>
+        prev && prev.scheme === next.scheme && prev.background === next.background && prev.foreground === next.foreground
+          ? prev
+          : next
+      )
+    }
+    read()
+    const observer = new MutationObserver(read)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme"] })
+    observer.observe(document.body, { attributes: true, attributeFilter: ["class", "style", "data-theme"] })
+    return () => observer.disconnect()
+  }, [ref])
+  return theme
+}
+
+/**
+ * Defaults with no specificity (`:where`), so any colour the page sets wins over them.
+ */
+function themeStyle(theme: FrameTheme | null) {
+  if (!theme) return ""
+  const clean = (value: string) => value.replace(/[<>{};]/g, "")
+  return `<style>:where(html){color-scheme:${theme.scheme};background:${clean(theme.background)};color:${clean(theme.foreground)}}</style>`
+}
+
+function withDocumentDefaults(html: string, lang: string, title: string, style = "") {
   let out = html
   const tag = /<html\b[^>]*>/i.exec(out)
   if (tag) {
@@ -136,11 +178,11 @@ function withDocumentDefaults(html: string, lang: string, title: string) {
     const at = doctype ? doctype[0].length : 0
     out = `${out.slice(0, at)}<html lang="${lang}">${out.slice(at)}`
   }
-  if (!/<title[\s>]/i.test(out)) {
-    const head = /<head\b[^>]*>/i.exec(out) ?? /<html\b[^>]*>/i.exec(out)!
-    const at = head.index + head[0].length
-    out = `${out.slice(0, at)}<title>${escapeHtml(title)}</title>${out.slice(at)}`
-  }
+  const head = /<head\b[^>]*>/i.exec(out) ?? /<html\b[^>]*>/i.exec(out)!
+  const at = head.index + head[0].length
+  const titleTag = /<title[\s>]/i.test(out) ? "" : `<title>${escapeHtml(title)}</title>`
+  // First in the head, so the page's own styles come after it.
+  out = `${out.slice(0, at)}${titleTag}${style}${out.slice(at)}`
   return out
 }
 
@@ -166,6 +208,7 @@ function HtmlPreviewContent({
   streaming = false,
   sandbox = "allow-scripts",
   title,
+  ref,
   ...props
 }: Omit<React.ComponentProps<"div">, "children"> & {
   /** The HTML document. */
@@ -209,15 +252,19 @@ function HtmlPreviewContent({
     }
   }, [])
 
+  const wrapper = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(ref, wrapper)
+  const theme = useFrameTheme(wrapper)
   const name = title ?? t.htmlPreview
   const srcDoc = React.useMemo(() => {
-    const page = withDocumentDefaults(html, locale, name)
+    const page = withDocumentDefaults(html, locale, name, themeStyle(theme))
     return sandbox.split(/\s+/).includes("allow-scripts") ? page + MEASURE : page
-  }, [html, sandbox, locale, name])
+  }, [html, sandbox, locale, name, theme])
   const showSource = mode === "source" || streaming
 
   return (
     <div
+      ref={composedRef}
       data-slot="html-preview-content"
       data-view={showSource ? "source" : "preview"}
       data-frame-focused={(!showSource && frameFocused) || undefined}

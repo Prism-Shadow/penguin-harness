@@ -4074,7 +4074,7 @@
   /* A page is drawn on white, as a browser would: the author wrote it for a page, not for the
      app's dark canvas. */
   .pk-html-preview-frame {
-    @apply h-64 bg-white [color-scheme:light];
+    @apply h-64 bg-background;
   }
 
   .pk-html-preview-source {
