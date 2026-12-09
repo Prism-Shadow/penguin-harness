@@ -76,38 +76,12 @@ async function main(): Promise<void> {
   server.readConfig();
   await server.ensureSoleInstance();
   server.listen();
+  server.installProcessHandlers();
   if (server.isL0Mode()) {
     await server.startL0Surface();
-    server.installProcessHandlers();
-    await server.announce();
-    return;
+  } else {
+    await server.bootFullPlatform();
   }
-  // The data root's layout, before anything reads a Project of it: the lock is held from here.
-  await server.migrateDataRoot();
-  // Reconcile only after this process owns the root (the lock was acquired in listen):
-  // a start that lost the ownership race exits at ensureSoleInstance before touching the
-  // root, so a reconciling copy can never interleave with a live server's push — the
-  // record a push just committed is never overwritten by a losing start's store.
-  await server.syncCarriedImage();
-  // The HMR layer's entry (packages/hmr's main.ts) owns the frozen operations: which
-  // generation a request goes to, how a push lands, what happens when one fails. The
-  // product hands it the host, what to refresh once a generation is current, and its own
-  // start — everything the platform is comes up inside it.
-  await hmrMain(
-    server.createHost(),
-    (instance) => server.replace(instance),
-    async (hmr) => {
-      await server.loadPlugins();
-      await server.buildDeps(hmr);
-      server.applyPersistedProxy();
-      // Before the App answers: on a fresh root the seed provisions default_project, whose
-      // preinstalled modules re-assemble the App — a window with no modules in the tree.
-      await server.seedAdmin();
-      server.buildApp();
-      server.installProcessHandlers();
-      await server.printFirstLoginNotice();
-    },
-  );
   await server.announce();
 }
 
@@ -127,7 +101,7 @@ class PenguinServer {
   /** Assigned by loadPlugins(); published to the platform tree by buildDeps(). */
   private plugins?: PluginHost;
   /** Assigned by createHost(): the store and the swap, built over the packaged platform. */
-  private host!: ServerHmrHost;
+  private host?: ServerHmrHost;
   /** Assigned by buildDeps(); the merged runtime + business view (see app.ts). */
   private deps?: ServerBoot;
   /** Assigned by buildApp(). */
@@ -221,29 +195,32 @@ class PenguinServer {
   }
 
   /**
-   * Promotes this running single-port server from bare L0 mode to Full Mode in-place,
-   * reusing the bound listener, single-instance lock, and `HmrHost` store.
+   * Boots the full platform (data root migration, carried image sync, HMR host, plugins, DB,
+   * admin seed, Hono App). Called directly in Full Mode or in-place via `promoteToFull()`.
    */
+  async bootFullPlatform(): Promise<void> {
+    await this.migrateDataRoot();
+    await this.syncCarriedImage();
+    await hmrMain(
+      this.createHost(),
+      (instance) => this.replace(instance),
+      async (hmr) => {
+        await this.loadPlugins();
+        await this.buildDeps(hmr);
+        this.applyPersistedProxy();
+        await this.seedAdmin();
+        this.buildApp();
+        this.wireDesktopHandlers();
+        await this.printFirstLoginNotice();
+      },
+    );
+  }
+
+  /** Promotes this running single-port server from bare L0 mode to Full Mode in-place. */
   async promoteToFull(): Promise<void> {
     if (this.app !== undefined) return;
     if (this.promoteInFlight !== null) return this.promoteInFlight;
-    const run = (async () => {
-      await this.migrateDataRoot();
-      await this.syncCarriedImage();
-      await hmrMain(
-        this.host,
-        (instance) => this.replace(instance),
-        async (hmr) => {
-          await this.loadPlugins();
-          await this.buildDeps(hmr);
-          this.applyPersistedProxy();
-          await this.seedAdmin();
-          this.buildApp();
-          this.wireDesktopHandlers();
-          await this.printFirstLoginNotice();
-        },
-      );
-    })();
+    const run = this.bootFullPlatform();
     this.promoteInFlight = run;
     try {
       await run;
@@ -383,12 +360,12 @@ class PenguinServer {
    */
   /** The store and the swap, ahead of everything that boots against them (hmrMain takes it first). */
   createHost(): ServerHmrHost {
-    this.host = new HmrHost<PlatformApi>(this.config.root, packagedPlatform);
+    this.host ??= new HmrHost<PlatformApi>(this.config.root, packagedPlatform);
     return this.host;
   }
 
   async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {
-    this.deps = await bootAppDeps(this.config, [], this.plugins, undefined, this.host, hmr);
+    this.deps = await bootAppDeps(this.config, [], this.plugins, undefined, this.host!, hmr);
     this.auth = liveNode<Auth>(this.deps, "IdentityModule", "Auth");
   }
 
@@ -480,6 +457,30 @@ class PenguinServer {
    * being built. Everything that needs the port the OS actually handed out (PORT=0 asks for an
    * ephemeral one) waits for onListening().
    */
+  private scheme(): "https" | "http" {
+    return this.l0Bootstrap !== null ? "https" : "http";
+  }
+
+  private serveOptions(hostname: string, port: number) {
+    return {
+      // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
+      fetch: (request: Request, env: Parameters<ReturnType<typeof createApp>["fetch"]>[1]) => {
+        if (this.l0Surface !== null && isL0SysRequest(request.url)) {
+          return this.l0Surface.fetch(request);
+        }
+        return this.app?.fetch(request, env) ?? this.l0Surface?.fetch(request) ?? startingResponse();
+      },
+      hostname,
+      port,
+      ...(this.l0Bootstrap !== null
+        ? {
+            createServer: https.createServer,
+            serverOptions: l0HttpsServerOptions(this.l0Bootstrap),
+          }
+        : {}),
+    };
+  }
+
   listen(): void {
     // The listener's callback records this process as the root's server (the lock); the
     // root has to exist for that, and the database that used to create it is now opened
@@ -488,27 +489,8 @@ class PenguinServer {
     this.bound = new Promise((resolve) => {
       this.resolveBound = resolve;
     });
-    const tlsOptions =
-      this.l0Bootstrap !== null
-        ? {
-            createServer: https.createServer,
-            serverOptions: l0HttpsServerOptions(this.l0Bootstrap),
-          }
-        : {};
-    this.httpServer = serve(
-      {
-        // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
-        fetch: (request: Request, env) => {
-          if (this.l0Surface !== null && isL0SysRequest(request.url)) {
-            return this.l0Surface.fetch(request);
-          }
-          return this.app?.fetch(request, env) ?? this.l0Surface?.fetch(request) ?? startingResponse();
-        },
-        hostname: this.config.host,
-        port: this.config.port,
-        ...tlsOptions,
-      },
-      (info) => this.onListening(info.port),
+    this.httpServer = serve(this.serveOptions(this.config.host, this.config.port), (info) =>
+      this.onListening(info.port),
     );
     answerStartingUpgrades(
       this.httpServer as unknown as HttpServer,
@@ -550,7 +532,6 @@ class PenguinServer {
   installProcessHandlers(): void {
     process.on("SIGINT", () => void this.shutdown("SIGINT"));
     process.on("SIGTERM", () => void this.shutdown("SIGTERM"));
-    this.wireDesktopHandlers();
 
     // Process-level error fallback: once a background fire-and-forget promise (title
     // generation, Session drive, etc.) throws, the error reaches the process without
@@ -590,8 +571,7 @@ class PenguinServer {
 
   /** Everything derived from the actual bound port, run once the listener is up. */
   private onListening(port: number): void {
-    const scheme = this.l0Bootstrap !== null ? "https" : "http";
-    console.log(`penguin-server started: ${scheme}://${this.appHost()}:${port}`);
+    console.log(`penguin-server started: ${this.scheme()}://${this.appHost()}:${port}`);
     console.log(`Data root: ${this.config.root}`);
     if (!this.isL0Mode()) {
       console.log(`SQLite: ${this.config.dbPath}`);
@@ -642,7 +622,9 @@ class PenguinServer {
     if (link === null) return;
     const token = encodeURIComponent(link);
     console.log(
-      renderFirstLoginNotice(`http://${this.appHost()}:${port}/api/auth/claim?token=${token}`),
+      renderFirstLoginNotice(
+        `${this.scheme()}://${this.appHost()}:${port}/api/auth/claim?token=${token}`,
+      ),
     );
   }
 
@@ -673,24 +655,7 @@ class PenguinServer {
    * every preview URL (same port, counterpart host) would refuse connections.
    */
   private openIpv6Loopback(port: number): void {
-    const tlsOptions =
-      this.l0Bootstrap !== null
-        ? {
-            createServer: https.createServer,
-            serverOptions: l0HttpsServerOptions(this.l0Bootstrap),
-          }
-        : {};
-    const loopback = serve({
-      fetch: (request: Request, env) => {
-        if (this.l0Surface !== null && isL0SysRequest(request.url)) {
-          return this.l0Surface.fetch(request);
-        }
-        return this.app?.fetch(request, env) ?? this.l0Surface?.fetch(request) ?? startingResponse();
-      },
-      hostname: "::1",
-      port,
-      ...tlsOptions,
-    });
+    const loopback = serve(this.serveOptions("::1", port));
     this.ipv6Loopback = loopback;
     loopback.on("error", (err: NodeJS.ErrnoException) => {
       console.warn(
