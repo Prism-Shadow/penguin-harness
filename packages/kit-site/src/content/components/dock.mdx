@@ -92,12 +92,12 @@ export function Workbench() {
 | Prop            | Type                      | Default    |
 | --------------- | ------------------------- | ---------- |
 | `side`          | `"bottom" \| "right"`    | `"bottom"` |
-| `open`          | `boolean`                 |            |
+| `open`          | `boolean`                 | -          |
 | `defaultOpen`   | `boolean`                 | `true`     |
-| `onOpenChange`  | `(open: boolean) => void` |            |
-| `value`         | `string`                  |            |
-| `defaultValue`  | `string`                  |            |
-| `onValueChange` | `(value: string) => void` |            |
+| `onOpenChange`  | `(open: boolean) => void` | -          |
+| `value`         | `string`                  | -          |
+| `defaultValue`  | `string`                  | -          |
+| `onValueChange` | `(value: string) => void` | -          |
 
 `value`, `defaultValue` and `onValueChange` pick the shown tab. It takes the props of Base UI's [`Tabs.Root`](https://base-ui.com/react/components/tabs).
 
@@ -115,8 +115,8 @@ The tabs. Scrolls sideways when they don't fit.
 
 | Prop         | Type         | Default                    |
 | ------------ | ------------ | -------------------------- |
-| `value`      | `string`     |                            |
-| `onClose`    | `() => void` |                            |
+| `value`      | `string`     | -                          |
+| `onClose`    | `() => void` | -                          |
 | `closeLabel` | `string`     | `"Close <tab text>"` |
 
 Pass an icon and a name as children. Long names are truncated. With `onClose`, the tab gets a close button; pressing Delete on the focused tab, or middle-clicking it, also closes it.
@@ -133,7 +133,7 @@ A [Button](/docs/components/button) that hides the dock.
 
 | Prop          | Type      | Default |
 | ------------- | --------- | ------- |
-| `value`       | `string`  |         |
+| `value`       | `string`  | -       |
 | `keepMounted` | `boolean` | `true`  |
 
 One tab's content. Scrolls on its own. It stays mounted while hidden, so a terminal's scrollback or an unsaved draft survives.
@@ -145,7 +145,7 @@ One tab's content. Scrolls on its own. It stays mounted while hidden, so a termi
 | `min`              | `number`                 | `120`   |
 | `max`              | `number`                 | `720`   |
 | `step`             | `number`                 | `16`    |
-| `onValueChange`    | `(size: number) => void` |         |
-| `onValueCommitted` | `(size: number) => void` |         |
+| `onValueChange`    | `(size: number) => void` | -       |
+| `onValueCommitted` | `(size: number) => void` | -       |
 
 Drag it, or focus it and use the arrow keys, to resize the dock. `onValueCommitted` reports the size in px when a drag ends or a key resizes it. Save it and pass it back as `--dock-size`.
