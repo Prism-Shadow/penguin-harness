@@ -1489,45 +1489,48 @@ function KeyboardHero() {
   )
 }
 
+/** A run and its terminal after the person pressed Ctrl+C there. `stopKeys` is the agent's stop
+ *  key: Esc leaves Ctrl+C to the terminal (the dev server exits, the run goes on); Ctrl+C takes it
+ *  (the run stops, the dev server keeps going). */
 function TerminalDock({ stopKeys }: { stopKeys: string[] }) {
   const t = useT()
+  const stole = stopKeys.includes("C")
   return (
     <div className="flex w-full flex-col gap-2">
-      <div className="flex justify-end">
-        <StaticMenu items={[{ label: t("Stop the run", "停止运行"), keys: stopKeys }, { label: t("Rename", "重命名") }]} />
-      </div>
+      <Panel>
+        <Row
+          end={
+            <span className="flex shrink-0 items-center gap-2">
+              <Status status={stole ? "stopped" : "running"} className="text-xs" />
+              <KbdGroup aria-label={t("Stop the run", "停止运行")}>
+                {stopKeys.map((k) => (
+                  <Kbd key={k}>{k}</Kbd>
+                ))}
+              </KbdGroup>
+            </span>
+          }
+        >
+          {t("Fix flaky tests", "修复不稳定的测试")}
+        </Row>
+      </Panel>
       <LogView className="text-xs" lang="en">
         <LogViewHeader>
           <LogViewTitle>{t("Terminal", "终端")}</LogViewTitle>
         </LogViewHeader>
-        <LogViewContent lines={["$ npm run dev", "  ready on http://localhost:5173"]} aria-label={t("Terminal", "终端")} />
+        <LogViewContent
+          lines={
+            stole
+              ? ["$ npm run dev", "  ready on http://localhost:5173", "  page reload src/App.tsx"]
+              : ["$ npm run dev", "  ready on http://localhost:5173", "^C", "$"]
+          }
+          aria-label={t("Terminal", "终端")}
+        />
       </LogView>
     </div>
   )
 }
 
 const keyboardArt: Record<string, () => React.ReactNode> = {
-  "keys-in-menu": function KeysInMenu() {
-    const t = useT()
-    return (
-      <div className="flex w-full justify-center">
-        <StaticMenu
-          items={[
-            { label: t("New session", "新建会话"), keys: ["⌥", "⌘", "N"] },
-            { label: t("Search", "搜索"), keys: ["⌥", "⌘", "S"] },
-          ]}
-        />
-      </div>
-    )
-  },
-  "keys-hidden": function KeysHidden() {
-    const t = useT()
-    return (
-      <div className="flex w-full justify-center">
-        <StaticMenu items={[{ label: t("New session", "新建会话") }, { label: t("Search", "搜索") }]} />
-      </div>
-    )
-  },
   "keys-esc": () => <TerminalDock stopKeys={["Esc"]} />,
   "keys-ctrl-c": () => <TerminalDock stopKeys={["Ctrl", "C"]} />,
 }

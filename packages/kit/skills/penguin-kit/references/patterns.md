@@ -1209,12 +1209,6 @@ Group: General. Show each shortcut beside its action, and never take a key the b
 
 **Do**
 
-Each item shows its key.
-**Don't**
-
-No item shows a key.
-**Do**
-
 Esc stops the run; the terminal keeps Ctrl+C.
 **Don't**
 
@@ -2005,16 +1999,10 @@ The person sees the mode before they send.
 The mode is only in settings, so the person has to remember it.
 **Do**
 
-The person can tell a model let this call through.
-**Don't**
-
-It looks like the person allowed it.
-**Do**
-
 One blocked call can be allowed once.
 **Don't**
 
-To run one call, the person has to turn every check off.
+One click turned every check off, and the upload ran.
 
 ### Related
 
