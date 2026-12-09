@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** feature
 - **Scope:** `browser-automation`, `docs`
+- **PR:** [#2111](https://github.com/Prism-Shadow/penguin-harness/pull/2111)
 
 [English](2026-12-09-browser-refs.md)
 
