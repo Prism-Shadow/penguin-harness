@@ -12,7 +12,6 @@ import {
   CodeBlockContent,
   cn,
   Confirmation,
-  ConfirmationAccepted,
   ConfirmationAction,
   ConfirmationActions,
   ConfirmationRequest,
@@ -648,7 +647,7 @@ function NotificationsHero() {
               <InfoIcon />
               <AlertTitle className="font-normal">{t("Keys are stored on this machine only.", "密钥只保存在这台机器上。")}</AlertTitle>
             </Alert>
-            <Pin n={2} className="top-1/2 -left-13 -translate-y-1/2 sm:-left-14" />
+            <Pin n={2} className="top-1/2 -left-12 -translate-y-1/2" />
           </div>
           <div className="relative">
             <Field>
@@ -658,7 +657,7 @@ function NotificationsHero() {
                 {t("This key was revoked. Create a new one and paste it here.", "这个密钥已被吊销，请新建一个后粘贴到这里。")}
               </FieldError>
             </Field>
-            <Pin n={3} className="bottom-0 -left-13 sm:-left-14" />
+            <Pin n={3} className="bottom-0 -left-12" />
           </div>
         </div>
       </div>
@@ -781,8 +780,9 @@ function ApprovalHero() {
                 </ToolTitle>
               </ToolHeader>
             </Tool>
-            <Confirmation state="output-available" approval={{ approved: true }}>
-              <ConfirmationAccepted>
+            {/* The outcome belongs to the tool row above: no icon of its own, set under its text, as
+                the Blocked state's outcome is. */}
+            <p className="text-muted-foreground pl-6 text-sm break-keep text-pretty">
                 {scope === "once" ? (
                   t("Allowed only this time", "已允许（仅本次）")
                 ) : scope === "session" ? (
@@ -792,8 +792,7 @@ function ApprovalHero() {
                     {t("Allowed in this project, and saved", "已在本项目中允许，并保存了")} <code className="font-mono">{rule}</code>
                   </>
                 )}
-              </ConfirmationAccepted>
-            </Confirmation>
+            </p>
             <p className="text-sm">
               {t("All 24 tests in ", "")}
               <code className="font-mono">src/auth</code>
@@ -809,7 +808,7 @@ function ApprovalHero() {
                 <PermissionRulePattern>Bash(git push --force *)</PermissionRulePattern>
               </PermissionRule>
             </PermissionRuleList>
-            <p className="text-sm">{t("I’ll force-push the fix to main.", "我来把修复强制推送到 main。")}</p>
+            <p className="text-sm">{t("I’ll force-push the fix to main.", "我把这个修复强制推送到 main。")}</p>
             <Tool state="output-denied">
               <ToolHeader>
                 <ToolTitle>

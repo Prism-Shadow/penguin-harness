@@ -36,7 +36,7 @@ Status:
 | sub-agent | **子 Agent** | noun | 子智能体 (anywhere); 子代理 (anywhere) | Follows agent. | approved (D1) |
 | workspace | **工作区** | noun | 工作空间 (anywhere) | Kit and app UI say 工作区. The penguin.ooo docs prose keeps its own rule (Workspace in English). | approved (D8) |
 | approve | **批准** | verb, button, resolved state (已批准) | 审批 on a button; 通过 / 同意 / 采纳 | The decision on a request or a plan: the 批准 button, 已批准. The button never says 审批. A call let through without a decision is 放行 (see auto-approve). | approved (D2) |
-| allow (scope) | **允许** | button with a scope: 仅本次允许 / 本会话内允许 / 始终允许 | — | Scope words: 仅本次 (this time), 本会话内 (this session), 始终 (always). Not 总是允许 / 永久允许. The resolved state of an allow is 已允许 (已在本会话内允许); 已批准 is the resolved state of 批准. Resolved, once: 已允许（仅本次） (en: Allowed only this time). | approved (D2) |
+| allow (scope) | **允许** | button with a scope: 仅本次允许 / 本会话内允许 / 始终允许 | — | Scope words: 仅本次 (this time), 本会话内 (this session), 始终 (always). Not 总是允许 / 永久允许. The resolved state of an allow is 已允许 (已在本会话内允许); 已批准 is the resolved state of 批准. Resolved, once: 已允许（仅本次） (en: Allowed only this time). The confirm button: when the card lets the person choose the scope (a radio list), it is a bare 允许 / Allow, since the choice above names the scope; when the card offers no scope, the button names it: 仅本次允许 / Allow once. | approved (D2) |
 | always allow | **始终允许** | button | 总是 / 永久 / 永远 / 一律允许 (anywhere) |  | approved (D2) |
 | approval | **审批** | noun: the request or the process (审批请求, 待审批, 审批模式) | 授权请求 |  | approved |
 | deny / reject | **拒绝** | verb, button, resolved state (已拒绝) | 驳回 / 否决 |  | approved |

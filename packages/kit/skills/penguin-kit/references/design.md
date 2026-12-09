@@ -256,7 +256,7 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 ## Voice
 
 - English UI copy and prose use typographic quotes and apostrophes (“Refactor auth”, don’t); straight marks only in code.
-- Plain verbs and sentence case: "Allow once", "仅本次允许" (glossary: allow). Site chrome too: "Copy page", "On this page".
+- Plain verbs and sentence case: "Allow once", "仅本次允许" (glossary: allow). A confirm button under a scope choice is a bare "Allow" / "允许"; the choice names the scope. Site chrome too: "Copy page", "On this page".
 - An action keeps its name through the flow: the "Archive" button leads to an "Archived" toast.
 - Errors say what happened and what to do, without apologizing.
 - Chinese uses full-width punctuation with no spaces around it, and half-width digits.
