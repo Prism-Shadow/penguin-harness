@@ -164,7 +164,14 @@ export function Hero() {
           className="hero-automation anim-rise mt-5 leading-6 text-balance break-keep text-gray-600 [overflow-wrap:break-word] sm:leading-8 dark:text-gray-300"
           style={{ animationDelay: "120ms" }}
         >
-          {S.hero.subtitle}
+          {S.hero.tagline.lead}
+          {/* The cost claim links to the benchmark section that measures it. */}
+          <Link
+            to="/#benchmark"
+            className="font-medium text-gray-900 underline decoration-gray-300 decoration-dotted underline-offset-4 transition-colors hover:decoration-gray-500 dark:text-gray-100 dark:decoration-gray-600 dark:hover:decoration-gray-400"
+          >
+            {S.hero.tagline.cost}
+          </Link>
         </p>
 
         <div

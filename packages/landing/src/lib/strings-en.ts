@@ -58,8 +58,10 @@ export const en: Strings = {
       reachLead: "to ",
       reach: "Vibe-Finetuning",
     },
-    subtitle:
-      "PenguinHarness is a Harness OS that keeps growing: coding agents and operations agents alike are scheduled and evolved in one framework.",
+    tagline: {
+      lead: "One base to manage and evolve every agent app. ",
+      cost: "Dozens of times cheaper.",
+    },
     downloadCta: "Download desktop",
     productHuntBadge: "PenguinHarness on Product Hunt",
     watcha: "Watcha",
@@ -198,9 +200,8 @@ export const en: Strings = {
       "An RSI toolkit changes your agent’s harness (its prompts and Skills) while the model stays fixed, and measures every change on a Benchmark.",
     evaluate: "Evaluate",
     optimize: "Optimize",
-    title: "Self-evolution for any agent",
-    subtitle:
-      "One sentence starts the loop: a Teacher Agent automatically evaluates and tunes other agents' prompts and Skills.",
+    title: "Inside one round of self-evolution",
+    subtitle: "A Teacher Agent scores every case, then tunes the other agents' prompts and Skills.",
     nodeOptimizer: "Optimizer",
     nodeEvaluator: "Evaluator × N",
     nodeTarget: "Tested agent",
@@ -221,9 +222,12 @@ export const en: Strings = {
   },
 
   rsi: {
-    title: "Out-of-the-box RSI algorithms for collective self-evolution",
-    subtitle:
-      "Following LlamaFactory's approach, dozens of RSI self-evolution algorithms come built in: no setup, under US$2, started with one sentence. Every app plugs into the same base and evolves with the rest, getting better the more it is used.",
+    eyebrow: "Agent not good enough yet?",
+    title: "Let your agents improve themselves",
+    subtitle: [
+      "Dozens of RSI algorithms come built in. Start one with a sentence, for under US$2.",
+      "In the spirit of LlamaFactory, every app plugs into one base and evolves with the rest.",
+    ],
     iface: "One RSI interface",
     pairs: "N apps × N algorithms",
     toolkit: "RSI toolkit",
@@ -286,9 +290,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   cases: {
-    os: "Build a self-evolving Harness OS",
-    subtitle:
-      "One sentence turns an idea into an app that keeps iterating, and can be shared through the app market.",
+    eyebrow: "Want an agent app of your own?",
+    os: "Describe an app, then change it live",
+    subtitle: [
+      "Say what you need and the app lands in your App Center. Ask for a change and it hot-reloads, no restart.",
+      "Share the ones you like on the app market.",
+    ],
     workspace: {
       title: "App Center",
       project: "Harness OS",
@@ -350,9 +357,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   harnessOs: {
-    title: "One Harness OS schedules and evolves every Harness",
-    subtitle:
-      "Coding agents and operations agents run in one framework. A classic OS schedules CPU and memory; the Harness OS schedules model tokens and Agent Memory, so every app shares context and reuses what the others learned.",
+    eyebrow: "Too many agent apps to keep track of?",
+    title: "One Harness OS. Shared tokens, shared memory.",
+    subtitle: [
+      "A classic OS schedules CPU and memory. A Harness OS schedules model tokens and Agent Memory.",
+      "Coding and operations agents run in one framework, sharing context and each other's experience.",
+    ],
     before: "Loose Harnesses",
     beforeNote: "Each on its own, fighting over compute and wasting tokens",
     rateDetail: "Rate limit reached",

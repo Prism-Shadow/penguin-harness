@@ -59,7 +59,7 @@ export function RsiInterface() {
   const inbound = APPS.map((_, i) => curve(APPS_W, appY(i), cardLeft, MID_Y));
   const outbound = TOOLKITS.map((_, i) => curve(cardRight, MID_Y, width - ALGOS_W, algoY(i)));
   return (
-    <Section id="rsi" title={c.title} subtitle={c.subtitle}>
+    <Section id="rsi" eyebrow={c.eyebrow} title={c.title} subtitle={c.subtitle}>
       <div
         ref={ref}
         className="story-stage story-rsi"

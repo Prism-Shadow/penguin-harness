@@ -4,7 +4,7 @@ for (const [lang, headline, subtitle, apps, steps] of [
   [
     "en",
     "From Vibe-Coding to Vibe-Finetuning",
-    "PenguinHarness is a Harness OS that keeps growing: coding agents and operations agents alike are scheduled and evolved in one framework.",
+    "One base to manage and evolve every agent app. Dozens of times cheaper.",
     [
       "Competitor Watch",
       "Inventory",
@@ -21,7 +21,7 @@ for (const [lang, headline, subtitle, apps, steps] of [
   [
     "zh",
     "从 许愿式编程 到 许愿式调优",
-    "PenguinHarness 是会持续成长的 Harness OS，无论是编码 Agent 还是运营 Agent，都在一套框架里调度和进化。",
+    "一个底座管理并进化所有 Agent 应用，成本降低几十倍",
     [
       "竞品监测",
       "库存管理",
@@ -50,6 +50,8 @@ for (const [lang, headline, subtitle, apps, steps] of [
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("PenguinHarness");
       await expect(page.locator(".hero-positioning")).toHaveText(headline);
       await expect(page.locator(".hero-automation")).toHaveText(subtitle);
+      // The cost claim is checkable: it links to the benchmark that measures it.
+      await expect(page.locator(".hero-automation a")).toHaveAttribute("href", /#benchmark$/);
       const backdrop = page.locator(".neon-bg");
       await expect(backdrop).toHaveCSS("pointer-events", "none");
       await expect(backdrop.locator(".neon-blob").first()).toHaveCSS("animation-name", "none");
@@ -60,7 +62,7 @@ for (const [lang, headline, subtitle, apps, steps] of [
         lang === "en" ? "First self-improving harness" : "首个自进化 Harness",
       );
       const catalogue = hero.locator("dl").nth(1);
-      await expect(catalogue.locator("dt")).toHaveText([/^1000\+/, /^10\+/, /^20\+/]);
+      await expect(catalogue.locator("dt")).toHaveText([/^1000\+/, /^20\+/, /^20\+/]);
       await expect(catalogue.locator('a[href="https://arxiv.org/abs/2309.03409"]')).toBeVisible();
       await expect(page.locator("main video")).toHaveCount(0);
       await expect(page.getByRole("button", { name: /Play demo|播放演示/ }).first()).toBeVisible();
@@ -77,7 +79,7 @@ for (const [lang, headline, subtitle, apps, steps] of [
       const appsDiagram = page.locator("#cases [data-story-diagram]");
       const platform = page.locator("#self-evolution [data-story-diagram]");
       await expect(page.locator("#cases h2")).toHaveText(
-        lang === "en" ? "Build a self-evolving Harness OS" : "搭建自进化的 Harness OS",
+        lang === "en" ? "Describe an app, then change it live" : "一句话生成小应用，改动即时生效",
       );
       await expect(platform.locator(".scene-workflow-pane")).toBeVisible();
       await expect(platform).not.toContainText("GDPEVO Essential");
@@ -216,9 +218,10 @@ test("app center generates a run of apps and installs each", async ({ page }) =>
   await expect.poll(async () => Number(await count.textContent())).toBeGreaterThan(24);
 });
 
-// After the App Center one Harness OS section schedules coding and operations agents together,
-// and after the self-evolution workbench every app reaches every RSI toolkit through
-// PenguinHarness. Under reduced motion both rest on their finished state, in both languages, at a
+// After the hero the page answers three questions in order, each a question over its answer: one
+// Harness OS schedules coding and operations agents together, every app reaches every RSI toolkit
+// through PenguinHarness, and the App Center generates apps; the self-evolution workbench follows.
+// Under reduced motion both diagrams rest on their finished state, in both languages, at a
 // phone's width and a desktop's, without the page scrolling sideways.
 for (const [lang, width, kinds] of [
   [
@@ -228,7 +231,7 @@ for (const [lang, width, kinds] of [
   ],
   ["zh", 390, ["编码 Agent", "运营 Agent", "编码 Agent", "运营 Agent", "运营 Agent"]],
 ]) {
-  test(`the Harness OS and RSI sections sit around the workbench and rest finished (${lang}, ${width}px)`, async ({
+  test(`the three questions follow the hero and their diagrams rest finished (${lang}, ${width}px)`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -239,8 +242,11 @@ for (const [lang, width, kinds] of [
     const anchors = await page
       .locator("main .section-anchor")
       .evaluateAll((els) => els.map((el) => el.id));
-    const order = ["cases", "harness-os", "self-evolution", "rsi", "compare", "benchmark"];
+    const order = ["harness-os", "rsi", "cases", "self-evolution", "compare", "benchmark"];
     expect(anchors.filter((id) => order.includes(id))).toEqual(order);
+    for (const id of ["harness-os", "rsi", "cases"]) {
+      await expect(page.locator(`#${id} > div > p`).first()).toHaveText(/[?？]$/);
+    }
     const scheduler = page.locator("#harness-os [data-story-diagram]");
     await expect(scheduler.locator(".sched-figure")).toHaveText("1,642,300 / 2,000,000");
     await expect(scheduler.locator("[data-state]")).toHaveCount(5);

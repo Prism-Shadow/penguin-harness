@@ -1,6 +1,7 @@
 /**
- * Home: one live walkthrough, the one-sentence case, the Harness OS that schedules every app,
- * the self-evolution loop with its demo and the RSI algorithms every app evolves through, what
+ * Home: one live walkthrough, then the three questions a visitor brings — many Agent apps on one
+ * computer (the Harness OS), an Agent that isn't good enough (the RSI algorithms), an Agent app of
+ * your own (one-sentence apps that hot-reload) — then how a round of self-evolution runs, what
  * PenguinHarness is made of, what is already built around the agent, the cost comparison,
  * customer scenarios, the latest posts, how to install, and the close.
  */
@@ -24,10 +25,10 @@ export function HomePage() {
   return (
     <>
       <Hero />
-      <Cases />
       <HarnessOs />
-      <SelfImprove />
       <RsiInterface />
+      <Cases />
+      <SelfImprove />
       <Pillars />
       <Compare />
       <Benchmark />

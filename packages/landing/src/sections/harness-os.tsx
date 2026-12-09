@@ -90,7 +90,7 @@ export function HarnessOs() {
   const used = Math.round(QUEUE.reduce((sum, task, i) => sum + task.tokens * progress(step, i), 0));
   let offset = 0;
   return (
-    <Section id="harness-os" title={c.title} subtitle={c.subtitle}>
+    <Section id="harness-os" eyebrow={c.eyebrow} title={c.title} subtitle={c.subtitle}>
       <div
         ref={ref}
         className="story-stage story-why"

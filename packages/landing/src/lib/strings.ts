@@ -59,8 +59,11 @@ export const zh = {
       reachLead: "到 ",
       reach: "许愿式调优",
     },
-    subtitle:
-      "PenguinHarness 是会持续成长的 Harness OS，无论是编码 Agent 还是运营 Agent，都在一套框架里调度和进化。",
+    /** One short line; `cost` links to the benchmark section that measures it. */
+    tagline: {
+      lead: "一个底座管理并进化所有 Agent 应用，",
+      cost: "成本降低几十倍",
+    },
     downloadCta: "下载桌面版",
     productHuntBadge: "PenguinHarness Product Hunt 徽章",
     watcha: "观猹",
@@ -196,8 +199,8 @@ export const zh = {
       "RSI 工具包改的是 Agent 的 Harness，也就是它的提示词和 Skill，模型保持不动，每一处改动都在 Benchmark 上度量效果。",
     evaluate: "评估",
     optimize: "优化",
-    title: "任意 Agent 的自进化",
-    subtitle: "一句话启动循环，Teacher Agent 自动评估并调优其他 Agent 的提示词与 Skill。",
+    title: "一轮自进化如何运行",
+    subtitle: "Teacher Agent 逐题评估，再调优其他 Agent 的提示词与 Skill。",
     nodeOptimizer: "Optimizer",
     nodeEvaluator: "Evaluator × N",
     nodeTarget: "被测 Agent",
@@ -219,13 +222,16 @@ export const zh = {
   },
 
   /**
-   * The RSI algorithms every app evolves through (sections/rsi-interface.tsx): the apps on one
-   * side, the toolkits on the other, PenguinHarness the hub both connect to.
+   * The home page's second question, tuning an Agent (sections/rsi-interface.tsx): the apps on
+   * one side, the toolkits on the other, PenguinHarness the hub both connect to.
    */
   rsi: {
-    title: "开箱即用的 RSI 算法，群体自进化",
-    subtitle:
-      "延续 LlamaFactory 的思路，内置数十种 RSI 自进化算法：无需手动配置，不到 2 美元，一句话就能启动。所有应用接入同一个底座一起进化，越用越好用。",
+    eyebrow: "Agent 效果不够好？",
+    title: "让 Agent 自我进化，越用越好",
+    subtitle: [
+      "内置数十种开箱即用的 RSI 算法，一句话启动，不到 2 美元。",
+      "延续 LlamaFactory 的思路，所有应用接入同一个底座，一起进化。",
+    ],
     iface: "统一 RSI 接口",
     pairs: "N 个应用 × N 种算法",
     toolkit: "RSI 工具包",
@@ -280,9 +286,14 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     localNote: "桌面端、Web UI 与 CLI 共用 ~/.penguin/data；切换入口不会迁移或复制数据。",
   },
 
+  /** The home page's third question, an Agent app of your own (sections/cases.tsx). */
   cases: {
-    os: "搭建自进化的 Harness OS",
-    subtitle: "一句话把想法变成持续迭代的应用，还能通过应用市场分享。",
+    eyebrow: "想要一个自己的 Agent 应用？",
+    os: "一句话生成小应用，改动即时生效",
+    subtitle: [
+      "描述需求，应用直接装进应用中心；想改哪里接着说，热更新无需重启。",
+      "做好的应用还能分享到应用市场。",
+    ],
     workspace: {
       title: "应用中心",
       project: "Harness OS",
@@ -339,14 +350,17 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   /**
-   * One Harness OS for every Harness (sections/harness-os.tsx): standalone Harnesses failing on
-   * their own, against the scheduler that runs coding and operations agents in one framework.
-   * `kinds` names each queued app's kind.
+   * The home page's first question, managing many Agent apps (sections/harness-os.tsx):
+   * standalone Harnesses failing on their own, against the scheduler that runs coding and
+   * operations agents in one framework. `kinds` names each queued app's kind.
    */
   harnessOs: {
-    title: "一套 Harness OS，调度和进化所有 Harness",
-    subtitle:
-      "编码 Agent 和运营 Agent 都在同一套框架里运行。传统 OS 调度的是 CPU 和内存，Harness OS 调度的是模型 Token 和 Agent Memory，让所有应用共享上下文、复用经验。",
+    eyebrow: "Agent 应用越装越多，管不过来？",
+    title: "一个 Harness OS，共享 Token 与记忆",
+    subtitle: [
+      "传统 OS 调度 CPU 和内存，Harness OS 调度模型 Token 和 Agent Memory。",
+      "编码 Agent 和运营 Agent 跑在同一套框架里，共享上下文，复用彼此的经验。",
+    ],
     before: "散装 Harness",
     beforeNote: "各自为战，互相抢占算力，还白白浪费 Token",
     rateDetail: "请稍后重试",
