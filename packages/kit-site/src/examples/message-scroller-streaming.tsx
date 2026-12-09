@@ -18,7 +18,6 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -28,7 +27,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -150,7 +148,7 @@ const script: ChatMessage[] = [
 ]
 
 export function MessageScrollerStreaming() {
-  const chat = useScriptedChat(script, 0)
+  const chat = useScriptedChat(script, 2)
   const busy = chat.status !== "ready"
 
   return (
@@ -159,7 +157,6 @@ export function MessageScrollerStreaming() {
         <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
           <CardHeader className="gap-1 border-b">
             <CardTitle>Streaming replies</CardTitle>
-            <CardDescription>Auto-scroll follows the live edge of the session.</CardDescription>
             <CardAction>
               <Tooltip>
                 <TooltipTrigger
@@ -189,7 +186,6 @@ export function MessageScrollerStreaming() {
                     <MessageCircleDashedIcon />
                   </EmptyMedia>
                   <EmptyTitle>Ready to stream</EmptyTitle>
-                  <EmptyDescription>Press send to stream a scripted session.</EmptyDescription>
                 </EmptyHeader>
               </Empty>
             ) : (
@@ -222,9 +218,6 @@ export function MessageScrollerStreaming() {
             </Composer>
           </CardFooter>
         </Card>
-        <div className="mx-auto max-w-sm px-0.5 text-center text-xs text-balance text-muted-foreground">
-          Streaming is simulated. <code className="font-mono">autoScroll</code> is on.
-        </div>
       </div>
     </MessageScrollerProvider>
   )

@@ -9,36 +9,34 @@ import { RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
 
 export function RadioGroupChoiceCard() {
   return (
-    <RadioGroup defaultValue="plus" className="max-w-sm">
-      <FieldLabel htmlFor="plus-plan">
+    <RadioGroup defaultValue="reads" className="max-w-sm">
+      <FieldLabel htmlFor="mode-ask">
         <Field orientation="horizontal">
           <FieldContent>
-            <FieldTitle>Plus</FieldTitle>
+            <FieldTitle>Always ask</FieldTitle>
             <FieldDescription>
-              For individuals and small teams.
+              The agent waits for you on each tool call.
             </FieldDescription>
           </FieldContent>
-          <RadioGroupItem value="plus" id="plus-plan" />
+          <RadioGroupItem value="ask" id="mode-ask" />
         </Field>
       </FieldLabel>
-      <FieldLabel htmlFor="pro-plan">
+      <FieldLabel htmlFor="mode-reads">
         <Field orientation="horizontal">
           <FieldContent>
-            <FieldTitle>Pro</FieldTitle>
-            <FieldDescription>For growing businesses.</FieldDescription>
+            <FieldTitle>Allow reads</FieldTitle>
+            <FieldDescription>Edits and commands still ask.</FieldDescription>
           </FieldContent>
-          <RadioGroupItem value="pro" id="pro-plan" />
+          <RadioGroupItem value="reads" id="mode-reads" />
         </Field>
       </FieldLabel>
-      <FieldLabel htmlFor="enterprise-plan">
+      <FieldLabel htmlFor="mode-edits">
         <Field orientation="horizontal">
           <FieldContent>
-            <FieldTitle>Enterprise</FieldTitle>
-            <FieldDescription>
-              For large teams and enterprises.
-            </FieldDescription>
+            <FieldTitle>Allow edits</FieldTitle>
+            <FieldDescription>Commands still ask.</FieldDescription>
           </FieldContent>
-          <RadioGroupItem value="enterprise" id="enterprise-plan" />
+          <RadioGroupItem value="edits" id="mode-edits" />
         </Field>
       </FieldLabel>
     </RadioGroup>

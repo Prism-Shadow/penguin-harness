@@ -20,7 +20,7 @@ export function ToolStates() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>Ran git status --short</TraceTitle>
+            <TraceTitle>Ran <code className="font-mono">git status --short</code></TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
@@ -38,7 +38,7 @@ export function ToolStates() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>Failed to run pnpm dev</TraceTitle>
+            <TraceTitle>Failed to run <code className="font-mono">pnpm dev</code></TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
@@ -53,13 +53,13 @@ export function ToolStates() {
         <TraceIcon>
           <TerminalIcon />
         </TraceIcon>
-        <TraceTitle>Denied rm -rf dist</TraceTitle>
+        <TraceTitle>Denied <code className="font-mono">rm -rf dist</code></TraceTitle>
       </TraceLine>
       <TraceLine status="running">
         <TraceIcon>
           <TerminalIcon />
         </TraceIcon>
-        <TraceTitle>Running pnpm test</TraceTitle>
+        <TraceTitle>Running <code className="font-mono">pnpm test</code></TraceTitle>
       </TraceLine>
     </Trace>
   )

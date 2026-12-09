@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import type { QuestionnaireItemStatus } from "@shadcn/react/questionnaire"
 import { toast } from "@prismshadow/penguin-kit"
 
 import {
@@ -28,27 +27,12 @@ const items = [
 ] as const
 
 export function QuestionnaireSkipExample() {
-  const [constraintStatus, setConstraintStatus] =
-    React.useState<QuestionnaireItemStatus>("unanswered")
-
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const formData = new FormData(event.currentTarget)
-    const answers = {
-      task: formData.get("task"),
-      constraints: formData.get("constraints"),
-      constraintStatus,
-      review: formData.get("review"),
-    }
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
-    toast("Agent brief submitted", {
-      description: `Task: ${answers.task ?? "None"} · Constraints: ${
-        answers.constraintStatus === "skipped"
-          ? "Skipped"
-          : (answers.constraints ?? "None")
-      } · Review: ${answers.review ?? "None"}`,
-    })
+    toast("Agent brief submitted")
   }
 
   return (
@@ -73,15 +57,12 @@ export function QuestionnaireSkipExample() {
         <QuestionnaireError />
       </QuestionnaireItem>
 
-      <QuestionnaireItem
-        name="constraints"
-        onStatusChange={setConstraintStatus}
-      >
+      <QuestionnaireItem name="constraints">
         <QuestionnaireTitle>
           Are there any implementation constraints?
         </QuestionnaireTitle>
         <QuestionnaireDescription>
-          Answer if needed, or intentionally skip this question.
+          Skip it if there are none.
         </QuestionnaireDescription>
         <QuestionnaireChoices>
           <QuestionnaireChoice value="no-dependencies">

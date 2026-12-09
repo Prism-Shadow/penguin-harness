@@ -614,7 +614,7 @@ const zh: KitStrings = {
   noModelsFound: "没有找到模型",
   showMore: "再显示 {count} 项",
   showLess: "收起",
-  planProgress: "已完成 {done}/{total}",
+  planProgress: "{done} / {total} 步已完成",
   message: "消息",
   chooseModel: "选择模型",
   modelSuffix: "，模型",

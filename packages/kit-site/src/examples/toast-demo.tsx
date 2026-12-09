@@ -6,8 +6,7 @@ import { toast } from "@prismshadow/penguin-kit"
 export function ToastDemo() {
   function showToast() {
     const id = toast.add({
-      title: "Event created",
-      description: "Sunday, December 3 at 9:00 AM",
+      title: "Archived “Refactor auth”",
       actionProps: {
         children: "Undo",
         onClick() {

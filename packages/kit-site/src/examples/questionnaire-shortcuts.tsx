@@ -35,18 +35,16 @@ export function QuestionnaireShortcuts() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const action = new FormData(event.currentTarget).get("action")
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
-    toast("Next action selected", {
-      description: `Action: ${action ?? "None"} · Shortcuts: ${shortcuts ?? "none"}`,
-    })
+    toast("Next action selected")
   }
 
   return (
-    <div className="relative mx-auto flex h-full w-full max-w-md flex-col">
+    <div className="mx-auto flex h-full w-full max-w-md flex-col gap-6">
       <NativeSelect
         aria-label="Shortcut style"
-        className="absolute end-0 top-0"
+        className="self-end"
         value={shortcuts ?? "none"}
         onChange={(event) => {
           const value = event.target.value
@@ -70,9 +68,13 @@ export function QuestionnaireShortcuts() {
           <QuestionnaireTitle>
             What should the agent do next?
           </QuestionnaireTitle>
-          <QuestionnaireDescription>
-            Use the displayed shortcut or navigate with the keyboard.
-          </QuestionnaireDescription>
+          {shortcuts && (
+            <QuestionnaireDescription>
+              {shortcuts === "letters"
+                ? "Press A, B or C to answer."
+                : "Press 1, 2 or 3 to answer."}
+            </QuestionnaireDescription>
+          )}
           <QuestionnaireChoices>
             <QuestionnaireChoice value="inspect">
               Inspect the implementation

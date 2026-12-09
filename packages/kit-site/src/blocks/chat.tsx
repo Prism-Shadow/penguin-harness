@@ -70,6 +70,8 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
+import { sessionModels } from "./demo-data"
+
 import type { BlockMeta } from "../site/blocks"
 
 export const meta: BlockMeta = {
@@ -105,14 +107,15 @@ const copy = {
     title: "Fix the flaky upload test",
     where: "penguin-harness · This Mac",
     ask: "The upload e2e test fails about one run in five. Find out why and fix it.",
-    read: "Read e2e/upload.spec.ts",
-    ran: "Ran pnpm test:e2e upload --repeat-each 10",
-    output: "8 passed, 2 failed\nTimeout: expected 1 upload, found 0",
+    read: "Read `e2e/upload.spec.ts`",
+    ran: "Ran `pnpm test:e2e upload --repeat-each 10`",
+    output: "8 passed, 2 failed\nTimed out waiting for getByText(\"report.pdf\")",
+    rerun: "10 passed",
     answer:
       "The test waits a fixed 500 ms for the upload to finish, and on a slow run the upload takes longer. I replaced the `waitForTimeout` with an assertion on the status message, which retries until it appears.",
     followUp: "Ten runs in a row now pass. Want me to look for other fixed waits in the suite?",
     reply: "Yes, fix any you find.",
-    searching: "Searching e2e/ for waitForTimeout",
+    searching: "Searching `e2e/` for `waitForTimeout`",
     placeholder: "Ask for a follow-up change...",
     model: "Model",
     streamed:
@@ -137,14 +140,15 @@ const copy = {
     title: "修复不稳定的上传测试",
     where: "penguin-harness · 这台 Mac",
     ask: "上传的 e2e 测试大约 5 次失败 1 次。找出原因并修好它。",
-    read: "读取了 e2e/upload.spec.ts",
-    ran: "运行了 pnpm test:e2e upload --repeat-each 10",
-    output: "8 passed, 2 failed\nTimeout: expected 1 upload, found 0",
+    read: "读取了 `e2e/upload.spec.ts`",
+    ran: "运行了 `pnpm test:e2e upload --repeat-each 10`",
+    output: "8 passed, 2 failed\nTimed out waiting for getByText(\"report.pdf\")",
+    rerun: "10 passed",
     answer:
       "测试固定等 500 毫秒让上传完成，运行慢的时候上传会更久。我把 `waitForTimeout` 换成了对状态消息的断言，它会一直重试直到消息出现。",
     followUp: "现在连续跑 10 次都通过了。要我再找找测试里其他固定等待吗？",
     reply: "好，找到的都修掉。",
-    searching: "正在 e2e/ 中搜索 waitForTimeout",
+    searching: "正在 `e2e/` 中搜索 `waitForTimeout`",
     placeholder: "让它接着改点什么…",
     model: "模型",
     streamed:
@@ -152,23 +156,53 @@ const copy = {
   },
 }
 
-const models = [
-  { label: "Claude Opus", value: "opus" },
-  { label: "Claude Sonnet", value: "sonnet" },
-  { label: "Claude Haiku", value: "haiku" },
-]
+const models = sessionModels.map((m) => ({ label: m.name, value: m.id }))
 
 const before = `test("uploads a file", async ({ page }) => {
   await page.setInputFiles("input[type=file]", "fixtures/report.pdf")
   await page.waitForTimeout(500)
-  expect(await upload.count()).toBe(1)
+  await expect(page.getByText("report.pdf")).toBeVisible()
 })`
 
 const after = `test("uploads a file", async ({ page }) => {
   await page.setInputFiles("input[type=file]", "fixtures/report.pdf")
   await expect(page.getByRole("status")).toHaveText("Uploaded")
-  expect(await upload.count()).toBe(1)
+  await expect(page.getByText("report.pdf")).toBeVisible()
 })`
+
+/** A tool row's text with its commands and paths (between backticks in the copy) in the code face. */
+function withCode(text: string) {
+  return text.split("`").map((part, i) =>
+    i % 2 ? (
+      <code key={i} className="font-mono text-[0.92em]">
+        {part}
+      </code>
+    ) : (
+      part
+    )
+  )
+}
+
+/** A command the agent ran, with its output folded under it. */
+function RanCommand({ title, output }: { title: string; output: string }) {
+  return (
+    <TraceCollapsible>
+      <TraceCollapsibleTrigger>
+        <TraceLine>
+          <TraceIcon>
+            <TerminalIcon />
+          </TraceIcon>
+          <TraceTitle>{withCode(title)}</TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
+        <CodeBlock size="sm">
+          <CodeBlockContent wrap>{output}</CodeBlockContent>
+        </CodeBlock>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  )
+}
 
 function SessionList({ label, items, running }: { label: string; items: Session[]; running: string }) {
   return (
@@ -316,23 +350,9 @@ export default function ChatBlock() {
                           <TraceIcon>
                             <FileCodeIcon />
                           </TraceIcon>
-                          <TraceTitle>{t.read}</TraceTitle>
+                          <TraceTitle>{withCode(t.read)}</TraceTitle>
                         </TraceLine>
-                        <TraceCollapsible>
-                          <TraceCollapsibleTrigger>
-                            <TraceLine>
-                              <TraceIcon>
-                                <TerminalIcon />
-                              </TraceIcon>
-                              <TraceTitle>{t.ran}</TraceTitle>
-                            </TraceLine>
-                          </TraceCollapsibleTrigger>
-                          <TraceCollapsibleContent>
-                            <CodeBlock size="sm">
-                              <CodeBlockContent wrap>{t.output}</CodeBlockContent>
-                            </CodeBlock>
-                          </TraceCollapsibleContent>
-                        </TraceCollapsible>
+                        <RanCommand title={t.ran} output={t.output} />
                       </Trace>
                       <Markdown size="sm">{t.answer}</Markdown>
                       <Diff before={before} after={after} language="ts">
@@ -342,6 +362,10 @@ export default function ChatBlock() {
                         </DiffHeader>
                         <DiffContent />
                       </Diff>
+                      {/* The fix is checked the same way the failure was found. */}
+                      <Trace>
+                        <RanCommand title={t.ran} output={t.rerun} />
+                      </Trace>
                       <Markdown size="sm">{t.followUp}</Markdown>
                     </MessageContent>
                   </Message>
@@ -361,7 +385,7 @@ export default function ChatBlock() {
                       <MarkerIcon>
                         <Spinner />
                       </MarkerIcon>
-                      <MarkerContent className="shimmer">{t.searching}</MarkerContent>
+                      <MarkerContent className="shimmer">{withCode(t.searching)}</MarkerContent>
                     </Marker>
                   </MessageScrollerItem>
                 ) : null}

@@ -35,6 +35,8 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
+import { sessionModels } from "./demo-data"
+
 export const meta = {
   description: {
     en: "Settings dialog with a fixed save row",
@@ -129,11 +131,7 @@ const copy = {
   },
 }
 
-const models = [
-  { label: "Claude Opus 5.5", value: "opus" },
-  { label: "Claude Sonnet 5.5", value: "sonnet" },
-  { label: "Claude Haiku 5.5", value: "haiku" },
-]
+const models = sessionModels.map((m) => ({ label: m.name, value: m.id }))
 
 export default function SettingsDialog() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]

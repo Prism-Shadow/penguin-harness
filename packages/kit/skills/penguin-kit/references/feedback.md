@@ -79,7 +79,7 @@ import {
   ProgressValue,
 } from "@prismshadow/penguin-kit"
 
-;<Progress value={56} className="w-full max-w-sm">
+<Progress value={56} className="w-full max-w-sm">
   <ProgressLabel>Upload progress</ProgressLabel>
   <ProgressValue />
 </Progress>
@@ -184,8 +184,8 @@ import { toast } from "@prismshadow/penguin-kit"
 
 ```tsx
 toast.add({
-  title: "Event created",
-  description: "Sunday, December 3 at 9:00 AM",
+  title: "Run finished",
+  description: "42 passed in 3.1s",
 })
 ```
 

@@ -17,7 +17,6 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -158,7 +157,6 @@ export function MessageScrollerPreviousContext() {
         <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
           <CardHeader className="gap-1 border-b">
             <CardTitle>Keeping context visible</CardTitle>
-            <CardDescription>New turns keep part of the previous reply in view.</CardDescription>
             <CardAction>
               <Tooltip>
                 <TooltipTrigger
@@ -208,11 +206,12 @@ export function MessageScrollerPreviousContext() {
               onSend={chat.send}
               emptyText="No messages queued. Reset the session."
             >
-          <div className="flex w-32 items-center gap-2">
+          <div className="flex w-36 shrink-0 items-center gap-2">
             <span className="w-10 shrink-0 text-xs text-muted-foreground">
               {peek}px
             </span>
             <Slider
+              className="min-w-0 flex-1 **:data-[slot=slider-track]:bg-foreground/15"
               aria-label="Previous reply peek"
               value={[peek]}
               min={64}
@@ -228,9 +227,6 @@ export function MessageScrollerPreviousContext() {
             </Composer>
           </CardFooter>
         </Card>
-        <div className="mx-auto max-w-sm px-0.5 text-center text-xs text-balance text-muted-foreground">
-          Move the slider, then send. The previous reply peeks in above the new turn.
-        </div>
       </div>
     </MessageScrollerProvider>
   )

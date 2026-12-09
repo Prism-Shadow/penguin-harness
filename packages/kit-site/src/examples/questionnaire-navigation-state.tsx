@@ -43,11 +43,9 @@ export function QuestionnaireNavigationState() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const formData = new FormData(event.currentTarget)
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
-    toast("Permissions saved", {
-      description: `Permission: ${formData.get("permission") ?? "None"} · Verification: ${formData.get("verification") ?? "None"}`,
-    })
+    toast("Permissions saved")
   }
 
   return (
@@ -67,7 +65,7 @@ export function QuestionnaireNavigationState() {
       >
         <QuestionnaireTitle>What may the agent modify?</QuestionnaireTitle>
         <QuestionnaireDescription>
-          Next is intentionally disabled until an answer is selected.
+          Pick one to continue.
         </QuestionnaireDescription>
         <QuestionnaireChoices>
           <QuestionnaireChoice value="files">Project files</QuestionnaireChoice>

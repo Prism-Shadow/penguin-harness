@@ -10,27 +10,25 @@ import { RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
 export function FieldRadio() {
   return (
     <FieldSet className="w-full max-w-xs">
-      <FieldLegend variant="label">Subscription plan</FieldLegend>
-      <FieldDescription>
-        Yearly and lifetime plans offer significant savings.
-      </FieldDescription>
-      <RadioGroup defaultValue="monthly">
+      <FieldLegend variant="label">Thinking level</FieldLegend>
+      <FieldDescription>Higher levels spend more tokens per reply.</FieldDescription>
+      <RadioGroup defaultValue="medium">
         <Field orientation="horizontal">
-          <RadioGroupItem value="monthly" id="plan-monthly" />
-          <FieldLabel htmlFor="plan-monthly" className="font-normal">
-            Monthly ($9.99/month)
+          <RadioGroupItem value="low" id="thinking-low" />
+          <FieldLabel htmlFor="thinking-low" className="font-normal">
+            Low
           </FieldLabel>
         </Field>
         <Field orientation="horizontal">
-          <RadioGroupItem value="yearly" id="plan-yearly" />
-          <FieldLabel htmlFor="plan-yearly" className="font-normal">
-            Yearly ($99.99/year)
+          <RadioGroupItem value="medium" id="thinking-medium" />
+          <FieldLabel htmlFor="thinking-medium" className="font-normal">
+            Medium
           </FieldLabel>
         </Field>
         <Field orientation="horizontal">
-          <RadioGroupItem value="lifetime" id="plan-lifetime" />
-          <FieldLabel htmlFor="plan-lifetime" className="font-normal">
-            Lifetime ($299.99)
+          <RadioGroupItem value="high" id="thinking-high" />
+          <FieldLabel htmlFor="thinking-high" className="font-normal">
+            High
           </FieldLabel>
         </Field>
       </RadioGroup>

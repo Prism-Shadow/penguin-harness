@@ -16,7 +16,7 @@ export default function NumberInputUnitDemo() {
         <FieldLabel htmlFor="max-tokens">Max output tokens</FieldLabel>
         <NumberInput defaultValue={8000} min={0} max={64000} step={1000}>
           <NumberInputGroup>
-            <NumberInputInput id="max-tokens" className="text-left" />
+            <NumberInputInput id="max-tokens" />
             <NumberInputUnit>tokens</NumberInputUnit>
             <NumberInputDecrement />
             <NumberInputIncrement />

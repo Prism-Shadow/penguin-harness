@@ -58,7 +58,7 @@ export function TraceTurn() {
                     <TraceIcon>
                       <TerminalIcon />
                     </TraceIcon>
-                    <TraceTitle>Ran node --version</TraceTitle>
+                    <TraceTitle>Ran <code className="font-mono">node --version</code></TraceTitle>
                   </TraceLine>
                   <TraceCollapsible>
                     <TraceCollapsibleTrigger>
@@ -66,7 +66,7 @@ export function TraceTurn() {
                         <TraceIcon>
                           <TerminalIcon />
                         </TraceIcon>
-                        <TraceTitle>Failed to run pnpm --version</TraceTitle>
+                        <TraceTitle>Failed to run <code className="font-mono">pnpm --version</code></TraceTitle>
                       </TraceLine>
                     </TraceCollapsibleTrigger>
                     <TraceCollapsibleContent>
@@ -88,7 +88,7 @@ export function TraceTurn() {
                 <TraceIcon>
                   <FileTextIcon />
                 </TraceIcon>
-                <TraceTitle>Read apps/v4/lib/docs.ts</TraceTitle>
+                <TraceTitle>Read <code className="font-mono">apps/v4/lib/docs.ts</code></TraceTitle>
                 <TraceIcon>
                   <ChevronRightIcon />
                 </TraceIcon>

@@ -47,11 +47,9 @@ export function QuestionnaireCard() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const formData = new FormData(event.currentTarget)
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
-    toast("Agent task created", {
-      description: `Task: ${formData.get("task") ?? "None"} · Handoff: ${formData.get("output") ?? "None"}`,
-    })
+    toast("Agent task created")
   }
 
   return (

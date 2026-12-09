@@ -10,24 +10,22 @@ import {
 import { Slider } from "@prismshadow/penguin-kit"
 
 export default function FieldSlider() {
-  const [value, setValue] = React.useState([200, 800])
+  const [value, setValue] = React.useState([200])
 
   return (
     <Field className="w-full max-w-xs">
-      <FieldTitle id="field-slider-price">Price range</FieldTitle>
-      <FieldDescription>
-        Set your budget range ($
-        <span className="font-medium tabular-nums">{value[0]}</span> -{" "}
-        <span className="font-medium tabular-nums">{value[1]}</span>).
-      </FieldDescription>
+      <FieldTitle id="field-slider-budget">
+        Monthly budget <span className="ms-auto font-normal tabular-nums">${value[0]}</span>
+      </FieldTitle>
+      <FieldDescription>Runs pause when spend reaches it.</FieldDescription>
       <Slider
         value={value}
-        onValueChange={(value) => setValue(value as [number, number])}
+        onValueChange={(value) => setValue(value as [number])}
         max={1000}
         min={0}
         step={10}
         className="mt-2 w-full"
-        aria-labelledby="field-slider-price"
+        aria-labelledby="field-slider-budget"
       />
     </Field>
   )

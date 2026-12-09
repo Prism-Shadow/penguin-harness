@@ -7,7 +7,6 @@ import { Button } from "@prismshadow/penguin-kit"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -52,9 +51,9 @@ const messages = [
 }>
 
 const positions = [
-  { value: "start", label: "start" },
-  { value: "end", label: "end" },
-  { value: "last-anchor", label: "last-anchor" },
+  { value: "start", label: "Top" },
+  { value: "end", label: "Bottom" },
+  { value: "last-anchor", label: "Last turn" },
 ] satisfies Array<{
   value: "start" | "end" | "last-anchor"
   label: string
@@ -71,9 +70,6 @@ export function MessageScrollerOpeningPosition() {
       <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
         <CardHeader className="gap-1 border-b">
           <CardTitle>Opening position</CardTitle>
-          <CardDescription>
-            Choose where a saved transcript opens.
-          </CardDescription>
         </CardHeader>
         <CardContent className="flex-1 overflow-hidden p-0">
           <MessageScrollerProvider>
@@ -108,10 +104,6 @@ export function MessageScrollerOpeningPosition() {
           </Tabs>
         </CardFooter>
       </Card>
-      <div className="mx-auto max-w-sm px-0.5 text-center text-xs text-muted-foreground">
-        Toggle the defaultScrollPosition to see where the transcript starts when
-        you open the thread
-      </div>
     </div>
   )
 }

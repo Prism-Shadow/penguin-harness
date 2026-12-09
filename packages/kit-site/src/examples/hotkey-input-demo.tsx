@@ -10,7 +10,7 @@ export default function HotkeyInputDemo() {
     <Field className="max-w-xs">
       <FieldLabel htmlFor="palette-hotkey">Open command palette</FieldLabel>
       <HotkeyInput id="palette-hotkey" value={hotkey} onValueChange={setHotkey} />
-      <FieldDescription>Stored as {hotkey ? <code>{hotkey}</code> : "nothing"}.</FieldDescription>
+      <FieldDescription>Needs ⌘, Ctrl or Alt, unless it’s a function key.</FieldDescription>
     </Field>
   )
 }

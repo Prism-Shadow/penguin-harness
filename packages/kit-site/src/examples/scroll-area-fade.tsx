@@ -1,6 +1,23 @@
 import { ScrollArea } from "@prismshadow/penguin-kit"
 
-const sessions = Array.from({ length: 16 }, (_, i) => `Session ${i + 1}`)
+const sessions = [
+  "Refactor settings forms",
+  "Fix flaky e2e test",
+  "Upgrade Base UI",
+  "Write release notes",
+  "Migrate the docs site",
+  "Add retry to the export worker",
+  "Review the auth middleware",
+  "Speed up the CI cache",
+  "Bump TypeScript to 6.0",
+  "Clean up unused icons",
+  "Translate the onboarding",
+  "Profile the session list",
+  "Rename the billing tables",
+  "Draft the 0.9 changelog",
+  "Triage new issues",
+  "Pin the Node version",
+]
 
 export function ScrollAreaFade() {
   return (

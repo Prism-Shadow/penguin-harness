@@ -28,7 +28,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -101,7 +100,7 @@ function useScriptedChat(script: ChatMessage[], initialCount = 0) {
     },
     // A reset starts an empty session, whatever the demo opened on.
     reset() {
-      setCount(0)
+      setCount(initialCount)
       setStatus("ready")
     },
   }
@@ -191,7 +190,6 @@ export function MessageScrollerDemo() {
                     <MessageCircleIcon />
                   </EmptyMedia>
                   <EmptyTitle>Start a session</EmptyTitle>
-                  <EmptyDescription>Press send to give the agent its first task.</EmptyDescription>
                 </EmptyHeader>
               </Empty>
             ) : (
@@ -224,9 +222,6 @@ export function MessageScrollerDemo() {
             </Composer>
           </CardFooter>
         </Card>
-        <div className="mx-auto max-w-sm px-0.5 text-center text-xs text-balance text-muted-foreground">
-          The demo is read only. Press send to send the next message.
-        </div>
       </div>
     </MessageScrollerProvider>
   )

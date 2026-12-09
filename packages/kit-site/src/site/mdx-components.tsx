@@ -1,13 +1,13 @@
 import * as React from "react"
 import { Link } from "react-router"
-import { Alert, AlertDescription, AlertTitle, Kbd, KbdGroup, cn, kitStrings, type KitStrings } from "@prismshadow/penguin-kit"
+import { Alert, AlertDescription, AlertTitle, Kbd, KbdGroup, cn, kitStrings } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
 import { Palette } from "../pages/colors"
 import { DesignIndex } from "./design-index"
 import { FullRules } from "./full-rules"
 import { Glossary } from "./glossary-view"
-import { SpringCurves, SpringRace } from "./motion-viz"
+import { PlaybackSpeed, SpringCurves, SpringRace } from "./motion-viz"
 import { ComponentPreview } from "./component-preview"
 import { useScrollFocusable } from "./scroll-focus"
 import { Anatomy, Do, DoDont, Dont, Guidelines, Hero, PatternCode } from "./pattern-template"
@@ -62,7 +62,10 @@ function heading(level: 2 | 3) {
 function Pre({ children, ...props }: React.ComponentProps<"pre"> & { "data-title"?: string; "data-numbers"?: string }) {
   const child = React.Children.only(children) as React.ReactElement<{ className?: string; children?: string }>
   const lang = /language-(\w+)/.exec(child.props.className ?? "")?.[1] ?? "tsx"
-  return <CodeView code={String(child.props.children ?? "")} lang={lang} title={props["data-title"]} numbered={props["data-numbers"] === "off" ? false : undefined} className="my-4" />
+  // A prompt to paste into an agent names this site by its absolute URL ({{origin}} in the fence):
+  // an agent outside the browser cannot resolve a bare /skills.md.
+  const code = String(child.props.children ?? "").replaceAll("{{origin}}", `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}`)
+  return <CodeView code={code} lang={lang} title={props["data-title"]} numbered={props["data-numbers"] === "off" ? false : undefined} className="my-4" />
 }
 
 function Anchor({ href = "", children, ...props }: React.ComponentProps<"a">) {
@@ -126,7 +129,14 @@ function Table(props: React.ComponentProps<"table">) {
     // prose column (Springs) stays a table.
     const cells = [...table.querySelectorAll("tbody tr")].map((tr) => [...tr.children].map((td) => (td.textContent ?? "").length))
     const prose = labels.filter((_, i) => i > 0 && cells.some((r) => (r[i] ?? 0) > 30)).length
-    setRows(labels.length >= 4 && prose >= 2)
+    // Every four-column table with a Description column (an API table) is a record list too, so
+    // one page never mixes the two layouts and no description hides behind a sideways scroll.
+    const described = labels.some((l) => /^(description|说明|描述)$/i.test(l.trim()))
+    setRows(labels.length >= 4 && (described || prose >= 2))
+    // A cell holding a long line of code (a Radix habit and its Base UI spelling) lets that code
+    // wrap, so the columns beside it stay on screen instead of being pushed off to the right.
+    for (const td of table.querySelectorAll("tbody td"))
+      td.toggleAttribute("data-long-code", [...td.querySelectorAll("code")].some((c) => (c.textContent ?? "").length > 28))
     // A cell of figures (1400, 0.9, 223ms) needs no prose width.
     for (const td of table.querySelectorAll("tbody td"))
       td.toggleAttribute("data-num", /^[\d.,\s/–ms%·×+-]+$/.test((td.textContent ?? "").trim()))
@@ -140,30 +150,24 @@ function Table(props: React.ComponentProps<"table">) {
   )
 }
 
-/** Every KitStrings key with its English and Chinese text, read from the installed kit. */
+/**
+ * Where the kit's strings are listed. The full key / en / zh table (some 230 rows) is a copy table,
+ * so it lives in the page's Markdown for agents (scripts/lib/agent-docs.mjs expands
+ * <KitStringsTable /> there), not on the page (DESIGN.md R13).
+ */
 function KitStringsTable() {
-  const keys = Object.keys(kitStrings.en) as (keyof KitStrings)[]
-  return (
-    <Table>
-      <thead>
-        <tr>
-          <th>Key</th>
-          <th>en</th>
-          <th>zh</th>
-        </tr>
-      </thead>
-      <tbody>
-        {keys.map((k) => (
-          <tr key={k}>
-            <td>
-              <code>{k}</code>
-            </td>
-            <td lang="en">{kitStrings.en[k]}</td>
-            <td lang="zh-CN">{kitStrings.zh[k]}</td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+  const { lang } = usePrefs()
+  const n = Object.keys(kitStrings.en).length
+  const md = lang === "zh" ? "/docs/i18n.zh.md" : "/docs/i18n.md"
+  return lang === "zh" ? (
+    <p>
+      全部 {n} 个 key 及其中英文见 <a href={md} className="kit-link">i18n.zh.md</a>，与 <code>kitStrings</code> 一致。
+    </p>
+  ) : (
+    <p>
+      All {n} keys, with their English and Chinese text, are in <a href={md} className="kit-link">i18n.md</a>, read from{" "}
+      <code>kitStrings</code>.
+    </p>
   )
 }
 
@@ -172,6 +176,7 @@ export const mdxComponents = {
   DesignIndex,
   FullRules,
   Palette,
+  PlaybackSpeed,
   SpringCurves,
   Glossary,
   SpringRace,

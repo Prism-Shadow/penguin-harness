@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { PencilIcon } from "lucide-react"
 
 import {
   Bubble,
@@ -42,7 +43,10 @@ export function MessageEditDialog() {
                 if (next) setDraft(text)
               }}
             >
-              <DialogTrigger render={<Button variant="ghost" size="xs" />}>Edit</DialogTrigger>
+              <DialogTrigger render={<Button variant="ghost" size="xs" />}>
+                <PencilIcon />
+                Edit
+              </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>Edit message</DialogTitle>

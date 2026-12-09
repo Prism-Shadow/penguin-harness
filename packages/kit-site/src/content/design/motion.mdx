@@ -5,17 +5,19 @@ description: Quick and quiet. What moves runs on a spring.
 
 ## Springs \{#springs\}
 
-`spatial` springs move, `effects` springs fade; all on one time axis, so steeper is faster; the dashed line is the end value.
+`spatial` springs move things and `effects` springs fade them.
 
 <SpringCurves caption={<>The <code>expressive</code> springs overshoot, so they are for landing pages only.</>} />
 
 ## Try them \{#try\}
 
-Press Play to race the springs; the grey row is `--ease-out`.
+At 0.25× you can watch the first 100ms, where the springs differ most.
 
 <SpringRace />
 
 ## Where it moves \{#patterns\}
+
+<PlaybackSpeed className="my-4" />
 
 ### Rows in and out \{#presence\}
 
@@ -57,7 +59,7 @@ A new message rises 8px and fades in once; nothing above it moves.
 
 It follows the finger: a flick closes it, a slow drag settles back.
 
-<ComponentPreview name="motion-drawer" />
+<ComponentPreview name="motion-drawer" type="block" frameClassName="h-[26rem]" />
 
 ### Number \{#number\}
 
@@ -87,7 +89,7 @@ For a drag, or a value that changes many times a second, use the JS presets, suc
 
 - Leaving is faster than arriving.
 - Anything the person can trigger can be interrupted, and reverses from where it is.
-- Frequent keyboard actions don't animate: the command palette, arrowing through a menu.
+- Frequent keyboard actions don’t animate: the command palette, arrowing through a menu.
 - Animate `transform` and `opacity`, and name the properties in every transition.
 - With reduced motion, changes happen at once.
 

@@ -32,11 +32,9 @@ export function QuestionnaireFreeform() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const approach = new FormData(event.currentTarget).get("approach")
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
-    toast("Approach selected", {
-      description: `Approach: ${approach ?? "None"}`,
-    })
+    toast("Approach selected")
   }
 
   return (

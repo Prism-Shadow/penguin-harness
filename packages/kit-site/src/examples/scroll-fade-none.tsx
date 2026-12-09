@@ -1,3 +1,14 @@
+const sessions = [
+  "Refactor settings forms",
+  "Fix flaky e2e test",
+  "Upgrade Base UI",
+  "Write release notes",
+  "Migrate the docs site",
+  "Add retry to the export worker",
+  "Review the auth middleware",
+  "Speed up the CI cache",
+]
+
 export function ScrollFadeNone() {
   return (
     <div className="mx-auto flex max-w-xs min-w-0 flex-col gap-6">
@@ -28,9 +39,9 @@ export function ScrollFadeNone() {
 function ScrollFadeNoneItems() {
   return (
     <div className="flex flex-col gap-1.5 p-1.5">
-      {Array.from({ length: 8 }, (_, index) => (
-        <div key={index} className="rounded-lg bg-muted px-3 py-2.5 text-sm">
-          Item {index + 1}
+      {sessions.map((session) => (
+        <div key={session} className="rounded-lg bg-muted px-3 py-2.5 text-sm">
+          {session}
         </div>
       ))}
     </div>

@@ -32,11 +32,9 @@ export function QuestionnaireMultiple() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const context = new FormData(event.currentTarget).getAll("context")
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
-    toast("Context selected", {
-      description: `Context: ${context.join(", ") || "None"}`,
-    })
+    toast("Context selected")
   }
 
   return (

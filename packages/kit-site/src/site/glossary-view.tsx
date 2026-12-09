@@ -63,6 +63,9 @@ const zhQualifier: Record<string, string> = {
   "快照 for a checkpoint": "指检查点时",
   "设备 for a machine": "指机器时",
   "程序坞 (the macOS Dock)": "指 macOS 的 Dock",
+  "放行 for a person's allow (放行 is only for calls let through without a decision)":
+    "指人的允许时（「放行」只用于无人决定就通过的调用）",
+  "API 令牌 / API Key (令牌 stays for tokens)": "指密钥时（「令牌」只用于访问令牌）",
 }
 
 /**
@@ -74,6 +77,9 @@ const enQualifier: Record<string, string> = {
   "上下文长度 (only for a model's context length)": "except for a model’s context length",
   "程序坞 (the macOS Dock)": "程序坞 is the macOS Dock",
   "令牌 (auth tokens only)": "(only for access tokens)",
+  "放行 for a person's allow (放行 is only for calls let through without a decision)":
+    "for a person’s allow: it is only for calls let through without a decision",
+  "API 令牌 / API Key (令牌 stays for tokens)": "for a key",
   "执行 for a run (allowed when the English says execute, or the object is a command or action)":
     "unless the English says execute or the object is a command",
 }
@@ -90,26 +96,19 @@ function Names({ value }: { value: string }) {
 }
 
 /**
- * A rejected variant's label, split into the Chinese words that are wrong and the English that
- * qualifies them: "对话 / 聊天 for a session" → words 对话, 聊天 and "for a session"; "Plan 模式 /
- * 规划模式" keeps the capitalized Latin word that belongs to the term; "bare 提示 (means hint)" →
- * 提示 and "bare (means hint)".
+ * A rejected variant's label, split into the words that are wrong and the English that qualifies
+ * them. Variants are separated by "/" or "|" and each is struck on its own; the qualifier is a
+ * leading "bare", a trailing "for …" / "on …" clause and a closing parenthesis, never struck:
+ * "对话 / 聊天 for a session" → 对话, 聊天 and "for a session"; "API 令牌 / API Key" → API 令牌,
+ * API Key; "bare 提示 (means hint)" → 提示 and "bare (means hint)".
  */
 export function splitForbidden(label: string): { words: string[]; qualifier: string } {
   const paren = label.match(/\s*(\([^)]*\))\s*$/)
-  const main = paren ? label.slice(0, paren.index) : label
-  const tokens = main.trim().split(/\s+/)
-  const first = tokens.findIndex((t) => cjk.test(t))
-  if (first < 0) return { words: [label], qualifier: "" }
-  let last = tokens.length - 1
-  while (!cjk.test(tokens[last])) last--
-  const start = first > 0 && /^[A-Z][A-Za-z]*$/.test(tokens[first - 1]) ? first - 1 : first
-  const words = tokens
-    .slice(start, last + 1)
-    .join(" ")
-    .split(/\s*\/\s*/)
-    .filter(Boolean)
-  const qualifier = [...tokens.slice(0, start), ...tokens.slice(last + 1), paren?.[1] ?? ""].filter(Boolean).join(" ")
+  const main = (paren ? label.slice(0, paren.index) : label).trim()
+  const m = main.match(/^(bare\s+)?(.+?)(\s+(?:for|on)\s+.*)?$/)
+  if (!m || !cjk.test(m[2])) return { words: [label], qualifier: "" }
+  const words = m[2].split(/\s*[/|]\s*/).filter(Boolean)
+  const qualifier = [m[1]?.trim(), m[3]?.trim(), paren?.[1]].filter(Boolean).join(" ")
   return { words, qualifier }
 }
 

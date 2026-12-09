@@ -82,6 +82,17 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import type { BlockMeta } from "../site/blocks"
+import {
+  dailyTokensK,
+  machineName,
+  machines as allMachines,
+  models as allModels,
+  monthCost,
+  monthSessions,
+  person,
+  tokensByModel,
+  usd,
+} from "./demo-data"
 
 export const meta: BlockMeta = {
   description: {
@@ -108,17 +119,17 @@ const copy = {
     allModels: "All models",
     filters: "Filters",
     machines: "Machines",
-    thisMac: "This Mac",
     status: "Status",
     apply: "Apply filters",
     reset: "Reset",
     stats: [
       { label: "Tokens", value: "18.4M", trend: "+12.5%", up: true, headline: "Up 2M on last period", note: "Input and output, all models" },
-      { label: "Cost", value: "$214.60", trend: "+8.1%", up: true, headline: "Most of it on Opus", note: "$0.17 per session on average" },
+      { label: "Cost", value: usd(monthCost), trend: "+8.1%", up: true, headline: "Most of it on Opus", trendHeadline: false, note: `${usd(monthCost / monthSessions)} per session on average` },
       { label: "Sessions", value: "1,284", trend: "-4.2%", up: false, headline: "Fewer, longer sessions", note: "Median run 6.4 min" },
       { label: "Approvals waiting", value: "3", queue: "2 new", headline: "Oldest waiting 14 min", note: "On build-box-02 and this Mac" },
     ],
     daily: "Tokens per day",
+    dailyLead: "Thousands of tokens",
     input: "Input",
     output: "Output",
     day: (n: number) => `Jun ${n}`,
@@ -147,17 +158,17 @@ const copy = {
     allModels: "全部模型",
     filters: "筛选",
     machines: "机器",
-    thisMac: "这台 Mac",
     status: "状态",
     apply: "应用筛选",
     reset: "重置",
     stats: [
       { label: "Token", value: "1840 万", trend: "+12.5%", up: true, headline: "比上一周期多 200 万", note: "输入和输出，全部模型" },
-      { label: "费用", value: "$214.60", trend: "+8.1%", up: true, headline: "大部分花在 Opus 上", note: "平均每个会话 $0.17" },
+      { label: "费用", value: usd(monthCost), trend: "+8.1%", up: true, headline: "大部分花在 Opus 上", trendHeadline: false, note: `平均每个会话 ${usd(monthCost / monthSessions)}` },
       { label: "会话", value: "1,284", trend: "-4.2%", up: false, headline: "会话更少，但更长", note: "运行时长中位数 6.4 分钟" },
       { label: "待审批", value: "3", queue: "新增 2 条", headline: "最早的已等 14 分钟", note: "在 build-box-02 和这台 Mac 上" },
     ],
     daily: "每日 Token",
+    dailyLead: "单位：千 Token",
     input: "输入",
     output: "输出",
     day: (n: number) => `6 月 ${n} 日`,
@@ -178,21 +189,11 @@ function useCopy(): Copy {
 
 const navIcons = [LayoutDashboardIcon, MessagesSquareIcon, ServerIcon, BoxesIcon, ActivityIcon]
 
-// Thirty days of plausible usage: a steady climb with a weekday rhythm (weekends run lighter),
-// computed rather than random so the chart is the same on every load.
-const daily = Array.from({ length: 30 }, (_, i) => {
-  const weekday = Math.cos(((i - 2) / 7) * 2 * Math.PI)
-  const input = Math.round(480 + i * 16 + weekday * 70)
-  return { day: i + 1, input, output: Math.round(input * 0.38 + weekday * 12) }
-})
+// Thirty days of usage in thousands of tokens, adding up to the Tokens stat (demo-data.ts).
+const daily = dailyTokensK
 const dailyTicks = [1, 8, 15, 22, 29]
 
-const byModel = [
-  { model: "Opus", tokens: 8.2 },
-  { model: "Sonnet", tokens: 6.1 },
-  { model: "Haiku", tokens: 2.6 },
-  { model: "GPT-5", tokens: 1.5 },
-]
+const byModel = tokensByModel
 
 const sessions: { project: string; model: string; tokens: string; cost: string; status: RunState }[] = [
   { project: "penguin-harness", model: "Opus", tokens: "412k", cost: "$9.84", status: "running" },
@@ -217,7 +218,8 @@ function StatusBadge({ status }: { status: RunState }) {
 
 function FiltersSheet() {
   const t = useCopy()
-  const machines = [t.thisMac, "build-box-02", "gpu-runner"]
+  const lang = useKitLocale() === "zh" ? "zh" : "en"
+  const machines = [allMachines.local, allMachines.buildBox, allMachines.gpuRunner].map((m) => machineName(m, lang))
   return (
     <Sheet>
       {/* Below sm the trigger is its icon, so the toolbar stays on one row. */}
@@ -312,11 +314,11 @@ function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg">
               <Avatar className="size-8 rounded-lg">
-                <AvatarFallback className="rounded-lg">ML</AvatarFallback>
+                <AvatarFallback className="rounded-lg">{person.initials}</AvatarFallback>
               </Avatar>
               <div className="grid flex-1 text-start text-sm leading-tight">
-                <span className="truncate font-medium">Mia Lin</span>
-                <span className="text-muted-foreground truncate text-xs">mia@example.com</span>
+                <span className="truncate font-medium">{person.name}</span>
+                <span className="text-muted-foreground truncate text-xs">{person.email}</span>
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -332,9 +334,8 @@ export default function DashboardBlock() {
   const [period, setPeriod] = React.useState("30d")
   const models = [
     { label: t.allModels, value: "all" },
-    { label: "Opus", value: "opus" },
-    { label: "Sonnet", value: "sonnet" },
-    { label: "Haiku", value: "haiku" },
+    // Every model the By model chart counts.
+    ...[allModels.opus, allModels.sonnet, allModels.haiku, allModels.gpt].map((m) => ({ label: m.short, value: m.id })),
   ]
   const dailyConfig = {
     input: { label: t.input, color: "var(--chart-1)" },
@@ -397,7 +398,8 @@ export default function DashboardBlock() {
                 <StatDescription className="flex flex-col gap-1.5">
                   <span className="text-foreground flex items-center gap-2 font-medium">
                     {s.headline}
-                    {"queue" in s ? null : s.up ? (
+                    {/* The arrow marks a trend; a headline that is not one ("Most of it on Opus") has none. */}
+                    {"queue" in s || ("trendHeadline" in s && !s.trendHeadline) ? null : s.up ? (
                       <TrendingUpIcon className="size-4 shrink-0" />
                     ) : (
                       <TrendingDownIcon className="size-4 shrink-0" />
@@ -412,6 +414,7 @@ export default function DashboardBlock() {
             <Card className="@4xl/main:col-span-2">
               <CardHeader>
                 <CardTitle>{t.daily}</CardTitle>
+                <CardDescription>{t.dailyLead}</CardDescription>
               </CardHeader>
               <CardContent>
                 <ChartContainer config={dailyConfig} className="aspect-auto h-60 w-full">

@@ -13,6 +13,7 @@ export function HomePage() {
     <div className="flex flex-1 flex-col">
       <PageHero
         title={t.heroTitle}
+        lead={t.heroLead}
         actions={
           <>
             <Link to="/docs" className={buttonVariants({ size: "lg" })}>

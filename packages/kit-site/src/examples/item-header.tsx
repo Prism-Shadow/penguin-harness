@@ -10,22 +10,22 @@ import {
 
 const models = [
   {
-    name: "v0-1.5-sm",
-    description: "Everyday tasks and UI generation.",
+    name: "Claude Opus 5.5",
+    description: "Most capable, slowest",
     image:
       "https://images.unsplash.com/photo-1650804068570-7fb2e3dbf888?q=80&w=640&auto=format&fit=crop",
     credit: "Valeria Reverdo on Unsplash",
   },
   {
-    name: "v0-1.5-lg",
-    description: "Advanced thinking or reasoning.",
+    name: "Claude Sonnet 5.5",
+    description: "Default for new sessions",
     image:
       "https://images.unsplash.com/photo-1610280777472-54133d004c8c?q=80&w=640&auto=format&fit=crop",
     credit: "Michael Oeser on Unsplash",
   },
   {
-    name: "v0-2.0-mini",
-    description: "Open Source model for everyone.",
+    name: "GPT-5 mini",
+    description: "Cheapest per token",
     image:
       "https://images.unsplash.com/photo-1602146057681-08560aee8cde?q=80&w=640&auto=format&fit=crop",
     credit: "Cherry Laithang on Unsplash",
@@ -41,7 +41,7 @@ export function ItemHeaderDemo() {
             <ItemHeader>
               <img
                 src={model.image}
-                alt={model.name}
+                alt=""
                 width={128}
                 height={128}
                 className="aspect-square w-full rounded-sm object-cover"

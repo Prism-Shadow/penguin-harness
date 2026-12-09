@@ -12,14 +12,14 @@ export default function FieldTextarea() {
     <FieldSet className="w-full max-w-xs">
       <FieldGroup>
         <Field>
-          <FieldLabel htmlFor="feedback">Feedback</FieldLabel>
+          <FieldLabel htmlFor="instructions">Project instructions</FieldLabel>
           <Textarea
-            id="feedback"
-            placeholder="Your feedback helps us improve..."
+            id="instructions"
+            placeholder="Use pnpm. Run the tests before you commit."
             rows={4}
           />
           <FieldDescription>
-            Share your thoughts about our service.
+            Sent with every session in this Project.
           </FieldDescription>
         </Field>
       </FieldGroup>

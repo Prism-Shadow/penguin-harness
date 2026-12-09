@@ -208,13 +208,13 @@ export function PromptInputInputGroup() {
                   />
                 }
               >
-                <span className="text-muted-foreground">Effort</span>{" "}
+                <span className="text-muted-foreground max-sm:sr-only">Thinking level</span>{" "}
                 {currentEffort.name}
                 <ChevronDownIcon />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-36">
                 <DropdownMenuGroup>
-                  <DropdownMenuLabel>Effort</DropdownMenuLabel>
+                  <DropdownMenuLabel>Thinking level</DropdownMenuLabel>
                   <DropdownMenuRadioGroup
                     value={effort}
                     onValueChange={setEffort}

@@ -18,6 +18,7 @@ import {
 
 import { CodeView } from "../site/code"
 import { blockCategories, blocks, categoryTitles, loadBlock, loadBlockSource, type BlockMeta } from "../site/blocks"
+import { NotFound } from "../site/not-found"
 import { PageHero } from "../site/page-hero"
 import { htmlLang, usePrefs } from "../site/prefs"
 
@@ -77,10 +78,12 @@ export function BlocksPage() {
   const t = copy[lang]
   const shown = blocks.filter((b) => (category === "featured" ? b.meta.featured : b.meta.category === category))
   const { hash } = useLocation()
+  const known = category === "featured" || blocks.some((b) => b.meta.category === category)
   // A link to one block (the search menu's) lands on it once the page has laid out.
   React.useEffect(() => {
     if (hash) requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }))
   }, [hash, category])
+  if (!known) return <NotFound />
   return (
     <div className="flex flex-1 flex-col" data-page="blocks">
       <PageHero
@@ -141,8 +144,8 @@ function useIsNarrow() {
 
 /**
  * One block: a toolbar (Preview / Code, the description, viewport widths, open and reload, the
- * block's name) over an iframe of /view/blocks/<name>. On a phone the frame keeps a desktop
- * viewport and is scaled to fit, as ui.shadcn.com shows a picture of the desktop block there.
+ * block's name) over an iframe of /view/blocks/<name>. On a phone the frame is the column's width,
+ * so the block shows its own phone layout.
  */
 export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
   const { lang, mode } = usePrefs()
@@ -229,7 +232,11 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
           {source ? <CodeView code={source} className="h-full [&_pre]:h-full [&_pre]:overflow-auto" /> : null}
         </div>
       ) : narrow ? (
-        <ScaledFrame src={src} name={name} height={height} title={`${t.preview}: ${name}`} />
+        // A phone gets the block at its own phone layout: the frame is the column's width, live and
+        // scrollable, as ui.shadcn.com's block viewer is on mobile, not a 1280px desktop shrunk to 0.28.
+        <div className="overflow-hidden rounded-xl border" style={{ height }} lang={htmlLang(lang)}>
+          {frame}
+        </div>
       ) : (
         <div className="bg-muted/40 overflow-hidden rounded-xl border" style={{ height }}>
           <div
@@ -278,37 +285,6 @@ function IconAction({
   )
 }
 
-/** A desktop-width frame shrunk to the column, inert: a live picture of the block. */
-function ScaledFrame({ src, name, height, title }: { src: string; name: string; height: number; title: string }) {
-  const ref = React.useRef<HTMLDivElement>(null)
-  const [scale, setScale] = React.useState(0.3)
-  const width = 1280
-  React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setScale(el.clientWidth / width))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  const frameHeight = Math.round(height * 1.1)
-  return (
-    <a href={src} target="_blank" rel="noreferrer" aria-label={title} className="block">
-      <div ref={ref} className="overflow-hidden rounded-xl border" style={{ height: frameHeight * scale }}>
-        <iframe
-          src={src}
-          title={title}
-          tabIndex={-1}
-          loading="lazy"
-          aria-hidden
-          className="pointer-events-none origin-top-left"
-          style={{ width, height: frameHeight, transform: `scale(${scale})` }}
-          data-block-frame={name}
-        />
-      </div>
-    </a>
-  )
-}
-
 /** /view/blocks/<name>: the block alone, filling the viewport (the iframe /blocks previews). */
 export function BlockView() {
   const { name = "" } = useParams()
@@ -317,7 +293,7 @@ export function BlockView() {
     loadBlock(name).then((b) => setBlock(() => b))
   }, [name])
   if (Block === undefined) return null
-  if (Block === null) return <p className="text-muted-foreground p-10 text-sm">Not found: {name}</p>
+  if (Block === null) return <NotFound />
   return (
     <div className="bg-background min-h-svh" data-view-block={name}>
       <Block />

@@ -22,28 +22,28 @@ export default function EmptyAvatarGroup() {
         <EmptyMedia>
           <div className="flex -space-x-2 *:data-[slot=avatar]:size-12 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background *:data-[slot=avatar]:grayscale">
             <Avatar>
-              <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="@shadcn" />
-              <AvatarFallback>CN</AvatarFallback>
+              <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="Mira Chen" />
+              <AvatarFallback>MC</AvatarFallback>
             </Avatar>
             <Avatar>
               <AvatarImage
                 src={`${import.meta.env.BASE_URL}avatars/03.png`}
-                alt="@maxleiter"
+                alt="Leo Park"
               />
-              <AvatarFallback>LR</AvatarFallback>
+              <AvatarFallback>LP</AvatarFallback>
             </Avatar>
             <Avatar>
               <AvatarImage
                 src={`${import.meta.env.BASE_URL}avatars/10.png`}
-                alt="@evilrabbit"
+                alt="Ada Wu"
               />
-              <AvatarFallback>ER</AvatarFallback>
+              <AvatarFallback>AW</AvatarFallback>
             </Avatar>
           </div>
         </EmptyMedia>
         <EmptyTitle>No team members</EmptyTitle>
         <EmptyDescription>
-          Invite your team to collaborate on this project.
+          No one else can see this Project yet.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>

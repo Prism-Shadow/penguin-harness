@@ -9,77 +9,42 @@ import {
   TableRow,
 } from "@prismshadow/penguin-kit"
 
-const invoices = [
-  {
-    invoice: "INV001",
-    paymentStatus: "Paid",
-    totalAmount: "$250.00",
-    paymentMethod: "Credit Card",
-  },
-  {
-    invoice: "INV002",
-    paymentStatus: "Pending",
-    totalAmount: "$150.00",
-    paymentMethod: "PayPal",
-  },
-  {
-    invoice: "INV003",
-    paymentStatus: "Unpaid",
-    totalAmount: "$350.00",
-    paymentMethod: "Bank Transfer",
-  },
-  {
-    invoice: "INV004",
-    paymentStatus: "Paid",
-    totalAmount: "$450.00",
-    paymentMethod: "Credit Card",
-  },
-  {
-    invoice: "INV005",
-    paymentStatus: "Paid",
-    totalAmount: "$550.00",
-    paymentMethod: "PayPal",
-  },
-  {
-    invoice: "INV006",
-    paymentStatus: "Pending",
-    totalAmount: "$200.00",
-    paymentMethod: "Bank Transfer",
-  },
-  {
-    invoice: "INV007",
-    paymentStatus: "Unpaid",
-    totalAmount: "$300.00",
-    paymentMethod: "Credit Card",
-  },
+const sessions = [
+  { title: "Refactor settings forms", model: "Claude Opus 5.5", status: "Running", cost: "$1.24" },
+  { title: "Fix flaky e2e test", model: "Claude Sonnet 5", status: "Done", cost: "$0.38" },
+  { title: "Upgrade Base UI", model: "GPT-5", status: "Done", cost: "$0.92" },
+  { title: "Write release notes", model: "Claude Haiku 5.5", status: "Done", cost: "$0.11" },
+  { title: "Migrate the docs site", model: "Claude Opus 5.5", status: "Failed", cost: "$2.06" },
+  { title: "Add retry to the export worker", model: "Claude Sonnet 5", status: "Waiting", cost: "$0.47" },
+  { title: "Review the auth middleware", model: "GPT-5", status: "Done", cost: "$0.65" },
 ]
 
 export function TableFooterExample() {
   return (
     <Table>
-      <TableCaption>A list of your recent invoices.</TableCaption>
+      <TableCaption>Sessions this week</TableCaption>
       <TableHeader>
         <TableRow>
-          <TableHead className="w-[100px]">Invoice</TableHead>
+          <TableHead>Session</TableHead>
+          <TableHead>Model</TableHead>
           <TableHead>Status</TableHead>
-          <TableHead>Method</TableHead>
-          <TableHead className="text-right">Amount</TableHead>
+          <TableHead className="text-right">Cost</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {invoices.slice(0, 3).map((invoice) => (
-          <TableRow key={invoice.invoice}>
-            <TableCell className="font-medium">{invoice.invoice}</TableCell>
-            <TableCell>{invoice.paymentStatus}</TableCell>
-            <TableCell>{invoice.paymentMethod}</TableCell>
-            <TableCell className="text-right">{invoice.totalAmount}</TableCell>
+        {sessions.slice(0, 3).map((session) => (
+          <TableRow key={session.title}>
+            <TableCell className="font-medium">{session.title}</TableCell>
+            <TableCell>{session.model}</TableCell>
+            <TableCell>{session.status}</TableCell>
+            <TableCell className="text-right tabular-nums">{session.cost}</TableCell>
           </TableRow>
         ))}
       </TableBody>
       <TableFooter>
         <TableRow>
           <TableCell colSpan={3}>Total</TableCell>
-          <TableCell className="text-right">$2,500.00</TableCell>
+          <TableCell className="text-right tabular-nums">$2.54</TableCell>
         </TableRow>
       </TableFooter>
     </Table>

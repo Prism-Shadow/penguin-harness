@@ -21,7 +21,7 @@ export function StatusDotDemo() {
       </ul>
       <div className="flex items-center gap-2 text-sm">
         Fix flaky e2e in session list
-        <StatusDot status="success" aria-label="New reply" className="ms-auto" />
+        <StatusDot status="idle" aria-label="New reply" className="ms-auto text-foreground" />
       </div>
     </div>
   )

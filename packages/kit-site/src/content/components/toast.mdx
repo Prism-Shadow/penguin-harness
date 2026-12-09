@@ -40,8 +40,8 @@ import { toast } from "@prismshadow/penguin-kit"
 
 ```tsx
 toast.add({
-  title: "Event created",
-  description: "Sunday, December 3 at 9:00 AM",
+  title: "Run finished",
+  description: "42 passed in 3.1s",
 })
 ```
 
@@ -53,11 +53,11 @@ Set `type` to show a status icon: `success`, `info`, `warning`, `error` or `load
 
 ## Action
 
-Pass button props with `actionProps` to render an action. At the default width the action sits on its own row under the text.
+Pass button props with `actionProps` to render an action. It sits at the end of the title's line, and moves under the text only on a phone-width toast.
 
 ```tsx
 const id = toast.add({
-  title: "Event created",
+  title: "Archived “Refactor auth”",
   actionProps: {
     children: "Undo",
     onClick() {

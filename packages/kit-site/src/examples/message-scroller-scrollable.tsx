@@ -5,7 +5,6 @@ import {
   BubbleContent,
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -59,9 +58,6 @@ export function MessageScrollerScrollable() {
       <Card className="h-140 w-full gap-0 overflow-hidden rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
         <CardHeader className="gap-1 border-b">
           <CardTitle>Scroll status</CardTitle>
-          <CardDescription>
-            Where the reader can scroll from the current position.
-          </CardDescription>
         </CardHeader>
         <MessageScrollerProvider defaultScrollPosition="start">
           <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
@@ -83,9 +79,6 @@ export function MessageScrollerScrollable() {
           <ScrollStateFooter />
         </MessageScrollerProvider>
       </Card>
-      <div className="px-0.5 text-center text-xs text-muted-foreground">
-        Scroll the transcript to see the footer update.
-      </div>
     </div>
   )
 }

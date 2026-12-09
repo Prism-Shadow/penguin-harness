@@ -3472,8 +3472,10 @@
     @apply text-muted-foreground;
   }
 
+  /* Only the chart steps that reach 3:1 on the background in both modes (chart-1, chart-4), plus
+     the foreground; the rest keep the muted default. */
   .pk-file-icon-variant-color {
-    @apply text-muted-foreground data-[kind=code]:text-chart-1 data-[kind=data]:text-chart-2 data-[kind=config]:text-chart-5 data-[kind=markdown]:text-chart-1 data-[kind=image]:text-chart-4 data-[kind=video]:text-chart-4 data-[kind=audio]:text-chart-4 data-[kind=archive]:text-chart-3 data-[kind=spreadsheet]:text-chart-2 data-[kind=shell]:text-chart-5 data-[kind=database]:text-chart-3 data-[kind=package]:text-chart-3 data-[kind=folder]:text-chart-1;
+    @apply text-muted-foreground data-[kind=code]:text-chart-1 data-[kind=markdown]:text-chart-1 data-[kind=folder]:text-chart-1 data-[kind=data]:text-chart-4 data-[kind=spreadsheet]:text-chart-4 data-[kind=database]:text-chart-4 data-[kind=config]:text-foreground data-[kind=shell]:text-foreground;
   }
 
   /* MARK: Tree */
@@ -3604,10 +3606,10 @@
   }
 
   /* MARK: Entity Card */
-  /* A card surface (Card's radius, fill and shadow). With a stretched title link, hovering steps
+  /* A card surface (Card's radius, fill and ring). With a stretched title link, hovering steps
      the fill once and keyboard focus rings the whole card. */
   .pk-entity-card {
-    @apply bg-card text-card-foreground gap-3 rounded-xl p-4 text-sm shadow-sm transition-colors;
+    @apply ring-1 ring-foreground/10 bg-card text-card-foreground gap-3 rounded-xl p-4 text-sm transition-colors;
   }
 
   .pk-entity-card:has(.pk-entity-card-link) {

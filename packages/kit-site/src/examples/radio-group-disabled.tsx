@@ -3,23 +3,23 @@ import { RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
 
 export function RadioGroupDisabled() {
   return (
-    <RadioGroup defaultValue="option2" className="w-fit">
+    <RadioGroup defaultValue="sonnet" className="w-fit">
       <Field orientation="horizontal" data-disabled>
-        <RadioGroupItem value="option1" id="disabled-1" disabled />
-        <FieldLabel htmlFor="disabled-1" className="font-normal">
-          Disabled
+        <RadioGroupItem value="opus" id="model-opus" disabled />
+        <FieldLabel htmlFor="model-opus" className="font-normal">
+          Claude Opus 5.5 (not on this plan)
         </FieldLabel>
       </Field>
       <Field orientation="horizontal">
-        <RadioGroupItem value="option2" id="disabled-2" />
-        <FieldLabel htmlFor="disabled-2" className="font-normal">
-          Option 2
+        <RadioGroupItem value="sonnet" id="model-sonnet" />
+        <FieldLabel htmlFor="model-sonnet" className="font-normal">
+          Claude Sonnet 5
         </FieldLabel>
       </Field>
       <Field orientation="horizontal">
-        <RadioGroupItem value="option3" id="disabled-3" />
-        <FieldLabel htmlFor="disabled-3" className="font-normal">
-          Option 3
+        <RadioGroupItem value="gpt" id="model-gpt" />
+        <FieldLabel htmlFor="model-gpt" className="font-normal">
+          GPT-5
         </FieldLabel>
       </Field>
     </RadioGroup>

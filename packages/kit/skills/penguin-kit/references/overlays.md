@@ -303,7 +303,7 @@ Popover
 
 ## Hover Card
 
-For sighted users to preview content available behind a link.
+Preview what a link points to when the pointer rests on it.
 
 - Exports: `HoverCard`, `HoverCardTrigger`, `HoverCardContent`
 - Base UI: https://base-ui.com/react/components/hover-card
@@ -349,7 +349,10 @@ A popup that displays information related to an element when the element receive
 ### Usage
 
 ```tsx
+import { CopyIcon } from "lucide-react"
+
 import {
+  Button,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -358,10 +361,12 @@ import {
 
 ```tsx
 <Tooltip>
-  <TooltipTrigger>Hover</TooltipTrigger>
-  <TooltipContent>
-    <p>Add to library</p>
-  </TooltipContent>
+  <TooltipTrigger
+    render={<Button variant="outline" size="icon" aria-label="Copy session link" />}
+  >
+    <CopyIcon />
+  </TooltipTrigger>
+  <TooltipContent>Copy session link</TooltipContent>
 </Tooltip>
 ```
 

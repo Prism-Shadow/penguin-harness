@@ -1,4 +1,4 @@
-import { BadgeCheckIcon, ChevronRightIcon } from "lucide-react"
+import { ChevronRightIcon, PlugIcon } from "lucide-react"
 
 import { Button } from "@prismshadow/penguin-kit"
 import {
@@ -15,23 +15,21 @@ export function ItemDemo() {
     <div className="flex w-full max-w-md flex-col gap-6">
       <Item variant="outline">
         <ItemContent>
-          <ItemTitle>Basic item</ItemTitle>
-          <ItemDescription>
-            A simple item with title and description.
-          </ItemDescription>
+          <ItemTitle>gpu-runner-eu-1</ItemTitle>
+          <ItemDescription>Connected over SSH · 2 sessions</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button variant="outline" size="sm">
-            Action
+            Open
           </Button>
         </ItemActions>
       </Item>
       <Item variant="outline" size="sm" render={<a href="#" />}>
         <ItemMedia>
-          <BadgeCheckIcon className="size-5" />
+          <PlugIcon className="size-5" />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Your profile has been verified.</ItemTitle>
+          <ItemTitle>3 plugins have updates</ItemTitle>
         </ItemContent>
         <ItemActions>
           <ChevronRightIcon className="size-4" />

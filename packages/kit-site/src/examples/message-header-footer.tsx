@@ -21,7 +21,7 @@ export function MessageHeaderFooterDemo() {
         <MessageContent>
           <Bubble>
             <BubbleContent>
-              Send the report to the team. Ping @shadcn if you need help.
+              Report’s in #releases. Ping @mira if anything’s off.
             </BubbleContent>
           </Bubble>
           <MessageFooter>

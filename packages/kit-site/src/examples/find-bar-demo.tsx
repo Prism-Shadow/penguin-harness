@@ -22,6 +22,8 @@ A budget stops a session when its spend reaches the limit. An approval never rai
 export function FindBarDemo() {
   const content = React.useRef<HTMLDivElement>(null)
   const find = useFind(content)
+  const { onQueryChange } = find
+  React.useEffect(() => onQueryChange("Budget"), [onQueryChange])
 
   return (
     <div className="flex w-full max-w-xl flex-col gap-3">

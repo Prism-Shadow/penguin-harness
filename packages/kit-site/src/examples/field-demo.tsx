@@ -20,30 +20,15 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Textarea } from "@prismshadow/penguin-kit"
 
-const months = [
-  { label: "MM", value: null },
-  { label: "01", value: "01" },
-  { label: "02", value: "02" },
-  { label: "03", value: "03" },
-  { label: "04", value: "04" },
-  { label: "05", value: "05" },
-  { label: "06", value: "06" },
-  { label: "07", value: "07" },
-  { label: "08", value: "08" },
-  { label: "09", value: "09" },
-  { label: "10", value: "10" },
-  { label: "11", value: "11" },
-  { label: "12", value: "12" },
+const shells = [
+  { label: "zsh", value: "zsh" },
+  { label: "bash", value: "bash" },
+  { label: "fish", value: "fish" },
 ]
 
-const years = [
-  { label: "YYYY", value: null },
-  { label: "2024", value: "2024" },
-  { label: "2025", value: "2025" },
-  { label: "2026", value: "2026" },
-  { label: "2027", value: "2027" },
-  { label: "2028", value: "2028" },
-  { label: "2029", value: "2029" },
+const arches = [
+  { label: "arm64", value: "arm64" },
+  { label: "x86_64", value: "x86_64" },
 ]
 
 export default function FieldDemo() {
@@ -52,101 +37,70 @@ export default function FieldDemo() {
       <form>
         <FieldGroup>
           <FieldSet>
-            <FieldLegend>Payment method</FieldLegend>
-            <FieldDescription>
-              All transactions are secure and encrypted
-            </FieldDescription>
+            <FieldLegend>New machine</FieldLegend>
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="checkout-7j9-card-name-43j">
-                  Name on card
-                </FieldLabel>
-                <Input
-                  id="checkout-7j9-card-name-43j"
-                  placeholder="Mira Chen"
-                  required
-                />
+                <FieldLabel htmlFor="machine-name">Name</FieldLabel>
+                <Input id="machine-name" placeholder="gpu-runner-eu-1" required />
+                <FieldDescription>2–40 characters; shown in the sidebar</FieldDescription>
               </Field>
               <Field>
-                <FieldLabel htmlFor="checkout-7j9-card-number-uw1">
-                  Card number
-                </FieldLabel>
-                <Input
-                  id="checkout-7j9-card-number-uw1"
-                  placeholder="1234 5678 9012 3456"
-                  required
-                />
+                <FieldLabel htmlFor="machine-host">Address</FieldLabel>
+                <Input id="machine-host" placeholder="mira@10.0.4.12" required />
                 <FieldDescription>
-                  Enter your 16-digit card number
+                  <code className="font-mono">user@host</code> or an SSH config alias
                 </FieldDescription>
               </Field>
               <div className="grid grid-cols-3 gap-4">
                 <Field>
-                  <FieldLabel htmlFor="checkout-exp-month-ts6">
-                    Month
-                  </FieldLabel>
-                  <Select items={months}>
-                    <SelectTrigger id="checkout-exp-month-ts6">
+                  <FieldLabel htmlFor="machine-port">Port</FieldLabel>
+                  <Input id="machine-port" inputMode="numeric" defaultValue="22" />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="machine-shell">Shell</FieldLabel>
+                  <Select items={shells} defaultValue="zsh">
+                    <SelectTrigger id="machine-shell">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
-                        {months
-                          .filter((item) => item.value !== null)
-                          .map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
-                              {item.label}
-                            </SelectItem>
-                          ))}
+                        {shells.map((item) => (
+                          <SelectItem key={item.value} value={item.value}>
+                            {item.label}
+                          </SelectItem>
+                        ))}
                       </SelectGroup>
                     </SelectContent>
                   </Select>
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="checkout-7j9-exp-year-f59">
-                    Year
-                  </FieldLabel>
-                  <Select items={years}>
-                    <SelectTrigger id="checkout-7j9-exp-year-f59">
+                  <FieldLabel htmlFor="machine-arch">Architecture</FieldLabel>
+                  <Select items={arches} defaultValue="arm64">
+                    <SelectTrigger id="machine-arch">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
-                        {years
-                          .filter((item) => item.value !== null)
-                          .map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
-                              {item.label}
-                            </SelectItem>
-                          ))}
+                        {arches.map((item) => (
+                          <SelectItem key={item.value} value={item.value}>
+                            {item.label}
+                          </SelectItem>
+                        ))}
                       </SelectGroup>
                     </SelectContent>
                   </Select>
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor="checkout-7j9-cvv">CVV</FieldLabel>
-                  <Input id="checkout-7j9-cvv" placeholder="123" required />
                 </Field>
               </div>
             </FieldGroup>
           </FieldSet>
           <FieldSeparator />
           <FieldSet>
-            <FieldLegend>Billing address</FieldLegend>
-            <FieldDescription>
-              The billing address associated with your payment method
-            </FieldDescription>
+            <FieldLegend>Access</FieldLegend>
             <FieldGroup>
               <Field orientation="horizontal">
-                <Checkbox
-                  id="checkout-7j9-same-as-shipping-wgm"
-                  defaultChecked
-                />
-                <FieldLabel
-                  htmlFor="checkout-7j9-same-as-shipping-wgm"
-                  className="font-normal"
-                >
-                  Same as shipping address
+                <Checkbox id="machine-ask" defaultChecked />
+                <FieldLabel htmlFor="machine-ask" className="font-normal">
+                  Ask before running commands
                 </FieldLabel>
               </Field>
             </FieldGroup>
@@ -154,19 +108,17 @@ export default function FieldDemo() {
           <FieldSet>
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="checkout-7j9-optional-comments">
-                  Comments
-                </FieldLabel>
+                <FieldLabel htmlFor="machine-notes">Notes</FieldLabel>
                 <Textarea
-                  id="checkout-7j9-optional-comments"
-                  placeholder="Add any additional comments"
+                  id="machine-notes"
+                  placeholder="Who owns it and what it’s for"
                   className="resize-none"
                 />
               </Field>
             </FieldGroup>
           </FieldSet>
           <Field orientation="horizontal">
-            <Button type="submit">Submit</Button>
+            <Button type="submit">Add machine</Button>
             <Button variant="outline" type="button">
               Cancel
             </Button>

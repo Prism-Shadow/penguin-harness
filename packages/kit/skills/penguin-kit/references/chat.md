@@ -618,7 +618,7 @@ Trace
     └── TraceIcon
 ```
 
-Wrap the line in a `TraceCollapsible` to show more detail when it expands:
+With a collapsible line:
 
 ```text
 Trace
@@ -824,9 +824,7 @@ Questionnaire
     └── QuestionnaireSubmit
 ```
 
-Questionnaire owns the ordered items, active item, answer state, validation,
-progress, and navigation. The containing page, card, dialog, or drawer owns
-close and cancellation behavior, persistence, transport, and branching.
+Questionnaire moves between questions, checks answers and shows progress. Closing, saving and sending the answers stay in your app.
 
 ## Marker
 

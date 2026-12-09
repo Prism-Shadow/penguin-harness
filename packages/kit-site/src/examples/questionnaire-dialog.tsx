@@ -40,18 +40,16 @@ export function QuestionnaireDialog() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const formData = new FormData(event.currentTarget)
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
     setOpen(false)
-    toast("Clarification sent", {
-      description: `Scope: ${formData.get("scope") ?? "None"} · Verification: ${formData.get("tests") ?? "None"}`,
-    })
+    toast("Clarification sent")
   }
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" />}>
-        Open clarification
+        Answer 2 questions
       </DialogTrigger>
       <DialogContent>
         <Questionnaire

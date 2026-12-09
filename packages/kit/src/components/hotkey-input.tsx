@@ -65,7 +65,8 @@ function modifiersOf(event: React.KeyboardEvent, apple: boolean) {
 /**
  * Records a keyboard shortcut. Focus the box and press the combination: it is written as a
  * hotkey string (`"mod+shift+k"`, where `mod` is ⌘ on Apple devices and Ctrl elsewhere) and shown
- * as keycaps. A combination needs a modifier unless it is a function key. Backspace or Delete on
+ * as keycaps. A combination needs ⌘/Ctrl or Alt (Shift alone only types a capital) unless it is a
+ * function key. Backspace or Delete on
  * its own clears it, Escape stops recording (focus stays; Enter or Space records again) and Tab
  * leaves the box. Report a conflict with `aria-invalid` and a
  * `FieldError`.
@@ -168,7 +169,7 @@ function HotkeyInput({
             return
           }
           const fn = /^f([1-9]|1[0-9]|2[0-4])$/.test(key)
-          if (mods.length === 0 && !fn) {
+          if (bare && !fn) {
             setHeld([])
             return
           }

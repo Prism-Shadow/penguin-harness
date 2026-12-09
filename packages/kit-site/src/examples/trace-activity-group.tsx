@@ -42,12 +42,12 @@ export function TraceActivityGroup() {
             </Reasoning>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Read scripts/optimize-images.ts</ToolTitle>
+                <ToolTitle>Read <code className="font-mono">scripts/optimize-images.ts</code></ToolTitle>
               </ToolHeader>
             </Tool>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Edited scripts/optimize-images.ts</ToolTitle>
+                <ToolTitle>Edited <code className="font-mono">scripts/optimize-images.ts</code></ToolTitle>
                 <ToolDescription>+4 −2</ToolDescription>
               </ToolHeader>
             </Tool>
@@ -61,7 +61,7 @@ export function TraceActivityGroup() {
             <TraceIcon>
               <LoaderCircleIcon className="animate-spin" />
             </TraceIcon>
-            <TraceTitle>Running pnpm test</TraceTitle>
+            <TraceTitle>Running <code className="font-mono">pnpm test</code></TraceTitle>
             <TraceDescription>step 3, 41s</TraceDescription>
           </TraceLine>
         </TraceCollapsibleTrigger>
@@ -69,17 +69,17 @@ export function TraceActivityGroup() {
           <Trace>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Ran pnpm install</ToolTitle>
+                <ToolTitle>Ran <code className="font-mono">pnpm install</code></ToolTitle>
               </ToolHeader>
             </Tool>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Ran pnpm build</ToolTitle>
+                <ToolTitle>Ran <code className="font-mono">pnpm build</code></ToolTitle>
               </ToolHeader>
             </Tool>
             <Tool state="input-available">
               <ToolHeader>
-                <ToolTitle>Running pnpm test</ToolTitle>
+                <ToolTitle>Running <code className="font-mono">pnpm test</code></ToolTitle>
               </ToolHeader>
               <ToolContent>
                 <ToolOutput output="✓ 182 passed" />

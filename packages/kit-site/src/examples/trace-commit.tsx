@@ -111,7 +111,8 @@ export function TraceCommit() {
                       {file.added ? <FilePlusIcon /> : <FilePenIcon />}
                     </TraceIcon>
                     <TraceTitle>
-                      {file.added ? "Added" : "Edited"} {file.path}
+                      {file.added ? "Added" : "Edited"}{" "}
+                      <code className="font-mono">{file.path}</code>
                     </TraceTitle>
                     <TraceDescription className="font-mono">
                       +{file.additions} −{file.deletions}

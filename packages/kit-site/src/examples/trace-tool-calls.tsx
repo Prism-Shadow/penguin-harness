@@ -42,7 +42,8 @@ const TOTAL_MS = calls.reduce((sum, call) => sum + call.ms, 0) + ANSWER_MS
 type ToolState = "running" | "done" | "error"
 
 function useSimulatedTurn() {
-  const [elapsed, setElapsed] = React.useState<number | null>(null)
+  // The turn starts finished, so the stage shows it at rest; Replay plays it again.
+  const [elapsed, setElapsed] = React.useState(TOTAL_MS)
   const [startedAt, setStartedAt] = React.useState<number | null>(null)
 
   React.useEffect(() => {
@@ -55,7 +56,7 @@ function useSimulatedTurn() {
     return () => clearInterval(interval)
   }, [startedAt])
 
-  const t = elapsed ?? 0
+  const t = elapsed
   const tools: { call: ToolCall; state: ToolState }[] = []
   let start = 0
   for (const call of calls) {
@@ -65,20 +66,16 @@ function useSimulatedTurn() {
     start += call.ms
   }
   const progress = Math.max(0, Math.min(1, (t - start) / ANSWER_MS))
-  const text = tools.length === calls.length ? answer.slice(0, Math.ceil(answer.length * progress)) : ""
+  const text =
+    tools.length === calls.length ? answer.slice(0, Math.ceil(answer.length * progress)) : ""
 
   return {
-    sent: elapsed !== null,
     playing: startedAt !== null,
     tools,
     text,
     send: () => {
       setElapsed(0)
       setStartedAt(performance.now())
-    },
-    reset: () => {
-      setElapsed(null)
-      setStartedAt(null)
     },
   }
 }
@@ -90,7 +87,9 @@ function ToolTrace({ call, state }: { call: ToolCall; state: ToolState }) {
         <TraceIcon>
           <TerminalIcon />
         </TraceIcon>
-        <TraceTitle>Running {call.command}</TraceTitle>
+        <TraceTitle>
+          Running <code className="font-mono">{call.command}</code>
+        </TraceTitle>
       </TraceLine>
     )
   }
@@ -105,7 +104,7 @@ function ToolTrace({ call, state }: { call: ToolCall; state: ToolState }) {
             <TerminalIcon />
           </TraceIcon>
           <TraceTitle>
-            {failed ? "Failed to run" : "Ran"} {call.command}
+            {failed ? "Failed to run" : "Ran"} <code className="font-mono">{call.command}</code>
           </TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>
@@ -125,37 +124,33 @@ export function TraceToolCalls() {
 
   return (
     <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
-      {turn.sent && (
-        <>
-          <Message align="end">
-            <MessageContent>
-              <Bubble align="end" variant="muted">
-                <BubbleContent>{question}</BubbleContent>
-              </Bubble>
-            </MessageContent>
-          </Message>
-          <Message>
-            <MessageContent className="gap-4" aria-busy={turn.playing}>
-              {turn.tools.length > 0 && (
-                <Trace>
-                  {turn.tools.map(({ call, state }) => (
-                    <ToolTrace key={call.command} call={call} state={state} />
-                  ))}
-                </Trace>
-              )}
-              {turn.text && <p>{turn.text}</p>}
-            </MessageContent>
-          </Message>
-        </>
-      )}
+      <Message align="end">
+        <MessageContent>
+          <Bubble align="end" variant="muted">
+            <BubbleContent>{question}</BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </Message>
+      <Message>
+        <MessageContent className="gap-4" aria-busy={turn.playing}>
+          {turn.tools.length > 0 && (
+            <Trace>
+              {turn.tools.map(({ call, state }) => (
+                <ToolTrace key={call.command} call={call} state={state} />
+              ))}
+            </Trace>
+          )}
+          {turn.text && <p>{turn.text}</p>}
+        </MessageContent>
+      </Message>
       {!turn.playing && (
         <Button
           variant="outline"
           size="sm"
-          className="mt-auto self-start"
-          onClick={turn.sent ? turn.reset : turn.send}
+          className="mt-auto self-start rounded-full px-3 text-sm"
+          onClick={turn.send}
         >
-          {turn.sent ? "Reset" : "Send message"}
+          Replay
         </Button>
       )}
     </div>
