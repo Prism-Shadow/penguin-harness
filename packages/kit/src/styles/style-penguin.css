@@ -2325,11 +2325,11 @@
   }
 
   .pk-file-upload-overlay-variant-veil {
-    @apply bg-background/80 p-6;
+    @apply bg-background/80 p-3;
   }
 
   .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-card {
-    @apply border-input bg-card gap-1.5 rounded-xl border-2 border-dashed px-10 py-8 text-center shadow-sm;
+    @apply border-input bg-card size-full justify-center gap-1.5 rounded-xl border-2 border-dashed px-6 py-8 text-center;
   }
 
   .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-icon {
@@ -2345,11 +2345,11 @@
   }
 
   .pk-file-upload-overlay-variant-frame {
-    @apply border-ring bg-ring/5 rounded-[inherit] border-2 border-dashed p-3;
+    @apply border-muted-foreground/40 rounded-[inherit] border-2 border-dashed p-3;
   }
 
   .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-card {
-    @apply bg-popover flex-row gap-2 rounded-md border px-3 py-1.5 text-xs font-medium shadow-sm;
+    @apply bg-popover flex-row gap-2 rounded-md border px-3 py-1.5 text-xs font-medium;
   }
 
   .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-icon {
