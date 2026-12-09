@@ -59,7 +59,8 @@ Agent 的一轮工作大多是工具调用：读取、搜索、命令、编辑�
 |---|---|---|
 | 命令，完成 | Ran `{command}` | 运行了 `{command}` |
 | 命令，运行中 | Running `{command}` | 正在运行 `{command}` |
-| 命令，失败 | Failed to run `{command}` | 运行 `{command}` 失败 |
+| 命令，运行后失败 | Ran `{command}` · {outcome} (1 failed) | 运行了 `{command}` · {outcome}（1 个失败） |
+| 命令，无法启动 | Couldn’t run `{command}` | 无法运行 `{command}` |
 | 读取，合并 | Read {count} files | 读取了 {count} 个文件 |
 | 搜索，合并 | Searched {count} times | 搜索了 {count} 次 |
 | 编辑 | Edited `{path}` | 编辑了 `{path}` |

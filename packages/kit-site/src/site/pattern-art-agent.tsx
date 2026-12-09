@@ -506,11 +506,18 @@ const subagentArt: Record<string, () => React.ReactNode> = {
   ),
   "subagent-approval-named": () => <SubagentApproval />,
   "subagent-approval-anonymous": () => <SubagentApproval named={false} />,
-  "subagent-cost-per-row": () => (
-    <div className="bg-card ring-foreground/10 w-full rounded-xl p-2 ring-1">
-      <AgentTree />
-    </div>
-  ),
+  "subagent-cost-per-row": function SubagentCostPerRow() {
+    const t = useT()
+    return (
+      <div className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1">
+        <AgentTree />
+        <span className="text-muted-foreground mt-1 flex justify-between border-t px-2 pt-2 text-xs">
+          <span>{t("Total", "合计")}</span>
+          <span className="tabular-nums">$1.64</span>
+        </span>
+      </div>
+    )
+  },
   "subagent-cost-total": function SubagentCostTotal() {
     const t = useT()
     return (
@@ -759,8 +766,8 @@ const reasoningArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     const thinking = useThinking()
     const more = t(
-      "The refresh lives in refresh.ts and the check in session.ts, so moving it means changing the order in the middleware chain.",
-      "刷新在 refresh.ts 里，检查在 session.ts 里，所以要调整中间件链里的顺序。"
+      "The refresh and the check live in two separate middlewares, so moving it means changing their order in the chain.",
+      "刷新和检查分别在两个中间件里，所以要调整它们在链里的顺序。"
     )
     const answer = useAnswer()
     return (
@@ -799,7 +806,8 @@ const reasoningArt: Record<string, () => React.ReactNode> = {
 function Marker({ n }: { n: number }) {
   return (
     <Citation index={n}>
-      <CitationTrigger tabIndex={-1} />
+      {/* On the picture's muted stage the chip takes the page's surface, so the marker still reads. */}
+      <CitationTrigger tabIndex={-1} className="bg-background text-foreground ring-foreground/10 ring-1" />
     </Citation>
   )
 }
@@ -879,7 +887,7 @@ const citationArt: Record<string, () => React.ReactNode> = {
     return (
       <p className="w-full text-sm leading-6 text-pretty">
         {t("The token lives for 15 minutes, set in ", "令牌的有效期是 15 分钟，在 ")}
-        <code className={mono}>src/auth/token.ts:12</code>
+        <code className={cn(mono, "decoration-foreground/40 underline underline-offset-2")}>src/auth/token.ts:12</code>
         {t(".", " 里设置。")}
       </p>
     )
@@ -998,7 +1006,7 @@ const verificationArt: Record<string, () => React.ReactNode> = {
   "verify-claim": function VerifyClaim() {
     const t = useT()
     return (
-      <p className="w-full text-sm text-pretty">
+      <p className="w-full text-sm text-pretty break-keep">
         {t("Expired tokens now refresh before the check. I’ve verified that everything works.", "过期的令牌现在会先刷新再检查。我已经验证过，一切正常。")}
       </p>
     )
@@ -1034,7 +1042,7 @@ function Question({ pins = false, className }: { pins?: boolean; className?: str
           {pins ? <Pin n={2} className="top-3 -left-12" /> : null}
           <QuestionnaireChoice value="postgres" defaultChecked>
             Postgres
-            <QuestionnaireChoiceDescription>
+            <QuestionnaireChoiceDescription className="break-keep">
               {t("As in ", "与 ")}
               <code className={mono}>docker-compose.yml</code>
               {t("", " 一致")}
@@ -1050,9 +1058,9 @@ function Question({ pins = false, className }: { pins?: boolean; className?: str
           </span>
         </QuestionnaireChoices>
       </QuestionnaireItem>
-      <QuestionnaireActions className="items-center">
-        {pins ? <Pin n={4} className="static" /> : null}
-        <QuestionnaireSkip>{t("Skip, use Postgres", "跳过，用 Postgres")}</QuestionnaireSkip>
+      <QuestionnaireActions className="relative flex-wrap items-center">
+        {pins ? <Pin n={4} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
+        <QuestionnaireSkip className="whitespace-nowrap">{t("Skip, use Postgres", "跳过，用 Postgres")}</QuestionnaireSkip>
         <QuestionnaireSubmit>{t("Continue", "继续")}</QuestionnaireSubmit>
       </QuestionnaireActions>
     </Questionnaire>
@@ -1073,10 +1081,16 @@ const askingArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <div className="bg-card ring-foreground/10 flex w-full flex-col gap-3 rounded-xl p-4 text-sm ring-1">
-        <span className="font-medium">{t("How would you like me to proceed?", "你希望我接下来怎么做？")}</span>
-        <Textarea className="min-h-16" tabIndex={-1} readOnly />
+        <span className="flex flex-col gap-1">
+          <span className="font-medium">{t("Which database should the migration run on?", "迁移要在哪个数据库上运行？")}</span>
+          <span className="text-muted-foreground">
+            <code className={mono}>DATABASE_URL</code>
+            {t(" isn’t set, so I can’t tell.", " 没有设置，我无法判断。")}
+          </span>
+        </span>
+        <Textarea className="min-h-16 resize-none" tabIndex={-1} readOnly />
         <span className="flex justify-end">
-          <Button size="sm" tabIndex={-1}>
+          <Button size="sm" className="rounded-full px-3" tabIndex={-1}>
             {t("Send", "发送")}
           </Button>
         </span>
@@ -1094,22 +1108,13 @@ const askingArt: Record<string, () => React.ReactNode> = {
   },
   "ask-dialog": function AskDialog() {
     const t = useT()
+    // The same question as the Do, in a dialog over the conversation it is about.
     return (
-      <div className="bg-card relative w-full overflow-hidden rounded-lg border p-3">
-        <div className="flex flex-col gap-2" aria-hidden="true">
-          <p className="text-sm">{t("The migration is ready to run.", "迁移已经可以运行了。")}</p>
-          <Line className="w-4/5" />
-          <Line className="w-3/5" />
-          <Line className="w-2/3" />
-        </div>
+      <div className="bg-card relative flex w-full flex-col gap-3 overflow-hidden rounded-lg border p-3">
+        <p className="text-sm">{t("The migration is ready to run.", "迁移已经可以运行了。")}</p>
         <span className={scrim} />
-        {/* The same question as the Do, moved into a dialog that covers the conversation. */}
-        <div className="absolute inset-x-5 top-2">
-          <Question className={dialogSurface} />
-        </div>
-        <div className="invisible px-2 pt-3 pb-6" aria-hidden="true">
-          <Question />
-        </div>
+        <Question className={cn(dialogSurface, "relative mx-2")} />
+        <Line className="w-3/5" />
       </div>
     )
   },
@@ -1240,13 +1245,14 @@ const feedbackArt: Record<string, () => React.ReactNode> = {
   ),
   "feedback-reason-form": function FeedbackReasonForm() {
     const t = useT()
+    // The dialog sits in the flow, over the scrim; the conversation shows dimmed above and below it.
     return (
-      <div className="bg-card relative min-h-64 w-full overflow-hidden rounded-lg border p-3">
+      <div className="bg-card relative flex w-full flex-col gap-3 overflow-hidden rounded-lg border p-3">
         <Answer rated="down" />
         <span className={scrim} />
-        <div className={cn(dialogSurface, "absolute inset-x-4 top-6 flex flex-col gap-2 rounded-xl p-3 text-sm")}>
+        <div className={cn(dialogSurface, "relative mx-3 flex flex-col gap-2 rounded-xl p-3 text-sm")}>
           <span className="font-medium">{t("Tell us what went wrong", "告诉我们哪里出了问题")}</span>
-          <Textarea className="min-h-14" placeholder={t("Required", "必填")} tabIndex={-1} readOnly />
+          <Textarea className="min-h-14 resize-none" placeholder={t("Required", "必填")} tabIndex={-1} readOnly />
           <span className="flex justify-end gap-1.5">
             <Button size="sm" variant="outline" tabIndex={-1}>
               {t("Cancel", "取消")}
@@ -1256,6 +1262,7 @@ const feedbackArt: Record<string, () => React.ReactNode> = {
             </Button>
           </span>
         </div>
+        <Line className="w-3/5" />
       </div>
     )
   },

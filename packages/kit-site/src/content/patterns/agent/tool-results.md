@@ -59,7 +59,8 @@ Cards:
 |---|---|---|
 | Command, done | Ran `{command}` | 运行了 `{command}` |
 | Command, running | Running `{command}` | 正在运行 `{command}` |
-| Command, failed | Failed to run `{command}` | 运行 `{command}` 失败 |
+| Command, ran and failed | Ran `{command}` · {outcome} (1 failed) | 运行了 `{command}` · {outcome}（1 个失败） |
+| Command, couldn’t start | Couldn’t run `{command}` | 无法运行 `{command}` |
 | Reads, folded | Read {count} files | 读取了 {count} 个文件 |
 | Search, folded | Searched {count} times | 搜索了 {count} 次 |
 | Edit | Edited `{path}` | 编辑了 `{path}` |

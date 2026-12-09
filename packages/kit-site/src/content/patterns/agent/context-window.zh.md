@@ -63,7 +63,7 @@ AG-UI 没有压缩事件：把它当作一个步骤或一项活动上报，并�
 | 用量指示，将满 | Compacts at 95% | 达到 95% 时压缩 |
 | 用量指示，不会压缩 | The next turn may not fit | 下一轮可能放不下 |
 | 运行中 | Compacting the context | 正在压缩上下文 |
-| 完成 | Compacted the context · `{before} → {after} tokens` | 已压缩上下文 · `{before} → {after} Token` |
+| 完成 | Compacted the context {before} → {after} tokens | 已压缩上下文 {before} → {after} Token |
 | 失败 | Couldn’t compact the context | 上下文压缩失败 |
 | 分组 | Pinned / Kept / Summarized / Dropped | 已固定 / 原样保留 / 已概括 / 已丢弃 |
 | 固定 | Pin to context | 固定到上下文 |

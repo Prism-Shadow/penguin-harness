@@ -63,7 +63,7 @@ Pinning:
 | Meter, filling | Compacts at 95% | 达到 95% 时压缩 |
 | Meter, no compaction | The next turn may not fit | 下一轮可能放不下 |
 | Running | Compacting the context | 正在压缩上下文 |
-| Done | Compacted the context · `{before} → {after} tokens` | 已压缩上下文 · `{before} → {after} Token` |
+| Done | Compacted the context {before} → {after} tokens | 已压缩上下文 {before} → {after} Token |
 | Failed | Couldn’t compact the context | 上下文压缩失败 |
 | Groups | Pinned / Kept / Summarized / Dropped | 已固定 / 原样保留 / 已概括 / 已丢弃 |
 | Pin | Pin to context | 固定到上下文 |

@@ -22,7 +22,7 @@ The person can copy a response, rate it, ask for another version, or edit their 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
 | Idle | `RUN_FINISHED` | Copy, Good response, Bad response, Retry, under the response | — |
-| Rated | none: the client records it and sends it on (the draft `META_EVENT`, `metaType` `thumbs_up` / `thumbs_down`) | The thumb is pressed; after Bad response, a row of reasons to tap, optional | The person presses it again, taps a reason, or moves on |
+| Rated | none: the client records it and sends it on (the draft `META` event, `metaType` `thumbs_up` / `thumbs_down`, with the reason in `payload`) | The thumb is pressed; after Bad response, a row of reasons to tap, optional | The person presses it again, taps a reason, or moves on |
 | Retrying | a new `RUN_STARTED` for the same input | A new version streams in place; the arrows show `2 / 2` | Its `RUN_FINISHED` |
 | Versions | more than one run for one message | `‹ 2 / 3 ›` in the footer | — |
 | Branched | a new `RUN_STARTED` with `parentRunId`, from the edited message | A new branch from that message; the message shows `‹ 2 / 2 ›` | — |

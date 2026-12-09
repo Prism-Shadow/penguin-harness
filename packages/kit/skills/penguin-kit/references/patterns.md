@@ -555,7 +555,7 @@ Pinning:
 | Meter, filling | Compacts at 95% | 达到 95% 时压缩 |
 | Meter, no compaction | The next turn may not fit | 下一轮可能放不下 |
 | Running | Compacting the context | 正在压缩上下文 |
-| Done | Compacted the context · `{before} → {after} tokens` | 已压缩上下文 · `{before} → {after} Token` |
+| Done | Compacted the context {before} → {after} tokens | 已压缩上下文 {before} → {after} Token |
 | Failed | Couldn’t compact the context | 上下文压缩失败 |
 | Groups | Pinned / Kept / Summarized / Dropped | 已固定 / 原样保留 / 已概括 / 已丢弃 |
 | Pin | Pin to context | 固定到上下文 |
@@ -572,10 +572,10 @@ Pinning:
 
 Group: Agent. Show which agent did what, and bring each one’s questions to the person.
 
-1. Who started whom
-2. A collapsed row shows what waits inside it
-3. The cost of each agent
-4. The approval names the agent that asks
+1. Tree
+2. Rolled-up status
+3. Cost per agent
+4. Who asks
 
 ### Guidelines
 
@@ -698,9 +698,9 @@ Attribution and cost:
 
 Group: Agent. Show each call as one line, and draw a card only when the person acts on it.
 
-1. Calls of one kind fold into one line
-2. A failed call stays open, with its output
-3. A card, only for a result the person acts on
+1. Folded calls
+2. Failed call, open
+3. Result card
 
 ### Guidelines
 
@@ -798,7 +798,8 @@ Cards:
 |---|---|---|
 | Command, done | Ran `{command}` | 运行了 `{command}` |
 | Command, running | Running `{command}` | 正在运行 `{command}` |
-| Command, failed | Failed to run `{command}` | 运行 `{command}` 失败 |
+| Command, ran and failed | Ran `{command}` · {outcome} (1 failed) | 运行了 `{command}` · {outcome}（1 个失败） |
+| Command, couldn’t start | Couldn’t run `{command}` | 无法运行 `{command}` |
 | Reads, folded | Read {count} files | 读取了 {count} 个文件 |
 | Search, folded | Searched {count} times | 搜索了 {count} 次 |
 | Edit | Edited `{path}` | 编辑了 `{path}` |
@@ -818,9 +819,8 @@ Group: Agent. Stream the thinking in muted text, and fold it to one line when th
 
 ### Guidelines
 
-- Stream the thinking in muted text under a live “Thinking” line.
+- Stream the thinking muted and indented under a live “Thinking” line.
 - Fold it when the answer starts, to “Thought for 12s”.
-- Keep the thinking muted and indented, never in the answer’s style.
 - When the model doesn’t share its thinking, say so instead of opening to nothing.
 
 ### Do and don’t
@@ -909,10 +909,10 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events). The `THINKI
 
 Group: Agent. Tie each claim to where it came from: a file and line, or a page.
 
-1. The marker, right after the claim
-2. Code: the file and line
-3. A page: its title and site
-4. Every source, numbered as in the text
+1. Marker
+2. File and line
+3. Page title and site
+4. Source list
 
 ### Guidelines
 
@@ -1004,12 +1004,12 @@ AG-UI has no citation event: send sources with the message, or as an activity th
 
 ## Verification
 
-Group: Agent. End the work by saying what was checked, what was assumed and what was skipped.
+Group: Agent. Close the work with what was checked, assumed and skipped.
 
-1. What was checked, with the command and its result
-2. What was assumed, and what it rests on
-3. What was skipped, and why
-4. The skipped check, offered as the next step
+1. Verified
+2. Assumed
+3. Skipped
+4. Next step
 
 ### Guidelines
 
@@ -1105,10 +1105,10 @@ The summary itself streams as the last `TEXT_MESSAGE_START` … `TEXT_MESSAGE_EN
 
 Group: Agent. Ask only what blocks the work, as choices the agent can act on.
 
-1. Why it blocks the work
-2. Choices, the likely one first
-3. Room for another answer
-4. What skipping does
+1. Why it blocks
+2. Choices
+3. Another answer
+4. Skip
 
 ### Guidelines
 
@@ -1209,9 +1209,9 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
 
 Group: Agent. Let the person rate, retry or branch a response without losing the one they had.
 
-1. Edit a message to branch from it
-2. Copy, rate and retry, under the response
-3. Earlier versions stay one click away
+1. Edit to branch
+2. Response actions
+3. Versions
 
 ### Guidelines
 
@@ -1271,7 +1271,7 @@ The person can copy a response, rate it, ask for another version, or edit their 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
 | Idle | `RUN_FINISHED` | Copy, Good response, Bad response, Retry, under the response | — |
-| Rated | none: the client records it and sends it on (the draft `META_EVENT`, `metaType` `thumbs_up` / `thumbs_down`) | The thumb is pressed; after Bad response, a row of reasons to tap, optional | The person presses it again, taps a reason, or moves on |
+| Rated | none: the client records it and sends it on (the draft `META` event, `metaType` `thumbs_up` / `thumbs_down`, with the reason in `payload`) | The thumb is pressed; after Bad response, a row of reasons to tap, optional | The person presses it again, taps a reason, or moves on |
 | Retrying | a new `RUN_STARTED` for the same input | A new version streams in place; the arrows show `2 / 2` | Its `RUN_FINISHED` |
 | Versions | more than one run for one message | `‹ 2 / 3 ›` in the footer | — |
 | Branched | a new `RUN_STARTED` with `parentRunId`, from the edited message | A new branch from that message; the message shows `‹ 2 / 2 ›` | — |

@@ -389,7 +389,7 @@ When to use which component and how a flow behaves (which surface, which notific
 - **Tool results** ([tool-results](references/patterns.md#tool-results)): Show each call as one line, and draw a card only when the person acts on it.
 - **Reasoning** ([reasoning](references/patterns.md#reasoning)): Stream the thinking in muted text, and fold it to one line when the answer starts.
 - **Citations** ([citations](references/patterns.md#citations)): Tie each claim to where it came from: a file and line, or a page.
-- **Verification** ([verification](references/patterns.md#verification)): End the work by saying what was checked, what was assumed and what was skipped.
+- **Verification** ([verification](references/patterns.md#verification)): Close the work with what was checked, assumed and skipped.
 - **Asking the user** ([asking-the-user](references/patterns.md#asking-the-user)): Ask only what blocks the work, as choices the agent can act on.
 - **Feedback** ([response-feedback](references/patterns.md#feedback)): Let the person rate, retry or branch a response without losing the one they had.
 <!-- /generated:patterns -->
