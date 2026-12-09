@@ -2123,4 +2123,25 @@
   .pk-dock-resize-handle {
     @apply outline-none after:absolute after:transition-colors hover:after:bg-ring/60 focus-visible:after:bg-ring in-data-[side=bottom]:cursor-row-resize in-data-[side=bottom]:after:inset-x-0 in-data-[side=bottom]:after:top-0 in-data-[side=bottom]:after:h-0.5 in-data-[side=right]:cursor-col-resize in-data-[side=right]:after:inset-y-0 in-data-[side=right]:after:start-0 in-data-[side=right]:after:w-0.5 in-data-resizing:after:bg-ring;
   }
+
+  /* MARK: PageHeader */
+  .pk-page-header {
+    @apply gap-x-4 gap-y-3;
+  }
+
+  .pk-page-header-media {
+    @apply group-data-[size=sm]/page-header:-me-1;
+  }
+
+  .pk-page-header-title {
+    @apply text-pretty wrap-anywhere gap-x-2 gap-y-1 text-xl leading-tight font-semibold group-data-[size=sm]/page-header:text-base group-data-[size=sm]/page-header:leading-snug;
+  }
+
+  .pk-page-header-description {
+    @apply wrap-break-word text-muted-foreground mt-1 text-sm group-data-[size=sm]/page-header:mt-0.5;
+  }
+
+  .pk-page-header-actions {
+    @apply gap-2;
+  }
 }
