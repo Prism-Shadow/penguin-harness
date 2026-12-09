@@ -18,7 +18,8 @@
  *
  * A relative MDX link (`./x`, `x`, `../x`) is resolved against the page's own URL. The real routes
  * come from the `<Route path>` list in src/main.tsx. A route with a parameter is expanded from the
- * files that serve it (see `collections`), and every file under public/ is a route of its own. A
+ * files that serve it (see `collections`), every file under public/ is a route of its own, and so is
+ * every file scripts/lib/agent-docs.mjs generates (/llms.txt, /docs/**.md, /skills.md). A
  * `?query` is ignored. A `#hash` (same page or another page) must name a heading id of the target
  * MDX page, computed with the site's own slugger (src/site/slug.ts); a hash on a non-MDX page is
  * not checked. Exits 1 when any link misses, printing `file:line: target`.
@@ -28,6 +29,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createSlugger } from "../src/site/slug.ts";
+import { agentFiles } from "./lib/agent-docs.mjs";
 
 const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const src = path.join(site, "src");
@@ -43,6 +45,9 @@ const collections = {
   "/docs/components/:name": names(path.join(src, "content/components"), ".mdx").filter((n) => !n.endsWith(".zh")),
   "/docs/:slug": names(path.join(src, "content/docs"), ".mdx").filter((n) => n !== "index" && !n.endsWith(".zh")),
   "/stress/:name": names(path.join(src, "stress"), ".tsx"),
+  "/blocks/:category": ["dashboard", "settings", "lists", "files", "chat", "auth"],
+  "/view/blocks/:name": names(path.join(src, "blocks"), ".tsx"),
+  "/charts/:type": [...new Set(names(path.join(src, "charts"), ".tsx").map((n) => n.split("-")[0]))],
   "/view/:name": names(path.join(src, "examples"), ".tsx"),
 };
 
@@ -72,6 +77,8 @@ const walk = (dir, out = []) => {
 };
 const pub = path.join(site, "public");
 for (const f of walk(pub)) routes.add("/" + path.relative(pub, f).split(path.sep).join("/"));
+// The machine-readable docs the build emits (llms.txt, the .md pages, skills.md) are routes too.
+for (const f of (await agentFiles()).keys()) routes.add(`/${f}`);
 
 const files = [
   ...walk(path.join(src, "content")).filter((f) => f.endsWith(".mdx")),

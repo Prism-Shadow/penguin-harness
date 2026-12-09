@@ -1,0 +1,29 @@
+---
+title: llms.txt
+titleZh: llms.txt
+description: Every page of these docs as Markdown, for coding agents and LLM tools.
+order: 5
+---
+
+The site serves its docs to machines as well as people, as [llmstxt.org](https://llmstxt.org) describes and as ui.shadcn.com and ui.lobehub.com do.
+
+| URL | Holds |
+|---|---|
+| [/llms.txt](/llms.txt) | The index: every page with its description and outline, grouped like the sidebar |
+| [/llms-full.txt](/llms-full.txt) | Every page in one file |
+| `/docs/components/<slug>.md` | One page as Markdown, with each example's source where the page shows its preview |
+| [/skills.md](/skills.md) | The agent skill ([Skills](/docs/skills)) |
+
+Every page also has **Copy Page** beside its title, which copies the same Markdown, and a menu to view it or open it in ChatGPT or Claude.
+
+## How it is made
+
+The files are built from the MDX at build time, so a new page appears in them without being registered. A page with a Chinese version also has `<route>.zh.md`.
+
+## Use it
+
+Point an agent at the index and let it fetch what it needs:
+
+```text
+Read /llms.txt on the Penguin Kit site. Before using a component, fetch its .md page and follow its usage exactly.
+```

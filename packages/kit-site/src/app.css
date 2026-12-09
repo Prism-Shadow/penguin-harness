@@ -81,9 +81,22 @@
     @apply border-b-0;
   }
 
-  /* The stage is the canvas, so a demo's Card keeps its sheet against it. */
+  /* The stage is the canvas, so a demo's Card keeps its sheet against it. With its source under
+     it (ui.shadcn.com's preview), the frame draws the one border round both. */
   .kit-preview-stage {
     @apply bg-background rounded-xl border;
+  }
+  .kit-preview-frame {
+    @apply overflow-hidden rounded-xl border;
+  }
+  .kit-preview-frame > .kit-preview-stage {
+    @apply rounded-none border-0;
+  }
+  .kit-preview-code {
+    @apply relative border-t;
+  }
+  .kit-preview-code .kit-code-plain {
+    @apply rounded-none border-0;
   }
 
   .kit-code-plain {

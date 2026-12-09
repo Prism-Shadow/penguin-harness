@@ -1,0 +1,30 @@
+# AGENTS.md
+
+Guidance for coding agents that use or change `@prismshadow/penguin-kit`.
+
+## Using the kit
+
+Read [skills/penguin-kit/SKILL.md](skills/penguin-kit/SKILL.md) before writing UI with the kit. It holds the setup, the API conventions (shadcn/ui names on Base UI: `render`, not `asChild`), the kit defaults that differ from shadcn/ui, the design rules and a catalogue of every component, with one reference file per component group. The kit site serves the same skill at `/skills.md`, every page as Markdown at `/docs/components/<slug>.md`, and an index at `/llms.txt`.
+
+To install the skill for an agent outside this repo, copy `skills/penguin-kit/` into the agent's skills folder (`.claude/skills/`, `.agents/skills/`).
+
+## Changing the kit
+
+| Path | What it is |
+|---|---|
+| `src/components/<name>.tsx` | One component family; parts exported flat |
+| `src/styles/style-penguin.css` | The look of every component (`.pk-<component>` blocks) |
+| `src/styles/tokens.css` | Design tokens |
+| `DESIGN.md` | The design language; reviewers check screenshots against it |
+| `../kit-site/src/content/components/<name>.mdx`, `../kit-site/src/examples/<name>-<example>.tsx` | The component's page and demos |
+| `skills/penguin-kit/` | The agent skill, generated from the pages: do not edit `references/` or the `generated` blocks of `SKILL.md` by hand |
+
+The API contract is `docs/ui-rewrite/api-spec.md` at the repo root. After changing a component, its page or DESIGN.md:
+
+```bash
+pnpm --filter @prismshadow/penguin-kit typecheck
+pnpm --filter @prismshadow/penguin-kit test
+pnpm --filter @prismshadow/penguin-kit-site gen:skill        # regenerate the skill
+pnpm --filter @prismshadow/penguin-kit-site check:skill      # fails when the skill is stale
+pnpm --filter @prismshadow/penguin-kit-site check:snippets   # typechecks every snippet, the skill's included
+```
