@@ -337,7 +337,7 @@ Connect machine is greyed out, and nothing says why.
 The rule stays above the field while typing.
 **Don’t**
 
-The rule was only a placeholder, so with a value typed it is gone.
+The rule was only a placeholder; it went at the first key, and the person typed a name the field rejects.
 
 ### Related
 
@@ -657,7 +657,7 @@ One machine failed; the other two still show.
 One failed part takes the whole page down.
 **Do**
 
-The message waits and says when it will go.
+Once back online, the queued message goes on its own.
 **Don’t**
 
 The message failed, and nothing will send it again.
@@ -768,7 +768,7 @@ Group: General. Say why a control is off, and show what can’t change as text.
 The line under it says how to change the model.
 **Don’t**
 
-The control is grey, and nothing says why.
+The control is grey and nothing says why, so the person has to ask.
 **Do**
 
 The ID reads at full contrast.
@@ -1543,7 +1543,7 @@ The agent’s reply looks like the person’s own message.
 The person sees which files they changed, which the agent did, and which both did.
 **Don’t**
 
-The person’s edit and the agent’s look the same.
+Nothing marks whose edit is whose, so undoing the agent also undid the person’s `config.ts`.
 **Do**
 
 The history names the agent beside the person who committed.
@@ -1748,12 +1748,6 @@ The person reads what happened.
 **Don’t**
 
 The person reads the tool’s internal name and its JSON.
-**Do**
-
-The failure is open, with the test that failed.
-**Don’t**
-
-Only a red mark says something went wrong.
 **Do**
 
 The edit is easy to find after six reads.
@@ -1993,10 +1987,10 @@ Group: Agent. Let the person choose how much the agent does without asking, and 
 
 **Do**
 
-The person sees the mode before they send.
+The person sees “Allow all” is still on before they send.
 **Don’t**
 
-The mode is only in settings, so the person has to remember it.
+Nothing shows the mode, so `rm -rf` ran without asking.
 **Do**
 
 One blocked call can be allowed once.
@@ -2122,7 +2116,7 @@ The person picks how the agent runs once approved.
 The person reads only what changed.
 **Don’t**
 
-The person has to read the whole plan again.
+Nothing marks what changed, so the person asked again for what step 2 already does.
 **Do**
 
 The person sees which step the agent is on.
@@ -2696,7 +2690,7 @@ Nothing names who asks, so the person stopped the Test runner, not the Migrator.
 The person sees the Fixer cost the most.
 **Don’t**
 
-The total doesn’t say which agent spent it.
+With only a total, the person stopped the Researcher, and the Fixer kept spending.
 
 ### Related
 
@@ -3421,7 +3415,7 @@ A dialog stops the person to tell them a number.
 The person sees Bash costs more than reading files.
 **Don’t**
 
-A total alone gives the person nothing to cut.
+With only a total, the person guessed and cut file reads, not Bash.
 
 ### Related
 

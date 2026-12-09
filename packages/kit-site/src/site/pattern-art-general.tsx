@@ -69,7 +69,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { dialogSurface, floating, Line, Pin, Rows, scrim, StaticToast, useT } from "./pattern-art"
-import { Composer as AgentComposer } from "./pattern-art-agent/common"
+import { Composer as AgentComposer, UserSays } from "./pattern-art-agent/common"
 
 /**
  * The pictures of the General pattern pages written after the first three (forms, empty states,
@@ -340,7 +340,10 @@ const formsArt: Record<string, () => React.ReactNode> = {
       <Panel bodyClassName="p-3">
         <Field>
           <FieldLabel>{t("Agent ID", "Agent ID")}</FieldLabel>
-          <Input defaultValue="review-bot" tabIndex={-1} readOnly lang="en" />
+          {/* The rule left with the first key, so the person typed a name it rejects, and only
+              learns the rule from the error. */}
+          <Input aria-invalid defaultValue="Review Bot" tabIndex={-1} readOnly lang="en" />
+          <FieldError className="break-keep">{t("Use lowercase letters, digits or dashes.", "只能用小写字母、数字或连字符。")}</FieldError>
         </Field>
       </Panel>
     )
@@ -723,7 +726,16 @@ function Sent({ children, note }: { children?: React.ReactNode; note?: React.Rea
   )
 }
 
-function OfflineSession({ banner = true, lost, short }: { banner?: boolean; lost?: boolean; short?: boolean }) {
+function OfflineSession({
+  banner = true,
+  lost,
+  delivered,
+}: {
+  banner?: boolean
+  lost?: boolean
+  /** Back online: the queued message has gone out on its own and the agent has answered it. */
+  delivered?: boolean
+}) {
   const t = useT()
   return (
     <Panel>
@@ -731,7 +743,7 @@ function OfflineSession({ banner = true, lost, short }: { banner?: boolean; lost
         <AlertBanner variant="warning">
           <WifiOffIcon />
           <AlertDescription className="break-keep">
-            {short ? t("You’re offline.", "你已离线。") : t("You’re offline. Messages you send now are queued and sent when you reconnect.", "你已离线。现在发送的消息会先排队，重新连接后再发出。")}
+            {t("You’re offline. Messages you send now are queued and sent when you reconnect.", "你已离线。现在发送的消息会先排队，重新连接后再发出。")}
           </AlertDescription>
         </AlertBanner>
       ) : null}
@@ -748,6 +760,11 @@ function OfflineSession({ banner = true, lost, short }: { banner?: boolean; lost
           >
             {t("Open a pull request for it", "为它开一个 PR")}
           </Sent>
+        ) : delivered ? (
+          <>
+            <Sent>{t("Open a pull request for it", "为它开一个 PR")}</Sent>
+            <span className="text-sm text-pretty">{t("Opened #482.", "已开 #482。")}</span>
+          </>
         ) : (
           <Sent
             note={
@@ -891,7 +908,7 @@ const degradedArt: Record<string, () => React.ReactNode> = {
       </Panel>
     )
   },
-  "degraded-queued": () => <OfflineSession short />,
+  "degraded-queued": () => <OfflineSession banner={false} delivered />,
   "degraded-lost": () => <OfflineSession banner={false} lost />,
   "degraded-cause": () => <ProviderSessions banner="named" />,
   "degraded-vague": () => <ProviderSessions banner="vague" />,
@@ -966,11 +983,18 @@ const disabledArt: Record<string, () => React.ReactNode> = {
       <ModelRow />
     </Panel>
   ),
-  "disabled-no-reason": () => (
-    <Panel bodyClassName="p-3">
-      <ModelRow reason={false} />
-    </Panel>
-  ),
+  // What a grey control with no reason leads to: the person has to stop and ask.
+  "disabled-no-reason": function DisabledNoReason() {
+    const t = useT()
+    return (
+      <div className="flex w-full flex-col gap-3 text-sm">
+        <Panel bodyClassName="p-3">
+          <ModelRow reason={false} />
+        </Panel>
+        <UserSays>{t("Why can’t I change the model?", "为什么换不了模型？")}</UserSays>
+      </div>
+    )
+  },
   "readonly-text": function ReadonlyText() {
     const t = useT()
     return (

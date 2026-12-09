@@ -25,6 +25,6 @@ describe("PermissionRuleExample", () => {
     expect(zh).toContain("匹配：")
     expect(zh).not.toContain("匹配:")
     const en = renderToStaticMarkup(<PermissionRuleExample>git push</PermissionRuleExample>)
-    expect(en).toContain("Doesn&#x27;t match:")
+    expect(en).toContain("Doesn’t match:")
   })
 })

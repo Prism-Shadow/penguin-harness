@@ -2,7 +2,7 @@ import { CheckIcon, ChevronDownIcon, ShieldCheckIcon, ShieldIcon, ShieldOffIcon,
 import { Button, cn, Kbd, PromptInputButton, Tool, ToolHeader, ToolTitle } from "@prismshadow/penguin-kit"
 
 import { floating, Line } from "../pattern-art"
-import { AgentSays, C, Composer, Pane, StateStage, useT } from "./common"
+import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./common"
 
 /* Permission modes: the mode beside the composer, auto-review's decisions in the conversation,
    and the list to check them later. */
@@ -249,8 +249,27 @@ export function ModesHero() {
 }
 
 export const modesArt = {
-  "modes-visible": () => <Composer tools={<ModeButton />} />,
-  "modes-hidden": () => <Composer />,
+  "modes-visible": function ModesVisible() {
+    const t = useT()
+    return <Composer text={t("Clean up the build", "清理一下构建产物")} tools={<ModeButton all />} />
+  },
+  "modes-hidden": function ModesHidden() {
+    const t = useT()
+    return (
+      <div className="flex w-full flex-col gap-3 text-sm">
+        <UserSays>{t("Clean up the build", "清理一下构建产物")}</UserSays>
+        <Tool state="output-available">
+          <ToolHeader>
+            <ToolTitle>
+              {t("Ran", "运行了")} <C>rm -rf dist node_modules</C>
+            </ToolTitle>
+          </ToolHeader>
+        </Tool>
+        <Outcome>{t("Deleted 1,204 files. Nothing asked first.", "删除了 1,204 个文件，事先没有询问。")}</Outcome>
+        <Composer />
+      </div>
+    )
+  },
   "modes-block-once": () => (
     <div className="flex w-full flex-col gap-3 text-sm">
       <BlockedCall />

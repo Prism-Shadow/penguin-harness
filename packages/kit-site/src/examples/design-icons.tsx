@@ -30,7 +30,7 @@ export function DesignIcons() {
           </Tooltip>
         </div>
         <figcaption className="text-muted-foreground text-xs tabular-nums">
-          16px · controls
+          Lucide · 16px · controls
         </figcaption>
       </figure>
       <figure className="flex flex-col gap-2">
@@ -41,7 +41,7 @@ export function DesignIcons() {
           <span className="text-muted-foreground">main</span>
         </div>
         <figcaption className="text-muted-foreground text-xs tabular-nums">
-          14px · dense row
+          Lucide · 14px · dense row
         </figcaption>
       </figure>
     </div>
