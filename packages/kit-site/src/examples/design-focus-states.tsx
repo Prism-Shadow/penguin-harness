@@ -33,7 +33,7 @@ export function DesignFocusStates() {
         <figcaption className="text-muted-foreground text-xs">Control</figcaption>
       </figure>
       <figure className="flex flex-col items-start gap-3">
-        <Input aria-label="Branch" defaultValue="design/guidelines" tabIndex={-1} className={fieldFocus} />
+        <Input aria-label="Branch" defaultValue="fix/refresh" tabIndex={-1} className={fieldFocus} />
         <Zoom>
           <Input tabIndex={-1} className={`w-40 ${fieldFocus}`} />
         </Zoom>

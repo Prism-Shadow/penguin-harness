@@ -25,13 +25,15 @@ export function DesignWritingUseful() {
           <ItemDescription>Done · 12:40</ItemDescription>
         </ItemContent>
         <ItemActions>
-          <Button variant="outline" size="sm" onClick={() => toast("Archived")}>
+          <Button variant="outline" size="sm" onClick={() => toast("Archived “Nightly dependency audit”")}>
             Archive
           </Button>
         </ItemActions>
       </Item>
       {/* The toast the button raises, drawn in place so the pair reads without a click. */}
-      <div className="bg-popover w-fit self-end rounded-2xl px-4 py-3 text-sm font-medium shadow-lg ring-1 ring-foreground/10">Archived</div>
+      <div className="bg-popover w-fit self-end rounded-2xl px-4 py-3 text-sm font-medium shadow-lg ring-1 ring-foreground/10">
+        Archived “Nightly dependency audit”
+      </div>
     </div>
   )
 }
