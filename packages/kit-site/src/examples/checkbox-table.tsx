@@ -58,7 +58,7 @@ export function CheckboxInTable() {
             />
           </TableHead>
           <TableHead>Session</TableHead>
-          <TableHead>Machine</TableHead>
+          <TableHead className="hidden sm:table-cell">Machine</TableHead>
           <TableHead className="text-right">Cost</TableHead>
         </TableRow>
       </TableHeader>
@@ -80,7 +80,7 @@ export function CheckboxInTable() {
               />
             </TableCell>
             <TableCell className="font-medium">{row.name}</TableCell>
-            <TableCell>{row.machine}</TableCell>
+            <TableCell className="hidden sm:table-cell">{row.machine}</TableCell>
             <TableCell className="text-right tabular-nums">{row.cost}</TableCell>
           </TableRow>
         ))}
