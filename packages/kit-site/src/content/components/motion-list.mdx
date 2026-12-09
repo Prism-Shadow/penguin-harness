@@ -12,7 +12,7 @@ Nothing animates on the first render or with reduced motion. Built on [motion](h
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -48,7 +48,7 @@ import { MotionItem, MotionList } from "@prismshadow/penguin-kit"
 </SidebarMenu>
 ```
 
-## Moving between lists
+## Moving Between Lists
 
 To move a row between lists, such as pinning a session, give it the same `layoutId` in both and wrap the lists in `MotionListGroup`. See the [session list block](/blocks/lists).
 
@@ -59,7 +59,7 @@ To move a row between lists, such as pinning a session, give it the same `layout
 </MotionListGroup>
 ```
 
-## Instant changes
+## Instant Changes
 
 Pass `animate={false}` while the user filters by typing, so the list updates without motion.
 
@@ -67,7 +67,7 @@ Pass `animate={false}` while the user filters by typing, so the list updates wit
 <MotionList animate={!filtering}>…</MotionList>
 ```
 
-## Spring presets
+## Spring Presets
 
 For your own `motion` code, pass a preset such as `spring.spatial.default` as the `transition`. Use `spatial` for position and size, `effects` for opacity and color, each in `fast`, `default` and `slow`. See [Motion](/motion) for the values.
 

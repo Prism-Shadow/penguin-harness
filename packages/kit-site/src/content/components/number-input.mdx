@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -54,13 +54,13 @@ NumberInput
     └── NumberInputIncrement
 ```
 
-## Unit and format
+## Unit and Format
 
-For a currency or a percentage, pass `Intl.NumberFormatOptions` as `format`; the box shows and reads it in the page's language. For any other unit, such as "tokens", use `NumberInputUnit`. It isn't part of the value.
+For a currency or a percentage, pass `Intl.NumberFormatOptions` as `format`; the box formats the value, and accepts typed values, in the page's language. For any other unit, such as "tokens", use `NumberInputUnit`. It isn't part of the value.
 
 <ComponentPreview name="number-input-unit" />
 
-## Invalid and disabled
+## Invalid and Disabled
 
 Show the range in a `FieldDescription` and an error in a `FieldError`, with `aria-invalid` on the input. Pass `allowOutOfRange` to show an error instead of silently clamping typed values.
 

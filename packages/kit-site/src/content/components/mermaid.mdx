@@ -17,7 +17,7 @@ Every Mermaid diagram type works. A diagram wider than its container scrolls sid
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -28,6 +28,8 @@ import { Mermaid } from "@prismshadow/penguin-kit"
 ```tsx showLineNumbers
 <Mermaid>{"flowchart LR\n  A --> B"}</Mermaid>
 ```
+
+A diagram from a model can't run scripts or add links; `click` directives are ignored.
 
 ## Examples
 
@@ -57,7 +59,6 @@ Source that Mermaid can't draw shows with the error, so the author can fix it.
 ## Accessibility
 
 - Screen readers announce the diagram as an image named "Diagram". Pass `aria-label` to name the figure for what it shows; the image inside keeps the name "Diagram".
-- A diagram from a model can't run scripts or add links; `click` directives are ignored.
 
 ## API Reference
 

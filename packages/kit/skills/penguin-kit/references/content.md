@@ -195,6 +195,8 @@ import { Mermaid } from "@prismshadow/penguin-kit"
 <Mermaid>{"flowchart LR\n  A --> B"}</Mermaid>
 ```
 
+A diagram from a model can't run scripts or add links; `click` directives are ignored.
+
 ## Math Formula
 
 Typesets a TeX formula with KaTeX, inline or on its own line.

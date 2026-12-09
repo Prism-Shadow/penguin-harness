@@ -12,7 +12,7 @@ Use `Icon` when a theme should be able to redraw an icon, or when the icon is an
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -30,13 +30,13 @@ import { Icon } from "@prismshadow/penguin-kit"
 
 <ComponentPreview name="icon-size" />
 
-## Icon sets
+## Icon Sets
 
 Wrap part of the page in `IconProvider` to redraw icons by name. Pass only the names you change. The kit's names are listed under [API Reference](#api-reference); a set can add more.
 
 <ComponentPreview name="icon-set" />
 
-## Image icons
+## Image Icons
 
 Pass `src` for an image, such as a plugin's icon. With `variant="mask"`, a one-color SVG takes the text color. If it fails to load, `icon` or `name` shows instead, or the children if there is neither.
 

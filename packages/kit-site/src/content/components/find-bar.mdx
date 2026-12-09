@@ -15,7 +15,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -49,7 +49,7 @@ FindBar
 
 Match case shows when the bar has `onMatchCaseChange`, and close when it has `onClose`.
 
-## How useFind searches
+## How `useFind` Searches
 
 - A match can run across bold text or links (`say **hello** now` matches "hello now"), but never across two paragraphs.
 - Streaming text keeps rendering under an open search, and the bar stays on the same match. Browsers without the CSS Highlight API still count and scroll, without highlights.

@@ -397,7 +397,7 @@ NativeSelect
 └── NativeSelectOption
 ```
 
-#### With groups
+#### With Groups
 
 Use `NativeSelectOptGroup` to organize options into categories.
 
@@ -904,7 +904,7 @@ Files that pass `accept`, `maxSize` and `maxFiles` become the value. Refused fil
 
 ```text
 FileUpload
-├── FileUploadDropzone   (the dashed target), or
-├── FileUploadTrigger    (a button that browses), and/or
-└── FileUploadOverlay    (feedback over a larger region while dragging)
+├── FileUploadDropzone
+├── FileUploadTrigger
+└── FileUploadOverlay
 ```
