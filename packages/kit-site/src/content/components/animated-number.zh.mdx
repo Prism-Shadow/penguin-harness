@@ -6,11 +6,11 @@ base: base
 component: true
 ---
 
-{/* en: sha256:a2e08afd4a80 */}
+{/* en: sha256:3c6e0b553b2e */}
 
 <ComponentPreview name="animated-number-demo" />
 
-第一个值直接出现；之后每次变化都在等宽数字上逐位增减，数字不会抖动。开启减弱动态效果时，每次变化都立即完成。读屏软件只播报最终的值。
+用来展示边看边变的数字，比如会话的费用或 Token 数。第一个值直接出现；之后每次变化都会滚动到新值。
 
 ## 安装 \{#installation\}
 
@@ -31,6 +31,10 @@ import { AnimatedNumber } from "@prismshadow/penguin-kit"
 把 `Intl.NumberFormat` 的选项传给 `format`。其他格式就传入 `formatter` 函数。
 
 <ComponentPreview name="animated-number-format" />
+
+## 无障碍 \{#accessibility\}
+
+数字等宽，滚动时不会抖动。开启减弱动态效果时，每次变化都立即完成。读屏软件只播报最终的值。
 
 ## API 参考 \{#api-reference\}
 

@@ -6,11 +6,11 @@ base: base
 component: true
 ---
 
-{/* en: sha256:48cc77858d36 */}
+{/* en: sha256:28ccff348f87 */}
 
 <ComponentPreview
   name="chart-demo"
-  className="theme-blue [&_.preview]:h-auto [&_.preview]:p-0 [&_.preview]:lg:min-h-[404px] [&_.preview>div]:w-full [&_.preview>div]:border-none [&_.preview>div]:shadow-none"
+  className="[&_.preview]:h-auto [&_.preview]:p-0 [&_.preview]:lg:min-h-[404px] [&_.preview>div]:w-full [&_.preview>div]:border-none [&_.preview>div]:shadow-none"
   hideCode
 />
 
@@ -36,7 +36,7 @@ const data = [
 ]
 
 const config = {
-  value: { label: "Visitors", color: "var(--chart-1)" },
+  value: { label: "Sessions", color: "var(--chart-1)" },
 } satisfies ChartConfig
 
 export function MyChart() {
@@ -67,13 +67,13 @@ pnpm add recharts@3.8.0
 
 ## 第一个图表 \{#your-first-chart\}
 
-我们来搭第一个图表：一个柱状图，加上网格、坐标轴、工具提示和图例。
+先搭一个柱状图，再加上网格、坐标轴、工具提示和图例。
 
 <Steps>
 
 <Step>先定义数据</Step>
 
-下面的数据是每个月的桌面端和移动端用户数。
+每月的会话数，分别来自桌面应用和网页。
 
 <Callout className="mt-4">
 
@@ -83,18 +83,18 @@ pnpm add recharts@3.8.0
 
 ```tsx title="components/example-chart.tsx" showLineNumbers
 const chartData = [
-  { month: "January", desktop: 186, mobile: 80 },
-  { month: "February", desktop: 305, mobile: 200 },
-  { month: "March", desktop: 237, mobile: 120 },
-  { month: "April", desktop: 73, mobile: 190 },
-  { month: "May", desktop: 209, mobile: 130 },
-  { month: "June", desktop: 214, mobile: 140 },
+  { month: "January", desktop: 186, web: 80 },
+  { month: "February", desktop: 305, web: 200 },
+  { month: "March", desktop: 237, web: 120 },
+  { month: "April", desktop: 73, web: 190 },
+  { month: "May", desktop: 209, web: 130 },
+  { month: "June", desktop: 214, web: 140 },
 ]
 ```
 
 <Step>定义图表配置</Step>
 
-图表配置存放图表的设置。给人看的字符串放在这里，比如标签、图标，以及用于主题的颜色 Token。
+配置存放给人看的内容：每个系列的标签、图标和颜色 Token。
 
 ```tsx title="components/example-chart.tsx" showLineNumbers
 import { type ChartConfig } from "@prismshadow/penguin-kit"
@@ -102,20 +102,18 @@ import { type ChartConfig } from "@prismshadow/penguin-kit"
 const chartConfig = {
   desktop: {
     label: "Desktop",
-    color: "#2563eb",
+    color: "var(--chart-1)",
   },
-  mobile: {
-    label: "Mobile",
-    color: "#60a5fa",
+  web: {
+    label: "Web",
+    color: "var(--chart-2)",
   },
 } satisfies ChartConfig
 ```
 
 <Step>搭建图表</Step>
 
-现在可以用 Recharts 组件搭建图表了。
-
-<Callout className="mt-4 bg-amber-50 border-amber-200 dark:bg-amber-950/50 dark:border-amber-950">
+<Callout className="mt-4">
 
 **重要**：记得给 `ChartContainer` 组件设一个 `min-h-[VALUE]`，图表需要它才能响应尺寸变化。
 
@@ -129,8 +127,6 @@ const chartConfig = {
 </Steps>
 
 ### 添加网格 \{#add-a-grid\}
-
-给图表加上网格。
 
 <Steps className="mb-0 pt-2">
 
@@ -147,7 +143,7 @@ import { Bar, BarChart, CartesianGrid } from "recharts"
   <BarChart accessibilityLayer data={chartData}>
     <CartesianGrid vertical={false} />
     <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
   </BarChart>
 </ChartContainer>
 ```
@@ -160,8 +156,6 @@ import { Bar, BarChart, CartesianGrid } from "recharts"
 </Steps>
 
 ### 添加坐标轴 \{#add-an-axis\}
-
-用 `XAxis` 组件给图表加上 x 轴。
 
 <Steps className="mb-0 pt-2">
 
@@ -185,7 +179,7 @@ import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
       tickFormatter={(value) => value.slice(0, 3)}
     />
     <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
   </BarChart>
 </ChartContainer>
 ```
@@ -226,7 +220,7 @@ import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
     />
     <ChartTooltip content={<ChartTooltipContent />} />
     <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
   </BarChart>
 </ChartContainer>
 ```
@@ -235,8 +229,6 @@ import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
   name="chart-example-tooltip"
   previewClassName="h-80"
 />
-
-悬停即可看到工具提示。很简单吧？两个组件，就有了好看的工具提示。
 
 </Steps>
 
@@ -268,7 +260,7 @@ import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
     <ChartTooltip content={<ChartTooltipContent />} />
     <ChartLegend content={<ChartLegendContent />} />
     <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
   </BarChart>
 </ChartContainer>
 ```
@@ -280,19 +272,15 @@ import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
 
 </Steps>
 
-完成，你已经搭好了第一个图表！接下来可以看：
+接下来：
 
-- [主题和颜色](/docs/components/chart#theming)
+- [主题](/docs/components/chart#theming)
 - [工具提示](/docs/components/chart#tooltip)
 - [图例](/docs/components/chart#legend)
 
 ## 图表配置 \{#chart-config\}
 
-图表配置用来定义图表的标签、图标和颜色。
-
-它特意与图表数据分开。
-
-这样不同的图表可以共用配置和颜色 Token。数据或颜色 Token 存放在远端、或者格式不同时，它也能单独使用。
+配置存放每个系列的标签、图标和颜色，与数据分开，所以多个图表可以共用一份配置。
 
 ```tsx showLineNumbers /ChartConfig/
 import { MonitorIcon } from "lucide-react"
@@ -303,45 +291,48 @@ const chartConfig = {
   desktop: {
     label: "Desktop",
     icon: MonitorIcon,
-    // A color like 'hsl(220, 98%, 61%)' or 'var(--color-name)'
     color: "var(--chart-1)",
   },
-  mobile: {
-    label: "Mobile",
-    // OR a theme object with 'light' and 'dark' keys (not both)
-    theme: {
-      light: "#2563eb",
-      dark: "#dc2626",
-    },
+  web: {
+    label: "Web",
+    color: "var(--chart-2)",
   },
 } satisfies ChartConfig
 ```
 
+系列可以用带 `light` 和 `dark` 颜色的 `theme` 对象代替 `color`。图表 Token 本身会随模式切换，所以用色阶的系列不需要它。
+
 ## 主题 \{#theming\}
 
-图表内置主题支持。可以用 CSS 变量（推荐），也可以用任意格式的颜色值，比如 hex、hsl 或 oklch。
+系列使用组件库的图表 Token：`--chart-1` 到 `--chart-5`。它们是一条蓝色色阶，深浅交替，相邻的系列不会混在一起；切换到深色模式时会自动换成对应的色阶。按顺序使用，从 `--chart-1` 开始。
 
 ### CSS 变量 \{#css-variables\}
 
 <Steps className="mb-0 pt-2">
 
-<Step>在 CSS 文件里定义颜色</Step>
+<Step>组件库已定义这些 Token</Step>
 
-```css title="app/globals.css" showLineNumbers
-@layer base {
-  :root {
-    --chart-1: oklch(0.646 0.222 41.116);
-    --chart-2: oklch(0.6 0.118 184.704);
-  }
+不用自己添加，它们随组件库的样式一起提供。只有做自己的主题时才需要覆盖。
 
-  .dark {
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-  }
+```css title="@prismshadow/penguin-kit/styles.css" showLineNumbers
+:root {
+  --chart-1: oklch(0.55 0.15 248);
+  --chart-2: oklch(0.8 0.08 248);
+  --chart-3: oklch(0.68 0.12 248);
+  --chart-4: oklch(0.45 0.12 248);
+  --chart-5: oklch(0.9 0.04 248);
+}
+
+.dark {
+  --chart-1: oklch(0.75 0.12 248);
+  --chart-2: oklch(0.5 0.13 248);
+  --chart-3: oklch(0.62 0.14 248);
+  --chart-4: oklch(0.86 0.07 248);
+  --chart-5: oklch(0.4 0.1 248);
 }
 ```
 
-<Step>把颜色加到 `chartConfig` 里</Step>
+<Step>把 Token 加到 `chartConfig` 里</Step>
 
 ```tsx title="components/example-chart.tsx" showLineNumbers
 const chartConfig = {
@@ -349,8 +340,8 @@ const chartConfig = {
     label: "Desktop",
     color: "var(--chart-1)",
   },
-  mobile: {
-    label: "Mobile",
+  web: {
+    label: "Web",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
@@ -358,28 +349,17 @@ const chartConfig = {
 
 </Steps>
 
-### hex、hsl 或 oklch \{#hex-hsl-or-oklch\}
+### 五个及以上的系列 \{#five-or-more-series\}
 
-也可以直接在图表配置里定义颜色，用你习惯的颜色格式。
+每个系列依次用下一个 Token。图表必须靠色相区分五个及以上的系列时，自己传入颜色；`color` 接受任何 CSS 颜色。
 
 ```tsx title="components/example-chart.tsx" showLineNumbers
 const chartConfig = {
-  desktop: {
-    label: "Desktop",
-    color: "#2563eb",
-  },
-  mobile: {
-    label: "Mobile",
-    color: "hsl(220, 98%, 61%)",
-  },
-  tablet: {
-    label: "Tablet",
-    color: "oklch(0.5 0.2 240)",
-  },
-  laptop: {
-    label: "Laptop",
-    color: "var(--chart-2)",
-  },
+  build: { label: "Build", color: "var(--chart-1)" },
+  test: { label: "Test", color: "var(--chart-2)" },
+  review: { label: "Review", color: "var(--chart-3)" },
+  deploy: { label: "Deploy", color: "var(--chart-4)" },
+  docs: { label: "Docs", color: "var(--chart-5)" },
 } satisfies ChartConfig
 ```
 
@@ -397,8 +377,8 @@ const chartConfig = {
 
 ```tsx title="components/example-chart.tsx" showLineNumbers
 const chartData = [
-  { browser: "chrome", visitors: 275, fill: "var(--color-chrome)" },
-  { browser: "safari", visitors: 200, fill: "var(--color-safari)" },
+  { machine: "laptop", sessions: 275, fill: "var(--color-laptop)" },
+  { machine: "build", sessions: 200, fill: "var(--color-build)" },
 ]
 ```
 
@@ -448,22 +428,22 @@ import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
 
 要给工具提示的标签和名称使用自定义的键，用 `labelKey` 和 `nameKey` 属性。
 
-```tsx showLineNumbers /browser/
+```tsx showLineNumbers /machine/
 const chartData = [
-  { browser: "chrome", visitors: 187, fill: "var(--color-chrome)" },
-  { browser: "safari", visitors: 200, fill: "var(--color-safari)" },
+  { machine: "laptop", sessions: 187, fill: "var(--color-laptop)" },
+  { machine: "build", sessions: 200, fill: "var(--color-build)" },
 ]
 
 const chartConfig = {
-  visitors: {
-    label: "Total Visitors",
+  sessions: {
+    label: "Sessions",
   },
-  chrome: {
-    label: "Chrome",
+  laptop: {
+    label: "Laptop",
     color: "var(--chart-1)",
   },
-  safari: {
-    label: "Safari",
+  build: {
+    label: "Build server",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
@@ -471,11 +451,11 @@ const chartConfig = {
 
 ```tsx title="components/example-chart.tsx" fragment
 <ChartTooltip
-  content={<ChartTooltipContent labelKey="visitors" nameKey="browser" />}
+  content={<ChartTooltipContent labelKey="sessions" nameKey="machine" />}
 />
 ```
 
-这样标签会显示 `Total Visitors`，工具提示里的名称会显示 `Chrome` 和 `Safari`。
+这样标签会显示 `Sessions`，工具提示里的名称会显示 `Laptop` 和 `Build server`。
 
 ## 图例 \{#legend\}
 
@@ -497,29 +477,29 @@ import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
 
 要给图例名称使用自定义的键，用 `nameKey` 属性。
 
-```tsx showLineNumbers /browser/
+```tsx showLineNumbers /machine/
 const chartData = [
-  { browser: "chrome", visitors: 187, fill: "var(--color-chrome)" },
-  { browser: "safari", visitors: 200, fill: "var(--color-safari)" },
+  { machine: "laptop", sessions: 187, fill: "var(--color-laptop)" },
+  { machine: "build", sessions: 200, fill: "var(--color-build)" },
 ]
 
 const chartConfig = {
-  chrome: {
-    label: "Chrome",
+  laptop: {
+    label: "Laptop",
     color: "var(--chart-1)",
   },
-  safari: {
-    label: "Safari",
+  build: {
+    label: "Build server",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
 ```
 
 ```tsx title="components/example-chart.tsx" fragment
-<ChartLegend content={<ChartLegendContent nameKey="browser" />} />
+<ChartLegend content={<ChartLegendContent nameKey="machine" />} />
 ```
 
-这样图例名称会显示 `Chrome` 和 `Safari`。
+这样图例名称会显示 `Laptop` 和 `Build server`。
 
 ## 迷你图 \{#sparklines\}
 

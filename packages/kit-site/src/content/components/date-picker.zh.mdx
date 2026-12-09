@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:f975e64367cb */}
+{/* en: sha256:e78fb9fd148e */}
 
 <ComponentPreview name="date-picker-demo" />
 
@@ -14,7 +14,7 @@ component: true
 
 `@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
 
-示例用 `date-fns` 格式化日期，用 `chrono-node` 解析「next Friday」这样的短语。复制这些示例时，记得安装它们。
+示例用 `date-fns` 格式化日期。复制这些示例时，记得安装它。
 
 ## 用法 \{#usage\}
 
@@ -49,7 +49,7 @@ export function DatePickerDemo() {
         }
       >
         <CalendarIcon />
-        {date ? format(date, "PPP") : <span>Pick a date</span>}
+        {date ? format(date, "MMM d, yyyy") : <span>Pick a date</span>}
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0">
         <Calendar mode="single" selected={date} onSelect={setDate} />
@@ -102,7 +102,7 @@ Popover
 
 ## 自然语言输入 \{#natural-language-picker\}
 
-这个组件用 `chrono-node` 库解析自然语言日期。
+输入「tomorrow」或「next friday」这样的短语，输入框会显示它对应的日期。示例自己解析几种短语；需要更多时，用 `chrono-node` 这样的库。
 
 <ComponentPreview name="date-picker-natural-language" />
 

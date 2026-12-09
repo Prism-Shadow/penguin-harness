@@ -6,11 +6,11 @@ base: base
 component: true
 ---
 
-{/* en: sha256:b1eca7223a1e */}
+{/* en: sha256:b4977d2da001 */}
 
 <ComponentPreview
   name="bubble-demo"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 `Bubble` 用于对话文字、简短的结构化输出、引用回复、建议和回应表情。
@@ -76,18 +76,18 @@ BubbleGroup
 
 <ComponentPreview
   name="bubble-variants"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 | 变体 | 说明 |
 | ------------- | ------------------------------------------------------ |
 | `default` | 醒目的主色气泡，通常用于当前用户。 |
-| `secondary` | 对话内容用的标准中性气泡。 |
-| `muted` | 弱化的气泡，用于次要的辅助内容。 |
-| `tinted` | 带淡淡主色的气泡。 |
+| `secondary` | 比 `muted` 深一级的填充。 |
+| `muted` | 最浅的填充，用于对话的另一方。 |
+| `tinted` | 从 `primary` 取色的填充；中性主题下是灰色。 |
 | `outline` | 带边框的气泡，用于次要或富文本内容。 |
 | `ghost` | 无边框的内容，用于 Agent 的文字或富文本内容。 |
-| `destructive` | 危险样式的气泡，用于出错或失败的操作。 |
+| `destructive` | 细线边框加红色文字，用于出错或失败的操作。 |
 
 气泡宽度随内容而定，最多占容器的 80%。`ghost` 气泡可以占满整行。
 
@@ -97,7 +97,7 @@ BubbleGroup
 
 <ComponentPreview
   name="bubble-alignment"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 | align | 说明 |
@@ -121,7 +121,7 @@ BubbleGroup
 
 <ComponentPreview
   name="bubble-group-demo"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## 链接和按钮 \{#links-and-buttons\}
@@ -130,7 +130,7 @@ BubbleGroup
 
 <ComponentPreview
   name="bubble-link-button"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ```tsx showLineNumbers
@@ -151,7 +151,7 @@ export function BubbleLinkDemo() {
 
 <ComponentPreview
   name="bubble-reactions"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## 展开 / 折叠 \{#show-more-collapsible\}
@@ -160,7 +160,7 @@ export function BubbleLinkDemo() {
 
 <ComponentPreview
   name="bubble-collapsible"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## 工具提示 \{#tooltip\}
@@ -169,7 +169,7 @@ export function BubbleLinkDemo() {
 
 <ComponentPreview
   name="bubble-tooltip"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## 弹出层 \{#popover\}
@@ -178,7 +178,7 @@ export function BubbleLinkDemo() {
 
 <ComponentPreview
   name="bubble-popover"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## 无障碍 \{#accessibility\}

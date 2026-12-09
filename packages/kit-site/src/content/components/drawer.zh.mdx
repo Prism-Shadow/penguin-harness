@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/drawer#api-reference
 ---
 
-{/* en: sha256:109d70bd0e0c */}
+{/* en: sha256:80dcd3e9a777 */}
 
 <ComponentPreview name="drawer-demo" />
 
@@ -98,7 +98,7 @@ Drawer
 <DrawerContent className="data-[swipe-axis=y]:max-h-[50vh] data-[swipe-axis=x]:w-96">...</DrawerContent>
 ```
 
-要让抽屉里的某个区域可以滚动，就把滚动容器设为 flex 子项。不要用 `h-full`，它在高度随内容而定的抽屉里不会生效。
+要让抽屉里的某个区域可以滚动，就把滚动容器设为 flex 子项。`h-full` 在高度随内容而定的抽屉里不会生效，这里不要用它。
 
 ```tsx
 <DrawerContent>
@@ -112,11 +112,11 @@ Drawer
 
 抽屉通过 CSS 变量提供样式层面的定制。尺寸变量设在 `DrawerContent` 上，遮罩层变量在 CSS 里设在 `[data-slot=drawer-overlay]` 上。
 
-| 变量 | 默认值 | 说明 |
-| ------------------------------ | ---------------------- | ----------------------------------------------------------------------- |
-| `--drawer-inset` | `0px` | 让抽屉与视口边缘留出距离，呈悬浮状。 |
-| `--drawer-bleed-background` | `var(--color-popover)` | 滑动超出时，填充抽屉后面的空隙。 |
-| `--drawer-overlay-min-opacity` | `0` | 遮罩层的最小不透明度。启用吸附点时默认为 `0.5`。 |
+| 变量 | 说明 |
+| --- | --- |
+| `--drawer-inset` | 让抽屉与视口边缘留出距离，呈悬浮状。默认 `0px`。 |
+| `--drawer-bleed-background` | 滑动超出时，填充抽屉后面的空隙。默认 `var(--color-popover)`。 |
+| `--drawer-overlay-min-opacity` | 遮罩层的最小不透明度。默认 `0`，启用吸附点时为 `0.5`。 |
 
 抽屉还会设置一些 data 属性，可以用变体选中它们：在 `DrawerContent` 上用 `data-[swipe-direction=down]:` 这样的变体，在它的子孙元素上用 `group-data-[swipe-axis=y]/drawer-popup:`。
 

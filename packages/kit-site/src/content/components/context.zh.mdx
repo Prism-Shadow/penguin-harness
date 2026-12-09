@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:61fd48007538 */}
+{/* en: sha256:dc4797f5262c */}
 
 <ComponentPreview
   name="context-demo"
@@ -59,10 +59,6 @@ Context
     │   └── ContextItem
     └── ContextContentFooter
 ```
-
-## 从 AI SDK Elements 迁移 \{#coming-from-ai-sdk-elements\}
-
-属性是一致的，所以 `usage={message.metadata?.usage}` 可以直接使用。它不显示费用，并忽略 `modelId`。费用放在 `ContextContentFooter` 里。
 
 ## 尚未测量 \{#not-measured\}
 
@@ -131,3 +127,7 @@ Context
 ### ContextContent、ContextContentBody、ContextContentFooter \{#contextcontent-contextcontentbody-contextcontentfooter\}
 
 弹出层及其两个部分。
+
+## 从 AI SDK Elements 迁移 \{#coming-from-ai-sdk-elements\}
+
+属性是一致的，所以 `usage={message.metadata?.usage}` 可以直接使用。它不显示费用，并忽略 `modelId`。费用放在 `ContextContentFooter` 里。
