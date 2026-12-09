@@ -94,13 +94,15 @@
   }
 }
 
-/* Site chrome links get the kit's keyboard focus: a 2px glacier ring offset by 2px. Kit controls set
-   their own ring and `outline-none`, which wins over this base rule. */
+/* Site chrome links get the kit's keyboard focus: a 2px glacier ring offset by 2px. The selectors sit
+   in :where() so they have no specificity: the kit's style sheet shares this layer, and its shape and
+   ring classes (round radios and switches, square checkboxes) must win over this fallback. */
 @layer base {
-  a:focus-visible,
-  [tabindex]:focus-visible {
+  :where(a, [tabindex]):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+  :where(a):focus-visible {
     border-radius: 0.25rem;
   }
 }
