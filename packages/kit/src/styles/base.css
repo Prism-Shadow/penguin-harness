@@ -636,3 +636,49 @@
     -webkit-text-fill-color: currentColor;
   }
 }
+
+/*
+ * scroll-hint-b: on a scroll container that also animates or casts a shadow (a menu, a dialog, a
+ * sheet), a mask-based scroll-fade would replace its enter/exit animation and clip its shadow.
+ * This draws the hint as a sticky pseudo-element instead: a short gradient into the surface
+ * colour with a soft ink shadow along the bottom edge, shown only while there is more to scroll (a scroll-driven opacity
+ * on the pseudo, so the host's own animation is untouched). Without overflow, or without scroll
+ * timelines, it stays invisible.
+ *   --scroll-hint-surface  the container's background (default: --popover)
+ *   --scroll-hint-gap      the container's flex/grid gap, which the pseudo would otherwise add
+ *   --scroll-hint-pad      the container's bottom padding, so the hint sits on the bottom edge
+ */
+@utility scroll-hint-b {
+  &::after {
+    content: "";
+    display: block;
+    position: sticky;
+    bottom: calc(var(--scroll-hint-pad, 0px) * -1);
+    height: calc(var(--spacing) * 6);
+    margin-top: calc(var(--spacing) * -6 - var(--scroll-hint-gap, 0px));
+    flex-shrink: 0;
+    pointer-events: none;
+    /* A soft ink shadow at the edge (visible even over empty space or a separator) on top of a
+       fade into the surface (which softens a line of text cut mid-glyph). */
+    background:
+      linear-gradient(to top, color-mix(in oklch, var(--foreground) 9%, transparent), transparent calc(var(--spacing) * 2.5)),
+      linear-gradient(to bottom, transparent, var(--scroll-hint-surface, var(--popover)) 85%);
+    opacity: 0;
+  }
+  @supports (animation-timeline: scroll()) {
+    &::after {
+      animation: pk-scroll-hint-b 1ms linear both;
+      animation-timeline: scroll(nearest y);
+      animation-range: calc(100% - calc(var(--spacing) * 12)) 100%;
+    }
+  }
+}
+
+@keyframes pk-scroll-hint-b {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
