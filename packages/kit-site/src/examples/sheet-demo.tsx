@@ -14,19 +14,19 @@ import {
 export default function SheetDemo() {
   return (
     <Sheet>
-      <SheetTrigger render={<Button variant="outline" />}>Open</SheetTrigger>
+      <SheetTrigger render={<Button variant="outline" />}>Edit agent</SheetTrigger>
       <SheetContent>
         <SheetHeader>
-          <SheetTitle>Edit profile</SheetTitle>
+          <SheetTitle>Edit agent</SheetTitle>
         </SheetHeader>
         <div className="grid flex-1 auto-rows-min gap-6 px-4">
           <div className="grid gap-3">
             <Label htmlFor="sheet-demo-name">Name</Label>
-            <Input id="sheet-demo-name" defaultValue="Pedro Duarte" />
+            <Input id="sheet-demo-name" defaultValue="Release notes writer" />
           </div>
           <div className="grid gap-3">
-            <Label htmlFor="sheet-demo-username">Username</Label>
-            <Input id="sheet-demo-username" defaultValue="@peduarte" />
+            <Label htmlFor="sheet-demo-username">ID</Label>
+            <Input id="sheet-demo-username" defaultValue="release-notes" />
           </div>
         </div>
         <SheetFooter>

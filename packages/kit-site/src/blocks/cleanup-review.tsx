@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -34,7 +33,6 @@ type Group = { key: string; name: string; note?: string; items: Entry[] }
 const copy = {
   en: {
     title: "Free up disk space",
-    lead: "Nothing is removed until you confirm.",
     count: (n: number, size: string) => `${n} items, ${size}`,
     selectAll: "Select all",
     deselectAll: "Deselect all",
@@ -65,7 +63,6 @@ const copy = {
   },
   zh: {
     title: "释放磁盘空间",
-    lead: "确认之前什么都不会删。",
     count: (n: number, size: string) => `${n} 项，${size}`,
     selectAll: "全选",
     deselectAll: "取消全选",
@@ -120,7 +117,6 @@ export default function CleanupReview() {
           <CardTitle>
             <h1>{t.title}</h1>
           </CardTitle>
-          <CardDescription>{t.lead}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
           {groups.map((g) => {

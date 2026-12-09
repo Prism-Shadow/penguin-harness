@@ -68,7 +68,7 @@ const copy = {
       { status: "success" as const, title: "起草 0.3 版本说明", meta: "MacBook Pro · 改动 3 个文件" },
       { status: "running" as const, title: "升级 Vite 并修好构建", meta: "gpu-runner · 3 分钟" },
     ],
-    allow: "允许一次",
+    allow: "仅本次允许",
   },
 }
 

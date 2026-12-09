@@ -17,20 +17,20 @@ export function DialogDemo() {
     <Dialog>
       <form>
         <DialogTrigger render={<Button variant="outline" />}>
-          Open dialog
+          Edit agent
         </DialogTrigger>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Edit profile</DialogTitle>
+            <DialogTitle>Edit agent</DialogTitle>
           </DialogHeader>
           <FieldGroup>
             <Field>
               <Label htmlFor="name-1">Name</Label>
-              <Input id="name-1" name="name" defaultValue="Pedro Duarte" />
+              <Input id="name-1" name="name" defaultValue="Release notes writer" />
             </Field>
             <Field>
-              <Label htmlFor="username-1">Username</Label>
-              <Input id="username-1" name="username" defaultValue="@peduarte" />
+              <Label htmlFor="username-1">ID</Label>
+              <Input id="username-1" name="username" defaultValue="release-notes" />
             </Field>
           </FieldGroup>
           <DialogFooter>

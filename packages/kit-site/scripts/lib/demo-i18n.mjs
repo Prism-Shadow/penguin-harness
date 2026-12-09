@@ -154,8 +154,17 @@ export function findCopy(source, fileName = "demo.tsx", opts = {}) {
 const q = (s) => JSON.stringify(s)
 const tplEscape = (s) => s.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$\{/g, "\\${")
 
+/**
+ * The zh.json key for one string of one demo. An entry "<file>.tsx:<en>" overrides "<en>" in that
+ * file only, for an English word with two Chinese meanings ("Name" of a person is 姓名, of a thing 名称).
+ */
+export function scopedKey(fileName, key) {
+  return `${fileName.split("/").pop()}:${key}`
+}
+
 /** The demo with its copy in Chinese. Copy with no entry in `map` stays as it is. */
 export function translateSource(source, map, fileName, opts = {}) {
+  map = new Proxy(map, { get: (m, k) => (typeof k === "string" && fileName && m[scopedKey(fileName, k)] != null ? m[scopedKey(fileName, k)] : m[k]) })
   const found = findCopy(source, fileName, opts)
   // Copy inside a template's expressions is translated with the template (below), not on its own.
   const inTemplate = (h) => found.some((t) => t.kind === "tpl" && t !== h && t.start <= h.start && h.end <= t.end)
@@ -166,7 +175,8 @@ export function translateSource(source, map, fileName, opts = {}) {
     let rep
     if (h.kind === "jsx") {
       const lead = h.value.match(/^\s*/)[0]
-      const trail = h.value.match(/\s*$/)[0]
+      // A space before the next element separates English words; after 。 or ，it is a visible gap.
+      const trail = /[\u3000-\u303f\uff00-\uffef]$/.test(zh) ? "" : h.value.match(/\s*$/)[0]
       rep = `{${q(lead + zh + trail)}}`
     } else if (h.kind === "str") {
       rep = h.jsxAttr ? `{${q(zh)}}` : q(zh)
@@ -180,6 +190,31 @@ export function translateSource(source, map, fileName, opts = {}) {
     s = s.slice(0, h.start) + rep + s.slice(h.end)
   }
   // A chart formats its dates in the page's language: its "en-US" locale becomes `opts.dateLocale`.
-  if (opts.dateLocale) s = s.replace(/(\.toLocale(?:Date|Time)?String\(\s*)"en-US"/g, `$1${q(opts.dateLocale)}`)
+  // Intl writes Chinese dates unspaced ("7月16日"); the glossary spaces digits from CJK ("7 月 16 日"),
+  // so a zh date call is followed by the same spacing the rest of our zh dates carry.
+  if (opts.dateLocale) s = localizeDates(s, opts.dateLocale)
   return s
+}
+
+const ZH_DATE_SPACING = '.replace(/(\\d)([年月日])/g, "$1 $2").replace(/([年月])(\\d)/g, "$1 $2")'
+
+/** Swaps "en-US" for `locale` in every toLocale*String call; for zh, spaces the digits too. */
+function localizeDates(s, locale) {
+  const re = /\.toLocale(?:Date|Time)?String\(\s*"en-US"/g
+  let out = ""
+  let last = 0
+  for (let m; (m = re.exec(s)); ) {
+    const open = m.index + m[0].indexOf("(")
+    let depth = 0
+    let end = open
+    for (; end < s.length; end++) {
+      if (s[end] === "(") depth++
+      else if (s[end] === ")" && --depth === 0) break
+    }
+    const call = s.slice(m.index, end + 1).replace('"en-US"', q(locale))
+    out += s.slice(last, m.index) + call + (locale.startsWith("zh") ? ZH_DATE_SPACING : "")
+    last = end + 1
+    re.lastIndex = last
+  }
+  return out + s.slice(last)
 }

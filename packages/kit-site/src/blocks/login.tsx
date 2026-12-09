@@ -37,7 +37,7 @@ const copy = {
     or: "Or continue with",
     github: "Continue with GitHub",
     noAccount: "No account yet?",
-    create: "Create one",
+    create: "Sign up",
     terms: "By signing in you agree to the Terms of Service and the Privacy Policy.",
   },
   zh: {
@@ -49,7 +49,7 @@ const copy = {
     or: "或使用以下方式",
     github: "使用 GitHub 继续",
     noAccount: "还没有账号？",
-    create: "创建一个",
+    create: "注册",
     terms: "登录即表示你同意服务条款和隐私政策。",
   },
 }

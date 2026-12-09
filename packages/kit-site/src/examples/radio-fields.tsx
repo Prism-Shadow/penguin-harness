@@ -2,6 +2,7 @@ import {
   Field,
   FieldContent,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -14,42 +15,42 @@ export function RadioFields() {
   return (
     <FieldGroup>
       <FieldSet>
-        <FieldLegend variant="label">Subscription plan</FieldLegend>
-        <RadioGroup defaultValue="free">
+        <FieldLegend variant="label">Approvals</FieldLegend>
+        <RadioGroup defaultValue="ask">
           <Field orientation="horizontal">
-            <RadioGroupItem value="free" id="radio-free" />
-            <FieldLabel htmlFor="radio-free" className="font-normal">
-              Free plan
+            <RadioGroupItem value="ask" id="radio-ask" />
+            <FieldLabel htmlFor="radio-ask" className="font-normal">
+              Ask every time
             </FieldLabel>
           </Field>
           <Field orientation="horizontal">
-            <RadioGroupItem value="pro" id="radio-pro" />
-            <FieldLabel htmlFor="radio-pro" className="font-normal">
-              Pro plan
+            <RadioGroupItem value="edits" id="radio-edits" />
+            <FieldLabel htmlFor="radio-edits" className="font-normal">
+              Allow file edits
             </FieldLabel>
           </Field>
           <Field orientation="horizontal">
-            <RadioGroupItem value="enterprise" id="radio-enterprise" />
-            <FieldLabel htmlFor="radio-enterprise" className="font-normal">
-              Enterprise
+            <RadioGroupItem value="all" id="radio-all" />
+            <FieldLabel htmlFor="radio-all" className="font-normal">
+              Allow everything in the project
             </FieldLabel>
           </Field>
         </RadioGroup>
       </FieldSet>
       <FieldSet>
-        <FieldLegend variant="label">Battery level</FieldLegend>
+        <FieldLegend variant="label">Thinking level</FieldLegend>
         <RadioGroup>
           <Field orientation="horizontal">
-            <RadioGroupItem value="high" id="battery-high" />
-            <FieldLabel htmlFor="battery-high">High</FieldLabel>
+            <RadioGroupItem value="high" id="effort-high" />
+            <FieldLabel htmlFor="effort-high">High</FieldLabel>
           </Field>
           <Field orientation="horizontal">
-            <RadioGroupItem value="medium" id="battery-medium" />
-            <FieldLabel htmlFor="battery-medium">Medium</FieldLabel>
+            <RadioGroupItem value="medium" id="effort-medium" />
+            <FieldLabel htmlFor="effort-medium">Medium</FieldLabel>
           </Field>
           <Field orientation="horizontal">
-            <RadioGroupItem value="low" id="battery-low" />
-            <FieldLabel htmlFor="battery-low">Low</FieldLabel>
+            <RadioGroupItem value="low" id="effort-low" />
+            <FieldLabel htmlFor="effort-low">Low</FieldLabel>
           </Field>
         </RadioGroup>
       </FieldSet>
@@ -57,7 +58,7 @@ export function RadioFields() {
         <Field orientation="horizontal">
           <RadioGroupItem value="option1" id="radio-content-1" />
           <FieldContent>
-            <FieldLabel htmlFor="radio-content-1">Enable Touch ID</FieldLabel>
+            <FieldLabel htmlFor="radio-content-1">Approve with Touch ID</FieldLabel>
             <FieldDescription>Your fingerprint never leaves this Mac.</FieldDescription>
           </FieldContent>
         </Field>
@@ -65,8 +66,8 @@ export function RadioFields() {
           <RadioGroupItem value="option2" id="radio-content-2" />
           <FieldContent>
             <FieldLabel htmlFor="radio-content-2">
-              Enable Touch ID and Face ID to make it even faster to unlock your
-              device.
+              Approve with Touch ID, and skip the prompt for commands you
+              allowed before
             </FieldLabel>
           </FieldContent>
         </Field>
@@ -76,7 +77,7 @@ export function RadioFields() {
           <Field orientation="horizontal">
             <RadioGroupItem value="title1" id="radio-title-1" />
             <FieldContent>
-              <FieldTitle>Enable Touch ID</FieldTitle>
+              <FieldTitle>Run on this Mac</FieldTitle>
             </FieldContent>
           </Field>
         </FieldLabel>
@@ -85,15 +86,15 @@ export function RadioFields() {
             <RadioGroupItem value="title2" id="radio-title-2" />
             <FieldContent>
               <FieldTitle>
-                Enable Touch ID and Face ID to make it even faster to unlock
-                your device.
+                Run on build-box-02, the shared build machine, when this Mac
+                is busy
               </FieldTitle>
             </FieldContent>
           </Field>
         </FieldLabel>
       </RadioGroup>
       <FieldSet>
-        <FieldLegend variant="label">Invalid radio group</FieldLegend>
+        <FieldLegend variant="label">Default model</FieldLegend>
         <RadioGroup>
           <Field data-invalid orientation="horizontal">
             <RadioGroupItem
@@ -101,7 +102,7 @@ export function RadioFields() {
               id="radio-invalid-1"
               aria-invalid
             />
-            <FieldLabel htmlFor="radio-invalid-1">Invalid Option 1</FieldLabel>
+            <FieldLabel htmlFor="radio-invalid-1">Claude Opus</FieldLabel>
           </Field>
           <Field data-invalid orientation="horizontal">
             <RadioGroupItem
@@ -109,23 +110,24 @@ export function RadioFields() {
               id="radio-invalid-2"
               aria-invalid
             />
-            <FieldLabel htmlFor="radio-invalid-2">Invalid Option 2</FieldLabel>
+            <FieldLabel htmlFor="radio-invalid-2">Claude Sonnet</FieldLabel>
           </Field>
         </RadioGroup>
+        <FieldError>Pick a model.</FieldError>
       </FieldSet>
       <FieldSet>
-        <FieldLegend variant="label">Disabled radio group</FieldLegend>
+        <FieldLegend variant="label">Machine</FieldLegend>
         <RadioGroup disabled>
           <Field data-disabled orientation="horizontal">
             <RadioGroupItem value="disabled1" id="radio-disabled-1" disabled />
             <FieldLabel htmlFor="radio-disabled-1">
-              Disabled Option 1
+              This Mac
             </FieldLabel>
           </Field>
           <Field data-disabled orientation="horizontal">
             <RadioGroupItem value="disabled2" id="radio-disabled-2" disabled />
             <FieldLabel htmlFor="radio-disabled-2">
-              Disabled Option 2
+              build-box-02 (offline)
             </FieldLabel>
           </Field>
         </RadioGroup>

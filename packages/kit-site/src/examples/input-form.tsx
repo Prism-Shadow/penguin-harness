@@ -35,9 +35,9 @@ export function InputForm() {
         </Field>
         <Field>
           <FieldLabel htmlFor="form-email">Email</FieldLabel>
-          <Input id="form-email" type="email" placeholder="john@example.com" />
+          <Input id="form-email" type="email" placeholder="mira@example.com" />
           <FieldDescription>
-            We&apos;ll never share your email with anyone.
+            Invoices are sent here.
           </FieldDescription>
         </Field>
         <div className="grid grid-cols-2 gap-4">

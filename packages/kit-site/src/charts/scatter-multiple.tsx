@@ -27,11 +27,11 @@ const large = [
 
 const chartConfig = {
   fast: {
-    label: "Fast model",
+    label: "Haiku",
     color: "var(--chart-1)",
   },
   large: {
-    label: "Large model",
+    label: "Opus",
     color: "var(--chart-3)",
   },
 } satisfies ChartConfig

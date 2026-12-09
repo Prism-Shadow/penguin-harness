@@ -7,7 +7,7 @@ export function TextareaDisabled() {
       <FieldLabel htmlFor="textarea-disabled">Message</FieldLabel>
       <Textarea
         id="textarea-disabled"
-        placeholder="Type your message here."
+        placeholder="Reply to the agent…"
         disabled
       />
     </Field>

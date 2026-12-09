@@ -19,7 +19,7 @@ export function CardSmall() {
       </CardHeader>
       <CardFooter className="flex-col gap-2">
         <Button size="sm" className="w-full">
-          Set up scheduled reports
+          Edit schedule
         </Button>
       </CardFooter>
     </Card>

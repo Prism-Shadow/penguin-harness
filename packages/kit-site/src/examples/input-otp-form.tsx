@@ -27,7 +27,7 @@ export function InputOTPForm() {
       <CardHeader>
         <CardTitle>Verify your login</CardTitle>
         <CardDescription>
-          Sent to <span className="font-medium">m@example.com</span>
+          Sent to <span className="font-medium">mia@example.com</span>
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -55,7 +55,7 @@ export function InputOTPForm() {
             </InputOTPGroup>
           </InputOTP>
           <FieldDescription>
-            <a href="#">I no longer have access to this email address.</a>
+            <a href="#">Verify another way</a>
           </FieldDescription>
         </Field>
       </CardContent>

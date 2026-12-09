@@ -8,7 +8,7 @@ export function TextareaField() {
   return (
     <Field>
       <FieldLabel htmlFor="textarea-message">Message</FieldLabel>
-      <Textarea id="textarea-message" placeholder="Type your message here." />
+      <Textarea id="textarea-message" placeholder="Reply to the agent…" />
     </Field>
   )
 }

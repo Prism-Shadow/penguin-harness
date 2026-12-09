@@ -16,6 +16,12 @@ const notes = [
   "A machine that goes offline keeps its sessions; they continue when it is back.",
   "Search finds sessions by file name as well as by title.",
   "Every shortcut is listed under Help > Keyboard shortcuts.",
+  "Budgets can be set per session as well as per project.",
+  "A failed tool call shows its exit code and the last lines of its output.",
+  "Archived sessions keep their files and can be restored from the sidebar.",
+  "The terminal in the Dock follows the session's working directory.",
+  "Pinned sessions stay at the top of the list across restarts.",
+  "Notifications group by session, so one busy run no longer floods the list.",
 ]
 
 export function DialogScrollableContent() {

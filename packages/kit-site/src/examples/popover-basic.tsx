@@ -12,11 +12,11 @@ export function PopoverBasic() {
     <>
       <Popover>
         <PopoverTrigger render={<Button variant="outline" className="w-fit" />}>
-          Open popover
+          Budget
         </PopoverTrigger>
         <PopoverContent align="start">
           <PopoverHeader>
-            <PopoverTitle>Dimensions</PopoverTitle>
+            <PopoverTitle>$3.20 of $5.00 used</PopoverTitle>
           </PopoverHeader>
         </PopoverContent>
       </Popover>

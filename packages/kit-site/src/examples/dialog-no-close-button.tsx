@@ -3,6 +3,7 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogDescription,
   DialogTitle,
   DialogTrigger,
 } from "@prismshadow/penguin-kit"
@@ -11,11 +12,12 @@ export function DialogNoCloseButton() {
   return (
     <Dialog>
       <DialogTrigger render={<Button variant="outline" />}>
-        No close button
+        Install update
       </DialogTrigger>
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle>No close button</DialogTitle>
+          <DialogTitle>Installing update</DialogTitle>
+          <DialogDescription>The app restarts when it finishes.</DialogDescription>
         </DialogHeader>
       </DialogContent>
     </Dialog>

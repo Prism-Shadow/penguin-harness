@@ -74,7 +74,6 @@ const en = {
   },
   activity: {
     title: "Sessions this week",
-    description: "Sessions started per day",
     days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
     series: "Sessions",
     up: "18% more than last week",
@@ -135,7 +134,7 @@ const zh: CardContent = {
     command: "pnpm --filter @prismshadow/penguin-kit test -- --update",
     reason: "Button 改动后更新快照文件，只会写入 packages/kit/test。",
     deny: "拒绝",
-    allow: "允许一次",
+    allow: "仅本次允许",
   },
   usage: {
     title: "模型用量",
@@ -189,7 +188,6 @@ const zh: CardContent = {
   },
   activity: {
     title: "本周会话",
-    description: "每天新建的会话数",
     days: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
     series: "会话",
     up: "比上周多 18%",
@@ -215,7 +213,7 @@ const zh: CardContent = {
     cancel: "取消",
   },
   budget: {
-    title: "各项目花费",
+    title: "各 Project 花费",
     description: "本月",
     agents: ["编码", "审查", "规划"],
     projects: [

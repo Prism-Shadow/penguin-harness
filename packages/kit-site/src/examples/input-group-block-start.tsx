@@ -22,10 +22,10 @@ export function InputGroupBlockStart() {
         <InputGroup className="h-auto">
           <InputGroupInput
             id="block-start-input"
-            placeholder="Enter your name"
+            placeholder="Mia Lin"
           />
           <InputGroupAddon align="block-start">
-            <InputGroupText>Full name</InputGroupText>
+            <InputGroupText>Shown on shared sessions</InputGroupText>
           </InputGroupAddon>
         </InputGroup>
       </Field>
@@ -34,7 +34,7 @@ export function InputGroupBlockStart() {
         <InputGroup>
           <InputGroupTextarea
             id="block-start-textarea"
-            placeholder="console.log('Hello, world!');"
+            placeholder='await expect(page.getByRole("status")).toHaveText("Uploaded")'
             className="font-mono text-sm"
           />
           <InputGroupAddon align="block-start">

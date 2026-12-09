@@ -13,22 +13,21 @@ import {
 
 const items = [
   {
-    value: "plans",
-    trigger: "What subscription plans do you offer?",
+    value: "counts",
+    trigger: "What counts toward the budget?",
     content:
-      "We offer three subscription tiers: Starter ($9/month), Professional ($29/month), and Enterprise ($99/month). Each plan includes increasing storage limits, API access, priority support, and team collaboration features.",
+      "Input and output tokens on every model, at each model's own price. Cached input costs a tenth of the price.",
   },
   {
-    value: "billing",
-    trigger: "How does billing work?",
-    content:
-      "Billing occurs automatically at the start of each billing cycle. We accept all major credit cards, PayPal, and ACH transfers for enterprise customers. You'll receive an invoice via email after each payment.",
+    value: "reset",
+    trigger: "When does the budget reset?",
+    content: "On the first of each month, at 00:00 in your workspace's time zone.",
   },
   {
-    value: "cancel",
-    trigger: "How do I cancel my subscription?",
+    value: "over",
+    trigger: "Can a run go over the budget?",
     content:
-      "You can cancel your subscription anytime from your account settings. There are no cancellation fees or penalties. Your access will continue until the end of your current billing period.",
+      "No. A run that reaches the budget pauses and waits for you. Raise the budget or stop the run.",
   },
 ]
 
@@ -36,10 +35,10 @@ export default function AccordionCard() {
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
-        <CardTitle>Subscription & billing</CardTitle>
+        <CardTitle>Usage and budget</CardTitle>
       </CardHeader>
       <CardContent>
-        <Accordion defaultValue={["plans"]}>
+        <Accordion defaultValue={["counts"]}>
           {items.map((item) => (
             <AccordionItem key={item.value} value={item.value}>
               <AccordionTrigger>{item.trigger}</AccordionTrigger>

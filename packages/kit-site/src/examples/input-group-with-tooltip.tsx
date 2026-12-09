@@ -1,6 +1,7 @@
 "use client"
 
-import { ChevronDownIcon, InfoIcon, StarIcon } from "lucide-react"
+import * as React from "react"
+import { ChevronDownIcon, CopyIcon, InfoIcon } from "lucide-react"
 import { toast } from "@prismshadow/penguin-kit"
 
 import {
@@ -39,17 +40,20 @@ import {
 } from "@prismshadow/penguin-kit"
 
 export function InputGroupWithTooltip({
-  country,
-  setCountry,
+  country: countryProp,
+  setCountry: setCountryProp,
 }: {
-  country: string
-  setCountry: (value: string) => void
-}) {
+  country?: string
+  setCountry?: (value: string) => void
+} = {}) {
+  const [ownCountry, setOwnCountry] = React.useState("+1")
+  const country = countryProp ?? ownCountry
+  const setCountry = setCountryProp ?? setOwnCountry
   return (
     <>
       <FieldGroup>
         <Field>
-          <FieldLabel htmlFor="input-tooltip-20">Tooltip</FieldLabel>
+          <FieldLabel htmlFor="input-tooltip-20">API key</FieldLabel>
           <InputGroup>
             <InputGroupInput id="input-tooltip-20" />
             <InputGroupAddon align="inline-end">
@@ -61,15 +65,15 @@ export function InputGroupWithTooltip({
                 >
                   <InfoIcon />
                 </TooltipTrigger>
-                <TooltipContent>This is content in a tooltip.</TooltipContent>
+                <TooltipContent>Stored in the system keychain</TooltipContent>
               </Tooltip>
             </InputGroupAddon>
           </InputGroup>
         </Field>
         <Field>
-          <FieldLabel htmlFor="input-dropdown-21">Dropdown</FieldLabel>
+          <FieldLabel htmlFor="input-dropdown-21">Phone</FieldLabel>
           <InputGroup>
-            <InputGroupInput id="input-dropdown-21" />
+            <InputGroupInput id="input-dropdown-21" type="tel" placeholder="415 555 0132" />
             <InputGroupAddon>
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -100,7 +104,7 @@ export function InputGroupWithTooltip({
           </InputGroup>
         </Field>
         <Field>
-          <FieldLabel htmlFor="input-secure-19">Popover</FieldLabel>
+          <FieldLabel htmlFor="input-secure-19">Webhook URL</FieldLabel>
           <InputGroup>
             <Popover>
               <PopoverTrigger render={<InputGroupAddon />} nativeButton={false}>
@@ -110,29 +114,30 @@ export function InputGroupWithTooltip({
               </PopoverTrigger>
               <PopoverContent align="start">
                 <PopoverHeader>
-                  <PopoverTitle>Your connection is not secure.</PopoverTitle>
+                  <PopoverTitle>This address is not encrypted</PopoverTitle>
                   <PopoverDescription>
-                    You should not enter any sensitive information on this site.
+                    Use https:// so the payload can't be read on the way.
                   </PopoverDescription>
                 </PopoverHeader>
               </PopoverContent>
             </Popover>
             <InputGroupAddon className="pl-1 text-muted-foreground">
-              https://
+              http://
             </InputGroupAddon>
             <InputGroupInput id="input-secure-19" />
             <InputGroupAddon align="inline-end">
               <InputGroupButton
                 size="icon-xs"
-                onClick={() => toast("Added to favorites")}
+                aria-label="Copy URL"
+                onClick={() => toast("Copied")}
               >
-                <StarIcon />
+                <CopyIcon />
               </InputGroupButton>
             </InputGroupAddon>
           </InputGroup>
         </Field>
         <Field>
-          <FieldLabel htmlFor="url">Button group</FieldLabel>
+          <FieldLabel htmlFor="url">Domain</FieldLabel>
           <ButtonGroup>
             <ButtonGroupText>https://</ButtonGroupText>
             <InputGroup>

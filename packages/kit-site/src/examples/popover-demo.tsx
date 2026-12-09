@@ -13,43 +13,43 @@ export default function PopoverDemo() {
   return (
     <Popover>
       <PopoverTrigger render={<Button variant="outline" />}>
-        Open popover
+        Budget
       </PopoverTrigger>
       <PopoverContent className="w-80">
         <div className="grid gap-4">
           <PopoverHeader>
-            <PopoverTitle>Dimensions</PopoverTitle>
+            <PopoverTitle>Session budget</PopoverTitle>
           </PopoverHeader>
           <div className="grid gap-2">
             <div className="grid grid-cols-3 items-center gap-4">
-              <Label htmlFor="width">Width</Label>
+              <Label htmlFor="budget-tokens">Tokens</Label>
               <Input
-                id="width"
-                defaultValue="100%"
+                id="budget-tokens"
+                defaultValue="200,000"
                 className="col-span-2 h-8"
               />
             </div>
             <div className="grid grid-cols-3 items-center gap-4">
-              <Label htmlFor="maxWidth">Max. width</Label>
+              <Label htmlFor="budget-cost">Cost</Label>
               <Input
-                id="maxWidth"
-                defaultValue="300px"
+                id="budget-cost"
+                defaultValue="$5.00"
                 className="col-span-2 h-8"
               />
             </div>
             <div className="grid grid-cols-3 items-center gap-4">
-              <Label htmlFor="height">Height</Label>
+              <Label htmlFor="budget-warn">Warn at</Label>
               <Input
-                id="height"
-                defaultValue="25px"
+                id="budget-warn"
+                defaultValue="80%"
                 className="col-span-2 h-8"
               />
             </div>
             <div className="grid grid-cols-3 items-center gap-4">
-              <Label htmlFor="maxHeight">Max. height</Label>
+              <Label htmlFor="budget-reached">At limit</Label>
               <Input
-                id="maxHeight"
-                defaultValue="none"
+                id="budget-reached"
+                defaultValue="Pause"
                 className="col-span-2 h-8"
               />
             </div>

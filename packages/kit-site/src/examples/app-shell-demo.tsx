@@ -59,7 +59,7 @@ import {
 
 const sessions = [
   { title: "Migrate settings forms to Field", badge: 0 },
-  { title: "Fix the flaky upload test", badge: 2 },
+  { title: "Fix the flaky upload test", badge: 1 },
   { title: "Draft release notes for 0.3", badge: 0 },
 ]
 

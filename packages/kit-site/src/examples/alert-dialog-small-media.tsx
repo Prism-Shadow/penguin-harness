@@ -1,4 +1,4 @@
-import { BluetoothIcon } from "lucide-react"
+import { ServerIcon } from "lucide-react"
 
 import {
   AlertDialog,
@@ -24,10 +24,10 @@ export function AlertDialogSmallWithMedia() {
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
           <AlertDialogMedia>
-            <BluetoothIcon />
+            <ServerIcon />
           </AlertDialogMedia>
-          <AlertDialogTitle>Allow accessory to connect?</AlertDialogTitle>
-          <AlertDialogDescription>It can read files on this device.</AlertDialogDescription>
+          <AlertDialogTitle>Connect build-box-02?</AlertDialogTitle>
+          <AlertDialogDescription>Agents in this project can run commands on it.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Don&apos;t allow</AlertDialogCancel>

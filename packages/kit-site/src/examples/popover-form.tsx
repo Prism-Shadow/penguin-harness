@@ -14,24 +14,24 @@ export function PopoverForm() {
     <>
       <Popover>
         <PopoverTrigger render={<Button variant="outline" />}>
-          Open popover
+          Budget
         </PopoverTrigger>
         <PopoverContent className="w-64" align="start">
           <PopoverHeader>
-            <PopoverTitle>Dimensions</PopoverTitle>
+            <PopoverTitle>Session budget</PopoverTitle>
           </PopoverHeader>
           <FieldGroup className="gap-4">
             <Field orientation="horizontal">
-              <FieldLabel htmlFor="width" className="w-1/2">
-                Width
+              <FieldLabel htmlFor="form-budget-tokens" className="w-1/2">
+                Tokens
               </FieldLabel>
-              <Input id="width" defaultValue="100%" />
+              <Input id="form-budget-tokens" defaultValue="200,000" />
             </Field>
             <Field orientation="horizontal">
-              <FieldLabel htmlFor="height" className="w-1/2">
-                Height
+              <FieldLabel htmlFor="form-budget-cost" className="w-1/2">
+                Cost
               </FieldLabel>
-              <Input id="height" defaultValue="25px" />
+              <Input id="form-budget-cost" defaultValue="$5.00" />
             </Field>
           </FieldGroup>
         </PopoverContent>
