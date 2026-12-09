@@ -155,7 +155,7 @@ interface KitStrings {
   closeWindow: string
   /** SidebarResizeHandle's accessible name. */
   resizeSidebar: string
-  /** DockTab's close button, followed by the tab's text: "Close tab: README.md". */
+  /** DockTab's close button when the tab has no text (with text it is "Close README.md"). */
   closeTab: string
   /** FloatingPanel's resize grip. */
   resizePanel: string

@@ -9,7 +9,7 @@ component: true
 
 A dock holds the work beside the page: a terminal, a file, a browser page. It is built on Base UI's [Tabs](https://base-ui.com/react/components/tabs), so `value`, `defaultValue` and `onValueChange` pick the shown tab and the arrow keys move between tabs.
 
-- **Closable tabs.** A `DockTab` with `onClose` gets a close button beside it. With the tab focused, Delete closes it; so does a middle click. The close button is skipped by Tab.
+- **Closable tabs.** A `DockTab` with `onClose` gets a close button beside it, titled "Close README.md". With the tab focused, Delete closes it (the tab announces Delete as its shortcut); so does a middle click. Focus then moves to the next tab, or the previous one after the last. The close button is for the pointer: a tab list may only hold tabs, so it is hidden from screen readers and skipped by Tab.
 - **Kept mounted.** Closed, the dock stays mounted at size 0 and inert, and every tab's body stays mounted, so a terminal's scrollback or an editor's draft survives. While it opens and closes, the inside keeps its full size and is uncovered rather than reflowed.
 - **Sized by the reader.** `DockResizeHandle` on the dock's inner edge: drag it, or focus it and use the arrow keys. The size lives in `--dock-size`.
 
@@ -104,7 +104,7 @@ The tabs. Scrolls sideways, without a scrollbar, once they outgrow the header.
 | ------------ | ------------ | -------------------------- |
 | `value`      | `string`     |                            |
 | `onClose`    | `() => void` |                            |
-| `closeLabel` | `string`     | `"Close tab: <tab text>"` |
+| `closeLabel` | `string`     | `"Close <tab text>"` |
 
 An icon and a name as children. Long names end in an ellipsis with the full name as a title.
 
