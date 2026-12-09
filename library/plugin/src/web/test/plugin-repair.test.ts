@@ -5,6 +5,7 @@
  *   the repair prompt: the plugin, what became of it, and the platform's reason verbatim.
  * - The draft the bridge writes from it is a composed one — in the composer, never sent.
  * - No Agent to hand it to means no chat.
+ * - A machine's install is repaired on that machine, by one of its Agents.
  * - The row offers the button only where the build cannot fully run the plugin and someone
  *   wired it; it says "disabled on this build" and shows the reason.
  */
@@ -73,6 +74,15 @@ describe("the chat a plugin repair opens", () => {
 
   it("is not opened when the Project has no Agent", () => {
     expect(repairChatRequest(UNMET, [])).toBeNull();
+  });
+
+  it("opens on the machine whose install it is, with that machine's Agent", () => {
+    setActiveStrings(en);
+    const request = repairChatRequest({ ...UNMET, machineId: "Gpu0000000000000" }, [
+      agent("lf_lab"),
+    ]);
+    expect(request).toMatchObject({ agentId: "lf_lab", machineId: "Gpu0000000000000" });
+    expect(repairChatRequest(UNMET, [agent("a")])).not.toHaveProperty("machineId");
   });
 });
 

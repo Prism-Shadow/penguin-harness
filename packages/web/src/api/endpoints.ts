@@ -3232,15 +3232,22 @@ export const putInstalledPlugins = (projectId: string, plugins: readonly string[
  * own table. The machines that will run it install it — this server npm-installs it into its
  * data root unless the build ships it, and only when it runs it itself — then the App is
  * re-assembled. Slow for a cold registry fetch.
+ *
+ * `server` is the server that installs: null for this one, or a machine's id to send the request
+ * through that machine's tunnel, so the package lands in that machine's own library. A link is
+ * installed only by the server it is sent to, which is why the import dialog sends it there
+ * rather than naming the machine in `machineId`.
  */
 export const installPlugin = (
   projectId: string,
   specifier: string,
   machineId: string | null = null,
+  server: string | null = null,
 ) =>
   apiFetch<InstalledPluginsResponse>(pluginsPath(projectId), {
     method: "POST",
     body: machineId === null ? { specifier } : { specifier, machineId },
+    ...(server !== null ? { server } : {}),
   });
 
 /** How a channel install reports its download as it arrives: bytes so far, the total when known. */
@@ -3371,15 +3378,21 @@ export const uninstallPlugin = (
   );
 
 /**
- * Admin only: installs a plugin package from an uploaded zip on this server — 409
+ * Admin only: installs a plugin package from an uploaded zip, or a `.tgz` as npm packs it — 409
  * plugin_exists while another version is installed, unless `overwrite`. A package of server
- * modules is listed for this machine and applied; a package of Skills or hooks joins the
- * library. `installed` says which.
+ * modules is listed for the installing machine and applied; a package of Skills or hooks joins
+ * the library. `installed` says which. `server` is the server that installs it: null for this
+ * one, or a machine's id to upload through that machine's tunnel into its own library.
  */
-export const importPluginArchive = (projectId: string, body: PluginArchiveImportRequest) =>
+export const importPluginArchive = (
+  projectId: string,
+  body: PluginArchiveImportRequest,
+  server: string | null = null,
+) =>
   apiFetch<InstalledPluginsResponse>(`${pluginsPath(projectId)}/archive`, {
     method: "POST",
     body,
+    ...(server !== null ? { server } : {}),
   });
 
 /** Zip download URL of a library plugin's package (any member; the server names the file, `<name>-v<version>.zip`). */

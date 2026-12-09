@@ -18,6 +18,7 @@ import type { ProtocolClientType } from "./protocol-client-types";
 import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
 import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-server/api";
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
+import { cjk } from "./zh-spacing";
 
 export const zh = {
   appName: "PenguinHarness",
@@ -3467,9 +3468,9 @@ export const zh = {
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
     stateDisabled: "此构建上已停用",
     /** Under a running row: this build has no slot for part of what the plugin contributes. */
-    runsPartly: (reason: string) => `此构建上有一部分未生效：${reason}`,
+    runsPartly: (reason: string) => cjk`此构建上有一部分未生效：${reason}`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
-    moduleRequestsNotice: (n: number) => `${n} 个服务端模块等待启用`,
+    moduleRequestsNotice: (n: number) => cjk`${n} 个服务端模块等待启用`,
     /** That notice's action: opens the Settings dialog's module requests page, where they are decided. */
     moduleRequestsView: "查看",
     /**
@@ -3533,12 +3534,12 @@ export const zh = {
       empty: "还没有智能体装有它。",
     },
     installModel: {
-      enableTitle: (name: string) => `启用 ${name} 的服务端模块`,
+      enableTitle: (name: string) => cjk`启用 ${name} 的服务端模块`,
       enableBody: (name: string) =>
-        `将为本 Project 启用 ${name} 的服务端模块。它随构建自带，不需要下载。`,
-      disableTitle: (name: string) => `停用 ${name} 的服务端模块`,
+        cjk`将为本 Project 启用 ${name} 的服务端模块。它随构建自带，不需要下载。`,
+      disableTitle: (name: string) => cjk`停用 ${name} 的服务端模块`,
       disableBody: (name: string) =>
-        `将为本 Project 停用 ${name} 的服务端模块；仍有其他 Project 启用它时，它继续运行。`,
+        cjk`将为本 Project 停用 ${name} 的服务端模块；仍有其他 Project 启用它时，它继续运行。`,
       installServer: "安装到服务端",
       uninstallServer: "从服务端卸载",
       enableModule: "启用服务端模块",
@@ -3547,7 +3548,7 @@ export const zh = {
       adminOnly: "只有管理员能改动服务端",
       installAgent: "安装到 Agent",
       /** The install flow: the server first, then the Agents. */
-      flowTitle: (name: string) => `安装 ${name}`,
+      flowTitle: (name: string) => cjk`安装 ${name}`,
       backToServer: "返回服务端步骤",
       toAgents: "继续选择 Agent",
       ready: "服务端已准备好",
@@ -3569,9 +3570,9 @@ export const zh = {
       projectReady: "当前项目已启用这款插件的服务。",
       projectServiceHelp: "插件已随服务端提供，启用后当前项目就能使用这项服务。",
       add: "添加",
-      addToAgent: (name: string) => `添加给 ${name}`,
+      addToAgent: (name: string) => cjk`添加给 ${name}`,
       addedToAgent: "已添加",
-      serverDone: (name: string) => `${name} 已在服务端，所有 Project 共用。`,
+      serverDone: (name: string) => cjk`${name} 已在服务端，所有 Project 共用。`,
       askTitle: "需要管理员来安装",
       askBody:
         "这款插件还没有装到这台服务器，只有管理员能安装。点下面的按钮告诉管理员，装好后再回来选择智能体。",
@@ -3595,15 +3596,15 @@ export const zh = {
         fromOffline: "安装中…",
         loading: "启动中…",
       },
-      progressLabel: (name: string) => `${name} 的安装进度`,
+      progressLabel: (name: string) => cjk`${name} 的安装进度`,
       noCancel: "安装开始后不能中途取消。关掉这个窗口，安装会在后台继续。",
       background: "在后台继续",
       /** The sheet once everything it started is complete. */
-      doneTitle: (name: string) => `${name} 可以用了`,
-      doneAgents: (agents: string) => `已添加给 ${agents}。`,
+      doneTitle: (name: string) => cjk`${name} 可以用了`,
+      doneAgents: (agents: string) => cjk`已添加给 ${agents}。`,
       doneService: "它已经装到这台服务器，当前项目现在就能使用。",
       /** The sheet when the server install failed. */
-      failedTitle: (name: string) => `没能装上 ${name}`,
+      failedTitle: (name: string) => cjk`没能装上 ${name}`,
       failedHelp:
         "建议检查或配置插件下载源与镜像（例如 npmmirror 或 gh-proxy.com），你可以手动设置，或让智能体帮你配置，也可以从文件导入。",
       configureWithAi: "让 Agent 帮忙配置",
@@ -3612,25 +3613,26 @@ export const zh = {
       configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
         [
           "以下插件下载或安装失败，请帮我排查网络并配置合适的插件下载源/镜像（例如 npm registry 设为 npmmirror，或在插件镜像中启用 gh-proxy.com / npm-registry / github-raw），配置完成后告诉我如何重试：",
-          ...failed.map((f) => `- ${f.specifier}: ${f.error}`),
+          ...failed.map((f) => cjk`- ${f.specifier}: ${f.error}`),
         ].join("\n"),
       batch: {
-        headerReview: (count: number) => `下载 ${count} 个插件`,
-        headerRunning: (current: number, total: number) => `正在下载 ${current}/${total} 个插件…`,
-        headerDone: (done: number, total: number) => `已安装 ${done}/${total} 个插件`,
-        headerQueued: (queued: number, total: number) => `已派发 ${queued}/${total} 个插件`,
+        headerReview: (count: number) => cjk`下载 ${count} 个插件`,
+        headerRunning: (current: number, total: number) =>
+          cjk`正在下载 ${current}/${total} 个插件…`,
+        headerDone: (done: number, total: number) => cjk`已安装 ${done}/${total} 个插件`,
+        headerQueued: (queued: number, total: number) => cjk`已派发 ${queued}/${total} 个插件`,
         headerCompleted: (installed: number, queued: number, loading: number, total: number) => {
-          if (queued === 0 && loading === 0) return `已安装 ${installed}/${total} 个插件`;
-          if (installed === 0 && loading === 0) return `已派发 ${queued}/${total} 个插件`;
+          if (queued === 0 && loading === 0) return cjk`已安装 ${installed}/${total} 个插件`;
+          if (installed === 0 && loading === 0) return cjk`已派发 ${queued}/${total} 个插件`;
           const parts: string[] = [];
-          if (installed > 0) parts.push(`已安装 ${installed}`);
-          if (queued > 0) parts.push(`已派发 ${queued}`);
-          if (loading > 0) parts.push(`加载中 ${loading}`);
+          if (installed > 0) parts.push(cjk`已安装 ${installed}`);
+          if (queued > 0) parts.push(cjk`已派发 ${queued}`);
+          if (loading > 0) parts.push(cjk`加载中 ${loading}`);
           return parts.join("，");
         },
-        headerFailed: (failed: number) => `${failed} 个插件下载失败`,
-        startDownload: (count: number) => `下载 (${count})`,
-        progressLabel: (count: number) => `${count} 个插件的统一安装进度`,
+        headerFailed: (failed: number) => cjk`${failed} 个插件下载失败`,
+        startDownload: (count: number) => cjk`下载 (${count})`,
+        progressLabel: (count: number) => cjk`${count} 个插件的统一安装进度`,
         statusPending: "等待",
         statusDone: "已完成",
         statusQueued: "已派发",
@@ -3639,23 +3641,24 @@ export const zh = {
         failedRecommendTitle: "下载失败，建议配置插件源",
         fold: "折叠下载面板",
         expand: "展开下载面板",
-        foldedReview: (count: number) => `待下载 ${count} 个插件`,
-        foldedRunning: (current: number, total: number) => `正在下载 ${current}/${total} 个插件…`,
-        foldedDone: (done: number, total: number) => `已安装 ${done}/${total} 个插件`,
+        foldedReview: (count: number) => cjk`待下载 ${count} 个插件`,
+        foldedRunning: (current: number, total: number) =>
+          cjk`正在下载 ${current}/${total} 个插件…`,
+        foldedDone: (done: number, total: number) => cjk`已安装 ${done}/${total} 个插件`,
         foldedCompleted: (installed: number, queued: number, loading: number, total: number) => {
-          if (queued === 0 && loading === 0) return `已安装 ${installed}/${total} 个插件`;
-          if (installed === 0 && loading === 0) return `已派发 ${queued}/${total} 个插件`;
+          if (queued === 0 && loading === 0) return cjk`已安装 ${installed}/${total} 个插件`;
+          if (installed === 0 && loading === 0) return cjk`已派发 ${queued}/${total} 个插件`;
           const parts: string[] = [];
-          if (installed > 0) parts.push(`已安装 ${installed}`);
-          if (queued > 0) parts.push(`已派发 ${queued}`);
-          if (loading > 0) parts.push(`加载中 ${loading}`);
+          if (installed > 0) parts.push(cjk`已安装 ${installed}`);
+          if (queued > 0) parts.push(cjk`已派发 ${queued}`);
+          if (loading > 0) parts.push(cjk`加载中 ${loading}`);
           return parts.join("，");
         },
-        foldedFailed: (failed: number) => `${failed} 个插件下载失败`,
-        retryFailed: (count: number) => `重试失败 (${count})`,
-        machinesCount: (count: number) => `${count} 台机器`,
-        machineCountBadge: (count: number) => `${count} 个`,
-        machineFailedBadge: (failed: number) => `${failed} 失败`,
+        foldedFailed: (failed: number) => cjk`${failed} 个插件下载失败`,
+        retryFailed: (count: number) => cjk`重试失败 (${count})`,
+        machinesCount: (count: number) => cjk`${count} 台机器`,
+        machineCountBadge: (count: number) => cjk`${count} 个`,
+        machineFailedBadge: (failed: number) => cjk`${failed} 失败`,
         reasonManual: "手动选择",
         reasonForPrefix: "用于 ",
         reasonRequestedByPrefix: "由 ",
@@ -3663,68 +3666,69 @@ export const zh = {
         reasonRequiredByPrefix: "被 ",
         reasonRequiredBySuffix: " 依赖",
         reasonListSep: "、",
-        reasonUpdate: (from: string, to: string) => `更新 ${from} → ${to}`,
+        reasonUpdate: (from: string, to: string) => cjk`更新 ${from} → ${to}`,
         selectMode: "批量下载",
         exitSelectMode: "退出批量",
-        selectedCount: (count: number) => `已选 ${count} 个插件`,
-        selectAllDownloadable: (count: number) => `全选可下载 (${count})`,
+        selectedCount: (count: number) => cjk`已选 ${count} 个插件`,
+        selectAllDownloadable: (count: number) => cjk`全选可下载 (${count})`,
         clearSelection: "清空选择",
-        downloadSelected: (count: number) => `下载所选 (${count})`,
+        downloadSelected: (count: number) => cjk`下载所选 (${count})`,
       },
       /** The server-uninstall confirm. */
-      uninstallTitle: (name: string) => `从服务端卸载 ${name}`,
+      uninstallTitle: (name: string) => cjk`从服务端卸载 ${name}`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0
-          ? `将从服务端卸载 ${name}。没有 Agent 装有它。`
-          : `将从服务端卸载 ${name}，并同时从 ${agents} 个 Agent 卸载。`,
+          ? cjk`将从服务端卸载 ${name}。没有 Agent 装有它。`
+          : cjk`将从服务端卸载 ${name}，并同时从 ${agents} 个 Agent 卸载。`,
       uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及 Workbench 的数据与历史。",
       holdersLoading: "正在查找装有它的 Agent…",
-      moreAgents: (n: number) => `还有 ${n} 个 Agent`,
+      moreAgents: (n: number) => cjk`还有 ${n} 个 Agent`,
       sharedRefused: (projects: string) =>
-        `${projects} 的插件表为所有机器列入了它：先在 Project 配置中移除，再从服务端卸载。`,
+        cjk`${projects} 的插件表为所有机器列入了它：先在 Project 配置中移除，再从服务端卸载。`,
       uninstalledToast: (name: string, agents: number) =>
         agents === 0
-          ? `已从服务端卸载 ${name}`
-          : `已从服务端卸载 ${name}，并从 ${agents} 个 Agent 卸载`,
+          ? cjk`已从服务端卸载 ${name}`
+          : cjk`已从服务端卸载 ${name}，并从 ${agents} 个 Agent 卸载`,
       uninstalledPartly: (name: string, parts: string) =>
-        `已从服务端卸载 ${name}；以下部件未能删除：${parts}`,
+        cjk`已从服务端卸载 ${name}；以下部件未能删除：${parts}`,
       /** A machine too old for the cascade: its Agents keep their copies. */
       machineKeepsCopies: (machine: string) =>
-        `${machine} 的服务端版本较旧，那里的 Agent 保留了各自的副本。`,
+        cjk`${machine} 的服务端版本较旧，那里的 Agent 保留了各自的副本。`,
       /** The failure note under the card, with what to do next. */
-      failedNote: (reason: string) => `安装失败：${reason}`,
+      failedNote: (reason: string) => cjk`安装失败：${reason}`,
       sourcesSettings: "插件源设置",
       importFromFile: "从文件导入",
       dismiss: "关闭",
       /** What an install from the Agent dialog did, when the plugin was not on the server. */
-      requestedToast: (name: string) => `已请管理员把 ${name} 安装到服务端，装好后即可装到 Agent`,
-      offlineToast: (name: string) => `已从随构建携带的离线包安装 ${name}`,
-      loadingToast: (name: string) => `已安装 ${name}，它的服务端模块仍在启动`,
+      requestedToast: (name: string) =>
+        cjk`已请管理员把 ${name} 安装到服务端，装好后即可装到 Agent`,
+      offlineToast: (name: string) => cjk`已从随构建携带的离线包安装 ${name}`,
+      loadingToast: (name: string) => cjk`已安装 ${name}，它的服务端模块仍在启动`,
       /** The administrator's request row for a package not on the server yet. */
       requestNotOnServer: "尚未安装到服务端：先在插件页把它安装到服务端，再启用。",
       openPlugins: "打开插件页",
     },
     moduleInstall: {
-      enabled: (said: string) => `${said}。它的服务端模块已启用。`,
-      requested: (said: string) => `${said}。它的服务端模块需要管理员启用，已发出请求。`,
-      blocked: (said: string) => `${said}。管理员已停用它的服务端模块。`,
-      failed: (said: string, reason: string) => `${said}。但它的服务端模块未能启动：${reason}`,
+      enabled: (said: string) => cjk`${said}。它的服务端模块已启用。`,
+      requested: (said: string) => cjk`${said}。它的服务端模块需要管理员启用，已发出请求。`,
+      blocked: (said: string) => cjk`${said}。管理员已停用它的服务端模块。`,
+      failed: (said: string, reason: string) => cjk`${said}。但它的服务端模块未能启动：${reason}`,
       onMachine: (said: string, machine: string) =>
-        `${said}。它的服务端模块未在 ${machine} 上运行，可在插件页为该机器安装。`,
+        cjk`${said}。它的服务端模块未在 ${machine} 上运行，可在插件页为该机器安装。`,
     },
     repair: "用 AI 修复",
-    repairTitle: (name: string) => `用 AI 修复 ${name}？`,
+    repairTitle: (name: string) => cjk`用 AI 修复 ${name}？`,
     repairBody: (name: string) =>
-      `将打开一个使用临时 Workspace 的新对话，输入框里已写好修复 ${name} 的提示词；在你发送之前不会执行任何操作。`,
+      cjk`将打开一个使用临时 Workspace 的新对话，输入框里已写好修复 ${name} 的提示词；在你发送之前不会执行任何操作。`,
     repairOpen: "打开对话",
     repairNoAgent: "当前 Project 没有可以接手修复的 Agent。",
     /** The repair prompt written into the new chat's composer; the user reads and sends it. */
     repairPrompt: (name: string, disabled: boolean, reason: string) =>
       [
-        `这台服务器上装着插件 \`${name}\`，但当前运行的构建${
+        cjk`这台服务器上装着插件 \`${name}\`，但当前运行的构建${
           disabled ? "无法运行它：它已被停用。" : "无法完整运行它：它的一部分贡献没有生效。"
         }`,
-        `平台给出的原因：\n${reason}`,
+        cjk`平台给出的原因：\n${reason}`,
         "请查明这份构建与插件为什么对不上，然后修复。已安装的插件在服务器数据根目录的 `plugins/node_modules/` 下；随构建自带的插件在构建自己的 `plugins/` 目录下。常见的修法是安装与这份构建匹配的插件版本，或修改插件，使它不再依赖这份构建没有的东西。如果只有更新服务器的构建才能解决，请直接说明，不要改动任何东西。",
         "改动已安装的插件之前，先告诉我你打算改什么。",
       ].join("\n\n"),
@@ -3734,22 +3738,25 @@ export const zh = {
     install: "安装",
     installing: "安装中…",
     /** A channel install's download: the percent while the total is known, a pulse before that. */
-    downloading: (percent: number | null) => (percent === null ? "下载中…" : `下载中 ${percent}%`),
+    downloading: (percent: number | null) =>
+      percent === null ? "下载中…" : cjk`下载中 ${percent}%`,
     /** The Project-level install: the plugin is listed, and running unless the row says otherwise. */
-    deploymentInstalledToast: (name: string) => `已安装 ${name}`,
+    deploymentInstalledToast: (name: string) => cjk`已安装 ${name}`,
     /** Listed, but the process could not load it: the reason, not a success. */
-    deploymentFailedToast: (name: string, reason: string) => `${name} 加载失败：${reason}`,
+    deploymentFailedToast: (name: string, reason: string) => cjk`${name} 加载失败：${reason}`,
     /** A server module's install / removal confirm: what it does, then what it costs, in small type below. */
-    packageUpdateFailed: (name: string, reason: string) => `${name} 更新失败。${reason}`,
-    packageUpdated: (name: string, version: string) => `已将插件库中的 ${name} 更新到 v${version}`,
-    updatePackageTo: (version: string) => `更新到 v${version}`,
-    applyConfirmInstall: (name: string) => `安装 ${name}`,
-    applyConfirmRemove: (name: string) => `移除 ${name}`,
-    applyConfirmInstallBody: (name: string) => `将把 ${name} 安装到整个服务端，所有 Project 共用。`,
+    packageUpdateFailed: (name: string, reason: string) => cjk`${name} 更新失败。${reason}`,
+    packageUpdated: (name: string, version: string) =>
+      cjk`已将插件库中的 ${name} 更新到 v${version}`,
+    updatePackageTo: (version: string) => cjk`更新到 v${version}`,
+    applyConfirmInstall: (name: string) => cjk`安装 ${name}`,
+    applyConfirmRemove: (name: string) => cjk`移除 ${name}`,
+    applyConfirmInstallBody: (name: string) =>
+      cjk`将把 ${name} 安装到整个服务端，所有 Project 共用。`,
     applyConfirmRemoveBody: (name: string) =>
-      `将从服务端移除 ${name}；仍有其他 Project 使用它时会保留。`,
+      cjk`将从服务端移除 ${name}；仍有其他 Project 使用它时会保留。`,
     applyConfirmWarning: (install: boolean) =>
-      `${install ? "安装" : "移除"}会重新装载服务器插件；正在运行的 Agent 不受影响。`,
+      cjk`${install ? "安装" : "移除"}会重新装载服务器插件；正在运行的 Agent 不受影响。`,
     pageTitle: "插件",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "机器",
@@ -3761,11 +3768,12 @@ export const zh = {
     /** The tag on a row the shared table lists, and its tooltip (Remove is unavailable on it). */
     sharedTag: "所有机器共用",
     sharedHint: "在 Project 配置中对所有机器统一管理，不能在这里移除。",
-    machineUnreadable: (name: string, reason: string) => `无法读取 ${name} 运行的插件：${reason}`,
+    machineUnreadable: (name: string, reason: string) =>
+      cjk`无法读取 ${name} 运行的插件：${reason}`,
     /** A machine out of reach, as the header's machine picker lists it. */
-    machineOutOfReach: (machine: string) => `${machine}（不可达）`,
+    machineOutOfReach: (machine: string) => cjk`${machine}（不可达）`,
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
-    waitingFor: (machine: string) => `等待 ${machine} 答复`,
+    waitingFor: (machine: string) => cjk`等待 ${machine} 答复`,
     /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
     openSettings: "设置",
     pageDesc:
@@ -3805,21 +3813,21 @@ export const zh = {
     statusHint: {
       libraryInstalled: "本 Project 有 Agent 装有它",
       libraryAvailable: "本 Project 还没有 Agent 装它",
-      update: (n: number) => `${n} 个 Agent 的已装副本落后于插件库`,
+      update: (n: number) => cjk`${n} 个 Agent 的已装副本落后于插件库`,
       moduleInstalled: "已安装到服务端并已载入",
       moduleAvailable: "尚未安装到服务端",
       restart: "已安装，重启服务器后载入",
-      failed: (reason: string) => `加载失败：${reason}`,
-      elsewhere: (machines: string) => `只在 ${machines} 上运行，本机不运行`,
+      failed: (reason: string) => cjk`加载失败：${reason}`,
+      elsewhere: (machines: string) => cjk`只在 ${machines} 上运行，本机不运行`,
       unsynced: "已安装，尚未同步到该机器",
       awaiting: "等待管理员启用它的服务端模块",
       stopped: "管理员已停用它的服务端模块",
       /** Appended to a library status counted with Agents on a machine out of reach. */
-      lastSeenOn: (n: number) => `（含 ${n} 个在不可达机器上的 Agent，按上次看到）`,
+      lastSeenOn: (n: number) => cjk`（含 ${n} 个在不可达机器上的 Agent，按上次看到）`,
     },
     noMatch: "没有匹配的插件。",
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
-    noMatchHere: (n: number) => `当前标签下没有匹配的插件，全部插件中有 ${n} 个匹配。`,
+    noMatchHere: (n: number) => cjk`当前标签下没有匹配的插件，全部插件中有 ${n} 个匹配。`,
     showAllResults: "在全部中查看",
     /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
     selected: "精选",
@@ -3841,7 +3849,7 @@ export const zh = {
     /** 版本兼容筛选开关（仅影响列表筛选，关闭后可强制安装）。 */
     compatibleOnly: "仅显示兼容",
     allVersions: "全部版本",
-    hiddenByCompatibility: (n: number) => `版本筛选已隐藏 ${n} 个不兼容插件。`,
+    hiddenByCompatibility: (n: number) => cjk`版本筛选已隐藏 ${n} 个不兼容插件。`,
     showIncompatible: "显示全部",
     /** The ranking beside the grid: its heading, its two boards, and each figure in full words. */
     openApp: "打开",
@@ -3850,7 +3858,7 @@ export const zh = {
     detailScreenshots: "截图",
     detailIncludes: "包含内容",
     detailQuickStart: "快速开始",
-    quickStartSkills: (names: string) => `预选技能：${names}`,
+    quickStartSkills: (names: string) => cjk`预选技能：${names}`,
     /** The kind of one part a plugin installs, beside its name. */
     partKind: {
       skill: "技能",
@@ -3875,7 +3883,7 @@ export const zh = {
     /** The "built in" tag on a library plugin: it ships with the build and needs no download. */
     libraryBuiltinHint: "随本次构建自带，不能从服务端卸载；安装到 Agent 即可在那里使用。",
     /** Plugin count in the group header (small text to the right of the category name). */
-    pluginCount: (n: number): string => `${n} 个插件`,
+    pluginCount: (n: number): string => cjk`${n} 个插件`,
     /** Search box of the create dialog's plugin picker. */
     searchPlaceholder: "搜索插件",
     /** Sections of the plugin detail dialog: the description (and the package's README), then the files it installs. */
@@ -3896,25 +3904,27 @@ export const zh = {
     installedOnServerHint: "管理员安装到本服务端的包，不随构建自带。",
     /** The tag of a plugin linked in from a local directory (penguin plugin link). */
     linkedTag: "链接",
-    linkedHint: (dir: string) => `链接的本机目录：${dir}。改动目录后下一次装载即生效。`,
+    linkedHint: (dir: string) => cjk`链接的本机目录：${dir}。改动目录后下一次装载即生效。`,
     /** The detail line naming the directory a link points at. */
     linkedDirectory: "链接目录",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
     exportPlugin: "导出",
     exportPluginHint: "下载插件包的 zip，可在另一台服务端的「导入插件」中原样导入",
     deletePlugin: "删除",
-    deleteConfirmTitle: (name: string) => `从服务端删除 ${name}`,
+    deleteConfirmTitle: (name: string) => cjk`从服务端删除 ${name}`,
     deleteConfirmBody: (name: string) =>
-      `将从服务端删除 ${name}，插件库不再列出它；各 Agent 已安装的技能与钩子副本不受影响。`,
-    deletedToast: (name: string) => `已从服务端删除 ${name}`,
-    /** The import dialog (admin): a tab for each way in — npm, a link, a zip, or an Agent in a chat. */
+      cjk`将从服务端删除 ${name}，插件库不再列出它；各 Agent 已安装的技能与钩子副本不受影响。`,
+    deletedToast: (name: string) => cjk`已从服务端删除 ${name}`,
+    /** The import dialog (admin): a tab for each way in — npm, a link, a package file, or an Agent in a chat. */
     importDestination: "服务端插件库",
+    /** The heading when the Plugins page views a machine: the install goes into that machine's library. */
+    importDestinationOn: (machine: string) => cjk`${machine} 的插件库`,
     importPlugin: "导入插件",
     importServerWide: "插件安装到整个服务端，所有 Project 共用。",
     importTabs: {
       npm: "npm",
       link: "链接",
-      zip: "zip",
+      zip: "文件",
       agent: "Agent 安装",
     },
     /** The npm tab: a package name, which the server installs from the registry itself. */
@@ -3941,16 +3951,17 @@ export const zh = {
     importSourceToken: "<插件来源>",
     /** The prompt's first sentence, by what kind of source was pasted (plugin-import-prompt.ts). */
     importPromptLead: {
-      link: (source: string) => `把 ${source} 处的 PenguinHarness 插件安装到本服务端。`,
+      link: (source: string) => cjk`把 ${source} 处的 PenguinHarness 插件安装到本服务端。`,
       localPath: (source: string) =>
-        `把本地文件夹 ${source} 中的 PenguinHarness 插件安装到本服务端。`,
+        cjk`把本地文件夹 ${source} 中的 PenguinHarness 插件安装到本服务端。`,
       reference: (source: string) =>
-        `找到下面描述的 PenguinHarness 插件并安装到本服务端：${source}`,
+        cjk`找到下面描述的 PenguinHarness 插件并安装到本服务端：${source}`,
     },
     importPromptTail: (projectId: string) =>
-      `PenguinHarness 插件是一个 npm 包：package.json（npm 字段：name、version、description），\`src/index.ts\`（其装饰器声明插件携带的一切：卡片、\`skills/<name>/SKILL.md\`、MCP 服务器），以及构建时据此写出的 \`ifaces.json\`——服务端读取的正是它。无论来源是什么，安装前先读完它的 package.json、src/index.ts 和随附的全部脚本，说明它做什么、会运行什么；有任何可疑之处就停下来告诉我。来源本身已是这样的包时——在 npm 上、在指向 git 仓库或 tarball 的 https 链接处，或在本地文件夹中（先构建：\`npm install && npm run build\`）——用 \`penguin plugin install <npm 包名、https 链接或文件夹> --project-id ${projectId}\` 安装。来源是其他形态时——GitHub 仓库中的文件夹或文件、Codex（\`.codex-plugin\`）或 Claude Code（\`.claude-plugin\`）插件、Skill 仓库——先读 \`plugin-porting\` Skill 并照做：在固定的 commit 上获取来源，在临时文件夹中构建插件包并审阅，再以同样的方式安装该文件夹。插件的 MCP 服务器（\`.mcp.json\` 或 \`mcpServers\` 映射）是插件的一部分：把它们转成模块的 \`mcpServers\` 条目带入，包内绝不写入任何密钥值。最后报告装上的包名和版本、包含的 Skill 与 MCP 服务器、我需要为这些服务器在密钥保险柜中设置的键，以及你舍弃了哪些内容。`,
-    importUploadDesc: "package.json 位于 zip 根目录或唯一顶层目录，不含 node_modules。",
-    importUploadAction: "选择 zip 文件",
+      cjk`PenguinHarness 插件是一个 npm 包：package.json（npm 字段：name、version、description），\`src/index.ts\`（其装饰器声明插件携带的一切：卡片、\`skills/<name>/SKILL.md\`、MCP 服务器），以及构建时据此写出的 \`ifaces.json\`——服务端读取的正是它。无论来源是什么，安装前先读完它的 package.json、src/index.ts 和随附的全部脚本，说明它做什么、会运行什么；有任何可疑之处就停下来告诉我。来源本身已是这样的包时——在 npm 上、在指向 git 仓库或 tarball 的 https 链接处，或在本地文件夹中（先构建：\`npm install && npm run build\`）——用 \`penguin plugin install <npm 包名、https 链接或文件夹> --project-id ${projectId}\` 安装。来源是其他形态时——GitHub 仓库中的文件夹或文件、Codex（\`.codex-plugin\`）或 Claude Code（\`.claude-plugin\`）插件、Skill 仓库——先读 \`plugin-porting\` Skill 并照做：在固定的 commit 上获取来源，在临时文件夹中构建插件包并审阅，再以同样的方式安装该文件夹。插件的 MCP 服务器（\`.mcp.json\` 或 \`mcpServers\` 映射）是插件的一部分：把它们转成模块的 \`mcpServers\` 条目带入，包内绝不写入任何密钥值。最后报告装上的包名和版本、包含的 Skill 与 MCP 服务器、我需要为这些服务器在密钥保险柜中设置的键，以及你舍弃了哪些内容。`,
+    importUploadDesc:
+      "zip 或 npm 打包的 .tgz：package.json 位于根目录或唯一顶层目录，不含 node_modules。",
+    importUploadAction: "选择 zip 或 .tgz 文件",
     importExamples: [
       {
         key: "browser-automation",
@@ -3974,62 +3985,65 @@ export const zh = {
       },
     ],
     importedToast: (name: string, version: string | null) =>
-      version === null ? `已安装 ${name}` : `已安装 ${name} ${version}`,
+      version === null ? cjk`已安装 ${name}` : cjk`已安装 ${name} ${version}`,
     importUnchangedToast: (name: string, version: string | null) =>
-      `服务端已安装 ${name}${version === null ? "" : ` ${version}`}，无需更新`,
-    /** The confirm when the zip holds another version of a package on this server (409 plugin_exists). */
+      cjk`服务端已安装 ${name}${version === null ? "" : cjk` ${version}`}，无需更新`,
+    /** An import's toast when the Plugins page views a machine: which machine's library it went into. */
+    importedOnMachine: (said: string, machine: string) => cjk`${said}（${machine}）`,
+    /** The confirm when the package imported is another version of one on this server (409 plugin_exists). */
     replaceTitle: "替换已安装的插件",
     replaceBody: (name: string, installed: string, incoming: string) =>
-      `服务端已安装 ${name} ${installed}，zip 中是 ${incoming}。替换后，所有 Project 改用 zip 中的版本。`,
+      cjk`服务端已安装 ${name} ${installed}，导入的包是 ${incoming}。替换后，所有 Project 改用导入的版本。`,
     replaceAction: "替换",
     /** Usage count in the card metadata (shows "unused" instead of a bare 0). */
-    usedByAgents: (n: number): string => (n === 0 ? "未被使用" : `${n} 个 Agent 在用`),
-    marketAgentInstalls: (n: number): string => `${n} 个 Agent 已装`,
+    usedByAgents: (n: number): string => (n === 0 ? "未被使用" : cjk`${n} 个 Agent 在用`),
+    marketAgentInstalls: (n: number): string => cjk`${n} 个 Agent 已装`,
     marketServerInstalled: "服务端已装",
     quickAction: "快速调用",
     noQuickAction: "这个插件没有快速调用示例。",
     packageUpdateBody: (name: string, from: string, to: string) =>
-      `将插件库中的 ${name} 从 v${from} 更新到 v${to}。完成后，可将新版本应用到使用它的 Agent。`,
+      cjk`将插件库中的 ${name} 从 v${from} 更新到 v${to}。完成后，可将新版本应用到使用它的 Agent。`,
     /** The market explains quick start using the selected Agent’s installation. */
     quickStartHint: "在当前 Agent 的新对话中打开示例草稿。",
     quickStartInstallTitle: (plugin: string, agent: string) =>
-      `先把 ${plugin} 安装到 ${agent} 再快速开始？`,
+      cjk`先把 ${plugin} 安装到 ${agent} 再快速开始？`,
     quickStartAfterInstall: "请先安装此插件，再快速调用。",
     /** Top toast shown on successful install / uninstall. */
-    installedToast: (plugin: string, agent: string): string => `已将 ${plugin} 安装到 ${agent}`,
-    uninstalledToast: (plugin: string, agent: string): string => `已从 ${agent} 卸载 ${plugin}`,
+    installedToast: (plugin: string, agent: string): string => cjk`已将 ${plugin} 安装到 ${agent}`,
+    uninstalledToast: (plugin: string, agent: string): string => cjk`已从 ${agent} 卸载 ${plugin}`,
     /** The manage-installs dialog's first row: a new Agent for this plugin, made through the Create agent dialog. */
     blankAgent: "新建空白 Agent",
     blankAgentCreate: "新建并安装",
     /** The row button's hint: it opens a dialog rather than creating at once. */
     blankAgentHint: "打开「创建 Agent」对话框，已勾选此插件",
     /** Names the new Agent alone: its default name is the plugin's title, which the list's title already shows. */
-    blankAgentCreatedToast: (agent: string): string => `已新建 ${agent}，并装上此插件`,
-    updateOutdated: (n: number): string => `有新版本：更新 ${n} 个 Agent 的安装`,
-    updateConfirmTitle: (name: string): string => `更新 ${name}`,
+    blankAgentCreatedToast: (agent: string): string => cjk`已新建 ${agent}，并装上此插件`,
+    updateOutdated: (n: number): string => cjk`有新版本：更新 ${n} 个 Agent 的安装`,
+    updateConfirmTitle: (name: string): string => cjk`更新 ${name}`,
     updateConfirmWarning: (name: string): string =>
-      `更新 ${name} 会把库内当前副本重装到各 Agent，覆盖其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
+      cjk`更新 ${name} 会把库内当前副本重装到各 Agent，覆盖其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
     updatedToast: (plugin: string, n: number): string =>
-      `已将 ${plugin} 更新到最新版（${n} 个 Agent）`,
+      cjk`已将 ${plugin} 更新到最新版（${n} 个 Agent）`,
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
-    uninstallConfirmTitle: (name: string): string => `卸载 ${name}`,
+    uninstallConfirmTitle: (name: string): string => cjk`卸载 ${name}`,
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
-      `确定从 ${agent} 卸载 ${plugin} 吗？其已安装的技能与钩子文件（含本地改动）${withMcp ? "以及它的 MCP 服务器" : ""}将被删除。`,
+      cjk`确定从 ${agent} 卸载 ${plugin} 吗？其已安装的技能与钩子文件（含本地改动）${withMcp ? "以及它的 MCP 服务器" : ""}将被删除。`,
     /** An MCP server's marks (the detail dialog, the install flow's Agent step): icons whose hover sentence says what stands between the server and its tools. */
-    mcpNeedsSetup: (keys: string[]): string => `待设置：${keys.join("、")}`,
+    mcpNeedsSetup: (keys: string[]): string => cjk`待设置：${keys.join("、")}`,
     /** Appended to the needs-setup sentence: where the values go, and who may write them. */
     mcpSetUpWhere: "在「密钥保险柜」中填写",
     mcpSetUpByOwner: "由 Project owner 填写",
     mcpSignIn: "需要 OAuth 登录——当前版本尚不支持",
-    mcpRunsCommand: (command: string): string => `Agent 会话开始时在本服务器上运行 ${command}`,
+    mcpRunsCommand: (command: string): string => cjk`Agent 会话开始时在本服务器上运行 ${command}`,
     /** The confirm before installing a plugin with a stdio server (any member): the command the server will run. */
-    installStdioTitle: (plugin: string, agent: string): string => `将 ${plugin} 安装到 ${agent}？`,
+    installStdioTitle: (plugin: string, agent: string): string =>
+      cjk`将 ${plugin} 安装到 ${agent}？`,
     /** `machine`: the machine the Agent lives on, where the command runs; omitted, this server. */
     installStdioBody: (server: string, command: string, machine?: string): string =>
-      `它的 MCP 服务器 ${server} 会在该 Agent 每次开始会话时，在${machine === undefined ? "本服务器" : ` ${machine} `}上运行 ${command}。`,
+      cjk`它的 MCP 服务器 ${server} 会在该 Agent 每次开始会话时，在${machine === undefined ? "本服务器" : cjk` ${machine} `}上运行 ${command}。`,
     /** The Set up form (Project owner): the vault values a plugin's MCP servers wait for. */
     setUp: "设置",
-    setUpTitle: (plugin: string, agent: string): string => `为 ${agent} 设置 ${plugin}`,
+    setUpTitle: (plugin: string, agent: string): string => cjk`为 ${agent} 设置 ${plugin}`,
     setUpDesc: "填写的值存入该 Agent 的密钥保险柜，MCP 服务器连接时读取。",
     /** A key the vault already holds: the server receives that value, so it is named, not asked for. */
     setUpKeySet: "已设置",
@@ -4081,6 +4095,7 @@ export const zh = {
     status: {
       installed: "已安装",
       update: "可更新",
+      ahead: "比插件库新",
       incomplete: "不完整",
       "not-in-library": "不在插件库",
       available: "可安装",
@@ -4088,24 +4103,40 @@ export const zh = {
     statusHint: {
       installed: "这个插件的部件都在。",
       update: "插件库里有更新的版本。点「更新」换成新版本。",
+      ahead:
+        "这个 Agent 上的副本比插件库里的新：它在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上插件库里的版本。",
       incomplete: "这个插件少了一些部件。点「更新」把它们装回来。",
       "not-in-library": "管理员已把这个插件从插件库中删除，所以无法更新。",
       available: "这个 Agent 还没有装这个插件。",
     },
+    /** The status hints that name the library's version, when the server named it. */
+    statusHintVersion: {
+      update: (version: string) => cjk`插件库里有更新的版本（${version}）。点「更新」换成新版本。`,
+      ahead: (version: string) =>
+        cjk`插件库为 ${version}，这个 Agent 上的副本比它新：副本在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上 ${version}。`,
+    },
+    /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
+    useLibraryVersion: "改用插件库版本",
+    useLibraryConfirmTitle: (plugin: string) => cjk`改用插件库里的 ${plugin}`,
+    /** The version the reinstall brings, as the plugin's own (npm) version. */
+    useLibraryConfirmVersion: (plugin: string, version: string) =>
+      cjk`将用插件库中的 ${plugin} ${version} 替换这个 Agent 上较新的副本。`,
+    useLibraryConfirmWarning: (plugin: string) =>
+      cjk`这会用插件库里的 ${plugin} 覆盖这个 Agent 上较新的副本，替换其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
     /** The parts the uninstall confirmation lists, one per line. */
-    partSkill: (name: string) => `技能：${name}`,
-    partHook: (name: string) => `钩子包：${name}`,
-    partMcp: (name: string) => `MCP 服务器：${name}`,
-    partWorkbench: (name: string) => `工作台：${name}`,
+    partSkill: (name: string) => cjk`技能：${name}`,
+    partHook: (name: string) => cjk`钩子包：${name}`,
+    partMcp: (name: string) => cjk`MCP 服务器：${name}`,
+    partWorkbench: (name: string) => cjk`工作台：${name}`,
     uninstallBody: (plugin: string, agent: string) =>
-      `将从 ${agent} 删除 ${plugin} 的以下部件，本地改动也会一起删除：`,
+      cjk`将从 ${agent} 删除 ${plugin} 的以下部件，本地改动也会一起删除：`,
     uninstallWorkbenchData:
       "工作台的数据和历史版本会一起删除。只想暂时不用的话，关掉它的开关即可。",
     /** A part the server could not remove, and why; the rest were removed. */
-    failedPart: (name: string, error: string) => `${name}（${error}）`,
+    failedPart: (name: string, error: string) => cjk`${name}（${error}）`,
     uninstallPartly: (plugin: string, failed: string) =>
-      `${plugin} 已卸载，但这些部件没能删除：${failed}`,
-    updatedToast: (plugin: string, agent: string) => `已在 ${agent} 上更新 ${plugin}`,
+      cjk`${plugin} 已卸载，但这些部件没能删除：${failed}`,
+    updatedToast: (plugin: string, agent: string) => cjk`已在 ${agent} 上更新 ${plugin}`,
     /**
      * A plugin's server module on the Agent's server: the row's mark (it names the module) and the
      * detail line's state word (the line is named after it), what each means on hover, the two
@@ -4134,17 +4165,17 @@ export const zh = {
         offOnMachine: "服务端模块未在这台机器上启用：在插件页为这台机器安装它。",
         awaiting: "等待管理员启用服务端模块。",
         stopped: "管理员已停用该插件的服务端模块。",
-        failed: (reason: string) => `服务端模块加载失败：${reason}`,
+        failed: (reason: string) => cjk`服务端模块加载失败：${reason}`,
         restart: "服务端模块已列入，服务端重启后运行。",
       },
       enable: "启用服务端模块",
       request: "请求管理员启用",
       asked: {
-        enabled: (name: string) => `已启用 ${name} 的服务端模块`,
-        requested: (name: string) => `已请求管理员启用 ${name} 的服务端模块`,
-        blocked: (name: string) => `管理员已停用 ${name} 的服务端模块`,
-        failed: (name: string, reason: string) => `${name} 的服务端模块未能启动：${reason}`,
-        onMachine: (name: string) => `${name} 的服务端模块需要在插件页为这台机器安装`,
+        enabled: (name: string) => cjk`已启用 ${name} 的服务端模块`,
+        requested: (name: string) => cjk`已请求管理员启用 ${name} 的服务端模块`,
+        blocked: (name: string) => cjk`管理员已停用 ${name} 的服务端模块`,
+        failed: (name: string, reason: string) => cjk`${name} 的服务端模块未能启动：${reason}`,
+        onMachine: (name: string) => cjk`${name} 的服务端模块需要在插件页为这台机器安装`,
       },
     },
     /** A plugin's detail: what of it is on this Agent, by kind, and where each kind is managed. */
@@ -4166,9 +4197,9 @@ export const zh = {
     missingPartHint: "插件库里的这个部件不在这个 Agent 上。点「更新」把它装回来。",
     /** The removal of a part a plugin installed: where it can be put back. */
     partFromPluginNote: (plugin: string) =>
-      `它由插件 ${plugin} 安装，之后可以在「插件」里点「更新」装回。`,
+      cjk`它由插件 ${plugin} 安装，之后可以在「插件」里点「更新」装回。`,
     /** The puzzle mark after a part's name: its accessible name and tooltip, saying what a press does. */
-    partSource: (plugin: string) => `由插件 ${plugin} 安装，点击在「插件」子页面中定位`,
+    partSource: (plugin: string) => cjk`由插件 ${plugin} 安装，点击在「插件」子页面中定位`,
     /** Each kind sub-page's list with no row. */
     skillsEmpty: "这个 Agent 还没有技能。",
     hooksEmpty: "这个 Agent 还没有钩子包。",
@@ -4178,7 +4209,7 @@ export const zh = {
   /** An Agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
   hooks: {
     /** The agents page's hook-count stat (hover title / accessible name). */
-    hookCount: (n: number): string => `${n} 个钩子包`,
+    hookCount: (n: number): string => cjk`${n} 个钩子包`,
     exportHook: "打包导出",
     importHook: "导入钩子",
     importChatTitle: "推荐：让 Agent 在对话中导入",
@@ -4192,7 +4223,7 @@ export const zh = {
     importSourceToken: "<来源>",
     importPromptLabel: "发送给 Agent 的 Prompt（预览）",
     /** Lead sentence for a URL / repo / path source; free text (a description, a pasted hooks config) is used verbatim as the lead instead. Composed with importPromptTail by buildHookImportPrompt (the agents feature's hook-import.ts). */
-    importPromptLead: (s: string): string => `把 ${s} 导入为钩子包。`,
+    importPromptLead: (s: string): string => cjk`把 ${s} 导入为钩子包。`,
     importCopyPrompt: "复制 Prompt",
     importOpenChat: "打开新对话",
     importUploadTitle: "上传钩子包 zip",
@@ -4203,7 +4234,7 @@ export const zh = {
     importDoneToast: "钩子包已安装",
     importOverwriteTitle: "覆盖已安装钩子包",
     importOverwriteBody: (name: string): string =>
-      `钩子包「${name}」已存在，覆盖安装将替换其全部文件（含本地改动），不可恢复。确认继续？`,
+      cjk`钩子包「${name}」已存在，覆盖安装将替换其全部文件（含本地改动），不可恢复。确认继续？`,
     importOverwriteAction: "覆盖安装",
     /** The fixed tail joined after the lead (the agents feature's hook-import.ts): the review step, the package format, the script contract and the install target, named by Project and Agent id. */
     importPromptTail: (projectId: string, agentId: string): string =>
@@ -4211,12 +4242,13 @@ export const zh = {
         "先完整阅读来源，逐个审查脚本有没有恶意行为（外传数据、改动来源之外的文件、执行来路不明的命令等），确认安全后再继续。",
         '然后产出一个 PenguinHarness 钩子包：一份 hooks.json（name、description、description_zh、version（格式 YYYY.MM.DD.N），以及各钩子点的命令列表 stop / pre_tool_use / user_prompt，每项为 { "command": "<脚本相对路径>", "timeout": <秒> }）加上纯 Node 的 .mjs 脚本（只用内置模块）。用不到的钩子点可以省略或写成 []；user_prompt 的条目可以另加 "trigger": "prompt"（缺省：用户每次提交 Prompt 时运行）或 "host"（只在宿主按包名启动该包的流程时运行）。',
         '脚本契约：stdin 收到一份 JSON——stop 点为 { "hook": "stop", "session_id", "trace_path" }（trace_path 是 Session 正在写入的 Trace 文件，无 Trace 时缺省），pre_tool_use 点另有 tool_name、tool_call_id、arguments（原始参数 JSON 串），user_prompt 点带 trace_path、scratchpad_dir 与 prompt（用户的消息文本）；stdout 为空即无意见，否则一份 JSON 回答——stop 点 { "decision": "continue" | "stop", "input", "reason", "output", "subagent"? }，pre_tool_use 点 { "decision": "allow" | "deny", "reason", "output" }，user_prompt 点 { "context" }，它在每条 Prompt 中紧随用户消息发出；退出码非零、stdout 不是 JSON 或超时都按失败记录、不采纳。',
-        `把它安装到 Project「${projectId}」中 Agent「${agentId}」的 agent_state/hooks/<name>/ 目录（目录名即包名，须匹配 ^[A-Za-z0-9_-]+$），最后向我说明它做什么、在哪个钩子点触发。`,
+        cjk`把它安装到 Project「${projectId}」中 Agent「${agentId}」的 agent_state/hooks/<name>/ 目录（目录名即包名，须匹配 ^[A-Za-z0-9_-]+$），最后向我说明它做什么、在哪个钩子点触发。`,
       ].join("\n"),
-    uninstallConfirmTitle: (name: string): string => `卸载 ${name}`,
+    uninstallConfirmTitle: (name: string): string => cjk`卸载 ${name}`,
     uninstallConfirmBody: (name: string, agent: string): string =>
-      `确定从 ${agent} 卸载钩子包 ${name} 吗？其全部脚本（含本地改动）将被删除。`,
-    uninstalledToast: (name: string, agent: string): string => `已从 ${agent} 卸载钩子包 ${name}`,
+      cjk`确定从 ${agent} 卸载钩子包 ${name} 吗？其全部脚本（含本地改动）将被删除。`,
+    uninstalledToast: (name: string, agent: string): string =>
+      cjk`已从 ${agent} 卸载钩子包 ${name}`,
     /** The Agent-level switch card at the top of the tab (usePromptInjection); hooks have no prompt half. */
     injection: {
       enable: "启用钩子",
@@ -4238,7 +4270,7 @@ export const zh = {
     sourceUnavailable: (count: number): string =>
       count === 1
         ? "有 1 个插件来源读取失败，下面的列表可能不完整。"
-        : `有 ${count} 个插件来源读取失败，下面的列表可能不完整。`,
+        : cjk`有 ${count} 个插件来源读取失败，下面的列表可能不完整。`,
     /** The text action after that line that shows each failed source and the server's reason. */
     sourceDetails: "详情",
     /** The accessible name of that list. */
@@ -4247,7 +4279,7 @@ export const zh = {
     sourcePending: (count: number): string =>
       count === 1
         ? "有 1 个插件来源仍在加载，加载完成后其中的插件会出现在这里。"
-        : `有 ${count} 个插件来源仍在加载，加载完成后其中的插件会出现在这里。`,
+        : cjk`有 ${count} 个插件来源仍在加载，加载完成后其中的插件会出现在这里。`,
     /** Shown while searching as sources are still loading: the empty result is not yet final. */
     searchWhileDownloading: "插件索引仍在下载，搜索结果暂时不含未加载来源的插件，稍等片刻再试。",
     copySpecifier: "复制包名",
@@ -4256,24 +4288,24 @@ export const zh = {
   skills: {
     quickInvoke: "快速开始",
     /** Pre-filled body for quick invoke (per UI language; English is `use the <name> skill`). */
-    quickInvokeText: (name: string): string => `使用 ${name} 技能`,
+    quickInvokeText: (name: string): string => cjk`使用 ${name} 技能`,
     /** Bulk controls of the multi-select skill panel; both act on the rows the search box currently leaves visible. */
     selectAll: "全选",
     selectNone: "全不选",
-    selectedCount: (n: number): string => `已选 ${n} 个`,
+    selectedCount: (n: number): string => cjk`已选 ${n} 个`,
     install: "安装",
     installed: "已安装",
     uninstall: "卸载",
     /** Skill count in the group header (small text to the right of the group name). */
-    skillCount: (n: number): string => `${n} 个技能`,
+    skillCount: (n: number): string => cjk`${n} 个技能`,
     /** The plugin library's per-Agent update button, and the confirm buttons of every update dialog. */
     updateAction: "更新",
     /** Toast after uninstalling one skill from an Agent. */
-    uninstalledToast: (skill: string, agent: string): string => `已从 ${agent} 卸载 ${skill}`,
+    uninstalledToast: (skill: string, agent: string): string => cjk`已从 ${agent} 卸载 ${skill}`,
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
-    uninstallConfirmTitle: (name: string): string => `卸载 ${name}`,
+    uninstallConfirmTitle: (name: string): string => cjk`卸载 ${name}`,
     uninstallConfirmBody: (skill: string, agent: string): string =>
-      `确定从 ${agent} 卸载 ${skill} 吗？已安装的技能文件（含本地改动）将被删除。`,
+      cjk`确定从 ${agent} 卸载 ${skill} 吗？已安装的技能文件（含本地改动）将被删除。`,
     /** An Agent's Skills on its Plugins tab's Skills sub-page (rows + import modal). */
     exportSkill: "打包导出",
     importSkill: "导入技能",
@@ -4287,15 +4319,16 @@ export const zh = {
     importPromptLabel: "发送给 Agent 的 Prompt（预览）",
     /** Per-source lead sentence of the generated install prompt; composed with importPromptTail by buildImportPrompt (the agents feature's skill-import-source.ts). */
     importPromptLead: {
-      webUrl: (s: string): string => `请阅读这个网页，并把其中的 Skill 安装到你的技能目录：${s}。`,
+      webUrl: (s: string): string =>
+        cjk`请阅读这个网页，并把其中的 Skill 安装到你的技能目录：${s}。`,
       repoUrl: (s: string): string =>
-        `请获取这个仓库或目录（git clone 或直接抓取），定位其中含 SKILL.md 的技能目录，并安装到你的技能目录：${s}。`,
+        cjk`请获取这个仓库或目录（git clone 或直接抓取），定位其中含 SKILL.md 的技能目录，并安装到你的技能目录：${s}。`,
       localPath: (s: string): string =>
-        `请直接读取这个本地路径下的技能文件，并安装到你的技能目录：${s}。`,
+        cjk`请直接读取这个本地路径下的技能文件，并安装到你的技能目录：${s}。`,
       command: (s: string): string =>
-        `这是一条其他生态的技能/插件安装命令，请不要直接执行：先解读它会安装什么，从对应的仓库或注册表获取相同内容，再安装到你的技能目录：${s}。`,
+        cjk`这是一条其他生态的技能/插件安装命令，请不要直接执行：先解读它会安装什么，从对应的仓库或注册表获取相同内容，再安装到你的技能目录：${s}。`,
       reference: (s: string): string =>
-        `请根据这个技能/插件引用找到其来源（仓库、插件市场或文档页），并把对应的 Skill 安装到你的技能目录：${s}。`,
+        cjk`请根据这个技能/插件引用找到其来源（仓库、插件市场或文档页），并把对应的 Skill 安装到你的技能目录：${s}。`,
     },
     /** Shared security tail appended to every prompt variant (skill-porting reads fine even when that skill is absent). */
     importPromptTail:
@@ -4309,7 +4342,7 @@ export const zh = {
     importDoneToast: "技能已安装",
     importOverwriteTitle: "覆盖已安装技能",
     importOverwriteBody: (name: string): string =>
-      `技能「${name}」已存在，覆盖安装将替换其全部文件（含本地改动），不可恢复。确认继续？`,
+      cjk`技能「${name}」已存在，覆盖安装将替换其全部文件（含本地改动），不可恢复。确认继续？`,
     importOverwriteAction: "覆盖安装",
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
@@ -5176,6 +5209,8 @@ export const zh = {
     skillRemove: "移除技能",
     skillsSearchPlaceholder: "搜索技能",
     skillsNoMatch: "没有匹配的技能",
+    /** A plugin picker's search matched nothing. */
+    pluginsNoMatch: "没有匹配的插件",
     skillsEmptyHint: "暂无已装技能，去技能库添加",
     /** Auto-generated invocation text when skills are selected and the body is empty (wrapped in [use_skills] before sending). */
     skillsAutoMessage: (names: string[]): string => `使用 ${names.join("、")} 技能`,

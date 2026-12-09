@@ -3731,14 +3731,16 @@ export const en: Strings = {
     deleteConfirmBody: (name: string) =>
       `${name} leaves the server and the plugin library; the copies of its skills and hooks installed on agents stay.`,
     deletedToast: (name: string) => `Deleted ${name} from the server`,
-    /** The import dialog (admin): a tab for each way in — npm, a link, a zip, or an Agent in a chat. */
+    /** The import dialog (admin): a tab for each way in — npm, a link, a package file, or an Agent in a chat. */
     importDestination: "Server plugin library",
+    /** The heading when the Plugins page views a machine: the install goes into that machine's library. */
+    importDestinationOn: (machine: string) => `Plugin library on ${machine}`,
     importPlugin: "Import plugin",
     importServerWide: "A plugin is installed on the whole server and shared by every Project.",
     importTabs: {
       npm: "npm",
       link: "Link",
-      zip: "Zip",
+      zip: "File",
       agent: "Agent",
     },
     /** The npm tab: a package name, which the server installs from the registry itself. */
@@ -3777,8 +3779,8 @@ export const en: Strings = {
     importPromptTail: (projectId: string) =>
       `A PenguinHarness plugin is an npm package: its package.json (npm's fields: name, version, description), its \`src/index.ts\`, whose decorator declares what the plugin carries — its card, its \`skills/<name>/SKILL.md\`, its MCP servers — and the \`ifaces.json\` its build writes from that, which is what the server reads. Whatever the source, before installing anything, read its package.json, its src/index.ts and every script it ships, and say what it does and what it would run; if anything looks unsafe, stop and tell me. If the source already is such a package — on npm, at an https link to a git repository or a tarball, or in a local folder (built first: \`npm install && npm run build\`) — install it with \`penguin plugin install <npm name, https link or folder> --project-id ${projectId}\`. If it is anything else — a folder or a file inside a GitHub repository, a Codex (\`.codex-plugin\`) or Claude Code (\`.claude-plugin\`) plugin, a skills repository — read the \`plugin-porting\` skill and follow it: fetch the source at a pinned commit, build the package in a scratch folder, review it, then install that folder the same way. The plugin's MCP servers (a \`.mcp.json\` or an \`mcpServers\` map) are part of it: carry them as the module's \`mcpServers\` entries, never with a secret value in the package. Report the installed name and version, the skills and MCP servers it carries, the vault keys I must set for those servers, and what you left out.`,
     importUploadDesc:
-      "package.json at the zip root or in one top-level folder; exclude node_modules.",
-    importUploadAction: "Choose a zip file",
+      "A zip, or a .tgz as npm packs it: package.json at its root or in one top-level folder; exclude node_modules.",
+    importUploadAction: "Choose a zip or .tgz file",
     importExamples: [
       {
         key: "browser-automation",
@@ -3805,10 +3807,12 @@ export const en: Strings = {
       version === null ? `Installed ${name}` : `Installed ${name} ${version}`,
     importUnchangedToast: (name: string, version: string | null) =>
       `${name}${version === null ? "" : ` ${version}`} is already installed on the server`,
-    /** The confirm when the zip holds another version of a package on this server (409 plugin_exists). */
+    /** An import's toast when the Plugins page views a machine: which machine's library it went into. */
+    importedOnMachine: (said: string, machine: string) => `${said} on ${machine}`,
+    /** The confirm when the package imported is another version of one on this server (409 plugin_exists). */
     replaceTitle: "Replace the installed plugin",
     replaceBody: (name: string, installed: string, incoming: string) =>
-      `${name} ${installed} is installed on the server; the zip holds ${incoming}. Replacing it moves every Project to the zip's version.`,
+      `${name} ${installed} is installed on the server; the package imported is ${incoming}. Replacing it moves every Project to that version.`,
     replaceAction: "Replace",
     usedByAgents: (n: number): string =>
       n === 0 ? "not used yet" : n === 1 ? "used by 1 agent" : `used by ${n} agents`,
@@ -3901,6 +3905,7 @@ export const en: Strings = {
     status: {
       installed: "Installed",
       update: "Update available",
+      ahead: "Newer than library",
       incomplete: "Incomplete",
       "not-in-library": "Not in library",
       available: "Available",
@@ -3908,11 +3913,28 @@ export const en: Strings = {
     statusHint: {
       installed: "Every part of this plugin is here.",
       update: "The plugin library has a newer version. Select Update to get it.",
+      ahead:
+        "This agent's copy is newer than the plugin library's: it was changed on this agent, or an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to install the library's.",
       incomplete: "Some parts of this plugin are missing. Select Update to put them back.",
       "not-in-library":
         "An admin removed this plugin from the plugin library, so it cannot be updated.",
       available: "This agent does not have this plugin yet.",
     },
+    /** The status hints that name the library's version, when the server named it. */
+    statusHintVersion: {
+      update: (version: string) =>
+        `The plugin library has a newer version (${version}). Select Update to get it.`,
+      ahead: (version: string) =>
+        `Library has ${version}, and this agent's copy is newer: it was changed on this agent, or an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to install ${version}.`,
+    },
+    /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
+    useLibraryVersion: "Use library version",
+    useLibraryConfirmTitle: (plugin: string) => `Use the library's version of ${plugin}`,
+    /** The version the reinstall brings, as the plugin's own (npm) version. */
+    useLibraryConfirmVersion: (plugin: string, version: string) =>
+      `Replaces this agent's newer copy of ${plugin} with ${version} from the plugin library.`,
+    useLibraryConfirmWarning: (plugin: string) =>
+      `This installs the library's copy of ${plugin} over this agent's newer one, replacing its installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
     /** The parts the uninstall confirmation lists, one per line. */
     partSkill: (name: string) => `Skill: ${name}`,
     partHook: (name: string) => `Hook package: ${name}`,
@@ -4937,6 +4959,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     skillRemove: "Remove skill",
     skillsSearchPlaceholder: "Search skills",
     skillsNoMatch: "No matching skills",
+    /** A plugin picker's search matched nothing. */
+    pluginsNoMatch: "No matching plugins",
     skillsEmptyHint: "No skills installed yet — add some from the skill library",
     skillsAutoMessage: (names: string[]): string =>
       names.length === 1 ? `use the ${names[0]} skill` : `use the ${names.join(", ")} skills`,

@@ -9,8 +9,11 @@
  *
  * `<specifier>` is an npm package name (`@scope/name`, `name@1.2.3`), an https link to a git
  * repository or a tarball (`https://github.com/o/r`, `github:o/r#tag`) — the server checks it and
- * installs it into its data root with npm — or a local package directory: a directory holding a
- * package.json (it wins over a name of the same spelling). A directory is read here first with the
+ * installs it into its data root with npm — a local package directory: a directory holding a
+ * package.json (it wins over a name of the same spelling) — or a local package tarball, a `.tgz`
+ * or `.tar.gz` as `npm pack` writes it. A tarball is unpacked into a scratch directory with the
+ * installer's own reader — a path leaving the package, a link or a device is never written, and it
+ * stops at the upload caps — and then installs as that directory would. A directory is read here first with the
  * plugin library's own reader (a package that was never built — it has no ifaces.json — or that
  * the library would refuse is reported and nothing is sent), zipped without `node_modules`, `.git`, `.npmrc` or symlinks under one top-level
  * directory, and uploaded through the zip route the Plugins page's upload uses; another version of
@@ -55,10 +58,12 @@ import type {
 } from "@prismshadow/penguin-server/cli";
 import {
   ApiError,
+  extractTarballToDirectory,
   resolveConnection,
   resolveProjectId,
   ServerClient,
   renderTable,
+  TarballError,
   zipFolder,
 } from "@prismshadow/penguin-server/cli";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
@@ -109,6 +114,53 @@ export function packageDirectory(arg: string): string | null {
   }
 }
 
+/**
+ * The local package tarball `arg` names, or null when it names none: an existing file whose name
+ * ends in `.tgz` or `.tar.gz`, given by any path a directory may be.
+ */
+export function packageTarball(arg: string): string | null {
+  if (!/\.(tgz|tar\.gz)$/i.test(arg)) return null;
+  const expanded = arg.startsWith("~/") ? path.join(os.homedir(), arg.slice(2)) : arg;
+  const file = path.resolve(expanded);
+  try {
+    return fs.statSync(file).isFile() ? file : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Unpacks a package tarball into a fresh scratch directory and hands that directory to `use`; the
+ * scratch directory is removed after, whatever `use` did. The tarball's one top-level directory
+ * (`package/`, as npm packs it) is dropped. Throws (nothing sent) for a tarball the reader refuses
+ * — a path leaving the package, two paths one file system would take for one, a corrupt archive —
+ * one past the caps, or one without package.json at its top.
+ */
+async function withUnpackedTarball<T>(
+  t: Messages,
+  file: string,
+  use: (dir: string) => Promise<T>,
+): Promise<T> {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-plugin-tgz-"));
+  try {
+    const dir = path.join(scratch, "package");
+    let manifest: string | null;
+    try {
+      ({ manifestText: manifest } = await extractTarballToDirectory(file, dir, {
+        maxUnpackedBytes: PACKAGE_CAPS.totalBytes,
+        maxFiles: PACKAGE_CAPS.files,
+      }));
+    } catch (err) {
+      if (err instanceof TarballError) throw new Error(t.plugin.tarballRefused(file, err.message));
+      throw err;
+    }
+    if (manifest === null) throw new Error(t.plugin.tarballNoManifest(file));
+    return await use(dir);
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 /** An MCP server's line after an install: its name, its transport and what it reaches — a URL, or the command it runs. */
 function mcpServerLine(t: Messages, server: PluginMcpServer): string {
   // The library's reader resolved every server it lists, so this does not throw.
@@ -130,6 +182,8 @@ async function uploadDirectory(
   projectId: string,
   dir: string,
   overwrite: boolean,
+  /** What a refusal names: the directory, or the tarball it was unpacked from. */
+  shown: string = dir,
 ): Promise<{ res: InstalledPluginsResponse; mcpServers: PluginMcpServer[] }> {
   let name: string;
   let pluginName: string;
@@ -140,19 +194,19 @@ async function uploadDirectory(
     ({ name, pluginName, version } = readPackageJson(dir).manifest);
     built = readPluginTable(dir) !== null;
   } catch (err) {
-    throw new Error(t.plugin.dirRefused(dir, err instanceof Error ? err.message : String(err)));
+    throw new Error(t.plugin.dirRefused(shown, err instanceof Error ? err.message : String(err)));
   }
-  if (!built) throw new Error(t.plugin.dirNotBuilt(dir));
+  if (!built) throw new Error(t.plugin.dirNotBuilt(shown));
   const parts = libraryParts(dir);
   const library = parts.skills || parts.hooks || parts.mcp || parts.workbenches;
-  if (!library && !parts.modules) throw new Error(t.plugin.dirNotPlugin(dir));
+  if (!library && !parts.modules) throw new Error(t.plugin.dirNotPlugin(shown));
   try {
     if (library) mcpServers = readLibraryPackage(dir).mcpServers;
   } catch (err) {
-    throw new Error(t.plugin.dirRefused(dir, err instanceof Error ? err.message : String(err)));
+    throw new Error(t.plugin.dirRefused(shown, err instanceof Error ? err.message : String(err)));
   }
   const packed = zipFolder(dir, pluginName, PACKAGE_CAPS);
-  if (packed === null) throw new Error(t.plugin.dirTooLarge(dir));
+  if (packed === null) throw new Error(t.plugin.dirTooLarge(shown));
   process.stderr.write(`${t.plugin.uploading(name, version, packed.files)}\n`);
   try {
     const res = await client.request<InstalledPluginsResponse>(
@@ -224,17 +278,23 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
       const projectId = resolveProjectId(opts.projectId);
       const dir = packageDirectory(specifier);
+      const tarball = dir === null ? packageTarball(specifier) : null;
+      const overwrite = opts.overwrite === true;
       const { res, mcpServers } =
         dir !== null
-          ? await uploadDirectory(client, t, projectId, dir, opts.overwrite === true)
-          : {
-              res: await client.request<InstalledPluginsResponse>(
-                "POST",
-                installedPath(projectId),
-                { specifier },
-              ),
-              mcpServers: [],
-            };
+          ? await uploadDirectory(client, t, projectId, dir, overwrite)
+          : tarball !== null
+            ? await withUnpackedTarball(t, tarball, (unpacked) =>
+                uploadDirectory(client, t, projectId, unpacked, overwrite, tarball),
+              )
+            : {
+                res: await client.request<InstalledPluginsResponse>(
+                  "POST",
+                  installedPath(projectId),
+                  { specifier },
+                ),
+                mcpServers: [],
+              };
       if (opts.json === true) {
         process.stdout.write(`${JSON.stringify(res)}\n`);
         return;
@@ -250,7 +310,7 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
           ? t.plugin.unchanged(done.name, done.version)
           : t.plugin.installed(done.name, done.version),
       ];
-      if (done.library) lines.push(t.plugin.libraryNext());
+      if (done.library) lines.push(t.plugin.libraryNext(done.name));
       for (const server of mcpServers) lines.push(mcpServerLine(t, server));
       if (done.modules && done.unchanged !== true) {
         lines.push(res.restartPending ? t.plugin.restartNext() : t.plugin.modulesLoaded(projectId));

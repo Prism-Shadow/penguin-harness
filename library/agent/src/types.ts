@@ -437,6 +437,8 @@ export interface AgentListItem {
   hookCount: number;
   /** Installed skills and hook packages the library has a newer version of, by plugin, each carrying that library version. */
   pluginUpdates: PluginUpdateRef[];
+  /** Installed plugins whose copy is newer than the library's, each carrying the library's (older) version (see {@link AgentSummary.pluginsAhead}). */
+  pluginsAhead?: PluginUpdateRef[];
   /** Number of memory topic files across every scope directory under memory/ (independent of the memory switch, like skillCount). */
   memoryCount: number;
   /** The content revision of the Agent's own picture (the agent domain library's agent-avatar); absent when it has none. */
@@ -586,6 +588,14 @@ export interface AgentSummary {
    * for them to be behind.
    */
   pluginUpdates: PluginUpdateRef[];
+  /**
+   * The other way round: installed plugins none of whose parts is behind the library and some of
+   * whose parts are AHEAD of it — the library was given an older version after the Agent's copy
+   * was installed (a library install never rewrites an Agent's copy) — each with the library's
+   * content version, which reinstalling would bring. Empty when nothing is ahead; absent from a
+   * server older than this field.
+   */
+  pluginsAhead?: PluginUpdateRef[];
   /** Memory count (topic files summed over the scope directories under agent_state/memory/, independent of the memory switch). */
   memoryCount: number;
   /** Whether the Agent's API tab switch is on (this server's web.db, see AgentApiSettings.enabled): the list card's API mark. */

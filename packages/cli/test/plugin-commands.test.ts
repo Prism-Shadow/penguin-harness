@@ -15,10 +15,16 @@
  *   posted.
  * - Another version on the server answers 409: the CLI says how to replace it, and
  *   `--overwrite` sends the same package again with `overwrite`.
+ * - A local `.tgz` as npm packs it (every path under `package/`) is unpacked and installs as its
+ *   directory would: zipped under one directory and posted to the zip route.
+ * - A tarball with a path that climbs out of the package, or without package.json at its top, is
+ *   reported, nothing is posted, and nothing lands beside the scratch directory.
  */
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { strFromU8, unzipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cli } from "../src/index.js";
@@ -93,7 +99,7 @@ describe("penguin plugin install", () => {
       body: { specifier: "https://github.com/acme/notes" },
     });
     expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
-    expect(out()).toContain(t.plugin.libraryNext());
+    expect(out()).toContain(t.plugin.libraryNext("@acme/notes"));
   });
 
   it("says a plugin of server modules was loaded for the Project", async () => {
@@ -183,7 +189,7 @@ describe("penguin plugin install <directory>", () => {
       name: "@acme/notes",
     });
     expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
-    expect(out()).toContain(t.plugin.libraryNext());
+    expect(out()).toContain(t.plugin.libraryNext("@acme/notes"));
   });
 
   it("posts a package of MCP servers alone, and names each server with its transport and target", async () => {
@@ -283,6 +289,89 @@ describe("penguin plugin install <directory>", () => {
     const posts = server.requests.filter((r) => r.method === "POST");
     expect(posts.map((r) => r.body?.overwrite)).toEqual([undefined, true]);
     expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
+  });
+});
+
+/** A gzipped ustar archive of `files`, each path written into its header exactly as given. */
+function tgz(files: Record<string, string>): Buffer {
+  const blocks: Buffer[] = [];
+  for (const [name, text] of Object.entries(files)) {
+    const data = Buffer.from(text);
+    const header = Buffer.alloc(512);
+    header.write(name, 0, 100);
+    header.write("0000644\0", 100);
+    header.write("0000000\0", 108);
+    header.write("0000000\0", 116);
+    header.write(`${data.byteLength.toString(8).padStart(11, "0")}\0`, 124);
+    header.write("00000000000\0", 136);
+    header.write("        ", 148);
+    header.write("0", 156);
+    header.write("ustar\0", 257);
+    header.write("00", 263);
+    let sum = 0;
+    for (const byte of header) sum += byte;
+    header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148);
+    blocks.push(header, data, Buffer.alloc((512 - (data.byteLength % 512)) % 512));
+  }
+  blocks.push(Buffer.alloc(1024));
+  return gzipSync(Buffer.concat(blocks));
+}
+
+describe("penguin plugin install <file.tgz>", () => {
+  let work: string;
+  beforeEach(async () => {
+    work = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-cli-plugin-tgz-"));
+  });
+  afterEach(async () => {
+    await fs.rm(work, { recursive: true, force: true });
+  });
+
+  const NOTES = {
+    "package/package.json": JSON.stringify({ name: "@acme/notes", version: "1.0.0" }),
+    "package/ifaces.json": table("@acme/notes", {
+      "PluginLibraryModule.skills": [
+        { id: "notes.skill.notes", name: "notes", path: "skills/notes" },
+      ],
+    }),
+    "package/skills/notes/SKILL.md":
+      "---\nname: notes\ndescription: Take notes.\nversion: 2026.10.10.1\n---\n\nBody.\n",
+  };
+
+  /** Writes `files` as a tarball named `name` in the work directory; answers its path. */
+  const packed = async (files: Record<string, string>, name = "acme-notes-1.0.0.tgz") => {
+    const file = path.join(work, name);
+    await fs.writeFile(file, tgz(files));
+    return file;
+  };
+
+  it("unpacks a package tarball and posts it to the zip route as its directory", async () => {
+    const file = await packed(NOTES);
+    expect(await cli(["plugin", "install", file, "--project-id", "proj-1"])).toBe(0);
+    const post = server.requests.find((r) => r.method === "POST");
+    expect(post?.path).toBe("/api/projects/proj-1/plugins/installed/archive");
+    const zip = unzipSync(new Uint8Array(Buffer.from(String(post?.body?.dataBase64), "base64")));
+    expect(Object.keys(zip).sort()).toEqual([
+      "notes/ifaces.json",
+      "notes/package.json",
+      "notes/skills/notes/SKILL.md",
+    ]);
+    expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
+  });
+
+  it("refuses a tarball whose path climbs out of the package, or that has no package.json, and posts nothing", async () => {
+    const climbing = await packed(
+      { ...NOTES, "package/../../escaped.txt": "boom" },
+      "climbing.tgz",
+    );
+    expect(await cli(["plugin", "install", climbing])).not.toBe(0);
+    expect(stderr.join("")).toContain(`${climbing} cannot be unpacked`);
+    expect(stderr.join("")).toContain("climbs out of the package");
+    expect(existsSync(path.join(os.tmpdir(), "escaped.txt"))).toBe(false);
+
+    const bare = await packed({ "package/README.md": "# Notes\n" }, "bare.tar.gz");
+    expect(await cli(["plugin", "install", bare])).not.toBe(0);
+    expect(stderr.join("")).toContain(t.plugin.tarballNoManifest(bare));
+    expect(server.requests.filter((r) => r.method === "POST")).toEqual([]);
   });
 });
 

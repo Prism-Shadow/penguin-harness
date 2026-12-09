@@ -7,7 +7,8 @@
  *   carry yet (`installNeedsConfirm`); then it asks, naming each command and where it runs.
  * - Update, any member's: always asks, since it writes the library's copy over the Agent's, local
  *   edits included. The confirmation lists what it rewrites (`PluginUpdateParts`) and, where the
- *   plugin has stdio servers, the commands they run.
+ *   plugin has stdio servers, the commands they run. For a copy newer than the library's the same
+ *   reinstall is Use library version: its confirmation says so, and its parts read newer → older.
  * - Uninstall, the owner's: always asks — every part by name, and a workbench's data and versions
  *   going with it. One request takes the whole plugin; a part the server could not remove is named
  *   with why, and nothing left to remove counts as done.
@@ -225,21 +226,40 @@ export function useAgentPluginActions({
       {pending?.verb === "update" && plugin !== null && (
         <ConfirmModal
           open
-          title={S.plugins.updateConfirmTitle(title)}
+          title={
+            pending.entry.status === "ahead"
+              ? S.agentPlugins.useLibraryConfirmTitle(title)
+              : S.plugins.updateConfirmTitle(title)
+          }
           tone="primary"
           // Wide enough for a Skill's name beside its `old → new` versions, read whole.
           widthClass="sm:max-w-lg"
-          confirmLabel={S.skills.updateAction}
+          confirmLabel={
+            pending.entry.status === "ahead"
+              ? S.agentPlugins.useLibraryVersion
+              : S.skills.updateAction
+          }
           cancelLabel={S.common.cancel}
           busy={busy}
           onClose={close}
           onConfirm={() => void runInstall(pending.entry, "update")}
         >
           <div className="space-y-3">
-            <p className="text-sm text-fg-muted">{S.plugins.updateConfirmWarning(title)}</p>
+            {/* A copy newer than the library's is told in plugin versions, never the parts' dated ones. */}
+            {pending.entry.status === "ahead" && pending.entry.libraryVersion !== null && (
+              <p className="text-sm">
+                {S.agentPlugins.useLibraryConfirmVersion(title, pending.entry.libraryVersion)}
+              </p>
+            )}
+            <p className="text-sm text-fg-muted">
+              {pending.entry.status === "ahead"
+                ? S.agentPlugins.useLibraryConfirmWarning(title)
+                : S.plugins.updateConfirmWarning(title)}
+            </p>
             <PluginUpdateParts
               plugin={plugin}
               agents={[{ key: target.agentId, name: agentName, installs }]}
+              partVersions={pending.entry.status !== "ahead"}
             />
             {/* The reinstall writes the plugin's stdio servers again: what each runs is said first. */}
             {stdioServers(plugin).length > 0 && (

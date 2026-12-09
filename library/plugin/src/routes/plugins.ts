@@ -140,12 +140,15 @@ import {
 import {
   badRequest,
   optionalStringArray,
+  pathParam,
   readJson,
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
+import { isValidId } from "@prismshadow/penguin-core/plugin";
 import {
   agentHookIconRoute,
   agentSkillIconRoute,
+  findLibraryPlugin,
   pluginFiles,
   resolveLibraryPlugins,
   toAgentMcpServerItem,
@@ -273,13 +276,15 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     await deps.agentConfigService.requireExists(projectId, agentId);
     await deps.refuseSystemAgentInstall(projectId, agentId);
     const body = await readJson(c);
-    const names = optionalStringArray(body, "names") ?? [];
-    if (names.length === 0) throw badRequest("names must be a non-empty array.");
+    // Each a library plugin's name, or the npm package name it was installed as.
+    const refs = optionalStringArray(body, "names") ?? [];
+    if (refs.length === 0) throw badRequest("names must be a non-empty array.");
     const skipModules = body.skipModules === true;
     // Verify every name up front before writing anything: an unknown name, or an MCP server
     // name the Agent already has from someone else, rejects the whole request rather than
     // leaving a half-installed state.
-    const plugins = resolveLibraryPlugins(deps.library, names);
+    const plugins = resolveLibraryPlugins(deps.library, refs);
+    const names = plugins.map((p) => p.name);
     const root = deps.config.root;
     // Before the install: one that wrote a workbench into Agent State ahead of the move would
     // take its id, and the Agent's existing folder, data included, would stay in the old place.
@@ -327,7 +332,14 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const projectId = requireValidId(c, "projectId");
     const agentId = requireValidId(c, "agentId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
-    const name = requireValidId(c, "name");
+    // The plugin's name, or the npm package name the library knows it by (`@scope/name`, sent
+    // with its slash encoded): either is the one plugin. What is left must be a plugin name, the
+    // id its parts are kept under.
+    const ref = pathParam(c, "name");
+    const name = findLibraryPlugin(deps.library, ref)?.name ?? ref;
+    if (!isValidId(name)) {
+      throw new HttpError(404, "not_found", "Resource does not exist or you do not have access.");
+    }
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
     // Workbenches in the layout before Agent State are found where they move to.

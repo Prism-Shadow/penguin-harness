@@ -13,6 +13,8 @@
  *   refusal says the archive was not used.
  * - Given npm answers 404 and there is no archive, the refusal is `plugin_not_published`, naming
  *   the package; given the registry does not answer, it is `plugin_source_unreachable`.
+ * - Given a link whose host does not answer, the refusal is `plugin_source_unreachable` naming the
+ *   link's host — never the npm registry, which a link install does not ask.
  * - Given an install that runs longer than the stream's heartbeat, the stream sends a `ping`
  *   before its result, so the idle cut never takes a running install's stream.
  * - Given a module whose start runs for minutes, the install answers after a minute that it is
@@ -224,6 +226,21 @@ describe("a plugin's server and Agent installs", () => {
         },
       });
       expect(npm.calls).toEqual([]);
+    });
+
+    it("names the link's host, not the registry, when a link cannot be fetched", async () => {
+      await boot();
+      const link = "https://github.com/acme/notes/releases/download/v1.0.0/acme-notes-1.0.0.tgz";
+      npm.unreachable.add(link);
+      const res = await admin.post("/api/projects/default_project/plugins/installed", {
+        specifier: link,
+      });
+      expect(res.status).toBe(400);
+      const { error } = (await res.json()) as { error: { code: string; message: string } };
+      expect(error.code).toBe("plugin_source_unreachable");
+      expect(error.message).toMatch(/^github\.com could not be reached/);
+      expect(error.message).not.toContain("registry");
+      expect(await libraryNames()).not.toContain("notes");
     });
 
     it("keeps a long install's stream alive with a ping before its result", async () => {

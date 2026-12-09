@@ -81,6 +81,22 @@ export interface AgentText {
     apiSignInRequired(): string;
     /** On stderr after `--open` switched keyless access on. */
     apiOpenWarning(): string;
+    /** `penguin agent plugin add|rm`: library plugins on one agent. */
+    pluginDesc: string;
+    pluginAddDesc: string;
+    pluginRmDesc: string;
+    /** After `plugin add`: the plugins as named, on which agent. */
+    pluginAdded(names: readonly string[], agentRef: string): string;
+    /** After `plugin add`: a plugin whose server module now waits for an administrator. */
+    pluginModuleRequested(plugin: string): string;
+    /** After `plugin add`: a plugin whose server module an administrator stopped. */
+    pluginModuleBlocked(plugin: string): string;
+    /** After `plugin add`: a plugin whose server module did not start. */
+    pluginModuleFailed(plugin: string, reason: string): string;
+    /** After `plugin rm`. */
+    pluginRemoved(name: string, agentRef: string): string;
+    /** After `plugin rm`: one part the server could not take off. */
+    pluginRemoveFailed(kind: string, name: string, error: string): string;
     /** `penguin agent export|import`: an Agent as a zip of its directory. */
     exportDesc: string;
     exportOut: string;
@@ -198,6 +214,19 @@ export const agentEn: AgentText = {
       "Sign in first: `penguin auth login` (or `penguin auth token` on the server's machine). The local API token may not change an Agent's exposure.",
     apiOpenWarning: () =>
       "Warning: keyless access is on. Anything that can reach this server's address can now talk to the agent without a key, on the Project's models and credentials. Keep it on only for a server that listens on loopback; `--no-open` turns it off.",
+    pluginDesc: "Install or uninstall the server library's plugins on an agent",
+    pluginAddDesc:
+      "Install library plugins on an agent, each named as `penguin plugin list` prints it (its npm package name) or by its plugin name; it works from the agent's next task",
+    pluginRmDesc:
+      "Uninstall a plugin from an agent: its Skills, hook package, MCP servers and workbenches leave the agent (project owners only)",
+    pluginAdded: (names, agentRef) => `Installed ${names.join(", ")} on ${agentRef}.`,
+    pluginModuleRequested: (plugin) =>
+      `${plugin}: its server module waits for an administrator to enable it.`,
+    pluginModuleBlocked: (plugin) => `${plugin}: an administrator stopped its server module.`,
+    pluginModuleFailed: (plugin, reason) =>
+      `${plugin}: its server module did not start${reason === "" ? "." : `: ${reason}`}`,
+    pluginRemoved: (name, agentRef) => `Uninstalled ${name} from ${agentRef}.`,
+    pluginRemoveFailed: (kind, name, error) => `Could not remove ${kind} ${name}: ${error}`,
     exportDesc: "Export an agent as a zip of its directory (the vault never travels)",
     exportOut: "File to write (defaults to the server's name for it, <agent-id>-<yyyymmdd>.zip)",
     exportNoSkills: "Leave out the skills",
@@ -293,6 +322,18 @@ export const agentZh: AgentText = {
       "请先登录：`penguin auth login`（或在服务器本机运行 `penguin auth token`）。本机 API token 不能改变 Agent 的对外暴露。",
     apiOpenWarning: () =>
       "警告：已开启无密钥访问。任何能访问此服务器地址的程序现在都无需密钥即可与该 Agent 对话，用的是本 Project 的模型与凭据。仅建议在只监听本机的服务器上保持开启；`--no-open` 可关闭。",
+    pluginDesc: "在 Agent 上安装或卸载服务端插件库中的插件",
+    pluginAddDesc:
+      "把插件库中的插件安装到 Agent：插件名用 `penguin plugin list` 打印的名字（npm 包名）或插件名均可；从 Agent 的下一个任务起生效",
+    pluginRmDesc:
+      "从 Agent 卸载插件：它的 Skill、钩子包、MCP Server 与 Workbench 离开该 Agent（仅 Project owner）",
+    pluginAdded: (names, agentRef) => `已把 ${names.join("、")} 安装到 ${agentRef}。`,
+    pluginModuleRequested: (plugin) => `${plugin}：它的服务端模块等待管理员启用。`,
+    pluginModuleBlocked: (plugin) => `${plugin}：管理员已停用它的服务端模块。`,
+    pluginModuleFailed: (plugin, reason) =>
+      `${plugin}：它的服务端模块没有启动${reason === "" ? "。" : `：${reason}`}`,
+    pluginRemoved: (name, agentRef) => `已从 ${agentRef} 卸载 ${name}。`,
+    pluginRemoveFailed: (kind, name, error) => `无法移除 ${kind} ${name}：${error}`,
     exportDesc: "将 Agent 导出为其目录的 zip（vault 从不进包）",
     exportOut: "写入的文件（缺省为服务端给出的名称 <agent-id>-<yyyymmdd>.zip）",
     exportNoSkills: "不带技能",

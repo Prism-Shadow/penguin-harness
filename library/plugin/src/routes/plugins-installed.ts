@@ -8,9 +8,9 @@
  *                                 to that machine's own table — and apply (admin). The specifier
  *                                 is a registry name, or an https link to a git repository or a
  *                                 tarball (plugin/source.ts), which installs here only
- *   POST   /archive               install an uploaded package zip on this server (admin); 409
- *          { dataBase64,          plugin_exists when another version is installed, unless
- *            overwrite? }         `overwrite`
+ *   POST   /archive               install an uploaded package — a zip, or a .tgz as npm packs
+ *          { dataBase64,          it — on this server (admin); 409 plugin_exists when another
+ *            overwrite? }         version is installed, unless `overwrite`
  *   PUT    / { plugins }          rewrite this Project's shared table, and apply (admin)
  *   DELETE /?specifier=…          drop it from every table of this Project — or, with
  *          [&machineId=…]         `machineId`, from that machine's own table — and apply (admin);
@@ -342,6 +342,16 @@ function hostOf(address: string): string {
   }
 }
 
+/**
+ * The host a link install fetches from, as a refusal names it: github.com for npm's `github:`
+ * shorthand, else the link's own host (a `git+` prefix dropped). parsePluginSource admitted the
+ * link, so it parses; the link itself stands in if it ever does not.
+ */
+function linkHost(link: string): string {
+  if (link.startsWith("github:")) return "github.com";
+  return hostOf(link.startsWith("git+") ? link.slice("git+".length) : link);
+}
+
 export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
@@ -506,7 +516,9 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
   /**
    * npm's failure, as the answer: what it said, never a 500 — and, when npm could not serve the
    * name at all, said plainly first (05 「安装从不卡住」): not published yet (404 / ETARGET), or a
-   * registry that did not answer, each with its own code, so the page can offer the next step.
+   * registry that did not answer, each with its own code, so the page can offer the next step. A
+   * link that could not be fetched names the link's host, never the registry: npm was not asked
+   * about a name, it was sent to the address the link gives.
    */
   const viaNpm = async (
     run: () => Promise<InstalledPackage>,
@@ -536,7 +548,9 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         throw new HttpError(
           400,
           "plugin_source_unreachable",
-          `${where} did not answer.${then}`,
+          asked?.kind === "link"
+            ? `${linkHost(asked.spec)} could not be reached for the link ${asked.spec}.${then}`
+            : `${where} did not answer.${then}`,
           undefined,
           npm,
         );
