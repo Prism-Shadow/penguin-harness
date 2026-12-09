@@ -447,7 +447,7 @@ After the decision:
 
 ## Context window
 
-Group: Agent. Warn before the window fills, and say what a compaction dropped.
+Group: Agent. Never let the window fill or shrink without the person seeing it.
 
 ### Guidelines
 
@@ -570,7 +570,7 @@ Pinning:
 
 ## Sub-agents
 
-Group: Agent. Show which agent did what, and bring each one’s questions to the person.
+Group: Agent. Show which agent did what, and which one is asking.
 
 1. Tree
 2. Rolled-up status
@@ -588,7 +588,7 @@ Group: Agent. Show which agent did what, and bring each one’s questions to the
 
 **Do**
 
-The collapsed row shows that an approval waits under it.
+The person sees the waiting approval without opening the row.
 **Don't**
 
 The row says running while a sub-agent waits for the person.
@@ -907,7 +907,7 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events). The `THINKI
 
 ## Citations
 
-Group: Agent. Tie each claim to where it came from: a file and line, or a page.
+Group: Agent. Every claim should be one click from its source.
 
 1. Marker
 2. File and line
@@ -1004,7 +1004,7 @@ AG-UI has no citation event: send sources with the message, or as an activity th
 
 ## Verification
 
-Group: Agent. Close the work with what was checked, assumed and skipped.
+Group: Agent. Let the person trust the work only as far as it was checked.
 
 1. Verified
 2. Assumed
@@ -1103,7 +1103,7 @@ The summary itself streams as the last `TEXT_MESSAGE_START` … `TEXT_MESSAGE_EN
 
 ## Asking the user
 
-Group: Agent. Ask only what blocks the work, as choices the agent can act on.
+Group: Agent. A question should cost the person one click, not a paragraph.
 
 1. Why it blocks
 2. Choices
@@ -1207,7 +1207,7 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
 
 ## Feedback
 
-Group: Agent. Let the person rate, retry or branch a response without losing the one they had.
+Group: Agent. Let the person rate, retry or branch without losing the response they had.
 
 1. Edit to branch
 2. Response actions
@@ -1265,6 +1265,7 @@ The person can copy a response, rate it, ask for another version, or edit their 
 - [Button](actions.md#button): icon buttons with names and tooltips.
 - [Bubble](chat.md#bubble): the person's message, with Edit.
 - [Copy Button](actions.md#copy-button): copy with its confirmation.
+- [Suggestions](chat.md#suggestions): the reasons to tap after Bad response.
 
 #### States
 

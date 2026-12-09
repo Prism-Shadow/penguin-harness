@@ -384,14 +384,14 @@ When to use which component and how a flow behaves (which surface, which notific
 ### Agent
 
 - **Tool approval** ([tool-approval](references/patterns.md#tool-approval)): Allow what this one command needs, and nothing more.
-- **Context window** ([context-window](references/patterns.md#context-window)): Warn before the window fills, and say what a compaction dropped.
-- **Sub-agents** ([subagents](references/patterns.md#sub-agents)): Show which agent did what, and bring each one’s questions to the person.
+- **Context window** ([context-window](references/patterns.md#context-window)): Never let the window fill or shrink without the person seeing it.
+- **Sub-agents** ([subagents](references/patterns.md#sub-agents)): Show which agent did what, and which one is asking.
 - **Tool results** ([tool-results](references/patterns.md#tool-results)): Keep tool calls out of the answer’s way until one fails or needs the person.
 - **Reasoning** ([reasoning](references/patterns.md#reasoning)): Show that the model is thinking without burying the answer.
-- **Citations** ([citations](references/patterns.md#citations)): Tie each claim to where it came from: a file and line, or a page.
-- **Verification** ([verification](references/patterns.md#verification)): Close the work with what was checked, assumed and skipped.
-- **Asking the user** ([asking-the-user](references/patterns.md#asking-the-user)): Ask only what blocks the work, as choices the agent can act on.
-- **Feedback** ([response-feedback](references/patterns.md#feedback)): Let the person rate, retry or branch a response without losing the one they had.
+- **Citations** ([citations](references/patterns.md#citations)): Every claim should be one click from its source.
+- **Verification** ([verification](references/patterns.md#verification)): Let the person trust the work only as far as it was checked.
+- **Asking the user** ([asking-the-user](references/patterns.md#asking-the-user)): A question should cost the person one click, not a paragraph.
+- **Feedback** ([response-feedback](references/patterns.md#feedback)): Let the person rate, retry or branch without losing the response they had.
 <!-- /generated:patterns -->
 
 ## References

@@ -83,6 +83,8 @@ import {
   SubagentTreeItem,
   SubagentTreeMeta,
   SubagentTreeRow,
+  Suggestion,
+  Suggestions,
   Textarea,
   Tool,
   ToolContent,
@@ -436,7 +438,7 @@ function AgentTree({
               <SubagentChipAvatar>
                 <TestTubeIcon />
               </SubagentChipAvatar>
-              <SubagentChipName>{t("Test runner", "测试执行者")}</SubagentChipName>
+              <SubagentChipName>{t("Test runner", "测试运行者")}</SubagentChipName>
               <SubagentChipTag>e04b</SubagentChipTag>
               {cost("$0.15")}
             </SubagentTreeRow>
@@ -1230,13 +1232,13 @@ function FeedbackHero() {
 function ReasonChips() {
   const t = useT()
   return (
-    <div className="flex flex-wrap items-center gap-1.5 pt-1">
-      <span className="text-muted-foreground mr-1 text-xs">{t("What was wrong?", "哪里不好？")}</span>
-      {[t("Not correct", "不正确"), t("Didn’t follow the request", "没有按要求做"), t("Too long", "太长")].map((c) => (
-        <Button key={c} variant="outline" size="xs" tabIndex={-1} className="rounded-full px-2.5">
-          {c}
-        </Button>
-      ))}
+    <div className="flex flex-col gap-1.5 pt-1">
+      <span className="text-muted-foreground text-xs">{t("What was wrong?", "哪里不好？")}</span>
+      <Suggestions className="flex-wrap">
+        {[t("Not correct", "不正确"), t("Didn’t follow the request", "没有按要求做"), t("Too long", "太长")].map((c) => (
+          <Suggestion key={c} suggestion={c} tabIndex={-1} />
+        ))}
+      </Suggestions>
     </div>
   )
 }

@@ -1,8 +1,8 @@
 ---
 title: "Context window"
 titleZh: "上下文窗口"
-description: "Warn before the window fills, and say what a compaction dropped."
-descriptionZh: "窗口快满时提前提醒，压缩后说明丢掉了什么。"
+description: "Never let the window fill or shrink without the person seeing it."
+descriptionZh: "窗口快满或被压缩时，都不能瞒着用户。"
 covers: "Meter, compaction, pinned context"
 coversZh: "用量指示、压缩、固定的上下文"
 group: agent
@@ -47,7 +47,7 @@ order: 10
 </Dont>
 <Do art="context-pinned">
 
-`AGENTS.md` 原样保留，Agent 仍然运行 `pnpm test`。
+`AGENTS.md` 已固定，Agent 仍然运行 `pnpm test`。
 
 </Do>
 <Dont art="context-rules-summarized">

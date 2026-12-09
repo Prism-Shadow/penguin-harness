@@ -44,3 +44,24 @@ This is what is left after the patterns v2 review loop (rounds 1–15, branch `p
 - **Straight apostrophes in site copy.** English copy outside the pattern pages still uses straight apostrophes; DESIGN.md §Voice asks for typographic quotes.
 - **zh label 侧边面板 in `dock-start-page`.** The en label is "Side panel", not the Sheet component, so the shared word is ambiguous.
 - **智能体 in `settings-page.tsx`.** `packages/kit-site/src/blocks/settings-page.tsx:130` uses 智能体, which the glossary forbids (it wants Agent). Raised in R12-norms.
+
+## Agent pattern pages (branch `patterns/agent-b`)
+
+Context window, Sub-agents, Tool results, Reasoning, Citations, Verification, Asking the user, Feedback. Four review rounds (two fresh reviewers each); each round still found P2s, each a different one, so the loop stopped at round 4 as the brief asks. The round-4 P2s (four descriptions repeating guidelines, hand-made reason chips) are fixed in the last commit without a fifth round. Findings: `.review/patterns-b/r1/` … `r4/` (`findings-visual.json`, `findings-norms.json`). Final shots: `.review/patterns-b/r5/<slug>/`.
+
+### P2, kept
+
+- **Caption length shifts the frames** (R4-visual-001). In a pair where one caption wraps to two lines and the other doesn't, the frames end about 20px apart, because each figure is a flex column whose frame is `flex-1`. Fix in `pattern-template.tsx` (`DoDont`: figures as `grid-rows-subgrid row-span-2`); it touches every pattern page, so it waits for the template owner. Shots: `.review/patterns-b/r5/subagents/light-en-1440.png` (pair 1), `.review/patterns-b/r5/asking-the-user/light-en-1440.png` (pair 2).
+- **Changes card: paths in the UI face, border plus `shadow-sm`** (R3-norms-001). This is the kit's Changes component, used as-is in the Tool results hero; §Typography wants paths in the code face and §Elevation a 10% ring for a card. Fix in `.pk-changes` / `ChangesPath`, or write the exception into DESIGN.md. Shot: `.review/patterns-b/r5/tool-results/light-zh-1440.png`.
+- **Glossary 思考中… against a live clock** (R3-norms-004, R2-visual-006). The kit renders 「思考中」 followed by the clock (「思考中 3 秒」), and the pages quote it that way; the approved glossary entry says 思考中…. The user rules on whether the ellipsis drops when a clock follows.
+
+### P3, kept
+
+- **Citation chip before punctuation.** The marker is a 16px chip, so “minutes¹,” reads with a gap before the comma; the markers and their punctuation no longer wrap apart. Shot: `.review/patterns-b/r5/citations/light-en-1440.png`.
+- **“Ran `npm test`: 24 passed”.** The code chip's padding reads as a space before the colon. Shot: `.review/patterns-b/r5/verification/light-en-1440.png`.
+- **Verification legend repeats the group headings** (Verified / Assumed / Skipped). Kept: the pins name the parts.
+- **Sub-agents copy: “Awaiting approval” (read-out, kit string) vs “Waiting for approval” (chip).**
+- **zh 测试执行者** in the shared demo string “Test runner” (zh.json, used by other demos); the pattern pictures say 测试运行者.
+- **Feedback Related has no pattern link;** zh Related pairs 「上下文 Context」 and 「思考 Reasoning」 where the pages say 用量指示 and 思考过程.
+- **Agent notes:** straight apostrophes in prose (the reference notes do the same); some References labels point at a site root; the asking-the-user notes could name the AG-UI `resume` entries (`status: "resolved"` / `"cancelled"`) and the sub-agents notes `Interrupt.subagentRunId`.
+- **Glossary entries for the agent pages' recurring words:** 评价, 重试, 分支, 版本, 审查, 标注, 来源, 已验证 / 假设 / 已跳过, 主 Agent, 用量指示.

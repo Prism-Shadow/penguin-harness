@@ -16,6 +16,7 @@ The person can copy a response, rate it, ask for another version, or edit their 
 - [Button](/docs/components/button): icon buttons with names and tooltips.
 - [Bubble](/docs/components/bubble): the person's message, with Edit.
 - [Copy Button](/docs/components/copy-button): copy with its confirmation.
+- [Suggestions](/docs/components/suggestions): the reasons to tap after Bad response.
 
 ## States
 

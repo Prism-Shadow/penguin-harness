@@ -3,7 +3,7 @@
 import * as React from "react"
 import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, RefreshCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react"
 
-import { Button, Message, MessageContent, MessageFooter, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit"
+import { Button, Message, MessageContent, MessageFooter, Suggestion, Suggestions, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit"
 
 const answers = [
   "The middleware rejects an expired token before it tries to refresh it. Move the refresh above the expiry check.",
@@ -71,13 +71,13 @@ export function PatternFeedback() {
           ) : null}
         </MessageFooter>
         {rating === "down" && !reason ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-muted-foreground mr-1 text-xs">What was wrong?</span>
-            {["Not correct", "Didn’t follow the request", "Too long"].map((reason) => (
-              <Button key={reason} variant="outline" size="xs" className="rounded-full px-2.5" onClick={() => setReason(reason)}>
-                {reason}
-              </Button>
-            ))}
+          <div className="flex flex-col gap-1.5">
+            <span className="text-muted-foreground text-xs">What was wrong?</span>
+            <Suggestions className="flex-wrap">
+              {["Not correct", "Didn’t follow the request", "Too long"].map((reason) => (
+                <Suggestion key={reason} suggestion={reason} onClick={setReason} />
+              ))}
+            </Suggestions>
           </div>
         ) : null}
       </MessageContent>

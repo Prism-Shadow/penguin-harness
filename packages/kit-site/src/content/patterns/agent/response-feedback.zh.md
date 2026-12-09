@@ -16,6 +16,7 @@
 - [Button](/docs/components/button)：带名称和提示的图标按钮。
 - [Bubble](/docs/components/bubble)：用户的消息，带「编辑」。
 - [Copy Button](/docs/components/copy-button)：复制及其确认。
+- [Suggestions](/docs/components/suggestions)：点了「回复得不好」之后可点选的原因。
 
 ## 状态
 
