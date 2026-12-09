@@ -1,7 +1,9 @@
 /**
  * Every demo speaks the site language (scripts/lib/demo-i18n.mjs). This fails when a demo has copy
  * with no entry in src/examples/zh.json (a new demo, or edited copy), or when zh.json holds an entry
- * no demo uses any more. A string that stays English maps to itself.
+ * no demo uses any more. A string that stays English maps to itself. It also fails when a Chinese
+ * value holds an HTML entity (`&nbsp;`, `&hellip;`, `&#…;`): the swap turns JSX text into a JS
+ * string, where an entity prints as written, so zh.json holds the characters themselves.
  *
  *   node scripts/check-demo-zh.mjs           check
  *   node scripts/check-demo-zh.mjs --missing print the missing strings as JSON, to translate
@@ -25,6 +27,7 @@ for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".tsx")).sort()) {
   }
 }
 const stale = Object.keys(map).filter((k) => !used.has(k))
+const entities = Object.entries(map).filter(([k, v]) => v !== k && /&([a-z]+|#\d+|#x[0-9a-f]+);/i.test(v))
 
 if (process.argv.includes("--missing")) {
   console.log(JSON.stringify(Object.fromEntries(missing), null, 1))
@@ -32,8 +35,9 @@ if (process.argv.includes("--missing")) {
 }
 for (const [k, f] of missing) console.error(`demo copy with no Chinese in src/examples/zh.json (${f}): ${JSON.stringify(k)}`)
 for (const k of stale) console.error(`src/examples/zh.json entry no demo uses: ${JSON.stringify(k)}`)
-if (missing.size || stale.length) {
-  console.error(`\n${missing.size} missing, ${stale.length} stale. Add the Chinese (or the English itself, for a string that stays English).`)
+for (const [k, v] of entities) console.error(`src/examples/zh.json value holds an HTML entity, write the character (${JSON.stringify(k)}): ${JSON.stringify(v)}`)
+if (missing.size || stale.length || entities.length) {
+  console.error(`\n${missing.size} missing, ${stale.length} stale, ${entities.length} with entities. Add the Chinese (or the English itself, for a string that stays English).`)
   process.exit(1)
 }
 console.log(`demo copy: ${used.size} strings, all with Chinese`)
