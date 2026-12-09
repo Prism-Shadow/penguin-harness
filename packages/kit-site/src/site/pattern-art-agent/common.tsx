@@ -65,7 +65,6 @@ export function AgentSays({
 
 /** The agent's name and model, above its reply. */
 export function AgentByline({ className }: { className?: string }) {
-  const t = useT()
   return (
     <MessageHeader className={cn("text-muted-foreground gap-1.5 text-xs", className)}>
       <span className="bg-muted text-foreground flex size-5 items-center justify-center rounded-full">
@@ -121,7 +120,7 @@ export function StateStage<Id extends string>({
         value={state}
         onValueChange={(v) => setState(v as Id)}
         aria-label={label}
-        className="max-w-full overflow-x-auto"
+        className="max-w-full auto-cols-auto overflow-x-auto"
       >
         {states.map((s) => (
           <SegmentedItem key={s.id} value={s.id} className="shrink-0 whitespace-nowrap">

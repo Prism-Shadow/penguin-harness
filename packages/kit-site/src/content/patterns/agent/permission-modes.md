@@ -70,5 +70,5 @@ Auto-review:
 
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): modes shown in the status line, Shift+Tab to cycle.
 - Claude Code, [Auto mode](https://code.claude.com/docs/en/auto-mode): a classifier checks each call; “Blocked by auto mode”; a Recently blocked tab in `/permissions` where `r` retries.
-- Visual Studio Code, [Approvals](https://code.visualstudio.com/docs/agents/run/security): Manual, Assisted and Allow all.
-- Cursor, [Agent autonomy and auto-review](https://cursor.com/blog/agent-autonomy-auto-review): a model reviews each call, and falls back to asking when unsure.
+- Visual Studio Code, [Approvals](https://code.visualstudio.com/docs/agents/run/security): Manual permissions, Assisted permissions and Allow all.
+- Cursor, [Agent autonomy and auto-review](https://cursor.com/blog/agent-autonomy-auto-review): a classifier reviews actions that need judgment before they run; some blocks interrupt the person.

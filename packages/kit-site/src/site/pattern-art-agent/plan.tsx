@@ -115,7 +115,7 @@ function ProposedPlan({ pins = false }: { pins?: boolean }) {
             <PlanSteps>
               {steps.map((s) => (
                 <PlanStep key={s.en}>
-                  <PlanStepTitle>{t(s.en, s.zh)}</PlanStepTitle>
+                  <PlanStepTitle className="whitespace-normal">{t(s.en, s.zh)}</PlanStepTitle>
                 </PlanStep>
               ))}
             </PlanSteps>
@@ -190,7 +190,7 @@ function RunningPlan() {
         <PlanSteps>
           {revised.map((s, i) => (
             <PlanStep key={s.en} status={status[i]}>
-              <PlanStepTitle>
+              <PlanStepTitle className="whitespace-normal">
                 <Rich text={t(s.en, s.zh)} />
               </PlanStepTitle>
             </PlanStep>

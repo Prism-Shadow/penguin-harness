@@ -39,7 +39,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 4. Render a code block as code while it streams: close an open fence for the render, never show raw backticks.
 5. Keep a running log inside its tool line, at a fixed height, wrapped, with the newest line marked. Never paste a long log into the reply.
 6. Stream a diff as a diff, marked as still writing, and only offer Keep or Undo once it is complete.
-7. Announce streaming to screen readers politely, at the end of each block, not per token.
+7. Announce streaming to screen readers politely (`aria-live="polite"`), at the end of each block, not per token.
 
 ## Copy
 

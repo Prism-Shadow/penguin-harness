@@ -89,7 +89,7 @@ function AtLimit() {
         <AlertDescription className="break-keep text-pretty">
           {t(
             "The run paused after its last step. The 3 edits so far are kept.",
-            "运行在上一步结束后暂停，已做的 3 处编辑都保留。",
+            "运行在上一步结束后暂停，之前的 3 处编辑都保留。",
           )}
         </AlertDescription>
       </Alert>
@@ -184,8 +184,8 @@ export function CostHero() {
       label={t("State", "状态")}
       states={[
         { id: "running", label: t("Running", "运行中") },
-        { id: "near", label: t("Near the limit", "接近上限") },
-        { id: "limit", label: t("At the limit", "到达上限") },
+        { id: "near", label: t("Near limit", "接近上限") },
+        { id: "limit", label: t("At limit", "到达上限") },
         { id: "tools", label: t("By tool", "按工具") },
       ]}
       render={{

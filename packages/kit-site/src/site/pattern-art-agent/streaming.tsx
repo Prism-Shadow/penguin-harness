@@ -37,10 +37,6 @@ function StreamingReply({ raw = false }: { raw?: boolean }) {
   return (
     <AgentSays>
       {raw ? <p className="font-sans whitespace-pre-wrap">{text}</p> : <Markdown streaming>{text}</Markdown>}
-      <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
-        <Spinner className="size-3.5" />
-        {t("Writing", "正在写入")}
-      </span>
     </AgentSays>
   )
 }
@@ -49,7 +45,7 @@ function StreamingReply({ raw = false }: { raw?: boolean }) {
 function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) {
   const t = useT()
   return (
-    <Pane className="h-72 text-sm">
+    <Pane className="h-72 overflow-hidden text-sm">
       <div className={cn("flex h-full flex-col gap-4 p-3", at === "end" ? "justify-end" : "justify-start")}>
         {at === "earlier" ? (
           <>
@@ -69,6 +65,7 @@ function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) 
                   "随后的重试没有等新令牌，而是直接把用户登出了。",
                 )}
               </p>
+              <p>{t("The fix has two parts. First, start the refresh", "修复分两步。第一步，把刷新")}</p>
             </AgentSays>
           </>
         ) : (

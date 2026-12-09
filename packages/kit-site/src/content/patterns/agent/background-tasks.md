@@ -55,6 +55,6 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 
 ## References
 
-- Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Ctrl+B runs a command or agent in the background.
+- Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Ctrl+B moves a running Bash command or agent to the background.
 - Claude Code, [Agent view](https://code.claude.com/docs/en/agent-view): Working, Needs input, Idle, Completed, Failed, Stopped.
 - Claude Code, [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web): tasks that keep running after you leave.

@@ -27,7 +27,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 | Running | `TOOL_CALL_END` | The line, with elapsed time after 10 seconds, and Cancel | `TOOL_CALL_RESULT` |
 | Done | `TOOL_CALL_RESULT` | The verb in the past tense, and a short result (+2 −1, 6 files) | – |
 | Failed | `TOOL_CALL_RESULT` with an error | The line opens itself; the error and its first lines show | – |
-| Cancelled | The client cancels the call | “Cancelled”, and the run goes on | – |
+| Cancelled | The client cancels the call; `TOOL_CALL_RESULT` | “Cancelled”, and the run goes on | – |
 
 ## Behaviour rules
 
@@ -53,5 +53,5 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 
 ## References
 
-- Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): tool calls shown as lines; Ctrl+O expands the transcript.
+- Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Ctrl+O toggles the transcript viewer, which shows each tool call in detail.
 - Visual Studio Code, [Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools): each call collapsible, with its input and output.

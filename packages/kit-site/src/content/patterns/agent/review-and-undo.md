@@ -18,13 +18,6 @@ When the agent finishes, the person sees what changed first: the files and their
 - [Message](/docs/components/message): the checkpoint’s rewind button beside a prompt.
 - [Dropdown Menu](/docs/components/dropdown-menu): the rewind options and the warning.
 
-## The hero’s parts
-
-1. The changed files, first
-2. Keep or undo each file
-3. A checkpoint at every prompt
-4. What a rewind can’t take back
-
 ## States
 
 What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
@@ -59,5 +52,5 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 
 ## References
 
-- Claude Code, [Checkpointing](https://code.claude.com/docs/en/checkpointing): `/rewind` restores code and conversation, conversation, or code, or summarizes from there; Bash changes are not tracked.
+- Claude Code, [Checkpointing](https://code.claude.com/docs/en/checkpointing): `/rewind` restores code and conversation, the conversation, or the code, or summarizes from or up to there; files changed only by Bash aren’t tracked.
 - Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): Keep and Undo per file and per change; Restore Checkpoint.

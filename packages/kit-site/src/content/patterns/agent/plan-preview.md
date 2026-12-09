@@ -17,13 +17,6 @@ Before the agent changes anything, it proposes a plan: the steps and the files t
 - [Badge](/docs/components/badge): New and Changed on a revised step.
 - [Button](/docs/components/button) as pills, with [Kbd](/docs/components/kbd) for Ctrl+G.
 
-## Proposed (the hero’s parts)
-
-1. The steps
-2. The files it will change
-3. Nothing changes before approval
-4. Edit, keep planning, or approve and say how it runs
-
 ## States
 
 What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.

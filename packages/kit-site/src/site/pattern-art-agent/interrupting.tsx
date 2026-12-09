@@ -208,7 +208,7 @@ function RetryScene() {
         <OctagonXIcon />
         <AlertTitle>{t("The model is overloaded", "模型当前过载")}</AlertTitle>
         <AlertDescription className="break-keep text-pretty">
-          {t("Retried 3 times. The 2 edits so far are kept.", "已自动重试 3 次，之前的 2 处编辑都保留。")}
+          {t("Retried 3 times. The 2 edits so far are kept.", "已自动重试 3 次，已做的两处编辑都保留。")}
         </AlertDescription>
       </Alert>
       <div className="flex justify-end">

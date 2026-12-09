@@ -27,7 +27,7 @@
 | 运行中 | `TOOL_CALL_END` | 这一行，10 秒后显示用时和「取消」 | `TOOL_CALL_RESULT` |
 | 完成 | `TOOL_CALL_RESULT` | 动词用「…了」，后面跟简短结果（+2 −1、6 个文件） | – |
 | 失败 | 带错误的 `TOOL_CALL_RESULT` | 这一行自动展开，显示错误和前几行 | – |
-| 已取消 | 客户端取消这次调用 | 「已取消」，运行继续 | – |
+| 已取消 | 客户端取消这次调用；`TOOL_CALL_RESULT` | 「已取消」，运行继续 | – |
 
 ## 行为规则
 
@@ -53,5 +53,5 @@
 
 ## 参考
 
-- Claude Code，[Interactive mode](https://code.claude.com/docs/en/interactive-mode)：工具调用逐行显示，Ctrl+O 展开对话记录。
+- Claude Code，[Interactive mode](https://code.claude.com/docs/en/interactive-mode)：Ctrl+O 打开或关闭对话记录查看器，逐个显示工具调用的细节。
 - Visual Studio Code，[Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools)：每次调用可折叠，带输入和输出。

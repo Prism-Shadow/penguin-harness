@@ -406,7 +406,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 
 #### References
 
-- Claude Code, [Settings](https://code.claude.com/docs/en/settings): `attribution.commit` sets the `Co-Authored-By` trailer on commits; `attribution.pr` the line in PR descriptions.
+- Claude Code, [Settings](https://code.claude.com/docs/en/settings-reference): `attribution.commit` changes or hides the trailer on commits; `attribution.pr`, the line in PR descriptions.
 - Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): agent edits are marked in the editor until kept or undone.
 
 ## Streaming
@@ -440,7 +440,7 @@ The reader sees backticks until the block closes.
 The log scrolls in its own box.
 **Don't**
 
-Every log line pushes the conversation up.
+The whole log lands in the conversation.
 
 ### Related
 
@@ -497,7 +497,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 4. Render a code block as code while it streams: close an open fence for the render, never show raw backticks.
 5. Keep a running log inside its tool line, at a fixed height, wrapped, with the newest line marked. Never paste a long log into the reply.
 6. Stream a diff as a diff, marked as still writing, and only offer Keep or Undo once it is complete.
-7. Announce streaming to screen readers politely, at the end of each block, not per token.
+7. Announce streaming to screen readers politely (`aria-live="polite"`), at the end of each block, not per token.
 
 #### Copy
 
@@ -522,7 +522,7 @@ Group: Agent. Show each call as one line that says what it did, with the details
 
 ### Guidelines
 
-- Title a call with a verb and its object, as a person would say it: Read `src/auth.ts`, not `read_file`.
+- Title a call with a verb and its object, as a person would say it: Read `src/auth/refresh.ts`, not `read_file`.
 - Keep finished calls closed, and open one by itself only when it fails.
 - Fold reads and searches in a row into one line with a count.
 - On a call that runs past 10 seconds, show the time so far and a Cancel of its own.
@@ -591,7 +591,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 | Running | `TOOL_CALL_END` | The line, with elapsed time after 10 seconds, and Cancel | `TOOL_CALL_RESULT` |
 | Done | `TOOL_CALL_RESULT` | The verb in the past tense, and a short result (+2 −1, 6 files) | – |
 | Failed | `TOOL_CALL_RESULT` with an error | The line opens itself; the error and its first lines show | – |
-| Cancelled | The client cancels the call | “Cancelled”, and the run goes on | – |
+| Cancelled | The client cancels the call; `TOOL_CALL_RESULT` | “Cancelled”, and the run goes on | – |
 
 #### Behaviour rules
 
@@ -617,7 +617,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 
 #### References
 
-- Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): tool calls shown as lines; Ctrl+O expands the transcript.
+- Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Ctrl+O toggles the transcript viewer, which shows each tool call in detail.
 - Visual Studio Code, [Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools): each call collapsible, with its input and output.
 
 ## Tool approval
@@ -882,8 +882,8 @@ Auto-review:
 
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): modes shown in the status line, Shift+Tab to cycle.
 - Claude Code, [Auto mode](https://code.claude.com/docs/en/auto-mode): a classifier checks each call; “Blocked by auto mode”; a Recently blocked tab in `/permissions` where `r` retries.
-- Visual Studio Code, [Approvals](https://code.visualstudio.com/docs/agents/run/security): Manual, Assisted and Allow all.
-- Cursor, [Agent autonomy and auto-review](https://cursor.com/blog/agent-autonomy-auto-review): a model reviews each call, and falls back to asking when unsure.
+- Visual Studio Code, [Approvals](https://code.visualstudio.com/docs/agents/run/security): Manual permissions, Assisted permissions and Allow all.
+- Cursor, [Agent autonomy and auto-review](https://cursor.com/blog/agent-autonomy-auto-review): a classifier reviews actions that need judgment before they run; some blocks interrupt the person.
 
 ## Plan preview
 
@@ -953,13 +953,6 @@ Before the agent changes anything, it proposes a plan: the steps and the files t
 - [Plan](chat.md#plan): `PlanHeader`, `PlanSteps`, `PlanStep`, `PlanProgress`.
 - [Badge](data-display.md#badge): New and Changed on a revised step.
 - [Button](actions.md#button) as pills, with [Kbd](actions.md#kbd) for Ctrl+G.
-
-#### Proposed (the hero’s parts)
-
-1. The steps
-2. The files it will change
-3. Nothing changes before approval
-4. Edit, keep planning, or approve and say how it runs
 
 #### States
 
@@ -1101,7 +1094,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 
 #### References
 
-- Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Ctrl+B runs a command or agent in the background.
+- Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Ctrl+B moves a running Bash command or agent to the background.
 - Claude Code, [Agent view](https://code.claude.com/docs/en/agent-view): Working, Needs input, Idle, Completed, Failed, Stopped.
 - Claude Code, [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web): tasks that keep running after you leave.
 
@@ -1154,7 +1147,7 @@ The page shows the essentials; these are the complete rules, states, copy and re
 
 #### Summary
 
-There are five ways to step into a run, and each has its own control. Stop (Esc) ends the run and keeps what was done. Steer sends a message the agent reads at its next step. Cancel ends one slow call while the run goes on. After a reconnect, the run picks up where it is, and what ran meanwhile is marked. Retry starts again from the step that failed. Each leaves a line that says what was kept.
+Four controls step into a run, and a reconnect marks what ran meanwhile. Stop (Esc) ends the run and keeps what was done. Steer sends a message the agent reads at its next step. Cancel ends one slow call while the run goes on. After a reconnect, the run picks up where it is, and what ran meanwhile is marked. Retry starts again from the step that failed. Each leaves a line that says what was kept.
 
 **Use when**
 
@@ -1239,7 +1232,7 @@ Retry:
 
 ## Review and undo
 
-Group: Agent. Show what the agent changed before it’s kept, and let the person go back to before any message.
+Group: Agent. Show what the agent changed before it’s kept, and let the person rewind to any message.
 
 1. The changed files, first
 2. Keep or undo each file
@@ -1301,13 +1294,6 @@ When the agent finishes, the person sees what changed first: the files and their
 - [Message](chat.md#message): the checkpoint’s rewind button beside a prompt.
 - [Dropdown Menu](overlays.md#dropdown-menu): the rewind options and the warning.
 
-#### The hero’s parts
-
-1. The changed files, first
-2. Keep or undo each file
-3. A checkpoint at every prompt
-4. What a rewind can’t take back
-
 #### States
 
 What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
@@ -1342,7 +1328,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 
 #### References
 
-- Claude Code, [Checkpointing](https://code.claude.com/docs/en/checkpointing): `/rewind` restores code and conversation, conversation, or code, or summarizes from there; Bash changes are not tracked.
+- Claude Code, [Checkpointing](https://code.claude.com/docs/en/checkpointing): `/rewind` restores code and conversation, the conversation, or the code, or summarizes from or up to there; files changed only by Bash aren’t tracked.
 - Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): Keep and Undo per file and per change; Restore Checkpoint.
 
 ## Cost and usage
@@ -1438,13 +1424,14 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 | Meter | $0.42 / $2.00 | $0.42 / $2.00 |
 | Near | Near the limit | 接近上限 |
 | Paused | Paused at your $2.00 limit | 已在 $2.00 上限处暂停 |
-| Kept | The run paused after its last step. The 3 edits so far are kept. | 运行在上一步结束后停下，之前的 3 处编辑都保留。 |
+| Kept | The run paused after its last step. The 3 edits so far are kept. | 运行在上一步结束后暂停，之前的 3 处编辑都保留。 |
 | Actions | End here / Raise to $4.00 and continue | 到此为止 / 上限提到 $4.00 并继续 |
-| Breakdown | This session · Replies and thinking · Bash · File reads · Sub-agent “Researcher” | 本会话 · 回复与思考 · Bash · 读取文件 · 子 Agent「Researcher」 |
+| Breakdown | This session / Replies and thinking / Bash / File reads / Sub-agent “Researcher” | 本会话 / 回复与思考 / Bash / 读取文件 / 子 Agent「Researcher」 |
 | Org limit | Your organization’s limit. Ask an admin to raise it. | 这是组织设的上限，请联系管理员提高。 |
 
 #### References
 
-- Claude Code, [Costs](https://code.claude.com/docs/en/costs): `/usage` shows the session’s estimated cost and, on plans, the share of usage by skill, sub-agent, plugin and MCP server; `--max-budget-usd` caps a run.
+- Claude Code, [Costs](https://code.claude.com/docs/en/costs): `/usage` shows the session’s estimated cost and, on plans, the share of usage by skill, sub-agent, plugin and MCP server.
+- Claude Code, [CLI reference](https://code.claude.com/docs/en/cli-reference): `--max-budget-usd` caps a print-mode run.
 - Claude Code, [Status line](https://code.claude.com/docs/en/statusline): session cost in the status line.
-- Visual Studio Code, [Optimize usage](https://code.visualstudio.com/docs/agents/guides/optimize-usage): AI credits per plan, and how to spend fewer.
+- Visual Studio Code, [Optimize usage](https://code.visualstudio.com/docs/agents/guides/optimize-usage): a monthly allowance of AI credits, and how to spend fewer.

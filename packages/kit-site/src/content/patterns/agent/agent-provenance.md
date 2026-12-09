@@ -53,5 +53,5 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 
 ## References
 
-- Claude Code, [Settings](https://code.claude.com/docs/en/settings): `attribution.commit` sets the `Co-Authored-By` trailer on commits; `attribution.pr` the line in PR descriptions.
+- Claude Code, [Settings](https://code.claude.com/docs/en/settings-reference): `attribution.commit` changes or hides the trailer on commits; `attribution.pr`, the line in PR descriptions.
 - Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): agent edits are marked in the editor until kept or undone.

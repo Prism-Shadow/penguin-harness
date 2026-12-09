@@ -70,5 +70,5 @@
 
 - Claude Code，[Permission modes](https://code.claude.com/docs/en/permission-modes)：模式显示在状态栏，Shift+Tab 循环切换。
 - Claude Code，[Auto mode](https://code.claude.com/docs/en/auto-mode)：由分类器检查每次调用；“Blocked by auto mode”；`/permissions` 的 Recently blocked 标签页里按 `r` 重试。
-- Visual Studio Code，[Approvals](https://code.visualstudio.com/docs/agents/run/security)：Manual、Assisted 和 Allow all。
-- Cursor，[Agent autonomy and auto-review](https://cursor.com/blog/agent-autonomy-auto-review)：由模型审查每次调用，拿不准时转为询问。
+- Visual Studio Code，[Approvals](https://code.visualstudio.com/docs/agents/run/security)：Manual permissions、Assisted permissions 和 Allow all。
+- Cursor，[Agent autonomy and auto-review](https://cursor.com/blog/agent-autonomy-auto-review)：分类器在需要判断的操作运行前审查它们；部分拦截会转为打断用户。

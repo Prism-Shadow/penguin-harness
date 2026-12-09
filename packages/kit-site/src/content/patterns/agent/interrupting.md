@@ -1,6 +1,6 @@
 ## Summary
 
-There are five ways to step into a run, and each has its own control. Stop (Esc) ends the run and keeps what was done. Steer sends a message the agent reads at its next step. Cancel ends one slow call while the run goes on. After a reconnect, the run picks up where it is, and what ran meanwhile is marked. Retry starts again from the step that failed. Each leaves a line that says what was kept.
+Four controls step into a run, and a reconnect marks what ran meanwhile. Stop (Esc) ends the run and keeps what was done. Steer sends a message the agent reads at its next step. Cancel ends one slow call while the run goes on. After a reconnect, the run picks up where it is, and what ran meanwhile is marked. Retry starts again from the step that failed. Each leaves a line that says what was kept.
 
 **Use when**
 

@@ -60,6 +60,7 @@ export function PatternPermissionModes() {
             <DropdownMenu>
               <DropdownMenuTrigger render={<PromptInputButton />}>
                 <ShieldIcon />
+                <span className="sr-only">Permission mode: </span>
                 {current.name}
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-72">
@@ -79,6 +80,9 @@ export function PatternPermissionModes() {
               <Kbd>⇧</Kbd>
               <Kbd>Tab</Kbd>
               next mode
+            </span>
+            <span className="sr-only" role="status">
+              {current.name}
             </span>
           </PromptInputTools>
           <PromptInputSubmit />

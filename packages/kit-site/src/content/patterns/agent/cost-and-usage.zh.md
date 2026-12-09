@@ -48,11 +48,12 @@
 | 已暂停 | Paused at your $2.00 limit | 已在 $2.00 上限处暂停 |
 | 保留 | The run paused after its last step. The 3 edits so far are kept. | 运行在上一步结束后暂停，之前的 3 处编辑都保留。 |
 | 操作 | End here / Raise to $4.00 and continue | 到此为止 / 上限提到 $4.00 并继续 |
-| 明细 | This session · Replies and thinking · Bash · File reads · Sub-agent “Researcher” | 本会话 · 回复与思考 · Bash · 读取文件 · 子 Agent「Researcher」 |
+| 明细 | This session / Replies and thinking / Bash / File reads / Sub-agent “Researcher” | 本会话 / 回复与思考 / Bash / 读取文件 / 子 Agent「Researcher」 |
 | 组织上限 | Your organization’s limit. Ask an admin to raise it. | 这是组织设的上限，请联系管理员提高。 |
 
 ## 参考
 
-- Claude Code，[Costs](https://code.claude.com/docs/en/costs)：`/usage` 显示本会话的估算费用，订阅套餐下还会按技能、子 Agent、插件和 MCP Server显示用量占比；`--max-budget-usd` 为一次运行设上限。
+- Claude Code，[Costs](https://code.claude.com/docs/en/costs)：`/usage` 显示本会话的估算费用，订阅套餐下还会按技能、子 Agent、插件和 MCP Server 显示用量占比。
+- Claude Code，[CLI reference](https://code.claude.com/docs/en/cli-reference)：`--max-budget-usd` 为 print 模式下的一次运行设花费上限。
 - Claude Code，[Status line](https://code.claude.com/docs/en/statusline)：状态栏里的会话费用。
-- Visual Studio Code，[Optimize usage](https://code.visualstudio.com/docs/agents/guides/optimize-usage)：各套餐的 AI 额度，以及怎样少花一些。
+- Visual Studio Code，[Optimize usage](https://code.visualstudio.com/docs/agents/guides/optimize-usage)：每月的 AI 额度，以及怎样少花一些。

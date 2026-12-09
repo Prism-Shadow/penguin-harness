@@ -88,10 +88,20 @@ export function PatternReviewChanges() {
               ) : (
                 <>
                   <ChangesStat additions={file.additions} deletions={file.deletions} />
-                  <Button size="xs" variant="ghost" onClick={() => decide(file.path, "undone")}>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    aria-label={`Undo ${file.path}`}
+                    onClick={() => decide(file.path, "undone")}
+                  >
                     Undo
                   </Button>
-                  <Button size="xs" variant="outline" onClick={() => decide(file.path, "kept")}>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    aria-label={`Keep ${file.path}`}
+                    onClick={() => decide(file.path, "kept")}
+                  >
                     Keep
                   </Button>
                 </>

@@ -389,7 +389,7 @@ When to use which component and how a flow behaves (which surface, which notific
 - **Plan preview** ([plan-preview](references/patterns.md#plan-preview)): Show the plan before the agent acts, and let the person change it before saying yes.
 - **Background tasks** ([background-tasks](references/patterns.md#background-tasks)): Let the person leave a running task and come back to what it changed.
 - **Interrupt and retry** ([interrupting](references/patterns.md#interrupt-and-retry)): Give each way of stepping in its own control, and say what was kept.
-- **Review and undo** ([review-and-undo](references/patterns.md#review-and-undo)): Show what the agent changed before it’s kept, and let the person go back to before any message.
+- **Review and undo** ([review-and-undo](references/patterns.md#review-and-undo)): Show what the agent changed before it’s kept, and let the person rewind to any message.
 - **Cost and usage** ([cost-and-usage](references/patterns.md#cost-and-usage)): Show what the session costs as it runs, and pause at the limit the person set.
 <!-- /generated:patterns -->
 

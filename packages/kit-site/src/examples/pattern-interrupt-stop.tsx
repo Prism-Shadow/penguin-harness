@@ -48,11 +48,12 @@ export function PatternInterruptStop() {
           </ToolHeader>
         </Tool>
       </Trace>
+      {/* The live region stays mounted, so the stop line is announced when it appears. */}
+      <div role="status">
+        {running ? null : <Status status="stopped">Stopped. The edit made so far is kept.</Status>}
+      </div>
       {running ? null : (
         <div className="flex flex-col gap-2">
-          <div role="status">
-            <Status status="stopped">Stopped. The edit made so far is kept.</Status>
-          </div>
           <div className="flex flex-wrap gap-2 pl-6">
             <Button size="sm" variant="outline" className="rounded-full px-3" onClick={() => setRunning(true)}>
               Continue

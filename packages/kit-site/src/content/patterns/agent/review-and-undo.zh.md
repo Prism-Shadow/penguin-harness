@@ -18,13 +18,6 @@ Agent 完成后，用户先看到改了什么：文件和它们的 Diff。用户
 - [Message](/docs/components/message)：消息旁检查点的回退按钮。
 - [Dropdown Menu](/docs/components/dropdown-menu)：回退选项和提醒。
 
-## 主图的各部分
-
-1. 先列出改动的文件
-2. 逐个文件保留或撤销
-3. 每条消息处都有检查点
-4. 回退撤不回的操作
-
 ## 状态
 
 每个状态下用户看到什么，对应驱动它的 [AG-UI 事件](https://docs.ag-ui.com/concepts/events)。
@@ -59,5 +52,5 @@ Agent 完成后，用户先看到改了什么：文件和它们的 Diff。用户
 
 ## 参考
 
-- Claude Code，[Checkpointing](https://code.claude.com/docs/en/checkpointing)：`/rewind` 可恢复代码和对话、只恢复对话或只恢复代码，或从那里开始总结；Bash 造成的改动不在跟踪范围内。
+- Claude Code，[Checkpointing](https://code.claude.com/docs/en/checkpointing)：`/rewind` 可恢复代码和对话、只恢复对话或只恢复代码，或从那里开始、到那里为止总结；只被 Bash 改过的文件不在跟踪范围内。
 - Visual Studio Code，[Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits)：按文件、按改动保留或撤销；Restore Checkpoint。

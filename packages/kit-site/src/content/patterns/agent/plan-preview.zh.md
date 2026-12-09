@@ -17,13 +17,6 @@ Agent 改动任何东西之前，先提出计划：步骤，以及这些步骤�
 - [Badge](/docs/components/badge)：修改后步骤上的「新增」和「已修改」。
 - 胶囊形 [Button](/docs/components/button)，以及表示 Ctrl+G 的 [Kbd](/docs/components/kbd)。
 
-## 待批准（主图的各部分）
-
-1. 步骤
-2. 将改动的文件
-3. 批准之前什么都不改
-4. 编辑、继续规划，或批准并选好接下来怎么运行
-
 ## 状态
 
 每个状态下用户看到什么，对应驱动它的 [AG-UI 事件](https://docs.ag-ui.com/concepts/events)。

@@ -32,7 +32,7 @@ export function PatternCostLimit() {
           <Alert>
             <CirclePauseIcon className="text-warning" />
             <AlertTitle>{limit === 2 ? "Paused at your $2.00 limit" : "Paused at your $4.00 limit"}</AlertTitle>
-            <AlertDescription>The run paused after its last step. Its work is kept.</AlertDescription>
+            <AlertDescription>The run paused after its last step. Its work so far is kept.</AlertDescription>
           </Alert>
           <div className="flex flex-wrap justify-end gap-2">
             <Button

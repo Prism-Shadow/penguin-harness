@@ -150,7 +150,7 @@ function Decisions() {
   return (
     <Pane className="text-sm">
       <div className="flex items-center justify-between border-b px-3 py-2">
-        <span className="font-medium">{t("Auto-review decisions", "自动审查记录")}</span>
+        <span className="font-medium">{t("Auto-review decisions", "自动审查的决定")}</span>
         <span className="text-muted-foreground text-xs">{t("This session", "本会话")}</span>
       </div>
       <ul>
@@ -165,7 +165,9 @@ function Decisions() {
               <code className="w-fit max-w-full truncate font-mono text-xs" lang="en" title={r.cmd}>
                 {r.cmd}
               </code>
-              <span className="text-muted-foreground text-xs break-keep">{r.why}</span>
+              <span className="text-muted-foreground text-xs break-keep">
+                {r.ok ? t("Allowed", "已放行") : t("Blocked", "已拦截")}: {r.why}
+              </span>
             </span>
             {r.ok ? null : (
               <Button size="xs" variant="outline" tabIndex={-1}>
@@ -187,8 +189,8 @@ export function ModesHero() {
       label={t("State", "状态")}
       states={[
         { id: "modes", label: t("Modes", "模式") },
-        { id: "conversation", label: t("In the conversation", "对话中") },
-        { id: "review", label: t("Later", "事后检查") },
+        { id: "conversation", label: t("In chat", "对话中") },
+        { id: "review", label: t("Decisions", "审查决定") },
       ]}
       render={{
         modes: (

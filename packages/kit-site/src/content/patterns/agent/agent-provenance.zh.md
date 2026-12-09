@@ -53,5 +53,5 @@ Agent 写的每样东西都带着它的名字：回复、改过的文件、提�
 
 ## 参考
 
-- Claude Code，[Settings](https://code.claude.com/docs/en/settings)：`attribution.commit` 设置提交里的 `Co-Authored-By` 尾注，`attribution.pr` 设置 PR 描述里的署名行。
+- Claude Code，[Settings](https://code.claude.com/docs/en/settings-reference)：`attribution.commit` 修改或隐藏提交里的尾注，`attribution.pr` 修改或隐藏 PR 描述里的署名行。
 - Visual Studio Code，[Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits)：Agent 的编辑在编辑器里保持标记，直到保留或撤销。

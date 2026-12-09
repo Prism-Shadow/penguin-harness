@@ -55,6 +55,6 @@
 
 ## 参考
 
-- Claude Code，[Interactive mode](https://code.claude.com/docs/en/interactive-mode)：Ctrl+B 把命令或 Agent 转到后台。
+- Claude Code，[Interactive mode](https://code.claude.com/docs/en/interactive-mode)：Ctrl+B 把正在运行的 Bash 命令或 Agent 转到后台。
 - Claude Code，[Agent view](https://code.claude.com/docs/en/agent-view)：Working、Needs input、Idle、Completed、Failed、Stopped。
 - Claude Code，[Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web)：离开后仍继续运行的任务。
