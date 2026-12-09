@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** feature
 - **Scope:** `examples`
+- **PR:** [#2091](https://github.com/Prism-Shadow/penguin-harness/pull/2091)
 - **Issue:** [#89](https://github.com/Prism-Shadow/penguin-harness-community/issues/89)
 
 [English](2026-12-09-ascend-train-rsi-example.md)
