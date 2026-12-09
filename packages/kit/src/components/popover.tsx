@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
+import { initialFocusInPopover } from "../lib/focus"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
@@ -18,12 +20,15 @@ function PopoverContent({
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
+  ref,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset"
   >) {
+  const popupRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(ref, popupRef)
   return (
     <PopoverPrimitive.Portal>
       <PopoverPrimitive.Positioner
@@ -34,7 +39,9 @@ function PopoverContent({
         className="isolate z-50"
       >
         <PopoverPrimitive.Popup
+          ref={composedRef}
           data-slot="popover-content"
+          initialFocus={(openType) => initialFocusInPopover(popupRef.current, openType)}
           className={cn(
             "pk-popover-content pk-popover-content-logical z-50 w-72 origin-(--transform-origin) outline-hidden",
             className

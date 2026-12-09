@@ -123,6 +123,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
   Every focusable control uses the same recipe (`ring-2 ring-ring ring-offset-2 ring-offset-background`); no translucent halos.
   Where an offset ring would be clipped or would run into a neighbour (a tab inside its TabsList, a link inside a NavigationMenu panel), the same 2px ring is drawn inset. A scroll container that is a tab stop while it overflows (table, attachment row, scroll area) draws it as an inset 2px outline, which its content's fills cannot cover.
 - A dialog or sheet opens with focus on its first control outside the footer, else on its close button; never on a footer action, where Enter right after opening would confirm.
+- A popover that holds a Calendar (a date picker) opens with focus on the calendar's selected day, else today, so the arrow keys move through the grid at once (APG date picker). Any other popover keeps Base UI's default, its first tabbable element. A caller's `initialFocus` wins in both cases.
 - Invalid is a destructive border at rest, with no halo. The ring turns destructive only while the invalid control has focus.
 - Hover changes the fill one step. It never moves anything.
 - Press scales the control to 0.98 over 100ms, for a pointer press only. Keyboard activation does not animate.

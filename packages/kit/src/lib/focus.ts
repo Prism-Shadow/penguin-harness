@@ -24,3 +24,20 @@ export function initialFocusOutsideFooter(popup: HTMLElement | null): HTMLElemen
     true
   )
 }
+
+/**
+ * Where a popover puts focus when it opens: on a calendar's focusable day (the selected day,
+ * else today) when the popover holds one, as the APG date picker dialog does, so arrow keys work
+ * at once; otherwise Base UI's default (the first tabbable element). Touch opens keep Base UI's
+ * default, which focuses the popup itself so no on-screen keyboard appears.
+ */
+export function initialFocusInPopover(
+  popup: HTMLElement | null,
+  openType: string
+): HTMLElement | true {
+  if (!popup || openType === "touch") return true
+  return (
+    popup.querySelector<HTMLElement>('[data-slot="calendar"] button[data-day][tabindex="0"]') ??
+    true
+  )
+}
