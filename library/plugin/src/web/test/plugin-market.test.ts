@@ -121,9 +121,9 @@ describe("a row's art and selection", () => {
     const theirs = moduleRow("@acme/notes");
     const curation = market({
       selected: ["@acme/notes"],
-      art: { "@penguinharness/notes": { cover: { url: "/ours.webp" } } },
+      art: { "@penguinharness/notes": { icon: { url: "/ours.png" } } },
     });
-    expect(artOf(curation, ours)?.cover?.url).toBe("/ours.webp");
+    expect(artOf(curation, ours)?.icon?.url).toBe("/ours.png");
     expect(artOf(curation, theirs)).toBeNull();
     expect(isSelected(curation, theirs)).toBe(true);
     expect(isSelected(curation, ours)).toBe(false);

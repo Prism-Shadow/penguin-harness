@@ -163,7 +163,9 @@ on Linux only. macOS and Windows run in the nightly workflow (the whole workspac
 three platforms) and before every release; browser and site suites run there only in that
 full pass. A PR that touches OS-sensitive input — the plan job's summary says so — can run
 macOS and Windows before merging, with the `ci:full` label or
-`gh workflow run ci.yml --ref <branch> -f platforms=all`. Changes to shared build scripts,
+`gh workflow run ci.yml --ref <branch> -f platforms=all`. The label runs once, when it is
+added, against the PR's head at that moment; after new commits, remove it and add it again (or
+run the `gh workflow run` command) to test the new head. Changes to shared build scripts,
 the lockfile or unclassified inputs select the whole workspace. The plan job lists the
 selection and its reason.
 

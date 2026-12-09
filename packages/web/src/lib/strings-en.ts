@@ -1332,6 +1332,23 @@ export const en: Strings = {
     windowClose: "Close",
     windowFullScreen: "Open full screen",
     exitToWindow: "Exit full page (back to the app window)",
+    /** The "Remote machine apps" folder: the other machines' apps, read only once it is opened. */
+    remoteFolder: "Remote machine apps",
+    remoteFolderTip: (machines: number) =>
+      `Remote machine apps, ${machines} ${machines === 1 ? "machine" : "machines"}, read when opened`,
+    /** A machine's section in the remote folder when it shows no apps, and why. */
+    remoteOffline: "Not connected",
+    remoteFailed: "Could not be read",
+    remoteEmpty: "No apps",
+    /** The search box over the grid: it filters by name, across folders. */
+    searchLabel: "Search apps",
+    searchPlaceholder: "Search apps",
+    searchResults: "Search results",
+    searchEmpty: "No matching apps",
+    /** The row of the apps opened last, over the grid. */
+    recent: "Recently used",
+    /** The grid's own section, under the recent row. */
+    allApps: "All apps",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) =>
       `Currently unreachable: ${names}. Cached items are still visible.`,
@@ -3241,11 +3258,6 @@ export const en: Strings = {
     stateDisabled: "disabled on this build",
     /** Under a running row: this build has no slot for part of what the plugin contributes. */
     runsPartly: (reason: string) => `Part of it is not in use on this build: ${reason}`,
-    /** Page notice while this build cannot fully run a listed plugin. */
-    unsatisfiedNotice: (n: number) =>
-      n === 1
-        ? "This build cannot fully run 1 installed plugin. Its row says why."
-        : `This build cannot fully run ${n} installed plugins. Their rows say why.`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
     moduleRequestsNotice: (n: number) =>
       n === 1
@@ -3262,6 +3274,54 @@ export const en: Strings = {
      * The two installs of a plugin and their controls (05 「插件库」 「安装模型」): the server's
      * and an Agent's, with what each does said before the click.
      */
+    /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
+    market: {
+      more: "More",
+      showFrom: "Show plugins from",
+      showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
+      hideIncompatible: "Hide incompatible plugins",
+      installed: "Installed",
+      updatable: "update available",
+      /** A row whose server module this build cannot fully run; the reason is in its detail. */
+      cannotRunHere: "not fully supported by this build",
+      /** The one notice line under the header: its parts, joined by " · ". */
+      noticeUpgradable: (n: number) => `${n} can be updated`,
+      noticeUnsatisfied: (n: number) => `${n} cannot run fully on this version`,
+      noticeUpgrade: "Update",
+      installNamed: (title: string) => `Install ${title}`,
+      openNamed: (title: string) => `Open ${title}`,
+      openAppWith: (agent: string) => `Open its app with ${agent}`,
+      openChatWith: (agent: string) => `Use it in a new chat with ${agent}`,
+    },
+    guide: {
+      stepsLabel: "Installation steps",
+      steps: { about: "About", location: "Location", installing: "Install", done: "Done" },
+      publisher: (who: string) => `By ${who}`,
+      addsTitle: "What it adds",
+      skills: (n: number) => (n === 1 ? "1 Skill" : `${n} Skills`),
+      apps: (n: number) => (n === 1 ? "1 app" : `${n} apps`),
+      tools: (n: number) => (n === 1 ? "1 tool (MCP)" : `${n} tools (MCP)`),
+      hooks: (n: number) => (n === 1 ? "1 hook" : `${n} hooks`),
+      module: "A server module",
+      addsUnknown: "What it adds shows once it is downloaded.",
+      next: "Next",
+      back: "Back",
+      locationHelp: "Choose the Agents to add it to. You can pick several.",
+      alreadyInstalled: "Installed",
+      noAgents: "This Project has no Agents to add it to yet.",
+      installingTitle: (name: string) => `Installing ${name}`,
+      server: "Server",
+      agentWaiting: "Waiting",
+      agentRunning: "Adding…",
+      agentDone: "Added",
+      agentFailed: "Failed",
+      partFailed: (agents: string) => `Could not add it to ${agents}.`,
+      remoteQueued: "Handed to that machine, which downloads and installs it itself.",
+    },
+    installedOn: {
+      title: "Installed on",
+      empty: "No Agent has it yet.",
+    },
     installModel: {
       enableTitle: (name: string) => `Enable the server module of ${name}`,
       enableBody: (name: string) =>

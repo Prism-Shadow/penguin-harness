@@ -91,10 +91,13 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Build, with browsers installing alongside
         run: |
-          pnpm --filter @prismshadow/penguin-web exec playwright install --with-deps chromium webkit >"$RUNNER_TEMP/browsers.log" 2>&1 &
+          bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web chromium webkit >"$RUNNER_TEMP/browsers.log" 2>&1 &
           browsers=$!
           pnpm --config.verify-deps-before-run=false --filter '@prismshadow/penguin-server...' --filter '@prismshadow/penguin-web...' --if-present build
-          wait "$browsers" || { cat "$RUNNER_TEMP/browsers.log"; exit 1; }
+          status=0
+          wait "$browsers" || status=$?
+          cat "$RUNNER_TEMP/browsers.log"
+          exit "$status"
       # xvfb-run: headless X still needs a display server for the pointer-lock API, which
       # app-center.spec.mjs exercises; without one that spec fails, not skips.
       - name: Browser e2e (mock LLM), shard ${{ matrix.shard.arg }}

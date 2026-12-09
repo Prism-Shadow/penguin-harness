@@ -17,14 +17,7 @@
  * text colour (so line icons follow the ink, as they always have), anything else as itself.
  * Nothing of the icon ever enters the page as markup.
  */
-import {
-  AppTileIcon,
-  GlyphIcon,
-  ICONS,
-  ImageIcon,
-  pluginArtOf,
-  type CoverHue,
-} from "@prismshadow/penguin-ui";
+import { AppTileIcon, GlyphIcon, ICONS, ImageIcon, pluginArtOf } from "@prismshadow/penguin-ui";
 import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 import { BOOK_ICON } from "@prismshadow/penguin-web/internal";
 
@@ -66,26 +59,6 @@ function skillTileIndex(name: string): number {
 
 export function skillTileColor(name: string): string {
   return SKILL_TILE_COLORS[skillTileIndex(name)]!;
-}
-
-/**
- * The cover hue of each palette colour, in palette order: the nearest of the icon tints a
- * generated cover is drawn in, so a plugin's cover and its tile read as one colour.
- */
-const SKILL_TILE_HUES: readonly CoverHue[] = [
-  "blue",
-  "green",
-  "violet",
-  "amber",
-  "pink",
-  "teal",
-  "blue",
-  "teal",
-];
-
-/** A name's generated-cover hue: the hue of the tile colour {@link skillTileColor} gives it. */
-export function skillTileHue(name: string): CoverHue {
-  return SKILL_TILE_HUES[skillTileIndex(name)]!;
 }
 
 /** The bare mark, inline: the icon's image at `size`, else the kind's glyph (`fallback`; the book unless the subject is not a skill). */

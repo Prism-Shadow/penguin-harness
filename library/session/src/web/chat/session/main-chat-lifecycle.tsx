@@ -18,6 +18,7 @@ import {
   openTempSession,
 } from "@prismshadow/penguin-web/internal-hub";
 import { handOverSession } from "../session-handover";
+import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
 import { toastSuccess } from "@prismshadow/penguin-ui";
@@ -636,19 +637,19 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // against — see applyUsageFetch).
   // infoOpen is a refresh trigger on top of the original conditions: opening the details
   // popover mid-run re-fetches once, so its token breakdown isn't a whole Task stale
-  // (applyUsageFetch is designed for mid-run reconciles — see header-stats.ts).
+  // (applyUsageFetch is designed for mid-run reconciles — see header-stats.ts). The row is read
+  // from the server that records the Session's usage: its machine, for a Session on one
+  // (session-usage-read.ts).
   useEffect(() => {
     if (!projectId || !selected) return;
     if (usageAppliedRef.current === selected.sessionId && stream.taskState !== "idle" && !infoOpen)
       return;
     let cancelled = false;
-    api
-      .getUsage(projectId, { groupBy: "session", agentId: selected.agentId })
-      .then((res) => {
+    readSessionUsage(projectId, selected)
+      .then((row) => {
         if (cancelled) return;
         usageAppliedRef.current = selected.sessionId;
-        const row = res.groups.find((g) => g.key === selected.sessionId);
-        applyUsageFetch(costHoldRef.current, selected.sessionId, row ?? null);
+        applyUsageFetch(costHoldRef.current, selected.sessionId, row);
         setUsageBuckets(
           row ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output } : null,
         );

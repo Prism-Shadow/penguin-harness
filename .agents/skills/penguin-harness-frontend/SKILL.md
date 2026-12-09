@@ -5,7 +5,8 @@ description: >-
   page (packages/landing), docs (packages/docs), component gallery (packages/ui-gallery),
   or shared UI package (packages/ui). Always inspect, reuse and extend shared UI first.
   Covers control behavior and cursors, theme tokens, icons, settings commits,
-  bilingual copy, popups, layout, motion, gradients, navigation and responsive forms.
+  bilingual copy, popups, layout, motion, gradients, navigation and responsive forms,
+  and the mandatory real-browser review of every UI change before it is reported.
 ---
 
 # Frontend conventions
@@ -17,6 +18,12 @@ that shape; do not introduce a styling dependency.
 
 This file records the decisions that already exist so they are not re-litigated per PR. Read
 `penguin-harness-dev` for the repo-wide contract (verification chain, changelog, two-repo layout).
+
+**Every UI change ends with a real-browser review**: push the PR, shoot the changed pages on vps4
+across widths, DPR, light and dark, two or more theme packs, zh and en, look at every shot
+yourself, measure each changed control against its nearest sibling page, fix and re-shoot, then
+report with the before and after paths in the PR. `reference/ui-review.md` has the process, the
+checklist and the failures that made it mandatory. Passing tests are not a UI review.
 
 ## Start in the shared UI package
 
@@ -743,3 +750,5 @@ pnpm format && pnpm format:check
 
 Playwright (`packages/web/e2e/`) only when selectors or flows move. On a shared machine, probe with
 `ss -tln` before picking ports, and never point `PENGUIN_HOME` at `~/.penguin`.
+
+Then the real-browser review in `reference/ui-review.md`, on the pushed branch, before you report.

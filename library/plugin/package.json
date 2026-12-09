@@ -88,10 +88,6 @@
       "types": "./dist/market.d.ts",
       "import": "./dist/market.js"
     },
-    "./market-covers": {
-      "types": "./dist/market-covers.d.ts",
-      "import": "./dist/market-covers.js"
-    },
     "./market-pictures": {
       "types": "./dist/market-pictures.d.ts",
       "import": "./dist/market-pictures.js"

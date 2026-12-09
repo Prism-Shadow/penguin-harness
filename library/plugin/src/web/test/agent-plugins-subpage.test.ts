@@ -363,10 +363,12 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     const before = asked();
     await click(button(en.agentPlugins.openMarket));
     await waitFor(() => whereIs(router) === "/plugins");
-    const count = '[data-plugin="notes-kit"] .showcase-card-bar button:first-child';
+    // The market's row reads Open, and its meta line counts this Agent.
+    const row = () => document.querySelector('[data-plugin="notes-kit"]');
     await waitFor(
       () =>
-        document.querySelector(count)?.textContent?.trim() === en.plugins.marketAgentInstalls(1),
+        row()?.querySelector('[data-market-action="open"]') != null &&
+        row()!.textContent!.includes(en.plugins.usedByAgents(1)),
     );
     expect(asked()).toBe(before);
   });

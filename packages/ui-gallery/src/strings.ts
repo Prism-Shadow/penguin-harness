@@ -1958,7 +1958,8 @@ export const zh = {
     },
     layout: {
       page: "页面与页头",
-      pageHint: "页头只有一个展示标题，不加眉题；返回在标题上方，操作在标题行末尾。",
+      pageHint:
+        "页头只有一个展示标题，不加眉题；返回在标题上方，操作在标题行末尾，页面搜索框排在操作之首。",
       pageTitle: "智能体",
       pageInfo: "每个智能体有自己的提示词、工具、技能与记忆。",
       pageDescription: "当前项目里的 4 个智能体。",
@@ -2540,16 +2541,20 @@ export const zh = {
       placeholder: "输入消息…",
     },
     showcase: {
-      generated: "生成封面",
-      generatedHint: "每种色调配每种底纹：图块上是一个内置插件自己的图标，角上是产品标志。",
-      logoOnly: "没有图标",
-      logoOnlyHint: "插件没有自己的图标时，产品标志占据中间的图块，角上不再重复；四种底纹各一。",
-      states: "状态",
-      statesHint:
-        "图片在途时先铺它主色的底，不画生成封面；加载完成后图片淡入；加载失败时换成生成封面。",
-      loading: "加载中：主色的底",
-      loaded: "已加载",
-      fallback: "加载失败：生成封面",
+      generated: "统一封面",
+      generatedHint:
+        "每个插件同一种封面：主题的一块纯净底色，正中的图块上是插件自己的图标，没有色调、底纹与角标。",
+      logoOnly: "图标的三种情形",
+      logoOnlyHint:
+        "单色线条图标按周围的墨色画在图块中间；位图图标铺满图块；没有图标或图标加载失败时为插件字形。",
+      lineIcon: "线条图标",
+      pictureIcon: "位图图标",
+      noIcon: "没有图标",
+      screenshotCover: "截图封面",
+      screenshotCoverHint:
+        "界面确有特色的插件可选用一张自己界面的真实截图作封面：截图铺满同一个框，顶部对齐，带一圈细边；加载失败时退回图标图块。",
+      screenshot: "截图",
+      screenshotBroken: "截图加载失败",
       layoutLabel: "布局",
       cardView: "卡片视图",
       listView: "列表视图",
@@ -2557,7 +2562,15 @@ export const zh = {
       cardsHint:
         "短文字、带来源机器的超长文字、带标签与信息行和两个操作的卡片、什么都不带的卡片、Web App 市场的卡片（版本标签与两个单行文字操作的操作条，第二个不可用，悬停说明原因），以及列表读取中的占位。右上角的图标把本板的各个网格在卡片与列表之间切换。",
       marketCaption:
-        "Web App 市场的卡片：列表里每张一行——图标块、名称与其下的描述，同一行末是安装操作（「安装」或几个 Agent 已装）与「快速调用」——放得下两行时并排两行。",
+        "Web App 市场的卡片视图：每张卡片只有一个操作——未安装时「安装」，已装到 Agent 时「打开」。",
+      storeList: "商店列表",
+      storeListHint:
+        "Web App 插件市场的默认视图：每行是应用图标、名称、一行描述、可选的浅色信息行，行末恰好一个操作（安装 / 打开 / 已安装）；点行的其余部分打开详情。放得下时并排两列。下方是安装导引的步骤条：已完成、当前与未到三种状态。",
+      storeOpen: "打开",
+      storeInstalled: "已安装",
+      storeMeta: (agents: number) => `v0.2.18 · ${agents} 个 Agent 在用`,
+      stepTrailCaption: "安装导引的步骤条，停在第二步",
+      steps: ["概览", "安装位置", "安装", "完成"],
       shortTitle: "目标模式",
       shortDescription: "让会话循环推进一个目标直到完成。",
       longTitle: "智能体公司：组织、员工协议、CEO、人事、财务、科研与镜像公司的完整操作手册",
@@ -2571,7 +2584,6 @@ export const zh = {
       barTitle: "Bento 幻灯片",
       barDescription: "一句话生成可直接演示的幻灯片。",
       barInstall: "安装",
-      barInstalledOn: (n: number) => `${n} 个 Agent 已装`,
       barQuickHint: "请先为当前智能体安装",
       tagSelected: "精选",
       tagCategory: "办公效率",

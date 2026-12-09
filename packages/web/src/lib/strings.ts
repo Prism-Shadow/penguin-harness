@@ -1442,6 +1442,22 @@ export const zh = {
     windowFullScreen: "全屏打开",
     /** A system app's full page: its way out, back to the app's window where the page is now. */
     exitToWindow: "退出全页模式（回到应用窗口）",
+    /** The "Remote machine apps" folder: the other machines' apps, read only once it is opened. */
+    remoteFolder: "远程机器应用",
+    remoteFolderTip: (machines: number) => `远程机器应用，${machines} 台机器，打开后读取`,
+    /** A machine's section in the remote folder when it shows no apps, and why. */
+    remoteOffline: "未连接",
+    remoteFailed: "读取失败",
+    remoteEmpty: "没有应用",
+    /** The search box over the grid: it filters by name, across folders. */
+    searchLabel: "搜索应用",
+    searchPlaceholder: "搜索应用",
+    searchResults: "搜索结果",
+    searchEmpty: "没有匹配的应用",
+    /** The row of the apps opened last, over the grid. */
+    recent: "最近使用",
+    /** The grid's own section, under the recent row. */
+    allApps: "全部应用",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) => `暂时无法连接：${names}。已缓存的内容仍可查看。`,
     /**
@@ -3450,8 +3466,6 @@ export const zh = {
     stateDisabled: "此构建上已停用",
     /** Under a running row: this build has no slot for part of what the plugin contributes. */
     runsPartly: (reason: string) => `此构建上有一部分未生效：${reason}`,
-    /** Page notice while this build cannot fully run a listed plugin. */
-    unsatisfiedNotice: (n: number) => `当前构建无法完整运行 ${n} 个已装插件，原因见各自的条目。`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
     moduleRequestsNotice: (n: number) => `${n} 个服务端模块等待启用`,
     /** That notice's action: opens the Settings dialog's module requests page, where they are decided. */
@@ -3465,6 +3479,57 @@ export const zh = {
      * The two installs of a plugin and their controls (05 「插件库」 「安装模型」): the server's
      * and an Agent's, with what each does said before the click.
      */
+    /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
+    market: {
+      more: "更多",
+      showFrom: "显示插件来自",
+      showIncompatible: (n: number) => `显示不兼容的插件（${n}）`,
+      hideIncompatible: "隐藏不兼容的插件",
+      installed: "已安装",
+      updatable: "可更新",
+      /** A row whose server module this build cannot fully run; the reason is in its detail. */
+      cannotRunHere: "当前版本无法完整运行",
+      /** The one notice line under the header: its parts, joined by " · ". */
+      noticeUpgradable: (n: number) => `${n} 个可升级`,
+      noticeUnsatisfied: (n: number) => `${n} 个无法在当前版本运行`,
+      noticeUpgrade: "升级",
+      installNamed: (title: string) => `安装 ${title}`,
+      openNamed: (title: string) => `打开 ${title}`,
+      /** Open's marked hint: which Agent opens it, and how. */
+      openAppWith: (agent: string) => `用 ${agent} 打开它的应用`,
+      openChatWith: (agent: string) => `在 ${agent} 的新对话中使用它`,
+    },
+    /** The install guide: an installer's four steps. */
+    guide: {
+      stepsLabel: "安装步骤",
+      steps: { about: "概览", location: "安装位置", installing: "安装", done: "完成" },
+      publisher: (who: string) => `发布者：${who}`,
+      addsTitle: "它会添加",
+      skills: (n: number) => `${n} 个 Skill`,
+      apps: (n: number) => `${n} 个应用`,
+      tools: (n: number) => `${n} 个工具（MCP）`,
+      hooks: (n: number) => `${n} 个钩子`,
+      module: "服务端模块",
+      addsUnknown: "下载后可见它提供的内容。",
+      next: "下一步",
+      back: "上一步",
+      locationHelp: "选择要添加到的智能体，可多选。",
+      alreadyInstalled: "已安装",
+      noAgents: "当前项目还没有可用的智能体。",
+      installingTitle: (name: string) => `正在安装 ${name}`,
+      server: "服务端",
+      agentWaiting: "等待",
+      agentRunning: "添加中…",
+      agentDone: "已添加",
+      agentFailed: "失败",
+      partFailed: (agents: string) => `未能添加到 ${agents}。`,
+      remoteQueued: "已交给那台机器，它会自行下载并安装。",
+    },
+    /** The detail's section of the Agents that carry the plugin. */
+    installedOn: {
+      title: "已安装到",
+      empty: "还没有智能体装有它。",
+    },
     installModel: {
       enableTitle: (name: string) => `启用 ${name} 的服务端模块`,
       enableBody: (name: string) =>

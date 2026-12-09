@@ -18,7 +18,7 @@
  *   other tab included: the overview names it from the dictionary and offers no save or export,
  *   and the Plugins tab lists the system apps the viewer sees, read-only, each opening its page:
  *   Machines is available to administrators.
- * - The plugin market's manage-installs list offers neither this server's system Agent nor a
+ * - The plugin market's install guide offers neither this server's system Agent nor a
  *   machine's.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -270,7 +270,7 @@ const CHARTS = {
   mcpServers: [],
 } as unknown as PluginItem;
 
-describe("the plugin market's manage-installs list", () => {
+describe("the plugin market's install guide", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   afterEach(async () => {
@@ -296,12 +296,16 @@ describe("the plugin market's manage-installs list", () => {
     await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins?plugin=charts" });
     await waitFor(() => hasButton(`${en.plugins.installModel.installAgent} charts`));
     await click(button(`${en.plugins.installModel.installAgent} charts`));
+    // The install guide's location step lists the Agents it can go to.
+    await click(topDialog().querySelector<HTMLElement>("[data-guide-next]")!);
     const rows = () =>
-      [...topDialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(
-        (input) => input.value,
+      [...topDialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].map(
+        (input) => input.getAttribute("aria-label") ?? "",
       );
-    const machineDefault = "gpu1/default_agent";
-    await waitFor(() => rows().includes(machineDefault));
-    expect(rows()).toEqual([AGENT_ID, machineDefault]);
+    const onMachine = (name: string) => name.endsWith(en.chat.machineTag("gpu-box"));
+    await waitFor(() => rows().some(onMachine));
+    expect(rows()).toHaveLength(2);
+    expect(rows().filter(onMachine)).toHaveLength(1);
+    expect(rows().some((name) => name.includes(SYSTEM.name))).toBe(false);
   });
 });

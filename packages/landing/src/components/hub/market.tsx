@@ -1,9 +1,9 @@
 /**
- * What the Plugins list and a plugin's page share from the plugin market: a plugin's cover (its
- * authored picture from the curation document, else the generated one in the plugin's own hue),
- * its icon (its package's, else the document's raster icon for a plugin that is not bundled), the
- * routed link a shared showcase part takes as `href` + `onOpen`, and the site's two button looks
- * for the actions beside a cover.
+ * What the Plugins list and a plugin's page share from the plugin market: a plugin's cover (the
+ * same calm field for every plugin, its icon on a tile in the middle), its icon (its package's,
+ * else the document's raster icon for a plugin that is not bundled), the routed link a shared
+ * showcase part takes as `href` + `onOpen`, and the site's two button looks for the actions
+ * beside a cover.
  *
  * The showcase parts read their palette from `.site-ui` (packages/ui site.css): every one of
  * them on this site sits inside an element with that class.
@@ -13,28 +13,9 @@ import { useLocation, useNavigate } from "react-router";
 import { Cover } from "@prismshadow/penguin-ui/site";
 import { pluginAssetUrl } from "../../lib/community-assets";
 import { listState } from "../../lib/hub/back";
-import { pluginHue } from "../../lib/hub/plugin-hue";
 import type { PluginSummary } from "../../lib/hub/types";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/+$/, "");
-
-// These covers already ship with the server. External plugins and screenshots use the community host.
-const bundledCovers = import.meta.glob<string>(
-  "../../../../../library/plugin/src/market-covers/*/*.webp",
-  {
-    eager: true,
-    import: "default",
-    query: "?url&no-inline",
-  },
-);
-function coverUrl(path: string): string {
-  return (
-    bundledCovers[`../../../../../library/plugin/src/market-covers/${path}`] ?? pluginAssetUrl(path)
-  );
-}
-
-/** The product's mark: a generated cover's corner, or its tile when the plugin has no icon. */
-const LOGO = `${BASE}/penguin-logo.svg`;
 
 /** The site's primary action (the hero's Download), at the size a cover's text block takes. */
 export const PRIMARY_ACTION =
@@ -52,34 +33,18 @@ export function pluginIcon(plugin: PluginSummary): PluginSummary["icon"] {
     : { url: pluginAssetUrl(plugin.marketIcon), tint: false };
 }
 
-/** A plugin's cover: `thumb` on a card and in the carousel's rail, `full` on a hero. */
-export function PluginCover({
-  plugin,
-  rendition = "thumb",
-  eager = false,
-}: {
-  plugin: PluginSummary;
-  rendition?: "thumb" | "full";
-  eager?: boolean;
-}) {
-  const cover = plugin.cover;
+/**
+ * A plugin's cover: the one calm field every plugin shares, its icon on the tile — or, for a
+ * plugin whose curation opts in, a real screenshot of its UI (`full` on its page, else the small
+ * rendition), which gives way to the icon tile if it does not load.
+ */
+export function PluginCover({ plugin, full = false }: { plugin: PluginSummary; full?: boolean }) {
+  const shot = plugin.coverShot;
+  const path = shot === undefined ? undefined : full ? shot.src : (shot.thumb ?? shot.src);
   return (
     <Cover
-      image={
-        cover
-          ? {
-              src: coverUrl(cover.src),
-              thumb: cover.thumb === undefined ? undefined : coverUrl(cover.thumb),
-              tone: cover.tone,
-            }
-          : null
-      }
-      rendition={rendition}
-      seed={plugin.id}
-      hue={pluginHue(plugin.id)}
       icon={pluginIcon(plugin)}
-      logo={LOGO}
-      eager={eager}
+      shot={path === undefined ? null : { src: pluginAssetUrl(path), eager: full }}
     />
   );
 }

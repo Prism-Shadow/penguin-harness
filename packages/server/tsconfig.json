@@ -683,9 +683,6 @@
       ],
       "@prismshadow/penguin-library-plugin/loader": ["../../library/plugin/src/loader.ts"],
       "@prismshadow/penguin-library-plugin/market": ["../../library/plugin/src/market.ts"],
-      "@prismshadow/penguin-library-plugin/market-covers": [
-        "../../library/plugin/src/market-covers.ts"
-      ],
       "@prismshadow/penguin-library-plugin/market-pictures": [
         "../../library/plugin/src/market-pictures.ts"
       ],

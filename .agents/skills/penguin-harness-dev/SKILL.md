@@ -33,6 +33,7 @@ them when the task reaches them:
 | `reference/release.md` | Preparing a release: the branch order, what changes, the announcement, the blog post and its screenshots |
 | `reference/testing.md` | **Writing or changing any test**: scenarios first, behaviour only, one fake per boundary, branch coverage, speed, CI time as a cost |
 | `reference/ai-slop.md` | **Every** change a user sees or reads: UI, styles, UI strings, docs, landing, blog, changelog — the rules, the scanner, the catalogue of tells |
+| `penguin-harness-frontend/reference/ui-review.md` | **Every** UI change, after the PR is pushed and before you report: the real-browser review, its checklist and the failures that made it mandatory |
 
 ## No AI slop — every time something is rendered or written
 
@@ -114,7 +115,9 @@ The full chain CI runs is `pnpm build`, `pnpm format:check`, `pnpm lint`, `pnpm 
 run in the nightly workflow (`nightly.yml`) and in the release's validation. A change to
 platform-specific code (the PR's CI summary flags OS-sensitive input) gets its macOS and Windows
 run before merging with `gh workflow run ci.yml --ref <branch> -f platforms=all` or the `ci:full`
-label. **Do not reach for `pnpm test` by reflex** — it is the whole workspace,
+label. The label fires once, on being added, against the head at that moment: after pushing new
+commits, remove and re-add it (`gh pr edit <n> --remove-label ci:full`, then `--add-label ci:full`)
+or dispatch again, or the cross-platform result you are reading is for an older commit. **Do not reach for `pnpm test` by reflex** — it is the whole workspace,
 every package with a test script, minutes per run, and for a docs-only diff it proves nothing the
 narrow run does not. Pick the narrowest evidence that would actually fail for this change's
 regression:
@@ -152,6 +155,10 @@ thresholds in this repo, so nothing forces a wider run than the behavior needs.
 something they request in so many words, not an optimisation to take on your own — see
 `reference/verification.md` for how, and for why a difference between two machines is a finding
 rather than something to paper over.
+
+A UI change is not verified until you have reviewed it in a real browser: push the PR, then follow
+`.agents/skills/penguin-harness-frontend/reference/ui-review.md` and put the before and after
+screenshot paths in the PR.
 
 Once the evidence you chose passes, commit and push to the current branch without asking.
 Force-pushes and reverting someone else's commits still need confirmation.

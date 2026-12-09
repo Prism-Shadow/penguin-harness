@@ -1997,7 +1997,7 @@ export const en: GalleryStrings = {
     layout: {
       page: "Page and header",
       pageHint:
-        "A page header has one display title and no eyebrow; the way back sits above the title, the actions at the end of its row.",
+        "A page header has one display title and no eyebrow; the way back sits above the title, the actions at the end of its row, the page search first among them.",
       pageTitle: "Agents",
       pageInfo: "Each agent has its own prompt, tools, skills and memory.",
       pageDescription: "4 agents in this project.",
@@ -2612,18 +2612,20 @@ export const en: GalleryStrings = {
       placeholder: "Type a message…",
     },
     showcase: {
-      generated: "Generated covers",
+      generated: "One cover",
       generatedHint:
-        "Every hue with every motif: a shipped plugin's own icon on the tile, the product's logo in the corner.",
-      logoOnly: "Without an icon",
+        "Every plugin wears the same cover: the theme's one calm field with the plugin's own icon on a tile in the middle; no hue, no motif, no corner mark.",
+      logoOnly: "Three kinds of icon",
       logoOnlyHint:
-        "A plugin with no icon of its own: the product's logo takes the tile and is not repeated in the corner; one per motif.",
-      states: "States",
-      statesHint:
-        "A picture on its way lays its own tone down first and no generated drawing; one that loads fades in over it; one that fails gives way to the generated cover.",
-      loading: "Loading: the picture's tone",
-      loaded: "Loaded",
-      fallback: "Failed: the generated cover",
+        "A monochrome line icon sits in the middle of the tile in the ink around it; a picture icon fills the tile; without an icon, or once it fails to load, the plugin glyph.",
+      lineIcon: "Line icon",
+      pictureIcon: "Picture icon",
+      noIcon: "No icon",
+      screenshotCover: "Screenshot cover",
+      screenshotCoverHint:
+        "A plugin whose UI is distinctive may wear a real screenshot of it: the screenshot fills the same frame, top-aligned under a hairline edge; if it fails to load, the icon tile stands.",
+      screenshot: "Screenshot",
+      screenshotBroken: "Screenshot fails to load",
       layoutLabel: "Layout",
       cardView: "Card view",
       listView: "List view",
@@ -2631,7 +2633,16 @@ export const en: GalleryStrings = {
       cardsHint:
         "Short words, overlong words with the machine it came from, a card with tags, facts and two controls, one with none of them, the Web App market's card with its version chip and a bar of two one-line text actions (the second one disabled, its reason on hover), and the placeholder while a list is read. The icons at the top end switch every grid on this board between cards and the list.",
       marketCaption:
-        "The Web App market's cards: in the list each is one row — its icon tile, the title over the description, then the install action (Install, or how many Agents have it) and Quick start on the same row — two rows abreast wherever two fit.",
+        "The Web App market's card view: one action per card — Install while no Agent has the plugin, Open once one does.",
+      storeList: "Store list",
+      storeListHint:
+        "The Web App plugin market's default view: each row is the app icon, the name, one line of description, an optional quiet meta line and exactly one action at its end (Install / Open / Installed); the rest of the row opens the detail. Two columns wherever two fit. Below, the install guide's step trail: done, current and ahead.",
+      storeOpen: "Open",
+      storeInstalled: "Installed",
+      storeMeta: (agents: number) =>
+        `v0.2.18 · used by ${agents} ${agents === 1 ? "agent" : "agents"}`,
+      stepTrailCaption: "The install guide's step trail, at its second step",
+      steps: ["About", "Location", "Install", "Done"],
       shortTitle: "Goal Mode",
       shortDescription: "Loop the session on an objective until it is done.",
       longTitle:
@@ -2646,7 +2657,6 @@ export const en: GalleryStrings = {
       barTitle: "Bento Slides",
       barDescription: "From one sentence to a deck ready to present.",
       barInstall: "Install",
-      barInstalledOn: (n: number) => `Installed on ${n} ${n === 1 ? "Agent" : "Agents"}`,
       barQuickHint: "Install it on this agent first",
       tagSelected: "Selected",
       tagCategory: "Office Productivity",

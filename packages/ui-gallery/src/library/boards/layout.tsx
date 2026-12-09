@@ -29,13 +29,13 @@ import {
   ICONS,
   ICON_SIZE,
   IconButton,
-  Input,
   LaunchGlyph,
   ListRow,
   NavList,
   NavRow,
   PageFrame,
   PageHeader,
+  PageSearch,
   ProviderLogo,
   Rail,
   RailItem,
@@ -104,15 +104,12 @@ export function LayoutBoard() {
               back={{ label: t.back, onClick: () => {} }}
               actions={
                 <>
-                  <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
-                    <Input
-                      size="sm"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder={t.search}
-                      aria-label={t.search}
-                    />
-                  </div>
+                  <PageSearch
+                    value={query}
+                    onChange={setQuery}
+                    placeholder={t.search}
+                    aria-label={t.search}
+                  />
                   <Button
                     size="sm"
                     variant="primary"
