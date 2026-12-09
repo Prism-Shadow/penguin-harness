@@ -1,6 +1,7 @@
 /**
  * Writes the generated parts of docs/ui-rewrite/glossary.md from content/glossary.json: the term
- * table, the typography rules, the comparison with the original product, and the open decisions.
+ * table, the typography rules, the comparison with the original product, the user's decisions, and
+ * the open ones.
  * Each sits between `<!-- glossary:NAME -->` and `<!-- /glossary:NAME -->`; the prose around them
  * is hand-written.
  *
@@ -18,7 +19,7 @@ const g = loadGlossary()
 const cell = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ")
 const forbiddenOf = (t) =>
   (t.forbidden ?? []).map((f) => `${f.label}${f.anywhere ? " (anywhere)" : ""}`).join("; ") || "—"
-const statusOf = (t) => (t.status === "pending" ? `pending (${t.pendingId})` : t.status)
+const statusOf = (t) => (t.status === "pending" ? `pending (${t.pendingId})` : t.decision ? `${t.status} (${t.decision})` : t.status)
 
 const sections = {
   terms: () => {
@@ -37,8 +38,24 @@ const sections = {
     })
     return ["| en | Glossary | Original | What the original uses | Example |", "|---|---|---|---|---|", ...rows].join("\n")
   },
+  decisions: () =>
+    (g.decisions ?? [])
+      .map((d) => {
+        const terms = g.terms.filter((t) => t.decision === d.id).map((t) => t.en)
+        return [
+          `### ${d.id}. ${d.title}`,
+          "",
+          `- **Decision:** ${d.ruling}`,
+          `- **Reason:** ${d.reason}`,
+          ...(d.original ? [`- **Original product:** ${d.original}`] : []),
+          ...(terms.length ? [`- **Terms:** ${terms.join(", ")}`] : []),
+        ].join("\n")
+      })
+      .join("\n\n"),
   pending: () =>
-    g.pending
+    !g.pending.length
+      ? "None open."
+      : g.pending
       .map((p) =>
         [
           `### ${p.id}. ${p.title}`,
