@@ -24,6 +24,7 @@ const COLOR_GROUPS: { title: Role; note?: Role; tokens: Token[] }[] = [
       { name: "secondary", fg: "secondary-foreground", role: { zh: "冰色：次要按钮", en: "Ice: secondary buttons" } },
       { name: "accent", fg: "accent-foreground", role: { zh: "冰色：悬停与选中", en: "Ice: hover and selected" } },
       { name: "muted", fg: "muted-foreground", role: { zh: "冰色：安静的填充与次要文字", en: "Ice: quiet fills and secondary text" } },
+      { name: "highlight", fg: "foreground", role: { zh: "菜单与列表中高亮的行、按下的开关", en: "The highlighted row in menus and lists, pressed toggles" } },
     ],
   },
   {
@@ -55,8 +56,10 @@ const COLOR_GROUPS: { title: Role; note?: Role; tokens: Token[] }[] = [
     tokens: [
       { name: "border", role: { zh: "发丝线：半透明，适用于任何表面", en: "Hairline: translucent, works on any surface" } },
       { name: "input", role: { zh: "输入控件的边框", en: "Form control borders" } },
+      { name: "input-fill", role: { zh: "输入框、滑块与进度条的轨道填充", en: "The fill of inputs and of slider and progress tracks" } },
       { name: "ring", role: { zh: "冰川蓝：键盘焦点环", en: "Glacier: the keyboard focus ring" } },
       { name: "selection", fg: "selection-foreground", role: { zh: "文字选区", en: "Text selection" } },
+      { name: "overlay", role: { zh: "对话框与抽屉后面的遮罩", en: "The scrim behind dialogs and sheets" } },
     ],
   },
   {
@@ -105,7 +108,7 @@ function Swatch({ token, lang }: { token: Token; lang: "zh" | "en" }) {
 const TYPE = [
   { cls: "font-heading text-4xl font-semibold tracking-tight", label: "Display 36" },
   { cls: "font-heading text-2xl font-semibold tracking-tight", label: "Title 24" },
-  { cls: "font-heading text-lg font-semibold", label: "Heading 18" },
+  { cls: "font-heading text-base font-semibold", label: "Heading 16" },
   { cls: "text-base", label: "Body 16" },
   { cls: "text-sm", label: "UI 14" },
   { cls: "text-[13px]", label: "Dense 13" },
@@ -144,7 +147,7 @@ export function TokensPage() {
             <div key={t.label} className="flex items-baseline gap-6 px-4 py-3">
               <span className="text-muted-foreground w-24 shrink-0 text-xs">{t.label}</span>
               <span className={t.cls}>
-                {zh ? "帝企鹅在冰原上排成一列 Emperor 2026" : "Emperors cross the ice shelf 2026"}
+                {zh ? "帝企鹅在冰原上排成一列 Emperor 2026" : "Emperors cross the ice shelf 帝企鹅 2026"}
               </span>
             </div>
           ))}
@@ -153,15 +156,20 @@ export function TokensPage() {
 
       <section className="mt-12">
         <h2 className="font-heading mb-4 text-lg font-semibold">{zh ? "圆角与层级" : "Radius and elevation"}</h2>
-        <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
-          {(["xs", "sm", "md", "lg"] as const).map((s, i) => (
-            <div key={s} className="flex flex-col gap-2">
-              <div
-                className="bg-card h-24"
-                style={{ borderRadius: `var(--radius-${["sm", "md", "lg", "xl"][i]})`, boxShadow: `var(--shadow-${s})` }}
-              />
+        <div className="grid grid-cols-2 gap-6 sm:grid-cols-5">
+          {(
+            [
+              ["sm", "xs"],
+              ["md", "sm"],
+              ["lg", "md"],
+              ["xl", "lg"],
+              ["2xl", "lg"],
+            ] as const
+          ).map(([r, s]) => (
+            <div key={r} className="flex flex-col gap-2">
+              <div className="bg-card h-24" style={{ borderRadius: `var(--radius-${r})`, boxShadow: `var(--shadow-${s})` }} />
               <code className="text-muted-foreground font-mono text-[11px]">
-                radius-{["sm", "md", "lg", "xl"][i]} · shadow-{s}
+                radius-{r} · shadow-{s}
               </code>
             </div>
           ))}
