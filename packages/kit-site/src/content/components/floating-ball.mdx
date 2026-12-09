@@ -1,0 +1,60 @@
+---
+title: Floating Ball
+description: A round button floating over a page that the reader can drag to either side or tuck into the edge.
+base: base
+component: true
+---
+
+<ComponentPreview name="floating-ball-demo" />
+
+A floating ball is a shortcut that stays over the page, such as an assistant to ask from anywhere. The reader decides where it lives:
+
+- A press that moves less than a few pixels is a click; Enter and Space activate it too.
+- A drag moves it; on release it settles against the nearer side edge, at the height it was dropped.
+- Dropped on an edge (the ball dims there), or with its × pressed, it tucks into a slim handle on that edge. The handle brings it back. Tucking and untucking from the keyboard moves focus to the control that replaced the one pressed.
+
+`FloatingBall` is the area the ball moves in: it fills its nearest positioned ancestor and lets every other press through to the page.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import { FloatingBall, FloatingBallTrigger } from "@prismshadow/penguin-kit"
+import { SparklesIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<div className="relative h-svh">
+  <FloatingBall>
+    <FloatingBallTrigger aria-label="Ask the assistant">
+      <SparklesIcon />
+    </FloatingBallTrigger>
+  </FloatingBall>
+</div>
+```
+
+## Composition
+
+```text
+FloatingBall
+└── FloatingBallTrigger
+```
+
+## API Reference
+
+### FloatingBall
+
+| Prop            | Type                                 | Default                                   |
+| --------------- | ------------------------------------ | ----------------------------------------- |
+| `value`         | `FloatingBallValue`                  |                                           |
+| `defaultValue`  | `FloatingBallValue`                  | `{ side: "right", y: 0.75, tucked: false }` |
+| `onValueChange` | `(value: FloatingBallValue) => void` |                                           |
+
+`FloatingBallValue` is `{ side: "left" | "right"; y: number; tucked: boolean }`, with `y` from 0 at the top of the area to 1 at the bottom. `onValueChange` is called once per drop, tuck and untuck: store it to keep the ball where the reader left it.
+
+### FloatingBallTrigger
+
+The ball: a button. Give it one icon and an `aria-label`; `onClick` is not called after a drag.

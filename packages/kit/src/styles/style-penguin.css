@@ -2211,4 +2211,23 @@
   .pk-floating-panel-resize-grip {
     @apply size-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset in-data-[placement=bottom-right]:cursor-nwse-resize in-data-[placement=top-left]:cursor-nwse-resize in-data-[placement=bottom-left]:cursor-nesw-resize in-data-[placement=top-right]:cursor-nesw-resize;
   }
+
+  /* MARK: FloatingBall */
+  /* At rest the ball springs to its edge on --ease-out; while a pointer drags it, it follows with no
+     transition. */
+  .pk-floating-ball-wrapper {
+    @apply transition-[transform,opacity] duration-300 ease-out data-dragging:transition-none data-tuck-zone:opacity-60;
+  }
+
+  .pk-floating-ball-trigger {
+    @apply bg-primary text-primary-foreground focus-visible:ring-ring focus-visible:ring-offset-background size-12 rounded-full shadow-lg outline-none transition-[background-color,scale] duration-150 hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
+  }
+
+  .pk-floating-ball-tuck {
+    @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 rounded-full border opacity-0 shadow-sm outline-none transition-opacity group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
+  }
+
+  .pk-floating-ball-handle {
+    @apply bg-primary/80 hover:bg-primary focus-visible:ring-ring w-3.5 shadow-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 data-[side=left]:rounded-r-full data-[side=right]:rounded-l-full;
+  }
 }

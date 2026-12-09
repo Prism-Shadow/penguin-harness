@@ -61,6 +61,10 @@ interface KitStrings {
   closeTab: string
   /** FloatingPanel's resize grip. */
   resizePanel: string
+  /** FloatingBall's × that tucks the ball into the edge. */
+  hideToEdge: string
+  /** The handle a tucked FloatingBall leaves on its edge. */
+  showFloatingBall: string
 }
 
 type KitLocale = "en" | "zh"
@@ -106,6 +110,8 @@ const en: KitStrings = {
   resizeSidebar: "Resize sidebar",
   closeTab: "Close tab",
   resizePanel: "Resize panel",
+  hideToEdge: "Hide to edge",
+  showFloatingBall: "Show",
 }
 
 const zh: KitStrings = {
@@ -149,6 +155,8 @@ const zh: KitStrings = {
   resizeSidebar: "调整侧边栏宽度",
   closeTab: "关闭标签页",
   resizePanel: "调整面板大小",
+  hideToEdge: "收到边缘",
+  showFloatingBall: "显示",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */
