@@ -62,13 +62,14 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
         <header className="mb-8">
           <div className="flex items-start justify-between gap-4">
             <h1 className="font-heading min-w-0 text-3xl font-semibold tracking-tight">
-              {lang === "zh" && fm.titleZh ? fm.titleZh : fm.title}
+              {/* A component's name is API: its page title stays English in Chinese too. */}
+              {lang === "zh" && kind === "doc" && fm.titleZh ? fm.titleZh : fm.title}
             </h1>
             <PageActions route={route} zh={kind === "doc" && hasZhPage("doc", slug)} prev={prev} next={next} />
           </div>
           {fm.description ? (
-            <p lang={english ? "en" : undefined} className="text-muted-foreground mt-2 text-base">
-              {fm.description}
+            <p lang={english && !fm.descriptionZh ? "en" : undefined} className="text-muted-foreground mt-2 text-base">
+              {lang === "zh" ? (fm.descriptionZh ?? fm.description) : fm.description}
             </p>
           ) : null}
           {english ? <p className="text-muted-foreground mt-3 text-sm">{t.englishOnly}</p> : null}
