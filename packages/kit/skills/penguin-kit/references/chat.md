@@ -428,7 +428,7 @@ Tool
 
 ## Confirmation
 
-A tool call that waits on a person, with what it will do and the buttons that decide it.
+Asks a person to allow or deny a tool call.
 
 - Exports: `Confirmation`, `ConfirmationTitle`, `ConfirmationDescription`, `ConfirmationRequest`, `ConfirmationAccepted`, `ConfirmationRejected`, `ConfirmationActions`, `ConfirmationAction`, `ConfirmationScope`, `ConfirmationScopeItem`, `ConfirmationQueue`, `ConfirmationQueueNext`
 - Types: `ConfirmationApproval`
@@ -933,7 +933,7 @@ Context
 └── ContextContent
     ├── ContextContentHeader
     ├── ContextContentBody
-    │   ├── ContextInputUsage, ContextOutputUsage, ContextReasoningUsage, ContextCacheUsage
+    │   ├── ContextInputUsage (and Output, Reasoning, Cache)
     │   └── ContextItem
     └── ContextContentFooter
 ```

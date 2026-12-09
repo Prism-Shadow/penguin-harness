@@ -243,7 +243,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Glide Highlight** ([glide-highlight](references/data-display.md#glide-highlight)): One hover fill that glides between the items of a list, a nav row or a grid.
 - **Motion List** ([motion-list](references/data-display.md#motion-list)): A list whose rows fade out when they leave, fade in when they arrive and slide when the list reorders.
 - **Table** ([table](references/data-display.md#table)): A responsive table component.
-- **Data Table** ([data-table](references/data-display.md#data-table)): Powerful table and datagrids built using TanStack Table.
+- **Data Table** ([data-table](references/data-display.md#data-table)): Sortable, filterable tables built with TanStack Table.
 - **Badge** ([badge](references/data-display.md#badge)): Displays a badge or a component that looks like a badge.
 - **Avatar** ([avatar](references/data-display.md#avatar)): An image element with a fallback for representing the user.
 - **Typography** ([typography](references/data-display.md#typography)): Type recipes for headings, body text, lists, quotes, tables and code, in the kit's faces.
@@ -320,7 +320,7 @@ Reference: [references/content.md](references/content.md)
 - **Markdown** ([markdown](references/content.md#markdown)): Renders Markdown in the kit's reading box, with highlighted code, diagrams, math and citations. Safe to stream.
 - **Diff** ([diff](references/content.md#diff)): Shows the difference between two versions of a file, or a patch, with highlighting and changed words marked.
 - **Log View** ([log-view](references/content.md#log-view)): Shows a command's output or a long log, with ANSI colors, following new lines as they arrive.
-- **Code Editor** ([code-editor](references/content.md#code-editor)): Edits code with CodeMirror 6, highlighted in the kit's code colors. Loads on first use.
+- **Code Editor** ([code-editor](references/content.md#code-editor)): Edits code with CodeMirror 6, with syntax highlighting and line numbers. Loads on first use.
 - **Mermaid** ([mermaid](references/content.md#mermaid)): Draws a Mermaid diagram from its source, in the kit's colors.
 - **Math Formula** ([math-formula](references/content.md#math-formula)): Typesets a TeX formula with KaTeX, inline or on its own line.
 - **HTML Preview** ([html-preview](references/content.md#html-preview)): Runs an HTML document in a sandboxed frame that fits its height, with its source a toggle away.
@@ -342,7 +342,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Attachment** ([attachment](references/chat.md#attachment)): Displays a file or image attachment with media, metadata, upload state, and actions.
 - **Reasoning** ([reasoning](references/chat.md#reasoning)): The model's thinking, as one line that streams with a live clock and folds to "Thought for 12s".
 - **Tool** ([tool](references/chat.md#tool)): A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
-- **Confirmation** ([confirmation](references/chat.md#confirmation)): A tool call that waits on a person, with what it will do and the buttons that decide it.
+- **Confirmation** ([confirmation](references/chat.md#confirmation)): Asks a person to allow or deny a tool call.
 - **Permission Rule** ([permission-rule](references/chat.md#permission-rule)): The rules that let an agent run a tool without asking, make it ask, or refuse it, one row each.
 - **Trace** ([trace](references/chat.md#trace)): The building block for reasoning, tool calls, sources and more.
 - **Plan** ([plan](references/chat.md#plan)): The agent's plan, as a line with its progress that expands to its steps.
@@ -359,11 +359,11 @@ Reference: [references/chat.md](references/chat.md)
 
 Reference: [references/app-shell.md](references/app-shell.md)
 
-- **App Shell** ([app-shell](references/app-shell.md#app-shell)): The app window, with a title bar across the top, the sidebar and the main column under it, and an optional dock.
+- **App Shell** ([app-shell](references/app-shell.md#app-shell)): The window layout for a desktop app.
 - **Title Bar** ([title-bar](references/app-shell.md#title-bar)): The desktop window's title bar, a drag region with the app's controls and, where the system draws none, minimize, maximize and close.
 - **Page Header** ([page-header](references/app-shell.md#page-header)): The head of a page, with its title, a line under it, the page's actions and, for a page about one thing, that thing's mark.
 - **Section** ([section](references/app-shell.md#section)): A titled run of content on a page, ruled off under its title instead of drawn as a box.
-- **Dock** ([dock](references/app-shell.md#dock)): A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the reader sets.
+- **Dock** ([dock](references/app-shell.md#dock)): A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the user drags.
 - **Tab Bar** ([tab-bar](references/app-shell.md#tab-bar)): The phone's bottom tab bar, with three to five destinations, each an icon over a short label.
 - **Floating Panel** ([floating-panel](references/app-shell.md#floating-panel)): A panel that floats in a corner of the viewport beside the page, for a side conversation, a running task or an inspector.
 - **Floating Ball** ([floating-ball](references/app-shell.md#floating-ball)): A round button floating over a page that the reader can drag to either side or tuck into the edge.

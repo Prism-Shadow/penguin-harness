@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## App Shell
 
-The app window, with a title bar across the top, the sidebar and the main column under it, and an optional dock.
+The window layout for a desktop app.
 
 - Exports: `AppShell`, `AppShellBody`, `AppShellHeader`
 - Full page, every example's source inline: `/docs/components/app-shell.md` on the kit site
@@ -199,7 +199,7 @@ Section
 
 ## Dock
 
-A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the reader sets.
+A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the user drags.
 
 - Exports: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockActions`, `DockContent`, `DockClose`, `DockResizeHandle`, `useDock`
 - Types: `DockSide`
