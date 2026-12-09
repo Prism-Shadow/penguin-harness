@@ -5,21 +5,17 @@ description: The agent skill that teaches a coding agent to write correct Pengui
 order: 4
 ---
 
-Coding agents write most of PenguinHarness. The kit ships an [agent skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills) so they write it the kit's way: `packages/kit/skills/penguin-kit`, served on this site as [skills.md](/skills.md).
+The kit ships an [agent skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills) that teaches coding agents to write Penguin Kit code the right way. It lives in `packages/kit/skills/penguin-kit`, and this site serves it as [skills.md](/skills.md).
 
-## What the skill holds
+With it, you can ask your agent to:
 
-- **When to use it**: any code that imports `@prismshadow/penguin-kit`, and any shadcn/ui or Radix snippet being ported to it.
-- **Setup**: the style sheet, the `style-penguin` class and the providers.
-- **API conventions**: shadcn/ui's names and props on Base UI, `render` instead of `asChild`, Base UI's value shapes.
-- **Kit defaults that differ from shadcn/ui**, each with the prop that restores shadcn's behaviour.
-- **Design rules**: the parts of the design language an agent breaks most, with the full DESIGN.md as a reference.
-- **Common mistakes**, and what to write instead.
-- **A catalogue of every component**, with one reference file per group: exports, usage, composition and every documented difference from shadcn/ui.
+- _"Build a settings page with @prismshadow/penguin-kit."_
+- _"Port this shadcn/ui dialog to Penguin Kit."_
+- _"Add a sidebar with a list of sessions."_
 
 ## Install it
 
-Inside the PenguinHarness repo, `packages/kit/AGENTS.md` points agents at the skill. To give it to an agent elsewhere, copy the folder into the agent's skills folder:
+Inside the PenguinHarness repo there is nothing to do: `packages/kit/AGENTS.md` points agents at the skill. Elsewhere, copy the folder into your agent's skills folder:
 
 ```bash
 cp -R packages/kit/skills/penguin-kit ~/.claude/skills/
@@ -31,13 +27,17 @@ Or tell the agent to read it from this site:
 Read /skills.md on the Penguin Kit site, then build the settings page with @prismshadow/penguin-kit. Only use components, props and imports documented there.
 ```
 
+## What the skill holds
+
+- **Setup and API**: the style sheet, the providers, and shadcn/ui's names on Base UI, with `render` instead of `asChild`.
+- **Defaults that differ from shadcn/ui**, each with the prop that restores shadcn's behaviour.
+- **Design rules** agents break most often, and common mistakes with their fixes.
+- **Every component**: exports, usage and composition, one reference file per group.
+
 ## How it stays correct
 
-The skill is generated from these docs (`pnpm --filter @prismshadow/penguin-kit-site gen:skill`): the catalogue and the reference files come from the component pages, the exports from the kit's source, and the defaults table from the API contract. Only the conventions, rules and mistakes are written by hand.
-
-- `check:skill` fails when the skill no longer matches the docs.
-- `check:snippets` typechecks every code block in the skill against the kit, as it does every block in these docs.
+The skill is generated from these docs with `gen:skill`. `check:skill` fails when it falls out of date, and `check:snippets` typechecks every code block in it. Only the conventions, rules and mistakes are written by hand.
 
 ## Why there is no components.json
 
-shadcn/ui's `components.json` configures its CLI, which copies component source into your app. The kit is a package: there is nothing to copy, and an agent that finds a `components.json` reaches for `npx shadcn add`, which would install shadcn/ui's Radix components next to the kit's. The machine-readable index is [llms.txt](/docs/llms-txt) instead, and the skill's catalogue lists every export.
+An agent that finds a `components.json` runs `npx shadcn add`, which installs shadcn/ui's Radix components next to the kit. The kit is a package, so there is nothing to copy. Agents use [llms.txt](/docs/llms-txt) and the skill's catalogue instead.

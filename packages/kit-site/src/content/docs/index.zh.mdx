@@ -3,11 +3,11 @@ title: 介绍
 description: 基于 Base UI 的组件，API 与 shadcn/ui 一致，Agent 一写就对。
 ---
 
-Penguin Kit 是 PenguinHarness 的组件库。它面向两类作者：开发 PenguinHarness 的人，以及和他们一起写下大部分代码的编程 Agent，包括在运行时编写 Workbench 页面的 Agent。
+Penguin Kit 是 PenguinHarness 的组件库，写代码的有两类人：开发 PenguinHarness 的工程师，以及和他们一起写下大部分代码的编程 Agent，其中也包括在运行时编写 Workbench 页面的 Agent。
 
 ## 为什么沿用 shadcn/ui 的 API \{#why-the-shadcn-ui-api\}
 
-编程 Agent 读过的 shadcn/ui 代码，比任何其他 React 组件 API 都多。这里的每个组件都保留 shadcn/ui 的名称、部件和属性，Agent 第一次猜的写法就能通过类型检查。shadcn/ui 没有的组件，也遵循同样的约定。
+在所有 React 组件 API 里，编程 Agent 见得最多的是 shadcn/ui。这里每个组件都沿用它的名称、部件和属性，Agent 凭直觉写出的代码就能通过类型检查。shadcn/ui 没有的组件，也按同一套约定设计。
 
 ## 为什么基于 Base UI \{#why-base-ui\}
 
@@ -15,8 +15,8 @@ Penguin Kit 是 PenguinHarness 的组件库。它面向两类作者：开发 Pen
 
 ## 结构与样式分离 \{#structure-and-style-are-separate\}
 
-每个组件的 TSX 只包含结构和一个挂钩类名（`pk-*`），外观写在样式表 `style-penguin` 里。换一份样式表，主题就能改变形状和密度，而不仅仅是颜色。
+每个组件的 TSX 只管结构，外加一个 `pk-*` 类名作为样式挂钩；外观都写在 `style-penguin` 样式表里。换一份样式表，形状和密度也能跟着换，不只是颜色。
 
 ## 致谢 \{#credits\}
 
-组件源码、样式表和示例最初移植自 [shadcn/ui](https://ui.shadcn.com)（MIT 许可）。站点里面向 Agent 的材料参考了 [LobeHub UI](https://ui.lobehub.com)。
+组件源码、样式表和示例最初移植自 [shadcn/ui](https://ui.shadcn.com)（MIT 许可）。本站为 Agent 准备的文档参考了 [LobeHub UI](https://ui.lobehub.com) 的做法。
