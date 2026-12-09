@@ -125,6 +125,9 @@ function Carousel({
         className={cn("relative", className)}
         role="region"
         aria-roledescription={t.carousel}
+        // A region needs a name to be a landmark. Pass aria-label (or aria-labelledby) to say
+        // what the carousel shows, and to tell two carousels on one page apart.
+        aria-label={props["aria-labelledby"] ? undefined : t.carousel}
         data-slot="carousel"
         {...props}
       >
