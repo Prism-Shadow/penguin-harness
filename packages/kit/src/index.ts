@@ -68,3 +68,5 @@ export * from "./components/toggle-group"
 export * from "./components/toggle"
 export * from "./components/tooltip"
 export * from "./components/trace"
+// app shell build-out
+export * from "./components/title-bar"

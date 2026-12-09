@@ -49,6 +49,12 @@ interface KitStrings {
   clear: string
   /** Button that removes a combobox chip; followed by the chip's text when it is plain text. */
   remove: string
+  // app shell build-out
+  /** TitleBar window controls. */
+  minimizeWindow: string
+  maximizeWindow: string
+  restoreWindow: string
+  closeWindow: string
 }
 
 type KitLocale = "en" | "zh"
@@ -86,6 +92,11 @@ const en: KitStrings = {
   showOptions: "Show options",
   clear: "Clear",
   remove: "Remove",
+  // app shell build-out
+  minimizeWindow: "Minimize",
+  maximizeWindow: "Maximize",
+  restoreWindow: "Restore",
+  closeWindow: "Close window",
 }
 
 const zh: KitStrings = {
@@ -121,6 +132,11 @@ const zh: KitStrings = {
   showOptions: "显示选项",
   clear: "清除",
   remove: "移除",
+  // app shell build-out
+  minimizeWindow: "最小化",
+  maximizeWindow: "最大化",
+  restoreWindow: "还原",
+  closeWindow: "关闭窗口",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

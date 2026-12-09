@@ -1969,3 +1969,69 @@
     @apply group-data-[variant=default]/tabs-list:data-[selected]:shadow-sm group-data-[variant=line]/tabs-list:data-[selected]:shadow-none;
   }
 }
+
+/* app shell build-out */
+.style-penguin {
+  /* MARK: TitleBar */
+  /* The bar drags the window; what is on it to be pressed does not. Its height is the Window
+     Controls Overlay's band where there is one, else 2.5rem. It takes the sidebar's surface, so the
+     bar and the column under it read as one piece of chrome. */
+  .pk-title-bar {
+    --title-bar-height: env(titlebar-area-height, 2.5rem);
+    @apply bg-sidebar text-sidebar-foreground gap-1 px-2 text-sm;
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  .pk-title-bar :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  /* macOS: the system's traffic lights sit at the start. */
+  .pk-title-bar[data-platform="mac"] {
+    padding-inline-start: calc(env(titlebar-area-x, 4.5rem) + --spacing(2));
+  }
+
+  /* Windows and Linux under the Window Controls Overlay: the system's caption buttons take the end.
+     Without the overlay both env() fall back and the reserve is zero. */
+  .pk-title-bar:is([data-platform="windows"], [data-platform="linux"]) {
+    padding-inline-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + --spacing(2));
+  }
+
+  .pk-title-bar:has(> [data-slot="title-bar-controls"]) {
+    padding-inline-end: 0;
+  }
+
+  .pk-title-bar-title {
+    @apply font-medium;
+  }
+
+  /* Above dialogs' scrims (z-50), as the system's buttons are. */
+  .pk-title-bar-controls {
+    @apply z-[60];
+  }
+
+  .pk-title-bar-controls[data-platform="linux"],
+  .pk-title-bar-controls[data-platform="mac"] {
+    @apply gap-2.5 pe-2.5;
+  }
+
+  .pk-title-bar-control {
+    @apply text-muted-foreground transition-[color,background-color] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring;
+  }
+
+  /* Windows: full-height boxes as wide as the system's, close turns destructive. */
+  [data-platform="windows"] > .pk-title-bar-control {
+    @apply h-full w-[46px] hover:bg-foreground/7 hover:text-foreground active:bg-foreground/12;
+  }
+
+  [data-platform="windows"] > .pk-title-bar-control-action-close {
+    @apply hover:bg-destructive hover:text-white active:bg-destructive/85;
+  }
+
+  /* Linux (and a frameless macOS window): GNOME's round buttons on a quiet fill. */
+  :is([data-platform="linux"], [data-platform="mac"]) > .pk-title-bar-control {
+    @apply size-6 rounded-full bg-foreground/7 text-foreground/80 hover:bg-foreground/12 hover:text-foreground active:bg-foreground/18;
+  }
+}
