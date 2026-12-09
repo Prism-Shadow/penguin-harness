@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { format } from "date-fns"
 
 import { Button } from "@prismshadow/penguin-kit"
 import { Calendar } from "@prismshadow/penguin-kit"
@@ -28,7 +29,7 @@ export function DatePickerSimple() {
             />
           }
         >
-          {date ? date.toLocaleDateString() : "Select date"}
+          {date ? format(date, "MMM d, yyyy") : "Select date"}
         </PopoverTrigger>
         <PopoverContent aria-label="Choose a date" className="w-auto overflow-hidden p-0" align="start">
           <Calendar

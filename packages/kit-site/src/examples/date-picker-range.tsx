@@ -16,8 +16,8 @@ import {
 
 export function DatePickerWithRange() {
   const [date, setDate] = React.useState<DateRange | undefined>({
-    from: new Date(new Date().getFullYear(), 0, 20),
-    to: addDays(new Date(new Date().getFullYear(), 0, 20), 20),
+    from: new Date(),
+    to: addDays(new Date(), 7),
   })
 
   return (
@@ -37,11 +37,11 @@ export function DatePickerWithRange() {
           {date?.from ? (
             date.to ? (
               <>
-                {format(date.from, "LLL dd, y")} -{" "}
-                {format(date.to, "LLL dd, y")}
+                {format(date.from, "MMM d, yyyy")} –{" "}
+                {format(date.to, "MMM d, yyyy")}
               </>
             ) : (
-              format(date.from, "LLL dd, y")
+              format(date.from, "MMM d, yyyy")
             )
           ) : (
             <span>Pick a date</span>
