@@ -33,7 +33,7 @@ const en = {
   docsAside: "Documentation",
   patternsNav: "Patterns",
   patternsOverview: "Overview",
-  patternsAgents: "Each page has a Markdown version with the full rules, for agents:",
+  patternsAgents: "The full rules, for agents:",
   patternDo: "Do",
   patternDont: "Don’t",
   heroTitle: "The interface kit for agent tools",
@@ -76,7 +76,7 @@ const zh: Strings = {
   docsAside: "文档",
   patternsNav: "模式导航",
   patternsOverview: "概览",
-  patternsAgents: "每页都有 Markdown 版，含完整规则，供 Agent 使用：",
+  patternsAgents: "给 Agent 的完整规则：",
   patternDo: "推荐",
   patternDont: "避免",
   // keep-all on the hero only breaks at spaces and the zero-width space, so 打造 stays whole.

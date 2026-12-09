@@ -104,8 +104,8 @@ function Rows({ n = 4 }: { n?: number }) {
 const floating = "bg-popover text-popover-foreground ring-foreground/10 dark:ring-foreground/20 shadow-md ring-1"
 // A dialog takes the ring alone; the scrim does the separating (DESIGN.md §Elevation, level 4).
 const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 dark:ring-foreground/20 ring-1"
-// The kit's overlay is a light veil that reads in a full window; at the size of a picture it
-// vanishes in dark mode, so the pictures darken it there.
+// A picture of a modal darkens its scrim past the overlay token, which vanishes at this size
+// (DESIGN.md §Elevation allows it for scaled-down pictures only).
 const scrim = "bg-black/25 dark:bg-black/65 absolute inset-0"
 
 /* -------------------------------------------------------------------------------------------- */
@@ -273,11 +273,14 @@ function SurfacesHero() {
 function SessionList({
   dim = false,
   detail,
+  rowAction,
   children,
 }: {
   dim?: boolean
   /** Shown in place under the second row. */
   detail?: React.ReactNode
+  /** A control at the end of the first row (what a popover opens from). */
+  rowAction?: React.ReactNode
   children?: React.ReactNode
 }) {
   const t = useT()
@@ -294,8 +297,14 @@ function SessionList({
       <ul className="flex flex-col">
         {rows.map((r, i) => (
           <React.Fragment key={r}>
-            <li className={cn("border-b px-3 py-2 last:border-b-0", detail && i === 1 && "flex items-center justify-between")}>
+            <li
+              className={cn(
+                "border-b px-3 py-2 last:border-b-0",
+                ((detail && i === 1) || (rowAction && i === 0)) && "flex items-center justify-between"
+              )}
+            >
               {r}
+              {rowAction && i === 0 ? rowAction : null}
               {detail && i === 1 ? <ChevronDownIcon aria-hidden="true" className="text-muted-foreground size-3" /> : null}
             </li>
             {detail && i === 1 ? <li>{detail}</li> : null}
@@ -373,8 +382,14 @@ const art: Record<string, () => React.ReactNode> = {
   "surface-delete-popover": function DeletePopover() {
     const t = useT()
     return (
-      <SessionList>
-        <div className={cn(floating, "absolute top-10 right-3 flex flex-col gap-2 rounded-lg p-2.5 text-xs")}>
+      <SessionList
+        rowAction={
+          <span className="bg-muted -my-1 flex size-5 items-center justify-center rounded-md">
+            <Trash2Icon aria-hidden="true" className="size-3" />
+          </span>
+        }
+      >
+        <div className={cn(floating, "absolute top-[2.6rem] right-10 flex flex-col gap-2 rounded-lg p-2.5 text-xs")}>
           <span>{t("Delete?", "删除？")}</span>
           <Button size="xs" variant="destructive" tabIndex={-1}>
             <Trash2Icon data-icon="inline-start" />
@@ -498,7 +513,7 @@ const art: Record<string, () => React.ReactNode> = {
         <div className="flex flex-col gap-2 p-3 pb-16">
           <Rows n={3} />
         </div>
-        <StaticToast className="absolute right-2 bottom-2 left-8" icon={<WifiOffIcon />} title={t("You’re offline", "你已离线")} timer />
+        <StaticToast className="absolute right-2 bottom-2 left-8" icon={<WifiOffIcon />} title={t("You’re offline", "你已离线")} />
       </div>
     )
   },
