@@ -37,18 +37,19 @@ import {
 } from "@prismshadow/penguin-kit"
 
 // Entrances animate transform and opacity only, so the row's measured height never changes and
-// anchoring and auto-scroll have nothing to fight. Reduced motion turns them off.
+// anchoring and auto-scroll have nothing to fight. Reduced motion turns them off. Each preset
+// times itself with the kit's motion-overlay pair (--duration-enter, --ease-out) rather than
+// duration-* / ease-*, which would also set transition-duration and so transition every property.
 const animations = {
-  fade: { name: "Fade", className: "animate-in fade-in duration-300" },
+  fade: { name: "Fade", className: "animate-in fade-in motion-overlay" },
   pop: {
     name: "Pop",
     className:
-      "animate-in fade-in zoom-in-90 slide-in-from-bottom-2 origin-bottom-right duration-300 ease-[cubic-bezier(0.34,1.4,0.64,1)]",
+      "animate-in fade-in zoom-in-95 slide-in-from-bottom-2 origin-bottom-right motion-overlay",
   },
   rise: {
     name: "Rise",
-    className:
-      "animate-in fade-in slide-in-from-bottom-8 duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]",
+    className: "animate-in fade-in slide-in-from-bottom-4 motion-overlay",
   },
   none: { name: "None", className: "" },
 } as const
