@@ -2702,7 +2702,7 @@ The row says running while a sub-agent waits for the person.
 The person knows which agent wants to drop the table.
 **Don't**
 
-The person can’t tell which agent is asking.
+Nothing names who asks, so the person stopped the Test runner, not the Migrator.
 **Do**
 
 The person sees the Fixer cost the most.

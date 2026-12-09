@@ -386,37 +386,41 @@ const dropCommand = "psql -c \"DROP TABLE sessions_old\""
 function AgentTree({
   fixerStatus = rollupSubagentStatus(["running", "waiting"]),
   costs = true,
-  words = false,
+  statuses = true,
   pins = false,
 }: {
   fixerStatus?: React.ComponentProps<typeof SubagentTreeItem>["status"]
   costs?: boolean
-  /** The status in words at the row's end (in place of the costs), as the Status pattern pairs
-   *  every mark with a word. */
-  words?: boolean
+  /** Each row's status as a mark and a word (the Status pattern). Off where the picture is about
+   *  something else, rather than a mark without its word. */
+  statuses?: boolean
   pins?: boolean
 }) {
   const t = useT()
-  const word = fixerStatus === "waiting" ? t("1 waiting", "1 个待审批") : t("Running", "运行中")
-  const cost = (v: string, pin?: boolean, own?: string) =>
-    words ? (
-      own ? <SubagentTreeMeta className={fixerStatus === "waiting" ? "text-foreground" : undefined}>{own}</SubagentTreeMeta> : null
-    ) : costs ? (
+  const st = (s: React.ComponentProps<typeof SubagentTreeItem>["status"]) => (statuses ? s : "done")
+  const lead = rollupSubagentStatus(["done", fixerStatus ?? "done"])
+  const cost = (v: string, pin?: boolean) =>
+    costs ? (
       <SubagentTreeMeta className="relative">
         {v}
         {pin ? <Pin n={3} className="top-1/2 -right-7 -translate-y-1/2" /> : null}
       </SubagentTreeMeta>
     ) : null
   return (
-    <SubagentTree defaultExpanded={["lead"]} defaultValue="lead" className="w-full" tabIndex={-1}>
-      <SubagentTreeItem value="lead" status={rollupSubagentStatus(["done", fixerStatus ?? "done"])}>
-        <SubagentTreeRow className="relative">
+    <SubagentTree
+      defaultExpanded={["lead"]}
+      defaultValue="lead"
+      className={cn("w-full", statuses && "[&_[data-slot=subagent-tree-status]]:min-w-22")}
+      tabIndex={-1}
+    >
+      <SubagentTreeItem value="lead" status={st(lead)}>
+        <SubagentTreeRow className="relative" statusLabel={lead === "waiting" ? t("1 waiting", "1 个待审批") : undefined}>
           {pins ? <Pin n={1} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
           <SubagentChipAvatar>
             <BotIcon />
           </SubagentChipAvatar>
           <SubagentChipName>{t("Lead", "主 Agent")}</SubagentChipName>
-          {cost("$0.20", false, word)}
+          {cost("$0.20")}
         </SubagentTreeRow>
         <TreeGroup>
           <SubagentTreeItem value="researcher" status="done">
@@ -429,7 +433,7 @@ function AgentTree({
               {cost("$0.31", pins)}
             </SubagentTreeRow>
           </SubagentTreeItem>
-          <SubagentTreeItem value="fixer" status={fixerStatus}>
+          <SubagentTreeItem value="fixer" status={st(fixerStatus)}>
             <SubagentTreeRow className="relative">
               {pins ? <Pin n={2} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
               <SubagentChipAvatar>
@@ -437,17 +441,17 @@ function AgentTree({
               </SubagentChipAvatar>
               <SubagentChipName>{t("Fixer", "修复者")}</SubagentChipName>
               <SubagentChipTag>7c21</SubagentChipTag>
-              {cost("$0.98", false, word)}
+              {cost("$0.98")}
             </SubagentTreeRow>
             <TreeGroup>
-              <SubagentTreeItem value="migrator" status="waiting">
+              <SubagentTreeItem value="migrator" status={st("waiting")}>
                 <SubagentTreeRow>
                   <SubagentChipName>{t("Migrator", "迁移者")}</SubagentChipName>
                 </SubagentTreeRow>
               </SubagentTreeItem>
             </TreeGroup>
           </SubagentTreeItem>
-          <SubagentTreeItem value="tests" status="running">
+          <SubagentTreeItem value="tests" status={st("running")}>
             <SubagentTreeRow>
               <SubagentChipAvatar>
                 <TestTubeIcon />
@@ -458,6 +462,47 @@ function AgentTree({
             </SubagentTreeRow>
           </SubagentTreeItem>
         </TreeGroup>
+      </SubagentTreeItem>
+    </SubagentTree>
+  )
+}
+
+/** Who is asking, as a short tree: the Migrator waits under the Fixer while the Test runner runs.
+ *  `stoppedTests` is the cost of an approval that names nobody: the person stopped the wrong one. */
+function AskingTree({ stoppedTests = false }: { stoppedTests?: boolean }) {
+  const t = useT()
+  return (
+    <SubagentTree
+      defaultExpanded={["fixer"]}
+      defaultValue={stoppedTests ? "tests" : "migrator"}
+      className="bg-card ring-foreground/10 w-full rounded-xl p-2 ring-1"
+      tabIndex={-1}
+    >
+      <SubagentTreeItem value="fixer" status="waiting">
+        <SubagentTreeRow>
+          <SubagentChipAvatar>
+            <WrenchIcon />
+          </SubagentChipAvatar>
+          <SubagentChipName>{t("Fixer", "修复者")}</SubagentChipName>
+        </SubagentTreeRow>
+        <TreeGroup>
+          <SubagentTreeItem value="migrator" status="waiting">
+            <SubagentTreeRow>
+              <SubagentChipAvatar>
+                <DatabaseIcon />
+              </SubagentChipAvatar>
+              <SubagentChipName>{t("Migrator", "迁移者")}</SubagentChipName>
+            </SubagentTreeRow>
+          </SubagentTreeItem>
+        </TreeGroup>
+      </SubagentTreeItem>
+      <SubagentTreeItem value="tests" status={stoppedTests ? "stopped" : "running"}>
+        <SubagentTreeRow>
+          <SubagentChipAvatar>
+            <TestTubeIcon />
+          </SubagentChipAvatar>
+          <SubagentChipName>{t("Test runner", "测试运行者")}</SubagentChipName>
+        </SubagentTreeRow>
       </SubagentTreeItem>
     </SubagentTree>
   )
@@ -512,21 +557,31 @@ function SubagentsHero() {
 const subagentArt: Record<string, () => React.ReactNode> = {
   "subagent-rollup": () => (
     <div className="bg-card ring-foreground/10 w-full rounded-xl p-2 ring-1">
-      <AgentTree words fixerStatus="waiting" />
+      <AgentTree costs={false} fixerStatus="waiting" />
     </div>
   ),
   "subagent-rollup-hidden": () => (
     <div className="bg-card ring-foreground/10 w-full rounded-xl p-2 ring-1">
-      <AgentTree words fixerStatus="running" />
+      <AgentTree costs={false} fixerStatus="running" />
     </div>
   ),
-  "subagent-approval-named": () => <SubagentApproval />,
-  "subagent-approval-anonymous": () => <SubagentApproval named={false} />,
+  "subagent-approval-named": () => (
+    <div className="flex w-full flex-col gap-3">
+      <AskingTree />
+      <SubagentApproval />
+    </div>
+  ),
+  "subagent-approval-anonymous": () => (
+    <div className="flex w-full flex-col gap-3">
+      <AskingTree stoppedTests />
+      <SubagentApproval named={false} />
+    </div>
+  ),
   "subagent-cost-per-row": function SubagentCostPerRow() {
     const t = useT()
     return (
       <div className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1">
-        <AgentTree />
+        <AgentTree statuses={false} />
         <span className="text-muted-foreground mt-1 flex justify-between border-t px-2 pt-2 text-xs">
           <span>{t("Total", "合计")}</span>
           <span className="tabular-nums">$1.64</span>
@@ -538,7 +593,7 @@ const subagentArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <div className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1">
-        <AgentTree costs={false} />
+        <AgentTree costs={false} statuses={false} />
         <span className="text-muted-foreground mt-1 flex justify-between border-t px-2 pt-2 text-xs">
           <span>{t("Total", "合计")}</span>
           <span className="tabular-nums">$1.64</span>
