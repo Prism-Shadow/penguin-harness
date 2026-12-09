@@ -1,5 +1,7 @@
 import * as React from "react"
-import { BotIcon, FolderGit2Icon, MessageSquareIcon, PlusIcon, ServerIcon, SettingsIcon } from "lucide-react"
+// The sidebar section is PenguinHarness's own sidebar: Kubai line icons sized by NavIcon to match Lucide.
+import { BotIcon, FolderGitIcon, MessageCircleIcon, PlusIcon, ServerIcon, SettingsIcon } from "kubai-icons-react/line"
+import { NavIcon } from "../site/nav-icon"
 import {
   Accordion,
   AccordionContent,
@@ -217,6 +219,7 @@ const worst: Record<"en" | "zh", Copy> = {
   },
 }
 
+
 export default function NavigationStress() {
   const { pick, lang, worst: isWorst } = useStress()
   const c = pick(normal, worst)
@@ -351,7 +354,7 @@ export default function NavigationStress() {
                   <SidebarMenuItem>
                     <SidebarMenuButton size="lg">
                       <div className="bg-primary text-primary-foreground flex size-8 shrink-0 items-center justify-center rounded-md">
-                        <BotIcon className="size-4" />
+                        <NavIcon icon={BotIcon} />
                       </div>
                       <div className="grid min-w-0 flex-1 text-left leading-tight">
                         <span className="truncate font-medium">{s.workspace}</span>
@@ -361,7 +364,7 @@ export default function NavigationStress() {
                   </SidebarMenuItem>
                   <SidebarMenuItem>
                     <SidebarMenuButton variant="outline">
-                      <PlusIcon />
+                      <NavIcon icon={PlusIcon} />
                       <span>{s.newSession}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -371,14 +374,14 @@ export default function NavigationStress() {
                 <SidebarGroup>
                   <SidebarGroupLabel>{s.sessionsLabel}</SidebarGroupLabel>
                   <SidebarGroupAction aria-label={s.newSession}>
-                    <PlusIcon />
+                    <NavIcon icon={PlusIcon} />
                   </SidebarGroupAction>
                   <SidebarGroupContent>
                     <SidebarMenu>
                       {s.sessions.map((it, i) => (
                         <SidebarMenuItem key={i}>
                           <SidebarMenuButton isActive={i === 1}>
-                            <MessageSquareIcon />
+                            <NavIcon icon={MessageCircleIcon} />
                             <span>{it.title}</span>
                           </SidebarMenuButton>
                           {it.badge ? <SidebarMenuBadge>{compact(it.badge)}</SidebarMenuBadge> : null}
@@ -399,7 +402,7 @@ export default function NavigationStress() {
                       {s.projects.map((p, i) => (
                         <SidebarMenuItem key={i}>
                           <SidebarMenuButton size="sm">
-                            <FolderGit2Icon />
+                            <NavIcon icon={FolderGitIcon} />
                             <span>{p}</span>
                           </SidebarMenuButton>
                         </SidebarMenuItem>
@@ -412,13 +415,13 @@ export default function NavigationStress() {
                 <SidebarMenu>
                   <SidebarMenuItem>
                     <SidebarMenuButton>
-                      <ServerIcon />
+                      <NavIcon icon={ServerIcon} />
                       <span>{s.machines}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>
                     <SidebarMenuButton>
-                      <SettingsIcon />
+                      <NavIcon icon={SettingsIcon} />
                       <span>{s.settings}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

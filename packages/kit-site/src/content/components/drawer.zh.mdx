@@ -1,0 +1,268 @@
+---
+title: Drawer
+description: A panel that slides in from an edge of the screen and swipes away.
+descriptionZh: "从屏幕边缘滑入、可滑动关闭的面板。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/drawer
+  api: https://base-ui.com/react/components/drawer#api-reference
+---
+
+{/* en: sha256:109d70bd0e0c */}
+
+<ComponentPreview name="drawer-demo" />
+
+这个抽屉用 Base UI 实现，而不是 Vaul。如果你有为 Vaul 抽屉写的代码，见[从 Vaul 迁移](/docs/components/drawer#migrating-from-vaul)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+在 iOS Safari 上，页面滚动后遮罩层需要 body 是定位元素才能盖住整页。把下面的代码加到全局样式里：
+
+```css
+body {
+  position: relative;
+}
+```
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Drawer>
+  <DrawerTrigger render={<Button variant="outline" />}>Set budget</DrawerTrigger>
+  <DrawerContent>
+    <DrawerHeader>
+      <DrawerTitle>Daily budget</DrawerTitle>
+      <DrawerDescription>Sessions in this Project stop at the limit.</DrawerDescription>
+    </DrawerHeader>
+    <div className="p-4">{/* Content here */}</div>
+    <DrawerFooter>
+      <Button>Save</Button>
+      <DrawerClose render={<Button variant="outline" />}>Cancel</DrawerClose>
+    </DrawerFooter>
+  </DrawerContent>
+</Drawer>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `Drawer`：
+
+```text
+Drawer
+├── DrawerTrigger
+└── DrawerContent
+    ├── DrawerHeader
+    │   ├── DrawerTitle
+    │   └── DrawerDescription
+    └── DrawerFooter
+```
+
+`DrawerContent` 组合了 Base UI 的 portal、遮罩层、viewport 和 popup。需要更底层的控制时，还可以使用导出的 `DrawerPortal`、`DrawerOverlay` 和 `DrawerSwipeHandle`。
+
+## 自定义尺寸 \{#custom-sizes\}
+
+纵向抽屉的高度随内容而定，默认最高为 `calc(100dvh - 6rem)`。侧边抽屉占视口宽度的 `75%`，在较大的屏幕上为 `24rem`。
+
+要自定义纵向抽屉的高度，在 `DrawerContent` 上用 `h-*` 和 `max-h-*` 工具类。
+
+```tsx
+<DrawerContent className="h-[50vh]">...</DrawerContent>
+```
+
+要自定义侧边抽屉的宽度，在 `DrawerContent` 上用 `w-*` 和 `max-w-*` 工具类。
+
+```tsx
+<DrawerContent className="w-96">...</DrawerContent>
+```
+
+同一个组件会从多个方向打开时，用 `data-[swipe-axis=*]` 变体把覆盖样式限定在某一个轴上。
+
+```tsx
+<DrawerContent className="data-[swipe-axis=y]:max-h-[50vh] data-[swipe-axis=x]:w-96">...</DrawerContent>
+```
+
+要让抽屉里的某个区域可以滚动，就把滚动容器设为 flex 子项。不要用 `h-full`，它在高度随内容而定的抽屉里不会生效。
+
+```tsx
+<DrawerContent>
+  <DrawerHeader>...</DrawerHeader>
+  <div className="flex-1 overflow-y-auto p-4">{/* Scrollable content */}</div>
+  <DrawerFooter>...</DrawerFooter>
+</DrawerContent>
+```
+
+## 样式 \{#styling\}
+
+抽屉通过 CSS 变量提供样式层面的定制。尺寸变量设在 `DrawerContent` 上，遮罩层变量在 CSS 里设在 `[data-slot=drawer-overlay]` 上。
+
+| 变量 | 默认值 | 说明 |
+| ------------------------------ | ---------------------- | ----------------------------------------------------------------------- |
+| `--drawer-inset` | `0px` | 让抽屉与视口边缘留出距离，呈悬浮状。 |
+| `--drawer-bleed-background` | `var(--color-popover)` | 滑动超出时，填充抽屉后面的空隙。 |
+| `--drawer-overlay-min-opacity` | `0` | 遮罩层的最小不透明度。启用吸附点时默认为 `0.5`。 |
+
+抽屉还会设置一些 data 属性，可以用变体选中它们：在 `DrawerContent` 上用 `data-[swipe-direction=down]:` 这样的变体，在它的子孙元素上用 `group-data-[swipe-axis=y]/drawer-popup:`。
+
+| 属性 | 取值 | 何时设置 |
+| ------------------------- | ----------------------------- | ------------------------------------- |
+| `data-swipe-direction` | `up`、`right`、`down`、`left` | 始终。 |
+| `data-swipe-axis` | `x`、`y` | 始终。 |
+| `data-snap-points` | 存在 | 抽屉有吸附点时。 |
+| `data-expanded` | 存在 | 抽屉处于完全展开的吸附点时。 |
+| `data-swiping` | 存在 | 正在滑动时。 |
+| `data-nested-drawer-open` | 存在 | 上面打开了一个嵌套抽屉时。 |
+
+## 位置 \{#position\}
+
+用 `swipeDirection` 属性设置抽屉从哪一边出现。
+
+可选值为 `up`、`right`、`down` 和 `left`。
+
+<ComponentPreview name="drawer-sides" />
+
+## 拖动手柄 \{#swipe-handle\}
+
+在 `Drawer` 上用 `showSwipeHandle` 渲染一个拖动手柄。
+
+<ComponentPreview name="drawer-swipe-handle" />
+
+## 嵌套 \{#nested\}
+
+在一个抽屉里打开另一个抽屉。父抽屉保持挂载，叠在最前面的抽屉后面。
+
+<ComponentPreview name="drawer-nested" />
+
+## 非模态 \{#non-modal\}
+
+设置 `modal={false}`，抽屉打开时仍可以操作页面的其他部分。配合 `disablePointerDismissal`，点击外部时抽屉不会关闭。用 `modal="trap-focus"` 把焦点限制在抽屉里，同时不限制滚动和指针操作。
+
+<ComponentPreview name="drawer-non-modal" />
+
+## 吸附点 \{#snap-points\}
+
+用 `snapPoints` 让纵向抽屉吸附到预设的高度。`0` 到 `1` 之间的数字表示占视口的比例，更大的数字表示像素，字符串可以用 `px` 或 `rem`。
+
+用受控的 `snapPoint` 和 `onSnapPointChange` 属性跟踪当前的吸附点。处于完全展开的吸附点时，抽屉会带上 `data-expanded` 属性，可以用 `data-expanded:` 变体设置样式。
+
+<ComponentPreview name="drawer-snap-points" />
+
+## 响应式 \{#responsive\}
+
+把 `Dialog` 和 `Drawer` 组件结合起来，做出响应式的对话框：桌面端渲染 `Dialog`，移动端渲染 `Drawer`。
+
+<ComponentPreview name="drawer-dialog" />
+
+## 从 Vaul 迁移 \{#migrating-from-vaul\}
+
+为 Vaul 抽屉写的代码需要做这些修改。不需要安装任何东西。
+
+<Steps>
+
+<Step>把 `direction` 换成 `swipeDirection`。</Step>
+
+用 `down` 代替 `bottom`，用 `up` 代替 `top`。`left` 和 `right` 不变。
+
+```diff fragment
+- <Drawer direction="bottom">
++ <Drawer swipeDirection="down">
+```
+
+<Step>把 `asChild` 换成 `render`。</Step>
+
+对于 `DrawerTrigger`，把触发元素传给 `render` 属性。
+
+```diff fragment
+- <DrawerTrigger asChild>
+-   <Button variant="outline">Open</Button>
+- </DrawerTrigger>
++ <DrawerTrigger render={<Button variant="outline" />}>
++   Open
++ </DrawerTrigger>
+```
+
+对于 `DrawerClose`，把关闭元素传给 `render` 属性。
+
+```diff fragment
+- <DrawerClose asChild>
+-   <Button variant="outline">Cancel</Button>
+- </DrawerClose>
++ <DrawerClose render={<Button variant="outline" />}>
++   Cancel
++ </DrawerClose>
+```
+
+<Step>更新吸附点的属性。</Step>
+
+如果用到吸附点，就重命名受控的吸附点属性和顺序吸附的属性。
+
+```diff fragment
+  <Drawer
+    snapPoints={[0.25, 0.5, 1]}
+-   activeSnapPoint={snapPoint}
+-   setActiveSnapPoint={setSnapPoint}
+-   snapToSequentialPoint
++   snapPoint={snapPoint}
++   onSnapPointChange={setSnapPoint}
++   snapToSequentialPoints
+  >
+```
+
+<Step>更新动画和焦点的属性。</Step>
+
+```diff fragment
+- <Drawer onAnimationEnd={(open) => setDone(open)}>
++ <Drawer onOpenChangeComplete={(open) => setDone(open)}>
+```
+
+```diff fragment
+- <DrawerContent onOpenAutoFocus={(event) => event.preventDefault()}>
++ <DrawerContent initialFocus={false}>
+```
+
+<Step>检查 Vaul 独有的属性。</Step>
+
+`handleOnly`、`repositionInputs`、`shouldScaleBackground` 等 Vaul 属性没有直接的替代。按你需要的行为，改用 `disablePointerDismissal`、`modal`、`snapPoints` 或受控的 `open` 状态等 Base UI 属性。
+
+```diff fragment
+- <Drawer handleOnly repositionInputs={false} shouldScaleBackground>
++ <Drawer>
+```
+
+```diff fragment
+- <Drawer dismissible={false}>
++ <Drawer disablePointerDismissal>
+```
+
+<Step>更新自定义的 data 属性选择器。</Step>
+
+把 Vaul 的 `data-vaul-drawer-direction` 选择器换成 Base UI 的 `data-swipe-direction` 选择器。
+
+```diff fragment
+- <DrawerContent className="data-[vaul-drawer-direction=bottom]:max-h-[50vh]">
++ <DrawerContent className="data-[swipe-direction=down]:max-h-[50vh]">
+```
+
+Base UI 还提供 `data-swiping`、`data-starting-style` 和 `data-ending-style` 等属性，表示滑动和过渡状态。`DrawerContent` 里的子孙元素可以用 `group-data-[swipe-axis=x]/drawer-popup` 和 `group-data-[swipe-axis=y]/drawer-popup` 按轴设置样式。
+
+</Steps>
+
+## API 参考 \{#api-reference\}
+
+完整的 API 参考见 [Base UI 文档](https://base-ui.com/react/components/drawer)。

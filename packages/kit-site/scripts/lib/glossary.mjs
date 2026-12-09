@@ -72,14 +72,14 @@ export function autocorrectText(s, markdown = false) {
 }
 
 /**
- * AutoCorrect spaces a Markdown link off the text around it. A link whose text is Chinese runs on
- * from the Chinese beside it with no space (「或阅读[文档]」, glossary typography); only Latin letters
- * and digits are spaced from Han.
+ * AutoCorrect spaces a Markdown link off the text around it. A link whose text starts (or ends)
+ * in Chinese runs on from the Chinese before (or after) it with no space (「或阅读[文档]」, glossary
+ * typography); only Latin letters and digits are spaced from Han.
  */
 function unspaceHanLinks(s) {
   return s
     .replace(/(?<=[\p{Script=Han}，。、：；！？）」]) (?=\[\p{Script=Han})/gu, "")
-    .replace(/(?<=\[\p{Script=Han}[^\]\n]*\]\([^)\s]*\)) (?=\p{Script=Han})/gu, "")
+    .replace(/(?<=\[[^\]\n]*\p{Script=Han}\]\([^)\s]*\)) (?=\p{Script=Han})/gu, "")
 }
 
 /**

@@ -1,0 +1,97 @@
+---
+title: Sheet
+description: Extends the Dialog component to display content that complements the main content of the screen.
+descriptionZh: "基于 Dialog，从屏幕边缘滑出，展示与主界面相关的补充内容。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/dialog
+  api: https://base-ui.com/react/components/dialog#api-reference
+---
+
+{/* en: sha256:1202aa8dcc46 */}
+
+<ComponentPreview name="sheet-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Sheet>
+  <SheetTrigger>Open</SheetTrigger>
+  <SheetContent>
+    <SheetHeader>
+      <SheetTitle>Are you absolutely sure?</SheetTitle>
+      <SheetDescription>This action cannot be undone.</SheetDescription>
+    </SheetHeader>
+  </SheetContent>
+</Sheet>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `Sheet`：
+
+```text
+Sheet
+├── SheetTrigger
+└── SheetContent
+    ├── SheetHeader
+    │   ├── SheetTitle
+    │   └── SheetDescription
+    └── SheetFooter
+```
+
+## 初始焦点 \{#initial-focus\}
+
+**这里与 shadcn/ui 不同**：侧边面板打开时，焦点落在页脚之外的第一个控件上，没有则落在关闭按钮上，所以立刻按 Enter 不会误确认。要聚焦别的元素，给 `initialFocus` 传一个 ref；传 `false` 则焦点留在触发按钮上。
+
+```tsx
+import * as React from "react"
+
+import { Sheet, SheetContent, SheetTrigger, Input } from "@prismshadow/penguin-kit"
+
+export function Rename() {
+  const nameRef = React.useRef<HTMLInputElement>(null)
+  return (
+    <Sheet>
+      <SheetTrigger>Rename</SheetTrigger>
+      <SheetContent initialFocus={nameRef}>
+        <Input ref={nameRef} aria-label="Name" />
+      </SheetContent>
+    </Sheet>
+  )
+}
+```
+
+## 方向 \{#side\}
+
+在 `SheetContent` 上用 `side` prop 设置侧边面板从屏幕哪条边出现，可选 `top`、`right`、`bottom` 或 `left`。面板从这条边滑入，也从这条边离开。
+
+<ComponentPreview name="sheet-side" />
+
+## 无关闭按钮 \{#no-close-button\}
+
+在 `SheetContent` 上用 `showCloseButton={false}` 隐藏关闭按钮。
+
+<ComponentPreview name="sheet-no-close-button" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Dialog](https://base-ui.com/react/components/dialog#api-reference) 文档。

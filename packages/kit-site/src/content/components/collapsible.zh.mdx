@@ -1,0 +1,93 @@
+---
+title: Collapsible
+description: Shows and hides one panel under its trigger.
+descriptionZh: "在触发器下方展开或收起一块内容。"
+base: base
+component: true
+featured: true
+links:
+  doc: https://base-ui.com/react/components/collapsible
+  api: https://base-ui.com/react/components/collapsible#api-reference
+---
+
+{/* en: sha256:3426d48ba767 */}
+
+<ComponentPreview name="collapsible-demo" align="start" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Collapsible>
+  <CollapsibleTrigger>Session details</CollapsibleTrigger>
+  <CollapsibleContent>
+    Ran on build-box-02 with Claude Sonnet 5.5. Cost $0.84.
+  </CollapsibleContent>
+</Collapsible>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `Collapsible`：
+
+```text
+Collapsible
+├── CollapsibleTrigger
+└── CollapsibleContent
+```
+
+## 受控状态 \{#controlled-state\}
+
+用 `open` 和 `onOpenChange` 属性控制状态。
+
+```tsx showLineNumbers
+import * as React from "react"
+
+export function Example() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger>Toggle</CollapsibleTrigger>
+      <CollapsibleContent>Content</CollapsibleContent>
+    </Collapsible>
+  )
+}
+```
+
+## 基础 \{#basic\}
+
+<ComponentPreview
+  name="collapsible-basic"
+  align="start"
+/>
+
+## 设置面板 \{#settings-panel\}
+
+用一个触发按钮显示更多设置。
+
+<ComponentPreview name="collapsible-settings" />
+
+## 文件树 \{#file-tree\}
+
+嵌套多个折叠面板，搭出文件树。
+
+<ComponentPreview
+  name="collapsible-file-tree"
+  previewClassName="h-[36rem]"
+/>
+
+## API 参考 \{#api-reference\}
+
+详见 [Base UI](https://base-ui.com/react/components/collapsible#api-reference) 文档。

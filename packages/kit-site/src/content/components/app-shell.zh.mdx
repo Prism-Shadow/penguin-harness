@@ -1,0 +1,99 @@
+---
+title: App Shell
+description: The window layout for a desktop app.
+descriptionZh: "桌面应用的窗口布局。"
+base: base
+component: true
+---
+
+{/* en: sha256:42b57c598354 */}
+
+<ComponentPreview name="app-shell-demo" type="block" />
+
+`AppShell` 围绕 [Sidebar](/docs/components/sidebar) 搭出桌面应用的窗口布局。它还提供可选的 [TitleBar](/docs/components/title-bar)、一个自己滚动的主栏，以及放 [Dock](/docs/components/dock) 的位置。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  AppShell,
+  AppShellBody,
+  AppShellHeader,
+  Sidebar,
+  SidebarContent,
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+  TitleBar,
+  TitleBarTitle,
+} from "@prismshadow/penguin-kit"
+
+export function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <SidebarProvider>
+      <AppShell>
+        <TitleBar platform="mac">
+          <SidebarTrigger />
+          <TitleBarTitle>PenguinHarness</TitleBarTitle>
+        </TitleBar>
+        <AppShellBody>
+          <Sidebar collapsible="icon">
+            <SidebarContent />
+          </Sidebar>
+          <SidebarInset>
+            <AppShellHeader>Sessions</AppShellHeader>
+            {children}
+          </SidebarInset>
+        </AppShellBody>
+      </AppShell>
+    </SidebarProvider>
+  )
+}
+```
+
+## 组合 \{#composition\}
+
+`SidebarProvider` 放在 AppShell 外面，标题栏上的 `SidebarTrigger` 才能控制侧边栏。
+
+```text
+SidebarProvider
+└── AppShell
+    ├── TitleBar
+    └── AppShellBody
+        ├── Sidebar
+        │   └── SidebarResizeHandle
+        ├── SidebarInset
+        │   ├── AppShellHeader
+        │   └── page
+        └── Dock
+```
+
+## 示例 \{#examples\}
+
+### 可调宽度的侧边栏 \{#resizable-sidebar\}
+
+在 `Sidebar` 里加一个 [SidebarResizeHandle](/docs/components/sidebar#sidebarresizehandle)，就能拖动调整它的宽度。窗口窄于 768px 时（如顶部的演示），侧边栏会以侧边面板的形式，从 `AppShellHeader` 里的触发按钮打开。
+
+### Dock \{#dock\}
+
+在 `AppShellBody` 的最后放一个 [Dock](/docs/components/dock)，主栏旁边就多出一栏。
+
+<ComponentPreview name="app-shell-dock" type="block" />
+
+## API 参考 \{#api-reference\}
+
+### AppShell \{#appshell\}
+
+窗口本身，高度等于视口。它从不滚动。接受 `div` 的属性。
+
+### AppShellBody \{#appshellbody\}
+
+标题栏下方由各栏组成的一行。接受 `div` 的属性。
+
+### AppShellHeader \{#appshellheader\}
+
+主栏顶部的吸顶栏，放 `SidebarTrigger`、[Breadcrumb](/docs/components/breadcrumb) 和页面工具。加 `md:hidden` 可以只在手机上显示。接受 `header` 的属性。

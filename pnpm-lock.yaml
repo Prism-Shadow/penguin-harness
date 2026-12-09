@@ -1921,6 +1921,9 @@ importers:
       input-otp:
         specifier: ^1.4.2
         version: 1.5.0(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      kubai-icons-react:
+        specifier: 0.23.1
+        version: 0.23.1(react@19.2.7)
       lucide-react:
         specifier: ^1.0.0
         version: 1.88.0(@types/react@19.2.17)(react@19.2.7)
@@ -1942,6 +1945,9 @@ importers:
       recharts:
         specifier: 3.8.0
         version: 3.8.0(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react-is@19.3.1)(react@19.2.7)(redux@5.0.1)
+      simple-icons:
+        specifier: ^16.40.0
+        version: 16.40.0
     devDependencies:
       '@huacnlee/autocorrect':
         specifier: 2.16.2
@@ -7109,6 +7115,14 @@ packages:
   koffi@3.1.6:
     resolution: {integrity: sha512-ln60chEb3o7Du1ayjwl6BFiNN1wZK+3cTM2wWGiHLEzCY/FdTIN1ER5VWDwHq7J/j4tSnnrHaH5ABS1EO6+6ag==}
 
+  kubai-icons-react@0.23.1:
+    resolution: {integrity: sha512-K8kMJY1rklD8d7MvGcxMyhM6BJqlznz8sToBguKvi+FgdnvrFt3X1pe9fbNxz1uQtfFYC/pQTNnRbOwGfy76hw==}
+    peerDependencies:
+      react: '>=18'
+
+  kubai-icons@0.23.1:
+    resolution: {integrity: sha512-7JhrKeJYlMHzxYdiDt85WRHaR13OLt/l7U8kcq/huGtQn4xAHOVLD6BCzkVsoyRU/t1vwOjVVMD43BiprW6aUA==}
+
   layout-base@1.0.2:
     resolution: {integrity: sha512-8h2oVEZNktL4BH2JCOI90iD1yXwL6iNW7KcCKT2QZgQJR2vbqDsldCTPRU9NifTCqHZci57XvQQ15YTu+sTYPg==}
 
@@ -8258,6 +8272,10 @@ packages:
 
   simple-get@4.0.1:
     resolution: {integrity: sha512-brv7p5WgH0jmQJr1ZDDfKDOSeWWg+OVypG99A/5vYGPqJ6pxiaHLy8nxtFjBA7oMa01ebA9gfh1uMCFqOuXxvA==}
+
+  simple-icons@16.40.0:
+    resolution: {integrity: sha512-mR75mzXiX1woDbERaCYfDOn9/AuneWb0c4N+fLjqi5foLEz7HT4nYJfXZD1p8qwbFRVYvMAGHkc7ME4TnDCQyA==}
+    engines: {node: '>=0.12.18'}
 
   simple-update-notifier@2.0.0:
     resolution: {integrity: sha512-a2B9Y0KlNXl9u/vsW6sTIu9vGEpfKu2wRV6l1H3XEas/0gUIzGzBoP/IouTcUQbm9JWZLH3COxyn03TYlFax6w==}
@@ -16884,6 +16902,13 @@ snapshots:
       '@koromix/koffi-win32-ia32': 3.1.6
       '@koromix/koffi-win32-x64': 3.1.6
 
+  kubai-icons-react@0.23.1(react@19.2.7):
+    dependencies:
+      kubai-icons: 0.23.1
+      react: 19.2.7
+
+  kubai-icons@0.23.1: {}
+
   layout-base@1.0.2: {}
 
   layout-base@2.0.1: {}
@@ -18412,6 +18437,8 @@ snapshots:
       decompress-response: 6.0.0
       once: 1.4.0
       simple-concat: 1.0.1
+
+  simple-icons@16.40.0: {}
 
   simple-update-notifier@2.0.0:
     dependencies:

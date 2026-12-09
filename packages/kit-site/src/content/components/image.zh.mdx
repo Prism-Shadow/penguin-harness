@@ -1,0 +1,78 @@
+---
+title: Image
+description: An image with a loading placeholder, a failed state and a lightbox.
+descriptionZh: "带加载占位、失败状态和灯箱的图片。"
+base: base
+component: true
+---
+
+{/* en: sha256:e2f498e4d1c8 */}
+
+<ComponentPreview name="image-demo" />
+
+用 `className` 设定尺寸，比如 `aspect-video w-full` 或 `size-24`，加载时布局才不会跳动。`alt` 必填：描述图片内容；装饰性图片传 `alt=""`。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Image } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Image src="/screenshot.png" alt="The settings page" className="aspect-video w-full" />
+```
+
+## 状态 \{#states\}
+
+加载失败的图片显示「图片加载失败」。必须完整显示的图片（比如截图），用 `variant="outline"` 和 `[&_img]:object-contain`。
+
+<ComponentPreview name="image-states" />
+
+## 网格 \{#grid\}
+
+给 `ImageGrid` 设定尺寸。一到四张图片会铺满这个区域，更多图片按每行三张排列。
+
+<ComponentPreview name="image-grid" />
+
+## 灯箱 \{#lightbox\}
+
+`ImageLightbox` 放大打开一张图片。在灯箱里点击图片，可在原始尺寸和适应窗口之间切换。
+
+<ComponentPreview name="image-lightbox" />
+
+## API 参考 \{#api-reference\}
+
+### Image
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | ------------------------------------ | ----------- | ---------------------------------------------------- |
+| `src`       | `string`                             | -           | 图片 URL。 |
+| `alt`       | `string`                             | -           | 必填。装饰性图片传 `""`。 |
+| `variant`   | `"default" \| "outline" \| "ghost"`  | `"default"` | 柔和底色、底色加边框，或都不要。 |
+| `className` | `string`                             | -           | 设定尺寸。 |
+
+其余 `<img>` 属性（比如 `loading="lazy"`）传给图片。
+
+### ImageGrid
+
+接受 `<div>` 的属性。
+
+### ImageLightbox
+
+接受 Base UI [Dialog](https://base-ui.com/react/components/dialog) 根组件的属性，比如 `open` 和 `onOpenChange`。
+
+### ImageLightboxTrigger
+
+包住缩略图。把它渲染成按钮：`render={<button type="button" />}`。可访问名称默认为「查看图片」。
+
+### ImageLightboxContent
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ---------- | ----------- | ------- | ------------------------------ |
+| `src`      | `string`    | -       | 原尺寸图片。 |
+| `alt`      | `string`    | -       | 图片的内容。 |
+| `children` | `ReactNode` | -       | 图片说明。 |

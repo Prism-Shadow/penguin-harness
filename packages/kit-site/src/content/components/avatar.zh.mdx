@@ -1,0 +1,184 @@
+---
+title: Avatar
+description: An image element with a fallback for representing the user.
+descriptionZh: "代表用户的图片，加载失败时显示备用内容。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/avatar
+  api: https://base-ui.com/react/components/avatar#api-reference
+---
+
+{/* en: sha256:089e4bdb766f */}
+
+<ComponentPreview
+  name="avatar-demo"
+  previewClassName="h-72"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  AvatarBadge,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Avatar>
+  <AvatarImage src="/avatars/02.png" />
+  <AvatarFallback>MC</AvatarFallback>
+</Avatar>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `Avatar`：
+
+```text
+Avatar
+├── AvatarImage
+├── AvatarFallback
+└── AvatarBadge
+```
+
+按下面的结构组合出 `AvatarGroup`：
+
+```text
+AvatarGroup
+├── Avatar
+│   ├── AvatarImage
+│   ├── AvatarFallback
+│   └── AvatarBadge
+├── Avatar
+│   ├── AvatarImage
+│   ├── AvatarFallback
+│   └── AvatarBadge
+└── AvatarGroupCount
+```
+
+## 基础 \{#basic\}
+
+基础的 Avatar，带图片和后备内容。
+
+<ComponentPreview name="avatar-basic" />
+
+## 徽标 \{#badge\}
+
+用 `AvatarBadge` 组件给头像加一个徽标。徽标位于头像右下角。
+
+<ComponentPreview name="avatar-badge" />
+
+用 `className` 给徽标换颜色，比如在线时用 `bg-success`。
+
+```tsx showLineNumbers
+<Avatar>
+  <AvatarImage src="/avatars/02.png" alt="Mia Chen" />
+  <AvatarFallback>MC</AvatarFallback>
+  <AvatarBadge className="bg-success" />
+</Avatar>
+```
+
+## 带图标的徽标 \{#badge-with-icon\}
+
+`<AvatarBadge>` 里也可以放图标。
+
+<ComponentPreview name="avatar-badge-icon" />
+
+## 头像组 \{#avatar-group\}
+
+用 `AvatarGroup` 组件放一组头像。
+
+<ComponentPreview name="avatar-group" />
+
+## 头像组计数 \{#avatar-group-count\}
+
+用 `<AvatarGroupCount>` 给头像组加上计数。
+
+<ComponentPreview name="avatar-group-count" />
+
+## 带图标的头像组 \{#avatar-group-with-icon\}
+
+`<AvatarGroupCount>` 里也可以放图标。
+
+<ComponentPreview name="avatar-group-count-icon" />
+
+## 尺寸 \{#sizes\}
+
+用 `size` 属性改变头像尺寸。
+
+<ComponentPreview name="avatar-size" />
+
+## 下拉菜单 \{#dropdown\}
+
+`Avatar` 组件可以用作下拉菜单的触发器。
+
+<ComponentPreview name="avatar-dropdown" />
+
+## Agent 头像 \{#agent-avatar\}
+
+给 Agent 用方形头像，和人区分开：头像加 `rounded-md after:rounded-md`，图片和后备内容加 `rounded-md`。没有图片时，在按 Agent id 选出的颜色上显示它的 emoji，这样改名后颜色不变。带 `bg-success` 的 `AvatarBadge` 表示 Agent 正在运行。
+
+<ComponentPreview name="avatar-agent" />
+
+## API 参考 \{#api-reference\}
+
+### Avatar \{#avatar\}
+
+`Avatar` 是根组件，包住头像图片和后备内容。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | --------------------------- | ----------- |
+| `size` | `"default" \| "sm" \| "lg"` | `"default"` |
+| `className` | `string` | - |
+
+### AvatarImage \{#avatarimage\}
+
+`AvatarImage` 组件显示头像图片。它接受 Base UI Avatar Image 的全部属性。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `src` | `string` | - |
+| `alt` | `string` | - |
+| `className` | `string` | - |
+
+### AvatarFallback \{#avatarfallback\}
+
+`AvatarFallback` 组件在图片加载失败时显示后备内容。它接受 Base UI Avatar Fallback 的全部属性。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### AvatarBadge \{#avatarbadge\}
+
+`AvatarBadge` 组件在头像上显示一个徽标，通常位于右下角。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### AvatarGroup \{#avatargroup\}
+
+`AvatarGroup` 组件显示一组相互重叠的头像。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### AvatarGroupCount \{#avatargroupcount\}
+
+`AvatarGroupCount` 组件在头像组里显示计数，通常是其余头像的数量。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+Base UI Avatar 的属性见 [Base UI 文档](https://base-ui.com/react/components/avatar#api-reference)。

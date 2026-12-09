@@ -30,7 +30,7 @@ const questionnaireItems = [
       },
       {
         description: "Ask before sensitive or destructive actions.",
-        label: "Approval checkpoints",
+        label: "Approval points",
         value: "approvals",
       },
       {

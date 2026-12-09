@@ -1,0 +1,135 @@
+---
+title: Markdown
+description: Renders Markdown with code, diagrams, math and citations, while it streams.
+descriptionZh: "渲染 Markdown，支持代码、图表、公式和引用，可边流式输出边渲染。"
+base: base
+component: true
+---
+
+{/* en: sha256:c6427288891b */}
+
+<ComponentPreview
+  name="markdown-demo"
+  previewClassName="h-auto"
+/>
+
+用于模型的回复、README 或文档。正文用 [Typography](/docs/components/typography) 排版，代码用 [Code Block](/docs/components/code-block)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Markdown } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+<Markdown>{reply.text}</Markdown>
+```
+
+源文本中的原始 HTML 按文本显示，回复无法注入标记。指向其他网站的链接在新标签页中打开。粗体和斜体紧挨中文标点也能生效，比如 `**粗体（注）**后面`。
+
+## 示例 \{#examples\}
+
+### 流式输出 \{#streaming\}
+
+传入目前已有的文本，并加上 `streaming`。未闭合的 `**` 或 `` ` `` 不会显示成原始语法，图表和公式会等到所在块完整后再绘制。回复结束时把 `streaming` 设为 `false`，否则最后一块永远不会定型：代码无法复制，图表或公式也不会绘制。
+
+<ComponentPreview
+  name="markdown-streaming"
+  previewClassName="h-auto"
+/>
+
+### 尺寸 \{#size\}
+
+对话消息里用 `size="sm"`（14px）。默认值（15px）用于文档。
+
+<ComponentPreview
+  name="markdown-size"
+  previewClassName="h-auto"
+/>
+
+### 公式 \{#math\}
+
+`$$…$$` 是公式。单个 `$` 按文本显示，因为它通常是价格。要支持 `$…$`，在 `remarkPlugins` 里传入开启 `singleDollarTextMath` 的 `remark-math`。
+
+<ComponentPreview
+  name="markdown-math"
+  previewClassName="h-auto"
+/>
+
+### 图表 \{#diagrams\}
+
+`mermaid` 代码块会渲染成 [Mermaid](/docs/components/mermaid) 图表。
+
+<ComponentPreview
+  name="markdown-mermaid"
+  previewClassName="h-auto"
+/>
+
+### 引用 \{#citations\}
+
+把来源传给 `citations`。正文里的 `[1]` 或 `[^1]` 会变成指向第一个来源的 [Citation](/docs/components/citation)。
+
+<ComponentPreview
+  name="markdown-citations"
+  previewClassName="h-auto"
+/>
+
+### 自定义元素 \{#components\}
+
+用 `components` 替换任意标签对应的元素，比如让链接在你的查看器中打开文件。把这个对象定义在组件外，或用 memo 缓存；每次渲染都新建对象会让内容重新挂载。
+
+<ComponentPreview
+  name="markdown-components"
+  previewClassName="h-auto"
+/>
+
+### 块尾内容 \{#block-trailer\}
+
+`blockTrailer` 拿到每个段落或列表项里的链接，返回要显示在它下方的内容，比如被链接文件的卡片。
+
+<ComponentPreview
+  name="markdown-block-trailer"
+  previewClassName="h-auto"
+/>
+
+### Provider
+
+`MarkdownProvider` 把同一组选项传给其中的每个 `Markdown`，比如对话记录里的每条消息。
+
+```tsx showLineNumbers fragment
+<MarkdownProvider components={components} blockTrailer={trailer}>
+  <Transcript />
+</MarkdownProvider>
+```
+
+## 无障碍 \{#accessibility\}
+
+- 屏幕阅读器以 MathML 读出公式。
+- 引用在悬停和键盘聚焦时都会打开卡片。
+- 宽表格可以横向滚动，聚焦后也能用键盘滚动。
+
+## API 参考 \{#api-reference\}
+
+### Markdown
+
+接受 [Typography](/docs/components/typography) 的属性。基于 [react-markdown](https://github.com/remarkjs/react-markdown)，所以 `components` 和插件相关属性使用它的类型。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --------------- | -------------------------------------------- | ----------- | ------------------------------------------------------------------------------------ |
+| `children`      | `string`                                     | -           | Markdown 源文本。 |
+| `streaming`     | `boolean`                                    | `false`     | 文本仍在传输。隐藏未完成的语法，暂不绘制图表和公式。 |
+| `size`          | `"default" \| "sm"`                          | `"default"` | 15px；对话消息用 14px。 |
+| `components`    | `Components`                                 | -           | 按标签替换元素。保持该对象稳定。 |
+| `remarkPlugins` | `PluggableList`                              | -           | Remark 插件，加在组件库自带的插件之后。 |
+| `rehypePlugins` | `PluggableList`                              | -           | Rehype 插件。 |
+| `citations`     | `{ url: string; title?: string; summary?: string }[]` | -  | `[1]`、`[2]`… 所指的来源。 |
+| `blockTrailer`  | `(hrefs: string[]) => React.ReactNode`       | -           | 根据段落或列表项中的链接，显示在其下方的内容。 |
+| `className`     | `string`                                     | -           | 附加的类名。 |
+
+### MarkdownProvider
+
+接受 `components`、`remarkPlugins`、`rehypePlugins`、`citations` 和 `blockTrailer`。其中的 `Markdown` 可以在此基础上再加自己的设置。

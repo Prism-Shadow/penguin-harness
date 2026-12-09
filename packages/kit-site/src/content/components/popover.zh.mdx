@@ -1,0 +1,84 @@
+---
+title: Popover
+description: Displays rich content in a portal, triggered by a button.
+descriptionZh: "由按钮触发、浮在页面上方展示丰富内容的弹出层。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/popover
+  api: https://base-ui.com/react/components/popover#api-reference
+---
+
+{/* en: sha256:a5e4c79fcf7f */}
+
+<ComponentPreview name="popover-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Popover>
+  <PopoverTrigger render={<Button variant="outline" />}>
+    Open Popover
+  </PopoverTrigger>
+  <PopoverContent>
+    <PopoverHeader>
+      <PopoverTitle>Title</PopoverTitle>
+      <PopoverDescription>Description text here.</PopoverDescription>
+    </PopoverHeader>
+  </PopoverContent>
+</Popover>
+```
+
+每个弹出层都要有名字：用 `PopoverTitle`；没有可见标题时，在 `PopoverContent` 上加 `aria-label`。
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `Popover`：
+
+```text
+Popover
+├── PopoverTrigger
+└── PopoverContent
+```
+
+## 基础 \{#basic\}
+
+一个带标题和描述的简单弹出层。
+
+<ComponentPreview name="popover-basic" />
+
+## 对齐 \{#align\}
+
+在 `PopoverContent` 上用 `align` prop 控制水平对齐。
+
+<ComponentPreview name="popover-alignments" />
+
+## 带表单 \{#with-form\}
+
+一个内含表单字段的弹出层。
+
+<ComponentPreview name="popover-form" />
+
+## 初始焦点 \{#initial-focus\}
+
+**这里与 shadcn/ui 不同**：内含 `Calendar` 的弹出层打开时，焦点落在选中的日期上，没有选中则落在今天，方向键马上就能用。其他弹出层聚焦第一个控件。要聚焦别的元素，给 `initialFocus` 传一个 ref；传 `false` 则焦点留在触发按钮上。
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Popover](https://base-ui.com/react/components/popover#api-reference) 文档。
