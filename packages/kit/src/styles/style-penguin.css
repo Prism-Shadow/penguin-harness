@@ -1595,9 +1595,10 @@
   /* Runs along the list's bottom edge under the active tab (2px beside it when vertical), inside
      the list's box so the sideways-scrolling list neither clips it nor scrolls vertically. It
      transitions its width (height when vertical): Base UI gives the tab size only in px, and a
-     2px bar's layout is cheap (DESIGN.md §Motion exceptions). */
+     2px bar's layout is cheap (DESIGN.md §Motion exceptions). It travels on the fast spatial
+     spring: it follows the selection rather than answering the click itself. */
   .pk-tabs-indicator {
-    @apply pointer-events-none absolute top-0 left-0 bg-foreground transition-[translate,width,height] duration-200 ease-out group-data-horizontal/tabs:h-0.5 group-data-horizontal/tabs:w-(--active-tab-width) group-data-horizontal/tabs:translate-x-(--active-tab-left) group-data-horizontal/tabs:top-auto group-data-horizontal/tabs:bottom-0 group-data-vertical/tabs:w-0.5 group-data-vertical/tabs:h-(--active-tab-height) group-data-vertical/tabs:translate-x-[calc(var(--active-tab-left)+var(--active-tab-width)+2px)] group-data-vertical/tabs:translate-y-(--active-tab-top);
+    @apply pointer-events-none absolute top-0 left-0 bg-foreground transition-[translate,width,height] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) group-data-horizontal/tabs:h-0.5 group-data-horizontal/tabs:w-(--active-tab-width) group-data-horizontal/tabs:translate-x-(--active-tab-left) group-data-horizontal/tabs:top-auto group-data-horizontal/tabs:bottom-0 group-data-vertical/tabs:w-0.5 group-data-vertical/tabs:h-(--active-tab-height) group-data-vertical/tabs:translate-x-[calc(var(--active-tab-left)+var(--active-tab-width)+2px)] group-data-vertical/tabs:translate-y-(--active-tab-top);
   }
 
   .pk-tabs-content {
