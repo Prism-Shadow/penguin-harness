@@ -3707,8 +3707,10 @@
       @apply me-2 size-3.5 translate-y-0.5 accent-primary;
     }
 
+    /* A chip of code moves to the next line whole; only one longer than the line wraps, inside
+       its own box. So 'penguin-kit' never splits at its hyphen. */
     & :where(:not(pre) > code:not([data-slot])) {
-      @apply rounded-sm bg-muted px-[0.3em] py-[0.15em] font-mono text-[0.875em] font-medium wrap-anywhere;
+      @apply inline-block max-w-full rounded-sm bg-muted px-[0.3em] py-[0.15em] align-baseline font-mono text-[0.875em] leading-snug font-medium wrap-anywhere;
     }
 
     & :where(hr) {
@@ -3831,8 +3833,9 @@
     @apply text-xs leading-snug text-muted-foreground;
   }
 
+  /* Moves to the next line whole; only a chip longer than the line wraps, inside its own box. */
   .pk-inline-code {
-    @apply rounded-sm bg-muted px-[0.3em] py-[0.15em] text-[0.875em] font-medium;
+    @apply inline-block max-w-full rounded-sm bg-muted px-[0.3em] py-[0.15em] align-baseline text-[0.875em] leading-snug font-medium;
   }
 
   /* MARK: Markdown */
