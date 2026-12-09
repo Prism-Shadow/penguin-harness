@@ -1,0 +1,55 @@
+---
+title: Clamped Text
+titleZh: 折叠文本
+description: Long text cut after a few lines, with Show more to read the rest.
+base: base
+component: true
+---
+
+<ComponentPreview name="clamped-text-demo" />
+
+`ClampedText` cuts long text after `lines` lines and puts "Show more" under it. The toggle shows only when the text is longer than that, and the text is measured again whenever its width changes, so a description that fits on a wide screen gets the toggle on a phone. The toggle tells screen readers whether the text is open with `aria-expanded`.
+
+For a single line that is cut with an ellipsis and shows in full on hover, use `truncate` with a `title` instead.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<ClampedText lines={3}>
+  <ClampedTextContent render={<p />}>{description}</ClampedTextContent>
+  <ClampedTextTrigger />
+</ClampedText>
+```
+
+## Text that fits
+
+When the text fits, the toggle is not rendered at all.
+
+<ComponentPreview name="clamped-text-short" />
+
+## API Reference
+
+### ClampedText
+
+| Prop               | Type                          | Default | Description                         |
+| ------------------ | ----------------------------- | ------- | ----------------------------------- |
+| `lines`            | `number`                      | `3`     | How many lines show while closed.   |
+| `expanded`         | `boolean`                     | -       | Whether the whole text shows.       |
+| `defaultExpanded`  | `boolean`                     | `false` | The starting state, uncontrolled.   |
+| `onExpandedChange` | `(expanded: boolean) => void` | -       | Called when the toggle is pressed.  |
+
+### ClampedTextContent
+
+The text, a `<div>`. Render it as another element with `render`, such as `render={<p />}`.
+
+### ClampedTextTrigger
+
+The toggle button. Without children it reads "Show more" and "Show less".

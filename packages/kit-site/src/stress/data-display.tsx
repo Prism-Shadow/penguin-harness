@@ -11,6 +11,9 @@ import {
   CitationSource,
   CitationTitle,
   CitationTrigger,
+  ClampedText,
+  ClampedTextContent,
+  ClampedTextTrigger,
   DescriptionList,
   DescriptionListDetails,
   DescriptionListItem,
@@ -80,7 +83,7 @@ import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from 
 
 export const meta: StressMeta = {
   title: { en: "Data display", zh: "数据展示" },
-  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card", "image", "stepper", "staged-progress", "toc", "sortable-list", "citation"],
+  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card", "image", "stepper", "staged-progress", "toc", "sortable-list", "citation", "clamped-text"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -694,6 +697,28 @@ function CitationSection() {
   )
 }
 
+/* MARK: Clamped Text */
+
+function ClampedTextSection() {
+  const { pick } = useStress()
+  const c = pick(tocCopy.normal, tocCopy.worst)
+  const text = [c.items[0], c.items[2], c.items[3], c.items[0], c.items[3]].join(" ")
+  return (
+    <Section id="clamped-text" title="Clamped Text">
+      <div className="grid gap-6 sm:grid-cols-2">
+        <ClampedText lines={2} className="min-w-0 text-sm">
+          <ClampedTextContent>{text}</ClampedTextContent>
+          <ClampedTextTrigger />
+        </ClampedText>
+        <ClampedText lines={1} defaultExpanded className="min-w-0 text-sm">
+          <ClampedTextContent>{text}</ClampedTextContent>
+          <ClampedTextTrigger />
+        </ClampedText>
+      </div>
+    </Section>
+  )
+}
+
 export default function DataDisplayStress() {
   return (
     <StressPage name="data-display" meta={meta}>
@@ -710,6 +735,7 @@ export default function DataDisplayStress() {
       <TocSection />
       <SortableListSection />
       <CitationSection />
+      <ClampedTextSection />
     </StressPage>
   )
 }

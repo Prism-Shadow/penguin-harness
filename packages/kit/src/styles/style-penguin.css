@@ -2611,4 +2611,18 @@
   .pk-citation-description {
     @apply text-muted-foreground text-xs leading-relaxed;
   }
+
+  /* MARK: Clamped Text */
+  .pk-clamped-text {
+    @apply gap-1;
+  }
+
+  .pk-clamped-text:not([data-expanded]) > .pk-clamped-text-content,
+  .pk-clamped-text-content[data-measuring] {
+    @apply overflow-hidden [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:var(--clamped-text-lines)];
+  }
+
+  .pk-clamped-text-trigger {
+    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring -mx-1 cursor-pointer rounded-sm px-1 text-xs font-medium outline-none focus-visible:ring-2;
+  }
 }

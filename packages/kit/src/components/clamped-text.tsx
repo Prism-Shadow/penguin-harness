@@ -1,0 +1,134 @@
+"use client"
+
+import * as React from "react"
+import { useRender } from "@base-ui/react/use-render"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useControllableState } from "../lib/controlled"
+import { cn } from "../lib/utils"
+import { useKitStrings } from "./kit-provider"
+
+type ClampedTextContextValue = {
+  lines: number
+  expanded: boolean
+  setExpanded: (next: boolean) => void
+  overflowing: boolean
+  setOverflowing: (next: boolean) => void
+  contentId: string
+}
+
+const ClampedTextContext = React.createContext<ClampedTextContextValue | null>(null)
+
+function useClampedText() {
+  const ctx = React.useContext(ClampedTextContext)
+  if (!ctx) throw new Error("ClampedText parts must be used inside <ClampedText>")
+  return ctx
+}
+
+/**
+ * Long text cut after a few lines, with "Show more" to read the rest. The toggle shows only when
+ * the text is longer than `lines`, and it is measured again as the width changes.
+ */
+function ClampedText({
+  lines = 3,
+  expanded: expandedProp,
+  defaultExpanded = false,
+  onExpandedChange,
+  className,
+  style,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** How many lines show while collapsed. */
+  lines?: number
+  expanded?: boolean
+  defaultExpanded?: boolean
+  onExpandedChange?: (expanded: boolean) => void
+}) {
+  const [expanded, setExpandedState] = useControllableState(expandedProp, defaultExpanded)
+  const [overflowing, setOverflowing] = React.useState(false)
+  const contentId = React.useId()
+  const setExpanded = React.useCallback(
+    (next: boolean) => {
+      setExpandedState(next)
+      onExpandedChange?.(next)
+    },
+    [setExpandedState, onExpandedChange]
+  )
+  return (
+    <ClampedTextContext.Provider value={{ lines, expanded, setExpanded, overflowing, setOverflowing, contentId }}>
+      <div
+        data-slot="clamped-text"
+        data-expanded={expanded ? "" : undefined}
+        className={cn("pk-clamped-text flex flex-col items-start", className)}
+        style={{ "--clamped-text-lines": lines, ...style } as React.CSSProperties}
+        {...props}
+      />
+    </ClampedTextContext.Provider>
+  )
+}
+
+/** The text. It accepts the props of a `<div>`; render it as a `<p>` with `render={<p />}`. */
+function ClampedTextContent({
+  className,
+  render,
+  ...props
+}: useRender.ComponentProps<"div">) {
+  const { expanded, setOverflowing, contentId } = useClampedText()
+  const ref = React.useRef<HTMLElement>(null)
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => {
+      if (expanded) {
+        // Measure as it would be collapsed: the toggle stays once the text is open.
+        el.dataset.measuring = ""
+        setOverflowing(el.scrollHeight > el.clientHeight + 1)
+        delete el.dataset.measuring
+      } else setOverflowing(el.scrollHeight > el.clientHeight + 1)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [expanded, setOverflowing])
+  return useRender({
+    defaultTagName: "div",
+    render,
+    ref,
+    props: mergeProps<"div">(
+      {
+        id: contentId,
+        "data-slot": "clamped-text-content",
+        className: cn("pk-clamped-text-content wrap-break-word", className),
+      } as React.ComponentProps<"div">,
+      props
+    ),
+  })
+}
+
+/**
+ * Shows or hides the rest. It renders nothing while the text fits. Without children it reads
+ * "Show more" and "Show less".
+ */
+function ClampedTextTrigger({ className, children, onClick, ...props }: React.ComponentProps<"button">) {
+  const t = useKitStrings()
+  const { expanded, setExpanded, overflowing, contentId } = useClampedText()
+  if (!overflowing) return null
+  return (
+    <button
+      type="button"
+      data-slot="clamped-text-trigger"
+      aria-expanded={expanded}
+      aria-controls={contentId}
+      className={cn("pk-clamped-text-trigger", className)}
+      onClick={(event) => {
+        onClick?.(event)
+        if (!event.defaultPrevented) setExpanded(!expanded)
+      }}
+      {...props}
+    >
+      {children ?? (expanded ? t.showLess : t.showMore)}
+    </button>
+  )
+}
+
+export { ClampedText, ClampedTextContent, ClampedTextTrigger }
