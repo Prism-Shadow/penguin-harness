@@ -346,7 +346,7 @@ The highlighter's colours are CSS variables, so code follows the color mode and 
 | `--code-tag`, `--code-constant` | Tags and types, constants and numbers |
 | `--code-inserted`, `--code-deleted`, `--code-warning` | A diff's inserted and deleted lines, warnings |
 
-Override them on any ancestor to recolour code. To highlight with your own Shiki instance (a Markdown pipeline, a server route), pass `penguinCodeTheme`, the kit's Shiki `ThemeRegistration`; its output uses the same variables:
+Override them on any ancestor to recolour code. To highlight with your own Shiki instance (a Markdown pipeline, a server route), pass `penguinCodeTheme`, the kit's Shiki `ThemeRegistration`; its output uses the same variables. Add `shiki` to your app at the kit's version (`^4.3.1`, see [Installation](/docs/installation#packages-you-import-yourself)), so the theme type matches:
 
 ```ts fragment
 import { createHighlighter } from "shiki"
