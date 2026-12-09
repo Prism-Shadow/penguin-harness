@@ -376,12 +376,12 @@ When to use which component and how a flow behaves (which surface, which notific
 <!-- generated:patterns -->
 ### General
 
-- **Surfaces** ([choosing-a-surface](references/patterns.md#surfaces)): The more of the page a surface covers, the more it costs the person.
+- **Surfaces** ([choosing-a-surface](references/patterns.md#surfaces)): Open things where they cover the least of the page.
 - **Notifications** ([notification-hierarchy](references/patterns.md#notifications)): Interrupt only as much as the message is worth.
 
 ### Agent
 
-- **Tool approval** ([tool-approval](references/patterns.md#tool-approval)): Ask for no more trust than the command needs.
+- **Tool approval** ([tool-approval](references/patterns.md#tool-approval)): Allow what this one command needs, and nothing more.
 <!-- /generated:patterns -->
 
 ## References

@@ -43,7 +43,7 @@ The page for people shows the pattern first and keeps the rest short (DESIGN.md 
 
 ## Surfaces
 
-Group: General. The more of the page a surface covers, the more it costs the person.
+Group: General. Open things where they cover the least of the page.
 
 ### Guidelines
 
@@ -303,7 +303,7 @@ Rules for every type:
 
 ## Tool approval
 
-Group: Agent. Ask for no more trust than the command needs.
+Group: Agent. Allow what this one command needs, and nothing more.
 
 1. Command
 2. Scope
