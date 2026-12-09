@@ -381,6 +381,10 @@ When to use which component and how a flow behaves (which surface, which notific
 ### General
 
 - **Notification hierarchy: toast, banner, inline, callout, dialog** ([notification-hierarchy](references/patterns.md#notification-hierarchy-toast-banner-inline-callout-dialog)): Which surface a message takes, how long it stays and what it may ask of the person, from saying nothing to stopping the page.
+
+### Agent
+
+- **Tool approval and permission scopes** ([tool-approval](references/patterns.md#tool-approval-and-permission-scopes)): How an agent asks before it runs a tool, how far an approval reaches, and how the rules it saves are shown, matched and taken back.
 <!-- /generated:patterns -->
 
 ## References
