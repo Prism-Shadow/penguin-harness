@@ -11,8 +11,7 @@ export function CitationDemo() {
   return (
     <p className="max-w-md text-sm leading-6">
       Emperor penguins breed in the coldest months, and the males keep the egg warm on their feet
-      for about two months
-      <Citation index={1} href="https://en.wikipedia.org/wiki/Emperor_penguin">
+      for about two months<Citation index={1} href="https://en.wikipedia.org/wiki/Emperor_penguin">
         <CitationTrigger />
         <CitationContent>
           <CitationSource />
@@ -23,15 +22,14 @@ export function CitationDemo() {
           </CitationDescription>
         </CitationContent>
       </Citation>
-      . Colonies huddle to save heat
-      <Citation index={2} href="https://www.antarctica.gov.au/about-antarctica/animals/penguins/">
+      {". Colonies huddle to save heat"}<Citation index={2} href="https://www.antarctica.gov.au/about-antarctica/animals/penguins/">
         <CitationTrigger />
         <CitationContent>
           <CitationSource>Australian Antarctic Program</CitationSource>
           <CitationTitle>Penguins</CitationTitle>
         </CitationContent>
       </Citation>
-      .
+      {"."}
     </p>
   )
 }

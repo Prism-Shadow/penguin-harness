@@ -3553,7 +3553,7 @@
   /* MARK: Citation */
   /* A small numbered chip riding the text; it never changes the line's height. */
   .pk-citation-trigger {
-    @apply bg-muted text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-ring mx-0.5 h-4 min-w-4 cursor-pointer rounded-sm px-1 text-[10px] leading-none font-medium tabular-nums outline-none focus-visible:ring-2;
+    @apply bg-muted text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-ring ms-0.5 h-4 min-w-4 cursor-pointer rounded-sm px-1 text-[10px] leading-none font-medium tabular-nums outline-none focus-visible:ring-2;
   }
 
   .pk-citation-content {
