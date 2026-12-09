@@ -1444,6 +1444,22 @@ export const zh = {
     windowFullScreen: "全屏打开",
     /** A system app's full page: its way out, back to the app's window where the page is now. */
     exitToWindow: "退出全页模式（回到应用窗口）",
+    /** The "Remote machine apps" folder: the other machines' apps, read only once it is opened. */
+    remoteFolder: "远程机器应用",
+    remoteFolderTip: (machines: number) => `远程机器应用，${machines} 台机器，打开后读取`,
+    /** A machine's section in the remote folder when it shows no apps, and why. */
+    remoteOffline: "未连接",
+    remoteFailed: "读取失败",
+    remoteEmpty: "没有应用",
+    /** The search box over the grid: it filters by name, across folders. */
+    searchLabel: "搜索应用",
+    searchPlaceholder: "搜索应用",
+    searchResults: "搜索结果",
+    searchEmpty: "没有匹配的应用",
+    /** The row of the apps opened last, over the grid. */
+    recent: "最近使用",
+    /** The grid's own section, under the recent row. */
+    allApps: "全部应用",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) => `暂时无法连接：${names}。已缓存的内容仍可查看。`,
     /**

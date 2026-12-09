@@ -1334,6 +1334,23 @@ export const en: Strings = {
     windowClose: "Close",
     windowFullScreen: "Open full screen",
     exitToWindow: "Exit full page (back to the app window)",
+    /** The "Remote machine apps" folder: the other machines' apps, read only once it is opened. */
+    remoteFolder: "Remote machine apps",
+    remoteFolderTip: (machines: number) =>
+      `Remote machine apps, ${machines} ${machines === 1 ? "machine" : "machines"}, read when opened`,
+    /** A machine's section in the remote folder when it shows no apps, and why. */
+    remoteOffline: "Not connected",
+    remoteFailed: "Could not be read",
+    remoteEmpty: "No apps",
+    /** The search box over the grid: it filters by name, across folders. */
+    searchLabel: "Search apps",
+    searchPlaceholder: "Search apps",
+    searchResults: "Search results",
+    searchEmpty: "No matching apps",
+    /** The row of the apps opened last, over the grid. */
+    recent: "Recently used",
+    /** The grid's own section, under the recent row. */
+    allApps: "All apps",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) =>
       `Currently unreachable: ${names}. Cached items are still visible.`,

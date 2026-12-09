@@ -178,8 +178,14 @@ export function AppTile({
   menuItems,
   onOpen,
   note = null,
+  copy = false,
 }: {
   app: GridApp;
+  /**
+   * A second tile of an app the grid also shows (the recently used row): it carries no trigger id
+   * and names its app in `data-app-copy`, so focus and lookups by the app's key find the grid's.
+   */
+  copy?: boolean;
   owner?: TileOwner | undefined;
   /** In an open folder, where its icon travels from the folder's preview of it. */
   inFolder: boolean;
@@ -187,7 +193,8 @@ export function AppTile({
   title: string;
   /** What is waiting on the app's page (a system app's trail), for its dot; null for none. */
   note?: string | null;
-  drag: TileDragProps;
+  /** How it drags; none for a tile outside the arrangement (a machine's, a search result). */
+  drag?: TileDragProps | undefined;
   mark: TileMark;
   /** This tile is the one being dragged. */
   lifted: boolean;
@@ -235,7 +242,8 @@ export function AppTile({
   return (
     <li
       className="relative"
-      data-app={app.id}
+      data-app={copy ? undefined : app.id}
+      data-app-copy={copy ? app.id : undefined}
       data-build={shortcut.build}
       data-drop={mark ?? undefined}
       {...drag}
@@ -246,7 +254,7 @@ export function AppTile({
           <LaunchTile
             ref={target.ref}
             {...target.props}
-            id={appTriggerId(app.id)}
+            id={copy ? undefined : appTriggerId(app.id)}
             aria-label={name}
             aria-disabled={closed || undefined}
             data-tooltip={tip}
