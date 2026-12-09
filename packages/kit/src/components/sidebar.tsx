@@ -46,6 +46,13 @@ type SidebarContextProps = {
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
 
+/**
+ * The mobile sheet is portaled out of the provider's element, so it cannot inherit a
+ * `--sidebar-width-mobile` set in the provider's `style`. The provider passes that value down here
+ * instead; without one the sheet falls back to the variable on :root, then to 18rem.
+ */
+const SidebarMobileWidthContext = React.createContext<string | undefined>(undefined)
+
 function useSidebar() {
   const context = React.useContext(SidebarContext)
   if (!context) {
@@ -90,6 +97,7 @@ function SidebarProvider({
   defaultOpen = true,
   open: openProp,
   onOpenChange: setOpenProp,
+  keyboardShortcut = SIDEBAR_KEYBOARD_SHORTCUT,
   className,
   style,
   children,
@@ -98,6 +106,8 @@ function SidebarProvider({
   defaultOpen?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  /** The key that toggles the sidebar with Cmd (macOS) or Ctrl. `false` turns the shortcut off. */
+  keyboardShortcut?: string | false
 }) {
   const isMobile = useIsMobile()
   const [openMobile, setOpenMobile] = React.useState(false)
@@ -130,9 +140,12 @@ function SidebarProvider({
 
   // Adds a keyboard shortcut to toggle the sidebar.
   React.useEffect(() => {
+    if (keyboardShortcut === false) return
     const handleKeyDown = (event: KeyboardEvent) => {
       if (
-        event.key === SIDEBAR_KEYBOARD_SHORTCUT &&
+        // Autofill fires keydown events without a key.
+        typeof event.key === "string" &&
+        event.key.toLowerCase() === keyboardShortcut.toLowerCase() &&
         (event.metaKey || event.ctrlKey)
       ) {
         event.preventDefault()
@@ -142,7 +155,7 @@ function SidebarProvider({
 
     window.addEventListener("keydown", handleKeyDown)
     return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [toggleSidebar])
+  }, [toggleSidebar, keyboardShortcut])
 
   // We add a state so that we can do data-state="expanded" or "collapsed".
   // This makes it easier to style the sidebar with Tailwind classes.
@@ -161,25 +174,33 @@ function SidebarProvider({
     [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
   )
 
+  const mobileWidth = (style as Record<string, unknown> | undefined)?.[
+    "--sidebar-width-mobile"
+  ]
+
   return (
     <SidebarContext.Provider value={contextValue}>
-      <div
-        data-slot="sidebar-wrapper"
-        style={
-          {
-            "--sidebar-width": SIDEBAR_WIDTH,
-            "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
-            ...style,
-          } as React.CSSProperties
-        }
-        className={cn(
-          "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar",
-          className
-        )}
-        {...props}
+      <SidebarMobileWidthContext.Provider
+        value={mobileWidth == null ? undefined : String(mobileWidth)}
       >
-        {children}
-      </div>
+        <div
+          data-slot="sidebar-wrapper"
+          style={
+            {
+              "--sidebar-width": SIDEBAR_WIDTH,
+              "--sidebar-width-icon": SIDEBAR_WIDTH_ICON,
+              ...style,
+            } as React.CSSProperties
+          }
+          className={cn(
+            "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar",
+            className
+          )}
+          {...props}
+        >
+          {children}
+        </div>
+      </SidebarMobileWidthContext.Provider>
     </SidebarContext.Provider>
   )
 }
@@ -199,6 +220,7 @@ function Sidebar({
 }) {
   const t = useKitStrings()
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const mobileWidth = React.useContext(SidebarMobileWidthContext)
 
   if (collapsible === "none") {
     return (
@@ -227,7 +249,8 @@ function Sidebar({
           className="w-(--sidebar-width) bg-sidebar p-0 text-sidebar-foreground [&>button]:hidden"
           style={
             {
-              "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
+              "--sidebar-width":
+                mobileWidth ?? `var(--sidebar-width-mobile, ${SIDEBAR_WIDTH_MOBILE})`,
             } as React.CSSProperties
           }
           side={side}

@@ -170,10 +170,11 @@ The `SidebarProvider` component is used to provide the sidebar context to the `S
 | `defaultOpen`  | `boolean`                 | Default open state of the sidebar.           |
 | `open`         | `boolean`                 | Open state of the sidebar (controlled).      |
 | `onOpenChange` | `(open: boolean) => void` | Sets open state of the sidebar (controlled). |
+| `keyboardShortcut` | `string \| false` | Key that toggles the sidebar with `Cmd` or `Ctrl`. Defaults to `"b"`; `false` turns it off. |
 
 ### Width
 
-The sidebar is `16rem` wide, and `3rem` when it collapses to icons. Set the `--sidebar-width` and `--sidebar-width-icon` CSS variables through the `style` prop of `SidebarProvider` to change them:
+The sidebar is `16rem` wide, `3rem` when it collapses to icons, and `18rem` as a sheet on mobile. Set the `--sidebar-width`, `--sidebar-width-icon` and `--sidebar-width-mobile` CSS variables through the `style` prop of `SidebarProvider` to change them:
 
 ```tsx showLineNumbers
 <SidebarProvider
@@ -181,6 +182,7 @@ The sidebar is `16rem` wide, and `3rem` when it collapses to icons. Set the `--s
     {
       "--sidebar-width": "20rem",
       "--sidebar-width-icon": "3.5rem",
+      "--sidebar-width-mobile": "20rem",
     } as React.CSSProperties
   }
 >
@@ -188,11 +190,17 @@ The sidebar is `16rem` wide, and `3rem` when it collapses to icons. Set the `--s
 </SidebarProvider>
 ```
 
-On mobile the sidebar opens as a sheet that is always `18rem` wide. The kit has no setting for it yet; shadcn/ui's `--sidebar-width-mobile` variable does nothing here.
+The mobile sheet renders outside the provider's element, so `SidebarProvider` hands it the `--sidebar-width-mobile` from its `style`. A `--sidebar-width-mobile` set on `:root` in your CSS works too.
 
 ### Keyboard Shortcut
 
-`Cmd+B` on Mac and `Ctrl+B` on Windows and Linux toggle the sidebar. The shortcut is fixed: the kit has no prop to change or turn it off.
+`Cmd+B` on Mac and `Ctrl+B` on Windows and Linux toggle the sidebar. Pass another key in `keyboardShortcut` to change it, or `false` to turn it off, for example when `Cmd+B` means bold in your editor:
+
+```tsx showLineNumbers
+<SidebarProvider keyboardShortcut="j">
+  <Sidebar />
+</SidebarProvider>
+```
 
 ## Sidebar
 
