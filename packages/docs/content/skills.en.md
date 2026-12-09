@@ -335,7 +335,7 @@ export class GoalPlugin {}
 export default { modules: [GoalPlugin] } satisfies Plugin;
 ```
 
-The build is the package's `build` script, `penguin-gen-ifaces --project tsconfig.json --out ifaces.json`: the generator ships with `@prismshadow/penguin-core`, which the package lists in its `devDependencies` beside `typescript`, and `ifaces.json` goes in its `files`. A plugin that carries only content has no code: the class has no body, and the package has no bundle and no entry point. Every value in the declaration is written out, because the server reads the table without running the package: the build refuses a constant, a spread or a computed value. After changing the declaration, build again.
+The build is the package's `build` script, `penguin-kit build --project tsconfig.json --out ifaces.json`: the generator ships with `@prismshadow/penguin-core`, which the package lists in its `devDependencies` beside `typescript`, and `ifaces.json` goes in its `files`. A plugin that carries only content has no code: the class has no body, and the package has no bundle and no entry point. Every value in the declaration is written out, because the server reads the table without running the package: the build refuses a constant, a spread or a computed value. After changing the declaration, build again.
 
 npm's fields:
 

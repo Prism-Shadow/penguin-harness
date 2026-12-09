@@ -109,7 +109,7 @@
     "@penguinharness/use-bento-slides": "workspace:*",
     "@prismshadow/a2ui": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
-    "@prismshadow/mmsp": "^0.5.12",
+    "@prismshadow/mmsp": "^0.5.13",
     "@prismshadow/penguin-core": "workspace:*",
     "@types/node": "^24.0.0",
     "@xterm/headless": "^5.5.0",

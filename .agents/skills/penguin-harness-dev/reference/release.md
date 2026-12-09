@@ -119,6 +119,37 @@ the build script, and `TERMINAL_GLIBC` in `packages/server/src/machines/diagnose
    `changelog/<version>/RELEASE.md` **out of the tag's own checkout** — a RELEASE.md added
    afterwards never reaches the Release page.
 
+## Keep the signed macOS build off the critical path
+
+The Apple-signed and notarized macOS build is the longest job in both runs that matter, and it runs
+twice per release: once on the `release/<version>` push (`desktop-build.yml`), once from the tag
+(`release.yml`). 0.2.20's tag run spent 75 minutes in it; 0.2.21's spent 78, inside a 4 h 54 min
+run — validate about 1 h 15 min, `Publish npm packages` 14 min, the signed macOS build 78 min, the
+`release` job 14 min, then the Docker image 80 min. What users wait for is the installers: the
+Release page, with every installer on it, appears when the `release` job ends (about 3 h 20 min
+into 0.2.21's run). The Docker image builds after that and delays nothing a desktop user sees, so
+its length is not worth optimising. Plan the day around the two signed builds:
+
+- **Before branching, check what the tag will need.** `node scripts/check-publishable.mjs
+  --registry --strict` passes (no npm name the release has never published), `npm view
+  @prismshadow/penguin-cli dist-tags.latest` shows the previous release, and the last nightly
+  `desktop-build.yml` run on `main` signed successfully. A nightly macOS job *cancelled* by a newer
+  push to `main` is not a signing failure; one that failed in a signing or notarization step is,
+  and it fails the release the same way.
+- **Push `release/<version>` once, complete.** Every push to `release/**` restarts the full signed
+  matrix, and the workflow has no path filter, so a prose-only follow-up costs another 75–80
+  minutes before the PR may merge. Finish the changelog fold, the version bump, `RELEASE.md`, the
+  release-notes entry and the blog post first; take the screenshots against a local build; then
+  push the branch. Push again only to fix something the matrix or `ci` found.
+- **Work while it signs.** Polish prose, review the blog pages, or prepare the next change during
+  the matrix; wait on the run with one long watcher (`gh run watch <id>`), not short polls.
+- **Tag as soon as the release PR merges**, on the merge commit. The tag run repeats the signed
+  build; nothing in it can be pre-warmed from the branch run.
+- **When a job fails, rerun only that job** (`gh run rerun <id> --failed`). npm publishing and the
+  OSS mirror are idempotent, and a re-run on the same tag skips what already exists. Re-running the
+  whole workflow repeats the signed build for nothing, and moving the tag is never an option (see
+  above).
+
 ## What changes
 
 | Path | Change |

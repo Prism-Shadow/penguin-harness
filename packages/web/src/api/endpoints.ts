@@ -3284,7 +3284,8 @@ export type InstallStage =
 /**
  * The same install as {@link installPlugin}, read as it arrives: the server answers a
  * `text/event-stream` that opens with `npm`, says the registry check, each source it tries and the
- * App's re-assembly as `stage` events, carries a channel's bytes on their way in as `download` events, and ends with
+ * App's re-assembly as `stage` events, carries a channel's bytes on their way in as `download` events, says
+ * what it does in the server's own words as `log` events (one `{ line }` each), and ends with
  * `result`, the finished list (a `ping` keeps a long install's stream alive). An `error` event
  * carries the status the JSON answer would have had, and is raised as an {@link ApiError} — a
  * stream that ends with no `result` is a lost connection.
@@ -3295,6 +3296,7 @@ export const installPluginStream = async (
   machineId: string | null,
   onProgress: InstallProgressListener,
   onStage?: (stage: InstallStage) => void,
+  onLog?: (line: string) => void,
 ): Promise<InstalledPluginsResponse> => {
   const response = await apiFetchStream(pluginsPath(projectId), {
     method: "POST",
@@ -3308,6 +3310,9 @@ export const installPluginStream = async (
       onProgress(progress.received, progress.total);
     } else if (event === "stage") {
       onStage?.(JSON.parse(data) as InstallStage);
+    } else if (event === "log") {
+      const said = JSON.parse(data) as { line?: unknown };
+      if (typeof said.line === "string") onLog?.(said.line);
     } else if (event === "error") {
       const failure = JSON.parse(data) as { status: number; code: string; message: string };
       throw new ApiError(failure.status, failure.code, failure.message);

@@ -1,13 +1,13 @@
-# 向后兼容：仍带 `cover` 的市场文档；未记录插件版本的 Agent 插件副本
+# 向后兼容：仍带 `cover` 的市场文档；未记录插件版本的 Agent 插件副本；未记录 `handoff` 的压缩
 
 - **Date:** 2026-12-08
 - **Type:** process
-- **Scope:** `core`, `server`, `web`, `landing`
-- **PR:** [#2073](https://github.com/Prism-Shadow/penguin-harness/pull/2073), [#2087](https://github.com/Prism-Shadow/penguin-harness/pull/2087)
+- **Scope:** `core`, `server`, `web`, `landing`, `trace`
+- **PR:** [#2073](https://github.com/Prism-Shadow/penguin-harness/pull/2073), [#2087](https://github.com/Prism-Shadow/penguin-harness/pull/2087), [#1950](https://github.com/Prism-Shadow/penguin-harness/pull/1950)
 
 [English](2026-12-08-backward-compatibility.md)
 
-本批次兼容两种旧形态，各有自己的生效范围与移除条件。
+本批次兼容三种旧形态，各有自己的生效范围与移除条件。
 
 ## 1. 仍带 `cover` 的市场文档（[#2073](https://github.com/Prism-Shadow/penguin-harness/pull/2073)）
 
@@ -44,3 +44,21 @@
 ### 何时可以移除
 
 没有需要移除的东西。字段只增不改，字段缺失是正常且永久的形态：手写的 Skill 或钩子包从来没有它。日后没有需要清理的兼容分支。
+
+## 3. 未记录 `handoff` 的压缩（[#1950](https://github.com/Prism-Shadow/penguin-harness/pull/1950)）
+
+### 兼容的旧形态
+
+`compaction_end.handoff` 出现之前写下的 Trace。压缩以哪种方式完成仍只由错误对决定，这样的记录读起来与原来相同。压缩行没有 `handoff` 时，Web App 的「交接说明」一节照旧从下一个上下文开头的文本推算。回放从不读取 `handoff`：重新打开待续的上下文时，其开头按本批次之前的方式重新生成，新旧 Trace 一致，因此只有一条回放路径，无需迁移。
+
+### 生效范围
+
+Web App 的流模型（`packages/web/src/lib/amsp/stream-model.ts`）中的压缩行。引擎与回放不需要兼容代码。
+
+### 用户是否需要操作
+
+不需要。
+
+### 何时可以移除
+
+1.0 时移除（兼容代码保留到下一个主版本）。移除后压缩行只从 `handoff` 读取交接说明，早于本批次的 Trace 显示的压缩行将不再有「交接说明」一节。回放是否改为读取 `handoff` 是另一项、以后再定的决定，不属于这次移除。
