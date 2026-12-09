@@ -13,6 +13,7 @@
  *   41 repeat     the same description on sibling cards or charts           warning
  */
 
+// <rules> (copied verbatim into the ai-slop scanner's copy-tells.mjs; check-copy.mjs fails if they differ)
 export const zhRe = /[㐀-鿿]/
 
 /** The language a string is written in: zh if it holds a CJK ideograph. */
@@ -147,5 +148,6 @@ export function partnerKeys(key) {
   if (/^(?:hint|help|note|info|tooltip|tip)$/.test(key)) return ["label", "title", "name"]
   const base = key.replace(/(?:Description|Desc|Subtitle|Lead|Intro|Hint|Help|Note|Caption|Info|Tooltip|Tip|Body)$/, "")
   if (!base || base === key) return []
-  return [base, `${base}Title`, `${base}Label`, `${base}Heading`, `${base}Name`]
+  return [base, `${base}Title`, `${base}Label`, `${base}Heading`]
 }
+// </rules>

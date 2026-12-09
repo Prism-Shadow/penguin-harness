@@ -248,7 +248,8 @@ function visibleText(el, tables, lang, sf, file) {
       else visit(n.expression)
       return
     }
-    if (ts.isJsxElement(n)) for (const c of n.children) visit(c)
+    // Text only a screen reader gets (sr-only) is not visible text.
+    if (ts.isJsxElement(n) && !/\bsr-only\b/.test(classOf(n))) for (const c of n.children) visit(c)
   }
   if (ts.isJsxElement(el)) for (const c of el.children) visit(c)
   return { text: parts.join(" ").replace(/\s+/g, " ").replace(/\s+([.,;:!?。，；：！？])/g, "$1").trim(), unresolved }
@@ -405,6 +406,21 @@ function checkMdx(file) {
 }
 
 // ---- run ---------------------------------------------------------------------------------------
+
+// The repo-wide ai-slop scanner carries a copy of the rules; it must not drift from this one.
+{
+  const block = (f) => {
+    const t = fs.readFileSync(f, "utf8")
+    const a = t.indexOf("// <rules>")
+    const b = t.indexOf("// </rules>")
+    return a >= 0 && b > a ? t.slice(a, b) : null
+  }
+  const tells = path.join(repo, ".agents/skills/penguin-harness-dev/reference/ai-slop/copy-tells.mjs")
+  if (fs.existsSync(tells) && block(tells) !== block(path.join(site, "scripts/lib/copy-rules.mjs"))) {
+    console.error(`check-copy: the rules in ${rel(tells)} differ from scripts/lib/copy-rules.mjs; copy the <rules> block over`)
+    process.exit(1)
+  }
+}
 
 // A probe first: with no violation of 37 left in the baseline, a broken detector would pass in
 // silence. Each line of PROBE marked `hit` must be reported, and nothing else.

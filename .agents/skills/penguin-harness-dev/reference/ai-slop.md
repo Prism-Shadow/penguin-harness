@@ -94,6 +94,13 @@ kit and its site that page wins.
 When an agent writes UI: write the title, the label and the action; add a description only if you
 can name which of scope / state / unit / constraint / consequence / decision it carries.
 
+The scanner carries these as tells 36–41, all warnings: 36 a description, hint or ⓘ that restates
+its title or label (word overlap in en, character bigrams in zh, escaped by a number, a unit or a
+constraint word), 37 a tooltip / `title` / `aria-label` equal to the element's text, 38 the
+openers above, 39 the length budget per kind, 40 a description on most rows or cards of a file,
+41 the same secondary text under several keys. For the kit and its site the AST version,
+`packages/kit-site/scripts/check-copy.mjs`, runs in the kit-site tests and fails on 37 and 38.
+
 ## How to check a change
 
 Read the diff once as a user would see it, against the six rules and the list above. Then run the
@@ -103,6 +110,7 @@ scanner over what you touched — it is dependency-free Node and never edits any
 node .agents/skills/penguin-harness-dev/reference/ai-slop/scan.mjs packages/web/src
 node .agents/skills/penguin-harness-dev/reference/ai-slop/scan.mjs packages/landing --only=14,15,29
 node .agents/skills/penguin-harness-dev/reference/ai-slop/scan.mjs <dir> --json   # for triage
+node .agents/skills/penguin-harness-dev/reference/ai-slop/scan.mjs packages/web/src --only=36,37,38,39,40,41
 ```
 
 Every hit is a lead, not a verdict: open the file and decide **slop vs. chosen**. A deliberate
@@ -126,5 +134,8 @@ still say `references/` and `scripts/` for their own layout; here they all sit i
 | `ai-slop/detection.md` | The patterns the scanner greps for, and their common false positives |
 | `ai-slop/fixes.md` | Before → after remediation per tell |
 | `ai-slop/scan.mjs` | The scanner (`--only`, `--skip`, `--exclude`, `--json`) |
+| `ai-slop/copy-tells.mjs` | Ours, not upstream: the copy tells 36–41 above, loaded by `scan.mjs` |
 
-To refresh from upstream, copy the same four files over and update the commit above.
+To refresh from upstream, copy the same four files over, update the commit above, and re-apply
+the local patch in `scan.mjs`: it loads `copy-tells.mjs`, runs a tell's `check(text, path)` where
+it has one, and prints a `warn` tell as `warn`.
