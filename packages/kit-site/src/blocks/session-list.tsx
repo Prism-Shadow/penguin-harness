@@ -97,8 +97,8 @@ const sessions: { group: "pinned" | "today" | "yesterday" | "earlier"; items: Se
   {
     group: "yesterday",
     items: [
-      { id: "s7", title: { en: "Bump Base UI to 1.6", zh: "把 Base UI 升级到 1.6" }, time: { en: "Yesterday", zh: "昨天" } },
-      { id: "s8", title: { en: "Answer the Telegram question about proxies", zh: "回复 Telegram 上关于代理的问题" }, time: { en: "Yesterday", zh: "昨天" }, channel: true },
+      { id: "s7", title: { en: "Bump Base UI to 1.6", zh: "把 Base UI 升级到 1.6" }, time: { en: "18:40", zh: "18:40" } },
+      { id: "s8", title: { en: "Answer the Telegram question about proxies", zh: "回复 Telegram 上关于代理的问题" }, time: { en: "16:05", zh: "16:05" }, channel: true },
     ],
   },
   {
