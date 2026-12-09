@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## Dialog
 
-A window overlaid on either the primary window or another dialog window, rendering the content underneath inert.
+A window over the page for one short task. The page behind waits until it closes.
 
 - Exports: `Dialog`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogPortal`, `DialogTitle`, `DialogTrigger`
 - Base UI: https://base-ui.com/react/components/dialog
@@ -393,7 +393,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
 ## Dropdown Menu
 
-Displays a menu to the user — such as a set of actions or functions — triggered by a button.
+A list of actions or options that opens from a button.
 
 - Exports: `DropdownMenu`, `DropdownMenuPortal`, `DropdownMenuTrigger`, `DropdownMenuContent`, `DropdownMenuGroup`, `DropdownMenuLabel`, `DropdownMenuItem`, `DropdownMenuCheckboxItem`, `DropdownMenuRadioGroup`, `DropdownMenuRadioItem`, `DropdownMenuSeparator`, `DropdownMenuShortcut`, `DropdownMenuSub`, `DropdownMenuSubTrigger`, `DropdownMenuSubContent`
 - Base UI: https://base-ui.com/react/components/menu
@@ -468,7 +468,7 @@ DropdownMenu
 
 ## Context Menu
 
-Displays a menu of actions triggered by a right click.
+The actions for what's under the pointer, opened with a right-click or a long press.
 
 - Exports: `ContextMenu`, `ContextMenuTrigger`, `ContextMenuContent`, `ContextMenuItem`, `ContextMenuCheckboxItem`, `ContextMenuRadioItem`, `ContextMenuLabel`, `ContextMenuSeparator`, `ContextMenuShortcut`, `ContextMenuGroup`, `ContextMenuPortal`, `ContextMenuSub`, `ContextMenuSubContent`, `ContextMenuSubTrigger`, `ContextMenuRadioGroup`
 - Base UI: https://base-ui.com/react/components/context-menu

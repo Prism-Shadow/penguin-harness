@@ -228,7 +228,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Segmented** ([segmented](references/forms.md#segmented)): A 2- to 5-way choice drawn as one control, with the chosen option raised.
 - **Tag Input** ([tag-input](references/forms.md#tag-input)): A text box that turns what is typed into removable tags.
 - **Hotkey Input** ([hotkey-input](references/forms.md#hotkey-input)): Records a keyboard shortcut and shows it as keycaps.
-- **Date Picker** ([date-picker](references/forms.md#date-picker)): A date picker component with range and presets.
+- **Date Picker** ([date-picker](references/forms.md#date-picker)): Picks a date, a range or a time in a field that opens a calendar.
 - **Calendar** ([calendar](references/forms.md#calendar)): Picks a date or a range from a month grid.
 - **Color Picker** ([color-picker](references/forms.md#color-picker)): Picks a color from an area, a hue slider, a hex box or preset swatches.
 - **Rating** ([rating](references/forms.md#rating)): A row of stars for a score, five by default.
@@ -280,15 +280,15 @@ Reference: [references/feedback.md](references/feedback.md)
 
 Reference: [references/overlays.md](references/overlays.md)
 
-- **Dialog** ([dialog](references/overlays.md#dialog)): A window overlaid on either the primary window or another dialog window, rendering the content underneath inert.
+- **Dialog** ([dialog](references/overlays.md#dialog)): A window over the page for one short task. The page behind waits until it closes.
 - **Alert Dialog** ([alert-dialog](references/overlays.md#alert-dialog)): A modal dialog that interrupts the user with important content and expects a response.
 - **Sheet** ([sheet](references/overlays.md#sheet)): Extends the Dialog component to display content that complements the main content of the screen.
 - **Drawer** ([drawer](references/overlays.md#drawer)): A panel that slides in from an edge of the screen and swipes away.
 - **Popover** ([popover](references/overlays.md#popover)): Displays rich content in a portal, triggered by a button.
 - **Hover Card** ([hover-card](references/overlays.md#hover-card)): For sighted users to preview content available behind a link.
 - **Tooltip** ([tooltip](references/overlays.md#tooltip)): A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.
-- **Dropdown Menu** ([dropdown-menu](references/overlays.md#dropdown-menu)): Displays a menu to the user — such as a set of actions or functions — triggered by a button.
-- **Context Menu** ([context-menu](references/overlays.md#context-menu)): Displays a menu of actions triggered by a right click.
+- **Dropdown Menu** ([dropdown-menu](references/overlays.md#dropdown-menu)): A list of actions or options that opens from a button.
+- **Context Menu** ([context-menu](references/overlays.md#context-menu)): The actions for what's under the pointer, opened with a right-click or a long press.
 - **Menubar** ([menubar](references/overlays.md#menubar)): A visually persistent menu common in desktop applications that provides quick access to a consistent set of commands.
 - **Command** ([command](references/overlays.md#command)): Command menu for search and quick actions.
 

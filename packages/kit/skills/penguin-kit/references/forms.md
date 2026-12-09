@@ -727,7 +727,7 @@ To show a saved shortcut in a menu or tooltip, use `formatHotkey(value)`.
 
 ## Date Picker
 
-A date picker component with range and presets.
+Picks a date, a range or a time in a field that opens a calendar.
 
 - Exports: `DatePicker`
 - Types: `DatePickerProps`, `DatePickerRange`
