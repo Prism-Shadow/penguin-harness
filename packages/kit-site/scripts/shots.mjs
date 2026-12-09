@@ -12,7 +12,8 @@
  * every stress page (src/stress, CJK and worst-case data for each component family); `home` is an alias of `/`. `--states` also
  * captures, for the page's first demo (or the home card wall), the keyboard focus ring on its first
  * enabled focusable control (`-focus`) and its first trigger that is not already active opened
- * (`-open`; tooltips are hovered, context menus right-clicked, a tab list switches to its next tab).
+ * (`-open`; tooltips are hovered, context menus right-clicked, a tab list switches to its next tab;
+ * with no trigger, a combobox input is opened with ArrowDown and a toggle is pressed).
  * Demos previewed in an iframe (sidebar-*) are driven inside the frame.
  * The site must be running (pnpm --filter @prismshadow/penguin-kit-site dev).
  */
@@ -223,13 +224,33 @@ try {
                     break;
                   }
                 }
-                if (trigger) {
-                  const slot = await trigger.getAttribute("data-slot");
+                // A combobox opens from its input (its trigger button is an input-group button), and
+                // a toggle has no popup: its "open" state is pressed.
+                let fallback = null;
+                if (!trigger) {
+                  const input = frame.locator(`${root} >> input[role=combobox]:visible`).first();
+                  const toggle = frame.locator(`${root} >> [data-slot=toggle]:not([data-pressed]):visible, [data-slot=toggle-group-item]:not([data-pressed]):visible`).first();
+                  if (await input.count()) fallback = { kind: "combobox", el: input };
+                  else if (await toggle.count()) fallback = { kind: "toggle", el: toggle };
+                }
+                if (trigger || fallback) {
+                  const slot = trigger ? await trigger.getAttribute("data-slot") : fallback.kind;
+                  // Wait for this trigger's own popup: the generic POPUP list also matches content
+                  // already on the page (card-content, tabs-content), which would not wait at all.
+                  // A popup the focus shot opened (a hover card opens on focus) must finish closing
+                  // first, or the wait below sees it on its way out.
+                  const own = slot.endsWith("-trigger") ? `[data-slot=${slot.replace(/-trigger$/, "-content")}]:visible` : null;
+                  if (own) await frame.locator(own).first().waitFor({ state: "hidden", timeout: 1500 }).catch(() => {});
                   if (slot === "tooltip-trigger" || slot === "hover-card-trigger") await trigger.hover();
                   else if (slot === "context-menu-trigger")
                     await trigger.click({ button: "right", timeout: 2000 }).catch(() => {});
+                  else if (slot === "combobox") {
+                    await fallback.el.click({ timeout: 2000 }).catch(() => {});
+                    await page.keyboard.press("ArrowDown");
+                  } else if (slot === "toggle") await fallback.el.click({ timeout: 2000 }).catch(() => {});
                   else await trigger.click({ timeout: 2000 }).catch(() => {});
-                  await frame.locator(POPUP).first().waitFor({ timeout: 2000 }).catch(() => {});
+                  if (own) await frame.locator(own).first().waitFor({ timeout: 2500 }).catch(() => {});
+                  else if (slot !== "toggle") await frame.locator(POPUP).first().waitFor({ timeout: 2000 }).catch(() => {});
                   await page.waitForTimeout(100);
                   await settle(page);
                   const openFile = path.join(dir, `${name}-open.png`);
