@@ -13,8 +13,8 @@ import {
 export default function HoverCardDemo() {
   return (
     <HoverCard>
-      <HoverCardTrigger render={<Button variant="link" />}>
-        Hover Here
+      <HoverCardTrigger render={<Button variant="link" className="underline" />}>
+        @nextjs
       </HoverCardTrigger>
       <HoverCardContent className="flex w-64 flex-col gap-0.5">
         <div className="font-semibold">@nextjs</div>

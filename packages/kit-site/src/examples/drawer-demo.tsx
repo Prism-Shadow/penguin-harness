@@ -84,8 +84,8 @@ export function DrawerDemo() {
       showSwipeHandle={isMobile}
       swipeDirection={isMobile ? "down" : "right"}
     >
-      <DrawerTrigger render={<Button variant="secondary" />}>
-        Open Drawer
+      <DrawerTrigger render={<Button variant="outline" />}>
+        Open drawer
       </DrawerTrigger>
       <DrawerContent>
         <DrawerHeader>
@@ -120,7 +120,7 @@ export function DrawerDemo() {
         </div>
         <DrawerFooter>
           <Button onClick={handleConfirm} className="h-[34px]">
-            Confirm Delivery Time
+            Confirm delivery time
           </Button>
           <DrawerClose render={<Button variant="outline" />}>
             Cancel

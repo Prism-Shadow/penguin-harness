@@ -21,7 +21,7 @@ export function DrawerNested() {
   return (
     <Drawer showSwipeHandle={isMobile} swipeDirection={swipeDirection}>
       <DrawerTrigger render={<Button variant="secondary" />}>
-        Open Drawer
+        Open drawer
       </DrawerTrigger>
       <DrawerContent>
         <DrawerHeader>

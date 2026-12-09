@@ -7,7 +7,7 @@ import {
 
 export function ToggleGroupDemo() {
   return (
-    <ToggleGroup variant="outline" multiple>
+    <ToggleGroup variant="outline" multiple defaultValue={["bold"]}>
       <ToggleGroupItem value="bold" aria-label="Toggle bold">
         <Bold />
       </ToggleGroupItem>
