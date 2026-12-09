@@ -1,131 +1,80 @@
 ---
-title: "Notification hierarchy: toast, banner, inline, callout, dialog"
-titleZh: 通知层级：Toast、横幅、内联提示、提示块、对话框
-description: Which surface a message takes, how long it stays and what it may ask of the person, from saying nothing to stopping the page.
-descriptionZh: 一条消息该用哪种形式、停留多久、能向用户要求什么：从什么都不说，到打断整个页面。
+title: Notifications
+titleZh: 通知
+description: Banner, callout, inline, toast or dialog. Interrupt only as much as the message is worth.
+descriptionZh: 横幅、提示块、内联提示、Toast 或对话框，打扰程度要和消息的分量相当。
+covers: Banner, callout, inline, toast, dialog
+coversZh: 横幅、提示块、内联提示、Toast、对话框
 group: general
 order: 1
 ---
 
-## Summary
+<Hero name="notification-hierarchy" />
 
-A message costs attention. The more it interrupts, the more it has to be worth, so match the surface to how much the person needs to know and how soon. From least to most disruptive: say nothing and let the result show; an inline message beside the thing it is about; a callout that is part of the page; a toast that comes and goes; a banner that stays until a condition clears; a dialog that stops everything until the person answers. Pick with the rules below, in order: the first one that matches decides.
+<Anatomy>
 
-<WhenToUse>
-<Use>
+1. Banner: a state that stays true until it clears.
+2. Callout: a note that is always true on this page.
+3. Inline: an error, under the field it is about.
+4. Toast: an action that finished, with Undo.
 
-- An action finished, failed or can be undone, and the person may not see it.
-- The product, a connection or a provider is in a state the person should know about.
-- A page needs a standing note, like a limit or a requirement.
+</Anatomy>
 
-</Use>
-<DontUse>
+## Guidelines
 
-- A tool call waits for the person's approval: that is a decision in the transcript, not a notification. See [Tool approval](/patterns/tool-approval).
-- You want a field's error: [Field](/docs/components/field) shows it under the field. Rule 2 says when.
+<Guidelines>
 
-</DontUse>
-</WhenToUse>
+- Put a state that stays true, like being offline, in a banner until it clears.
+- Show a field's error under the field, with how to fix it.
+- Use a toast for an action that finished out of view or can be undone.
+- Never stop the page with a dialog to say something worked.
+- Say what happened and what to do next; color goes on the icon only.
 
-## Components used
-
-<ComponentsUsed>
-
-- [Field](/docs/components/field): `FieldError` under the field that is wrong.
-- [Alert](/docs/components/alert): an inline message beside the thing it is about, or, with the default variant, a callout.
-- [Alert](/docs/components/alert#banner) as `AlertBanner`: a banner across the top of the area it affects.
-- [Toast](/docs/components/toast): `toast()`, `toast.success()`, `toast.error()` and their action.
-- [Alert Dialog](/docs/components/alert-dialog): the one message that blocks the page.
-
-</ComponentsUsed>
-
-## States
-
-The types, from least to most disruptive, and how long each stays.
-
-| Type | Raised by | Stays until | Close button | Actions |
-|---|---|---|---|---|
-| Nothing (announced only) | An action whose result is already visible | Not shown; read out once by a `role="status"` region | None | None |
-| Inline | A check on one part of the page | The problem is fixed | None | At most one, small |
-| Callout | The page itself | Always there | None | At most a link |
-| Toast | An action that finished out of view, or a background event | 5 s; 10 s with Undo; until closed for an error or any other action | Yes | One, two words at most |
-| Banner | A product, connection or provider state | The state clears | Only if it is purely informational | One |
-| Alert dialog | A decision needed before work continues | The person decides | No; Cancel does it | Cancel and one action |
-
-## Behaviour rules
-
-Pick the type with rules 1 to 7. The first rule that matches wins.
-
-1. If the result is already visible where the person is looking (the row is gone, the switch moved), add nothing to the screen. Announce it through a `role="status"` region. If the action can be undone, go to rule 6.
-2. If a form field is wrong, show the error under that field when the form is submitted. If the form has more than three errors, also put an alert at its top that lists them.
-3. If the person must decide before work continues, or the next step destroys data, use an **alert dialog**.
-4. If a state of the product stays true until something changes (offline, a provider down, a quota reached, read-only mode), use a **banner** at the top of the area it affects, under the header.
-5. If a problem or a result belongs to one part of the page that stays on screen, use an **inline** alert beside it.
-6. If an action finished out of view, can be undone, or a background job ended (an agent run finished while the person was in another session), use a **toast**.
-7. If it is guidance that is always true on this page, use a **callout**: an alert with the default variant, no close button and no action.
-
-Rules for every type:
-
-8. Say what happened and what to do next, without apologizing. An action keeps its verb: "Archive" leads to "Archived".
-9. A toast's title fits one line where it can and never runs past three. It has one action, with a label of two words at most. Detail goes behind the action (Details), not into the toast.
-10. A toast closes after 5 seconds, or 10 with Undo (`duration: 10000`). An error toast and a toast with any other action stay until closed (`duration: 0`). Every toast pauses while it is hovered or focused.
-11. Never put an error that needs a fix in one field, or a decision, in a toast: it disappears before the person can act on it.
-12. Never use a toast for a state that is still true. "You're offline" is a banner until the connection is back.
-13. Show one banner per area at a time. If two apply, show the more severe one.
-14. Don't stack the same message. If it is already showing, update it (pass the toast's `id`) instead of adding another.
-15. Status color goes on the icon only; the text stays ink. An error says "error" in words as well as in red.
-16. Never interrupt with a dialog for a success. A success with nothing to do next gets rule 1 or a toast.
-
-## Copy
-
-| Moment | en | zh |
-|---|---|---|
-| Archived, with undo | Archived `{name}` · Undo | 已归档`{name}` · 撤销 |
-| A background run finished | Run finished in `{session}` · Open | `{session}` 的运行已结束 · 打开 |
-| Couldn't save | Couldn't save the settings. Check your connection and try again. · Retry | 无法保存设置。请检查网络连接后重试。 · 重试 |
-| Offline banner | You're offline. Messages you send now are queued and sent when you reconnect. · Retry now | 你已离线。现在发送的消息会先排队，重新连接后再发出。 · 立即重试 |
-| Provider down banner | OpenRouter isn't responding. Sessions that use it are paused. | OpenRouter 没有响应，使用它的会话已暂停。 |
-| Field error | This key was revoked. Create a new one in the OpenRouter console and paste it here. | 这个密钥已被吊销。请在 OpenRouter 控制台新建一个，再粘贴到这里。 |
-| Callout | Sessions are kept for 30 days after they are archived. | 会话归档后保留 30 天。 |
+</Guidelines>
 
 ## Do and don't
 
 <DoDont>
-<Do example="pattern-notify-toast-undo">
+<Do art="notify-banner">
 
-Archiving is visible in the list, so the toast is only there to offer Undo, and stays 10 seconds to give time to use it (rules 6 and 10).
+The banner stays until the connection is back.
 
 </Do>
-<Dont example="pattern-notify-dialog-success">
+<Dont art="notify-toast-offline">
 
-Don't stop the page to say something worked. The person has to dismiss a dialog that tells them nothing they can act on (rule 16).
+The toast closes, and the person is still offline.
 
 </Dont>
-<Do example="pattern-notify-banner-offline">
+<Do art="notify-field-inline">
 
-Being offline stays true until the connection is back, so it is a banner at the top of the area it affects, with a way to retry (rule 4).
+The error sits under the field and says how to fix it.
 
 </Do>
-<Dont example="pattern-notify-toast-offline">
+<Dont art="notify-field-toast">
 
-Don't announce a lasting state in a toast. It closes after five seconds and the person is still offline, with nothing on screen to say so (rule 12).
+The toast names no field and gives no fix.
 
 </Dont>
-<Do example="pattern-notify-inline-error">
+<Do art="notify-toast-undo">
 
-Show a field's error under the field, with what went wrong and how to fix it (rule 2). Press Save to see it.
+The row is gone; the toast only offers Undo.
 
 </Do>
-<Dont example="pattern-notify-toast-field-error">
+<Dont art="notify-dialog-success">
 
-Don't report a field's error in a toast. It appears away from the field, doesn't say which field or why, and disappears before it can be fixed (rule 11).
+A dialog stops the page to say nothing new.
 
 </Dont>
 </DoDont>
 
-## References
+## Related
 
-- Carbon Design System, [Notifications](https://carbondesignsystem.com/patterns/notification-pattern/): the notification types, which ones persist and which close, one action of two words at most, and no automatic dismissal of critical messages.
-- GitHub Primer, [Notification messaging](https://primer.style/product/ui-patterns/notification-messaging/): the decision flow (is the success already evident? is it a form error?) and placing messages next to the action.
-- Atlassian Design System, [Designing messages](https://atlassian.design/foundations/content/designing-messages/): a message gives the reason and the next step.
-- WCAG 2.2, [Timing Adjustable](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html): content that closes on a timer can be paused.
+- [Alert](/docs/components/alert)
+- [Toast](/docs/components/toast)
+- [Field](/docs/components/field)
+- [Alert Dialog](/docs/components/alert-dialog)
+- [Surfaces](/patterns/choosing-a-surface)
+
+## Code
+
+<PatternCode example="pattern-notify-toast-undo" />

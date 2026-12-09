@@ -376,16 +376,15 @@ When to use which component and how a flow behaves (which surface, which notific
 <!-- generated:patterns -->
 ### Basics
 
-- **How to use patterns** ([how-to-use-patterns](references/patterns.md#how-to-use-patterns)): What a pattern page holds, in what order, and how a person or an agent applies one.
-- **Choosing a surface: inline, popover, sheet, dialog, page** ([choosing-a-surface](references/patterns.md#choosing-a-surface-inline-popover-sheet-dialog-page)): Where extra content and tasks open, from least to most disruptive, and how each surface opens, closes and moves focus.
+- **Surfaces** ([choosing-a-surface](references/patterns.md#surfaces)): Inline, popover, sheet, dialog or page. Pick the least disruptive one that fits.
 
 ### General
 
-- **Notification hierarchy: toast, banner, inline, callout, dialog** ([notification-hierarchy](references/patterns.md#notification-hierarchy-toast-banner-inline-callout-dialog)): Which surface a message takes, how long it stays and what it may ask of the person, from saying nothing to stopping the page.
+- **Notifications** ([notification-hierarchy](references/patterns.md#notifications)): Banner, callout, inline, toast or dialog. Interrupt only as much as the message is worth.
 
 ### Agent
 
-- **Tool approval and permission scopes** ([tool-approval](references/patterns.md#tool-approval-and-permission-scopes)): How an agent asks before it runs a tool, how far an approval reaches, and how the rules it saves are shown, matched and taken back.
+- **Tool approval** ([tool-approval](references/patterns.md#tool-approval)): Ask before an agent runs a tool, show the exact command, and start at the narrowest scope.
 <!-- /generated:patterns -->
 
 ## References
