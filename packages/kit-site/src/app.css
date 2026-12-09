@@ -200,13 +200,17 @@
   /* Pattern pages (src/site/pattern-template.tsx). The anatomy list under the hero carries the
      same numbered pins as the hero (Pin in src/site/pattern-art.tsx), in two columns from sm. */
   .kit-anatomy > ol {
-    /* Two columns read down, then across: 1 2 3 | 4 5. */
-    @apply list-none gap-x-6 p-0 text-sm sm:columns-2;
+    /* Two columns read down, then across: 1 2 3 | 4 5. A grid, not CSS columns, which split a
+       numbered badge across the column break. */
+    @apply grid list-none grid-cols-1 gap-x-6 gap-y-2 p-0 text-sm sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-2;
     counter-reset: pin;
   }
   .kit-anatomy > ol > li {
-    @apply relative mb-2 break-inside-avoid pl-7 text-pretty;
+    @apply relative pl-7 text-pretty;
     counter-increment: pin;
+  }
+  .kit-anatomy > ol:has(> li:nth-child(5)) {
+    @apply sm:grid-rows-3;
   }
   .kit-anatomy > ol > li::before {
     content: counter(pin);

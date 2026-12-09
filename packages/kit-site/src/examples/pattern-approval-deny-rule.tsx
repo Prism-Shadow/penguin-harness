@@ -1,4 +1,3 @@
-import { CircleSlashIcon } from "lucide-react"
 
 import {
   PermissionRule,
@@ -35,8 +34,7 @@ export function PatternApprovalDenyRule() {
           <ToolInput input={{ command: "git push --force origin main" }} />
         </ToolContent>
       </Tool>
-      <p className="text-muted-foreground flex items-center gap-2 text-sm">
-        <CircleSlashIcon aria-hidden="true" className="size-4 shrink-0" />
+      <p className="text-muted-foreground pl-6 text-sm text-pretty">
         <span>
           Blocked by <code className="font-mono">Bash(git push --force *)</code>. You weren’t asked.
         </span>

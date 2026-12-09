@@ -106,7 +106,7 @@ const floating = "bg-popover text-popover-foreground ring-foreground/10 dark:rin
 const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 dark:ring-foreground/20 ring-1"
 // The kit's overlay is a light veil that reads in a full window; at the size of a picture it
 // vanishes in dark mode, so the pictures darken it there.
-const scrim = "bg-overlay dark:bg-black/55 absolute inset-0"
+const scrim = "bg-black/25 dark:bg-black/65 absolute inset-0"
 
 /* -------------------------------------------------------------------------------------------- */
 /* Surfaces                                                                                      */
@@ -429,7 +429,12 @@ const art: Record<string, () => React.ReactNode> = {
         <Alert variant="destructive">
           <OctagonXIcon />
           <AlertTitle>{t("The run failed", "运行失败")}</AlertTitle>
-          <AlertDescription>{t("npm test exited with code 1.", "npm test 以退出码 1 结束。")}</AlertDescription>
+          <AlertDescription>
+            <span>
+              <code className="font-mono">npm test</code>
+              {t(" exited with code 1.", " 以退出码 1 结束。")}
+            </span>
+          </AlertDescription>
         </Alert>
         <span className="text-muted-foreground flex items-center gap-1">
           <ChevronDownIcon aria-hidden="true" className="size-3.5" />
@@ -634,9 +639,9 @@ function NotificationsHero() {
           </div>
         </div>
       </div>
-      <div className="relative mt-4 flex justify-end">
-        <StaticToast className="w-full sm:w-80" title={t("Archived “Refactor auth”", "已归档「重构认证」")} action={t("Undo", "撤销")} />
-        <Pin n={4} className="top-1/2 -left-8 -translate-y-1/2" />
+      <div className="mt-4 flex items-center justify-end gap-2">
+        <Pin n={4} className="static -ml-8 sm:ml-0" />
+        <StaticToast className="min-w-0 flex-1 sm:w-80 sm:flex-none" title={t("Archived “Refactor auth”", "已归档「重构认证」")} action={t("Undo", "撤销")} />
       </div>
     </div>
   )
