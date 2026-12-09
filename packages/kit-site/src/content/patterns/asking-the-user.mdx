@@ -1,0 +1,69 @@
+---
+title: "Asking the user"
+titleZh: "向用户提问"
+description: "Ask only what blocks the work, as choices the agent can act on."
+descriptionZh: "只问卡住工作的问题，并给出 Agent 能直接照做的选项。"
+covers: "Clarifying questions, choices, skip"
+coversZh: "澄清问题、选项、跳过"
+group: agent
+order: 16
+---
+
+<Hero name="asking-the-user" />
+
+<Anatomy>
+
+1. Why it blocks the work
+2. Choices, the likely one first
+3. Room for another answer
+4. What skipping does
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Ask only when the work can’t go on without the answer.
+- Say why it blocks, in one line under the question.
+- Offer the likely answers as choices, the most likely first, with room for another.
+- Say what the agent will do if the person skips.
+- Ask in the conversation, never in a dialog over it.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="ask-choices">
+
+One click answers it.
+
+</Do>
+<Dont art="ask-open">
+
+The person has to write the answer from nothing.
+
+</Dont>
+<Do art="ask-inline">
+
+The person can scroll up to check before answering.
+
+</Do>
+<Dont art="ask-dialog">
+
+The dialog hides the conversation the question is about.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Questionnaire](/docs/components/questionnaire)
+- [Suggestions](/docs/components/suggestions)
+- [Tool approval](/patterns/tool-approval)
+- [Surfaces](/patterns/choosing-a-surface)
+
+## Code
+
+<PatternCode example="pattern-asking" label="The question with choices" />
