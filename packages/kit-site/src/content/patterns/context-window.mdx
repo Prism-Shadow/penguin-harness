@@ -1,0 +1,69 @@
+---
+title: "Context window"
+titleZh: "上下文窗口"
+description: "Warn before the window fills, and say what a compaction dropped."
+descriptionZh: "窗口快满时提前提醒，压缩后说明丢掉了什么。"
+covers: "Meter, compaction, pinned context"
+coversZh: "用量指示、压缩、固定的上下文"
+group: agent
+order: 10
+---
+
+<Hero name="context-window" />
+
+## Guidelines
+
+<Guidelines>
+
+- Show how full the window is beside the composer, orange from 80%.
+- Leave a line where the context was compacted, with its size before and after.
+- List what the compaction dropped, so the person knows what to give back.
+- Let the person pin files and instructions that must survive a compaction.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="context-meter-warns">
+
+The person sees the window filling while there’s still room.
+
+</Do>
+<Dont art="context-limit-error">
+
+The first sign is an error, after the turn is lost.
+
+</Dont>
+<Do art="context-compaction-listed">
+
+The person sees the `npm test` output is gone.
+
+</Do>
+<Dont art="context-compaction-silent">
+
+Nothing says what the agent no longer sees.
+
+</Dont>
+<Do art="context-pinned">
+
+`AGENTS.md` comes through word for word, so the agent still runs `pnpm test`.
+
+</Do>
+<Dont art="context-rules-summarized">
+
+`AGENTS.md` was summarized, and the agent now runs `npm test`.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Context](/docs/components/context)
+- [Compaction](/docs/components/compaction)
+- [Trace](/docs/components/trace)
+- [Sub-agents](/patterns/subagents)
+
+## Code
+
+<PatternCode example="pattern-context-compaction" label="The meter and the compaction line" />
