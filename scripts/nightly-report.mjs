@@ -244,7 +244,8 @@ function main(env) {
       try {
         excerpts[job.id] = errorLines(jobLog(repo, job.id));
       } catch (err) {
-        const reason = String(err.stderr || err.message).trim().split("\n")[0];
+        const detail = err.stderr || err.message;
+        const reason = String(detail).trim().split("\n")[0];
         excerpts[job.id] = [`(log unavailable: ${reason})`];
       }
     }
