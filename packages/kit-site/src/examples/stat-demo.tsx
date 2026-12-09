@@ -11,7 +11,7 @@ import {
 
 export function StatDemo() {
   return (
-    <StatGroup className="w-full max-w-xl">
+    <StatGroup className="w-full max-w-2xl">
       <Stat variant="outline">
         <StatLabel>
           <MessageSquareIcon />
