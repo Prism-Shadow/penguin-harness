@@ -175,6 +175,17 @@ export async function loadHighlighter(language: string) {
   }
 
   return {
+    // Returns the raw tokens of each line (content, colour as a CSS variable,
+    // and shiki's font-style flags: 1 italic, 2 bold), for a surface that
+    // places them itself (a diff's changed words, an editor's decorations).
+    tokenize(code: string): { content: string; color?: string; fontStyle?: number }[][] {
+      if (lang === "ansi") {
+        return code.split("\n").flatMap(
+          (line) => shiki.codeToTokens(line, { lang, theme: "penguin" }).tokens
+        )
+      }
+      return shiki.codeToTokens(code, { lang, theme: "penguin" }).tokens
+    },
     // Returns one React node per line, and the grammar state after the last
     // line. Pass that state back to continue where the code left off.
     highlight(code: string, state?: GrammarState) {

@@ -98,6 +98,8 @@ interface KitStrings {
   expandText: string
   collapseText: string
   matchCase: string
+  /** Diff: two identical texts. */
+  noChanges: string
 }
 
 type KitLocale = "en" | "zh"
@@ -171,6 +173,7 @@ const en: KitStrings = {
   expandText: "Expand",
   collapseText: "Collapse",
   matchCase: "Match case",
+  noChanges: "No changes",
 }
 
 const zh: KitStrings = {
@@ -242,6 +245,7 @@ const zh: KitStrings = {
   expandText: "展开",
   collapseText: "收起",
   matchCase: "区分大小写",
+  noChanges: "没有改动",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

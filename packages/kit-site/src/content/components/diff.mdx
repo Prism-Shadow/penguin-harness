@@ -1,0 +1,143 @@
+---
+title: Diff
+description: Shows the difference between two versions of a file, or a patch, with highlighting and changed words marked.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="diff-demo"
+  previewClassName="h-auto"
+/>
+
+`Diff` shows what an agent changed: two versions of a file, or a unified patch from `git diff`. Lines are highlighted with the same theme as [Code Block](/docs/components/code-block), and in each edited line the words that changed are marked, so a one-character fix is found at a glance.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Diff,
+  DiffActions,
+  DiffContent,
+  DiffHeader,
+  DiffStat,
+  DiffTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Diff before={oldText} after={newText} language="ts">
+  <DiffHeader>
+    <DiffTitle>src/approvals.ts</DiffTitle>
+    <DiffStat />
+  </DiffHeader>
+  <DiffContent />
+</Diff>
+```
+
+## Composition
+
+```text
+Diff
+├── DiffHeader
+│   ├── DiffTitle
+│   ├── DiffStat
+│   └── DiffActions
+└── DiffContent
+```
+
+## Features
+
+- **It diffs in proportion to the change.** The line diff is Myers' algorithm over the lines between the common head and tail, so a small edit to a long file is cheap. Past 1,000 changed lines the middle is shown as replaced outright.
+- **It marks changed words.** A removed line and the added line paired with it mark the words that differ. Chinese is compared character by character. When the two lines share less than 40%, nothing is marked: the whole line changed.
+- **It folds unchanged lines.** Three lines of context stay around each change; the rest fold into a row that says how many lines it hides.
+- **It never relies on colour.** Every changed line carries a `+` or `−` sign as well as its tint.
+
+## Examples
+
+### Split
+
+`view="split"` puts the old file on the left and the new on the right. Long lines wrap so both sides fit.
+
+<ComponentPreview
+  name="diff-split"
+  previewClassName="h-auto"
+/>
+
+### Patch
+
+Pass `patch` instead of `before` and `after` to show a unified diff as given. Each hunk keeps its `@@` header, and file headers are dropped.
+
+<ComponentPreview
+  name="diff-patch"
+  previewClassName="h-auto"
+/>
+
+### Wrap
+
+Add `wrap` to `DiffContent` to wrap long lines instead of scrolling sideways, for prose or a minified file.
+
+<ComponentPreview
+  name="diff-wrap"
+  previewClassName="h-auto"
+/>
+
+### Stat
+
+`DiffStat` inside `Diff` counts its diff. Outside, pass `added` and `removed`, for a list of changed files or a pull request row.
+
+<ComponentPreview
+  name="diff-stat"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+- `DiffContent` is focusable while it scrolls, so it can be scrolled by keyboard.
+- Line numbers are hidden from screen readers and left out of a selection.
+- `DiffStat` is read as one phrase: "3 added, 2 removed".
+- The content is always `dir="ltr"`, as code is.
+
+## API Reference
+
+### Diff
+
+The root. It computes the diff and holds the surface.
+
+| Prop       | Type     | Default | Description                                                         |
+| ---------- | -------- | ------- | ------------------------------------------------------------------- |
+| `before`   | `string` | -       | The old text.                                                       |
+| `after`    | `string` | -       | The new text.                                                       |
+| `patch`    | `string` | -       | A unified patch, shown as given, instead of `before` and `after`.   |
+| `language` | `string` | -       | A language from the highlighter's list. Plain text without one.     |
+| `context`  | `number` | `3`     | Unchanged lines kept around each change.                            |
+
+### DiffHeader
+
+A row above the lines for the title, the stat and actions.
+
+### DiffTitle
+
+The file path or a label. It truncates, with the full text as a title.
+
+### DiffActions
+
+Holds buttons at the end of the header.
+
+### DiffStat
+
+| Prop      | Type     | Default | Description                                         |
+| --------- | -------- | ------- | --------------------------------------------------- |
+| `added`   | `number` | -       | Lines added. Inside `Diff`, counted from the diff.  |
+| `removed` | `number` | -       | Lines removed. Inside `Diff`, counted from the diff. |
+
+### DiffContent
+
+| Prop   | Type                     | Default     | Description                                                   |
+| ------ | ------------------------ | ----------- | ------------------------------------------------------------- |
+| `view` | `"unified" \| "split"`   | `"unified"` | One column, or old and new side by side.                      |
+| `wrap` | `boolean`                | `false`     | Wrap long lines. The split view always wraps.                 |
