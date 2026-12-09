@@ -83,26 +83,40 @@ Use just the previous and next buttons without page numbers. This is useful for 
 
 ## With a Router
 
-`PaginationLink` renders an `<a>` and takes its props, so `href` works as is. It has no `render` prop yet, so it cannot render your router's `Link`. For client-side navigation, keep the `href` and navigate in `onClick`:
+`PaginationLink`, `PaginationPrevious` and `PaginationNext` render an `<a>`, so `href` works as is. For client-side navigation, pass your router's link in `render`, as with any Base UI part. The link keeps the pagination styles, `isActive` and `aria-current`.
+
+<ComponentPreview name="pagination-router" />
 
 ```tsx
-import { useNavigate } from "react-router"
+import { Link } from "react-router"
 
 import { PaginationLink } from "@prismshadow/penguin-kit"
 
-export function PageLink({ page }: { page: number }) {
-  const navigate = useNavigate()
-  const href = `/sessions?page=${page}`
+export function PageLink({ page, current }: { page: number; current: number }) {
   return (
-    <PaginationLink
-      href={href}
-      onClick={(event) => {
-        event.preventDefault()
-        navigate(href)
-      }}
-    >
+    <PaginationLink render={<Link to={`?page=${page}`} />} isActive={page === current}>
       {page}
     </PaginationLink>
   )
 }
 ```
+
+With Next.js, render `next/link` the same way:
+
+```tsx fragment
+import Link from "next/link"
+
+<PaginationLink render={<Link href="?page=2" />}>2</PaginationLink>
+```
+
+## API Reference
+
+### PaginationLink
+
+| Prop | Type | Default |
+|---|---|---|
+| `isActive` | `boolean` | `false` |
+| `size` | `Button`'s `size` | `"icon"` |
+| `render` | `React.ReactElement \| (props, state) => React.ReactElement` | `<a>` |
+
+`PaginationPrevious` and `PaginationNext` take the same props plus `text`, the visible label.

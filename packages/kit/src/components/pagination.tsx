@@ -1,9 +1,11 @@
 import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-react"
 import * as React from "react"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
-import { Button } from "./button"
+import { Button, buttonVariants } from "./button"
 
 function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
   const t = useKitStrings()
@@ -41,30 +43,36 @@ function PaginationItem({ ...props }: React.ComponentProps<"li">) {
 type PaginationLinkProps = {
   isActive?: boolean
 } & Pick<React.ComponentProps<typeof Button>, "size"> &
-  React.ComponentProps<"a">
+  useRender.ComponentProps<"a">
 
+/**
+ * A page link, styled as a button but rendered as a link (no `role="button"`). `render` swaps the
+ * `<a>` for a router link, as Base UI parts do: `render={<Link to="?page=2" />}`.
+ */
 function PaginationLink({
   className,
   isActive,
   size = "icon",
+  render,
   ...props
 }: PaginationLinkProps) {
-  return (
-    <Button
-      variant={isActive ? "outline" : "ghost"}
-      size={size}
-      className={cn("pk-pagination-link", className)}
-      nativeButton={false}
-      render={
-        <a
-          aria-current={isActive ? "page" : undefined}
-          data-slot="pagination-link"
-          data-active={isActive}
-          {...props}
-        />
-      }
-    />
-  )
+  const ownProps = {
+    "aria-current": isActive ? ("page" as const) : undefined,
+    "data-active": isActive,
+    className: cn(
+      buttonVariants({ variant: isActive ? "outline" : "ghost", size }),
+      "pk-pagination-link",
+      className
+    ),
+  }
+  return useRender({
+    defaultTagName: "a",
+    render,
+    props: mergeProps<"a">(ownProps, props),
+    state: {
+      slot: "pagination-link",
+    },
+  })
 }
 
 function PaginationPrevious({
