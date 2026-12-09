@@ -11,8 +11,8 @@ const COLOR_GROUPS: { title: Role; note?: Role; tokens: Token[] }[] = [
   {
     title: { zh: "表面", en: "Surfaces" },
     tokens: [
-      { name: "background", fg: "foreground", role: { zh: "雪原：应用画布", en: "Snow: the app canvas" } },
-      { name: "card", fg: "card-foreground", role: { zh: "纸面：放在画布上的卡片", en: "Sheet: cards on the canvas" } },
+      { name: "background", fg: "foreground", role: { zh: "应用画布：浅色为白", en: "The app canvas: white in light" } },
+      { name: "card", fg: "card-foreground", role: { zh: "放在画布上的卡片", en: "Cards on the canvas" } },
       { name: "popover", fg: "popover-foreground", role: { zh: "浮层、菜单、下拉列表", en: "Popovers, menus, select lists" } },
       { name: "surface", fg: "surface-foreground", role: { zh: "代码块与内嵌区域", en: "Code blocks and inset areas" } },
       { name: "sidebar", fg: "sidebar-foreground", role: { zh: "侧边栏", en: "The sidebar" } },
@@ -21,29 +21,29 @@ const COLOR_GROUPS: { title: Role; note?: Role; tokens: Token[] }[] = [
   {
     title: { zh: "操作", en: "Actions" },
     tokens: [
-      { name: "primary", fg: "primary-foreground", role: { zh: "墨色：文字与主操作，每屏一个", en: "Ink: text and the one primary action" } },
-      { name: "secondary", fg: "secondary-foreground", role: { zh: "冰色：次要按钮", en: "Ice: secondary buttons" } },
-      { name: "accent", fg: "accent-foreground", role: { zh: "冰色：悬停与选中", en: "Ice: hover and selected" } },
-      { name: "muted", fg: "muted-foreground", role: { zh: "冰色：安静的填充与次要文字", en: "Ice: quiet fills and secondary text" } },
-      { name: "highlight", fg: "foreground", role: { zh: "菜单与列表中高亮的行、按下的开关", en: "The highlighted row in menus and lists, pressed toggles" } },
+      { name: "primary", fg: "primary-foreground", role: { zh: "平涂的墨色：每屏唯一的主操作", en: "Flat ink: the one primary action" } },
+      { name: "secondary", fg: "secondary-foreground", role: { zh: "次要按钮", en: "Secondary buttons" } },
+      { name: "accent", fg: "accent-foreground", role: { zh: "悬停、选中的行、菜单高亮项", en: "Hover, selected rows, the highlighted menu item" } },
+      { name: "muted", fg: "muted-foreground", role: { zh: "安静的填充与次要文字", en: "Quiet fills and secondary text" } },
+      { name: "highlight", fg: "foreground", role: { zh: "accent 的别名，保留给旧代码", en: "An alias of accent, kept for existing code" } },
     ],
   },
   {
     title: { zh: "品牌", en: "Brand" },
     note: {
-      zh: "唯一的暖色，只用于品牌标记、选中标记和「进行中」。暗色模式下 brand-ink 与 brand 相同。",
-      en: "The one warm thing: brand mark, active marker and live state only. In dark mode brand-ink equals brand.",
+      zh: "品牌色只用于标志，每屏最多再用于一个主操作。从不做线条、色条、下划线或标记。暗色模式下 brand-ink 与 brand 相同。",
+      en: "The logo, and at most one primary call to action per view. Never a rule, stripe, underline or marker. In dark mode brand-ink equals brand.",
     },
     tokens: [
-      { name: "brand", fg: "brand-foreground", role: { zh: "帝企鹅金：标记，不做大面积填充", en: "Emperor gold: marks, never a large fill" } },
+      { name: "brand", fg: "brand-foreground", role: { zh: "帝企鹅金：标志", en: "Emperor gold: the logo" } },
       { name: "brand-ink", role: { zh: "需要当文字或图标读时的金色", en: "Gold read as text or an icon on light" } },
     ],
   },
   {
     title: { zh: "状态", en: "Status" },
     note: {
-      zh: "只表示状态，出现在图标、小徽章或细条上，不做装饰。",
-      en: "Status only, on an icon, a small badge or a thin bar; never decoration.",
+      zh: "只表示状态，出现在图标、圆点或文字上；不做色条、描边或装饰。",
+      en: "Status only, on an icon, a dot or a word; never a stripe, an outline or decoration.",
     },
     tokens: [
       { name: "success", fg: "success-foreground", role: { zh: "完成、在线", en: "Done, online" } },
@@ -55,8 +55,8 @@ const COLOR_GROUPS: { title: Role; note?: Role; tokens: Token[] }[] = [
   {
     title: { zh: "线与焦点", en: "Lines and focus" },
     tokens: [
-      { name: "border", role: { zh: "发丝线：半透明，适用于任何表面", en: "Hairline: translucent, works on any surface" } },
-      { name: "input", role: { zh: "输入控件的边框", en: "Form control borders" } },
+      { name: "border", role: { zh: "发丝线：卡片、分隔线、表格", en: "The hairline: cards, separators, tables" } },
+      { name: "input", role: { zh: "输入控件的边框：与 border 一样轻，无阴影", en: "Field edges: as light as border, no shadow" } },
       { name: "input-fill", role: { zh: "输入框、滑块与进度条的轨道填充", en: "The fill of inputs and of slider and progress tracks" } },
       { name: "ring", role: { zh: "冰川蓝：键盘焦点环", en: "Glacier: the keyboard focus ring" } },
       { name: "selection", fg: "selection-foreground", role: { zh: "文字选区", en: "Text selection" } },

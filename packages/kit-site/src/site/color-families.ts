@@ -12,8 +12,8 @@ export type L = { en: string; zh: string }
 export const families: { id: string; title: L; note?: L; tokens: string[] }[] = [
   {
     id: "ice",
-    title: { en: "Snow and ice", zh: "雪与冰" },
-    note: { en: "Canvas, surfaces and quiet fills. Cool greys on hue 250–258; never a pure grey.", zh: "画布、表面和安静的填充。色相 250–258 的冷灰，从不使用纯灰。" },
+    title: { en: "Neutrals", zh: "中性色" },
+    note: { en: "Canvas, surfaces and quiet fills: shadcn/ui's neutral scale, chroma 0.", zh: "画布、表面和安静的填充：shadcn/ui 的中性色阶，彩度为 0。" },
     tokens: ["card", "background", "surface", "sidebar", "muted", "secondary", "accent", "sidebar-accent", "highlight"],
   },
   {
@@ -25,25 +25,25 @@ export const families: { id: string; title: L; note?: L; tokens: string[] }[] = 
   {
     id: "lines",
     title: { en: "Lines", zh: "线条" },
-    note: { en: "Translucent, so they work on any surface.", zh: "半透明，放在任何表面上都成立。" },
+    note: { en: "Hairlines and the focus ring. Fields use the same hairline as border.", zh: "发丝线与焦点环。输入框的边框与 border 相同。" },
     tokens: ["border", "input-fill", "input", "ring"],
   },
   {
     id: "brand",
     title: { en: "Emperor gold", zh: "帝企鹅金" },
-    note: { en: "The one warm thing: the brand mark, the active marker and live state. Never a fill behind text.", zh: "唯一的暖色：品牌标记、选中标记和进行中状态。从不作为文字背后的填充。" },
+    note: { en: "The logo, and at most one primary call to action per view. Never a rule, stripe or marker.", zh: "只用于标志，每屏最多再用于一个主操作。从不做线条、色条或标记。" },
     tokens: ["brand", "brand-ink"],
   },
   {
     id: "status",
     title: { en: "Status", zh: "状态" },
-    note: { en: "On an icon, a small badge or a thin bar; never decoration.", zh: "用在图标、小徽章或细条上，从不用于装饰。" },
+    note: { en: "On an icon, a dot or a word; never decoration.", zh: "用在图标、圆点或文字上，从不用于装饰。" },
     tokens: ["success", "info", "warning", "destructive"],
   },
   {
     id: "chart",
     title: { en: "Chart", zh: "图表" },
-    note: { en: "Series colors, cool and off the brand and status hues.", zh: "数据系列的颜色，偏冷，避开品牌色和状态色。" },
+    note: { en: "Series colors: a calm neutral ramp from primary.", zh: "数据系列的颜色：从主色出发的平和中性色阶。" },
     tokens: ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"],
   },
   {

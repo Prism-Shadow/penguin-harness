@@ -1422,8 +1422,8 @@
   }
 
   .pk-sidebar-menu-button {
-    /* The gold marker sits inside the button: the button clips overflow so long labels truncate. */
-    @apply relative data-active:before:absolute data-active:before:inset-y-2 data-active:before:start-0 data-active:before:w-0.5 data-active:before:rounded-full data-active:before:bg-brand ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-has-data-[sidebar=menu-badge]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
+    /* Selected = the accent fill and medium weight, no marker (DESIGN.md §Focus and state). */
+    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-has-data-[sidebar=menu-badge]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
   }
 
   .pk-sidebar-menu-button-aria {
@@ -1475,8 +1475,8 @@
   }
 
   .pk-sidebar-menu-sub-button {
-    /* Same gold marker as .pk-sidebar-menu-button, inside the button, which clips overflow. */
-    @apply relative data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:start-0 data-active:before:w-0.5 data-active:before:rounded-full data-active:before:bg-brand data-active:font-medium text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
+    /* Selected = the accent fill and medium weight, as .pk-sidebar-menu-button. */
+    @apply relative data-active:font-medium text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */
@@ -1977,9 +1977,9 @@
   }
 
   .pk-code-block-variant-destructive {
-    /* Status on a line only (DESIGN.md §Color): the output keeps the code surface and ink text,
-       and a destructive-tinted hairline marks it as failed. No side stripe (principle 3). */
-    @apply border border-destructive/50 bg-code text-foreground;
+    /* Status on an icon or a word only (DESIGN.md §Color): the output keeps the code surface, ink
+       text and the neutral hairline. No colored outline, no side stripe (principle 3). */
+    @apply border bg-code text-foreground;
   }
 
   .pk-code-block-header {
@@ -2510,7 +2510,7 @@
   }
 
   .pk-prompt-input-microphone-meter-bars {
-    @apply h-5 w-14 gap-0.5 text-brand-ink motion-reduce:w-auto;
+    @apply h-5 w-14 gap-0.5 text-foreground motion-reduce:w-auto;
   }
 
   .pk-prompt-input-microphone-meter-bar {
@@ -2631,10 +2631,10 @@
 
   /* MARK: Confirmation */
   .pk-confirmation {
-    /* Status on a line and an icon only (DESIGN.md §Color): the block keeps the card surface and
-       ink text; a warning-tinted hairline and the shield icon mark it as waiting on the person.
-       No side stripe: it would bend round the corners as an ornament (principle 3). */
-    @apply gap-3 rounded-xl border bg-card p-3 text-sm text-card-foreground data-requested:border-warning/50;
+    /* Status on an icon only (DESIGN.md §Color): the block keeps the card surface, ink text and
+       the neutral hairline; the shield icon marks it as waiting on the person. No colored
+       outline, no side stripe (principle 3). */
+    @apply gap-3 rounded-xl border bg-card p-3 text-sm text-card-foreground;
   }
 
   .pk-confirmation:not([data-requested]) {
@@ -3012,10 +3012,9 @@
     @apply bg-background border-t px-1 pt-1 pb-[max(env(safe-area-inset-bottom),--spacing(1))];
   }
 
-  /* The current destination: ink text in the medium weight, and the gold marker along its top edge
-     (decorative; the weight and the ink carry the state). */
+  /* The current destination: ink icon and label in the medium weight. No marker. */
   .pk-tab-bar-item {
-    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring min-h-12 gap-0.5 rounded-md px-1 py-1 text-xs leading-tight transition-colors focus-visible:ring-2 focus-visible:ring-inset data-active:text-foreground data-active:font-medium data-active:before:bg-brand before:absolute before:-top-1 before:start-1/2 before:h-0.5 before:w-6 before:-translate-x-1/2 before:rounded-full rtl:before:translate-x-1/2 [&_svg:not([class*='size-'])]:size-5 [&>[data-slot=badge]]:absolute [&>[data-slot=badge]]:top-0.5 [&>[data-slot=badge]]:start-[calc(50%+0.25rem)] *:[span]:max-w-full *:[span]:truncate;
+    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring min-h-12 gap-0.5 rounded-md px-1 py-1 text-xs leading-tight transition-colors focus-visible:ring-2 focus-visible:ring-inset data-active:text-foreground data-active:font-medium [&_svg:not([class*='size-'])]:size-5 [&>[data-slot=badge]]:absolute [&>[data-slot=badge]]:top-0.5 [&>[data-slot=badge]]:start-[calc(50%+0.25rem)] *:[span]:max-w-full *:[span]:truncate;
   }
 
   /* MARK: FloatingPanel */
@@ -3258,7 +3257,8 @@
   }
 
   /* The row carries the look; the treeitem (which holds its children too) carries focus, drawn on
-     its own row as an inset ring. The selected row takes the gold marker of a selected nav item. */
+     its own row as an inset ring. The selected row takes the accent fill and medium weight of a
+     selected nav item, with no marker. */
   .pk-tree-item-label {
     @apply relative h-7 gap-1.5 rounded-md pe-2 ps-[calc(var(--tree-depth)*1rem+0.25rem)] select-none transition-colors hover:bg-muted [&_svg:not([class*='size-'])]:size-4;
   }
@@ -3268,7 +3268,7 @@
   }
 
   .pk-tree-item[data-selected] > .pk-tree-item-label {
-    @apply bg-accent text-accent-foreground font-medium before:bg-brand before:absolute before:inset-y-1 before:start-0 before:w-0.5 before:rounded-full;
+    @apply bg-accent text-accent-foreground font-medium;
   }
 
   .pk-tree-item[data-disabled] > .pk-tree-item-label {
@@ -3371,7 +3371,7 @@
   }
 
   .pk-timeline-bar-variant-live {
-    @apply bg-brand;
+    @apply bg-primary;
   }
 
   .pk-timeline-tick {
@@ -3635,7 +3635,7 @@
   }
 
   /* MARK: Toc */
-  /* A hairline track down the start of the list; the current link lays the gold marker over it. */
+  /* No rail and no marker: the current link is ink in the medium weight, the others muted. */
   .pk-toc {
     @apply gap-2 text-[13px];
   }
@@ -3645,11 +3645,11 @@
   }
 
   .pk-toc-list {
-    @apply border-s;
+    @apply -ms-1;
   }
 
   .pk-toc-link {
-    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm py-1 ps-[calc(0.75rem+var(--toc-depth,0)*0.75rem)] pe-1 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset;
+    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm py-1 ps-[calc(0.25rem+var(--toc-depth,0)*0.75rem)] pe-1 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset;
   }
 
   /* Until the first current link is marked, links do not fade (nothing animates on load). */
@@ -3658,7 +3658,7 @@
   }
 
   .pk-toc-link[data-active] {
-    @apply text-foreground font-medium before:bg-brand before:absolute before:inset-y-1 before:-start-px before:w-0.5 before:rounded-full;
+    @apply text-foreground font-medium;
   }
 
   /* MARK: Sortable List */

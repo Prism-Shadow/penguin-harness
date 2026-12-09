@@ -874,7 +874,7 @@ import { Rating } from "@prismshadow/penguin-kit"
 <Rating defaultValue={4} aria-label="Rate this answer" />
 ```
 
-A radio group on Base UI's [Radio Group](https://base-ui.com/react/components/radio): one tab stop, the arrow keys move the score, and each star is named "3 of 5" (from `KitProvider`). Hovering previews a score. The value is a number, `0` while nothing is picked. The filled stars are ink, not gold: a score is content, and gold is kept for the brand and live state.
+A radio group on Base UI's [Radio Group](https://base-ui.com/react/components/radio): one tab stop, the arrow keys move the score, and each star is named "3 of 5" (from `KitProvider`). Hovering previews a score. The value is a number, `0` while nothing is picked. The filled stars are ink, not gold: a score is content, and gold is kept for the logo.
 
 ## File Upload
 

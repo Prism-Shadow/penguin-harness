@@ -69,7 +69,7 @@ Put an icon, a [Status](/docs/components/status) icon or an avatar in `TimelineI
 
 `TimelineLanes` holds one `TimelineLane` per row: a `TimelineLaneLabel` and a `TimelineLaneTrack` with `TimelineBar`s placed by `start` and `end`, fractions of the track from 0 to 1. A lane with an empty label and `TimelineTick`s is the axis. Give each bar an `aria-label` and a `title` saying what it is and how long it took.
 
-Bars use the first chart color; `secondary`, `success`, `warning` and `destructive` mark other kinds or outcomes, and `live` marks a span still open in gold, the kit's live color. Set `--timeline-width` to give the track a least width: the lanes then scroll sideways and become a tab stop, while the labels stay in place over `--timeline-surface` (set it to `var(--card)` inside a card).
+Bars use the first chart color; `secondary`, `success`, `warning` and `destructive` mark other kinds or outcomes, and `live` marks a span still open in `primary`. Set `--timeline-width` to give the track a least width: the lanes then scroll sideways and become a tab stop, while the labels stay in place over `--timeline-surface` (set it to `var(--card)` inside a card).
 
 <ComponentPreview name="timeline-lanes" />
 

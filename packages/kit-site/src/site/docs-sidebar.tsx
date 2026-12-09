@@ -14,7 +14,7 @@ function Item({ to, children }: { to: string; children: React.ReactNode }) {
         cn(
           "kit-side-link relative flex h-7 items-center rounded-md px-2 text-[13px] transition-colors",
           isActive
-            ? "bg-accent text-foreground before:bg-brand font-medium before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full"
+            ? "bg-accent text-foreground font-medium"
             : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
         )
       }

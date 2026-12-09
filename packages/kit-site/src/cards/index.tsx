@@ -89,7 +89,7 @@ function Sessions() {
             <Item key={s.title} size="sm" className="px-2">
               <ItemMedia variant="icon">
                 {s.state === "running" ? (
-                  <CircleDashedIcon className="text-brand-ink animate-spin [animation-duration:3s]" />
+                  <CircleDashedIcon className="text-muted-foreground animate-spin [animation-duration:3s]" />
                 ) : s.state === "waiting" ? (
                   <ShieldCheckIcon className="text-warning" />
                 ) : (
@@ -121,10 +121,7 @@ function Approval() {
   const preRef = useScrollFocusable<HTMLPreElement>()
   const c = useContent()
   return (
-    <Card
-      data-card="approval"
-      className="before:bg-warning relative before:absolute before:inset-y-4 before:left-0 before:w-0.5 before:rounded-full"
-    >
+    <Card data-card="approval">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <TerminalIcon className="text-warning size-4" />
