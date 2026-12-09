@@ -212,3 +212,10 @@ Logged by the fixer of `.review/v3/r1/patterns-design` (screenshots in `.review/
 - **Command page at 390**: a command name wraps after its hyphen (ca-027). It needs a no-break rule in the shared inline-code style.
 - **command-dialog demo** shows only a button until pressed, like the menu demos. An open-by-default dialog would cover the page.
 - **zh page bodies** for these pages are still English (ca-020); only titles, descriptions and demo copy are translated.
+
+## V3 R2 site rest (shell, docs, blocks, charts)
+
+- **The charts tell a different story from the blocks** (V3R2-site-rest-014): about 305 sessions a month and 275 Opus sessions in six months on /charts, against the dashboard's 1,284 sessions in 30 days. Scale the chart datasets from `src/blocks/demo-data.ts` (`monthSessions`, `tokensByModel`) when they are rebuilt.
+- **26 demo strings still use straight quotes** (check-copy 43's baseline, all in `src/examples`). They were left to the component fixers working there; each fix drops an entry with `--update-baseline`.
+- **The dashboard's trends** for cost and sessions (+8.1%, −4.2%) are written, not derived; only the tokens trend is computed for 7 days (the series does not reach back past the month). The model filter still does not filter.
+- **i18n zh at 390**: the long `<KitProvider strings={…}>` chip at the end of a sentence wraps, leaving its 。 alone on the next line.
