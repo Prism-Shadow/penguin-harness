@@ -18,10 +18,31 @@ import {
   InputGroupAddon,
 } from "./input-group"
 
+/**
+ * CommandEmpty's text, handed to the root's status region. A live region inserted already
+ * filled is often not announced (VoiceOver with Safari in particular), and cmdk mounts the empty
+ * state only when nothing matches, so the root keeps an always-present, visually hidden region
+ * and fills it with CommandEmpty's children while the list is empty.
+ */
+const CommandEmptyTextContext = React.createContext<
+  ((text: React.ReactNode | undefined) => void) | null
+>(null)
+
+function CommandStatus({ text }: { text: React.ReactNode | undefined }) {
+  const empty = useCommandState((state) => state.filtered.count === 0)
+  return (
+    <div role="status" aria-live="polite" data-slot="command-status" className="sr-only">
+      {empty ? text : null}
+    </div>
+  )
+}
+
 function Command({
   className,
+  children,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive>) {
+  const [emptyText, setEmptyText] = React.useState<React.ReactNode | undefined>(undefined)
   return (
     <CommandPrimitive
       data-slot="command"
@@ -30,7 +51,12 @@ function Command({
         className
       )}
       {...props}
-    />
+    >
+      <CommandEmptyTextContext.Provider value={setEmptyText}>
+        {children}
+      </CommandEmptyTextContext.Provider>
+      <CommandStatus text={emptyText} />
+    </CommandPrimitive>
   )
 }
 
@@ -149,26 +175,26 @@ function CommandList({
 
 function CommandEmpty({
   className,
-  ref,
+  children,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Empty>) {
-  // cmdk renders the empty state with role="presentation" (after the props). It is the result of
-  // the search, so it is made a status region instead and screen readers hear "No results".
-  const setRole = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      node?.setAttribute("role", "status")
-      if (typeof ref === "function") ref(node)
-      else if (ref) ref.current = node
-    },
-    [ref]
-  )
+  // The visible text keeps cmdk's role="presentation"; screen readers hear it from the root's
+  // status region (see CommandStatus), which exists before the text arrives. Without a Command
+  // root (a bare cmdk root), nothing is announced, as in cmdk.
+  const setEmptyText = React.useContext(CommandEmptyTextContext)
+  React.useEffect(() => {
+    if (!setEmptyText) return
+    setEmptyText(children)
+    return () => setEmptyText(undefined)
+  }, [setEmptyText, children])
   return (
     <CommandPrimitive.Empty
-      ref={setRole}
       data-slot="command-empty"
       className={cn("pk-command-empty", className)}
       {...props}
-    />
+    >
+      {children}
+    </CommandPrimitive.Empty>
   )
 }
 
