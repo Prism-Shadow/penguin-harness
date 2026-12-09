@@ -12,7 +12,7 @@ export default function AvatarDemo() {
     <div className="flex flex-row flex-wrap items-center gap-6 md:gap-12">
       <Avatar>
         <AvatarImage
-          src="https://github.com/shadcn.png"
+          src={`${import.meta.env.BASE_URL}avatars/02.png`}
           alt="@shadcn"
           className="grayscale"
         />
@@ -20,7 +20,7 @@ export default function AvatarDemo() {
       </Avatar>
       <Avatar>
         <AvatarImage
-          src="https://github.com/evilrabbit.png"
+          src={`${import.meta.env.BASE_URL}avatars/10.png`}
           alt="@evilrabbit"
         />
         <AvatarFallback>ER</AvatarFallback>
@@ -28,19 +28,19 @@ export default function AvatarDemo() {
       </Avatar>
       <AvatarGroup className="grayscale">
         <Avatar>
-          <AvatarImage src="https://github.com/shadcn.png" alt="@shadcn" />
+          <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="@shadcn" />
           <AvatarFallback>CN</AvatarFallback>
         </Avatar>
         <Avatar>
           <AvatarImage
-            src="https://github.com/maxleiter.png"
+            src={`${import.meta.env.BASE_URL}avatars/03.png`}
             alt="@maxleiter"
           />
           <AvatarFallback>LR</AvatarFallback>
         </Avatar>
         <Avatar>
           <AvatarImage
-            src="https://github.com/evilrabbit.png"
+            src={`${import.meta.env.BASE_URL}avatars/10.png`}
             alt="@evilrabbit"
           />
           <AvatarFallback>ER</AvatarFallback>

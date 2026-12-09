@@ -10,7 +10,7 @@ import {
 export function AvatarBadgeIconExample() {
   return (
     <Avatar className="grayscale">
-      <AvatarImage src="https://github.com/pranathip.png" alt="@pranathip" />
+      <AvatarImage src={`${import.meta.env.BASE_URL}avatars/03.png`} alt="@pranathip" />
       <AvatarFallback>PP</AvatarFallback>
       <AvatarBadge>
         <PlusIcon />

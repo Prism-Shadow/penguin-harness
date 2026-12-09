@@ -21,7 +21,7 @@ export function ItemAvatar() {
       <Item variant="outline">
         <ItemMedia>
           <Avatar className="size-10">
-            <AvatarImage src="https://github.com/evilrabbit.png" />
+            <AvatarImage src={`${import.meta.env.BASE_URL}avatars/10.png`} />
             <AvatarFallback>ER</AvatarFallback>
           </Avatar>
         </ItemMedia>
@@ -44,19 +44,19 @@ export function ItemAvatar() {
         <ItemMedia>
           <div className="flex -space-x-2 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background *:data-[slot=avatar]:grayscale">
             <Avatar className="hidden sm:flex">
-              <AvatarImage src="https://github.com/shadcn.png" alt="@shadcn" />
+              <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="@shadcn" />
               <AvatarFallback>CN</AvatarFallback>
             </Avatar>
             <Avatar className="hidden sm:flex">
               <AvatarImage
-                src="https://github.com/maxleiter.png"
+                src={`${import.meta.env.BASE_URL}avatars/03.png`}
                 alt="@maxleiter"
               />
               <AvatarFallback>LR</AvatarFallback>
             </Avatar>
             <Avatar>
               <AvatarImage
-                src="https://github.com/evilrabbit.png"
+                src={`${import.meta.env.BASE_URL}avatars/10.png`}
                 alt="@evilrabbit"
               />
               <AvatarFallback>ER</AvatarFallback>

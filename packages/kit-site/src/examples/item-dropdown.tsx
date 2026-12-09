@@ -26,17 +26,17 @@ import {
 const people = [
   {
     username: "shadcn",
-    avatar: "https://github.com/shadcn.png",
+    avatar: `${import.meta.env.BASE_URL}avatars/02.png`,
     email: "shadcn@vercel.com",
   },
   {
     username: "maxleiter",
-    avatar: "https://github.com/maxleiter.png",
+    avatar: `${import.meta.env.BASE_URL}avatars/03.png`,
     email: "maxleiter@vercel.com",
   },
   {
     username: "evilrabbit",
-    avatar: "https://github.com/evilrabbit.png",
+    avatar: `${import.meta.env.BASE_URL}avatars/10.png`,
     email: "evilrabbit@vercel.com",
   },
 ]

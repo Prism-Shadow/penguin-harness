@@ -15,7 +15,7 @@ import ts from "typescript"
 
 /** Attributes and properties whose strings are code, not copy. */
 const codeAttrs = new Set([
-  "className", "class", "variant", "size", "type", "href", "src", "id", "htmlFor", "key", "role", "side", "align",
+  "className", "class", "variant", "size", "type", "href", "src", "avatar", "id", "htmlFor", "key", "role", "side", "align",
   "orientation", "mode", "dir", "lang", "name", "inputMode", "autoComplete", "form", "method", "target", "rel", "as",
   "sizes", "accept", "pattern", "d", "viewBox", "fill", "stroke", "dataKey", "nameKey", "labelKey", "icon", "color",
   "language", "locale", "format", "url", "path", "file", "filename", "fileName", "mimeType", "kind", "status",

@@ -344,7 +344,7 @@ import {
 
 ```tsx
 <Avatar>
-  <AvatarImage src="https://github.com/shadcn.png" />
+  <AvatarImage src="/avatars/02.png" />
   <AvatarFallback>CN</AvatarFallback>
 </Avatar>
 ```
