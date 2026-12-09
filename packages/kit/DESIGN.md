@@ -90,6 +90,8 @@ Rules:
 | Kbd, inline code, command palette item (as shadcn/ui's) | `radius-sm` (6px) |
 | Popover, menu, select list, combobox list | `radius-lg` (10px) |
 | Card, dialog, alert dialog | `radius-xl` (14px) |
+| Toast | `radius-2xl` (18px, as shadcn/ui's) |
+| Side drawer, which floats 8px in from the edge | 24px (`--radius` × 2.4, as shadcn/ui's) |
 | Badge, avatar, switch, slider thumb | full (pill) |
 
 A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radius at both ends, the radius of its controls.
