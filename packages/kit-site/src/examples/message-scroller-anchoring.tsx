@@ -80,7 +80,7 @@ export function MessageScrollerAnchoring() {
 
   return (
     <div className="relative flex w-full flex-col gap-4">
-      <Card className="mx-auto h-140 w-full max-w-sm gap-0">
+      <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
         <CardHeader className="border-b">
           <CardTitle>Anchoring turns</CardTitle>
           <CardDescription>

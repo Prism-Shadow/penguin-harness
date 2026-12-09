@@ -153,8 +153,8 @@
   }
 
   /* ui.shadcn.com's code: the code fill with no edge, 18px corners, 14px on a 1.75 line. A block of
-     three lines or more numbers its lines (a counter in a 64px gutter). The kit's CodeBlock keeps its
-     hairline (DESIGN.md); this is the docs site's own well. */
+     three lines or more numbers its lines (a counter in a 64px gutter). This is the docs site's own
+     well; the kit's CodeBlock shares its corners, fill and 16px inset, plus AI Elements' 5% ring. */
   .kit-code-plain {
     @apply bg-code text-code-foreground max-h-[32rem] overflow-auto rounded-2xl px-4 py-3.5 pr-12 font-mono text-sm leading-[1.75];
   }

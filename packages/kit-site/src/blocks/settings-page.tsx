@@ -145,8 +145,9 @@ const icons: Record<SectionId, typeof UserIcon> = {
   danger: TriangleAlertIcon,
 }
 
-const languages = [
-  { value: "system", label: "System / 跟随系统" },
+/** "System" in the page's language; each language names itself. */
+const languages = (system: string) => [
+  { value: "system", label: system },
   { value: "en", label: "English" },
   { value: "zh", label: "简体中文" },
 ]
@@ -170,6 +171,7 @@ export default function SettingsPage() {
   const t = copy[lang]
   const [active, setActive] = React.useState<SectionId>("profile")
   const ids = Object.keys(t.sections) as SectionId[]
+  const languageItems = languages(t.themes.system)
 
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-6 p-4 sm:p-8">
@@ -206,7 +208,7 @@ export default function SettingsPage() {
           </ul>
         </nav>
 
-        <div className="flex min-w-0 flex-1 flex-col gap-10">
+        <div className="flex max-w-xl min-w-0 flex-1 flex-col gap-10">
           <Section id="profile" title={t.sections.profile}>
             <FieldSet>
               <FieldLegend>{t.sections.profile}</FieldLegend>
@@ -214,12 +216,12 @@ export default function SettingsPage() {
               <FieldGroup>
                 <Field>
                   <FieldLabel htmlFor="sp-name">{t.name}</FieldLabel>
-                  <Input id="sp-name" defaultValue="Mia Lin" className="sm:max-w-sm" />
+                  <Input id="sp-name" defaultValue="Mia Lin" />
                   <FieldDescription>{t.nameHint}</FieldDescription>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="sp-email">{t.email}</FieldLabel>
-                  <Input id="sp-email" type="email" defaultValue="mia.lin.platform-infrastructure@example-company.com" className="sm:max-w-sm" />
+                  <Input id="sp-email" type="email" defaultValue="mia.lin.platform-infrastructure@example-company.com" />
                   <FieldDescription>{t.emailHint}</FieldDescription>
                 </Field>
               </FieldGroup>
@@ -243,12 +245,12 @@ export default function SettingsPage() {
                 </Field>
                 <Field>
                   <FieldLabel>{t.language}</FieldLabel>
-                  <Select items={languages} defaultValue="system">
+                  <Select items={languageItems} defaultValue="system">
                     <SelectTrigger className="w-full sm:w-56" aria-label={t.language}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {languages.map((l) => (
+                      {languageItems.map((l) => (
                         <SelectItem key={l.value} value={l.value}>
                           {l.label}
                         </SelectItem>

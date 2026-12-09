@@ -76,7 +76,7 @@ export default function LoginBlock() {
         {/* login-03 spaces its one card at 24px, a step above the kit card default. */}
         <Card className="[--card-spacing:--spacing(6)]">
           <CardHeader className="text-center">
-            <CardTitle className="text-xl">
+            <CardTitle className="text-xl font-semibold">
               <h1>{t.title}</h1>
             </CardTitle>
             <CardDescription>{t.lead}</CardDescription>

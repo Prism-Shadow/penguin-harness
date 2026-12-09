@@ -33,7 +33,7 @@ export function StackTraceBasic() {
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
-          <div className="flex flex-col gap-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
+          <div tabIndex={0} className="flex flex-col gap-2 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring">
             <p className="font-medium whitespace-pre-wrap text-destructive">
               {error}
             </p>

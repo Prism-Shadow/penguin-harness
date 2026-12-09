@@ -68,7 +68,7 @@ const copy = {
     lead: "勾选要删除的内容。确认之前什么都不会删。",
     count: (n: number, size: string) => `${n} 项，${size}`,
     selectAll: "全选",
-    deselectAll: "全不选",
+    deselectAll: "取消全选",
     busy: "有会话正在这个工作树里运行。",
     running: "运行中",
     selected: (n: number) => `已选 ${n} 项，`,

@@ -27,7 +27,7 @@ export function ContextDemo() {
       <span className="text-muted-foreground min-w-0 flex-1 truncate">Claude Opus 5.5 · build-box-02</span>
       <Context usedTokens={84_300} maxTokens={200_000} usage={usage}>
         <ContextTrigger />
-        <ContextContent>
+        <ContextContent side="bottom">
           <ContextContentHeader />
           <ContextContentBody>
             <ContextInputUsage />

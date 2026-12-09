@@ -83,7 +83,7 @@ const copy = {
     filters: "筛选",
     search: "搜索模型",
     kind: "显示",
-    kinds: { all: "全部模型", vision: "能看图", reasoning: "先思考" },
+    kinds: { all: "全部模型", vision: "支持图像", reasoning: "支持推理" },
     provider: "提供方",
     capability: "能力",
     caps: { vision: "图像", tools: "工具", reasoning: "推理" } as Record<Capability, string>,
@@ -261,7 +261,7 @@ export default function FilterSidebarBlock() {
                       <Badge variant="outline">{m.provider}</Badge>
                       <Badge variant="outline">{t.context(m.context)}</Badge>
                       {m.caps.map((c) => (
-                        <Badge key={c} variant="secondary">
+                        <Badge key={c} variant="outline">
                           {t.caps[c]}
                         </Badge>
                       ))}
