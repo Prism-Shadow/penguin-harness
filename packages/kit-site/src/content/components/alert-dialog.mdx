@@ -17,7 +17,7 @@ links:
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -74,9 +74,9 @@ AlertDialog
         └── AlertDialogAction
 ```
 
-**This differs from shadcn/ui.** `AlertDialogContent` is a flex column, not a grid, so its scroll hint can sit on the bottom edge. Children still stretch to the full width and are spaced by `gap-4`. A grid class on `AlertDialogContent` itself does nothing: wrap the children in `<div className="grid grid-cols-2 gap-4">…</div>`.
+`AlertDialogContent` is a flex column, not a grid as in shadcn/ui. To lay children out in a grid, wrap them in a `div` with the grid classes.
 
-**This differs from shadcn/ui.** `AlertDialogFooter` stacks its actions on narrow screens, as shadcn/ui's does, and on wider screens wraps them onto a second line when they do not fit instead of overflowing. Pass `className="sm:flex-nowrap"` to keep them on one line.
+On wider screens, footer buttons that don't fit wrap onto a second line. Add `sm:flex-nowrap` to `AlertDialogFooter` to keep them on one line.
 
 ## Basic
 
@@ -116,7 +116,7 @@ Use the `size="sm"` prop to make the alert dialog smaller and the `AlertDialogMe
 
 ## Destructive
 
-Use the `AlertDialogAction` component to add a destructive action button to the alert dialog.
+Use `variant="destructive"` on `AlertDialogAction` for an action that deletes something or can't be undone.
 
 <ComponentPreview
   name="alert-dialog-destructive"

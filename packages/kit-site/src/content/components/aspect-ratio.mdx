@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -26,13 +26,13 @@ import { AspectRatio } from "@prismshadow/penguin-kit"
 
 ## Square
 
-A square aspect ratio component using the `ratio={1 / 1}` prop. This is useful for displaying images in a square format.
+Use `ratio={1 / 1}` for a square.
 
 <ComponentPreview name="aspect-ratio-square" />
 
 ## Portrait
 
-A portrait aspect ratio component using the `ratio={9 / 16}` prop. This is useful for displaying images in a portrait format.
+Use `ratio={9 / 16}` for a portrait frame.
 
 <ComponentPreview
   name="aspect-ratio-portrait"
@@ -50,4 +50,4 @@ The `AspectRatio` component displays content within a desired ratio.
 | `ratio`     | `number` | -       | Yes      |
 | `className` | `string` | -       | No       |
 
-For more information, see the [Base UI documentation](https://base-ui.com/react/components/aspect-ratio#api-reference).
+It also takes the props of a `div`.
