@@ -39,7 +39,9 @@ const more = 7
 
 export default function DeleteImpact() {
   return (
-    <div className="flex min-h-svh items-center justify-center p-6">
+    <main className="flex min-h-svh items-center justify-center p-6">
+      {/* The screen behind the dialog is empty; its heading names it for the page outline. */}
+      <h1 className="sr-only">Delete a skill</h1>
       <AlertDialog defaultOpen>
         <AlertDialogTrigger render={<Button variant="destructive" />}>
           <Trash2Icon />
@@ -74,6 +76,6 @@ export default function DeleteImpact() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </main>
   )
 }
