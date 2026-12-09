@@ -67,7 +67,6 @@ interface KitStrings {
   /** The ColorPicker's saturation and brightness area. */
   colorArea: string
   hue: string
-  alpha: string
   /** The ColorPicker's hex box. */
   hexColor: string
   /** FileUploadDropzone's default title. */
@@ -219,7 +218,6 @@ interface KitStrings {
   htmlPreview: string
   qrCode: string
   qrCodeExpired: string
-  refresh: string
   /** Video controls. */
   play: string
   pause: string
@@ -285,7 +283,6 @@ const en: KitStrings = {
   pickColor: "Pick a color",
   colorArea: "Saturation and brightness",
   hue: "Hue",
-  alpha: "Opacity",
   hexColor: "Hex color",
   dropFiles: "Drop files here",
   dropFilesDescription: "or click to browse",
@@ -325,7 +322,7 @@ const en: KitStrings = {
   toolAwaitingApproval: "Awaiting approval",
   toolApproved: "Approved",
   toolCompleted: "Completed",
-  toolError: "Error",
+  toolError: "Failed",
   toolDenied: "Denied",
   toolParameters: "Parameters",
   toolResult: "Result",
@@ -348,7 +345,7 @@ const en: KitStrings = {
   // data display build-out
   statusRunning: "Running",
   statusPending: "Waiting",
-  statusSuccess: "Done",
+  statusSuccess: "Completed",
   statusWarning: "Needs attention",
   statusError: "Failed",
   statusStopped: "Stopped",
@@ -386,7 +383,6 @@ const en: KitStrings = {
   htmlPreview: "HTML preview",
   qrCode: "QR code",
   qrCodeExpired: "QR code expired",
-  refresh: "Refresh",
   play: "Play",
   pause: "Pause",
   mute: "Mute",
@@ -447,7 +443,6 @@ const zh: KitStrings = {
   pickColor: "选择颜色",
   colorArea: "饱和度和亮度",
   hue: "色相",
-  alpha: "不透明度",
   hexColor: "十六进制颜色值",
   dropFiles: "把文件拖到这里",
   dropFilesDescription: "或点击选择文件",
@@ -487,7 +482,7 @@ const zh: KitStrings = {
   toolAwaitingApproval: "等待批准",
   toolApproved: "已批准",
   toolCompleted: "已完成",
-  toolError: "出错",
+  toolError: "失败",
   toolDenied: "已拒绝",
   toolParameters: "参数",
   toolResult: "结果",
@@ -548,7 +543,6 @@ const zh: KitStrings = {
   htmlPreview: "HTML 预览",
   qrCode: "二维码",
   qrCodeExpired: "二维码已过期",
-  refresh: "刷新",
   play: "播放",
   pause: "暂停",
   mute: "静音",
