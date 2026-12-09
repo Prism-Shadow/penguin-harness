@@ -3478,6 +3478,11 @@
     @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm py-1 ps-[calc(0.75rem+var(--toc-depth,0)*0.75rem)] pe-1 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset;
   }
 
+  /* Until the first current link is marked, links do not fade (nothing animates on load). */
+  .pk-toc:not([data-settled]) .pk-toc-link {
+    @apply transition-none;
+  }
+
   .pk-toc-link[data-active] {
     @apply text-foreground font-medium before:bg-brand before:absolute before:inset-y-1 before:-start-px before:w-0.5 before:rounded-full;
   }
