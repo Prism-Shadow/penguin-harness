@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2100](https://github.com/Prism-Shadow/penguin-harness/pull/2100)
 
 [English](2026-12-09-right-dock-remember-closed.md)
 
