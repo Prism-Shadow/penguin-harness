@@ -13,16 +13,15 @@ export function TypographyDemo() {
       </h2>
       <p className="leading-7 [&:not(:first-child)]:mt-6">
         An agent now says what a command will touch before it asks to run it, and the approval
-        card shows the exact command. Policies live in the project, next to the code, as{" "}
-        <a
+        card shows the exact command. Policies live in the project, next to the code, as <a
           href="#"
           className="rounded-xs font-medium text-primary underline underline-offset-4 outline-none focus-visible:bg-ring/15 focus-visible:decoration-ring focus-visible:decoration-2"
         >
-          described in the guide
+          described in the guide.
         </a>
-        .
       </p>
-      <blockquote className="mt-6 border-l-2 pl-6 italic">
+      {/* Chinese has no italic; the browser would slant the glyphs. */}
+      <blockquote className="mt-6 border-l-2 pl-6 italic [&:lang(zh)]:not-italic">
         “I stopped approving commands I couldn’t read. Now every card shows me the command, and
         I say yes faster.”
       </blockquote>

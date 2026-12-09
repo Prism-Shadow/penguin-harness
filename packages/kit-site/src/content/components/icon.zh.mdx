@@ -1,0 +1,70 @@
+---
+title: Icon
+description: Draws an icon by component, by name or from an image.
+descriptionZh: "按组件、名称或图片绘制图标。"
+base: base
+component: true
+---
+
+{/* en: sha256:47ee081b9dcc */}
+
+<ComponentPreview name="icon-demo" />
+
+图标需要能被主题重画，或者图标是一张图片时，用 `Icon`。其他情况下，像 shadcn/ui 那样把 lucide 图标作为子元素传入即可。屏幕阅读器会忽略图标；没有可见标签的图标要加 `aria-label`。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Icon } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Icon name="settings" />
+```
+
+## 尺寸 \{#size\}
+
+`size` 为 12、14、16（默认）或 20 像素。`size-*` 类会覆盖它，按钮会自己决定图标尺寸。
+
+<ComponentPreview name="icon-size" />
+
+## 图标集 \{#icon-sets\}
+
+用 `IconProvider` 包住页面的一部分，按名称重画其中的图标。只传入你要改的名称。组件库的图标名列在下方「API 参考」里；图标集还可以添加更多。
+
+<ComponentPreview name="icon-set" />
+
+## 图片图标 \{#image-icons\}
+
+图片（比如插件的图标）用 `src` 传入。设置 `variant="mask"` 时，单色 SVG 会使用文字颜色。图片加载失败时显示 `icon` 或 `name`，两者都没有时显示子元素。
+
+<ComponentPreview name="icon-image" />
+
+## API 参考 \{#api-reference\}
+
+### Icon
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------------ | ---------------------------------------- | ----------- | --------------------------------------------------------------------- |
+| `name`       | `IconName \| string`                     | -           | 当前图标集里的图标名。 |
+| `icon`       | `React.ComponentType`                    | -           | 图标组件，比如 lucide 图标。 |
+| `src`        | `string`                                 | -           | 图片 URL。优先于 `icon` 或 `name` 显示，加载失败时再显示它们。 |
+| `variant`    | `"default" \| "image" \| "mask"`         | `"default"` | 配合 `src` 使用：`mask` 用文字颜色填充图片的形状。 |
+| `size`       | `"xs" \| "sm" \| "default" \| "lg"`      | `"default"` | 12、14、16 或 20 像素。 |
+| `aria-label` | `string`                                 | -           | 图标的名称。不设置时，屏幕阅读器会忽略图标。 |
+| `children`   | `ReactNode`                              | -           | 没有其他内容可画时显示。 |
+
+`IconName`：`arrow-left`、`arrow-right`、`check`、`chevron-down`、`chevron-right`、`close`、`copy`、`download`、`external-link`、`file`、`folder`、`info`、`minus`、`more`、`plus`、`search`、`settings`、`trash`、`upload`。
+
+### IconProvider
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ---------- | ----------- | ------- | -------------------------------------------------------- |
+| `icons`    | `IconSet`   | -       | 按名称给出的图标，合并到当前图标集之上。 |
+| `children` | `ReactNode` | -       | 使用该图标集的页面部分。 |
+
+`useIconSet()` 返回当前图标集。

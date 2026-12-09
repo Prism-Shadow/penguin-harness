@@ -1,0 +1,130 @@
+---
+title: Native Select
+description: A styled native HTML select element with consistent design system integration.
+descriptionZh: "带统一样式的原生 HTML select 元素。"
+base: base
+component: true
+---
+
+{/* en: sha256:7120ab10720a */}
+
+import { InfoIcon } from "lucide-react"
+
+<Callout variant="info" icon={<InfoIcon className="translate-y-[3px]!" />}>
+  需要带样式的选择框，见 [Select](/docs/components/select)。
+</Callout>
+
+<ComponentPreview name="native-select-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  NativeSelect,
+  NativeSelectOptGroup,
+  NativeSelectOption,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<NativeSelect>
+  <NativeSelectOption value="">Select a fruit</NativeSelectOption>
+  <NativeSelectOption value="apple">Apple</NativeSelectOption>
+  <NativeSelectOption value="banana">Banana</NativeSelectOption>
+  <NativeSelectOption value="blueberry">Blueberry</NativeSelectOption>
+  <NativeSelectOption value="pineapple">Pineapple</NativeSelectOption>
+</NativeSelect>
+```
+
+## 结构 \{#composition\}
+
+### 简单结构 \{#simple\}
+
+选项直接放在 `NativeSelect` 下（不用 `NativeSelectOptGroup`）。
+
+```text
+NativeSelect
+├── NativeSelectOption
+├── NativeSelectOption
+├── NativeSelectOption
+└── NativeSelectOption
+```
+
+### 带分组 \{#with-groups\}
+
+用 `NativeSelectOptGroup` 把选项分类。
+
+```text
+NativeSelect
+├── NativeSelectOptGroup
+│   ├── NativeSelectOption
+│   └── NativeSelectOption
+└── NativeSelectOptGroup
+    ├── NativeSelectOption
+    └── NativeSelectOption
+```
+
+## 分组 \{#groups\}
+
+用 `NativeSelectOptGroup` 把选项分类。
+
+<ComponentPreview name="native-select-groups" />
+
+## 禁用 \{#disabled\}
+
+给 `NativeSelect` 加上 `disabled` 属性即可禁用。
+
+<ComponentPreview name="native-select-disabled" />
+
+## 无效 \{#invalid\}
+
+用 `aria-invalid` 显示校验错误，并给 `Field` 加 `data-invalid` 属性来设置样式。
+
+<ComponentPreview name="native-select-invalid" />
+
+## Native Select 与 Select \{#native-select-vs-select\}
+
+- 需要浏览器原生行为、更好的性能或针对移动端优化的下拉框时，用 `NativeSelect`。
+- 需要自定义样式、动画或复杂交互时，用 `Select`。
+
+## API 参考 \{#api-reference\}
+
+### NativeSelect
+
+主组件，包住原生 HTML select 元素。
+
+```tsx
+<NativeSelect>
+  <NativeSelectOption value="option1">Option 1</NativeSelectOption>
+  <NativeSelectOption value="option2">Option 2</NativeSelectOption>
+</NativeSelect>
+```
+
+### NativeSelectOption
+
+选择框中的单个选项。
+
+| 属性 | 类型 | 默认值 |
+| ---------- | --------- | ------- |
+| `value`    | `string`  |         |
+| `disabled` | `boolean` | `false` |
+
+### NativeSelectOptGroup
+
+把相关选项归为一组，便于组织。
+
+| 属性 | 类型 | 默认值 |
+| ---------- | --------- | ------- |
+| `label`    | `string`  |         |
+| `disabled` | `boolean` | `false` |
+
+```tsx
+<NativeSelectOptGroup label="Fruits">
+  <NativeSelectOption value="apple">Apple</NativeSelectOption>
+  <NativeSelectOption value="banana">Banana</NativeSelectOption>
+</NativeSelectOptGroup>
+```

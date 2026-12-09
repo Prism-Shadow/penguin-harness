@@ -50,7 +50,7 @@ export function PlanBasic() {
     <Trace className="max-w-sm">
       <TraceCollapsible defaultOpen>
         <TraceCollapsibleTrigger>
-          <TraceLine status="running">
+          <TraceLine>
             <TraceIcon>
               <RouteIcon />
             </TraceIcon>
