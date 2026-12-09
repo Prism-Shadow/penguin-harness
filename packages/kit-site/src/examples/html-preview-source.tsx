@@ -1,8 +1,8 @@
 import { HtmlPreview, HtmlPreviewContent, HtmlPreviewHeader, HtmlPreviewToggle } from "@prismshadow/penguin-kit"
 
 const html = `<main style="font: 15px system-ui; padding: 16px">
-  <h2 style="margin: 0">Hello</h2>
-  <p>This page opens on its source.</p>
+  <h2 style="margin: 0">Build passed</h2>
+  <p>128 tests in 42 seconds.</p>
 </main>`
 
 export function HtmlPreviewSource() {

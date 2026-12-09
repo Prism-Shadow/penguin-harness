@@ -31,7 +31,7 @@ The fill follows the pointer and keyboard focus to any element that matches `ite
 
 ### Navigation
 
-Links of different widths.
+With `restSelector`, the fill rests on the current page and glides back to it.
 
 <ComponentPreview name="glide-highlight-nav" />
 
@@ -44,4 +44,5 @@ Accepts the props of a `<div>`.
 | Prop | Type | Default |
 | --- | --- | --- |
 | `itemSelector` | `string` | `"[data-slot=item], a, button"` |
+| `restSelector` | `string` | - |
 | `render` | `React.ReactElement \| (props, state) => React.ReactElement` | `<div>` |

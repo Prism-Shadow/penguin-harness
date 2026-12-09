@@ -305,7 +305,7 @@ Popover
 
 ## Hover Card
 
-For sighted users to preview content available behind a link.
+Preview what a link points to when the pointer rests on it.
 
 - Exports: `HoverCard`, `HoverCardTrigger`, `HoverCardContent`
 - Base UI: https://base-ui.com/react/components/hover-card

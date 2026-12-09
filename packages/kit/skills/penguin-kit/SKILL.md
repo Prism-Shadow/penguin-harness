@@ -285,7 +285,7 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Sheet** ([sheet](references/overlays.md#sheet)): Extends the Dialog component to display content that complements the main content of the screen.
 - **Drawer** ([drawer](references/overlays.md#drawer)): A drawer component for React.
 - **Popover** ([popover](references/overlays.md#popover)): Displays rich content in a portal, triggered by a button.
-- **Hover Card** ([hover-card](references/overlays.md#hover-card)): For sighted users to preview content available behind a link.
+- **Hover Card** ([hover-card](references/overlays.md#hover-card)): Preview what a link points to when the pointer rests on it.
 - **Tooltip** ([tooltip](references/overlays.md#tooltip)): A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.
 - **Dropdown Menu** ([dropdown-menu](references/overlays.md#dropdown-menu)): Displays a menu to the user — such as a set of actions or functions — triggered by a button.
 - **Context Menu** ([context-menu](references/overlays.md#context-menu)): Displays a menu of actions triggered by a right click.
