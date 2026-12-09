@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 
 import { AlertBanner, AlertDescription } from "../src/components/alert"
+import { Toaster, toast } from "../src/components/toast"
 import { BreadcrumbTrail } from "../src/components/breadcrumb"
 import { KitProvider } from "../src/components/kit-provider"
 import { PaginationPageField } from "../src/components/pagination"
@@ -171,5 +172,31 @@ describe("AlertBanner", () => {
     expect(banner.getAttribute("role")).toBe("status")
     expect(banner.className).toContain("pk-alert-variant-warning")
     expect(banner.className).toContain("pk-alert-banner")
+  })
+})
+
+describe("toast.progress", () => {
+  it("draws a bar that moves with the same id and gives way to the result", async () => {
+    render(<Toaster />)
+    let id = ""
+    act(() => {
+      id = toast.progress("Uploading", { description: "Counting files" })
+    })
+    // No amount yet: the loading spinner, no bar.
+    expect(document.querySelector('[data-slot="toast-progress"]')).toBeNull()
+    expect(document.querySelector('[data-slot="toast-icon"]')).not.toBeNull()
+    act(() => {
+      toast.progress("Uploading", { id, progress: 40, description: "48 of 120 files" })
+    })
+    const bar = document.querySelector('[data-slot="toast-progress"]')!
+    expect(bar.getAttribute("aria-valuenow")).toBe("40")
+    expect(bar.getAttribute("aria-label")).toBe("Uploading")
+    expect(document.querySelectorAll('[data-slot="toast"]').length).toBe(1)
+    act(() => {
+      toast.success("Uploaded", { id })
+    })
+    expect(document.querySelector('[data-slot="toast-progress"]')).toBeNull()
+    expect(document.querySelector('[data-slot="toast-title"]')!.textContent).toBe("Uploaded")
+    act(() => toast.dismiss())
   })
 })

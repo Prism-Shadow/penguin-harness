@@ -38,7 +38,7 @@ const PATH = "/Users/aleksandra.wisniewska-kowalczyk/Developer/northwind-industr
 
 // `details`: the action opens the full text in a dialog. A toast clamps its title at 3 lines and its
 // description at 4 (DESIGN.md §Long content), so a long error keeps its detail behind the action.
-type ToastSpec = { type?: "success" | "error" | "info" | "warning" | "loading"; title: string; description?: string; action?: string; details?: boolean }
+type ToastSpec = { type?: "success" | "error" | "info" | "warning" | "loading"; title: string; description?: string; action?: string; details?: boolean; progress?: number }
 
 const normal = {
   en: {
@@ -47,6 +47,7 @@ const normal = {
       toastOne: "Toast with an action",
       toastError: "Error toast",
       toastStack: "Toast stack",
+      toastProgress: "Progress toast",
       progress: "Progress",
       skeleton: "Skeleton",
       empty: "Empty states",
@@ -60,6 +61,7 @@ const normal = {
     ],
     toastOne: { type: "success", title: "Session archived", description: "Fix flaky e2e in session list", action: "Undo" } as ToastSpec,
     toastError: { type: "error", title: "Couldn't reach build-box-02", description: "SSH timed out after 30 seconds.", action: "Retry" } as ToastSpec,
+    toastProgress: { title: "Uploading the workspace", description: "45 of 120 files", progress: 37.5 } as ToastSpec,
     toastStack: [
       { type: "info", title: "Opus 5.5 is now the default model" },
       { type: "warning", title: "Weekly budget at 80%" },
@@ -81,6 +83,7 @@ const normal = {
       toastOne: "带操作的通知",
       toastError: "错误通知",
       toastStack: "通知堆叠",
+      toastProgress: "进度通知",
       progress: "进度",
       skeleton: "骨架屏",
       empty: "空状态",
@@ -94,6 +97,7 @@ const normal = {
     ],
     toastOne: { type: "success", title: "会话已归档", description: "修复会话列表中不稳定的 e2e 测试", action: "撤销" } as ToastSpec,
     toastError: { type: "error", title: "无法连接 build-box-02", description: "SSH 在 30 秒后超时。", action: "重试" } as ToastSpec,
+    toastProgress: { title: "正在上传工作区", description: "已上传 45／120 个文件", progress: 37.5 } as ToastSpec,
     toastStack: [
       { type: "info", title: "Opus 5.5 现在是默认模型" },
       { type: "warning", title: "本周预算已用 80%" },
@@ -125,6 +129,7 @@ const worst: Record<"en" | "zh", Copy> = {
     ],
     toastOne: { type: "success", title: `Archived “Refactor every settings form in packages/web to use the new Field component on ${LONG_MACHINE}”`, description: "", action: "Undo archive" },
     toastError: { type: "error", title: `Couldn't reach ${LONG_MACHINE}`, description: `ssh: connect to host ${LONG_MACHINE}.eu-central-1.compute.internal port 22: Operation timed out after 1,234,567 ms. Ask ${EMAIL} to check the firewall.`, action: "Details", details: true },
+    toastProgress: { title: `Uploading 1,234,567 files from ${PATH} to ${LONG_MACHINE}`, description: `1,234,566 of 1,234,567 files, 98.7 GB of 98.7 GB`, progress: 99.99 },
     toastStack: [
       { type: "info", title: "i" },
       { type: "warning", title: "⚠️ 1,234,567 tool calls are waiting for approval" },
@@ -151,6 +156,7 @@ const worst: Record<"en" | "zh", Copy> = {
     ],
     toastOne: { type: "success", title: `已归档「在 ${LONG_MACHINE} 上把 packages/web 里的所有设置表单改成新的 Field 组件」`, description: "", action: "撤销归档" },
     toastError: { type: "error", title: `无法连接 ${LONG_MACHINE}`, description: `ssh: connect to host ${LONG_MACHINE}.eu-central-1.compute.internal port 22: 1,234,567 毫秒后超时。请让 ${EMAIL} 检查防火墙。`, action: "查看详情", details: true },
+    toastProgress: { title: `正在把 ${PATH} 里的 1,234,567 个文件上传到 ${LONG_MACHINE}`, description: `已上传 1,234,566／1,234,567 个文件，98.7 GB／98.7 GB`, progress: 99.99 },
     toastStack: [
       { type: "info", title: "息" },
       { type: "warning", title: "⚠️ 1,234,567 个工具调用正在等待批准" },
@@ -184,6 +190,10 @@ function Toasts({ specs }: { specs: ToastSpec[] }) {
     if (shown) return
     shown = true
     for (const s of specs) {
+      if (s.progress !== undefined) {
+        toast.progress(s.title, { progress: s.progress, description: s.description })
+        continue
+      }
       toast.add({
         type: s.type,
         title: s.title,
@@ -257,6 +267,9 @@ export default function FeedbackStress() {
       </Section>
       <Section id="toast-error" title={c.sections.toastError} frame height={420}>
         <Toasts specs={[c.toastError]} />
+      </Section>
+      <Section id="toast-progress" title={c.sections.toastProgress} frame height={420}>
+        <Toasts specs={[c.toastProgress]} />
       </Section>
       <Section id="toast-stack" title={c.sections.toastStack} frame height={240}>
         <Toasts specs={c.toastStack} />

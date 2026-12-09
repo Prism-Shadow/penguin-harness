@@ -8,6 +8,7 @@ import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
+import { Progress } from "./progress"
 
 const toastManager = ToastPrimitive.createToastManager()
 
@@ -43,6 +44,9 @@ interface ToastPromiseOptions<Value> {
 /** Marks a toast added with `toast.custom`; ToastList renders its `render` instead of the default layout. */
 const CUSTOM = Symbol.for("penguin-kit.toast.custom")
 type CustomToastData = { [CUSTOM]: (id: string) => React.ReactNode }
+/** A progress toast's amount, 0–100, or `null` while there is none yet (a spinner shows instead). */
+const PROGRESS = Symbol.for("penguin-kit.toast.progress")
+type ProgressToastData = { [PROGRESS]?: number | null }
 /** Marks the error state of a `toast.promise` called without `error`; ToastList shows a generic message. */
 const GENERIC_ERROR = Symbol.for("penguin-kit.toast.generic-error")
 
@@ -113,6 +117,23 @@ const toast = Object.assign(show, toastManager, {
     handled.catch(() => {})
     return handled
   },
+  /**
+   * A toast for work that takes a while: a bar under the title, filled to `progress` (0–100;
+   * leave it out or pass `null` for a spinner while there is no amount yet). It stays until the
+   * work ends. Call it again with the returned `id` to move the bar or change the words, and end
+   * it with `toast.success(title, { id })` or `toast.error(title, { id })`, which then close on
+   * the usual timer. Returns the id.
+   */
+  progress: (
+    title: ToastMessage,
+    { progress, ...options }: ToastCallOptions & { progress?: number | null } = {}
+  ) =>
+    toastManager.add({
+      ...toBaseOptions(options),
+      title,
+      type: "loading",
+      data: { ...(options.data as object), [PROGRESS]: progress ?? null } satisfies ProgressToastData,
+    }),
   dismiss: (id?: string) => toastManager.close(id as string),
 })
 
@@ -339,16 +360,18 @@ function ToastList({
 
   return toasts.map((toastItem) => {
     const data = toastItem.data as
-      | (Partial<CustomToastData> & { [GENERIC_ERROR]?: boolean })
+      | (Partial<CustomToastData> & ProgressToastData & { [GENERIC_ERROR]?: boolean })
       | undefined
     const custom = data?.[CUSTOM]
+    const progress = toastItem.type === "loading" ? data?.[PROGRESS] : undefined
+    const bar = typeof progress === "number"
     return (
       <Toast key={toastItem.id} toast={toastItem} swipeDirection={swipeDirection}>
         {custom ? (
           <ToastContent>{custom(toastItem.id)}</ToastContent>
         ) : (
           <ToastContent>
-            <ToastIcon type={toastItem.type} />
+            {bar ? null : <ToastIcon type={toastItem.type} />}
             <ToastText
               description={
                 data?.[GENERIC_ERROR] === true && toastItem.type === "error"
@@ -358,6 +381,14 @@ function ToastList({
             />
             <ToastAction />
             {closeButton && <ToastClose />}
+            {bar ? (
+              <Progress
+                value={Math.min(100, Math.max(0, progress))}
+                aria-label={typeof toastItem.title === "string" ? toastItem.title : undefined}
+                data-slot="toast-progress"
+                className="pk-toast-progress order-last basis-full"
+              />
+            ) : null}
           </ToastContent>
         )}
       </Toast>
