@@ -6,16 +6,25 @@
 import {
   ArrowUpIcon,
   BotIcon,
+  BoxesIcon,
   CheckIcon,
+  ChevronDownIcon,
   CircleDashedIcon,
   CpuIcon,
-  FolderGit2Icon,
+  LayoutDashboardIcon,
+  MessagesSquareIcon,
   PaperclipIcon,
+  PlayIcon,
+  SearchIcon,
   ServerIcon,
+  SettingsIcon,
   ShieldCheckIcon,
+  SquareIcon,
   TerminalIcon,
+  TrendingUpIcon,
   XIcon,
 } from "lucide-react"
+import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 import {
   Badge,
   Button,
@@ -26,12 +35,11 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  Checkbox,
+  DiffStat,
   Field,
   FieldContent,
   FieldDescription,
@@ -40,7 +48,9 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
+  InputGroupInput,
   InputGroupTextarea,
+  Input,
   Item,
   ItemActions,
   ItemContent,
@@ -49,6 +59,7 @@ import {
   ItemMedia,
   ItemTitle,
   Kbd,
+  Label,
   Progress,
   ProgressLabel,
   ProgressValue,
@@ -61,6 +72,11 @@ import {
   Tabs,
   TabsList,
   TabsTrigger,
+  Textarea,
+  ToggleGroup,
+  ToggleGroupItem,
+  UsageBar,
+  type ChartConfig,
 } from "@prismshadow/penguin-kit"
 
 import { usePrefs } from "../site/prefs"
@@ -280,26 +296,225 @@ function Permissions() {
   )
 }
 
-function NoWorkbench() {
-  const c = useContent()
+/** A handful of bare controls, like the first card of ui.shadcn.com's wall. */
+function Controls() {
+  const c = useContent().controls
   return (
-    <Card data-card="empty">
+    <Card data-card="controls">
+      <CardContent className="flex flex-col gap-4">
+        <div className="flex flex-wrap gap-2">
+          <Button>
+            <PlayIcon data-icon="inline-start" />
+            {c.run}
+          </Button>
+          <Button variant="secondary">
+            <SquareIcon data-icon="inline-start" />
+            {c.stop}
+          </Button>
+          <Button variant="outline">{c.plan}</Button>
+        </div>
+        <InputGroup>
+          <InputGroupInput placeholder={c.search} aria-label={c.search} />
+          <InputGroupAddon>
+            <SearchIcon />
+          </InputGroupAddon>
+        </InputGroup>
+        <Textarea placeholder={c.note} aria-label={c.note} className="min-h-16" />
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge>{c.badge}</Badge>
+          <Badge variant="secondary">{c.badgeAlt}</Badge>
+          <Checkbox defaultChecked aria-label={c.review} className="ml-auto" />
+          <Switch defaultChecked aria-label={c.review} />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <ToggleGroup variant="outline" defaultValue={["plan"]} aria-label={c.sessionMenu}>
+            <ToggleGroupItem value="plan">{c.plan}</ToggleGroupItem>
+            <ToggleGroupItem value="run">{c.run}</ToggleGroupItem>
+          </ToggleGroup>
+          <Button variant="ghost">
+            {c.review}
+            <ChevronDownIcon data-icon="inline-end" />
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Workspace() {
+  const c = useContent().workspace
+  const icons = [MessagesSquareIcon, LayoutDashboardIcon, ServerIcon, BoxesIcon, SettingsIcon]
+  return (
+    <Card data-card="workspace" size="sm">
+      <CardHeader>
+        <CardDescription>{c.title}</CardDescription>
+      </CardHeader>
       <CardContent>
-        <Empty className="py-6">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <FolderGit2Icon />
-            </EmptyMedia>
-            <EmptyTitle>{c.empty.title}</EmptyTitle>
-            <EmptyDescription>{c.empty.description}</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button variant="outline" size="sm">
-              <BotIcon />
-              {c.empty.action}
-            </Button>
-          </EmptyContent>
-        </Empty>
+        <ItemGroup className="gap-0.5">
+          {c.items.map((label, i) => {
+            const Icon = icons[i]
+            return (
+              <Item key={label} size="xs" className={i === 0 ? "bg-accent px-2" : "px-2"} render={<a href="#" onClick={(e) => e.preventDefault()} />}>
+                <ItemMedia variant="icon">
+                  <Icon />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{label}</ItemTitle>
+                </ItemContent>
+              </Item>
+            )
+          })}
+        </ItemGroup>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Activity() {
+  const c = useContent().activity
+  const data = [42, 58, 51, 67, 74, 23, 18].map((v, i) => ({ day: c.days[i], sessions: v }))
+  const config = { sessions: { label: c.series, color: "var(--chart-1)" } } satisfies ChartConfig
+  return (
+    <Card data-card="activity">
+      <CardHeader>
+        <CardTitle>{c.title}</CardTitle>
+        <CardDescription>{c.description}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ChartContainer config={config} className="aspect-auto h-40 w-full">
+          <BarChart accessibilityLayer data={data}>
+            <CartesianGrid vertical={false} />
+            <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={8} />
+            <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
+            <Bar isAnimationActive={false} dataKey="sessions" fill="var(--color-sessions)" radius={6} />
+          </BarChart>
+        </ChartContainer>
+      </CardContent>
+      <CardFooter className="gap-2 text-sm font-medium">
+        {c.up}
+        <TrendingUpIcon className="size-4" />
+      </CardFooter>
+    </Card>
+  )
+}
+
+function Changes() {
+  const c = useContent().changes
+  return (
+    <Card data-card="changes">
+      <CardHeader>
+        <CardTitle>{c.title}</CardTitle>
+        <CardDescription>{c.description}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ItemGroup className="gap-1">
+          {c.items.map((f) => {
+            const name = f.path.split("/").pop() ?? f.path
+            const dir = f.path.slice(0, f.path.length - name.length - 1)
+            return (
+              <Item key={f.path} size="xs" className="px-0">
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="w-full font-mono text-[13px]">
+                    <span className="truncate" title={f.path}>
+                      {name}
+                    </span>
+                  </ItemTitle>
+                  <ItemDescription className="truncate font-mono text-xs" title={dir}>
+                    {dir}
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions>
+                  <DiffStat added={f.added} removed={f.removed} />
+                </ItemActions>
+              </Item>
+            )
+          })}
+        </ItemGroup>
+      </CardContent>
+      <CardFooter className="gap-2">
+        <Button variant="outline" className="flex-1">
+          {c.review}
+        </Button>
+        <Button className="flex-1">{c.commit}</Button>
+      </CardFooter>
+    </Card>
+  )
+}
+
+function NewAgent() {
+  const c = useContent().agent
+  const models = useContent().composer.models.map((m) => ({ label: m, value: m }))
+  return (
+    <Card data-card="agent">
+      <CardHeader>
+        <CardTitle>{c.title}</CardTitle>
+        <CardDescription>{c.description}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <FieldGroup className="gap-4">
+          <Field>
+            <FieldLabel htmlFor="agent-name">{c.name}</FieldLabel>
+            <Input id="agent-name" placeholder={c.namePlaceholder} />
+          </Field>
+          <Field>
+            <Label id="agent-model-label">{c.model}</Label>
+            <Select items={models} defaultValue={models[1]?.value}>
+              <SelectTrigger aria-labelledby="agent-model-label" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {models.map((m) => (
+                  <SelectItem key={m.value} value={m.value}>
+                    {m.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="agent-instructions">{c.instructions}</FieldLabel>
+            <Textarea id="agent-instructions" placeholder={c.instructionsPlaceholder} className="min-h-20" />
+          </Field>
+          <div className="flex flex-col gap-2">
+            <Button>{c.create}</Button>
+            <Button variant="outline">{c.cancel}</Button>
+          </div>
+        </FieldGroup>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Budget() {
+  const c = useContent().budget
+  const largest = Math.max(...c.projects.map((p) => p.parts.reduce((a, b) => a + b, 0)))
+  return (
+    <Card data-card="budget">
+      <CardHeader>
+        <CardTitle>{c.title}</CardTitle>
+        <CardDescription>{c.description}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul className="flex flex-col gap-3">
+          {c.projects.map((p) => {
+            const total = p.parts.reduce((a, b) => a + b, 0)
+            return (
+              <li key={p.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+                <span className="truncate text-sm" title={p.name}>
+                  {p.name}
+                </span>
+                <span className="text-muted-foreground text-sm tabular-nums">{"$" + total.toFixed(2)}</span>
+                <UsageBar
+                  size="sm"
+                  max={largest}
+                  label={p.name}
+                  className="col-span-2"
+                  items={p.parts.map((value, i) => ({ key: c.agents[i], label: c.agents[i], value, display: "$" + value.toFixed(2) }))}
+                />
+              </li>
+            )
+          })}
+        </ul>
       </CardContent>
     </Card>
   )
@@ -310,20 +525,35 @@ function useContent() {
   return content(lang, worst)
 }
 
+/**
+ * ui.shadcn.com's wall: four columns of cards from xl (two from md, one on a phone), 20px card
+ * padding on 24px corners, and the wall fading out at its foot instead of ending on a ragged edge.
+ */
 export function HomeCards() {
+  const column = "flex min-w-0 flex-col gap-6"
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" data-cards>
-      <div className="flex min-w-0 flex-col gap-4">
-        <Sessions />
-        <Usage />
+    <div
+      className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4 [&_[data-slot=card]]:rounded-[24px] [&_[data-slot=card]:not([data-size=sm])]:[--card-spacing:--spacing(5)]"
+      data-cards
+    >
+      <div className={column}>
+        <Controls />
+        <Workspace />
+        <Machines />
       </div>
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className={column}>
+        <Activity />
+        <Usage />
+        <Budget />
+      </div>
+      <div className={column}>
+        <NewAgent />
         <Approval />
         <Composer />
-        <NoWorkbench />
       </div>
-      <div className="flex min-w-0 flex-col gap-4 md:col-span-2 xl:col-span-1">
-        <Machines />
+      <div className={column}>
+        <Sessions />
+        <Changes />
         <Permissions />
       </div>
     </div>

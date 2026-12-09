@@ -62,10 +62,59 @@ const en = {
       { label: "Install dependencies", description: "Asks every time when off.", on: false },
     ],
   },
-  empty: {
-    title: "No workbenches yet",
-    description: "A workbench is a page an agent builds for you: a dashboard, a form, a report.",
-    action: "Ask an agent to build one",
+  controls: {
+    run: "Run",
+    stop: "Stop",
+    plan: "Plan",
+    search: "Search sessions",
+    note: "Note for the agent",
+    badge: "Opus",
+    badgeAlt: "Waiting",
+    review: "Review changes",
+    sessionMenu: "Session",
+  },
+  activity: {
+    title: "Sessions this week",
+    description: "Runs started per day",
+    days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    series: "Sessions",
+    up: "18% more than last week",
+  },
+  changes: {
+    title: "Changes",
+    description: "Waiting for your review.",
+    items: [
+      { path: "packages/kit/src/components/field.tsx", added: 128, removed: 41 },
+      { path: "packages/web/src/settings/page.tsx", added: 64, removed: 97 },
+      { path: "packages/kit/test/field.test.tsx", added: 52, removed: 0 },
+    ],
+    review: "Review",
+    commit: "Commit",
+  },
+  agent: {
+    title: "New agent",
+    description: "A preset for sessions you start often.",
+    name: "Name",
+    namePlaceholder: "Release notes writer",
+    model: "Model",
+    instructions: "Instructions",
+    instructionsPlaceholder: "Read the merged pull requests since the last tag and draft the notes…",
+    create: "Create agent",
+    cancel: "Cancel",
+  },
+  budget: {
+    title: "Spend by project",
+    description: "This month, by agent.",
+    agents: ["Coder", "Reviewer", "Planner"],
+    projects: [
+      { name: "penguin-harness", parts: [42, 18, 6] },
+      { name: "northwind-api", parts: [12, 20, 2] },
+      { name: "docs-site", parts: [3, 1, 0.4] },
+    ],
+  },
+  workspace: {
+    title: "Workspace",
+    items: ["Sessions", "Workbenches", "Machines", "Models", "Settings"],
   },
 }
 
@@ -131,10 +180,59 @@ const zh: CardContent = {
       { label: "安装依赖", description: "关闭时每次都会询问。", on: false },
     ],
   },
-  empty: {
-    title: "还没有工作台",
-    description: "工作台是 Agent 为你做的页面：看板、表单、报告。",
-    action: "让 Agent 做一个",
+  controls: {
+    run: "运行",
+    stop: "停止",
+    plan: "计划",
+    search: "搜索会话",
+    note: "给 Agent 的备注",
+    badge: "Opus",
+    badgeAlt: "等待中",
+    review: "审查改动",
+    sessionMenu: "会话",
+  },
+  activity: {
+    title: "本周会话",
+    description: "每天开始的运行次数",
+    days: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
+    series: "会话",
+    up: "比上周多 18%",
+  },
+  changes: {
+    title: "改动",
+    description: "等你审查。",
+    items: [
+      { path: "packages/kit/src/components/field.tsx", added: 128, removed: 41 },
+      { path: "packages/web/src/settings/page.tsx", added: 64, removed: 97 },
+      { path: "packages/kit/test/field.test.tsx", added: 52, removed: 0 },
+    ],
+    review: "审查",
+    commit: "提交",
+  },
+  agent: {
+    title: "新建 Agent",
+    description: "把常用的会话设置存成预设。",
+    name: "名称",
+    namePlaceholder: "发布说明撰写",
+    model: "模型",
+    instructions: "指令",
+    instructionsPlaceholder: "读一遍上个标签以来合并的拉取请求，起草发布说明……",
+    create: "创建 Agent",
+    cancel: "取消",
+  },
+  budget: {
+    title: "各项目花费",
+    description: "本月，按 Agent 统计。",
+    agents: ["编码", "审查", "规划"],
+    projects: [
+      { name: "penguin-harness", parts: [42, 18, 6] },
+      { name: "northwind-api", parts: [12, 20, 2] },
+      { name: "docs-site", parts: [3, 1, 0.4] },
+    ],
+  },
+  workspace: {
+    title: "工作区",
+    items: ["会话", "工作台", "机器", "模型", "设置"],
   },
 }
 
@@ -165,6 +263,14 @@ function worstCase(base: CardContent, lang: Lang): CardContent {
     permissions: {
       ...base.permissions,
       items: base.permissions.items.map((p, i) => (i === 0 ? { ...p, label: long, description: long } : p)),
+    },
+    changes: {
+      ...base.changes,
+      items: base.changes.items.map((c, i) => (i === 0 ? { ...c, path: `packages/${long}/index.tsx`, added: 98765 } : c)),
+    },
+    budget: {
+      ...base.budget,
+      projects: base.budget.projects.map((p, i) => (i === 0 ? { ...p, name: long } : p)),
     },
   }
 }

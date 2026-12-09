@@ -80,10 +80,10 @@ export function BlocksPage() {
         lead={t.lead}
         actions={
           <>
-            <a href="#blocks" className={buttonVariants()}>
+            <a href="#blocks" className={buttonVariants({ size: "lg" })}>
               {t.browse}
             </a>
-            <Link to="/docs/components" className={buttonVariants({ variant: "secondary" })}>
+            <Link to="/docs/components" className={buttonVariants({ variant: "secondary", size: "lg" })}>
               {t.components}
             </Link>
           </>
