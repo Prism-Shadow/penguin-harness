@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -22,17 +22,17 @@ import { TagInput } from "@prismshadow/penguin-kit"
 <TagInput defaultValue={["frontend", "kit"]} placeholder="Add a label…" />
 ```
 
-Enter, a comma, or Tab with text in the box adds the text as a tag. Backspace in an empty box removes the last tag, and pasting a list splits it on commas and new lines. A duplicate, or text `validate` refuses, is not added and stays in the box to be fixed. The value is the list of tags.
+Enter, a comma or Tab adds what is typed as a tag; in an empty box Tab moves focus as usual, and Backspace removes the last tag. A pasted list splits on commas and new lines. A duplicate, or a tag that `validate` refuses, stays in the box to be fixed.
 
-`id`, `aria-*`, `placeholder` and `name` reach the text box, so a `FieldLabel htmlFor` labels it; with `name` each tag posts as its own form value. To pick tags from a known list, use a [multiple Combobox](/docs/components/combobox) instead.
+`id`, `aria-*`, `placeholder` and `name` go to the text box, so `FieldLabel htmlFor` works; with `name`, each tag is sent as its own form value. To pick from a known list, use a [multiple Combobox](/docs/components/combobox).
 
-## Validation and limit
+## Validation and Limit
 
 <ComponentPreview name="tag-input-validation" />
 
-## Tags on their own
+## Tags on Their Own
 
-`TagInputItem` is one tag. Use it alone for a row of staged values that each take themselves back with their ×: the agents a message is handed to, the files it quotes. A long label ends in an ellipsis and carries a title.
+Use `TagInputItem` alone for a row of removable values, such as the agents a message is handed to. A long label truncates and shows in full on hover.
 
 <ComponentPreview name="tag-input-items" />
 

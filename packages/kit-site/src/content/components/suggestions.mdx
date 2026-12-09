@@ -1,7 +1,7 @@
 ---
 title: Suggestions
-description: A row of follow-ups the person can send with one press.
-descriptionZh: "一排后续问题，按一下即可发送。"
+description: A row of prompts the person can send with one press.
+descriptionZh: "一排提示词，按一下即可发送。"
 base: base
 component: true
 ---
@@ -11,13 +11,11 @@ component: true
   previewClassName="h-auto"
 />
 
-`Suggestions` offers prompts the person can send without typing: starters on an empty conversation, follow-ups under a reply. Each `Suggestion` is a small outline [Button](/docs/components/button) whose `onClick` receives its text.
-
-The row stays on one line and scrolls sideways, fading at the edge it can scroll toward. While it overflows it is a tab stop, so the hidden suggestions are reachable by keyboard.
+Use it for starters in an empty conversation, or follow-ups under a reply. The row scrolls sideways when it doesn't fit, and can be scrolled from the keyboard.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -34,18 +32,18 @@ import { Suggestion, Suggestions } from "@prismshadow/penguin-kit"
 
 ## Examples
 
-### Follow-ups that wrap
+### Follow-ups That Wrap
 
-Add `flex-wrap` to let a short list wrap instead of scrolling, and a quieter `variant` for follow-ups under a reply.
+Add `flex-wrap` to wrap a short list instead of scrolling. Under a reply, use `variant="ghost"`.
 
 <ComponentPreview
   name="suggestions-wrap"
   previewClassName="h-auto"
 />
 
-### With a prompt input
+### With a Prompt Input
 
-shadcn/ui's AI Elements page puts the row over the composer and answers each suggestion in the thread.
+Put the row above the composer.
 
 <ComponentPreview
   name="suggestion-demo"
@@ -56,7 +54,7 @@ shadcn/ui's AI Elements page puts the row over the composer and answers each sug
 
 ### Suggestions
 
-A `div` that scrolls sideways. A suggestion removed from it (one that was sent, say) fades out while the rest close up, built on [MotionList](/docs/components/motion-list): give each `Suggestion` a stable `key`.
+A row that scrolls sideways. A removed suggestion fades out as the rest close up; give each `Suggestion` a stable `key`.
 
 ### Suggestion
 

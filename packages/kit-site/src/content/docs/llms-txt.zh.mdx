@@ -3,26 +3,22 @@ title: llms.txt
 description: 以 Markdown 提供的全部文档页，供编程 Agent 和 LLM 工具读取。
 ---
 
-本站不仅给人看，也给机器读，做法参照 [llmstxt.org](https://llmstxt.org)，与 ui.shadcn.com 和 ui.lobehub.com 相同。
+文件格式遵循 [llmstxt.org](https://llmstxt.org)。
 
 | 地址 | 内容 |
 |---|---|
-| [/llms.txt](/llms.txt) | 索引：每一页的说明和大纲，按侧边栏分组 |
-| [/llms-full.txt](/llms-full.txt) | 全部页面合成一个文件 |
-| `/docs/components/<slug>.md` | 单页的 Markdown，预览处换成示例源码 |
-| [/charts.md](/charts.md)、[/blocks.md](/blocks.md)、[/colors.md](/colors.md) | 每个图表和区块及其源码，以及每个颜色变量的亮色与暗色取值 |
-| [/skills.md](/skills.md) | Agent 技能（[Agent 技能](/docs/skills)）；参考文件在 `/skills/references/` 下，`/skills/SKILL.md` 是技能目录里的同一个文件 |
+| [/llms.txt](/llms.txt) | 索引：每页的简介，按侧边栏分组 |
+| [/llms-full.txt](/llms-full.txt) | 所有页面合在一个文件里 |
+| `<route>.md` | 单个页面，附每个示例的源码，如 `/docs/components/button.md` |
+| [/charts.md](/charts.md)、[/blocks.md](/blocks.md)、[/colors.md](/colors.md) | 所有图表和区块的源码，以及所有颜色 Token |
+| [/skills.md](/skills.md) | [Agent 技能](/docs/skills)，参考文件在 `/skills/references/` 下 |
 
-每页标题旁还有**复制本页**，复制的就是这份 Markdown；它的菜单可以直接查看，或在 ChatGPT、Claude 中打开。
-
-## 如何生成 \{#how-it-is-made\}
-
-这些文件在构建时由 MDX 生成，新页面无需登记就会出现。有中文版的页面另有 `<route>.zh.md`。其他 `.md` 或 `.txt` 地址一律返回 404，不会返回网站的 HTML。
+有中文版的页面另有 `<route>.zh.md`。每页标题旁的**复制本页**会复制同一份 Markdown，也可以直接在 ChatGPT 或 Claude 中打开。
 
 ## 使用方式 \{#use-it\}
 
-把索引交给 Agent，让它按需读取：
+把索引地址交给 Agent，让它按需读取：
 
 ```text
-Read /llms.txt on the Penguin Kit site. Before using a component, fetch its .md page and follow its usage exactly.
+先读 Penguin Kit 站点上的 /llms.txt。用某个组件之前，先读取它的 .md 页面，严格按其中的用法写。
 ```

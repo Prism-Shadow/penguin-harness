@@ -1,7 +1,7 @@
 ---
 title: Segmented
 description: A 2- to 5-way choice drawn as one control, with the chosen option raised.
-descriptionZh: "画成一个控件的二到五选一，选中的选项凸起显示。"
+descriptionZh: "在一个控件里做二到五选一，选中项凸起显示。"
 base: base
 component: true
 ---
@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -26,9 +26,9 @@ import { Segmented, SegmentedItem } from "@prismshadow/penguin-kit"
 </Segmented>
 ```
 
-Use it for a short, exclusive choice that changes a view or a setting at once: a theme, a time range, a channel. It is a radio group (Base UI's [Radio Group](https://base-ui.com/react/components/radio)) with the look of the default `TabsList`: exactly one option is on, the group is one tab stop that rests on the chosen option, and the arrow keys choose the next one. For a row of buttons that can all be off, or several on, use `ToggleGroup`. Name the group with `aria-label` or `aria-labelledby`. For a choice between panels of content, use `Tabs`; for more than five options, a `Select`.
+Use it for a short choice that applies at once, such as a theme or a time range. For panels of content, use [Tabs](/docs/components/tabs); for more than five options, a [Select](/docs/components/select); for buttons that can all be off, a [Toggle Group](/docs/components/toggle-group).
 
-The options share the width evenly while there is room. In a row too narrow for them, a label wraps onto a second line rather than being cut or pushing the control past its container. Add `className="w-full"` to fill the row.
+It is a radio group: one tab stop, and the arrow keys move the choice. Name it with `aria-label`.
 
 ## Icons
 
@@ -40,7 +40,9 @@ An icon-only option needs an `aria-label`.
 
 <ComponentPreview name="segmented-sizes" />
 
-## Full width and disabled
+## Full Width and Disabled
+
+Add `className="w-full"` to fill the row. In a narrow row, labels wrap instead of overflowing. Set `disabled` on a `SegmentedItem` to turn off one option.
 
 <ComponentPreview name="segmented-full-width" />
 
@@ -64,4 +66,4 @@ Accepts the props of Base UI's `Radio.Root`.
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `value` | `string` | - | The option's value. |
-| `disabled` | `boolean` | `false` | |
+| `disabled` | `boolean` | `false` | Turns off this option. |

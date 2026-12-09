@@ -5,21 +5,17 @@ description: Every page of these docs as Markdown, for coding agents and LLM too
 order: 5
 ---
 
-The site serves its docs to machines as well as people, as [llmstxt.org](https://llmstxt.org) describes and as ui.shadcn.com and ui.lobehub.com do.
+The files follow [llmstxt.org](https://llmstxt.org).
 
 | URL | Holds |
 |---|---|
-| [/llms.txt](/llms.txt) | The index: every page with its description and outline, grouped like the sidebar |
+| [/llms.txt](/llms.txt) | The index: every page with its description, grouped like the sidebar |
 | [/llms-full.txt](/llms-full.txt) | Every page in one file |
-| `/docs/components/<slug>.md` | One page as Markdown, with each example's source where the page shows its preview |
-| [/charts.md](/charts.md), [/blocks.md](/blocks.md), [/colors.md](/colors.md) | Every chart recipe and every block with its source, and every color token with its light and dark values |
-| [/skills.md](/skills.md) | The agent skill ([Skills](/docs/skills)); its reference files are under `/skills/references/`, and `/skills/SKILL.md` is the same file as the folder holds it |
+| `<route>.md` | One page, with each example's source, such as `/docs/components/button.md` |
+| [/charts.md](/charts.md), [/blocks.md](/blocks.md), [/colors.md](/colors.md) | Every chart and block with its source, and every color token |
+| [/skills.md](/skills.md) | The [agent skill](/docs/skills), with its reference files under `/skills/references/` |
 
-Every page also has **Copy Page** beside its title, which copies the same Markdown, and a menu to view it or open it in ChatGPT or Claude.
-
-## How it is made
-
-The files are built from the MDX at build time, so a new page appears in them without being registered. A page with a Chinese version also has `<route>.zh.md`. Any other `.md` or `.txt` path answers 404, never the site's HTML.
+A page with a Chinese version also has `<route>.zh.md`. **Copy Page**, next to each page's title, copies the same Markdown or opens it in ChatGPT or Claude.
 
 ## Use it
 

@@ -2,17 +2,17 @@
 
 # Installation
 
-Add the kit to a React app: the package, the style sheet, one class and one provider.
+Add the kit to a React app with Tailwind CSS v4.
 
-The kit is a package, not a copy-paste registry: there is no CLI step. It needs React 19, Tailwind CSS v4 and a bundler that compiles TypeScript from `node_modules` (Vite does, with no configuration), because the package ships its source.
+The kit is a package you import, so there is no CLI step. You need React 19, Tailwind CSS v4 and a bundler that compiles TypeScript in `node_modules`. Vite does this out of the box.
 
 > **Not on npm yet**
 >
-> `@prismshadow/penguin-kit` is a private package (version 0.0.0) in the PenguinHarness monorepo, so `pnpm add @prismshadow/penguin-kit` from the npm registry fails with a 404. Until it is published, install it from the repository.
+> `pnpm add @prismshadow/penguin-kit` returns a 404 for now. Install it from the PenguinHarness repository instead.
 
 ### Install the package
 
-Inside the repository, depend on it from the workspace and run `pnpm install`:
+Inside the repository, add it as a workspace dependency and run `pnpm install`:
 
 ```json title="package.json"
 {
@@ -23,7 +23,7 @@ Inside the repository, depend on it from the workspace and run `pnpm install`:
 }
 ```
 
-In an app outside the repository, point a `file:` dependency at `packages/kit` in a checkout of it, and add `lucide-react` with it:
+Outside the repository, point a `file:` dependency at `packages/kit` in your checkout:
 
 ```bash
 pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
@@ -31,9 +31,7 @@ pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-re
 
 > **pnpm 11 asks for two approvals**
 >
-> pnpm 11 then exits with `ERR_PNPM_IGNORED_BUILDS` and lists the kit as awaiting approval for `skills`, although the packages are installed and the app builds. Both are pnpm 11's permission prompts, not install failures: `esbuild` (used by Vite) has a build script, and the kit ships an agent skill (`skills/penguin-kit`, see [Skills](/docs/skills.md)), which pnpm 11 also asks you to allow. Approve both once; pnpm records the decisions in `pnpm-workspace.yaml` (`allowBuilds`, `permissions`) and installs exit 0 from then on.
-
-Approve them:
+> If pnpm 11 exits with `ERR_PNPM_IGNORED_BUILDS`, the install still worked. pnpm is asking you to allow `esbuild`'s build script and the kit's [agent skill](/docs/skills.md). Approve both once, and later installs pass.
 
 ```bash
 pnpm approve esbuild @prismshadow/penguin-kit
@@ -41,20 +39,22 @@ pnpm approve esbuild @prismshadow/penguin-kit
 
 ### Packages you import yourself
 
-The kit depends on the packages below, but a package manager only lets your code import what your own `package.json` lists (pnpm does not hoist a dependency's dependencies). Add each one your code imports directly, at the version the kit uses so there is a single copy:
+Your code can only import packages your own `package.json` lists. If you import one of these directly, add it at the kit's version:
 
-- `lucide-react` (`^1.0.0`): icons. Every example passes them as children, so add it always.
-- `recharts` (`3.8.0`): chart parts such as `Bar`, `XAxis` and `CartesianGrid` ([Chart](data-display.md#chart)).
-- `react-day-picker` (`^9.7.0`): Calendar locales (`react-day-picker/locale`) and the Persian calendar (`react-day-picker/persian`).
-- `date-fns` (`^4.1.0`): date formatting, as in the [Date Picker](forms.md#date-picker) examples.
-- `input-otp` (`^1.4.2`): pattern constants such as `REGEXP_ONLY_DIGITS` ([Input OTP](forms.md#input-otp)).
-- `shiki` (`^4.3.1`): your own highlighter with `penguinCodeTheme` ([Code Block](content.md#code-block)).
+| Package | Version | For |
+| --- | --- | --- |
+| `lucide-react` | `^1.0.0` | Icons. Always add it. |
+| `recharts` | `3.8.0` | [Chart](data-display.md#chart) parts such as `Bar` and `XAxis` |
+| `react-day-picker` | `^9.7.0` | Calendar locales and the Persian calendar |
+| `date-fns` | `^4.1.0` | Date formatting, as in [Date Picker](forms.md#date-picker) |
+| `input-otp` | `^1.4.2` | Patterns such as `REGEXP_ONLY_DIGITS` ([Input OTP](forms.md#input-otp)) |
+| `shiki` | `^4.3.1` | Your own highlighter with `penguinCodeTheme` ([Code Block](content.md#code-block)) |
 
-Packages the kit does not depend on at all, such as `embla-carousel-autoplay` ([Carousel](navigation.md#carousel)) and `@tanstack/react-table` ([Data Table](data-display.md#data-table)), are always yours to add.
+Add `embla-carousel-autoplay` ([Carousel](navigation.md#carousel)) or `@tanstack/react-table` ([Data Table](data-display.md#data-table)) if you use them; the kit doesn't depend on them.
 
 ### Import the style sheet
 
-Import the kit's style sheet in your app's CSS entry, **after** Tailwind. It brings the design tokens, the `style-penguin` look and an `@source` line so Tailwind also scans the kit's components. `fonts.css` is optional: it loads the Latin faces (Geist and Geist Mono); Chinese text always uses the platform's UI face.
+Import it in your CSS entry, **after** Tailwind. `fonts.css` is optional: it loads Geist and Geist Mono. Chinese text uses the system font.
 
 ```css title="src/app.css"
 @import "tailwindcss";
@@ -62,7 +62,7 @@ Import the kit's style sheet in your app's CSS entry, **after** Tailwind. It bri
 @import "@prismshadow/penguin-kit/fonts.css";
 ```
 
-To use another Latin face, set `--font-sans-latin` (not `--font-sans`) after the import. Chinese pages build their stack from it, behind the CJK punctuation, so one variable changes the face in both languages; `--font-mono` sets the code face.
+For another font, set `--font-sans-latin` (not `--font-sans`) after the import; it applies to English and Chinese pages alike. `--font-mono` sets the code font.
 
 ```css title="src/app.css"
 :root {
@@ -72,7 +72,7 @@ To use another Latin face, set `--font-sans-latin` (not `--font-sans`) after the
 
 ### Put `style-penguin` on an ancestor
 
-The look is scoped to the `style-penguin` class. Put it on `<body>` (or any ancestor of the kit). Without it every component renders unstyled, and nothing reports an error.
+Put the `style-penguin` class on `<body>`, or on any ancestor of the kit. Without it, components render unstyled and nothing warns you.
 
 ```html title="index.html"
 <body class="style-penguin">
@@ -80,15 +80,15 @@ The look is scoped to the `style-penguin` class. Put it on `<body>` (or any ance
 </body>
 ```
 
-Dark mode follows a `dark` class on an ancestor, usually `<html>`, as in shadcn/ui. See [Coming from Radix](coming-from-radix.md) for the API differences from Radix-based shadcn/ui code.
+Dark mode follows a `dark` class on `<html>`, as in shadcn/ui.
 
 ### Wrap the app
 
-Mount the providers once, at the root:
+Mount these once, at the root:
 
-- `KitProvider` sets the language of the kit's own strings (`Close`, `Loading`, sr-only labels). Without it the kit speaks English. See [i18n](i18n.md).
-- `TooltipProvider` shares tooltip delays, so moving between tooltips does not wait again.
-- `` renders the toasts that `toast()` adds. Put it inside `KitProvider`, so its close button and the generic error follow the language.
+- `KitProvider` sets the language of the kit's built-in text, such as "Close". The default is English. See [i18n](i18n.md).
+- `TooltipProvider` shares one delay: once a tooltip is open, the next one opens at once.
+- `` shows the toasts `toast()` adds. Put it inside `KitProvider`, or its labels stay English.
 
 ```tsx fragment title="src/main.tsx"
 import * as React from "react"
@@ -130,4 +130,4 @@ export function NewSession() {
 }
 ```
 
-Icons are `lucide-react` components passed as children; the kit sizes them.
+Pass `lucide-react` icons as children; the kit sizes them. If you are moving code from Radix-based shadcn/ui, see [Coming from Radix](coming-from-radix.md).

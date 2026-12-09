@@ -1,7 +1,7 @@
 ---
 title: Toggle Group
 description: A set of two-state buttons that can be toggled on or off.
-descriptionZh: "一组可开可关的双态按钮。"
+descriptionZh: "一组可按下或弹起的切换按钮。"
 base: base
 component: true
 links:
@@ -13,7 +13,7 @@ links:
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -31,7 +31,7 @@ import { ToggleGroup, ToggleGroupItem } from "@prismshadow/penguin-kit"
 </ToggleGroup>
 ```
 
-One item is pressed at a time by default. Add `multiple` to let several be pressed at once. The value is always an array of item values, in Base UI's spelling; there is no Radix `type="single" | "multiple"`.
+At most one item is pressed at a time. Add `multiple` to allow several. The value is always an array; there is no Radix `type` prop.
 
 ```tsx
 <ToggleGroup multiple defaultValue={["bold", "italic"]}>

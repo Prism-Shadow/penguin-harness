@@ -1,44 +1,44 @@
 ---
 title: 从 Radix 迁移
-description: 为 Radix 编写的 shadcn/ui 代码用在基于 Base UI 的组件库上时，有哪些变化。
+description: 把基于 Radix 的 shadcn/ui 代码搬到本组件库时要改的写法。
 ---
 
-网上大多数 shadcn/ui 代码片段，以及编程 Agent 读过的大部分代码，用的都是 Radix 原语。Penguin Kit 保留 shadcn/ui 的名称和部件，但运行在 [Base UI](https://base-ui.com) 之上，所以少数 Radix 习惯需要换一种写法。其中大多数会在类型检查时报错，你马上就能发现。有三个不会：它们能通过类型检查，却在运行时出错。这三个放在最前面。
+Penguin Kit 沿用 shadcn/ui 的名称和部件，但底层是 [Base UI](https://base-ui.com) 而不是 Radix，所以有几处 Radix 的写法要改。大部分差异在类型检查时就会报错，只有下面三处不会，先检查它们。
 
 ## 静默失效的写法 \{#habits-that-fail-silently\}
 
 | 你写的 | 结果 | 改为 |
 |---|---|---|
-| `<Combobox>` 只包含 `<ComboboxItem>` 子元素 | 列表能打开，但输入不会筛选。 | `<Combobox items={fruits}>`，并从 `items` 渲染列表：`<ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>`。Base UI 筛选的是 `items` 数组。 |
-| `<Select>` 包含 `<SelectItem>` 子元素但没有 `items` | 触发器显示原始值（`apple`），而不是选项的标签（`Apple`）。 | `<Select items={fruits}>`，其中 `fruits` 是 `{ label, value }[]`。SelectValue 在 `items` 中查找标签。 |
-| `<Button render={<a href="/x" />}>` | 能渲染，随后打印一条 Base UI 错误：该部件期望原生 `<button>`。 | `<Button render={<a href="/x" />} nativeButton={false}>`。任何渲染为非按钮元素的触发器都要这样做。 |
+| `<Combobox>` 里只放 `<ComboboxItem>` | 列表能打开，但输入后不筛选。 | `<Combobox items={fruits}>`，再用 `items` 渲染列表：`<ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>`。Base UI 只筛选 `items`。 |
+| `<Select>` 里放 `<SelectItem>`，但没传 `items` | 触发器显示原始值（`apple`），而不是标签（`Apple`）。 | `<Select items={fruits}>`，`fruits` 形如 `{ label, value }[]`。SelectValue 从 `items` 里取标签。 |
+| `<Button render={<a href="/x" />}>` | 能渲染，但控制台报 Base UI 错误：这里需要原生 `<button>`。 | `<Button render={<a href="/x" />} nativeButton={false}>`。凡是渲染成非按钮元素的触发器都这样写。 |
 
 ## 照写即可的写法 \{#habits-that-work-as-written\}
 
 | 你写的 | 结果 |
 |---|---|
-| `<DropdownMenuItem onSelect={…}>`（右键菜单、菜单栏的菜单项，以及复选和单选菜单项同样适用） | 通过指针、Enter 或 Space 激活菜单项时运行。`event.preventDefault()` 让菜单保持打开，与 Radix 相同。Base UI 的 `onClick` 也可以用。 |
-| `<CommandDialog><CommandInput /><CommandList>…</CommandList></CommandDialog>` | `CommandDialog` 自带 `Command` 根元素。需要 `filter`、`shouldFilter` 或 `loop` 时，用 `<Command>` 包住子元素也可以。 |
-| `toast("Saved", { description, duration, action: { label, onClick } })` | 接受 Sonner 的选项：`duration` 对应 `timeout`，`action` 对应 `actionProps`。 |
-| `toast.promise(p, { loading, success })` | `error` 可选；Promise 被拒绝时，显示当前语言的通用错误。 |
+| `<DropdownMenuItem onSelect={…}>`（右键菜单、菜单栏、复选和单选菜单项也一样） | 点击、Enter 或 Space 选中菜单项时触发。和 Radix 一样，`event.preventDefault()` 可以让菜单保持打开。也可以用 Base UI 的 `onClick`。 |
+| `<CommandDialog><CommandInput /><CommandList>…</CommandList></CommandDialog>` | `CommandDialog` 自带 `Command` 根元素。需要 `filter`、`shouldFilter` 或 `loop` 时，再套一层 `<Command>` 也行。 |
+| `toast("Saved", { description, duration, action: { label, onClick } })` | 支持 Sonner 的这些选项。 |
+| `toast.promise(p, { loading, success })` | `error` 可省略；Promise 失败时显示一条通用错误，语言跟随当前设置。 |
 | `toast.message`、`toast.custom`、`toast.dismiss(id?)` | 支持。 |
-| `<Toaster position="top-right" closeButton />` | 支持，另外还支持 `duration`。不支持 `richColors`：状态颜色只出现在图标上。组件库不接受的 Sonner 选项会在类型检查时报错；[Toast](/docs/components/toast#sonner-style-calls) 逐一列出了它们和替代写法。 |
+| `<Toaster position="top-right" closeButton />` | 支持，另外也支持 `duration`；不支持 `richColors`。其余 Sonner 选项及替代写法见 [Toast](/docs/components/toast#sonner-style-calls)。 |
 
 ## 需要换一种写法 \{#habits-that-need-a-different-spelling\}
 
 | Radix 写法 | Base UI 写法 | 原因 |
 |---|---|---|
-| `<Button asChild><a href="/x">Docs</a></Button>` | `<Button render={<a href="/x" />}>Docs</Button>` | Base UI 通过 `render` 组合。所有触发器和按钮都接受它：`<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`。 |
-| `<TooltipProvider delayDuration={0}>` | `<TooltipProvider delay={0}>` | Base UI 的命名。组件库默认 `500` 毫秒，指针经过时不会触发提示；需要立即显示时传 `delay={0}`。 |
-| `<SelectContent position="popper">` | `<SelectContent alignItemWithTrigger={false}>` | Base UI 默认把选中项对齐到触发器上；关闭它，列表就出现在触发器下方。 |
-| `<Select onValueChange={setFruit}>` 配合 `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI 传入 `string \| null`，`null` 表示未选择。有 `items` 但没有 `defaultValue` 时，需要标注参数类型（`(value: string \| null) => …`），否则推断不出值的类型。 |
-| `<DialogContent onEscapeKeyDown={(e) => e.preventDefault()}>` | `<Dialog onOpenChange={(open, details) => { if (details.reason === "escape-key") details.cancel() }}>` | Base UI 通过 `onOpenChange` 报告每一次关闭，并附带 `reason`；`cancel()` 让对话框保持打开。`onInteractOutside` 同理（`"outside-press"`）。 |
-| `<Accordion type="single" collapsible defaultValue="item-1">` | `<Accordion defaultValue={["item-1"]}>` | Base UI 没有 `type` 和 `collapsible`。默认一次只展开一项，点击已展开的项会收起。值始终是数组。 |
-| `<Accordion type="multiple">` | `<Accordion multiple>` | 同时展开多项。 |
-| `<ToggleGroup type="single" defaultValue="a">` | `<ToggleGroup defaultValue={["a"]}>` | 默认一次只按下一项；加 `multiple` 可按下多项。值始终是数组。 |
+| `<Button asChild><a href="/x">Docs</a></Button>` | `<Button render={<a href="/x" />}>Docs</Button>` | Base UI 用 `render` 组合，所有触发器和按钮都支持：`<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`。 |
+| `<TooltipProvider delayDuration={0}>` | `<TooltipProvider delay={0}>` | Base UI 的命名。组件库默认延迟 500 毫秒。 |
+| `<SelectContent position="popper">` | `<SelectContent alignItemWithTrigger={false}>` | 列表出现在触发器下方，而不是盖在触发器上。 |
+| `<Select onValueChange={setFruit}>` 配合 `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI 传入 `string \| null`，`null` 表示没有选中。传了 `items` 却没有 `defaultValue` 时，要自己标注参数类型：`(value: string \| null) => …`。 |
+| `<DialogContent onEscapeKeyDown={(e) => e.preventDefault()}>` | `<Dialog onOpenChange={(open, details) => { if (details.reason === "escape-key") details.cancel() }}>` | 所有关闭都经过 `onOpenChange`，并带上 `reason`。替代 `onInteractOutside` 时判断 `"outside-press"`。 |
+| `<Accordion type="single" collapsible defaultValue="item-1">` | `<Accordion defaultValue={["item-1"]}>` | 没有 `type` 和 `collapsible`：默认一次展开一项，再点一下就收起。值始终是数组。 |
+| `<Accordion type="multiple">` | `<Accordion multiple>` | 可同时展开多项。 |
+| `<ToggleGroup type="single" defaultValue="a">` | `<ToggleGroup defaultValue={["a"]}>` | 默认一次只能按下一项，加 `multiple` 可以多选。值始终是数组。 |
 | `<Slider defaultValue={[50]} onValueChange={setValue}>` 配合 `useState([50])` | `onValueChange={(value) => setValue(Array.isArray(value) ? [...value] : [value])}` | Base UI 传入 `number \| readonly number[]`。 |
-| `<HoverCard openDelay={200}>` | `<HoverCardTrigger delay={200}>` | Base UI 在触发器上设置延迟（`delay`、`closeDelay`）。 |
+| `<HoverCard openDelay={200}>` | `<HoverCardTrigger delay={200}>` | 延迟（`delay`、`closeDelay`）写在触发器上。 |
 
 ## 组件库自带的文案 \{#the-kit-s-own-strings\}
 
-组件库的标签（`Close`、`Loading`、`Toggle sidebar`、分页和轮播的标签）默认是英文，除非 `KitProvider` 另行指定。[多语言](/docs/i18n)列出了全部文案以及覆盖方法。
+「关闭」「加载中」等内置文字默认是英文，用 `KitProvider` 可以换成中文。见[多语言](/docs/i18n)。

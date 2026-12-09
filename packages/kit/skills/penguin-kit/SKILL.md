@@ -231,7 +231,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Date Picker** ([date-picker](references/forms.md#date-picker)): A date picker component with range and presets.
 - **Calendar** ([calendar](references/forms.md#calendar)): A calendar component that allows users to select a date or a range of dates.
 - **Color Picker** ([color-picker](references/forms.md#color-picker)): Picks a color from an area, a hue slider, a hex box or preset swatches.
-- **Rating** ([rating](references/forms.md#rating)): A row of stars for a one-to-five score.
+- **Rating** ([rating](references/forms.md#rating)): A row of stars for a score, five by default.
 - **File Upload** ([file-upload](references/forms.md#file-upload)): Picks files by browsing or by dropping them, with checks on type, size and count.
 
 ### Data display
@@ -246,7 +246,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Data Table** ([data-table](references/data-display.md#data-table)): Sortable, filterable tables built with TanStack Table.
 - **Badge** ([badge](references/data-display.md#badge)): Displays a badge or a component that looks like a badge.
 - **Avatar** ([avatar](references/data-display.md#avatar)): An image element with a fallback for representing the user.
-- **Typography** ([typography](references/data-display.md#typography)): Type recipes for headings, body text, lists, quotes, tables and code, in the kit's faces.
+- **Typography** ([typography](references/data-display.md#typography)): Styles for headings, body text, lists, quotes, tables and code.
 - **Empty** ([empty](references/data-display.md#empty)): Use the Empty component to display an empty state.
 - **Skeleton** ([skeleton](references/data-display.md#skeleton)): Use to show a placeholder while content is loading.
 - **Chart** ([chart](references/data-display.md#chart)): Charts built on Recharts, styled by the kit.
@@ -338,7 +338,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Message Scroller** ([message-scroller](references/chat.md#message-scroller)): A chat scroll container that anchors turns, opens saved transcripts, follows streamed responses, loads history without jumping, and jumps to any message.
 - **Message** ([message](references/chat.md#message)): Displays a message in a conversation, with optional avatar, header, footer, and alignment.
 - **Bubble** ([bubble](references/chat.md#bubble)): Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content.
-- **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): The composer a person writes to the agent in, with attachments, a toolbar and a send button that turns into stop.
+- **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments, a toolbar and a send button that turns into a stop button.
 - **Attachment** ([attachment](references/chat.md#attachment)): Displays a file or image attachment with media, metadata, upload state, and actions.
 - **Reasoning** ([reasoning](references/chat.md#reasoning)): The model's thinking, as one line that streams with a live clock and folds to "Thought for 12s".
 - **Tool** ([tool](references/chat.md#tool)): A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
@@ -348,7 +348,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Plan** ([plan](references/chat.md#plan)): The agent's plan, as a line with its progress that expands to its steps.
 - **Questionnaire** ([questionnaire](references/chat.md#questionnaire)): A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable questions.
 - **Marker** ([marker](references/chat.md#marker)): Displays an inline status, system note, bordered row, or labeled separator in a conversation.
-- **Suggestions** ([suggestions](references/chat.md#suggestions)): A row of follow-ups the person can send with one press.
+- **Suggestions** ([suggestions](references/chat.md#suggestions)): A row of prompts the person can send with one press.
 - **Context** ([context](references/chat.md#context)): How full the model's context window is, as a small ring that opens a breakdown.
 - **Model Selector** ([model-selector](references/chat.md#model-selector)): A trigger showing the chosen model and a searchable list of models grouped by provider.
 - **Subagent Chip** ([subagent-chip](references/chat.md#subagent-chip)): The row a spawned subagent leaves in its parent's conversation, with its status.
@@ -360,9 +360,9 @@ Reference: [references/chat.md](references/chat.md)
 Reference: [references/app-shell.md](references/app-shell.md)
 
 - **App Shell** ([app-shell](references/app-shell.md#app-shell)): The window layout for a desktop app.
-- **Title Bar** ([title-bar](references/app-shell.md#title-bar)): The desktop window's title bar, a drag region with the app's controls and, where the system draws none, minimize, maximize and close.
+- **Title Bar** ([title-bar](references/app-shell.md#title-bar)): A desktop window's own title bar, which drags the window and holds the app's controls.
 - **Page Header** ([page-header](references/app-shell.md#page-header)): The head of a page, with its title, a line under it, the page's actions and, for a page about one thing, that thing's mark.
-- **Section** ([section](references/app-shell.md#section)): A titled run of content on a page, ruled off under its title instead of drawn as a box.
+- **Section** ([section](references/app-shell.md#section)): A titled part of a page, with a rule under its title instead of a box around it.
 - **Dock** ([dock](references/app-shell.md#dock)): A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the user drags.
 - **Tab Bar** ([tab-bar](references/app-shell.md#tab-bar)): The phone's bottom tab bar, with three to five destinations, each an icon over a short label.
 - **Floating Panel** ([floating-panel](references/app-shell.md#floating-panel)): A panel that floats in a corner of the viewport beside the page, for a side conversation, a running task or an inspector.

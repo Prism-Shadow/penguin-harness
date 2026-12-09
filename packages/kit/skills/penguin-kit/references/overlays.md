@@ -174,7 +174,7 @@ Sheet
 
 ### Initial Focus
 
-**This differs from shadcn/ui.** When the sheet opens, focus goes to its first control outside the footer, else to its close button, never to a footer action: Enter right after opening must not confirm (DESIGN.md §Focus). Base UI on its own focuses the first tabbable element. Your own `initialFocus` wins: pass a ref to focus a specific element, or `false` to leave focus where it was (Base UI does not move it, so it stays on the trigger). To focus the popup itself, pass a ref to the content: `initialFocus={popupRef}` with `ref={popupRef}`.
+**This differs from shadcn/ui.** A sheet opens with focus on its first control outside the footer, or on its close button, so pressing Enter right away never confirms. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
 
 ```tsx
 import * as React from "react"
@@ -287,6 +287,8 @@ import {
 </Popover>
 ```
 
+Name every popover: use a `PopoverTitle`, or an `aria-label` on `PopoverContent` when there is no visible title.
+
 ### Composition
 
 Use the following composition to build a `Popover`:
@@ -299,9 +301,7 @@ Popover
 
 ### Initial Focus
 
-**This differs from shadcn/ui.** A `PopoverContent` that holds a `Calendar` (a date picker) opens with focus on the calendar's selected day, else today, so the arrow keys move through the grid at once. Any other popover keeps Base UI's default, its first tabbable element, and a popover opened by touch always keeps Base UI's default. Your own `initialFocus` wins: pass a ref to focus a specific element, `true` for Base UI's default, or `false` to leave focus where it was.
-
-A popover is a dialog to assistive technology, so give it a name: a `PopoverTitle`, or an `aria-label` on `PopoverContent` when there is no visible title.
+**This differs from shadcn/ui.** A popover that holds a `Calendar` opens with focus on the selected day, or today, so the arrow keys work at once. Other popovers focus their first control. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
 
 ## Hover Card
 
@@ -379,9 +379,9 @@ Tooltip
 
 ### Provider
 
-`TooltipProvider` shares the open delay across tooltips: the first tooltip waits, and moving to the next one while a tooltip is open shows it at once. Mount it once at the root, as [Installation](installation.md#wrap-the-app) shows.
+`TooltipProvider` shares the delay: once one tooltip is open, the next opens at once. Mount it once at the root, as [Installation](installation.md#wrap-the-app) shows.
 
-**The default delay differs from shadcn/ui.** The kit waits `500` ms before the first tooltip opens, so tooltips do not flash while the pointer crosses the page (DESIGN.md §Motion). shadcn/ui's provider defaults to `0`. Pass `delay` to change it:
+**The default delay differs from shadcn/ui.** Tooltips wait 500 ms instead of 0, so they don't flash as the pointer crosses the page. Pass `delay` to change it:
 
 ```tsx
 import * as React from "react"

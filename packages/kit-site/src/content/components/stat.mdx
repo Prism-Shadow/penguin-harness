@@ -1,18 +1,18 @@
 ---
 title: Stat
 description: One reading, such as a count, a spend or a duration, with its label and a line of detail.
-descriptionZh: "一个读数，例如数量、花费或时长，附标签和一行细节。"
+descriptionZh: "一个读数，例如数量、花费或时长，带标签和一行说明。"
 base: base
 component: true
 ---
 
 <ComponentPreview name="stat-demo" />
 
-`Stat` shows one reading: a label, the value under it and an optional line of detail. A reading is not a control, so the stat is plain elements; to open more detail, put a link or a button in its description.
+A stat is not a control. To link to more detail, put a link or a button in `StatAction` or the description.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -49,35 +49,35 @@ StatGroup
     └── StatDescription
 ```
 
-`StatGroup` lays stats out in as many columns as fit, each at least 12rem wide; set `--stat-min` to change that.
+`StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
 
-## With an action
+## Outline and Action
 
-An `outline` stat is a KPI tile at the scale of shadcn/ui's dashboard cards: 24px padding, a 14px label, a 30px value and a 14px footer set 16px below it. `StatAction` puts a badge or a button at its top-right, beside the label and the value, the way `CardAction` sits in a card header: a trend, or a link to the detail. Color in a trend badge goes on its icon only.
+`variant="outline"` puts the stat in its own tile. `StatAction` puts a trend badge or a link at its top-right. In a trend badge, color only the icon.
 
 <ComponentPreview name="stat-action" />
 
 ## Plain
 
-Without a variant, a stat has no box of its own, for a row of readings inside a card or a header.
+Without a variant, a stat has no box. Use it for a row of readings inside a card or a header.
 
 <ComponentPreview name="stat-plain" />
 
-## In a card
+## Status Color
 
-A value that is a judgement, such as runs that failed, can take a status color. Say it in words too: the description carries the meaning, the color only points at it.
+To mark a value as good or bad, such as failed runs, add a status color class to `StatValue`, like `text-destructive`. Say it in the description too; color alone is not enough.
 
 <ComponentPreview name="stat-card" />
 
-## Stat chip
+## Stat Chip
 
-`StatChip` is a reading in a row of readings, such as a turn's tokens, speed and cost: an icon and a value. The icon alone does not say which reading it is, so `label` names the chip, as its tooltip and its accessible name. Chips use tabular figures, so a row of them does not jitter as the values stream in.
+`StatChip` is an icon and a value, for a row of small readings such as a reply's tokens, speed and cost. Its `label` is the tooltip and the accessible name.
 
 <ComponentPreview name="stat-chip" />
 
-## Animated values
+## Animated Values
 
-To count a value to its new reading, put an [Animated Number](/docs/components/animated-number) in `StatValue`.
+To count up to a new value, put an [Animated Number](/docs/components/animated-number) in `StatValue`.
 
 ## API Reference
 
@@ -96,11 +96,11 @@ To count a value to its new reading, put an [Animated Number](/docs/components/a
 
 ### StatLabel
 
-What the reading is. An icon before the text names it at a glance. The text truncates, with its full text as a tooltip.
+What the reading is, with an optional icon. Long text truncates and shows in full in a tooltip.
 
 ### StatValue
 
-The value, in the heading face. A number never wraps inside itself: in a narrow stat it steps down a size, and a `StatUnit` moves to the next line whole and wraps as words.
+The value. In a narrow stat it shrinks instead of wrapping, and a `StatUnit` moves to the next line.
 
 ### StatUnit
 
@@ -108,11 +108,11 @@ A unit or a suffix after the number, smaller and muted.
 
 ### StatAction
 
-A badge or a button at the top-right of the stat. It takes the trailing column beside the label and the value; the description spans the whole width under them.
+A badge or a button at the top-right of the stat.
 
 ### StatDescription
 
-One quiet line under the value. In an `outline` stat it sits 16px below the value.
+One muted line under the value.
 
 ### StatChip
 

@@ -19,11 +19,11 @@ Use `Trace` for the steps an agent takes, like calling a tool, running a subagen
 
 ## Built with Trace
 
-The agent patterns of a conversation are compositions of `Trace` parts: a chain of thought (a summary that expands into the steps behind it), the agent's reasoning as it streams, the sources it used, a tool call from input to output, a commit with its changed files. The examples below build each of them.
+[Plan](/docs/components/plan), [Reasoning](/docs/components/reasoning), [Tool](/docs/components/tool) and [Subagent Chip](/docs/components/subagent-chip) are built from `Trace` parts, and so are the patterns below.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -109,13 +109,11 @@ Trace
 
 ## Features
 
-- One row for reasoning, tool calls, sources, plans and tasks
+- One row for reasoning, tool calls, sources, plans and tasks, from the parts of the agent's reply
 - Rows that expand, link out, or open a dialog, sheet, drawer or popover
 - `running`, `error` and `pending` states, with a shimmer while running
 - Nested rows, so a summary expands into steps and a step into its output
-- Renders reasoning, tool calls and sources from your own message parts
 - Keyboard and screen reader support from the trigger that wraps each row
-- Customizable styling through the `className` prop on every part
 
 ## Trace Line
 
@@ -261,12 +259,22 @@ A collapsible row whose detail is a `Trace` of link rows.
   previewClassName="h-auto"
 />
 
+<ComponentPreview
+  name="sources-basic"
+  previewClassName="h-auto"
+/>
+
 ## Chain of Thought
 
 A chain of thought is a collapsible row with step rows inside. Set the parent's status and title from its children.
 
 <ComponentPreview
   name="trace-steps"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="chain-of-thought-basic"
   previewClassName="h-auto"
 />
 
@@ -290,7 +298,7 @@ Three levels: the turn, a summary, and the rows. Text between steps sits between
 
 ## Reasoning
 
-Render a reasoning part of your own message. The row is a `TraceLine` until the first text arrives. The demo replays a scripted turn. See [Open State](#open-state).
+Render the reasoning part of the agent's reply. The row is a `TraceLine` until the first text arrives. See [Open State](#open-state).
 
 <ComponentPreview
   name="trace-thinking"
@@ -299,7 +307,7 @@ Render a reasoning part of your own message. The row is a `TraceLine` until the 
 
 ## Tool
 
-Render the tool calls of your own message, mapping each call's state to a row: a `TraceLine` with `status="running"` while it runs, then a row that expands to its output, with `status="error"` when it failed. The demo replays a scripted turn.
+Render each tool call in the agent's reply as a row. See [Tool](/docs/components/tool) for the states.
 
 <ComponentPreview
   name="trace-tool-calls"
@@ -308,7 +316,7 @@ Render the tool calls of your own message, mapping each call's state to a row: a
 
 ## Activity Group
 
-A run of steps between two pieces of a reply folds under one head. Once settled, the head says what happened and how long it took; while it runs, it names the current step, so a collapsed group still shows what the agent is doing. The steps inside are [Reasoning](/docs/components/reasoning) and [Tool](/docs/components/tool) lines.
+Fold the steps between two parts of a reply under one line. While they run, the line names the current step; when done, it says what happened and how long it took. The steps are [Reasoning](/docs/components/reasoning) and [Tool](/docs/components/tool) lines.
 
 <ComponentPreview
   name="trace-activity-group"
@@ -317,23 +325,11 @@ A run of steps between two pieces of a reply folds under one head. Once settled,
 
 ## More Patterns
 
-The patterns of shadcn/ui's AI Elements, each built from `Trace` parts.
-
-### Chain of Thought
-
-<ComponentPreview
-  name="chain-of-thought-basic"
-  previewClassName="h-auto"
-/>
-
-### Sources
-
-<ComponentPreview
-  name="sources-basic"
-  previewClassName="h-auto"
-/>
+The AI Elements patterns, each built from `Trace` parts.
 
 ### Inline Citation
+
+A source cited inside the reply's text.
 
 <ComponentPreview
   name="inline-citation-demo"
@@ -342,12 +338,16 @@ The patterns of shadcn/ui's AI Elements, each built from `Trace` parts.
 
 ### Task
 
+The steps the agent takes, as it takes them.
+
 <ComponentPreview
   name="task-basic"
   previewClassName="h-auto"
 />
 
 ### Queue
+
+The agent's todo list, split into what is left and what is done.
 
 <ComponentPreview
   name="queue-basic"
@@ -361,6 +361,8 @@ The patterns of shadcn/ui's AI Elements, each built from `Trace` parts.
 
 ### Terminal
 
+A command the agent runs, with its output as it streams.
+
 <ComponentPreview
   name="terminal-basic"
   previewClassName="h-auto"
@@ -372,6 +374,8 @@ The patterns of shadcn/ui's AI Elements, each built from `Trace` parts.
 />
 
 ### Test Results
+
+A test run, with its suites and failures.
 
 <ComponentPreview
   name="test-results-basic"
@@ -385,6 +389,8 @@ The patterns of shadcn/ui's AI Elements, each built from `Trace` parts.
 
 ### Stack Trace
 
+A failed call and its stack frames.
+
 <ComponentPreview
   name="stack-trace-basic"
   previewClassName="h-auto"
@@ -397,16 +403,13 @@ The patterns of shadcn/ui's AI Elements, each built from `Trace` parts.
 
 ## Accessibility
 
-`Trace` adds no roles of its own. Each line gets its semantics from the element that wraps it.
+`Trace` adds no roles of its own. A `TraceLine` on its own is plain text; wrapped in a `TraceCollapsibleTrigger`, a link or a dialog trigger, it takes that element's keyboard and focus behavior.
 
-- A `TraceLine` on its own is a `span`. It is read as text and is not a tab stop.
-- Wrap it in a `TraceCollapsibleTrigger` and it becomes a button with `aria-expanded`. Wrap it in a link, or in the trigger for a dialog or sheet, and it takes the keyboard and focus behavior of that element.
-- `TraceIcon` is hidden from assistive tech, so `TraceTitle` is the accessible name. Write it as a sentence that says what happened, like "Edited trace.tsx", not just "trace.tsx".
+- `TraceIcon` is hidden, so write `TraceTitle` as a sentence that says what happened: "Edited trace.tsx", not "trace.tsx".
+- Put the status in the title too: "Running pnpm build", then "Failed to run pnpm build". The shimmer stops under reduced motion.
 - When a link opens a new tab, add "(opens in a new tab)" to the title with `sr-only`.
-- Status is shown with color and motion, so put it in the title too. Write "Running pnpm build" while it runs and "Failed to run pnpm build" when it errors.
-- The shimmer on a running title stops when the reader prefers reduced motion. The title still says what is happening.
 - Inside a [Message Scroller](/docs/components/message-scroller), each line is announced once when it is added.
-- `TraceCollapsibleContent` mutes its text. If you put a block with a muted background inside it, give the block `text-foreground` so it keeps its contrast. `CodeBlock` sets its own text color.
+- `TraceCollapsibleContent` mutes its text. Give a block with a muted background inside it `text-foreground`; `CodeBlock` sets its own.
 
 ## API Reference
 

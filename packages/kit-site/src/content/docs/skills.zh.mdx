@@ -3,39 +3,39 @@ title: Agent 技能
 description: 让编程 Agent 写出正确 Penguin Kit 代码的技能包。
 ---
 
-PenguinHarness 的大部分代码由编程 Agent 编写。组件库附带一个 [Agent 技能](https://docs.claude.com/en/docs/agents-and-tools/agent-skills)，让它们按组件库的方式写：`packages/kit/skills/penguin-kit`，本站以 [skills.md](/skills.md) 提供。
+组件库自带一个 [Agent 技能](https://docs.claude.com/en/docs/agents-and-tools/agent-skills)，教编程 Agent 按组件库的规矩写代码。它放在 `packages/kit/skills/penguin-kit`，本站也以 [skills.md](/skills.md) 提供。
 
-## 技能包含什么 \{#what-the-skill-holds\}
+装好之后，可以直接对 Agent 说：
 
-- **何时使用**：任何导入 `@prismshadow/penguin-kit` 的代码，以及要移植过来的 shadcn/ui 或 Radix 代码。
-- **配置**：样式表、`style-penguin` 类和各个 Provider。
-- **API 约定**：Base UI 上的 shadcn/ui 名称与属性，用 `render` 代替 `asChild`，Base UI 的取值形状。
-- **与 shadcn/ui 不同的默认行为**，以及恢复 shadcn 行为的属性。
-- **设计规则**：Agent 最常违反的设计语言条目，完整的 DESIGN.md 作为参考文件附上。
-- **常见错误**，以及正确写法。
-- **全部组件的目录**，每组一个参考文件：导出、用法、组合方式，以及每一处文档写明的与 shadcn/ui 的差异。
+- _「用 @prismshadow/penguin-kit 做一个设置页。」_
+- _「把这个 shadcn/ui 对话框改成 Penguin Kit 的写法。」_
+- _「加一个列出会话的侧边栏。」_
 
 ## 安装 \{#install-it\}
 
-在 PenguinHarness 仓库内，`packages/kit/AGENTS.md` 会把 Agent 指向这个技能。要在别处使用，把整个目录复制到 Agent 的技能目录：
+在 PenguinHarness 仓库里无需任何操作。在别的项目里，从 PenguinHarness 仓库把整个目录复制到 Agent 的技能目录：
 
 ```bash
 cp -R packages/kit/skills/penguin-kit ~/.claude/skills/
 ```
 
-或者让 Agent 从本站读取：
+也可以让 Agent 直接从本站读取：
 
 ```text
-Read /skills.md on the Penguin Kit site, then build the settings page with @prismshadow/penguin-kit. Only use components, props and imports documented there.
+先读 Penguin Kit 站点上的 /skills.md，再用 @prismshadow/penguin-kit 做一个设置页。只用其中记载的组件、属性和导入。
 ```
 
-## 如何保持正确 \{#how-it-stays-correct\}
+## 技能里有什么 \{#what-the-skill-holds\}
 
-技能由这些文档生成（`pnpm --filter @prismshadow/penguin-kit-site gen:skill`）：目录和参考文件来自组件页，导出名来自组件库源码，默认行为表来自 API 约定。只有约定、规则和常见错误是手写的。
+- **接入与 API**：样式表、各个 Provider，以及 Base UI 版 shadcn/ui 组件的写法（用 `render` 代替 `asChild`）。
+- **与 shadcn/ui 不同的默认行为**，每条都附上恢复 shadcn 行为的属性。
+- **设计规则**：Agent 最容易违反的几条，以及常见错误和正确写法。
+- **全部组件**：导出、用法和组合方式，每组一个参考文件。
 
-- 技能与文档不一致时，`check:skill` 会失败。
-- `check:snippets` 会用组件库对技能里的每个代码块做类型检查，和检查本站文档一样。
+## 如何保持准确 \{#how-it-stays-correct\}
+
+技能由本站文档生成。技能与文档不一致，或其中任一代码块通不过类型检查，构建都会失败。只有约定、规则和常见错误是手写的。
 
 ## 为什么没有 components.json \{#why-there-is-no-componentsjson\}
 
-shadcn/ui 的 `components.json` 是它的命令行工具的配置，用来把组件源码复制进你的应用。组件库是一个包，没有要复制的东西；Agent 看到 `components.json` 会去执行 `npx shadcn add`，把 shadcn/ui 的 Radix 组件装到组件库旁边。机器可读的索引是 [llms.txt](/docs/llms-txt)，技能的目录也列出了每个导出。
+Agent 一看到 `components.json` 就会执行 `npx shadcn add`，结果把 shadcn/ui 的 Radix 组件装到了组件库旁边。组件库是一个包，没有源码需要复制。Agent 应该读 [llms.txt](/docs/llms-txt) 和技能里的组件目录。

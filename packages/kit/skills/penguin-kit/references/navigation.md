@@ -46,7 +46,7 @@ Tabs
 
 Use the `variant="line"` prop on `TabsList` for a line style.
 
-**This differs from shadcn/ui.** The underline is one element, `[data-slot=tabs-indicator]`, that `TabsList` appends as its last child and slides to the active tab. `TabsTrigger` has no `after:` underline, so shadcn/ui-style `after:` classes on a trigger do nothing. Style the indicator from the list instead:
+**This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing. Style `[data-slot=tabs-indicator]` from the list instead:
 
 ```tsx
 <Tabs defaultValue="overview">
@@ -400,7 +400,7 @@ SidebarProvider
 └── SidebarTrigger
 ```
 
-The examples below use these parts, all named exports of the kit:
+The examples below import these parts:
 
 ```tsx
 import {
@@ -650,8 +650,6 @@ Stepper
         └── StepperDescription
 ```
 
-The line between two steps is drawn for you, in ink once the step before it is complete.
-
 ## Toc
 
 A page's table of contents that follows the section being read.
@@ -718,4 +716,6 @@ export function FallbackOrder() {
 }
 ```
 
-`SortableItemLabel` names the item when a move is announced and when the handle is read out, such as "Drag to reorder: Claude Opus".
+`value` is the item ids in order. Render the items from it, and set it again from `onValueChange`. Name the list with `aria-label`.
+
+Screen readers name the handle from `SortableItemLabel`, such as "Drag to reorder: Claude Opus", and announce each move.
