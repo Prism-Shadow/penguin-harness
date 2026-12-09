@@ -3,7 +3,7 @@
  * A page missing here still shows, under "Other", so a new component is never hidden.
  */
 export const componentGroups: { id: string; title: { en: string; zh: string }; slugs: string[] }[] = [
-  { id: "actions", title: { en: "Actions", zh: "操作" }, slugs: ["button", "button-group", "toggle", "toggle-group", "kbd"] },
+  { id: "actions", title: { en: "Actions", zh: "操作" }, slugs: ["button", "button-group", "toggle", "toggle-group", "copy-button", "kbd", "link"] },
   {
     id: "forms",
     title: { en: "Forms", zh: "表单" },
@@ -12,7 +12,9 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "label",
       "input",
       "input-group",
+      "search-input",
       "textarea",
+      "number-input",
       "select",
       "native-select",
       "combobox",
@@ -21,8 +23,14 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "switch",
       "slider",
       "input-otp",
+      "segmented",
+      "tag-input",
+      "hotkey-input",
       "date-picker",
       "calendar",
+      "color-picker",
+      "rating",
+      "file-upload",
     ],
   },
   {
@@ -55,7 +63,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "direction",
     ],
   },
-  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block"] },
+  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "editable-text"] },
   {
     id: "chat",
     title: { en: "Chat and agent", zh: "对话与智能体" },

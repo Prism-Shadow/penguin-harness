@@ -49,6 +49,51 @@ interface KitStrings {
   clear: string
   /** Button that removes a combobox chip; followed by the chip's text when it is plain text. */
   remove: string
+  // actions & forms build-out
+  /** Accessible name of a SearchInput without its own label. */
+  search: string
+  /** SearchInput's clear button. */
+  clearSearch: string
+  /** NumberInput's plus button. */
+  increment: string
+  /** NumberInput's minus button. */
+  decrement: string
+  /** HotkeyInput's placeholder while it holds no shortcut. */
+  recordHotkey: string
+  /** HotkeyInput's text while it listens for a shortcut. */
+  pressKeys: string
+  /** ColorPicker trigger's name when it has no label. */
+  pickColor: string
+  /** The ColorPicker's saturation and brightness area. */
+  colorArea: string
+  hue: string
+  alpha: string
+  /** The ColorPicker's hex box. */
+  hexColor: string
+  /** FileUploadDropzone's default title. */
+  dropFiles: string
+  /** FileUploadDropzone's default description. */
+  dropFilesDescription: string
+  /** EditableText's button that starts editing. */
+  edit: string
+  /** Name of one Rating step; `{value}` and `{max}` are replaced. */
+  ratingLabel: string
+  pickDate: string
+  pickTime: string
+  pickDateTime: string
+  pickDateRange: string
+  today: string
+  done: string
+  cancel: string
+  apply: string
+  hour: string
+  minute: string
+  dayPeriod: string
+  time: string
+  startDate: string
+  endDate: string
+  /** TagInput's placeholder. */
+  addTag: string
 }
 
 type KitLocale = "en" | "zh"
@@ -86,6 +131,37 @@ const en: KitStrings = {
   showOptions: "Show options",
   clear: "Clear",
   remove: "Remove",
+  // actions & forms build-out
+  search: "Search",
+  clearSearch: "Clear search",
+  increment: "Increase",
+  decrement: "Decrease",
+  recordHotkey: "Record a shortcut",
+  pressKeys: "Press keys…",
+  pickColor: "Pick a color",
+  colorArea: "Saturation and brightness",
+  hue: "Hue",
+  alpha: "Opacity",
+  hexColor: "Hex color",
+  dropFiles: "Drop files here",
+  dropFilesDescription: "or click to browse",
+  edit: "Edit",
+  ratingLabel: "{value} of {max}",
+  pickDate: "Pick a date",
+  pickTime: "Pick a time",
+  pickDateTime: "Pick a date and time",
+  pickDateRange: "Pick a date range",
+  today: "Today",
+  done: "Done",
+  cancel: "Cancel",
+  apply: "Apply",
+  hour: "Hour",
+  minute: "Minute",
+  dayPeriod: "AM or PM",
+  time: "Time",
+  startDate: "Start date",
+  endDate: "End date",
+  addTag: "Add…",
 }
 
 const zh: KitStrings = {
@@ -121,6 +197,37 @@ const zh: KitStrings = {
   showOptions: "显示选项",
   clear: "清除",
   remove: "移除",
+  // actions & forms build-out
+  search: "搜索",
+  clearSearch: "清除搜索",
+  increment: "增加",
+  decrement: "减少",
+  recordHotkey: "录制快捷键",
+  pressKeys: "请按下按键…",
+  pickColor: "选择颜色",
+  colorArea: "饱和度和亮度",
+  hue: "色相",
+  alpha: "不透明度",
+  hexColor: "十六进制颜色值",
+  dropFiles: "把文件拖到这里",
+  dropFilesDescription: "或点击选择文件",
+  edit: "编辑",
+  ratingLabel: "{value} 分，满分 {max}",
+  pickDate: "选择日期",
+  pickTime: "选择时间",
+  pickDateTime: "选择日期和时间",
+  pickDateRange: "选择日期范围",
+  today: "今天",
+  done: "完成",
+  cancel: "取消",
+  apply: "确定",
+  hour: "时",
+  minute: "分",
+  dayPeriod: "上午或下午",
+  time: "时间",
+  startDate: "开始日期",
+  endDate: "结束日期",
+  addTag: "添加…",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

@@ -1975,4 +1975,337 @@
   .pk-tabs-trigger-ui-sdk {
     @apply group-data-[variant=default]/tabs-list:data-[selected]:shadow-sm group-data-[variant=line]/tabs-list:data-[selected]:shadow-none;
   }
+
+  /* actions & forms build-out */
+
+  /* MARK: Copy Button */
+  .pk-copy-button-icon {
+    @apply transition-[scale,opacity] duration-(--duration-state);
+  }
+
+  /* MARK: Segmented */
+  /* The well is the muted tabs list; the chosen option is the raised chip of the default tabs. */
+  .pk-segmented {
+    @apply bg-muted rounded-lg p-[3px] gap-[3px];
+  }
+
+  .pk-segmented-size-sm {
+    @apply min-h-7 rounded-[min(var(--radius-md),10px)] p-0.5 gap-0.5;
+  }
+
+  .pk-segmented-size-default {
+    @apply min-h-8;
+  }
+
+  .pk-segmented-size-lg {
+    @apply min-h-9;
+  }
+
+  .pk-segmented-item {
+    @apply text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium transition-[color,background-color,border-color,box-shadow] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-background data-checked:text-foreground data-checked:shadow-sm dark:data-checked:bg-input-fill/60 dark:data-checked:border-input-fill [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-segmented-item[data-size=sm] {
+    @apply rounded-[min(var(--radius-md),8px)] px-2 text-[0.8rem] [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  /* MARK: Number Input */
+  .pk-number-input-group {
+    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors h-8 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-2 has-[input:focus-visible]:ring-offset-background has-aria-invalid:border-destructive has-[input:focus-visible]:has-aria-invalid:ring-destructive has-[input:disabled]:bg-input-fill/50 dark:has-[input:disabled]:bg-input-fill/80 data-disabled:opacity-50;
+  }
+
+  .pk-number-input-input {
+    @apply px-2 text-center text-base md:text-sm;
+  }
+
+  .pk-number-input-button {
+    @apply text-muted-foreground w-8 transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50 [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  /* A hairline parts a button from whatever sits beside it, in any order of the parts. */
+  .pk-number-input-button {
+    @apply border-border not-first:border-l not-last:border-r first:rounded-l-[calc(var(--radius-md)-1px)] last:rounded-r-[calc(var(--radius-md)-1px)];
+  }
+
+  .pk-number-input-button + .pk-number-input-button {
+    @apply border-l-0;
+  }
+
+  .pk-number-input-unit {
+    @apply text-muted-foreground pr-2 text-sm;
+  }
+
+  .pk-number-input-scrub-area {
+    @apply text-sm font-medium;
+  }
+
+  /* MARK: Search Input */
+  .pk-search-input-clear {
+    @apply text-muted-foreground;
+  }
+
+  /* MARK: Tag Input */
+  /* The box is the multiple combobox's chips box; a tag is its chip. */
+  .pk-tag-input {
+    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors min-h-8 gap-1 px-1 py-[3px] text-sm focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background focus-within:has-aria-invalid:ring-destructive has-aria-invalid:border-destructive data-disabled:bg-input-fill/50;
+  }
+
+  .pk-tag-input-item {
+    @apply bg-muted text-foreground h-[calc(--spacing(5.25))] gap-1 rounded-sm px-1.5 text-xs font-medium whitespace-nowrap has-data-[slot=tag-input-item-remove]:pr-0 [&>svg:not([class*='size-'])]:size-3.5;
+  }
+
+  .pk-tag-input-item-remove {
+    @apply -ml-1 size-5 opacity-50 hover:opacity-100 [&_svg:not([class*='size-'])]:size-3;
+  }
+
+  .pk-tag-input-input {
+    @apply h-[calc(--spacing(5.25))] px-1.5 text-base md:text-sm;
+  }
+
+  /* MARK: Hotkey Input */
+  .pk-hotkey-input {
+    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors h-8 pr-1 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background has-[button:focus-visible]:ring-2 aria-invalid:border-destructive aria-invalid:focus-within:ring-destructive data-disabled:bg-input-fill/50 data-disabled:opacity-50 data-recording:border-ring;
+  }
+
+  .pk-hotkey-input-control {
+    @apply px-2.5 text-sm;
+  }
+
+  .pk-hotkey-input-placeholder {
+    @apply text-muted-foreground;
+  }
+
+  .pk-hotkey-input:focus-within .pk-hotkey-input-placeholder {
+    @apply text-foreground;
+  }
+
+  .pk-hotkey-input-clear {
+    @apply text-muted-foreground;
+  }
+
+  /* MARK: Editable Text */
+  /* The text keeps the font around it and lines up with its neighbours: the hover fill and the
+     focus ring sit on a pseudo-element 6px past the text, so they cost no width (a negative margin
+     would shrink the text's own max-content and wrap it). */
+  .pk-editable-text-preview {
+    @apply relative isolate gap-1.5 py-0.5 before:absolute before:-inset-x-1.5 before:inset-y-0 before:-z-10 before:rounded-md before:transition-colors hover:before:bg-muted focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-offset-2 focus-visible:before:ring-offset-background disabled:hover:before:bg-transparent data-empty:text-muted-foreground;
+  }
+
+  .pk-editable-text-icon {
+    @apply text-muted-foreground size-[0.85em] opacity-0 transition-opacity group-hover/editable-text:opacity-100 group-focus-visible/editable-text:opacity-100 group-disabled/editable-text:hidden pointer-coarse:opacity-100;
+  }
+
+  .pk-editable-text-input {
+    @apply border-input -mx-1.5 rounded-md border bg-card px-[calc(--spacing(1.5)-1px)] py-[calc(--spacing(0.5)-1px)] shadow-xs ring-2 ring-ring ring-offset-2 ring-offset-background dark:bg-input-fill/30;
+  }
+
+  /* MARK: Rating */
+  .pk-rating {
+    @apply gap-0.5 data-disabled:opacity-50;
+  }
+
+  .pk-rating-item {
+    @apply text-input-fill rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-filled:text-foreground [&_svg]:fill-current [&_svg]:stroke-[1.5];
+  }
+
+  .pk-rating-size-default .pk-rating-item {
+    @apply [&_svg:not([class*='size-'])]:size-5;
+  }
+
+  .pk-rating-size-sm .pk-rating-item {
+    @apply [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-rating-size-lg .pk-rating-item {
+    @apply [&_svg:not([class*='size-'])]:size-6;
+  }
+
+  /* MARK: File Upload */
+  .pk-file-upload-dropzone {
+    @apply border-input bg-card text-muted-foreground gap-1 rounded-xl border border-dashed px-6 py-8 text-sm transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-dragging:border-ring data-dragging:bg-ring/5 dark:bg-input-fill/10;
+  }
+
+  .pk-file-upload-dropzone-icon {
+    @apply bg-muted text-foreground mb-2 size-9 rounded-lg [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-file-upload-dropzone-title {
+    @apply text-foreground font-medium wrap-break-word;
+  }
+
+  .pk-file-upload-dropzone-description {
+    @apply text-xs wrap-break-word;
+  }
+
+  .pk-file-upload-overlay {
+    @apply motion-safe:animate-in motion-safe:fade-in-0 duration-(--duration-enter);
+  }
+
+  .pk-file-upload-overlay-variant-veil {
+    @apply bg-background/80 p-6;
+  }
+
+  .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-card {
+    @apply border-input bg-card gap-1.5 rounded-xl border-2 border-dashed px-10 py-8 text-center shadow-sm;
+  }
+
+  .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-icon {
+    @apply text-muted-foreground mb-1 [&_svg:not([class*='size-'])]:size-7;
+  }
+
+  .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-title {
+    @apply text-base font-medium wrap-break-word;
+  }
+
+  .pk-file-upload-overlay-description {
+    @apply text-muted-foreground text-xs wrap-break-word;
+  }
+
+  .pk-file-upload-overlay-variant-frame {
+    @apply border-ring bg-ring/5 rounded-[inherit] border-2 border-dashed p-3;
+  }
+
+  .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-card {
+    @apply bg-popover flex-row gap-2 rounded-md border px-3 py-1.5 text-xs font-medium shadow-sm;
+  }
+
+  .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-icon {
+    @apply text-muted-foreground [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-title {
+    @apply truncate;
+  }
+
+  /* MARK: Color Picker */
+  .pk-color-picker-trigger {
+    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors h-8 gap-2 pr-2.5 pl-1.5 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-expanded:bg-muted;
+  }
+
+  .pk-color-picker-swatch {
+    @apply size-5 rounded-sm shadow-[inset_0_0_0_1px_var(--border)];
+  }
+
+  .pk-color-picker-value {
+    @apply text-[0.8rem];
+  }
+
+  .pk-color-picker-content {
+    @apply gap-3 p-3;
+  }
+
+  .pk-color-picker-area {
+    @apply aspect-[4/3] rounded-md data-disabled:opacity-50;
+  }
+
+  /* The two washes that make a hue into a saturation × brightness plane. Functional colour, not
+     decoration: this is the one place the kit paints a gradient. */
+  .pk-color-picker-area-saturation {
+    @apply bg-[linear-gradient(to_right,white,transparent)];
+  }
+
+  .pk-color-picker-area-brightness {
+    @apply bg-[linear-gradient(to_top,black,transparent)] shadow-[inset_0_0_0_1px_var(--border)];
+  }
+
+  .pk-color-picker-area-thumb {
+    @apply size-4 rounded-full border-2 border-white shadow-[0_0_0_1px_oklch(0_0_0/0.3),0_1px_3px_oklch(0_0_0/0.3)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+
+  .pk-color-picker-hue-control {
+    @apply h-4;
+  }
+
+  .pk-color-picker-hue-track {
+    @apply h-3 rounded-full bg-[linear-gradient(to_right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)] shadow-[inset_0_0_0_1px_var(--border)];
+  }
+
+  .pk-color-picker-hue-thumb {
+    @apply size-4 rounded-full border-2 border-white shadow-[0_0_0_1px_oklch(0_0_0/0.3),0_1px_3px_oklch(0_0_0/0.3)] has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background;
+  }
+
+  .pk-color-picker-input {
+    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors h-8 gap-2 pl-1.5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-2 has-[input:focus-visible]:ring-offset-background;
+  }
+
+  .pk-color-picker-input-control {
+    @apply pr-2.5 text-[0.8rem];
+  }
+
+  .pk-color-swatches {
+    @apply gap-1.5;
+  }
+
+  .pk-color-swatch {
+    @apply size-5 rounded-full shadow-[inset_0_0_0_1px_var(--border)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--border),0_0_0_2px_var(--background),0_0_0_3px_var(--input)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-checked:shadow-[inset_0_0_0_1px_var(--border),0_0_0_2px_var(--background),0_0_0_4px_var(--foreground)];
+  }
+
+  /* MARK: Date Picker */
+  .pk-date-picker-trigger {
+    @apply font-normal data-clearable:pr-8 data-empty:text-muted-foreground;
+  }
+
+  .pk-date-picker-clear {
+    @apply text-muted-foreground right-1;
+  }
+
+  .pk-date-picker-content {
+    @apply gap-0;
+  }
+
+  .pk-date-picker-footer {
+    @apply gap-1 border-t px-2 py-1.5;
+  }
+
+  .pk-date-picker-headline {
+    @apply gap-1.5 border-b px-3 py-2 text-sm font-medium [&>[data-empty]]:text-muted-foreground [&>[data-empty]]:font-normal;
+  }
+
+  .pk-date-picker-wheels {
+    @apply mx-auto w-56 px-3 py-2;
+  }
+
+  .pk-date-picker-time {
+    @apply font-normal aria-pressed:bg-highlight;
+  }
+
+  /* MARK: Time Wheels */
+  .pk-time-wheels {
+    @apply gap-1 text-sm [--wheel-row:--spacing(8)];
+  }
+
+  .pk-time-wheels-band {
+    @apply bg-muted h-(--wheel-row) rounded-md;
+  }
+
+  .pk-time-wheels-column {
+    @apply h-[calc(var(--wheel-row)*5)] w-14 snap-y snap-mandatory cursor-default data-dragging:snap-none;
+  }
+
+  .pk-time-wheels-spacer {
+    @apply h-[calc(var(--wheel-row)*2)];
+  }
+
+  .pk-time-wheels-row {
+    @apply text-muted-foreground h-(--wheel-row) rounded-md transition-colors hover:text-foreground data-current:text-foreground data-current:font-medium group-focus-visible/wheel:data-current:ring-2 group-focus-visible/wheel:data-current:ring-ring group-focus-visible/wheel:data-current:ring-inset;
+  }
+
+  /* MARK: Link */
+  .pk-link {
+    @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 transition-colors outline-none hover:decoration-foreground;
+  }
+
+  /* In running text: underlined at rest; focus turns the underline glacier over a tint (DESIGN.md
+     §Focus), since a ring would paint over the lines above and below. */
+  .pk-link-variant-inline {
+    @apply underline focus-visible:bg-ring/15 focus-visible:decoration-ring focus-visible:decoration-2;
+  }
+
+  .pk-link-variant-standalone {
+    @apply gap-1 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+
+  .pk-link-external-icon {
+    @apply text-muted-foreground ml-0.5 inline-block size-[0.9em] align-[-0.1em];
+  }
 }

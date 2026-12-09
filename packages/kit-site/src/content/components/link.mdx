@@ -1,0 +1,51 @@
+---
+title: Link
+description: A text link, inline in a sentence or standing on its own.
+base: base
+component: true
+---
+
+<ComponentPreview name="link-demo" />
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx
+import { Link } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Link href="/docs">Read the docs</Link>
+```
+
+shadcn/ui styles links with classes; the kit has a part so they look the same everywhere. Two placements:
+
+- `variant="inline"` (default) sits in running text. It is underlined at rest, so it is not told apart by colour alone. Its focus is the underline turning glacier over a tint, since a ring would paint over the lines above and below.
+- `variant="standalone"` stands on its own in a row or a header ("Manage keys"). Its place says it is a link, so the underline waits for hover, and focus is the usual ring.
+
+`external` opens the page in a new tab with `rel="noopener noreferrer"` and draws an arrow after the text, the one sign that a click leaves the app.
+
+## Standalone
+
+<ComponentPreview name="link-standalone" />
+
+## Router links
+
+Pass your router's link as `render`, as with any Base UI part:
+
+<ComponentPreview name="link-router" />
+
+## API Reference
+
+### Link
+
+Accepts the props of an `<a>`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `variant` | `"inline" \| "standalone"` | `"inline"` | Where it sits. |
+| `external` | `boolean` | `false` | New tab, isolated, with an arrow. |
+| `render` | `ReactElement \| function` | - | Render as another element, such as a router link. |

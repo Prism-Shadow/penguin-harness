@@ -1,0 +1,58 @@
+---
+title: Tag Input
+description: A text box that turns what is typed into removable tags.
+base: base
+component: true
+---
+
+<ComponentPreview name="tag-input-demo" />
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx
+import { TagInput } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<TagInput defaultValue={["frontend", "kit"]} placeholder="Add a label…" />
+```
+
+Enter, a comma, or Tab with text in the box adds the text as a tag. Backspace in an empty box removes the last tag, and pasting a list splits it on commas and new lines. A duplicate, or text `validate` refuses, is not added and stays in the box to be fixed. The value is the list of tags.
+
+`id`, `aria-*`, `placeholder` and `name` reach the text box, so a `FieldLabel htmlFor` labels it; with `name` each tag posts as its own form value. To pick tags from a known list, use a [multiple Combobox](/docs/components/combobox) instead.
+
+## Validation and limit
+
+<ComponentPreview name="tag-input-validation" />
+
+## Tags on their own
+
+`TagInputItem` is one tag. Use it alone for a row of staged values that each take themselves back with their ×: the agents a message is handed to, the files it quotes. A long label ends in an ellipsis and carries a title.
+
+<ComponentPreview name="tag-input-items" />
+
+## API Reference
+
+### TagInput
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string[]` | - | The tags, controlled. |
+| `defaultValue` | `string[]` | `[]` | The tags, uncontrolled. |
+| `onValueChange` | `(value: string[]) => void` | - | Called when a tag is added or removed. |
+| `validate` | `(tag: string, tags: string[]) => boolean` | - | Return `false` to refuse a tag. |
+| `max` | `number` | - | The most tags; once full the box takes no more text. |
+| `disabled` | `boolean` | `false` | |
+| `className` | `string` | - | Classes for the box. |
+
+### TagInputItem
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `onRemove` | `() => void` | - | Shows the remove button. |
+| `removeLabel` | `string` | "Remove &lt;label&gt;" | The remove button's name. |
+| `disabled` | `boolean` | `false` | |
