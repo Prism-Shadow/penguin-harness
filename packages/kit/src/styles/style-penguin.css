@@ -2549,4 +2549,31 @@
   .pk-toc-link[data-active] {
     @apply text-foreground font-medium before:bg-brand before:absolute before:inset-y-1 before:-start-px before:w-0.5 before:rounded-full;
   }
+
+  /* MARK: Sortable List */
+  .pk-sortable-list {
+    @apply gap-1;
+  }
+
+  .pk-sortable-list[data-dragging] {
+    @apply select-none;
+  }
+
+  .pk-sortable-item {
+    @apply bg-card min-h-10 gap-2 rounded-lg border py-1.5 ps-1 pe-3 text-sm;
+  }
+
+  /* The moving item lifts: a shadow and the ring, nothing that changes its size. */
+  .pk-sortable-item[data-dragging] {
+    @apply ring-ring/60 z-10 shadow-md ring-2;
+  }
+
+  .pk-sortable-item-handle {
+    @apply text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring h-7 w-6 cursor-grab touch-none rounded-md outline-none focus-visible:ring-2 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-sortable-list[data-dragging] .pk-sortable-item-handle,
+  .pk-sortable-list[data-dragging] {
+    @apply cursor-grabbing;
+  }
 }

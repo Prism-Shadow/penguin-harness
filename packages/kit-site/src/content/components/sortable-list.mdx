@@ -1,0 +1,84 @@
+---
+title: Sortable List
+titleZh: 可排序列表
+description: A list people put in order by dragging, or from the keyboard.
+base: base
+component: true
+---
+
+<ComponentPreview name="sortable-list-demo" />
+
+`SortableList` lets people put a short list in order, such as a model fallback order or the steps of a plan. Drag an item by its handle. From the keyboard, focus a handle and press Space to pick the item up, the arrow keys to move it, Space to drop it, and Escape to put it back. Each move is announced to screen readers in the kit's words.
+
+`value` is the item ids in order. Map over it to render the items, and set it again in `onValueChange` with the new order.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  SortableItem,
+  SortableItemHandle,
+  SortableItemLabel,
+  SortableList,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+const [order, setOrder] = React.useState(["opus", "sonnet", "haiku"])
+
+<SortableList value={order} onValueChange={setOrder} aria-label="Fallback order">
+  {order.map((id) => (
+    <SortableItem key={id} value={id}>
+      <SortableItemHandle />
+      <SortableItemLabel>{names[id]}</SortableItemLabel>
+    </SortableItem>
+  ))}
+</SortableList>
+```
+
+`SortableItemLabel` names the item when a move is announced and when the handle is read out, such as "Drag to reorder: Claude Opus".
+
+## With actions
+
+Put other controls in the item beside the label. Only the handle moves it, so buttons keep working.
+
+<ComponentPreview name="sortable-list-actions" />
+
+## Keyboard
+
+| Key                    | While the item is down | While the item is picked up      |
+| ---------------------- | ---------------------- | -------------------------------- |
+| Space, Enter           | Picks it up            | Drops it                         |
+| Arrow keys             | -                      | Moves it one place               |
+| Home, End              | -                      | Moves it to the start or the end |
+| Escape, Tab            | -                      | Puts it back where it was        |
+
+## API Reference
+
+### SortableList
+
+| Prop            | Type                        | Default | Description                                  |
+| --------------- | --------------------------- | ------- | -------------------------------------------- |
+| `value`         | `string[]`                  | -       | The item ids, in order.                      |
+| `defaultValue`  | `string[]`                  | `[]`    | The starting order, uncontrolled.            |
+| `onValueChange` | `(value: string[]) => void` | -       | Called with the new order after a drop.      |
+
+Give the list a name with `aria-label`.
+
+### SortableItem
+
+| Prop    | Type     | Default | Description               |
+| ------- | -------- | ------- | ------------------------- |
+| `value` | `string` | -       | The item's id in `value`. |
+
+### SortableItemHandle
+
+The grip button. Children replace the grip icon.
+
+### SortableItemLabel
+
+A `<span>` with the item's name. It truncates when the row is too narrow.

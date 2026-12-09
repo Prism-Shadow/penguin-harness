@@ -24,6 +24,10 @@ import {
   MetaLine,
   MetaLineItem,
   type RunStatus,
+  SortableItem,
+  SortableItemHandle,
+  SortableItemLabel,
+  SortableList,
   StagedProgress,
   StagedProgressStage,
   Stat,
@@ -70,7 +74,7 @@ import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from 
 
 export const meta: StressMeta = {
   title: { en: "Data display", zh: "数据展示" },
-  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card", "image", "stepper", "staged-progress", "toc"],
+  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card", "image", "stepper", "staged-progress", "toc", "sortable-list"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -638,6 +642,26 @@ function TocSection() {
   )
 }
 
+/* MARK: Sortable List */
+
+function SortableListSection() {
+  const { pick } = useStress()
+  const c = pick(tocCopy.normal, tocCopy.worst)
+  const [order, setOrder] = React.useState(["0", "1", "2", "3"])
+  return (
+    <Section id="sortable-list" title="Sortable List">
+      <SortableList value={order} onValueChange={setOrder} aria-label="Sortable List" className="w-full max-w-sm">
+        {order.map((id) => (
+          <SortableItem key={id} value={id}>
+            <SortableItemHandle />
+            <SortableItemLabel>{c.items[Number(id)]}</SortableItemLabel>
+          </SortableItem>
+        ))}
+      </SortableList>
+    </Section>
+  )
+}
+
 export default function DataDisplayStress() {
   return (
     <StressPage name="data-display" meta={meta}>
@@ -652,6 +676,7 @@ export default function DataDisplayStress() {
       <ImageSection />
       <StepperSection />
       <TocSection />
+      <SortableListSection />
     </StressPage>
   )
 }
