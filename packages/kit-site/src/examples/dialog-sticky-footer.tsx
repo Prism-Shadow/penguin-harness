@@ -28,7 +28,7 @@ export function DialogStickyFooter() {
           tabIndex={0}
           role="region"
           aria-label="Scrollable content"
-          className="-mx-4 no-scrollbar max-h-[50vh] overflow-y-auto rounded-md px-4 outline-none scroll-hint-b focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          className="-mx-4 no-scrollbar max-h-[50vh] overflow-y-auto rounded-md px-4 outline-none scroll-hint-b [--scroll-hint-pad-x:--spacing(4)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         >
           {Array.from({ length: 10 }).map((_, index) => (
             <p key={index} className="mb-4 leading-normal">
