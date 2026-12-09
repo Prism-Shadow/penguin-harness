@@ -14,6 +14,7 @@ import { HomePage } from "./pages/home"
 import { TokensPage } from "./pages/tokens"
 import { ExampleView, isBlockExample, SiteToaster } from "./site/component-preview"
 import { DocsSidebar } from "./site/docs-sidebar"
+import { DocumentTitle } from "./site/document-title"
 import { PrefsKitProvider, PrefsProvider } from "./site/prefs"
 import { SiteFooter } from "./site/site-footer"
 import { SiteHeader } from "./site/site-header"
@@ -68,6 +69,7 @@ function App() {
       <PrefsKitProvider>
       <TooltipProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL}>
+          <DocumentTitle />
           <Routes>
             <Route path="/view/:name" element={<ViewPage />} />
             <Route path="/view/blocks/:name" element={<BlockView />} />

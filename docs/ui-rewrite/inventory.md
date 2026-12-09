@@ -60,19 +60,21 @@ Layout helpers (`Flex`, `Grid`, Lobe `Layout`) are not components: agents write 
 | Item | S P | 1 | P ListRow, L List, P FactRow (`size="sm"`), L GlideHighlight (hover highlight) |
 | Table | S L P | 1 | |
 | DataTable | S L | 2 | L ProTable, L dashboard TableIconActions |
-| Badge | S L P | 1 | L Tag, P Pill, P Count, P BetaBadge, P UpdateDot (`variant="dot"`) |
+| Badge | S L P | 1 | L Tag, P Pill, P Count, P BetaBadge, P UpdateDot (an empty `Badge` is the dot) |
 | Avatar | S L P | 1 | L GroupAvatar (`AvatarGroup`), L AgentAvatar, P UserAvatar, P AvatarStack |
 | Icon | L P | 1 | L Icon, P GlyphIcon (themed icon sets), P marks, P ImageIcon (`src`, tinted mask) |
 | DescriptionList | L P | 1 | L Descriptions, P KeyValue |
 | Stat | L P | 2 | L Statistic, L StatCard, P StatTile, P StatChip (inline), L dashboard MetricStrip |
-| Typography | S L | 1 | L Text, P Heading / Text / InlineCode, P ClampedText (line clamp + expand) |
+| Typography | S L | 1 | L Text, P Heading / Text / InlineCode |
+| ClampedText | L P | 2 | L Text `ellipsis` (line clamp), P ClampedText (clamp + Show more; `open` / `onOpenChange`) |
 | Empty | S L P | 1 | L Result, P EmptyState, P LoadFailed (error form) |
 | Skeleton | S L P | 1 | P Waiting (delayed region placeholder), L dashboard PageSkeleton |
 | Tree | L P | 2 | P FileTree |
 | Timeline | P | 2 | L Agenda, P TimelineLane, P TimelineBar |
 | AnimatedNumber | L | 2 | |
 | ElapsedTime | L | 2 | P LiveDuration, P CountdownText (countdown mode) |
-| EntityCard | L P | 2 | L ProfileCard, L GuideCard, P MetaLine (facts line) |
+| EntityCard | L P | 2 | L ProfileCard, L GuideCard |
+| MetaLine | P | 2 | P MetaLine (a thing's short facts on one line; EntityCard and PageHeader use it) |
 | FileIcon | L | 2 | L FileTypeIcon, L MaterialFileTypeIcon, L Favicon |
 | QRCode | L | 3 | |
 | Image | L | 2 | L Img, L ImageGrid, L ImageSelect, L ImageGallery, P Lightbox |
@@ -152,21 +154,21 @@ shadcn/ui's AI components and the AI SDK Elements anatomy are the reference for 
 
 | Component | Src | Tier | Also covers |
 |---|---|---|---|
-| MessageScroller | S L | 1 | L ChatList, L BackBottom (`MessageScrollerToBottom`), S Conversation |
+| MessageScroller | S L | 1 | L ChatList, L BackBottom (`MessageScrollerButton`), S Conversation |
 | Message | S L P | 1 | L ChatItem, L EditableMessage, L EditableMessageList, L MessageModal, P MessageBubble, P ChannelBubble, P AssistantText |
 | Bubble | S L | 1 | |
-| PromptInput | L P | 1 | L ChatInputArea, L MessageInput, P Composer, P ToolbarTrigger, P MenuSelect, P RecordButton, P MicrophoneMeter |
+| PromptInput | L P | 1 | L ChatInputArea, L MessageInput, P Composer (`PromptInputBody`, `globalDrop`), P ToolbarTrigger, P MenuSelect (`PromptInputSelect`), P RecordButton and P MicrophoneMeter (`PromptInputSpeechButton`, `PromptInputSpeechStatus`) |
 | Attachment | S P | 1 | |
 | Reasoning | P | 1 | P ThinkingBlock |
-| Tool | P | 1 | P ToolCallCard |
+| Tool | P | 1 | P ToolCallCard (`ToolHeader` with `type`, `state`, `title`) |
 | Confirmation | P | 1 | P ApprovalBlock |
 | Trace | S | 1 | P ActivityGroup, P WorkStepHeader |
-| Plan | P | 2 | |
+| Plan | P | 2 | AI Elements Plan anatomy (`PlanHeader`, `PlanAction`, `PlanFooter`) |
 | Questionnaire | S | 2 | a2ui choice and form |
 | Marker | S | 2 | P TranscriptNote |
 | Suggestions | L | 2 | L FollowUp |
-| ContextUsage | L P | 1 | L TokenTag, P ContextRing, P TokenDonut |
-| ModelSelect | P | 1 | |
+| Context | L P | 1 | AI Elements Context (named after it; was ContextUsage): `ContextTrigger`, `ContextContent*`, `ContextInputUsage` / `OutputUsage` / `ReasoningUsage` / `CacheUsage`; L TokenTag, P ContextRing, P TokenDonut |
+| ModelSelector | P | 1 | AI Elements ModelSelector (`ModelSelectorDialog`, `ModelSelectorLogoGroup`), P ModelSelect |
 | SubagentChip | P | 2 | |
 | Changes | P | 2 | P ChangesCard (the files a task touched) |
 | ChatHeader | L | 2 | |
@@ -179,7 +181,6 @@ shadcn/ui's AI components and the AI SDK Elements anatomy are the reference for 
 | TitleBar | P | 1 | P WindowBand (drag region, window controls) |
 | PageHeader | L P | 1 | L dashboard PageHeader / PageTabs / PageToolbar, L dashboard TitleWithTips, P PageHeader, P EntityHeader |
 | Dock | P | 2 | P DockFrame (bottom or right panel with tabs), P PanelsToolbar (edge toggles) |
-| Launcher | P | 2 | P LaunchGrid |
 | FloatingBall | P | 3 | |
 
 ## Blocks (site only, composed from components)
@@ -192,9 +193,9 @@ By name:
 - **Lobe `awesome`**: Hero, LandingHero, LandingSection, Features, FeatureGrid, BentoGrid, LogoMarquee, CodeShowcase, InstallBanner, AgentSkillCard, Spotlight, SpotlightCard, TypewriterEffect, GradientButton, BottomGradientButton, and the backgrounds AuroraBackground, FluidGradient, Grainient and GridBackground. Giscus (comments embed) and Lobe `spline` (3D scene) are third-party embeds a landing page loads itself.
 - **P**: file browser (FileBrowser, FilesFrame, TreePane, PreviewPane), settings dialog (PagedDialog), system check (Checklist), cleanup review (ReviewList), status page header (StatusStrip), sub-page bar (SubPageBar), dock start page (DockPicker), and the AlertDialog example "delete with impact list" (ImpactList).
 
-## a2ui cards (tier 3)
+## a2ui cards (tier 3) — pending, not started
 
-Lobe's agent-output cards (WeatherCard, ReceiptCard, RecipeCard, EventCard, ComparisonTable) and our a2ui blocks (choice, form, steps, callout, chart, metrics, weather, clock, countdown, resources, mermaid) become one `a2ui` subpath built from kit components. The a2ui grammar in `packages/a2ui` stays as it is; only the renderer is rewritten.
+Lobe's agent-output cards (WeatherCard, ReceiptCard, RecipeCard, EventCard, ComparisonTable) and our a2ui blocks (choice, form, steps, callout, chart, metrics, weather, clock, countdown, resources, mermaid) become one `a2ui` subpath built from kit components. The a2ui grammar in `packages/a2ui` stays as it is; only the renderer is rewritten. Nothing of the subpath exists yet: the app keeps its current a2ui renderer until it does.
 
 ## Stays in the app
 
@@ -203,7 +204,7 @@ These PenguinHarness components are product features, not kit components. The ap
 - **Machines**: AddMachine, MachineCard, MachineList, MachineStatus, MachineStepper, MachineToolbar, AwayCover, RetryStatus.
 - **Models setup**: DefaultModelsDialog, ModelSetupGuide, ProviderLogo.
 - **Problem report**: CrashBoundary, FailureText, ReportIssueAction, ReportHost, ReportDialog.
-- **Launcher and desktop**: AppRow, AppIconShape, GlyphAppIcon and its artwork, UnfoldSurface, wallpaper layers.
+- **Launcher and desktop**: Launcher and LaunchGrid (the app grid is a product surface: Item, Button and Icon compose it), AppRow, AppIconShape, GlyphAppIcon and its artwork, UnfoldSurface, wallpaper layers.
 - **Product rules and hosts**: CreateButtons, InstalledVersion, TodoNotice, UnsavedChangesHost, WorkspaceFileMenu, the agent mascot art, PenguinLogo.
 - **Showcase**: Cover, CoverCard, ProductPage, ShowcaseCarousel, ShowcaseLayoutToggle, ShowcaseMark.
 - **Site chrome**: the 23 `site/*` files and GitHubIcon (header, footer, nav, search, locale, theme, TOC, code cards). The kit site builds its own chrome from kit components.
@@ -215,7 +216,7 @@ Lobe exports that are not components either: `brand` (Lobe's own logos), `icons`
 | Tier | Components |
 |---|---|
 | 1 | 69 |
-| 2 | 47 |
+| 2 | 48 |
 | 3 | 7 |
 
-The audit in ph-coverage.md added 9 rows: Link, Icon, Status and Section in tier 1; NumberInput, FindBar, Changes, Dock and TabBar in tier 2.
+The audit in ph-coverage.md added 9 rows: Link, Icon, Status and Section in tier 1; NumberInput, FindBar, Changes, Dock and TabBar in tier 2. Review round f1 split ClampedText (from Typography) and MetaLine (from EntityCard) into rows of their own, as the kit ships them, and moved Launcher to *Stays in the app*.

@@ -77,7 +77,9 @@ export default function SettingsDialog() {
   const current = pages.flatMap((g) => g.items).find((p) => p.id === page)!
 
   return (
-    <div className="flex min-h-svh items-center justify-center p-6">
+    <main className="flex min-h-svh items-center justify-center p-6">
+      {/* The screen behind the dialog is empty; its heading names it for the page outline. */}
+      <h1 className="sr-only">Settings</h1>
       <Dialog defaultOpen>
         <DialogTrigger render={<Button variant="outline" />}>
           <SettingsIcon />
@@ -203,6 +205,6 @@ export default function SettingsDialog() {
           </div>
         </DialogContent>
       </Dialog>
-    </div>
+    </main>
   )
 }

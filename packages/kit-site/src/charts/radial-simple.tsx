@@ -62,7 +62,7 @@ export default function ChartRadialSimple() {
         <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[250px]">
           <RadialBarChart data={chartData} innerRadius={30} outerRadius={110}>
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel nameKey="model" />} />
-            <RadialBar dataKey="sessions" background />
+            <RadialBar isAnimationActive={false} dataKey="sessions" background />
           </RadialBarChart>
         </ChartContainer>
       </CardContent>

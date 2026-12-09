@@ -15,7 +15,7 @@ Reviewers check every component against this page. A finding that cites a rule h
 ## 2. Composition over configuration
 
 1. **Content is children, not props.** A dialog's buttons are `<DialogFooter><Button/></DialogFooter>`, not `footer={…}` or `confirmLabel="…"`. A menu is `<DropdownMenuItem>` children, not `items={[…]}`.
-2. **A data-driven shortcut is allowed only as an extra, never as the only way.** `Combobox` and `DataTable` take `items` / `columns` because shadcn/ui's do. Nothing else does.
+2. **A data-driven shortcut is allowed only as an extra, never as the only way.** `Combobox`, `Select` and `DataTable` take `items` / `columns` because shadcn/ui's do. Two kit parts take data for a reason of their own: `LogViewContent` takes `lines: string[]` (it virtualizes a log of any length, so it has to own the rows) and `Markdown` takes its sources as `citations`. Nothing else does.
 3. **No boolean-prop modes** (`danger`, `ghost`, `glass`, `shadow`, `block`). A visual mode is a `variant`; a structural mode is a different part. See the `vercel-composition-patterns` skill. This binds props the kit adds; a prop the shadcn/ui source already has keeps its shadcn/ui shape (see 3.6).
 4. **Polymorphism uses Base UI's `render` prop**, never `asChild`: `<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`. The `shadcn` skill's `base-vs-radix.md` lists the differences agents trip on.
 

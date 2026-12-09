@@ -12,6 +12,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  buttonVariants,
 } from "@prismshadow/penguin-kit"
 
 import { usePrefs } from "./prefs"
@@ -57,7 +58,11 @@ export function PageActions({
 
   return (
     <div className="flex shrink-0 items-center gap-2" data-page-actions>
-      <ButtonGroup className="max-sm:hidden">
+      {/* The button's own label change is not announced while it has focus; this region is. */}
+      <span role="status" aria-live="polite" className="sr-only">
+        {copied ? t.copied : ""}
+      </span>
+      <ButtonGroup>
         <Button variant="secondary" size="sm" onClick={copy}>
           {copied ? <CheckIcon /> : <CopyIcon />}
           {copied ? t.copied : t.copyPage}
@@ -116,7 +121,7 @@ function PagerArrow({ to, title, label, children }: { to?: string; title?: strin
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<Button variant="secondary" size="icon-sm" nativeButton={false} render={<Link to={to} />} aria-label={`${label}: ${title}`} />}
+        render={<Link to={to} aria-label={`${label}: ${title}`} className={buttonVariants({ variant: "secondary", size: "icon-sm" })} />}
       >
         {children}
       </TooltipTrigger>

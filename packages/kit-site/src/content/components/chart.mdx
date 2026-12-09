@@ -1,6 +1,7 @@
 ---
 title: Chart
 description: Charts built on Recharts, styled by the kit.
+descriptionZh: "基于 Recharts、由组件库统一样式的图表。"
 base: base
 component: true
 ---
@@ -40,7 +41,7 @@ export function MyChart() {
   return (
     <ChartContainer config={config}>
       <BarChart data={data}>
-        <Bar dataKey="value" />
+        <Bar isAnimationActive={false} dataKey="value" />
         <ChartTooltip content={<ChartTooltipContent />} />
       </BarChart>
     </ChartContainer>
@@ -49,6 +50,8 @@ export function MyChart() {
 ```
 
 The kit does not wrap Recharts, so everything Recharts documents still applies, and a Recharts upgrade follows Recharts' own guide.
+
+**This differs from shadcn/ui.** Charts render settled: pass `isAnimationActive={false}` to every series (`<Area>`, `<Bar>`, `<Line>`, `<Pie>`, `<Radar>`, `<RadialBar>`), as every example here does. Recharts otherwise draws each series in over 1.5s when the chart mounts, so a page of charts animates as it loads (DESIGN.md, Motion). If a data update should tween, set `animationDuration={200}` and `animationEasing="ease-out"` on that series only.
 
 ## Coming from Recharts v2
 
@@ -146,8 +149,8 @@ import { Bar, BarChart, CartesianGrid } from "recharts"
 <ChartContainer config={chartConfig} className="min-h-[200px] w-full">
   <BarChart accessibilityLayer data={chartData}>
     <CartesianGrid vertical={false} />
-    <Bar dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
   </BarChart>
 </ChartContainer>
 ```
@@ -184,8 +187,8 @@ import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
       axisLine={false}
       tickFormatter={(value) => value.slice(0, 3)}
     />
-    <Bar dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
   </BarChart>
 </ChartContainer>
 ```
@@ -225,8 +228,8 @@ import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
       tickFormatter={(value) => value.slice(0, 3)}
     />
     <ChartTooltip content={<ChartTooltipContent />} />
-    <Bar dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
   </BarChart>
 </ChartContainer>
 ```
@@ -267,8 +270,8 @@ import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
     />
     <ChartTooltip content={<ChartTooltipContent />} />
     <ChartLegend content={<ChartLegendContent />} />
-    <Bar dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
   </BarChart>
 </ChartContainer>
 ```
@@ -390,7 +393,7 @@ To use the theme colors in your chart, reference the colors using the format `va
 #### Components
 
 ```tsx fragment
-<Bar dataKey="desktop" fill="var(--color-desktop)" />
+<Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" />
 ```
 
 #### Chart Data

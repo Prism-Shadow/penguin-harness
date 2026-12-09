@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { CircleCheckIcon, CircleSlashIcon, ShieldAlertIcon } from "lucide-react"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
@@ -39,6 +40,9 @@ function Confirmation({
   state = "approval-requested",
   approval = {},
   className,
+  ref,
+  onFocusCapture,
+  onBlurCapture,
   ...props
 }: React.ComponentProps<"div"> & { state?: ToolState; approval?: ConfirmationApproval }) {
   const [busy, setBusy] = React.useState(false)
@@ -50,12 +54,46 @@ function Confirmation({
     }
   }, [])
   const context = React.useMemo(() => ({ state, approval, busy, run }), [state, approval, busy, run])
-  if (state === "input-streaming" || state === "input-available") return null
   const requested = state === "approval-requested"
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(ref, rootRef)
+  // A decision made from the keyboard replaces the buttons with the outcome. Focus would fall to
+  // <body> with the button; it goes to the outcome instead (or the block, when no outcome part is
+  // rendered), so the next Tab carries on from here and the outcome is read out.
+  const decidedFromHere = React.useRef(false)
+  const wasRequested = React.useRef(requested)
+  React.useLayoutEffect(() => {
+    if (wasRequested.current && !requested && decidedFromHere.current) {
+      const root = rootRef.current
+      const outcome = root?.querySelector<HTMLElement>(
+        '[data-slot="confirmation-accepted"], [data-slot="confirmation-rejected"]'
+      )
+      const active = root?.ownerDocument.activeElement
+      if (root && (!active || active === root.ownerDocument.body || root.contains(active))) {
+        ;(outcome ?? root).focus({ preventScroll: true })
+      }
+    }
+    if (!requested) decidedFromHere.current = false
+    wasRequested.current = requested
+  }, [requested])
+  if (state === "input-streaming" || state === "input-available") return null
   return (
     <ConfirmationContext.Provider value={context}>
       <div
+        ref={composedRef}
         data-slot="confirmation"
+        tabIndex={requested ? undefined : -1}
+        onFocusCapture={(event) => {
+          onFocusCapture?.(event)
+          if ((event.target as HTMLElement).closest('[data-slot="confirmation-actions"]')) {
+            decidedFromHere.current = true
+          }
+        }}
+        onBlurCapture={(event) => {
+          onBlurCapture?.(event)
+          const next = event.relatedTarget as Node | null
+          if (next && !event.currentTarget.contains(next)) decidedFromHere.current = false
+        }}
         data-state={state}
         data-requested={requested || undefined}
         role={requested ? "group" : undefined}
@@ -120,6 +158,8 @@ function Outcome({
   return (
     <div
       data-slot={slot}
+      role="status"
+      tabIndex={-1}
       className={cn("pk-confirmation-outcome flex min-w-0 items-center", className)}
       {...props}
     >
@@ -170,12 +210,14 @@ function ConfirmationActions({ className, ...props }: React.ComponentProps<"div"
 
 /**
  * One decision. If `onClick` returns a promise, every action in the confirmation stays disabled
- * until it settles, so a decision is never sent twice.
+ * until it settles, so a decision is never sent twice. While it waits the buttons stay focusable
+ * (`aria-disabled`), so the focus does not drop to the page.
  */
 function ConfirmationAction({
   size = "sm",
   onClick,
   disabled,
+  focusableWhenDisabled = true,
   ...props
 }: Omit<React.ComponentProps<typeof Button>, "onClick"> & {
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => unknown
@@ -186,6 +228,7 @@ function ConfirmationAction({
       data-slot="confirmation-action"
       size={size}
       disabled={disabled || busy}
+      focusableWhenDisabled={focusableWhenDisabled}
       onClick={(event) => run(() => onClick?.(event))}
       {...props}
     />

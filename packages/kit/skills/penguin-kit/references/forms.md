@@ -458,7 +458,7 @@ export function ExampleCombobox() {
 
 #### Simple
 
-A single-line input and a flat list (see [Basic](#basic)).
+A single-line input and a flat list (see Basic).
 
 ```text
 Combobox
@@ -472,7 +472,7 @@ Combobox
 
 #### With chips
 
-Multi-select with `multiple`, chips, and a chips input (see [Multiple](#multiple)).
+Multi-select with `multiple`, chips, and a chips input (see Multiple).
 
 ```text
 Combobox
@@ -489,7 +489,7 @@ Combobox
 
 #### With groups and collection
 
-Nested items per group using `ComboboxCollection` inside each `ComboboxGroup`, with a separator between groups (see [Groups](#groups)).
+Nested items per group using `ComboboxCollection` inside each `ComboboxGroup`, with a separator between groups (see Groups).
 
 ```text
 Combobox
@@ -780,7 +780,7 @@ See the [React DayPicker](https://react-day-picker.js.org) documentation for mor
 
 ### Composition
 
-A date picker is built from `Popover` and `Calendar`. shadcn/ui has no `DatePicker` component, only this composition; the kit adds one for the common fields (see [DatePicker field](#datepicker-field)), built from the same parts:
+A date picker is built from `Popover` and `Calendar`. shadcn/ui has no `DatePicker` component, only this composition; the kit adds one for the common fields (see DatePicker field), built from the same parts:
 
 ```text
 Popover
@@ -824,7 +824,7 @@ See the [React DayPicker](https://react-day-picker.js.org) documentation for mor
 
 ## Color Picker
 
-Picks a colour from an area, a hue slider, a hex box or preset swatches.
+Picks a color from an area, a hue slider, a hex box or preset swatches.
 
 - Exports: `ColorPicker`, `ColorPickerArea`, `ColorPickerContent`, `ColorPickerHue`, `ColorPickerInput`, `ColorPickerTrigger`, `ColorSwatch`, `ColorSwatches`, `hexToHsv`, `hsvToHex`, `normalizeHex`
 - Full page, every example's source inline: `/docs/components/color-picker.md` on the kit site
@@ -837,12 +837,12 @@ import { ColorPicker, ColorPickerContent, ColorPickerTrigger } from "@prismshado
 
 ```tsx
 <ColorPicker defaultValue="#3b82f6" onValueChange={(color) => console.log(color)}>
-  <ColorPickerTrigger aria-label="Label colour" />
+  <ColorPickerTrigger aria-label="Label color" />
   <ColorPickerContent />
 </ColorPicker>
 ```
 
-The value is a lowercase `#rrggbb` string. The trigger shows the colour and its hex; the popover holds a saturation and brightness area (a 2D slider: the arrow keys move it, Shift by 10%), a hue slider and a hex box that applies what is typed once it is a valid colour. `ColorPicker` is a [`Popover`](overlays.md#popover) underneath, so `open` and `onOpenChange` work as there.
+The value is a lowercase `#rrggbb` string. The trigger shows the color and its hex; the popover holds a saturation and brightness area (a 2D slider: the arrow keys move it, Shift by 10%), a hue slider and a hex box that applies what is typed once it is a valid color. `ColorPicker` is a [`Popover`](overlays.md#popover) underneath, so `open` and `onOpenChange` work as there.
 
 ### Composition
 

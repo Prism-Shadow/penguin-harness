@@ -50,8 +50,8 @@ export default function ChartRadarMultiple() {
             <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
             <PolarAngleAxis dataKey="month" />
             <PolarGrid />
-            <Radar dataKey="sessions" fill="var(--color-sessions)" fillOpacity={0.6} />
-            <Radar dataKey="approvals" fill="var(--color-approvals)" />
+            <Radar isAnimationActive={false} dataKey="sessions" fill="var(--color-sessions)" fillOpacity={0.6} />
+            <Radar isAnimationActive={false} dataKey="approvals" fill="var(--color-approvals)" />
           </RadarChart>
         </ChartContainer>
       </CardContent>

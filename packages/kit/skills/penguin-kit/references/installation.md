@@ -27,6 +27,12 @@ In an app outside the repository, point a `file:` dependency at `packages/kit` i
 pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
 ```
 
+pnpm 11 then exits with `ERR_PNPM_IGNORED_BUILDS` and lists the kit as awaiting approval for `skills`, although the packages are installed and the app builds. Both are pnpm 11's permission prompts, not install failures: `esbuild` (used by Vite) has a build script, and the kit ships an agent skill (`skills/penguin-kit`, see [Skills](/docs/skills.md)), which pnpm 11 also asks you to allow. Approve both once; pnpm records the decisions in `pnpm-workspace.yaml` (`allowBuilds`, `permissions`) and installs exit 0 from then on:
+
+```bash
+pnpm approve esbuild @prismshadow/penguin-kit
+```
+
 ## Packages you import yourself
 
 The kit depends on the packages below, but a package manager only lets your code import what your own `package.json` lists (pnpm does not hoist a dependency's dependencies). Add each one your code imports directly, at the version the kit uses so there is a single copy:

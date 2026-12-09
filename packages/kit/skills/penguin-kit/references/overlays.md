@@ -54,7 +54,7 @@ Dialog
     └── DialogFooter
 ```
 
-**This differs from shadcn/ui.** `DialogContent` is a flex column, not a grid, so its scroll hint can sit on the bottom edge (see [Scrollable Content](#scrollable-content)). Children still stretch to the full width and are spaced by `gap-4`, so shadcn/ui layouts render the same. A grid class on `DialogContent` itself (`grid-cols-2`) does nothing: wrap the children instead, `<div className="grid grid-cols-2 gap-4">…</div>`.
+**This differs from shadcn/ui.** `DialogContent` is a flex column, not a grid, so its scroll hint can sit on the bottom edge (see Scrollable Content). Children still stretch to the full width and are spaced by `gap-4`, so shadcn/ui layouts render the same. A grid class on `DialogContent` itself (`grid-cols-2`) does nothing: wrap the children instead, `<div className="grid grid-cols-2 gap-4">…</div>`.
 
 ### Initial Focus
 

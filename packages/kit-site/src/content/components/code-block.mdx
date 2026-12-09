@@ -1,6 +1,7 @@
 ---
 title: Code Block
 description: Displays code, terminal output and diffs with an optional header, line numbers and a copy button.
+descriptionZh: "展示代码、终端输出和差异，可选标题栏、行号和复制按钮。"
 base: base
 component: true
 ---
@@ -336,9 +337,9 @@ ANSI colors do not carry from one line to the next.
 
 ### Theming
 
-The highlighter's colours are CSS variables, so code follows the color mode and any theme that sets them, with no second Shiki theme for dark:
+The highlighter's colors are CSS variables, so code follows the color mode and any theme that sets them, with no second Shiki theme for dark:
 
-| Token | Colours |
+| Token | Colors |
 | --- | --- |
 | `--code`, `--code-foreground` | The block's surface and plain text |
 | `--code-highlight`, `--code-number` | A highlighted line, line numbers |
@@ -346,7 +347,7 @@ The highlighter's colours are CSS variables, so code follows the color mode and 
 | `--code-tag`, `--code-constant` | Tags and types, constants and numbers |
 | `--code-inserted`, `--code-deleted`, `--code-warning` | A diff's inserted and deleted lines, warnings |
 
-Override them on any ancestor to recolour code. To highlight with your own Shiki instance (a Markdown pipeline, a server route), pass `penguinCodeTheme`, the kit's Shiki `ThemeRegistration`; its output uses the same variables. Add `shiki` to your app at the kit's version (`^4.3.1`, see [Installation](/docs/installation#packages-you-import-yourself)), so the theme type matches:
+Override them on any ancestor to recolor code. To highlight with your own Shiki instance (a Markdown pipeline, a server route), pass `penguinCodeTheme`, the kit's Shiki `ThemeRegistration`; its output uses the same variables. Add `shiki` to your app at the kit's version (`^4.3.1`, see [Installation](/docs/installation#packages-you-import-yourself)), so the theme type matches:
 
 ```ts fragment
 import { createHighlighter } from "shiki"

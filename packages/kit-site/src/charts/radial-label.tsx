@@ -62,7 +62,7 @@ export default function ChartRadialLabel() {
         <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[250px]">
           <RadialBarChart data={chartData} startAngle={-90} endAngle={380} innerRadius={30} outerRadius={110}>
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel nameKey="model" />} />
-            <RadialBar dataKey="sessions" background>
+            <RadialBar isAnimationActive={false} dataKey="sessions" background>
               <LabelList
                 position="insideStart"
                 dataKey="model"

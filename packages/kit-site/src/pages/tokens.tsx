@@ -3,7 +3,7 @@ import * as React from "react"
 import { usePrefs } from "../site/prefs"
 
 type Role = { zh: string; en: string }
-/** `text`: a text colour, shown as a sample on the `--code` surface instead of as a fill. */
+/** `text`: a text color, shown as a sample on the `--code` surface instead of as a fill. */
 type Token = { name: string; fg?: string; text?: boolean; role: Role }
 
 /** One line per token, from DESIGN.md §Color. */
@@ -67,7 +67,7 @@ const COLOR_GROUPS: { title: Role; note?: Role; tokens: Token[] }[] = [
     title: { zh: "代码", en: "Code" },
     note: {
       zh: "CodeBlock 与 penguinCodeTheme（Shiki 主题）使用的颜色。语法色都在 --code 和 --code-highlight 上保持 4.5:1 以上。",
-      en: "The colours CodeBlock and penguinCodeTheme (the Shiki theme) use. Every syntax colour stays above 4.5:1 on --code and --code-highlight.",
+      en: "The colors CodeBlock and penguinCodeTheme (the Shiki theme) use. Every syntax color stays above 4.5:1 on --code and --code-highlight.",
     },
     tokens: [
       { name: "code", fg: "code-foreground", role: { zh: "代码块背景", en: "Code block surface" } },
@@ -213,11 +213,11 @@ export function TokensPage() {
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-5">
           {(
             [
-              ["sm", "xs", "card", "Badge, kbd"],
-              ["md", "xs", "card", "Control"],
-              ["lg", "md", "popover", "Popover, menu"],
-              ["xl", "sm", "card", "Card"],
-              ["2xl", "lg", "popover", "Dialog, sheet"],
+              ["sm", "xs", "card", { en: "Badge, kbd", zh: "徽标、kbd" }],
+              ["md", "xs", "card", { en: "Control", zh: "控件" }],
+              ["lg", "md", "popover", { en: "Popover, menu", zh: "浮层、菜单" }],
+              ["xl", "sm", "card", { en: "Card", zh: "卡片" }],
+              ["2xl", "lg", "popover", { en: "Dialog, sheet", zh: "对话框、侧边面板" }],
             ] as const
           ).map(([r, s, surface, use]) => (
             <div key={r} className="flex flex-col gap-2">
@@ -225,10 +225,11 @@ export function TokensPage() {
                 className="h-24 border"
                 style={{ background: `var(--${surface})`, borderRadius: `var(--radius-${r})`, boxShadow: `var(--shadow-${s})` }}
               />
-              <code className="text-muted-foreground font-mono text-[11px]">
-                radius-{r} · shadow-{s} · {surface}
+              <code className="text-muted-foreground flex flex-col font-mono text-[11px]">
+                <span>radius-{r}</span>
+                <span>{zh ? `shadow-${s}，${surface} 表面` : `shadow-${s} on ${surface}`}</span>
               </code>
-              <span className="text-muted-foreground text-xs">{use}</span>
+              <span className="text-muted-foreground text-xs">{use[lang]}</span>
             </div>
           ))}
         </div>

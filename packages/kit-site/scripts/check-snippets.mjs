@@ -10,7 +10,10 @@
  * names some block on the page imports (fragments included), so a part used without an import fails. Imports from
  * react and lucide-react are merged per page; other imports are kept. A block fenced ```tsx fragment
  * (or ```diff fragment) is a deliberate excerpt (a tutorial step building on an earlier block, or
- * code needing a package the kit doesn't ship) and is not typechecked, though its kit imports are. Exits 1 on any problem, printing
+ * code needing a package the kit doesn't ship). It is typechecked in a lenient harness: every kit
+ * export, React's hooks and lucide icons are in scope, and every other name it leaves undeclared
+ * becomes `any`, so what is checked is the kit's API (part names, props, prop types). An opening
+ * tag alone gets its closing tag; an excerpt that parses in no form is counted, not failed. Exits 1 on any problem, printing
  * `page.mdx block N (line L): error`, where N is the Nth fence on the page and L the MDX line.
  *
  * Fences are found as CommonMark does: three or more backticks or tildes, indented or not (a fence
@@ -60,6 +63,8 @@ const dirs = [...["components", "docs"].map((d) => path.join(content, d)), ...sk
 const files = [];
 const lineMap = new Map(); // generated file → [{ start, page, block, line }]
 const errors = [];
+const fragmentPages = []; // pages with ```tsx fragment blocks, checked in the lenient harness
+const fragSkipped = []; // fragments too partial to parse in any form
 const CHECKED = new Set(["tsx", "ts", "jsx", "js", "diff"]);
 // Languages a fence may name; the ones not in CHECKED are shown as-is.
 // No mdx: an MDX fence holds JSX this script cannot typecheck, so show it as tsx instead.
@@ -87,6 +92,9 @@ function findFences(src) {
   }
   return fences;
 }
+/** React's hooks and helpers, in scope in a fragment that uses them bare (useState) without importing. */
+const DOM_WORDS = ["open", "close", "name", "status", "event", "length", "parent", "top", "self", "origin", "closed", "print", "find", "stop", "focus", "blur"];
+const REACT_HOOKS = ["useState", "useEffect", "useMemo", "useRef", "useCallback", "useId", "useContext", "useReducer", "useLayoutEffect", "useTransition", "useDeferredValue", "useOptimistic"];
 const importRe = /^import\s+([\s\S]*?)\s+from\s+["']([^"']+)["'];?\s*$/gm;
 
 /** The names an import clause binds: `{ A, type B, C as D }`, `* as R`, `Def`. */
@@ -117,6 +125,7 @@ for (const dir of dirs) {
     const lucide = new Set();
     const other = [];
     const parts = [];
+    const fragParts = [];
     for (const fence of fences) {
       const where = `${page} block ${fence.n} (line ${fence.line})`;
       if (!fence.lang) {
@@ -167,23 +176,40 @@ for (const dir of dirs) {
           return "";
         })
         .replace(/^"use client"\s*$/m, "");
-      // A fragment is not typechecked, but its kit imports are still checked and still count.
-      if (fragment) continue;
-      for (const x of b.match(/<(\w+Icon)\b/g) ?? []) if (!kitNames.has(x.slice(1))) lucide.add(x.slice(1));
-      const t = b.trim();
+      if (!fragment) for (const x of b.match(/<(\w+Icon)\b/g) ?? []) if (!kitNames.has(x.slice(1))) lucide.add(x.slice(1));
+      // A fragment's side-effect imports (`import "./app.css"`) are the app's, not the kit's.
+      if (fragment) b = b.replace(/^import\s+["'][^"']+["'];?\s*$/gm, "");
+      let t = b.trim();
+      // An excerpt that is only an opening tag (`<Drawer disablePointerDismissal>`) gets its close.
+      const open = fragment && t.match(/^<([A-Z][\w.]*)(?:\s[^]*?)?(?<!\/)>$/);
+      if (open && !t.includes(`</${open[1]}>`)) t = `${t}\n</${open[1]}>`;
       if (!t) continue;
       const n = fence.n;
       const k = t.search(/^</m);
+      const jsxFirst = fragment && t.startsWith("<");
       const forms = [
+        ...(jsxFirst ? [`export function Block${n}() { return (<>\n${t}\n</>) }`] : []),
         `namespace B${n} {\n${t.replace(/^export default /gm, "export ")}\n}`,
         `export function Block${n}() { return (<>\n${t}\n</>) }`,
         ...(k > 0 ? [`export function Block${n}() {\n${t.slice(0, k)}\nreturn (<>\n${t.slice(k)}\n</>) }`] : []),
         `export function Block${n}() {\n${t}\nreturn null }`,
+        // An excerpt may be a run of object members or JSX attributes; try it inside a literal.
+        ...(fragment ? [`export const Block${n} = {\n${t}\n}`, `export const Block${n} = (<div\n${t}\n/>)`] : []),
       ];
       const form = forms.find(parses);
+      // A fragment is checked in a lenient harness (below): names it uses but never declares (the
+      // earlier tutorial step, a package the kit doesn't ship) are declared as any, so what is left
+      // is the kit's own API: part names, props and their types. One that does not parse in any
+      // form is an excerpt too partial to check and is counted, not failed.
+      if (fragment) {
+        if (form) fragParts.push({ page, block: n, line: fence.line, code: form });
+        else fragSkipped.push(where);
+        continue;
+      }
       if (!form) errors.push(`${where}: does not parse as a module, JSX or statements`);
       else parts.push({ block: n, line: fence.line, code: form });
     }
+    if (fragParts.length) fragmentPages.push({ page, dir, f, kitImported: new Set(kitImported), reactImported: new Set(reactImported), lucide: new Set(lucide), parts: fragParts });
     if (!parts.length) continue;
     // Only the kit names the page imports are in scope, so a block that uses a part no block on
     // the page imports fails with "Cannot find name".
@@ -238,6 +264,68 @@ for (const d of ts.getPreEmitDiagnostics(program).filter((d) => d.file && files.
   const at = hit ? `${hit.page} block ${hit.block} (line ${hit.line})` : d.file.fileName;
   errors.push(`${at}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`);
 }
+// Fragments: one file per page with every kit export in scope (an excerpt often uses a part the
+// earlier step imported), React, lucide icons, and `declare` stubs for every other name the
+// excerpt leaves undeclared, found by compiling and reading "Cannot find name" until none is left.
+const fragOptions = { ...program.getCompilerOptions(), noImplicitAny: false, noUnusedLocals: false };
+const fragFiles = new Map(); // file → { page, header, parts, declared:Set }
+for (const fp of fragmentPages) {
+  const name = path.join(out, `fragment_${path.basename(fp.dir)}_${fp.f.replace(/\.mdx?$/, "").replace(/-/g, "_")}.tsx`);
+  const icons = new Set(fp.lucide);
+  for (const p of fp.parts) for (const x of p.code.match(/<(\w+Icon)\b/g) ?? []) if (!kitNames.has(x.slice(1))) icons.add(x.slice(1));
+  const header =
+    `import * as React from "react"\n` +
+    `import { ${values.join(", ")} } from "@prismshadow/penguin-kit"\n` +
+    `import type { ${types.join(", ")} } from "@prismshadow/penguin-kit"\n` +
+    (icons.size ? `import { ${[...icons].join(", ")} } from "lucide-react"\n` : "") +
+    `const { ${[...REACT_HOOKS].join(", ")} } = React\nvoid React\n` +
+    // An excerpt's own variables can share a name with a DOM global (`{ open }` is window.open):
+    // shadow the ones that read as ordinary words, so they count as the excerpt's undeclared names.
+    DOM_WORDS.map((w) => `declare const ${w}: any\n`).join("");
+  fragFiles.set(name, { page: fp.page, header, parts: fp.parts, declared: new Set() });
+}
+const NOT_FOUND = new Set([2304, 2552, 2582, 2583, 2503, 2686, 2749, 18004]);
+const fragErrors = [];
+let fragRounds = 0;
+for (; fragRounds < 6 && fragFiles.size; fragRounds++) {
+  const maps = new Map();
+  for (const [file, ff] of fragFiles) {
+    // A stand-in: any as a value, and a generic type that is any.
+    let body =
+      ff.header + [...ff.declared].map((d) => `declare const ${d}: any\ntype ${d}<A = any, B = any, C = any, D = any> = any\n`).join("");
+    const map = [];
+    for (const p of ff.parts) {
+      map.push({ start: body.split("\n").length, page: ff.page, block: p.block, line: p.line });
+      body += `\n${p.code}\n`;
+    }
+    fs.writeFileSync(file, body);
+    maps.set(file, map);
+  }
+  const fp = ts.createProgram([...fragFiles.keys()], fragOptions);
+  let added = false;
+  fragErrors.length = 0;
+  for (const d of ts.getPreEmitDiagnostics(fp).filter((d) => d.file && fragFiles.has(d.file.fileName))) {
+    const ff = fragFiles.get(d.file.fileName);
+    const missing = NOT_FOUND.has(d.code) && String(ts.flattenDiagnosticMessageText(d.messageText, " ")).match(/(?:name|property) '([\w$]+)'/)?.[1];
+    if (missing && !ff.declared.has(missing)) {
+      ff.declared.add(missing);
+      added = true;
+      continue;
+    }
+    // A name declared as any already: its use is unchecked, not an error; nor is calling such a
+    // stand-in with type arguments (2347, `useReactTable<Payment>()`).
+    if (missing || d.code === 2347) continue;
+    const line = d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1;
+    const hit = [...maps.get(d.file.fileName)].reverse().find((m) => m.start <= line);
+    fragErrors.push(`${hit ? `${hit.page} block ${hit.block} (line ${hit.line}, fragment)` : d.file.fileName}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`);
+  }
+  if (!added) break;
+}
+errors.push(...fragErrors);
+const fragCount = [...fragFiles.values()].reduce((n, f) => n + f.parts.length, 0);
+
 for (const e of errors) console.error(e);
-console.log(`${files.length} pages checked, ${errors.length} problems`);
+console.log(
+  `${files.length} pages checked, ${fragCount} fragments typechecked in the lenient harness (${fragSkipped.length} too partial to parse), ${errors.length} problems`
+);
 process.exitCode = errors.length ? 1 : 0;

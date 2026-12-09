@@ -8,15 +8,15 @@ import {
   PromptInputButton,
   PromptInputFooter,
   PromptInputMicrophoneMeter,
-  PromptInputRecordButton,
+  PromptInputSpeechButton,
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
-  type PromptInputRecordStatus,
+  type PromptInputSpeechStatus,
 } from "@prismshadow/penguin-kit"
 
 export function PromptInputDictation() {
-  const [status, setStatus] = React.useState<PromptInputRecordStatus>("idle")
+  const [status, setStatus] = React.useState<PromptInputSpeechStatus>("idle")
   const [levels, setLevels] = React.useState<number[]>(() => Array(12).fill(0))
   const [seconds, setSeconds] = React.useState(0)
   const [text, setText] = React.useState("")
@@ -61,7 +61,7 @@ export function PromptInputDictation() {
               </PromptInputButton>
             )}
           </PromptInputTools>
-          <PromptInputRecordButton status={status} onClick={press} />
+          <PromptInputSpeechButton status={status} onClick={press} />
           <PromptInputSubmit />
         </PromptInputFooter>
       </PromptInput>

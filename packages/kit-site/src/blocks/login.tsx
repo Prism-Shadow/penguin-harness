@@ -45,7 +45,7 @@ function GitHubMark() {
 
 export default function LoginBlock() {
   return (
-    <div className="grid min-h-svh md:grid-cols-2">
+    <main className="grid min-h-svh md:grid-cols-2">
       <div className="flex flex-col gap-4 p-6 md:p-10">
         <a href="#" className="flex items-center gap-2 self-center font-medium md:self-start">
           <img src="/penguin-logo.svg" alt="" className="size-6 rounded-md" />
@@ -139,6 +139,6 @@ export default function LoginBlock() {
           <figcaption className="text-muted-foreground text-sm">Platform engineer, early user</figcaption>
         </figure>
       </aside>
-    </div>
+    </main>
   )
 }

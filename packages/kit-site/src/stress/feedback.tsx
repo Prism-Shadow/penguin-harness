@@ -105,7 +105,7 @@ const normal = {
       { label: "正在索引 penguin-harness", value: null as number | null },
     ],
     empty: [
-      { icon: "folder", title: "还没有项目", description: "添加一个文件夹，智能体就可以在里面工作。", primary: "添加项目", secondary: "克隆仓库" },
+      { icon: "folder", title: "还没有项目", description: "添加一个文件夹，Agent 就可以在里面工作。", primary: "添加项目", secondary: "克隆仓库" },
       { icon: "server", title: "没有机器", description: "通过 SSH 连接一台机器，就能在上面运行会话。", primary: "连接机器", secondary: "" },
     ],
   },
