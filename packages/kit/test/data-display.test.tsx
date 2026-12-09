@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { formatDuration } from "../src/components/elapsed-time"
+import { ElapsedTime, formatDuration } from "../src/components/elapsed-time"
+import { KitProvider } from "../src/components/kit-provider"
 import { fileKind } from "../src/components/file-icon"
 import { StagedProgress, StagedProgressStage } from "../src/components/staged-progress"
 import { Stepper, StepperIndicator, StepperItem } from "../src/components/stepper"
@@ -16,6 +17,23 @@ describe("formatDuration", () => {
     expect(formatDuration(65_000)).toBe("1m 05s")
     expect(formatDuration(3_725_000, "clock")).toBe("1:02:05")
     expect(formatDuration(-5)).toBe("0ms")
+  })
+
+  it("writes Chinese units in zh", () => {
+    expect(formatDuration(412, "short", { locale: "zh" })).toBe("412 毫秒")
+    expect(formatDuration(12_340, "short", { locale: "zh" })).toBe("12.3 秒")
+    expect(formatDuration(68_000, "short", { locale: "zh" })).toBe("1 分 08 秒")
+    expect(formatDuration(3_840_000, "short", { locale: "zh" })).toBe("1 小时 04 分")
+    expect(formatDuration(3_725_000, "clock", { locale: "zh" })).toBe("1:02:05")
+  })
+
+  it("ElapsedTime takes the KitProvider locale", () => {
+    const html = renderToStaticMarkup(
+      <KitProvider locale="zh">
+        <ElapsedTime startTime={0} endTime={68_000} />
+      </KitProvider>
+    )
+    expect(html).toContain("1 分 08 秒")
   })
 })
 

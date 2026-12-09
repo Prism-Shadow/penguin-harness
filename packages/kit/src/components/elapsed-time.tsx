@@ -2,19 +2,26 @@
 
 import * as React from "react"
 import { cn } from "../lib/utils"
+import { useKitLocale } from "./kit-provider"
 
 type TimeValue = Date | number | string
 type DurationFormat = "short" | "clock" | ((milliseconds: number) => React.ReactNode)
 
 const toMs = (t: TimeValue) => (t instanceof Date ? t.getTime() : typeof t === "string" ? Date.parse(t) : t)
 const pad = (n: number) => String(n).padStart(2, "0")
+/** A reading's width in `ch`: a CJK unit (秒) is about two digits wide. */
+const chWidth = (text: string) => [...text].reduce((n, c) => n + (/[\u3000-\u9fff]/.test(c) ? 2 : 1), 0)
 
 /**
- * A duration as text. `short` reads `850ms`, `12.3s`, `1m 05s`, `1h 02m`; with `live` it drops the
- * tenth and the milliseconds, so a ticking clock changes once a second. `clock` reads `00:12`,
- * `1:02:03`.
+ * A duration as text. `short` reads `850ms`, `12.3s`, `1m 05s`, `1h 02m` (with `locale: "zh"`,
+ * `850 毫秒`, `12.3 秒`, `1 分 05 秒`, `1 小时 02 分`); with `live` it drops the tenth and the
+ * milliseconds, so a ticking clock changes once a second. `clock` reads `00:12`, `1:02:03`.
  */
-function formatDuration(ms: number, format: "short" | "clock" = "short", { live = false } = {}) {
+function formatDuration(
+  ms: number,
+  format: "short" | "clock" = "short",
+  { live = false, locale = "en" }: { live?: boolean; locale?: "en" | "zh" } = {}
+) {
   const total = Math.max(0, ms)
   if (format === "clock") {
     const s = Math.floor(total / 1000)
@@ -22,11 +29,13 @@ function formatDuration(ms: number, format: "short" | "clock" = "short", { live 
     const m = Math.floor((s % 3600) / 60)
     return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`
   }
-  if (total < 1000) return live ? "0s" : `${Math.round(total)}ms`
-  if (total < 60_000) return live ? `${Math.floor(total / 1000)}s` : `${(Math.floor(total / 100) / 10).toFixed(1)}s`
+  const zh = locale === "zh"
+  const [ms_, sec, min, hr] = zh ? [" 毫秒", " 秒", " 分", " 小时"] : ["ms", "s", "m", "h"]
+  if (total < 1000) return live ? `0${sec}` : `${Math.round(total)}${ms_}`
+  if (total < 60_000) return live ? `${Math.floor(total / 1000)}${sec}` : `${(Math.floor(total / 100) / 10).toFixed(1)}${sec}`
   const s = Math.floor(total / 1000)
-  if (s < 3600) return `${Math.floor(s / 60)}m ${pad(s % 60)}s`
-  return `${Math.floor(s / 3600)}h ${pad(Math.floor((s % 3600) / 60))}m`
+  if (s < 3600) return `${Math.floor(s / 60)}${min} ${pad(s % 60)}${sec}`
+  return `${Math.floor(s / 3600)}${hr} ${pad(Math.floor((s % 3600) / 60))}${min}`
 }
 
 /** An ISO 8601 duration for `<time dateTime>`: `PT1M5S`. */
@@ -79,6 +88,7 @@ function ElapsedTime({
   className,
   ...props
 }: ElapsedTimeProps) {
+  const locale = useKitLocale()
   const [mounted] = React.useState(() => Date.now())
   const start = startTime != null ? toMs(startTime) : mounted
   const ticking = running && endTime == null
@@ -86,7 +96,7 @@ function ElapsedTime({
   const end = endTime != null ? toMs(endTime) : now
   const ms = Math.max(0, offset) + Math.max(0, end - start)
   const text =
-    typeof format === "function" ? format(ms) : formatDuration(ms, format, { live: ticking })
+    typeof format === "function" ? format(ms) : formatDuration(ms, format, { live: ticking, locale })
   return (
     <time
       data-slot="elapsed-time"
@@ -116,6 +126,7 @@ type CountdownProps = Omit<React.ComponentProps<"time">, "children"> & {
  * yourself ("Retrying now"), never the seconds.
  */
 function Countdown({ to, format = "clock", onComplete, className, style, ...props }: CountdownProps) {
+  const locale = useKitLocale()
   const target = toMs(to)
   const [done, setDone] = React.useState(() => target <= Date.now())
   const now = useNow(!done, 250)
@@ -137,12 +148,13 @@ function Countdown({ to, format = "clock", onComplete, className, style, ...prop
       onComplete?.()
     }
   }, [left, onComplete])
-  const text = typeof format === "function" ? format(shown) : formatDuration(shown, format, { live: true })
+  const text = typeof format === "function" ? format(shown) : formatDuration(shown, format, { live: true, locale })
   // The width of the widest reading this wait will show: its first.
-  const [width, setWidth] = React.useState(() => String(text).length)
+  const [width, setWidth] = React.useState(() => chWidth(String(text)))
   React.useEffect(() => {
-    setWidth(String(typeof format === "function" ? "" : formatDuration(Math.ceil(Math.max(0, target - Date.now()) / 1000) * 1000, format, { live: true })).length)
-  }, [target, format])
+    const first = Math.ceil(Math.max(0, target - Date.now()) / 1000) * 1000
+    setWidth(typeof format === "function" ? 0 : chWidth(formatDuration(first, format, { live: true, locale })))
+  }, [target, format, locale])
   return (
     <time
       data-slot="countdown"
