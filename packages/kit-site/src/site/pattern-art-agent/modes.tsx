@@ -119,7 +119,7 @@ function BlockedCall({ escalate = false }: { escalate?: boolean }) {
       </Outcome>
       <div className="flex flex-wrap gap-2 pl-6">
         <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
-          {escalate ? t("Switch to Allow all", "切换到全部放行") : t("Allow once", "仅本次允许")}
+          {escalate ? t("Switch to Allow all", "切换到「全部放行」") : t("Allow once", "仅本次允许")}
         </Button>
       </div>
     </>
@@ -157,20 +157,21 @@ function Decisions() {
         {rows.map((r) => (
           <li key={r.cmd} className="flex items-center gap-2.5 border-b px-3 py-2 last:border-b-0">
             {r.ok ? (
-              <ShieldCheckIcon aria-label={t("Allowed", "已放行")} className="text-muted-foreground size-4 shrink-0" />
+              <ShieldCheckIcon aria-hidden className="text-muted-foreground size-4 shrink-0" />
             ) : (
-              <ShieldXIcon aria-label={t("Blocked", "已拦截")} className="size-4 shrink-0" />
+              <ShieldXIcon aria-hidden className="size-4 shrink-0" />
             )}
             <span className="flex min-w-0 flex-1 flex-col">
               <code className="w-fit max-w-full truncate font-mono text-xs" lang="en" title={r.cmd}>
                 {r.cmd}
               </code>
               <span className="text-muted-foreground text-xs break-keep">
-                {r.ok ? t("Allowed", "已放行") : t("Blocked", "已拦截")}: {r.why}
+                {r.ok ? t("Allowed: ", "已放行：") : t("Blocked: ", "已拦截：")}
+                {r.why}
               </span>
             </span>
             {r.ok ? null : (
-              <Button size="xs" variant="outline" tabIndex={-1}>
+              <Button size="xs" variant="outline" className="rounded-full px-3" tabIndex={-1}>
                 {t("Allow once", "仅本次允许")}
               </Button>
             )}

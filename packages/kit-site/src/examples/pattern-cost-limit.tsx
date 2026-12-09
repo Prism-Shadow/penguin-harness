@@ -22,17 +22,20 @@ const stepCost = 0.26
 export function PatternCostLimit() {
   const [limit, setLimit] = React.useState(2)
   const [spent, setSpent] = React.useState(0.42)
+  const boxRef = React.useRef<HTMLDivElement>(null)
+  // The pressed button goes away, so focus moves to the composer.
+  const focusComposer = () => requestAnimationFrame(() => boxRef.current?.querySelector("textarea")?.focus())
   const paused = spent >= limit
   const near = !paused && spent / limit >= 0.8
 
   return (
-    <div className="flex w-full max-w-md flex-col gap-3 text-sm">
+    <div ref={boxRef} className="flex w-full max-w-md flex-col gap-3 text-sm">
       {paused ? (
         <>
           <Alert>
             <CirclePauseIcon className="text-warning" />
             <AlertTitle>{limit === 2 ? "Paused at your $2.00 limit" : "Paused at your $4.00 limit"}</AlertTitle>
-            <AlertDescription>The run paused after its last step. Its work so far is kept.</AlertDescription>
+            <AlertDescription>The run paused between steps. Its work so far is kept.</AlertDescription>
           </Alert>
           <div className="flex flex-wrap justify-end gap-2">
             <Button
@@ -42,12 +45,20 @@ export function PatternCostLimit() {
               onClick={() => {
                 setLimit(2)
                 setSpent(0.42)
+                focusComposer()
               }}
             >
               End here
             </Button>
             {limit === 2 ? (
-              <Button size="sm" className="rounded-full px-3" onClick={() => setLimit(4)}>
+              <Button
+                size="sm"
+                className="rounded-full px-3"
+                onClick={() => {
+                  setLimit(4)
+                  focusComposer()
+                }}
+              >
                 Raise to $4.00 and continue
               </Button>
             ) : null}

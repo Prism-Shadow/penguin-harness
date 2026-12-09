@@ -188,7 +188,7 @@ function FromTheTop() {
   return (
     <Pane className="flex h-56 flex-col gap-3 p-3 text-sm">
       <UserSays>
-        {t("Sessions drop after an hour. Find out why and fix it.", "会话一小时后就断，查清原因并修好。")}
+        {t("Sessions drop after an hour. Find out why and fix it.", "会话一小时就断，查清原因并修复。")}
       </UserSays>
       <Trace>
         {["src/auth/refresh.ts", "src/auth/session.ts", "src/auth/token.ts", "src/api/client.ts"].map((p) => (

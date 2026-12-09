@@ -46,7 +46,7 @@
 | 费用 | $0.42 / $2.00 | $0.42 / $2.00 |
 | 接近上限 | Near the limit | 接近上限 |
 | 已暂停 | Paused at your $2.00 limit | 已在 $2.00 上限处暂停 |
-| 保留 | The run paused after its last step. The 3 edits so far are kept. | 运行在上一步结束后暂停，之前的 3 处编辑都保留。 |
+| 保留 | The run paused between steps. The 3 edits so far are kept. | 运行在两步之间暂停，之前的 3 处编辑都保留。 |
 | 操作 | End here / Raise to $4.00 and continue | 到此为止 / 上限提到 $4.00 并继续 |
 | 明细 | This session / Replies and thinking / Bash / File reads / Sub-agent “Researcher” | 本会话 / 回复与思考 / Bash / 读取文件 / 子 Agent「Researcher」 |
 | 组织上限 | Your organization’s limit. Ask an admin to raise it. | 这是组织设的上限，请联系管理员提高。 |

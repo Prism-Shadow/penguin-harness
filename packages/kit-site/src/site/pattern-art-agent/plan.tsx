@@ -36,7 +36,7 @@ const revised: Step[] = [
   { en: "Keep the old /token endpoint", zh: "保留旧的 /token 接口", mark: "new" },
   {
     en: "Retry a 401 once, then sign out",
-    zh: "遇到 401 时重试一次，仍失败再登出",
+    zh: "401 时重试一次，不行就登出",
     mark: "changed",
   },
   steps[2],
@@ -210,7 +210,7 @@ export function PlanHero() {
       width="max-w-md pl-8 sm:pl-0"
       states={[
         { id: "proposed", label: t("Proposed", "待批准") },
-        { id: "revised", label: t("Revised", "已修改") },
+        { id: "revised", label: t("Revised", "修订后") },
         { id: "running", label: t("Running", "运行中") },
       ]}
       render={{

@@ -36,7 +36,11 @@ function StreamingReply({ raw = false }: { raw?: boolean }) {
   const text = t(partialEn, partialZh)
   return (
     <AgentSays>
-      {raw ? <p className="font-sans whitespace-pre-wrap">{text}</p> : <Markdown streaming>{text}</Markdown>}
+      {raw ? (
+        <p className="font-sans text-base/7 whitespace-pre-wrap">{text}</p>
+      ) : (
+        <Markdown streaming>{text}</Markdown>
+      )}
     </AgentSays>
   )
 }
@@ -65,7 +69,13 @@ function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) 
                   "随后的重试没有等新令牌，而是直接把用户登出了。",
                 )}
               </p>
-              <p>{t("The fix has two parts. First, start the refresh", "修复分两步。第一步，把刷新")}</p>
+              <p>
+                {t(
+                  "The fix has two parts. First, start the refresh 30 seconds before the token expires, so a request never meets an expired token.",
+                  "修复分两步。第一步，把刷新提前到令牌过期前 30 秒，这样请求不会碰上过期的令牌。",
+                )}
+              </p>
+              <p>{t("Second, make the retry wait for", "第二步，让重试先等")}</p>
             </AgentSays>
           </>
         ) : (

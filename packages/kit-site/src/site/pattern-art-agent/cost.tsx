@@ -88,8 +88,8 @@ function AtLimit() {
         <AlertTitle>{t("Paused at your $2.00 limit", "已在 $2.00 上限处暂停")}</AlertTitle>
         <AlertDescription className="break-keep text-pretty">
           {t(
-            "The run paused after its last step. The 3 edits so far are kept.",
-            "运行在上一步结束后暂停，之前的 3 处编辑都保留。",
+            "The run paused between steps. The 3 edits so far are kept.",
+            "运行在两步之间暂停，之前的 3 处编辑都保留。",
           )}
         </AlertDescription>
       </Alert>
@@ -197,7 +197,10 @@ export function CostHero() {
       caption={{
         running: t("The cost so far, against the limit the person set.", "目前花了多少，对照用户设的上限。"),
         near: t("Past 80%, the cost itself turns into the warning.", "超过 80% 时，费用本身变成提醒。"),
-        limit: t("At the limit the run pauses after its step and asks.", "到了上限，运行在这一步结束后暂停并询问。"),
+        limit: t(
+          "At the limit the run pauses after the current step and asks.",
+          "到了上限，运行在这一步结束后暂停并询问。",
+        ),
         tools: t(
           "What each tool and sub-agent cost, so the person knows what to cut.",
           "每个工具和子 Agent 各花了多少，用户就知道该省哪里。",

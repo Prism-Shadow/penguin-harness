@@ -25,7 +25,7 @@ Agent 改动任何东西之前，先提出计划：步骤，以及这些步骤�
 |---|---|---|---|
 | 规划中 | `RUN_STARTED`、只读的 `TOOL_CALL_*` | 读取，以及逐步出现的计划 | 计划完成 |
 | 待批准 | 带计划的 `STATE_SNAPSHOT`、带中断结果的 `RUN_FINISHED` | 步骤、文件、「批准之前不会改动任何文件。」、按钮 | 用户操作 |
-| 已修改 | `STATE_DELTA` | 「第 2 版」、它回应的意见、步骤上的「新增」「已修改」 | 用户操作 |
+| 修订后 | `STATE_DELTA` | 「第 2 版」、它回应的意见、步骤上的「新增」「已修改」 | 用户操作 |
 | 运行中 | `RUN_STARTED`（继续）、`STEP_STARTED`、`STEP_FINISHED` | `PlanProgress`，当前步骤运行中，完成的打勾 | 全部步骤完成 |
 
 ## 行为规则
@@ -45,7 +45,7 @@ Agent 改动任何东西之前，先提出计划：步骤，以及这些步骤�
 | 尚未改动 | Nothing changes until you approve. | 批准之前不会改动任何文件。 |
 | 按钮 | Edit ⌃G / Keep planning / Approve, ask before edits / Approve, allow edits | 编辑 ⌃G / 继续规划 / 批准，编辑前询问 / 批准，放行编辑 |
 | 版本 | Version 2 | 第 2 版 |
-| 已修改 | Revised after your comment: “{comment}” | 根据你的意见修改：「{comment}」 |
+| 修订后 | Revised after your comment: “{comment}” | 根据你的意见修改：「{comment}」 |
 | 步骤标记 | New / Changed | 新增 / 已修改 |
 | 进度 | 1 of 3 done | 已完成 1/3 |
 

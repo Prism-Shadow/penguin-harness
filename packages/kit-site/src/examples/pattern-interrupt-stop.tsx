@@ -22,6 +22,7 @@ import {
 // things a person does next.
 export function PatternInterruptStop() {
   const [running, setRunning] = React.useState(true)
+  const boxRef = React.useRef<HTMLDivElement>(null)
 
   // Esc stops the run while the focus is in the conversation. An app listens on its chat pane; this
   // demo listens on its own box so Esc elsewhere on the page is left alone.
@@ -30,7 +31,7 @@ export function PatternInterruptStop() {
   }
 
   return (
-    <div className="flex w-full max-w-md flex-col gap-3 text-sm" onKeyDown={onKeyDown}>
+    <div ref={boxRef} className="flex w-full max-w-md flex-col gap-3 text-sm" onKeyDown={onKeyDown}>
       <Trace>
         <Tool state="output-available">
           <ToolHeader>
@@ -55,7 +56,16 @@ export function PatternInterruptStop() {
       {running ? null : (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-2 pl-6">
-            <Button size="sm" variant="outline" className="rounded-full px-3" onClick={() => setRunning(true)}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-full px-3"
+              onClick={() => {
+                setRunning(true)
+                // The pressed button goes away, so focus moves to the composer.
+                requestAnimationFrame(() => boxRef.current?.querySelector("textarea")?.focus())
+              }}
+            >
               Continue
             </Button>
             <Button size="sm" variant="outline" className="rounded-full px-3">

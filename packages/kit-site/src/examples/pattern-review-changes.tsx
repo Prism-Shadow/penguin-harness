@@ -33,7 +33,8 @@ export function PatternReviewChanges() {
   const open = files.filter((file) => !decided[file.path])
   const decide = (path: string, decision: Decision) => {
     setDecided((d) => ({ ...d, [path]: decision }))
-    setLast(decision ? path : undefined)
+    // Focus moves to the control that replaces the one pressed.
+    setLast(decision ? path : "again:" + path)
   }
   const decideAll = (decision: Decision) => {
     setDecided((d) => Object.fromEntries(files.map((file) => [file.path, d[file.path] ?? decision])))
@@ -47,7 +48,7 @@ export function PatternReviewChanges() {
         <ChangesTitle>3 files changed</ChangesTitle>
         {open.length > 0 ? (
           <ChangesAction className="gap-1">
-            <Button size="xs" variant="ghost" onClick={() => decideAll("undone")}>
+            <Button size="xs" variant="ghost" autoFocus={last === "again:all"} onClick={() => decideAll("undone")}>
               Undo all
             </Button>
             <Button size="xs" variant="outline" onClick={() => decideAll("kept")}>
@@ -56,7 +57,15 @@ export function PatternReviewChanges() {
           </ChangesAction>
         ) : (
           <ChangesAction>
-            <Button size="xs" variant="ghost" autoFocus={last === "all"} onClick={() => setDecided({})}>
+            <Button
+              size="xs"
+              variant="ghost"
+              autoFocus={last === "all"}
+              onClick={() => {
+                setDecided({})
+                setLast("again:all")
+              }}
+            >
               Review again
             </Button>
           </ChangesAction>
@@ -79,6 +88,7 @@ export function PatternReviewChanges() {
                   <Button
                     size="xs"
                     variant="ghost"
+                    aria-label={`Decide again on ${file.path}`}
                     autoFocus={last === file.path}
                     onClick={() => decide(file.path, undefined)}
                   >
@@ -92,6 +102,7 @@ export function PatternReviewChanges() {
                     size="xs"
                     variant="ghost"
                     aria-label={`Undo ${file.path}`}
+                    autoFocus={last === "again:" + file.path}
                     onClick={() => decide(file.path, "undone")}
                   >
                     Undo

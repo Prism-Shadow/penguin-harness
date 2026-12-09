@@ -91,7 +91,7 @@ function FileDiff() {
           </Button>
         </DiffActions>
       </DiffHeader>
-      <DiffContent wrap />
+      <DiffContent />
     </Diff>
   )
 }
@@ -191,7 +191,7 @@ function Summary() {
       <p>
         {t(
           "Done. I fixed the refresh timing, updated the client’s retry and added tests.",
-          "完成了。我修好了刷新的时机，改了客户端的重试，还加了测试。",
+          "完成了：修好了刷新时机，改了客户端重试，补了测试。",
         )}
       </p>
     </AgentSays>

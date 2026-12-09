@@ -87,7 +87,7 @@ export function ProvenanceHero() {
   const t = useT()
   return (
     <div className="flex w-full max-w-md flex-col gap-4 pl-8 text-sm sm:pl-0">
-      <UserSays>{t("The token refresh test fails. Fix it.", "修复令牌刷新的测试。")}</UserSays>
+      <UserSays>{t("The token refresh test fails. Fix it.", "令牌刷新的测试失败了，修一下。")}</UserSays>
       <div className="relative">
         <AgentSays byline>
           <p>
