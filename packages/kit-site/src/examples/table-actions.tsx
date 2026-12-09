@@ -29,7 +29,7 @@ export function TableActions() {
       </TableHeader>
       <TableBody>
         <TableRow>
-          <TableCell className="font-medium">mira-macbook</TableCell>
+          <TableCell className="font-medium">This Mac</TableCell>
           <TableCell>Online</TableCell>
           <TableCell className="text-right">
             <DropdownMenu>
@@ -54,7 +54,7 @@ export function TableActions() {
         </TableRow>
         <TableRow>
           <TableCell className="font-medium">build-box-02</TableCell>
-          <TableCell>Syncing</TableCell>
+          <TableCell>Online</TableCell>
           <TableCell className="text-right">
             <DropdownMenu>
               <DropdownMenuTrigger

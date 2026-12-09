@@ -1,7 +1,7 @@
 const sessions = [
-  "Refactor settings forms",
-  "Fix flaky e2e test",
-  "Upgrade Base UI",
+  "Migrate settings forms to Field",
+  "Fix flaky e2e in session list",
+  "Fix the flaky upload test",
 ]
 
 export function ScrollFadeOverflow() {

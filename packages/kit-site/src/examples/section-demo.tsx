@@ -12,8 +12,9 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const machines = [
-  { name: "gpu-runner-eu-1", detail: "Connected · 2 sessions" },
-  { name: "mira-macbook", detail: "Connected · idle" },
+  { name: "This Mac", detail: "Online · 2 sessions" },
+  { name: "build-box-02", detail: "Online · 2 sessions" },
+  { name: "gpu-runner", detail: "Offline · last seen 2 days ago" },
 ]
 
 export default function SectionDemo() {
