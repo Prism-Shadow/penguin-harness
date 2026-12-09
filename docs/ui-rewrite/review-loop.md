@@ -22,6 +22,26 @@ The screenshot script is `packages/kit-site/scripts/shots.mjs`. Its matrix per p
 
 States that need interaction (menus open, hover, focus ring, dialog open, validation error) are captured by the script's per-page `interactions` hooks.
 
+## 1a. The first review of every page is against its counterpart
+
+Before any other review, every page gets a benchmark pass. The reviewer finds the counterpart page, the same page in the system we follow for it, opens both, screenshots both at 1440, and compares them section by section and sentence by sentence:
+
+| Our page | Counterpart |
+|---|---|
+| Component docs | The same component on ui.shadcn.com (and AI Elements / LobeHub UI for AI parts) |
+| Blocks, charts, colors, home | The same page on ui.shadcn.com |
+| Patterns | The same pattern in Carbon, Atlassian, Primer or Apple HIG |
+| Design guidelines, motion, tokens | Material 3 (m3.material.io, m3e.kyralabs.dev), Carbon, Primer foundations |
+| Docs (installation, skills, i18n) | ui.shadcn.com/docs and LobeHub UI docs |
+
+The pass reports, with both screenshots side by side:
+
+1. **Structure:** what the counterpart shows first, what it leaves out, how long it is. A page that is longer than its counterpart owes a reason for every extra section.
+2. **Language, above all.** Read our prose as a person who has never seen the code. Each sentence is held to the counterpart's: plainer words, shorter sentences, the reader's task first, no account of the mechanism the reader did not ask for, no "it does X, so Y, which means Z" chains, no hedges, no internal names (rule IDs, finding IDs, file paths) in text for people. Where the counterpart says it in one sentence, we say it in one.
+3. **A rewrite**, not only findings: the reviewer proposes the replacement text, and the fixer applies it.
+
+Only after this pass do the role reviews in section 2 run. A page with no counterpart (an AI part nobody else has) is compared to the closest one and to the best-written page of our own.
+
 ## 2. Reviewer roles
 
 Each role is a separate subagent with its own skills. A role reports only on its own dimension.
