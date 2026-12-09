@@ -12,7 +12,7 @@ export function InputField() {
       <Input
         id="input-field-username"
         type="text"
-        placeholder="Enter your username"
+        placeholder="max_leiter"
       />
       <FieldDescription>3–20 characters; letters, digits and _</FieldDescription>
     </Field>

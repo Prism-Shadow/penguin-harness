@@ -55,7 +55,7 @@ const initialItems = [
     type: "message",
     sender: "Grace",
     role: "participant",
-    text: "@rocky, can you look?",
+    text: "Can you take a look, @rocky?",
     scrollAnchor: true,
   },
 ] satisfies GroupChatItem[]

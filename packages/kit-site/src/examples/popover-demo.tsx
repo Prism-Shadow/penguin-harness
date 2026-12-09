@@ -46,7 +46,7 @@ export default function PopoverDemo() {
               />
             </div>
             <div className="grid grid-cols-3 items-center gap-4">
-              <Label htmlFor="budget-reached">When reached</Label>
+              <Label htmlFor="budget-reached">At limit</Label>
               <Input
                 id="budget-reached"
                 defaultValue="Pause"

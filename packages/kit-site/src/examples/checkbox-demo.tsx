@@ -16,7 +16,7 @@ export default function CheckboxDemo() {
     <FieldGroup className="max-w-sm">
       <Field orientation="horizontal">
         <Checkbox id="terms-checkbox" name="terms-checkbox" />
-        <Label htmlFor="terms-checkbox">Accept terms and conditions</Label>
+        <Label htmlFor="terms-checkbox">Allow web search</Label>
       </Field>
       <Field orientation="horizontal">
         <Checkbox
@@ -26,20 +26,20 @@ export default function CheckboxDemo() {
         />
         <FieldContent>
           <FieldLabel htmlFor="terms-checkbox-2">
-            Accept terms and conditions
+            Run shell commands
           </FieldLabel>
-          <FieldDescription>Required to create an account.</FieldDescription>
+          <FieldDescription>Each command still asks for approval.</FieldDescription>
         </FieldContent>
       </Field>
       <Field orientation="horizontal" data-disabled>
         <Checkbox id="toggle-checkbox" name="toggle-checkbox" disabled />
-        <FieldLabel htmlFor="toggle-checkbox">Enable notifications</FieldLabel>
+        <FieldLabel htmlFor="toggle-checkbox">Use GPU runners</FieldLabel>
       </Field>
       <FieldLabel>
         <Field orientation="horizontal">
           <Checkbox id="toggle-checkbox-2" name="toggle-checkbox-2" />
           <FieldContent>
-            <FieldTitle>Enable notifications</FieldTitle>
+            <FieldTitle>Notify me when a run finishes</FieldTitle>
           </FieldContent>
         </Field>
       </FieldLabel>

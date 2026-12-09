@@ -18,7 +18,7 @@ export default function EmptyInputGroup() {
   return (
     <Empty>
       <EmptyHeader>
-        <EmptyTitle>404 - Not Found</EmptyTitle>
+        <EmptyTitle>Page not found</EmptyTitle>
         <EmptyDescription>The link may be out of date, or the page has moved.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>

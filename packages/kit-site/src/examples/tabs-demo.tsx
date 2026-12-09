@@ -28,7 +28,7 @@ export function TabsDemo() {
             <CardDescription>Last 30 days</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            You have 12 active projects and 3 pending tasks.
+            12 sessions running, 3 waiting for approval.
           </CardContent>
         </Card>
       </TabsContent>
@@ -39,7 +39,7 @@ export function TabsDemo() {
             <CardDescription>Compared with last month</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Page views are up 25%.
+            Token use is up 25%.
           </CardContent>
         </Card>
       </TabsContent>

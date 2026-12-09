@@ -379,7 +379,6 @@ function Activity() {
     <Card data-card="activity">
       <CardHeader>
         <CardTitle>{c.title}</CardTitle>
-        <CardDescription>{c.description}</CardDescription>
       </CardHeader>
       <CardContent>
         <ChartContainer config={config} className="aspect-auto h-40 w-full">

@@ -55,8 +55,8 @@ const copy = {
     more: (n: number) => `还有 ${n} 项`,
     cancel: "取消",
     reached: [
-      { name: "Notes Agent", where: "Mia 的项目", icon: BotIcon },
-      { name: "Release Writer", where: "Mia 的项目", icon: BotIcon },
+      { name: "Notes Agent", where: "Mia 的 Project", icon: BotIcon },
+      { name: "Release Writer", where: "Mia 的 Project", icon: BotIcon },
       { name: "Triage Bot", where: "客服团队", icon: BotIcon },
       { name: "design-review", where: "共享文件夹", icon: FolderIcon },
       { name: "weekly-reports", where: "共享文件夹", icon: FolderIcon },

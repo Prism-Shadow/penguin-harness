@@ -11,7 +11,7 @@ export function TextareaInvalid() {
       <FieldLabel htmlFor="textarea-invalid">Message</FieldLabel>
       <Textarea
         id="textarea-invalid"
-        placeholder="Type your message here."
+        placeholder="Reply to the agent…"
         aria-invalid
       />
       <FieldDescription>Enter at least 10 characters.</FieldDescription>

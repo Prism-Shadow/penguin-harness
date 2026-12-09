@@ -38,7 +38,7 @@ export function RadioFields() {
         </RadioGroup>
       </FieldSet>
       <FieldSet>
-        <FieldLegend variant="label">Reasoning effort</FieldLegend>
+        <FieldLegend variant="label">Thinking level</FieldLegend>
         <RadioGroup>
           <Field orientation="horizontal">
             <RadioGroupItem value="high" id="effort-high" />

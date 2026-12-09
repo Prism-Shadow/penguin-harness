@@ -114,7 +114,7 @@ const copy = {
     notifyWait: "Agent 等待审批时",
     notifyWaitHint: "应用在后台时还会播放提示音。",
     notifyDigest: "每周用量摘要",
-    notifyDigestHint: "每周一发送各项目的 Token 用量和花费。",
+    notifyDigestHint: "每周一发送各 Project 的 Token 用量和花费。",
     reset: "重置所有设置",
     resetHint: "会话和文件都会保留。",
     resetAction: "重置设置",
