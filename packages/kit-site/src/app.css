@@ -97,6 +97,14 @@
   .kit-table-wrap td:first-child:has(> code:only-child) {
     @apply whitespace-nowrap;
   }
+  /* Long code in a cell (mdx-components.tsx, Table data-long-code) wraps, at spaces first and
+     anywhere when a token is longer than the column, so a table of code habits fits the column. */
+  .kit-prose .kit-table-wrap td[data-long-code] code {
+    overflow-wrap: anywhere;
+  }
+  .kit-table-wrap td[data-long-code]:first-child:has(> code:only-child) {
+    @apply whitespace-normal;
+  }
   .kit-table-wrap td {
     @apply border-b py-3 pr-4 align-top last:pr-0;
   }

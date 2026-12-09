@@ -126,7 +126,14 @@ function Table(props: React.ComponentProps<"table">) {
     // prose column (Springs) stays a table.
     const cells = [...table.querySelectorAll("tbody tr")].map((tr) => [...tr.children].map((td) => (td.textContent ?? "").length))
     const prose = labels.filter((_, i) => i > 0 && cells.some((r) => (r[i] ?? 0) > 30)).length
-    setRows(labels.length >= 4 && prose >= 2)
+    // Every four-column table with a Description column (an API table) is a record list too, so
+    // one page never mixes the two layouts and no description hides behind a sideways scroll.
+    const described = labels.some((l) => /^(description|说明|描述)$/i.test(l.trim()))
+    setRows(labels.length >= 4 && (described || prose >= 2))
+    // A cell holding a long line of code (a Radix habit and its Base UI spelling) lets that code
+    // wrap, so the columns beside it stay on screen instead of being pushed off to the right.
+    for (const td of table.querySelectorAll("tbody td"))
+      td.toggleAttribute("data-long-code", [...td.querySelectorAll("code")].some((c) => (c.textContent ?? "").length > 28))
     // A cell of figures (1400, 0.9, 223ms) needs no prose width.
     for (const td of table.querySelectorAll("tbody td"))
       td.toggleAttribute("data-num", /^[\d.,\s/–ms%·×+-]+$/.test((td.textContent ?? "").trim()))
