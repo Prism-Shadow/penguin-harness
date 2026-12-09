@@ -63,7 +63,7 @@ export function TokensPage() {
         <div className="divide-y rounded-xl border">
           {TYPE.map((t) => (
             <div key={t.cls} className="flex items-center gap-4 px-4 py-3">
-              <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-baseline sm:gap-6">
+              <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-start sm:gap-6">
                 <span className="flex w-56 shrink-0 flex-col text-xs">
                   <span className="text-muted-foreground">{t.label[lang]}</span>
                   <code className="font-mono wrap-anywhere">{t.cls}</code>

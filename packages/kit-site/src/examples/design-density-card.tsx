@@ -12,11 +12,12 @@ const rows = [
 const band = cn(
   "pointer-events-none absolute bg-[repeating-linear-gradient(135deg,color-mix(in_oklab,var(--ring)_45%,transparent)_0_1px,transparent_1px_5px)]"
 )
-const mark = cn("bg-card text-foreground rounded-sm px-0.5 text-[10px] leading-none font-medium tabular-nums")
+/** A measurement, on a plate of the card color so no hatch line runs through the digits. */
+const mark = cn("bg-card text-foreground rounded-sm px-1 py-0.5 text-[10px] leading-none font-medium tabular-nums")
 
 /**
  * A card at the kit's density, redlined: the hatched bands are its 16px padding, the bracket is one
- * 36px row, and the mark between the buttons is their 8px gap.
+ * 36px row, and the 8 in the gap between the buttons is that gap.
  */
 export function DesignDensityCard() {
   return (
@@ -49,8 +50,9 @@ export function DesignDensityCard() {
             Archive all
           </Button>
           <span className="relative flex">
-            <span aria-hidden className={`${band} inset-y-0 right-full w-2`} />
-            <span aria-hidden className={`${mark} absolute top-[calc(100%+0.25rem)] right-[calc(100%+4px)] translate-x-1/2`}>8</span>
+            <span aria-hidden className={`${band} inset-y-0 right-full grid w-2 place-items-center`}>
+              <span className="bg-card text-foreground py-0.5 text-[10px] leading-none font-medium tabular-nums">8</span>
+            </span>
             <Button>New session</Button>
           </span>
         </div>

@@ -70,9 +70,12 @@ const zhQualifier: Record<string, string> = {
  * stated plainly, not as a parenthesis after a struck word.
  */
 const enQualifier: Record<string, string> = {
-  "上下文长度 (only for a model's context length)": "fine for a model's context length",
+  "代理 for an agent (代理 is also “proxy”)": "代理 is also “proxy”",
+  "上下文长度 (only for a model's context length)": "except for a model’s context length",
   "程序坞 (the macOS Dock)": "程序坞 is the macOS Dock",
-  "令牌 (auth tokens only)": "令牌 means an access token, never a design token",
+  "令牌 (auth tokens only)": "(only for access tokens)",
+  "执行 for a run (allowed when the English says execute, or the object is a command or action)":
+    "unless the English says execute or the object is a command",
 }
 
 /** "allow-all / read-only / deny-all": each name stays whole, and a line breaks only after a slash. */
@@ -167,9 +170,10 @@ export function Glossary() {
                       const { words } = split
                       const qualifier = lang === "zh" ? (zhQualifier[f.label] ?? "") : (enQualifier[f.label] ?? split.qualifier)
                       return (
-                        <li key={f.label} className="flex flex-wrap items-baseline gap-x-2">
+                        // Inline, so a long note wraps on after the struck words rather than under them.
+                        <li key={f.label}>
                           {words.map((w) => (
-                            <del key={w} lang="zh-CN" className="text-muted-foreground decoration-1">
+                            <del key={w} lang="zh-CN" className="text-muted-foreground me-2 decoration-1">
                               {w}
                             </del>
                           ))}

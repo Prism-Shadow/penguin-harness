@@ -3,7 +3,7 @@
 import { CreditCardIcon, MessageSquareIcon, MousePointer2Icon, ServerIcon, ShieldCheckIcon } from "lucide-react"
 
 const rows = [
-  { icon: ShieldCheckIcon, label: "Approvals", state: "Hover: fill", className: "bg-accent", pointer: true },
+  { icon: ShieldCheckIcon, label: "Approvals", state: "Hover", className: "bg-accent", pointer: true },
   { icon: MessageSquareIcon, label: "Sessions", state: "Rest", className: "" },
   { icon: ServerIcon, label: "Machines", state: "Selected: fill + medium weight", className: "bg-accent font-medium" },
   { icon: CreditCardIcon, label: "Billing", state: "Disabled", className: "opacity-50", disabled: true },
