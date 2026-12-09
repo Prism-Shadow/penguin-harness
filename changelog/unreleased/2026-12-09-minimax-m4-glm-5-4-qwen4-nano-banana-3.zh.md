@@ -34,6 +34,10 @@
 
 MiniMax M3.1 Flash 与 M4 在 MiniMax 官方客户端上不再提供**快速模式**开关：二者都没有优先级档位，MMSP 会拒绝为它们开启快速模式。
 
+## MMSP 0.5.13
+
+`@prismshadow/mmsp` 升级到 ^0.5.13，它支持这些新模型：Gemini Nano Banana 3 为图像工具报告图像输出，Z.AI 的 `glm-5.4` 接受图像，MiniMax M4 拒绝快速模式与 `tool_choice: "none"`。
+
 ## 文档
 
 模型页列出了新的预置模型，并说明了 MiniMax M3.1 Flash、M4、GLM-5.3 与 GLM-5.4 接受的思考档位。

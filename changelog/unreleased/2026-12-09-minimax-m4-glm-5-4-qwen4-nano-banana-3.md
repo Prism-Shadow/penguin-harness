@@ -34,6 +34,10 @@ TokenDance presets that the gateway also serves on a protocol carrying the think
 
 MiniMax M3.1 Flash and M4 no longer offer the **Fast mode** switch on MiniMax's client: neither has a priority tier, and MMSP refuses fast mode for them.
 
+## MMSP 0.5.13
+
+`@prismshadow/mmsp` moved to ^0.5.13, which serves the new models: Gemini Nano Banana 3 reports image output for the image tools, Z.AI's `glm-5.4` accepts images, and MiniMax M4 refuses fast mode and `tool_choice: "none"`.
+
 ## Docs
 
 The models page lists the new presets and documents the thinking levels MiniMax M3.1 Flash, M4, GLM-5.3 and GLM-5.4 accept.
