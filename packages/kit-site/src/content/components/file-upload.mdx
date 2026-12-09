@@ -54,13 +54,13 @@ To make a whole region a drop target, such as a chat column, wrap it in `FileUpl
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `value`, `defaultValue` | `File[]` | `[]` | The accepted files. |
-| `onValueChange` | `(files: File[]) => void` | - | |
-| `onFileReject` | `(file: File, reason: "type" \| "size" \| "count") => void` | - | |
+| `onValueChange` | `(files: File[]) => void` | - | Called with the accepted files. |
+| `onFileReject` | `(file, reason) => void` | - | Called for each refused file; `reason` is `"type"`, `"size"` or `"count"`. |
 | `accept` | `string` | - | MIME types, `type/*` and extensions. |
-| `multiple` | `boolean` | `false` | |
+| `multiple` | `boolean` | `false` | Allow more than one file. |
 | `maxSize` | `number` | - | Bytes. |
-| `maxFiles` | `number` | - | With `multiple`. |
-| `disabled` | `boolean` | `false` | |
+| `maxFiles` | `number` | - | The most files, with `multiple`. Extra files are refused with `"count"`. |
+| `disabled` | `boolean` | `false` | Ignore clicks and drops. |
 | `name` | `string` | - | The input's name in a form post. |
 
 ### FileUploadDropzone
