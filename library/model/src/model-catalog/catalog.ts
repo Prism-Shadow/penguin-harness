@@ -36,8 +36,10 @@
  * Flash dropped from every group, Google rerouting the id to 3.8 Flash: 2026-10-10; and the
  * Atlas Cloud group, from its public catalog API and pricing page: 2026-10-11; Gemini 4 Argon
  * (Google, Penguin Go and OpenRouter): 2026-10-14; the Runcrate group, from its catalog API:
- * 2026-11-02; and Gemini 4 Neon (Google and OpenRouter), per MMSP 0.5.12's registry:
- * 2026-11-19).
+ * 2026-11-02; Gemini 4 Neon (Google and OpenRouter), per MMSP 0.5.12's registry:
+ * 2026-11-19; and MiniMax M4 (MiniMax, OpenRouter and TokenDance), GLM-5.4 (Z.AI and
+ * OpenRouter), Qwen 4 35B A3B (OpenRouter) and Gemini Nano Banana 3 (Google and OpenRouter), per
+ * the registry MMSP 0.5.13 is to ship: 2026-12-09).
  * Docs: packages/docs/content/models.{zh,en}.md (site path /docs/models) documents the
  * provider groups and credential resolution described here.
  *
@@ -53,8 +55,8 @@
  * will be underestimated).
  *
  * Scope: excludes deepseek-chat / deepseek-reasoner legacy aliases (deprecated 2026-07-24),
- * glm-5v-turbo (MMSP's Z.AI client forwards images
- * only for glm-5.3-flash, so a vision model cannot do the one thing it exists for), the
+ * glm-5v-turbo (MMSP's Z.AI client forwards images only for glm-5.3-flash and, from MMSP
+ * 0.5.13, glm-5.4, so a vision model cannot do the one thing it exists for), the
  * OpenRouter z-ai/glm-5.1 and SiliconFlow Pro/zai-org/GLM-5.1 gateway listings
  * (delisted 2026-08-06; the Z.AI direct glm-5.1 remains), the OpenRouter
  * inclusionai/ling-3.0-flash:free listing (delisted from OpenRouter, removed 2026-08-18),
@@ -1145,6 +1147,21 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Read 2026-12-09 from the per-model endpoints API: $1.50 input / $30 image output on
+    // /api/v1/images, Google AI Studio's list rate; thoughts are recorded at the $7.50 text rate
+    // Google publishes, as on 2.1. MMSP exposes the image endpoint as text-to-image, without a
+    // conversational context limit.
+    modelId: "google/gemini-nano-banana-3",
+    imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
+    displayName: "Gemini Nano Banana 3",
+    provider: "openrouter",
+    capability: "image",
+    tool: true,
+    supportsVision: false,
+    clientType: "openai-image",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // MMSP exposes the image endpoint as text-to-image, without a conversational context limit.
     modelId: "google/gemini-nano-banana-2.1",
     imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
@@ -1239,6 +1256,19 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "openrouter",
     contextWindow: 1048576,
     pricing: usd(0.03, 0.3, 2.5),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    // Read 2026-12-09 from the per-model endpoints API: MiniMax's own endpoint, the only one,
+    // at MiniMax's list price with no discount — $0.80 input / $3.10 output / $0.05 cache read
+    // over 1,000,000 tokens, text and image input.
+    modelId: "minimax/minimax-m4",
+    displayName: "MiniMax M4",
+    provider: "openrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.05, 0.8, 3.1),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1472,6 +1502,20 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Read 2026-12-09 from the per-model endpoints API: the quoted endpoint (Darkbloom, int4)
+    // bills $0.024 input / $0.144 output / $0.0012 cache read with no discount over 1,048,576
+    // tokens, text and image input; OpenRouter routes the id across several providers, Alibaba's
+    // own at $0.06 / $0.36 / $0.003.
+    modelId: "qwen/qwen4-35b-a3b",
+    displayName: "Qwen 4 35B A3B",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.0012, 0.024, 0.144),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // Read 2026-09-16 from the models API: $0.214 input / $2.55 output with a published $0.15
     // input_cache_read, a 1,000,000-token context window, and text, image and video input.
     modelId: "qwen/qwen3.8-27b",
@@ -1654,6 +1698,20 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "openrouter",
     contextWindow: 1048576,
     pricing: usd(0.0028, 0.14, 0.28),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    // The gateway listing of the direct glm-5.4 row below (per-model endpoints API, read
+    // 2026-12-09): the quoted endpoint bills Z.AI's own $1.40 input / $4.40 output / $0.26 cache
+    // read with no discount, over 1,048,576 tokens. Text and image input; the generic Responses
+    // client it pins carries image parts through.
+    modelId: "z-ai/glm-5.4",
+    displayName: "GLM-5.4",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.26, 1.4, 4.4),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -2443,6 +2501,20 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(0.25, 30, 60),
     supportsVision: true,
     clientType: "openai-chat",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    // CNY 5 input / 20 output / 0.3 cache hit over a 1,000,000-token window, text and image
+    // input, undiscounted: the public catalog's Responses rate (read 2026-12-09). Pinned to
+    // MiniMax's own Responses client on the gateway, as the registry MMSP 0.5.13 is to ship pins
+    // it, so its tool calls are read the way MiniMax's endpoint streams them.
+    modelId: "minimax-m4",
+    displayName: "MiniMax M4",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.3, 5, 20),
+    supportsVision: true,
+    clientType: "minimax-official",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -3484,6 +3556,18 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // -- MiniMax (official USD pay-as-you-go list prices, standard tier at <=512K input — every
   // rate doubles above 512K, and the priority tier is 1.5x). --
   {
+    // Pay-as-you-go list price, one tier (platform.minimax.io/docs/pricing/overview, read
+    // 2026-12-09 for the registry MMSP 0.5.13 is to ship): $0.80 input / $3.10 output / $0.05
+    // cache hit over a 1,000,000-token window, text and image input. Like M3.1 Flash it always
+    // reasons and has no priority tier.
+    modelId: "MiniMax-M4",
+    displayName: "MiniMax M4",
+    provider: "minimax",
+    contextWindow: 1000000,
+    pricing: usd(0.05, 0.8, 3.1),
+    supportsVision: true,
+  },
+  {
     // Pay-as-you-go list price, one tier (MiniMax pricing guide, read 2026-10-19 by MMSP 0.5.5's
     // registry): $0.15 input / $0.60 output / $0.015 cache hit over a 1,000,000-token window.
     modelId: "MiniMax-M3.1-Flash",
@@ -3503,6 +3587,19 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   // -- Google Gemini (official USD pricing). Gemini 3.7 Flash left the group on 2026-10-10:
   // Google retires the id and reroutes it to 3.8 Flash, at the same price. --
+  {
+    // aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-nano-banana-3
+    // (read 2026-12-09): $1.50 input, $30 image output and $7.50 text and thoughts per 1M
+    // tokens, as on 2.1; text, image and video input, 131,072 tokens.
+    modelId: "gemini-nano-banana-3",
+    imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
+    displayName: "Gemini Nano Banana 3",
+    provider: "google",
+    capability: "image",
+    tool: true,
+    contextWindow: 131072,
+    supportsVision: true,
+  },
   {
     // The provider bills image output and thoughts at different rates.
     modelId: "gemini-nano-banana-2.1",
@@ -3829,6 +3926,18 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   // -- Z.AI (GLM) --
   {
+    // docs.z.ai/guides/llm/glm-5.4 and docs.z.ai/guides/overview/pricing (read 2026-12-09):
+    // $1.40 input / $4.40 output / $0.26 cached input over 1,000,000 tokens — GLM-5.3's rates.
+    // Like 5.3 it always reasons, at low, high or max effort. It takes images, which MMSP's Z.AI
+    // client forwards for this id from 0.5.13; 0.5.12 refuses them.
+    modelId: "glm-5.4",
+    displayName: "GLM-5.4",
+    provider: "zhipu",
+    contextWindow: 1000000,
+    pricing: usd(0.26, 1.4, 4.4),
+    supportsVision: true,
+  },
+  {
     // Announced 2026-08-14. Z.AI's price
     // list (docs.z.ai/guides/overview/pricing, read 2026-08-18) publishes the same USD rates
     // as glm-5.2 / glm-5.1.
@@ -3847,10 +3956,10 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // default endpoint bills, which runs a promotion of its own.
     //
     // The model is natively multimodal (docs.z.ai/guides/vlm/glm-5.3-flash: images, video
-    // and files), and it is the one GLM id whose images MMSP's Z.AI client forwards — as
-    // image_url parts, in a prompt and in a tool result alike. Every other GLM id refuses
-    // one outright ("GLM <id> does not support image inputs."), which is why the rest of
-    // this group is vision-off.
+    // and files), and with glm-5.4 it is one of the two GLM ids whose images MMSP's Z.AI
+    // client forwards — as image_url parts, in a prompt and in a tool result alike. Every
+    // other GLM id refuses one outright ("GLM <id> does not support image inputs."), which is
+    // why the rest of this group is vision-off.
     modelId: "glm-5.3-flash",
     displayName: "GLM-5.3 Flash",
     provider: "zhipu",
