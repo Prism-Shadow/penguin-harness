@@ -18,3 +18,5 @@ A link the server cannot fetch is reported as its host being unreachable (`githu
 A plugin whose copy on an agent is newer than the library's, for instance after an older version went into the library, reads **Newer than library** on the agent's Plugins tab, its hint saying which version the library has, and offers **Use library version**, whose confirmation names that version and says the agent's newer copy is replaced. A library install still never changes an agent's copy. **Update available** names the library's version too.
 
 A menu row's cut-off label shows its whole text beside the menu instead of over the row below. Beside a row at the window's right edge, the tooltip turns left. The plugin pickers in the new-agent and employee dialogs say "No matching plugins" for a search that finds nothing.
+
+In the Chinese interface, a plugin, Agent or machine name in the Plugins page, the plugin market and an agent's Plugins tab is set off by a space only where it meets Chinese with a Latin letter or a digit: a Chinese name runs into the sentence around it (「卸载默认自进化工具包」, but 「卸载 LlamaFactory」).
