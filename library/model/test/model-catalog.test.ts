@@ -963,11 +963,17 @@ describe("MMSP's clients as the catalog reads them", () => {
         expect(env!.envBaseUrlKey, m.modelId).toBe("DEEPSEEK_BASE_URL");
         continue;
       }
-      if (m.provider === "tokendance" && m.clientType === "minimax-official") {
-        // MiniMax's own client on the gateway: its pair is MiniMax's, which MMSP reads for no
-        // base URL only, so the gateway row's key is its own.
-        expect(env!.envKey, m.modelId).toBe("MINIMAX_API_KEY");
-        expect(env!.envBaseUrlKey, m.modelId).toBe("MINIMAX_BASE_URL");
+      if (
+        m.provider === "tokendance" &&
+        ["minimax-official", "zai-official", "moonshot-official", "deepseek-official"].includes(
+          m.clientType ?? "",
+        )
+      ) {
+        // A vendor's own client on the gateway, pinned so the thinking level reaches the model:
+        // its pair is the vendor's, which MMSP reads for no base URL only, so the row names the
+        // gateway and its key is the group's.
+        expect(env!.envKey, m.modelId).toBe(CLIENT_CREDENTIALS[m.clientType!]!.apiKeyEnv);
+        expect(m.baseUrl, m.modelId).toMatch(/^https:\/\/tokendance\.space\/gateway\//);
         continue;
       }
       if (

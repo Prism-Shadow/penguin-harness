@@ -518,7 +518,7 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 | vllm | — | 自托管 vLLM 服务器：协议固定为 `openai-chat-vllm-adapter`，新建 Project 的 base URL 为 `http://127.0.0.1:8000/v1`，八个预置模型价格均为 0（见[连接本地或自托管端点](#连接本地或自托管端点)） |
 | custom | — | 任意 OpenAI 协议端点；自带一个预置模型 Atria Dawn（Anthropic Messages API，地址 `api.atria-asi.ai`，需要自己的 key，上下文窗口 256K，供应商公布价格之前定价 $0） |
 
-OpenAI 兼容网关分组（openrouter / fireworks / siliconflow / atlascloud / runcrate / tokendance / qwen-pay-as-you-go / qwen-token-plan）走的是 MMSP 通用的 OpenAI 协议客户端，对应变量是 `OPENAI_API_KEY`；其中没有 key 的条目会被拒绝，而不是把你的 OpenAI key 发过去。custom 和自建分组里自身或分组带 base URL 的条目同样如此，除非那正是其协议客户端自己的缺省端点；任何一层都不带时，读取其协议客户端的那对变量（见[设置 API key](#设置-api-key)）。vLLM 条目带 base URL 而没有 key 时则不带 key 发出请求，因为 vLLM 服务器只有用 key 启动时才校验 key。ModelScope 的凭据是 api-inference token，三条预置都固定使用通用 Responses 协议；没有 key 的 ModelScope 条目同样会被拒绝。
+OpenAI 兼容网关分组（openrouter / fireworks / siliconflow / atlascloud / runcrate / tokendance / qwen-pay-as-you-go / qwen-token-plan）走的是 MMSP 通用的 OpenAI 协议客户端，对应变量是 `OPENAI_API_KEY`；其中没有 key 的条目会被拒绝，而不是把你的 OpenAI key 发过去。custom 和自建分组里自身或分组带 base URL 的条目同样如此，除非那正是其协议客户端自己的缺省端点；任何一层都不带时，读取其协议客户端的那对变量（见[设置 API key](#设置-api-key)）。vLLM 条目带 base URL 而没有 key 时则不带 key 发出请求，因为 vLLM 服务器只有用 key 启动时才校验 key。ModelScope 的凭据是 api-inference token，三条预置都固定使用通用 Responses 协议；没有 key 的 ModelScope 条目同样会被拒绝。TokenDance 若还以能携带思考等级的协议提供某条预置，该条目改为在网关的 base URL 上固定使用那个客户端：厂商自己的客户端（`zai-official`、`moonshot-official`、`minimax-official` 或 `deepseek-official`），或 `openai-responses`、`ant-messages`。网关只以 Chat Completions 提供的条目，以及手动添加的模型，仍走分组的通用 Chat Completions 客户端，它不发送思考等级。
 
 - OpenRouter 分组的对话预置模型，以及你添加到该分组的任何模型，都使用 Responses 客户端（`client_type = "openai-responses"`），因为 OpenRouter 在同一个 base URL 上为它转售的每一个模型提供 Responses API。图像预置 `google/gemini-nano-banana-3` 和 `google/gemini-nano-banana-2.1` 是例外：它们在同一个 base URL 上固定使用 Images 客户端（`client_type = "openai-image"`）。
 - 其他网关的预置模型使用 Chat Completions 客户端（`client_type = "openai-chat"`）。
@@ -590,9 +590,11 @@ Google、Penguin Go 和 OpenRouter 分组均预置了 Gemini 4 Argon，支持图
 
 Google 分组以 `gemini-4-neon`、OpenRouter 分组以 `google/gemini-4-neon` 预置了 Gemini 4 Neon，支持图像输入，上下文窗口为 1,048,576 Token。两者记录的牌价均为每百万 Token 输入 3 美元、输出 15 美元、缓存命中 0.15 美元，没有促销。
 
-MiniMax 分组以 `MiniMax-M4`、OpenRouter 分组以 `minimax/minimax-m4`、TokenDance 分组以 `minimax-m4` 预置了 MiniMax M4，支持图像输入，上下文窗口为 1,000,000 Token。MiniMax 和 OpenRouter 记录的价格为每百万 Token 输入 0.80 美元、输出 3.10 美元、缓存命中 0.05 美元；TokenDance 记录它自己的人民币价格 5 / 20 / 0.3 元。TokenDance 条目在网关的 base URL 上使用 MiniMax 官方客户端（`minimax-official`）。
+MiniMax 分组以 `MiniMax-M4`、OpenRouter 分组以 `minimax/minimax-m4`、TokenDance 分组以 `minimax-m4` 预置了 MiniMax M4，支持图像输入，上下文窗口为 1,000,000 Token。MiniMax 和 OpenRouter 记录的价格为每百万 Token 输入 0.80 美元、输出 3.10 美元、缓存命中 0.05 美元；TokenDance 记录它自己的人民币价格 5 / 20 / 0.3 元。TokenDance 条目在网关的 base URL 上使用 MiniMax 官方客户端（`minimax-official`）。Qwen 按量付费以 `MiniMax/MiniMax-M4` 列出它，价格为人民币 5 / 20 / 0.3 元。
 
-Z.AI 分组以 `glm-5.4`、OpenRouter 分组以 `z-ai/glm-5.4`、TokenDance 分组以 `glm-5.4` 预置了 GLM-5.4，支持图像输入，上下文窗口为 1,000,000 Token（OpenRouter 上为 1,048,576）。Z.AI 和 OpenRouter 记录的价格为每百万 Token 输入 1.40 美元、输出 4.40 美元、缓存命中 0.26 美元。
+Z.AI 分组以 `glm-5.4`、OpenRouter 分组以 `z-ai/glm-5.4`、TokenDance 分组以 `glm-5.4` 预置了 GLM-5.4，支持图像输入，上下文窗口为 1,000,000 Token（OpenRouter 上为 1,048,576）。Z.AI 和 OpenRouter 记录的价格为每百万 Token 输入 1.40 美元、输出 4.40 美元、缓存命中 0.26 美元。Qwen 按量付费也以 `glm-5.4` 列出它，价格为人民币 8 / 28 / 2 元。
+
+OpenRouter 分组和 Qwen 按量付费分组都以 `stepfun/step-5` 预置了 Step 5，支持图像输入，上下文窗口为 1,000,000 Token。OpenRouter 记录的价格为每百万 Token 输入 1 美元、输出 2.70 美元、缓存命中 0.10 美元；Qwen 按量付费记录人民币 7 / 20 / 0.7 元。Qwen 按量付费的 Step 5、GLM-5.4 和 MiniMax M4 条目与该分组其他条目一样走通用的 Chat Completions 客户端：Qwen 用它自己的 `enable_thinking` 字段开启思考，没有任何 MMSP 客户端会发送这个字段。
 
 OpenRouter 分组以 `qwen/qwen4-35b-a3b` 预置了 Qwen 4 35B A3B，支持图像输入，上下文窗口为 1,048,576 Token，记录的是 OpenRouter 报价端点的费率：每百万 Token 输入 0.024 美元、输出 0.144 美元、缓存命中 0.0012 美元。OpenRouter 会把这个 id 分发到多家供应商，其中一些收费更高。
 
@@ -601,7 +603,7 @@ Gemini Nano Banana 3 是图像模型，Google 分组以 `gemini-nano-banana-3`�
 - **DeepSeek 图像能力。** `deepseek-flash` 就是 V4.1 Flash，支持读图；`deepseek-v4-pro` 是 V4 Pro 0813 版本，仅支持文本。要发送图像，请使用 `deepseek-flash`。
 - **退役条目。** DeepSeek 仍然接受 `deepseek-v4-flash` 和 `deepseek-v4-flash-vision-exp`，并都由 V4.1 Flash 承接。它们不再是预置条目，但目录把它们连同 TokenDance 的 `deepseek-v4-flash-vision-exp` 作为退役条目保留：仍带着其中某条的 Project 照旧显示它的名称，直到**恢复默认**把它连同其他非预置模型一起删除。退役条目不会被补进没有它的 Project，新建的 Project 也不会拿到。
 - **OpenAI 出现两次。** OpenAI 全系模型出现了两遍：一次直连（用你自己的 OpenAI key，官方牌价），一次在 OpenRouter 上以 `openai/<id>` 形式（网关费率，随其当前促销活动浮动）。
-- **GLM-5.3 Flash 出现七次。** 分别是直连的 `glm-5.3-flash`、TokenDance 与 OpenCode Go 上的同名条目，以及 OpenRouter 的 `z-ai/glm-5.3-flash`、Fireworks AI 的 `accounts/fireworks/models/glm-5p3-flash`、SiliconFlow 的 `zai-org/GLM-5.3-Flash` 和 Qwen 按量付费的 `ZHIPU/GLM-5.3-Flash`。每一条都接受图像：MMSP 的 Z.AI 客户端（`zai-official`）只对这个 id 和 `glm-5.4` 转发图像内容，其他所有 GLM id 都拒收图像；各网关条目走通用的 OpenAI 兼容客户端，对任何 id 都会携带图像。各条不一致的是价格：每条记录的都是自己卖家收取的价格，所以促销期间彼此不同。
+- **GLM-5.3 Flash 出现七次。** 分别是直连的 `glm-5.3-flash`、TokenDance 与 OpenCode Go 上的同名条目，以及 OpenRouter 的 `z-ai/glm-5.3-flash`、Fireworks AI 的 `accounts/fireworks/models/glm-5p3-flash`、SiliconFlow 的 `zai-org/GLM-5.3-Flash` 和 Qwen 按量付费的 `ZHIPU/GLM-5.3-Flash`。每一条都接受图像：MMSP 的 Z.AI 客户端（`zai-official`）只对这个 id 和 `glm-5.4` 转发图像内容，其他所有 GLM id 都拒收图像；TokenDance 条目在网关的 base URL 上走这个客户端，其余网关条目走通用的 OpenAI 兼容客户端，对任何 id 都会携带图像。各条不一致的是价格：每条记录的都是自己卖家收取的价格，所以促销期间彼此不同。
 - **OpenRouter 免费档。** 目录收录了 `:free` 变体 `nvidia/nemotron-3-ultra-550b-a55b:free`，以及 `openrouter/free` 这个统一的免费模型路由（Free Models Router）。它们不花钱，但 OpenRouter 免费档的限流和数据政策仍然适用。
 
 ### 价格与促销
