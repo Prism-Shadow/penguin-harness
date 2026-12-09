@@ -1,13 +1,5 @@
 import * as React from "react"
-import {
-  cn,
-  DirectionProvider,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  Toaster,
-} from "@prismshadow/penguin-kit"
+import { Button, cn, DirectionProvider, Toaster } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
 import { htmlLang, usePrefs } from "./prefs"
@@ -147,19 +139,46 @@ export function ComponentPreview({
     )
   }
 
-  // On a Chinese page whose prose is English, the prose sits under lang="en"; the tabs and the
-  // demo follow the site language (the kit's own strings in a demo are in it), and the source is English.
+  // ui.shadcn.com's preview: the demo on top and its source attached underneath, cut to a few lines
+  // behind a "View Code" button until it is opened. The demo follows the site language (the kit's
+  // own strings in a demo are in it); the source is English.
   return (
-    <Tabs lang={htmlLang(lang)} defaultValue="preview" className={cn("kit-preview my-6 gap-3", className)} data-preview={name}>
-      <TabsList variant="line">
-        <TabsTrigger value="preview">{t.preview}</TabsTrigger>
-        <TabsTrigger value="code">{t.code}</TabsTrigger>
-      </TabsList>
-      <TabsContent value="preview">{stage}</TabsContent>
-      <TabsContent value="code" lang="en">
-        {example?.source ? <CodeView code={example.source} /> : null}
-      </TabsContent>
-    </Tabs>
+    <div lang={htmlLang(lang)} className={cn("kit-preview my-6", className)} data-preview={name}>
+      <div className="kit-preview-frame">
+        {stage}
+        <PreviewCode source={example?.source ?? null} />
+      </div>
+    </div>
+  )
+}
+
+function PreviewCode({ source }: { source: string | null }) {
+  const { lang } = usePrefs()
+  const t = strings[lang]
+  const [open, setOpen] = React.useState(false)
+  const id = React.useId()
+  if (!source) return null
+  return (
+    <div className="kit-preview-code" data-open={open || undefined} lang="en">
+      <div id={id} inert={!open} className={cn(!open && "max-h-32 overflow-hidden [mask-image:linear-gradient(to_bottom,black,transparent)]")}>
+        <CodeView code={source} />
+      </div>
+      {open ? null : (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <Button
+            variant="outline"
+            size="sm"
+            lang={htmlLang(lang)}
+            aria-expanded={false}
+            aria-controls={id}
+            onClick={() => setOpen(true)}
+            className="bg-background"
+          >
+            {t.viewCode}
+          </Button>
+        </div>
+      )}
+    </div>
   )
 }
 
