@@ -18,7 +18,7 @@ import {
 
 export function BreadcrumbDropdown() {
   return (
-    <Breadcrumb>
+    <Breadcrumb aria-label="Breadcrumb with a menu">
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink render={<a href="/" />}>Home</BreadcrumbLink>

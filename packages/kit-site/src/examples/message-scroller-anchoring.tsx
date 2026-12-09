@@ -115,7 +115,7 @@ export function MessageScrollerAnchoring() {
           ) : (
             <MessageScrollerProvider>
               <MessageScroller>
-                <MessageScrollerViewport>
+                <MessageScrollerViewport aria-label="Messages, anchoring example">
                   <MessageScrollerContent className="gap-4 p-(--card-spacing)">
                     {messages.map((message) => (
                       <ChatRow

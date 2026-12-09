@@ -193,7 +193,7 @@ export function MessageScrollerAnimation() {
           ) : (
             <MessageScrollerProvider>
               <MessageScroller>
-                <MessageScrollerViewport>
+                <MessageScrollerViewport aria-label="Messages, animation example">
                   <MessageScrollerContent
                     aria-busy={busy}
                     className="gap-4 p-(--card-spacing)"

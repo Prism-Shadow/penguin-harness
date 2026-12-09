@@ -10,7 +10,7 @@ import {
 
 export function BreadcrumbLinkDemo() {
   return (
-    <Breadcrumb>
+    <Breadcrumb aria-label="Breadcrumb with router links">
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink render={<a href="#link-component" />}>

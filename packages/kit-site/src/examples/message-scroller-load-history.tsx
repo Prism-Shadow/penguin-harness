@@ -109,7 +109,7 @@ export function MessageScrollerLoadHistory() {
           </CardHeader>
           <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
             <MessageScroller key={demoKey}>
-              <MessageScrollerViewport>
+              <MessageScrollerViewport aria-label="Messages, load history example">
                 <MessageScrollerContent className="gap-4 p-(--card-spacing)">
                   {visibleMessages.map((message) => (
                     <ChatRow key={message.id} message={message} />

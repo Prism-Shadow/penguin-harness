@@ -34,7 +34,7 @@ export function PaginationIconsOnly() {
           </SelectContent>
         </Select>
       </Field>
-      <Pagination className="mx-0 w-auto">
+      <Pagination aria-label="Rows pagination" className="mx-0 w-auto">
         <PaginationContent>
           <PaginationItem>
             <PaginationPrevious href="#" />

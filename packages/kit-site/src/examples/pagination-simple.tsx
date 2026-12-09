@@ -7,7 +7,7 @@ import {
 
 export function PaginationSimple() {
   return (
-    <Pagination>
+    <Pagination aria-label="Simple pagination">
       <PaginationContent>
         <PaginationItem>
           <PaginationLink href="#">1</PaginationLink>

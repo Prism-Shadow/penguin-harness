@@ -151,7 +151,7 @@ function OpeningPositionScroller({
 
   return (
     <MessageScroller>
-      <MessageScrollerViewport>
+      <MessageScrollerViewport aria-label="Messages, opening position example">
         <MessageScrollerContent className="p-(--card-spacing)">
           {messages.map((message) => {
             const isUserMessage = message.role === "user"

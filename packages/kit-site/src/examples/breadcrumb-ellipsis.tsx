@@ -11,7 +11,7 @@ import {
 
 export function BreadcrumbEllipsisDemo() {
   return (
-    <Breadcrumb>
+    <Breadcrumb aria-label="Collapsed breadcrumb">
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink render={<a href="/" />}>Home</BreadcrumbLink>

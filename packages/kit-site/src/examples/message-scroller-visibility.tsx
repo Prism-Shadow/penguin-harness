@@ -89,7 +89,7 @@ export function MessageScrollerVisibility() {
           </CardHeader>
           <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
             <MessageScroller>
-              <MessageScrollerViewport>
+              <MessageScrollerViewport aria-label="Messages, visibility example">
                 <MessageScrollerContent className="gap-4 p-(--card-spacing)">
                   {script.map((message) => (
                     <ChatRow

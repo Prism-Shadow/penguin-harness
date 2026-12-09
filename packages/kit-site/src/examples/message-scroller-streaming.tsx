@@ -194,7 +194,7 @@ export function MessageScrollerStreaming() {
               </Empty>
             ) : (
               <MessageScroller>
-                <MessageScrollerViewport>
+                <MessageScrollerViewport aria-label="Messages, streaming example">
                   <MessageScrollerContent
                     aria-busy={busy}
                     className="gap-4 p-(--card-spacing)"

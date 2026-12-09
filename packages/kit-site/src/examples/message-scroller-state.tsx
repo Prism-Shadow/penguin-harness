@@ -45,7 +45,7 @@ export function MessageScrollerState() {
         <MessageScrollerProvider defaultScrollPosition="start">
           <MessageScroller>
             <StatusBar />
-            <MessageScrollerViewport>
+            <MessageScrollerViewport aria-label="Messages, state example">
               <MessageScrollerContent className="gap-4 p-4 pt-12">
                 {messages.map((message) => (
                   <MessageScrollerItem

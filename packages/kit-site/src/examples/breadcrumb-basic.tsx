@@ -9,7 +9,7 @@ import {
 
 export function BreadcrumbBasic() {
   return (
-    <Breadcrumb>
+    <Breadcrumb aria-label="Basic breadcrumb">
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink href="#">Home</BreadcrumbLink>

@@ -11,7 +11,7 @@ import {
 
 export function BreadcrumbSeparatorDemo() {
   return (
-    <Breadcrumb>
+    <Breadcrumb aria-label="Breadcrumb with a custom separator">
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink render={<a href="/" />}>Home</BreadcrumbLink>

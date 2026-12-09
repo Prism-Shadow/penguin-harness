@@ -145,7 +145,7 @@ export function MessageScrollerGroupChat() {
           <CardContent className="min-h-0 flex-1 p-0">
             <MessageScrollerProvider>
               <MessageScroller key={demoKey}>
-                <MessageScrollerViewport>
+                <MessageScrollerViewport aria-label="Group chat messages">
                   <MessageScrollerContent className="p-(--card-spacing)">
                     {items.map((item) =>
                       item.type === "message" ? (

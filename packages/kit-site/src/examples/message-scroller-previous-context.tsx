@@ -184,7 +184,7 @@ export function MessageScrollerPreviousContext() {
           </CardHeader>
           <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
             <MessageScroller>
-              <MessageScrollerViewport>
+              <MessageScrollerViewport aria-label="Messages, previous context example">
                 <MessageScrollerContent
                   aria-busy={busy}
                   className="gap-4 p-(--card-spacing)"
