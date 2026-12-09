@@ -2,6 +2,7 @@
  * `penguin plugin` — the plugins installed on the server: what the Plugins page's admin does,
  * for an Agent in a conversation or a script.
  *
+ *   penguin plugin build [directory]
  *   penguin plugin list [--project-id <id>] [--json] [--server <url>]
  *   penguin plugin install <specifier> [--overwrite] [--project-id <id>] [--json] [--server <url>]
  *   penguin plugin link <directory> [--overwrite] [--project-id <id>] [--json] [--server <url>]
@@ -17,8 +18,9 @@
  * plugin library's own reader (a package that was never built — it has no ifaces.json — or that
  * the library would refuse is reported and nothing is sent), zipped without `node_modules`, `.git`, `.npmrc` or symlinks under one top-level
  * directory, and uploaded through the zip route the Plugins page's upload uses; another version of
- * the package on the server is replaced only with `--overwrite`. This is how an Agent installs a
- * package it built — a foreign plugin ported by the `plugin-porting` skill — since the server
+ * the package on the server is replaced only with `--overwrite`, which also replaces the same
+ * version of a package without server modules (an author re-uploading an edit). This is how an
+ * Agent installs a package it built — a foreign plugin ported by the `plugin-porting` skill — since the server
  * never reads a path of its own disk.
  *
  * Installing and removing are an admin's: the CLI calls with the server's local API token, which
@@ -31,18 +33,32 @@
  * `link` is the other way a local directory reaches the server: instead of being zipped and
  * copied, the directory is linked into the server's plugin prefix and loaded in place — the
  * author edits the directory and the next load reads the edit. The Plugins page shows a linked
- * plugin with its link mark and its on-disk state, exactly as it shows an installed one.
+ * plugin with its link mark and its on-disk state, exactly as it shows an installed one. Any kind
+ * of plugin links; a package of Skills, hooks, MCP servers or workbenches joins the library from
+ * the directory, and adding it to an Agent again (`penguin agent plugin add`) copies the edit.
+ *
+ * `build` writes a package directory's `ifaces.json` — the table every reader reads — with this
+ * harness's own generator, `penguin-kit build`: the bundle beside the CLI's in the desktop app,
+ * else the bin of the @prismshadow/penguin-core the CLI runs with. Nothing is installed and
+ * nothing is fetched, so it works offline and with no npm; the generator compiles with the
+ * package's own `typescript` when it has one, else with the one beside the generator. The result
+ * is then read as the library will read it, and what the package carries is printed. A harness
+ * that carries no generator (a CLI pushed to a machine as one file) says so and names the
+ * package's own build.
  *
  * `list` shows both: the server modules the Project lists, with their state on this server, and
  * the packages of Skills, hooks or MCP servers installed on the server.
  * Docs: /docs/cli § "penguin plugin".
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Command } from "commander";
 import type { PluginMcpServer } from "@prismshadow/penguin-core";
 import {
+  IFACES_FILE,
   libraryParts,
   readLibraryPackage,
   readPackageJson,
@@ -87,10 +103,79 @@ const PACKAGE_CAPS = {
 
 /** One listed server module's state on this server, in words. */
 function moduleState(t: Messages, row: InstalledPlugin): string {
+  // A link to a package of content alone: the library reads it, nothing loads it.
+  if (row.linked === true && row.modules.length === 0 && !row.active && row.error === undefined)
+    return t.plugin.inLibrary();
   if (row.here === false) return t.plugin.elsewhere();
   if (row.active) return t.plugin.active();
   if (row.error !== undefined) return t.plugin.failed(row.error);
   return t.plugin.pending();
+}
+
+/**
+ * This harness's own plugin generator (`penguin-kit`), or null when it carries none: the bundle a
+ * bundled CLI has beside it (the desktop app's build emits it there), else the bin of the
+ * @prismshadow/penguin-core that Node would resolve from here.
+ */
+export function penguinKitScript(from: string = fileURLToPath(import.meta.url)): string | null {
+  const here = path.dirname(from);
+  for (const name of ["penguin-kit.js", "penguin-kit.mjs"]) {
+    if (fs.existsSync(path.join(here, name))) return path.join(here, name);
+  }
+  for (let dir = here; ; ) {
+    const bin = path.join(
+      dir,
+      "node_modules",
+      "@prismshadow",
+      "penguin-core",
+      "bin",
+      "penguin-kit.mjs",
+    );
+    if (fs.existsSync(bin)) return bin;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+/**
+ * Runs `penguin-kit build` over the package at `dir`, its stdout and stderr on this process's
+ * stderr. Under the desktop app this process is Electron's, which runs a script only as Node.
+ */
+function runPenguinKitBuild(script: string, dir: string): boolean {
+  const result = spawnSync(
+    process.execPath,
+    [
+      script,
+      "build",
+      "--project",
+      path.join(dir, "tsconfig.json"),
+      "--out",
+      path.join(dir, IFACES_FILE),
+    ],
+    {
+      cwd: dir,
+      stdio: ["ignore", 2, 2],
+      env: process.versions.electron ? { ...process.env, ELECTRON_RUN_AS_NODE: "1" } : process.env,
+    },
+  );
+  return result.status === 0;
+}
+
+/** What a built package carries, one item per part, in the CLI's words. */
+function carriedItems(t: Messages, dir: string): string[] {
+  const parts = libraryParts(dir);
+  const items: string[] = [];
+  if (parts.skills || parts.hooks || parts.mcp || parts.workbenches) {
+    const plugin = readLibraryPackage(dir);
+    for (const w of plugin.workbenches ?? [])
+      items.push(t.plugin.builtWorkbench(w.name, w.version));
+    for (const s of plugin.skills) items.push(t.plugin.builtSkill(s.name, s.version));
+    if (plugin.hooks) items.push(t.plugin.builtHooks(plugin.hooks.manifest.version));
+    for (const m of plugin.mcpServers) items.push(t.plugin.builtMcp(m.name));
+  }
+  if (parts.modules) items.push(t.plugin.builtModules());
+  return items;
 }
 
 /**
@@ -228,6 +313,35 @@ async function uploadDirectory(
 
 export function registerPluginCommand(plugin: Command, t: Messages): void {
   plugin
+    .command("build [directory]")
+    .description(t.plugin.buildDesc)
+    .action((directory: string | undefined) => {
+      const dir = path.resolve(directory ?? ".");
+      if (!fs.existsSync(path.join(dir, "tsconfig.json"))) {
+        throw new Error(t.plugin.buildNoTsconfig(dir));
+      }
+      const script = penguinKitScript();
+      if (script === null) throw new Error(t.plugin.buildNoGenerator());
+      if (!runPenguinKitBuild(script, dir)) throw new Error(t.plugin.buildFailed(dir));
+      // Read back as every reader will: a table that will not read, or a library package the
+      // library would refuse, fails here rather than at the upload.
+      let items: string[];
+      try {
+        readPackageJson(dir);
+        readPluginTable(dir);
+        items = carriedItems(t, dir);
+      } catch (err) {
+        throw new Error(
+          t.plugin.buildRefused(dir, err instanceof Error ? err.message : String(err)),
+        );
+      }
+      if (items.length === 0) throw new Error(t.plugin.buildCarriesNothing(dir));
+      process.stdout.write(
+        `${t.plugin.built(path.join(dir, IFACES_FILE))}\n${t.plugin.builtCarries(items)}\n`,
+      );
+    });
+
+  plugin
     .command("list")
     .alias("ls")
     .description(t.plugin.listDesc)
@@ -241,9 +355,11 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
         client.request<InstalledPluginsResponse>("GET", installedPath(projectId)),
         client.request<PluginLibraryResponse>("GET", "/api/plugins"),
       ]);
+      // A linked package of content is listed once, as its link.
+      const linkedNames = new Set(listed.plugins.filter((p) => p.linked).map((p) => p.specifier));
       const installed = library.groups
         .flatMap((g) => g.plugins)
-        .filter((p) => p.source === "installed");
+        .filter((p) => p.source === "installed" && !linkedNames.has(p.package));
       if (opts.json === true) {
         process.stdout.write(
           `${JSON.stringify({ modules: listed.plugins, library: installed })}\n`,
@@ -340,8 +456,19 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
         throw new Error(t.plugin.dirRefused(dir, err instanceof Error ? err.message : String(err)));
       }
       if (!built) throw new Error(t.plugin.dirNotBuilt(dir));
-      if (!libraryParts(dir).modules) {
-        throw new Error(t.plugin.dirNotPlugin(dir));
+      // Any kind of plugin links: server modules, and a package of Skills, hooks, MCP servers or
+      // workbenches alike, which joins the library from the directory as it is on disk.
+      const parts = libraryParts(dir);
+      const library = parts.skills || parts.hooks || parts.mcp || parts.workbenches;
+      if (!library && !parts.modules) throw new Error(t.plugin.dirNotPlugin(dir));
+      if (library) {
+        try {
+          readLibraryPackage(dir);
+        } catch (err) {
+          throw new Error(
+            t.plugin.dirRefused(dir, err instanceof Error ? err.message : String(err)),
+          );
+        }
       }
       const res = await client.request<InstalledPluginsResponse>(
         "POST",
@@ -356,11 +483,12 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
         process.stdout.write(`${JSON.stringify(res)}\n`);
         return;
       }
-      const row = res.plugins.find((p) => p.linked === true);
-      process.stdout.write(
-        row === undefined ? t.plugin.linked(dir) : t.plugin.linked(row.linkPath ?? dir),
-      );
-      process.stdout.write("\n");
+      // The row of this link, by the name the server read: other links may be listed too.
+      const name = res.installed?.name;
+      const row = res.plugins.find((p) => p.linked === true && p.specifier === name);
+      const lines = [t.plugin.linked(row?.linkPath ?? dir)];
+      if (library) lines.push(t.plugin.libraryNext(name ?? readPackageJson(dir).manifest.name));
+      process.stdout.write(`${lines.join("\n")}\n`);
     });
 
   plugin

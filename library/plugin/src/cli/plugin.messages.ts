@@ -9,8 +9,13 @@ export interface PluginText {
     desc: string;
     listDesc: string;
     installDesc: string;
-    /** `install --overwrite`: replace another version of an uploaded package directory. */
+    /**
+     * `install --overwrite`: replace the package an uploaded directory already has on the server —
+     * another version, or the same version again when it carries no server modules.
+     */
     overwriteOpt: string;
+    /** `penguin plugin build`: write a package directory's ifaces.json with this harness's own generator. */
+    buildDesc: string;
     linkDesc: string;
     /** `link --overwrite`: replace the name's installed package or earlier link. */
     linkOverwriteOpt: string;
@@ -30,6 +35,8 @@ export interface PluginText {
     failed(reason: string): string;
     /** Listed for other machines of the Project only. */
     elsewhere(): string;
+    /** A linked package of content alone: in the library, loaded by nothing. */
+    inLibrary(): string;
     none(): string;
     installed(name: string, version: string | null): string;
     /** The server already has this version of an uploaded package directory: nothing was installed. */
@@ -52,7 +59,7 @@ export interface PluginText {
     overwriteHint(): string;
     /** A plugin the build ships: listing it is all an install does. */
     listedOnly(specifier: string, projectId: string): string;
-    /** After installing a package of Skills, hooks or MCP servers. */
+    /** After installing or linking a package of Skills, hooks, MCP servers or workbenches. */
     libraryNext(name: string): string;
     /** After installing a package directory: one line per MCP server it carries. */
     mcpServerLine(name: string, transport: string, target: string): string;
@@ -63,6 +70,25 @@ export interface PluginText {
     removed(name: string): string;
     /** After a successful link. */
     linked(dir: string): string;
+    /** `build` on a directory without a tsconfig.json: there is nothing to compile. */
+    buildNoTsconfig(dir: string): string;
+    /** `build` from a harness that carries no generator. */
+    buildNoGenerator(): string;
+    /** The generator failed; what it said is above on stderr. */
+    buildFailed(dir: string): string;
+    /** The table was written, but the plugin library cannot read the package; the reader's reason. */
+    buildRefused(dir: string, reason: string): string;
+    /** The table was written, and it declares nothing a plugin carries. */
+    buildCarriesNothing(dir: string): string;
+    /** After a build: the table written. */
+    built(file: string): string;
+    /** After a build: what the package carries, one item per part. */
+    builtCarries(items: string[]): string;
+    builtWorkbench(name: string, version: string): string;
+    builtSkill(name: string, version: string | undefined): string;
+    builtHooks(version: string): string;
+    builtMcp(name: string): string;
+    builtModules(): string;
   };
 
   /** The ambiguity report: one argv matched commands from two or more plugins. */
@@ -83,7 +109,9 @@ export const pluginEn: PluginText = {
     installDesc:
       "Install a plugin on the server: an npm package name (@scope/name, name@1.2.3), an https link to a git repository or a tarball, a local package directory, which is read with the plugin library's reader, zipped without node_modules and uploaded, or a local .tgz as npm pack writes it, which is unpacked and uploaded the same way. A plugin of server modules is loaded at once, which stops the agent runs in progress",
     overwriteOpt:
-      "Replace another version of the package already on the server (a package directory or .tgz only)",
+      "Replace the package already on the server: another version, or the same version again for a package without server modules (a package directory or .tgz only)",
+    buildDesc:
+      "Build a local plugin package directory: write its ifaces.json with this PenguinHarness's own generator (penguin-kit build; no npm, no network), then read it the way the plugin library will",
     linkDesc:
       "Link a local plugin package directory into the server's plugin prefix: the directory stays where it is and the server loads it in place, and the Plugins page shows it with a link mark. The directory must be a built plugin package",
     linkOverwriteOpt: "Replace the name's installed package or earlier link",
@@ -100,6 +128,7 @@ export const pluginEn: PluginText = {
     pending: () => "waits for a restart",
     failed: (reason) => `failed to load: ${reason}`,
     elsewhere: () => "on other machines only",
+    inLibrary: () => "in the plugin library",
     none: () => "No plugins installed on the server.",
     installed: (name, version) =>
       version === null ? `Installed ${name}.` : `Installed ${name} ${version}.`,
@@ -108,7 +137,7 @@ export const pluginEn: PluginText = {
     dirRefused: (dir, reason) =>
       `${dir} is not a package the plugin library can read, so nothing was sent: ${reason}`,
     dirNotBuilt: (dir) =>
-      `${dir} has no ifaces.json, so it is not a built plugin package: build it first (npm install, then npx penguin-gen-ifaces --project tsconfig.json --out ifaces.json). Nothing was sent.`,
+      `${dir} has no ifaces.json, so it is not a built plugin package: build it first with \`penguin plugin build ${dir}\`. Nothing was sent.`,
     dirNotPlugin: (dir) =>
       `${dir} is not a PenguinHarness plugin: its ifaces.json contributes no Skills, hook package, MCP servers or workbenches, and lists no server modules with a code entry. Nothing was sent.`,
     dirTooLarge: (dir) =>
@@ -128,6 +157,24 @@ export const pluginEn: PluginText = {
     removed: (name) => `Removed ${name}.`,
     /** After a successful link. */
     linked: (dir) => `Linked ${dir}; the server loads it in place.`,
+    buildNoTsconfig: (dir) =>
+      `${dir} has no tsconfig.json: write one whose "include" names the package's sources (src), then build again.`,
+    buildNoGenerator: () =>
+      "This PenguinHarness carries no plugin generator (penguin-kit), so it cannot build a package. Update PenguinHarness, or run the package's own build (npm install, then npm run build).",
+    buildFailed: (dir) =>
+      `penguin-kit build could not build ${dir}; its messages are above. ifaces.json was not changed.`,
+    buildRefused: (dir, reason) =>
+      `Built ${dir}, but the plugin library cannot read the package: ${reason}`,
+    buildCarriesNothing: (dir) =>
+      `Built ${dir}, but its ifaces.json contributes no Skills, hook package, MCP servers or workbenches and lists no server modules with a code entry: declare them in src/index.ts.`,
+    built: (file) => `Wrote ${file}.`,
+    builtCarries: (items) => `It carries ${items.join(", ")}.`,
+    builtWorkbench: (name, version) => `the workbench ${name} (${version})`,
+    builtSkill: (name, version) =>
+      version === undefined ? `the Skill ${name}` : `the Skill ${name} (${version})`,
+    builtHooks: (version) => `a hook package (${version})`,
+    builtMcp: (name) => `the MCP server ${name}`,
+    builtModules: () => "server modules",
   },
 
   ambiguous: {
@@ -144,7 +191,10 @@ export const pluginZh: PluginText = {
     listDesc: "列出 Project 启用的服务端模块，以及服务端安装的 Skill / 钩子 / MCP Server 插件",
     installDesc:
       "把插件安装到服务端：npm 包名（@scope/name、name@1.2.3）、指向 git 仓库或 tarball 的 https 链接、本地插件包目录（先用插件库的读取器校验，去掉 node_modules 打成 zip 后上传），或 npm pack 生成的本地 .tgz（解包后按目录同样上传）。服务端模块插件会立即载入，正在进行的 Agent 运行会被中止",
-    overwriteOpt: "替换服务端上已安装的该包的其他版本（仅用于插件包目录或 .tgz）",
+    overwriteOpt:
+      "替换服务端上已安装的该包：其他版本，或不含服务端模块的包的同一版本（仅用于插件包目录或 .tgz）",
+    buildDesc:
+      "构建本机的插件包目录：用本 PenguinHarness 自带的生成器（penguin-kit build）写出它的 ifaces.json（不需要 npm，也不联网），再按插件库的方式读取一遍",
     linkDesc:
       "把本机的插件包目录链接进服务端的插件前缀：目录留在原地，服务端就地装载，插件页显示它并标记 link。目录必须是构建过的插件包",
     linkOverwriteOpt: "替换该名字已安装的包或先前的链接",
@@ -160,6 +210,7 @@ export const pluginZh: PluginText = {
     pending: () => "待重启",
     failed: (reason) => `加载失败：${reason}`,
     elsewhere: () => "只在其他机器上",
+    inLibrary: () => "在插件库中",
     none: () => "服务端没有安装插件。",
     installed: (name, version) =>
       version === null ? `已安装 ${name}。` : `已安装 ${name} ${version}。`,
@@ -167,7 +218,7 @@ export const pluginZh: PluginText = {
       `服务端已安装 ${name}${version === null ? "" : ` ${version}`}，没有任何改动。`,
     dirRefused: (dir, reason) => `插件库无法读取 ${dir} 中的包，未发送任何内容：${reason}`,
     dirNotBuilt: (dir) =>
-      `${dir} 没有 ifaces.json，不是构建过的插件包：请先构建（npm install，然后 npx penguin-gen-ifaces --project tsconfig.json --out ifaces.json）。未发送任何内容。`,
+      `${dir} 没有 ifaces.json，不是构建过的插件包：请先运行 \`penguin plugin build ${dir}\` 构建。未发送任何内容。`,
     dirNotPlugin: (dir) =>
       `${dir} 不是 PenguinHarness 插件：它的 ifaces.json 既没有贡献 Skill、钩子包、MCP Server 或 Workbench，也没有列出带代码入口的服务端模块。未发送任何内容。`,
     dirTooLarge: (dir) =>
@@ -187,6 +238,23 @@ export const pluginZh: PluginText = {
     removed: (name) => `已移除 ${name}。`,
     /** After a successful link. */
     linked: (dir) => `已链接 ${dir}；服务端就地装载它。`,
+    buildNoTsconfig: (dir) =>
+      `${dir} 没有 tsconfig.json：先写一个，在 "include" 中写明包的源码目录（src），再构建。`,
+    buildNoGenerator: () =>
+      "此 PenguinHarness 没有自带插件生成器（penguin-kit），无法构建插件包。请更新 PenguinHarness，或运行包自己的构建（npm install，然后 npm run build）。",
+    buildFailed: (dir) =>
+      `penguin-kit build 未能构建 ${dir}，原因见上方输出。ifaces.json 没有改动。`,
+    buildRefused: (dir, reason) => `已构建 ${dir}，但插件库无法读取这个包：${reason}`,
+    buildCarriesNothing: (dir) =>
+      `已构建 ${dir}，但它的 ifaces.json 既没有贡献 Skill、钩子包、MCP Server 或工作台，也没有列出带代码入口的服务端模块：请在 src/index.ts 中声明。`,
+    built: (file) => `已写出 ${file}。`,
+    builtCarries: (items) => `它包含${items.join("、")}。`,
+    builtWorkbench: (name, version) => `工作台 ${name}（${version}）`,
+    builtSkill: (name, version) =>
+      version === undefined ? `Skill ${name}` : `Skill ${name}（${version}）`,
+    builtHooks: (version) => `钩子包（${version}）`,
+    builtMcp: (name) => `MCP Server ${name}`,
+    builtModules: () => "服务端模块",
   },
 
   ambiguous: {
