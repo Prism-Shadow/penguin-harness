@@ -12,6 +12,12 @@
  * (or ```diff fragment) is a deliberate excerpt (a tutorial step building on an earlier block, or
  * code needing a package the kit doesn't ship) and is not typechecked, though its kit imports are. Exits 1 on any problem, printing
  * `page.mdx block N (line L): error`, where N is the Nth fence on the page and L the MDX line.
+ *
+ * Fences are found as CommonMark does: three or more backticks or tildes, indented or not (a fence
+ * inside a JSX block such as <Steps> is dedented by its opening indent), closed by a run of the same
+ * character at least as long. The language is lower-cased and `typescript` / `javascript` map to
+ * ts / js; a fence with no language or one outside LANGS fails, so code can't slip past unchecked.
+ * `import * as Kit from "@prismshadow/penguin-kit"` brings the whole kit into scope as Kit.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -49,6 +55,31 @@ const files = [];
 const lineMap = new Map(); // generated file → [{ start, page, block, line }]
 const errors = [];
 const CHECKED = new Set(["tsx", "ts", "jsx", "js", "diff"]);
+// Languages a fence may name; the ones not in CHECKED are shown as-is.
+const LANGS = new Set([...CHECKED, "bash", "sh", "shell", "css", "text", "txt", "json", "jsonc", "html", "md", "mdx", "yaml", "yml"]);
+const LANG_ALIAS = { typescript: "ts", javascript: "js" };
+
+/** Every fenced code block in an MDX source: { n, lang, meta, body, line } (line is 1-based). */
+function findFences(src) {
+  const lines = src.split("\n");
+  const fences = [];
+  for (let i = 0; i < lines.length; i++) {
+    const open = lines[i].match(/^(\s*)(`{3,}|~{3,})\s*([^\s`]*)(.*)$/);
+    if (!open) continue;
+    const [, indent, run, lang, meta] = open;
+    const close = new RegExp(`^\\s*${run[0] === "`" ? "`" : "~"}{${run.length},}\\s*$`);
+    let j = i + 1;
+    while (j < lines.length && !close.test(lines[j])) j++;
+    const body = lines
+      .slice(i + 1, j)
+      .map((l) => (l.startsWith(indent) ? l.slice(indent.length) : l.trimStart()))
+      .join("\n");
+    const raw = lang.toLowerCase();
+    fences.push({ n: fences.length + 1, lang: LANG_ALIAS[raw] ?? raw, rawLang: lang, meta, body: body ? `${body}\n` : "", line: i + 1 });
+    i = j;
+  }
+  return fences;
+}
 const importRe = /^import\s+([\s\S]*?)\s+from\s+["']([^"']+)["'];?\s*$/gm;
 
 /** The names an import clause binds: `{ A, type B, C as D }`, `* as R`, `Def`. */
@@ -73,22 +104,24 @@ for (const dir of dirs) {
     const src = fs.readFileSync(path.join(dir, f), "utf8");
     const page = `${path.basename(dir)}/${f}`;
     // Every fence counts toward the block number, so "block N" is the Nth fence on the page.
-    const fences = [...src.matchAll(/^```(\w*)([^\n]*)\n([\s\S]*?)^```/gm)].map((m, i) => ({
-      n: i + 1,
-      lang: m[1],
-      meta: m[2],
-      body: m[3],
-      line: src.slice(0, m.index).split("\n").length,
-    }));
+    const fences = findFences(src);
     const kitImported = new Set();
     const reactImported = new Set();
     const lucide = new Set();
     const other = [];
     const parts = [];
     for (const fence of fences) {
+      const where = `${page} block ${fence.n} (line ${fence.line})`;
+      if (!fence.lang) {
+        errors.push(`${where}: a code fence needs a language (${[...LANGS].join(", ")})`);
+        continue;
+      }
+      if (!LANGS.has(fence.lang)) {
+        errors.push(`${where}: unknown fence language "${fence.rawLang}" (use one of ${[...LANGS].join(", ")})`);
+        continue;
+      }
       if (!CHECKED.has(fence.lang)) continue;
       const fragment = /\bfragment\b/.test(fence.meta);
-      const where = `${page} block ${fence.n} (line ${fence.line})`;
       // A diff is checked as its post-image: context and added lines.
       const raw =
         fence.lang === "diff"
@@ -106,6 +139,12 @@ for (const dir of dirs) {
             return "";
           }
           if (from === "@prismshadow/penguin-kit") {
+            // A namespace import resolves to the kit itself, so Kit.Button is checked like Button.
+            const ns = names.find((x) => x.name === "*");
+            if (ns) {
+              other.push(`import * as ${ns.local} from "@prismshadow/penguin-kit"`);
+              return "";
+            }
             for (const x of names) {
               if (!kitNames.has(x.name)) errors.push(`${where}: imports ${x.name}, which @prismshadow/penguin-kit does not export`);
               else kitImported.add(x.name);
