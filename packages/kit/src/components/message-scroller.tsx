@@ -8,6 +8,7 @@ import {
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -85,6 +86,38 @@ function MessageScrollerItem({
   )
 }
 
+/**
+ * The scroller measures whether it is at the end after the page has laid out (and again as
+ * content loads), so the button's first data-active flip happens with no action from the
+ * person. Without this it would fade and slide in on page load (DESIGN.md §Motion: nothing
+ * animates on load). The button stays transition-free until that first flip has painted, or
+ * until the person interacts, whichever comes first.
+ */
+function useInitialActive() {
+  const [on, setOn] = React.useState(true)
+  const ref = React.useRef<HTMLElement | null>(null)
+  React.useEffect(() => {
+    if (!on) return
+    let frame = 0
+    const settle = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => requestAnimationFrame(() => setOn(false)))
+    }
+    const done = () => setOn(false)
+    const el = ref.current
+    const observer = new MutationObserver(settle)
+    if (el) observer.observe(el, { attributes: true, attributeFilter: ["data-active"] })
+    const events = ["wheel", "pointerdown", "keydown", "touchstart"] as const
+    for (const e of events) window.addEventListener(e, done, { capture: true, passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      observer.disconnect()
+      for (const e of events) window.removeEventListener(e, done, { capture: true })
+    }
+  }, [on])
+  return { on, ref }
+}
+
 function MessageScrollerButton({
   direction = "end",
   className,
@@ -92,19 +125,24 @@ function MessageScrollerButton({
   render,
   variant = "secondary",
   size = "icon-sm",
+  ref,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Button> &
   Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
   const t = useKitStrings()
+  const initial = useInitialActive()
+  const composedRef = useComposedRefs(ref, initial.ref)
   return (
     <MessageScrollerPrimitive.Button
+      ref={composedRef}
       data-slot="message-scroller-button"
+      data-initial={initial.on || undefined}
       data-direction={direction}
       data-variant={variant}
       data-size={size}
       direction={direction}
       className={cn(
-        "pk-message-scroller-button absolute inset-s-1/2 -translate-x-1/2 border-border bg-background text-foreground transition-[translate,scale,opacity] duration-(--duration-enter) hover:bg-muted hover:text-foreground data-[active=false]:pointer-events-none data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:duration-(--duration-exit) data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[active=true]:ease-out data-[direction=end]:bottom-4 data-[direction=end]:data-[active=false]:translate-y-full data-[direction=start]:top-4 data-[direction=start]:data-[active=false]:-translate-y-full rtl:translate-x-1/2 data-[direction=start]:[&_svg]:rotate-180",
+        "pk-message-scroller-button absolute data-initial:transition-none inset-s-1/2 -translate-x-1/2 border-border bg-background text-foreground transition-[translate,scale,opacity] duration-(--duration-enter) hover:bg-muted hover:text-foreground data-[active=false]:pointer-events-none data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:duration-(--duration-exit) data-[active=true]:translate-y-0 data-[active=true]:scale-100 data-[active=true]:opacity-100 data-[active=true]:ease-out data-[direction=end]:bottom-4 data-[direction=end]:data-[active=false]:translate-y-full data-[direction=start]:top-4 data-[direction=start]:data-[active=false]:-translate-y-full rtl:translate-x-1/2 data-[direction=start]:[&_svg]:rotate-180",
         className
       )}
       render={render ?? <Button variant={variant} size={size} />}
