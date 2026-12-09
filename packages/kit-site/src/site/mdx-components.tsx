@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link } from "react-router"
-import { Alert, AlertDescription, AlertTitle, Kbd, KbdGroup, cn, kitStrings, type KitStrings } from "@prismshadow/penguin-kit"
+import { Alert, AlertDescription, AlertTitle, Kbd, KbdGroup, cn, kitStrings } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
 import { Palette } from "../pages/colors"
@@ -62,7 +62,10 @@ function heading(level: 2 | 3) {
 function Pre({ children, ...props }: React.ComponentProps<"pre"> & { "data-title"?: string; "data-numbers"?: string }) {
   const child = React.Children.only(children) as React.ReactElement<{ className?: string; children?: string }>
   const lang = /language-(\w+)/.exec(child.props.className ?? "")?.[1] ?? "tsx"
-  return <CodeView code={String(child.props.children ?? "")} lang={lang} title={props["data-title"]} numbered={props["data-numbers"] === "off" ? false : undefined} className="my-4" />
+  // A prompt to paste into an agent names this site by its absolute URL ({{origin}} in the fence):
+  // an agent outside the browser cannot resolve a bare /skills.md.
+  const code = String(child.props.children ?? "").replaceAll("{{origin}}", `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, "")}`)
+  return <CodeView code={code} lang={lang} title={props["data-title"]} numbered={props["data-numbers"] === "off" ? false : undefined} className="my-4" />
 }
 
 function Anchor({ href = "", children, ...props }: React.ComponentProps<"a">) {
@@ -147,30 +150,24 @@ function Table(props: React.ComponentProps<"table">) {
   )
 }
 
-/** Every KitStrings key with its English and Chinese text, read from the installed kit. */
+/**
+ * Where the kit's strings are listed. The full key / en / zh table (some 230 rows) is a copy table,
+ * so it lives in the page's Markdown for agents (scripts/lib/agent-docs.mjs expands
+ * <KitStringsTable /> there), not on the page (DESIGN.md R13).
+ */
 function KitStringsTable() {
-  const keys = Object.keys(kitStrings.en) as (keyof KitStrings)[]
-  return (
-    <Table>
-      <thead>
-        <tr>
-          <th>Key</th>
-          <th>en</th>
-          <th>zh</th>
-        </tr>
-      </thead>
-      <tbody>
-        {keys.map((k) => (
-          <tr key={k}>
-            <td>
-              <code>{k}</code>
-            </td>
-            <td lang="en">{kitStrings.en[k]}</td>
-            <td lang="zh-CN">{kitStrings.zh[k]}</td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+  const { lang } = usePrefs()
+  const n = Object.keys(kitStrings.en).length
+  const md = lang === "zh" ? "/docs/i18n.zh.md" : "/docs/i18n.md"
+  return lang === "zh" ? (
+    <p>
+      全部 {n} 个 key 及其中英文见 <a href={md} className="kit-link">i18n.zh.md</a>，与 <code>kitStrings</code> 一致。
+    </p>
+  ) : (
+    <p>
+      All {n} keys, with their English and Chinese text, are in <a href={md} className="kit-link">i18n.md</a>, read from{" "}
+      <code>kitStrings</code>.
+    </p>
   )
 }
 

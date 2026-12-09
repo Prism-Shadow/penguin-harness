@@ -1,9 +1,9 @@
 ---
 title: 从 Radix 迁移
-description: 把基于 Radix 的 shadcn/ui 代码搬到本组件库时要改的写法。
+description: 多数 Radix 写法会在类型检查时报错，有三个不会。
 ---
 
-Penguin Kit 沿用 shadcn/ui 的名称和部件，但底层是 [Base UI](https://base-ui.com) 而不是 Radix，所以有几处 Radix 的写法要改。大部分差异在类型检查时就会报错，只有下面三处不会，先检查它们。
+Penguin Kit 沿用 shadcn/ui 的名称和部件，但基于 [Base UI](https://base-ui.com)。先检查下面三个不报错的写法。
 
 ## 静默失效的写法 \{#habits-that-fail-silently\}
 
