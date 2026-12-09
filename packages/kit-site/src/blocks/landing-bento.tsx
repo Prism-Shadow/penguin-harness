@@ -61,7 +61,7 @@ const copy = {
     command: "git push origin fix/session-list",
     allow: "允许一次",
     deny: "拒绝",
-    machines: { title: "所有机器一个列表", text: "笔记本、构建机和 GPU 机器用同一种方式汇报状态。" },
+    machines: { title: "所有机器，一张列表", text: "笔记本、构建机和 GPU 机器用同一种方式汇报状态。" },
     hosts: [
       { name: "MacBook Pro", status: "running" as const, note: "2 个会话" },
       { name: "build-box-02", status: "running" as const, note: "1 个会话" },

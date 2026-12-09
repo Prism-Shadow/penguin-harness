@@ -66,7 +66,7 @@ const copy = {
     subPages: { clients: "客户端", logs: "日志", routes: "路由" } as Record<SubPage, string>,
     search: { clients: "搜索客户端", logs: "搜索日志", routes: "搜索路由" } as Record<SubPage, string>,
     export: "导出",
-    cols: { client: "客户端", kind: "类型", address: "地址", since: "连接于", state: "状态" },
+    cols: { client: "客户端", kind: "类型", address: "地址", since: "连接时间", state: "状态" },
     states: { connected: "已连接", idle: "空闲", offline: "离线" } as Record<ClientState, string>,
     kinds: ["桌面应用", "CLI", "网页，Safari", "CLI"],
     since: ["09:12", "08:47", "昨天", "2 天前"],

@@ -159,7 +159,7 @@ const copy = {
       { label: "Token", value: "18.4M", trend: "+12.5%", up: true, headline: "比上一周期多 2M", note: "输入和输出，全部模型" },
       { label: "费用", value: "$214.60", trend: "+8.1%", up: true, headline: "大部分花在 Opus 上", note: "平均每个会话 $1.27" },
       { label: "会话", value: "1,284", trend: "-4.2%", up: false, headline: "会话更少，但更长", note: "运行时长中位数 6.4 分钟" },
-      { label: "待审批", value: "3", queue: "2 条新的", headline: "最早的已等 14 分钟", note: "在 build-box-02 和这台 Mac 上" },
+      { label: "待审批", value: "3", queue: "新增 2 条", headline: "最早的已等 14 分钟", note: "在 build-box-02 和这台 Mac 上" },
     ],
     daily: "每日 Token",
     dailyLead: "输入和输出，最近 30 天",
@@ -226,9 +226,10 @@ function FiltersSheet() {
   const machines = [t.thisMac, "build-box-02", "gpu-runner"]
   return (
     <Sheet>
-      <SheetTrigger render={<Button variant="outline" size="sm" />}>
+      {/* Below sm the trigger is its icon, so the toolbar stays on one row. */}
+      <SheetTrigger render={<Button variant="outline" size="sm" aria-label={t.filters} className="max-sm:size-7 max-sm:px-0" />}>
         <ListFilterIcon />
-        {t.filters}
+        <span className="max-sm:sr-only">{t.filters}</span>
       </SheetTrigger>
       <SheetContent side="right">
         <SheetHeader>
@@ -368,7 +369,7 @@ export default function DashboardBlock() {
               ))}
             </Segmented>
             <Select items={models} defaultValue="all">
-              <SelectTrigger size="sm" className="w-36" aria-label={t.model}>
+              <SelectTrigger size="sm" className="w-36 max-sm:w-auto max-sm:min-w-0 max-sm:flex-1" aria-label={t.model}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -466,7 +467,7 @@ export default function DashboardBlock() {
                     <YAxis dataKey="model" type="category" tickLine={false} axisLine={false} width={56} />
                     <XAxis type="number" hide />
                     <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-                    <Bar dataKey="tokens" fill="var(--color-tokens)" radius={4} isAnimationActive={false} />
+                    <Bar dataKey="tokens" fill="var(--color-tokens)" radius={4} maxBarSize={28} isAnimationActive={false} />
                   </BarChart>
                 </ChartContainer>
               </CardContent>
