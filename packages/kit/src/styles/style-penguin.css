@@ -2037,6 +2037,24 @@
     @apply text-muted-foreground;
   }
 
+  /* MARK: Tag Input */
+  /* The box is the multiple combobox's chips box; a tag is its chip. */
+  .pk-tag-input {
+    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors min-h-8 gap-1 px-1 py-[3px] text-sm focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background focus-within:has-aria-invalid:ring-destructive has-aria-invalid:border-destructive data-disabled:bg-input-fill/50;
+  }
+
+  .pk-tag-input-item {
+    @apply bg-muted text-foreground h-[calc(--spacing(5.25))] gap-1 rounded-sm px-1.5 text-xs font-medium whitespace-nowrap has-data-[slot=tag-input-item-remove]:pr-0 [&>svg:not([class*='size-'])]:size-3.5;
+  }
+
+  .pk-tag-input-item-remove {
+    @apply -ml-1 size-5 opacity-50 hover:opacity-100 [&_svg:not([class*='size-'])]:size-3;
+  }
+
+  .pk-tag-input-input {
+    @apply h-[calc(--spacing(5.25))] px-1.5 text-base md:text-sm;
+  }
+
   /* MARK: Link */
   .pk-link {
     @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 transition-colors outline-none hover:decoration-foreground;

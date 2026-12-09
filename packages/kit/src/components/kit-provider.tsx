@@ -58,6 +58,8 @@ interface KitStrings {
   increment: string
   /** NumberInput's minus button. */
   decrement: string
+  /** TagInput's placeholder. */
+  addTag: string
 }
 
 type KitLocale = "en" | "zh"
@@ -100,6 +102,7 @@ const en: KitStrings = {
   clearSearch: "Clear search",
   increment: "Increase",
   decrement: "Decrease",
+  addTag: "Add…",
 }
 
 const zh: KitStrings = {
@@ -140,6 +143,7 @@ const zh: KitStrings = {
   clearSearch: "清除搜索",
   increment: "增加",
   decrement: "减少",
+  addTag: "添加…",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

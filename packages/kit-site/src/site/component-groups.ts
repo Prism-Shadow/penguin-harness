@@ -24,6 +24,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "slider",
       "input-otp",
       "segmented",
+      "tag-input",
       "date-picker",
       "calendar",
     ],
