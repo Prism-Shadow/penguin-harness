@@ -1,0 +1,62 @@
+---
+title: Tag Input
+description: A text box that turns what is typed into removable tags.
+descriptionZh: "把输入内容变成可移除标签的文本框。"
+base: base
+component: true
+---
+
+{/* en: sha256:ae436617cfdf */}
+
+
+<ComponentPreview name="tag-input-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { TagInput } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<TagInput defaultValue={["frontend", "kit"]} placeholder="Add a label…" />
+```
+
+按 Enter、逗号或 Tab，把输入的内容添加为标签；输入框为空时，Tab 照常移动焦点，Backspace 删除最后一个标签。粘贴的列表按逗号和换行拆分。重复的标签，或被 `validate` 拒绝的标签，会留在输入框里等你修改。
+
+`id`、`aria-*`、`placeholder` 和 `name` 会传给文本框，所以 `FieldLabel htmlFor` 可用；设置 `name` 后，每个标签作为单独的表单值提交。要从已知列表中挑选，用[多选 Combobox](/docs/components/combobox)。
+
+## 校验与数量上限 \{#validation-and-limit\}
+
+<ComponentPreview name="tag-input-validation" />
+
+## 单独使用标签 \{#tags-on-their-own\}
+
+单独用 `TagInputItem` 显示一排可移除的值，比如一条消息要交给的几个 Agent。过长的标签会截断，悬停时显示完整内容。
+
+<ComponentPreview name="tag-input-items" />
+
+## API 参考 \{#api-reference\}
+
+### TagInput
+
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `string[]` | - | 标签，受控。 |
+| `defaultValue` | `string[]` | `[]` | 标签，非受控。 |
+| `onValueChange` | `(value: string[]) => void` | - | 添加或移除标签时调用。 |
+| `validate` | `(tag: string, tags: string[]) => boolean` | - | 返回 `false` 拒绝这个标签。 |
+| `max` | `number` | - | 标签数量上限；满了之后输入框不再接受输入。 |
+| `disabled` | `boolean` | `false` | |
+| `className` | `string` | - | 加在输入框上的 class。 |
+
+### TagInputItem
+
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `onRemove` | `() => void` | - | 显示移除按钮。 |
+| `removeLabel` | `string` | 「移除 &lt;label&gt;」 | 移除按钮的名称。 |
+| `disabled` | `boolean` | `false` | |
