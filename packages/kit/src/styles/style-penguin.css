@@ -1825,7 +1825,9 @@
   }
 
   .pk-code-block-variant-destructive {
-    @apply border border-destructive/30 text-destructive dark:border-destructive/40;
+    /* Status on a thin bar only (DESIGN.md §Color): the output keeps the code surface and ink
+       text, and a 2px destructive bar on the leading edge marks it as failed. */
+    @apply border border-input text-foreground dark:bg-input-fill/30 shadow-[inset_2px_0_0_0_var(--destructive)] rtl:shadow-[inset_-2px_0_0_0_var(--destructive)];
   }
 
   .pk-code-block-header {
