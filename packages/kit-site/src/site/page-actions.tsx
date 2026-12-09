@@ -62,7 +62,9 @@ export function PageActions({
       <span role="status" aria-live="polite" className="sr-only">
         {copied ? t.copied : ""}
       </span>
-      <ButtonGroup>
+      {/* Below sm only the arrows stay beside the h1, as on ui.shadcn.com: the 104px group would
+          squeeze a long title ("Installation") under it on a phone. */}
+      <ButtonGroup className="hidden sm:flex">
         <Button variant="secondary" size="sm" onClick={copy}>
           {copied ? <CheckIcon /> : <CopyIcon />}
           {copied ? t.copied : t.copyPage}
