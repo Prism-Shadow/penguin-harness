@@ -13,25 +13,21 @@ export function RadioGroupDescription() {
         <RadioGroupItem value="default" id="desc-r1" />
         <FieldContent>
           <FieldLabel htmlFor="desc-r1">Default</FieldLabel>
-          <FieldDescription>
-            Standard spacing for most use cases.
-          </FieldDescription>
+          <FieldDescription>32px rows</FieldDescription>
         </FieldContent>
       </Field>
       <Field orientation="horizontal">
         <RadioGroupItem value="comfortable" id="desc-r2" />
         <FieldContent>
           <FieldLabel htmlFor="desc-r2">Comfortable</FieldLabel>
-          <FieldDescription>More space between elements.</FieldDescription>
+          <FieldDescription>40px rows</FieldDescription>
         </FieldContent>
       </Field>
       <Field orientation="horizontal">
         <RadioGroupItem value="compact" id="desc-r3" />
         <FieldContent>
           <FieldLabel htmlFor="desc-r3">Compact</FieldLabel>
-          <FieldDescription>
-            Minimal spacing for dense layouts.
-          </FieldDescription>
+          <FieldDescription>28px rows, more on screen</FieldDescription>
         </FieldContent>
       </Field>
     </RadioGroup>
