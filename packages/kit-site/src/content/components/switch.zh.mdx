@@ -1,0 +1,61 @@
+---
+title: Switch
+description: A control that allows the user to toggle between checked and not checked.
+descriptionZh: "让用户在开与关之间切换的控件。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/switch
+  api: https://base-ui.com/react/components/switch#api-reference
+---
+
+{/* en: sha256:8c367a3a2d17 */}
+
+
+<ComponentPreview name="switch-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Switch } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Switch />
+```
+
+## 描述 \{#description\}
+
+<ComponentPreview name="switch-description" />
+
+## 选项卡片 \{#choice-card\}
+
+用 `FieldLabel` 包住整个 `Field`，让卡片可以点击。
+
+<ComponentPreview name="switch-choice-card" />
+
+## 禁用 \{#disabled\}
+
+给 `Switch` 组件加 `disabled` prop 禁用开关。给 `Field` 组件加 `data-disabled` prop 设置样式。
+
+<ComponentPreview name="switch-disabled" />
+
+## 无效 \{#invalid\}
+
+给 `Switch` 组件加 `aria-invalid` prop 表示无效状态。给 `Field` 组件加 `data-invalid` prop 设置样式。
+
+<ComponentPreview name="switch-invalid" />
+
+## 尺寸 \{#size\}
+
+用 `size` prop 改变开关的尺寸。
+
+<ComponentPreview name="switch-sizes" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Switch](https://base-ui.com/react/components/switch#api-reference) 文档。

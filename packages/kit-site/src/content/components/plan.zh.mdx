@@ -1,0 +1,159 @@
+---
+title: Plan
+description: The agent's plan, as a line with its progress that expands to its steps.
+descriptionZh: "Agent 的计划：一行显示进度，展开后列出各个步骤。"
+base: base
+component: true
+---
+
+{/* en: sha256:89102e36024c */}
+
+
+<ComponentPreview
+  name="plan-demo"
+  previewClassName="h-auto"
+/>
+
+用来展示 Agent 打算做的步骤，以及完成情况。`Plan` 是一条默认展开的 [Trace](/docs/components/trace) 行。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Plan,
+  PlanContent,
+  PlanHeader,
+  PlanProgress,
+  PlanStep,
+  PlanSteps,
+  PlanStepTitle,
+  PlanTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Plan>
+  <PlanHeader>
+    <PlanTitle>Plan: migrate to Base UI</PlanTitle>
+    <PlanProgress done={2} total={5} />
+  </PlanHeader>
+  <PlanContent>
+    <PlanSteps>
+      <PlanStep status="done">
+        <PlanStepTitle>Install @base-ui/react</PlanStepTitle>
+      </PlanStep>
+      <PlanStep status="running">
+        <PlanStepTitle>Rename asChild to render</PlanStepTitle>
+      </PlanStep>
+    </PlanSteps>
+  </PlanContent>
+</Plan>
+```
+
+## 组合 \{#composition\}
+
+```text
+Plan
+├── PlanHeader
+│   ├── PlanTitle
+│   ├── PlanProgress (or PlanDescription)
+│   └── PlanAction
+├── PlanContent
+│   ├── PlanDescription
+│   └── PlanSteps
+│       └── PlanStep
+│           └── PlanStepTitle
+└── PlanFooter
+```
+
+## 从 AI SDK Elements 迁移 \{#coming-from-ai-sdk-elements\}
+
+为 AI SDK Elements 写的代码可以直接用：每个部件的名字和 props 都没变。有两处行为不同：
+
+- 整个 `PlanHeader` 负责展开和收起计划，所以其中的 `PlanTrigger` 不再画自己的箭头按钮。
+- `PlanAction` 画在这一行后面，而不是行内。把它直接放进 `PlanHeader`。
+
+## 示例 \{#examples\}
+
+### 操作与页脚 \{#actions-and-footer\}
+
+`PlanAction` 在这一行旁边放按钮。`PlanFooter` 是计划下方的一行，收起计划后仍然可见。
+
+<ComponentPreview
+  name="plan-actions"
+  previewClassName="h-auto"
+/>
+
+### 流式输出 \{#streaming\}
+
+计划还在生成时，设置 `isStreaming`。
+
+<ComponentPreview
+  name="plan-streaming"
+  previewClassName="h-auto"
+/>
+
+### 用 Trace 搭建 \{#built-from-trace\}
+
+同一个计划，用 [Trace](/docs/components/trace) 的部件写成。
+
+<ComponentPreview
+  name="plan-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="plan-description"
+  previewClassName="h-auto"
+/>
+
+## API 参考 \{#api-reference\}
+
+### Plan
+
+一个默认展开的 `TraceCollapsible`。
+
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `isStreaming` | `boolean` | `false` | 计划还在生成。 |
+
+### PlanProgress
+
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `done` | `number` | - | 已完成的步骤数。 |
+| `total` | `number` | - | 步骤总数。 |
+
+不传 children 时显示「2 / 5 步已完成」。
+
+### PlanStep
+
+列表中的一个 `TraceLine`。
+
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `status` | `"pending" \| "running" \| "done" \| "error"` | `"pending"` | 步骤的状态。 |
+
+### PlanHeader
+
+展开和收起计划的那一行。`className` 加在同时容纳 `PlanAction` 的那一行上。
+
+### PlanAction, PlanFooter
+
+这一行后面的一排控件，以及计划下方的一行。
+
+### PlanTrigger
+
+单独使用时，它是更简短的 `PlanHeader`。放在 `PlanHeader` 里时，它只渲染 children。
+
+### PlanDescription
+
+在 `PlanHeader` 里，是标题后面的一条简短信息，例如「2 / 4 步已完成」。在 `PlanContent` 里，是步骤上方的一段文字。
+
+### PlanTitle, PlanContent, PlanSteps, PlanStepTitle
+
+标题、主体、步骤列表和单个步骤的标题。步骤增加、删除或重新排序时，`PlanSteps` 会有动画；给每个 `PlanStep` 一个稳定的 `key`。

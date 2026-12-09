@@ -1,0 +1,111 @@
+---
+title: Timeline
+description: Events in order on a rail, and spans of time laid out in lanes.
+descriptionZh: "排列在轨道上的事件，以及分泳道排布的时间段。"
+base: base
+component: true
+---
+
+{/* en: sha256:23e3bc66038c */}
+
+
+<ComponentPreview name="timeline-demo" />
+
+按顺序排列的事件用 `Timeline`，比如会话的历史。同一时间轴上的时间段用 `TimelineLanes`，比如一条 Trace 里的工具调用。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Timeline,
+  TimelineContent,
+  TimelineDescription,
+  TimelineHeader,
+  TimelineIndicator,
+  TimelineItem,
+  TimelineTime,
+  TimelineTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Timeline>
+  <TimelineItem>
+    <TimelineIndicator />
+    <TimelineContent>
+      <TimelineHeader>
+        <TimelineTitle>Session started</TimelineTitle>
+        <TimelineTime>09:41</TimelineTime>
+      </TimelineHeader>
+      <TimelineDescription>Opus 5.5 on build-box-02.</TimelineDescription>
+    </TimelineContent>
+  </TimelineItem>
+</Timeline>
+```
+
+## 组合 \{#composition\}
+
+```text
+Timeline
+└── TimelineItem
+    ├── TimelineIndicator
+    └── TimelineContent
+        ├── TimelineHeader
+        │   ├── TimelineTitle
+        │   └── TimelineTime
+        └── TimelineDescription
+
+TimelineLanes
+└── TimelineLane
+    ├── TimelineLaneLabel
+    └── TimelineLaneTrack
+        ├── TimelineBar
+        └── TimelineTick
+```
+
+空的 `TimelineIndicator` 画一个圆点。
+
+## 图标 \{#icons\}
+
+在 `TimelineIndicator` 里放图标、[Status](/docs/components/status) 图标或头像，说明这是哪类事件。
+
+<ComponentPreview name="timeline-icons" />
+
+## 泳道 \{#lanes\}
+
+每个 `TimelineLane` 有一个标签和一条轨道。用 `start` 和 `end`（从 0 到 1）把 `TimelineBar` 放到轨道上，并给每个条加 `aria-label` 和 `title`，比如「读取文件，1.2 秒」。标签为空、带 `TimelineTick` 的泳道就是时间轴。
+
+条的 `variant` 标明它的类型或结果；`live` 表示仍在进行的时间段。把 `--timeline-width` 设为比卡片更宽的值（比如 `60rem`），泳道就能在标签下方横向滚动。在卡片里，把 `--timeline-surface` 设为 `var(--card)`，让标签和卡片一致。
+
+<ComponentPreview name="timeline-lanes" />
+
+## API 参考 \{#api-reference\}
+
+### Timeline
+
+一个 `<ol>`。`TimelineItem` 是其中的 `<li>`，`TimelineTime` 是 `<time>`；其他部件都是 `<div>`。每个部件都接受对应元素的 props。
+
+### TimelineBar
+
+| Prop         | 类型                                                                                       | 默认值     | 说明                            |
+| ------------ | ------------------------------------------------------------------------------------------ | ----------- | -------------------------------------- |
+| `start`      | `number`                                                                                   | -           | 时间段的起点，从 0 到 1。    |
+| `end`        | `number`                                                                                   | -           | 终点，从 0 到 1。            |
+| `variant`    | `"default" \| "secondary" \| "success" \| "warning" \| "destructive" \| "live"`            | `"default"` | 条的颜色。                       |
+| `aria-label` | `string`                                                                                   | -           | 给屏幕阅读器说明这个时间段是什么。 |
+
+它也接受 `<div>` 的 props，比如 `title`。
+
+### TimelineTick
+
+| Prop | 类型     | 默认值 | 说明                         |
+| ---- | -------- | ------- | ----------------------------------- |
+| `at` | `number` | -       | 刻度的位置，从 0 到 1。   |
+
+### TimelineLanes, TimelineLane, TimelineLaneLabel, TimelineLaneTrack
+
+各自接受 `<div>` 的 props。
