@@ -4,6 +4,7 @@ import { LanguagesIcon, MenuIcon, MoonIcon, SearchIcon, SunIcon } from "lucide-r
 import {
   Button,
   buttonVariants,
+  Command,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -22,7 +23,9 @@ import {
   cn,
 } from "@prismshadow/penguin-kit"
 
-import { blocks } from "./blocks"
+import { blocks, categoryTitles } from "./blocks"
+import { chartTypes } from "./chart-types"
+import { componentZh } from "./component-zh"
 import { DocsNav } from "./docs-sidebar"
 import { designPages, designRoute } from "./design-pages"
 import { DesignNav } from "./design-sidebar"
@@ -34,6 +37,23 @@ import { strings } from "./strings"
 /** The official PenguinHarness mark (the same file the app and the docs ship as public/penguin-logo.svg). */
 export function Logo({ className }: { className?: string }) {
   return <img src="/penguin-logo.svg" alt="" aria-hidden className={cn("size-5 rounded-[5px]", className)} />
+}
+
+/**
+ * The search menu's ranking. Items match on their names (keywords, both languages), never on the
+ * value, which is only an id: a fuzzy match over "pattern …" let "area" find every pattern. Every
+ * word typed must appear in a name; a name that starts with the query ranks first, then a word
+ * that starts with it, then any other place.
+ */
+function searchScore(_value: string, search: string, keywords?: string[]) {
+  const q = search.trim().toLowerCase()
+  if (!q) return 1
+  const names = (keywords ?? []).map((k) => k.toLowerCase()).filter(Boolean)
+  const all = names.join(" ")
+  if (!q.split(/\s+/).every((w) => all.includes(w))) return 0
+  if (names.some((n) => n.startsWith(q))) return 1
+  if (names.some((n) => n.includes(` ${q}`))) return 0.8
+  return 0.5
 }
 
 function SearchCommand() {
@@ -78,6 +98,7 @@ function SearchCommand() {
         <Kbd aria-hidden className="bg-background ml-auto hidden sm:inline-flex">⌘K</Kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title={t.search}>
+        <Command filter={searchScore}>
         <CommandInput placeholder={t.search} />
         <CommandList>
           <CommandEmpty>{t.searchEmpty}</CommandEmpty>
@@ -86,7 +107,8 @@ function SearchCommand() {
               // Show the title the sidebar shows; index both, so either language finds the page.
               <CommandItem
                 key={d.slug}
-                value={`doc ${d.title} ${d.titleZh ?? ""}`}
+                value={`doc:${d.slug}`}
+                keywords={[d.title, d.titleZh ?? ""]}
                 onSelect={() => go(d.slug === "index" ? "/docs" : `/docs/${d.slug}`)}
               >
                 {lang === "zh" ? (d.titleZh ?? d.title) : d.title}
@@ -95,17 +117,17 @@ function SearchCommand() {
           </CommandGroup>
           <CommandGroup heading={t.designGroup}>
             {designPages.map((p) => (
-              <CommandItem key={p.slug} value={`design ${p.title.en} ${p.title.zh}`} onSelect={() => go(designRoute(p.slug))}>
+              <CommandItem key={p.slug} value={`design:${p.slug}`} keywords={[p.title.en, p.title.zh]} onSelect={() => go(designRoute(p.slug))}>
                 {p.title[lang]}
               </CommandItem>
             ))}
           </CommandGroup>
           <CommandGroup heading={t.nav.patterns}>
-            <CommandItem value="pattern overview patterns 模式" onSelect={() => go("/patterns")}>
+            <CommandItem value="pattern:overview" keywords={["Patterns", "模式", t.patternsOverview]} onSelect={() => go("/patterns")}>
               {t.nav.patterns}: {t.patternsOverview}
             </CommandItem>
             {patterns.map((p) => (
-              <CommandItem key={p.slug} value={`pattern ${p.title} ${p.titleZh ?? ""}`} onSelect={() => go(`/patterns/${p.slug}`)}>
+              <CommandItem key={p.slug} value={`pattern:${p.slug}`} keywords={[p.title, p.titleZh ?? ""]} onSelect={() => go(`/patterns/${p.slug}`)}>
                 {patternTitle(p, lang)}
               </CommandItem>
             ))}
@@ -114,28 +136,48 @@ function SearchCommand() {
             {mainNav(lang)
               .filter((n) => !n.to.startsWith("/docs") && n.to !== "/design" && n.to !== "/patterns")
               .map((n) => (
-                <CommandItem key={n.to} value={`page ${n.label} ${n.to}`} onSelect={() => go(n.to)}>
+                <CommandItem key={n.to} value={`page:${n.to}`} keywords={[n.label, ...Object.values(strings).map((s) => s.nav[n.key])]} onSelect={() => go(n.to)}>
                   {n.label}
                 </CommandItem>
               ))}
-            {blocks.map((b) => (
-              <CommandItem key={b.name} value={`block ${b.name} ${b.meta.description.en}`} onSelect={() => go(`/blocks/${b.meta.category}#${b.name}`)}>
-                {t.nav.blocks}: {b.name}
-              </CommandItem>
-            ))}
           </CommandGroup>
           <CommandGroup heading={t.componentsGroup}>
             {components.map((c) => (
+              // The name is API and stays English; the Chinese word is indexed too, and shown beside
+              // it in Chinese (DESIGN.md R13), so 对话框 finds Dialog.
               <CommandItem
                 key={c.slug}
-                value={`component ${c.title}`}
+                value={`component:${c.slug}`}
+                keywords={[c.title, componentZh[c.slug] ?? ""]}
                 onSelect={() => go(`/docs/components/${c.slug}`)}
               >
                 {c.title}
+                {lang === "zh" && componentZh[c.slug] ? <span className="text-muted-foreground">{componentZh[c.slug]}</span> : null}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+          {/* Blocks by what they show, in the page language; both languages are indexed. */}
+          <CommandGroup heading={t.nav.blocks}>
+            {blocks.map((b) => (
+              <CommandItem
+                key={b.name}
+                value={`block:${b.name}`}
+                keywords={[b.meta.description.en, b.meta.description.zh, categoryTitles[b.meta.category].en, categoryTitles[b.meta.category].zh]}
+                onSelect={() => go(`/blocks/${b.meta.category}#${b.name}`)}
+              >
+                {b.meta.description[lang]}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+          <CommandGroup heading={t.nav.charts}>
+            {chartTypes.map((c) => (
+              <CommandItem key={c.id} value={`chart:${c.id}`} keywords={[c.label.en, c.label.zh]} onSelect={() => go(`/charts/${c.id}`)}>
+                {c.label[lang]}
               </CommandItem>
             ))}
           </CommandGroup>
         </CommandList>
+        </Command>
       </CommandDialog>
     </>
   )
@@ -147,15 +189,15 @@ export const GITHUB_URL = "https://github.com/mizorewww/penguin-harness"
  * The header's links, in ui.shadcn.com's order, with the kit's Design section last. Patterns, when
  * it lands, goes between Components and Blocks. Colors, tokens and motion are pages of Design.
  */
-export function mainNav(lang: "en" | "zh") {
+export function mainNav(lang: "en" | "zh"): { to: string; key: keyof (typeof strings)["en"]["nav"]; label: string }[] {
   const t = strings[lang]
   return [
-    { to: "/docs", label: t.nav.docs },
-    { to: "/docs/components", label: t.nav.components },
-    { to: "/patterns", label: t.nav.patterns },
-    { to: "/blocks", label: t.nav.blocks },
-    { to: "/charts", label: t.nav.charts },
-    { to: "/design", label: t.nav.design },
+    { to: "/docs", key: "docs", label: t.nav.docs },
+    { to: "/docs/components", key: "components", label: t.nav.components },
+    { to: "/patterns", key: "patterns", label: t.nav.patterns },
+    { to: "/blocks", key: "blocks", label: t.nav.blocks },
+    { to: "/charts", key: "charts", label: t.nav.charts },
+    { to: "/design", key: "design", label: t.nav.design },
   ]
 }
 

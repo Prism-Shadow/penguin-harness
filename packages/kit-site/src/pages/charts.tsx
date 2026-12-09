@@ -30,6 +30,7 @@ import {
 
 import { NotFound } from "../site/not-found"
 import { PageHero } from "../site/page-hero"
+import { chartTypes } from "../site/chart-types"
 import { CodeView } from "../site/code"
 import { usePrefs, type Lang } from "../site/prefs"
 
@@ -65,17 +66,18 @@ const charts = Object.entries(modules)
   // The plain chart of each type leads its grid, as on ui.shadcn.com; the variants follow by name.
   .sort((a, b) => Number(isPlain(b.name)) - Number(isPlain(a.name)) || a.name.localeCompare(b.name))
 
-const TYPES: { id: string; icon: LucideIcon; label: Record<Lang, string>; one: Record<Lang, string> }[] = [
-  { id: "area", icon: AreaChartIcon, label: { en: "Area charts", zh: "面积图" }, one: { en: "Area chart", zh: "面积图" } },
-  { id: "bar", icon: BarChart3Icon, label: { en: "Bar charts", zh: "柱状图" }, one: { en: "Bar chart", zh: "柱状图" } },
-  { id: "line", icon: LineChartIcon, label: { en: "Line charts", zh: "折线图" }, one: { en: "Line chart", zh: "折线图" } },
-  { id: "pie", icon: PieChartIcon, label: { en: "Pie charts", zh: "饼图" }, one: { en: "Pie chart", zh: "饼图" } },
-  { id: "radar", icon: RadarIcon, label: { en: "Radar charts", zh: "雷达图" }, one: { en: "Radar chart", zh: "雷达图" } },
-  { id: "radial", icon: PieChartIcon, label: { en: "Radial charts", zh: "径向图" }, one: { en: "Radial chart", zh: "径向图" } },
-  { id: "scatter", icon: ChartScatterIcon, label: { en: "Scatter charts", zh: "散点图" }, one: { en: "Scatter chart", zh: "散点图" } },
-  { id: "sparkline", icon: ActivityIcon, label: { en: "Sparklines", zh: "迷你图" }, one: { en: "Sparkline", zh: "迷你图" } },
-  { id: "tooltip", icon: MessageSquareTextIcon, label: { en: "Tooltips", zh: "提示框" }, one: { en: "Tooltip", zh: "提示框" } },
-]
+const icons: Record<string, LucideIcon> = {
+  area: AreaChartIcon,
+  bar: BarChart3Icon,
+  line: LineChartIcon,
+  pie: PieChartIcon,
+  radar: RadarIcon,
+  radial: PieChartIcon,
+  scatter: ChartScatterIcon,
+  sparkline: ActivityIcon,
+  tooltip: MessageSquareTextIcon,
+}
+const TYPES = chartTypes.map((x) => ({ ...x, icon: icons[x.id] }))
 
 const STRINGS = {
   en: {
