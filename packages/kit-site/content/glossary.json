@@ -845,7 +845,7 @@
         "项目"
       ],
       "forbidden": [],
-      "notes": "PenguinHarness's Project stays English. In generic kit demos (a code project) 项目 is fine.",
+      "notes": "PenguinHarness's Project stays English. In generic kit demos (a code project) 项目 is fine; that includes the project scope of a permission rule in kit docs and patterns (在本项目中始终允许, 所有项目), which is the code project the agent works in.",
       "status": "approved",
       "original": {
         "agrees": "n/a",

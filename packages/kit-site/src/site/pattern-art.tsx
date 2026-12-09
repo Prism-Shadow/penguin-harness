@@ -108,7 +108,7 @@ const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 dar
 // (DESIGN.md §Elevation allows it for scaled-down pictures only).
 const scrim = "bg-black/25 dark:bg-black/65 absolute inset-0"
 // A sheet's picture is about the page beside it, so its scrim stays light (DESIGN.md §Elevation).
-const sheetScrim = "bg-overlay dark:bg-black/30 absolute inset-0"
+const sheetScrim = "bg-overlay dark:bg-black/45 absolute inset-0"
 
 /* -------------------------------------------------------------------------------------------- */
 /* Surfaces                                                                                      */
@@ -253,12 +253,15 @@ function SurfacesHero() {
         <span className="bg-border h-px flex-1" />
         <span>{t("Takes over the page", "完全占据页面")}</span>
       </div>
-      {/* The stage follows the scene shown; the switcher above it stays put. */}
+      {/* Every scene sits in one grid cell, centred in the height of the tallest, so a switch moves
+          nothing on the page (DESIGN.md §Density and spacing). */}
       <div className="grid w-full max-w-md">
         {surfaces.map((s) => (
           <div
             key={s.id}
-            className={cn("col-start-1 row-start-1 flex items-start", s.id !== id && "hidden")}
+            className={cn("col-start-1 row-start-1 flex items-center", s.id !== id && "invisible")}
+            inert={s.id !== id}
+            aria-hidden={s.id !== id || undefined}
           >
             {scenes[s.id]}
           </div>
@@ -689,7 +692,9 @@ function ApprovalHero() {
   const stage = (id: ApprovalState, node: React.ReactNode) => (
     <div
       key={id}
-      className={cn("col-start-1 row-start-1 flex flex-col gap-3", id !== state && "hidden")}
+      className={cn("col-start-1 row-start-1 flex flex-col justify-center gap-3", id !== state && "invisible")}
+      inert={id !== state}
+      aria-hidden={id !== state || undefined}
     >
       {node}
     </div>
@@ -703,7 +708,8 @@ function ApprovalHero() {
           </SegmentedItem>
         ))}
       </Segmented>
-      {/* The stage follows the state shown; the switcher above it stays put (DESIGN.md §Density and spacing). */}
+      {/* Every state sits in one grid cell, centred in the height of the tallest, so a switch moves
+          nothing on the page (DESIGN.md §Density and spacing). */}
       <div className="grid w-full max-w-md pl-8 sm:pl-0">
         {stage("waiting", (
           <>
@@ -865,7 +871,7 @@ function ApprovalThumb() {
         <ShieldAlertIcon aria-hidden="true" className="text-warning size-3" />
         <Line className="w-3/4" />
       </span>
-      <span className="bg-code flex h-5 items-center rounded-md px-2">
+      <span className="bg-code ring-foreground/10 flex h-5 items-center rounded-md px-2 ring-1">
         <span className="bg-muted-foreground/40 block h-1.5 w-2/3 rounded-full" />
       </span>
       <span className="flex flex-col gap-1">

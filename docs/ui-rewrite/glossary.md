@@ -65,7 +65,7 @@ Status:
 | theme pack | **主题包** | noun | — |  | approved (P1) |
 | safe mode (rescue) | **安全模式** | noun. The rescue surface itself has no user-facing name: its title is 界面出错了 | — | Rescue mode is 安全模式; “rescue” is only an internal name. | approved (P1) |
 | skill | **技能** | noun | — | Docs prose keeps “Skill”; UI says 技能. | approved (P1) |
-| project | **Project** | noun (PenguinHarness's tenant unit); keep English | — | PenguinHarness's Project stays English. In generic kit demos (a code project) 项目 is fine. | approved (P1) |
+| project | **Project** | noun (PenguinHarness's tenant unit); keep English | — | PenguinHarness's Project stays English. In generic kit demos (a code project) 项目 is fine; that includes the project scope of a permission rule in kit docs and patterns (在本项目中始终允许, 所有项目), which is the code project the agent works in. | approved (P1) |
 | task | **任务** | noun. Docs prose keeps “Task” for one agent turn | — |  | approved (P1) |
 | trace | **Trace** | noun; keep English. An imported .jsonl file is a Trace 文件 | 轨迹 (anywhere); 追踪 |  | approved (P1) |
 | provider | **Provider** | noun (a model provider); keep English | 供应商 / 服务商 / 厂商 / 提供商 | The original is split four ways, so the English stays. | approved (P1) |
