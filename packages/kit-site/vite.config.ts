@@ -55,6 +55,34 @@ function rehypeHeadingIds() {
   };
 }
 
+/**
+ * Keeps a quoted label (「归档」) on one line: a line break inside the corner brackets splits the
+ * name the reader is looking for. Code is left alone.
+ */
+function rehypeKeepQuotes() {
+  return (tree: HastNode) => {
+    const walk = (n: HastNode) => {
+      if (n.type === "element" && (n.tagName === "code" || n.tagName === "pre")) return;
+      if (!n.children) return;
+      n.children = n.children.flatMap((c): HastNode[] => {
+        if (c.type !== "text" || !c.value?.includes("「")) {
+          walk(c);
+          return [c];
+        }
+        return c.value
+          .split(/(「[^」\n]{1,16}」)/)
+          .filter(Boolean)
+          .map((part) =>
+            /^「.*」$/.test(part)
+              ? { type: "element", tagName: "span", properties: { className: ["whitespace-nowrap"] }, children: [{ type: "text", value: part }] }
+              : { type: "text", value: part }
+          );
+      });
+    };
+    walk(tree);
+  };
+}
+
 /** Keeps a code fence's `title="…"` (```json title="package.json") as data-title on its <pre>. */
 function rehypeFenceTitle() {
   return (tree: HastNode) => {
@@ -160,7 +188,7 @@ export default defineConfig({
         // Only .mdx is a page: a .md file (DESIGN.md?raw) is imported as text.
         include: /\.mdx$/,
         remarkPlugins: [remarkGfm, remarkFrontmatter, [remarkMdxFrontmatter, { name: "frontmatter" }]],
-        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle],
+        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes],
         providerImportSource: undefined,
       }),
     },

@@ -134,7 +134,8 @@ export function Palette() {
             </h3>
             {f.note ? <p className="text-muted-foreground mt-1 text-sm leading-normal text-pretty">{f.note[lang]}</p> : null}
           </div>
-          <div className="grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-5">
+          {/* A row per swatch on a phone, so a name never breaks; five a row from 640px. */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-5 sm:gap-x-2 sm:gap-y-5">
             {groupByValue(f.tokens, values).map(({ token, aliases }) => (
               <Swatch
                 key={token}
@@ -188,7 +189,7 @@ function Swatch({
   return (
     <button
       type="button"
-      className="group/swatch focus-visible:ring-ring focus-visible:ring-offset-background flex min-w-0 flex-col gap-2 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+      className="group/swatch focus-visible:ring-ring focus-visible:ring-offset-background flex min-w-0 items-center gap-3 rounded-xl text-left sm:flex-col sm:items-stretch sm:gap-2 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
       onClick={async () => {
         await navigator.clipboard.writeText(text)
         setCopied(true)
@@ -200,15 +201,15 @@ function Swatch({
     >
       <span
         className={cn(
-          "relative flex aspect-[3/4] w-full items-end justify-end rounded-xl p-2",
+          "relative flex size-10 shrink-0 items-end justify-end rounded-lg p-2 sm:aspect-[3/4] sm:size-auto sm:w-full sm:rounded-xl",
           // A translucent token is shown over a checker of the canvas and ink, so its alpha reads.
           (token === "border" || token === "input" || token === "input-fill") &&
             "bg-[repeating-conic-gradient(var(--background)_0_25%,var(--muted)_0_50%)] bg-[length:12px_12px]"
         )}
       >
-        <span className="absolute inset-0 rounded-xl" style={{ background: `var(--${token})` }} />
+        <span className="absolute inset-0 rounded-[inherit]" style={{ background: `var(--${token})` }} />
         {/* The hairline sits above the fill, so a swatch the color of the page still has an edge. */}
-        <span className="absolute inset-0 rounded-xl shadow-[inset_0_0_0_1px_var(--border)]" />
+        <span className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_var(--border)]" />
         {copied ? (
           <span className="bg-background text-foreground relative flex size-6 items-center justify-center rounded-md shadow-sm">
             <CheckIcon className="size-3.5" />

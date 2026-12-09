@@ -1,5 +1,4 @@
 import * as React from "react"
-import { XIcon } from "lucide-react"
 import { Badge, Empty, EmptyDescription, EmptyHeader, EmptyTitle, SearchInput } from "@prismshadow/penguin-kit"
 
 import glossary from "../../content/glossary.json"
@@ -25,7 +24,8 @@ const copy = {
     placeholder: "Search in English or Chinese…",
     status: { approved: "Approved", pending: "Pending", proposed: "Proposed" } as Record<Status, string>,
     count: (n: number, of: number) => (n === of ? `${of} terms` : `${n} of ${of} terms`),
-    not: "Not",
+    term: "Term",
+    not: "Don't use",
     anywhere: "(in any sense)",
     emptyTitle: "No term matches",
     emptyBody: "Try the other language.",
@@ -35,7 +35,8 @@ const copy = {
     placeholder: "用英文或中文搜索…",
     status: { approved: "已确定", pending: "待定", proposed: "提议" } as Record<Status, string>,
     count: (n: number, of: number) => (n === of ? `共 ${of} 个术语` : `${of} 个术语中的 ${n} 个`),
-    not: "不用",
+    term: "术语",
+    not: "不要用",
     anywhere: "（任何语境）",
     emptyTitle: "没有匹配的术语",
     emptyBody: "试试另一种语言。",
@@ -52,12 +53,12 @@ const cjk = /[\u3400-\u9fff]/
  */
 const zhQualifier: Record<string, string> = {
   "对话 / 聊天 for a session": "指会话时",
-  "代理 for an agent (代理 is also “proxy”)": "指 Agent 时（代理 也指 proxy）",
+  "代理 for an agent (代理 is also “proxy”)": "指 Agent 时（「代理」也指网络代理）",
   "审批 on a button": "用在按钮上时",
   "上下文长度 (only for a model's context length)": "（只用于模型的上下文长度）",
-  "令牌 (auth tokens only)": "（只用于访问令牌）",
-  "令牌 for a design token (auth tokens only)": "指设计 Token 时（令牌 只用于访问令牌）",
-  "bare 提示 (means hint)": "单独使用时（提示 的意思是 hint）",
+  "令牌 (auth tokens only)": "（「令牌」只用于访问令牌）",
+  "令牌 for a design token (auth tokens only)": "指设计 Token 时（「令牌」只用于访问令牌）",
+  "bare 提示 (means hint)": "单独使用时（「提示」指操作提示）",
   "执行 for a run (allowed when the English says execute, or the object is a command or action)":
     "指运行时（英文是 execute，或对象是命令、操作时可以用）",
   "计划 / 方案 for a billing plan": "指套餐时",
@@ -66,12 +67,13 @@ const zhQualifier: Record<string, string> = {
   "程序坞 (the macOS Dock)": "（指 macOS 的程序坞）",
 }
 
-/** "allow-all / read-only / deny-all": each name stays whole, and a line breaks only before a slash. */
+/** "allow-all / read-only / deny-all": each name stays whole, and a line breaks only after a slash. */
 function Names({ value }: { value: string }) {
-  return value.split(" / ").map((part, i) => (
+  const parts = value.split(" / ")
+  return parts.map((part, i) => (
     <React.Fragment key={part}>
       {i ? " " : null}
-      <span className="whitespace-nowrap">{i ? `/ ${part}` : part}</span>
+      <span className="whitespace-nowrap">{i < parts.length - 1 ? `${part} /` : part}</span>
     </React.Fragment>
   ))
 }
@@ -102,8 +104,8 @@ export function splitForbidden(label: string): { words: string[]; qualifier: str
 
 /**
  * The Terminology page's list, from content/glossary.json: each term's English and Chinese, the
- * Chinese variants the copy check rejects (struck through; the English that qualifies them stays
- * plain, and the Chinese page leaves it out), and a badge on a term that is not approved yet. What
+ * Chinese variants the copy check rejects (struck through and muted under one "Don't use" header;
+ * the condition that qualifies them stays plain, in the page's language), and a badge on a term that is not approved yet. What
  * a term means and the notes behind it are in the page's `.md`. A search box matches either
  * language and the rejected variants.
  */
@@ -124,6 +126,10 @@ export function Glossary() {
       </p>
       {shown.length ? (
         <ul className="border-t">
+          <li aria-hidden className="text-muted-foreground hidden gap-x-6 border-b py-2 text-xs font-medium sm:grid sm:grid-cols-[11rem_minmax(0,1fr)]">
+            <span>{t.term}</span>
+            <span>{t.not}</span>
+          </li>
           {shown.map((term) => (
             <li key={term.id} id={`term-${term.id}`} className="grid gap-x-6 gap-y-1.5 border-b py-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
               <div className="flex min-w-0 flex-col">
@@ -142,7 +148,7 @@ export function Glossary() {
               </div>
               {term.forbidden?.length ? (
                 <div className="flex min-w-0 flex-col gap-1 text-sm leading-relaxed sm:pt-0.5">
-                  <span className="text-muted-foreground">{t.not}</span>
+                  <span className="sr-only">{t.not}</span>
                   <ul className="flex flex-col gap-1">
                     {term.forbidden.map((f) => {
                       const split = splitForbidden(f.label)
@@ -151,12 +157,9 @@ export function Glossary() {
                       return (
                         <li key={f.label} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                           {words.map((w) => (
-                            <span key={w} className="inline-flex items-baseline gap-1">
-                              <XIcon aria-hidden className="text-destructive size-3.5 shrink-0 translate-y-0.5" />
-                              <del lang="zh-CN" className="decoration-1">
-                                {w}
-                              </del>
-                            </span>
+                            <del key={w} lang="zh-CN" className="text-muted-foreground decoration-1">
+                              {w}
+                            </del>
                           ))}
                           {qualifier ? (
                             <span lang={lang === "zh" ? "zh-CN" : "en"} className="text-muted-foreground">

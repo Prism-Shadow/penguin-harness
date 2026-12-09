@@ -9,7 +9,7 @@ import { hasZhDesignPage } from "./registry"
 const label: Record<string, { en: string; zh: string }> = {
   index: { en: "Every page, as Markdown: ", zh: "全部页面的 Markdown：" },
   terminology: { en: "The full list: ", zh: "完整列表：" },
-  tokens: { en: "Every token: ", zh: "全部 Token：" },
+  tokens: { en: "Every token: ", zh: "每个 Token（英文）：" },
 }
 
 /**
