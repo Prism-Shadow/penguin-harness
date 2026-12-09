@@ -53,6 +53,21 @@ function rehypeHeadingIds() {
   };
 }
 
+/** Keeps a code fence's `title="…"` (```json title="package.json") as data-title on its <pre>. */
+function rehypeFenceTitle() {
+  return (tree: HastNode) => {
+    const walk = (n: HastNode) => {
+      if (n.type === "element" && n.tagName === "pre") {
+        const code = n.children?.find((c) => c.type === "element" && c.tagName === "code") as (HastNode & { data?: { meta?: string } }) | undefined;
+        const title = code?.data?.meta?.match(/title="([^"]*)"/)?.[1];
+        if (title) n.properties = { ...n.properties, dataTitle: title };
+      }
+      n.children?.forEach(walk);
+    };
+    walk(tree);
+  };
+}
+
 /**
  * The machine-readable docs (scripts/lib/agent-docs.mjs): /llms.txt, /llms-full.txt, a `.md` variant
  * of every docs page, the kit skill at /skills.md (its folder at /skills/), and a 404 for any other
@@ -114,7 +129,7 @@ export default defineConfig({
       enforce: "pre",
       ...mdx({
         remarkPlugins: [remarkGfm, remarkFrontmatter, [remarkMdxFrontmatter, { name: "frontmatter" }]],
-        rehypePlugins: [rehypeHeadingIds],
+        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle],
         providerImportSource: undefined,
       }),
     },

@@ -33,10 +33,10 @@ function heading(level: 2 | 3) {
   }
 }
 
-function Pre({ children }: React.ComponentProps<"pre">) {
+function Pre({ children, ...props }: React.ComponentProps<"pre"> & { "data-title"?: string }) {
   const child = React.Children.only(children) as React.ReactElement<{ className?: string; children?: string }>
   const lang = /language-(\w+)/.exec(child.props.className ?? "")?.[1] ?? "tsx"
-  return <CodeView code={String(child.props.children ?? "")} lang={lang} className="my-4" />
+  return <CodeView code={String(child.props.children ?? "")} lang={lang} title={props["data-title"]} className="my-4" />
 }
 
 function Anchor({ href = "", children, ...props }: React.ComponentProps<"a">) {
@@ -77,10 +77,24 @@ function Step({ children }: { children?: React.ReactNode }) {
   return <h3 className="kit-step">{children}</h3>
 }
 
+/**
+ * A docs table. One with three or more columns stacks on a phone: each row becomes a block and
+ * each cell is labelled with its column's header (data-label, read from the header row), so the
+ * third column (often the answer, "Write instead") is never off-screen behind a sideways scroll.
+ */
 function Table(props: React.ComponentProps<"table">) {
   const ref = useScrollFocusable<HTMLDivElement>()
+  const [stack, setStack] = React.useState(false)
+  React.useLayoutEffect(() => {
+    const table = ref.current?.querySelector("table")
+    if (!table) return
+    const labels = [...table.querySelectorAll("thead th")].map((th) => th.textContent ?? "")
+    setStack(labels.length >= 3)
+    for (const row of table.querySelectorAll("tbody tr"))
+      [...row.children].forEach((cell, i) => labels[i] && cell.setAttribute("data-label", labels[i]))
+  }, [ref, props.children])
   return (
-    <div ref={ref} className="kit-table-wrap">
+    <div ref={ref} className="kit-table-wrap" data-stack={stack || undefined}>
       <table {...props} />
     </div>
   )

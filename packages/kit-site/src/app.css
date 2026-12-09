@@ -9,6 +9,11 @@
   .kit-prose {
     @apply text-[15px] leading-7;
   }
+  /* No one-character last line (a lone "。" or "辑。" at 390): prose and the page's description
+     wrap with text-wrap: pretty. */
+  .kit-prose :is(p, li, blockquote) {
+    text-wrap: pretty;
+  }
   .kit-prose-body > p,
   .kit-prose-body > ul,
   .kit-prose-body > ol {
@@ -80,6 +85,38 @@
   .kit-table-wrap tr:last-child td {
     @apply border-b-0;
   }
+  /* Below sm a table of three or more columns stacks (mdx-components.tsx, Table): a row is a block,
+     each cell under its column's name. */
+  @media (width < 40rem) {
+    .kit-table-wrap[data-stack] {
+      @apply overflow-visible;
+    }
+    .kit-table-wrap[data-stack] :is(table, tbody, tr, td) {
+      display: block;
+    }
+    .kit-table-wrap[data-stack] thead {
+      @apply sr-only;
+    }
+    .kit-table-wrap[data-stack] tr {
+      @apply border-b px-3 py-2;
+    }
+    .kit-table-wrap[data-stack] tr:last-child {
+      @apply border-b-0;
+    }
+    .kit-table-wrap[data-stack] td {
+      @apply border-0 px-0 py-1;
+    }
+    .kit-table-wrap[data-stack] td::before,
+    .kit-table-wrap[data-stack] td:not(:empty, :has(> code:only-child))::before {
+      content: attr(data-label);
+      display: block;
+      width: auto;
+      @apply text-muted-foreground text-xs font-medium;
+    }
+    .kit-table-wrap[data-stack] td:empty {
+      display: none;
+    }
+  }
 
   /* The stage is the canvas, so a demo's Card keeps its sheet against it. With its source under
      it (ui.shadcn.com's preview), the frame draws the one border round both. */
@@ -100,7 +137,17 @@
   }
 
   .kit-code-plain {
-    @apply bg-code text-code-foreground max-h-[32rem] overflow-auto rounded-xl border p-4 font-mono text-[13px] leading-6;
+    @apply bg-code text-code-foreground max-h-[32rem] overflow-auto rounded-xl border p-4 pr-12 font-mono text-[13px] leading-6;
+  }
+  /* A fence with title="file": the name on a bar over the code, one border round both. */
+  .kit-code-title {
+    @apply bg-code text-muted-foreground rounded-t-xl border border-b-0 px-4 pt-2.5 pb-0 font-mono text-xs;
+  }
+  .kit-code-titled .kit-code-plain {
+    @apply rounded-t-none border-t-0;
+  }
+  .kit-code-titled .kit-code-copy {
+    @apply top-1;
   }
 }
 
