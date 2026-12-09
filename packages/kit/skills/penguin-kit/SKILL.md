@@ -62,7 +62,7 @@ createRoot(document.getElementById("root")!).render(
 ## API conventions
 
 - **Names are shadcn/ui's.** `Dialog`, `DialogTrigger`, `DialogContent`, `DialogHeader`, `DialogTitle`, `DialogDescription`, `DialogFooter`, `DialogClose`. Parts are flat exports, never namespaces (`ToolHeader`, not `Tool.Header`).
-- **Composition, not configuration.** Content is children: a dialog's buttons go in `<DialogFooter>`, a menu's items are `<DropdownMenuItem>` children. Only `Combobox`, `Select` and `DataTable` take data (`items`, `columns`), because shadcn/ui's do.
+- **Composition, not configuration.** Content is children: a dialog's buttons go in `<DialogFooter>`, a menu's items are `<DropdownMenuItem>` children. Only these take data: `Combobox`, `Select` and `DataTable` (`items`, `columns`), because shadcn/ui's do; `LogViewContent` takes `lines: string[]` and no children, because it virtualizes a log of any length; `Markdown` takes its source as a string child and its sources as `citations`.
 - **`render`, never `asChild`.** Base UI composes through the `render` prop. When the rendered element is not a `<button>`, add `nativeButton={false}`.
 
 ```tsx
