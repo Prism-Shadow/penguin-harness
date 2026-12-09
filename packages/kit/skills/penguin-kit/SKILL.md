@@ -352,6 +352,8 @@ Reference: [references/chat.md](references/chat.md)
 - **Context** ([context](references/chat.md#context)): How full the model's context window is, as a small ring that opens a breakdown.
 - **Model Selector** ([model-selector](references/chat.md#model-selector)): A trigger showing the chosen model and a searchable list of models grouped by provider.
 - **Subagent Chip** ([subagent-chip](references/chat.md#subagent-chip)): The row a spawned subagent leaves in its parent's conversation, with its status.
+- **Subagent Tree** ([subagent-tree](references/chat.md#subagent-tree)): Every agent in a run and who started whom, with each one’s status and cost.
+- **Compaction** ([compaction](references/chat.md#compaction)): The line a compaction leaves in the conversation, opening to what was kept and what was dropped.
 - **Changes** ([changes](references/chat.md#changes)): The card that lists the files a task touched, with what changed in each.
 - **Chat Header** ([chat-header](references/chat.md#chat-header)): The bar over a conversation, with what it is on one side and its actions on the other.
 
