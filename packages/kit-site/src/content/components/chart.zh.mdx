@@ -1,0 +1,568 @@
+---
+title: Chart
+description: Charts built on Recharts, styled by the kit.
+descriptionZh: "基于 Recharts、由组件库统一样式的图表。"
+base: base
+component: true
+---
+
+{/* en: sha256:48cc77858d36 */}
+
+<ComponentPreview
+  name="chart-demo"
+  className="theme-blue [&_.preview]:h-auto [&_.preview]:p-0 [&_.preview]:lg:min-h-[404px] [&_.preview>div]:w-full [&_.preview>div]:border-none [&_.preview>div]:shadow-none"
+  hideCode
+/>
+
+组件库为 [Recharts](https://recharts.org/) v3 加上了容器、工具提示和图例。
+
+## 组件 \{#component\}
+
+图表用 Recharts 自己的组件搭建，只在需要的地方加上组件库的部件，比如 `ChartTooltip`。
+
+```tsx showLineNumbers /ChartContainer/ /ChartTooltipContent/
+import { Bar, BarChart } from "recharts"
+
+import {
+  type ChartConfig,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "@prismshadow/penguin-kit"
+
+const data = [
+  { month: "January", value: 186 },
+  { month: "February", value: 305 },
+]
+
+const config = {
+  value: { label: "Visitors", color: "var(--chart-1)" },
+} satisfies ChartConfig
+
+export function MyChart() {
+  return (
+    <ChartContainer config={config}>
+      <BarChart data={data}>
+        <Bar isAnimationActive={false} dataKey="value" />
+        <ChartTooltip content={<ChartTooltipContent />} />
+      </BarChart>
+    </ChartContainer>
+  )
+}
+```
+
+组件库没有封装 Recharts，所以 Recharts 的文档可以直接照用。
+
+像这里的示例一样，给每个系列传入 `isAnimationActive={false}`，页面加载时图表就不会有入场动画。要给某个系列的数据更新加动画，就为它保留动画，并设置 `animationDuration={200}` 和 `animationEasing="ease-out"`；它在加载时也会有入场动画。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+按组件库使用的版本添加 Recharts，让你的图表和组件库的工具提示、图例共用一份：
+
+```bash
+pnpm add recharts@3.8.0
+```
+
+## 第一个图表 \{#your-first-chart\}
+
+我们来搭第一个图表：一个柱状图，加上网格、坐标轴、工具提示和图例。
+
+<Steps>
+
+<Step>先定义数据</Step>
+
+下面的数据是每个月的桌面端和移动端用户数。
+
+<Callout className="mt-4">
+
+**注意：**数据可以是任何结构，不必和下面的数据结构一样。用 `dataKey` 属性把数据映射到图表上。
+
+</Callout>
+
+```tsx title="components/example-chart.tsx" showLineNumbers
+const chartData = [
+  { month: "January", desktop: 186, mobile: 80 },
+  { month: "February", desktop: 305, mobile: 200 },
+  { month: "March", desktop: 237, mobile: 120 },
+  { month: "April", desktop: 73, mobile: 190 },
+  { month: "May", desktop: 209, mobile: 130 },
+  { month: "June", desktop: 214, mobile: 140 },
+]
+```
+
+<Step>定义图表配置</Step>
+
+图表配置存放图表的设置。给人看的字符串放在这里，比如标签、图标，以及用于主题的颜色 Token。
+
+```tsx title="components/example-chart.tsx" showLineNumbers
+import { type ChartConfig } from "@prismshadow/penguin-kit"
+
+const chartConfig = {
+  desktop: {
+    label: "Desktop",
+    color: "#2563eb",
+  },
+  mobile: {
+    label: "Mobile",
+    color: "#60a5fa",
+  },
+} satisfies ChartConfig
+```
+
+<Step>搭建图表</Step>
+
+现在可以用 Recharts 组件搭建图表了。
+
+<Callout className="mt-4 bg-amber-50 border-amber-200 dark:bg-amber-950/50 dark:border-amber-950">
+
+**重要：**记得给 `ChartContainer` 组件设一个 `min-h-[VALUE]`，图表需要它才能响应尺寸变化。
+
+</Callout>
+
+<ComponentPreview
+  name="chart-example"
+  previewClassName="h-80"
+/>
+
+</Steps>
+
+### 添加网格 \{#add-a-grid\}
+
+给图表加上网格。
+
+<Steps className="mb-0 pt-2">
+
+<Step>导入 `CartesianGrid` 组件。</Step>
+
+```tsx /CartesianGrid/ fragment
+import { Bar, BarChart, CartesianGrid } from "recharts"
+```
+
+<Step>把 `CartesianGrid` 组件加到图表里。</Step>
+
+```tsx showLineNumbers {3} fragment
+<ChartContainer config={chartConfig} className="min-h-[200px] w-full">
+  <BarChart accessibilityLayer data={chartData}>
+    <CartesianGrid vertical={false} />
+    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+  </BarChart>
+</ChartContainer>
+```
+
+<ComponentPreview
+  name="chart-example-grid"
+  previewClassName="h-80"
+/>
+
+</Steps>
+
+### 添加坐标轴 \{#add-an-axis\}
+
+用 `XAxis` 组件给图表加上 x 轴。
+
+<Steps className="mb-0 pt-2">
+
+<Step>导入 `XAxis` 组件。</Step>
+
+```tsx /XAxis/ fragment
+import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
+```
+
+<Step>把 `XAxis` 组件加到图表里。</Step>
+
+```tsx showLineNumbers {4-10} fragment
+<ChartContainer config={chartConfig} className="h-[200px] w-full">
+  <BarChart accessibilityLayer data={chartData}>
+    <CartesianGrid vertical={false} />
+    <XAxis
+      dataKey="month"
+      tickLine={false}
+      tickMargin={10}
+      axisLine={false}
+      tickFormatter={(value) => value.slice(0, 3)}
+    />
+    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+  </BarChart>
+</ChartContainer>
+```
+
+<ComponentPreview
+  name="chart-example-axis"
+  previewClassName="h-80"
+/>
+
+</Steps>
+
+### 添加工具提示 \{#add-tooltip\}
+
+到目前为止只用了 Recharts 的组件，样式由 `ChartContainer` 提供。
+
+要加工具提示，就用组件库的 `ChartTooltip` 和 `ChartTooltipContent`。
+
+<Steps className="mb-0 pt-2">
+
+<Step>导入 `ChartTooltip` 和 `ChartTooltipContent` 组件。</Step>
+
+```tsx
+import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
+```
+
+<Step>把这两个组件加到图表里。</Step>
+
+```tsx showLineNumbers {11} fragment
+<ChartContainer config={chartConfig} className="h-[200px] w-full">
+  <BarChart accessibilityLayer data={chartData}>
+    <CartesianGrid vertical={false} />
+    <XAxis
+      dataKey="month"
+      tickLine={false}
+      tickMargin={10}
+      axisLine={false}
+      tickFormatter={(value) => value.slice(0, 3)}
+    />
+    <ChartTooltip content={<ChartTooltipContent />} />
+    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+  </BarChart>
+</ChartContainer>
+```
+
+<ComponentPreview
+  name="chart-example-tooltip"
+  previewClassName="h-80"
+/>
+
+悬停即可看到工具提示。很简单吧？两个组件，就有了好看的工具提示。
+
+</Steps>
+
+### 添加图例 \{#add-legend\}
+
+图例也一样，用 `ChartLegend` 和 `ChartLegendContent`。
+
+<Steps className="mb-0 pt-2">
+
+<Step>导入 `ChartLegend` 和 `ChartLegendContent` 组件。</Step>
+
+```tsx
+import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
+```
+
+<Step>把这两个组件加到图表里。</Step>
+
+```tsx showLineNumbers {12} fragment
+<ChartContainer config={chartConfig} className="h-[200px] w-full">
+  <BarChart accessibilityLayer data={chartData}>
+    <CartesianGrid vertical={false} />
+    <XAxis
+      dataKey="month"
+      tickLine={false}
+      tickMargin={10}
+      axisLine={false}
+      tickFormatter={(value) => value.slice(0, 3)}
+    />
+    <ChartTooltip content={<ChartTooltipContent />} />
+    <ChartLegend content={<ChartLegendContent />} />
+    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+  </BarChart>
+</ChartContainer>
+```
+
+<ComponentPreview
+  name="chart-example-legend"
+  previewClassName="h-80"
+/>
+
+</Steps>
+
+完成，你已经搭好了第一个图表！接下来可以看：
+
+- [主题和颜色](/docs/components/chart#theming)
+- [工具提示](/docs/components/chart#tooltip)
+- [图例](/docs/components/chart#legend)
+
+## 图表配置 \{#chart-config\}
+
+图表配置用来定义图表的标签、图标和颜色。
+
+它特意与图表数据分开。
+
+这样不同的图表可以共用配置和颜色 Token。数据或颜色 Token 存放在远端、或者格式不同时，它也能单独使用。
+
+```tsx showLineNumbers /ChartConfig/
+import { MonitorIcon } from "lucide-react"
+
+import { type ChartConfig } from "@prismshadow/penguin-kit"
+
+const chartConfig = {
+  desktop: {
+    label: "Desktop",
+    icon: MonitorIcon,
+    // A color like 'hsl(220, 98%, 61%)' or 'var(--color-name)'
+    color: "var(--chart-1)",
+  },
+  mobile: {
+    label: "Mobile",
+    // OR a theme object with 'light' and 'dark' keys (not both)
+    theme: {
+      light: "#2563eb",
+      dark: "#dc2626",
+    },
+  },
+} satisfies ChartConfig
+```
+
+## 主题 \{#theming\}
+
+图表内置主题支持。可以用 CSS 变量（推荐），也可以用任意格式的颜色值，比如 hex、hsl 或 oklch。
+
+### CSS 变量 \{#css-variables\}
+
+<Steps className="mb-0 pt-2">
+
+<Step>在 CSS 文件里定义颜色</Step>
+
+```css title="app/globals.css" showLineNumbers
+@layer base {
+  :root {
+    --chart-1: oklch(0.646 0.222 41.116);
+    --chart-2: oklch(0.6 0.118 184.704);
+  }
+
+  .dark {
+    --chart-1: oklch(0.488 0.243 264.376);
+    --chart-2: oklch(0.696 0.17 162.48);
+  }
+}
+```
+
+<Step>把颜色加到 `chartConfig` 里</Step>
+
+```tsx title="components/example-chart.tsx" showLineNumbers
+const chartConfig = {
+  desktop: {
+    label: "Desktop",
+    color: "var(--chart-1)",
+  },
+  mobile: {
+    label: "Mobile",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig
+```
+
+</Steps>
+
+### hex、hsl 或 oklch \{#hex-hsl-or-oklch\}
+
+也可以直接在图表配置里定义颜色，用你习惯的颜色格式。
+
+```tsx title="components/example-chart.tsx" showLineNumbers
+const chartConfig = {
+  desktop: {
+    label: "Desktop",
+    color: "#2563eb",
+  },
+  mobile: {
+    label: "Mobile",
+    color: "hsl(220, 98%, 61%)",
+  },
+  tablet: {
+    label: "Tablet",
+    color: "oklch(0.5 0.2 240)",
+  },
+  laptop: {
+    label: "Laptop",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig
+```
+
+### 使用颜色 \{#using-colors\}
+
+要在图表里使用主题颜色，用 `var(--color-KEY)` 的格式引用它们。
+
+#### 组件
+
+```tsx fragment
+<Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" />
+```
+
+#### 图表数据
+
+```tsx title="components/example-chart.tsx" showLineNumbers
+const chartData = [
+  { browser: "chrome", visitors: 275, fill: "var(--color-chrome)" },
+  { browser: "safari", visitors: 200, fill: "var(--color-safari)" },
+]
+```
+
+#### Tailwind
+
+```tsx title="components/example-chart.tsx" fragment
+<LabelList className="fill-(--color-desktop)" />
+```
+
+## 工具提示 \{#tooltip\}
+
+图表的工具提示包含标签、名称、指示符和数值。可以组合使用它们来定制工具提示。
+
+<ComponentPreview name="chart-tooltip" hideCode />
+
+用 `hideLabel`、`hideIndicator` 属性开关其中的部分，用 `indicator` 属性定制指示符的样式。
+
+用 `labelKey` 和 `nameKey` 为工具提示的标签和名称指定自定义的键。
+
+Chart 自带 `<ChartTooltip>` 和 `<ChartTooltipContent>` 组件，用它们给图表加上自定义的工具提示。
+
+```tsx title="components/example-chart.tsx"
+import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
+```
+
+```tsx title="components/example-chart.tsx" fragment
+<ChartTooltip content={<ChartTooltipContent />} />
+```
+
+### 属性 \{#props\}
+
+用下面的属性定制工具提示。
+
+| 属性 | 类型 | 说明 |
+| :-------------- | :----------------------- | :------------------------------------------- |
+| `labelKey` | string | 标签使用的配置键或数据键。 |
+| `nameKey` | string | 名称使用的配置键或数据键。 |
+| `indicator` | `dot` `line` 或 `dashed` | 工具提示的指示符样式。 |
+| `hideLabel` | boolean | 是否隐藏标签。 |
+| `hideIndicator` | boolean | 是否隐藏指示符。 |
+
+### 颜色 \{#colors\}
+
+颜色会自动从图表配置中引用。
+
+### 自定义 \{#custom\}
+
+要给工具提示的标签和名称使用自定义的键，用 `labelKey` 和 `nameKey` 属性。
+
+```tsx showLineNumbers /browser/
+const chartData = [
+  { browser: "chrome", visitors: 187, fill: "var(--color-chrome)" },
+  { browser: "safari", visitors: 200, fill: "var(--color-safari)" },
+]
+
+const chartConfig = {
+  visitors: {
+    label: "Total Visitors",
+  },
+  chrome: {
+    label: "Chrome",
+    color: "var(--chart-1)",
+  },
+  safari: {
+    label: "Safari",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig
+```
+
+```tsx title="components/example-chart.tsx" fragment
+<ChartTooltip
+  content={<ChartTooltipContent labelKey="visitors" nameKey="browser" />}
+/>
+```
+
+这样标签会显示 `Total Visitors`，工具提示里的名称会显示 `Chrome` 和 `Safari`。
+
+## 图例 \{#legend\}
+
+用自定义的 `<ChartLegend>` 和 `<ChartLegendContent>` 组件给图表加上图例。
+
+```tsx title="components/example-chart.tsx"
+import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
+```
+
+```tsx title="components/example-chart.tsx" fragment
+<ChartLegend content={<ChartLegendContent />} />
+```
+
+### 颜色 \{#colors-1\}
+
+颜色会自动从图表配置中引用。
+
+### 自定义 \{#custom-1\}
+
+要给图例名称使用自定义的键，用 `nameKey` 属性。
+
+```tsx showLineNumbers /browser/
+const chartData = [
+  { browser: "chrome", visitors: 187, fill: "var(--color-chrome)" },
+  { browser: "safari", visitors: 200, fill: "var(--color-safari)" },
+]
+
+const chartConfig = {
+  chrome: {
+    label: "Chrome",
+    color: "var(--chart-1)",
+  },
+  safari: {
+    label: "Safari",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig
+```
+
+```tsx title="components/example-chart.tsx" fragment
+<ChartLegend content={<ChartLegendContent nameKey="browser" />} />
+```
+
+这样图例名称会显示 `Chrome` 和 `Safari`。
+
+## 迷你图 \{#sparklines\}
+
+[迷你图](/charts/sparkline)是放在数字旁边的小型 `LineChart` 或 `AreaChart`，没有坐标轴、网格和工具提示。给 `ChartContainer` 加上 `aspect-auto`、固定高度和 `aria-hidden`。把隐藏的 `YAxis` 的 domain 设为 `["dataMin", "dataMax"]`，让折线贴合数据范围；计数从零开始时设为 `[0, "dataMax"]`。
+
+```tsx fragment
+<ChartContainer config={chartConfig} className="aspect-auto h-10 w-28" aria-hidden>
+  <LineChart data={data} margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
+    <YAxis hide domain={["dataMin", "dataMax"]} />
+    <Line isAnimationActive={false} dataKey="value" type="monotone" stroke="var(--color-value)" strokeWidth={1.5} dot={false} />
+  </LineChart>
+</ChartContainer>
+```
+
+## 散点图 \{#scatter\}
+
+用 `ScatterChart` 配两条 `type="number"` 坐标轴，每个系列一个 `Scatter`。见[散点图示例](/charts/scatter)。
+
+```tsx fragment
+<ScatterChart accessibilityLayer>
+  <CartesianGrid />
+  <XAxis type="number" dataKey="prompt" name="Prompt" unit="k" />
+  <YAxis type="number" dataKey="latency" name="Seconds" unit="s" />
+  <ChartTooltip content={<ChartTooltipContent hideLabel />} />
+  <Scatter isAnimationActive={false} name="fast" data={fast} fill="var(--color-fast)" />
+</ScatterChart>
+```
+
+## 无障碍 \{#accessibility\}
+
+打开 `accessibilityLayer` 属性，给图表加上无障碍层。
+
+这个属性为图表提供键盘操作和读屏支持。
+
+```tsx title="components/example-chart.tsx" fragment
+<LineChart accessibilityLayer />
+```
+
+## 从 Recharts v2 迁移 \{#coming-from-recharts-v2\}
+
+为 Recharts v2 写的图表代码（旧版 shadcn/ui 图表）需要做这些修改：
+
+- 从 CSS 变量引用图表 Token 时，用 `var(--chart-1)`，不要用 `hsl(var(--chart-1))`。
+- `ChartTooltip.defaultIndex` 只用于工具提示的初始状态。需要一直保持激活的图形，放在你自己的图表状态里。
+- 父级 `<BarChart>` 已经定义 `layout` 时，从 `<Bar>` 上去掉它。
+- 在 `ChartContainer` 上保留一个高度、`min-h-*` 或 `aspect-*`，让 `ResponsiveContainer` 在首次渲染时就能测量尺寸。
