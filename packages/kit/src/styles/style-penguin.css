@@ -280,8 +280,10 @@
   }
 
   .pk-button-variant-destructive {
-    /* Hover deepens the fill, so the label steps 20% toward ink (snow in dark) to stay above 4.5:1. */
-    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/20 text-destructive hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/30;
+    /* Hover deepens the fill, so the label steps 20% toward ink (snow in dark) to stay above 4.5:1.
+       In dark the resting fill is already 20% on a card, so the label starts 15% toward snow (4.35:1
+       before, on the cleanup-review and delete-impact blocks). */
+    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/20 text-destructive dark:text-[color-mix(in_oklab,var(--destructive)_85%,var(--foreground))] hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/30;
   }
 
   .pk-button-variant-link {
@@ -2457,10 +2459,10 @@
   /* chat & agent build-out */
 
   /* MARK: Prompt Input */
-  /* A soft filled surface, as AI Elements' composer: 18px radius, the field edge at half strength
-     as its fill, no visible edge (the 1px stays for the drag state) and no shadow. */
+  /* A soft filled surface, as AI Elements' composer: 18px radius, the field edge at 40% as its fill
+     (shadcn's 50% leaves 12px muted text at 4.48:1; 40% gives 4.6:1), in dark at 50%, no visible edge (the 1px stays for the drag state) and no shadow. */
   .pk-prompt-input-group {
-    @apply rounded-2xl border-transparent bg-input-fill/50 shadow-none dark:bg-input-fill/50 in-data-dragging:border-dashed in-data-dragging:border-ring;
+    @apply rounded-2xl border-transparent bg-input-fill/40 shadow-none dark:bg-input-fill/50 in-data-dragging:border-dashed in-data-dragging:border-ring;
   }
 
   /* The composer is disabled when its text body is, also inside a PromptInputBody (a
