@@ -272,7 +272,7 @@
   }
 
   .pk-button-variant-secondary {
-    @apply bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground;
+    @apply bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklab,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground;
   }
 
   .pk-button-variant-ghost {
@@ -597,7 +597,7 @@
   }
 
   .pk-context-menu-sub-content {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-lg motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklch,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-lg motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
   .pk-context-menu-subcontent {
@@ -730,7 +730,7 @@
   }
 
   .pk-dropdown-menu-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklch,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply ring-1 ring-foreground/10 shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
   .pk-dropdown-menu-subcontent {
@@ -1020,7 +1020,7 @@
   }
 
   .pk-menubar-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-32 rounded-lg p-1 motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklch,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-32 rounded-lg p-1 motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
   /* MARK: Navigation Menu */
@@ -1742,11 +1742,11 @@
   }
 
   .pk-bubble-variant-secondary {
-    @apply *:data-[slot=bubble-content]:bg-secondary *:data-[slot=bubble-content]:text-secondary-foreground [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)];
+    @apply *:data-[slot=bubble-content]:bg-secondary *:data-[slot=bubble-content]:text-secondary-foreground [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklab,var(--secondary),var(--foreground)_5%)];
   }
 
   .pk-bubble-variant-muted {
-    @apply *:data-[slot=bubble-content]:bg-muted [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_5%)];
+    @apply *:data-[slot=bubble-content]:bg-muted [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklab,var(--muted),var(--foreground)_5%)];
   }
 
   .pk-bubble-variant-tinted {
@@ -2774,11 +2774,11 @@
   }
 
   .pk-changes-stat-added {
-    @apply text-[color-mix(in_oklch,var(--success)_70%,var(--foreground))];
+    @apply text-[color-mix(in_oklab,var(--success)_70%,var(--foreground))];
   }
 
   .pk-changes-stat-removed {
-    @apply text-[color-mix(in_oklch,var(--destructive)_70%,var(--foreground))];
+    @apply text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))];
   }
 
   .pk-changes-item-hint {
