@@ -28,8 +28,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A sub-page bar: the tab's sub-pages as one switch, with the current sub-page's own controls at the row's end, the same in every state of the page.",
-    zh: "子页面栏：当前标签下的子页面做成一个切换器，行尾是当前子页面自己的控件；页面无论加载、为空还是有内容，这一行都不变。",
+    en: "Sub-page switch with the page's own controls",
+    zh: "带页面操作的子页面切换栏",
   },
   category: "lists",
   height: 600,

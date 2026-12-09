@@ -22,8 +22,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A landing hero: the promise in one line, what it means in two, the two next steps, an install command, and a picture of the product made of the product's own parts.",
-    zh: "落地页首屏：一句话说清承诺，两行讲明含义，两个下一步，一条安装命令，再配一张用产品自身组件拼出的产品图。",
+    en: "Landing hero with an install command",
+    zh: "带安装命令的落地页首屏",
   },
   category: "landing",
   height: 820,

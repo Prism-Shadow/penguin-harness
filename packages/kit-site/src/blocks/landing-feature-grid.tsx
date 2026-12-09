@@ -12,8 +12,8 @@ import { useKitLocale } from "@prismshadow/penguin-kit"
 
 export const meta = {
   description: {
-    en: "A landing feature grid: a heading, then six features in three columns, each an icon, a name and one or two lines.",
-    zh: "落地页功能网格：一个标题，下面三列六项功能，每项一个图标、一个名称和一两行说明。",
+    en: "Grid of six features",
+    zh: "六项功能网格",
   },
   category: "landing",
   height: 720,

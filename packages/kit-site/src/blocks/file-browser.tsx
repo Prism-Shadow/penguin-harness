@@ -45,7 +45,7 @@ const copy = {
     files: "Files",
     open: "Open in editor",
     refresh: "Refresh",
-    placeholder: "The preview shows the file's text here.",
+    placeholder: "Choose a file to preview it",
     image: "An ice shelf under a low sun",
   },
   zh: {
@@ -53,7 +53,7 @@ const copy = {
     files: "文件",
     open: "在编辑器中打开",
     refresh: "刷新",
-    placeholder: "预览会在这里显示文件内容。",
+    placeholder: "选择一个文件即可预览",
     image: "低垂太阳下的冰架",
   },
 }

@@ -32,8 +32,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A dock's start page: what an empty dock shows, one launch tile per thing it can open; close the last tab to come back to it.",
-    zh: "停靠栏起始页：空停靠栏里显示能打开的内容，每项一个启动图标；关掉最后一个标签页就回到这里。",
+    en: "Start page of an empty Dock",
+    zh: "空 Dock 的起始页",
   },
   category: "chat",
   height: 640,
@@ -70,7 +70,7 @@ const copy = {
   },
   zh: {
     session: "修复会话列表里不稳定的端到端测试",
-    body: "智能体改了 4 个文件，正在等你批准一条 shell 命令。",
+    body: "Agent 改了 4 个文件，正在等你批准一条 shell 命令。",
     dock: "侧边面板",
     open: "在面板中打开",
     newTab: "新标签页",

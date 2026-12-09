@@ -162,7 +162,7 @@ const copy = {
     dailyLead: "输入和输出",
     input: "输入",
     output: "输出",
-    day: (n: number) => `6月${n}日`,
+    day: (n: number) => `6 月 ${n} 日`,
     byModel: "按模型",
     byModelLead: "单位：百万 Token",
     tokensM: "Token（百万）",

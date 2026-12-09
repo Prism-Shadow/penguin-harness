@@ -14,8 +14,8 @@ import { useKitLocale } from "@prismshadow/penguin-kit"
 
 export const meta = {
   description: {
-    en: "A landing logo wall: the teams who use it as a quiet grid of marks, four to a row, two on a phone. It stands still: the kit loops nothing but a live indicator.",
-    zh: "落地页标识墙：使用它的团队排成安静的网格，每行四个，手机上每行两个。它是静止的：组件库除了实时状态指示，不做循环动画。",
+    en: "Logo wall of the teams who use it",
+    zh: "使用团队的标志墙",
   },
   category: "landing",
   height: 420,
@@ -36,7 +36,7 @@ const logos: { name: string; icon: LucideIcon }[] = [
 
 const copy = {
   en: { heading: "Used by teams who ship with agents every day", label: "Teams using it" },
-  zh: { heading: "每天和智能体一起交付的团队都在用", label: "正在使用的团队" },
+  zh: { heading: "每天和 Agent 一起交付的团队都在用", label: "正在使用的团队" },
 }
 
 export default function LandingLogoWall() {

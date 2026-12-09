@@ -23,8 +23,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A status page: where the subject stands with its actions held top right, then the tab's sub-pages as one switch with that page's own controls.",
-    zh: "状态页：顶部是当前状态与版本，操作固定在右上；下面是分页切换和当前子页自己的控件。",
+    en: "Status page with sub-pages",
+    zh: "带子页面的状态页",
   },
   category: "dashboard",
   height: 680,

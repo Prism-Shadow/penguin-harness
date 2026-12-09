@@ -21,8 +21,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A landing bento grid: five cells of different sizes, each a claim with a small working picture of it drawn from kit parts.",
-    zh: "落地页便当格：五个大小不一的格子，每格一句卖点，配一张用组件拼出的小示意。",
+    en: "Bento grid of five features",
+    zh: "五格功能拼贴",
   },
   category: "landing",
   height: 900,
@@ -55,7 +55,7 @@ const copy = {
   },
   zh: {
     heading: "一次 Agent 运行需要的一切，都在一屏里",
-    approve: { title: "随时随地审批", text: "一条命令在等你，电脑上和手机上都能处理。允许一次、始终允许，或拒绝。" },
+    approve: { title: "随时随地批准", text: "一条命令在等你，电脑上和手机上都能处理。允许一次、始终允许，或拒绝。" },
     command: "git push origin fix/session-list",
     allow: "允许一次",
     deny: "拒绝",

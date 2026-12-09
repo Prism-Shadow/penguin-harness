@@ -21,8 +21,8 @@ import {
 
 export const meta = {
   description: {
-    en: "Delete with an impact list: the confirm names what the deletion reaches, up to five, then how many more.",
-    zh: "带影响清单的删除确认：列出删除会波及的内容，最多五项，其余显示数量。",
+    en: "Delete confirmation that lists what it affects",
+    zh: "列出影响范围的删除确认",
   },
   category: "settings",
   height: 560,
@@ -50,7 +50,7 @@ const copy = {
     screen: "删除技能",
     trigger: "删除技能",
     title: "删除“web-research”技能？",
-    lead: (n: number) => `有 ${n} 个智能体和文件夹在用它。删除后它们照常工作，只是不再搜索网页。`,
+    lead: (n: number) => `有 ${n} 个 Agent 和文件夹在用它。删除后它们照常工作，只是不再搜索网页。`,
     list: "这次删除会波及的内容",
     more: (n: number) => `还有 ${n} 项`,
     cancel: "取消",

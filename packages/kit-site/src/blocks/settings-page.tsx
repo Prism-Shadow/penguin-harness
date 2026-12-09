@@ -34,8 +34,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A settings page: a list of sections beside the form, each section a group of fields that apply as they change, and a danger zone at the end.",
-    zh: "设置页：左侧是分区列表，右侧是表单；每个分区是一组改动即生效的字段，最后是危险操作区。",
+    en: "Settings page with a section list",
+    zh: "带分区导航的设置页",
   },
   category: "settings",
   height: 900,

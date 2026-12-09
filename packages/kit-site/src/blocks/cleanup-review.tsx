@@ -20,8 +20,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A cleanup review: what a cleanup would delete, grouped, sized and checked before anything goes.",
-    zh: "清理确认：一次清理将删除的内容，分组列出大小，逐项勾选后再删除。",
+    en: "Cleanup review before anything is deleted",
+    zh: "删除前的清理确认",
   },
   category: "lists",
   height: 760,

@@ -132,7 +132,7 @@ const copy = {
     earlierItems: [
       { title: "审查主题包导入器", meta: "Opus · 周一" },
       { title: "把 Base UI 升到 1.6", meta: "Sonnet · 周日" },
-      { title: "为什么 Linux 上的停靠栏是空的？", meta: "Opus · 6月2日" },
+      { title: "为什么 Linux 上的 Dock 是空的？", meta: "Opus · 6 月 2 日" },
     ] as Session[],
     title: "修复不稳定的上传测试",
     where: "penguin-harness · 这台 Mac",
