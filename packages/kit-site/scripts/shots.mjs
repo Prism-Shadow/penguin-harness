@@ -66,10 +66,44 @@ if (pages.includes("all")) pages = ["/", "/tokens", "/blocks", "/charts", "/colo
 
 /** Waits until every finite CSS animation and transition has finished (spinners loop forever). */
 async function settle(page) {
+  // HtmlPreview frames and Video posters paint after the page is "ready": wait for them, or the
+  // shot shows a blank frame or a black video that the live page does not.
+  await settleMedia(page).catch(() => {});
   // Stress pages hold open popups in iframes: let those finish opening too.
   for (const frame of page.frames().slice(1)) await settleFrame(frame).catch(() => {});
   // A dev-server reload mid-settle destroys the context; the blank-page check below recovers.
   await settleFrame(page).catch(() => {});
+}
+
+/** Loads every iframe (lazy ones too, for full-page shots) and every video's first frame or poster. */
+async function settleMedia(page) {
+  const frames = [page, ...page.frames().slice(1)];
+  for (const f of frames)
+    await f
+      .evaluate(() => {
+        for (const el of document.querySelectorAll("iframe[loading=lazy]")) el.setAttribute("loading", "eager");
+      })
+      .catch(() => {});
+  await Promise.all(page.frames().slice(1).map((f) => f.waitForLoadState("load", { timeout: 5000 }).catch(() => {})));
+  for (const f of frames)
+    await f
+      .evaluate(() =>
+        Promise.race([
+          Promise.all(
+            [...document.querySelectorAll("video")].flatMap((v) => [
+              v.readyState >= 2 || !v.currentSrc
+                ? null
+                : new Promise((r) => {
+                    v.addEventListener("loadeddata", r, { once: true })
+                    v.addEventListener("error", r, { once: true })
+                  }),
+              v.poster ? Object.assign(new Image(), { src: v.poster }).decode().catch(() => {}) : null,
+            ])
+          ),
+          new Promise((r) => setTimeout(r, 5000)),
+        ])
+      )
+      .catch(() => {});
 }
 
 async function settleFrame(page) {
