@@ -2,12 +2,12 @@ import {
   Plan,
   PlanContent,
   PlanDescription,
+  PlanHeader,
   PlanProgress,
   PlanStep,
-  PlanSteps,
   PlanStepTitle,
+  PlanSteps,
   PlanTitle,
-  PlanTrigger,
   type PlanStepStatus,
 } from "@prismshadow/penguin-kit"
 
@@ -23,10 +23,10 @@ export function PlanDemo() {
   const done = steps.filter((step) => step.status === "done").length
   return (
     <Plan className="max-w-md">
-      <PlanTrigger>
+      <PlanHeader>
         <PlanTitle>Plan: migrate to Base UI</PlanTitle>
         <PlanProgress done={done} total={steps.length} />
-      </PlanTrigger>
+      </PlanHeader>
       <PlanContent>
         <PlanDescription>
           Swap the primitives one family at a time, so each commit still builds.

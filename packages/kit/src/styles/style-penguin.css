@@ -2511,6 +2511,19 @@
   }
 
   /* MARK: Plan */
+  .pk-plan-header {
+    @apply gap-2;
+  }
+
+  /* The line keeps at least half the row: a long action label wraps inside its button. */
+  .pk-plan-action {
+    @apply ms-auto max-w-1/2 justify-end gap-1;
+  }
+
+  .pk-plan-footer {
+    @apply gap-2 pt-2 text-sm text-muted-foreground;
+  }
+
   .pk-plan-content {
     @apply gap-3;
   }

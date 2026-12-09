@@ -22,21 +22,21 @@ This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy.
 import {
   Plan,
   PlanContent,
+  PlanHeader,
   PlanProgress,
   PlanStep,
   PlanSteps,
   PlanStepTitle,
   PlanTitle,
-  PlanTrigger,
 } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx showLineNumbers
 <Plan>
-  <PlanTrigger>
+  <PlanHeader>
     <PlanTitle>Plan: migrate to Base UI</PlanTitle>
     <PlanProgress done={2} total={5} />
-  </PlanTrigger>
+  </PlanHeader>
   <PlanContent>
     <PlanSteps>
       <PlanStep status="done">
@@ -54,17 +54,38 @@ import {
 
 ```text
 Plan
-├── PlanTrigger
+├── PlanHeader
 │   ├── PlanTitle
-│   └── PlanProgress
-└── PlanContent
-    ├── PlanDescription
-    └── PlanSteps
-        └── PlanStep
-            └── PlanStepTitle
+│   ├── PlanProgress (or PlanDescription)
+│   └── PlanAction
+│       └── PlanTrigger
+├── PlanContent
+│   ├── PlanDescription
+│   └── PlanSteps
+│       └── PlanStep
+│           └── PlanStepTitle
+└── PlanFooter
 ```
 
+## Coming from AI SDK Elements
+
+AI SDK Elements' anatomy works as written: `PlanHeader`, `PlanTitle`, `PlanDescription`, `PlanAction`, `PlanTrigger`, `PlanContent` and `PlanFooter` keep their names and props. Two parts behave differently, as on shadcn/ui's Plan page:
+
+- `PlanHeader` is the line, and the whole line opens and closes the plan. `PlanTrigger` inside it renders only its children, where AI SDK Elements draws a separate chevron button.
+- A button cannot sit inside the line's button, so `PlanAction` is drawn after the line, outside it. Put it as a direct child of `PlanHeader`.
+
+`PlanDescription` inside `PlanHeader` is the short fact after the title ("2 of 4 done"); inside `PlanContent` it is a lead paragraph above the steps. `PlanTrigger` on its own, outside a `PlanHeader`, is the line itself: a short form of `PlanHeader`.
+
 ## Examples
+
+### Actions and footer
+
+`PlanAction` puts buttons beside the line; `PlanFooter` is a row under the plan, shown open or closed.
+
+<ComponentPreview
+  name="plan-actions"
+  previewClassName="h-auto"
+/>
 
 ### Streaming
 
@@ -116,6 +137,18 @@ A `TraceLine` in a list.
 | --- | --- | --- | --- |
 | `status` | `"pending" \| "running" \| "done" \| "error"` | `"pending"` | The step's status. |
 
-### PlanTrigger, PlanTitle, PlanContent, PlanDescription, PlanSteps, PlanStepTitle
+### PlanHeader
 
-The line, its title, the expanded body, a lead paragraph, the list of steps and a step's title.
+The line: a `TraceCollapsibleTrigger` with a route mark. `className` goes on the row that holds the line and its `PlanAction`; the other props go on the line.
+
+### PlanAction, PlanFooter
+
+A row of controls after the line, and a row under the plan.
+
+### PlanTrigger
+
+Inside `PlanHeader`, its children only. Alone, the line itself.
+
+### PlanTitle, PlanContent, PlanDescription, PlanSteps, PlanStepTitle
+
+The line's title, the expanded body, a lead paragraph (the short fact after the title inside `PlanHeader`), the list of steps and a step's title.

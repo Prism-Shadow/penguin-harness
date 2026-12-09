@@ -45,7 +45,8 @@ import {
   PlanSteps,
   PlanStepTitle,
   PlanTitle,
-  PlanTrigger,
+  PlanAction,
+  PlanHeader,
   PromptInput,
   PromptInputActionAddAttachments,
   PromptInputActionMenu,
@@ -124,6 +125,7 @@ type Copy = {
   allow: string
   deny: string
   planTitle: string
+  runPlan: string
   steps: { title: string; status: PlanStepStatus }[]
   suggestions: string[]
   subagents: { name: string; tag: string; description?: string; status: "running" | "waiting" | "done" | "error" }[]
@@ -183,6 +185,7 @@ const normal: Record<"en" | "zh", Copy> = {
     allow: "Allow once",
     deny: "Deny",
     planTitle: "Plan: migrate to Base UI",
+    runPlan: "Run",
     steps: [
       { title: "Install @base-ui/react", status: "done" },
       { title: "Rename asChild to render", status: "running" },
@@ -253,6 +256,7 @@ const normal: Record<"en" | "zh", Copy> = {
     allow: "允许一次",
     deny: "拒绝",
     planTitle: "计划：迁移到 Base UI",
+    runPlan: "执行",
     steps: [
       { title: "安装 @base-ui/react", status: "done" },
       { title: "把 asChild 改成 render", status: "running" },
@@ -312,6 +316,7 @@ const worst: Record<"en" | "zh", Copy> = {
     allow: "Allow once for this session on this machine",
     deny: "Deny",
     planTitle: `Plan: ${"migrate every settings form to the new Field component ".repeat(2)}`,
+    runPlan: "Run every step without asking",
     steps: [
       { title: PATH, status: "done" },
       { title: "x", status: "error" },
@@ -363,6 +368,7 @@ const worst: Record<"en" | "zh", Copy> = {
     allow: "在这台机器上为本会话允许一次",
     deny: "拒绝",
     planTitle: `计划：${"把所有设置表单迁移到新的 Field 组件，".repeat(3)}`,
+    runPlan: "不再询问，执行所有步骤",
     steps: [
       { title: PATH, status: "done" },
       { title: "改", status: "error" },
@@ -540,10 +546,15 @@ export default function ChatStress() {
       </Section>
       <Section id="plan" title={c.sections.plan}>
         <Plan className="max-w-xl">
-          <PlanTrigger>
+          <PlanHeader>
             <PlanTitle>{c.planTitle}</PlanTitle>
             <PlanProgress done={c.steps.filter((s) => s.status === "done").length} total={c.steps.length} />
-          </PlanTrigger>
+            <PlanAction>
+              <Button size="xs" variant="outline">
+                {c.runPlan}
+              </Button>
+            </PlanAction>
+          </PlanHeader>
           <PlanContent>
             <PlanSteps>
               {c.steps.map((step) => (
