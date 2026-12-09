@@ -6,6 +6,11 @@ import {
   AlertDescription,
   AlertTitle,
   Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -30,7 +35,9 @@ const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9
 const EMAIL = "bartholomew.fitzgerald@northwind-industries-holdings.example.com"
 const PATH = "/Users/aleksandra.wisniewska-kowalczyk/Developer/northwind-industries-holdings/monorepo/packages/agent-runtime"
 
-type ToastSpec = { type?: "success" | "error" | "info" | "warning" | "loading"; title: string; description?: string; action?: string }
+// `details`: the action opens the full text in a dialog. A toast clamps its title at 3 lines and its
+// description at 4 (DESIGN.md §Long content), so a long error keeps its detail behind the action.
+type ToastSpec = { type?: "success" | "error" | "info" | "warning" | "loading"; title: string; description?: string; action?: string; details?: boolean }
 
 const normal = {
   en: {
@@ -116,7 +123,7 @@ const worst: Record<"en" | "zh", Copy> = {
       { variant: "destructive", title: "Couldn't write the file", description: `EACCES: permission denied, open '${PATH}/src/tools/shell/__fixtures__/output.log'`, action: "Open folder in Finder" },
     ],
     toastOne: { type: "success", title: `Archived “Refactor every settings form in packages/web to use the new Field component on ${LONG_MACHINE}”`, description: "", action: "Undo archive" },
-    toastError: { type: "error", title: `Couldn't reach ${LONG_MACHINE}`, description: `ssh: connect to host ${LONG_MACHINE}.eu-central-1.compute.internal port 22: Operation timed out after 1,234,567 ms. Ask ${EMAIL} to check the firewall.`, action: "Retry now" },
+    toastError: { type: "error", title: `Couldn't reach ${LONG_MACHINE}`, description: `ssh: connect to host ${LONG_MACHINE}.eu-central-1.compute.internal port 22: Operation timed out after 1,234,567 ms. Ask ${EMAIL} to check the firewall.`, action: "Details", details: true },
     toastStack: [
       { type: "info", title: "i" },
       { type: "warning", title: "⚠️ 1,234,567 tool calls are waiting for approval" },
@@ -142,7 +149,7 @@ const worst: Record<"en" | "zh", Copy> = {
       { variant: "destructive", title: "无法写入文件", description: `EACCES: permission denied, open '${PATH}/src/tools/shell/__fixtures__/output.log'`, action: "在访达中打开文件夹" },
     ],
     toastOne: { type: "success", title: `已归档「在 ${LONG_MACHINE} 上把 packages/web 里的所有设置表单改成新的 Field 组件」`, description: "", action: "撤销归档" },
-    toastError: { type: "error", title: `无法连接 ${LONG_MACHINE}`, description: `ssh: connect to host ${LONG_MACHINE}.eu-central-1.compute.internal port 22: 1,234,567 毫秒后超时。请让 ${EMAIL} 检查防火墙。`, action: "立即重试" },
+    toastError: { type: "error", title: `无法连接 ${LONG_MACHINE}`, description: `ssh: connect to host ${LONG_MACHINE}.eu-central-1.compute.internal port 22: 1,234,567 毫秒后超时。请让 ${EMAIL} 检查防火墙。`, action: "查看详情", details: true },
     toastStack: [
       { type: "info", title: "息" },
       { type: "warning", title: "⚠️ 1,234,567 个工具调用正在等待批准" },
@@ -171,6 +178,7 @@ const alertIcons = {
 /** Adds the toasts once per frame (StrictMode runs effects twice), kept open until closed. */
 let shown = false
 function Toasts({ specs }: { specs: ToastSpec[] }) {
+  const [details, setDetails] = React.useState<ToastSpec | null>(null)
   React.useEffect(() => {
     if (shown) return
     shown = true
@@ -180,11 +188,22 @@ function Toasts({ specs }: { specs: ToastSpec[] }) {
         title: s.title,
         description: s.description || undefined,
         timeout: 0,
-        actionProps: s.action ? { children: s.action } : undefined,
+        actionProps: s.action
+          ? { children: s.action, onClick: s.details ? () => setDetails(s) : undefined }
+          : undefined,
       })
     }
   }, [specs])
-  return null
+  return (
+    <Dialog open={details !== null} onOpenChange={(open) => !open && setDetails(null)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{details?.title}</DialogTitle>
+          <DialogDescription className="wrap-anywhere">{details?.description}</DialogDescription>
+        </DialogHeader>
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 export default function FeedbackStress() {
