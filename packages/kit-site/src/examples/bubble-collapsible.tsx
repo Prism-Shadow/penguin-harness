@@ -16,7 +16,7 @@ I checked the three other tests that upload files. They wait for the input alrea
 
 I added the same wait to the upload test and ran it 20 times on build-box-02. All 20 runs passed.
 
-The change is one line in the test. The app itself doesn't change.`
+The change is one line in the test. The app itself doesn’t change.`
 
 const previewLength = 180
 

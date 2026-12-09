@@ -2153,7 +2153,7 @@
  "The upload test fails about one run in five on CI. Can you find out why?": "上传测试在 CI 上大约每五次运行就失败一次。能查一下原因吗？",
  "The upload test fails about one run in five.": "上传测试大约每五次失败一次。",
  "The upload test fails about one run in five. Find out why.": "上传测试大约每 5 次失败 1 次，查一下原因。",
- "The upload test fails because it clicks Upload before the file input is attached. On a slow machine the input mounts about 200 ms after the button.\n\nI checked the three other tests that upload files. They wait for the input already.\n\nI added the same wait to the upload test and ran it 20 times on build-box-02. All 20 runs passed.\n\nThe change is one line in the test. The app itself doesn't change.": "上传测试失败，是因为它在文件输入框挂载前就点了上传。在较慢的机器上，输入框比按钮晚约 200 ms 挂载。\n\n我检查了另外三个上传文件的测试，它们已经在等待输入框。\n\n我给上传测试加上了同样的等待，并在 build-box-02 上运行了 20 次，全部通过。\n\n改动只是测试里的一行，应用本身没有变化。",
+ "The upload test fails because it clicks Upload before the file input is attached. On a slow machine the input mounts about 200 ms after the button.\n\nI checked the three other tests that upload files. They wait for the input already.\n\nI added the same wait to the upload test and ran it 20 times on build-box-02. All 20 runs passed.\n\nThe change is one line in the test. The app itself doesn’t change.": "上传测试失败，是因为它在文件输入框挂载前就点了上传。在较慢的机器上，输入框比按钮晚约 200 ms 挂载。\n\n我检查了另外三个上传文件的测试，它们已经在等待输入框。\n\n我给上传测试加上了同样的等待，并在 build-box-02 上运行了 20 次，全部通过。\n\n改动只是测试里的一行，应用本身没有变化。",
  "The upload test passed 20 times in a row.": "上传测试连续通过了 20 次。",
  "The volume hit 100% at 02:00, so the job exited with disk quota exceeded.": "02:00 时卷已用满 100%，任务因 disk quota exceeded 退出。",
  "Theme": "主题",
