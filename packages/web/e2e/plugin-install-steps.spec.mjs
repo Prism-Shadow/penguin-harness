@@ -111,6 +111,8 @@ test("a server install and two Agent installs can be managed independently from 
   expect(await holders()).toEqual(["default_agent", helper]);
   await uninstallHelper.click();
   await confirmAgent.getByRole("button", { name: "Uninstall", exact: true }).click();
+  // The uninstall runs in the same dialog, which stays until Done.
+  await confirmAgent.getByRole("button", { name: "Done", exact: true }).click();
   await expect.poll(holders).toEqual(["default_agent"]);
   // The detail's Uninstall from server, an admin's, removes the package for every Agent.
   const remove = page.getByRole("button", { name: "Uninstall from server " + name, exact: true });
@@ -124,10 +126,7 @@ test("a server install and two Agent installs can be managed independently from 
         : r.continue(),
   );
   await remove.click();
-  const confirmServer = page.getByRole("dialog", {
-    name: "Uninstall " + name + " from the server",
-    exact: true,
-  });
+  const confirmServer = page.getByRole("dialog", { name: "Uninstall " + title, exact: true });
   const confirm = confirmServer.getByRole("button", { name: "Uninstall from server" });
   await expect(confirm).toBeDisabled();
   await expect(confirmServer.getByRole("alert")).toBeVisible();
@@ -230,10 +229,11 @@ for (const lang of ["en", "zh"]) {
       })
       .click();
     const flow = page.getByRole("dialog").last();
-    // About names the server-wide effect before anything runs.
-    await expect(
-      flow.getByText(english ? /running agents are not affected/i : /正在运行的 Agent 不受影响/),
-    ).toBeVisible();
+    // Install names the server-wide effect, on hover, before anything runs.
+    await expect(flow.locator("[data-guide-install]")).toHaveAttribute(
+      "data-tooltip",
+      english ? /running agents are not affected/i : /正在运行的 Agent 不受影响/,
+    );
   });
 
   test(`the ${lang} Agent chooser identifies namesakes and fits the selected action on a 320px phone`, async ({
