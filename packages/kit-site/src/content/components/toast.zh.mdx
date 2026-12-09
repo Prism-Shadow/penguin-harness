@@ -78,7 +78,7 @@ const id = toast.add({
 
 给 `DialogContent` 传 `finalFocus`，指向触发 Toast 的那个按钮的 ref。不传的话，关闭对话框后焦点会回到页面顶部，因为 Toast 已经消失了。
 
-## Promise
+## 跟随 Promise \{#promise\}
 
 用 `toast.promise` 让同一个 Toast 依次显示加载、成功和失败。promise 被 reject 且没有提供 `error` 时，显示「出错了」。
 

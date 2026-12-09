@@ -112,7 +112,7 @@ Trace
 
 ## 特性 \{#features\}
 
-- 根据 Agent 回复中的各个 part，为思考过程、工具调用、来源、计划和任务各渲染一行
+- 根据 Agent 回复中的各个消息片段，为思考过程、工具调用、来源、计划和任务各渲染一行
 - 行可以展开、链接出去，或打开对话框、侧边面板、抽屉或弹出层
 - `running`、`error` 和 `pending` 状态，运行中带闪烁效果
 - 行可以嵌套：摘要展开为步骤，步骤展开为输出
@@ -191,7 +191,7 @@ export function StreamingStep({ running, text }: { running: boolean; text: strin
 
 ## 链接 \{#link\}
 
-用链接包住 `TraceLine`。在新标签页打开时，用右上箭头图标，并加上 sr-only 的「（在新标签页中打开）」。
+用链接包住 `TraceLine`。在新标签页打开时，用右上箭头图标，并加上仅屏幕阅读器可见的文字「（在新标签页中打开）」。
 
 <ComponentPreview
   name="trace-link"
@@ -301,7 +301,7 @@ export function StreamingStep({ running, text }: { running: boolean; text: strin
 
 ## 思考过程 \{#reasoning\}
 
-渲染 Agent 回复中的 reasoning part。第一段文字到达之前，这一行是一个 `TraceLine`。见[展开状态](/docs/components/trace#open-state)。
+渲染 Agent 回复中的思考片段（reasoning part）。第一段文字到达之前，这一行是一个 `TraceLine`。见[展开状态](/docs/components/trace#open-state)。
 
 <ComponentPreview
   name="trace-thinking"
@@ -410,7 +410,7 @@ Agent 运行的命令，以及流式输出的结果。
 
 - `TraceIcon` 对辅助技术隐藏，所以 `TraceTitle` 要写成说明发生了什么的句子：写「编辑了 trace.tsx」，而不是「trace.tsx」。
 - 状态也要写进标题：先是「正在运行 pnpm build」，然后是「未能运行 pnpm build」。开启「减少动态效果」时，闪烁会停止。
-- 链接在新标签页打开时，用 `sr-only` 在标题里加上「（在新标签页中打开）」。
+- 链接在新标签页打开时，在标题里加上仅屏幕阅读器可见的文字「（在新标签页中打开）」（`sr-only`）。
 - 在 [Message Scroller](/docs/components/message-scroller) 里，每一行在添加时播报一次。
 - `TraceCollapsibleContent` 会把文字弱化。里面带弱化背景的块要加 `text-foreground`；`CodeBlock` 自己会设置。
 
