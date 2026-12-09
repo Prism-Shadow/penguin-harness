@@ -33,6 +33,7 @@ import {
   SelectValue,
   Switch,
   cn,
+  useKitLocale,
 } from "@prismshadow/penguin-kit"
 
 export const meta = {
@@ -46,25 +47,90 @@ export const meta = {
   replaces: "PenguinHarness PagedDialog",
 } as const
 
-const pages = [
-  { group: "App", items: [
-    { id: "general", label: "General", icon: SettingsIcon },
-    { id: "appearance", label: "Appearance", icon: PaletteIcon },
-    { id: "notifications", label: "Notifications", icon: BellIcon },
-    { id: "shortcuts", label: "Shortcuts", icon: KeyboardIcon },
+type PageId = "general" | "appearance" | "notifications" | "shortcuts" | "models" | "machines" | "permissions"
+
+const pages: { group: "app" | "agents"; items: { id: PageId; icon: typeof SettingsIcon; count?: number }[] }[] = [
+  { group: "app", items: [
+    { id: "general", icon: SettingsIcon },
+    { id: "appearance", icon: PaletteIcon },
+    { id: "notifications", icon: BellIcon },
+    { id: "shortcuts", icon: KeyboardIcon },
   ] },
-  { group: "Agents", items: [
-    { id: "models", label: "Models", icon: BotIcon },
-    { id: "machines", label: "Machines", icon: ServerIcon },
-    { id: "permissions", label: "Permissions", icon: ShieldCheckIcon, count: 2 },
+  { group: "agents", items: [
+    { id: "models", icon: BotIcon },
+    { id: "machines", icon: ServerIcon },
+    { id: "permissions", icon: ShieldCheckIcon, count: 2 },
   ] },
 ]
 
-const languages = [
-  { label: "System", value: "system" },
-  { label: "English", value: "en" },
-  { label: "简体中文", value: "zh" },
-]
+const copy = {
+  en: {
+    title: "Settings",
+    open: "Open settings",
+    description: "Change how PenguinHarness looks and runs agents.",
+    nav: "Settings pages",
+    groups: { app: "App", agents: "Agents" },
+    pages: {
+      general: "General",
+      appearance: "Appearance",
+      notifications: "Notifications",
+      shortcuts: "Shortcuts",
+      models: "Models",
+      machines: "Machines",
+      permissions: "Permissions",
+    } as Record<PageId, string>,
+    region: (page: string) => `${page} settings`,
+    workspace: "Workspace name",
+    workspaceHint: "Shown in the title bar and in notifications.",
+    language: "Language",
+    languages: { system: "System", en: "English", zh: "简体中文" },
+    model: "Default model",
+    modelHint: "New sessions start on this model. A session can switch later.",
+    enter: "Send with Enter",
+    enterHint: "Shift+Enter adds a new line.",
+    resume: "Resume sessions on launch",
+    resumeHint: "Reopen the sessions that were running when the app quit.",
+    crash: "Share crash reports",
+    crashHint: "Stack traces only. Prompts and files never leave this machine.",
+    folder: "Data folder",
+    folderHint: "Sessions, logs and caches live here. Moving it restarts the app.",
+    cancel: "Cancel",
+    save: "Save changes",
+  },
+  zh: {
+    title: "设置",
+    open: "打开设置",
+    description: "调整 PenguinHarness 的外观和运行智能体的方式。",
+    nav: "设置页面",
+    groups: { app: "应用", agents: "智能体" },
+    pages: {
+      general: "通用",
+      appearance: "外观",
+      notifications: "通知",
+      shortcuts: "快捷键",
+      models: "模型",
+      machines: "机器",
+      permissions: "权限",
+    } as Record<PageId, string>,
+    region: (page: string) => `${page}设置`,
+    workspace: "工作区名称",
+    workspaceHint: "显示在标题栏和通知里。",
+    language: "语言",
+    languages: { system: "跟随系统", en: "English", zh: "简体中文" },
+    model: "默认模型",
+    modelHint: "新会话使用这个模型，之后可以在会话里切换。",
+    enter: "按 Enter 发送",
+    enterHint: "Shift+Enter 换行。",
+    resume: "启动时恢复会话",
+    resumeHint: "重新打开应用退出时仍在运行的会话。",
+    crash: "发送崩溃报告",
+    crashHint: "只包含调用栈。提示词和文件不会离开这台机器。",
+    folder: "数据文件夹",
+    folderHint: "会话、日志和缓存都存放在这里。移动它会重启应用。",
+    cancel: "取消",
+    save: "保存更改",
+  },
+}
 
 const models = [
   { label: "Claude Opus 5.5", value: "opus" },
@@ -73,28 +139,30 @@ const models = [
 ]
 
 export default function SettingsDialog() {
-  const [page, setPage] = React.useState("general")
-  const current = pages.flatMap((g) => g.items).find((p) => p.id === page)!
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  const [page, setPage] = React.useState<PageId>("general")
+  const label = t.pages[page]
+  const languages = (["system", "en", "zh"] as const).map((value) => ({ value, label: t.languages[value] }))
 
   return (
     <main className="flex min-h-svh items-center justify-center p-6">
       {/* The screen behind the dialog is empty; its heading names it for the page outline. */}
-      <h1 className="sr-only">Settings</h1>
+      <h1 className="sr-only">{t.title}</h1>
       <Dialog defaultOpen>
         <DialogTrigger render={<Button variant="outline" />}>
           <SettingsIcon />
-          Open settings
+          {t.open}
         </DialogTrigger>
         <DialogContent className="flex h-[min(40rem,calc(100svh-2rem))] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-4xl md:flex-row">
-          <DialogTitle className="sr-only">Settings</DialogTitle>
-          <DialogDescription className="sr-only">Change how PenguinHarness looks and runs agents.</DialogDescription>
+          <DialogTitle className="sr-only">{t.title}</DialogTitle>
+          <DialogDescription className="sr-only">{t.description}</DialogDescription>
           <nav
-            aria-label="Settings pages"
+            aria-label={t.nav}
             className="bg-sidebar flex shrink-0 gap-1 overflow-x-auto border-b p-2 max-md:pe-12 max-md:[mask-image:linear-gradient(to_left,transparent_2.75rem,black_4.5rem)] md:w-56 md:flex-col md:gap-4 md:overflow-y-auto md:border-r md:border-b-0 md:p-3"
           >
             {pages.map((g) => (
-              <div key={g.group} className="flex gap-1 md:flex-col md:gap-px">
-                <p className="text-muted-foreground px-2 pb-1 text-xs font-medium max-md:hidden">{g.group}</p>
+              <div key={g.group} className="flex shrink-0 gap-1 md:flex-col md:gap-px">
+                <p className="text-muted-foreground px-2 pb-1 text-xs font-medium max-md:hidden">{t.groups[g.group]}</p>
                 {g.items.map((p) => (
                   <button
                     key={p.id}
@@ -110,8 +178,8 @@ export default function SettingsDialog() {
                     )}
                   >
                     <p.icon />
-                    <span className="flex-1">{p.label}</span>
-                    {"count" in p ? (
+                    <span className="flex-1">{t.pages[p.id]}</span>
+                    {p.count ? (
                       <Badge variant="secondary" className="ml-1">
                         {p.count}
                       </Badge>
@@ -123,24 +191,24 @@ export default function SettingsDialog() {
           </nav>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <header className="flex h-14 shrink-0 items-center border-b px-6 pr-14">
-              <h2 className="font-heading text-base font-semibold">{current.label}</h2>
+              <h2 className="font-heading text-base font-semibold">{label}</h2>
             </header>
             <div
               tabIndex={0}
               role="region"
-              aria-label={`${current.label} settings`}
+              aria-label={t.region(label)}
               className="scroll-hint-b min-h-0 flex-1 overflow-y-auto px-6 py-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
               <FieldGroup className="max-w-xl">
                 <Field>
-                  <FieldLabel htmlFor="settings-name">Workspace name</FieldLabel>
+                  <FieldLabel htmlFor="settings-name">{t.workspace}</FieldLabel>
                   <Input id="settings-name" defaultValue="penguin-harness" />
-                  <FieldDescription>Shown in the title bar and in notifications.</FieldDescription>
+                  <FieldDescription>{t.workspaceHint}</FieldDescription>
                 </Field>
                 <Field>
-                  <FieldLabel>Language</FieldLabel>
+                  <FieldLabel>{t.language}</FieldLabel>
                   <Select items={languages} defaultValue="system">
-                    <SelectTrigger className="w-56" aria-label="Language">
+                    <SelectTrigger className="w-56" aria-label={t.language}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -153,9 +221,9 @@ export default function SettingsDialog() {
                   </Select>
                 </Field>
                 <Field>
-                  <FieldLabel>Default model</FieldLabel>
+                  <FieldLabel>{t.model}</FieldLabel>
                   <Select items={models} defaultValue="opus">
-                    <SelectTrigger className="w-56" aria-label="Default model">
+                    <SelectTrigger className="w-56" aria-label={t.model}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -166,41 +234,41 @@ export default function SettingsDialog() {
                       ))}
                     </SelectContent>
                   </Select>
-                  <FieldDescription>New sessions start on this model. A session can switch later.</FieldDescription>
+                  <FieldDescription>{t.modelHint}</FieldDescription>
                 </Field>
                 <FieldSeparator />
                 <Field orientation="horizontal">
                   <FieldContent>
-                    <FieldLabel htmlFor="settings-enter">Send with Enter</FieldLabel>
-                    <FieldDescription>Shift+Enter adds a new line.</FieldDescription>
+                    <FieldLabel htmlFor="settings-enter">{t.enter}</FieldLabel>
+                    <FieldDescription>{t.enterHint}</FieldDescription>
                   </FieldContent>
                   <Switch id="settings-enter" defaultChecked />
                 </Field>
                 <Field orientation="horizontal">
                   <FieldContent>
-                    <FieldLabel htmlFor="settings-resume">Resume sessions on launch</FieldLabel>
-                    <FieldDescription>Reopen the sessions that were running when the app quit.</FieldDescription>
+                    <FieldLabel htmlFor="settings-resume">{t.resume}</FieldLabel>
+                    <FieldDescription>{t.resumeHint}</FieldDescription>
                   </FieldContent>
                   <Switch id="settings-resume" defaultChecked />
                 </Field>
                 <Field orientation="horizontal">
                   <FieldContent>
-                    <FieldLabel htmlFor="settings-telemetry">Share crash reports</FieldLabel>
-                    <FieldDescription>Stack traces only. Prompts and files never leave this machine.</FieldDescription>
+                    <FieldLabel htmlFor="settings-telemetry">{t.crash}</FieldLabel>
+                    <FieldDescription>{t.crashHint}</FieldDescription>
                   </FieldContent>
                   <Switch id="settings-telemetry" />
                 </Field>
                 <FieldSeparator />
                 <Field>
-                  <FieldLabel htmlFor="settings-root">Data folder</FieldLabel>
+                  <FieldLabel htmlFor="settings-root">{t.folder}</FieldLabel>
                   <Input id="settings-root" defaultValue="~/Library/Application Support/PenguinHarness" className="font-mono" />
-                  <FieldDescription>Sessions, logs and caches live here. Moving it restarts the app.</FieldDescription>
+                  <FieldDescription>{t.folderHint}</FieldDescription>
                 </Field>
               </FieldGroup>
             </div>
             <DialogFooter className="m-0! shrink-0 flex-row! justify-end! rounded-none border-t px-6! py-3!">
-              <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-              <Button>Save changes</Button>
+              <DialogClose render={<Button variant="outline" />}>{t.cancel}</DialogClose>
+              <Button>{t.save}</Button>
             </DialogFooter>
           </div>
         </DialogContent>
