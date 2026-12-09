@@ -18,13 +18,31 @@ Updated as each step lands. Newest notes at the top of each phase.
 - packages/kit: 126 component files (the shadcn/ui Base UI families ported by scripts/port-shadcn.mjs, plus the LobeHub-only and PenguinHarness-only rows of inventory.md), exported flat from src/index.ts, which scripts/gen-index.mjs writes (`check:index` fails when it is stale). `KitProvider` holds every default string in en and zh. AGENTS.md and the agent skill (skills/penguin-kit, generated from the docs) ship with it.
 - packages/kit-site: Vite + MDX site organized like ui.shadcn.com: 125 component pages, the Get Started pages (installation, i18n, coming from Radix, skills, llms.txt), about 700 demos, 9 blocks, 37 chart recipes, colors and tokens pages, 13 stress pages. Machine-readable docs: llms.txt, llms-full.txt, a `.md` variant of every docs page and of /charts, /blocks and /colors, and the skill at /skills.md. `?mode=`, `?lang=`, `?worst=1` and `/view/<demo>` exist for review.
 - Gates, each a pnpm script: kit `test` (vitest, then `check:index`); kit-site `test` (`check:snippets` with fragments typechecked in a lenient harness, `check:links` with the served Markdown, `check:skill`, `check:served`).
-- Not started: the tier-3 `a2ui` subpath; a themes route; the blocks inventory.md names that do not exist yet (session list, filter sidebar, settings page, landing hero, bento and feature grids, logo marquee, sub-page bar, dock start page).
+- f1 coverage: PasswordInput, PaginationPageField, BreadcrumbTrail, AlertBanner, `toast.progress`, UsageBar, LoadingDots, GlideHighlight; the session list, sub-page bar, settings page, filter sidebar, dock start page and four landing blocks; the existing blocks use the real components.
+- Not started: the tier-3 `a2ui` subpath.
 
 ## P3 Review loop on the kit — in progress
 
 - Rounds r1 to r5, then f1: visual, API, a11y and edge, and motion reviewers on the rendered site, fixed by file area between rounds. f1 is being fixed.
 - r1: 77 findings from four reviewers on 496 screenshots. P0s: home overflow at 390px (fixed), sidebar demo escaping its preview.
 
+## P3.5 Fit PRFC-0010 "UI modules" (Prism-Shadow/penguin-harness#1245) — in progress
+
+PRFC-0010 settles how UI enters the Web App: the kernel module tree and slots, plugin hosting through an import map, and the cascade `@layer theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font`. The kit is the component layer inside that structure; P4 happens inside the module tree, not beside it. Our proposal is posted on #1245 (one styling dialect for host, plugins and kit; shared components chosen by recurring pattern, not by consumer count; a theme contract of semantic tokens plus `data-slot`; no Stack/Inline wrappers).
+
+Changes on the kit side:
+
+- [ ] Kit CSS in `@layer components`, below `ui-base…ui-font`, so theme packs and user preferences always win.
+- [ ] Theme packs restyle the kit: the kit's tokens resolve from the pack's tokens, and the four shipped packs (geek, doodle, github, modern) are checked on the kit's pages and blocks.
+- [ ] A prebuilt stylesheet: the layout utilities left in component TSX move into the kit's CSS, so neither apps nor plugins need Tailwind to scan the kit. API unchanged; `className` still merges.
+- [ ] oxlint (jsx-a11y, `no-restricted-imports` for Base UI and deep imports) and stylelint (tokens only) as gates.
+- [ ] The agent skill teaches the plugin case: which layer a plugin's styles land in and which imports are allowed.
+
+Kept on purpose (argued on #1245): the shadcn/ui API, chat and app parts in the shared kit (under a subpath), utilities rather than per-plugin CSS Modules, no Stack/Inline components.
+
 ## P4 Rewrite the PenguinHarness UI — not started
 
-## P5 CI on the fork — not started (every gate above already has a pnpm script; wiring them into CI is this step)
+## P5 CI on the fork — started
+
+- `.github/workflows/kit-site-preview.yml`: every push to `ui-rewrite` builds the docs site, deploys it to Cloudflare Pages (https://penguin-kit.kfcv50.today) and refreshes one preview comment on the draft PR Prism-Shadow/penguin-harness#2088.
+- Still to wire: the gates above, Playwright, axe and visual snapshots.
