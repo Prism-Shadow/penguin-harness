@@ -2477,4 +2477,17 @@
   .pk-html-preview-source {
     @apply text-sm leading-relaxed;
   }
+
+  /* MARK: QR Code */
+  .pk-qr-code {
+    @apply rounded-xl border bg-white p-3 text-[oklch(0.215_0.022_258)];
+  }
+
+  .pk-qr-code-icon {
+    @apply size-[22%] rounded-md bg-white p-1 text-[oklch(0.215_0.022_258)] ring-4 ring-white;
+  }
+
+  .pk-qr-code-overlay {
+    @apply gap-2 bg-card/95 p-3 text-sm text-card-foreground;
+  }
 }
