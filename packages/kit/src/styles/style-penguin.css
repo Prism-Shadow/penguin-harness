@@ -2962,8 +2962,10 @@
   /* MARK: Dock */
   /* Opening and closing animate the box's height (bottom) or width (right): the page beside it has
      to move, as with the sidebar (DESIGN.md §Motion exceptions). The inside keeps its open size. */
+  /* The dock takes the surface it sits on (the inset's background, a card's card), so in dark it
+     never reads as a hole cut into its pane. */
   .pk-dock {
-    @apply bg-background transition-[width,height] duration-200 ease-out data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none;
+    @apply bg-inherit transition-[width,height] duration-200 ease-out data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none;
   }
 
   .pk-dock[data-side="bottom"] {
