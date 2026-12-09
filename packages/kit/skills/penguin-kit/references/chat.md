@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## Message Scroller
 
-A chat scroll container that keeps the reader's place while replies stream.
+A chat scroll container that keeps the reader’s place while replies stream.
 
 - Exports: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`
 - Full page, every example's source inline: `/docs/components/message-scroller.md` on the kit site
@@ -94,7 +94,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 | `MessageScroller` | The styled frame. |
 | `MessageScrollerViewport` | The scrolling element. |
 | `MessageScrollerContent` | Holds the rows. |
-| `MessageScrollerItem` | One row: a message, a marker, a typing indicator or a "load earlier" row. Wrap every child of the content in one. |
+| `MessageScrollerItem` | One row: a message, a marker, a typing indicator or a “load earlier” row. Wrap every child of the content in one. |
 | `MessageScrollerButton` | Scrolls to the start or end. Inactive when there is nothing to scroll to. |
 
 ## Message
@@ -344,7 +344,7 @@ AttachmentGroup
 
 ## Reasoning
 
-The model's thinking, as one line that streams with a live clock and folds to "Thought for 12s".
+The model’s thinking, as one line that streams with a live clock and folds to “Thought for 12s”.
 
 - Exports: `Reasoning`, `ReasoningTrigger`, `ReasoningContent`, `useReasoning`
 - Full page, every example's source inline: `/docs/components/reasoning.md` on the kit site
@@ -628,11 +628,11 @@ Trace
     └── TraceCollapsibleContent
 ```
 
-`TraceLine` is always the line. To make a line do something, wrap it in that thing's trigger.
+`TraceLine` is always the line. To make a line do something, wrap it in that thing’s trigger.
 
 ## Plan
 
-The agent's plan, as a line with its progress that expands to its steps.
+The agent’s plan, as a line with its progress that expands to its steps.
 
 - Exports: `Plan`, `PlanHeader`, `PlanAction`, `PlanTrigger`, `PlanTitle`, `PlanProgress`, `PlanContent`, `PlanDescription`, `PlanSteps`, `PlanStep`, `PlanStepTitle`, `PlanFooter`
 - Types: `PlanStepStatus`
@@ -885,7 +885,7 @@ import { Suggestion, Suggestions } from "@prismshadow/penguin-kit"
 
 ## Context
 
-How full the model's context window is, as a small ring that opens a breakdown.
+How full the model’s context window is, as a small ring that opens a breakdown.
 
 - Exports: `Context`, `ContextTrigger`, `ContextRing`, `ContextContent`, `ContextContentHeader`, `ContextContentBody`, `ContextContentFooter`, `ContextItem`, `ContextInputUsage`, `ContextOutputUsage`, `ContextReasoningUsage`, `ContextCacheUsage`, `contextTone`, `useContextValue`, `CONTEXT_WARNING`, `CONTEXT_DANGER`
 - Types: `ContextTone`, `ContextTokenUsage`
@@ -998,7 +998,7 @@ ModelSelector
 
 ## Subagent Chip
 
-The row a spawned subagent leaves in its parent's conversation, with its status.
+The row a spawned subagent leaves in its parent’s conversation, with its status.
 
 - Exports: `SubagentChip`, `SubagentChipAvatar`, `SubagentChipName`, `SubagentChipTag`, `SubagentChipDescription`
 - Types: `SubagentChipStatus`

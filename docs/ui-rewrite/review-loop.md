@@ -113,5 +113,5 @@ These run in CI and before every review round; a reviewer does not spend time on
 - Lint: no palette utilities, no hex or `rgb()` in components, no raw `<button>` outside the kit, no `asChild`
 - axe on every page
 - Impeccable's deterministic detector (`impeccable` skill scripts)
-- Copy: `packages/kit-site/scripts/check-copy.mjs` (redundant secondary text; blocks on a tooltip equal to its text and on "This page…"/"Manage your…" openers, warns on the rest)
+- Copy: `packages/kit-site/scripts/check-copy.mjs` (redundant secondary text; blocks on a tooltip equal to its text, on "This page…"/"Manage your…" openers, on a page that reads as a spec and on a straight quote in an English UI string (baseline in `copy-baseline.json`, only shrinks), warns on the rest)
 - Bundle and `.d.ts` size budgets

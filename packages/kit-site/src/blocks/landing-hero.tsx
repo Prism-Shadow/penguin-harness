@@ -20,6 +20,8 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
+import { machineName, machines, sessionAge, sessions, type Lang, type SessionId } from "./demo-data"
+
 export const meta = {
   description: {
     en: "Landing hero with an install command",
@@ -43,12 +45,8 @@ const copy = {
     installLabel: "Install from a terminal",
     copy: "Copy install command",
     card: "Today",
-    rows: [
-      { status: "running" as const, title: "Migrate settings forms to Field", meta: "build-box-02 · 14 min" },
-      { status: "pending" as const, title: "Fix flaky e2e in session list", meta: "This Mac · waiting for you" },
-      { status: "success" as const, title: "Draft release notes for 0.3", meta: "This Mac · 3 files changed" },
-      { status: "running" as const, title: "Bump Vite and fix the build", meta: "build-box-02 · 3 min" },
-    ],
+    waiting: "waiting for you",
+    changed: "3 files changed",
     allow: "Allow once",
   },
   zh: {
@@ -62,14 +60,23 @@ const copy = {
     installLabel: "在终端里安装",
     copy: "复制安装命令",
     card: "今天",
-    rows: [
-      { status: "running" as const, title: "把设置表单迁移到 Field", meta: "build-box-02 · 14 分钟" },
-      { status: "pending" as const, title: "修复会话列表里不稳定的端到端测试", meta: "这台 Mac · 等你处理" },
-      { status: "success" as const, title: "起草 0.3 版本说明", meta: "这台 Mac · 改动 3 个文件" },
-      { status: "running" as const, title: "升级 Vite 并修好构建", meta: "build-box-02 · 3 分钟" },
-    ],
+    waiting: "等你处理",
+    changed: "改动 3 个文件",
     allow: "仅本次允许",
   },
+}
+
+// Today's sessions, from the shared list (demo-data.ts): where each runs, and how long it has run.
+const rowIds: SessionId[] = ["migrate", "fixFlaky", "releaseNotes", "bumpVite"]
+const iconStatus = { running: "running", waiting: "pending", done: "success", failed: "error" } as const
+function rows(lang: Lang) {
+  const t = copy[lang]
+  return rowIds.map((id) => {
+    const s = sessions[id]
+    const where = machineName(machines[s.machine], lang)
+    const what = s.status === "waiting" ? t.waiting : s.status === "done" ? t.changed : sessionAge(s, lang, true)
+    return { status: iconStatus[s.status], title: s.title[lang], meta: `${where} · ${what}` }
+  })
 }
 
 /**
@@ -87,7 +94,8 @@ function phrases(text: string) {
 }
 
 export default function LandingHero() {
-  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  const lang = useKitLocale() === "zh" ? "zh" : "en"
+  const t = copy[lang]
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-6xl flex-col items-center gap-12 px-4 pt-16 pb-16 sm:px-8 sm:pt-24 lg:flex-row lg:items-center lg:gap-16 lg:py-24">
       <div className="flex w-full max-w-xl min-w-0 flex-col items-center lg:flex-1 gap-6 text-center lg:items-start lg:text-start">
@@ -122,7 +130,7 @@ export default function LandingHero() {
         </CardHeader>
         <CardContent>
           <ItemGroup>
-            {t.rows.map((row, i) => (
+            {rows(lang).map((row, i) => (
               <React.Fragment key={row.title}>
                 {i > 0 ? <ItemSeparator /> : null}
                 <Item size="sm" className="px-0">

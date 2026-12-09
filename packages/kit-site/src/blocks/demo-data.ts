@@ -10,12 +10,16 @@ export type Lang = "en" | "zh"
 /** The person signed in. */
 export const person = { name: "Mia Lin", initials: "ML", email: "mia@example.com" }
 
-/** The models, by provider name. `brandMark` (site/brand-mark.tsx) maps a provider to its mark. */
+/**
+ * The models, by provider name. `brandMark` (site/brand-mark.tsx) maps a provider to its mark.
+ * `rate` is dollars per million tokens, input and output blended: at these rates the month's tokens
+ * by model cost the month's spend by project, $104.40.
+ */
 export const models = {
-  opus: { id: "opus", name: "Claude Opus 5.5", short: "Opus", provider: "Anthropic" },
-  sonnet: { id: "sonnet", name: "Claude Sonnet 5.5", short: "Sonnet", provider: "Anthropic" },
-  haiku: { id: "haiku", name: "Claude Haiku 5.5", short: "Haiku", provider: "Anthropic" },
-  gpt: { id: "gpt", name: "GPT-5", short: "GPT-5", provider: "OpenAI" },
+  opus: { id: "opus", name: "Claude Opus 5.5", short: "Opus", provider: "Anthropic", rate: 9 },
+  sonnet: { id: "sonnet", name: "Claude Sonnet 5.5", short: "Sonnet", provider: "Anthropic", rate: 3.8 },
+  haiku: { id: "haiku", name: "Claude Haiku 5.5", short: "Haiku", provider: "Anthropic", rate: 1 },
+  gpt: { id: "gpt", name: "GPT-5", short: "GPT-5", provider: "OpenAI", rate: 3.21 },
   gptMini: { id: "gpt-mini", name: "GPT-5 mini", short: "GPT-5 mini", provider: "OpenAI" },
   gemini: { id: "gemini", name: "Gemini 2.5 Pro", short: "Gemini", provider: "Google" },
 } as const
@@ -23,14 +27,159 @@ export const models = {
 /** The models a session can pick, the default first. */
 export const sessionModels = [models.opus, models.sonnet, models.haiku]
 
+type ModelKey = keyof typeof models
+
+/** Rounds dollars to the cent, half up (4.815 is 4.82, which floating point alone would miss). */
+const cents = (n: number) => Math.round(n * 100 + 1e-6) / 100
+type MachineKey = "local" | "buildBox" | "gpuRunner"
+
+/** The three projects. Spend, sessions and the dashboard's scope all count these. */
+export const projects = ["penguin-harness", "theme-pack", "docs"] as const
+type Project = (typeof projects)[number]
+
+export type SessionStatus = "running" | "waiting" | "done" | "failed"
+
+/**
+ * Every session a block or a home card shows, so the same session has the same title, model,
+ * machine, state and age on every screen. It is Tuesday, June 30, 11:16. `ago` is minutes since the
+ * session last did something (started, for a running one; asked, for a waiting one; finished,
+ * for the rest); a session from an earlier day gives its day instead. `tokensK` is thousands of
+ * tokens, for the sessions the dashboard lists; their cost follows from the model's rate.
+ */
+export type Session = {
+  title: Record<Lang, string>
+  project: Project
+  model: ModelKey
+  machine: MachineKey
+  status: SessionStatus
+  when: { ago: number } | { yesterday: string } | { day: Record<Lang, string> }
+  tokensK?: number
+  unread?: boolean
+  scheduled?: boolean
+  channel?: boolean
+}
+
+const sessionData = {
+  migrate: {
+    title: { en: "Migrate settings forms to Field", zh: "把设置表单迁移到 Field" },
+    project: "penguin-harness", model: "opus", machine: "buildBox", status: "running", when: { ago: 14 }, tokensK: 412,
+  },
+  fixFlaky: {
+    title: { en: "Fix flaky e2e in session list", zh: "修复会话列表里不稳定的 e2e" },
+    project: "penguin-harness", model: "sonnet", machine: "local", status: "waiting", when: { ago: 8 }, tokensK: 188,
+  },
+  uploadTest: {
+    title: { en: "Fix the flaky upload test", zh: "修复不稳定的上传测试" },
+    project: "penguin-harness", model: "opus", machine: "local", status: "running", when: { ago: 0 },
+  },
+  bumpVite: {
+    title: { en: "Bump Vite and fix the build", zh: "升级 Vite 并修好构建" },
+    project: "penguin-harness", model: "sonnet", machine: "buildBox", status: "running", when: { ago: 3 },
+  },
+  releaseNotes: {
+    title: { en: "Draft release notes for 0.3", zh: "起草 0.3 的发布说明" },
+    project: "docs", model: "haiku", machine: "local", status: "done", when: { ago: 60 }, tokensK: 54,
+  },
+  auditImporter: {
+    title: { en: "Audit theme-pack importer", zh: "审查主题包导入器" },
+    project: "theme-pack", model: "opus", machine: "local", status: "done", when: { ago: 180 }, tokensK: 306,
+  },
+  windowsInstaller: {
+    title: {
+      en: "Investigate why the Windows installer leaves an empty program folder behind after an upgrade from 0.2.18",
+      zh: "排查 Windows 安装程序从 0.2.18 升级后为什么会留下一个空的程序文件夹，以及卸载时是否也会出现同样的问题",
+    },
+    project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { ago: 45 }, unread: true, channel: true,
+  },
+  releaseChecklist: {
+    title: { en: "Release checklist for 0.3", zh: "0.3 版本发布清单" },
+    project: "penguin-harness", model: "haiku", machine: "local", status: "done", when: { ago: 124 }, scheduled: true,
+  },
+  blogCaching: {
+    title: { en: "Draft the blog post on prompt caching", zh: "起草关于提示词缓存的博客文章" },
+    project: "docs", model: "sonnet", machine: "local", status: "done", when: { ago: 181 },
+  },
+  dependencyAudit: {
+    title: { en: "Nightly dependency audit", zh: "每晚依赖审计" },
+    project: "penguin-harness", model: "haiku", machine: "buildBox", status: "done", when: { ago: 556 }, scheduled: true,
+  },
+  bumpBaseUi: {
+    title: { en: "Bump Base UI to 1.6", zh: "把 Base UI 升到 1.6" },
+    project: "penguin-harness", model: "sonnet", machine: "buildBox", status: "failed", when: { yesterday: "18:40" }, tokensK: 97,
+  },
+  telegramProxies: {
+    title: { en: "Answer the Telegram question about proxies", zh: "回复 Telegram 上关于代理服务器的问题" },
+    project: "docs", model: "haiku", machine: "local", status: "done", when: { yesterday: "16:05" }, channel: true,
+  },
+  translateDocs: {
+    title: { en: "Translate the docs landing page", zh: "翻译文档首页" },
+    project: "docs", model: "sonnet", machine: "local", status: "done", when: { day: { en: "Sun", zh: "周日" } },
+  },
+  profileTrace: {
+    title: { en: "Profile the trace view", zh: "分析 Trace 视图的性能" },
+    project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { day: { en: "Jun 12", zh: "6 月 12 日" } },
+  },
+  dockBlank: {
+    title: { en: "Why is the dock blank on Linux?", zh: "为什么 Linux 上的 Dock 是空的？" },
+    project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { day: { en: "Jun 2", zh: "6 月 2 日" } },
+  },
+} satisfies Record<string, Session>
+export type SessionId = keyof typeof sessionData
+export const sessions: Record<SessionId, Session> = sessionData
+const sessionList: Session[] = Object.values(sessions)
+
+/** Running or waiting for the person: what a machine is busy with. */
+export const isActive = (s: Session) => s.status === "running" || s.status === "waiting"
+export const activeSessions = sessionList.filter(isActive)
+/** The sessions waiting for an approval. */
+export const waitingSessions = sessionList.filter((s) => s.status === "waiting")
+const activeOn = (machine: MachineKey) => activeSessions.filter((s) => s.machine === machine).length
+
+/** Which day a session belongs to, for lists grouped by day. */
+export function sessionDay(s: Session): "today" | "yesterday" | "earlier" {
+  return "ago" in s.when ? "today" : "yesterday" in s.when ? "yesterday" : "earlier"
+}
+
+const NOW = 11 * 60 + 16
+
+/**
+ * How long ago, short: now, 14m, 3h, Yesterday, Sun / 刚刚, 14 分钟, 3 小时, 昨天, 周日. `long` spells
+ * the English units out for a sentence: 14 min, 3 hr.
+ */
+export function sessionAge(s: Session, lang: Lang, long = false) {
+  const w = s.when
+  if ("yesterday" in w) return lang === "zh" ? "昨天" : "Yesterday"
+  if ("day" in w) return w.day[lang]
+  if (w.ago === 0) return lang === "zh" ? "刚刚" : "now"
+  if (w.ago < 60) return lang === "zh" ? `${w.ago} 分钟` : long ? `${w.ago} min` : `${w.ago}m`
+  const h = Math.round(w.ago / 60)
+  return lang === "zh" ? `${h} 小时` : long ? `${h} hr` : `${h}h`
+}
+
+/** The clock time of its last activity (11:02), or its day when that was before yesterday. */
+export function sessionClock(s: Session, lang: Lang) {
+  const w = s.when
+  if ("yesterday" in w) return w.yesterday
+  if ("day" in w) return w.day[lang]
+  const t = NOW - w.ago
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`
+}
+
+/** A session's cost: its tokens at its model's rate, in dollars, to the cent. */
+export function sessionCost(s: Session) {
+  const m = models[s.model]
+  return "rate" in m ? cents(((s.tokensK ?? 0) * m.rate) / 1000) : 0
+}
+
 /**
  * The machines and their state. Online is the success dot and offline the stopped dot everywhere
- * (`machineStatus`); gpu-runner is offline, so nothing runs on it.
+ * (`machineStatus`); gpu-runner is offline, so nothing runs on it. `sessions` counts the active
+ * sessions on each, from the list above.
  */
 export const machines = {
-  local: { name: { en: "This Mac", zh: "这台 Mac" }, address: "127.0.0.1", online: true, sessions: 2, meta: { en: "macOS 27 · 12 cores", zh: "macOS 27 · 12 核" } },
-  buildBox: { name: "build-box-02", address: "10.0.4.18", online: true, sessions: 1, meta: { en: "Ubuntu 26.04 · SSH", zh: "Ubuntu 26.04 · SSH" } },
-  gpuRunner: { name: "gpu-runner", address: "10.0.4.31", online: false, sessions: 0, lastSeen: { en: "2 days ago", zh: "2 天前" } },
+  local: { name: { en: "This Mac", zh: "这台 Mac" }, address: "127.0.0.1", online: true, sessions: activeOn("local"), meta: { en: "macOS 27 · 12 cores", zh: "macOS 27 · 12 核" } },
+  buildBox: { name: "build-box-02", address: "10.0.4.18", online: true, sessions: activeOn("buildBox"), meta: { en: "Ubuntu 26.04 · SSH", zh: "Ubuntu 26.04 · SSH" } },
+  gpuRunner: { name: "gpu-runner", address: "10.0.4.31", online: false, sessions: activeOn("gpuRunner"), lastSeen: { en: "2 days ago", zh: "2 天前" } },
 }
 
 export function machineName(m: { name: string | Record<Lang, string> }, lang: Lang) {
@@ -46,13 +195,14 @@ export function machineStatus(online: boolean) {
 export const weeklyBudget = { spent: 19, limit: 50 }
 export const weeklyBudgetPercent = Math.round((weeklyBudget.spent / weeklyBudget.limit) * 100)
 
-/** Tokens over the last 30 days by model, in millions: 18.4M in all. */
-export const tokensByModel = [
-  { model: models.opus.short, tokens: 8.2 },
-  { model: models.sonnet.short, tokens: 6.1 },
-  { model: models.haiku.short, tokens: 2.6 },
-  { model: models.gpt.short, tokens: 1.5 },
-]
+/**
+ * Tokens over the last 30 days by model, in millions: 18.4M in all. `cost` is those tokens at the
+ * model's rate: $73.80 + $23.18 + $2.60 + $4.82 = $104.40, the month's cost.
+ */
+export const tokensByModel = [models.opus, models.sonnet, models.haiku, models.gpt].map((m, i) => {
+  const tokens = [8.2, 6.1, 2.6, 1.5][i]
+  return { model: m.short, tokens, cost: cents(tokens * m.rate) }
+})
 export const tokensTotalM = Math.round(tokensByModel.reduce((a, b) => a + b.tokens, 0) * 10) / 10
 
 /**
@@ -72,15 +222,35 @@ export const dailyTokensK = shape.map((d, i) => ({ day: i + 1, input: Math.round
 export const weekTokens = dailyTokensK.slice(-7).reduce((a, d) => a + d.input + d.output, 0) * 1000
 
 /** Spend this month by project, in dollars, split by agent (Coder, Reviewer, Planner). */
-export const spendByProject = [
-  { name: "penguin-harness", parts: [42, 18, 6] },
-  { name: "northwind-api", parts: [12, 20, 2] },
-  { name: "docs-site", parts: [3, 1, 0.4] },
+export const spendByProject: { name: string; parts: number[] }[] = [
+  { name: projects[0], parts: [42, 18, 6] },
+  { name: projects[1], parts: [12, 20, 2] },
+  { name: projects[2], parts: [3, 1, 0.4] },
 ]
 /** The month's cost: the same spend, summed ($104.40). */
-export const monthCost = spendByProject.reduce((a, p) => a + p.parts.reduce((x, y) => x + y, 0), 0)
+export const monthCost = cents(spendByProject.reduce((a, p) => a + p.parts.reduce((x, y) => x + y, 0), 0))
 /** Sessions in the last 30 days. */
 export const monthSessions = 1284
+
+const sumK = (days: typeof dailyTokensK) => days.reduce((a, d) => a + d.input + d.output, 0)
+
+/**
+ * One period of the dashboard: the last 7 or 30 days of the series, its tokens, and the month's cost
+ * and sessions scaled by the period's share of the month's tokens. A week also has the week before
+ * it, for the trend; the series does not reach back past the month.
+ */
+export function usagePeriod(days: 7 | 30) {
+  const slice = dailyTokensK.slice(-days)
+  const share = sumK(slice) / sumK(dailyTokensK)
+  return {
+    daily: slice,
+    tokens: sumK(slice) * 1000,
+    previousTokens: days === 7 ? sumK(dailyTokensK.slice(-14, -7)) * 1000 : null,
+    cost: cents(monthCost * share),
+    byModel: tokensByModel.map((m) => ({ model: m.model, tokens: Math.round(m.tokens * share * 100) / 100 })),
+    sessions: Math.round(monthSessions * share),
+  }
+}
 
 /** "$104.40" */
 export const usd = (n: number) => `$${n.toFixed(2)}`

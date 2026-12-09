@@ -163,7 +163,8 @@ function SearchCommand() {
               <CommandItem
                 key={b.name}
                 value={`block:${b.name}`}
-                keywords={[b.meta.description.en, b.meta.description.zh, categoryTitles[b.meta.category].en, categoryTitles[b.meta.category].zh]}
+                // The block's own name too ("login", "landing hero"): the description may not say it.
+                keywords={[b.name, b.name.replace(/-/g, " "), b.meta.description.en, b.meta.description.zh, categoryTitles[b.meta.category].en, categoryTitles[b.meta.category].zh]}
                 onSelect={() => go(`/blocks/${b.meta.category}#${b.name}`)}
               >
                 {b.meta.description[lang]}
@@ -278,7 +279,8 @@ export function SiteHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-1">
           <SearchCommand />
-          <Separator orientation="vertical" className="mx-1 hidden h-4! sm:block" />
+          {/* The kit's vertical separator stretches to its row; this one is 16px, centered on the icons. */}
+          <Separator orientation="vertical" className="mx-1 hidden h-4! data-vertical:self-center sm:block" />
           {/* Each icon-only control says its name on hover too, in the same words as its accessible
               name (DESIGN.md §Iconography). */}
           <HeaderTip label={t.github} icon={brandMark("GitHub")}>

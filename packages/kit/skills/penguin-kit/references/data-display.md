@@ -133,7 +133,7 @@ import { GlideHighlight, Item, ItemGroup } from "@prismshadow/penguin-kit"
 </GlideHighlight>
 ```
 
-The fill follows the pointer and keyboard focus to any element that matches `itemSelector`, and jumps instead of gliding under reduced motion. Items keep their own focus rings; give them no hover fill of their own (an `Item`'s is turned off for you).
+The fill follows the pointer and keyboard focus to any element that matches `itemSelector`, and jumps instead of gliding under reduced motion. Items keep their own focus rings; give them no hover fill of their own (an `Item`’s is turned off for you).
 
 ## Motion List
 
@@ -256,7 +256,7 @@ Sortable, filterable tables built with TanStack Table.
 
 ### Prerequisites
 
-We are going to build a table of sessions. Here's what our data looks like:
+We are going to build a table of sessions. Here’s what our data looks like:
 
 ```tsx
 type Session = {
@@ -461,7 +461,7 @@ Charts built on Recharts, styled by the kit.
 
 ### Component
 
-You build a chart from Recharts' own components and add the kit's parts, such as `ChartTooltip`, only where you need them.
+You build a chart from Recharts’ own components and add the kit’s parts, such as `ChartTooltip`, only where you need them.
 
 ```tsx
 import { Bar, BarChart } from "recharts"
@@ -494,9 +494,9 @@ export function MyChart() {
 }
 ```
 
-The kit doesn't wrap Recharts, so the Recharts docs apply as they are.
+The kit doesn’t wrap Recharts, so the Recharts docs apply as they are.
 
-Pass `isAnimationActive={false}` to every series, as the examples here do, so charts don't animate in when the page loads. To animate data updates on one series, leave animation on for it and set `animationDuration={200}` and `animationEasing="ease-out"`; it will also animate in on load.
+Pass `isAnimationActive={false}` to every series, as the examples here do, so charts don’t animate in when the page loads. To animate data updates on one series, leave animation on for it and set `animationDuration={200}` and `animationEasing="ease-out"`; it will also animate in on load.
 
 ## Description List
 
@@ -644,7 +644,7 @@ import { ElapsedTime } from "@prismshadow/penguin-kit"
 <ElapsedTime startTime={run.startedAt} endTime={run.endedAt} />
 ```
 
-Pass the work's own `startTime`, so the clock doesn't restart when the component remounts.
+Pass the work’s own `startTime`, so the clock doesn’t restart when the component remounts.
 
 ## Tree
 

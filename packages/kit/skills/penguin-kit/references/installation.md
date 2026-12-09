@@ -39,7 +39,7 @@ pnpm approve @prismshadow/penguin-kit
 
 ### Packages you import yourself
 
-Your code can only import packages your own `package.json` lists. If you import one of these directly, add it at the kit's version:
+Your code can only import packages your own `package.json` lists. If you import one of these directly, add it at the kit’s version:
 
 | Package | Version | For |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Your code can only import packages your own `package.json` lists. If you import 
 | `input-otp` | `^1.4.2` | Patterns such as `REGEXP_ONLY_DIGITS` ([Input OTP](forms.md#input-otp)) |
 | `shiki` | `^4.3.1` | Your own highlighter with `penguinCodeTheme` ([Code Block](content.md#code-block)) |
 
-Add `embla-carousel-autoplay` ([Carousel](navigation.md#carousel)) or `@tanstack/react-table` ([Data Table](data-display.md#data-table)) if you use them; the kit doesn't depend on them.
+Add `embla-carousel-autoplay` ([Carousel](navigation.md#carousel)) or `@tanstack/react-table` ([Data Table](data-display.md#data-table)) if you use them; the kit doesn’t depend on them.
 
 ### Import the style sheet
 
@@ -86,7 +86,7 @@ Dark mode follows a `dark` class on `<html>`, as in shadcn/ui.
 
 Mount these once, at the root:
 
-- `KitProvider` sets the language of the kit's built-in text, such as "Close". The default is English. See [i18n](i18n.md).
+- `KitProvider` sets the language of the kit’s built-in text, such as “Close”. The default is English. See [i18n](i18n.md).
 - `TooltipProvider` shares one delay: once a tooltip is open, the next one opens at once.
 - `` shows the toasts `toast()` adds. Put it inside `KitProvider`, or its labels stay English.
 

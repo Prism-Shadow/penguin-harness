@@ -77,7 +77,7 @@ const copy = {
       { value: "all", label: "Allow everything in the project", hint: "Only actions outside the project folder ask." },
     ],
     notifyDone: "A run finishes",
-    notifyDoneHint: "A desktop notification with the run's summary.",
+    notifyDoneHint: "A desktop notification with the run’s summary.",
     notifyWait: "An agent is waiting for approval",
     notifyWaitHint: "Also plays a sound if the app is in the background.",
     notifyDigest: "Weekly usage digest",

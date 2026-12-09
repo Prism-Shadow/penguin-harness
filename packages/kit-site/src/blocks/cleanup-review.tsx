@@ -17,6 +17,8 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
+import { sessionAge, sessions, type Lang, type SessionId } from "./demo-data"
+
 export const meta = {
   description: {
     en: "Cleanup review before anything is deleted",
@@ -26,6 +28,21 @@ export const meta = {
   height: 760,
   replaces: "PenguinHarness ReviewList",
 } as const
+
+// Each worktree belongs to a session in the shared list (demo-data.ts): its project, when it last
+// changed, and whether its session still runs.
+function worktree(key: string, id: SessionId, lang: Lang): Entry {
+  const s = sessions[id]
+  const age = sessionAge(s, lang, true)
+  const time = lang === "zh" ? `${age}前` : `${age.replace(/ hr$/, " hours")} ago`
+  return { key, title: branches[id] ?? id, meta: s.project, time, size: sizes[key], running: s.status === "running" }
+}
+const branches: Partial<Record<SessionId, string>> = {
+  fixFlaky: "fix-flaky-e2e-session-list",
+  migrate: "migrate-settings-forms-to-field",
+  auditImporter: "audit-theme-pack-importer",
+}
+const sizes: Record<string, number> = { w1: 812e6, w2: 640e6, w3: 1.4e9 }
 
 type Entry = { key: string; title: string; meta: string; time: string; size: number; running?: boolean; state?: string }
 type Group = { key: string; name: string; note?: string; items: Entry[] }
@@ -45,11 +62,7 @@ const copy = {
         key: "worktrees",
         name: "Session worktrees",
         note: "Removing a worktree deletes its uncommitted changes. Branches stay.",
-        items: [
-          { key: "w1", title: "fix-flaky-e2e-session-list", meta: "penguin-harness", time: "3 days ago", size: 812e6 },
-          { key: "w2", title: "migrate-settings-forms-to-field", meta: "penguin-harness", time: "2 hours ago", size: 640e6, running: true },
-          { key: "w3", title: "audit-theme-pack-importer", meta: "theme-pack", time: "2 weeks ago", size: 1.4e9, state: "Merged" },
-        ],
+        items: [worktree("w1", "fixFlaky", "en"), worktree("w2", "migrate", "en"), worktree("w3", "auditImporter", "en")],
       },
       {
         key: "caches",
@@ -75,11 +88,7 @@ const copy = {
         key: "worktrees",
         name: "会话工作树",
         note: "删除工作树会丢掉其中未提交的改动，分支会保留。",
-        items: [
-          { key: "w1", title: "fix-flaky-e2e-session-list", meta: "penguin-harness", time: "3 天前", size: 812e6 },
-          { key: "w2", title: "migrate-settings-forms-to-field", meta: "penguin-harness", time: "2 小时前", size: 640e6, running: true },
-          { key: "w3", title: "audit-theme-pack-importer", meta: "theme-pack", time: "2 周前", size: 1.4e9, state: "已合并" },
-        ],
+        items: [worktree("w1", "fixFlaky", "zh"), worktree("w2", "migrate", "zh"), worktree("w3", "auditImporter", "zh")],
       },
       {
         key: "caches",

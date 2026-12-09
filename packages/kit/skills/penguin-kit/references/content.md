@@ -182,7 +182,7 @@ When you replace `value` from outside, the cursor and scroll position stay where
 
 ## Mermaid
 
-Draws a Mermaid diagram from its source, in the kit's colors.
+Draws a Mermaid diagram from its source, in the kit’s colors.
 
 - Exports: `Mermaid`
 - Full page, every example's source inline: `/docs/components/mermaid.md` on the kit site
@@ -197,7 +197,7 @@ import { Mermaid } from "@prismshadow/penguin-kit"
 <Mermaid>{"flowchart LR\n  A --> B"}</Mermaid>
 ```
 
-A diagram from a model can't run scripts or add links; `click` directives are ignored.
+A diagram from a model can’t run scripts or add links; `click` directives are ignored.
 
 ## Math Formula
 
@@ -216,7 +216,7 @@ import { MathFormula } from "@prismshadow/penguin-kit"
 <MathFormula>{"e^{i\\pi} + 1 = 0"}</MathFormula>
 ```
 
-`\href`, `\url` and `\includegraphics` are disabled and sizes are capped, so a formula from a model can't add links or images or blow up the layout.
+`\href`, `\url` and `\includegraphics` are disabled and sizes are capped, so a formula from a model can’t add links or images or blow up the layout.
 
 ## HTML Preview
 
@@ -350,7 +350,7 @@ import {
 </Citation>
 ```
 
-`CitationSource` shows a globe and the host of `href`. Pass children to show the site's name, and `icon` for its favicon. The kit doesn't fetch favicons.
+`CitationSource` shows a globe and the host of `href`. Pass children to show the site’s name, and `icon` for its favicon. The kit doesn’t fetch favicons.
 
 ## QR Code
 
@@ -416,7 +416,7 @@ VideoEmbed
 
 ## Emoji Picker
 
-Search or browse emoji, with skin tones, in the page's language.
+Search or browse emoji, with skin tones, in the page’s language.
 
 - Exports: `EmojiPicker`, `EmojiPickerSearch`, `EmojiPickerContent`, `EmojiPickerFooter`
 - Full page, every example's source inline: `/docs/components/emoji-picker.md` on the kit site

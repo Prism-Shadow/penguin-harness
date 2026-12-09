@@ -143,9 +143,9 @@ import { CopyButton } from "@prismshadow/penguin-kit"
 <CopyButton value="pnpm add @prismshadow/penguin-kit" />
 ```
 
-The icon turns into a check once the text is on the clipboard. If the browser refuses, nothing changes and `onCopyError` runs. Screen readers hear "Copied".
+The icon turns into a check once the text is on the clipboard. If the browser refuses, nothing changes and `onCopyError` runs. Screen readers hear “Copied”.
 
-By default it is an icon button named "Copy". Wrap it in a `Tooltip` that says "Copy", as the demo does.
+By default it is an icon button named “Copy”. Wrap it in a `Tooltip` that says “Copy”, as the demo does.
 
 ## Kbd
 
@@ -192,6 +192,6 @@ import { Link } from "@prismshadow/penguin-kit"
 <Link href="/docs">Read the docs</Link>
 ```
 
-Use the default `inline` variant in a sentence; it is always underlined. Use `variant="standalone"` for a link on its own, such as "Manage keys" in a header; it is underlined on hover.
+Use the default `inline` variant in a sentence; it is always underlined. Use `variant="standalone"` for a link on its own, such as “Manage keys” in a header; it is underlined on hover.
 
 `external` opens the link in a new tab and adds an arrow after the text.

@@ -35,7 +35,7 @@ const en = {
   designAside: "Design guidelines",
   designGroup: "Design",
   copyForAgents: "Copy for agents",
-  copyForAgentsHint: "Copies this page's section of DESIGN.md, the text agents read",
+  copyForAgentsHint: "Copies this page’s section of DESIGN.md, the text agents read",
   patternsNav: "Patterns",
   patternsOverview: "Overview",
   patternsAgents: "The full rules, for agents:",

@@ -28,7 +28,7 @@ import {
 
 export const meta = {
   description: {
-    en: "Sub-page switch with the page's own controls",
+    en: "Sub-page switch with the page’s own controls",
     zh: "带页面操作的子页面切换栏",
   },
   category: "lists",

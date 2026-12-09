@@ -26,6 +26,7 @@ import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 
 import { rawSections, splitSections, stripSourceMarkers } from "./design-sections.mjs"
+import { smartQuotes, smartQuotesMarkdown } from "./smart-quotes.mjs"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const siteDir = path.resolve(here, "../..")
@@ -134,7 +135,8 @@ export function agentNotesMarkdown(page, { origin = "", kitStrings, link, lang =
     lang === "zh"
       ? "页面只展示要点；下面是完整的规则、状态、文案和参考，供 Agent 和评审使用。"
       : "The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers."
-  const md = mdxToMarkdown(src, { origin, kitStrings, link, lang }).replace(/^(#{2,5}) /gm, "#$1 ")
+  const smart = !(lang === "zh" && page.agentZhSrc)
+  const md = mdxToMarkdown(src, { origin, kitStrings, link, lang, smart }).replace(/^(#{2,5}) /gm, "#$1 ")
   return `${heading}\n\n${lead}\n\n${md}`
 }
 
@@ -159,9 +161,9 @@ export async function loadSite() {
           zhSrc: fs.existsSync(zhFile) ? fs.readFileSync(zhFile, "utf8") : null,
           // A pattern's full rules, kept off the page for people (DESIGN.md §Voice R13).
           ...(dir === "patterns" ? agentNotes(path.join(content, dir, "agent"), slug) : {}),
-          title: data.title ?? slug,
+          title: smartQuotes(data.title ?? slug),
           titleZh: data.titleZh,
-          description: data.description ?? "",
+          description: smartQuotes(data.description ?? ""),
           order: data.order,
           group: data.group,
           links: data.links,
@@ -382,14 +384,16 @@ export function exampleSource(name) {
 
 /**
  * MDX body → Markdown. `examples: "inline"` puts each preview's source in a fence (the page .md
- * variants); `"omit"` drops previews (the skill, which links the page instead).
+ * variants); `"omit"` drops previews (the skill, which links the page instead). `smart` (on unless
+ * the source is a Chinese page) gives English prose the typographic quotes the rendered page has
+ * (smart-quotes.mjs); fences, code spans, link targets and tags keep their straight marks.
  */
 const TEMPLATE_LABELS = {
   en: { use: "Use when", dontUse: "Don't use when", do: "Do", dont: "Don't" },
   zh: { use: "适用于", dontUse: "不适用于", do: "推荐", dont: "避免" },
 }
 
-export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrings, link, lang = "en" } = {}) {
+export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrings, link, lang = "en", smart = true } = {}) {
   const labels = TEMPLATE_LABELS[lang] ?? TEMPLATE_LABELS.en
   const out = []
   let step = 0
@@ -442,7 +446,7 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
     // [ \t], not \s: under /m a trailing \s* would also eat the blank line after the heading.
     text = text.replace(/^(#{1,6} .*?)[ \t]*\\\{#[\w-]+\\\}[ \t]*$/gm, "$1")
     text = text.replace(/\]\((\/[^)\s]*)\)/g, (_, href) => `](${rewriteLink(href, origin, link)})`)
-    out.push(text)
+    out.push(smart ? smartQuotesMarkdown(text) : text)
   }
   return out
     .join("\n")
@@ -457,12 +461,13 @@ export function pageMarkdown(page, { origin = "", lang = "en", kitStrings, link 
   // MDX comments (the zh pages' sync marker among them) are notes for the source, not the reader.
   const body = raw.replace(/^\{\/\*[\s\S]*?\*\/\}\n*/gm, "")
   const title = lang === "zh" && data.titleZh ? data.titleZh : data.title
-  const description = lang === "zh" && data.descriptionZh ? data.descriptionZh : data.description
-  const head = [`# ${title}`, "", description ? `${description}\n` : ""]
+  const english = !(lang === "zh" && page.zhSrc)
+  const description = lang === "zh" && data.descriptionZh ? data.descriptionZh : english ? smartQuotes(data.description ?? "") : data.description
+  const head = [`# ${english ? smartQuotes(title ?? "") : title}`, "", description ? `${description}\n` : ""]
   const links = data.links ? Object.entries(data.links).map(([k, v]) => `- ${k === "doc" ? "Base UI docs" : k === "api" ? "Base UI API reference" : k}: ${v}`) : []
   if (links.length) head.push(links.join("\n"), "")
   const notes = page.kind === "pattern" ? agentNotesMarkdown(page, { origin, kitStrings, link, lang }) : ""
-  return `${head.join("\n").trimEnd()}\n\n${mdxToMarkdown(body, { origin, kitStrings, link, lang })}${notes ? `\n\n${notes}` : ""}\n`
+  return `${head.join("\n").trimEnd()}\n\n${mdxToMarkdown(body, { origin, kitStrings, link, lang, smart: english })}${notes ? `\n\n${notes}` : ""}\n`
 }
 
 /** The `##` sections of an MDX body: [{ heading, text }], text without the heading line. */

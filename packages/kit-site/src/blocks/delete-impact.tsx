@@ -33,14 +33,14 @@ const copy = {
   en: {
     screen: "Delete a skill",
     trigger: "Delete skill",
-    title: 'Delete the "web-research" skill?',
+    title: "Delete the “web-research” skill?",
     lead: (n: number) => `${n} agents and folders use it. They keep working without it, but stop searching the web.`,
     list: "What this deletion reaches",
     more: (n: number) => `and ${n} more`,
     cancel: "Cancel",
     reached: [
-      { name: "Notes Agent", where: "Mia's project", icon: BotIcon },
-      { name: "Release Writer", where: "Mia's project", icon: BotIcon },
+      { name: "Notes Agent", where: "Mia’s project", icon: BotIcon },
+      { name: "Release Writer", where: "Mia’s project", icon: BotIcon },
       { name: "Triage Bot", where: "Support", icon: BotIcon },
       { name: "design-review", where: "Shared folder", icon: FolderIcon },
       { name: "weekly-reports", where: "Shared folder", icon: FolderIcon },

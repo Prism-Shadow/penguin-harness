@@ -30,6 +30,8 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "./demo-data"
+
 export const meta = {
   description: {
     en: "Start page of an empty Dock",
@@ -53,7 +55,7 @@ const apps: { id: AppId; icon: LucideIcon }[] = [
 
 const copy = {
   en: {
-    session: "Fix flaky e2e in session list",
+    session: sessions.fixFlaky.title.en,
     body: "The agent edited 4 files and is waiting for you to approve a shell command.",
     dock: "Side panel",
     open: "Open in the panel",
@@ -69,7 +71,7 @@ const copy = {
     } as Record<AppId, string>,
   },
   zh: {
-    session: "修复会话列表里不稳定的端到端测试",
+    session: sessions.fixFlaky.title.zh,
     body: "Agent 改了 4 个文件，正在等你批准一条 shell 命令。",
     dock: "侧边面板",
     open: "在面板中打开",

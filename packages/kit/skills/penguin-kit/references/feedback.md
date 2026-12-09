@@ -161,7 +161,7 @@ A succinct message that is displayed temporarily.
 
 ### Usage
 
-Mount one `` near the root, inside `KitProvider` so its strings follow the app's language:
+Mount one `` near the root, inside `KitProvider` so its strings follow the app’s language:
 
 ```tsx title="app.tsx"
 import { KitProvider, Toaster } from "@prismshadow/penguin-kit"
@@ -191,7 +191,7 @@ toast.add({
 
 ### Long Text
 
-**This differs from shadcn/ui.** A title stops at 3 lines and a description at 4. Keep toast text short and put long detail behind an action, such as "Details" opening a dialog.
+**This differs from shadcn/ui.** A title stops at 3 lines and a description at 4. Keep toast text short and put long detail behind an action, such as “Details” opening a dialog.
 
 Pass `finalFocus` to `DialogContent` with a ref to the button that raised the toast. Without it, closing the dialog sends focus to the top of the page, because the toast is gone.
 
@@ -213,7 +213,7 @@ import { Status } from "@prismshadow/penguin-kit"
 <Status status="error">Failed to start</Status>
 ```
 
-Without children, it shows a default word for the state, such as "Failed", in the app's language. See [i18n](i18n.md) to change the words.
+Without children, it shows a default word for the state, such as “Failed”, in the app’s language. See [i18n](i18n.md) to change the words.
 
 ### Composition
 
@@ -247,4 +247,4 @@ import { StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit"
 </StagedProgress>
 ```
 
-`weight` sets a stage's share of the bar, so a long download can take most of it.
+`weight` sets a stage’s share of the bar, so a long download can take most of it.
