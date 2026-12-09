@@ -60,6 +60,28 @@ Dialog
     └── DialogFooter
 ```
 
+## Initial Focus
+
+**This differs from shadcn/ui.** When the dialog opens, focus goes to its first control outside the footer, else to its close button, never to a footer action: Enter right after opening must not confirm (DESIGN.md §Focus). Base UI on its own focuses the first tabbable element. Your own `initialFocus` wins: pass a ref to focus a specific element, or `false` to leave focus on the popup.
+
+```tsx
+import * as React from "react"
+
+import { Dialog, DialogContent, DialogTrigger, Input } from "@prismshadow/penguin-kit"
+
+export function Rename() {
+  const nameRef = React.useRef<HTMLInputElement>(null)
+  return (
+    <Dialog>
+      <DialogTrigger>Rename</DialogTrigger>
+      <DialogContent initialFocus={nameRef}>
+        <Input ref={nameRef} aria-label="Name" />
+      </DialogContent>
+    </Dialog>
+  )
+}
+```
+
 ## Custom Close Button
 
 Replace the default close control with your own button.

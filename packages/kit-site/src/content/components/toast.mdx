@@ -68,6 +68,10 @@ const id = toast.add({
 })
 ```
 
+## Long Text
+
+**This differs from shadcn/ui.** A toast stops its title at 3 lines and its description at 4, so a long error cannot grow the stack past the screen. The full text stays in the toast's `title` attribute and screen readers read all of it, but a sighted keyboard or touch user sees only the clipped lines. Keep toast text short, and put the detail behind the action, for example a "Details" action that opens a dialog with the full error.
+
 ## Sonner-style calls
 
 `toast` also takes the calls shadcn/ui's Sonner docs teach: `toast("…", { description, duration, action: { label, onClick } })`, `toast.success` / `error` / `info` / `warning` / `loading`, `toast.message`, `toast.dismiss(id?)` and `toast.custom((id) => <… />)`. `duration` maps to Base UI's `timeout` and `action` to `actionProps`. In `toast.promise`, `error` may be left out; a rejected promise then shows a generic error message ("Something went wrong") in the current `KitProvider` language.

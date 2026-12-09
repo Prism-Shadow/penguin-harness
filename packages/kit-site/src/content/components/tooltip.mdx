@@ -43,6 +43,22 @@ Tooltip
 └── TooltipContent
 ```
 
+## Provider
+
+`TooltipProvider` shares the open delay across tooltips: the first tooltip waits, and moving to the next one while a tooltip is open shows it at once. Mount it once at the root, as [Installation](/docs/installation#wrap-the-app) shows.
+
+**The default delay differs from shadcn/ui.** The kit waits `500` ms before the first tooltip opens, so tooltips do not flash while the pointer crosses the page (DESIGN.md §Motion). shadcn/ui's provider defaults to `0`. Pass `delay` to change it:
+
+```tsx
+import * as React from "react"
+
+import { TooltipProvider } from "@prismshadow/penguin-kit"
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  return <TooltipProvider delay={0}>{children}</TooltipProvider>
+}
+```
+
 ## Side
 
 Use the `side` prop to change the position of the tooltip.

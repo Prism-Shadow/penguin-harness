@@ -53,6 +53,20 @@ Use the `variant="line"` prop on `TabsList` for a line style.
 
 <ComponentPreview name="tabs-line" />
 
+**This differs from shadcn/ui.** The underline is one element, `[data-slot=tabs-indicator]`, that `TabsList` appends as its last child and slides to the active tab. `TabsTrigger` has no `after:` underline, so shadcn/ui-style `after:` classes on a trigger do nothing. Style the indicator from the list instead:
+
+```tsx
+<Tabs defaultValue="overview">
+  <TabsList
+    variant="line"
+    className="[&_[data-slot=tabs-indicator]]:bg-primary"
+  >
+    <TabsTrigger value="overview">Overview</TabsTrigger>
+    <TabsTrigger value="analytics">Analytics</TabsTrigger>
+  </TabsList>
+</Tabs>
+```
+
 ## Vertical
 
 Use `orientation="vertical"` for vertical tabs.
