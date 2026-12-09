@@ -1,0 +1,68 @@
+---
+title: "Verification"
+titleZh: "验证"
+description: "End the work by saying what was checked, what was assumed and what was skipped."
+descriptionZh: "收尾时说明查过了什么、假设了什么、跳过了什么。"
+covers: "Verified, assumed, skipped"
+coversZh: "已验证、假设、已跳过"
+group: agent
+order: 15
+---
+
+<Hero name="verification" />
+
+<Anatomy>
+
+1. What was checked, with the command and its result
+2. What was assumed, and what it rests on
+3. What was skipped, and why
+4. The skipped check, offered as the next step
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Name each check that passed: the command and its result.
+- Write an assumption as an assumption, with what it rests on.
+- Say what was skipped and why, instead of leaving it out.
+- Offer the skipped check as the next step.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="verify-evidence">
+
+The person can see which checks passed.
+
+</Do>
+<Dont art="verify-claim">
+
+“Verified” with nothing to show how.
+
+</Dont>
+<Do art="verify-skipped-listed">
+
+The person knows the end-to-end tests never ran.
+
+</Do>
+<Dont art="verify-skipped-silent">
+
+Nothing says the end-to-end tests never ran.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Trace](/docs/components/trace)
+- [Tool](/docs/components/tool)
+- [Citations](/patterns/citations)
+- [Tool results](/patterns/tool-results)
+
+## Code
+
+<PatternCode example="pattern-verification" label="The verified, assumed and skipped summary" />

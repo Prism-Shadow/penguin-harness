@@ -1,0 +1,68 @@
+---
+title: "Verification"
+titleZh: "验证"
+description: "End the work by saying what was checked, what was assumed and what was skipped."
+descriptionZh: "收尾时说明查过了什么、假设了什么、跳过了什么。"
+covers: "Verified, assumed, skipped"
+coversZh: "已验证、假设、已跳过"
+group: agent
+order: 15
+---
+
+<Hero name="verification" />
+
+<Anatomy>
+
+1. 查过了什么，附命令和结果
+2. 假设了什么，依据是什么
+3. 跳过了什么，原因是什么
+4. 把跳过的检查作为下一步提供
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 写明每项通过的检查：命令和结果。
+- 假设就写成假设，并说明依据。
+- 说明跳过了什么、为什么跳过，而不是不提。
+- 把跳过的检查作为下一步提供给用户。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="verify-evidence">
+
+用户看得到哪些检查通过了。
+
+</Do>
+<Dont art="verify-claim">
+
+说「验证过」，却没说怎么验证的。
+
+</Dont>
+<Do art="verify-skipped-listed">
+
+用户知道端到端测试根本没有运行。
+
+</Do>
+<Dont art="verify-skipped-silent">
+
+没有任何地方说明端到端测试没有运行。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [Trace](/docs/components/trace)
+- [工具调用 Tool](/docs/components/tool)
+- [引用](/patterns/citations)
+- [工具结果](/patterns/tool-results)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-verification" label="已验证、假设、已跳过的总结" />
