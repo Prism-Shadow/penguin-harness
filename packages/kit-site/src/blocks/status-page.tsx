@@ -37,7 +37,7 @@ type ClientState = "connected" | "idle" | "offline"
 const copy = {
   en: {
     title: "Local server",
-    lead: "Serves the app, the CLI and paired devices on port 7400.",
+    lead: "Port 7400",
     status: "Status",
     running: "Running",
     version: "Version",
@@ -55,7 +55,7 @@ const copy = {
   },
   zh: {
     title: "本地服务",
-    lead: "在 7400 端口为应用、CLI 和已配对的设备提供服务。",
+    lead: "端口 7400",
     status: "状态",
     running: "运行中",
     version: "版本",

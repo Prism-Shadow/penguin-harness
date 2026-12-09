@@ -1,3 +1,4 @@
+// copy-ignore 40: the descriptions give a scope and a unit (last 30 days, millions of tokens)
 import * as React from "react"
 import {
   ActivityIcon,
@@ -45,7 +46,6 @@ import {
   Separator,
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetTitle,
@@ -107,7 +107,6 @@ const copy = {
     model: "Model",
     allModels: "All models",
     filters: "Filters",
-    filtersLead: "Narrow the usage to the work you care about.",
     machines: "Machines",
     thisMac: "This Mac",
     status: "Status",
@@ -127,8 +126,7 @@ const copy = {
     byModel: "By model",
     byModelLead: "Millions of tokens",
     tokensM: "Tokens (M)",
-    recent: "Recent sessions",
-    recentLead: "The sessions that used the most this period",
+    recent: "Top sessions this period",
     cols: { session: "Session", model: "Model", status: "Status", tokens: "Tokens", cost: "Cost" },
     states: { running: "Running", waiting: "Waiting", done: "Done", failed: "Failed" } as Record<RunState, string>,
     sessions: [
@@ -149,7 +147,6 @@ const copy = {
     model: "模型",
     allModels: "全部模型",
     filters: "筛选",
-    filtersLead: "只看你关心的那部分用量。",
     machines: "机器",
     thisMac: "这台 Mac",
     status: "状态",
@@ -169,8 +166,7 @@ const copy = {
     byModel: "按模型",
     byModelLead: "单位：百万 Token",
     tokensM: "Token（百万）",
-    recent: "最近的会话",
-    recentLead: "本周期用量最多的会话",
+    recent: "本周期用量最多的会话",
     cols: { session: "会话", model: "模型", status: "状态", tokens: "Token", cost: "费用" },
     states: { running: "运行中", waiting: "等待中", done: "已完成", failed: "失败" } as Record<RunState, string>,
     sessions: ["把设置表单迁移到 Field", "修复会话列表里不稳定的 e2e", "起草 0.3 的发布说明", "审查主题包导入器", "把 Base UI 升到 1.6"],
@@ -234,7 +230,6 @@ function FiltersSheet() {
       <SheetContent side="right">
         <SheetHeader>
           <SheetTitle>{t.filters}</SheetTitle>
-          <SheetDescription>{t.filtersLead}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-6 overflow-y-auto px-4">
           <FieldSet>
@@ -476,7 +471,6 @@ export default function DashboardBlock() {
           <Card>
             <CardHeader>
               <CardTitle>{t.recent}</CardTitle>
-              <CardDescription>{t.recentLead}</CardDescription>
             </CardHeader>
             <CardContent>
               <Table>

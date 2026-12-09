@@ -15,7 +15,6 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogTitle,
   DialogTrigger,
@@ -67,7 +66,6 @@ const copy = {
   en: {
     title: "Settings",
     open: "Open settings",
-    description: "Change how PenguinHarness looks and runs agents.",
     nav: "Settings pages",
     groups: { app: "App", agents: "Agents" },
     pages: {
@@ -100,9 +98,8 @@ const copy = {
   zh: {
     title: "设置",
     open: "打开设置",
-    description: "调整 PenguinHarness 的外观和运行智能体的方式。",
     nav: "设置页面",
-    groups: { app: "应用", agents: "智能体" },
+    groups: { app: "应用", agents: "Agent" },
     pages: {
       general: "通用",
       appearance: "外观",
@@ -158,7 +155,6 @@ export default function SettingsDialog() {
         </DialogTrigger>
         <DialogContent ref={popupRef} initialFocus={popupRef} tabIndex={-1} className="flex h-[calc(100svh-2rem)] sm:h-[min(40rem,calc(100svh-2rem))] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-4xl md:flex-row">
           <DialogTitle className="sr-only">{t.title}</DialogTitle>
-          <DialogDescription className="sr-only">{t.description}</DialogDescription>
           <nav
             aria-label={t.nav}
             className="bg-sidebar flex shrink-0 gap-1 overflow-x-auto border-b p-2 max-md:pe-12 max-md:[mask-image:linear-gradient(to_left,transparent_2.75rem,black_4.5rem)] md:w-56 md:flex-col md:gap-4 md:overflow-y-auto md:border-r md:border-b-0 md:p-3"
