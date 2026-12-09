@@ -149,9 +149,9 @@ export function SiteHeader() {
   React.useEffect(() => setMenuOpen(false), [pathname])
 
   return (
-    // ui.shadcn.com's header: 64px, full width with a 24px gutter, no rule under it.
+    // ui.shadcn.com's header: 64px (56px below md), full width with a 24px gutter, no rule under it.
     <header className="bg-background sticky top-0 z-40">
-      <div className="flex h-16 items-center gap-2 px-6">
+      <div className="flex h-14 items-center gap-2 px-6 md:h-16">
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger render={<Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={t.menu} />}>
             <MenuIcon />
