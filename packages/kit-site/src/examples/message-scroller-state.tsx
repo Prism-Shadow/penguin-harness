@@ -23,8 +23,8 @@ const messages = Array.from({ length: 12 }, (_, index) => ({
   role: index % 2 === 0 ? "user" : "assistant",
   text:
     index % 2 === 0
-      ? `Check section ${index + 1} of the transcript.`
-      : `Section ${index + 1} has no issues.`,
+      ? `Check section ${index / 2 + 1} of the transcript.`
+      : `Section ${(index + 1) / 2} has no issues.`,
 })) satisfies Array<{
   id: string
   role: "user" | "assistant"

@@ -16,6 +16,10 @@ These are review findings we chose not to fix during the copy cleanup (P3.4). So
 - **Home fade** cuts cards mid-content at 1440 and 390 (R4). The fade should end on a card edge.
 - **file-browser** clips code lines at the right edge (R3).
 - **dashboard at 390** clips the Status column (R3).
+- **tabs-demo**: the tab strip shifts about 12 px between tabs, because two cards have a description and two don't (R5). Top-align the demo; adding descriptions would only pad the cards.
+- **questionnaire-card**: the "Question 1 of 2" counter sits off the title's baseline (R5).
+- **charts at 390**: the 3-month daily area chart turns into noise. Aggregate it by week, or default to 30 days on narrow screens (R5).
+- **card-image** still uses a grey gradient where the image should be (R5).
 
 ## Copy the reviewers kept reversing
 
@@ -29,6 +33,7 @@ These are review findings we chose not to fix during the copy cleanup (P3.4). So
 - **Fruit placeholders** remain in select-demo, select-groups, select-disabled, select-invalid and native-select-*. Only select-align-item was rewritten.
 - **checkbox-table roles** (Owner / Member / Viewer) stay English in zh. demo-i18n skips the `role` field because it treats it as data.
 - **input-form's address placeholder "123 Main St"** is the same in zh.
+- **Number units in zh**: the dashboard's table and the sparkline values are data strings ("412k", "18.2k") shared by en and zh. Giving zh 「41.2 万」 means formatting the numbers per locale. The "By model" card's "Millions of tokens" also needs value labels on the bars (R3, R5).
 - **Native file input text** ("Choose File / No file chosen") comes from the browser.
 - **Approval-mode labels** (「每次都询问 / 允许编辑文件 / 允许项目内的一切操作」) are pending the glossary's approval-mode-names ruling.
 - **The questionnaire's zh "下一页"** comes from the kit's shared `next` string, which pagination also uses. Saying 「下一题」 needs its own key.
