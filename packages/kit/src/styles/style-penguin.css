@@ -4103,8 +4103,10 @@
     @apply bg-popover px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground;
   }
 
+  /* While the keyboard is in the picker the active emoji also gets the focus ring: the fill alone
+     is too faint to follow in dark. */
   .pk-emoji-picker-emoji {
-    @apply rounded-md text-lg data-active:bg-highlight;
+    @apply rounded-md text-lg data-active:bg-highlight in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-2 in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-ring in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-inset;
   }
 
   .pk-emoji-picker-loading,

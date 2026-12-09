@@ -236,6 +236,8 @@ interface KitStrings {
   videoError: string
   /** EmojiPicker. */
   searchEmoji: string
+  /** EmojiPicker: the grid's name. */
+  emoji: string
   noEmojiFound: string
   skinTone: string
   matchCase: string
@@ -403,6 +405,7 @@ const en: KitStrings = {
   playbackSpeed: "Playback speed",
   videoError: "The video could not be played",
   searchEmoji: "Search emoji",
+  emoji: "Emoji",
   noEmojiFound: "No emoji found",
   skinTone: "Skin tone",
   matchCase: "Match case",
@@ -567,6 +570,7 @@ const zh: KitStrings = {
   playbackSpeed: "播放速度",
   videoError: "视频无法播放",
   searchEmoji: "搜索表情",
+  emoji: "表情",
   noEmojiFound: "没有找到表情",
   skinTone: "肤色",
   matchCase: "区分大小写",
