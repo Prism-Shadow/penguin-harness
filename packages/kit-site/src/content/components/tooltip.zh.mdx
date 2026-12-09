@@ -1,0 +1,89 @@
+---
+title: Tooltip
+description: A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.
+descriptionZh: "元素获得键盘焦点或鼠标悬停时，显示相关信息的弹出提示。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/tooltip
+  api: https://base-ui.com/react/components/tooltip#api-reference
+---
+
+{/* en: sha256:ea1010370996 */}
+
+
+<ComponentPreview name="tooltip-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { CopyIcon } from "lucide-react"
+
+import {
+  Button,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Tooltip>
+  <TooltipTrigger
+    render={<Button variant="outline" size="icon" aria-label="Copy session link" />}
+  >
+    <CopyIcon />
+  </TooltipTrigger>
+  <TooltipContent>Copy session link</TooltipContent>
+</Tooltip>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `Tooltip`：
+
+```text
+Tooltip
+├── TooltipTrigger
+└── TooltipContent
+```
+
+## Provider
+
+`TooltipProvider` 让工具提示共享延迟：一个工具提示打开后，下一个会立刻打开。按[安装](/docs/installation#wrap-the-app)中的做法，在根部挂载一次。
+
+**默认延迟与 shadcn/ui 不同：**工具提示等待 500 ms 而不是 0，这样指针划过页面时不会一闪而过。传 `delay` 可以修改：
+
+```tsx
+import * as React from "react"
+
+import { TooltipProvider } from "@prismshadow/penguin-kit"
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  return <TooltipProvider delay={0}>{children}</TooltipProvider>
+}
+```
+
+## 方向 \{#side\}
+
+用 `side` prop 改变工具提示的位置。
+
+<ComponentPreview name="tooltip-sides" />
+
+## 带快捷键 \{#with-keyboard-shortcut\}
+
+<ComponentPreview name="tooltip-keyboard" />
+
+## 禁用的按钮 \{#disabled-button\}
+
+用 span 包住禁用的按钮，就能在它上面显示工具提示。
+
+<ComponentPreview name="tooltip-disabled" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Tooltip](https://base-ui.com/react/components/tooltip#api-reference) 文档。
