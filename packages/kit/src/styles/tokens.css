@@ -159,7 +159,7 @@
   --secondary: oklch(0.953 0.007 252);
   --secondary-foreground: var(--foreground);
   --muted: oklch(0.958 0.006 252);
-  --muted-foreground: oklch(0.505 0.018 257);
+  --muted-foreground: oklch(0.495 0.018 257);
   --accent: oklch(0.945 0.009 252);
   --accent-foreground: var(--foreground);
   /* The keyboard/pointer row in a menu, select, combobox or command list: one step deeper than

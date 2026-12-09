@@ -148,7 +148,9 @@
   }
 
   .pk-badge-variant-destructive {
-    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-destructive dark:bg-destructive/20;
+    /* The hover fill is deeper than the rest fill, so the text steps 20% toward ink (snow in dark)
+       to stay above 4.5:1 on it. */
+    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-destructive [a]:hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:bg-destructive/20;
   }
 
   /* Status badges: a 12% tint of the status hue with text pulled 30% toward ink, so every pair
@@ -222,7 +224,8 @@
   }
 
   .pk-button-variant-destructive {
-    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/20 text-destructive dark:hover:bg-destructive/30;
+    /* Hover deepens the fill, so the label steps 20% toward ink (snow in dark) to stay above 4.5:1. */
+    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/20 text-destructive hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/30;
   }
 
   .pk-button-variant-link {
@@ -1604,7 +1607,7 @@
   }
 
   .pk-bubble-variant-destructive {
-    @apply *:data-[slot=bubble-content]:bg-destructive/10 dark:*:data-[slot=bubble-content]:bg-destructive/20 *:data-[slot=bubble-content]:text-destructive [&>[data-slot=bubble-content]:is(button,a):hover]:bg-destructive/20 dark:[&>[data-slot=bubble-content]:is(button,a):hover]:bg-destructive/30;
+    @apply *:data-[slot=bubble-content]:bg-destructive/10 dark:*:data-[slot=bubble-content]:bg-destructive/20 *:data-[slot=bubble-content]:text-destructive [&>[data-slot=bubble-content]:is(button,a):hover]:bg-destructive/20 dark:[&>[data-slot=bubble-content]:is(button,a):hover]:bg-destructive/30 [&>[data-slot=bubble-content]:is(button,a):hover]:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))];
   }
 
   .pk-bubble-reactions {
