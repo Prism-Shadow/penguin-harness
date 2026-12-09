@@ -162,16 +162,40 @@ export function ComponentPreview({
   )
 }
 
+/**
+ * The collapsed peek starts at the component's own imports, as ui.shadcn.com's does: a leading
+ * `"use client"` and the `import * as React` line are boilerplate, so they are left out of the peek.
+ * The opened code is the whole file.
+ */
+export function peekSource(source: string) {
+  const lines = source.split("\n")
+  let i = 0
+  const boilerplate = /^\s*(?:["']use client["'];?|import \* as React from ["']react["'];?)\s*$/
+  while (i < lines.length && (boilerplate.test(lines[i]) || !lines[i].trim())) i++
+  return lines.slice(i).join("\n")
+}
+
 function PreviewCode({ source }: { source: string | null }) {
   const { lang } = usePrefs()
   const t = strings[lang]
   const [open, setOpen] = React.useState(false)
   const id = React.useId()
+  const region = React.useRef<HTMLDivElement>(null)
+  // Opening removes the View Code button, so focus moves to the code it revealed (not <body>).
+  const opened = React.useRef(false)
+  React.useEffect(() => {
+    if (open && opened.current) region.current?.querySelector<HTMLElement>("pre")?.focus({ preventScroll: true })
+  }, [open])
   if (!source) return null
   return (
     <div className="kit-preview-code" data-open={open || undefined} lang="en">
-      <div id={id} inert={!open} className={cn(!open && "max-h-32 overflow-hidden [mask-image:linear-gradient(to_bottom,black,transparent)]")}>
-        <CodeView code={source} />
+      <div
+        ref={region}
+        id={id}
+        inert={!open}
+        className={cn(!open && "max-h-32 overflow-hidden [mask-image:linear-gradient(to_bottom,black,transparent)]")}
+      >
+        <CodeView code={open ? source : peekSource(source)} />
       </div>
       {open ? null : (
         <div className="absolute inset-0 flex items-center justify-center">
@@ -181,7 +205,10 @@ function PreviewCode({ source }: { source: string | null }) {
             lang={htmlLang(lang)}
             aria-expanded={false}
             aria-controls={id}
-            onClick={() => setOpen(true)}
+            onClick={() => {
+              opened.current = true
+              setOpen(true)
+            }}
             className="bg-background"
           >
             {t.viewCode}
