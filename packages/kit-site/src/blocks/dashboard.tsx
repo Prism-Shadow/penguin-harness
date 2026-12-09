@@ -436,7 +436,7 @@ export default function DashboardBlock() {
               </CardHeader>
               <CardContent>
                 <ChartContainer config={dailyConfig} className="aspect-auto h-60 w-full">
-                  <AreaChart accessibilityLayer data={usage.daily} margin={{ left: 22, right: 22 }}>
+                  <AreaChart accessibilityLayer data={usage.daily} margin={{ left: 34, right: 34 }}>
                     <defs>
                       <linearGradient id="dashboard-fill-input" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="var(--color-input)" stopOpacity={0.8} />
