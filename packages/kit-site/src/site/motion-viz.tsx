@@ -364,17 +364,19 @@ function RaceRow({ track, run, reduce, label }: { track: Track; run: number; red
         <code className="truncate font-mono">{track.name}</code>
         <span className="text-muted-foreground shrink-0 tabular-nums">{track.ms}ms</span>
       </span>
-      <span className="bg-muted/60 relative block h-8 rounded-lg border">
+      {/* Clipped, so the moving layer never widens the page; the finish sits 10% in from the end,
+          so an overshooting spring is seen passing it inside the track, clear of Replay. */}
+      <span className="bg-muted/60 relative block h-8 overflow-x-clip rounded-lg border">
         {/* The finish: where the badge's end comes to rest. */}
-        <span aria-hidden className="border-foreground/40 absolute inset-y-1 right-1 border-r-2 border-dashed" />
+        <span aria-hidden className="border-foreground/40 absolute inset-y-1 right-[calc(0.25rem+10%)] border-r-2 border-dashed" />
         {track.kind === "move" ? (
-          <span className="absolute inset-y-0 right-[calc(0.25rem+5rem)] left-1">
+          <span className="absolute inset-y-0 right-[calc(0.25rem+5rem+10%)] left-1">
             <span className="absolute inset-0 flex items-center" style={{ translate: at ? "100% 0" : "0 0", ...transition }} data-track={track.name}>
               {badge}
             </span>
           </span>
         ) : (
-          <span className="absolute inset-y-0 right-1 flex items-center" style={{ opacity: at ? 1 : 0, ...transition }} data-track={track.name}>
+          <span className="absolute inset-y-0 right-[calc(0.25rem+10%)] flex items-center" style={{ opacity: at ? 1 : 0, ...transition }} data-track={track.name}>
             {badge}
           </span>
         )}
