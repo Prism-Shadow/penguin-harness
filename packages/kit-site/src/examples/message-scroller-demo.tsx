@@ -3,7 +3,7 @@
 import * as React from "react"
 import {
   ArrowUpIcon,
-  MessageCircleDashedIcon,
+  MessageCircleIcon,
   PaperclipIcon,
   PlusIcon,
   RotateCwIcon,
@@ -99,8 +99,9 @@ function useScriptedChat(script: ChatMessage[], initialCount = 0) {
       setCount(count + 1)
       setStatus("submitted")
     },
+    // A reset starts an empty session, whatever the demo opened on.
     reset() {
-      setCount(initialCount)
+      setCount(0)
       setStatus("ready")
     },
   }
@@ -150,7 +151,8 @@ const script: ChatMessage[] = [
 ]
 
 export function MessageScrollerDemo() {
-  const chat = useScriptedChat(script, 0)
+  // Opens two turns in, so the scroller shows a conversation before anyone presses send.
+  const chat = useScriptedChat(script, 4)
   const busy = chat.status !== "ready"
 
   return (
@@ -186,7 +188,7 @@ export function MessageScrollerDemo() {
               <Empty className="h-full">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
-                    <MessageCircleDashedIcon />
+                    <MessageCircleIcon />
                   </EmptyMedia>
                   <EmptyTitle>Start a session</EmptyTitle>
                   <EmptyDescription>Press send to give the agent its first task.</EmptyDescription>
