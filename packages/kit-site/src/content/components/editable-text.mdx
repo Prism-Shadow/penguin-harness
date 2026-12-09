@@ -8,9 +8,13 @@ component: true
 
 <ComponentPreview name="editable-text-demo" />
 
+Use it for a name that is mostly read and sometimes renamed, such as a session title. Put it inside the heading or row it belongs to; it takes that font.
+
+Click it or press Enter to edit. Enter or clicking away saves, and Escape cancels. Empty text isn't saved unless you set `allowEmpty`.
+
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -26,8 +30,6 @@ import { EditableText } from "@prismshadow/penguin-kit"
 />
 ```
 
-For a name that is usually read and sometimes renamed: a session title, a project name, a label in a list. It takes the font around it, so put it inside the heading or row it belongs to. A press, or Enter on it, turns it into a text box of the same size with the text selected. Enter or leaving the box saves; Escape puts the old text back. An empty box saves nothing unless `allowEmpty`. `onValueChange` fires once, on save, and only when the text changed. A pencil appears on hover and focus, and always on touch screens.
-
 ## Placeholder and disabled
 
 <ComponentPreview name="editable-text-placeholder" />
@@ -41,9 +43,9 @@ For a name that is usually read and sometimes renamed: a session title, a projec
 | `value`, `defaultValue` | `string` | - | The text. |
 | `onValueChange` | `(value: string) => void` | - | Called on save, when the text changed. |
 | `editing`, `defaultEditing` | `boolean` | `false` | Whether the text box is shown. |
-| `onEditingChange` | `(editing: boolean) => void` | - | |
-| `placeholder` | `string` | - | Shown, muted, while the text is empty. |
-| `allowEmpty` | `boolean` | `false` | Lets an empty box save `""`. |
-| `maxLength` | `number` | - | |
+| `onEditingChange` | `(editing: boolean) => void` | - | Called when editing starts or ends. |
+| `placeholder` | `string` | - | Shown while the text is empty. |
+| `allowEmpty` | `boolean` | `false` | Allows saving empty text. |
+| `maxLength` | `number` | - | The most characters allowed. |
 | `aria-label` | `string` | the placeholder | Names the text box. |
-| `disabled` | `boolean` | `false` | |
+| `disabled` | `boolean` | `false` | Prevents editing. |

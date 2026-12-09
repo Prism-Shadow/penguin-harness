@@ -1,7 +1,7 @@
 ---
 title: Popover
 description: Displays rich content in a portal, triggered by a button.
-descriptionZh: "由按钮触发、在 portal 中展示丰富内容的弹出层。"
+descriptionZh: "由按钮触发、浮在页面上方展示丰富内容的弹出层。"
 base: base
 component: true
 links:
@@ -13,7 +13,7 @@ links:
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -43,6 +43,8 @@ import {
 </Popover>
 ```
 
+Name every popover: use a `PopoverTitle`, or an `aria-label` on `PopoverContent` when there is no visible title.
+
 ## Composition
 
 Use the following composition to build a `Popover`:
@@ -52,12 +54,6 @@ Popover
 ├── PopoverTrigger
 └── PopoverContent
 ```
-
-## Initial Focus
-
-**This differs from shadcn/ui.** A `PopoverContent` that holds a `Calendar` (a date picker) opens with focus on the calendar's selected day, else today, so the arrow keys move through the grid at once. Any other popover keeps Base UI's default, its first tabbable element, and a popover opened by touch always keeps Base UI's default. Your own `initialFocus` wins: pass a ref to focus a specific element, `true` for Base UI's default, or `false` to leave focus where it was.
-
-A popover is a dialog to assistive technology, so give it a name: a `PopoverTitle`, or an `aria-label` on `PopoverContent` when there is no visible title.
 
 ## Basic
 
@@ -76,6 +72,10 @@ Use the `align` prop on `PopoverContent` to control the horizontal alignment.
 A popover with form fields inside.
 
 <ComponentPreview name="popover-form" />
+
+## Initial Focus
+
+**This differs from shadcn/ui.** A popover that holds a `Calendar` opens with focus on the selected day, or today, so the arrow keys work at once. Other popovers focus their first control. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
 
 ## API Reference
 

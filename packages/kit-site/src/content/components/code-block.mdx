@@ -11,13 +11,11 @@ component: true
   previewClassName="h-auto"
 />
 
-`CodeBlock` displays code, terminal output, logs and diffs. It has a header with a title and actions, line numbers, wrapping, diff and highlighted lines, and a small size for tool output in a [Trace](/docs/components/trace).
-
-Syntax highlighting is optional and lives in a separate hook, so a block that only shows plain output stays small.
+Syntax highlighting is optional: add it with [`useHighlightedCode`](#syntax-highlighting).
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -66,18 +64,9 @@ CodeBlock
 
 `CodeBlockContent` takes a string or a list of `CodeBlockLine`. Use lines when you need line variants or highlighted tokens.
 
-## Features
-
-- **It streams cheaply.** A string child renders as one text node, and the highlighter tokenizes only the new lines as code arrives.
-- **It copies cleanly.** Line numbers and diff markers are left out of a selection, and blank lines survive the copy.
-- **It reads left to right.** The content is always `dir="ltr"`. The header follows the page direction.
-- **It highlights without WASM.** `useHighlightedCode` uses Shiki's JavaScript engine, loads each language on first use and renders ANSI colors in terminal output. On the server, `highlightCode` keeps Shiki out of the client bundle.
-- **It fits where code shows up.** Use it in a message, a Markdown fence, a Trace line, Tabs, a Dialog or a page of prose.
-- **It scrolls by keyboard.** The content is focusable, and floating actions show on focus as well as on hover.
-
 ## Basic
 
-Pass a string to `CodeBlockContent`. It renders as one text node, so it stays cheap while output streams.
+Pass a string to `CodeBlockContent`.
 
 <ComponentPreview
   name="code-block-basic"
@@ -93,7 +82,7 @@ Pass a string to `CodeBlockContent`. It renders as one text node, so it stays ch
   previewClassName="h-auto"
 />
 
-A long title truncates. To link the title to a file, wrap `CodeBlockTitle` in an anchor.
+To link the title to a file, wrap `CodeBlockTitle` in an anchor.
 
 ```tsx showLineNumbers
 <CodeBlockHeader>
@@ -132,7 +121,7 @@ const [wrap, setWrap] = React.useState(false)
 
 ## Floating Actions
 
-Without a header, put `CodeBlockActions` directly inside `CodeBlock`. The actions float at the top end and stay hidden until the block is hovered or focused. They always show on touch screens.
+Without a header, put `CodeBlockActions` directly inside `CodeBlock`. The actions show on hover or focus, and always on touch screens.
 
 <ComponentPreview
   name="code-block-floating-actions"
@@ -141,7 +130,7 @@ Without a header, put `CodeBlockActions` directly inside `CodeBlock`. The action
 
 ## Line Numbers
 
-Add `lineNumbers` to `CodeBlockContent`. A string child is split into lines, and the numbers are not copied with a selection.
+Add `lineNumbers` to `CodeBlockContent`. The numbers aren't copied with the code.
 
 <ComponentPreview
   name="code-block-line-numbers"
@@ -150,7 +139,7 @@ Add `lineNumbers` to `CodeBlockContent`. A string child is split into lines, and
 
 ## Start Line
 
-Set `startLine` to number lines from a given line, for a snippet from the middle of a file. The gutter grows to fit the widest number.
+Set `startLine` for a snippet from the middle of a file.
 
 <ComponentPreview
   name="code-block-start-line"
@@ -159,7 +148,7 @@ Set `startLine` to number lines from a given line, for a snippet from the middle
 
 ## Wrap
 
-Long lines scroll by default. Add `wrap` to wrap them, which suits tool output and error messages. To let the reader toggle it, see [Actions](#actions).
+Long lines scroll by default. Add `wrap` for tool output and error messages. To let the reader toggle it, see [Actions](#actions).
 
 <ComponentPreview
   name="code-block-wrap"
@@ -177,7 +166,7 @@ Render each line as a `CodeBlockLine` and set `variant="highlighted"` on the lin
 
 ## Diff
 
-Set `variant="added"` or `variant="removed"` on a `CodeBlockLine`. Each one adds a `+` or `−` marker.
+Set `variant="added"` or `variant="removed"` on a `CodeBlockLine`. Each one adds a `+` or `−` marker, which isn't copied with the code.
 
 <ComponentPreview
   name="code-block-diff"
@@ -193,11 +182,11 @@ Cap the height with a `max-h-*` class on `CodeBlockContent`. The content scrolls
   previewClassName="h-auto"
 />
 
-`CodeBlockContent` fades its edges with the `scroll-fade` utility class as it scrolls: left and right by default, top and bottom when it wraps. Add `scroll-fade-y` to a capped block that does not wrap.
+A capped block that wraps fades its top and bottom edges as it scrolls. If it doesn't wrap, add `scroll-fade-y` for the same fade.
 
 ## Show More
 
-`CodeBlockFooter` is a slot below the content. For Show More, cap the content while it is collapsed and put a ghost `xs` `Button` in the footer.
+Cap the content while it is collapsed, and put a Show More button in `CodeBlockFooter`.
 
 <ComponentPreview
   name="code-block-show-more"
@@ -229,7 +218,7 @@ const id = React.useId()
 
 ### Max Height
 
-To keep a long block from taking over the page, raise the cap instead of removing it. The expanded content scrolls, and the edges fade as you scroll.
+To keep a long block from taking over the page, raise the cap when expanded instead of removing it.
 
 <ComponentPreview
   name="code-block-show-more-scroll"
@@ -238,7 +227,7 @@ To keep a long block from taking over the page, raise the cap instead of removin
 
 ## Size
 
-Use `size="sm"` for tool and [Trace](#trace) output. It has tighter padding and `text-xs` text.
+Use `size="sm"` for tool and [Trace](#trace) output.
 
 <ComponentPreview
   name="code-block-size"
@@ -256,7 +245,7 @@ Use `variant="destructive"` for errors and failed output.
 
 ## Trace
 
-Put a `CodeBlock` with `size="sm"` in `TraceCollapsibleContent` for tool and terminal output. Add `wrap` and a `max-h-64` class to `CodeBlockContent` so long output wraps and scrolls inside the trace. The block sets its own text color, so `TraceCollapsibleContent` does not mute it.
+Put a `CodeBlock` with `size="sm"` in `TraceCollapsibleContent`. Add `wrap` and `max-h-64` to `CodeBlockContent` so long output wraps and scrolls.
 
 <ComponentPreview
   name="code-block-trace"
@@ -283,7 +272,7 @@ Put a `CodeBlock` between paragraphs inside a [Message](/docs/components/message
 
 ## In Prose
 
-A `CodeBlock` keeps its own styles inside prose. The kit has no prose container, so this demo spaces and styles its own paragraphs, headings and inline code with a few classes on the wrapper; the code block needs nothing extra.
+A `CodeBlock` keeps its own styles inside prose.
 
 <ComponentPreview
   name="code-block-typeset"
@@ -311,33 +300,31 @@ const lines = useHighlightedCode(code, "json")
 </CodeBlock>
 ```
 
-Shiki uses its JavaScript regex engine, so there is no WASM to load.
-
 ### Languages
 
-Each language loads the first time it is used. Edit the list in `lib/highlighter.tsx`. A language that is not in the list renders as plain text.
+Each language loads the first time it is used. A language not in the list below renders as plain text.
 
 <ComponentPreview
   name="code-block-languages"
   previewClassName="h-auto"
 />
 
-The list ships with `bash`, `css`, `diff`, `html`, `javascript`, `json`, `jsx`, `markdown`, `python`, `sql`, `tsx`, `typescript` and `yaml`, plus aliases such as `ts`, `js`, `sh` and `yml`.
+The list: `bash`, `css`, `diff`, `html`, `javascript`, `json`, `jsx`, `markdown`, `python`, `sql`, `tsx`, `typescript` and `yaml`, plus aliases such as `ts` and `sh`.
 
 ### Terminal Output
 
-Pass `"ansi"` as the language to render the colors in terminal output. Without it, escape codes show as text.
+Pass `"ansi"` as the language to show terminal colors. Without it, escape codes show as text.
 
 <ComponentPreview
   name="code-block-ansi"
   previewClassName="h-auto"
 />
 
-ANSI colors do not carry from one line to the next.
+Colors don't carry over from one line to the next.
 
 ### Theming
 
-The highlighter's colors are CSS variables, so code follows the color mode and any theme that sets them, with no second Shiki theme for dark:
+Code colors are CSS variables. They follow light and dark mode and your theme:
 
 | Token | Colors |
 | --- | --- |
@@ -347,7 +334,7 @@ The highlighter's colors are CSS variables, so code follows the color mode and a
 | `--code-tag`, `--code-constant` | Tags and types, constants and numbers |
 | `--code-inserted`, `--code-deleted`, `--code-warning` | A diff's inserted and deleted lines, warnings |
 
-Override them on any ancestor to recolor code. To highlight with your own Shiki instance (a Markdown pipeline, a server route), pass `penguinCodeTheme`, the kit's Shiki `ThemeRegistration`; its output uses the same variables. Add `shiki` to your app at the kit's version (`^4.3.1`, see [Installation](/docs/installation#packages-you-import-yourself)), so the theme type matches:
+Set them on any parent to recolor code. To highlight with your own Shiki instance, pass it `penguinCodeTheme`. Install the same `shiki` version the kit uses, as [Installation](/docs/installation#packages-you-import-yourself) describes.
 
 ```ts fragment
 import { createHighlighter } from "shiki"
@@ -363,7 +350,7 @@ See [Design tokens](/tokens) for their values in light and dark.
 
 ### Server Rendering
 
-`highlightCode` is async and works in a Server Component, so Shiki stays out of the client bundle.
+Use the async `highlightCode` in a Server Component to keep Shiki out of the client bundle. It returns `null` for a language not in the list.
 
 ```tsx showLineNumbers
 import { highlightCode } from "@prismshadow/penguin-kit"
@@ -385,7 +372,7 @@ export async function ServerCode({ code }: { code: string }) {
 
 ### Streaming
 
-While the code streams, the hook tokenizes only the new lines, starting where the last line left off. Lines that did not change keep the same nodes, so React skips them.
+While code streams in, the hook highlights only the new lines.
 
 <ComponentPreview
   name="code-block-streaming"
@@ -394,14 +381,14 @@ While the code streams, the hook tokenizes only the new lines, starting where th
 
 ### Markdown
 
-Split the streamed message into paragraphs and fenced code, and render each fence as a `CodeBlock`. Any Markdown renderer that lets you route fenced code to your own component does the same; this demo parses the fences itself so it has no dependencies.
+Render each fenced block of a streamed message as a `CodeBlock`. Any Markdown renderer that lets you swap in your own code component works.
 
 <ComponentPreview
   name="code-block-markdown"
   previewClassName="h-auto"
 />
 
-A fence that has no closing line yet is still streaming. The demo marks it incomplete and disables the copy button until the closing fence arrives, since copying half a block is never what the reader wants:
+Disable the copy button until the closing fence arrives:
 
 ```tsx showLineNumbers fragment
 // `parts` is the message split on fence lines, so odd parts are code.
@@ -413,14 +400,11 @@ const complete = index < parts.length - 1
 
 ## Accessibility
 
-- `CodeBlockContent` is a `pre` with a `code` element and always sets `dir="ltr"`, so code reads left to right on an RTL page.
-- `CodeBlockContent` has `tabIndex={0}`, so keyboard users can focus it and scroll it. Pass `tabIndex={-1}` to remove the tab stop.
-- Floating actions show when focus is inside the block, not only on hover, so keyboard users can reach them.
-- Line numbers are hidden from screen readers.
-- Diff lines carry a `+` or `−` marker as well as a tint, so the change does not rely on color.
-- `CodeBlockCopyButton` is labelled "Copy", and a polite live region announces "Copied" after a successful copy.
-- Give a wrap toggle `aria-pressed` so its state is announced.
-- Give a Show More button `aria-expanded` and point `aria-controls` at the `id` of `CodeBlockContent`.
+- Keyboard users can focus `CodeBlockContent` to scroll it. Pass `tabIndex={-1}` to remove the tab stop.
+- Code always reads left to right, even on an RTL page.
+- Screen readers hear "Copied" after a copy.
+- Give a wrap toggle `aria-pressed`.
+- Give a Show More button `aria-expanded` and `aria-controls` pointing at `CodeBlockContent`.
 
 ## API Reference
 
@@ -503,9 +487,9 @@ A row below the content, such as for a Show More button.
 const lines = useHighlightedCode(code, language)
 ```
 
-Returns one React node per line. It returns plain lines until the first pass finishes, and for a language that is not in the list.
+Returns one React node per line, as plain text until highlighting finishes.
 
 | Argument   | Type     | Description                                                  |
 | ---------- | -------- | ------------------------------------------------------------ |
 | `code`     | `string` | The code to highlight. A trailing newline is ignored.        |
-| `language` | `string` | A language or alias from `lib/highlighter.tsx`, or `"ansi"`. |
+| `language` | `string` | A language or alias from [Languages](#languages), or `"ansi"`. |

@@ -1,20 +1,18 @@
 ---
 title: Tab Bar
 description: The phone's bottom tab bar, with three to five destinations, each an icon over a short label.
-descriptionZh: "手机底部的标签栏，三到五个目标，每个是图标加简短标签。"
+descriptionZh: "手机底部的标签栏，放三到五个入口，每个入口是图标加一个短标签。"
 base: base
 component: true
 ---
 
 <ComponentPreview name="tab-bar-demo" />
 
-On a phone the [Sidebar](/docs/components/sidebar) is a sheet; a tab bar keeps the main destinations one tap away. It sits in the flow at the foot of a full-height column and pads itself clear of the home indicator (`env(safe-area-inset-bottom)`). Hide it where the sidebar takes over with `className="md:hidden"`.
-
-The current destination takes ink text and icon in the medium weight; there is no marker.
+On a phone, where the [Sidebar](/docs/components/sidebar) is a sheet, a tab bar keeps the main destinations one tap away. Put it at the bottom of a full-height column; it keeps clear of the home indicator. Hide it on wider screens with `className="md:hidden"`.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -59,4 +57,6 @@ A `nav`: give it an `aria-label`.
 | `isActive` | `boolean`            | `false`      |
 | `render`   | `React.ReactElement` | `<button />` |
 
-A button by default; a link with `render={<a href="…" />}` or your router's `Link`. `isActive` sets `aria-current="page"`. A [Badge](/docs/components/badge) inside it sits on the icon's corner. A label that does not fit ends in an ellipsis: keep labels to one short word.
+A button by default; pass `render={<a href="…" />}` or your router's `Link` for a link. `isActive` sets `aria-current="page"`.
+
+A [Badge](/docs/components/badge) inside sits on the icon's corner. Keep labels to one short word.

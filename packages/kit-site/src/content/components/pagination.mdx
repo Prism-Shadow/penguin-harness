@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -86,21 +86,21 @@ Use just the previous and next buttons without page numbers. This is useful for 
 
 ## Page Field
 
-`PaginationPageField` is the current page as a number the reader can type over, for lists too long to step through: focus selects it, Enter goes to the page typed, Escape puts the current page back. A number past either end lands on that end. With rows per page beside it, this is a data table's footer.
+For long lists, `PaginationPageField` lets people type a page number. `Enter` goes to that page, or to the first or last page if the number is out of range. `Escape` or leaving the field puts the current page back.
 
 <ComponentPreview name="pagination-page-field" />
 
-When the pages are state rather than URLs, render the steps as buttons (`render={<button type="button" />}`), so they can be `disabled` at the ends.
+When pages aren't URLs, render the steps as buttons (`render={<button type="button" />}`) so they can be `disabled` at the ends.
 
 ## Compact
 
-A stepper narrow enough for a grouped list in a sidebar: icon-only steps (`size="icon"`, `text=""`) around the page field. The steps keep their accessible names ("Go to previous page").
+For a sidebar, use icon-only steps (`size="icon"`, `text=""`) around the page field. They keep their accessible names, such as "Go to previous page".
 
 <ComponentPreview name="pagination-compact" />
 
 ## With a Router
 
-`PaginationLink`, `PaginationPrevious` and `PaginationNext` render an `<a>`, so `href` works as is. For client-side navigation, pass your router's link in `render`, as with any Base UI part. The link keeps the pagination styles, `isActive` and `aria-current`.
+Links render an `<a>`, so `href` works. For client-side navigation, pass your router's link as `render`; it keeps the styles, `isActive` and `aria-current`.
 
 <ComponentPreview name="pagination-router" />
 
@@ -136,11 +136,11 @@ import Link from "next/link"
 | `size` | `Button`'s `size` | `"icon"` |
 | `render` | `React.ReactElement \| (props, state) => React.ReactElement` | `<a>` |
 
-`PaginationPrevious` and `PaginationNext` take the same props plus `text`, the visible label (shown from `sm` up; `text=""` leaves the icon alone).
+`PaginationPrevious` and `PaginationNext` also take `text`, the label shown from `sm` up. `text=""` shows the icon only.
 
 ### PaginationPageField
 
-Accepts the props of an `<input>` other than `value`, `defaultValue`, `onChange` and `type`.
+Accepts the props of an `<input>`, except `value`, `defaultValue`, `onChange` and `type`.
 
 | Prop | Type | Default |
 |---|---|---|

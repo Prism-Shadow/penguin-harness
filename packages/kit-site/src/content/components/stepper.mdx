@@ -8,13 +8,11 @@ component: true
 
 <ComponentPreview name="stepper-demo" />
 
-`Stepper` shows the steps of a process, such as a setup flow, an install or a release, and which one it is on. `value` is the index of the current step: the steps before it are complete and show a check, the current one is marked for screen readers with `aria-current="step"`, and the rest are still to come.
-
-A stepper shows progress; it is not a control. To let people go back to a step, render its title as a button or a link.
+A stepper shows progress and is not a control. To let people go back to a step, render its title as a button or a link. For a job that moves through its stages on its own, such as an install, use [Staged Progress](/docs/components/staged-progress).
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -56,23 +54,17 @@ Stepper
         └── StepperDescription
 ```
 
-The line between two steps is drawn for you, in ink once the step before it is complete.
-
 ## Vertical
 
-Use `orientation="vertical"` for steps with descriptions, or in a narrow column.
+Use `orientation="vertical"` for steps with descriptions, and on phones: a narrow horizontal stepper shows only the current step's title.
 
 <ComponentPreview name="stepper-vertical" />
 
-## Failed step
+## Failed Step
 
 Pass `status="error"` to the step that failed. Say what happened and what to do in its description.
 
 <ComponentPreview name="stepper-error" />
-
-## One bar for the whole job
-
-For a job whose stages follow on their own, such as an install, a single segmented bar says more than a list of steps. See [Staged Progress](/docs/components/staged-progress).
 
 ## API Reference
 

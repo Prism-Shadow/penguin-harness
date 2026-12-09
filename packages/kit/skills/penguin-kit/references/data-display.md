@@ -55,67 +55,6 @@ Card
 └── CardFooter
 ```
 
-### API Reference
-
-#### Card
-
-The `Card` component is the root container for card content.
-
-| Prop        | Type                | Default     |
-| ----------- | ------------------- | ----------- |
-| `size`      | `"default" \| "sm"` | `"default"` |
-| `className` | `string`            | -           |
-
-#### CardHeader
-
-The `CardHeader` component is used for a title, description, and optional action.
-
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
-
-#### CardTitle
-
-The `CardTitle` component is used for the card title.
-
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
-
-#### CardDescription
-
-The `CardDescription` component is used for helper text under the title.
-
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
-
-#### CardAction
-
-The `CardAction` component places content in the top-right of the header (for example, a button or a badge).
-
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
-
-#### CardContent
-
-The `CardContent` component is used for the main card body.
-
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
-
-#### CardFooter
-
-The `CardFooter` component is used for actions and secondary content at the bottom of the card.
-
-**This differs from shadcn/ui.** The footer wraps: when its actions do not fit the card's width, the last ones move to a second line instead of overflowing. Pass `className="flex-nowrap"` to keep them on one line.
-
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
-
 ## Item
 
 A versatile component for displaying content with media, title, description, and actions.
@@ -194,15 +133,11 @@ import { GlideHighlight, Item, ItemGroup } from "@prismshadow/penguin-kit"
 </GlideHighlight>
 ```
 
-Instead of each item lighting up on its own, one fill moves to the item under the pointer, or to the item that has keyboard focus. It appears in place on the first item it reaches, glides only between items, and fades out when the pointer leaves. It is decoration: hidden from screen readers and drawn under the items, which keep their own focus rings. Under reduced motion it jumps.
-
-The fill moves to descendants that match `itemSelector` (Items, links and buttons by default). An `Item`'s own hover fill is turned off inside it, so there is only one; give other items no hover fill of their own. `render` makes the wrapper any element, such as an `ItemGroup` or a `<nav>` list.
-
-The fill animates its size as well as its position, like the line tabs' indicator: items of different sizes would otherwise make it jump.
+The fill follows the pointer and keyboard focus to any element that matches `itemSelector`, and jumps instead of gliding under reduced motion. Items keep their own focus rings; give them no hover fill of their own (an `Item`'s is turned off for you).
 
 ## Motion List
 
-A list whose rows fade out when they leave, fade in when they arrive and slide when the list reorders.
+Animates rows as they are added, removed or reordered.
 
 - Exports: `MotionList`, `MotionListGroup`, `MotionItem`
 - Types: `MotionListProps`, `MotionItemProps`
@@ -226,9 +161,9 @@ import { MotionItem, MotionList } from "@prismshadow/penguin-kit"
 </ul>
 ```
 
-`MotionList` renders no element of its own. Put it inside the list element and make that element positioned (`relative`): a leaving row is lifted out of the flow while it fades, so the rows below can move up at once.
+`MotionList` renders no element. Put it inside the list and make the list `relative`.
 
-`render` takes the element to render as, with its props. A component works too, as long as it passes its props and `ref` to its element:
+`render` also takes a component, if it passes its props and `ref` to its element.
 
 ```tsx fragment
 <SidebarMenu className="relative">
@@ -314,7 +249,7 @@ Table
 
 ## Data Table
 
-Powerful table and datagrids built using TanStack Table.
+Sortable, filterable tables built with TanStack Table.
 
 - Base UI: https://tanstack.com/table/latest/docs/overview
 - Full page, every example's source inline: `/docs/components/data-table.md` on the kit site
@@ -419,7 +354,7 @@ AvatarGroup
 
 ## Typography
 
-Type recipes for headings, body text, lists, quotes, tables and code, in the kit's faces.
+Styles for headings, body text, lists, quotes, tables and code.
 
 - Exports: `Typography`, `typographyVariants`, `Heading`, `headingVariants`, `Text`, `textVariants`, `InlineCode`
 - Full page, every example's source inline: `/docs/components/typography.md` on the kit site
@@ -437,13 +372,13 @@ import {
 
 #### Typography
 
-`Typography` is a reading box: the recipes on this page applied to the plain `h1`–`h6`, `p`, `a`, lists, `blockquote`, `table`, `code`, `hr` and `img` inside it. Every rule has zero specificity, so a class on a child wins, and kit components inside it keep their own look. Its first and last blocks take no outer margin, so it sits in a card or a message without extra space. [Markdown](content.md#markdown) renders into it.
+`Typography` applies the styles on this page to the plain HTML inside it. A class on a child still wins, and kit components keep their own look. [Markdown](content.md#markdown) renders into it.
 
-`size="sm"` sets 14px text with tighter spacing for a chat message; the default is 15px reading text. A blockquote is not italic: Chinese has no italic, and a slanted CJK glyph reads as a rendering fault.
+Use `size="sm"` for a chat message.
 
 #### Heading and Text
 
-`Heading` renders `h<level>` on the scale above. `Text` renders a `p` in one of the roles: `default`, `lead`, `large`, `small`, `muted` and `caption`. Both take `render` to keep the look on another element; a heading rendered as something else keeps its outline level through `role="heading"` and `aria-level`.
+`Heading` renders an `h1` to `h6`. `Text` renders a `p`; its `variant` is `default`, `lead`, `large`, `small`, `muted` or `caption`. Both take `render` to use another element; a heading keeps its level for screen readers.
 
 ## Empty
 
@@ -477,11 +412,11 @@ import {
     <EmptyMedia variant="icon">
       <FolderIcon />
     </EmptyMedia>
-    <EmptyTitle>No data</EmptyTitle>
-    <EmptyDescription>No data found</EmptyDescription>
+    <EmptyTitle>No projects yet</EmptyTitle>
+    <EmptyDescription>Create one to start working with agents.</EmptyDescription>
   </EmptyHeader>
   <EmptyContent>
-    <Button>Add data</Button>
+    <Button>Create project</Button>
   </EmptyContent>
 </Empty>
 ```
@@ -524,174 +459,6 @@ Charts built on Recharts, styled by the kit.
 - Types: `ChartConfig`
 - Full page, every example's source inline: `/docs/components/chart.md` on the kit site
 
-### Your First Chart
-
-Let's build your first chart. We'll build a bar chart, add a grid, axis, tooltip and legend.
-
-**1. Start by defining your data**
-
-The following data represents the number of desktop and mobile users for each month.
-
-> **Note:** Your data can be in any shape. You are not limited to the shape of the data below. Use the `dataKey` prop to map your data to the chart.
-
-```tsx title="components/example-chart.tsx"
-const chartData = [
-  { month: "January", desktop: 186, mobile: 80 },
-  { month: "February", desktop: 305, mobile: 200 },
-  { month: "March", desktop: 237, mobile: 120 },
-  { month: "April", desktop: 73, mobile: 190 },
-  { month: "May", desktop: 209, mobile: 130 },
-  { month: "June", desktop: 214, mobile: 140 },
-]
-```
-
-**2. Define your chart config**
-
-The chart config holds configuration for the chart. This is where you place human-readable strings, such as labels, icons and color tokens for theming.
-
-```tsx title="components/example-chart.tsx"
-import { type ChartConfig } from "@prismshadow/penguin-kit"
-
-const chartConfig = {
-  desktop: {
-    label: "Desktop",
-    color: "#2563eb",
-  },
-  mobile: {
-    label: "Mobile",
-    color: "#60a5fa",
-  },
-} satisfies ChartConfig
-```
-
-**3. Build your chart**
-
-You can now build your chart using Recharts components.
-
-> **Important:** Remember to set a `min-h-[VALUE]` on the `ChartContainer` component. This is required for the chart to be responsive.
-
-#### Add a Grid
-
-Let's add a grid to the chart.
-
-**4. Import the `CartesianGrid` component.**
-
-```tsx fragment
-import { Bar, BarChart, CartesianGrid } from "recharts"
-```
-
-**5. Add the `CartesianGrid` component to your chart.**
-
-```tsx fragment
-<ChartContainer config={chartConfig} className="min-h-[200px] w-full">
-  <BarChart accessibilityLayer data={chartData}>
-    <CartesianGrid vertical={false} />
-    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
-  </BarChart>
-</ChartContainer>
-```
-
-#### Add an Axis
-
-To add an x-axis to the chart, we'll use the `XAxis` component.
-
-**6. Import the `XAxis` component.**
-
-```tsx fragment
-import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
-```
-
-**7. Add the `XAxis` component to your chart.**
-
-```tsx fragment
-<ChartContainer config={chartConfig} className="h-[200px] w-full">
-  <BarChart accessibilityLayer data={chartData}>
-    <CartesianGrid vertical={false} />
-    <XAxis
-      dataKey="month"
-      tickLine={false}
-      tickMargin={10}
-      axisLine={false}
-      tickFormatter={(value) => value.slice(0, 3)}
-    />
-    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
-  </BarChart>
-</ChartContainer>
-```
-
-#### Add Tooltip
-
-So far we've only used components from Recharts. They look great out of the box thanks to some customization in the `chart` component.
-
-To add a tooltip, we'll use the custom `ChartTooltip` and `ChartTooltipContent` components from `chart`.
-
-**8. Import the `ChartTooltip` and `ChartTooltipContent` components.**
-
-```tsx
-import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
-```
-
-**9. Add the components to your chart.**
-
-```tsx fragment
-<ChartContainer config={chartConfig} className="h-[200px] w-full">
-  <BarChart accessibilityLayer data={chartData}>
-    <CartesianGrid vertical={false} />
-    <XAxis
-      dataKey="month"
-      tickLine={false}
-      tickMargin={10}
-      axisLine={false}
-      tickFormatter={(value) => value.slice(0, 3)}
-    />
-    <ChartTooltip content={<ChartTooltipContent />} />
-    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
-  </BarChart>
-</ChartContainer>
-```
-
-Hover to see the tooltips. Easy, right? Two components, and we've got a beautiful tooltip.
-
-#### Add Legend
-
-We'll do the same for the legend. We'll use the `ChartLegend` and `ChartLegendContent` components from `chart`.
-
-**10. Import the `ChartLegend` and `ChartLegendContent` components.**
-
-```tsx
-import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
-```
-
-**11. Add the components to your chart.**
-
-```tsx fragment
-<ChartContainer config={chartConfig} className="h-[200px] w-full">
-  <BarChart accessibilityLayer data={chartData}>
-    <CartesianGrid vertical={false} />
-    <XAxis
-      dataKey="month"
-      tickLine={false}
-      tickMargin={10}
-      axisLine={false}
-      tickFormatter={(value) => value.slice(0, 3)}
-    />
-    <ChartTooltip content={<ChartTooltipContent />} />
-    <ChartLegend content={<ChartLegendContent />} />
-    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
-  </BarChart>
-</ChartContainer>
-```
-
-Done. You've built your first chart! What's next?
-
-- [Themes and Colors](data-display.md#chart)
-- [Tooltip](data-display.md#chart)
-- [Legend](data-display.md#chart)
-
 ### Component
 
 You build a chart from Recharts' own components and add the kit's parts, such as `ChartTooltip`, only where you need them.
@@ -727,9 +494,9 @@ export function MyChart() {
 }
 ```
 
-The kit does not wrap Recharts, so everything Recharts documents still applies, and a Recharts upgrade follows Recharts' own guide.
+The kit doesn't wrap Recharts, so the Recharts docs apply as they are.
 
-**This differs from shadcn/ui.** Charts render settled: pass `isAnimationActive={false}` to every series (``, ``, ``, ``, ``, ``), as every example here does. Recharts otherwise draws each series in over 1.5s when the chart mounts, so a page of charts animates as it loads (DESIGN.md, Motion). If a data update should tween, set `animationDuration={200}` and `animationEasing="ease-out"` on that series only.
+Pass `isAnimationActive={false}` to every series, as the examples here do, so charts don't animate in when the page loads. To animate data updates on one series, leave animation on for it and set `animationDuration={200}` and `animationEasing="ease-out"`; it will also animate in on load.
 
 ## Description List
 
@@ -767,11 +534,9 @@ DescriptionList
     └── DescriptionListDetails
 ```
 
-`DescriptionListItem` is the `<div>` HTML allows around a term and its details. It is a subgrid row, so every label in the list shares one column.
-
 ## Meta Line
 
-A thing's short facts on one line, such as a version, a status and a count.
+Short facts on one line, such as a version, a status and a count.
 
 - Exports: `MetaLine`, `MetaLineItem`
 - Full page, every example's source inline: `/docs/components/meta-line.md` on the kit site
@@ -797,7 +562,7 @@ MetaLine
 └── MetaLineItem
 ```
 
-Render items only for the facts you have: a rule appears only between two items, so a missing fact leaves no stray separator.
+Leave out an item when its fact is missing; separators appear only between items.
 
 ## Stat
 
@@ -841,7 +606,7 @@ StatGroup
     └── StatDescription
 ```
 
-`StatGroup` lays stats out in as many columns as fit, each at least 12rem wide; set `--stat-min` to change that.
+`StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
 
 ## Animated Number
 
@@ -879,7 +644,7 @@ import { ElapsedTime } from "@prismshadow/penguin-kit"
 <ElapsedTime startTime={run.startedAt} endTime={run.endedAt} />
 ```
 
-Pass `startTime` from the work itself, so the clock does not restart when the component remounts. A start time from a server can be slightly ahead of the local clock; a negative span reads as zero.
+Pass the work's own `startTime`, so the clock doesn't restart when the component remounts.
 
 ## Tree
 
@@ -907,7 +672,7 @@ import { Tree, TreeGroup, TreeItem, TreeItemLabel } from "@prismshadow/penguin-k
 </Tree>
 ```
 
-Give the tree a name with `aria-label`.
+Name the tree with `aria-label`.
 
 ### Composition
 
@@ -919,7 +684,7 @@ Tree
         └── TreeItem
 ```
 
-`TreeItem` is the item a screen reader announces and the keyboard focuses. `TreeItemLabel` is its row: what is drawn and clicked, with the chevron of a branch at its start. An item with a `TreeGroup` is a branch; the group renders only while the branch is open.
+`TreeItemLabel` is the row you see and click. An item with a `TreeGroup` is a branch.
 
 ## File Icon
 
@@ -944,7 +709,7 @@ import { FileIcon } from "@prismshadow/penguin-kit"
 
 ## Icon
 
-One icon renderer for components, named marks a theme can redraw, and image icons.
+Draws an icon by component, by name or from an image.
 
 - Exports: `Icon`, `IconProvider`, `useIconSet`, `iconVariants`, `defaultIcons`
 - Types: `IconName`, `IconSet`
@@ -1008,13 +773,20 @@ Timeline
         │   ├── TimelineTitle
         │   └── TimelineTime
         └── TimelineDescription
+
+TimelineLanes
+└── TimelineLane
+    ├── TimelineLaneLabel
+    └── TimelineLaneTrack
+        ├── TimelineBar
+        └── TimelineTick
 ```
 
-An empty `TimelineIndicator` draws a dot. The time sits at the end of the header and moves under a title that is too long to share the line.
+An empty `TimelineIndicator` draws a dot.
 
 ## Entity Card
 
-One thing's card in a grid, such as a plugin, a model or an agent.
+A card for one plugin, model or agent in a grid.
 
 - Exports: `EntityCard`, `EntityCardMedia`, `EntityCardContent`, `EntityCardTitle`, `EntityCardDescription`, `EntityCardFooter`, `EntityCardActions`, `entityCardVariants`, `entityCardMediaVariants`
 - Full page, every example's source inline: `/docs/components/entity-card.md` on the kit site
@@ -1062,11 +834,11 @@ EntityCard
 └── EntityCardActions
 ```
 
-The title holds one line and the description two; text that is cut carries its full text as a tooltip. Put a [Meta Line](data-display.md#meta-line) or [Badges](data-display.md#badge) in `EntityCardFooter`.
+The title is cut at one line and the description at two; hover shows the full text. Put a [Meta Line](data-display.md#meta-line) or [Badges](data-display.md#badge) in `EntityCardFooter`.
 
 ## Image
 
-A picture that holds its place while it loads, says so when it fails, and opens larger.
+An image with a loading placeholder, a failed state and a lightbox.
 
 - Exports: `Image`, `ImageGrid`, `ImageLightbox`, `ImageLightboxTrigger`, `ImageLightboxContent`, `imageVariants`
 - Full page, every example's source inline: `/docs/components/image.md` on the kit site

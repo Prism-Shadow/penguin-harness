@@ -1,25 +1,23 @@
 ---
 title: Title Bar
-description: The desktop window's title bar, a drag region with the app's controls and, where the system draws none, minimize, maximize and close.
-descriptionZh: "桌面窗口的标题栏：可拖动区域，放应用的控件；在系统不绘制时提供最小化、最大化和关闭按钮。"
+description: A desktop window's own title bar, which drags the window and holds the app's controls.
+descriptionZh: "桌面窗口自绘的标题栏，可拖动窗口，并承载应用的控件。"
 base: base
 component: true
 ---
 
 <ComponentPreview name="title-bar-demo" />
 
-A desktop app built on Electron (`titleBarStyle: "hidden"`, the Window Controls Overlay, or a frameless window) draws its own title bar. `TitleBar` is that bar:
+Use it when a desktop app draws its own title bar, as an Electron app with a hidden or frameless title bar does. Put it first in an [AppShell](/docs/components/app-shell).
 
-- The bar drags the window (`app-region: drag`). Every interactive element on it (buttons, links, inputs, tabs, anything marked `data-no-drag`) does not, so it can still be clicked.
-- Its height is `--title-bar-height`: the Window Controls Overlay's band (`env(titlebar-area-height)`), else 2.5rem.
-- `platform` keeps clear the space the system's own controls take: the traffic lights at the start on macOS, the caption buttons at the end on Windows and Linux under the overlay.
-- Where the system draws no controls (a frameless window on Windows or Linux), `TitleBarControls` draws them. They sit above dialogs' scrims, as the system's do, so a window with a dialog open can still be minimized or closed.
-
-Put it first in an [AppShell](/docs/components/app-shell).
+- The bar drags the window. Buttons, links, inputs and anything marked `data-no-drag` stay clickable.
+- `platform` leaves room for the system's own controls: the traffic lights on macOS, and on Windows and Linux the caption buttons the Window Controls Overlay draws.
+- In a frameless window, `TitleBarControls` draws minimize, maximize and close. They stay usable while a dialog is open.
+- Its height is `--title-bar-height`: the Window Controls Overlay's height, or 2.5rem without it.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -66,7 +64,7 @@ TitleBar
 
 ### Platforms
 
-macOS keeps its start clear for the traffic lights and draws no controls of its own. Windows draws full-height caption buttons, with close turning destructive on hover. Linux draws GNOME's round buttons.
+Windows gets full-height caption buttons, Linux GNOME's round ones.
 
 <ComponentPreview name="title-bar-platforms" />
 
@@ -78,15 +76,15 @@ macOS keeps its start clear for the traffic lights and draws no controls of its 
 | ---------- | -------------------------------- | ------- |
 | `platform` | `"mac" \| "windows" \| "linux"` |         |
 
-Omitted, the bar reserves nothing (a browser). Takes the props of a `div`: it is window chrome, not a banner landmark.
+Leave `platform` out in a browser; the bar then reserves no space. Takes the props of a `div`.
 
 ### TitleBarTitle
 
-The window's or the page's name. Takes the free space and ends in an ellipsis.
+The window's or the page's name. Long names truncate.
 
 ### TitleBarControls
 
-The group of window controls at the bar's end. Styled for the `platform` of its `TitleBar` (Windows when there is none).
+The window controls at the end of the bar, styled for the `TitleBar`'s `platform` (Windows when it has none).
 
 ### TitleBarControl
 
@@ -94,4 +92,4 @@ The group of window controls at the bar's end. Styled for the `platform` of its 
 | -------- | --------------------------------------------------- | ------- |
 | `action` | `"minimize" \| "maximize" \| "restore" \| "close"` |         |
 
-`action` picks the glyph and the accessible name (from the kit strings: "Minimize", "Maximize", "Restore", "Close window"). Show `restore` in place of `maximize` while the window is maximized. Takes the props of a `button`; `aria-label` and children override the defaults.
+`action` sets the icon and the accessible name, such as "Close window". Show `restore` instead of `maximize` while the window is maximized. Takes the props of a `button`.

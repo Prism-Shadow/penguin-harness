@@ -13,12 +13,11 @@ links:
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
-Mount one `<Toaster />` near the root of the app, inside `KitProvider` so the close button and
-the generic error follow the app's language (see [Installation](/docs/installation)):
+Mount one `<Toaster />` near the root, inside `KitProvider` so its strings follow the app's language:
 
 ```tsx title="app.tsx"
 import { KitProvider, Toaster } from "@prismshadow/penguin-kit"
@@ -48,14 +47,13 @@ toast.add({
 
 ## Types
 
-Set the `type` option to render a status icon. The built-in renderer recognizes
-`success`, `info`, `warning`, `error`, and `loading`.
+Set `type` to show a status icon: `success`, `info`, `warning`, `error` or `loading`.
 
 <ComponentPreview name="toast-types" />
 
 ## Action
 
-Pass button props with `actionProps` to render an action.
+Pass button props with `actionProps` to render an action. At the default width the action sits on its own row under the text.
 
 ```tsx
 const id = toast.add({
@@ -71,57 +69,55 @@ const id = toast.add({
 
 ## Long Text
 
-**This differs from shadcn/ui.** A toast stops its title at 3 lines and its description at 4, so a long error cannot grow the stack past the screen. The full text stays in the toast's `title` attribute and screen readers read all of it, but a sighted keyboard or touch user sees only the clipped lines. Keep toast text short, and put the detail behind the action, for example a "Details" action that opens a dialog with the full error.
-
-**This differs from shadcn/ui.** The action sits on its own row under the text in any toast narrower than 25rem, which includes the default 384px toast at every screen width, so the title keeps the full width; a toast made wider keeps the action inline. The close button stays in the corner.
+**This differs from shadcn/ui.** A title stops at 3 lines and a description at 4. Keep toast text short and put long detail behind an action, such as "Details" opening a dialog.
 
 <ComponentPreview name="toast-details" />
 
-The action closes its toast, so when the dialog closes there is no trigger left to return focus to. Pass `finalFocus` to `DialogContent` (a ref to the button that raised the toast, as here), or focus falls back to the page.
-
-## Sonner-style calls
-
-`toast` also takes the calls shadcn/ui's Sonner docs teach: `toast("…", { description, duration, action: { label, onClick } })`, `toast.success` / `error` / `info` / `warning` / `loading`, `toast.message`, `toast.dismiss(id?)` and `toast.custom((id) => <… />)`. `duration` maps to Base UI's `timeout` and `action` to `actionProps`. In `toast.promise`, `error` may be left out; a rejected promise then shows a generic error message ("Something went wrong") in the current `KitProvider` language.
-
-These Sonner options are not supported and fail at type-check, so they never fail silently:
-
-| Sonner | Instead |
-|---|---|
-| per-toast `icon` | The icon comes from `type` (`success`, `info`, `warning`, `error`, `loading`); use `toast.custom` for anything else. |
-| `onDismiss`, `onAutoClose` | Base UI's `onClose`, called whichever way the toast closed. |
-| `cancel` | Not available: a toast has one action (`action` or `actionProps`). |
-| per-toast `closeButton`, `position` | Set them once on `<Toaster />`. |
-| `important` | Not available. Use `priority: "high"` (Base UI) for a toast screen readers should announce at once. |
-| `<Toaster richColors />` | Not available: status color stays on the icon (see DESIGN.md). |
-| `<Toaster theme>` | Not needed: the toasts follow the `.dark` class like every other component. |
-| `<Toaster visibleToasts>` | `limit`. |
-| `<Toaster expand>`, `offset`, `toastOptions` | Not available. Render a different layout with `toast.custom`. |
-
-<ComponentPreview name="toast-sonner" />
-
-## Toaster
-
-`<Toaster />` takes Base UI's provider props (`limit`, `timeout`) and Sonner's `position` (`top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center`, `bottom-right`; default `bottom-right`), `closeButton` (default `true`) and `duration`. Sonner's `richColors` is not supported: status color stays on the icon (see DESIGN.md).
-
-```tsx
-<Toaster position="top-center" closeButton={false} />
-```
+Pass `finalFocus` to `DialogContent` with a ref to the button that raised the toast. Without it, closing the dialog sends focus to the top of the page, because the toast is gone.
 
 ## Promise
 
-Use `toast.promise` to update one toast as an asynchronous task moves through
-loading, success, and error states.
+Use `toast.promise` to move one toast through loading, success and error. A rejected promise with no `error` shows "Something went wrong".
 
 <ComponentPreview name="toast-promise" />
 
 ## Progress
 
-`toast.progress(title, { progress, description })` shows a bar under the title for work that takes a while (an upload, an index, a download). `progress` is 0–100; leave it out or pass `null` for a spinner while there is no amount yet. The toast stays until the work ends. Call `toast.progress` again with the returned `id` to move the bar or change the words, then end it with `toast.success(title, { id })` or `toast.error(title, { id })`, which close on the usual timer. Keep the figures in the description; the title is what screen readers announce.
+`toast.progress(title, { progress, description })` shows a bar for long work, such as an upload, and stays until you end it. `progress` runs from 0 to 100; leave it out or pass `null` for a spinner. Keep the title fixed and put changing figures in the description: screen readers announce the title.
+
+Call it again with the returned `id` to update it. End it with `toast.success(title, { id })` or `toast.error(title, { id })`.
 
 <ComponentPreview name="toast-progress" />
 
+## Toaster
+
+`<Toaster />` takes `limit`, `timeout` in ms (Sonner's `duration` also works), `closeButton` (default `true`) and `position`: `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center` or `bottom-right` (the default).
+
+```tsx
+<Toaster position="top-center" closeButton={false} />
+```
+
+## Sonner-style Calls
+
+`toast` also takes Sonner's calls: `toast("…", { description, duration, action })`, `toast.success` and the other types, `toast.message`, `toast.dismiss(id?)` and `toast.custom((id) => <… />)`.
+
+These Sonner options fail at type-check:
+
+| Sonner | Instead |
+|---|---|
+| per-toast `icon` | `type`, or `toast.custom` |
+| `onDismiss`, `onAutoClose` | `onClose` |
+| `cancel` | None: a toast has one action. |
+| per-toast `closeButton`, `position` | Set them once on `<Toaster />`. |
+| `important` | `priority: "high"` |
+| `<Toaster richColors />` | None: only the icon takes status color. |
+| `<Toaster theme>` | Not needed: toasts follow the `.dark` class. |
+| `<Toaster visibleToasts>` | `limit` |
+| `<Toaster expand>`, `toastOptions` | `toast.custom` |
+| `<Toaster offset>` | None: the stack sits 1rem from the screen edge. |
+
+<ComponentPreview name="toast-sonner" />
+
 ## API Reference
 
-See the [Base UI Toast documentation](https://base-ui.com/react/components/toast)
-for details about manager options, stacking, swipe dismissal, and the primitive
-API.
+See the [Base UI Toast](https://base-ui.com/react/components/toast) documentation.

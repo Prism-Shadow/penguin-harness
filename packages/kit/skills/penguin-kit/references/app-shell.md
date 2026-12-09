@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## App Shell
 
-The app window, with a title bar across the top, the sidebar and the main column under it, and an optional dock.
+The window layout for a desktop app.
 
 - Exports: `AppShell`, `AppShellBody`, `AppShellHeader`
 - Full page, every example's source inline: `/docs/components/app-shell.md` on the kit site
@@ -69,7 +69,7 @@ SidebarProvider
 
 ## Title Bar
 
-The desktop window's title bar, a drag region with the app's controls and, where the system draws none, minimize, maximize and close.
+A desktop window's own title bar, which drags the window and holds the app's controls.
 
 - Exports: `TitleBar`, `TitleBarTitle`, `TitleBarControls`, `TitleBarControl`, `titleBarControlVariants`
 - Types: `TitleBarPlatform`, `TitleBarAction`
@@ -118,7 +118,7 @@ TitleBar
 
 ## Page Header
 
-The head of a page, with its title, a line under it, the page's actions and, for a page about one thing, that thing's mark.
+A page's title, description and actions.
 
 - Exports: `PageHeader`, `PageHeaderMedia`, `PageHeaderContent`, `PageHeaderTitle`, `PageHeaderDescription`, `PageHeaderActions`
 - Full page, every example's source inline: `/docs/components/page-header.md` on the kit site
@@ -140,7 +140,7 @@ import {
 <PageHeader>
   <PageHeaderContent>
     <PageHeaderTitle>Agents</PageHeaderTitle>
-    <PageHeaderDescription>The agents your sessions can run.</PageHeaderDescription>
+    <PageHeaderDescription>2 running</PageHeaderDescription>
   </PageHeaderContent>
   <PageHeaderActions>
     <Button>New agent</Button>
@@ -161,7 +161,7 @@ PageHeader
 
 ## Section
 
-A titled run of content on a page, ruled off under its title instead of drawn as a box.
+A titled part of a page, with a rule under its title instead of a box around it.
 
 - Exports: `Section`, `SectionHeader`, `SectionTitle`, `SectionDescription`, `SectionAction`, `SectionContent`
 - Full page, every example's source inline: `/docs/components/section.md` on the kit site
@@ -199,7 +199,7 @@ Section
 
 ## Dock
 
-A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the reader sets.
+A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the user drags.
 
 - Exports: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockActions`, `DockContent`, `DockClose`, `DockResizeHandle`, `useDock`
 - Types: `DockSide`
@@ -287,7 +287,7 @@ TabBar
 
 ## Floating Panel
 
-A panel that floats in a corner of the viewport beside the page, for a side conversation, a running task or an inspector.
+A panel in a corner of the window that leaves the page usable.
 
 - Exports: `FloatingPanel`, `FloatingPanelTrigger`, `FloatingPanelClose`, `FloatingPanelContent`, `FloatingPanelHeader`, `FloatingPanelTitle`, `FloatingPanelDescription`, `FloatingPanelBody`, `FloatingPanelFooter`
 - Types: `FloatingPanelPlacement`
@@ -335,7 +335,7 @@ FloatingPanel
 
 ## Floating Ball
 
-A round button floating over a page that the reader can drag to either side or tuck into the edge.
+A round button over the page that users drag to either side or tuck into the edge.
 
 - Exports: `FloatingBall`, `FloatingBallTrigger`
 - Types: `FloatingBallValue`

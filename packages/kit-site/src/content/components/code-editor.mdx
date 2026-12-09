@@ -1,7 +1,7 @@
 ---
 title: Code Editor
-description: Edits code with CodeMirror 6, highlighted in the kit's code colors. Loads on first use.
-descriptionZh: "基于 CodeMirror 6 的代码编辑器，使用组件库的代码配色，首次使用时才加载。"
+description: Edits code with CodeMirror 6, with syntax highlighting and line numbers. Loads on first use.
+descriptionZh: "基于 CodeMirror 6 的代码编辑器，带语法高亮和行号，首次使用时才加载。"
 base: base
 component: true
 ---
@@ -11,11 +11,11 @@ component: true
   previewClassName="h-auto"
 />
 
-`CodeEditor` is a field for code: a config file, a prompt, a policy script. It is [CodeMirror 6](https://codemirror.net) with undo history, a line-number gutter, the active line, indentation with Tab, and the same Shiki grammars and `--code-*` colors as [Code Block](/docs/components/code-block), so a file looks the same whether it is read or edited. CodeMirror is imported the first time an editor mounts; until then the text shows in the same place.
+`CodeEditor` is a field for code, such as a config file or a prompt. It uses the same colors as [Code Block](/docs/components/code-block), which is the one to use for code that is only read.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -29,19 +29,15 @@ const [value, setValue] = React.useState(source)
 <CodeEditor value={value} onValueChange={setValue} language="ts" aria-label="penguin.config.ts" />
 ```
 
-Give it a height (`h-72`, or `flex-1` in a column). It scrolls inside.
+Give it a height, such as `h-72`. It scrolls inside.
 
-## Features
-
-- **It keeps its place.** When `value` is replaced from outside (an agent rewrote the file under a clean editor), the caret keeps its offset and the scroll stays put.
-- **It saves on the save key.** `onSave` runs on ⌘S or Ctrl+S while the editor has focus, and the browser's "save page" is suppressed.
-- **It highlights after you pause.** The document is re-tokenized a moment after typing stops, so a keystroke costs an edit, not a tokenize.
+When you replace `value` from outside, the cursor and scroll position stay where they were.
 
 ## Examples
 
 ### Save
 
-Keep the saved text yourself and compare. The editor owns only the text; Save, Revert and the edited badge are yours.
+`onSave` runs on ⌘S or Ctrl+S while the editor has focus, instead of the browser's Save Page. Keep the saved text yourself and compare it to show Save and Revert.
 
 <ComponentPreview
   name="code-editor-save"
@@ -50,7 +46,7 @@ Keep the saved text yourself and compare. The editor owns only the text; Save, R
 
 ### Wrap and Placeholder
 
-`wrap` soft-wraps long lines; `lineNumbers={false}` drops the gutter, for prose such as a prompt.
+Use `wrap`, `lineNumbers={false}` and a `placeholder` for prose, such as a prompt.
 
 <ComponentPreview
   name="code-editor-wrap"
@@ -59,7 +55,7 @@ Keep the saved text yourself and compare. The editor owns only the text; Save, R
 
 ### Read Only
 
-`readOnly` keeps selection and copying but no editing. For code that is never edited, [Code Block](/docs/components/code-block) is lighter.
+`readOnly` allows selecting and copying but not editing.
 
 <ComponentPreview
   name="code-editor-read-only"
@@ -71,15 +67,13 @@ Keep the saved text yourself and compare. The editor owns only the text; Save, R
 | Key                         | Action                                           |
 | --------------------------- | ------------------------------------------------ |
 | `Tab`, `Shift+Tab`          | Indent, outdent                                  |
-| `Escape`, then `Tab`        | Leave the editor (Tab indents while inside)      |
+| `Escape`, then `Tab`        | Leave the editor      |
 | `⌘Z`, `⌘⇧Z` (`Ctrl` elsewhere) | Undo, redo                                    |
 | `⌘S` / `Ctrl+S`             | `onSave`                                         |
 
 ## Accessibility
 
-- The editable area is named by `aria-label` ("Code editor" by default). Name it after the file.
-- Tab indents, as in any code editor. Escape then Tab moves focus out, so the editor is never a keyboard trap.
-- Spell check, autocorrect and autocapitalize are off.
+- Set `aria-label` to the file name. It defaults to "Code editor".
 
 ## API Reference
 
@@ -91,7 +85,7 @@ Keep the saved text yourself and compare. The editor owns only the text; Save, R
 | `defaultValue`  | `string`                  | `""`    | The initial text, uncontrolled.                                |
 | `onValueChange` | `(value: string) => void` | -       | Called on every edit.                                          |
 | `onSave`        | `(value: string) => void` | -       | Called on ⌘S / Ctrl+S.                                         |
-| `language`      | `string`                  | -       | A language from the highlighter's list. Plain text without one. |
+| `language`      | `string`                  | -       | A language from [Code Block's list](/docs/components/code-block#languages). Plain text without one. |
 | `lineNumbers`   | `boolean`                 | `true`  | Show the line-number gutter.                                   |
 | `wrap`          | `boolean`                 | `false` | Soft-wrap long lines.                                          |
 | `readOnly`      | `boolean`                 | `false` | Allow selection but no edits.                                  |

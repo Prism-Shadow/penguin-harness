@@ -11,11 +11,11 @@ component: true
   previewClassName="h-auto"
 />
 
-`ChatHeader` is the bar over a conversation: a back button or an avatar, the conversation's title with a line under it, and its actions. The title side gives way first, cut with an ellipsis and a `title`, so the actions stay in the bar on a phone.
+Put a back button or an avatar first if you need one. A long title truncates so the actions stay on screen; hover the title to see all of it.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -60,7 +60,7 @@ ChatHeader
 
 ### ChatHeader
 
-A `header`, 56px tall with a rule under it. Make it sticky with `sticky top-0 z-10`.
+A `header` with a border below. Add `sticky top-0 z-10` to keep it in view.
 
 ### ChatHeaderTitle
 
@@ -68,4 +68,4 @@ An `h2` on one line.
 
 ### ChatHeaderContent, ChatHeaderDescription, ChatHeaderActions
 
-The stacked title and description, a muted line, and the actions at the end.
+`ChatHeaderContent` stacks the title and description. `ChatHeaderDescription` is the line under the title. `ChatHeaderActions` holds the buttons at the end.

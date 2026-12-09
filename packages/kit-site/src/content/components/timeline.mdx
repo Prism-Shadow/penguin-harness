@@ -8,11 +8,11 @@ component: true
 
 <ComponentPreview name="timeline-demo" />
 
-`Timeline` lists events in order, each with a mark on a rail: what happened in a session, a release's history, a day's agenda. `TimelineLanes` lays spans of time out in lanes on one axis, such as the tool calls of a trace.
+Use `Timeline` for events in order, such as a session's history. Use `TimelineLanes` for spans of time on one axis, such as a trace's tool calls.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -55,9 +55,16 @@ Timeline
         │   ├── TimelineTitle
         │   └── TimelineTime
         └── TimelineDescription
+
+TimelineLanes
+└── TimelineLane
+    ├── TimelineLaneLabel
+    └── TimelineLaneTrack
+        ├── TimelineBar
+        └── TimelineTick
 ```
 
-An empty `TimelineIndicator` draws a dot. The time sits at the end of the header and moves under a title that is too long to share the line.
+An empty `TimelineIndicator` draws a dot.
 
 ## Icons
 
@@ -67,9 +74,9 @@ Put an icon, a [Status](/docs/components/status) icon or an avatar in `TimelineI
 
 ## Lanes
 
-`TimelineLanes` holds one `TimelineLane` per row: a `TimelineLaneLabel` and a `TimelineLaneTrack` with `TimelineBar`s placed by `start` and `end`, fractions of the track from 0 to 1. A lane with an empty label and `TimelineTick`s is the axis. Give each bar an `aria-label` and a `title` saying what it is and how long it took.
+Each `TimelineLane` has a label and a track. Place `TimelineBar`s on the track with `start` and `end`, from 0 to 1, and give each an `aria-label` and a `title`, such as "Read file, 1.2 s". A lane with an empty label and `TimelineTick`s is the axis.
 
-Bars use the first chart color; `secondary`, `success`, `warning` and `destructive` mark other kinds or outcomes, and `live` marks a span still open in `primary`. Set `--timeline-width` to give the track a least width: the lanes then scroll sideways and become a tab stop, while the labels stay in place over `--timeline-surface` (set it to `var(--card)` inside a card).
+A bar's `variant` marks its kind or outcome; `live` marks a span still running. Set `--timeline-width` to a width wider than the card, such as `60rem`, to make the lanes scroll sideways under their labels. Inside a card, set `--timeline-surface` to `var(--card)` so the labels match the card.
 
 <ComponentPreview name="timeline-lanes" />
 
@@ -86,7 +93,9 @@ An `<ol>`. `TimelineItem` is its `<li>`, `TimelineTime` a `<time>`; the other pa
 | `start`      | `number`                                                                                   | -           | Where the span starts, from 0 to 1.    |
 | `end`        | `number`                                                                                   | -           | Where it ends, from 0 to 1.            |
 | `variant`    | `"default" \| "secondary" \| "success" \| "warning" \| "destructive" \| "live"`            | `"default"` | The bar's color.                       |
-| `aria-label` | `string`                                                                                   | -           | What the span is. Makes the bar an image. |
+| `aria-label` | `string`                                                                                   | -           | What the span is, for screen readers. |
+
+It also accepts the props of a `<div>`, such as `title`.
 
 ### TimelineTick
 
@@ -96,4 +105,4 @@ An `<ol>`. `TimelineItem` is its `<li>`, `TimelineTime` a `<time>`; the other pa
 
 ### TimelineLanes, TimelineLane, TimelineLaneLabel, TimelineLaneTrack
 
-`<div>`s that accept the props of a `<div>`. A label that is plain text gets its text as a `title`.
+Each accepts the props of a `<div>`.

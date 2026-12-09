@@ -60,7 +60,7 @@ CodeBlock
 
 ## Markdown
 
-Renders Markdown in the kit's reading box, with highlighted code, diagrams, math and citations. Safe to stream.
+Renders Markdown with code, diagrams, math and citations, while it streams.
 
 - Exports: `Markdown`, `MarkdownProvider`
 - Types: `CitationItem`, `MarkdownBlockTrailer`, `MarkdownOptions`
@@ -75,6 +75,8 @@ import { Markdown } from "@prismshadow/penguin-kit"
 ```tsx fragment
 <Markdown>{reply.text}</Markdown>
 ```
+
+Raw HTML in the source shows as text, so a reply can't inject markup. Links to other sites open in a new tab. Bold and italic work next to Chinese punctuation, as in `**粗体（注）**后面`.
 
 ## Diff
 
@@ -119,7 +121,7 @@ Diff
 
 ## Log View
 
-Shows a command's output or a long log, with ANSI colors, following new lines as they arrive.
+Shows command output or a long log as it arrives, with ANSI colors.
 
 - Exports: `LogView`, `LogViewHeader`, `LogViewTitle`, `LogViewActions`, `LogViewContent`
 - Full page, every example's source inline: `/docs/components/log-view.md` on the kit site
@@ -157,7 +159,7 @@ LogView
 
 ## Code Editor
 
-Edits code with CodeMirror 6, highlighted in the kit's code colors. Loads on first use.
+Edits code with CodeMirror 6, with syntax highlighting and line numbers. Loads on first use.
 
 - Exports: `CodeEditor`
 - Full page, every example's source inline: `/docs/components/code-editor.md` on the kit site
@@ -174,7 +176,9 @@ const [value, setValue] = React.useState(source)
 <CodeEditor value={value} onValueChange={setValue} language="ts" aria-label="penguin.config.ts" />
 ```
 
-Give it a height (`h-72`, or `flex-1` in a column). It scrolls inside.
+Give it a height, such as `h-72`. It scrolls inside.
+
+When you replace `value` from outside, the cursor and scroll position stay where they were.
 
 ## Mermaid
 
@@ -193,6 +197,8 @@ import { Mermaid } from "@prismshadow/penguin-kit"
 <Mermaid>{"flowchart LR\n  A --> B"}</Mermaid>
 ```
 
+A diagram from a model can't run scripts or add links; `click` directives are ignored.
+
 ## Math Formula
 
 Typesets a TeX formula with KaTeX, inline or on its own line.
@@ -210,9 +216,11 @@ import { MathFormula } from "@prismshadow/penguin-kit"
 <MathFormula>{"e^{i\\pi} + 1 = 0"}</MathFormula>
 ```
 
+`\href`, `\url` and `\includegraphics` are disabled and sizes are capped, so a formula from a model can't add links or images or blow up the layout.
+
 ## HTML Preview
 
-Runs an HTML document in a sandboxed frame that fits its height, with its source a toggle away.
+Runs an HTML page in a sandboxed frame, with a toggle to its source.
 
 - Exports: `HtmlPreview`, `HtmlPreviewHeader`, `HtmlPreviewTitle`, `HtmlPreviewActions`, `HtmlPreviewToggle`, `HtmlPreviewContent`
 - Full page, every example's source inline: `/docs/components/html-preview.md` on the kit site
@@ -253,7 +261,7 @@ HtmlPreview
 
 ## Find Bar
 
-A find row with a query, a match counter, previous and next, match case and close, plus a hook that finds in rendered text.
+Find text on a page, with a match counter and previous and next.
 
 - Exports: `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `useFind`
 - Full page, every example's source inline: `/docs/components/find-bar.md` on the kit site
@@ -288,7 +296,7 @@ FindBar
     └── FindBarClose
 ```
 
-`FindBarControls` draws the five controls in that order; pass children to choose your own. Match case shows when the bar has `onMatchCaseChange`, close when it has `onClose`.
+Match case shows when the bar has `onMatchCaseChange`, and close when it has `onClose`.
 
 ## Editable Text
 
@@ -310,8 +318,6 @@ import { EditableText } from "@prismshadow/penguin-kit"
   aria-label="Session title"
 />
 ```
-
-For a name that is usually read and sometimes renamed: a session title, a project name, a label in a list. It takes the font around it, so put it inside the heading or row it belongs to. A press, or Enter on it, turns it into a text box of the same size with the text selected. Enter or leaving the box saves; Escape puts the old text back. An empty box saves nothing unless `allowEmpty`. `onValueChange` fires once, on save, and only when the text changed. A pencil appears on hover and focus, and always on touch screens.
 
 ## Citation
 
@@ -344,7 +350,7 @@ import {
 </Citation>
 ```
 
-`CitationSource` shows a globe and the host of `href`. Give it children to show a site's name instead, and `icon` to show the site's own icon, such as an `<img>` of its favicon that you already have. The kit fetches nothing.
+`CitationSource` shows a globe and the host of `href`. Pass children to show the site's name, and `icon` for its favicon. The kit doesn't fetch favicons.
 
 ## QR Code
 
@@ -410,7 +416,7 @@ VideoEmbed
 
 ## Emoji Picker
 
-Picks an emoji by search or by category, with skin tones, in the page's language.
+Search or browse emoji, with skin tones, in the page's language.
 
 - Exports: `EmojiPicker`, `EmojiPickerSearch`, `EmojiPickerContent`, `EmojiPickerFooter`
 - Full page, every example's source inline: `/docs/components/emoji-picker.md` on the kit site

@@ -96,7 +96,7 @@ function ChangesList({
         {shown}
         <CollapsibleContent
           role="presentation"
-          className="pk-changes-fold h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-(--duration-enter) data-ending-style:h-0 data-starting-style:h-0"
+          className="pk-changes-fold overflow-hidden"
         >
           <div role="presentation" className="flex min-w-0 flex-col">
             {folded}
@@ -105,7 +105,7 @@ function ChangesList({
       </div>
       <CollapsibleTrigger data-slot="changes-toggle" className="pk-changes-toggle group/changes-toggle flex w-full items-center text-left outline-none">
         {open ? t.showLess : fill(t.showMore, { count: folded.length })}
-        <ChevronDownIcon aria-hidden="true" className="transition-transform group-aria-expanded/changes-toggle:rotate-180" />
+        <ChevronDownIcon aria-hidden="true" className="motion-chevron group-aria-expanded/changes-toggle:rotate-180" />
       </CollapsibleTrigger>
     </Collapsible>
   )

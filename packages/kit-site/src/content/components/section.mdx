@@ -1,18 +1,18 @@
 ---
 title: Section
-description: A titled run of content on a page, ruled off under its title instead of drawn as a box.
-descriptionZh: "页面上带标题的一段内容，用标题下的分隔线划分，而不是画成方框。"
+description: A titled part of a page, with a rule under its title instead of a box around it.
+descriptionZh: "页面中带标题的一部分，标题下用分隔线隔开，不加边框。"
 base: base
 component: true
 ---
 
 <ComponentPreview name="section-demo" />
 
-A page of sections reads as one column rather than a grid of cards. Use a [Card](/docs/components/card) when the content is a thing of its own; use a `Section` when it is a part of the page. The title is a plain heading in sentence case, never an all-caps eyebrow.
+Use a `Section` for a part of a page, and a [Card](/docs/components/card) for a thing of its own.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -47,9 +47,9 @@ Section
 
 ## Examples
 
-### Description, count and action
+### Description, Count and Action
 
-A count goes inside the title after the text. `SectionAction` sits at the other end of the rule, beside the title and the description, like [CardAction](/docs/components/card).
+Write the title in sentence case, with any count after it. `SectionDescription` adds a muted line under the title. `SectionAction` sits at the end of the title row, like [CardAction](/docs/components/card).
 
 <ComponentPreview name="section-action" />
 
@@ -77,7 +77,7 @@ A muted line under the title.
 
 ### SectionAction
 
-Controls at the other end of the rule: a "View all" link, a filter, an add button.
+Controls at the end of the title row, such as a "View all" link or an add button.
 
 ### SectionContent
 

@@ -1,7 +1,7 @@
 ---
 title: Sheet
 description: Extends the Dialog component to display content that complements the main content of the screen.
-descriptionZh: "扩展 Dialog 组件，展示补充屏幕主要内容的内容。"
+descriptionZh: "基于 Dialog，从屏幕边缘滑出，展示与主界面相关的补充内容。"
 base: base
 component: true
 links:
@@ -13,7 +13,7 @@ links:
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -58,7 +58,7 @@ Sheet
 
 ## Initial Focus
 
-**This differs from shadcn/ui.** When the sheet opens, focus goes to its first control outside the footer, else to its close button, never to a footer action: Enter right after opening must not confirm (DESIGN.md §Focus). Base UI on its own focuses the first tabbable element. Your own `initialFocus` wins: pass a ref to focus a specific element, or `false` to leave focus where it was (Base UI does not move it, so it stays on the trigger). To focus the popup itself, pass a ref to the content: `initialFocus={popupRef}` with `ref={popupRef}`.
+**This differs from shadcn/ui.** A sheet opens with focus on its first control outside the footer, or on its close button, so pressing Enter right away never confirms. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
 
 ```tsx
 import * as React from "react"
@@ -80,7 +80,7 @@ export function Rename() {
 
 ## Side
 
-Use the `side` prop on `SheetContent` to set the edge of the screen where the sheet appears. Values are `top`, `right`, `bottom`, or `left`.
+Use the `side` prop on `SheetContent` to set the edge of the screen where the sheet appears. Values are `top`, `right`, `bottom`, or `left`. The sheet slides in from that edge and leaves the same way.
 
 <ComponentPreview name="sheet-side" />
 

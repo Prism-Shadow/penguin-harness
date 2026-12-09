@@ -197,11 +197,11 @@ import { SearchInput } from "@prismshadow/penguin-kit"
 <SearchInput placeholder="Search sessions…" onValueChange={(query) => console.log(query)} />
 ```
 
-A filter for what is already on screen: an `InputGroup` with a magnifier, a `type="search"` input and a clear button. It has no visible label, so it is named by `aria-label` (default "Search" from `KitProvider`); it does not offer saved logins.
+Use it to filter what is already on screen. It has no visible label. Screen readers call it "Search" unless you pass an `aria-label`.
 
-Escape in a box that holds text clears it and goes no further, so one press empties the search rather than also closing the dialog or popover around it; in an empty box Escape passes through. The clear button's room is always kept, so the text does not shift when it appears. A `ref` reaches the `<input>`.
+With text in the box, Escape only clears it; the dialog or popover around it stays open until the next press. Its `ref` points at the `<input>`.
 
-For a search box with other addons (a result count, a keyboard hint), compose an [`InputGroup`](forms.md#input-group) directly.
+For other addons, such as a result count, build your own search box from an [`InputGroup`](forms.md#input-group).
 
 ## Password Input
 
@@ -220,9 +220,9 @@ import { PasswordInput } from "@prismshadow/penguin-kit"
 <PasswordInput id="password" autoComplete="current-password" />
 ```
 
-An [`InputGroup`](forms.md#input-group) with a `type="password"` input and an eye button at its end. The button's name says what a press does ("Show password", then "Hide password", from `KitProvider`), so it has no pressed state. Pressing it keeps focus and the caret in the field, so the reader can check what they typed and carry on. The button's room is always kept, so the text never shifts.
+The eye button is named "Show password" or "Hide password" and keeps focus in the field, so people can check what they typed and keep typing.
 
-Props other than the ones below reach the `<input>`, and so does a `ref`: label it with a [`Field`](forms.md#field) and `FieldLabel htmlFor`, mark it invalid with `aria-invalid`. `autoComplete` defaults to `current-password`; pass `new-password` on a sign-up or change-password form.
+Props and `ref` go to the `<input>`, so label it with a [Field](forms.md#field) as usual. On a sign-up or change-password form, pass `autoComplete="new-password"`.
 
 ## Textarea
 
@@ -264,9 +264,9 @@ import {
 <NumberInput defaultValue={20} min={1} max={100} aria-label="Max turns" />
 ```
 
-Built on Base UI's [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` while the box is empty. ↑ and ↓ step by `step`, Shift (or PageUp and PageDown) by `largeStep`, Alt by `smallStep`; the buttons stop at `min` and `max`. `format` takes `Intl.NumberFormatOptions` (currency, percent, units), in the page's language.
+Built on Base UI's [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` when empty. `↑` and `↓` step by `step`; hold `Shift` (or press `PageUp` and `PageDown`) for `largeStep`, or `Alt` for `smallStep`.
 
-Without children it renders `[−] [value] [+]` and passes `aria-label` and `placeholder` to the box. With parts, label the input itself so a `FieldLabel htmlFor` reaches it:
+To arrange the parts yourself, pass them as children. Give `NumberInputInput` the `id` that your `FieldLabel htmlFor` points to.
 
 ```tsx
 <NumberInput defaultValue={20} min={1} max={100}>
@@ -397,7 +397,7 @@ NativeSelect
 └── NativeSelectOption
 ```
 
-#### With groups
+#### With Groups
 
 Use `NativeSelectOptGroup` to organize options into categories.
 
@@ -679,9 +679,9 @@ import { Segmented, SegmentedItem } from "@prismshadow/penguin-kit"
 </Segmented>
 ```
 
-Use it for a short, exclusive choice that changes a view or a setting at once: a theme, a time range, a channel. It is a radio group (Base UI's [Radio Group](https://base-ui.com/react/components/radio)) with the look of the default `TabsList`: exactly one option is on, the group is one tab stop that rests on the chosen option, and the arrow keys choose the next one. For a row of buttons that can all be off, or several on, use `ToggleGroup`. Name the group with `aria-label` or `aria-labelledby`. For a choice between panels of content, use `Tabs`; for more than five options, a `Select`.
+Use it for a short choice that applies at once, such as a theme or a time range. For panels of content, use [Tabs](navigation.md#tabs); for more than five options, a [Select](forms.md#select); for buttons that can all be off, a [Toggle Group](actions.md#toggle-group).
 
-The options share the width evenly while there is room. In a row too narrow for them, a label wraps onto a second line rather than being cut or pushing the control past its container. Add `className="w-full"` to fill the row.
+It is a radio group: one tab stop, and the arrow keys move the choice. Name it with `aria-label`.
 
 ## Tag Input
 
@@ -700,9 +700,9 @@ import { TagInput } from "@prismshadow/penguin-kit"
 <TagInput defaultValue={["frontend", "kit"]} placeholder="Add a label…" />
 ```
 
-Enter, a comma, or Tab with text in the box adds the text as a tag. Backspace in an empty box removes the last tag, and pasting a list splits it on commas and new lines. A duplicate, or text `validate` refuses, is not added and stays in the box to be fixed. The value is the list of tags.
+Enter, a comma or Tab adds what is typed as a tag; in an empty box Tab moves focus as usual, and Backspace removes the last tag. A pasted list splits on commas and new lines. A duplicate, or a tag that `validate` refuses, stays in the box to be fixed.
 
-`id`, `aria-*`, `placeholder` and `name` reach the text box, so a `FieldLabel htmlFor` labels it; with `name` each tag posts as its own form value. To pick tags from a known list, use a [multiple Combobox](forms.md#combobox) instead.
+`id`, `aria-*`, `placeholder` and `name` go to the text box, so `FieldLabel htmlFor` works; with `name`, each tag is sent as its own form value. To pick from a known list, use a [multiple Combobox](forms.md#combobox).
 
 ## Hotkey Input
 
@@ -721,9 +721,9 @@ import { HotkeyInput } from "@prismshadow/penguin-kit"
 <HotkeyInput defaultValue="mod+k" onValueChange={(hotkey) => console.log(hotkey)} />
 ```
 
-Focus the box and press the combination. It is written as a hotkey string, `"mod+shift+k"`, where `mod` is ⌘ on Apple devices and Ctrl elsewhere, and shown as [`Kbd`](actions.md#kbd) keycaps in the platform's spelling (⌘⇧K, Ctrl Shift K). A combination needs a modifier unless it is a function key. Backspace or Delete on its own clears it; Escape and Tab leave the box. Letters are read by their key position, so Option+K records `alt+k`, not `˚`.
+Focus the box and press the keys; `Backspace` or `Delete` clears it, `Escape` stops recording, and `Tab` moves on. The value is a string such as `"mod+shift+k"`, where `mod` is ⌘ on a Mac and Ctrl elsewhere. A shortcut needs a modifier unless it is a function key.
 
-`formatHotkey(value)` returns the keycaps of a stored string, to show a shortcut elsewhere (a menu, a tooltip).
+To show a saved shortcut in a menu or tooltip, use `formatHotkey(value)`.
 
 ## Date Picker
 
@@ -780,7 +780,7 @@ See the [React DayPicker](https://react-day-picker.js.org) documentation for mor
 
 ### Composition
 
-A date picker is built from `Popover` and `Calendar`. shadcn/ui has no `DatePicker` component, only this composition; the kit adds one for the common fields (see DatePicker field), built from the same parts:
+Build a date picker from `Popover` and `Calendar`, or use the ready-made `DatePicker` field.
 
 ```text
 Popover
@@ -789,7 +789,7 @@ Popover
     └── Calendar
 ```
 
-**This differs from shadcn/ui.** When the popover opens, focus goes to the selected day, else today, so the arrow keys move through the calendar at once (see [Popover](overlays.md#popover)). Pass `initialFocus` to `PopoverContent` to override: `true` for Base UI's default, `false` to leave focus on the trigger. Give the `PopoverContent` an `aria-label` ("Choose a date"), since the popup is a dialog with no visible title.
+When the popover opens, focus goes to the selected day, or today. Pass `initialFocus={false}` to `PopoverContent` to leave it on the trigger. Give `PopoverContent` an `aria-label` such as "Choose a date", since it has no visible title.
 
 ## Calendar
 
@@ -842,7 +842,7 @@ import { ColorPicker, ColorPickerContent, ColorPickerTrigger } from "@prismshado
 </ColorPicker>
 ```
 
-The value is a lowercase `#rrggbb` string. The trigger shows the color and its hex; the popover holds a saturation and brightness area (a 2D slider: the arrow keys move it, Shift by 10%), a hue slider and a hex box that applies what is typed once it is a valid color. `ColorPicker` is a [`Popover`](overlays.md#popover) underneath, so `open` and `onOpenChange` work as there.
+The value is a lowercase `#rrggbb` string. `ColorPicker` takes the props of [`Popover`](overlays.md#popover), such as `open` and `onOpenChange`.
 
 ### Composition
 
@@ -859,7 +859,7 @@ ColorPicker
 
 ## Rating
 
-A row of stars for a one-to-five score.
+A row of stars for a score, five by default.
 
 - Exports: `Rating`, `ratingVariants`
 - Full page, every example's source inline: `/docs/components/rating.md` on the kit site
@@ -874,7 +874,7 @@ import { Rating } from "@prismshadow/penguin-kit"
 <Rating defaultValue={4} aria-label="Rate this answer" />
 ```
 
-A radio group on Base UI's [Radio Group](https://base-ui.com/react/components/radio): one tab stop, the arrow keys move the score, and each star is named "3 of 5" (from `KitProvider`). Hovering previews a score. The value is a number, `0` while nothing is picked. The filled stars are ink, not gold: a score is content, and gold is kept for the logo.
+The arrow keys change the score and hovering previews it. Screen readers announce each star as "3 of 5". The value is `0` until a score is picked.
 
 ## File Upload
 
@@ -896,15 +896,15 @@ import { FileUpload, FileUploadDropzone } from "@prismshadow/penguin-kit"
 </FileUpload>
 ```
 
-`FileUpload` holds a hidden file input and is the drop region: files dropped anywhere on it are checked against `accept`, `maxSize` and `maxFiles`, and the accepted ones become its value (`File[]`). Each refused file goes to `onFileReject` with the reason (`"type"`, `"size"` or `"count"`): say why in a toast or a `FieldError`. Without `multiple`, a new file replaces the old one.
+Files that pass `accept`, `maxSize` and `maxFiles` become the value. Refused files go to `onFileReject` with the reason, for a toast or a `FieldError`. Without `multiple`, a new file replaces the old one.
 
-Show the files with [`Attachment`](chat.md#attachment), from your own state or from `useFileUpload()`, which also gives `open()`, `remove(file)` and `clear()`. Uploading is yours: the component only picks.
+`FileUpload` only picks files; you upload them. Show them with [Attachment](chat.md#attachment). Inside `FileUpload`, `useFileUpload()` returns the files and `open()`, `remove(file)` and `clear()`.
 
 ### Composition
 
 ```text
 FileUpload
-├── FileUploadDropzone   (the dashed target), or
-├── FileUploadTrigger    (a button that browses), and/or
-└── FileUploadOverlay    (feedback over a larger region while dragging)
+├── FileUploadDropzone
+├── FileUploadTrigger
+└── FileUploadOverlay
 ```

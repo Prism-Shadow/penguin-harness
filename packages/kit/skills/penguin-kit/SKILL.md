@@ -231,7 +231,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Date Picker** ([date-picker](references/forms.md#date-picker)): A date picker component with range and presets.
 - **Calendar** ([calendar](references/forms.md#calendar)): A calendar component that allows users to select a date or a range of dates.
 - **Color Picker** ([color-picker](references/forms.md#color-picker)): Picks a color from an area, a hue slider, a hex box or preset swatches.
-- **Rating** ([rating](references/forms.md#rating)): A row of stars for a one-to-five score.
+- **Rating** ([rating](references/forms.md#rating)): A row of stars for a score, five by default.
 - **File Upload** ([file-upload](references/forms.md#file-upload)): Picks files by browsing or by dropping them, with checks on type, size and count.
 
 ### Data display
@@ -241,26 +241,26 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Card** ([card](references/data-display.md#card)): Displays a card with header, content, and footer.
 - **Item** ([item](references/data-display.md#item)): A versatile component for displaying content with media, title, description, and actions.
 - **Glide Highlight** ([glide-highlight](references/data-display.md#glide-highlight)): One hover fill that glides between the items of a list, a nav row or a grid.
-- **Motion List** ([motion-list](references/data-display.md#motion-list)): A list whose rows fade out when they leave, fade in when they arrive and slide when the list reorders.
+- **Motion List** ([motion-list](references/data-display.md#motion-list)): Animates rows as they are added, removed or reordered.
 - **Table** ([table](references/data-display.md#table)): A responsive table component.
-- **Data Table** ([data-table](references/data-display.md#data-table)): Powerful table and datagrids built using TanStack Table.
+- **Data Table** ([data-table](references/data-display.md#data-table)): Sortable, filterable tables built with TanStack Table.
 - **Badge** ([badge](references/data-display.md#badge)): Displays a badge or a component that looks like a badge.
 - **Avatar** ([avatar](references/data-display.md#avatar)): An image element with a fallback for representing the user.
-- **Typography** ([typography](references/data-display.md#typography)): Type recipes for headings, body text, lists, quotes, tables and code, in the kit's faces.
+- **Typography** ([typography](references/data-display.md#typography)): Styles for headings, body text, lists, quotes, tables and code.
 - **Empty** ([empty](references/data-display.md#empty)): Use the Empty component to display an empty state.
 - **Skeleton** ([skeleton](references/data-display.md#skeleton)): Use to show a placeholder while content is loading.
 - **Chart** ([chart](references/data-display.md#chart)): Charts built on Recharts, styled by the kit.
 - **Description List** ([description-list](references/data-display.md#description-list)): Label and value pairs, such as the details of a session, a machine or a release.
-- **Meta Line** ([meta-line](references/data-display.md#meta-line)): A thing's short facts on one line, such as a version, a status and a count.
+- **Meta Line** ([meta-line](references/data-display.md#meta-line)): Short facts on one line, such as a version, a status and a count.
 - **Stat** ([stat](references/data-display.md#stat)): One reading, such as a count, a spend or a duration, with its label and a line of detail.
 - **Animated Number** ([animated-number](references/data-display.md#animated-number)): A number that counts to its new value when it changes.
 - **Elapsed Time** ([elapsed-time](references/data-display.md#elapsed-time)): How long something has been running, its final duration, or the time left until it runs again.
 - **Tree** ([tree](references/data-display.md#tree)): A hierarchy people expand and walk with the keyboard, such as a file tree.
 - **File Icon** ([file-icon](references/data-display.md#file-icon)): The icon of a file or folder, picked from its name.
-- **Icon** ([icon](references/data-display.md#icon)): One icon renderer for components, named marks a theme can redraw, and image icons.
+- **Icon** ([icon](references/data-display.md#icon)): Draws an icon by component, by name or from an image.
 - **Timeline** ([timeline](references/data-display.md#timeline)): Events in order on a rail, and spans of time laid out in lanes.
-- **Entity Card** ([entity-card](references/data-display.md#entity-card)): One thing's card in a grid, such as a plugin, a model or an agent.
-- **Image** ([image](references/data-display.md#image)): A picture that holds its place while it loads, says so when it fails, and opens larger.
+- **Entity Card** ([entity-card](references/data-display.md#entity-card)): A card for one plugin, model or agent in a grid.
+- **Image** ([image](references/data-display.md#image)): An image with a loading placeholder, a failed state and a lightbox.
 - **Clamped Text** ([clamped-text](references/data-display.md#clamped-text)): Long text cut after a few lines, with Show more to read the rest.
 
 ### Feedback
@@ -317,38 +317,38 @@ Reference: [references/navigation.md](references/navigation.md)
 Reference: [references/content.md](references/content.md)
 
 - **Code Block** ([code-block](references/content.md#code-block)): Displays code, terminal output and diffs with an optional header, line numbers and a copy button.
-- **Markdown** ([markdown](references/content.md#markdown)): Renders Markdown in the kit's reading box, with highlighted code, diagrams, math and citations. Safe to stream.
+- **Markdown** ([markdown](references/content.md#markdown)): Renders Markdown with code, diagrams, math and citations, while it streams.
 - **Diff** ([diff](references/content.md#diff)): Shows the difference between two versions of a file, or a patch, with highlighting and changed words marked.
-- **Log View** ([log-view](references/content.md#log-view)): Shows a command's output or a long log, with ANSI colors, following new lines as they arrive.
-- **Code Editor** ([code-editor](references/content.md#code-editor)): Edits code with CodeMirror 6, highlighted in the kit's code colors. Loads on first use.
+- **Log View** ([log-view](references/content.md#log-view)): Shows command output or a long log as it arrives, with ANSI colors.
+- **Code Editor** ([code-editor](references/content.md#code-editor)): Edits code with CodeMirror 6, with syntax highlighting and line numbers. Loads on first use.
 - **Mermaid** ([mermaid](references/content.md#mermaid)): Draws a Mermaid diagram from its source, in the kit's colors.
 - **Math Formula** ([math-formula](references/content.md#math-formula)): Typesets a TeX formula with KaTeX, inline or on its own line.
-- **HTML Preview** ([html-preview](references/content.md#html-preview)): Runs an HTML document in a sandboxed frame that fits its height, with its source a toggle away.
-- **Find Bar** ([find-bar](references/content.md#find-bar)): A find row with a query, a match counter, previous and next, match case and close, plus a hook that finds in rendered text.
+- **HTML Preview** ([html-preview](references/content.md#html-preview)): Runs an HTML page in a sandboxed frame, with a toggle to its source.
+- **Find Bar** ([find-bar](references/content.md#find-bar)): Find text on a page, with a match counter and previous and next.
 - **Editable Text** ([editable-text](references/content.md#editable-text)): Text that turns into a text box in place when pressed.
 - **Citation** ([citation](references/content.md#citation)): A numbered reference in text that shows its source.
 - **QR Code** ([qr-code](references/content.md#qr-code)): Encodes a link or a token as a QR code, with an optional logo and an overlay for expired codes.
 - **Video** ([video](references/content.md#video)): A video player built from parts, with keyboard control, and an embed for YouTube, Vimeo and Bilibili.
-- **Emoji Picker** ([emoji-picker](references/content.md#emoji-picker)): Picks an emoji by search or by category, with skin tones, in the page's language.
+- **Emoji Picker** ([emoji-picker](references/content.md#emoji-picker)): Search or browse emoji, with skin tones, in the page's language.
 
 ### Chat and agent
 
 Reference: [references/chat.md](references/chat.md)
 
-- **Message Scroller** ([message-scroller](references/chat.md#message-scroller)): A chat scroll container that anchors turns, opens saved transcripts, follows streamed responses, loads history without jumping, and jumps to any message.
+- **Message Scroller** ([message-scroller](references/chat.md#message-scroller)): A chat scroll container that keeps the reader's place while replies stream.
 - **Message** ([message](references/chat.md#message)): Displays a message in a conversation, with optional avatar, header, footer, and alignment.
 - **Bubble** ([bubble](references/chat.md#bubble)): Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content.
-- **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): The composer a person writes to the agent in, with attachments, a toolbar and a send button that turns into stop.
+- **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments, a toolbar and a send button that turns into a stop button.
 - **Attachment** ([attachment](references/chat.md#attachment)): Displays a file or image attachment with media, metadata, upload state, and actions.
 - **Reasoning** ([reasoning](references/chat.md#reasoning)): The model's thinking, as one line that streams with a live clock and folds to "Thought for 12s".
 - **Tool** ([tool](references/chat.md#tool)): A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
-- **Confirmation** ([confirmation](references/chat.md#confirmation)): A tool call that waits on a person, with what it will do and the buttons that decide it.
-- **Permission Rule** ([permission-rule](references/chat.md#permission-rule)): The rules that let an agent run a tool without asking, make it ask, or refuse it, one row each.
+- **Confirmation** ([confirmation](references/chat.md#confirmation)): Asks a person to allow or deny a tool call.
+- **Permission Rule** ([permission-rule](references/chat.md#permission-rule)): One saved rule that allows, asks for or denies a tool.
 - **Trace** ([trace](references/chat.md#trace)): The building block for reasoning, tool calls, sources and more.
 - **Plan** ([plan](references/chat.md#plan)): The agent's plan, as a line with its progress that expands to its steps.
 - **Questionnaire** ([questionnaire](references/chat.md#questionnaire)): A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable questions.
 - **Marker** ([marker](references/chat.md#marker)): Displays an inline status, system note, bordered row, or labeled separator in a conversation.
-- **Suggestions** ([suggestions](references/chat.md#suggestions)): A row of follow-ups the person can send with one press.
+- **Suggestions** ([suggestions](references/chat.md#suggestions)): A row of prompts the person can send with one press.
 - **Context** ([context](references/chat.md#context)): How full the model's context window is, as a small ring that opens a breakdown.
 - **Model Selector** ([model-selector](references/chat.md#model-selector)): A trigger showing the chosen model and a searchable list of models grouped by provider.
 - **Subagent Chip** ([subagent-chip](references/chat.md#subagent-chip)): The row a spawned subagent leaves in its parent's conversation, with its status.
@@ -359,14 +359,14 @@ Reference: [references/chat.md](references/chat.md)
 
 Reference: [references/app-shell.md](references/app-shell.md)
 
-- **App Shell** ([app-shell](references/app-shell.md#app-shell)): The app window, with a title bar across the top, the sidebar and the main column under it, and an optional dock.
-- **Title Bar** ([title-bar](references/app-shell.md#title-bar)): The desktop window's title bar, a drag region with the app's controls and, where the system draws none, minimize, maximize and close.
-- **Page Header** ([page-header](references/app-shell.md#page-header)): The head of a page, with its title, a line under it, the page's actions and, for a page about one thing, that thing's mark.
-- **Section** ([section](references/app-shell.md#section)): A titled run of content on a page, ruled off under its title instead of drawn as a box.
-- **Dock** ([dock](references/app-shell.md#dock)): A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the reader sets.
+- **App Shell** ([app-shell](references/app-shell.md#app-shell)): The window layout for a desktop app.
+- **Title Bar** ([title-bar](references/app-shell.md#title-bar)): A desktop window's own title bar, which drags the window and holds the app's controls.
+- **Page Header** ([page-header](references/app-shell.md#page-header)): A page's title, description and actions.
+- **Section** ([section](references/app-shell.md#section)): A titled part of a page, with a rule under its title instead of a box around it.
+- **Dock** ([dock](references/app-shell.md#dock)): A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the user drags.
 - **Tab Bar** ([tab-bar](references/app-shell.md#tab-bar)): The phone's bottom tab bar, with three to five destinations, each an icon over a short label.
-- **Floating Panel** ([floating-panel](references/app-shell.md#floating-panel)): A panel that floats in a corner of the viewport beside the page, for a side conversation, a running task or an inspector.
-- **Floating Ball** ([floating-ball](references/app-shell.md#floating-ball)): A round button floating over a page that the reader can drag to either side or tuck into the edge.
+- **Floating Panel** ([floating-panel](references/app-shell.md#floating-panel)): A panel in a corner of the window that leaves the page usable.
+- **Floating Ball** ([floating-ball](references/app-shell.md#floating-ball)): A round button over the page that users drag to either side or tuck into the edge.
 <!-- /generated:catalogue -->
 
 ## Patterns

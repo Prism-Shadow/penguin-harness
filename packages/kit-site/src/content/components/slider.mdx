@@ -13,7 +13,7 @@ links:
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -53,8 +53,11 @@ Use the `disabled` prop to disable the slider.
 
 <ComponentPreview name="slider-disabled" />
 
+## Accessible Names
+
+Name the slider with `aria-label`. With two thumbs and `aria-label="Price"`, they are read as "Price (1/2)" and "Price (2/2)"; pass `getAriaLabel` to name each one yourself. To read the value another way, pass `getAriaValueText`, such as "0:42 / 3:10" for a seek bar.
+
 ## API Reference
 
 See the [Base UI Slider](https://base-ui.com/react/components/slider#api-reference) documentation.
 
-`aria-label` names each thumb (numbered when there are several), or pass `getAriaLabel`. For a value that reads better as words than as a number, pass `aria-valuetext` (handed to the thumb, where screen readers read it) or `getAriaValueText(formattedValue, value, index)`: the video seek bar reads "0:42 / 3:10".

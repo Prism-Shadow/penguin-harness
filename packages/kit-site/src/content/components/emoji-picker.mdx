@@ -1,6 +1,6 @@
 ---
 title: Emoji Picker
-description: Picks an emoji by search or by category, with skin tones, in the page's language.
+description: Search or browse emoji, with skin tones, in the page's language.
 descriptionZh: "按搜索或分类选取表情，支持肤色，使用页面的语言。"
 base: base
 component: true
@@ -11,11 +11,11 @@ component: true
   previewClassName="h-auto"
 />
 
-`EmojiPicker` picks an emoji: an agent's icon, a reaction, a label. It is built on [frimousse](https://frimousse.liveblocks.io): a search field, a virtualized grid grouped by category, and a footer with the emoji under the pointer and a skin tone choice. The emoji data, from [Emojibase](https://emojibase.dev), ships with the kit in English and Chinese and loads the first time a picker opens: the picker works offline and asks no third party for anything. It follows the kit's locale, so a Chinese page searches with Chinese names. Emoji newer than the system can draw are left out. For another locale, frimousse fetches the data from the jsDelivr CDN (`cdn.jsdelivr.net/npm/emojibase-data`); pass `emojibaseUrl` to fetch it from your own host instead.
+Built on [frimousse](https://frimousse.liveblocks.io). English and Chinese work offline; other languages load from jsDelivr unless you pass `emojibaseUrl`. Emoji your system can't draw are hidden.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -49,7 +49,7 @@ EmojiPicker
 
 ### Popover
 
-The usual place for a picker is a [Popover](/docs/components/popover) on a button. Close it on select.
+Put the picker in a [Popover](/docs/components/popover) and close it on select.
 
 <ComponentPreview
   name="emoji-picker-popover"
@@ -61,14 +61,13 @@ The usual place for a picker is a [Popover](/docs/components/popover) on a butto
 | Key                 | Action                                      |
 | ------------------- | ------------------------------------------- |
 | Typing in search    | Filters the grid                            |
-| Arrow keys          | Move through the grid (↓ from the search starts at the first emoji) |
+| Arrow keys          | Move through the grid                       |
 | `Enter`             | Picks the active emoji                      |
 
 ## Accessibility
 
+- Focus stays in the search field while the arrow keys move through the grid, and a screen reader reads each emoji's name as it is reached. The grid is not a second tab stop.
 - The search field is labelled "Search emoji" and the skin tone button "Skin tone".
-- The search field drives the grid: it is a combobox whose popup is the grid (named "Emoji"), and the emoji the arrow keys reach is its active descendant, so a screen reader reads its name as it moves. The grid is not a second tab stop. Rows and cells carry 1-based `aria-rowindex` and `aria-colindex`.
-- The active emoji has the focus ring while the keyboard is in the picker, and is named in the footer.
 
 ## API Reference
 
@@ -79,13 +78,13 @@ The usual place for a picker is a [Popover](/docs/components/popover) on a butto
 | `onEmojiSelect` | `(emoji: { emoji, label }) => void` | -                | Called when an emoji is picked.                     |
 | `locale`        | `string`                           | The kit's locale  | The language of names and search.                   |
 | `columns`       | `number`                           | `9`               | Emoji per row.                                      |
-| `emojibaseUrl`  | `string`                           | -                 | Fetch the Emojibase data from this host (`${emojibaseUrl}/${locale}/data.json`) instead of the bundled copy. |
-| `resolveEmojiData` | `EmojiDataResolver`             | The bundled data  | Supply the data yourself (frimousse's resolver).    |
-| `skinTone`      | `SkinTone`                         | -                 | The skin tone, controlled.                          |
-| `className`     | `string`                           | -                 | Classes such as a height (`h-80` by default).       |
+| `emojibaseUrl`  | `string`                           | -                 | Load the data from `${emojibaseUrl}/${locale}/data.json`. |
+| `resolveEmojiData` | `EmojiDataResolver`             | The bundled data  | Supply the data yourself.                           |
+| `skinTone`      | `SkinTone`                         | -                 | Sets the skin tone. The footer can still change it, with no callback. |
+| `className`     | `string`                           | -                 | Set the height here (`h-80` by default).            |
 
-It accepts the other props of frimousse's `EmojiPicker.Root`.
+Other props go to frimousse's `EmojiPicker.Root`.
 
 ### EmojiPickerSearch, EmojiPickerContent, EmojiPickerFooter
 
-The search field; the grid with its loading and empty states; the footer with the active emoji and the skin tone selector.
+The search field, the grid, and the footer with the active emoji and the skin tone selector.

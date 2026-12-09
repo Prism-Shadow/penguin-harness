@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## Message Scroller
 
-A chat scroll container that anchors turns, opens saved transcripts, follows streamed responses, loads history without jumping, and jumps to any message.
+A chat scroll container that keeps the reader's place while replies stream.
 
 - Exports: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`
 - Full page, every example's source inline: `/docs/components/message-scroller.md` on the kit site
@@ -59,8 +59,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 }
 ```
 
-`MessageScroller` fills its parent, so place it inside a height-constrained
-container.
+`MessageScroller` fills its parent, so give the parent a height.
 
 ```tsx
 <div className="flex h-screen flex-col">
@@ -89,20 +88,14 @@ container.
 </MessageScrollerProvider>
 ```
 
-- **`MessageScrollerProvider`** — the headless root. Owns scroll state and the
-  behavior props for opening position, auto-scroll, anchoring, scroll commands,
-  and visibility tracking.
-- **`MessageScroller`** — the styled frame. Lays out the viewport, content, and
-  controls inside the provider.
-- **`MessageScrollerViewport`** — the scrollable element. Receives native scroll
-  events and preserves the visible row when older messages are prepended.
-- **`MessageScrollerContent`** — the transcript container. Holds the rows and
-  provides the live-region defaults for new messages.
-- **`MessageScrollerItem`** — the transcript row boundary. Wrap every direct
-  child of the content so the scroller can measure, anchor, preserve position,
-  track visibility, and jump to it. An item can be a message, marker, typing
-  indicator, separator, join/leave event, or "load earlier" row.
-- **`MessageScrollerButton`** — the scroll control. Scrolls to the start or end of the transcript and is inert until there is content in its direction.
+| Part | Role |
+| --- | --- |
+| `MessageScrollerProvider` | Holds the scroll state and the behavior props. |
+| `MessageScroller` | The styled frame. |
+| `MessageScrollerViewport` | The scrolling element. |
+| `MessageScrollerContent` | Holds the rows. |
+| `MessageScrollerItem` | One row: a message, a marker, a typing indicator or a "load earlier" row. Wrap every child of the content in one. |
+| `MessageScrollerButton` | Scrolls to the start or end. Inactive when there is nothing to scroll to. |
 
 ## Message
 
@@ -118,15 +111,18 @@ import {
   Avatar,
   AvatarFallback,
   AvatarImage,
+  Bubble,
+  BubbleContent,
   Button,
   Marker,
   MarkerContent,
   MarkerIcon,
+  Message,
+  MessageAvatar,
+  MessageContent,
   MessageFooter,
   Spinner,
 } from "@prismshadow/penguin-kit"
-import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
-import { Message, MessageAvatar, MessageContent } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
@@ -222,7 +218,7 @@ BubbleGroup
 
 ## Prompt Input
 
-The composer a person writes to the agent in, with attachments, a toolbar and a send button that turns into stop.
+A message field with attachments, a toolbar and a send button that turns into a stop button.
 
 - Exports: `PromptInput`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
 - Types: `PromptInputFile`, `PromptInputMessage`, `PromptInputStatus`, `PromptInputSpeechStatus`
@@ -250,7 +246,7 @@ import {
 </PromptInput>
 ```
 
-`onSubmit` gets `{ text, files }`. Once it returns, or the promise it returns resolves, the composer clears an uncontrolled text body and the staged files. A controlled text body (`value` and `onChange`) is yours to clear.
+`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared. If you control the text with `value`, clear it yourself.
 
 ### Composition
 
@@ -428,7 +424,7 @@ Tool
 
 ## Confirmation
 
-A tool call that waits on a person, with what it will do and the buttons that decide it.
+Asks a person to allow or deny a tool call.
 
 - Exports: `Confirmation`, `ConfirmationTitle`, `ConfirmationDescription`, `ConfirmationRequest`, `ConfirmationAccepted`, `ConfirmationRejected`, `ConfirmationActions`, `ConfirmationAction`, `ConfirmationScope`, `ConfirmationScopeItem`, `ConfirmationQueue`, `ConfirmationQueueNext`
 - Types: `ConfirmationApproval`
@@ -498,7 +494,7 @@ ConfirmationQueue
 
 ## Permission Rule
 
-The rules that let an agent run a tool without asking, make it ask, or refuse it, one row each.
+One saved rule that allows, asks for or denies a tool.
 
 - Exports: `PermissionRuleList`, `PermissionRule`, `PermissionRuleEffect`, `PermissionRulePattern`, `PermissionRuleMeta`, `PermissionRuleActions`, `PermissionRuleExamples`, `PermissionRuleExample`
 - Types: `PermissionEffect`
@@ -683,7 +679,6 @@ Plan
 │   ├── PlanTitle
 │   ├── PlanProgress (or PlanDescription)
 │   └── PlanAction
-│       └── PlanTrigger
 ├── PlanContent
 │   ├── PlanDescription
 │   └── PlanSteps
@@ -871,7 +866,7 @@ Marker
 
 ## Suggestions
 
-A row of follow-ups the person can send with one press.
+A row of prompts the person can send with one press.
 
 - Exports: `Suggestions`, `Suggestion`
 - Full page, every example's source inline: `/docs/components/suggestions.md` on the kit site
@@ -933,7 +928,7 @@ Context
 └── ContextContent
     ├── ContextContentHeader
     ├── ContextContentBody
-    │   ├── ContextInputUsage, ContextOutputUsage, ContextReasoningUsage, ContextCacheUsage
+    │   ├── ContextInputUsage (and Output, Reasoning, Cache)
     │   └── ContextItem
     └── ContextContentFooter
 ```

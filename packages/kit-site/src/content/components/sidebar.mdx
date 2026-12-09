@@ -19,15 +19,11 @@ import { ExternalLinkIcon } from "lucide-react"
   </figcaption>
 </figure>
 
-Sidebars are one of the most complex components to build. They are central
-to any application and often contain a lot of moving parts.
-
-We now have a solid foundation to build on top of. Composable. Themeable.
-Customizable.
+Sidebars are central to any app and have many moving parts. This one is a base you can compose, theme and customize.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -104,7 +100,7 @@ SidebarProvider
 └── SidebarTrigger
 ```
 
-The examples below use these parts, all named exports of the kit:
+The examples below import these parts:
 
 ```tsx
 import {
@@ -134,16 +130,18 @@ import {
 
 ## Structure
 
-- **SidebarProvider** — Handles collapsible state and provides sidebar context to child components.
-- **Sidebar** — The main collapsible sidebar panel.
-- **SidebarHeader** — Sticky at the top; use for branding, titles, or workspace switchers.
-- **SidebarFooter** — Sticky at the bottom; use for user menus, settings, or actions.
-- **SidebarContent** — Scrollable region between the header and footer.
-- **SidebarGroup** — Groups related navigation with optional label, action, and content areas.
-- **SidebarMenu** / **SidebarMenuItem** — Menu structure for links, badges, actions, and nested submenus.
-- **SidebarRail** — Resize handle for adjusting sidebar width when applicable.
-- **SidebarInset** — Wraps main content when using the `inset` variant.
-- **SidebarTrigger** — Control that toggles the sidebar open or collapsed.
+| Part | Use |
+| --- | --- |
+| **SidebarProvider** | Handles collapsible state and provides sidebar context to child components. |
+| **Sidebar** | The main collapsible sidebar panel. |
+| **SidebarHeader** | Sticky at the top; use for branding, titles, or workspace switchers. |
+| **SidebarFooter** | Sticky at the bottom; use for user menus, settings, or actions. |
+| **SidebarContent** | Scrollable region between the header and footer. |
+| **SidebarGroup** | Groups related navigation with optional label, action, and content areas. |
+| **SidebarMenu** / **SidebarMenuItem** | Menu structure for links, badges, actions, and nested submenus. |
+| **SidebarRail** | A thin strip on the sidebar's edge that toggles it. To resize, use `SidebarResizeHandle`. |
+| **SidebarInset** | Wraps main content when using the `inset` variant. |
+| **SidebarTrigger** | Control that toggles the sidebar open or collapsed. |
 
 <Image
   src="/images/sidebar-structure.png"
@@ -191,11 +189,11 @@ The sidebar is `16rem` wide, `3rem` when it collapses to icons, and `18rem` as a
 </SidebarProvider>
 ```
 
-The mobile sheet renders outside the provider's element, so `SidebarProvider` hands it the `--sidebar-width-mobile` from its `style`. A `--sidebar-width-mobile` set on `:root` in your CSS works too.
+`--sidebar-width-mobile` also works on `:root`; the other two only work through the provider's `style`.
 
 ### Keyboard Shortcut
 
-`Cmd+B` on Mac and `Ctrl+B` on Windows and Linux toggle the sidebar. Pass another key in `keyboardShortcut` to change it, or `false` to turn it off, for example when `Cmd+B` means bold in your editor:
+`Cmd+B` (`Ctrl+B` on Windows and Linux) toggles the sidebar. Change the key if it clashes, for example when `Cmd+B` means bold in your editor:
 
 ```tsx showLineNumbers
 <SidebarProvider keyboardShortcut="j">
@@ -231,7 +229,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <SidebarProvider>
       <Sidebar variant="inset" />
-      {/* SidebarInset is the page's <main>: do not nest another one inside it. */}
       <SidebarInset>{children}</SidebarInset>
     </SidebarProvider>
   )
@@ -356,7 +353,7 @@ To make a `SidebarGroup` collapsible, wrap it in a `Collapsible`.
   <SidebarGroup>
     <SidebarGroupLabel render={<CollapsibleTrigger />}>
       Help
-      <ChevronDownIcon className="ml-auto transition-transform group-data-open/collapsible:rotate-180" />
+      <ChevronDownIcon className="ml-auto motion-chevron group-data-open/collapsible:rotate-180" />
     </SidebarGroupLabel>
     <CollapsibleContent>
       <SidebarGroupContent />
@@ -499,9 +496,9 @@ The `SidebarRail` component is used to render a rail within a `Sidebar`. This ra
 
 ## SidebarResizeHandle
 
-`SidebarResizeHandle` lets the reader size the open sidebar by dragging its end edge. It is a kit addition (LobeHub's `DraggableSideNav`, PenguinHarness's resizable navigation column); use it in place of `SidebarRail`. With focus, the arrow keys move the edge 16px at a time, Home and End go to `min` and `max`, and a double click returns to the width it started with.
+`SidebarResizeHandle` lets people resize the open sidebar by dragging its edge. Use it instead of `SidebarRail`. With focus, the arrow keys move the edge, Home and End jump to `min` and `max`, and a double click returns it to its width when the page loaded.
 
-It writes `--sidebar-width` on the provider while it moves, so nothing re-renders per frame. `onValueCommitted` reports the width in px once per gesture: store it, and hand it back through the provider's `style`. The handle is hidden while the sidebar is collapsed, and on phones, where the sidebar is a sheet.
+`onValueCommitted` reports the new width in px after each drag, key press or double click. Store it and pass it back through the provider's `style`. The handle hides while the sidebar is collapsed, and on phones.
 
 <ComponentPreview name="sidebar-resize-handle" type="block" />
 

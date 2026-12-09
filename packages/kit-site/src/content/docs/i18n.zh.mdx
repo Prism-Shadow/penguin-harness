@@ -1,9 +1,9 @@
 ---
 title: 多语言
-description: 组件库自带的中英文文案，以及如何修改它们。
+description: 组件库内置的中英文文字，以及如何修改。
 ---
 
-组件库不包含产品文案，但有些部件需要自己的文字：对话框关闭按钮仅供读屏的名称、加载指示器的 `Loading`、分页的 `Previous` 和 `Next`。这些文字来自 `KitProvider`。没有 Provider 时，组件库使用英文。
+少数组件自带文字，比如对话框的「关闭」、分页的「上一页」「下一页」。这些文字的语言由 `KitProvider` 决定，不设置时默认英文。
 
 ## KitProvider \{#kitprovider\}
 
@@ -17,10 +17,10 @@ export function Root({ children }: { children: React.ReactNode }) {
 
 | 属性 | 类型 | 默认值 | 说明 |
 |---|---|---|---|
-| `locale` | `"en" \| "zh"` | `"en"` | 选择内置词典。Calendar 也用它格式化日期。 |
-| `strings` | `Partial<KitStrings>` | | 在 `locale` 词典之上覆盖的条目。 |
+| `locale` | `"en" \| "zh"` | `"en"` | 内置文字的语言，Calendar 的日期格式也随之变化。 |
+| `strings` | `Partial<KitStrings>` | | 自定义部分条目的文字。 |
 
-用 `strings` 覆盖单个条目：
+只想改个别条目，用 `strings`：
 
 ```tsx
 <KitProvider locale="en" strings={{ close: "Dismiss" }}>
@@ -28,17 +28,15 @@ export function Root({ children }: { children: React.ReactNode }) {
 </KitProvider>
 ```
 
-传入相同文字的属性仍然优先于词典：`<DialogClose>取消</DialogClose>`、`title`，或你传入的 `aria-label`。
+你自己传入的文字始终优先，比如 `<DialogClose>取消</DialogClose>` 或 `aria-label`。
 
-大多数条目用来命名自身不显示文字的控件。`showOptions`、`clear` 和 `remove` 属于组合框：打开列表的纯图标按钮、清除按钮，以及标签的移除按钮；当标签内容是纯文本时，移除按钮的名称是 `remove` 加上标签文字。
+`locale="zh"` 时，Calendar 的星期和月份也显示为中文；直接传给 `Calendar` 的 `locale` 优先。见 [Calendar](/docs/components/calendar#language)。
 
-Calendar 除了文案还读取语言：在 `locale="zh"` 下，星期、月份名称和日期标签都是中文（date-fns 的 `zhCN`）。直接传给 `Calendar` 的 `locale` 仍然优先。见 [Calendar](/docs/components/calendar#language)。
+根组件上的一个 `KitProvider` 同样作用于对话框、菜单和 `<Toaster />`。见[安装](/docs/installation)。
 
-弹出层渲染在 portal 中，但 React context 仍能到达，所以根部的一个 `KitProvider` 就能覆盖对话框、菜单和 `<Toaster />`，只要它们在 Provider 之内。见[安装](/docs/installation)。
+## 读取内置文字 \{#reading-the-strings\}
 
-## 读取文案 \{#reading-the-strings\}
-
-`useKitStrings()` 返回当前生效的文案，`useKitLocale()` 返回当前语言。在你自己的部件里使用它们，让它们和组件库说同一种语言：
+`useKitStrings()` 返回当前文字，`useKitLocale()` 返回当前语言。在自己的组件里用它们，就能和组件库保持同一种语言：
 
 ```tsx
 import { Button, useKitStrings } from "@prismshadow/penguin-kit"
@@ -49,10 +47,10 @@ export function CopyLink({ onCopy }: { onCopy: () => void }) {
 }
 ```
 
-内置词典导出为 `kitStrings.en` 和 `kitStrings.zh`。展开其中一个，作为另一种语言的起点：`{ ...kitStrings.en, close: "Fermer" }`。
+要支持其他语言，在 `kitStrings.en` 的基础上改出一整套，传给 `strings`：`<KitProvider strings={{ ...kitStrings.en, close: "Fermer" }}>`。
 
-## 全部文案 \{#every-string\}
+## 全部内置文字 \{#every-string\}
 
-下表在运行时读取 `kitStrings`，因此始终与已安装的组件库一致。
+下表与你安装的组件库版本一致。
 
 <KitStringsTable />

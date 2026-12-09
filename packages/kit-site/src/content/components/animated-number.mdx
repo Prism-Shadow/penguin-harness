@@ -8,13 +8,11 @@ component: true
 
 <ComponentPreview name="animated-number-demo" />
 
-`AnimatedNumber` counts from its old value to its new one when `value` changes, on the kit's effects spring (`spring.effects.default`); a new value while it counts picks up from the current speed instead of starting over. Nothing animates on page load: the first value appears at once. Under reduced motion every change is instant.
-
-Screen readers get only the settled value; the moving digits are hidden from them. The digits are tabular, so the number does not change width while it counts.
+The first value appears at once; later changes count up or down on fixed-width digits, so the number doesn't jitter. With reduced motion on, every change is instant. Screen readers hear only the final value.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -28,7 +26,7 @@ import { AnimatedNumber } from "@prismshadow/penguin-kit"
 
 ## Format
 
-`format` takes `Intl.NumberFormat` options, in the `KitProvider` locale unless you pass `locales`. While it counts, the number carries no more decimals than its target. For anything else, pass `formatter`, a function of the in-flight value.
+Pass `Intl.NumberFormat` options to `format`. For anything else, pass a `formatter` function.
 
 <ComponentPreview name="animated-number-format" />
 
@@ -39,8 +37,8 @@ import { AnimatedNumber } from "@prismshadow/penguin-kit"
 | Prop        | Type                          | Default          | Description                                                  |
 | ----------- | ----------------------------- | ---------------- | ------------------------------------------------------------ |
 | `value`     | `number`                      | -                | The number to show.                                          |
-| `spring`    | `SpringPreset`                | `spring.effects.default` | The spring it counts on: one of the kit's presets (see [Motion](/motion)). A new value mid-count keeps the current speed. |
+| `spring`    | `SpringPreset`                | `spring.effects.default` | The spring it counts on. See [Motion](/motion).              |
 | `format`    | `Intl.NumberFormatOptions`    | -                | How to format the number.                                    |
-| `locales`   | `Intl.LocalesArgument`        | the kit locale   | The locale of the digits.                                    |
-| `formatter` | `(value: number) => string`   | -                | Formats the in-flight value yourself. Wins over `format`.    |
+| `locales`   | `Intl.LocalesArgument`        | the `KitProvider` locale | The locale to format in.                                     |
+| `formatter` | `(value: number) => string`   | -                | Formats each value it shows. Overrides `format`.             |
 | `className` | `string`                      | -                | Additional classes to apply to the number.                   |

@@ -16,7 +16,7 @@ links:
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -54,7 +54,7 @@ Use the `variant="line"` prop on `TabsList` for a line style.
 
 <ComponentPreview name="tabs-line" />
 
-**This differs from shadcn/ui.** The underline is one element, `[data-slot=tabs-indicator]`, that `TabsList` appends as its last child and slides to the active tab. `TabsTrigger` has no `after:` underline, so shadcn/ui-style `after:` classes on a trigger do nothing. Style the indicator from the list instead:
+**This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing. Style `[data-slot=tabs-indicator]` from the list instead:
 
 ```tsx
 <Tabs defaultValue="overview">
