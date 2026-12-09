@@ -200,11 +200,18 @@ function CodeEditor({
                 "&.cm-focused": { outline: "none" },
                 // A fixed line height: with a unitless one, a line whose CJK falls back to another font
                 // grows taller than its gutter row, and the line numbers drift.
-                ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.375rem", overflow: "auto" },
-                ".cm-content": { padding: "10px 0", caretColor: "var(--foreground)" },
+                // The block padding sits on the scroller, not the content: CodeMirror reads the
+                // content's padding only once in view, so the gutter would start 10px above line 1.
+                ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.375rem", overflow: "auto", padding: "10px 0" },
+                ".cm-content": { padding: "0", caretColor: "var(--foreground)" },
                 ".cm-line": { padding: "0 12px" },
                 ".cm-gutters": { backgroundColor: "transparent", border: "none", color: "var(--code-number)" },
                 ".cm-lineNumbers .cm-gutterElement": { padding: "0 4px 0 12px", minWidth: "2.5ch" },
+                // CodeMirror measures line heights only once the editor is in view; until then its
+                // gutter rows use a 14px guess. A row is never shorter than one line, so an editor
+                // that mounts off screen (or in a full-page capture) already lines up. The width
+                // spacer is hidden and keeps its zero height.
+                ".cm-gutterElement:not([style*='visibility'])": { minHeight: "1.375rem" },
                 ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--code-highlight)" },
                 "&:not(.cm-focused) .cm-activeLine, &:not(.cm-focused) .cm-activeLineGutter": { backgroundColor: "transparent" },
                 ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)", borderLeftWidth: "1.5px" },
