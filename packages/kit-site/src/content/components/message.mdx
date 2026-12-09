@@ -17,7 +17,7 @@ For AI apps, you can render reasoning steps, tool calls and assistant messages u
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -26,15 +26,18 @@ import {
   Avatar,
   AvatarFallback,
   AvatarImage,
+  Bubble,
+  BubbleContent,
   Button,
   Marker,
   MarkerContent,
   MarkerIcon,
+  Message,
+  MessageAvatar,
+  MessageContent,
   MessageFooter,
   Spinner,
 } from "@prismshadow/penguin-kit"
-import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
-import { Message, MessageAvatar, MessageContent } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx showLineNumbers
@@ -86,7 +89,6 @@ MessageGroup
 - Header and footer slots for sender names, status, and message actions
 - Footer follows the message side; actions stay aligned on `align="end"` rows
 - Group wrapper for stacking consecutive messages from the same sender
-- Customizable styling through the `className` prop on every part
 
 ## Avatar
 
@@ -138,14 +140,14 @@ Place message-level actions in `MessageFooter`, such as copy, retry, or feedback
 
 ## Editing
 
-Let a person edit a message they sent and resend it. Swap the bubble for a [Textarea](/docs/components/textarea) in place, with Escape to cancel:
+To let people edit a sent message, swap the bubble for a [Textarea](/docs/components/textarea). `Escape` cancels.
 
 <ComponentPreview
   name="message-editable"
   previewClassName="h-auto"
 />
 
-Or edit a long message in a [Dialog](/docs/components/dialog):
+Edit a long message in a [Dialog](/docs/components/dialog).
 
 <ComponentPreview
   name="message-edit-dialog"
@@ -156,7 +158,7 @@ Or edit a long message in a [Dialog](/docs/components/dialog):
 
 `Message` is a presentational layout wrapper. Accessibility comes from the content you place inside it.
 
-### Label icon-only actions
+### Label Icon-Only Actions
 
 Action buttons in `MessageFooter` are usually icon-only, so give each one an `aria-label`.
 
@@ -168,7 +170,7 @@ Action buttons in `MessageFooter` are usually icon-only, so give each one an `ar
 </MessageFooter>
 ```
 
-### Status updates
+### Status Updates
 
 For in-progress messages, use a [`Marker`](/docs/components/marker) with `role="status"` so assistive tech announces the update as it appears.
 

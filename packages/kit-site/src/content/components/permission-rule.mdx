@@ -1,7 +1,7 @@
 ---
 title: Permission Rule
-description: The rules that let an agent run a tool without asking, make it ask, or refuse it, one row each.
-descriptionZh: "让 Agent 无需询问就运行某个工具、必须询问或直接拒绝的规则，一行一条。"
+description: One saved rule that allows, asks for or denies a tool.
+descriptionZh: "一条允许、询问或拒绝某个工具的已保存规则。"
 base: base
 component: true
 ---
@@ -11,11 +11,11 @@ component: true
   previewClassName="h-auto"
 />
 
-`PermissionRule` shows one saved permission rule: its effect (allow, ask, deny), the pattern it matches, where it came from, and the buttons to edit or remove it. A list of them is where a person reviews and revokes what they allowed with "always". The same parts preview the rule an "always" approval would save, with commands it would and would not match.
+Show saved rules in a list so people can review and remove what they allowed with "always".
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -59,21 +59,18 @@ PermissionRuleList
 
 ## Examples
 
-### What a rule matches
+### What a Rule Matches
 
-`PermissionRuleExamples` lists sample commands under a rule, each with a check if the rule matches it and a cross if not. Put it in a [Confirmation](/docs/components/confirmation#scope) before the person saves an "always" rule, so the reach of the rule is visible, word boundaries and compound commands included.
+`PermissionRuleExamples` lists sample commands the rule would and wouldn't match. Show it in a [Confirmation](/docs/components/confirmation#scope) before someone saves an "always" rule. Include near misses, such as a compound command.
 
 <ComponentPreview
   name="permission-rule-examples"
   previewClassName="h-auto"
 />
 
-## Behavior
+## Matching
 
-- The effect is a word and an icon (a check, a question mark, a slash), never color alone. Its text comes from the kit's strings, so it follows the `KitProvider` locale.
-- The pattern is shown verbatim, in mono: the person reads exactly what will be matched.
-- Each example's match is read out ("Matches: npm test -- src/auth"), not only drawn.
-- The kit does not match patterns: the agent's runtime decides what matches, and the page passes `matched`.
+The kit doesn't match patterns. Your runtime decides what matches, and you pass `matched` to each example. Screen readers announce each result, such as "Matches: npm test -- src/auth".
 
 ## API Reference
 
@@ -83,11 +80,11 @@ An `li`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `effect` | `"allow" \| "ask" \| "deny"` | `"allow"` | What a match does. Sets `data-effect`. |
+| `effect` | `"allow" \| "ask" \| "deny"` | `"allow"` | What a match does. Sets `data-effect` for styling. |
 
 ### PermissionRuleEffect
 
-A [Badge](/docs/components/badge): success for allow, warning for ask, destructive for deny. Its children replace the default word.
+A [Badge](/docs/components/badge) with an icon and a word for the effect, in the `KitProvider` locale. Children replace the word.
 
 ### PermissionRuleExample
 
@@ -99,8 +96,8 @@ An `li`.
 
 ### PermissionRuleList, PermissionRuleExamples
 
-`ul` elements. The list rules its rows off with hairlines.
+`ul` elements.
 
 ### PermissionRulePattern, PermissionRuleMeta, PermissionRuleActions
 
-A `code`, a muted `span` and a `div` at the row's trailing edge.
+`PermissionRulePattern` shows the pattern as written, in monospace. `PermissionRuleMeta` is a muted line, such as where the rule came from. `PermissionRuleActions` holds the buttons at the end of the row.

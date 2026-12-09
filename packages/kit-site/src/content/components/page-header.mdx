@@ -1,18 +1,18 @@
 ---
 title: Page Header
-description: The head of a page, with its title, a line under it, the page's actions and, for a page about one thing, that thing's mark.
-descriptionZh: "页面的头部：标题、标题下的一行说明、页面操作，以及关于某一事物的页面所用的标志图。"
+description: A page's title, description and actions.
+descriptionZh: "页面的标题、说明和操作。"
 base: base
 component: true
 ---
 
 <ComponentPreview name="page-header-demo" />
 
-The title is the page's one `h1`. The actions sit at the end of the title row; on a narrow screen they wrap under the title and take the line there, so a search box among them can grow into it. For a page about one thing (an agent, a model, a plugin), `PageHeaderMedia` holds its mark and facts such as a version go on the title's line.
+The title renders the page's `h1`. On a narrow screen the actions wrap under the title.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -31,7 +31,7 @@ import {
 <PageHeader>
   <PageHeaderContent>
     <PageHeaderTitle>Agents</PageHeaderTitle>
-    <PageHeaderDescription>The agents your sessions can run.</PageHeaderDescription>
+    <PageHeaderDescription>2 running</PageHeaderDescription>
   </PageHeaderContent>
   <PageHeaderActions>
     <Button>New agent</Button>
@@ -54,19 +54,19 @@ PageHeader
 
 ### Entity
 
-A page about one thing: its mark before the title, a fact on the title's line.
+For a page about one thing, such as an agent or a plugin, put its icon in `PageHeaderMedia` and facts such as a version in the title.
 
 <ComponentPreview name="page-header-entity" />
 
-### Back link and tabs
+### Back Link and Tabs
 
-The way back to the list goes above the header; the page's tabs go under it, as a line [Tabs](/docs/components/tabs) list.
+Put the back link above the header and [Tabs](/docs/components/tabs) with `variant="line"` below it.
 
 <ComponentPreview name="page-header-back" />
 
 ### Small
 
-`size="sm"` is the same anatomy one step down, for the head of a dialog, a card or a panel about one thing. Give its title `render={<h2 />}` there.
+Use `size="sm"` in a dialog, a card or a panel, with `render={<h2 />}` on the title.
 
 <ComponentPreview name="page-header-size" />
 
@@ -82,11 +82,11 @@ Takes the props of a `header`.
 
 ### PageHeaderMedia
 
-The mark of the one thing the page is about: an [Avatar](/docs/components/avatar), a logo, an icon tile.
+An [Avatar](/docs/components/avatar), a logo or an icon for the thing the page is about.
 
 ### PageHeaderContent
 
-Holds the title and the description. It takes the free space, and wraps the actions under it before it gets narrower than 15rem.
+Holds the title and the description. It keeps at least 15rem; below that, the actions wrap under it.
 
 ### PageHeaderTitle
 
@@ -94,12 +94,12 @@ Holds the title and the description. It takes the free space, and wraps the acti
 | -------- | -------------------- | ------- |
 | `render` | `React.ReactElement` | `<h1 />` |
 
-The page's name. Badges, a version or a "?" [Popover](/docs/components/popover) trigger go inside it, after the text.
+Put badges, a version or a help [Popover](/docs/components/popover) trigger inside it, after the text.
 
 ### PageHeaderDescription
 
-One line under the title: what the page holds, or the entity's id.
+One line under the title, such as a status or an id.
 
 ### PageHeaderActions
 
-The page's own controls. They wrap, and on a narrow screen take the whole line under the title.
+The page's controls.

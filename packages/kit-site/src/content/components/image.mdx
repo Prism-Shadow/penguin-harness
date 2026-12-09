@@ -1,20 +1,18 @@
 ---
 title: Image
-description: A picture that holds its place while it loads, says so when it fails, and opens larger.
-descriptionZh: "加载时占住位置、失败时给出提示、可放大查看的图片。"
+description: An image with a loading placeholder, a failed state and a lightbox.
+descriptionZh: "带加载占位、失败状态和灯箱的图片。"
 base: base
 component: true
 ---
 
 <ComponentPreview name="image-demo" />
 
-`Image` draws a picture in a frame. The frame holds its place with a quiet pulse while the picture loads, so nothing below it jumps, and shows "Image failed to load" instead of a broken-image icon when it fails. Size the frame with `className`, such as `aspect-video w-full` or `size-24`; the picture covers it.
-
-`alt` is required. Describe what the picture shows, or pass `alt=""` for one that only decorates.
+Size it with `className`, such as `aspect-video w-full` or `size-24`, so the layout doesn't jump while it loads. `alt` is required: describe the image, or pass `alt=""` if it is decoration.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -28,19 +26,19 @@ import { Image } from "@prismshadow/penguin-kit"
 
 ## States
 
-A picture that fails to load says so in the kit's words. Use `variant="outline"` and `[&_img]:object-contain` for a picture that must show whole, such as a screenshot or a diagram.
+An image that fails to load shows "Image failed to load". For an image that must show whole, such as a screenshot, use `variant="outline"` and `[&_img]:object-contain`.
 
 <ComponentPreview name="image-states" />
 
 ## Grid
 
-`ImageGrid` lays out pictures by how many there are: one fills it, two sit side by side, three put the first beside the other two, four make a square, and more run in rows of three. Give the grid its size; the pictures fill their cells.
+Give `ImageGrid` a size. It lays out one to four images to fill it, and more in rows of three.
 
 <ComponentPreview name="image-grid" />
 
 ## Lightbox
 
-`ImageLightbox` opens a picture larger, on a dark scrim. Click the picture to see it at its natural size, and again to fit it to the window. Escape, the close button or a click on the scrim closes it. The trigger is named "View image" unless you name it.
+`ImageLightbox` opens an image larger. In the lightbox, click the image to switch between its natural size and fit to window.
 
 <ComponentPreview name="image-lightbox" />
 
@@ -50,29 +48,29 @@ A picture that fails to load says so in the kit's words. Use `variant="outline"`
 
 | Prop        | Type                                 | Default     | Description                                          |
 | ----------- | ------------------------------------ | ----------- | ---------------------------------------------------- |
-| `src`       | `string`                             | -           | The picture.                                         |
-| `alt`       | `string`                             | -           | What it shows; `""` for decoration.                  |
-| `variant`   | `"default" \| "outline" \| "ghost"`  | `"default"` | The frame: a muted fill, a hairline too, or nothing. |
-| `className` | `string`                             | -           | Classes for the frame, which sets the size.          |
+| `src`       | `string`                             | -           | The image URL.                                       |
+| `alt`       | `string`                             | -           | Required. `""` for decoration.                        |
+| `variant`   | `"default" \| "outline" \| "ghost"`  | `"default"` | A muted fill, a fill and a border, or nothing.       |
+| `className` | `string`                             | -           | Sets the size.                                       |
 
-Other `<img>` props, such as `loading="lazy"` and `onLoad`, go to the picture.
+Other `<img>` props, such as `loading="lazy"`, go to the image.
 
 ### ImageGrid
 
-A `<div>` grid. It accepts the props of a `<div>`.
+Accepts the props of a `<div>`.
 
 ### ImageLightbox
 
-The root. It accepts the props of the Base UI [Dialog](https://base-ui.com/react/components/dialog) root, such as `open` and `onOpenChange`.
+Accepts the props of Base UI's [Dialog](https://base-ui.com/react/components/dialog) root, such as `open` and `onOpenChange`.
 
 ### ImageLightboxTrigger
 
-What opens it. Render it as a button around the thumbnail: `render={<button type="button" />}`.
+Wraps the thumbnail. Render it as a button: `render={<button type="button" />}`. Its accessible name defaults to "View image".
 
 ### ImageLightboxContent
 
 | Prop       | Type        | Default | Description                    |
 | ---------- | ----------- | ------- | ------------------------------ |
-| `src`      | `string`    | -       | The picture at full size.      |
+| `src`      | `string`    | -       | The full-size image.           |
 | `alt`      | `string`    | -       | What it shows.                 |
-| `children` | `ReactNode` | -       | A caption under the picture.   |
+| `children` | `ReactNode` | -       | A caption.                     |

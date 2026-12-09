@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -28,9 +28,9 @@ import {
 <NumberInput defaultValue={20} min={1} max={100} aria-label="Max turns" />
 ```
 
-Built on Base UI's [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` while the box is empty. ↑ and ↓ step by `step`, Shift (or PageUp and PageDown) by `largeStep`, Alt by `smallStep`; the buttons stop at `min` and `max`. `format` takes `Intl.NumberFormatOptions` (currency, percent, units), in the page's language.
+Built on Base UI's [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` when empty. `↑` and `↓` step by `step`; hold `Shift` (or press `PageUp` and `PageDown`) for `largeStep`, or `Alt` for `smallStep`.
 
-Without children it renders `[−] [value] [+]` and passes `aria-label` and `placeholder` to the box. With parts, label the input itself so a `FieldLabel htmlFor` reaches it:
+To arrange the parts yourself, pass them as children. Give `NumberInputInput` the `id` that your `FieldLabel htmlFor` points to.
 
 ```tsx
 <NumberInput defaultValue={20} min={1} max={100}>
@@ -54,15 +54,15 @@ NumberInput
     └── NumberInputIncrement
 ```
 
-## Unit and format
+## Unit and Format
 
-A unit that is not a number format ("tokens") goes in `NumberInputUnit`, inside the box after the value; it is not part of the value. A currency or a percentage is better as `format`, which the box reads and writes.
+For a currency or a percentage, pass `Intl.NumberFormatOptions` as `format`; the value is shown and typed in the browser's locale, or in `locale` if you pass one. For any other unit, such as "tokens", use `NumberInputUnit`; it isn't part of the value.
 
 <ComponentPreview name="number-input-unit" />
 
-## Invalid and disabled
+## Invalid and Disabled
 
-Show the range under the box with `FieldDescription` ("1–100"), and an error with `FieldError` and `aria-invalid` on the input. `allowOutOfRange` lets typed text pass the bounds so the error can be shown instead of a silent clamp.
+Show the range in a `FieldDescription` and an error in a `FieldError`, with `aria-invalid` on the input. Pass `allowOutOfRange` to show an error instead of silently clamping typed values.
 
 <ComponentPreview name="number-input-states" />
 
@@ -70,16 +70,16 @@ Show the range under the box with `FieldDescription` ("1–100"), and an error w
 
 ### NumberInput
 
-Accepts the props of Base UI's `NumberField.Root`: `value`, `defaultValue`, `onValueChange`, `min`, `max`, `step`, `smallStep`, `largeStep`, `format`, `allowOutOfRange`, `disabled`, `readOnly`, `required`, `name`.
+Accepts the props of Base UI's `NumberField.Root`: `value`, `defaultValue`, `onValueChange`, `min`, `max`, `step`, `smallStep`, `largeStep`, `format`, `locale`, `allowOutOfRange`, `disabled`, `readOnly`, `required`, `name`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `aria-label`, `aria-labelledby`, `placeholder` | `string` | - | Passed to the box of the default row. |
+| `aria-label`, `aria-labelledby`, `placeholder` | `string` | - | Passed to the input when there are no children. |
 
 ### NumberInputGroup, NumberInputInput, NumberInputDecrement, NumberInputIncrement, NumberInputScrubArea
 
-The Base UI parts of the same names. The buttons are named "Decrease" and "Increase" from `KitProvider`; pass `aria-label` to override.
+Base UI's parts of the same names. The buttons are labelled "Decrease" and "Increase"; pass `aria-label` to change them.
 
 ### NumberInputUnit
 
-A `<span>` drawn inside the box after the value.
+A `<span>` inside the box, after the value.

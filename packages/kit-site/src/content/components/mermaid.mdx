@@ -11,11 +11,13 @@ component: true
   previewClassName="h-auto"
 />
 
-`Mermaid` draws a [Mermaid](https://mermaid.js.org) diagram from its source. Mermaid is imported the first time a diagram mounts. The diagram takes its colors from the kit's tokens (card surface, ink edges, muted arrows), so it follows the color mode and the theme without a redraw. [Markdown](/docs/components/markdown) draws its `mermaid` fences through it.
+Diagrams follow the theme and light or dark mode. [Mermaid](https://mermaid.js.org) loads only when a page shows a diagram. [Markdown](/docs/components/markdown) uses it for `mermaid` code fences.
+
+Every Mermaid diagram type works. A diagram wider than its container scrolls sideways.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -27,11 +29,11 @@ import { Mermaid } from "@prismshadow/penguin-kit"
 <Mermaid>{"flowchart LR\n  A --> B"}</Mermaid>
 ```
 
+A diagram from a model can't run scripts or add links; `click` directives are ignored.
+
 ## Examples
 
 ### Sequence
-
-Every Mermaid diagram type works. A sequence diagram:
 
 <ComponentPreview
   name="mermaid-sequence"
@@ -47,7 +49,7 @@ Every Mermaid diagram type works. A sequence diagram:
 
 ### Invalid Source
 
-A source Mermaid cannot draw shows in a destructive [Code Block](/docs/components/code-block) under Mermaid's message, so the author can see what to fix.
+Source that Mermaid can't draw shows with the error, so the author can fix it.
 
 <ComponentPreview
   name="mermaid-invalid"
@@ -56,9 +58,7 @@ A source Mermaid cannot draw shows in a destructive [Code Block](/docs/component
 
 ## Accessibility
 
-- The diagram is a `figure` with `role="img"` on the drawing and the name "Diagram". Give it a better name with `aria-label` when you know what it shows.
-- A diagram wider than its container scrolls sideways.
-- Mermaid runs with `securityLevel: "strict"`: the SVG is sanitized and click directives are ignored, so a diagram from a model cannot run script or add links.
+- Screen readers announce the diagram as an image named "Diagram". Pass `aria-label` to name the figure for what it shows; the image inside keeps the name "Diagram".
 
 ## API Reference
 
@@ -67,4 +67,4 @@ A source Mermaid cannot draw shows in a destructive [Code Block](/docs/component
 | Prop        | Type     | Default | Description                                   |
 | ----------- | -------- | ------- | --------------------------------------------- |
 | `children`  | `string` | -       | The diagram's source.                         |
-| `className` | `string` | -       | Additional classes to apply to the `figure`.  |
+| `className` | `string` | -       | Additional classes.                           |

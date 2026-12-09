@@ -220,9 +220,9 @@ import { PasswordInput } from "@prismshadow/penguin-kit"
 <PasswordInput id="password" autoComplete="current-password" />
 ```
 
-An [`InputGroup`](forms.md#input-group) with a `type="password"` input and an eye button at its end. The button's name says what a press does ("Show password", then "Hide password", from `KitProvider`), so it has no pressed state. Pressing it keeps focus and the caret in the field, so the reader can check what they typed and carry on. The button's room is always kept, so the text never shifts.
+The eye button is named "Show password" or "Hide password" and keeps focus in the field, so people can check what they typed and keep typing.
 
-Props other than the ones below reach the `<input>`, and so does a `ref`: label it with a [`Field`](forms.md#field) and `FieldLabel htmlFor`, mark it invalid with `aria-invalid`. `autoComplete` defaults to `current-password`; pass `new-password` on a sign-up or change-password form.
+Props and `ref` go to the `<input>`, so label it with a [Field](forms.md#field) as usual. On a sign-up or change-password form, pass `autoComplete="new-password"`.
 
 ## Textarea
 
@@ -264,9 +264,9 @@ import {
 <NumberInput defaultValue={20} min={1} max={100} aria-label="Max turns" />
 ```
 
-Built on Base UI's [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` while the box is empty. ↑ and ↓ step by `step`, Shift (or PageUp and PageDown) by `largeStep`, Alt by `smallStep`; the buttons stop at `min` and `max`. `format` takes `Intl.NumberFormatOptions` (currency, percent, units), in the page's language.
+Built on Base UI's [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` when empty. `↑` and `↓` step by `step`; hold `Shift` (or press `PageUp` and `PageDown`) for `largeStep`, or `Alt` for `smallStep`.
 
-Without children it renders `[−] [value] [+]` and passes `aria-label` and `placeholder` to the box. With parts, label the input itself so a `FieldLabel htmlFor` reaches it:
+To arrange the parts yourself, pass them as children. Give `NumberInputInput` the `id` that your `FieldLabel htmlFor` points to.
 
 ```tsx
 <NumberInput defaultValue={20} min={1} max={100}>
@@ -397,7 +397,7 @@ NativeSelect
 └── NativeSelectOption
 ```
 
-#### With groups
+#### With Groups
 
 Use `NativeSelectOptGroup` to organize options into categories.
 
@@ -721,9 +721,9 @@ import { HotkeyInput } from "@prismshadow/penguin-kit"
 <HotkeyInput defaultValue="mod+k" onValueChange={(hotkey) => console.log(hotkey)} />
 ```
 
-Focus the box and press the combination. It is written as a hotkey string, `"mod+shift+k"`, where `mod` is ⌘ on Apple devices and Ctrl elsewhere, and shown as [`Kbd`](actions.md#kbd) keycaps in the platform's spelling (⌘⇧K, Ctrl Shift K). A combination needs a modifier unless it is a function key. Backspace or Delete on its own clears it; Escape and Tab leave the box. Letters are read by their key position, so Option+K records `alt+k`, not `˚`.
+Focus the box and press the keys; `Backspace` or `Delete` clears it, `Escape` stops recording, and `Tab` moves on. The value is a string such as `"mod+shift+k"`, where `mod` is ⌘ on a Mac and Ctrl elsewhere. A shortcut needs a modifier unless it is a function key.
 
-`formatHotkey(value)` returns the keycaps of a stored string, to show a shortcut elsewhere (a menu, a tooltip).
+To show a saved shortcut in a menu or tooltip, use `formatHotkey(value)`.
 
 ## Date Picker
 
@@ -896,15 +896,15 @@ import { FileUpload, FileUploadDropzone } from "@prismshadow/penguin-kit"
 </FileUpload>
 ```
 
-`FileUpload` holds a hidden file input and is the drop region: files dropped anywhere on it are checked against `accept`, `maxSize` and `maxFiles`, and the accepted ones become its value (`File[]`). Each refused file goes to `onFileReject` with the reason (`"type"`, `"size"` or `"count"`): say why in a toast or a `FieldError`. Without `multiple`, a new file replaces the old one.
+Files that pass `accept`, `maxSize` and `maxFiles` become the value. Refused files go to `onFileReject` with the reason, for a toast or a `FieldError`. Without `multiple`, a new file replaces the old one.
 
-Show the files with [`Attachment`](chat.md#attachment), from your own state or from `useFileUpload()`, which also gives `open()`, `remove(file)` and `clear()`. Uploading is yours: the component only picks.
+`FileUpload` only picks files; you upload them. Show them with [Attachment](chat.md#attachment). Inside `FileUpload`, `useFileUpload()` returns the files and `open()`, `remove(file)` and `clear()`.
 
 ### Composition
 
 ```text
 FileUpload
-├── FileUploadDropzone   (the dashed target), or
-├── FileUploadTrigger    (a button that browses), and/or
-└── FileUploadOverlay    (feedback over a larger region while dragging)
+├── FileUploadDropzone
+├── FileUploadTrigger
+└── FileUploadOverlay
 ```
