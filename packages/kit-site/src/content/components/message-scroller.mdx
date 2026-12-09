@@ -465,6 +465,13 @@ const { start, end } = useMessageScrollerScrollable()
   previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
+Read the same state from a component inside the provider, without rerendering the rows:
+
+<ComponentPreview
+  name="message-scroller-state"
+  previewClassName="h-auto"
+/>
+
 ## Performance
 
 `MessageScroller` is benchmarked against large transcripts with markdown and
