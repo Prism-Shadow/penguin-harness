@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
 
 ## Usage
 
@@ -22,12 +22,9 @@ import { Link } from "@prismshadow/penguin-kit"
 <Link href="/docs">Read the docs</Link>
 ```
 
-shadcn/ui styles links with classes; the kit has a part so they look the same everywhere. Two placements:
+Use the default `inline` variant in a sentence; it is always underlined. Use `variant="standalone"` for a link on its own, such as "Manage keys" in a header; it is underlined on hover.
 
-- `variant="inline"` (default) sits in running text. It is underlined at rest, so it is not told apart by color alone. Its focus is the underline turning glacier over a tint, since a ring would paint over the lines above and below.
-- `variant="standalone"` stands on its own in a row or a header ("Manage keys"). Its place says it is a link, so the underline waits for hover, and focus is the usual ring.
-
-`external` opens the page in a new tab with `rel="noopener noreferrer"` and draws an arrow after the text, the one sign that a click leaves the app.
+`external` opens the link in a new tab and adds an arrow after the text.
 
 ## Standalone
 
@@ -35,7 +32,7 @@ shadcn/ui styles links with classes; the kit has a part so they look the same ev
 
 ## Router links
 
-Pass your router's link as `render`, as with any Base UI part:
+Pass your router's link as `render`.
 
 <ComponentPreview name="link-router" />
 
@@ -47,6 +44,6 @@ Accepts the props of an `<a>`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `variant` | `"inline" \| "standalone"` | `"inline"` | Where it sits. |
-| `external` | `boolean` | `false` | New tab, isolated, with an arrow. |
+| `variant` | `"inline" \| "standalone"` | `"inline"` | In a sentence, or on its own. |
+| `external` | `boolean` | `false` | Opens in a new tab with `rel="noopener noreferrer"`, and adds an arrow. |
 | `render` | `ReactElement \| function` | - | Render as another element, such as a router link. |

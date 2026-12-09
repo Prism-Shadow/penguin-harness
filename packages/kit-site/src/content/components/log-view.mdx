@@ -1,7 +1,7 @@
 ---
 title: Log View
-description: Shows a command's output or a long log, with ANSI colors, following new lines as they arrive.
-descriptionZh: "展示命令输出或长日志，支持 ANSI 颜色，新行到达时自动跟随。"
+description: Shows command output or a long log as it arrives, with ANSI colors.
+descriptionZh: "随输出到达展示命令输出或长日志，支持 ANSI 颜色。"
 base: base
 component: true
 ---
@@ -11,9 +11,7 @@ component: true
   previewClassName="h-auto"
 />
 
-`LogView` shows output that arrives line by line: a tool's terminal output, a deploy, a server log. Only the lines in view are in the page, so a log of a hundred thousand lines scrolls like a short one. While the reader is at the bottom it follows new lines; once they scroll up, it stays where they are and offers **Jump to latest**.
-
-For a finished snippet of output that is short, [Code Block](/docs/components/code-block) is enough.
+It follows new lines while the user is at the bottom. Scroll up and it stays put, with a **Jump to latest** button. For short, finished output, use a [Code Block](/docs/components/code-block).
 
 ## Installation
 
@@ -54,7 +52,7 @@ LogView
 
 ### Live
 
-Append lines as they arrive. `highlightLast` shows the last line in the body ink while a job is still on it; the earlier lines stay muted.
+Append lines as they arrive. Use `highlightLast` to emphasize the line the job is on.
 
 <ComponentPreview
   name="log-view-live"
@@ -63,7 +61,7 @@ Append lines as they arrive. `highlightLast` shows the last line in the body ink
 
 ### Long Logs
 
-Give `LogViewContent` a height (`h-72`, or `flex-1` in a column). The content is virtualized, so a hundred thousand lines cost what the visible thirty do. `lineNumbers` numbers them; `startLine` continues the count for a log trimmed at the top.
+Give `LogViewContent` a height, such as `h-72`, or `flex-1` in a flex column. Only visible lines render, so 100,000 lines scroll smoothly. Use `startLine` with `lineNumbers` for a log trimmed at the top.
 
 <ComponentPreview
   name="log-view-long"
@@ -72,33 +70,29 @@ Give `LogViewContent` a height (`h-72`, or `flex-1` in a column). The content is
 
 ### Wrap
 
-Add `wrap` for output that is read rather than scanned, such as an error with a long URL. Wrapped lines are measured as they render.
+Add `wrap` for output people read rather than scan, such as an error with a long URL.
 
 <ComponentPreview
   name="log-view-wrap"
   previewClassName="h-auto"
 />
 
-### ANSI Colors
-
-Lines that carry ANSI escape codes are drawn in the kit's code colors: red for a failure, green for a pass. The color grammar loads the first time a line needs it; until then the codes are stripped.
-
 ## Accessibility
 
-- The content is a `log` region, so a screen reader announces lines as they are appended. Name it with `aria-label`.
-- It takes focus, so it can be scrolled by keyboard. The frame shows the focus ring.
-- Line numbers are hidden from screen readers and left out of a selection.
-- Jump to latest returns focus to the log.
+- Screen readers announce new lines. Name the log with `aria-label`.
+- The log can be focused and scrolled with the keyboard.
+- Line numbers are left out of screen readers and of copied text.
+- **Jump to latest** returns focus to the log.
 
 ## API Reference
 
 ### LogView
 
-The surface. It accepts the props of `div`.
+Accepts the props of a `div`.
 
 ### LogViewHeader, LogViewTitle, LogViewActions
 
-A row above the lines; a title that truncates; buttons at the end of the row.
+The row above the log, its title, and buttons at the end of the row.
 
 ### LogViewContent
 
@@ -108,6 +102,6 @@ A row above the lines; a title that truncates; buttons at the end of the row.
 | `wrap`          | `boolean`  | `false` | Wrap long lines instead of scrolling sideways.                  |
 | `lineNumbers`   | `boolean`  | `false` | Number each line.                                               |
 | `startLine`     | `number`   | `1`     | The number of the first line.                                   |
-| `highlightLast` | `boolean`  | `false` | Show the last line in the body ink.                             |
-| `aria-label`    | `string`   | -       | What the output is of.                                          |
-| `className`     | `string`   | -       | Classes for the scroll box, such as a height. Default `max-h-72`. |
+| `highlightLast` | `boolean`  | `false` | Emphasize the last line.                                        |
+| `aria-label`    | `string`   | -       | Names the log.                                                  |
+| `className`     | `string`   | -       | Sets the height. Default `max-h-72`.                            |
