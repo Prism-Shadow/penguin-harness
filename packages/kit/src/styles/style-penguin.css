@@ -2411,4 +2411,29 @@
   .pk-log-view-jump {
     @apply bg-popover shadow-md;
   }
+
+  /* MARK: Find Bar */
+  .pk-find-bar-count {
+    @apply min-w-10 justify-end font-sans text-xs whitespace-nowrap text-muted-foreground tabular-nums data-empty:text-destructive;
+  }
+
+  .pk-find-bar-controls {
+    @apply gap-0.5;
+  }
+
+  .pk-find-bar-match-case {
+    @apply aria-pressed:bg-highlight aria-pressed:text-foreground;
+  }
+
+  /* Hits are painted with the CSS Custom Highlight API (useFind), so only colour can change: a
+     glacier wash on every hit, a stronger one on the current. */
+  ::highlight(pk-find) {
+    background-color: color-mix(in oklab, var(--ring) 22%, transparent);
+    color: inherit;
+  }
+
+  ::highlight(pk-find-current) {
+    background-color: color-mix(in oklab, var(--ring) 55%, transparent);
+    color: inherit;
+  }
 }
