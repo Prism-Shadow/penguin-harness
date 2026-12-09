@@ -13,23 +13,18 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const items = [
-  { label: "Choose department", value: null },
-  { label: "Engineering", value: "engineering" },
-  { label: "Design", value: "design" },
-  { label: "Marketing", value: "marketing" },
-  { label: "Sales", value: "sales" },
-  { label: "Customer Support", value: "support" },
-  { label: "Human Resources", value: "hr" },
-  { label: "Finance", value: "finance" },
-  { label: "Operations", value: "operations" },
+  { label: "Claude Sonnet 5.5", value: "claude-sonnet-5-5" },
+  { label: "Claude Opus 5.5", value: "claude-opus-5-5" },
+  { label: "GPT-5", value: "gpt-5" },
+  { label: "GPT-5 mini", value: "gpt-5-mini" },
 ]
 
 export default function FieldSelect() {
   return (
     <Field className="w-full max-w-xs">
-      <FieldLabel htmlFor="field-select-department">Department</FieldLabel>
-      <Select items={items}>
-        <SelectTrigger id="field-select-department">
+      <FieldLabel htmlFor="field-select-model">Default model</FieldLabel>
+      <Select items={items} defaultValue="claude-sonnet-5-5">
+        <SelectTrigger id="field-select-model">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -44,7 +39,7 @@ export default function FieldSelect() {
           </SelectGroup>
         </SelectContent>
       </Select>
-      <FieldDescription>Decides who reviews your requests.</FieldDescription>
+      <FieldDescription>For new sessions; each one can switch.</FieldDescription>
     </Field>
   )
 }

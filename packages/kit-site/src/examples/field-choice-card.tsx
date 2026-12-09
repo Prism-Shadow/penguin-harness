@@ -14,31 +14,24 @@ export default function FieldChoiceCard() {
   return (
     <FieldGroup className="w-full max-w-xs">
       <FieldSet>
-        <FieldLegend variant="label">Compute environment</FieldLegend>
-        <FieldDescription>
-          Select the compute environment for your cluster.
-        </FieldDescription>
-        <RadioGroup defaultValue="kubernetes">
-          <FieldLabel htmlFor="kubernetes-r2h">
+        <FieldLegend variant="label">Run new sessions in</FieldLegend>
+        <RadioGroup defaultValue="machine">
+          <FieldLabel htmlFor="run-machine">
             <Field orientation="horizontal">
               <FieldContent>
-                <FieldTitle>Kubernetes</FieldTitle>
-                <FieldDescription>
-                  Run GPU workloads on a K8s cluster.
-                </FieldDescription>
+                <FieldTitle>This machine</FieldTitle>
+                <FieldDescription>Can read any file you can.</FieldDescription>
               </FieldContent>
-              <RadioGroupItem value="kubernetes" id="kubernetes-r2h" />
+              <RadioGroupItem value="machine" id="run-machine" />
             </Field>
           </FieldLabel>
-          <FieldLabel htmlFor="vm-z4k">
+          <FieldLabel htmlFor="run-sandbox">
             <Field orientation="horizontal">
               <FieldContent>
-                <FieldTitle>Virtual machine</FieldTitle>
-                <FieldDescription>
-                  Access a cluster to run GPU workloads.
-                </FieldDescription>
+                <FieldTitle>Sandbox</FieldTitle>
+                <FieldDescription>Only the Project folder; no network.</FieldDescription>
               </FieldContent>
-              <RadioGroupItem value="vm" id="vm-z4k" />
+              <RadioGroupItem value="sandbox" id="run-sandbox" />
             </Field>
           </FieldLabel>
         </RadioGroup>
