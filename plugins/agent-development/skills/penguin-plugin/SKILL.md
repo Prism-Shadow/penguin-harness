@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.09.1
+version: 2026.12.09.2
 ---
 
 # Penguin Plugins
@@ -62,7 +62,7 @@ For an app inside PenguinHarness, the Plugin host already runs the Agent; do not
 7. Exercise a real request through your handler, wait for a terminal result, and inspect the returned answer or downloaded report. For HTTP tests use the injected URL with `curl --noproxy '*'`, bearer token only in the header. Check malformed input and empty/loading/failed states too. A compiler pass is not an end-to-end test. If browser automation is unavailable, report that limitation; finish the HTTP and script-syntax checks and state that the visual check remains unverified. Do not launch a separate system browser or install a DOM/browser test environment for a one-off workbench.
 8. Hand off with the App Center tile: name it by its title, say it is on the App Center (**Apps** in the sidebar, `/apps`), and give the full page it opens (`/app/<project>/<target_agent_id>/<workbench_id>`). Mention the tab beside the target Agent's chat (`/agents/<target_agent_id>`, New chat), which works before the user sends a message, and that the package is in `<Workspace>/<name>/` and on the Plugins page.
 
-If `penguin plugin build` says this PenguinHarness carries no generator (a harness pushed to a machine as one file), build the package with its own toolchain instead, which needs npm and the network: `npm install --no-save @prismshadow/penguin-core typescript`, then `npx penguin-gen-ifaces --project tsconfig.json --out ifaces.json`.
+If `penguin plugin build` says this PenguinHarness carries no generator (a harness pushed to a machine as one file), build the package with its own toolchain instead, which needs npm and the network: `npm install --no-save @prismshadow/penguin-core typescript`, then `npx penguin-kit build --project tsconfig.json --out ifaces.json`.
 
 ### Just a workbench on one Agent
 
@@ -576,7 +576,7 @@ An app's workbench is tested against the host it runs in (the check helper above
 
 ## Sharing a plugin
 
-The package is the same whatever way you share it: an npm package whose `package.json` carries npm's own fields only, whose entry declares its card, Skills, hook package, MCP servers and workbenches, whose default export may list the server modules it adds, and whose build writes that declaration into `ifaces.json` — the table every reader reads instead of running the package. Build and test it (*Test a plugin* above) before sharing. A package others build without PenguinHarness needs a build of its own: `"scripts": { "build": "penguin-gen-ifaces --project tsconfig.json --out ifaces.json" }` with `@prismshadow/penguin-core` and `typescript` in its `devDependencies`. Raise its npm `version`, and each changed workbench's `penguin.version`, before you share a change.
+The package is the same whatever way you share it: an npm package whose `package.json` carries npm's own fields only, whose entry declares its card, Skills, hook package, MCP servers and workbenches, whose default export may list the server modules it adds, and whose build writes that declaration into `ifaces.json` — the table every reader reads instead of running the package. Build and test it (*Test a plugin* above) before sharing. A package others build without PenguinHarness needs a build of its own: `"scripts": { "build": "penguin-kit build --project tsconfig.json --out ifaces.json" }` with `@prismshadow/penguin-core` and `typescript` in its `devDependencies`. Raise its npm `version`, and each changed workbench's `penguin.version`, before you share a change.
 
 Where plugins come from — four sources, four rules, which are also the four places a plugin you built can go:
 

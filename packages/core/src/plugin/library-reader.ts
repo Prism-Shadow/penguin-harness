@@ -398,7 +398,7 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
   const table = readPluginTable(dir);
   if (table === null) {
     throw new Error(
-      `${dir} has no ifaces.json: build the package (its build runs penguin-gen-ifaces)`,
+      `${dir} has no ifaces.json: build the package (its build runs penguin-kit build)`,
     );
   }
   const contributions = libraryContributions(table, warnings);

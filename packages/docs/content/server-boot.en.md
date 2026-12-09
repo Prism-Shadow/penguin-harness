@@ -154,7 +154,7 @@ createInner
 
 A plugin is a set of modules: the unit the harness itself is built from, written the same way. Plugin code uses `@Component` / `@Module` classes with `@Use` / `@Provide` / `@Bind` fields.
 
-A package's manifests are generated, not written. The package's build runs `gen-ifaces` over its own tsconfig and ships the resulting `ifaces.json` beside its `package.json`. That table is the package's module payload, and a package is a plugin by being listed in a Project's `[plugins]` table.
+A package's manifests are generated, not written. The package's build runs `penguin-kit build` over its own tsconfig and ships the resulting `ifaces.json` beside its `package.json`. That table is the package's module payload, and a package is a plugin by being listed in a Project's `[plugins]` table.
 
 The default export is `{ modules?: [<class>, …], replaces?: [<class>, …] }`:
 
