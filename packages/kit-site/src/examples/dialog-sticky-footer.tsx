@@ -24,7 +24,7 @@ export function DialogStickyFooter() {
   return (
     <Dialog>
       <DialogTrigger render={<Button variant="outline" />}>
-        Sticky footer
+        What’s new
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

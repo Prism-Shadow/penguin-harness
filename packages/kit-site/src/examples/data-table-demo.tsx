@@ -191,7 +191,7 @@ export function DataTableDemo() {
                   </TableCell>
                   {show("status") && (
                     <TableCell>
-                      <Badge variant={row.status === "failed" ? "destructive" : "outline"}>
+                      <Badge variant={row.status === "failed" ? "destructive" : row.status === "waiting" ? "warning" : "outline"}>
                         {statusLabel[row.status]}
                       </Badge>
                     </TableCell>
