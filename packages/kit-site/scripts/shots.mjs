@@ -51,7 +51,7 @@ function componentSlugs() {
 /** The Design section's pages (src/site/design-pages.ts), read without importing TS. */
 function designSlugs() {
   const src = fs.readFileSync(path.join(here, "../src/site/design-pages.ts"), "utf8");
-  const slugs = [...src.matchAll(/^\s{4}slug: "([^"]+)"/gm)].map((m) => m[1]);
+  const slugs = [...src.matchAll(/^\s+(?:\{ \.\.\.)?page\("([^"]+)"/gm)].map((m) => m[1]);
   return slugs.map((s) => (s === "index" ? "/design" : `/design/${s}`));
 }
 

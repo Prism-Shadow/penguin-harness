@@ -16,9 +16,9 @@ export function DesignIndex() {
         if (!pages.length) return null
         return (
           <section key={g.id} aria-labelledby={`design-index-${g.id}`}>
-            <h3 id={`design-index-${g.id}`} className="text-muted-foreground mb-1 text-sm font-medium">
+            <h2 id={`design-index-${g.id}`} className="text-muted-foreground mb-1 text-sm font-medium">
               {g.title[lang]}
-            </h3>
+            </h2>
             <ul className="divide-y">
               {pages.map((p) => (
                 <li key={p.slug}>
