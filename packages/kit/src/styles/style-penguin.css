@@ -134,11 +134,11 @@
 
   /* MARK: Alert Dialog */
   .pk-alert-dialog-overlay {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-overlay;
+    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-scrim;
   }
 
   .pk-alert-dialog-content {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 bg-popover text-popover-foreground ring-1 ring-foreground/10 gap-4 rounded-xl p-4 motion-overlay data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)];
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 gap-4 rounded-xl p-4 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
   }
 
   .pk-alert-dialog-header {
@@ -427,12 +427,9 @@
 
   /* MARK: Combobox */
   .pk-combobox-content {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg motion-overlay *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none motion-popup;
   }
 
-  .pk-combobox-content-logical {
-    @apply data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2;
-  }
 
   .pk-combobox-label {
     @apply text-muted-foreground px-2 py-1.5 text-xs;
@@ -494,11 +491,12 @@
   /* The command palette is a keyboard toggle opened many times a day: it and its scrim appear
      and leave at once, with no animation (review-animations: never animate keyboard actions). */
   .pk-command-dialog {
-    @apply rounded-xl! animate-none!;
+    @apply rounded-xl!;
   }
 
+  [data-slot=dialog-content].pk-command-dialog,
   [data-slot=dialog-portal]:has(> .pk-command-dialog) > .pk-dialog-overlay {
-    @apply animate-none!;
+    @apply transition-none!;
   }
 
   .pk-command-input-wrapper {
@@ -560,13 +558,19 @@
   }
 
   /* MARK: Context Menu */
+  /* A right-click reaches Base UI as a click with no pointer detail, so it marks the menu
+     data-instant="click" as if it came from the keyboard. The menu still grows from the pointer:
+     only Escape (data-instant="dismiss") closes it at once. */
   .pk-context-menu-content {
-    @apply ring-1 ring-foreground/10 shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-36 rounded-lg p-1 motion-overlay scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-36 rounded-lg p-1 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
+    &[data-instant="click"] {
+      transition-property: opacity, scale;
+      @media (prefers-reduced-motion: reduce) {
+        transition-property: opacity !important;
+      }
+    }
   }
 
-  .pk-context-menu-content-logical {
-    @apply data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2;
-  }
 
   .pk-context-menu-item {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
@@ -601,7 +605,7 @@
   }
 
   .pk-context-menu-sub-content {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-lg motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-lg dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
   .pk-context-menu-subcontent {
@@ -610,11 +614,11 @@
 
   /* MARK: Dialog */
   .pk-dialog-overlay {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-overlay;
+    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-scrim;
   }
 
   .pk-dialog-content {
-    @apply bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 ring-1 ring-foreground/10 max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm motion-overlay sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)];
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
   }
 
   .pk-dialog-close {
@@ -692,12 +696,9 @@
 
   /* MARK: Dropdown Menu */
   .pk-dropdown-menu-content {
-    @apply ring-1 ring-foreground/10 data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 shadow-md motion-overlay scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 shadow-md scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
-  .pk-dropdown-menu-content-logical {
-    @apply data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2;
-  }
 
   /* Menu items wrap a label that does not fit the menu instead of clipping it; shortcuts and
      indicators keep their space. */
@@ -734,7 +735,7 @@
   }
 
   .pk-dropdown-menu-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
   .pk-dropdown-menu-subcontent {
@@ -831,12 +832,9 @@
 
   /* MARK: Hover Card */
   .pk-hover-card-content {
-    @apply ring-1 ring-foreground/10 shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground w-64 rounded-lg p-2.5 text-sm motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground w-64 rounded-lg p-2.5 text-sm motion-popup;
   }
 
-  .pk-hover-card-content-logical {
-    @apply data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2;
-  }
 
   /* MARK: Input */
    .pk-input {
@@ -980,12 +978,9 @@
   }
 
   .pk-menubar-content {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-36 rounded-lg p-1 motion-overlay scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-36 rounded-lg p-1 scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
-  .pk-menubar-content-logical {
-    @apply data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2;
-  }
 
   .pk-menubar-item {
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
@@ -1024,7 +1019,7 @@
   }
 
   .pk-menubar-sub-content {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-32 rounded-lg p-1 motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-32 rounded-lg p-1 dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)] motion-popup;
   }
 
   /* MARK: Navigation Menu */
@@ -1048,12 +1043,8 @@
     @apply relative top-px ml-1 size-3 transition-transform duration-(--duration-state) group-data-open/navigation-menu-trigger:rotate-180 group-data-popup-open/navigation-menu-trigger:rotate-180;
   }
 
-  .pk-navigation-menu-content {
-    @apply shadow-md data-[motion^=from-]:animate-in data-[motion^=to-]:animate-out data-[motion^=from-]:fade-in data-[motion^=to-]:fade-out data-[motion=from-end]:slide-in-from-right-52 data-[motion=from-start]:slide-in-from-left-52 data-[motion=to-end]:slide-out-to-right-52 data-[motion=to-start]:slide-out-to-left-52 group-data-[viewport=false]/navigation-menu:bg-popover group-data-[viewport=false]/navigation-menu:text-popover-foreground group-data-[viewport=false]/navigation-menu:data-open:animate-in group-data-[viewport=false]/navigation-menu:data-closed:animate-out group-data-[viewport=false]/navigation-menu:data-closed:zoom-out-97 group-data-[viewport=false]/navigation-menu:data-open:zoom-in-97 group-data-[viewport=false]/navigation-menu:data-open:fade-in-0 group-data-[viewport=false]/navigation-menu:data-closed:fade-out-0 group-data-[viewport=false]/navigation-menu:p-1 group-data-[viewport=false]/navigation-menu:rounded-lg group-data-[viewport=false]/navigation-menu:shadow group-data-[viewport=false]/navigation-menu:ring-1 group-data-[viewport=false]/navigation-menu:motion-overlay;
-  }
-
   .pk-navigation-menu-viewport {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:zoom-out-97 data-open:zoom-in-97 rounded-lg shadow motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground rounded-lg shadow motion-popup;
   }
 
   .pk-navigation-menu-indicator {
@@ -1066,13 +1057,57 @@
 
   /* Moving between triggers moves the positioner (top/left) and morphs the popup's size: both
      are layout properties, kept on purpose (like the accordion's measured height) because the
-     popup is small and a jump in size between panels reads worse. They run 200ms on --ease-out. */
+     popup is small and a jump in size between panels reads worse. Both travel on spatial.default;
+     the popup's own entrance is the anchored-popup motion (motion-popup). The panels inside slide
+     a quarter of their width toward the trigger the pointer moved to and cross-fade. */
   .pk-navigation-menu-positioner {
     @apply data-[side=bottom]:before:top-[-10px] data-[side=bottom]:before:right-0 data-[side=bottom]:before:left-0;
+    transition-property: top, left, right, bottom;
+    transition-duration: var(--duration-spring-spatial-default);
+    transition-timing-function: var(--ease-spring-spatial-default);
+    &[data-instant] {
+      transition-property: none;
+    }
   }
 
   .pk-navigation-menu-popup {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground rounded-lg shadow outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground rounded-lg shadow outline-none motion-popup;
+    transition-property: opacity, scale, width, height;
+    transition-duration: var(--duration-spring-effects-fast), var(--duration-spring-spatial-fast), var(--duration-spring-spatial-default), var(--duration-spring-spatial-default);
+    transition-timing-function: var(--ease-spring-effects-fast), var(--ease-spring-spatial-fast), var(--ease-spring-spatial-default), var(--ease-spring-spatial-default);
+    &[data-ending-style] {
+      transition-duration: var(--duration-spring-effects-fast);
+      transition-timing-function: var(--ease-spring-effects-fast);
+    }
+  }
+
+  .pk-navigation-menu-content {
+    @apply shadow-md;
+    transition-property: opacity, translate;
+    transition-duration: var(--duration-spring-effects-default), var(--duration-spring-spatial-default);
+    transition-timing-function: var(--ease-spring-effects-default), var(--ease-spring-spatial-default);
+    &:is([data-starting-style], [data-ending-style]) {
+      opacity: 0;
+    }
+    &[data-ending-style] {
+      transition-duration: var(--duration-spring-effects-fast), var(--duration-spring-spatial-default);
+      transition-timing-function: var(--ease-spring-effects-fast), var(--ease-spring-spatial-default);
+    }
+    &[data-starting-style][data-activation-direction="left"],
+    &[data-ending-style][data-activation-direction="right"] {
+      translate: -25% 0;
+    }
+    &[data-starting-style][data-activation-direction="right"],
+    &[data-ending-style][data-activation-direction="left"] {
+      translate: 25% 0;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      transition-property: opacity !important;
+      transition-duration: var(--duration-spring-effects-fast) !important;
+      &:is([data-starting-style], [data-ending-style]) {
+        translate: none;
+      }
+    }
   }
 
   /* MARK: Native Select */
@@ -1124,12 +1159,9 @@
 
   /* MARK: Popover */
   .pk-popover-content {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 flex flex-col gap-2.5 rounded-lg p-2.5 text-sm shadow-md motion-overlay;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground flex flex-col gap-2.5 rounded-lg p-2.5 text-sm shadow-md motion-popup;
   }
 
-  .pk-popover-content-logical {
-    @apply data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2;
-  }
 
   .pk-popover-header {
     @apply flex flex-col gap-0.5 text-sm;
@@ -1272,12 +1304,9 @@
   }
 
   .pk-select-content {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-36 rounded-lg shadow-md motion-overlay;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground min-w-36 rounded-lg shadow-md motion-popup;
   }
 
-  .pk-select-content-logical {
-    @apply data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2;
-  }
 
   .pk-select-label {
     @apply text-muted-foreground px-1.5 py-1 text-xs;
@@ -1334,12 +1363,12 @@
 
   /* MARK: Sheet */
   .pk-sheet-overlay {
-    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs;
+    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-scrim;
   }
 
   /* Content taller than the sheet scrolls, so the footer stays reachable. */
   .pk-sheet-content {
-    @apply bg-popover text-popover-foreground fixed z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain data-[side=bottom]:max-h-dvh data-[side=top]:max-h-dvh bg-clip-padding text-sm shadow-lg transition-[opacity,translate] motion-overlay data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm scroll-hint-b [--scroll-hint-gap:--spacing(4)];
+    @apply bg-popover text-popover-foreground fixed z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain data-[side=bottom]:max-h-dvh data-[side=top]:max-h-dvh bg-clip-padding text-sm shadow-lg motion-sheet data-[side=right]:[--motion-sheet-from:100%_0] data-[side=left]:[--motion-sheet-from:-100%_0] data-[side=top]:[--motion-sheet-from:0_-100%] data-[side=bottom]:[--motion-sheet-from:0_100%] data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm scroll-hint-b [--scroll-hint-gap:--spacing(4)];
   }
 
   .pk-sheet-close {
@@ -1679,12 +1708,9 @@
   /* Once a tooltip is open its neighbours open at once and without motion (Base UI marks them
      data-instant), so sweeping a toolbar swaps the label instead of replaying the fade. */
   .pk-tooltip-content {
-    @apply data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-97 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm motion-overlay data-instant:animate-none;
+    @apply inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm motion-popup;
   }
 
-  .pk-tooltip-content-logical {
-    @apply data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2;
-  }
 
   .pk-tooltip-arrow {
     @apply size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-[2px];
@@ -2082,55 +2108,55 @@
 
   /* MARK: React Aria */
   .pk-alert-dialog-overlay-aria {
-    @apply data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-overlay;
+    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-scrim;
   }
 
   .pk-alert-dialog-content-aria {
-    @apply ring-1 ring-foreground/10 data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 bg-popover text-popover-foreground gap-4 rounded-xl p-4 motion-overlay data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground gap-4 rounded-xl p-4 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm motion-modal;
   }
 
   .pk-combobox-content-aria {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg motion-overlay *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none motion-popup;
   }
 
   .pk-context-menu-content-aria {
-    @apply ring-1 ring-foreground/10 shadow-md data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-36 rounded-lg p-1 motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-36 rounded-lg p-1 motion-popup;
   }
 
   .pk-dialog-overlay-aria {
-    @apply data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-overlay;
+    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-scrim;
   }
 
   .pk-dialog-content-aria {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 flex flex-col max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm motion-overlay sm:max-w-sm;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground flex flex-col max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm sm:max-w-sm motion-modal;
   }
 
   .pk-dropdown-menu-content-aria {
-    @apply ring-1 ring-foreground/10 shadow-md data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-32 rounded-lg p-1 motion-popup;
   }
 
   .pk-popover-content-aria {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 flex flex-col gap-2.5 rounded-lg p-2.5 text-sm motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground flex flex-col gap-2.5 rounded-lg p-2.5 text-sm motion-popup;
   }
 
   .pk-hover-card-content-aria {
-    @apply ring-1 ring-foreground/10 shadow-md data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground w-64 rounded-lg p-2.5 text-sm motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground w-64 rounded-lg p-2.5 text-sm motion-popup;
   }
 
   .pk-select-content-aria {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 min-w-36 rounded-lg motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-36 rounded-lg motion-popup;
   }
 
   .pk-tooltip-content-aria {
-    @apply data-entering:animate-in data-entering:fade-in-0 data-entering:zoom-in-97 data-exiting:animate-out data-exiting:fade-out-0 data-exiting:zoom-out-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm motion-overlay;
+    @apply inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm motion-popup;
   }
 
   .pk-context-menu-sub-content-aria {
-    @apply bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-lg motion-overlay;
+    @apply bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-lg motion-popup;
   }
 
   .pk-dropdown-menu-sub-content-aria {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 motion-popup;
   }
 
   /* UI SDK. */
@@ -3149,7 +3175,7 @@
   /* A floating surface, not a dialog: popover's radius step up (xl) with the dialog's shadow, and it
      grows from the corner it is pinned to. */
   .pk-floating-panel-content {
-    @apply bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 motion-overlay h-[28rem] max-h-[calc(100dvh-2rem)] min-h-48 w-96 max-w-[calc(100vw-2rem)] min-w-72 overflow-hidden rounded-xl border text-sm shadow-lg data-[placement=bottom-left]:origin-bottom-left data-[placement=bottom-right]:origin-bottom-right data-[placement=top-left]:origin-top-left data-[placement=top-right]:origin-top-right data-resizing:select-none;
+    @apply bg-popover text-popover-foreground h-[28rem] max-h-[calc(100dvh-2rem)] min-h-48 w-96 max-w-[calc(100vw-2rem)] min-w-72 overflow-hidden rounded-xl border text-sm shadow-lg data-[placement=bottom-left]:origin-bottom-left data-[placement=bottom-right]:origin-bottom-right data-[placement=top-left]:origin-top-left data-[placement=top-right]:origin-top-right data-resizing:select-none motion-popup;
   }
 
   .pk-floating-panel-close {
@@ -3672,11 +3698,11 @@
 
   /* A dark scrim in both modes: a picture reads best on near-black. */
   .pk-image-lightbox-overlay {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-[oklch(0.12_0.012_258/0.92)] motion-overlay;
+    @apply bg-[oklch(0.12_0.012_258/0.92)] motion-scrim;
   }
 
   .pk-image-lightbox-content {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 gap-3 p-4 motion-overlay sm:p-10;
+    @apply gap-3 p-4 sm:p-10 motion-modal;
   }
 
   /* Fitted, the stage lets clicks through to the scrim layer that closes; at actual size it takes
