@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -22,7 +22,7 @@ import { Rating } from "@prismshadow/penguin-kit"
 <Rating defaultValue={4} aria-label="Rate this answer" />
 ```
 
-A radio group on Base UI's [Radio Group](https://base-ui.com/react/components/radio): one tab stop, the arrow keys move the score, and each star is named "3 of 5" (from `KitProvider`). Hovering previews a score. The value is a number, `0` while nothing is picked. The filled stars are ink, not gold: a score is content, and gold is kept for the logo.
+The arrow keys change the score and hovering previews it. Screen readers announce each star as "3 of 5". The value is `0` until a score is picked.
 
 ## Sizes and icon
 

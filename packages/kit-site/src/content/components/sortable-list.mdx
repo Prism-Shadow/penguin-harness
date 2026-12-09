@@ -8,13 +8,11 @@ component: true
 
 <ComponentPreview name="sortable-list-demo" />
 
-`SortableList` lets people put a short list in order, such as a model fallback order or the steps of a plan. Drag an item by its handle. From the keyboard, focus a handle and press Space to pick the item up, the arrow keys to move it, Space to drop it, and Escape to put it back. Each move is announced to screen readers in the kit's words.
-
-`value` is the item ids in order. Map over it to render the items, and set it again in `onValueChange` with the new order.
+Drag an item by its handle, or focus the handle and use the keyboard. `value` is the item ids in order: render from it, and store the new order in `onValueChange`.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -46,11 +44,11 @@ export function FallbackOrder() {
 }
 ```
 
-`SortableItemLabel` names the item when a move is announced and when the handle is read out, such as "Drag to reorder: Claude Opus".
+Screen readers use `SortableItemLabel` to name the item, such as "Drag to reorder: Claude Opus".
 
 ## With actions
 
-Put other controls in the item beside the label. Only the handle moves it, so buttons keep working.
+Only the handle drags, so buttons beside the label keep working.
 
 <ComponentPreview name="sortable-list-actions" />
 
@@ -73,7 +71,7 @@ Put other controls in the item beside the label. Only the handle moves it, so bu
 | `defaultValue`  | `string[]`                  | `[]`    | The starting order, uncontrolled.            |
 | `onValueChange` | `(value: string[]) => void` | -       | Called with the new order after a drop.      |
 
-Give the list a name with `aria-label`.
+Name the list with `aria-label`.
 
 ### SortableItem
 
@@ -87,4 +85,4 @@ The grip button. Children replace the grip icon.
 
 ### SortableItemLabel
 
-A `<span>` with the item's name. It truncates when the row is too narrow.
+The item's name. Truncates when the row is narrow.
