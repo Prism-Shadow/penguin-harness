@@ -96,7 +96,7 @@ When the same component renders in multiple directions, scope an override to one
 <DrawerContent className="data-[swipe-axis=y]:max-h-[50vh] data-[swipe-axis=x]:w-96">...</DrawerContent>
 ```
 
-To make a region of the drawer scrollable, make the scroll container a flex item. Avoid `h-full`, which does not resolve inside a content-sized drawer.
+To make a region of the drawer scrollable, make the scroll container a flex item. `h-full` doesn’t resolve inside a content-sized drawer, so don’t use it there.
 
 ```tsx
 <DrawerContent>
@@ -110,11 +110,11 @@ To make a region of the drawer scrollable, make the scroll container a flex item
 
 The drawer exposes CSS variables for style-level customization. Set the sizing variables on `DrawerContent`. Set the overlay variable on `[data-slot=drawer-overlay]` in your CSS.
 
-| Variable                       | Default                | Description                                                             |
-| ------------------------------ | ---------------------- | ----------------------------------------------------------------------- |
-| `--drawer-inset`               | `0px`                  | Floats the drawer from the viewport edges.                              |
-| `--drawer-bleed-background`    | `var(--color-popover)` | Fills the gap behind the drawer on swipe overshoot.                     |
-| `--drawer-overlay-min-opacity` | `0`                    | Minimum overlay opacity. Defaults to `0.5` when snap points are active. |
+| Variable                       | Description                                                                                  |
+| ------------------------------ | -------------------------------------------------------------------------------------------- |
+| `--drawer-inset`               | Floats the drawer from the viewport edges. Default `0px`.                                    |
+| `--drawer-bleed-background`    | Fills the gap behind the drawer on swipe overshoot. Default `var(--color-popover)`.          |
+| `--drawer-overlay-min-opacity` | Minimum overlay opacity. Default `0`, or `0.5` when snap points are active.                  |
 
 The drawer also sets data attributes you can target with variants such as `data-[swipe-direction=down]:` on `DrawerContent`, or `group-data-[swipe-axis=y]/drawer-popup:` on its descendants.
 
