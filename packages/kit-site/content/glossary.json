@@ -1052,6 +1052,132 @@
         "summary": "The Web App's provider settings say API 密钥.",
         "example": "packages/kit-site/src/site/pattern-art.tsx"
       }
+    },
+    {
+      "id": "popover",
+      "en": "popover",
+      "zh": "弹出层",
+      "context": "noun: the Popover component; pair as 弹出层 Popover",
+      "enPattern": "\\bpopovers?\\b",
+      "accept": [
+        "弹出层",
+        "Popover"
+      ],
+      "forbidden": [
+        {
+          "pattern": "弹出框|气泡卡片",
+          "label": "弹出框|气泡卡片 for popover"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      }
+    },
+    {
+      "id": "sheet",
+      "en": "sheet",
+      "zh": "侧边面板",
+      "context": "noun: the Sheet component (a panel from an edge); pair as 侧边面板 Sheet. The dock is Dock, not 侧边面板",
+      "enPattern": "\\bsheets?\\b",
+      "accept": [
+        "侧边面板",
+        "底部面板",
+        "Sheet"
+      ],
+      "forbidden": [
+        {
+          "pattern": "抽屉面板",
+          "label": "抽屉面板 for sheet"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      },
+      "enExclude": "\\bstyle ?sheets?\\b",
+      "notes": "A sheet from the bottom edge (on a phone) is 底部面板."
+    },
+    {
+      "id": "alert-dialog",
+      "en": "alert dialog",
+      "zh": "警示对话框",
+      "context": "noun: the AlertDialog component; pair as 警示对话框 Alert dialog",
+      "enPattern": "\\balert dialogs?\\b",
+      "accept": [
+        "警示对话框",
+        "Alert dialog",
+        "AlertDialog"
+      ],
+      "forbidden": [
+        {
+          "pattern": "警告对话框",
+          "label": "警告对话框 for alert dialog"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      }
+    },
+    {
+      "id": "collapsible",
+      "en": "collapsible",
+      "zh": "折叠面板",
+      "context": "noun: the Collapsible component",
+      "enPattern": "\\bcollapsibles?\\b",
+      "accept": [
+        "折叠面板",
+        "Collapsible"
+      ],
+      "forbidden": [],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      },
+      "enExclude": "\\bcollapsible (content|sections?|rows?|groups?|panels?|reasoning|details?)\\b"
+    },
+    {
+      "id": "callout",
+      "en": "callout",
+      "zh": "提示块",
+      "context": "noun: an Alert used in page content; pair as 提示块 Alert",
+      "enPattern": "\\bcallouts?\\b",
+      "accept": [
+        "提示块"
+      ],
+      "forbidden": [],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      }
+    },
+    {
+      "id": "banner",
+      "en": "banner",
+      "zh": "横幅",
+      "context": "noun: AlertBanner, a notice that owns a row",
+      "enPattern": "\\bbanners?\\b",
+      "accept": [
+        "横幅"
+      ],
+      "forbidden": [],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      }
     }
   ],
   "typography": [

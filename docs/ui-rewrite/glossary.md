@@ -75,6 +75,12 @@ Status:
 | toast | **Toast** | noun: the transient notice (toast(), Toast); keep English, capital T | — | No Chinese term is settled (吐司 / 轻提示 / 消息提示 all appear in other systems), so the English stays, spaced from Chinese. | proposed |
 | blocked (by a deny rule) | **已拦截** | resolved state when a deny rule matches and nobody is asked; 已拒绝 is a person's deny | 自动拒绝 for a call a rule blocked | Blocked by `{rule}` → 已被 `{rule}` 拦截. A bare "Blocked by" is the first half of a sentence split around a code span; its zh half carries 拦截. | proposed |
 | API key | **API 密钥** | noun: a provider's secret key | API 令牌 / API Key for a key (令牌 stays for tokens) |  | proposed |
+| popover | **弹出层** | noun: the Popover component; pair as 弹出层 Popover | 弹出框\|气泡卡片 for popover |  | proposed |
+| sheet | **侧边面板** | noun: the Sheet component (a panel from an edge); pair as 侧边面板 Sheet. The dock is Dock, not 侧边面板 | 抽屉面板 for sheet | A sheet from the bottom edge (on a phone) is 底部面板. | proposed |
+| alert dialog | **警示对话框** | noun: the AlertDialog component; pair as 警示对话框 Alert dialog | 警告对话框 for alert dialog |  | proposed |
+| collapsible | **折叠面板** | noun: the Collapsible component | — |  | proposed |
+| callout | **提示块** | noun: an Alert used in page content; pair as 提示块 Alert | — |  | proposed |
+| banner | **横幅** | noun: AlertBanner, a notice that owns a row | — |  | proposed |
 <!-- /glossary:terms -->
 
 ## Typography
@@ -214,6 +220,12 @@ compare the same English string's Chinese.
 | toast | Toast | Agrees | The Web App and the kit say Toast in Chinese UI and docs. | `packages/kit-site/src/content/components/toast.mdx` |
 | blocked (by a deny rule) | 已拦截 | Agrees | New with the tool approval pattern. | `packages/kit-site/src/content/patterns/tool-approval.mdx` |
 | API key | API 密钥 | Agrees | The Web App's provider settings say API 密钥. | `packages/kit-site/src/site/pattern-art.tsx` |
+| popover | 弹出层 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
+| sheet | 侧边面板 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
+| alert dialog | 警示对话框 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
+| collapsible | 折叠面板 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
+| callout | 提示块 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
+| banner | 横幅 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
 <!-- /glossary:original -->
 
 Other checks of the original:

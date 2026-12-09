@@ -117,7 +117,7 @@ In dark mode, elevation is mostly the ring; the shadow only separates.
 
 A submenu sits one level above its menu, so in dark its surface steps 5% further toward white than the menu it opens from.
 
-Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token, black at 10% in both modes, with `backdrop-blur-xs` where the browser supports it: the page behind stays legible but out of focus, as on ui.shadcn.com. A scaled-down picture of a modal on a docs or pattern page (no blur, a few hundred pixels wide) darkens its scrim to black at 25% in light and 65% in dark, or the veil vanishes and the picture stops showing that the page is blocked; a live demo keeps the token. Menus and popovers are opaque; frosted glass is not used on them.
+Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token, black at 10% in both modes, with `backdrop-blur-xs` where the browser supports it: the page behind stays legible but out of focus, as on ui.shadcn.com. A scaled-down picture of a modal on a docs or pattern page (no blur, a few hundred pixels wide) darkens its scrim to black at 25% in light and 65% in dark, or the veil vanishes and the picture stops showing that the page is blocked; a live demo keeps the token. Such a picture keeps every other token role (a code well has the `code` fill and its ring, a sheet floats in from the edge, a control keeps its radius role) and only scales sizes, radii and type in proportion. Menus and popovers are opaque; frosted glass is not used on them.
 
 ## Density and spacing
 

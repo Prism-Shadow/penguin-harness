@@ -455,7 +455,7 @@ const art: Record<string, () => React.ReactNode> = {
           <ChevronDownIcon aria-hidden="true" className="size-3.5" />
           {t("Hide the log", "隐藏日志")}
         </span>
-        <pre className="bg-muted rounded-md p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap">
+        <pre className="bg-code text-code-foreground ring-foreground/5 rounded-lg p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap ring-1">
           {"FAIL src/auth.test.ts\n  ✕ refreshes the token (31 ms)"}
         </pre>
       </div>
@@ -684,7 +684,7 @@ function ApprovalHero() {
   const stage = (id: ApprovalState, node: React.ReactNode) => (
     <div
       key={id}
-      className={cn("col-start-1 row-start-1 flex flex-col justify-center gap-3", id !== state && "invisible")}
+      className={cn("col-start-1 row-start-1 flex flex-col gap-3", id !== state && "invisible")}
       inert={id !== state}
       aria-hidden={id !== state || undefined}
     >
@@ -756,7 +756,7 @@ function ApprovalHero() {
             </Confirmation>
             <div className="flex items-center justify-end gap-2">
               <Pin n={5} className="static" />
-              <Button size="sm" variant="secondary" tabIndex={-1}>
+              <Button size="sm" variant="secondary" tabIndex={-1} className="rounded-full px-3">
                 {t("2 waiting for approval", "2 项等待审批")}
                 <Kbd aria-hidden="true">J</Kbd>
               </Button>
@@ -765,6 +765,7 @@ function ApprovalHero() {
         ))}
         {stage("allowed", (
           <>
+            <p className="text-sm">{t("I’ll run the auth tests.", "我来运行认证相关的测试。")}</p>
             <Tool state="output-available">
               <ToolHeader>
                 <ToolTitle>
@@ -785,6 +786,7 @@ function ApprovalHero() {
                 )}
               </ConfirmationAccepted>
             </Confirmation>
+            <p className="text-sm">{t("All 24 tests in src/auth pass.", "src/auth 的 24 个测试全部通过。")}</p>
           </>
         ))}
         {stage("blocked", (
@@ -795,6 +797,7 @@ function ApprovalHero() {
                 <PermissionRulePattern>Bash(git push --force *)</PermissionRulePattern>
               </PermissionRule>
             </PermissionRuleList>
+            <p className="text-sm">{t("I’ll force-push the fix to main.", "我来把修复强制推送到 main。")}</p>
             <Tool state="output-denied">
               <ToolHeader>
                 <ToolTitle>
@@ -808,6 +811,7 @@ function ApprovalHero() {
                 {t(". You weren’t asked.", " 拦截，未询问你。")}
               </span>
             </p>
+            <p className="text-sm">{t("The push was blocked, so I’ll push to a new branch instead.", "推送被拦截了，我改为推送到一个新分支。")}</p>
           </>
         ))}
         {stage("rules", <SavedRules />)}

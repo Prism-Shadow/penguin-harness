@@ -2774,7 +2774,7 @@
     @apply max-w-80 whitespace-nowrap;
   }
 
-  :is(.pk-suggestion, .pk-confirmation-actions > [data-slot=confirmation-action]) {
+  :is(.pk-suggestion, .pk-confirmation-actions > [data-slot=confirmation-action], [data-slot=confirmation-queue-next]) {
     @apply rounded-full px-3 text-sm;
   }
 

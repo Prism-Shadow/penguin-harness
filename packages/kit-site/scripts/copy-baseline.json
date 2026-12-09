@@ -39,12 +39,6 @@
     },
     {
       "check": "38",
-      "file": "packages/kit-site/src/examples/sheet-no-close-button.tsx",
-      "lang": "zh",
-      "text": "这个面板右上角没有关闭按钮，点击外部即可关闭。"
-    },
-    {
-      "check": "38",
       "file": "packages/kit-site/src/examples/tabs-demo.tsx",
       "lang": "en",
       "text": "Manage your account preferences and options. Customize your experience to fit your needs."
