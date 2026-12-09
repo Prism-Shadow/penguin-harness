@@ -53,6 +53,7 @@ export interface PageEntry {
 
 function entries(fm: Record<string, PageModule["frontmatter"]>): PageEntry[] {
   return Object.entries(fm)
+    .filter(([p]) => !p.endsWith(".zh.mdx"))
     .map(([p, f]) => ({
       slug: base(p),
       title: f?.title ?? base(p),
@@ -70,6 +71,14 @@ export function loadComponentPage(slug: string) {
   return componentPages[`../content/components/${slug}.mdx`]?.() ?? null
 }
 
-export function loadDocPage(slug: string) {
-  return docPages[`../content/docs/${slug}.mdx`]?.() ?? null
+/** A docs page in the reader's language: `<slug>.zh.mdx` when there is one, else the English page. */
+export function loadDocPage(slug: string, lang: "en" | "zh" = "en") {
+  const zh = lang === "zh" ? docPages[`../content/docs/${slug}.zh.mdx`] : undefined
+  return (zh ?? docPages[`../content/docs/${slug}.mdx`])?.() ?? null
+}
+
+/** Whether a page has a Chinese version; pages without one say so in Chinese mode. */
+export function hasZhPage(kind: "component" | "doc", slug: string) {
+  const dir = kind === "component" ? "components" : "docs"
+  return `../content/${dir}/${slug}.zh.mdx` in (kind === "component" ? componentPages : docPages)
 }

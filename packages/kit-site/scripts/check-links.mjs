@@ -35,8 +35,8 @@ const names = (dir, ext) =>
 // What each parameterised route in main.tsx serves. A new parameterised route must be added here,
 // or the check fails rather than guessing.
 const collections = {
-  "/docs/components/:name": names(path.join(src, "content/components"), ".mdx"),
-  "/docs/:slug": names(path.join(src, "content/docs"), ".mdx").filter((n) => n !== "index"),
+  "/docs/components/:name": names(path.join(src, "content/components"), ".mdx").filter((n) => !n.endsWith(".zh")),
+  "/docs/:slug": names(path.join(src, "content/docs"), ".mdx").filter((n) => n !== "index" && !n.endsWith(".zh")),
   "/stress/:name": names(path.join(src, "stress"), ".tsx"),
   "/view/:name": names(path.join(src, "examples"), ".tsx"),
 };
@@ -94,13 +94,18 @@ const headingText = (s) =>
     .replace(/(\*\*|__|\*|_)(\S[\s\S]*?)\1/g, "$2")
     .replace(/\\(.)/g, "$1")
     .trim();
-const anchors = new Map(); // page URL → Set of heading ids (every language of the page)
+// page URL → one Set of heading ids per language file (page.mdx, page.zh.mdx). A #hash must be on
+// every one, since the reader may be in either language. `## 标题 \{#id\}` sets the id (vite.config.ts).
+const anchors = new Map();
 for (const file of files.filter((f) => f.endsWith(".mdx"))) {
   const url = pageUrl(file);
-  const ids = anchors.get(url) ?? new Set();
+  const ids = new Set();
   const slug = createSlugger();
-  for (const m of stripFences(fs.readFileSync(file, "utf8")).matchAll(/^(#{2,3})\s+(.+?)\s*#*\s*$/gm)) ids.add(slug(headingText(m[2])));
-  anchors.set(url, ids);
+  for (const m of stripFences(fs.readFileSync(file, "utf8")).matchAll(/^(#{2,3})\s+(.+?)\s*#*\s*$/gm)) {
+    const given = m[2].match(/\s*\\\{#([a-z0-9-]+)\\\}$/);
+    ids.add(given ? given[1] : slug(headingText(m[2])));
+  }
+  anchors.set(url, [...(anchors.get(url) ?? []), { file, ids }]);
 }
 
 const q = `(?:"([^"]*)"|'([^']*)')`;
@@ -135,7 +140,8 @@ for (const file of files) {
         continue;
       }
       const hash = decodeURIComponent(resolved.hash.slice(1));
-      if (hash && anchors.has(target) && !anchors.get(target).has(hash)) miss(`no heading #${hash} on ${target}`);
+      for (const a of hash ? (anchors.get(target) ?? []) : [])
+        if (!a.ids.has(hash)) miss(`no heading #${hash} in ${path.relative(site, a.file)}`);
     }
   }
 }

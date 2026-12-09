@@ -6,15 +6,15 @@ import { Button } from "@prismshadow/penguin-kit"
 import { DocsToc } from "../site/docs-toc"
 import { mdxComponents } from "../site/mdx-components"
 import { usePrefs } from "../site/prefs"
-import { components, loadComponentPage, loadDocPage, type PageModule } from "../site/registry"
+import { components, hasZhPage, loadComponentPage, loadDocPage, type PageModule } from "../site/registry"
 import { strings } from "../site/strings"
 
-function usePage(kind: "component" | "doc", slug: string) {
+function usePage(kind: "component" | "doc", slug: string, lang: "en" | "zh") {
   const [page, setPage] = React.useState<PageModule | null | undefined>(undefined)
   React.useEffect(() => {
     let live = true
     setPage(undefined)
-    const loader = kind === "component" ? loadComponentPage(slug) : loadDocPage(slug)
+    const loader = kind === "component" ? loadComponentPage(slug) : loadDocPage(slug, lang)
     if (!loader) {
       setPage(null)
       return
@@ -23,15 +23,17 @@ function usePage(kind: "component" | "doc", slug: string) {
     return () => {
       live = false
     }
-  }, [kind, slug])
+  }, [kind, slug, lang])
   return page
 }
 
 export function DocsPage({ kind }: { kind: "component" | "doc" }) {
   const params = useParams()
   const slug = params.name ?? params.slug ?? "index"
-  const page = usePage(kind, slug)
   const { lang } = usePrefs()
+  const page = usePage(kind, slug, lang)
+  // In Chinese mode a page with no Chinese version says so, and its English text is marked as such.
+  const english = lang === "zh" && !hasZhPage(kind, slug)
   const t = strings[lang]
 
   React.useEffect(() => {
@@ -51,13 +53,22 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
     <div className="flex min-w-0 flex-1 gap-10">
       <article className="kit-prose min-w-0 flex-1 py-8 lg:py-10" data-page={slug}>
         <header className="mb-8">
-          <h1 className="font-heading text-3xl font-semibold tracking-tight">{fm.title}</h1>
-          {fm.description ? <p className="text-muted-foreground mt-2 text-base">{fm.description}</p> : null}
+          <h1 className="font-heading text-3xl font-semibold tracking-tight">
+            {lang === "zh" && fm.titleZh ? fm.titleZh : fm.title}
+          </h1>
+          {fm.description ? (
+            <p lang={english ? "en" : undefined} className="text-muted-foreground mt-2 text-base">
+              {fm.description}
+            </p>
+          ) : null}
+          {english ? <p className="text-muted-foreground mt-3 text-sm">{t.englishOnly}</p> : null}
         </header>
         {/* A component page opens on its preview, before any h2: name that section so a demo's own
             headings (AccordionHeader is an h3) do not skip a level. */}
         {kind === "component" ? <h2 className="sr-only">{t.preview}</h2> : null}
-        <Content components={mdxComponents} />
+        <div lang={english ? "en" : undefined}>
+          <Content components={mdxComponents} />
+        </div>
         {prev || next ? (
           <nav aria-label={t.pager} className="mt-16 flex items-center justify-between border-t pt-6">
             {prev ? (
@@ -79,7 +90,7 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
         <span className="sr-only">{t.siteName}</span>
       </article>
       <aside aria-label={t.onThisPage} className="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-52 shrink-0 overflow-y-auto py-10 xl:block">
-        <DocsToc deps={slug} />
+        <DocsToc deps={page} />
       </aside>
     </div>
   )

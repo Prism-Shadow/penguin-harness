@@ -1,0 +1,22 @@
+---
+title: 介绍
+description: 沿用 shadcn/ui API 的 Base UI 组件，采用 PenguinHarness 的设计语言。
+---
+
+Penguin Kit 是 PenguinHarness 的组件库。它面向两类作者：开发 PenguinHarness 的人，以及和他们一起写下大部分代码的编程智能体，包括在运行时编写 Workbench 页面的智能体。
+
+## 为什么沿用 shadcn/ui 的 API \{#why-the-shadcn-ui-api\}
+
+编程智能体读过的 shadcn/ui 代码，比任何其他 React 组件 API 都多。这里的每个组件都保留 shadcn/ui 的名称、部件和属性，智能体第一次猜的写法就能通过类型检查。shadcn/ui 没有的组件，也遵循同样的约定。
+
+## 为什么基于 Base UI \{#why-base-ui\}
+
+焦点管理、键盘导航、定位和关闭行为都来自 [Base UI](https://base-ui.com)。组件库只负责结构和样式，不自己实现交互逻辑。
+
+## 结构与样式分离 \{#structure-and-style-are-separate\}
+
+每个组件的 TSX 只包含结构和一个 `pk-*` 钩子类名，外观写在样式表 `style-penguin` 里。换一份样式表，主题就能改变形状和密度，而不仅仅是颜色。
+
+## 致谢 \{#credits\}
+
+组件源码、样式表和示例最初移植自 [shadcn/ui](https://ui.shadcn.com)（MIT 许可）。站点里面向智能体的材料参考了 [LobeHub UI](https://ui.lobehub.com)。

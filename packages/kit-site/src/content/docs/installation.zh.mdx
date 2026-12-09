@@ -1,0 +1,111 @@
+---
+title: 安装
+description: "在 React 应用中接入组件库：一个包、一份样式表、一个类名和一个 Provider。"
+---
+
+组件库是一个包，不是复制粘贴的 registry，所以没有 CLI 步骤。它需要 React 19、Tailwind CSS v4，以及能编译 `node_modules` 中 TypeScript 的打包工具（Vite 无需配置即可），因为包里发布的是源码。
+
+## 安装包 \{#install-the-package\}
+
+**组件库尚未发布。** `@prismshadow/penguin-kit` 是 PenguinHarness 单仓库中的私有包（版本 0.0.0），从 npm 执行 `pnpm add @prismshadow/penguin-kit` 会返回 404。在发布之前，请从仓库安装。
+
+在仓库内部，通过 workspace 依赖它，然后运行 `pnpm install`：
+
+```json title="package.json"
+{
+  "dependencies": {
+    "@prismshadow/penguin-kit": "workspace:*",
+    "lucide-react": "^1.0.0"
+  }
+}
+```
+
+在仓库之外的应用中，用 `file:` 依赖指向仓库检出目录里的 `packages/kit`，并一起安装 `lucide-react`：
+
+```bash
+pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
+```
+
+## 需要自己安装的包 \{#packages-you-import-yourself\}
+
+组件库依赖下面这些包，但包管理器只允许你的代码导入自己 `package.json` 中列出的包（pnpm 不会提升依赖的依赖）。你的代码直接导入哪个，就添加哪个，版本与组件库保持一致，这样只会有一份副本：
+
+- `lucide-react`（`^1.0.0`）：图标。所有示例都把图标作为 children 传入，因此总是需要它。
+- `recharts`（`3.8.0`）：`Bar`、`XAxis`、`CartesianGrid` 等图表部件（[Chart](/docs/components/chart)）。
+- `react-day-picker`（`^9.7.0`）：日历语言包（`react-day-picker/locale`）和波斯历（`react-day-picker/persian`）。
+- `date-fns`（`^4.1.0`）：日期格式化，见 [Date Picker](/docs/components/date-picker) 的示例。
+- `input-otp`（`^1.4.2`）：`REGEXP_ONLY_DIGITS` 等匹配规则常量（[Input OTP](/docs/components/input-otp)）。
+
+组件库完全不依赖的包，例如 `embla-carousel-autoplay`（[Carousel](/docs/components/carousel)）和 `@tanstack/react-table`（[Data Table](/docs/components/data-table)），始终需要你自己添加。
+
+## 导入样式表 \{#import-the-style-sheet\}
+
+在应用的 CSS 入口中、Tailwind **之后**导入组件库的样式表。它带来设计变量、`style-penguin` 外观，以及一行 `@source`，让 Tailwind 同时扫描组件库的组件。`fonts.css` 可选：它加载拉丁字体（Mona Sans 和 JetBrains Mono）；中文始终使用系统界面字体。
+
+```css title="src/app.css"
+@import "tailwindcss";
+@import "@prismshadow/penguin-kit/styles.css";
+@import "@prismshadow/penguin-kit/fonts.css";
+```
+
+## 在祖先元素上加 `style-penguin` \{#put-style-penguin-on-an-ancestor\}
+
+外观限定在 `style-penguin` 类名之下。把它加在 `<body>`（或组件的任一祖先元素）上。缺少它时所有组件都没有样式，而且不会有任何报错。
+
+```html title="index.html"
+<body class="style-penguin">
+  <div id="root"></div>
+</body>
+```
+
+深色模式跟随祖先元素（通常是 `<html>`）上的 `dark` 类名，与 shadcn/ui 相同。与基于 Radix 的 shadcn/ui 代码在 API 上的差异，见[从 Radix 迁移](/docs/coming-from-radix)。
+
+## 包裹应用 \{#wrap-the-app\}
+
+在根部挂载一次这些 Provider：
+
+- `KitProvider` 设置组件库自带文案（`Close`、`Loading`、仅供读屏的标签）的语言。没有它时组件库使用英文。见[多语言](/docs/i18n)。
+- `TooltipProvider` 共享提示的延迟，在提示之间移动时不必重新等待。
+- `<Toaster />` 渲染 `toast()` 添加的通知。把它放在 `KitProvider` 之内，关闭按钮和通用错误文案才会跟随语言。
+
+```tsx title="src/main.tsx" fragment
+import * as React from "react"
+import { createRoot } from "react-dom/client"
+
+import { KitProvider, Toaster, TooltipProvider } from "@prismshadow/penguin-kit"
+
+import "./app.css"
+
+function App() {
+  return <main>{/* your routes */}</main>
+}
+
+createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <KitProvider locale="zh">
+      <TooltipProvider>
+        <App />
+      </TooltipProvider>
+      <Toaster />
+    </KitProvider>
+  </React.StrictMode>
+)
+```
+
+## 使用组件 \{#use-a-component\}
+
+```tsx
+import { PlusIcon } from "lucide-react"
+
+import { Button } from "@prismshadow/penguin-kit"
+
+export function NewSession() {
+  return (
+    <Button>
+      <PlusIcon /> 新建会话
+    </Button>
+  )
+}
+```
+
+图标是作为 children 传入的 `lucide-react` 组件，尺寸由组件库决定。
