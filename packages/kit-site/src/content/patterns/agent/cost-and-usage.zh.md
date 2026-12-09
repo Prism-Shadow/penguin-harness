@@ -19,11 +19,13 @@
 
 ## 状态
 
+每个状态下用户看到什么，对应驱动它的 [AG-UI 事件](https://docs.ag-ui.com/concepts/events)。
+
 | 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
 | 运行中 | `RUN_STARTED`，每步之后一个 `CUSTOM`（`name: "usage"`） | `$0.42 / $2.00`，每步后更新 | 到 80% |
 | 接近上限 | 同上 | 费用前加提醒图标，数字改用前景色 | 到上限 |
-| 到达上限 | 某一步之后带中断结果的 `RUN_FINISHED` | 「已在 $2.00 上限处暂停」、保留了什么、「到此为止」和「提高上限并继续」 | 用户决定 |
+| 到达上限 | 某一步之后带中断结果的 `RUN_FINISHED` | 「已在 $2.00 上限处暂停」、保留了什么、「到此为止」和「上限提到 $4.00 并继续」 | 用户决定 |
 | 已提高 | `RUN_STARTED`（继续） | 新的上限 | – |
 | 已结束 | – | 运行结束，工作保留 | – |
 
@@ -44,14 +46,13 @@
 | 费用 | $0.42 / $2.00 | $0.42 / $2.00 |
 | 接近上限 | Near the limit | 接近上限 |
 | 已暂停 | Paused at your $2.00 limit | 已在 $2.00 上限处暂停 |
-| 保留 | The run stopped after its last step. The 3 edits so far are kept. | 运行在上一步结束后暂停，之前的 3 处编辑都保留。 |
+| 保留 | The run paused after its last step. The 3 edits so far are kept. | 运行在上一步结束后暂停，之前的 3 处编辑都保留。 |
 | 操作 | End here / Raise to $4.00 and continue | 到此为止 / 上限提到 $4.00 并继续 |
 | 明细 | This session · Replies and thinking · Bash · File reads · Sub-agent “Researcher” | 本会话 · 回复与思考 · Bash · 读取文件 · 子 Agent「Researcher」 |
 | 组织上限 | Your organization’s limit. Ask an admin to raise it. | 这是组织设的上限，请联系管理员提高。 |
 
 ## 参考
 
-- Claude Code，[Costs](https://code.claude.com/docs/en/costs)：`/usage` 显示本会话的估算费用，订阅套餐下还会按技能、子 Agent、插件和 MCP 服务器显示用量占比；`--max-budget-usd` 为一次运行设上限。
+- Claude Code，[Costs](https://code.claude.com/docs/en/costs)：`/usage` 显示本会话的估算费用，订阅套餐下还会按技能、子 Agent、插件和 MCP Server显示用量占比；`--max-budget-usd` 为一次运行设上限。
 - Claude Code，[Status line](https://code.claude.com/docs/en/statusline)：状态栏里的会话费用。
-- Visual Studio Code，[Optimize usage](https://code.visualstudio.com/docs/agents/guides/optimize-usage)：AI 额度；预算设为 $0 时不再超额。
-- Cursor，[Usage limits](https://cursor.com/docs/account/usage-limits)：花费上限，且不会悄悄降级请求。
+- Visual Studio Code，[Optimize usage](https://code.visualstudio.com/docs/agents/guides/optimize-usage)：各套餐的 AI 额度，以及怎样少花一些。

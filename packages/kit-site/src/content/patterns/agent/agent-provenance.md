@@ -7,7 +7,7 @@ Everything an agent writes carries its name: its replies, the files it changed, 
 - An agent writes text, edits files or makes commits that sit next to the person’s own work.
 - Several agents, or an agent and a person, work in the same session or branch.
 
-**Don't use when**
+**Don’t use when**
 
 - The agent only answers questions and changes nothing: a reply’s byline is enough, see [Message](/docs/components/message).
 - You need to show what each call did: see [Tool calls](/patterns/tool-calls).
@@ -20,6 +20,8 @@ Everything an agent writes carries its name: its replies, the files it changed, 
 - [Badge](/docs/components/badge): the Agent / You mark.
 
 ## States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -51,6 +53,5 @@ Everything an agent writes carries its name: its replies, the files it changed, 
 
 ## References
 
-- Claude Code, [Settings](https://code.claude.com/docs/en/settings): `includeCoAuthoredBy` adds a `Co-Authored-By` trailer to commits and PRs.
+- Claude Code, [Settings](https://code.claude.com/docs/en/settings): `attribution.commit` sets the `Co-Authored-By` trailer on commits; `attribution.pr` the line in PR descriptions.
 - Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): agent edits are marked in the editor until kept or undone.
-- Cursor, [Cursor Blame](https://cursor.com/docs/integrations/cursor-blame): attributes lines to the agent or the person.

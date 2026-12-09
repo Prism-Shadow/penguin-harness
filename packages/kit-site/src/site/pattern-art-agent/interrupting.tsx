@@ -96,12 +96,16 @@ function Queued({ marked = true }: { marked?: boolean }) {
     <Message align="end">
       <MessageContent>
         <Bubble variant="muted" align="end" className={marked ? "text-muted-foreground" : undefined}>
-          <BubbleContent>{t("Keep the old /token endpoint too.", "旧的 /token 接口也保留。")}</BubbleContent>
+          <BubbleContent>
+            {t("Keep the old ", "旧的 ")}
+            <C>/token</C>
+            {t(" endpoint too.", " 接口也保留。")}
+          </BubbleContent>
         </Bubble>
         {marked ? (
           <MessageFooter className="flex items-center gap-2">
             <span className="break-keep">{t("Sends after this step", "这一步结束后发送")}</span>
-            <Button size="xs" variant="ghost" tabIndex={-1}>
+            <Button size="xs" variant="ghost" tabIndex={-1} className="rounded-full px-3">
               {t("Send now", "立即发送")}
             </Button>
           </MessageFooter>
@@ -204,10 +208,7 @@ function RetryScene() {
         <OctagonXIcon />
         <AlertTitle>{t("The model is overloaded", "模型当前过载")}</AlertTitle>
         <AlertDescription className="break-keep text-pretty">
-          {t(
-            "The 2 edits so far are kept. Retry repeats only the failed step.",
-            "之前的 2 处编辑都保留。重试只重做失败的那一步。",
-          )}
+          {t("Retried 3 times. The 2 edits so far are kept.", "已自动重试 3 次，之前的 2 处编辑都保留。")}
         </AlertDescription>
       </Alert>
       <div className="flex justify-end">
@@ -228,7 +229,7 @@ export function InterruptingHero() {
       states={[
         { id: "stop", label: t("Stop", "停止") },
         { id: "steer", label: t("Steer", "引导") },
-        { id: "cancel", label: t("Cancel a call", "取消调用") },
+        { id: "cancel", label: t("Cancel", "取消调用") },
         { id: "reconnect", label: t("Reconnect", "重新连接") },
         { id: "retry", label: t("Retry", "重试") },
       ]}

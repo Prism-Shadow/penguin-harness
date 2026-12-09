@@ -360,7 +360,7 @@ Everything an agent writes carries its name: its replies, the files it changed, 
 - An agent writes text, edits files or makes commits that sit next to the person’s own work.
 - Several agents, or an agent and a person, work in the same session or branch.
 
-**Don't use when**
+**Don’t use when**
 
 - The agent only answers questions and changes nothing: a reply’s byline is enough, see [Message](chat.md#message).
 - You need to show what each call did: see [Tool calls](patterns.md#tool-calls).
@@ -373,6 +373,8 @@ Everything an agent writes carries its name: its replies, the files it changed, 
 - [Badge](data-display.md#badge): the Agent / You mark.
 
 #### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -404,9 +406,8 @@ Everything an agent writes carries its name: its replies, the files it changed, 
 
 #### References
 
-- Claude Code, [Settings](https://code.claude.com/docs/en/settings): `includeCoAuthoredBy` adds a `Co-Authored-By` trailer to commits and PRs.
+- Claude Code, [Settings](https://code.claude.com/docs/en/settings): `attribution.commit` sets the `Co-Authored-By` trailer on commits; `attribution.pr` the line in PR descriptions.
 - Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): agent edits are marked in the editor until kept or undone.
-- Cursor, [Cursor Blame](https://cursor.com/docs/integrations/cursor-blame): attributes lines to the agent or the person.
 
 ## Streaming
 
@@ -463,7 +464,7 @@ New text follows the reader only while they are at the end. Once they scroll up,
 
 - A reply, a command’s output or a diff arrives over seconds or minutes.
 
-**Don't use when**
+**Don’t use when**
 
 - The output arrives at once: render it.
 - The person needs the result only, not the progress: show a status line, see [Tool calls](patterns.md#tool-calls).
@@ -477,6 +478,8 @@ New text follows the reader only while they are at the end. Once they scroll up,
 - [Tool](chat.md#tool): the line that holds the log.
 
 #### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -507,8 +510,6 @@ New text follows the reader only while they are at the end. Once they scroll up,
 #### References
 
 - Claude Code, [Fullscreen](https://code.claude.com/docs/en/fullscreen): the transcript keeps the reader’s place when they scroll back.
-- Visual Studio Code, [Chat overview](https://code.visualstudio.com/docs/agents/run/chat-view): responses stream with collapsible tool output.
-- Cursor, [Terminal](https://cursor.com/docs/agent/tools/terminal): command output streams inline.
 
 ## Tool calls
 
@@ -516,7 +517,7 @@ Group: Agent. Show each call as one line that says what it did, with the details
 
 1. Reads in a row, as one line
 2. A verb and what it acted on
-3. A failure opens, with its first line on the row
+3. A failure opens, and its row says what failed
 4. Time so far, and Cancel for this call alone
 
 ### Guidelines
@@ -553,7 +554,7 @@ Six reads bury the one edit that matters.
 - [Trace](chat.md#trace)
 - [Elapsed Time](data-display.md#elapsed-time)
 - [Tool approval](patterns.md#tool-approval)
-- [Interrupting](patterns.md#interrupting)
+- [Interrupt and retry](patterns.md#interrupt-and-retry)
 
 ### Code
 
@@ -569,10 +570,10 @@ Each tool call is one line that says what it did, in words, with its target in c
 
 - An agent reads, edits, runs or fetches, and the person follows along.
 
-**Don't use when**
+**Don’t use when**
 
 - The call waits for a yes: see [Tool approval](patterns.md#tool-approval).
-- The person needs to step in on the whole run: see [Interrupting](patterns.md#interrupting).
+- The person needs to step in on the whole run: see [Interrupt and retry](patterns.md#interrupt-and-retry).
 
 #### Components used
 
@@ -581,6 +582,8 @@ Each tool call is one line that says what it did, in words, with its target in c
 - [Elapsed Time](data-display.md#elapsed-time): how long a call has run.
 
 #### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -616,7 +619,6 @@ Each tool call is one line that says what it did, in words, with its target in c
 
 - Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): tool calls shown as lines; Ctrl+O expands the transcript.
 - Visual Studio Code, [Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools): each call collapsible, with its input and output.
-- Cursor, [Agent overview](https://cursor.com/docs/agent/overview): tool calls inline in the conversation.
 
 ## Tool approval
 
@@ -816,10 +818,10 @@ A permission mode decides how much the agent does without asking. The mode sits 
 
 - An agent can run tools, and the person chooses how often to be asked.
 
-**Don't use when**
+**Don’t use when**
 
 - You are designing the question for one call: see [Tool approval](patterns.md#tool-approval).
-- You are writing the rules that always allow or deny a command: see [Permission rule](chat.md#permission-rule).
+- You are writing the rules that always allow or deny a command: see [Permission Rule](chat.md#permission-rule).
 
 #### Components used
 
@@ -830,6 +832,8 @@ A permission mode decides how much the agent does without asking. The mode sits 
 - [Button](actions.md#button) as a pill: Allow once.
 
 #### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -863,7 +867,7 @@ Auto-review:
 | Moment | en | zh |
 |---|---|---|
 | Modes | Always ask / Allow reads / Allow edits / Auto-review / Allow all | 总是询问 / 放行只读 / 放行编辑 / 自动审查 / 全部放行 |
-| Always ask | Asks before every edit and command. | 每次编辑和运行命令前都先问。 |
+| Always ask | Asks before every call, reads included. | 每次调用前都先问，读取也问。 |
 | Allow reads | Reads without asking; asks before edits and commands. | 读取不问，编辑和运行命令前先问。 |
 | Allow edits | Edits project files without asking; asks before commands. | 编辑项目文件不问，运行命令前先问。 |
 | Auto-review | Asks only when a model flags a call as risky. | 只有模型判定有风险时才问。 |
@@ -879,7 +883,7 @@ Auto-review:
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): modes shown in the status line, Shift+Tab to cycle.
 - Claude Code, [Auto mode](https://code.claude.com/docs/en/auto-mode): a classifier checks each call; “Blocked by auto mode”; a Recently blocked tab in `/permissions` where `r` retries.
 - Visual Studio Code, [Approvals](https://code.visualstudio.com/docs/agents/run/security): Manual, Assisted and Allow all.
-- Cursor, [Run modes](https://cursor.com/docs/agent/security/run-modes): Auto-review, Allowlist and Run everything; the reviewer can fall back to asking.
+- Cursor, [Agent autonomy and auto-review](https://cursor.com/blog/agent-autonomy-auto-review): a model reviews each call, and falls back to asking when unsure.
 
 ## Plan preview
 
@@ -939,7 +943,7 @@ Before the agent changes anything, it proposes a plan: the steps and the files t
 
 - A task touches several files or takes several steps, and the person wants to agree on the approach first.
 
-**Don't use when**
+**Don’t use when**
 
 - The task is one small edit: let the agent do it and review the change, see [Review and undo](patterns.md#review-and-undo).
 - The agent asks the person to choose between options: use [Questionnaire](chat.md#questionnaire).
@@ -958,6 +962,8 @@ Before the agent changes anything, it proposes a plan: the steps and the files t
 4. Edit, keep planning, or approve and say how it runs
 
 #### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -991,7 +997,6 @@ Before the agent changes anything, it proposes a plan: the steps and the files t
 
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): plan mode; approve with “Yes, and use auto mode”, “Yes, manually approve edits” or “No, keep planning”; Ctrl+G edits the plan.
 - Visual Studio Code, [Planning](https://code.visualstudio.com/docs/agents/run/planning): a plan agent that proposes before it implements.
-- Cursor, [Plan mode](https://cursor.com/docs/agent/plan-mode): an editable plan before building.
 
 ## Background tasks
 
@@ -1047,7 +1052,7 @@ The person can send a running task to the background and keep working. A task th
 
 - A task runs for minutes, and the person leaves it to do something else, in the same app, another app or another device.
 
-**Don't use when**
+**Don’t use when**
 
 - The task takes seconds: keep it in the conversation.
 - You are choosing how loudly to tell the person something: see [Notifications](patterns.md#notifications).
@@ -1060,6 +1065,8 @@ The person can send a running task to the background and keep working. A task th
 - [Toast](feedback.md#toast): on the web, when the tab is open but not in front.
 
 #### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -1097,10 +1104,8 @@ The person can send a running task to the background and keep working. A task th
 - Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Ctrl+B runs a command or agent in the background.
 - Claude Code, [Agent view](https://code.claude.com/docs/en/agent-view): Working, Needs input, Idle, Completed, Failed, Stopped.
 - Claude Code, [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web): tasks that keep running after you leave.
-- Visual Studio Code, [Agents overview](https://code.visualstudio.com/docs/agents/overview): OS notifications when a session needs confirmation; badges on the session list.
-- Cursor, [Background agents](https://cursor.com/docs/background-agent): agents that run remotely and report back.
 
-## Interrupting
+## Interrupt and retry
 
 Group: Agent. Give each way of stepping in its own control, and say what was kept.
 
@@ -1155,7 +1160,7 @@ There are five ways to step into a run, and each has its own control. Stop (Esc)
 
 - An agent runs for more than a few seconds and the person may want to change course.
 
-**Don't use when**
+**Don’t use when**
 
 - The agent waits for a yes: see [Tool approval](patterns.md#tool-approval).
 - The person wants to take back what was done: see [Review and undo](patterns.md#review-and-undo).
@@ -1170,6 +1175,8 @@ There are five ways to step into a run, and each has its own control. Stop (Esc)
 - [Separator](navigation.md#separator): what ran while the person was away.
 
 #### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -1220,7 +1227,7 @@ Retry:
 | Reconnecting | Connection lost. Reconnecting… | 连接已断开，正在重新连接… |
 | Away | While you were away · 3 steps | 你离开期间 · 3 步 |
 | Failed | The model is overloaded | 模型当前过载 |
-| What was kept | The 2 edits so far are kept. Retry repeats only the failed step. | 之前的 2 处编辑都保留。重试只重做失败的那一步。 |
+| What was kept | Retried 3 times. The 2 edits so far are kept. | 已自动重试 3 次，之前的 2 处编辑都保留。 |
 | Reconnected | Reconnected. | 已重新连接。 |
 | Retry | Retry | 重试 |
 
@@ -1228,23 +1235,22 @@ Retry:
 
 - Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Esc interrupts; messages typed while it works are queued; Ctrl+X Ctrl+K stops background sub-agents.
 - Claude Code, [Sessions](https://code.claude.com/docs/en/sessions): `--continue` and `--resume`.
-- Visual Studio Code, [Get the agent back on track](https://code.visualstudio.com/docs/agents/guides/get-agent-back-on-track): Add to Queue, Steer with Message, Stop and Send; steering waits for the current tool call.
-- Cursor, [Agent overview](https://cursor.com/docs/agent/overview): queued messages that can be reordered; Send now steers at the next tool call.
+- Visual Studio Code, [Get the agent back on track](https://code.visualstudio.com/docs/agents/guides/get-agent-back-on-track): Steer with Message and Stop and Send; steering waits for the current tool call.
 
 ## Review and undo
 
-Group: Agent. Show what the agent changed before it’s kept, and let the person go back to any prompt.
+Group: Agent. Show what the agent changed before it’s kept, and let the person go back to before any message.
 
 1. The changed files, first
 2. Keep or undo each file
-3. A checkpoint at every prompt
+3. A checkpoint at every message
 4. What a rewind can’t take back
 
 ### Guidelines
 
 - Lead with the changed files and their diffs, before the agent’s summary.
 - Let the person keep or undo each file, and all of them at once.
-- Put a checkpoint at every prompt, and say whether rewinding restores the code, the conversation or both.
+- Put a checkpoint at every message, and say whether rewinding restores the code, the conversation or both.
 - Before a rewind, list what it can’t undo: commands that ran, pushes, messages sent.
 
 ### Do and don’t
@@ -1257,7 +1263,7 @@ The person knows the push stays pushed.
 The person expects a rewind to undo everything.
 **Do**
 
-The person checks each file and keeps it or not.
+The changed files come before the agent’s summary.
 **Don't**
 
 The person has only the agent’s word for what changed.
@@ -1277,13 +1283,13 @@ The page shows the essentials; these are the complete rules, states, copy and re
 
 #### Summary
 
-When the agent finishes, the person sees what changed first: the files and their diffs. They keep or undo each file, or all at once. Every prompt is a checkpoint; rewinding to one restores the code, the conversation, or both, and lists first what it can’t take back.
+When the agent finishes, the person sees what changed first: the files and their diffs. They keep or undo each file, or all at once. Every message is a checkpoint; rewinding to one restores the code, the conversation, or both, and lists first what it can’t take back.
 
 **Use when**
 
 - An agent changed files, and the person decides what stays.
 
-**Don't use when**
+**Don’t use when**
 
 - Nothing changed: show the reply.
 - The change is not yet made: see [Plan preview](patterns.md#plan-preview).
@@ -1304,6 +1310,8 @@ When the agent finishes, the person sees what changed first: the files and their
 
 #### States
 
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
+
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
 | Changes waiting | `RUN_FINISHED` | Changes, then the diffs, then the agent’s summary | Each file is kept or undone |
@@ -1317,7 +1325,7 @@ When the agent finishes, the person sees what changed first: the files and their
 1. Lead with the changed files and their line counts, then each diff, then the agent’s summary.
 2. Offer Keep and Undo per file, and Keep all and Undo all. Undo restores the file as it was before the agent’s edits, not before the person’s.
 3. Leave unreviewed changes on disk, marked as unreviewed, until the person decides. Never hide them.
-4. Make every prompt a checkpoint. Its rewind offers: restore code and conversation, code only, or conversation only.
+4. Make every message the person sends a checkpoint. Its rewind offers: restore code and conversation, code only, or conversation only.
 5. Before a rewind, list what it can’t take back: commands that ran (their effects on files outside edits are not tracked), pushes, messages and deploys.
 6. A rewind keeps the person’s own edits made after the checkpoint, or warns that it will overwrite them.
 
@@ -1336,7 +1344,6 @@ When the agent finishes, the person sees what changed first: the files and their
 
 - Claude Code, [Checkpointing](https://code.claude.com/docs/en/checkpointing): `/rewind` restores code and conversation, conversation, or code, or summarizes from there; Bash changes are not tracked.
 - Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): Keep and Undo per file and per change; Restore Checkpoint.
-- Cursor, [Checkpoints](https://cursor.com/docs/agent/overview): Restore Checkpoint reverts files only.
 
 ## Cost and usage
 
@@ -1375,7 +1382,7 @@ A total alone gives the person nothing to cut.
 - [Usage Bar](feedback.md#usage-bar)
 - [Context](chat.md#context)
 - [Prompt Input](chat.md#prompt-input)
-- [Interrupting](patterns.md#interrupting)
+- [Interrupt and retry](patterns.md#interrupt-and-retry)
 
 ### Code
 
@@ -1391,7 +1398,7 @@ The composer shows what the session has cost so far, against the limit the perso
 
 - Runs are billed by usage, and the person or their team sets a limit.
 
-**Don't use when**
+**Don’t use when**
 
 - You need to show how full the context window is: see [Context](chat.md#context).
 - Usage is flat-rate with no limit: show the plan’s quota in settings instead.
@@ -1403,6 +1410,8 @@ The composer shows what the session has cost so far, against the limit the perso
 - [Usage Bar](feedback.md#usage-bar): cost by tool and sub-agent.
 
 #### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -1431,12 +1440,11 @@ The composer shows what the session has cost so far, against the limit the perso
 | Paused | Paused at your $2.00 limit | 已在 $2.00 上限处暂停 |
 | Kept | The run paused after its last step. The 3 edits so far are kept. | 运行在上一步结束后停下，之前的 3 处编辑都保留。 |
 | Actions | End here / Raise to $4.00 and continue | 到此为止 / 上限提到 $4.00 并继续 |
-| Breakdown | This session · Replies and thinking · Bash · File reads · Sub-agent “Researcher” | 本会话 · 回复与思考 · Bash · 读取文件 · 子 Agent「研究员」 |
+| Breakdown | This session · Replies and thinking · Bash · File reads · Sub-agent “Researcher” | 本会话 · 回复与思考 · Bash · 读取文件 · 子 Agent「Researcher」 |
 | Org limit | Your organization’s limit. Ask an admin to raise it. | 这是组织设的上限，请联系管理员提高。 |
 
 #### References
 
 - Claude Code, [Costs](https://code.claude.com/docs/en/costs): `/usage` shows the session’s estimated cost and, on plans, the share of usage by skill, sub-agent, plugin and MCP server; `--max-budget-usd` caps a run.
 - Claude Code, [Status line](https://code.claude.com/docs/en/statusline): session cost in the status line.
-- Visual Studio Code, [Optimize usage](https://code.visualstudio.com/docs/agents/guides/optimize-usage): AI credits; a $0 budget stops overage.
-- Cursor, [Usage limits](https://cursor.com/docs/account/usage-limits): spend limits, and requests are never downgraded silently.
+- Visual Studio Code, [Optimize usage](https://code.visualstudio.com/docs/agents/guides/optimize-usage): AI credits per plan, and how to spend fewer.

@@ -6,7 +6,7 @@ New text follows the reader only while they are at the end. Once they scroll up,
 
 - A reply, a command’s output or a diff arrives over seconds or minutes.
 
-**Don't use when**
+**Don’t use when**
 
 - The output arrives at once: render it.
 - The person needs the result only, not the progress: show a status line, see [Tool calls](/patterns/tool-calls).
@@ -20,6 +20,8 @@ New text follows the reader only while they are at the end. Once they scroll up,
 - [Tool](/docs/components/tool): the line that holds the log.
 
 ## States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -50,5 +52,3 @@ New text follows the reader only while they are at the end. Once they scroll up,
 ## References
 
 - Claude Code, [Fullscreen](https://code.claude.com/docs/en/fullscreen): the transcript keeps the reader’s place when they scroll back.
-- Visual Studio Code, [Chat overview](https://code.visualstudio.com/docs/agents/run/chat-view): responses stream with collapsible tool output.
-- Cursor, [Terminal](https://cursor.com/docs/agent/tools/terminal): command output streams inline.

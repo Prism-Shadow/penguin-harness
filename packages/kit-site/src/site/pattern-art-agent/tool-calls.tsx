@@ -144,7 +144,7 @@ export const toolCallsArt = {
               <ToolTitle className="shrink-0">
                 <C>{name}</C>
               </ToolTitle>
-              <ToolDescription>
+              <ToolDescription className="min-w-0 truncate">
                 <C>{`{"path":"src/auth/refresh.ts"}`}</C>
               </ToolDescription>
             </ToolHeader>

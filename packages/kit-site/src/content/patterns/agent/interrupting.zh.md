@@ -22,6 +22,8 @@
 
 ## 状态
 
+每个状态下用户看到什么，对应驱动它的 [AG-UI 事件](https://docs.ag-ui.com/concepts/events)。
+
 | 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
 | 运行中 | `RUN_STARTED` | 输入框里的停止按钮、「按 Esc 停止」 | 运行结束或被停止 |
@@ -71,13 +73,12 @@
 | 重新连接中 | Connection lost. Reconnecting… | 连接已断开，正在重新连接… |
 | 离开期间 | While you were away · 3 steps | 你离开期间 · 3 步 |
 | 失败 | The model is overloaded | 模型当前过载 |
-| What was kept | The 2 edits so far are kept. Retry repeats only the failed step. | 之前的 2 处编辑都保留。重试只重做失败的那一步。 |
-| Reconnected | Reconnected. | 已重新连接。 |
+| 保留了什么 | Retried 3 times. The 2 edits so far are kept. | 已自动重试 3 次，之前的 2 处编辑都保留。 |
+| 已重新连接 | Reconnected. | 已重新连接。 |
 | 重试 | Retry | 重试 |
 
 ## 参考
 
 - Claude Code，[Interactive mode](https://code.claude.com/docs/en/interactive-mode)：Esc 中断；工作时输入的消息会排队；Ctrl+X Ctrl+K 停止后台子 Agent。
 - Claude Code，[Sessions](https://code.claude.com/docs/en/sessions)：`--continue` 和 `--resume`。
-- Visual Studio Code，[Get the agent back on track](https://code.visualstudio.com/docs/agents/guides/get-agent-back-on-track)：Add to Queue、Steer with Message、Stop and Send；引导会等当前工具调用结束。
-- Cursor，[Agent overview](https://cursor.com/docs/agent/overview)：可拖动排序的排队消息；Send now 在下一次工具调用时生效。
+- Visual Studio Code，[Get the agent back on track](https://code.visualstudio.com/docs/agents/guides/get-agent-back-on-track)：Steer with Message 和 Stop and Send；引导会等当前工具调用结束。

@@ -6,10 +6,10 @@ A permission mode decides how much the agent does without asking. The mode sits 
 
 - An agent can run tools, and the person chooses how often to be asked.
 
-**Don't use when**
+**Don’t use when**
 
 - You are designing the question for one call: see [Tool approval](/patterns/tool-approval).
-- You are writing the rules that always allow or deny a command: see [Permission rule](/docs/components/permission-rule).
+- You are writing the rules that always allow or deny a command: see [Permission Rule](/docs/components/permission-rule).
 
 ## Components used
 
@@ -20,6 +20,8 @@ A permission mode decides how much the agent does without asking. The mode sits 
 - [Button](/docs/components/button) as a pill: Allow once.
 
 ## States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -53,7 +55,7 @@ Auto-review:
 | Moment | en | zh |
 |---|---|---|
 | Modes | Always ask / Allow reads / Allow edits / Auto-review / Allow all | 总是询问 / 放行只读 / 放行编辑 / 自动审查 / 全部放行 |
-| Always ask | Asks before every edit and command. | 每次编辑和运行命令前都先问。 |
+| Always ask | Asks before every call, reads included. | 每次调用前都先问，读取也问。 |
 | Allow reads | Reads without asking; asks before edits and commands. | 读取不问，编辑和运行命令前先问。 |
 | Allow edits | Edits project files without asking; asks before commands. | 编辑项目文件不问，运行命令前先问。 |
 | Auto-review | Asks only when a model flags a call as risky. | 只有模型判定有风险时才问。 |
@@ -69,4 +71,4 @@ Auto-review:
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): modes shown in the status line, Shift+Tab to cycle.
 - Claude Code, [Auto mode](https://code.claude.com/docs/en/auto-mode): a classifier checks each call; “Blocked by auto mode”; a Recently blocked tab in `/permissions` where `r` retries.
 - Visual Studio Code, [Approvals](https://code.visualstudio.com/docs/agents/run/security): Manual, Assisted and Allow all.
-- Cursor, [Run modes](https://cursor.com/docs/agent/security/run-modes): Auto-review, Allowlist and Run everything; the reviewer can fall back to asking.
+- Cursor, [Agent autonomy and auto-review](https://cursor.com/blog/agent-autonomy-auto-review): a model reviews each call, and falls back to asking when unsure.

@@ -32,8 +32,8 @@ const files = [
 function FilesByWho({ marked = true, pin = false }: { marked?: boolean; pin?: boolean }) {
   const t = useT()
   return (
-    <div className="relative">
-      <Changes>
+    <div className="relative w-full">
+      <Changes className="w-full">
         <ChangesHeader>
           <FileDiffIcon />
           <ChangesTitle>{t("3 files changed", "改动了 3 个文件")}</ChangesTitle>
@@ -51,7 +51,7 @@ function FilesByWho({ marked = true, pin = false }: { marked?: boolean; pin?: bo
                   {f.who !== "agent" ? <Badge variant="outline">{t("You", "你")}</Badge> : null}
                 </span>
               ) : null}
-              <ChangesStat additions={f.add} deletions={f.del} />
+              <ChangesStat additions={f.add} deletions={f.del} className="max-sm:hidden" />
             </ChangesItem>
           ))}
         </ChangesList>
@@ -87,7 +87,7 @@ export function ProvenanceHero() {
   const t = useT()
   return (
     <div className="flex w-full max-w-md flex-col gap-4 pl-8 text-sm sm:pl-0">
-      <UserSays>{t("The token refresh test fails. Fix it.", "令牌刷新的测试挂了，修一下。")}</UserSays>
+      <UserSays>{t("The token refresh test fails. Fix it.", "令牌刷新的测试没通过，请修复。")}</UserSays>
       <div className="relative">
         <AgentSays byline>
           <p>
@@ -101,7 +101,7 @@ export function ProvenanceHero() {
       </div>
       <div className="relative">
         <Status status="running">
-          {t("Running", "正在运行")} <C>npm test -- src/auth</C>
+          {t("Pushing", "正在推送")} <C>fix/refresh</C>
         </Status>
         <Pin n={2} className="top-1/2 -left-8 -translate-y-1/2" />
       </div>

@@ -73,7 +73,7 @@ export function PatternReviewChanges() {
               <ChangesPath path={file.path} />
               {decision ? (
                 <>
-                  <Status status={decision === "kept" ? "success" : "stopped"} className="text-xs">
+                  <Status status={decision === "kept" ? "success" : "idle"} className="text-xs">
                     {decision === "kept" ? "Kept" : "Undone"}
                   </Status>
                   <Button
@@ -88,18 +88,10 @@ export function PatternReviewChanges() {
               ) : (
                 <>
                   <ChangesStat additions={file.additions} deletions={file.deletions} />
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => decide(file.path, "undone")}
-                  >
+                  <Button size="xs" variant="ghost" onClick={() => decide(file.path, "undone")}>
                     Undo
                   </Button>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={() => decide(file.path, "kept")}
-                  >
+                  <Button size="xs" variant="outline" onClick={() => decide(file.path, "kept")}>
                     Keep
                   </Button>
                 </>

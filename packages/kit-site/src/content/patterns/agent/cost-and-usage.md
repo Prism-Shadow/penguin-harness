@@ -6,7 +6,7 @@ The composer shows what the session has cost so far, against the limit the perso
 
 - Runs are billed by usage, and the person or their team sets a limit.
 
-**Don't use when**
+**Don’t use when**
 
 - You need to show how full the context window is: see [Context](/docs/components/context).
 - Usage is flat-rate with no limit: show the plan’s quota in settings instead.
@@ -18,6 +18,8 @@ The composer shows what the session has cost so far, against the limit the perso
 - [Usage Bar](/docs/components/usage-bar): cost by tool and sub-agent.
 
 ## States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -46,12 +48,11 @@ The composer shows what the session has cost so far, against the limit the perso
 | Paused | Paused at your $2.00 limit | 已在 $2.00 上限处暂停 |
 | Kept | The run paused after its last step. The 3 edits so far are kept. | 运行在上一步结束后停下，之前的 3 处编辑都保留。 |
 | Actions | End here / Raise to $4.00 and continue | 到此为止 / 上限提到 $4.00 并继续 |
-| Breakdown | This session · Replies and thinking · Bash · File reads · Sub-agent “Researcher” | 本会话 · 回复与思考 · Bash · 读取文件 · 子 Agent「研究员」 |
+| Breakdown | This session · Replies and thinking · Bash · File reads · Sub-agent “Researcher” | 本会话 · 回复与思考 · Bash · 读取文件 · 子 Agent「Researcher」 |
 | Org limit | Your organization’s limit. Ask an admin to raise it. | 这是组织设的上限，请联系管理员提高。 |
 
 ## References
 
 - Claude Code, [Costs](https://code.claude.com/docs/en/costs): `/usage` shows the session’s estimated cost and, on plans, the share of usage by skill, sub-agent, plugin and MCP server; `--max-budget-usd` caps a run.
 - Claude Code, [Status line](https://code.claude.com/docs/en/statusline): session cost in the status line.
-- Visual Studio Code, [Optimize usage](https://code.visualstudio.com/docs/agents/guides/optimize-usage): AI credits; a $0 budget stops overage.
-- Cursor, [Usage limits](https://cursor.com/docs/account/usage-limits): spend limits, and requests are never downgraded silently.
+- Visual Studio Code, [Optimize usage](https://code.visualstudio.com/docs/agents/guides/optimize-usage): AI credits per plan, and how to spend fewer.

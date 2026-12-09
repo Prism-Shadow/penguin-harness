@@ -21,6 +21,8 @@
 
 ## 状态
 
+每个状态下用户看到什么，对应驱动它的 [AG-UI 事件](https://docs.ag-ui.com/concepts/events)。
+
 | 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
 | 跟随 | `TEXT_MESSAGE_CONTENT`、`TOOL_CALL_ARGS` | 新内容到达时视图停在末尾 | 用户往上翻 |
@@ -36,8 +38,8 @@
 3. 下方有新内容时显示「跳到最新」，点了回到跟随。
 4. 代码块在流式输出时就按代码渲染：渲染时补上未闭合的结尾，绝不露出原始反引号。
 5. 运行中的日志留在工具行里，固定高度、自动换行，最新一行高亮。绝不把长日志贴进回复。
-6. Diff 边写边按 Diff 显示，标明仍在写入，写完才提供保留或撤销。
-7. 对读屏软件，在每段结束时礼貌播报，不逐个 Token 播报。
+6. Diff 边写边按 Diff 显示，标明仍在写入，写完才提供「保留」或「撤销」。
+7. 对读屏软件，在每段结束时以 polite 方式播报（`aria-live="polite"`），不逐个 Token 播报。
 
 ## 文案
 
@@ -50,5 +52,3 @@
 ## 参考
 
 - Claude Code，[Fullscreen](https://code.claude.com/docs/en/fullscreen)：往回翻时对话记录保持读者的位置。
-- Visual Studio Code，[Chat overview](https://code.visualstudio.com/docs/agents/run/chat-view)：回复流式输出，工具输出可折叠。
-- Cursor，[Terminal](https://cursor.com/docs/agent/tools/terminal)：命令输出在对话中流式显示。

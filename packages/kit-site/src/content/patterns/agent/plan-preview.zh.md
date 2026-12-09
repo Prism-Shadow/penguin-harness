@@ -26,6 +26,8 @@ Agent 改动任何东西之前，先提出计划：步骤，以及这些步骤�
 
 ## 状态
 
+每个状态下用户看到什么，对应驱动它的 [AG-UI 事件](https://docs.ag-ui.com/concepts/events)。
+
 | 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
 | 规划中 | `RUN_STARTED`、只读的 `TOOL_CALL_*` | 读取，以及逐步出现的计划 | 计划完成 |
@@ -58,4 +60,3 @@ Agent 改动任何东西之前，先提出计划：步骤，以及这些步骤�
 
 - Claude Code，[Permission modes](https://code.claude.com/docs/en/permission-modes)：计划模式；批准选项有 “Yes, and use auto mode”“Yes, manually approve edits” 和 “No, keep planning”；Ctrl+G 编辑计划。
 - Visual Studio Code，[Planning](https://code.visualstudio.com/docs/agents/run/planning)：先提计划再实现的规划 Agent。
-- Cursor，[Plan mode](https://cursor.com/docs/agent/plan-mode)：动手前可编辑的计划。

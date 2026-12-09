@@ -9,7 +9,7 @@
 **不适用于**
 
 - 你在设计单次调用的提问：见[工具审批](/patterns/tool-approval)。
-- 你在写始终允许或拒绝某条命令的规则：见[权限规则 Permission rule](/docs/components/permission-rule)。
+- 你在写始终允许或拒绝某条命令的规则：见[权限规则 Permission Rule](/docs/components/permission-rule)。
 
 ## 用到的组件
 
@@ -20,6 +20,8 @@
 - 胶囊形 [Button](/docs/components/button)：「仅本次允许」。
 
 ## 状态
+
+每个状态下用户看到什么，对应驱动它的 [AG-UI 事件](https://docs.ag-ui.com/concepts/events)。
 
 | 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
@@ -53,7 +55,7 @@
 | 场景 | en | zh |
 |---|---|---|
 | 模式 | Always ask / Allow reads / Allow edits / Auto-review / Allow all | 总是询问 / 放行只读 / 放行编辑 / 自动审查 / 全部放行 |
-| 总是询问 | Asks before every edit and command. | 每次编辑和运行命令前都先问。 |
+| 总是询问 | Asks before every call, reads included. | 每次调用前都先问，读取也问。 |
 | 放行只读 | Reads without asking; asks before edits and commands. | 读取不问，编辑和运行命令前先问。 |
 | 放行编辑 | Edits project files without asking; asks before commands. | 编辑项目文件不问，运行命令前先问。 |
 | 自动审查 | Asks only when a model flags a call as risky. | 只有模型判定有风险时才问。 |
@@ -69,4 +71,4 @@
 - Claude Code，[Permission modes](https://code.claude.com/docs/en/permission-modes)：模式显示在状态栏，Shift+Tab 循环切换。
 - Claude Code，[Auto mode](https://code.claude.com/docs/en/auto-mode)：由分类器检查每次调用；“Blocked by auto mode”；`/permissions` 的 Recently blocked 标签页里按 `r` 重试。
 - Visual Studio Code，[Approvals](https://code.visualstudio.com/docs/agents/run/security)：Manual、Assisted 和 Allow all。
-- Cursor，[Run modes](https://cursor.com/docs/agent/security/run-modes)：Auto-review、Allowlist 和 Run everything；审查拿不准时会转为询问。
+- Cursor，[Agent autonomy and auto-review](https://cursor.com/blog/agent-autonomy-auto-review)：由模型审查每次调用，拿不准时转为询问。

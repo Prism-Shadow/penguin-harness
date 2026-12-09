@@ -73,7 +73,6 @@ function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) 
           </>
         ) : (
           <>
-            <UserSays>{t("Fix it.", "修一下。")}</UserSays>
             <StreamingReply />
           </>
         )}
@@ -101,6 +100,35 @@ const logLines = [
   " \u001b[32m✓\u001b[39m logout.test.ts (3) 37ms",
   " \u001b[32m✓\u001b[39m refresh.test.ts (5) 1.2s",
   " \u001b[2m·\u001b[22m sso.test.ts running…",
+]
+
+/** The conversation around a running command, in a window of a fixed height. */
+function LogWindow({ children }: { children: React.ReactNode }) {
+  const t = useT()
+  return (
+    <Pane className="flex h-80 flex-col justify-end gap-3 overflow-hidden p-3 text-sm">
+      <AgentSays>
+        <p>{t("Running them now.", "现在就跑。")}</p>
+      </AgentSays>
+      {children}
+    </Pane>
+  )
+}
+
+const longLog = [
+  "$ npm test -- src/auth",
+  " ✓ session.test.ts (6) 41ms",
+  " ✓ token.test.ts (9) 58ms",
+  " ✓ login.test.ts (4) 112ms",
+  " ✓ logout.test.ts (3) 37ms",
+  " ✓ refresh.test.ts (5) 1.2s",
+  " ✓ cookie.test.ts (7) 29ms",
+  " ✓ csrf.test.ts (4) 33ms",
+  " ✓ mfa.test.ts (8) 140ms",
+  " ✓ oauth.test.ts (11) 210ms",
+  " ✓ password.test.ts (6) 64ms",
+  " ✓ roles.test.ts (5) 22ms",
+  " · sso.test.ts running…",
 ]
 
 function RunningLog() {
@@ -137,18 +165,15 @@ function RunningLog() {
 function DumpedLog() {
   const t = useT()
   return (
-    <Pane className="flex h-72 flex-col justify-end gap-2 overflow-hidden p-3 text-sm">
-      <UserSays>{t("Run the auth tests.", "跑一下认证相关的测试。")}</UserSays>
-      <AgentSays>
-        <p>{t("Running them now.", "现在就跑。")}</p>
-      </AgentSays>
-      <span className="text-muted-foreground">
+    <LogWindow>
+      <span className="text-muted-foreground flex items-center gap-1.5">
+        <Spinner className="size-3.5" />
         {t("Running", "正在运行")} <C>npm test -- src/auth</C>
       </span>
       <pre className="font-mono text-[11px] leading-relaxed whitespace-pre-wrap" lang="en">
-        {[...logLines, ...logLines.slice(1)].map((l) => l.replace(/\u001b\[\d+m/g, "")).join("\n")}
+        {longLog.join("\n")}
       </pre>
-    </Pane>
+    </LogWindow>
   )
 }
 
@@ -219,7 +244,11 @@ export const streamingArt = {
       <StreamingReply raw />
     </Pane>
   ),
-  "streaming-log-boxed": () => <RunningLog />,
+  "streaming-log-boxed": () => (
+    <LogWindow>
+      <RunningLog />
+    </LogWindow>
+  ),
   "streaming-log-dumped": () => <DumpedLog />,
 }
 

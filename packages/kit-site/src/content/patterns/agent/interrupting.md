@@ -6,7 +6,7 @@ There are five ways to step into a run, and each has its own control. Stop (Esc)
 
 - An agent runs for more than a few seconds and the person may want to change course.
 
-**Don't use when**
+**Don’t use when**
 
 - The agent waits for a yes: see [Tool approval](/patterns/tool-approval).
 - The person wants to take back what was done: see [Review and undo](/patterns/review-and-undo).
@@ -21,6 +21,8 @@ There are five ways to step into a run, and each has its own control. Stop (Esc)
 - [Separator](/docs/components/separator): what ran while the person was away.
 
 ## States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -71,7 +73,7 @@ Retry:
 | Reconnecting | Connection lost. Reconnecting… | 连接已断开，正在重新连接… |
 | Away | While you were away · 3 steps | 你离开期间 · 3 步 |
 | Failed | The model is overloaded | 模型当前过载 |
-| What was kept | The 2 edits so far are kept. Retry repeats only the failed step. | 之前的 2 处编辑都保留。重试只重做失败的那一步。 |
+| What was kept | Retried 3 times. The 2 edits so far are kept. | 已自动重试 3 次，之前的 2 处编辑都保留。 |
 | Reconnected | Reconnected. | 已重新连接。 |
 | Retry | Retry | 重试 |
 
@@ -79,5 +81,4 @@ Retry:
 
 - Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Esc interrupts; messages typed while it works are queued; Ctrl+X Ctrl+K stops background sub-agents.
 - Claude Code, [Sessions](https://code.claude.com/docs/en/sessions): `--continue` and `--resume`.
-- Visual Studio Code, [Get the agent back on track](https://code.visualstudio.com/docs/agents/guides/get-agent-back-on-track): Add to Queue, Steer with Message, Stop and Send; steering waits for the current tool call.
-- Cursor, [Agent overview](https://cursor.com/docs/agent/overview): queued messages that can be reordered; Send now steers at the next tool call.
+- Visual Studio Code, [Get the agent back on track](https://code.visualstudio.com/docs/agents/guides/get-agent-back-on-track): Steer with Message and Stop and Send; steering waits for the current tool call.

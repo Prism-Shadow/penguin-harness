@@ -1,12 +1,12 @@
 ## Summary
 
-When the agent finishes, the person sees what changed first: the files and their diffs. They keep or undo each file, or all at once. Every prompt is a checkpoint; rewinding to one restores the code, the conversation, or both, and lists first what it can’t take back.
+When the agent finishes, the person sees what changed first: the files and their diffs. They keep or undo each file, or all at once. Every message is a checkpoint; rewinding to one restores the code, the conversation, or both, and lists first what it can’t take back.
 
 **Use when**
 
 - An agent changed files, and the person decides what stays.
 
-**Don't use when**
+**Don’t use when**
 
 - Nothing changed: show the reply.
 - The change is not yet made: see [Plan preview](/patterns/plan-preview).
@@ -27,6 +27,8 @@ When the agent finishes, the person sees what changed first: the files and their
 
 ## States
 
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
+
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
 | Changes waiting | `RUN_FINISHED` | Changes, then the diffs, then the agent’s summary | Each file is kept or undone |
@@ -40,7 +42,7 @@ When the agent finishes, the person sees what changed first: the files and their
 1. Lead with the changed files and their line counts, then each diff, then the agent’s summary.
 2. Offer Keep and Undo per file, and Keep all and Undo all. Undo restores the file as it was before the agent’s edits, not before the person’s.
 3. Leave unreviewed changes on disk, marked as unreviewed, until the person decides. Never hide them.
-4. Make every prompt a checkpoint. Its rewind offers: restore code and conversation, code only, or conversation only.
+4. Make every message the person sends a checkpoint. Its rewind offers: restore code and conversation, code only, or conversation only.
 5. Before a rewind, list what it can’t take back: commands that ran (their effects on files outside edits are not tracked), pushes, messages and deploys.
 6. A rewind keeps the person’s own edits made after the checkpoint, or warns that it will overwrite them.
 
@@ -59,4 +61,3 @@ When the agent finishes, the person sees what changed first: the files and their
 
 - Claude Code, [Checkpointing](https://code.claude.com/docs/en/checkpointing): `/rewind` restores code and conversation, conversation, or code, or summarizes from there; Bash changes are not tracked.
 - Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): Keep and Undo per file and per change; Restore Checkpoint.
-- Cursor, [Checkpoints](https://cursor.com/docs/agent/overview): Restore Checkpoint reverts files only.

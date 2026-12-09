@@ -27,6 +27,8 @@ Agent 完成后，用户先看到改了什么：文件和它们的 Diff。用户
 
 ## 状态
 
+每个状态下用户看到什么，对应驱动它的 [AG-UI 事件](https://docs.ag-ui.com/concepts/events)。
+
 | 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
 | 改动待处理 | `RUN_FINISHED` | 先 Changes，再各个 Diff，最后是 Agent 的总结 | 每个文件都已保留或撤销 |
@@ -59,4 +61,3 @@ Agent 完成后，用户先看到改了什么：文件和它们的 Diff。用户
 
 - Claude Code，[Checkpointing](https://code.claude.com/docs/en/checkpointing)：`/rewind` 可恢复代码和对话、只恢复对话或只恢复代码，或从那里开始总结；Bash 造成的改动不在跟踪范围内。
 - Visual Studio Code，[Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits)：按文件、按改动保留或撤销；Restore Checkpoint。
-- Cursor，[Checkpoints](https://cursor.com/docs/agent/overview)：Restore Checkpoint 只恢复文件。

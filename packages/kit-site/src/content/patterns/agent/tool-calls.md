@@ -6,10 +6,10 @@ Each tool call is one line that says what it did, in words, with its target in c
 
 - An agent reads, edits, runs or fetches, and the person follows along.
 
-**Don't use when**
+**Don’t use when**
 
 - The call waits for a yes: see [Tool approval](/patterns/tool-approval).
-- The person needs to step in on the whole run: see [Interrupting](/patterns/interrupting).
+- The person needs to step in on the whole run: see [Interrupt and retry](/patterns/interrupting).
 
 ## Components used
 
@@ -18,6 +18,8 @@ Each tool call is one line that says what it did, in words, with its target in c
 - [Elapsed Time](/docs/components/elapsed-time): how long a call has run.
 
 ## States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -53,4 +55,3 @@ Each tool call is one line that says what it did, in words, with its target in c
 
 - Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): tool calls shown as lines; Ctrl+O expands the transcript.
 - Visual Studio Code, [Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools): each call collapsible, with its input and output.
-- Cursor, [Agent overview](https://cursor.com/docs/agent/overview): tool calls inline in the conversation.

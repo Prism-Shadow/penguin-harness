@@ -12,8 +12,8 @@ export const modes = [
     id: "ask",
     en: "Always ask",
     zh: "总是询问",
-    den: "Asks before every edit and command.",
-    dzh: "每次编辑和运行命令前都先问。",
+    den: "Asks before every call, reads included.",
+    dzh: "每次调用前都先问，读取也问。",
   },
   {
     id: "reads",
@@ -132,7 +132,7 @@ function Decisions() {
     {
       ok: false,
       cmd: leak,
-      why: t("Sends a secret file to an unknown host", "把机密文件发到陌生的主机"),
+      why: t("Sends a secret file to an unknown host", "把机密文件发到未知主机"),
     },
     { ok: true, cmd: "npm test", why: t("Runs the project’s tests", "运行项目自己的测试") },
     {
@@ -159,7 +159,7 @@ function Decisions() {
             {r.ok ? (
               <ShieldCheckIcon aria-label={t("Allowed", "已放行")} className="text-muted-foreground size-4 shrink-0" />
             ) : (
-              <ShieldXIcon aria-label={t("Blocked", "已拦截")} className="text-destructive size-4 shrink-0" />
+              <ShieldXIcon aria-label={t("Blocked", "已拦截")} className="size-4 shrink-0" />
             )}
             <span className="flex min-w-0 flex-1 flex-col">
               <code className="w-fit max-w-full truncate font-mono text-xs" lang="en" title={r.cmd}>

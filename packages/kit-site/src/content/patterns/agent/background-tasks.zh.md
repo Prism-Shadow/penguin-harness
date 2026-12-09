@@ -20,6 +20,8 @@
 
 ## 状态
 
+每个状态下用户看到什么，对应驱动它的 [AG-UI 事件](https://docs.ag-ui.com/concepts/events)。
+
 | 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
 | 运行中 | `RUN_STARTED`、`STEP_*` | 这一行运行中，显示用时 | 运行等待、结束或失败 |
@@ -34,7 +36,7 @@
 3. 等用户的任务标为「需要你处理」，绝不显示成仍在运行。在应用角标（桌面端）或标签页标题（网页端）上计数。
 4. 只在任务需要用户、完成或失败时通知，绝不为某一步通知。
 5. 桌面端用系统通知。网页端改标签页标题，标签页开着时再显示 Toast。开启浏览器通知前先征得同意。
-6. 通知写明任务需要什么：「允许 `npm publish` 吗？」。点开直接定位到那个提问。
+6. 通知写明任务需要什么：「是否允许 `npm publish`？」。点开直接定位到那个提问。
 7. 打开已完成的任务时先显示摘要：改动的文件、跑过的检查、「审阅改动」。步骤收起放在下面。
 
 ## 文案
@@ -56,5 +58,3 @@
 - Claude Code，[Interactive mode](https://code.claude.com/docs/en/interactive-mode)：Ctrl+B 把命令或 Agent 转到后台。
 - Claude Code，[Agent view](https://code.claude.com/docs/en/agent-view)：Working、Needs input、Idle、Completed、Failed、Stopped。
 - Claude Code，[Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web)：离开后仍继续运行的任务。
-- Visual Studio Code，[Agents overview](https://code.visualstudio.com/docs/agents/overview)：会话需要确认时发系统通知；会话列表上的角标。
-- Cursor，[Background agents](https://cursor.com/docs/background-agent)：在远端运行并回报的 Agent。

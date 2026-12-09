@@ -89,7 +89,7 @@ function AtLimit() {
         <AlertDescription className="break-keep text-pretty">
           {t(
             "The run paused after its last step. The 3 edits so far are kept.",
-            "运行在上一步结束后暂停，之前的 3 处编辑都保留。",
+            "运行在上一步结束后暂停，已做的 3 处编辑都保留。",
           )}
         </AlertDescription>
       </Alert>
@@ -108,7 +108,8 @@ function AtLimit() {
 function KilledMidEdit() {
   const t = useT()
   return (
-    <div className="flex flex-col gap-3 text-sm">
+    <div className="flex w-full flex-col gap-3 text-sm">
+      <Edits />
       <Trace>
         <Tool state="output-error">
           <ToolHeader>
@@ -184,7 +185,7 @@ export function CostHero() {
       states={[
         { id: "running", label: t("Running", "运行中") },
         { id: "near", label: t("Near the limit", "接近上限") },
-        { id: "limit", label: t("At the limit", "达到上限") },
+        { id: "limit", label: t("At the limit", "到达上限") },
         { id: "tools", label: t("By tool", "按工具") },
       ]}
       render={{

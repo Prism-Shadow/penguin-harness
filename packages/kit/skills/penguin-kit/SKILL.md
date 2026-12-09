@@ -388,8 +388,8 @@ When to use which component and how a flow behaves (which surface, which notific
 - **Permission modes** ([permission-modes](references/patterns.md#permission-modes)): Let the person choose how much the agent does without asking, and keep it in sight.
 - **Plan preview** ([plan-preview](references/patterns.md#plan-preview)): Show the plan before the agent acts, and let the person change it before saying yes.
 - **Background tasks** ([background-tasks](references/patterns.md#background-tasks)): Let the person leave a running task and come back to what it changed.
-- **Interrupting** ([interrupting](references/patterns.md#interrupting)): Give each way of stepping in its own control, and say what was kept.
-- **Review and undo** ([review-and-undo](references/patterns.md#review-and-undo)): Show what the agent changed before it’s kept, and let the person go back to any prompt.
+- **Interrupt and retry** ([interrupting](references/patterns.md#interrupt-and-retry)): Give each way of stepping in its own control, and say what was kept.
+- **Review and undo** ([review-and-undo](references/patterns.md#review-and-undo)): Show what the agent changed before it’s kept, and let the person go back to before any message.
 - **Cost and usage** ([cost-and-usage](references/patterns.md#cost-and-usage)): Show what the session costs as it runs, and pause at the limit the person set.
 <!-- /generated:patterns -->
 

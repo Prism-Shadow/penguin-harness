@@ -17,11 +17,11 @@ import {
   MessageHeader,
 } from "@prismshadow/penguin-kit"
 
-// Who last changed each file: the agent, or the person after it.
+// Who changed each file: the agent, the person, or both.
 const files = [
-  { path: "src/auth/refresh.ts", additions: 18, deletions: 4, by: "agent" },
-  { path: "src/auth/refresh.test.ts", additions: 42, deletions: 0, by: "agent" },
-  { path: "src/auth/session.ts", additions: 3, deletions: 1, by: "you" },
+  { path: "src/auth/refresh.ts", additions: 18, deletions: 4, by: ["agent"] },
+  { path: "src/auth/session.ts", additions: 5, deletions: 1, by: ["agent", "you"] },
+  { path: "src/auth/config.ts", additions: 3, deletions: 1, by: ["you"] },
 ]
 
 export function PatternProvenanceReply() {
@@ -53,9 +53,10 @@ export function PatternProvenanceReply() {
                 <FilePenIcon />
               </ChangesItemIcon>
               <ChangesPath path={file.path} />
-              <Badge variant={file.by === "you" ? "outline" : "secondary"} className="me-2">
-                {file.by === "you" ? "You" : "Agent"}
-              </Badge>
+              <span className="me-2 flex shrink-0 gap-1">
+                {file.by.includes("agent") ? <Badge variant="secondary">Agent</Badge> : null}
+                {file.by.includes("you") ? <Badge variant="outline">You</Badge> : null}
+              </span>
               <ChangesStat additions={file.additions} deletions={file.deletions} />
             </ChangesItem>
           ))}

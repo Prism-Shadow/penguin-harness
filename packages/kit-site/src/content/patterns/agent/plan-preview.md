@@ -6,7 +6,7 @@ Before the agent changes anything, it proposes a plan: the steps and the files t
 
 - A task touches several files or takes several steps, and the person wants to agree on the approach first.
 
-**Don't use when**
+**Don’t use when**
 
 - The task is one small edit: let the agent do it and review the change, see [Review and undo](/patterns/review-and-undo).
 - The agent asks the person to choose between options: use [Questionnaire](/docs/components/questionnaire).
@@ -25,6 +25,8 @@ Before the agent changes anything, it proposes a plan: the steps and the files t
 4. Edit, keep planning, or approve and say how it runs
 
 ## States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -58,4 +60,3 @@ Before the agent changes anything, it proposes a plan: the steps and the files t
 
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): plan mode; approve with “Yes, and use auto mode”, “Yes, manually approve edits” or “No, keep planning”; Ctrl+G edits the plan.
 - Visual Studio Code, [Planning](https://code.visualstudio.com/docs/agents/run/planning): a plan agent that proposes before it implements.
-- Cursor, [Plan mode](https://cursor.com/docs/agent/plan-mode): an editable plan before building.

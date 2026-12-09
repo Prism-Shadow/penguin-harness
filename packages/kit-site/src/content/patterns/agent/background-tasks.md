@@ -6,7 +6,7 @@ The person can send a running task to the background and keep working. A task th
 
 - A task runs for minutes, and the person leaves it to do something else, in the same app, another app or another device.
 
-**Don't use when**
+**Don’t use when**
 
 - The task takes seconds: keep it in the conversation.
 - You are choosing how loudly to tell the person something: see [Notifications](/patterns/notification-hierarchy).
@@ -19,6 +19,8 @@ The person can send a running task to the background and keep working. A task th
 - [Toast](/docs/components/toast): on the web, when the tab is open but not in front.
 
 ## States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
@@ -56,5 +58,3 @@ The person can send a running task to the background and keep working. A task th
 - Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Ctrl+B runs a command or agent in the background.
 - Claude Code, [Agent view](https://code.claude.com/docs/en/agent-view): Working, Needs input, Idle, Completed, Failed, Stopped.
 - Claude Code, [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web): tasks that keep running after you leave.
-- Visual Studio Code, [Agents overview](https://code.visualstudio.com/docs/agents/overview): OS notifications when a session needs confirmation; badges on the session list.
-- Cursor, [Background agents](https://cursor.com/docs/background-agent): agents that run remotely and report back.

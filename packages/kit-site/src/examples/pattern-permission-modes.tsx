@@ -21,7 +21,7 @@ import {
 
 // Each mode says what it still asks about. Deny rules apply in every mode.
 const modes = [
-  { id: "ask", name: "Always ask", asks: "Asks before every edit and command." },
+  { id: "ask", name: "Always ask", asks: "Asks before every call, reads included." },
   {
     id: "reads",
     name: "Allow reads",
@@ -78,6 +78,7 @@ export function PatternPermissionModes() {
             <span className="text-muted-foreground flex items-center gap-1 text-xs">
               <Kbd>⇧</Kbd>
               <Kbd>Tab</Kbd>
+              next mode
             </span>
           </PromptInputTools>
           <PromptInputSubmit />

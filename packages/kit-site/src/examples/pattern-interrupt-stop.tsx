@@ -40,19 +40,19 @@ export function PatternInterruptStop() {
             <ToolDescription>+2 −1</ToolDescription>
           </ToolHeader>
         </Tool>
-        {running ? (
-          <Tool state="input-available">
-            <ToolHeader>
-              <ToolTitle>
-                Editing <code className="font-mono">src/api/client.ts</code>
-              </ToolTitle>
-            </ToolHeader>
-          </Tool>
-        ) : null}
+        <Tool state={running ? "input-available" : "output-cancelled"}>
+          <ToolHeader>
+            <ToolTitle>
+              {running ? "Editing" : "Cancelled"} <code className="font-mono">src/api/client.ts</code>
+            </ToolTitle>
+          </ToolHeader>
+        </Tool>
       </Trace>
       {running ? null : (
         <div className="flex flex-col gap-2">
-          <Status status="stopped">Stopped. The edit made so far is kept.</Status>
+          <div role="status">
+            <Status status="stopped">Stopped. The edit made so far is kept.</Status>
+          </div>
           <div className="flex flex-wrap gap-2 pl-6">
             <Button size="sm" variant="outline" className="rounded-full px-3" onClick={() => setRunning(true)}>
               Continue

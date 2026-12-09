@@ -61,7 +61,7 @@ function Mark({ mark }: { mark?: Step["mark"] }) {
   const t = useT()
   if (!mark) return null
   return (
-    <Badge variant={mark === "removed" ? "outline" : "secondary"} className="ms-auto">
+    <Badge variant={mark === "removed" ? "outline" : "secondary"} className="shrink-0">
       {mark === "new" ? t("New", "新增") : mark === "changed" ? t("Changed", "已修改") : t("Removed", "已删除")}
     </Badge>
   )
@@ -163,8 +163,8 @@ function RevisedPlan({ marked = true }: { marked?: boolean }) {
         <PlanSteps>
           {revised.map((s) => (
             <PlanStep key={s.en}>
-              <PlanStepTitle className="flex w-full items-center gap-2">
-                <span className="min-w-0">
+              <PlanStepTitle className="flex w-full items-start gap-2 whitespace-normal">
+                <span className="min-w-0 flex-1">
                   <Rich text={t(s.en, s.zh)} />
                 </span>
                 {marked ? <Mark mark={s.mark} /> : null}

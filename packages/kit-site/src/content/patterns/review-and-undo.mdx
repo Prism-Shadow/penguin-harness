@@ -1,7 +1,7 @@
 ---
 title: Review and undo
 titleZh: 审阅与撤销
-description: Show what the agent changed before it’s kept, and let the person go back to any prompt.
+description: Show what the agent changed before it’s kept, and let the person go back to before any message.
 descriptionZh: 保留改动前，先让用户看 Agent 改了什么；也能回退到任意一条消息之前。
 covers: Changed files, keep or undo, checkpoints, rewind
 coversZh: 改动的文件、保留或撤销、检查点、回退
@@ -15,7 +15,7 @@ order: 9
 
 1. The changed files, first
 2. Keep or undo each file
-3. A checkpoint at every prompt
+3. A checkpoint at every message
 4. What a rewind can’t take back
 
 </Anatomy>
@@ -26,7 +26,7 @@ order: 9
 
 - Lead with the changed files and their diffs, before the agent’s summary.
 - Let the person keep or undo each file, and all of them at once.
-- Put a checkpoint at every prompt, and say whether rewinding restores the code, the conversation or both.
+- Put a checkpoint at every message, and say whether rewinding restores the code, the conversation or both.
 - Before a rewind, list what it can’t undo: commands that ran, pushes, messages sent.
 
 </Guidelines>
@@ -46,7 +46,7 @@ The person expects a rewind to undo everything.
 </Dont>
 <Do art="review-changes-first">
 
-The person checks each file and keeps it or not.
+The changed files come before the agent’s summary.
 
 </Do>
 <Dont art="review-summary-only">

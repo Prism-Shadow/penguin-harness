@@ -56,12 +56,14 @@ export function PatternCostLimit() {
       ) : null}
       <PromptInput onSubmit={() => setSpent((s) => Math.min(limit, +(s + stepCost).toFixed(2)))}>
         <PromptInputBody>
-          <PromptInputTextarea placeholder="Send to spend one step" />
+          <PromptInputTextarea placeholder="Ask the agent…" />
         </PromptInputBody>
         <PromptInputFooter>
           <PromptInputTools />
           <span className="text-muted-foreground me-1 flex items-center gap-1.5 text-xs tabular-nums">
-            {near ? <TriangleAlertIcon role="img" aria-label="Near the limit" className="text-warning size-3.5" /> : null}
+            {near ? (
+              <TriangleAlertIcon role="img" aria-label="Near the limit" className="text-warning size-3.5" />
+            ) : null}
             <span>
               <span className={near ? "text-foreground" : undefined}>${spent.toFixed(2)}</span> / ${limit.toFixed(2)}
             </span>

@@ -21,6 +21,8 @@ Agent 写的每样东西都带着它的名字：回复、改过的文件、提�
 
 ## 状态
 
+每个状态下用户看到什么，对应驱动它的 [AG-UI 事件](https://docs.ag-ui.com/concepts/events)。
+
 | 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
 | 回复中 | `TEXT_MESSAGE_START`、`TEXT_MESSAGE_CONTENT` | 署名下的回复 | `TEXT_MESSAGE_END` |
@@ -45,12 +47,11 @@ Agent 写的每样东西都带着它的名字：回复、改过的文件、提�
 | 署名（名字，后跟弱化显示的模型） | Fixer  Claude Opus 5.5 | Fixer  Claude Opus 5.5 |
 | 工作中 | Running `npm test -- src/auth` | 正在运行 `npm test -- src/auth` |
 | 文件标记 | Agent / You | Agent / 你 |
-| 改动的文件 | Changed 3 files | 改动了 3 个文件 |
+| 改动的文件 | 3 files changed | 改动了 3 个文件 |
 | 提交尾注 | `Co-authored-by: Fixer (Claude Opus 5.5) <agent@penguin.ooo>` | 同左，不翻译 |
 | Agent 撰写 | Written by Fixer. | 由 Fixer 撰写。 |
 
 ## 参考
 
-- Claude Code，[Settings](https://code.claude.com/docs/en/settings)：`includeCoAuthoredBy` 会在提交和 PR 中加上 `Co-Authored-By` 尾注。
+- Claude Code，[Settings](https://code.claude.com/docs/en/settings)：`attribution.commit` 设置提交里的 `Co-Authored-By` 尾注，`attribution.pr` 设置 PR 描述里的署名行。
 - Visual Studio Code，[Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits)：Agent 的编辑在编辑器里保持标记，直到保留或撤销。
-- Cursor，[Cursor Blame](https://cursor.com/docs/integrations/cursor-blame)：把每一行归到 Agent 或人。
