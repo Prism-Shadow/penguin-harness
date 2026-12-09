@@ -288,9 +288,9 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 - **厂商和品牌标志来自 [Simple Icons](https://simpleicons.org)**（`simple-icons`，CC0）：模型厂商、GitHub、操作系统。不要手绘品牌标志，也不要从别的图标库取。Simple Icons 没有的品牌（比如 OpenAI）显示首字母，和 `ModelSelectorLogo` 没有标志时一样。品牌标志是内容，像头像一样，不算界面图标，所以不受「一套图标」的限制。
 
 ## 语气
-<!-- en: "Voice" sha256:3b199a43f9a3 -->
+<!-- en: "Voice" sha256:6cae21aa40bf -->
 
-- 英文界面文案和正文使用印刷引号和撇号（“Refactor auth”、don’t）；直引号只用在代码里。
+- 英文界面文案和正文使用印刷引号和撇号（“Refactor auth”、don’t）；直引号只用在代码里。文档站会在 MDX 正文和提供给 Agent 的 Markdown 里自动替换；TSX 字符串里要自己写：示例、区块或站点文件的英文字符串里出现直引号，`check-copy.mjs` 会报错。
 - 用朴素的动词和句首大写：“Allow once”、「仅本次允许」（术语表：allow）。范围选择下方的确认按钮只写“Allow”/「允许」，范围由选项来说明。站点界面也一样：“Copy page”、“On this page”。
 - 操作名称在整个流程中保持不变：点了“Archive”按钮，随后的 Toast 写“Archived”。
 - 错误信息说明发生了什么、该怎么做，不道歉。

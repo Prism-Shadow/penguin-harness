@@ -49,7 +49,7 @@ export const families: { id: string; title: L; note?: L; tokens: string[] }[] = 
   {
     id: "code",
     title: { en: "Code", zh: "代码" },
-    note: { en: "The code block's surface and syntax colors, each at least 4.5:1 on the block.", zh: "代码块的底色和语法色，每种在底色上的对比度都不低于 4.5:1。" },
+    note: { en: "The code block’s surface and syntax colors, each at least 4.5:1 on the block.", zh: "代码块的底色和语法色，每种在底色上的对比度都不低于 4.5:1。" },
     tokens: ["code", "code-highlight", "code-foreground", "code-keyword", "code-string", "code-comment", "code-tag", "code-constant", "code-inserted", "code-deleted", "code-warning"],
   },
 ]

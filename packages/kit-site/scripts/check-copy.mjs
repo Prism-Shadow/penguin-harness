@@ -7,8 +7,10 @@
  *   node scripts/check-copy.mjs --json             every finding as JSON
  *   node scripts/check-copy.mjs --update-baseline  write today's blocking violations to the baseline
  *
- * Blocking: 37 (a tooltip, title or aria-label equal to the element's visible text) and 38 (a
- * description, lead or hint that opens "This page…", "Manage your…", "Welcome…", 本页、管理你的、欢迎…).
+ * Blocking: 37 (a tooltip, title or aria-label equal to the element's visible text), 38 (a
+ * description, lead or hint that opens "This page…", "Manage your…", "Welcome…", 本页、管理你的、欢迎…),
+ * 42 (a page for people that reads as a spec) and 43 (a straight apostrophe or quote in an English UI
+ * string of a demo, block or site file: DESIGN.md §Voice asks for ’ “ ”; straight marks are for code).
  * Warnings, printed with counts: 36 (a description that echoes its title), 39 (length budget per
  * kind), 40 (more than half the cards in a file carry a description), 41 (the same description on
  * sibling cards or charts).
@@ -52,7 +54,7 @@ const asJson = args.includes("--json")
 const update = args.includes("--update-baseline")
 
 const zhMap = JSON.parse(fs.readFileSync(path.join(site, "src/examples/zh.json"), "utf8"))
-const BLOCKING = new Set(["37", "38", "42"])
+const BLOCKING = new Set(["37", "38", "42", "43"])
 const NAMES = {
   36: "description echoes its title",
   37: "tooltip, title or aria-label repeats the visible text",
@@ -61,6 +63,7 @@ const NAMES = {
   40: "description on most cards in a file",
   41: "same description on sibling cards",
   42: "a page for people reads as a spec",
+  43: "straight quote or apostrophe in an English UI string",
 }
 
 const rel = (f) => path.relative(repo, f)
@@ -558,6 +561,36 @@ for (const dir of ["content/components", "content/docs", "content/patterns", "co
   for (const f of ls(path.join(src, dir), /\.mdx$/))
     for (const v of checkPageBody(f)) report("42", f, v.line, v.lang, v.text, v.detail)
 
+// ---- 43: typographic quotes in English UI strings (DESIGN.md §Voice) -----------------------------
+// Every string literal, template and JSX text in the demos, blocks and site files that reads as
+// English prose: an apostrophe inside a word (don't) or a quoted phrase ("Close"). Not code: a string
+// with code punctuation in it ({ } < > = ; ( ) or a backtick), a token joined by _ or / or a
+// command-line flag (terminal output, a model id), a className, a URL or path, an import, or any
+// string with Chinese in it.
+const NOT_UI_ATTRS = new Set(["className", "class", "href", "src", "d", "viewBox", "id", "key", "name", "type", "value", "defaultValue", "language", "lang", "code", "pattern"])
+const STRAIGHT = /[A-Za-z]'[A-Za-z]|(^|[\s(])"[A-Za-z][^"]*"/
+function straightQuotes(file) {
+  const { sf } = parse(file)
+  const out = []
+  const visit = (node) => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return
+    if (ts.isJsxAttribute(node) && NOT_UI_ATTRS.has(node.name.getText(sf))) return
+    let text = null
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) text = node.text
+    else if (ts.isTemplateExpression(node)) text = [node.head.text, ...node.templateSpans.map((t) => t.literal.text)].join(" ")
+    else if (ts.isJsxText(node)) text = node.getText(sf)
+    if (text != null) {
+      const prose = /[A-Za-z]{2,} [A-Za-z]/.test(text) && !/[{}<>=;()`\\]|\n|https?:|^\.?\/|\w[_/]\w|\s--?[a-z]/.test(text) && !/[\u3400-\u9fff]/.test(text)
+      if (prose && STRAIGHT.test(decode(text))) out.push({ line: lineOf(sf, node), text: text.trim() })
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sf)
+  return out
+}
+for (const dir of ["examples", "blocks", "site"])
+  for (const f of ls(path.join(src, dir), /\.tsx?$/)) for (const v of straightQuotes(f)) report("43", f, v.line, "en", v.text, "use ’ “ ” in prose")
+
 // The kit's default strings: no opener (38).
 const kitProvider = path.join(kit, "src/components/kit-provider.tsx")
 for (const lang of ["en", "zh"]) {
@@ -632,7 +665,7 @@ if (update) {
   const entries = blocking.map((f) => ({ check: f.check, file: f.file, lang: f.lang, text: f.text })).sort((a, b) => baseKey(a).localeCompare(baseKey(b)))
   const body = {
     $comment:
-      "Blocking copy violations (checks 37, 38, 42) tolerated until the cleanup in docs/ui-rewrite/copy-cleanup.md. Only shrink it: node scripts/check-copy.mjs --update-baseline.",
+      "Blocking copy violations (checks 37, 38, 42, 43) tolerated until the cleanup in docs/ui-rewrite/copy-cleanup.md. Only shrink it: node scripts/check-copy.mjs --update-baseline.",
     entries,
   }
   fs.writeFileSync(baselineFile, `${JSON.stringify(body, null, 2)}\n`)
@@ -661,7 +694,7 @@ for (const id of ["36", "39", "40", "41"]) {
   console.log(`  warning ${id} ${NAMES[id]}: ${list.length} (en ${by("en")}, zh ${by("zh")})`)
   for (const f of verbose ? list : []) console.log(`    ${f.file}:${f.line} [${f.lang}] ${JSON.stringify(short(f.text))}: ${f.detail}`)
 }
-for (const id of ["37", "38", "42"]) console.log(`  blocking ${id} ${NAMES[id]}: ${counts[id] ?? 0} (${blocking.filter((f) => f.check === id && baseSet.has(baseKey(f))).length} in the baseline)`)
+for (const id of ["37", "38", "42", "43"]) console.log(`  blocking ${id} ${NAMES[id]}: ${counts[id] ?? 0} (${blocking.filter((f) => f.check === id && baseSet.has(baseKey(f))).length} in the baseline)`)
 if (!verbose) console.log("  (--verbose lists every finding)")
 for (const s of stale) console.log(`  stale baseline entry, fixed already (drop it with --update-baseline): ${s.check} ${s.file} [${s.lang}] ${JSON.stringify(s.text)}`)
 for (const f of fresh) console.error(`${f.file}:${f.line} [${f.lang}] ${f.check} ${NAMES[f.check]}: ${JSON.stringify(short(f.text))} (${f.detail})`)
