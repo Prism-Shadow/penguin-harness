@@ -28,4 +28,4 @@ The design language itself lives in [`packages/kit/DESIGN.md`](../../packages/ki
 - **Review on real screenshots.** A reviewer opens the rendered page in a real browser (Playwright Chromium, and the Electron shell for desktop-only surfaces), looks at the PNGs, and reports what it sees. A code-only review does not count.
 - **Atomic commits, pushed as they land.** One component, one fix or one doc per commit.
 - **One API.** A component that shadcn/ui has keeps shadcn/ui's name, parts and props. See api-spec.md.
-- **Our own look.** Structure and API come from shadcn/ui and LobeHub UI; the visual language does not.
+- **shadcn/ui craft, our brand.** Structure and API come from shadcn/ui and LobeHub UI. The visual quality bar is ui.shadcn.com: type scale, spacing, radius, borders, surfaces, dark mode and restraint with color are measured against it side by side. What stays ours is the brand: the logo and a brand color used sparingly. Decorative colored rules and stripes are not part of the brand.
