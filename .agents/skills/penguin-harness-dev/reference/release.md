@@ -125,8 +125,10 @@ The Apple-signed and notarized macOS build is the longest job in both runs that 
 twice per release: once on the `release/<version>` push (`desktop-build.yml`), once from the tag
 (`release.yml`). 0.2.20's tag run spent 75 minutes in it; 0.2.21's spent 78, inside a 4 h 54 min
 run — validate about 1 h 15 min, `Publish npm packages` 14 min, the signed macOS build 78 min, the
-`release` job 14 min, then the Docker image 80 min, which starts only after `release`. Plan the day
-around those two waits:
+`release` job 14 min, then the Docker image 80 min. What users wait for is the installers: the
+Release page, with every installer on it, appears when the `release` job ends (about 3 h 20 min
+into 0.2.21's run). The Docker image builds after that and delays nothing a desktop user sees, so
+its length is not worth optimising. Plan the day around the two signed builds:
 
 - **Before branching, check what the tag will need.** `node scripts/check-publishable.mjs
   --registry --strict` passes (no npm name the release has never published), `npm view
