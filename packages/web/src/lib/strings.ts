@@ -4122,12 +4122,18 @@ export const zh = {
       ahead: (version: string) =>
         cjk`插件库为 ${version}，这个 Agent 上的副本比它新：副本在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上 ${version}。`,
     },
+    /** A copy newer than the library's that recorded its own npm version: the move back, in plugin versions. */
+    statusHintAheadOf: (installed: string, library: string) =>
+      cjk`这个 Agent 上的副本为 ${installed}，比插件库的 ${library} 新：装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」改用插件库的版本（${installed}\u00a0→\u00a0${library}）。`,
     /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
     useLibraryVersion: "改用插件库版本",
     useLibraryConfirmTitle: (plugin: string) => cjk`改用插件库里的 ${plugin}`,
     /** The version the reinstall brings, as the plugin's own (npm) version. */
     useLibraryConfirmVersion: (plugin: string, version: string) =>
       cjk`将用插件库中的 ${plugin} ${version} 替换这个 Agent 上较新的副本。`,
+    /** The same, for a copy that recorded its own npm version: the move it makes (kept on one line). */
+    useLibraryConfirmChange: (plugin: string, installed: string, library: string) =>
+      cjk`将用插件库中的版本替换这个 Agent 上的 ${plugin}：${installed}\u00a0→\u00a0${library}。`,
     useLibraryConfirmWarning: (plugin: string) =>
       cjk`这会用插件库里的 ${plugin} 覆盖这个 Agent 上较新的副本，替换其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
     /** The parts the uninstall confirmation lists, one per line. */

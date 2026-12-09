@@ -107,6 +107,7 @@ export function toSkillItem(
       ? { icon: iconRef(iconRoute, skill.icon) }
       : {}),
     version: skill.version,
+    ...(skill.pluginVersion !== undefined ? { pluginVersion: skill.pluginVersion } : {}),
   };
 }
 
@@ -126,6 +127,7 @@ export function toHookItem(hook: HookManifest & { icon?: IconImage }, iconRoute:
     description: hook.description,
     ...(hook.description_zh !== undefined ? { descriptionZh: hook.description_zh } : {}),
     version: hook.version,
+    ...(hook.plugin_version !== undefined ? { pluginVersion: hook.plugin_version } : {}),
     events: hookEvents(hook),
     ...(hook.icon !== undefined ? { icon: iconRef(iconRoute, hook.icon) } : {}),
   };
@@ -173,6 +175,7 @@ export function toAgentMcpServerItem(server: InstalledMcpServer): AgentMcpServer
     transport: mcpTransport(entry.config),
     target: mcpTarget(entry.config),
     ...(entry.plugin !== undefined ? { plugin: entry.plugin } : {}),
+    ...(entry.pluginVersion !== undefined ? { pluginVersion: entry.pluginVersion } : {}),
     missingKeys: server.missingKeys,
     signIn: server.signIn,
   };

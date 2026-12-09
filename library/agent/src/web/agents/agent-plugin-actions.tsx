@@ -56,6 +56,7 @@ import {
   PackageUpdateDialog,
   PackageUpdate,
 } from "@prismshadow/penguin-web/internal-hub";
+import { aheadVersionChange } from "./agent-plugin-version";
 /** What a plugin is called on this page: the library's display name, else its name. */
 export function agentPluginTitle(entry: AgentPluginGroup, locale: "zh" | "en"): string {
   return entry.plugin === null
@@ -233,6 +234,7 @@ export function useAgentPluginActions({
   const entry = pending?.entry;
   const plugin = entry?.plugin ?? null;
   const title = entry === undefined ? "" : agentPluginTitle(entry, locale);
+  const aheadChange = entry === undefined ? null : aheadVersionChange(entry);
 
   const modals = (
     <>
@@ -286,10 +288,13 @@ export function useAgentPluginActions({
           onConfirm={() => void runInstall(pending.entry, "update")}
         >
           <div className="space-y-3">
-            {/* A copy newer than the library's is told in plugin versions, never the parts' dated ones. */}
+            {/* A copy newer than the library's is told in plugin versions, never the parts' dated
+                ones: the move back where the copy recorded its own, else the version it brings. */}
             {pending.entry.status === "ahead" && pending.entry.libraryVersion !== null && (
               <p className="text-sm">
-                {S.agentPlugins.useLibraryConfirmVersion(title, pending.entry.libraryVersion)}
+                {aheadChange !== null
+                  ? S.agentPlugins.useLibraryConfirmChange(title, aheadChange.from, aheadChange.to)
+                  : S.agentPlugins.useLibraryConfirmVersion(title, pending.entry.libraryVersion)}
               </p>
             )}
             <p className="text-sm text-fg-muted">

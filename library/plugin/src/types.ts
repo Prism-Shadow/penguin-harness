@@ -22,6 +22,8 @@ export interface AgentMcpServerItem {
   target: string;
   /** The plugin that installed it; absent for an entry the user added. */
   plugin?: string;
+  /** That plugin's npm version when it installed the entry (display only); absent for an entry the user added, one written before the field, and from an older server. */
+  pluginVersion?: string;
   /** `${KEY}` references of its config that the Agent's vault does not hold (names only); empty = nothing to set up. */
   missingKeys: string[];
   /** It needs an OAuth sign-in, which this version cannot do: skipped at connect time. */
@@ -39,6 +41,8 @@ export interface HookItem {
   descriptionZh?: string;
   /** Version (`YYYY.MM.DD.N`; a copy installed before that spelling still carries `YYYY-MM-DD.N`); an empty string when the manifest carries none. */
   version: string;
+  /** The npm version of the plugin the package was installed from (hooks.json `plugin_version`, display only); absent on a copy installed before the field, one written by hand, and from an older server. */
+  pluginVersion?: string;
   /** The hook points the package answers at, e.g. `["stop"]`. */
   events: string[];
   /** The plugin's icon, written beside the manifest at install time and served at `GET …/agents/:a/hooks/:name/icon`; absent when there is none (the frontend draws the hook glyph). */
@@ -760,6 +764,8 @@ export interface SkillMetadataItem {
   icon?: IconRef;
   /** The skill's own dated version (`YYYY.MM.DD.N`, frontmatter version; a copy installed before that spelling still carries `YYYY-MM-DD.N`); an empty string when the frontmatter carries none or a malformed one. */
   version: string;
+  /** The npm version of the plugin the skill came with (frontmatter `plugin_version`, display only); absent on a copy installed before the field, a skill the user wrote, and from an older server. */
+  pluginVersion?: string;
 }
 
 /** A quick start: a prompt pre-filled into a new-chat draft — never sent by the page. */
@@ -1143,7 +1149,8 @@ export interface PluginInstallRequest {
 }
 
 export interface AgentPluginsInstallResponse {
-  workbenches?: Array<{ name: string; plugin: string; version: string }>;
+  /** Each plugin workbench's install receipt; `pluginVersion` is the plugin's npm version it recorded (absent before the field). */
+  workbenches?: Array<{ name: string; plugin: string; version: string; pluginVersion?: string }>;
   skills: SkillMetadataItem[];
   hooks: HookItem[];
   /** The Agent's MCP servers after the install (a plugin's servers join its `tools.mcpServers`). A server name the Agent already has from someone else is 409 `mcp_server_name_taken`, nothing installed. */

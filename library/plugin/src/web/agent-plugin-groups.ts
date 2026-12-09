@@ -28,6 +28,10 @@
  * and then it names the parts it lacks. A library plugin the Agent carries nothing of is
  * available, when it ships anything an Agent can carry at all (`agentInstallable`): a package of
  * server modules alone is no plugin of an Agent's.
+ *
+ * The Agent's own npm version of a plugin is read from its parts too: an install from 2026-12-08
+ * on writes the plugin's npm version into each part's record (`pluginVersion` on the listing).
+ * The parts that carry one must agree; a copy installed earlier, or parts at odds, has none.
  */
 import type { PluginUpdateRef } from "@prismshadow/penguin-library-agent/types";
 import type {
@@ -84,6 +88,12 @@ export interface AgentPluginGroup {
    * content version the server named where the entry has none. Null for every other status.
    */
   libraryVersion: string | null;
+  /**
+   * The npm version of the Agent's copy, as its parts recorded it at install — the value every
+   * part carrying one agrees on. Null when none carries one (installed before the record, or by
+   * an older server) or they disagree; always null for an available plugin.
+   */
+  installedVersion: string | null;
 }
 
 export interface AgentPluginGroups {
@@ -125,6 +135,23 @@ function missingParts(plugin: PluginItem, installs: AgentInstalls): MissingParts
   };
 }
 
+/**
+ * The npm version the parts recorded at install: the one value all parts carrying it agree on;
+ * null when none carries it or two disagree. A part without it (installed earlier, or the user's
+ * own Skill of the same name) says nothing.
+ */
+function recordedVersion(parts: AgentParts, receipts: ReadonlyMap<string, string>): string | null {
+  const versions = new Set(
+    [
+      ...parts.skills.map((s) => s.pluginVersion),
+      ...parts.hooks.map((h) => h.pluginVersion),
+      ...parts.mcpServers.map((m) => m.pluginVersion),
+      ...parts.workbenches.map((w) => receipts.get(w.id)),
+    ].filter((v): v is string => v !== undefined && v !== ""),
+  );
+  return versions.size === 1 ? [...versions][0]! : null;
+}
+
 /** Name order, as the Plugins page sorts its cards. */
 const byName = (a: AgentPluginGroup, b: AgentPluginGroup) =>
   a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
@@ -158,6 +185,10 @@ export function agentPluginGroups(
     }
   }
   const receipts = new Map((installed.workbenches ?? []).map((w) => [w.name, w.plugin]));
+  const receiptVersions = new Map<string, string>();
+  for (const w of installed.workbenches ?? []) {
+    if (w.pluginVersion !== undefined) receiptVersions.set(w.name, w.pluginVersion);
+  }
 
   const parts = new Map<string, AgentParts>();
   const own = noParts();
@@ -188,11 +219,13 @@ export function agentPluginGroups(
   const installs = installsOf(installed);
   const carried = (name: string): AgentPluginGroup => {
     const entry = entries.get(name);
+    const carriedParts = parts.get(name)!;
     const group = {
       name,
-      parts: parts.get(name)!,
+      parts: carriedParts,
       missing: nothingMissing(),
       libraryVersion: null,
+      installedVersion: recordedVersion(carriedParts, receiptVersions),
     };
     if (entry === undefined) {
       return { ...group, plugin: null, category: null, status: "not-in-library" };
@@ -238,6 +271,7 @@ export function agentPluginGroups(
       missing: nothingMissing(),
       status: "available",
       libraryVersion: null,
+      installedVersion: null,
     }));
   return {
     groups: [...parts.keys()].map(carried).sort(byName),

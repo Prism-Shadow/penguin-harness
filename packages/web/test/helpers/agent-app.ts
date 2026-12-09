@@ -31,7 +31,8 @@
  *
  * It answers the plugin library too: this server's (`library`) and each machine's own, and an
  * install on an Agent takes the named plugins' Skills from the library of the server that holds
- * the Agent, refusing a plugin that library does not have ({@link AgentServer.skillsOn}). An Agent
+ * the Agent, refusing a plugin that library does not have ({@link AgentServer.skillsOn}); like a
+ * real install from 2026-12-08 on, every part it writes records the plugin's npm version. An Agent
  * created on this server joins its list under the name it was given, carrying the Skills of the
  * plugins it was created with; a plugin this server's library lacks refuses the create. How the
  * library's server modules stand on this server (`modules`) rides along on every answer of an
@@ -383,8 +384,8 @@ export function agentServer(
       skills?: SkillMetadataItem[];
       hooks?: HookItem[];
       mcpServers?: AgentMcpServerItem[];
-      /** Each workbench's install receipt: the plugin that installed it. */
-      receipts?: Array<{ name: string; plugin: string; version: string }>;
+      /** Each workbench's install receipt: the plugin that installed it (and its npm version, from an install that recorded it). */
+      receipts?: Array<{ name: string; plugin: string; version: string; pluginVersion?: string }>;
     };
     /** Parts a plugin uninstall leaves in place and reports as failed. */
     uninstallFailures?: NonNullable<PluginUninstallResponse["failed"]>;
@@ -802,6 +803,15 @@ export function agentServer(
           .filter((p) => names.includes(p.name))
           .flatMap((p) => p.skills.map((skill) => skill.name));
         installs.set(key, [...new Set([...(installs.get(key) ?? []), ...skills])]);
+        // As a real install does: every part it writes records the plugin's npm version.
+        for (const plugin of library.filter((p) => names.includes(p.name))) {
+          const recorded = plugin.version ? { pluginVersion: plugin.version } : {};
+          const ships = (skill: string) => plugin.skills.some((k) => k.name === skill);
+          partSkills = partSkills.map((s) => (ships(s.name) ? { ...s, ...recorded } : s));
+          partHooks = partHooks.map((h) => (h.name === plugin.name ? { ...h, ...recorded } : h));
+          partMcp = partMcp.map((m) => (m.plugin === plugin.name ? { ...m, ...recorded } : m));
+          receipts = receipts.map((r) => (r.plugin === plugin.name ? { ...r, ...recorded } : r));
+        }
         if (request.machine === null) {
           const agentId = decodeURIComponent(pluginsPath[1]!);
           for (const plugin of library.filter((p) => names.includes(p.name)))
@@ -827,13 +837,23 @@ export function agentServer(
         libraryOf(request.machine)
           .flatMap((p) => p.skills)
           .find((skill) => skill.name === name)?.version ?? "";
+      /** The npm version an install of the plugin shipping Skill `name` recorded on it. */
+      const recordedOn = (name: string) => {
+        const owner = libraryOf(request.machine).find((p) => p.skills.some((k) => k.name === name));
+        return owner?.version ? { pluginVersion: owner.version } : {};
+      };
       const installed = (installs.get(key) ?? []).filter(
         (name) => !partSkills.some((skill) => skill.name === name),
       );
       return json({
         skills: [
           ...partSkills,
-          ...installed.map((name) => ({ name, description: "", version: version(name) })),
+          ...installed.map((name) => ({
+            name,
+            description: "",
+            version: version(name),
+            ...recordedOn(name),
+          })),
         ],
         hooks: partHooks,
         mcpServers: partMcp,

@@ -3935,12 +3935,18 @@ export const en: Strings = {
       ahead: (version: string) =>
         `Library has ${version}, and this agent's copy is newer: it was changed on this agent, or an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to install ${version}.`,
     },
+    /** A copy newer than the library's that recorded its own npm version: the move back, in plugin versions. */
+    statusHintAheadOf: (installed: string, library: string) =>
+      `This agent's copy is ${installed}, newer than the plugin library's ${library}: an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to go ${installed}\u00a0→\u00a0${library}.`,
     /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
     useLibraryVersion: "Use library version",
     useLibraryConfirmTitle: (plugin: string) => `Use the library's version of ${plugin}`,
     /** The version the reinstall brings, as the plugin's own (npm) version. */
     useLibraryConfirmVersion: (plugin: string, version: string) =>
       `Replaces this agent's newer copy of ${plugin} with ${version} from the plugin library.`,
+    /** The same, for a copy that recorded its own npm version: the move it makes (kept on one line). */
+    useLibraryConfirmChange: (plugin: string, installed: string, library: string) =>
+      `Replaces this agent's copy of ${plugin} with the plugin library's: ${installed}\u00a0→\u00a0${library}.`,
     useLibraryConfirmWarning: (plugin: string) =>
       `This installs the library's copy of ${plugin} over this agent's newer one, replacing its installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
     /** The parts the uninstall confirmation lists, one per line. */

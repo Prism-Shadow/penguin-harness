@@ -22,6 +22,9 @@ describe("Chinese text around an interpolated name", () => {
     expect(zh.agentPlugins.useLibraryConfirmVersion("LlamaFactory", "0.2.0")).toBe(
       "将用插件库中的 LlamaFactory 0.2.0 替换这个 Agent 上较新的副本。",
     );
+    expect(zh.agentPlugins.useLibraryConfirmChange("LlamaFactory", "0.3.0", "0.2.0")).toBe(
+      "将用插件库中的版本替换这个 Agent 上的 LlamaFactory：0.3.0\u00a0→\u00a00.2.0。",
+    );
   });
 
   it("runs a Chinese name into the Chinese around it", () => {
@@ -34,6 +37,9 @@ describe("Chinese text around an interpolated name", () => {
     );
     expect(zh.agentPlugins.useLibraryConfirmWarning("默认自进化工具包")).toContain(
       "这会用插件库里的默认自进化工具包覆盖这个 Agent 上较新的副本",
+    );
+    expect(zh.agentPlugins.useLibraryConfirmChange("默认自进化工具包", "0.3.0", "0.2.0")).toBe(
+      "将用插件库中的版本替换这个 Agent 上的默认自进化工具包：0.3.0\u00a0→\u00a00.2.0。",
     );
   });
 

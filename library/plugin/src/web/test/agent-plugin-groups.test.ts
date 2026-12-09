@@ -14,6 +14,10 @@
  *   every part reads "installed". "update" and "ahead" carry the library's version, what
  *   reinstalling brings: its npm version as the row shows it, or the content version the server
  *   named when the library entry has none; the others carry none.
+ * - Given parts that recorded the plugin's npm version at install, the plugin carries it as the
+ *   Agent's own version — gone from the library too; a part without one (installed before the
+ *   record, or the user's own Skill of the same name) says nothing; parts at odds, or none
+ *   recorded, leave it unknown, and an available plugin has none.
  * - Given a plugin missing one Skill, it names that Skill as missing and nothing else.
  * - Given a library plugin the Agent carries nothing of, it is available under the category its
  *   group gave it; a package of server modules alone is not.
@@ -171,6 +175,42 @@ describe("an Agent's parts by plugin", () => {
       );
       expect(groups[0]!.libraryVersion).toBe("0.2.0");
     }
+  });
+
+  it("reads the Agent's own npm version from what its parts recorded at install", () => {
+    const at = <T extends object>(part: T, pluginVersion: string): T => ({
+      ...part,
+      pluginVersion,
+    });
+    const recorded = (version: string) =>
+      installed({
+        skills: [at(skill("chart"), version), at(skill("plot"), version), skill("notes")],
+        hooks: [at(hook("charts"), version), hook("mine")],
+        mcpServers: [at(mcp("chart-api", "charts"), version), mcp("my-api")],
+        workbenches: [{ name: "board", plugin: "charts", version: "1", pluginVersion: version }],
+      });
+    const versionOf = (lists: AgentPluginsInstallResponse, library = lib(["visual", [CHARTS]])) => {
+      const { groups, available } = agentPluginGroups(library, lists, [workbench("board")], []);
+      return [groups[0]!.installedVersion, available.map((g) => g.installedVersion)];
+    };
+    expect(versionOf(recorded("0.3.0"))).toEqual(["0.3.0", []]);
+    // Gone from the library, the copy still names the version its records hold.
+    expect(versionOf(recorded("0.3.0"), [])).toEqual(["0.3.0", []]);
+    // One part installed before the record says nothing; the others still agree.
+    expect(
+      versionOf({ ...recorded("0.3.0"), skills: [at(skill("chart"), "0.3.0"), skill("plot")] }),
+    ).toEqual(["0.3.0", []]);
+    // Installed before the record: nothing to name.
+    expect(versionOf(installed())).toEqual([null, []]);
+    // Parts at odds: no one version is the copy's.
+    expect(
+      versionOf({ ...recorded("0.3.0"), hooks: [at(hook("charts"), "0.2.0"), hook("mine")] }),
+    ).toEqual([null, []]);
+    // An available plugin carries nothing, so no version of its own.
+    expect(versionOf(recorded("0.3.0"), lib(["visual", [CHARTS, NOTES_KIT]]))).toEqual([
+      "0.3.0",
+      [null],
+    ]);
   });
 
   it("names the one Skill a plugin is missing, and nothing else", () => {
