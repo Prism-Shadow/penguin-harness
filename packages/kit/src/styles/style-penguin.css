@@ -2615,15 +2615,16 @@
   }
 
   .pk-context-figures {
-    @apply text-xs text-muted-foreground;
+    @apply text-sm text-muted-foreground;
   }
 
   .pk-context-progress {
     @apply data-[tone=warning]:**:data-[slot=progress-indicator]:bg-warning data-[tone=destructive]:**:data-[slot=progress-indicator]:bg-destructive;
   }
 
+  /* The breakdown reads at 14px with 8px between rows, as AI Elements' context card. */
   .pk-context-content-body {
-    @apply gap-1.5 border-t px-3 py-2.5 text-xs text-muted-foreground;
+    @apply gap-2 border-t px-3 py-2.5 text-sm text-muted-foreground;
   }
 
   .pk-context-item-value {
@@ -2631,7 +2632,7 @@
   }
 
   .pk-context-content-footer {
-    @apply border-t bg-muted/50 px-3 py-2 text-xs text-muted-foreground;
+    @apply border-t bg-muted/50 px-3 py-2 text-sm text-muted-foreground;
   }
 
   /* MARK: Reasoning */
