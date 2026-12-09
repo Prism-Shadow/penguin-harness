@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:77c2b9a33ca8 */}
+{/* en: sha256:99370da82ad1 */}
 
 <ComponentPreview
   name="message-scroller-demo"
@@ -271,7 +271,7 @@ const MotionMessageScrollerItem = motion.create(MessageScrollerItem)
 
 ### 跳到消息 \{#jumping-to-messages\}
 
-搜索结果、永久链接或大纲用 `useMessageScroller`。它在 provider 内的任何组件里都能用，即使在外框之外。
+搜索结果、永久链接或大纲用 `useMessageScroller`。它在 `MessageScrollerProvider` 内的任何组件里都能用，即使在外框之外。
 
 ```tsx
 import { useMessageScroller } from "@prismshadow/penguin-kit"
@@ -329,7 +329,7 @@ const { start, end } = useMessageScrollerScrollable()
   previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
-`!end` 表示读者在底部，`!start` 表示在顶部。provider 内的任何组件都能读取它。
+`!end` 表示读者在底部，`!start` 表示在顶部。`MessageScrollerProvider` 内的任何组件都能读取它。
 
 <ComponentPreview
   name="message-scroller-state"

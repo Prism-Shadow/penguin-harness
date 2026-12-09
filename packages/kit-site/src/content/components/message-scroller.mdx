@@ -269,7 +269,7 @@ Animate only transform and opacity; height, margin or padding fight the scroller
 
 ### Jumping to Messages
 
-Use `useMessageScroller` for search results, permalinks or an outline. It works in any component inside the provider, even outside the frame.
+Use `useMessageScroller` for search results, permalinks or an outline. It works in any component inside `MessageScrollerProvider`, even outside the frame.
 
 ```tsx
 import { useMessageScroller } from "@prismshadow/penguin-kit"
@@ -327,7 +327,7 @@ const { start, end } = useMessageScrollerScrollable()
   previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
-`!end` means the reader is at the bottom, and `!start` means they are at the top. Any component inside the provider can read it.
+`!end` means the reader is at the bottom, and `!start` means they are at the top. Any component inside `MessageScrollerProvider` can read it.
 
 <ComponentPreview
   name="message-scroller-state"

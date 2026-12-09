@@ -399,8 +399,6 @@ NativeSelect
 
 #### With Groups
 
-Use `NativeSelectOptGroup` to organize options into categories.
-
 ```text
 NativeSelect
 ├── NativeSelectOptGroup
