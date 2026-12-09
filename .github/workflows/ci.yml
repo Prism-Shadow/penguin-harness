@@ -1,7 +1,8 @@
 # CI selects changed packages and their dependents with pnpm.
-# Release calls the same workflow with full=true at the exact release ref, and the nightly
-# workflow calls it the same way against the latest default branch: together with the push runs
-# on main they are the cross-OS floor that pull requests refine (see the plan's summary).
+# Pull requests and pushes to main test on Linux alone. macOS and Windows run where a run asks for
+# them with platforms=all: the nightly workflow against the latest default branch, the release at
+# its exact ref, the ci:full label, and a manual run on a branch (scripts/ci-plan.mjs,
+# crossOSRequested).
 name: CI
 
 on:
@@ -12,12 +13,19 @@ on:
     # Adding the ci:full label is handled by ci-full-label.yml so unrelated PR labels never
     # cancel or restart an active CI run.
     types: [opened, synchronize, reopened]
+  # A maintainer's manual run, on a branch too: `gh workflow run ci.yml --ref <branch>` tests a
+  # pull request's platform-specific change on macOS and Windows before it merges.
   workflow_dispatch:
     inputs:
       full:
-        description: "Run the complete cross-platform validation"
+        description: "Validate the whole workspace, not only the changed packages"
         type: boolean
         default: true
+      platforms:
+        description: "Runners to test on: all (Linux, macOS, Windows) or linux"
+        type: choice
+        options: [all, linux]
+        default: all
   workflow_call:
     inputs:
       ref:
@@ -27,6 +35,12 @@ on:
       full:
         type: boolean
         default: true
+      # The callers (release, nightly, the ci:full label) are full validations, and a release
+      # that forgot the input must not ship untested on macOS and Windows: all by default.
+      platforms:
+        description: "Runners to test on: all (Linux, macOS, Windows) or linux"
+        type: string
+        default: all
     secrets:
       DEEPSEEK_API_KEY:
         required: false
@@ -49,6 +63,7 @@ jobs:
       linux: ${{ steps.plan.outputs.linux }}
       macos: ${{ steps.plan.outputs.macos }}
       windows: ${{ steps.plan.outputs.windows }}
+      windows_installer: ${{ steps.plan.outputs.windows_installer }}
       typecheck: ${{ steps.plan.outputs.typecheck }}
       typecheck_build: ${{ steps.plan.outputs.typecheck_build }}
       typecheck_command: ${{ steps.plan.outputs.typecheck_command }}
@@ -93,9 +108,10 @@ jobs:
           CI_BASE: ${{ steps.base.outcome == 'success' && steps.base.outputs.base || '' }}
           # The ci:full label forces a full run the way the dispatch input does.
           CI_FULL: ${{ inputs.full || contains(github.event.pull_request.labels.*.name, 'ci:full') }}
-          # Pull requests keep macOS and Windows for OS-sensitive input alone; pushes run affected
-          # cross-OS checks, while releases and the nightly workflow run full cross-OS coverage.
+          # Pull requests and pushes test on Linux alone; macOS and Windows run on the schedule or
+          # when the run asks for them (platforms=all). The planner decides from these two.
           CI_EVENT: ${{ github.event_name }}
+          CI_PLATFORMS: ${{ inputs.platforms }}
         run: |
           if [ -n "${{ inputs.ref }}" ]; then
             mv .ci-workflow-scripts "$RUNNER_TEMP/ci-workflow-scripts"
@@ -437,6 +453,7 @@ jobs:
   # the same module lookup, on the same runtime, that the packaged app's server performs.
   # A macOS terminal regression that once shipped as a silently empty panel fails here.
   # Browser/site suites run here only in full mode; native packages keep platform coverage.
+  # Only runs that ask for every platform (nightly, release, ci:full, a manual run) reach here.
   test-macos:
     needs: plan
     if: needs.plan.outputs.macos_tests == 'true'
@@ -524,10 +541,10 @@ jobs:
 
   # The Windows installer checks, in their own job rather than riding a test shard: they add
   # ~20s and have nothing to do with the suite they were attached to, which happened to be
-  # the longest one in the run.
+  # the longest one in the run. Selected like installer-e2e, on runs that ask for every platform.
   installer-windows:
     needs: plan
-    if: needs.plan.outputs.installer == 'true'
+    if: needs.plan.outputs.windows_installer == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -567,7 +584,8 @@ jobs:
   # electron-builder `--dir` (an unpacked app directory including the Electron runtime,
   # not an installer): a runtime is meant to be dropped in and hot-updated, not distributed
   # through an installer channel — signed installers stay in desktop-build.yml. Unsigned
-  # by design.
+  # by design. Pull requests and pushes build the Linux leg; runs that ask for every platform
+  # build all three (the plan's runtime_matrix).
   runtime:
     needs: plan
     if: needs.plan.outputs.runtime == 'true'
@@ -622,7 +640,7 @@ jobs:
       # postinst links /usr/bin/penguin, the other forms do it from the shell at launch — and
       # every route runs <app>/bin/penguin against <app>/dist/penguin.js
       # inside this tree. Nothing else in the build fails if those stop being packed, so the
-      # tree gets checked here, on all three platforms, where it already exists.
+      # tree gets checked here, on every platform the run builds, where it already exists.
       - name: Windows desktop program directory contract
         if: runner.os == 'Windows'
         shell: pwsh

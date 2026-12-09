@@ -7,9 +7,12 @@ suite on another machine when the user asks for that.
 
 ## Known platform failures that are not your diff
 
-The Windows job, `test-windows`, runs the affected unit suites (no `format:check`, typecheck or
-e2e); `installer-windows` runs `scripts/test-installer.ps1` on its own. Two failures there are
-known: a bare `Failed` worker crash, and an `environment.test.ts` truncation-timing assertion —
+macOS and Windows run only where a CI run asks for every platform — the nightly workflow, the
+release's validation, the `ci:full` label, or `gh workflow run ci.yml --ref <branch> -f
+platforms=all` — never on a pull request's or a push's own CI, so a platform failure usually
+surfaces in a nightly run, a day after the change that caused it. The Windows job,
+`test-windows`, runs the unit suites (no `format:check`, typecheck or e2e); `installer-windows`
+runs `scripts/test-installer.ps1` on its own. Two failures there are known: a bare `Failed` worker crash, and an `environment.test.ts` truncation-timing assertion —
 rerun before debugging. An `EBUSY` on removing a directory that is some child process's cwd is
 real, not a flake.
 
