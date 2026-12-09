@@ -28,9 +28,10 @@ export function DocsNav() {
   const { lang } = usePrefs()
   const t = strings[lang]
   return (
-    <nav aria-label={t.docsNav} className="flex flex-col gap-4">
+    // ui.shadcn.com's groups: a 32px label row (h-8) and 24px between groups.
+    <nav aria-label={t.docsNav} className="flex flex-col gap-6">
       <section>
-        <h2 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{t.getStarted}</h2>
+        <h2 className="text-muted-foreground flex h-8 items-center px-2 text-xs font-medium">{t.getStarted}</h2>
         <div className="flex flex-col gap-0.5">
           {docs.map((d) => (
             <Item key={d.slug} to={d.slug === "index" ? "/docs" : `/docs/${d.slug}`}>
@@ -40,7 +41,7 @@ export function DocsNav() {
         </div>
       </section>
       <section>
-        <h2 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{t.componentsGroup}</h2>
+        <h2 className="text-muted-foreground flex h-8 items-center px-2 text-xs font-medium">{t.componentsGroup}</h2>
         <div className="flex flex-col gap-0.5">
           {components.map((c) => (
             <Item key={c.slug} to={`/docs/components/${c.slug}`}>
@@ -57,10 +58,11 @@ export function DocsSidebar() {
   const { lang } = usePrefs()
   return (
     // A 288px column with a 224px scroller, as on ui.shadcn.com; the rule on its right fades out at
-    // both ends.
+    // both ends. The scroller's 48px top matches the article's (lg:pt-12), so the first group
+    // label sits level with the page's h1 instead of above it.
     <aside aria-label={strings[lang].docsAside} className="sticky top-16 hidden h-[calc(100svh-4rem)] w-72 shrink-0 lg:block">
       <div aria-hidden className="absolute top-12 right-2 bottom-0 w-px bg-[linear-gradient(to_bottom,transparent_0%,var(--border)_10%,var(--border)_90%,transparent_100%)]" />
-      <div className="scroll-fade-y h-full w-56 overflow-y-auto py-4 pl-4.5">
+      <div className="scroll-fade-y h-full w-56 overflow-y-auto pt-12 pb-4 pl-4.5">
         <DocsNav />
       </div>
     </aside>
