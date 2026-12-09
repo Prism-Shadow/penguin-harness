@@ -1,6 +1,6 @@
 ## 概述
 
-表单向用户要几项信息，并在用户提交时统一校验一次。提交之前，表单只负责帮忙：每个字段在提示文字里写明规则，选填字段标出「可选」。提交失败后，每个出错的字段都说明哪里不对、怎么改，焦点移到第一个出错的字段，之后每次修改都会重新校验该字段。用户输入的内容一个字都不会丢。
+表单向用户要几项信息，并在用户提交时统一校验一次。提交之前，表单只负责帮忙：每个字段在提示文字里写明规则，可选字段标出「可选」。提交失败后，每个出错的字段都说明哪里不对、怎么改，焦点移到第一个出错的字段，之后每次修改都会重新校验该字段。用户输入的内容一个字都不会丢。
 
 **适用于**
 
@@ -33,7 +33,7 @@
 ## 行为规则
 
 1. 字段的规则（格式、范围、单位、留空时会怎样、之后能否修改）写在控件上方或下方的 `FieldDescription` 里，在用户输入前就能看到。不要只写在占位符里：占位符看着像已填的值，一输入就消失。
-2. 在选填字段的标签后标出「（可选）」，必填字段不做标记。如果大多数字段都是选填的，想想它们是否该放在这个表单里。
+2. 在可选字段的标签后标出「（可选）」，必填字段不做标记。如果大多数字段都是可选的，想想它们是否该放在这个表单里。
 3. 用户第一次在某个字段里输入时不要校验，失去焦点时也不要校验。提交时校验整张表单。
 4. 第一次提交之后，字段每次变化都重新校验，改对了错误就立刻消失。
 5. 错误要用用户能懂的话说明哪里不对、怎么改：「请输入 1 到 65535 之间的端口」，而不是「值无效」。不要指责用户（「你输入的……」），也不要道歉。
@@ -49,7 +49,7 @@
 
 | 场景 | en | zh |
 |---|---|---|
-| 选填标记 | (optional) | （可选） |
+| 可选标记 | (optional) | （可选） |
 | 写明规则的提示 | 2–64 lowercase letters, digits or dashes. Can’t be changed later. | 2–64 位小写字母、数字或连字符，创建后不可修改。 |
 | 缺少值 | Enter a name for the machine. | 请填写机器名称。 |
 | 超出范围 | Enter a port from 1 to 65535. | 请输入 1 到 65535 之间的端口。 |
@@ -60,6 +60,6 @@
 ## 参考
 
 - GitHub Primer，[Forms](https://primer.style/product/ui-patterns/forms/) 与 [Saving](https://primer.style/product/ui-patterns/saving/)：提交时校验，提交按钮保持可用，错误写在字段下方。
-- Carbon Design System，[Forms](https://carbondesignsystem.com/patterns/forms-pattern/)：标签与辅助文字、标记选填字段、错误的位置。
+- Carbon Design System，[Forms](https://carbondesignsystem.com/patterns/forms-pattern/)：标签与辅助文字、标记可选字段、错误的位置。
 - GOV.UK Design System，[Validation](https://design-system.service.gov.uk/patterns/validation/) 与 [Error summary](https://design-system.service.gov.uk/components/error-summary/)：提交时校验、带链接的错误汇总、错误的措辞。
 - Nielsen Norman Group，[Placeholders in form fields are harmful](https://www.nngroup.com/articles/form-design-placeholders/)。

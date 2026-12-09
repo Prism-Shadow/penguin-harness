@@ -60,10 +60,21 @@ export function PatternSearchFilter() {
       </div>
       {shown.length === 0 ? (
         <div className="flex flex-col items-center gap-2 p-6 text-center">
-          <span className="font-medium">{`No sessions match “${query.trim()}” with these filters`}</span>
-          <Button size="sm" variant="outline" onClick={() => setStatus(null)}>
-            Clear filters
-          </Button>
+          {status ? (
+            <>
+              <span className="font-medium">{`No sessions match “${query.trim()}” with these filters`}</span>
+              <Button size="sm" variant="outline" onClick={() => setStatus(null)}>
+                Clear filters
+              </Button>
+            </>
+          ) : (
+            <>
+              <span className="font-medium">{`No sessions match “${query.trim()}”`}</span>
+              <Button size="sm" variant="outline" onClick={() => setQuery("")}>
+                Clear search
+              </Button>
+            </>
+          )}
         </div>
       ) : null}
       <ul>

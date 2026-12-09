@@ -14,7 +14,7 @@
 ## 用到的组件
 
 - [状态 Status](/docs/components/status)：`status`（`running`、`pending`、`success`、`warning`、`error`、`stopped`、`idle`），用组件自带的词或自己的词；文字已经说明状态时，旁边用 `variant="dot"`。
-- [徽标 Badge](/docs/components/badge)：分组标题或标签页上带状态的数量（「1 项待审批」）。
+- [徽标 Badge](/docs/components/badge)：标签页上不带状态的未读数量。
 - [Spinner](/docs/components/spinner)：只在 Status 的运行中状态里使用，不单独表示状态。
 
 ## 状态
@@ -26,7 +26,8 @@
 | 需要处理 | `warning` | 三角形 | 警告色 | Needs attention / 需要处理 |
 | 失败 | `error` | 八边形 | 危险色 | Failed / 失败 |
 | 已完成 | `success` | 对勾 | 成功色 | Completed / 已完成 |
-| 已停止或暂停 | `stopped` | 方块 | 次要色 | Stopped / 已停止；Paused / 已暂停 |
+| 已停止、暂停或离线 | `stopped` | 方块 | 次要色 | Stopped / 已停止；Paused / 已暂停；Offline / 离线 |
+| 排队等网络恢复 | `pending` | 沙漏 | 警告色 | Sends when you reconnect / 重新连接后发送 |
 | 未开始 | `idle` | 虚线圆 | 次要色 | Not started / 未开始 |
 
 ## 行为规则
@@ -35,10 +36,10 @@
 2. 颜色只放在图标上，文字保持所在行的次要色（DESIGN.md §Color）。
 3. 运行中的工作保持安静：`running` 不用状态色。颜色留给需要人处理的状态（`pending`、`warning`、`error`），`success` 只在「完成」本身是新消息时才着色。
 4. 同一状态在各处用同一个词：行、分组、徽标、筛选、通知。词取自上表。`pending` 要把这个词作为 children 传入：组件默认的是更短的「等待中」。
-5. 分组（Project、机器、折叠的列表）显示其中最紧急的状态，顺序为：`pending`、`error`、`warning`、`running`、`stopped`、`success`、`idle`。处于该状态的条目不止一个时，加上数量（「2 项待审批」）。
+5. 分组（Project、机器、折叠的列表）显示其中最紧急的状态，顺序为：`pending`、`error`、`warning`、`running`、`stopped`、`success`、`idle`。并写明处于该状态的条目数量（「1 项待审批」）。
 6. 只有仍在变化的状态才有动画：`running` 的 Spinner。其他状态都不闪烁、不脉动。
 7. 只有旁边的文字已经说明状态，或空间放不下图标时，才用圆点样式；单独出现的圆点要设置 `aria-label`。
-8. 列表里不要把状态做成实心徽标；徽标用于标题或标签页上的数量。
+8. 列表和分组里都不要把状态做成实心徽标；徽标只用于标签页上的未读数量。
 9. 用户正看着时状态发生变化，原地更新，不加动画；只有需要人处理的状态（`pending`、`error`）才通过 `role="status"` 区域播报。
 
 ## 文案

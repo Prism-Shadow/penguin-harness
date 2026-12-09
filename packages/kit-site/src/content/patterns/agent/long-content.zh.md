@@ -8,7 +8,7 @@
 
 **不适用于**
 
-- 列表的项目太多，而不是太长：见[搜索与筛选](/patterns/search-and-filter)。
+- 列表的条目太多，而不是太长：见[搜索与筛选](/patterns/search-and-filter)。
 
 ## 用到的组件
 

@@ -6,7 +6,7 @@ import {
   ClockIcon,
   FilterIcon,
   FolderGitIcon,
-  ListTodoIcon,
+  PanelLeftIcon,
   LayoutGridIcon,
   MessageSquarePlusIcon,
   PlusIcon,
@@ -608,7 +608,7 @@ function LoadingHero() {
         {
           id: "3s",
           label: t("1–3 s", "1–3 秒"),
-          caption: t("A skeleton in the shape of what is coming", "按即将出现的内容画出骨架"),
+          caption: t("A skeleton in the shape of what is coming", "按即将出现的内容画出骨架屏"),
           node: (
             <Panel title={t("Sessions", "会话")}>
               <SkeletonRows />
@@ -710,14 +710,16 @@ function Bubble({ children, queued }: { children?: React.ReactNode; queued?: boo
   )
 }
 
-function OfflineSession({ banner = true, lost }: { banner?: boolean; lost?: boolean }) {
+function OfflineSession({ banner = true, lost, short }: { banner?: boolean; lost?: boolean; short?: boolean }) {
   const t = useT()
   return (
     <Panel>
       {banner ? (
         <AlertBanner variant="warning">
           <WifiOffIcon />
-          <AlertDescription className="break-keep">{t("You’re offline. Messages you send now are queued and sent when you reconnect.", "你已离线。现在发送的消息会先排队，重新连接后再发出。")}</AlertDescription>
+          <AlertDescription className="break-keep">
+            {short ? t("You’re offline.", "你已离线。") : t("You’re offline. Messages you send now are queued and sent when you reconnect.", "你已离线。现在发送的消息会先排队，重新连接后再发出。")}
+          </AlertDescription>
         </AlertBanner>
       ) : null}
       <div className="flex flex-col gap-2.5 p-3">
@@ -849,8 +851,8 @@ const degradedArt: Record<string, () => React.ReactNode> = {
       </Panel>
     )
   },
-  "degraded-queued": () => <OfflineSession />,
-  "degraded-lost": () => <OfflineSession lost />,
+  "degraded-queued": () => <OfflineSession short />,
+  "degraded-lost": () => <OfflineSession short lost />,
   "degraded-cause": () => <ProviderSessions banner="named" />,
   "degraded-vague": () => <ProviderSessions banner="vague" />,
 }
@@ -1428,8 +1430,8 @@ function KeyboardHero() {
         <Pinned n={1} at="top">
           <StaticMenu
             items={[
-              { label: t("New session", "新建会话"), keys: ["⇧", "⌘", "O"] },
-              { label: t("Search", "搜索"), keys: ["⌘", "K"] },
+              { label: t("New session", "新建会话"), keys: ["⌥", "⌘", "N"] },
+              { label: t("Search", "搜索"), keys: ["⌥", "⌘", "S"] },
               { label: t("Archive", "归档") },
               { label: t("Rename", "重命名") },
             ]}
@@ -1437,14 +1439,14 @@ function KeyboardHero() {
         </Pinned>
         <div className="flex flex-col items-start gap-6">
           <Pinned n={2} at="top" className="flex flex-col items-start gap-1.5">
-            <Button size="icon-sm" variant="outline" tabIndex={-1} aria-label={t("Plan mode", "计划模式")}>
-              <ListTodoIcon />
+            <Button size="icon-sm" variant="outline" tabIndex={-1} aria-label={t("Toggle sidebar", "切换侧边栏")}>
+              <PanelLeftIcon />
             </Button>
             <StaticTooltip>
-              {t("Plan mode", "计划模式")}
+              {t("Toggle sidebar", "切换侧边栏")}
               <KbdGroup>
-                <Kbd>⇧</Kbd>
-                <Kbd>Tab</Kbd>
+                <Kbd>⌘</Kbd>
+                <Kbd>B</Kbd>
               </KbdGroup>
             </StaticTooltip>
           </Pinned>
@@ -1515,8 +1517,8 @@ const keyboardArt: Record<string, () => React.ReactNode> = {
       <div className="flex w-full justify-center">
         <StaticMenu
           items={[
-            { label: t("New session", "新建会话"), keys: ["⇧", "⌘", "O"] },
-            { label: t("Search", "搜索"), keys: ["⌘", "K"] },
+            { label: t("New session", "新建会话"), keys: ["⌥", "⌘", "N"] },
+            { label: t("Search", "搜索"), keys: ["⌥", "⌘", "S"] },
           ]}
         />
       </div>
@@ -1532,12 +1534,12 @@ const keyboardArt: Record<string, () => React.ReactNode> = {
   },
   "keys-platform": () => (
     <MacWindow>
-      <SearchBox keys={["⌘", "K"]} />
+      <SearchBox keys={["⌥", "⌘", "S"]} />
     </MacWindow>
   ),
   "keys-wrong-platform": () => (
     <MacWindow>
-      <SearchBox keys={["Ctrl", "K"]} />
+      <SearchBox keys={["Ctrl", "Alt", "S"]} />
     </MacWindow>
   ),
   "keys-esc": () => <TerminalDock stopKeys={["Esc"]} />,
@@ -1576,7 +1578,7 @@ function Composer({ plan = true, badge = true, children }: { plan?: boolean; bad
 function PlanTip({ className }: { className?: string }) {
   const t = useT()
   return (
-    <div className={cn(floating, "relative ml-8 flex w-60 flex-col gap-2 rounded-lg p-3 text-xs", className)}>
+    <div className={cn(floating, "relative ml-8 flex w-60 max-w-[calc(100%-2rem)] flex-col gap-2 rounded-lg p-3 text-xs", className)}>
       <span aria-hidden="true" className="bg-popover ring-foreground/10 absolute -top-1 left-10 size-2 rotate-45 [clip-path:polygon(0_0,100%_0,0_100%)] ring-1" />
       <span className="text-pretty">
         {t("In plan mode the agent proposes a plan before it edits files.", "在计划模式下，Agent 会先提出计划，再修改文件。")}
@@ -1960,7 +1962,7 @@ export const generalThumbs: Record<string, () => React.ReactNode> = {
   "keyboard-shortcuts": () => (
     <ThumbCard className="items-center justify-center">
       <span className={cn(floating, "flex w-28 flex-col gap-1.5 rounded-md p-1.5")}>
-        {["⇧⌘O", "⌘K", "Esc"].map((k) => (
+        {["⌥⌘N", "⌥⌘S", "Esc"].map((k) => (
           <span key={k} className="flex items-center justify-between">
             <Line className="w-1/2" />
             <span className="bg-muted text-muted-foreground rounded-[3px] px-1 font-mono text-[8px] leading-3">{k}</span>

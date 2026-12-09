@@ -444,7 +444,7 @@ A paragraph explains the concept, and there is nothing to press.
 It names the search and offers a way back.
 **Don't**
 
-“No data” reads like an error, with no way back.
+“No data” reads like an error and doesn’t say what was searched.
 **Do**
 
 The filter stays, so the person can change it.
@@ -885,10 +885,10 @@ The dialog counts what will be lost, and the button names it.
 “Are you sure?” says nothing about what is lost.
 **Do**
 
-Twelve sessions are lost at once, so the name is typed.
+12 sessions are lost at once, so the name is typed.
 **Don't**
 
-Typing a name to delete one untitled draft.
+Even one untitled draft asks for its name to be typed.
 
 ### Related
 
@@ -1030,7 +1030,7 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 #### Components used
 
 - [Status](feedback.md#status): `status` (`running`, `pending`, `success`, `warning`, `error`, `stopped`, `idle`) with the kit’s word or your own; `variant="dot"` beside a word that already says the state.
-- [Badge](data-display.md#badge): a count with a state on a group header or a tab (“1 waiting for approval”).
+- [Badge](data-display.md#badge): an unread count on a tab, with no state.
 - [Spinner](feedback.md#spinner): inside Status for running; nowhere else for a state.
 
 #### States
@@ -1042,7 +1042,8 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 | Needs attention | `warning` | Triangle | Warning | Needs attention / 需要处理 |
 | Failed | `error` | Octagon | Destructive | Failed / 失败 |
 | Completed | `success` | Check | Success | Completed / 已完成 |
-| Stopped or paused | `stopped` | Square | Muted | Stopped / 已停止; Paused / 已暂停 |
+| Stopped, paused or offline | `stopped` | Square | Muted | Stopped / 已停止; Paused / 已暂停; Offline / 离线 |
+| Queued until a connection is back | `pending` | Hourglass | Warning | Sends when you reconnect / 重新连接后发送 |
 | Not started | `idle` | Dashed circle | Muted | Not started / 未开始 |
 
 #### Behaviour rules
@@ -1051,10 +1052,10 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 2. Put the color on the icon only; the word stays in the line’s muted ink (DESIGN.md §Color).
 3. Keep running work quiet: `running` takes no status hue. Color goes to states that need the person (`pending`, `warning`, `error`), and to `success` only where finishing is news.
 4. Use one word for a state everywhere it appears: the row, the group, the badge, the filter, the notification. Take it from the table above. For `pending` pass the word as children: the kit’s default is the shorter “Waiting”.
-5. A group (a project, a machine, a collapsed list) shows the most urgent state among its items, in this order: `pending`, `error`, `warning`, `running`, `stopped`, `success`, `idle`. Add the count when more than one item is in it (“2 waiting for approval”).
+5. A group (a project, a machine, a collapsed list) shows the most urgent state among its items, in this order: `pending`, `error`, `warning`, `running`, `stopped`, `success`, `idle`. Add how many items are in that state (“1 waiting for approval”).
 6. Animate only a state that is still changing: the spinner of `running`. Nothing else pulses or blinks.
 7. Use the dot variant only beside text that already names the state, or in a space too small for the icon; give a dot that stands alone an `aria-label`.
-8. Don’t turn a status into a filled badge in a list; a badge is for a count on a header or a tab.
+8. Don’t turn a status into a filled badge in a list or on a group; a badge is only for an unread count on a tab.
 9. When a state changes while the person is looking, change it in place without animation, and announce it only if it needs the person (`pending`, `error`) through a `role="status"` region.
 
 #### Copy
@@ -1202,7 +1203,7 @@ Group: General. Show each shortcut beside its action, and never take a key the b
 - Show the shortcut beside its action: in the menu item, the tooltip or the button.
 - Write the platform’s keys: ⌘ on macOS, Ctrl on Windows and Linux.
 - Use a single-letter key only where nothing is typed.
-- Never take a key the browser, the editor or the terminal already uses.
+- Never take a key the browser acts on first, or one the terminal needs.
 - List every shortcut in one place, opened with the ? key.
 
 ### Do and don’t
@@ -1265,7 +1266,7 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 
 | Scope | Works when | Examples |
 |---|---|---|
-| Global | Anywhere in the app, also while typing | ⌘K search, ⇧⌘O new session |
+| Global | Anywhere in the app, also while typing | ⌥⌘S search, ⌥⌘N new session, ⌘B sidebar |
 | View | The focus is in that view and not in a text field | J next approval, Y allow, N deny |
 | Field | The focus is in that field | Enter send, ⇧Enter new line, Esc clear |
 | Running agent | A run is active in the session | Esc stop the run |
@@ -1273,10 +1274,10 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 #### Behaviour rules
 
 1. Show the shortcut beside its action: `DropdownMenuShortcut` in a menu item, `Kbd` in the tooltip of an icon-only control, `Kbd` inside a pill or button that has one. Never only in the docs.
-2. Write keys for the platform with `formatHotkey`: ⌘ on macOS, Ctrl on Windows and Linux. It keeps the stored order, so store modifiers in Apple’s order, ⌃ ⌥ ⇧ ⌘ (`shift+mod+o` shows ⇧⌘O). On macOS show the symbols with no separator; elsewhere join the keys with a plus (“Shift+Ctrl+O”).
+2. Write keys for the platform with `formatHotkey`: ⌘ on macOS, Ctrl on Windows and Linux. It keeps the stored order, so store modifiers in Apple’s order, ⌃ ⌥ ⇧ ⌘ (`alt+mod+s` shows ⌥⌘S). On macOS show the symbols with no separator; elsewhere join the keys with a plus (“Ctrl+Alt+S”).
 3. A global shortcut uses a modifier (⌘ or Ctrl, with ⇧ or ⌥ if needed). A single key (a letter, a digit, ?) works only while the focus is not in a text field, an editor or a terminal.
 4. Let the person turn single-key shortcuts off (WCAG 2.1.4 Character Key Shortcuts).
-5. Never take a key the browser, the OS, the editor or the terminal already uses: ⌘N, ⌘W, ⌘T, ⌘Q, ⌘L, ⌘R, ⌘U and ⌘, in the browser; Ctrl+C, Ctrl+D and Ctrl+Z in a terminal; ⌘P and ⌘F where the editor has them. Stop a run with Esc, not Ctrl+C.
+5. Never take a key the browser acts on before the page sees it (⌘N, ⌘W, ⌘T, ⌘Q, ⌘1–9, Ctrl+Tab), or one a focused terminal needs (Ctrl+C, Ctrl+D, Ctrl+Z). A key the browser leaves to the page (⌘K, ⌘J, ⌘P, ⌘F) takes over that browser function, so take one only for a frequent action, and give the desktop app the shorter key when the web app can’t have it (search: ⌥⌘S on the web, ⌘K in the desktop app). Stop a run with Esc, not Ctrl+C.
 6. Escape closes the innermost thing first: a menu, then a popover, then a dialog, then stops a run. One press does one thing.
 7. List every shortcut in one place, grouped by scope, opened with ? (when the focus is not in a text field) and from the Help menu.
 8. If the person rebinds a shortcut, show the new keys everywhere the old ones were.
@@ -1287,8 +1288,8 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 
 | Moment | en | zh |
 |---|---|---|
-| Menu item | New session ⇧⌘O | 新建会话 ⇧⌘O |
-| Tooltip | Plan mode ⇧Tab | 计划模式 ⇧Tab |
+| Menu item | New session ⌥⌘N | 新建会话 ⌥⌘N |
+| Tooltip | Toggle sidebar ⌘B | 切换侧边栏 ⌘B |
 | Next approval | 2 waiting for approval J | 2 项待审批 J |
 | Stop | Stop the run · Esc | 停止运行 · Esc |
 | List title | Keyboard shortcuts | 快捷键 |
@@ -1420,7 +1421,7 @@ People learn a feature when they need it, not before. The first run shows where 
 
 Group: General. Cut text where it says the least, and keep the whole of it one step away.
 
-1. Name, cut at the end, in full on hover
+1. Name, cut at the end, in full on hover and focus
 2. Prose, clamped, with Show more
 3. Path, cut in the middle
 4. Log, scrolling in its frame
