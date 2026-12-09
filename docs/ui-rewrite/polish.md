@@ -213,6 +213,17 @@ Logged by the fixer of `.review/v3/r1/patterns-design` (screenshots in `.review/
 - **command-dialog demo** shows only a button until pressed, like the menu demos. An open-by-default dialog would cover the page.
 - **zh page bodies** for these pages are still English (ca-020); only titles, descriptions and demo copy are translated.
 
+## Patterns and Design, v3 review round 2
+
+Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/v3/r2-fix/patterns-design/`).
+
+- **Iconography shows only Lucide** (V3R2-pd-015, P3). Kubai Icons and Simple Icons have no example on the page until the icon swap lands; then add a sidebar fragment and a provider row (two marks and an initial tile), with the lead “Lucide for the UI, 16px in controls and 14px in dense rows.”
+- **Motion chart and race labels** (V3R2-pd-016, P3): the chart's “fast 223ms” never says the time is when it settles (“fast settles 223ms” / “fast 223ms 停稳”), the axis unit sits under “start”, and each race badge repeats the speed its row already names (a plain dot would let the eye follow position).
+- **Questionnaire's actions are a grid with two auto columns**, so they can't wrap. The Asking the user hero overrides it to a wrapping flex row below sm; a kit fix would make every questionnaire wrap at narrow widths.
+- **PromptInputTools scrolls sideways** when its chips don't fit. Onboarding's pair 3 wraps its three chips instead, so the picture keeps them in view.
+- **Subagent component pages** (`subagent-tree.mdx`, `subagent-chip.mdx`) changed one line each for the visible status word. If their Chinese pages were written meanwhile, they need a re-stamp.
+- **Cost-per-agent pair** (sub-agents 3) is still the Do with one column removed; it was not on the rework list.
+
 ## V3 R2 components c (plan to video)
 
 - **Stat demo descriptions wrap at 1440** ("12 more than / last week", cc-011). The tiles hit `--stat-min` in a three-up group; the `%` gap is fixed, the wrap is left as the narrow-tile behaviour the kit documents.

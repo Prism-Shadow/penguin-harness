@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:a1bfa7ce59d7 */}
+{/* en: sha256:908824456718 */}
 
 
 <ComponentPreview
@@ -80,11 +80,11 @@ SubagentTree
 
 | Prop | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `status` | `"running" \| "waiting" \| "done" \| "error" \| "stopped"` | `"done"` | 行末的状态标记。父节点传入其子树的 `rollupSubagentStatus`。 |
+| `status` | `"running" \| "waiting" \| "done" \| "error" \| "stopped"` | `"done"` | 行末的状态标记和文字。父节点传入其子树的 `rollupSubagentStatus`。 |
 
 ### SubagentTreeRow
 
-行本身。状态标记跟在 children 后面，在名字之后读出。
+行本身。状态以标记加文字跟在 children 后面，完成后不显示。`statusLabel` 可替换这段文字，用于父节点说明其下有几个在等待（「1 个待审批」）。
 
 ### SubagentTreeMeta
 

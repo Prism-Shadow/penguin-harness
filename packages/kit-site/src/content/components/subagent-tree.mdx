@@ -77,11 +77,11 @@ A `TreeItem`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `status` | `"running" \| "waiting" \| "done" \| "error" \| "stopped"` | `"done"` | The mark at the row’s end. For a parent, pass `rollupSubagentStatus` of its subtree. |
+| `status` | `"running" \| "waiting" \| "done" \| "error" \| "stopped"` | `"done"` | The mark and word at the row’s end. For a parent, pass `rollupSubagentStatus` of its subtree. |
 
 ### SubagentTreeRow
 
-The row. The status mark follows the children and is read out after the name.
+The row. The status follows the children as a mark and a word, and nothing once done. `statusLabel` replaces the word, for a parent that counts what waits under it (“1 waiting”).
 
 ### SubagentTreeMeta
 

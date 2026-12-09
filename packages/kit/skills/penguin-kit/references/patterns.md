@@ -1108,10 +1108,10 @@ It names the query and clears the filters in one press.
 “No results” leaves the person to guess why.
 **Do**
 
-The highlight shows why each row matched.
+The highlight shows why each row matched, even on a field the list hides.
 **Don’t**
 
-Nothing shows why these rows matched.
+Nothing shows why Release notes matched “auth”.
 
 ### Related
 
@@ -1207,12 +1207,6 @@ Group: General. Show each shortcut beside its action, and never take a key the b
 
 ### Do and don’t
 
-**Do**
-
-Each item shows its key.
-**Don’t**
-
-No item shows a key.
 **Do**
 
 Esc stops the run; the terminal keeps Ctrl+C.
@@ -1552,10 +1546,10 @@ The person sees which files they changed, which the agent did, and which both di
 The person’s edit and the agent’s look the same.
 **Do**
 
-A `Co-authored-by` line says the agent wrote the commit.
+The history names the agent beside the person who committed.
 **Don’t**
 
-The commit reads as the person’s own work.
+The commit reads as the person’s own, so the review asks them about it.
 
 ### Related
 
@@ -2005,16 +1999,10 @@ The person sees the mode before they send.
 The mode is only in settings, so the person has to remember it.
 **Do**
 
-The person can tell a model let this call through.
-**Don’t**
-
-It looks like the person allowed it.
-**Do**
-
 One blocked call can be allowed once.
 **Don’t**
 
-To run one call, the person has to turn every check off.
+One click turned every check off, and the upload ran.
 
 ### Related
 
@@ -2333,10 +2321,10 @@ Group: Agent. Give each way of stepping in its own control, and say what was kep
 
 **Do**
 
-The person knows the edit stayed, and can undo it.
+The person sees the edit stayed, and the run picks up after it.
 **Don’t**
 
-The person can’t tell whether the edit stayed.
+Nothing said the edit stayed, so the person asked for it again and it was made twice.
 **Do**
 
 The message is marked as waiting for the step to end.
@@ -2472,7 +2460,7 @@ Group: Agent. Show what the agent changed before it’s kept, and let the person
 The person knows the push stays pushed.
 **Don’t**
 
-The person expects a rewind to undo everything.
+The rewind says done, and the pushed branch is still on GitHub.
 **Do**
 
 The changed files come before the agent’s summary.
@@ -2702,7 +2690,7 @@ The row says running while a sub-agent waits for the person.
 The person knows which agent wants to drop the table.
 **Don’t**
 
-The person can’t tell which agent is asking.
+Nothing names who asks, so the person stopped the Test runner, not the Migrator.
 **Do**
 
 The person sees the Fixer cost the most.
@@ -3131,12 +3119,6 @@ The person can see which checks passed.
 **Don’t**
 
 “I’ve verified” with nothing to show how.
-**Do**
-
-The person knows the end-to-end tests never ran.
-**Don’t**
-
-Nothing says the end-to-end tests never ran.
 
 ### Related
 
@@ -3227,7 +3209,7 @@ Group: Agent. A question should cost the person one click, not a paragraph.
 
 **Do**
 
-One click answers it.
+One click answers it, and the agent goes on.
 **Don’t**
 
 The person has to write the answer from nothing.

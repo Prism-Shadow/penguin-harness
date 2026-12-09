@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CircleXIcon, Loader2Icon, SquareIcon } from "lucide-react"
+import { CircleStopIcon, CircleXIcon, Loader2Icon } from "lucide-react"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -58,30 +58,42 @@ function SubagentTreeItem({
 
 /**
  * The agent's row: SubagentChip's parts (avatar, name, tag, description), then `SubagentTreeMeta`,
- * then the status mark at the end: a spinner while it runs, Status's hourglass while an approval
- * waits (a shape, not only a color), a mark when it failed or was stopped, nothing when it is
- * done. The status is read out after the name.
+ * then the status at the end, as a mark and a word: a spinner and "Running", Status's hourglass
+ * and "Waiting" while an approval waits, a mark and a word when it failed or was stopped, nothing
+ * when it is done (the slot stays, so a `min-w-*` on it lines the figures up in a column).
+ * `statusLabel` replaces the word, for a parent that says how many wait under it
+ * ("1 waiting").
  */
-function SubagentTreeRow({ className, children, ...props }: React.ComponentProps<typeof TreeItemLabel>) {
+function SubagentTreeRow({
+  className,
+  children,
+  statusLabel,
+  ...props
+}: React.ComponentProps<typeof TreeItemLabel> & { statusLabel?: React.ReactNode }) {
   const t = useKitStrings()
   const status = React.useContext(SubagentTreeItemContext)
-  const label = {
-    running: t.toolRunning,
-    waiting: t.toolAwaitingApproval,
-    error: t.toolError,
+  const word = {
+    running: t.statusRunning,
+    waiting: t.statusPending,
+    error: t.statusError,
     stopped: t.statusStopped,
-    done: t.toolCompleted,
+    done: undefined,
   }[status]
   return (
     <TreeItemLabel data-slot="subagent-tree-row" className={cn("pk-subagent-tree-row", className)} {...props}>
       {children}
-      <span data-slot="subagent-tree-status" className="pk-subagent-tree-status flex shrink-0 items-center justify-center">
+      <span data-slot="subagent-tree-status" className="pk-subagent-tree-status flex shrink-0 items-center">
+        <span className="sr-only">, </span>
         {status === "running" && <Loader2Icon aria-hidden="true" className="animate-spin" />}
         {status === "error" && <CircleXIcon aria-hidden="true" className="text-destructive" />}
-        {status === "stopped" && <SquareIcon aria-hidden="true" />}
+        {status === "stopped" && <CircleStopIcon aria-hidden="true" />}
         {status === "waiting" && <StatusIcon status="pending" />}
+        {status === "done" ? (
+          <span className="sr-only">{t.statusSuccess}</span>
+        ) : (
+          <span data-slot="subagent-tree-status-label">{statusLabel ?? word}</span>
+        )}
       </span>
-      <span className="sr-only">, {label}</span>
     </TreeItemLabel>
   )
 }

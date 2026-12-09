@@ -764,7 +764,7 @@ function ApprovalHero() {
   const stage = (id: ApprovalState, node: React.ReactNode) => (
     <div
       key={id}
-      className={cn("col-start-1 row-start-1 flex flex-col justify-center gap-3", id !== state && "invisible")}
+      className={cn("col-start-1 row-start-1 flex min-w-0 flex-col justify-center gap-3", id !== state && "invisible")}
       inert={id !== state}
       aria-hidden={id !== state || undefined}
     >
@@ -782,7 +782,7 @@ function ApprovalHero() {
       </Segmented>
       {/* Every state sits in one grid cell, centred in the height of the tallest, so a switch moves
           nothing on the page (DESIGN.md §Density and spacing). */}
-      <div className="grid w-full max-w-md pl-8 sm:pl-0">
+      <div className="grid w-full max-w-md grid-cols-[minmax(0,1fr)] pl-8 sm:pl-0">
         {stage("waiting", (
           <>
             <Tool state="approval-requested">
@@ -824,7 +824,7 @@ function ApprovalHero() {
                 </ConfirmationScopeItem>
                 <Pin n={2} className="top-0 -left-10" />
               </ConfirmationScope>
-              <ConfirmationActions className="items-center">
+              <ConfirmationActions className="flex-wrap items-center">
                 <Pin n={4} className="static" />
                 <ConfirmationAction decision="deny" onClick={() => setState("blocked")}>
                   {t("Deny", "拒绝")}
@@ -834,7 +834,7 @@ function ApprovalHero() {
                 </ConfirmationAction>
               </ConfirmationActions>
             </Confirmation>
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <Pin n={5} className="static" />
               <Button size="sm" variant="secondary" tabIndex={-1} className="rounded-full px-3">
                 {t("2 waiting for approval", "2 项等待审批")}

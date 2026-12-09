@@ -5,10 +5,10 @@ import { cva, type VariantProps } from "class-variance-authority"
 import {
   CheckCircle2Icon,
   CircleDashedIcon,
+  CircleStopIcon,
   HourglassIcon,
   Loader2Icon,
   OctagonXIcon,
-  SquareIcon,
   TriangleAlertIcon,
 } from "lucide-react"
 import { useOverflowTitle } from "../lib/text"
@@ -18,7 +18,8 @@ import { useKitStrings, type KitStrings } from "./kit-provider"
 /**
  * The states a piece of work can be in. Each has its own shape, so the states part without color:
  * a spinner while it runs, an hourglass while it waits for someone, a check once it is done, a
- * triangle when it needs attention, an octagon when it failed, a square when it was stopped, and a
+ * triangle when it needs attention, an octagon when it failed, a square in a circle when it was stopped (never a bare square,
+ * which reads as a checkbox), and a
  * dashed circle before it starts.
  */
 type RunStatus = "running" | "pending" | "success" | "warning" | "error" | "stopped" | "idle"
@@ -29,7 +30,7 @@ const ICONS: Record<RunStatus, React.ComponentType<React.ComponentProps<"svg">>>
   success: CheckCircle2Icon,
   warning: TriangleAlertIcon,
   error: OctagonXIcon,
-  stopped: SquareIcon,
+  stopped: CircleStopIcon,
   idle: CircleDashedIcon,
 }
 

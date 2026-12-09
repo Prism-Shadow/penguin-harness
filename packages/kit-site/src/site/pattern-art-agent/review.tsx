@@ -1,4 +1,4 @@
-import { FileDiffIcon, FilePenIcon, HistoryIcon, TriangleAlertIcon } from "lucide-react"
+import { CircleCheckIcon, FileDiffIcon, FilePenIcon, GitBranchIcon, HistoryIcon, TriangleAlertIcon } from "lucide-react"
 import {
   Bubble,
   BubbleContent,
@@ -96,7 +96,7 @@ function FileDiff() {
   )
 }
 
-function RewindMenu({ warn = true }: { warn?: boolean }) {
+function RewindMenu() {
   const t = useT()
   const options = [
     t("Restore code and conversation", "恢复代码和对话"),
@@ -113,16 +113,14 @@ function RewindMenu({ warn = true }: { warn?: boolean }) {
           {o}
         </span>
       ))}
-      {warn ? (
-        <span className="mt-1 flex items-start gap-2 border-t px-2 pt-2 pb-1 text-xs">
-          <TriangleAlertIcon aria-hidden="true" className="text-warning mt-px size-3.5 shrink-0" />
-          <span className="break-keep text-pretty">
-            {t("Can’t be undone: ", "无法撤销：")}
-            <C>git push origin fix/refresh</C>
-            {t(" ran after this point.", " 已在这之后运行。")}
-          </span>
+      <span className="mt-1 flex items-start gap-2 border-t px-2 pt-2 pb-1 text-xs">
+        <TriangleAlertIcon aria-hidden="true" className="text-warning mt-px size-3.5 shrink-0" />
+        <span className="break-keep text-pretty">
+          {t("Can’t be undone: ", "无法撤销：")}
+          <C>git push origin fix/refresh</C>
+          {t(" ran after this point.", " 已在这之后运行。")}
         </span>
-      ) : null}
+      </span>
     </div>
   )
 }
@@ -139,6 +137,39 @@ function Checkpoint() {
           {t("Also retry a 401 once.", "遇到 401 也重试一次。")}
         </BubbleContent>
       </Bubble>
+    </div>
+  )
+}
+
+/** What a rewind leaves: the branch it pushed is still on origin. With `warn` the toast says so;
+ *  without it, the toast reads done and the branch row below says otherwise. */
+function RewindResult({ warn = true }: { warn?: boolean }) {
+  const t = useT()
+  return (
+    <div className="flex w-full flex-col gap-3 text-sm">
+      <Pane>
+        <div className="flex items-center gap-2 px-3 py-2.5 text-sm">
+          <GitBranchIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+          <C>fix/refresh</C>
+          <span className="text-muted-foreground">· {t("pushed to origin", "已推送到 origin")}</span>
+        </div>
+      </Pane>
+      <div className={cn(floating, "flex items-start gap-2.5 rounded-2xl px-3 py-2.5 shadow-lg")}>
+        {warn ? (
+          <TriangleAlertIcon aria-hidden="true" className="text-warning mt-0.5 size-4 shrink-0" />
+        ) : (
+          <CircleCheckIcon aria-hidden="true" className="text-success mt-0.5 size-4 shrink-0" />
+        )}
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-medium">{t("Restored code and conversation", "已恢复代码和对话")}</span>
+          {warn ? (
+            <span className="text-muted-foreground text-xs break-keep text-pretty">
+              <C>fix/refresh</C>
+              {t(" is still pushed to origin.", " 仍在 origin 上。")}
+            </span>
+          ) : null}
+        </span>
+      </div>
     </div>
   )
 }
@@ -169,8 +200,8 @@ export function ReviewHero() {
 }
 
 export const reviewArt = {
-  "review-rewind-warns": () => <RewindMenu />,
-  "review-rewind-silent": () => <RewindMenu warn={false} />,
+  "review-rewind-warns": () => <RewindResult />,
+  "review-rewind-silent": () => <RewindResult warn={false} />,
   "review-changes-first": () => (
     <Pane className="flex flex-col gap-3 p-3 text-sm">
       <ChangedFiles />

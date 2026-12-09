@@ -2860,12 +2860,9 @@
     @apply shrink-[4] text-muted-foreground;
   }
 
+  /* The status at the chip's end: a mark and a word. */
   .pk-subagent-chip-status {
-    @apply size-4 shrink-0 text-muted-foreground;
-  }
-
-  .pk-subagent-chip-dot {
-    @apply size-2 shrink-0 rounded-full bg-warning;
+    @apply gap-1.5 text-xs text-muted-foreground [&_svg]:size-3.5;
   }
 
   /* MARK: Subagent Tree */
@@ -2880,8 +2877,9 @@
     @apply ms-auto ps-2 text-xs text-muted-foreground;
   }
 
+  /* A mark and a word, as Status: 14px in the dense row. */
   .pk-subagent-tree-status {
-    @apply ms-auto size-4 text-muted-foreground [&_svg]:size-4 [.pk-subagent-tree-meta~&]:ms-0;
+    @apply ms-auto gap-1.5 text-xs text-muted-foreground [&_svg]:size-3.5 [.pk-subagent-tree-meta~&]:ms-0;
   }
 
   /* MARK: Compaction */

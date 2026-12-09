@@ -386,37 +386,41 @@ const dropCommand = "psql -c \"DROP TABLE sessions_old\""
 function AgentTree({
   fixerStatus = rollupSubagentStatus(["running", "waiting"]),
   costs = true,
-  words = false,
+  statuses = true,
   pins = false,
 }: {
   fixerStatus?: React.ComponentProps<typeof SubagentTreeItem>["status"]
   costs?: boolean
-  /** The status in words at the row's end (in place of the costs), as the Status pattern pairs
-   *  every mark with a word. */
-  words?: boolean
+  /** Each row's status as a mark and a word (the Status pattern). Off where the picture is about
+   *  something else, rather than a mark without its word. */
+  statuses?: boolean
   pins?: boolean
 }) {
   const t = useT()
-  const word = fixerStatus === "waiting" ? t("1 waiting", "1 个待审批") : t("Running", "运行中")
-  const cost = (v: string, pin?: boolean, own?: string) =>
-    words ? (
-      own ? <SubagentTreeMeta className={fixerStatus === "waiting" ? "text-foreground" : undefined}>{own}</SubagentTreeMeta> : null
-    ) : costs ? (
+  const st = (s: React.ComponentProps<typeof SubagentTreeItem>["status"]) => (statuses ? s : "done")
+  const lead = rollupSubagentStatus(["done", fixerStatus ?? "done"])
+  const cost = (v: string, pin?: boolean) =>
+    costs ? (
       <SubagentTreeMeta className="relative">
         {v}
         {pin ? <Pin n={3} className="top-1/2 -right-7 -translate-y-1/2" /> : null}
       </SubagentTreeMeta>
     ) : null
   return (
-    <SubagentTree defaultExpanded={["lead"]} defaultValue="lead" className="w-full" tabIndex={-1}>
-      <SubagentTreeItem value="lead" status={rollupSubagentStatus(["done", fixerStatus ?? "done"])}>
-        <SubagentTreeRow className="relative">
+    <SubagentTree
+      defaultExpanded={["lead"]}
+      defaultValue="lead"
+      className={cn("w-full", statuses && "sm:[&_[data-slot=subagent-tree-status]]:min-w-22", "max-sm:[&_[data-slot=subagent-chip-tag]]:hidden")}
+      tabIndex={-1}
+    >
+      <SubagentTreeItem value="lead" status={st(lead)}>
+        <SubagentTreeRow className="relative" statusLabel={lead === "waiting" ? t("1 waiting", "1 个待审批") : undefined}>
           {pins ? <Pin n={1} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
           <SubagentChipAvatar>
             <BotIcon />
           </SubagentChipAvatar>
           <SubagentChipName>{t("Lead", "主 Agent")}</SubagentChipName>
-          {cost("$0.20", false, word)}
+          {cost("$0.20")}
         </SubagentTreeRow>
         <TreeGroup>
           <SubagentTreeItem value="researcher" status="done">
@@ -429,7 +433,7 @@ function AgentTree({
               {cost("$0.31", pins)}
             </SubagentTreeRow>
           </SubagentTreeItem>
-          <SubagentTreeItem value="fixer" status={fixerStatus}>
+          <SubagentTreeItem value="fixer" status={st(fixerStatus)}>
             <SubagentTreeRow className="relative">
               {pins ? <Pin n={2} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
               <SubagentChipAvatar>
@@ -437,17 +441,17 @@ function AgentTree({
               </SubagentChipAvatar>
               <SubagentChipName>{t("Fixer", "修复者")}</SubagentChipName>
               <SubagentChipTag>7c21</SubagentChipTag>
-              {cost("$0.98", false, word)}
+              {cost("$0.98")}
             </SubagentTreeRow>
             <TreeGroup>
-              <SubagentTreeItem value="migrator" status="waiting">
+              <SubagentTreeItem value="migrator" status={st("waiting")}>
                 <SubagentTreeRow>
                   <SubagentChipName>{t("Migrator", "迁移者")}</SubagentChipName>
                 </SubagentTreeRow>
               </SubagentTreeItem>
             </TreeGroup>
           </SubagentTreeItem>
-          <SubagentTreeItem value="tests" status="running">
+          <SubagentTreeItem value="tests" status={st("running")}>
             <SubagentTreeRow>
               <SubagentChipAvatar>
                 <TestTubeIcon />
@@ -458,6 +462,47 @@ function AgentTree({
             </SubagentTreeRow>
           </SubagentTreeItem>
         </TreeGroup>
+      </SubagentTreeItem>
+    </SubagentTree>
+  )
+}
+
+/** Who is asking, as a short tree: the Migrator waits under the Fixer while the Test runner runs.
+ *  `stoppedTests` is the cost of an approval that names nobody: the person stopped the wrong one. */
+function AskingTree({ stoppedTests = false }: { stoppedTests?: boolean }) {
+  const t = useT()
+  return (
+    <SubagentTree
+      defaultExpanded={["fixer"]}
+      defaultValue={stoppedTests ? "tests" : "migrator"}
+      className="bg-card ring-foreground/10 w-full rounded-xl p-2 ring-1"
+      tabIndex={-1}
+    >
+      <SubagentTreeItem value="fixer" status="waiting">
+        <SubagentTreeRow>
+          <SubagentChipAvatar>
+            <WrenchIcon />
+          </SubagentChipAvatar>
+          <SubagentChipName>{t("Fixer", "修复者")}</SubagentChipName>
+        </SubagentTreeRow>
+        <TreeGroup>
+          <SubagentTreeItem value="migrator" status="waiting">
+            <SubagentTreeRow>
+              <SubagentChipAvatar>
+                <DatabaseIcon />
+              </SubagentChipAvatar>
+              <SubagentChipName>{t("Migrator", "迁移者")}</SubagentChipName>
+            </SubagentTreeRow>
+          </SubagentTreeItem>
+        </TreeGroup>
+      </SubagentTreeItem>
+      <SubagentTreeItem value="tests" status={stoppedTests ? "stopped" : "running"}>
+        <SubagentTreeRow>
+          <SubagentChipAvatar>
+            <TestTubeIcon />
+          </SubagentChipAvatar>
+          <SubagentChipName>{t("Test runner", "测试运行者")}</SubagentChipName>
+        </SubagentTreeRow>
       </SubagentTreeItem>
     </SubagentTree>
   )
@@ -512,21 +557,31 @@ function SubagentsHero() {
 const subagentArt: Record<string, () => React.ReactNode> = {
   "subagent-rollup": () => (
     <div className="bg-card ring-foreground/10 w-full rounded-xl p-2 ring-1">
-      <AgentTree words fixerStatus="waiting" />
+      <AgentTree costs={false} fixerStatus="waiting" />
     </div>
   ),
   "subagent-rollup-hidden": () => (
     <div className="bg-card ring-foreground/10 w-full rounded-xl p-2 ring-1">
-      <AgentTree words fixerStatus="running" />
+      <AgentTree costs={false} fixerStatus="running" />
     </div>
   ),
-  "subagent-approval-named": () => <SubagentApproval />,
-  "subagent-approval-anonymous": () => <SubagentApproval named={false} />,
+  "subagent-approval-named": () => (
+    <div className="flex w-full flex-col gap-3">
+      <AskingTree />
+      <SubagentApproval />
+    </div>
+  ),
+  "subagent-approval-anonymous": () => (
+    <div className="flex w-full flex-col gap-3">
+      <AskingTree stoppedTests />
+      <SubagentApproval named={false} />
+    </div>
+  ),
   "subagent-cost-per-row": function SubagentCostPerRow() {
     const t = useT()
     return (
       <div className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1">
-        <AgentTree />
+        <AgentTree statuses={false} />
         <span className="text-muted-foreground mt-1 flex justify-between border-t px-2 pt-2 text-xs">
           <span>{t("Total", "合计")}</span>
           <span className="tabular-nums">$1.64</span>
@@ -538,7 +593,7 @@ const subagentArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <div className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1">
-        <AgentTree costs={false} />
+        <AgentTree costs={false} statuses={false} />
         <span className="text-muted-foreground mt-1 flex justify-between border-t px-2 pt-2 text-xs">
           <span>{t("Total", "合计")}</span>
           <span className="tabular-nums">$1.64</span>
@@ -997,7 +1052,7 @@ function Verified() {
   )
 }
 
-function VerificationSummary({ pins = false, skipped = true }: { pins?: boolean; skipped?: boolean }) {
+function VerificationSummary({ pins = false }: { pins?: boolean }) {
   const t = useT()
   return (
     <div className="flex w-full flex-col gap-4">
@@ -1011,11 +1066,9 @@ function VerificationSummary({ pins = false, skipped = true }: { pins?: boolean;
           <code className={mono}>.env.example</code>
         </Check>
       </CheckGroup>
-      {skipped ? (
-        <CheckGroup title={t("Skipped", "已跳过")} pin={pins ? 3 : undefined}>
-          <Check icon={<CircleSlashIcon />}>{t("The end-to-end tests: no browser on this machine", "端到端测试：这台机器上没有浏览器")}</Check>
-        </CheckGroup>
-      ) : null}
+      <CheckGroup title={t("Skipped", "已跳过")} pin={pins ? 3 : undefined}>
+        <Check icon={<CircleSlashIcon />}>{t("The end-to-end tests: no browser on this machine", "端到端测试：这台机器上没有浏览器")}</Check>
+      </CheckGroup>
     </div>
   )
 }
@@ -1055,8 +1108,6 @@ const verificationArt: Record<string, () => React.ReactNode> = {
       </p>
     )
   },
-  "verify-skipped-listed": () => <VerificationSummary />,
-  "verify-skipped-silent": () => <VerificationSummary skipped={false} />,
 }
 
 /* -------------------------------------------------------------------------------------------- */
@@ -1065,8 +1116,10 @@ const verificationArt: Record<string, () => React.ReactNode> = {
 
 const questionItems = [{ name: "database" }] as const
 
-/** The question as it sits in the conversation: a Questionnaire of one item. */
-function Question({ pins = false, className }: { pins?: boolean; className?: string }) {
+/** The question as it sits in the conversation: a Questionnaire of one item. `compact` keeps the
+ *  title and the two choices, for a picture about where the question sits rather than what it
+ *  holds. */
+function Question({ pins = false, compact = false, className }: { pins?: boolean; compact?: boolean; className?: string }) {
   const t = useT()
   return (
     <Questionnaire
@@ -1077,34 +1130,45 @@ function Question({ pins = false, className }: { pins?: boolean; className?: str
     >
       <QuestionnaireItem name="database" className="relative">
         <QuestionnaireTitle>{t("Which database should the migration run on?", "迁移要在哪个数据库上运行？")}</QuestionnaireTitle>
-        <QuestionnaireDescription className="relative">
-          {pins ? <Pin n={1} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
-          <code className={mono}>DATABASE_URL</code>
-          {t(" isn’t set, so I can’t tell.", " 没有设置，我无法判断。")}
-        </QuestionnaireDescription>
+        {compact ? null : (
+          <QuestionnaireDescription className="relative">
+            {pins ? <Pin n={1} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
+            <code className={mono}>DATABASE_URL</code>
+            {t(" isn’t set, so I can’t tell.", " 没有设置，我无法判断。")}
+          </QuestionnaireDescription>
+        )}
         <QuestionnaireChoices className="relative">
           {pins ? <Pin n={2} className="top-3 -left-12" /> : null}
           <QuestionnaireChoice value="postgres" defaultChecked>
             Postgres
-            <QuestionnaireChoiceDescription className="break-keep">
-              {t("As in ", "与 ")}
-              <code className={mono}>docker-compose.yml</code>
-              {t("", " 一致")}
-            </QuestionnaireChoiceDescription>
+            {compact ? null : (
+              <QuestionnaireChoiceDescription className="break-keep">
+                {t("As in ", "与 ")}
+                <code className={mono}>docker-compose.yml</code>
+                {t("", " 一致")}
+              </QuestionnaireChoiceDescription>
+            )}
           </QuestionnaireChoice>
           <QuestionnaireChoice value="sqlite">
             SQLite
-            <QuestionnaireChoiceDescription>{t("Only for local runs", "仅限本地运行")}</QuestionnaireChoiceDescription>
+            {compact ? null : (
+              <QuestionnaireChoiceDescription>{t("Only for local runs", "仅限本地运行")}</QuestionnaireChoiceDescription>
+            )}
           </QuestionnaireChoice>
-          <span className="relative">
-            {pins ? <Pin n={3} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
-            <QuestionnaireInput aria-label={t("Another database", "其他数据库")} placeholder={t("Something else…", "其他…")} />
-          </span>
+          {compact ? null : (
+            <span className="relative">
+              {pins ? <Pin n={3} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
+              <QuestionnaireInput aria-label={t("Another database", "其他数据库")} placeholder={t("Something else…", "其他…")} />
+            </span>
+          )}
         </QuestionnaireChoices>
       </QuestionnaireItem>
-      <QuestionnaireActions className="relative flex-wrap items-center">
+      {/* Below sm the actions wrap instead of running past the card. */}
+      <QuestionnaireActions className="relative flex flex-wrap items-center justify-end sm:grid">
         {pins ? <Pin n={4} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
-        <QuestionnaireSkip className="whitespace-nowrap">{t("Skip, use Postgres", "跳过，用 Postgres")}</QuestionnaireSkip>
+        {compact ? null : (
+          <QuestionnaireSkip className="whitespace-nowrap">{t("Skip, use Postgres", "跳过，用 Postgres")}</QuestionnaireSkip>
+        )}
         <QuestionnaireSubmit>{t("Continue", "继续")}</QuestionnaireSubmit>
       </QuestionnaireActions>
     </Questionnaire>
@@ -1113,14 +1177,40 @@ function Question({ pins = false, className }: { pins?: boolean; className?: str
 
 function AskingHero() {
   return (
-    <div className="flex w-full max-w-md flex-col gap-4 pl-12 sm:pl-0">
+    <div className="flex w-full max-w-md flex-col gap-4 pl-8 sm:pl-0">
       <Question pins />
     </div>
   )
 }
 
 const askingArt: Record<string, () => React.ReactNode> = {
-  "ask-choices": () => <Question />,
+  "ask-choices": function AskAnswered() {
+    // The result of the one click: the question folds into its answer, and the agent goes on.
+    const t = useT()
+    return (
+      <div className="flex w-full flex-col gap-3 text-sm">
+        <div className="bg-card ring-foreground/10 flex flex-col gap-1 rounded-xl px-4 py-3 ring-1">
+          <span className="text-muted-foreground text-xs">{t("Which database should the migration run on?", "迁移要在哪个数据库上运行？")}</span>
+          <span className="flex items-center gap-1.5">
+            <CircleCheckIcon aria-hidden="true" className="text-success size-4 shrink-0" />
+            <span className="font-medium">Postgres</span>
+          </span>
+          <span className="text-muted-foreground ps-5.5 text-xs break-keep">
+            {t("As in ", "与 ")}
+            <code className={mono}>docker-compose.yml</code>
+            {t("", " 一致")}
+          </span>
+        </div>
+        <Trace>
+          <Tool state="input-available">
+            <ToolHeader>
+              <ToolTitle>{t("Running the migration on Postgres", "正在 Postgres 上运行迁移")}</ToolTitle>
+            </ToolHeader>
+          </Tool>
+        </Trace>
+      </div>
+    )
+  },
   "ask-open": function AskOpen() {
     const t = useT()
     return (
@@ -1144,7 +1234,7 @@ const askingArt: Record<string, () => React.ReactNode> = {
   "ask-inline": () => (
     <div className="bg-card flex w-full flex-col gap-3 rounded-lg border p-3 text-sm">
       <MigrationTurns />
-      <Question />
+      <Question compact />
     </div>
   ),
   "ask-dialog": () => (
@@ -1155,7 +1245,7 @@ const askingArt: Record<string, () => React.ReactNode> = {
       </div>
       <span className={scrim} />
       <div className="relative col-start-1 row-start-1 px-4 pt-16 pb-4">
-        <Question className={dialogSurface} />
+        <Question compact className={dialogSurface} />
       </div>
     </div>
   ),

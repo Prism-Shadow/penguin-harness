@@ -3,6 +3,7 @@ import {
   ArchiveIcon,
   ChevronDownIcon,
   CircleCheckIcon,
+  CirclePauseIcon,
   ClockIcon,
   FilterIcon,
   FolderGitIcon,
@@ -55,6 +56,7 @@ import {
   Message,
   MessageContent,
   Progress,
+  PromptInputButton,
   ProgressLabel,
   ProgressValue,
   SearchInput,
@@ -67,6 +69,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { dialogSurface, floating, Line, Pin, Rows, scrim, StaticToast, useT } from "./pattern-art"
+import { Composer as AgentComposer } from "./pattern-art-agent/common"
 
 /**
  * The pictures of the General pattern pages written after the first three (forms, empty states,
@@ -783,7 +786,21 @@ function ProviderSessions({ banner }: { banner: "named" | "vague" | "none" }) {
         </AlertBanner>
       ) : null}
       {rows.map((r) => (
-        <Row key={r.name} end={<Status status={r.paused ? "stopped" : "running"}>{r.paused ? t("Paused", "已暂停") : undefined}</Status>}>
+        <Row
+          key={r.name}
+          end={
+            r.paused ? (
+              // Paused, not stopped: the pause mark Cost uses, in the warning tone of a state that
+              // waits on something.
+              <Status status="pending">
+                <CirclePauseIcon aria-hidden="true" className="pk-status-icon pk-status-tone-pending" />
+                {t("Paused", "已暂停")}
+              </Status>
+            ) : (
+              <Status status="running" />
+            )
+          }
+        >
           {r.name} <span className="text-muted-foreground">· {r.model}</span>
         </Row>
       ))}
@@ -1305,7 +1322,9 @@ function Chip({ children }: { children?: React.ReactNode }) {
   )
 }
 
-function Results({ highlight = true }: { highlight?: boolean }) {
+/** `hidden` adds a row that matched on a field the list doesn't show: "why" shows that field under
+ *  it with the match marked, "bare" shows only the title. */
+function Results({ hidden }: { hidden?: "why" | "bare" }) {
   const t = useT()
   const rows: [string, string, string][] = [
     [t("Refactor ", "重构 "), "auth", t(" middleware", " 中间件")],
@@ -1317,15 +1336,44 @@ function Results({ highlight = true }: { highlight?: boolean }) {
       {rows.map(([a, m, b]) => (
         <Row key={a + b} end={<span className="text-muted-foreground shrink-0" lang="en">mac-mini</span>}>
           {a}
-          {highlight ? <Mark>{m}</Mark> : m}
+          <Mark>{m}</Mark>
           {b}
         </Row>
       ))}
+      {hidden ? (
+        <div className="flex min-h-9 items-center justify-between gap-3 px-3 py-2">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="truncate">{t("Release notes", "发布说明")}</span>
+            {hidden === "why" ? (
+              <span className="text-muted-foreground truncate text-xs">
+                {t("description: …refresh the ", "描述：…刷新 ")}
+                <Mark>auth</Mark>
+                {t(" token…", " 令牌…")}
+              </span>
+            ) : null}
+          </span>
+          <span className="text-muted-foreground shrink-0" lang="en">
+            mac-mini
+          </span>
+        </div>
+      ) : null}
     </div>
   )
 }
 
-function FilterBar({ query = "auth", chips = true, count = true, pins = false }: { query?: string; chips?: boolean; count?: boolean; pins?: boolean }) {
+function FilterBar({
+  query = "auth",
+  chips = true,
+  count = true,
+  found = 3,
+  pins = false,
+}: {
+  query?: string
+  chips?: boolean
+  count?: boolean
+  found?: number
+  pins?: boolean
+}) {
   const t = useT()
   return (
     <div className="flex flex-col gap-2 border-b p-2.5">
@@ -1342,7 +1390,7 @@ function FilterBar({ query = "auth", chips = true, count = true, pins = false }:
       ) : null}
       {count ? (
         <span className="text-muted-foreground relative flex items-center justify-between gap-2 text-xs">
-          {t("3 of 48 sessions", "48 个会话中的 3 个")}
+          {t(`${found} of 48 sessions`, `48 个会话中的 ${found} 个`)}
           {chips ? (
             <Button size="xs" variant="ghost" tabIndex={-1} className="h-5 px-1.5">
               {t("Clear all", "全部清除")}
@@ -1429,14 +1477,14 @@ const searchArt: Record<string, () => React.ReactNode> = {
   },
   "search-highlight": () => (
     <Panel>
-      <FilterBar chips={false} />
-      <Results />
+      <FilterBar chips={false} found={4} />
+      <Results hidden="why" />
     </Panel>
   ),
   "search-no-highlight": () => (
     <Panel>
-      <FilterBar chips={false} />
-      <Results highlight={false} />
+      <FilterBar chips={false} found={4} />
+      <Results hidden="bare" />
     </Panel>
   ),
 }
@@ -1491,45 +1539,48 @@ function KeyboardHero() {
   )
 }
 
+/** A run and its terminal after the person pressed Ctrl+C there. `stopKeys` is the agent's stop
+ *  key: Esc leaves Ctrl+C to the terminal (the dev server exits, the run goes on); Ctrl+C takes it
+ *  (the run stops, the dev server keeps going). */
 function TerminalDock({ stopKeys }: { stopKeys: string[] }) {
   const t = useT()
+  const stole = stopKeys.includes("C")
   return (
     <div className="flex w-full flex-col gap-2">
-      <div className="flex justify-end">
-        <StaticMenu items={[{ label: t("Stop the run", "停止运行"), keys: stopKeys }, { label: t("Rename", "重命名") }]} />
-      </div>
+      <Panel>
+        <Row
+          end={
+            <span className="flex shrink-0 items-center gap-2">
+              <Status status={stole ? "stopped" : "running"} className="text-xs" />
+              <KbdGroup aria-label={t("Stop the run", "停止运行")}>
+                {stopKeys.map((k) => (
+                  <Kbd key={k}>{k}</Kbd>
+                ))}
+              </KbdGroup>
+            </span>
+          }
+        >
+          {t("Fix flaky tests", "修复不稳定的测试")}
+        </Row>
+      </Panel>
       <LogView className="text-xs" lang="en">
         <LogViewHeader>
           <LogViewTitle>{t("Terminal", "终端")}</LogViewTitle>
         </LogViewHeader>
-        <LogViewContent lines={["$ npm run dev", "  ready on http://localhost:5173"]} aria-label={t("Terminal", "终端")} />
+        <LogViewContent
+          lines={
+            stole
+              ? ["$ npm run dev", "  ready on http://localhost:5173", "  page reload src/App.tsx"]
+              : ["$ npm run dev", "  ready on http://localhost:5173", "^C", "$"]
+          }
+          aria-label={t("Terminal", "终端")}
+        />
       </LogView>
     </div>
   )
 }
 
 const keyboardArt: Record<string, () => React.ReactNode> = {
-  "keys-in-menu": function KeysInMenu() {
-    const t = useT()
-    return (
-      <div className="flex w-full justify-center">
-        <StaticMenu
-          items={[
-            { label: t("New session", "新建会话"), keys: ["⌥", "⌘", "N"] },
-            { label: t("Search", "搜索"), keys: ["⌥", "⌘", "S"] },
-          ]}
-        />
-      </div>
-    )
-  },
-  "keys-hidden": function KeysHidden() {
-    const t = useT()
-    return (
-      <div className="flex w-full justify-center">
-        <StaticMenu items={[{ label: t("New session", "新建会话") }, { label: t("Search", "搜索") }]} />
-      </div>
-    )
-  },
   "keys-esc": () => <TerminalDock stopKeys={["Esc"]} />,
   "keys-ctrl-c": () => <TerminalDock stopKeys={["Ctrl", "C"]} />,
 }
@@ -1538,28 +1589,34 @@ const keyboardArt: Record<string, () => React.ReactNode> = {
 /* Onboarding                                                                                    */
 /* -------------------------------------------------------------------------------------------- */
 
-function Composer({ plan = true, badge = true, children }: { plan?: boolean; badge?: boolean; children?: React.ReactNode }) {
+/** The kit's PromptInput, as every Agent page draws it, with a Plan mode chip that may still be new. */
+function Composer({ plan = true, badge = true }: { plan?: boolean; badge?: boolean }) {
   const t = useT()
   return (
-    <div className="border-input bg-card relative flex w-full flex-col gap-2 rounded-2xl border p-2.5 text-xs">
-      <span className="text-muted-foreground px-1">{t("Ask the agent…", "向 Agent 提问…")}</span>
-      <span className="flex items-center gap-1.5">
-        <Button size="icon-xs" variant="ghost" tabIndex={-1} aria-label={t("Add files", "添加文件")}>
-          <PlusIcon />
-        </Button>
-        {plan ? (
-          <Button size="xs" variant="outline" tabIndex={-1} className="rounded-full">
-            {t("Plan mode", "计划模式")}
-            {badge ? (
-              <Badge variant="info" className="h-4 px-1.5 text-[10px]">
-                {t("New", "新")}
-              </Badge>
-            ) : null}
-          </Button>
-        ) : null}
-      </span>
-      {children}
-    </div>
+    <AgentComposer
+      tools={
+        <>
+          <PromptInputButton tabIndex={-1} aria-label={t("Add files", "添加文件")}>
+            <PlusIcon />
+          </PromptInputButton>
+          {plan ? (
+            <PromptInputButton tabIndex={-1}>
+              {t("Plan mode", "计划模式")}
+              {badge ? <NewBadge /> : null}
+            </PromptInputButton>
+          ) : null}
+        </>
+      }
+    />
+  )
+}
+
+function NewBadge() {
+  const t = useT()
+  return (
+    <Badge variant="info" className="h-4 px-1.5 text-[10px]">
+      {t("New", "新")}
+    </Badge>
   )
 }
 
@@ -1667,25 +1724,20 @@ const onboardingArt: Record<string, () => React.ReactNode> = {
 
 function ComposerChips({ all }: { all: boolean }) {
   const t = useT()
+  // The three chips are the picture: they wrap in a narrow frame rather than scroll out of sight.
   return (
-    <div className="border-input bg-card flex w-full flex-col gap-2 rounded-2xl border p-2.5 text-xs">
-      <span className="text-muted-foreground px-1">{t("Ask the agent…", "向 Agent 提问…")}</span>
-      <span className="flex flex-wrap items-center gap-1.5">
-        <Button size="icon-xs" variant="ghost" tabIndex={-1} aria-label={t("Add files", "添加文件")}>
-          <PlusIcon />
-        </Button>
-        {[t("Plan mode", "计划模式"), t("Model", "模型"), t("Voice", "语音")].map((l, i) => (
-          <Button key={l} size="xs" variant="outline" tabIndex={-1} className="rounded-full">
-            {l}
-            {all || i === 0 ? (
-              <Badge variant="info" className="h-4 px-1.5 text-[10px]">
-                {t("New", "新")}
-              </Badge>
-            ) : null}
-          </Button>
-        ))}
-      </span>
-    </div>
+    <AgentComposer
+      tools={
+        <span className="flex min-w-0 flex-wrap gap-1">
+          {[t("Plan mode", "计划模式"), t("Model", "模型"), t("Voice", "语音")].map((l, i) => (
+            <PromptInputButton key={l} tabIndex={-1}>
+              {l}
+              {all || i === 0 ? <NewBadge /> : null}
+            </PromptInputButton>
+          ))}
+        </span>
+      }
+    />
   )
 }
 
