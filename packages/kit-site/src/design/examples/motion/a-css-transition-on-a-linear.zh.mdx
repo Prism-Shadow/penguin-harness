@@ -1,0 +1,25 @@
+### 曲线 \{#curves\}
+
+每个弹簧在自身稳定时间内的 CSS 曲线，按 `--ease-spring-*` 令牌绘制。虚线是终值：expressive 弹簧会越过它再回来，effects 弹簧从下方逼近它。
+
+<SpringCurves />
+
+### 试一试 \{#try-them\}
+
+每个圆点按一个弹簧的曲线和稳定时间穿过自己的轨道，所有圆点同时出发。`--ease-out` 配 `--duration-enter` 并排运行，作为参照。再按一次「播放」让它们回到起点。
+
+<SpringRace />
+
+### 在 CSS 中 \{#in-css\}
+
+在 CSS 里，一个弹簧就是它的曲线加上它的稳定时间，两者一起写：
+
+```css
+.panel {
+  transition:
+    translate var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
+    opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
+}
+```
+
+CSS 曲线无法把速度带进一次中断：新的过渡从静止开始。拖拽、手势以及每秒重设多次目标的数值，改用 `motion` 预设（`spring.spatial.default`）。在 `prefers-reduced-motion: reduce` 下，每个过渡直接跳到终点，所以上面的圆点会立刻落定。

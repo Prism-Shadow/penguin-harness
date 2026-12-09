@@ -1,0 +1,49 @@
+上表各行的实时演示。每一个都遵循 `prefers-reduced-motion`，并且可以在中途打断。
+
+### 进出与布局 \{#presence\}
+
+离开的行按 `effects.fast` 淡出，周围的行按 `spatial.default` 合拢；新行在落点淡入。删掉一行，在它消失前再加一行：列表从当前位置接着走。
+
+<ComponentPreview name="motion-list" />
+
+### 附件 \{#attachments\}
+
+AttachmentGroup 自己为带 key 的子项做动画：移除一个，其余的随即合拢。
+
+<ComponentPreview name="motion-attachments" />
+
+### 建议 \{#suggestions\}
+
+发出去的建议以同样的方式离开这一行。
+
+<ComponentPreview name="motion-suggestions" />
+
+### 计划步骤 \{#plan\}
+
+Agent 新加的步骤落在两步之间，下面的步骤向下滑开；重排时每一步都滑到新位置。
+
+<ComponentPreview name="motion-plan" />
+
+### 共享指示条 \{#indicator\}
+
+线形标签的指示条是同一个元素，按 `--ease-spring-spatial-fast` 滑向当前标签。
+
+<ComponentPreview name="motion-tabs" />
+
+### 流式消息 \{#streaming\}
+
+对话绘制完成后新加入的消息上移 8px 并淡入，只发生一次；之后回复不断变长，上面的内容一动不动。
+
+<ComponentPreview name="motion-streaming" />
+
+### 手势 \{#gesture\}
+
+抽屉跟随手指；松手时快速一甩就关闭，慢慢拖则按 `--ease-drawer` 回到原位。
+
+<ComponentPreview name="motion-drawer" />
+
+### 数字 \{#number\}
+
+AnimatedNumber 按 `effects.default` 滚动。在滚动中途再按一个按钮：它会带着当前速度转向新值。
+
+<ComponentPreview name="motion-number" />

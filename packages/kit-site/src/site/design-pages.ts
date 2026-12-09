@@ -21,7 +21,7 @@ export type DesignPage = {
 
 export const designGroups: { id: string; title: { en: string; zh: string }; slugs: string[] }[] = [
   { id: "design", title: { en: "Design", zh: "设计" }, slugs: ["index", "principles"] },
-  { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["color", "typography", "shape", "density", "long-content", "focus", "iconography", "tokens"] },
+  { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["color", "typography", "shape", "density", "long-content", "focus", "motion", "iconography", "tokens"] },
 ]
 
 export const designPages: DesignPage[] = [
@@ -96,6 +96,15 @@ export const designPages: DesignPage[] = [
       zh: "焦点环与文本框焦点，以及悬停、按下、选中、无效和禁用状态。",
     },
     sections: ["Focus and state"],
+  },
+  {
+    slug: "motion",
+    title: { en: "Motion", zh: "动效" },
+    description: {
+      en: "Springs for what travels, the curve for what answers a click, and where the kit uses motion.",
+      zh: "会移动的东西走弹簧，响应点击的东西走缓动曲线，以及组件库在哪里用 motion。",
+    },
+    sections: ["Motion"],
   },
   {
     slug: "iconography",

@@ -149,6 +149,10 @@ function renderPage(page, enSections, lang, zhSections, problems) {
       // A list item's indented line starts a new paragraph of the item (DESIGN.md breaks a long rule
       // there); in Markdown it would run on into the same paragraph.
       if (b.type === "item") lines = lines.map((l, j) => (j > 0 && /^\s+\S/.test(l) ? `\n${l}` : l))
+      // A rule's lead sentence (`- **Exit is faster than enter.** An overlay…`) ends in a line
+      // break, so the rule reads as its lead and the reason under it. Bold that is a word of the
+      // sentence (`**Spatial** springs move…`) stays inline.
+      if (b.type === "item") lines[0] = lines[0].replace(/^((?:[-*]|\d+\.) \*\*[^*]*?[.:?!。：？！]\*\*)\s+(?=\S)/, "$1\\\n  ")
       if (b.type === "heading") {
         const level = single ? b.level - 1 : b.level
         lines = [`${"#".repeat(level)} ${escapeMdx(b.text)} \\{#${ids(plain(enBlocks[i].text))}\\}`]

@@ -5,6 +5,7 @@ import { Alert, AlertDescription, AlertTitle, Kbd, KbdGroup, cn, kitStrings, typ
 import { CodeView } from "./code"
 import { Palette } from "../pages/colors"
 import { DesignIndex } from "./design-index"
+import { SpringCurves, SpringRace } from "./motion-viz"
 import { ComponentPreview } from "./component-preview"
 import { useScrollFocusable } from "./scroll-focus"
 import { slugText } from "./slug"
@@ -118,8 +119,14 @@ function Table(props: React.ComponentProps<"table">) {
     // Four or more columns with prose in them (DESIGN.md's Color and Springs tables) do not fit the
     // 640px column: at every width each row becomes a record, its first cell the title and the rest
     // labelled lines, so the last column (the "Use", the reason) is never behind a sideways scroll.
-    const longest = Math.max(0, ...[...table.querySelectorAll("tbody td")].map((td) => (td.textContent ?? "").length))
-    setRows(labels.length >= 4 && longest > 60)
+    // Records when two or more columns hold prose (the Color table); a table of numbers with one
+    // prose column (Springs) stays a table.
+    const cells = [...table.querySelectorAll("tbody tr")].map((tr) => [...tr.children].map((td) => (td.textContent ?? "").length))
+    const prose = labels.filter((_, i) => i > 0 && cells.some((r) => (r[i] ?? 0) > 30)).length
+    setRows(labels.length >= 4 && prose >= 2)
+    // A cell of figures (1400, 0.9, 223ms) needs no prose width.
+    for (const td of table.querySelectorAll("tbody td"))
+      td.toggleAttribute("data-num", /^[\d.,\s/–ms%·×+-]+$/.test((td.textContent ?? "").trim()))
     for (const row of table.querySelectorAll("tbody tr"))
       [...row.children].forEach((cell, i) => labels[i] && cell.setAttribute("data-label", labels[i]))
   }, [ref, props.children])
@@ -161,6 +168,8 @@ export const mdxComponents = {
   KitStringsTable,
   DesignIndex,
   Palette,
+  SpringCurves,
+  SpringRace,
   h2: heading(2),
   h3: heading(3),
   pre: Pre,

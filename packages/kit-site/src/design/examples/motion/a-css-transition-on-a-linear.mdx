@@ -1,0 +1,25 @@
+### Curves \{#curves\}
+
+Each spring's CSS curve over its own settle time, drawn from the `--ease-spring-*` token. The dashed line is the end value: the expressive springs pass it and come back, the effects springs approach it from below.
+
+<SpringCurves />
+
+### Try them \{#try-them\}
+
+Each dot crosses its track on one spring's curve and settle time, all at once. `--ease-out` over `--duration-enter` runs beside them for reference. Press Play again to send them back.
+
+<SpringRace />
+
+### In CSS \{#in-css\}
+
+A spring in CSS is its curve and its settle time, named together:
+
+```css
+.panel {
+  transition:
+    translate var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
+    opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
+}
+```
+
+A CSS curve cannot carry speed into an interruption: the new run starts from rest. Drags, gestures and values retargeted many times a second use the `motion` presets (`spring.spatial.default`) instead. Under `prefers-reduced-motion: reduce` every transition jumps to its end, so the dots above land at once.

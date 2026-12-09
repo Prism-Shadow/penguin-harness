@@ -146,9 +146,9 @@
   .kit-design-body.kit-prose-body > :is(ul, ol) > li:last-child {
     @apply border-b;
   }
-  .kit-design-body.kit-prose-body > :is(ul, ol) > li > strong:first-child,
-  .kit-design-body.kit-prose-body > :is(ul, ol) > li > p:first-child > strong:first-child {
-    @apply text-foreground block font-semibold;
+  /* gen-design.mjs ends a rule's lead sentence in a line break. */
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li strong {
+    @apply text-foreground font-semibold;
   }
   /* A rule of several paragraphs (an indented line in DESIGN.md starts one). */
   .kit-design-body.kit-prose-body > :is(ul, ol) > li > p {
@@ -165,6 +165,14 @@
   /* Rule tables are short: a prose cell needs only 7rem, so four columns fit the 640px column. */
   .kit-design-body .kit-table-wrap:not([data-rows]) td:not(:empty, :has(> code:only-child))::before {
     width: 7rem;
+  }
+  .kit-design-body .kit-table-wrap:not([data-rows]) td[data-num]:not(:empty, :has(> code:only-child))::before {
+    width: 0;
+  }
+  /* A column of figures shrinks to its widest figure (width 1% on an auto table), leaving the room
+     to the prose column. */
+  .kit-design-body .kit-table-wrap td[data-num] {
+    @apply w-[1%] tabular-nums;
   }
   .kit-design-body.kit-prose-body > ol > li {
     @apply pl-8;

@@ -11,7 +11,6 @@ import { ComponentsIndex } from "./pages/components-index"
 import { DesignPage } from "./pages/design-page"
 import { DocsPage } from "./pages/docs-page"
 import { HomePage } from "./pages/home"
-import { MotionPage } from "./pages/motion"
 import { ExampleView, isBlockExample, SiteToaster } from "./site/component-preview"
 import { DesignSidebar } from "./site/design-sidebar"
 import { DocsSidebar } from "./site/docs-sidebar"
@@ -102,7 +101,7 @@ function App() {
             <Route element={<SiteLayout />}>
               <Route index element={<HomePage />} />
               <Route path="/tokens" element={<Moved to="/design/tokens" />} />
-              <Route path="/motion" element={<MotionPage />} />
+              <Route path="/motion" element={<Moved to="/design/motion" />} />
               <Route path="/blocks" element={<BlocksPage />} />
               <Route path="/blocks/:category" element={<BlocksPage />} />
               <Route path="/colors" element={<Moved to="/design/color#palette" />} />

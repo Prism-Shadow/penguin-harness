@@ -10,7 +10,7 @@ component: true
 
 `MotionList` animates the keyed `MotionItem`s inside it. A leaving row fades out on the fast effects spring while the rows around it close the gap on the default spatial spring; a new row fades in where it lands; a row that moves slides there. Nothing animates on the first render, and under reduced motion every change is instant. Interrupting is safe: add a row back while it is leaving and it returns from where it is.
 
-It is the kit's one use of [`motion`](https://motion.dev), loaded through `LazyMotion` with the `domLayout` feature set. `AttachmentGroup`, `Suggestions` and `PlanSteps` use it for their children; the base components do not, so an app that never renders a list like this does not load it. See [Motion](/motion) for the springs and when to use CSS instead.
+It is the kit's one use of [`motion`](https://motion.dev), loaded through `LazyMotion` with the `domLayout` feature set. `AttachmentGroup`, `Suggestions` and `PlanSteps` use it for their children; the base components do not, so an app that never renders a list like this does not load it. See [Motion](/design/motion) for the springs and when to use CSS instead.
 
 ## Installation
 
