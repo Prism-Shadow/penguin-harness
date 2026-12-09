@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } fro
 import { families } from "../site/color-families"
 import { usePrefs } from "../site/prefs"
 
-/** Display order: neutrals, ink and lines; status and chart; code; then Emperor gold last, so the
+/** Display order: neutrals, ink and lines; status and chart; code; then the brand gold last, so the
  *  loudest color never sits beside the near-white tiles. */
 const order = ["ice", "ink", "lines", "status", "chart", "code", "brand"]
 
@@ -30,12 +30,12 @@ const copy = {
   en: {
     format: "Format",
     copied: "Copied",
-    hint: "Click a swatch to copy it. Components use these names, never a palette class like bg-blue-500.",
+    hint: "Components use these names, never a palette class like bg-blue-500.",
   },
   zh: {
     format: "格式",
     copied: "已复制",
-    hint: "点击色块即可复制。组件只用这些名字，从不用 bg-blue-500 这样的调色板类名。",
+    hint: "组件只用这些名字，不用 bg-blue-500 这样的调色板类名。",
   },
 }
 
@@ -134,7 +134,7 @@ export function Palette() {
             </h3>
             {f.note ? <p className="text-muted-foreground mt-1 text-sm leading-normal text-pretty">{f.note[lang]}</p> : null}
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-x-3 gap-y-5">
+          <div className="grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-5">
             {groupByValue(f.tokens, values).map(({ token, aliases }) => (
               <Swatch
                 key={token}
@@ -153,6 +153,20 @@ export function Palette() {
       </div>
     </div>
   )
+}
+
+/** `muted-foreground` → `muted-<wbr>foreground`: a line may break after a hyphen and nowhere else. */
+function breakAtHyphens(name: string) {
+  return name.split("-").map((part, i, all) => (
+    <React.Fragment key={i}>
+      {part}
+      {i < all.length - 1 ? (
+        <>
+          -<wbr />
+        </>
+      ) : null}
+    </React.Fragment>
+  ))
 }
 
 function Swatch({
@@ -202,23 +216,23 @@ function Swatch({
         ) : null}
       </span>
       <span className="flex min-w-0 flex-col px-0.5">
-        {/* One line each, as on ui.shadcn.com: a name that does not fit ends in an ellipsis and the
-            swatch's title holds it whole (a name broken at its hyphen read as two names). */}
-        <span className="truncate font-mono text-xs">{token}</span>
+        {/* On a reference page the name is the content, so it is never cut: five swatches a row fit
+            the longest name on one line; a narrow screen breaks it after a hyphen, never mid-word. */}
+        <span className="font-mono text-xs">{breakAtHyphens(token)}</span>
         {aliases.length ? (
           // The aliases wrap between names, never inside one.
           <span className="text-muted-foreground font-mono text-[11px]">
             {aliases.map((a, i) => (
               <React.Fragment key={a}>
-                <span className="inline-block max-w-full truncate align-bottom">
-                  {a}
+                <span className="inline-block max-w-full align-bottom">
+                  {breakAtHyphens(a)}
                   {i < aliases.length - 1 ? "," : ""}
                 </span>{" "}
               </React.Fragment>
             ))}
           </span>
         ) : null}
-        <span className="text-muted-foreground group-hover/swatch:text-foreground truncate font-mono text-[11px]">{text}</span>
+        <span className="text-muted-foreground group-hover/swatch:text-foreground font-mono text-[11px] wrap-anywhere">{text}</span>
       </span>
     </button>
   )
