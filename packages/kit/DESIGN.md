@@ -1,4 +1,4 @@
-# Penguin Kit design language: Emperor
+# Penguin Kit design language
 
 This is the design language of PenguinHarness. Reviewers check screenshots against it (docs/ui-rewrite/review-loop.md). Tokens live in `src/styles/tokens.css`; the component look lives in `src/styles/style-penguin.css`.
 
@@ -8,48 +8,53 @@ PenguinHarness is where developers run, watch and steer AI agents: sessions that
 
 The interface has one job: **let a person see at a glance what their agents are doing and step in quickly when needed.** Everything else is quiet.
 
-The name gives the material: an emperor penguin on the ice. That means snow and blue-black ink for the large surfaces, with a single warm gold mark like the one at the penguin's neck. It is a cold, clean, precise world where one warm detail stands out because nothing else is warm.
+**shadcn/ui craft, our brand** (docs/ui-rewrite/README.md). The visual quality bar is ui.shadcn.com, measured side by side: its neutral palette, type scale, radius, hairlines, shadows and restraint with color. What stays ours is the brand: the PenguinHarness logo and, at most, one sparing brand accent per view.
 
 ## Principles
 
-1. **Calm by default, loud only when it needs the person.** Running work is quiet. A pending approval, a failure or a finished task is where color and weight go.
+1. **Calm by default, loud only when it needs the person.** Running work is quiet. A pending approval, a failure or a finished task is where color goes, and then only on an icon, a dot or a word.
 2. **Dense, not cramped.** Desktop-first density (32px controls, 13–14px UI text), with whitespace used to group, never to fill.
-3. **Hierarchy through structure, not decoration.** Radius, elevation and weight follow how deep a surface sits. No gradients, no glow, no ornamental borders.
-4. **One warm thing.** Emperor gold appears in the brand mark, the active marker and "live" moments only. Never on a large fill, never as text on white.
+3. **Hierarchy through structure, not decoration.** Radius, elevation and weight follow how deep a surface sits. No gradients, no glow, no ornamental borders, no colored rules.
+4. **The brand is the logo.** The brand color appears in the PenguinHarness logo. It may appear on one primary call to action per view (the home hero's, for example), and even that is optional. It never appears as a bar, stripe, underline, marker or outline.
 5. **Bilingual by construction.** Every layout holds Chinese and English. CJK text is never squeezed by tracking, never set in all caps, and never truncated without a tooltip.
 6. **Agents write this UI.** Prefer the obvious composition over the clever one. If a shadcn/ui-trained agent would build it differently, the agent's way wins unless it breaks a rule here.
 
 ## Color
 
+The palette is shadcn/ui's neutral scale: every neutral is achromatic (chroma 0). Color is reserved for status and for the brand mark.
+
 | Role | Light | Dark | Use |
 |---|---|---|---|
-| Snow `background` | `oklch(0.984 0.003 250)` | `oklch(0.168 0.014 258)` | App canvas |
-| Sheet `card` / `popover` | white | one step and two steps above the canvas | Surfaces that sit on the canvas |
-| Ink `foreground` | `oklch(0.215 0.022 258)` | snow `oklch(0.945 0.006 250)` | Text |
-| Ink `primary` | `oklch(0.245 0.028 258)` | snow `oklch(0.945 0.006 250)` | Primary actions. In light, one step lighter and a touch more chromatic than text ink, so a filled button reads as a raised ink surface rather than a hole beside body text; its snow label stays above 14:1 |
-| Ice `muted` / `secondary` / `accent` | cool greys, hue 252 | cool greys, hue 258 | Hover, selected, quiet fills |
-| Ice `highlight` | `oklch(0.905 0.014 252)` | `oklch(0.315 0.022 258)` | The active row in a menu, select, combobox or command list; one step deeper than accent so it reads on a popover |
-| Hairline `border` | ink at 11% | snow at 9% | Translucent, so it works on any surface |
-| Control edge `input` | ink at 52% | snow at 36% | The edge of inputs, selects, checkboxes and outline buttons: 3:1 against the card and the canvas (WCAG 1.4.11), since that edge is what identifies an empty field. Edges only, never a fill |
-| Field fill `input-fill` | ink at 17% | snow at 14% | Fills that used to derive from the edge: a disabled field, a dark-mode field well, the active tab in dark, the button-group rule |
-| Emperor gold `brand` | `oklch(0.815 0.155 82)` | `oklch(0.83 0.15 84)` | Brand mark, active marker, live state |
-| `brand-ink` | `oklch(0.56 0.12 70)` | gold | Gold when it has to be read as text or an icon on light |
-| Glacier `ring` / `info` | hue 248 | hue 248 | Focus and information |
+| `background` | white `oklch(1 0 0)` | `oklch(0.145 0 0)` | App canvas |
+| `card` / `popover` | white | `oklch(0.205 0 0)` | Surfaces on the canvas. In light a card is told from the canvas by its hairline, not by a tint |
+| `foreground` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` | Text |
+| `primary` | `oklch(0.205 0 0)` | `oklch(0.922 0 0)` | Primary actions. Flat: no inner highlight, no shadow. One per view |
+| `secondary` / `muted` / `accent` | `oklch(0.97 0 0)` | `oklch(0.269 0 0)` | Quiet fills: hover, selected rows, the highlighted item of a menu, secondary buttons |
+| `muted-foreground` | `oklch(0.545 0 0)` | `oklch(0.708 0 0)` | Secondary text. A hair darker than shadcn's 0.556 so it stays above 4.5:1 on `muted` as well as on white |
+| `highlight` | = `accent` | = `accent` | Kept as an alias of `accent` for existing code. New code uses `accent` |
+| `border` | `oklch(0.922 0 0)` | white at 10% | The hairline: cards, separators, tables |
+| `input` | `oklch(0.922 0 0)` | white at 15% | The edge of inputs, selects, textareas and outline buttons: a hairline as light as `border`, with no shadow. A field is identified by its edge, placeholder and label; focus (the ring) and invalid (destructive) carry the contrast |
+| `input-fill` | = `input` | = `input` | Fills derived from the field edge: a disabled field (`/50`), a dark-mode field well (`/30`), a slider track |
+| `control-edge` | black at 45% | white at 40% | The unchecked edge of a checkbox and a radio, and the unchecked track of a switch: these controls have nothing else to identify them, so this edge keeps 3:1 against the canvas, the card and `muted` (WCAG 1.4.11). Nowhere else |
+| `sidebar` | `oklch(0.985 0 0)` | `oklch(0.205 0 0)` | Sidebar fill, one step off the canvas, untinted. `sidebar-accent` is `accent` |
+| `ring` / `info` | glacier, hue 248 | lighter | Focus and information. The focus ring is the one cool color always on screen, because it has to be found |
 | `success` / `warning` / `destructive` | hues 162 / 52 / 25 | lighter | Status only, never decoration |
-| `chart-1`…`chart-5` | glacier 248, teal 195, violet 292, magenta 340, slate 258 | lighter | Chart series. Cool and off the brand and status hues, so a chart is never the largest gold area; a live series takes `brand` explicitly |
-| Code `code` / `code-foreground` / `code-highlight` / `code-number` | the `surface` / ink / `oklch(0.94 0.012 250)` / muted | `surface` / snow / `oklch(0.27 0.02 255)` / muted | A code block's well, its text, a highlighted line, line numbers |
+| `brand` / `brand-ink` | emperor gold `oklch(0.815 0.155 82)` / `oklch(0.56 0.12 70)` | gold | The logo, and at most one primary call to action per view. Never a rule, stripe, marker, outline or chart series |
+| `chart-1`…`chart-5` | neutral ramp from `primary`: 0.205, 0.439, 0.556, 0.708, 0.87 | 0.922, 0.708, 0.556, 0.439, 0.371 | Chart series. Calm and primary-related like shadcn's; a single series uses `chart-1` at low fill opacity. A chart that must tell five series apart at a glance passes its own colors |
+| `code` / `code-foreground` / `code-highlight` / `code-number` | `oklch(0.975 0 0)` / foreground / `oklch(0.94 0 0)` / muted | `oklch(0.205 0 0)` / foreground / `oklch(0.269 0 0)` / muted | A code block's well, its text, a highlighted line, line numbers |
 | Syntax `code-keyword` `code-string` `code-comment` `code-tag` `code-constant` `code-inserted` `code-deleted` `code-warning` | ink, glacier 248, muted, teal 200, violet 292, green 162, destructive, orange 60 | the same roles, lighter (`code-string` is `info`, `code-inserted` `success`) | Syntax colors. Each is at least 4.5:1 on `code` and on `code-highlight`; red appears only on a diff's deleted lines |
+| `overlay` | black at 10% | black at 10% | Modal scrim, with a light backdrop blur |
 
 Rules:
 
 - Syntax colors reach code through `penguinCodeTheme`, a Shiki `ThemeRegistration` whose colors are these variables, so one theme serves light and dark and follows a theme that redefines the tokens. CodeBlock (through `highlightCode` / `useHighlightedCode`) uses it; pass it to your own Shiki highlighter (`themes: [penguinCodeTheme]`) to highlight code elsewhere in the same colors. To recolor code, override the `--code-*` variables, not the theme.
-- Neutrals are always tinted toward hue 250–258. A pure grey (`oklch(x 0 0)`) is a bug.
-- Primary actions are ink. There is one primary action per view.
-- Status colors appear on an icon, a small badge or a thin bar, never as a large tinted panel unless it is an alert.
-- A code well (CodeBlock, Diff, LogView, CodeEditor, HtmlPreview) has the hairline `border`, and CodeBlock the `code` fill. The `input` edge belongs to fields; on a code well it makes read-only text look editable.
-- No status stripe on a rounded card's leading edge: it bends round the corners as an ornament. A waiting or failed block tints its hairline instead (`warning/50`, `destructive/50`) and keeps its icon.
-- A status alert keeps the card surface and ink text; only its icon takes the status hue. A status badge is a 12% tint with its text mixed 30% toward ink, which keeps it above 4.5:1 in both modes.
-- Status text straight on its own 10% tint (`text-success` on `bg-success/10`) is below 4.5:1 in light for success, info, brand-ink and warning; mix the text toward ink as the badge does. `muted-foreground` stays above 4.5:1 on `highlight`, the deepest row fill it sits on. A destructive control's hover deepens the fill, so its text steps 20% toward ink.
+- Neutrals are achromatic (chroma 0 to 0.005). A blue or navy cast on a neutral is a bug.
+- Primary actions are `primary`. There is one primary action per view. That one action may take the brand color instead, if the view wants a brand accent at all.
+- Status color appears only where it carries meaning: an icon, a dot or a word. Never a stripe, a colored outline round a card, an underline or a large tinted panel (an alert keeps the card surface too).
+- A code well (CodeBlock, Diff, LogView, CodeEditor, HtmlPreview) has the hairline `border`, and CodeBlock the `code` fill. A destructive or waiting block keeps that neutral hairline; only its icon takes the status hue.
+- A status alert keeps the card surface and ink text; only its icon takes the status hue. The default alert's icon is ink, not a status color. A status badge is a 12% tint with its text mixed 30% toward ink, which keeps it above 4.5:1 in both modes.
+- **Mix status colors toward ink in oklab, never oklch.** `color-mix(in oklch, …)` interpolates hue the short way round the wheel, and ink's hue (or a neutral's undefined hue) is far from the status hue, so the mix swings: warning toward ink in oklch came out pink (hue 5.8) and destructive magenta. In oklab the mix stays on the line between the two colors. The same holds for any `color-mix` in the kit.
+- Status text straight on its own 10% tint (`text-success` on `bg-success/10`) is below 4.5:1 in light for success, info, brand-ink and warning; mix the text toward ink as the badge does. A destructive control's hover deepens the fill, so its text steps 20% toward ink.
 - Warning (orange, hue 52) and brand gold (hue 82) must not appear side by side at the same size.
 
 ## Typography
@@ -58,14 +63,16 @@ Rules:
 |---|---|---|---|
 | Display | Geist, tracking −0.025em (−0.05em from 48px) | 36–48 / 1.1 | 600 |
 | Title | Geist, tracking −0.025em | 20–30 / 1.25 | 600 |
-| Heading (card 15, dialog and sheet 16) | Geist | 15–16 / 1.35 | 600 |
+| Component heading: card | Geist | 16 / 1.375 | 500 |
+| Component heading: dialog, sheet | Geist | 16 / 1 | 500 |
+| Component heading: empty state | Geist, `tracking-tight` | 14 / 1.43 | 500 |
 | Body | Geist | 15–16 / 1.65 | 400 |
 | UI | Geist | 14 / 1.45 | 400 / 500 |
 | Dense UI (lists, menus, tables) | Geist | 13 / 1.4 | 400 / 500 |
 | Caption | Geist | 12 / 1.35 | 400 |
 | Code | Geist Mono | 12.5–13 / 1.6 | 400 |
 
-- The faces are Geist and Geist Mono, the pair ui.shadcn.com uses, so the kit reads like the shadcn/ui it stands in for. A heading is told apart by weight, size and tracking, as there: semibold, and from 20px up `tracking-tight` (`tracking-tighter` on a 48px display line). Component headings (card, dialog, sheet) are 15–16px semibold at normal tracking. Body text is never tracked.
+- The faces are Geist and Geist Mono, the pair ui.shadcn.com uses, so the kit reads like the shadcn/ui it stands in for. A page heading is told apart by weight, size and tracking, as there: semibold, and from 20px up `tracking-tight` (`tracking-tighter` on a 48px display line). Component headings (card, dialog, sheet, empty state, alert) are medium (500), not semibold, as in shadcn/ui. Body text is never tracked.
 - Chinese falls back to the platform UI face (PingFang SC, HarmonyOS Sans, MiSans, Microsoft YaHei UI). `text-autospace` adds the CJK–Latin gap; nobody types spaces by hand. On a Chinese page the ellipsis, em dash and curly quotes also come from that face (a `unicode-range` alias that leads the stack under `:lang(zh)`): Geist would draw "……" as six small Latin dots. Under `:lang(zh)` the `--tracking-tight`/`--tracking-tighter` values are 0, so a tracked heading class never squeezes Chinese; an element marked `lang="en"` inside a Chinese page gets the Latin stack and the Latin tracking back.
 - The font is set in one place: `--font-sans-latin` holds the Latin stack (with the CJK faces behind it), `--font-sans` is that stack on an English page and `"PK CJK Punctuation", var(--font-sans-latin)` on a Chinese one, and `--font-mono` is the code face. An app changes its face by overriding `--font-sans-latin`, which carries to both languages; overriding `--font-sans` alone does not reach Chinese pages (`:root:lang(zh)` outranks `:root`).
 - Geist's tabular figures keep its plain zero (no code look), but the 1 grows a flag and a foot and every figure takes the same width, so a static number spaces out loosely ("1,110"). Use `tabular-nums` where digits change in place or line up: a table's number column, a ticking timer or counter, a value that updates while it is read (a slider readout, a live percentage). A static count, page number or price keeps proportional figures.
@@ -73,42 +80,43 @@ Rules:
 
 ## Shape
 
-Radius follows depth. The deeper the surface sits, the rounder it is.
+`--radius` is `0.625rem` (10px), with shadcn/ui's scale: `radius-sm` 6, `radius-md` 8, `radius-lg` 10, `radius-xl` 14, `radius-2xl` 18, `radius-4xl` 26.
 
 | Surface | Radius |
 |---|---|
-| Badge, kbd, inline code | `radius-sm` (≈5px) |
-| Control: button, input, select, menu item | `radius-md` (≈6.5px) |
-| Popover, menu, tooltip | `radius-lg` (8px) |
-| Card, preview, code block | `radius-xl` (≈11px) |
-| Dialog, sheet | `radius-2xl` (≈14px) |
-| Avatar, switch, slider thumb | full |
+| Control: button, input, textarea, select trigger, input group, toggle, item, alert | `radius-lg` (10px) |
+| Small control (button `sm`/`xs`, icon `sm`/`xs`), menu item, tabs trigger, tooltip | `radius-md` (8px) |
+| Kbd, inline code | `radius-sm` (6px) |
+| Popover, menu, select list, combobox list | `radius-lg` (10px) |
+| Card, dialog, alert dialog | `radius-xl` (14px) |
+| Badge, avatar, switch, slider thumb | full (pill) |
 
-Pills are reserved for switches, avatars and slider thumbs. Badges are small rounded rectangles, not pills.
+A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radius at both ends, the radius of its controls.
 
 ## Elevation
 
-Elevation is a hairline plus a cool-tinted shadow, never a grey drop shadow.
+Elevation is Tailwind's default shadow scale (black at 5–10%) plus, on floating surfaces, a 1px ring of `foreground` at 10%. No tinted shadows.
 
 | Level | Token | Use |
 |---|---|---|
-| 0 | none | Canvas, inline content |
-| 1 | `shadow-xs` | Outline controls |
-| 2 | `shadow-sm` | Cards, tabs' active pill |
-| 3 | `shadow-md` | Popovers, menus, select lists |
-| 4 | `shadow-lg` | Dialogs, sheets, command palette |
+| 0 | none | Canvas, inline content, fields and outline buttons (no shadow on any control) |
+| 1 | `ring-1 ring-foreground/10` | A card: the ring is its edge, with no border and no shadow |
+| 2 | `shadow-sm` | Tabs' active pill, a switch thumb |
+| 3 | `shadow-md` + `ring-1 ring-foreground/10` | Popovers, menus, select and combobox lists, hover cards |
+| 4 | `ring-1 ring-foreground/10` | Dialogs and alert dialogs (shadcn/ui gives them the ring alone, the scrim does the separating) |
+| 4 | `shadow-lg` | Sheets, drawers, toasts |
 
-In dark mode, elevation is mostly the surface stepping lighter; the shadow only separates.
+In dark mode, elevation is mostly the ring; the shadow only separates.
 
-A submenu sits one level above its menu, so in dark its surface steps 5% further toward snow than the menu it opens from.
+A submenu sits one level above its menu, so in dark its surface steps 5% further toward white than the menu it opens from.
 
-Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token: ink at 16% in light, deep polar night at 55% in dark, with no backdrop blur. Menus and popovers are opaque; frosted glass is not used.
+Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token, black at 10% in both modes, with `backdrop-blur-xs` where the browser supports it: the page behind stays legible but out of focus, as on ui.shadcn.com. Menus and popovers are opaque; frosted glass is not used on them.
 
 ## Density and spacing
 
-- Spacing scale is Tailwind's 4px grid. Card padding is 16px (12px for `size="sm"`), and the gap between related controls is 8px.
+- Spacing scale is Tailwind's 4px grid. Card padding is 16px (12px for `size="sm"`); a dialog's padding is 16px; the gap between related controls is 8px.
 - Control heights are 24 (`xs`), 28 (`sm`), 32 (default) and 36 (`lg`).
-- List rows are 32–40px. Menus use 28px items.
+- List rows are 32–40px. Menus use 28px items. Sidebar menu rows sit 4px apart. An Item is padded 10px by 12px, with a 10px gap.
 
 ## Long content
 
@@ -124,7 +132,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 - **Corner actions get their own space.** AlertAction takes a column beside the alert title, at most half the alert, instead of shadcn's absolute corner; in an alert narrower than 28rem it moves to its own row under the description. CardAction takes at most half the card header; a dialog or sheet header leaves room for the close button.
 - **Dialog content is a flex column.** DialogContent and AlertDialogContent are `flex flex-col` with `gap-4` where shadcn's are grids: the scroll hint's negative margin (`scroll-hint-b`) needs a flex container. Children still stretch to the width and the default layouts look the same; what does not carry over is a grid class on the content itself (`grid-cols-2`, `col-span-2` on a child), so a grid layout wraps the children in `<div className="grid grid-cols-2 gap-4">`.
 - **Overlays scroll, not clip.** SheetContent, DialogContent and AlertDialogContent scroll when their content is taller than the viewport (dialogs stop 1rem from each edge), so the footer stays reachable. A dialog whose body scrolls inside a fixed header and footer (shadcn's `-mx-4 max-h-[50vh] overflow-y-auto px-4` pattern; there is no DialogBody part, in shadcn or here) makes that scroller reachable by keyboard: `tabIndex={0}`, `role="region"` with an `aria-label`, the inset focus outline, and `scroll-hint-b` (Safari never focuses a scroller on its own, and Base UI's focus trap skips it). Every scrolling popup (those three, menus and submenus, the command list, the combobox list) shows a hint at its bottom edge while more is below: a short fade into the surface with a soft shadow along the edge (`scroll-hint-b`), so a cut that lands on a separator or blank padding still reads as "more below". The shadow is the elevation shadow color (`--shadow-soft`), near-black in dark mode, so it reads as depth and not as a light band. The hint is at full strength at rest however little is hidden, and fades over the last 3rem of scroll. The select list scrolls with arrows instead (Base UI's scroll buttons).
-- **A toast is a summary.** Its title stops at three lines and its description at four, ending in an ellipsis with the full text as a title (screen readers read all of it). Detail worth reading goes behind the toast's action, not into a scrolling toast. The icon, the action and the close button line up with the title's first line; in a toast narrower than 25rem (a phone, and the default 384px desktop toast) the action moves to its own row under the text, as AlertAction does, so the text keeps the width; beside an action, a 384px toast's title column was about 170px, and three lines of that cut most titles before their subject. A toast made wider keeps the action inline. The clipped rest of a long title is in its `title` attribute and read by screen readers; a sighted keyboard or touch user reaches it through the action, which is why an error toast with detail should carry one ("Details").
+- **A toast is a summary.** Its title stops at three lines and its description at four, ending in an ellipsis with the full text as a title (screen readers read all of it). Detail worth reading goes behind the toast's action, not into a scrolling toast. The icon, the text, the action and the close button sit on one row, as in shadcn/ui: the action stays inline at the trailing edge, centred on the text. Only on a phone-width toast (narrower than 20rem) does it move under the text. The clipped rest of a long title is in its `title` attribute and read by screen readers; a sighted keyboard or touch user reaches it through the action, which is why an error toast with detail should carry one ("Details").
 - **Navigation stays on one row.** A horizontal TabsList scrolls sideways without a scrollbar, and fades at the edge it can scroll toward. Breadcrumb stays on one row: each crumb keeps its full width while there is room, and the longest crumbs shorten first (shadcn's list wraps, which strands separators at line ends).
 - **A label that fits has no tooltip.** The ellipsis title appears only while the text is actually cut, and a caller's own `title` always wins.
 - **Counts are compact.** SidebarMenuBadge holds up to three characters; pass `99+` or `1.2k`. PaginationLink and AvatarGroupCount grow for long numbers.
@@ -140,9 +148,10 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 - A popover that holds a Calendar (a date picker) opens with focus on the calendar's selected day, else today, so the arrow keys move through the grid at once (APG date picker). Any other popover keeps Base UI's default, its first tabbable element. A caller's `initialFocus` wins in both cases.
 - Invalid is a destructive border at rest, with no halo. The ring turns destructive only while the invalid control has focus.
 - Hover changes the fill one step. It never moves anything.
-- A pressed Toggle or ToggleGroup item takes `highlight` with ink text, one step deeper than the hover fill (`muted`), so on and hovered differ in both modes. A slider thumb's edge is ink at rest; glacier appears on it only as the focus ring.
+- A pressed Toggle or ToggleGroup item takes the `accent` fill with ink text; hovering an unpressed one takes the `muted` fill with `muted-foreground` text, so on and hovered differ by their text in both modes. A slider thumb's edge is ink at rest; glacier appears on it only as the focus ring.
 - Press scales the control to 0.98 over 100ms, for a pointer press only. Keyboard activation does not animate.
-- Selected items in navigation get the **gold marker**: a 2px gold bar on the leading edge, plus the `accent` fill. The marker is decorative: the fill and the medium weight carry the selected state on their own, so the gold bar is exempt from the 3:1 non-text contrast rule (it measures 1.5:1 on the accent in light) and is never the only cue.
+- Selected navigation (sidebar and docs rows, tree rows, settings sections) takes the `accent` fill and medium weight (500). No leading bar, stripe, underline or marker of any color. A table of contents marks its current link with `foreground` text and medium weight, the others `muted-foreground`, with no rail. A header nav marks the current page with `foreground` text only. A tab bar marks its active item with `foreground` icon and label.
+- The highlighted item of a menu, select, combobox or command list takes the `accent` fill, the same as a selected row.
 - Disabled is 50% opacity with no pointer events.
 - Status text is not a control, so it is never dimmed as disabled. A disabled InputGroup dims its control and its addons one by one, but an addon that reports a status (it holds a Spinner or another `role="status"` element, as in "Validating…") keeps full contrast.
 
@@ -186,8 +195,10 @@ One curve, `--ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`, and four durations, al
 ## Things that are wrong here
 
 - Gradients, glows, glassmorphism on content, noise textures.
-- Gold as a fill behind text, or gold text on white.
-- Grey (`hue 0`) neutrals, `rgba(0,0,0,.1)` shadows.
-- One radius on everything, or pills on rectangular controls.
+- Decorative colored lines: an active marker bar, an underline under the current nav item, a colored stripe on a card's edge, a status-colored outline round a whole card or block.
+- The brand color anywhere but the logo and at most one primary call to action per view; gold as a fill behind text, or gold text on white.
+- Tinted neutrals (a blue or navy cast), tinted shadows, an inner highlight or a shadow on a flat button or a field.
+- `color-mix(in oklch, …)`: mix in oklab.
+- One radius on everything, or pills on rectangular controls (badges are the exception).
 - All-caps labels, middle-dot meta chains with three or more parts, "→" appended to buttons.
 - Colored dots that mean nothing.
