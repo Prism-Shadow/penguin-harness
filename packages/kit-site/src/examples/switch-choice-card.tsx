@@ -11,27 +11,22 @@ import { Switch } from "@prismshadow/penguin-kit"
 export function SwitchChoiceCard() {
   return (
     <FieldGroup className="w-full max-w-sm">
-      <FieldLabel htmlFor="switch-share">
+      <FieldLabel htmlFor="switch-install">
         <Field orientation="horizontal">
           <FieldContent>
-            <FieldTitle>Share across devices</FieldTitle>
-            <FieldDescription>
-              Focus is shared across devices, and turns off when you leave the
-              app.
-            </FieldDescription>
+            <FieldTitle>Install dependencies</FieldTitle>
+            <FieldDescription>Asks every time when off.</FieldDescription>
           </FieldContent>
-          <Switch id="switch-share" />
+          <Switch id="switch-install" />
         </Field>
       </FieldLabel>
-      <FieldLabel htmlFor="switch-notifications">
+      <FieldLabel htmlFor="switch-tests">
         <Field orientation="horizontal">
           <FieldContent>
-            <FieldTitle>Enable notifications</FieldTitle>
-            <FieldDescription>
-              Receive notifications when focus mode is enabled or disabled.
-            </FieldDescription>
+            <FieldTitle>Run tests after each edit</FieldTitle>
+            <FieldDescription>Adds about 20s to each step.</FieldDescription>
           </FieldContent>
-          <Switch id="switch-notifications" defaultChecked />
+          <Switch id="switch-tests" defaultChecked />
         </Field>
       </FieldLabel>
     </FieldGroup>
