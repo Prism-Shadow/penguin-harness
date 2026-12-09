@@ -3,6 +3,7 @@
 import * as React from "react"
 import { CircleCheckIcon, CircleDotIcon, CircleIcon, CircleXIcon, RouteIcon } from "lucide-react"
 import { fill } from "../lib/duration"
+import { MotionChildren } from "../lib/motion-children"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
@@ -185,9 +186,16 @@ function PlanFooter({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-/** The steps, in order. */
-function PlanSteps({ className, ...props }: React.ComponentProps<typeof Trace>) {
-  return <Trace data-slot="plan-steps" role="list" className={cn("pk-plan-steps", className)} {...props} />
+/**
+ * The steps, in order. A step inserted, removed or moved slides the others into place
+ * (DESIGN.md §Motion): give each a stable `key`.
+ */
+function PlanSteps({ className, children, ...props }: React.ComponentProps<typeof Trace>) {
+  return (
+    <Trace data-slot="plan-steps" role="list" className={cn("pk-plan-steps relative", className)} {...props}>
+      <MotionChildren>{children}</MotionChildren>
+    </Trace>
+  )
 }
 
 type PlanStepStatus = "pending" | "running" | "done" | "error"

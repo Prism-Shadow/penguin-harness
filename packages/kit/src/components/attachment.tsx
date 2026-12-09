@@ -4,6 +4,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
+import { MotionChildren } from "../lib/motion-children"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
@@ -193,7 +194,11 @@ function AttachmentTrigger({
   })
 }
 
-function AttachmentGroup({ className, ref, ...props }: React.ComponentProps<"div">) {
+/**
+ * A row of attachments that scrolls sideways. An attachment removed from it fades out while the
+ * others close the gap, and one added fades in (DESIGN.md §Motion): give each a stable `key`.
+ */
+function AttachmentGroup({ className, ref, children, ...props }: React.ComponentProps<"div">) {
   // A row that scrolls sideways is a tab stop while it overflows.
   const scrollRef = useScrollFocusable<HTMLDivElement>(props.tabIndex)
   const composedRef = useComposedRefs(scrollRef, ref)
@@ -202,11 +207,13 @@ function AttachmentGroup({ className, ref, ...props }: React.ComponentProps<"div
       ref={composedRef}
       data-slot="attachment-group"
       className={cn(
-        "pk-attachment-group flex min-w-0 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-fade-x snap-x snap-mandatory scrollbar-none overflow-x-auto overscroll-x-contain *:data-[slot=attachment]:flex-none *:data-[slot=attachment]:snap-start",
+        "pk-attachment-group relative flex min-w-0 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-fade-x snap-x snap-mandatory scrollbar-none overflow-x-auto overscroll-x-contain *:data-[slot=attachment]:flex-none *:data-[slot=attachment]:snap-start",
         className
       )}
       {...props}
-    />
+    >
+      <MotionChildren itemClassName="flex-none snap-start">{children}</MotionChildren>
+    </div>
   )
 }
 
