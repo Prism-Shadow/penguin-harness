@@ -5,15 +5,40 @@ description: "Add the kit to a React app: the package, the style sheet, one clas
 order: 1
 ---
 
-The kit is a package, not a copy-paste registry: there is no CLI step. It needs React 19 and Tailwind CSS v4.
+The kit is a package, not a copy-paste registry: there is no CLI step. It needs React 19, Tailwind CSS v4 and a bundler that compiles TypeScript from `node_modules` (Vite does, with no configuration), because the package ships its source.
 
 ## Install the package
 
-```bash
-pnpm add @prismshadow/penguin-kit
+**The kit is not published yet.** `@prismshadow/penguin-kit` is a private package (version 0.0.0) in the PenguinHarness monorepo, so `pnpm add @prismshadow/penguin-kit` from the npm registry fails with a 404. Until it is published, install it from the repository.
+
+Inside the repository, depend on it from the workspace and run `pnpm install`:
+
+```json title="package.json"
+{
+  "dependencies": {
+    "@prismshadow/penguin-kit": "workspace:*",
+    "lucide-react": "^1.0.0"
+  }
+}
 ```
 
-Inside this repository, depend on it from the workspace instead: `"@prismshadow/penguin-kit": "workspace:*"`.
+In an app outside the repository, point a `file:` dependency at `packages/kit` in a checkout of it, and add `lucide-react` with it:
+
+```bash
+pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
+```
+
+## Packages you import yourself
+
+The kit depends on the packages below, but a package manager only lets your code import what your own `package.json` lists (pnpm does not hoist a dependency's dependencies). Add each one your code imports directly, at the version the kit uses so there is a single copy:
+
+- `lucide-react` (`^1.0.0`): icons. Every example passes them as children, so add it always.
+- `recharts` (`3.8.0`): chart parts such as `Bar`, `XAxis` and `CartesianGrid` ([Chart](/docs/components/chart)).
+- `react-day-picker` (`^9.7.0`): Calendar locales (`react-day-picker/locale`) and the Persian calendar (`react-day-picker/persian`).
+- `date-fns` (`^4.1.0`): date formatting, as in the [Date Picker](/docs/components/date-picker) examples.
+- `input-otp` (`^1.4.2`): pattern constants such as `REGEXP_ONLY_DIGITS` ([Input OTP](/docs/components/input-otp)).
+
+Packages the kit does not depend on at all, such as `embla-carousel-autoplay` ([Carousel](/docs/components/carousel)) and `@tanstack/react-table` ([Data Table](/docs/components/data-table)), are always yours to add.
 
 ## Import the style sheet
 
