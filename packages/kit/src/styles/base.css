@@ -647,6 +647,9 @@
  *   --scroll-hint-surface  the container's background (default: --popover)
  *   --scroll-hint-gap      the container's flex/grid gap, which the pseudo would otherwise add
  *   --scroll-hint-pad      the container's bottom padding, so the hint sits on the bottom edge
+ *   --scroll-hint-ink      the edge shadow (default: --shadow-soft, the elevation shadow colour:
+ *                          ink in light, near-black in dark, so it reads as depth in both modes
+ *                          rather than as a light band)
  */
 @utility scroll-hint-b {
   &::after {
@@ -661,7 +664,7 @@
     /* A soft ink shadow at the edge (visible even over empty space or a separator) on top of a
        fade into the surface (which softens a line of text cut mid-glyph). */
     background:
-      linear-gradient(to top, color-mix(in oklch, var(--foreground) 9%, transparent), transparent calc(var(--spacing) * 2.5)),
+      linear-gradient(to top, var(--scroll-hint-ink, var(--shadow-soft)), transparent calc(var(--spacing) * 2.5)),
       linear-gradient(to bottom, transparent, var(--scroll-hint-surface, var(--popover)) 85%);
     opacity: 0;
   }
@@ -669,7 +672,9 @@
     &::after {
       animation: pk-scroll-hint-b 1ms linear both;
       animation-timeline: scroll(nearest y);
-      animation-range: calc(100% - calc(var(--spacing) * 12)) 100%;
+      /* Fades over the last 3rem of scroll; an overflow shorter than that starts the fade at
+         scrollTop 0, so the hint is at full strength at rest however little is hidden. */
+      animation-range: max(0px, calc(100% - var(--spacing) * 12)) 100%;
     }
   }
 }
