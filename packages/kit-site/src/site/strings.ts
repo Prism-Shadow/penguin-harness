@@ -33,10 +33,7 @@ const en = {
   docsAside: "Documentation",
   patternsNav: "Patterns",
   patternsOverview: "Overview",
-  patternsIntro: (n: number) =>
-    `${n} pattern ${n === 1 ? "page" : "pages"}: when to use which component, and how a flow behaves. Every example is built from the kit.`,
-  patternUse: "Use when",
-  patternDontUse: "Don't use when",
+  patternsAgents: "Each page has a Markdown version with the full rules, for agents:",
   patternDo: "Do",
   patternDont: "Don't",
   heroTitle: "The interface kit for agent tools",
@@ -79,9 +76,7 @@ const zh: Strings = {
   docsAside: "文档",
   patternsNav: "模式导航",
   patternsOverview: "概览",
-  patternsIntro: (n: number) => `共 ${n} 个模式页：什么时候用哪个组件，流程该怎么运转。每个示例都由组件库搭成。`,
-  patternUse: "适用于",
-  patternDontUse: "不适用于",
+  patternsAgents: "每页都有 Markdown 版，含完整规则，供 Agent 使用：",
   patternDo: "推荐",
   patternDont: "避免",
   // keep-all on the hero only breaks at spaces and the zero-width space, so 打造 stays whole.

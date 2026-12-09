@@ -197,28 +197,27 @@
     @apply hidden!;
   }
 
-  /* Pattern pages (src/site/pattern-template.tsx). Each part wraps Markdown; these keep its lists
-     quiet inside the part. "Use when / Don't use when": two hairline boxes, a list in each. */
-  .kit-when-body > ul {
-    @apply flex list-disc flex-col gap-1.5 pl-5;
+  /* Pattern pages (src/site/pattern-template.tsx). The anatomy list under the hero carries the
+     same numbered pins as the hero (Pin in src/site/pattern-art.tsx), in two columns from sm. */
+  .kit-anatomy > ol {
+    @apply grid list-none grid-cols-1 gap-x-6 gap-y-2 p-0 text-sm sm:grid-cols-2;
+    counter-reset: pin;
   }
-  .kit-when-body > p + ul,
-  .kit-when-body > ul + p {
-    @apply mt-2;
+  .kit-anatomy > ol > li {
+    @apply relative pl-7 text-pretty;
+    counter-increment: pin;
   }
-  /* Components used: a ruled list, the component's name first, its role here after it. */
-  .kit-components-used > ul {
-    @apply flex flex-col;
+  .kit-anatomy > ol > li::before {
+    content: counter(pin);
+    @apply bg-foreground text-background absolute top-0.5 left-0 flex size-5 items-center justify-center rounded-full text-[11px] font-medium tabular-nums;
   }
-  .kit-components-used > ul > li {
-    @apply border-b py-2 text-sm first:pt-0 last:border-b-0;
+  /* Guidelines: at most five one-sentence rules. */
+  .kit-guidelines > ul {
+    @apply flex list-disc flex-col gap-2 pl-5;
   }
-  .kit-components-used > ul > li > a {
-    @apply text-[15px];
-  }
-  /* Do / Don't: the caption carries the rule; a paragraph inside keeps no extra margin. */
-  .kit-dodont-caption > p + p {
-    @apply mt-2;
+  /* Do / Don't: the caption is one short sentence; a paragraph inside keeps no margin. */
+  .kit-dodont-caption > p {
+    @apply inline;
   }
 }
 

@@ -7,7 +7,7 @@ export const patternGroups: { id: string; title: { en: string; zh: string }; des
   {
     id: "basics",
     title: { en: "Basics", zh: "基础" },
-    description: { en: "How a pattern page reads, and the choices every flow starts from.", zh: "模式页怎么读，以及每个流程都要先做的选择。" },
+    description: { en: "The choices every flow starts from.", zh: "每个流程都要先做的选择。" },
   },
   {
     id: "general",

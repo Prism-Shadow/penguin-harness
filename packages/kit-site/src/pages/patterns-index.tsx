@@ -1,48 +1,54 @@
 import { Link } from "react-router"
 
+import { ThumbArt } from "../site/pattern-art"
 import { groupedPatterns, patternTitle } from "../site/patterns-nav"
 import { usePrefs } from "../site/prefs"
-import { patterns } from "../site/registry"
 import { strings } from "../site/strings"
 
 /**
- * /patterns: the written pattern pages by group (Basics, General, Agent), laid out like the
- * component index. Only pages that exist are listed; a planned page has no entry until it is written.
+ * /patterns: a card per written pattern page, in sidebar order, each with a small picture of the
+ * pattern (src/site/pattern-art.tsx), its name and what it covers. A planned page has no card
+ * until it is written.
  */
 export function PatternsIndex() {
   const { lang } = usePrefs()
   const t = strings[lang]
+  const pages = groupedPatterns(lang).flatMap((g) => g.pages)
   return (
     <div className="min-w-0 flex-1 px-4 py-8 md:px-0 lg:py-10" data-page="patterns">
-      <div className="mx-auto w-full max-w-[40rem] xl:mx-0 xl:max-w-none">
+      <div className="mx-auto w-full max-w-[48rem] xl:mx-0 xl:max-w-[60rem]">
         <h1 className="font-heading text-3xl font-semibold tracking-tight">{t.nav.patterns}</h1>
-        <p className="text-muted-foreground mt-2 max-w-[40rem] text-base text-pretty">{t.patternsIntro(patterns.length)}</p>
-        {groupedPatterns(lang).map((g) => (
-          <section key={g.id} aria-labelledby={`group-${g.id}`} className="mt-10">
-            <h2 id={`group-${g.id}`} className="font-heading text-base font-semibold">
-              {g.title}
-            </h2>
-            <p className="text-muted-foreground mt-1 text-sm text-pretty">{g.description}</p>
-            <ul className="mt-3 grid grid-cols-1 gap-x-8 gap-y-1 sm:grid-cols-2">
-              {g.pages.map((p) => {
-                const description = lang === "zh" ? (p.descriptionZh ?? p.description) : p.description
-                return (
-                  <li key={p.slug}>
-                    <Link
-                      to={`/patterns/${p.slug}`}
-                      className="hover:bg-muted/60 -mx-2 flex flex-col gap-0.5 rounded-md px-2 py-2 transition-colors"
-                    >
-                      <span className="text-foreground text-[15px] font-medium">{patternTitle(p, lang)}</span>
-                      {description ? (
-                        <span className="text-muted-foreground line-clamp-2 text-sm text-pretty">{description}</span>
-                      ) : null}
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-        ))}
+        <ul className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {pages.map((p) => {
+            const covers = lang === "zh" ? (p.coversZh ?? p.covers) : p.covers
+            return (
+              <li key={p.slug} className="min-w-0">
+                <Link
+                  to={`/patterns/${p.slug}`}
+                  className="group bg-card hover:bg-muted/40 flex h-full flex-col overflow-hidden rounded-xl border transition-colors"
+                >
+                  <span
+                    aria-hidden="true"
+                    inert
+                    className="bg-muted/40 flex aspect-[16/10] items-center justify-center overflow-hidden border-b p-4"
+                  >
+                    <ThumbArt name={p.slug} />
+                  </span>
+                  <span className="flex flex-col gap-1 p-4">
+                    <span className="text-foreground text-[15px] font-medium">{patternTitle(p, lang)}</span>
+                    {covers ? <span className="text-muted-foreground text-sm text-pretty">{covers}</span> : null}
+                  </span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+        <p className="text-muted-foreground mt-10 text-sm">
+          {t.patternsAgents}{" "}
+          <a href="/patterns.md" className="text-foreground font-mono underline underline-offset-4">
+            patterns.md
+          </a>
+        </p>
       </div>
     </div>
   )

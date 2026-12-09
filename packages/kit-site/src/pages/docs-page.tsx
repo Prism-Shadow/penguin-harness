@@ -1,7 +1,7 @@
 import * as React from "react"
 import { Link, useParams } from "react-router"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
-import { buttonVariants } from "@prismshadow/penguin-kit"
+import { buttonVariants, cn } from "@prismshadow/penguin-kit"
 
 import { DocsToc } from "../site/docs-toc"
 import { mdxComponents } from "../site/mdx-components"
@@ -79,7 +79,15 @@ export function DocsPage({ kind }: { kind: Kind }) {
     // table of contents at the right edge from xl.
     <div className="flex min-w-0 flex-1 items-stretch">
       <div className="flex min-w-0 flex-1 flex-col">
-      <article className="kit-prose mx-auto w-full max-w-[40rem] min-w-0 px-4 py-6 md:px-0 lg:pt-12 lg:pb-8" data-page={slug} data-kind={kind}>
+      {/* A pattern page leads with a picture and sets its do and don't side by side: 48rem, not 40. */}
+      <article
+        className={cn(
+          "kit-prose mx-auto w-full min-w-0 px-4 py-6 md:px-0 lg:pt-12 lg:pb-8",
+          kind === "pattern" ? "max-w-[48rem]" : "max-w-[40rem]"
+        )}
+        data-page={slug}
+        data-kind={kind}
+      >
         <header className="mb-6">
           <div className="flex items-start justify-between gap-4">
             <h1 className="font-heading min-w-0 scroll-m-24 text-3xl font-semibold tracking-tight">
@@ -105,7 +113,7 @@ export function DocsPage({ kind }: { kind: Kind }) {
           <Content components={mdxComponents} />
         </div>
         {prev || next ? (
-          // A pattern's title runs long, so each link takes at most half the row and its label wraps.
+          // Each link takes at most half the row, and a long label wraps.
           <nav aria-label={t.pager} className="mt-12 flex min-h-16 items-center justify-between gap-2">
             {prev ? (
               <Link to={prev.to} className={buttonVariants({ variant: "secondary", size: "sm", className: "max-w-[calc(50%-0.25rem)]! text-left" })}>
