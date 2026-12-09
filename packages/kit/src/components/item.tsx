@@ -31,24 +31,7 @@ function ItemSeparator({
   ...props
 }: React.ComponentProps<typeof Separator>) {
   const inGroup = React.useContext(ItemGroupContext)
-  if (inGroup) {
-    // A list may only hold list items; between them the rule is decoration. A plain element,
-    // since Base UI's Separator keeps aria-orientation, which role="none" does not allow.
-    const { orientation: _orientation, render: _render, ...rest } = props
-    return (
-      <div
-        role="none"
-        data-slot="item-separator"
-        data-orientation="horizontal"
-        className={cn(
-          "shrink-0 bg-border data-horizontal:h-px data-horizontal:w-full",
-          "pk-item-separator",
-          typeof className === "function" ? undefined : className
-        )}
-        {...(rest as React.ComponentProps<"div">)}
-      />
-    )
-  }
+  if (inGroup) return <GroupedItemSeparator className={className} {...props} />
   return (
     <Separator
       data-slot="item-separator"
@@ -57,6 +40,41 @@ function ItemSeparator({
       {...props}
     />
   )
+}
+
+/**
+ * Inside an ItemGroup (a list, which may only hold list items) the rule is decoration: an element
+ * with role="none" and no aria-orientation, which role="none" does not allow. It still takes the
+ * Separator's props: `render`, `orientation` (as data-orientation) and a function `className` or
+ * `style`, resolved with the separator's state.
+ */
+function GroupedItemSeparator({
+  className,
+  style,
+  orientation = "horizontal",
+  render,
+  ...props
+}: React.ComponentProps<typeof Separator>) {
+  const state = { orientation }
+  return useRender({
+    defaultTagName: "div",
+    render,
+    state,
+    props: mergeProps<"div">(
+      {
+        role: "none",
+        "data-slot": "item-separator",
+        "data-orientation": orientation,
+        className: cn(
+          "shrink-0 bg-border data-horizontal:h-px data-horizontal:w-full data-vertical:w-px data-vertical:self-stretch",
+          "pk-item-separator",
+          typeof className === "function" ? className(state) : className
+        ),
+        style: typeof style === "function" ? style(state) : style,
+      } as React.ComponentProps<"div">,
+      props as React.ComponentProps<"div">
+    ),
+  })
 }
 
 const itemVariants = cva(
