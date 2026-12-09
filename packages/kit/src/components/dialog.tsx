@@ -59,7 +59,7 @@ function DialogContent({
         data-slot="dialog-content"
         initialFocus={() => initialFocusOutsideFooter(popupRef.current)}
         className={cn(
-          "pk-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full grid-cols-[minmax(0,1fr)] -translate-x-1/2 -translate-y-1/2 outline-none",
+          "pk-dialog-content fixed top-1/2 left-1/2 z-50 flex w-full flex-col -translate-x-1/2 -translate-y-1/2 outline-none",
           className
         )}
         {...props}

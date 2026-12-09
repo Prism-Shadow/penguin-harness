@@ -687,6 +687,8 @@
  *   --scroll-hint-surface  the container's background (default: --popover)
  *   --scroll-hint-gap      the container's flex/grid gap, which the pseudo would otherwise add
  *   --scroll-hint-pad      the container's bottom padding, so the hint sits on the bottom edge
+ *   --scroll-hint-pad-x    the container's side padding (default: --scroll-hint-pad), so the hint
+ *                          spans the full width with the container's bottom corners
  *   --scroll-hint-ink      the edge shadow (default: --shadow-soft, the elevation shadow colour:
  *                          ink in light, near-black in dark, so it reads as depth in both modes
  *                          rather than as a light band)
@@ -699,12 +701,16 @@
     bottom: calc(var(--scroll-hint-pad, 0px) * -1);
     height: calc(var(--spacing) * 6);
     margin-top: calc(var(--spacing) * -6 - var(--scroll-hint-gap, 0px));
+    /* Edge to edge: across the container's side padding, with its bottom corners. */
+    margin-inline: calc(var(--scroll-hint-pad-x, var(--scroll-hint-pad, 0px)) * -1);
+    border-bottom-left-radius: inherit;
+    border-bottom-right-radius: inherit;
     flex-shrink: 0;
     pointer-events: none;
     /* A soft ink shadow at the edge (visible even over empty space or a separator) on top of a
        fade into the surface (which softens a line of text cut mid-glyph). */
     background:
-      linear-gradient(to top, var(--scroll-hint-ink, var(--shadow-soft)), transparent calc(var(--spacing) * 2.5)),
+      linear-gradient(to top, var(--scroll-hint-ink, var(--shadow-soft)), transparent),
       linear-gradient(to bottom, transparent, var(--scroll-hint-surface, var(--popover)) 85%);
     opacity: 0;
   }
