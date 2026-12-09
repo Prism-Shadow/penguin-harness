@@ -270,6 +270,9 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 
 - Lucide at 16px in controls and 14px in dense rows, with a 1.75 stroke where the size allows.
 - Icons accompany labels. An icon-only control has a tooltip and an accessible name.
+- **One component, one icon set.** Every icon inside one complete component (a sidebar with its header, footer and collapse button; a toolbar; a menu) comes from the same set. Never mix sets inside one.
+- **PenguinHarness's own sidebar uses [Kubai Icons](https://icons.kubai.design/icons/)** (`kubai-icons-react`, MIT), line style at the same size and stroke as Lucide. By the rule above, so does every icon in that sidebar.
+- **Vendor and brand marks come from [Simple Icons](https://simpleicons.org)** (`simple-icons`, CC0): model providers, GitHub, operating systems. Never draw a brand mark by hand or take it from another set. When Simple Icons has no mark for a brand (OpenAI, for one), show its initial, as `ModelSelectorLogo` does with no logo. A brand mark is content, like an avatar, not a UI icon, so it doesn't count against the one-set rule.
 
 ## Voice
 
