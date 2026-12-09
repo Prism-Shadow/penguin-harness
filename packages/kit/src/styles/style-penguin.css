@@ -2271,4 +2271,65 @@
   .pk-timeline-tick {
     @apply text-muted-foreground leading-5 whitespace-nowrap tabular-nums;
   }
+
+  /* MARK: Entity Card */
+  /* A card surface (Card's radius, fill and shadow). With a stretched title link, hovering steps
+     the fill once and keyboard focus rings the whole card. */
+  .pk-entity-card {
+    @apply bg-card text-card-foreground gap-3 rounded-xl p-4 text-sm shadow-sm transition-colors;
+  }
+
+  .pk-entity-card:has(.pk-entity-card-link) {
+    @apply hover:bg-muted/60;
+  }
+
+  .pk-entity-card:has(.pk-entity-card-link:focus-visible) {
+    @apply ring-ring ring-offset-background ring-2 ring-offset-2;
+  }
+
+  /* The text keeps at least 10rem: actions that would squeeze it below that wrap onto their own
+     row, at the card's end. */
+  .pk-entity-card-orientation-horizontal {
+    @apply flex-wrap;
+  }
+
+  .pk-entity-card-orientation-horizontal > .pk-entity-card-content {
+    @apply min-w-[min(10rem,100%)];
+  }
+
+  .pk-entity-card-orientation-horizontal > .pk-entity-card-actions {
+    @apply ms-auto max-w-full self-center;
+  }
+
+  .pk-entity-card-media-variant-icon {
+    @apply bg-muted text-muted-foreground size-10 rounded-lg [&_svg:not([class*='size-'])]:size-5 [&_img]:size-full [&_img]:object-cover;
+  }
+
+  .pk-entity-card-media-variant-image {
+    @apply bg-muted size-16 rounded-lg [&_img]:size-full [&_img]:object-cover;
+  }
+
+  .pk-entity-card-orientation-vertical > .pk-entity-card-media-variant-image {
+    @apply -mx-4 -mt-4 aspect-[4/3] h-auto w-[calc(100%+2rem)] rounded-none rounded-t-xl;
+  }
+
+  .pk-entity-card-content {
+    @apply min-w-0 gap-0.5;
+  }
+
+  .pk-entity-card-title {
+    @apply gap-1.5 font-semibold;
+  }
+
+  .pk-entity-card-description {
+    @apply text-muted-foreground text-xs leading-5;
+  }
+
+  .pk-entity-card-footer {
+    @apply mt-2 gap-1.5;
+  }
+
+  .pk-entity-card-actions {
+    @apply gap-1.5;
+  }
 }

@@ -2,12 +2,21 @@ import * as React from "react"
 import { ArrowUpIcon, CheckCircle2Icon, CoinsIcon, MessageSquareIcon, PuzzleIcon } from "lucide-react"
 import {
   AnimatedNumber,
+  Badge,
+  Button,
   Countdown,
   DescriptionList,
   DescriptionListDetails,
   DescriptionListItem,
   DescriptionListTerm,
   ElapsedTime,
+  EntityCard,
+  EntityCardActions,
+  EntityCardContent,
+  EntityCardDescription,
+  EntityCardFooter,
+  EntityCardMedia,
+  EntityCardTitle,
   FileIcon,
   Icon,
   MetaLine,
@@ -46,7 +55,7 @@ import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from 
 
 export const meta: StressMeta = {
   title: { en: "Data display", zh: "数据展示" },
-  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline"],
+  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -440,6 +449,60 @@ function TimelineSection() {
   )
 }
 
+/* MARK: Entity card */
+
+const ecCopy = {
+  normal: {
+    en: { title: "Entity card", name: "Charts", description: "Draws bar, line and pie charts from data in the conversation.", version: "v2.4.1", used: "Used by 3 agents", tags: ["Charts", "Data"], action: "Configure" },
+    zh: { title: "实体卡片", name: "图表", description: "根据对话中的数据绘制柱状图、折线图和饼图。", version: "v2.4.1", used: "3 个智能体在用", tags: ["图表", "数据"], action: "配置" },
+  },
+  worst: {
+    en: { title: "Entity card", name: LONG_MACHINE, description: `Maintained by ${EMAIL}. Draws every chart, table, diagram and dashboard you could possibly want from any data anywhere in any conversation, forever.`, version: "v2026.12.09-preview.1234567890", used: "Used by 1,234,567 agents", tags: ["🐧", "A very long tag name that will not fit"], action: "Configure this plugin for every agent" },
+    zh: { title: "实体卡片", name: LONG_MACHINE, description: `由 ${EMAIL} 维护。可以根据任何对话中的任何数据绘制你想要的每一种图表、表格、示意图和仪表盘，永远如此。`, version: "v2026.12.09-preview.1234567890", used: "1,234,567 个智能体在用", tags: ["🐧", "一个非常非常长放不下的标签名"], action: "为所有智能体配置这个插件" },
+  },
+}
+
+function EntityCardSection() {
+  const { pick } = useStress()
+  const c = pick(ecCopy.normal, ecCopy.worst)
+  return (
+    <Section id="entity-card" title={c.title}>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {[0, 1].map((i) => (
+          <EntityCard key={i}>
+            <EntityCardMedia>
+              <PuzzleIcon />
+            </EntityCardMedia>
+            <EntityCardContent>
+              <EntityCardTitle render={<a href="#entity-card" />}>{c.name}</EntityCardTitle>
+              <EntityCardDescription>{c.description}</EntityCardDescription>
+              <EntityCardFooter>
+                {i === 0 ? (
+                  <MetaLine>
+                    <MetaLineItem>{c.version}</MetaLineItem>
+                    <MetaLineItem>{c.used}</MetaLineItem>
+                  </MetaLine>
+                ) : (
+                  c.tags.map((t) => (
+                    <Badge key={t} variant="secondary">
+                      {t}
+                    </Badge>
+                  ))
+                )}
+              </EntityCardFooter>
+            </EntityCardContent>
+            <EntityCardActions>
+              <Button variant="outline" size="sm">
+                {c.action}
+              </Button>
+            </EntityCardActions>
+          </EntityCard>
+        ))}
+      </div>
+    </Section>
+  )
+}
+
 export default function DataDisplayStress() {
   return (
     <StressPage name="data-display" meta={meta}>
@@ -450,6 +513,7 @@ export default function DataDisplayStress() {
       <StatSection />
       <TreeSection />
       <TimelineSection />
+      <EntityCardSection />
     </StressPage>
   )
 }
