@@ -2105,8 +2105,9 @@
     @apply gap-0.5 data-disabled:opacity-50;
   }
 
+  /* An empty star is a muted outline (3:1 or more on the page), a filled one is solid ink. */
   .pk-rating-item {
-    @apply text-input-fill rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-filled:text-foreground [&_svg]:fill-current [&_svg]:stroke-[1.5];
+    @apply text-muted-foreground rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-filled:text-foreground [&_svg]:fill-transparent [&_svg]:stroke-[1.5] data-filled:[&_svg]:fill-current;
   }
 
   .pk-rating-size-default .pk-rating-item {
