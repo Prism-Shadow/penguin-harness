@@ -70,26 +70,44 @@ function ChangesList({
   const rows = React.Children.toArray(children)
   const folded = foldAt !== undefined && rows.length > foldAt ? rows.slice(foldAt) : []
   const shown = folded.length ? rows.slice(0, foldAt) : rows
+  if (folded.length === 0) {
+    return (
+      <div
+        data-slot="changes-list"
+        role="list"
+        className={cn("pk-changes-list flex min-w-0 flex-col", className)}
+        {...props}
+      >
+        {shown}
+      </div>
+    )
+  }
+  // Folded: the list holds every row (the folded ones through presentational wrappers), and the
+  // toggle sits after it, outside the list, so the list's items are the files and nothing else.
   return (
-    <div
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
       data-slot="changes-list"
-      role="list"
       className={cn("pk-changes-list flex min-w-0 flex-col", className)}
-      {...props}
+      {...(props as React.ComponentProps<typeof Collapsible>)}
     >
-      {shown}
-      {folded.length > 0 && (
-        <Collapsible open={open} onOpenChange={setOpen} className="flex min-w-0 flex-col">
-          <CollapsibleContent className="pk-changes-fold h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0">
-            <div className="flex min-w-0 flex-col">{folded}</div>
-          </CollapsibleContent>
-          <CollapsibleTrigger data-slot="changes-toggle" className="pk-changes-toggle group/changes-toggle flex w-full items-center text-left outline-none">
-            {open ? t.showLess : fill(t.showMore, { count: folded.length })}
-            <ChevronDownIcon aria-hidden="true" className="transition-transform group-aria-expanded/changes-toggle:rotate-180" />
-          </CollapsibleTrigger>
-        </Collapsible>
-      )}
-    </div>
+      <div role="list" className="flex min-w-0 flex-col">
+        {shown}
+        <CollapsibleContent
+          role="presentation"
+          className="pk-changes-fold h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 data-ending-style:h-0 data-starting-style:h-0"
+        >
+          <div role="presentation" className="flex min-w-0 flex-col">
+            {folded}
+          </div>
+        </CollapsibleContent>
+      </div>
+      <CollapsibleTrigger data-slot="changes-toggle" className="pk-changes-toggle group/changes-toggle flex w-full items-center text-left outline-none">
+        {open ? t.showLess : fill(t.showMore, { count: folded.length })}
+        <ChevronDownIcon aria-hidden="true" className="transition-transform group-aria-expanded/changes-toggle:rotate-180" />
+      </CollapsibleTrigger>
+    </Collapsible>
   )
 }
 
@@ -98,7 +116,7 @@ function ChangesList({
  * press does in `ChangesItemHint` at its end, since a chevron would read as "expand".
  */
 function ChangesItem({ className, render, ...props }: useRender.ComponentProps<"div">) {
-  return useRender({
+  const element = useRender({
     defaultTagName: "div",
     render,
     props: mergeProps<"div">(
@@ -110,6 +128,14 @@ function ChangesItem({ className, render, ...props }: useRender.ComponentProps<"
     ),
     state: { slot: "changes-item" },
   })
+  // A row rendered as a button or link keeps its role; a listitem around it keeps the list valid.
+  return render ? (
+    <div role="listitem" className="flex min-w-0">
+      {element}
+    </div>
+  ) : (
+    element
+  )
 }
 
 function ChangesItemIcon({ className, ...props }: React.ComponentProps<"span">) {

@@ -2574,7 +2574,7 @@
   }
 
   .pk-changes-list {
-    @apply divide-y [&>[data-slot=collapsible]]:border-t-0 [&_.pk-changes-fold>div>*]:border-t;
+    @apply divide-y [&>[role=list]]:divide-y [&_.pk-changes-fold]:border-t-0 [&_.pk-changes-fold>div>*]:border-t;
   }
 
   .pk-changes-item {
