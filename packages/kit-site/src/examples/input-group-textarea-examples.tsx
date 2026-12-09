@@ -27,7 +27,7 @@ export function InputGroupTextareaExamples() {
     <FieldGroup>
       <Field>
         <FieldLabel htmlFor="textarea-header-footer-12">
-          Default Textarea (No Input Group)
+          Default textarea (no input group)
         </FieldLabel>
         <Textarea
           id="textarea-header-footer-12"
@@ -35,7 +35,7 @@ export function InputGroupTextareaExamples() {
         />
       </Field>
       <Field>
-        <FieldLabel htmlFor="textarea-header-footer-13">Input Group</FieldLabel>
+        <FieldLabel htmlFor="textarea-header-footer-13">Input group</FieldLabel>
         <InputGroup>
           <InputGroupTextarea
             id="textarea-header-footer-13"
@@ -77,7 +77,7 @@ export function InputGroupTextareaExamples() {
         <InputGroup>
           <InputGroupTextarea id="prompt-31" />
           <InputGroupAddon align="block-start">
-            <InputGroupText>Ask, Search or Chat...</InputGroupText>
+            <InputGroupText>Ask, search or chat...</InputGroupText>
             <InfoIcon className="ml-auto text-muted-foreground" />
           </InputGroupAddon>
         </InputGroup>
@@ -108,7 +108,7 @@ export function InputGroupTextareaExamples() {
         </InputGroup>
       </Field>
       <Field>
-        <FieldLabel htmlFor="textarea-comment-31">Addon (Buttons)</FieldLabel>
+        <FieldLabel htmlFor="textarea-comment-31">Addon (buttons)</FieldLabel>
         <InputGroup>
           <InputGroupTextarea
             id="textarea-comment-31"
@@ -120,13 +120,13 @@ export function InputGroupTextareaExamples() {
               Cancel
             </InputGroupButton>
             <InputGroupButton variant="default" size="sm">
-              Post Comment
+              Post comment
             </InputGroupButton>
           </InputGroupAddon>
         </InputGroup>
       </Field>
       <Field>
-        <FieldLabel htmlFor="textarea-code-32">Code Editor</FieldLabel>
+        <FieldLabel htmlFor="textarea-code-32">Code editor</FieldLabel>
         <InputGroup>
           <InputGroupTextarea
             id="textarea-code-32"
@@ -146,7 +146,7 @@ export function InputGroupTextareaExamples() {
             </InputGroupButton>
           </InputGroupAddon>
           <InputGroupAddon align="block-end" className="border-t">
-            <InputGroupText>Line 1, Column 1</InputGroupText>
+            <InputGroupText>Line 1, column 1</InputGroupText>
             <InputGroupText className="ml-auto">JavaScript</InputGroupText>
           </InputGroupAddon>
         </InputGroup>

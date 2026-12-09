@@ -12,7 +12,7 @@ export function CardEdgeToEdge() {
   return (
     <Card className="mx-auto w-full max-w-sm">
       <CardHeader>
-        <CardTitle>Terms of Service</CardTitle>
+        <CardTitle>Terms of service</CardTitle>
         <CardDescription>
           Review the terms before accepting the agreement.
         </CardDescription>

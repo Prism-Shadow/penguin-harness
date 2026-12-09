@@ -8,7 +8,7 @@ import { Input } from "@prismshadow/penguin-kit"
 export function InputInvalid() {
   return (
     <Field data-invalid>
-      <FieldLabel htmlFor="input-invalid">Invalid Input</FieldLabel>
+      <FieldLabel htmlFor="input-invalid">Invalid input</FieldLabel>
       <Input id="input-invalid" placeholder="Error" aria-invalid />
       <FieldDescription>
         This field contains validation errors.

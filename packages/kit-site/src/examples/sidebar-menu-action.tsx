@@ -82,10 +82,10 @@ export default function AppSidebar() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent side="right" align="start">
                         <DropdownMenuItem>
-                          <span>Edit Project</span>
+                          <span>Edit project</span>
                         </DropdownMenuItem>
                         <DropdownMenuItem>
-                          <span>Delete Project</span>
+                          <span>Delete project</span>
                         </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

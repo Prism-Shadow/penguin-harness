@@ -5,10 +5,10 @@ export function TypographyTable() {
         <thead>
           <tr className="m-0 border-t p-0 even:bg-muted">
             <th className="border px-4 py-2 text-left font-bold [&[align=center]]:text-center [&[align=right]]:text-right">
-              King&apos;s Treasury
+              King’s treasury
             </th>
             <th className="border px-4 py-2 text-left font-bold [&[align=center]]:text-center [&[align=right]]:text-right">
-              People&apos;s happiness
+              People’s happiness
             </th>
           </tr>
         </thead>

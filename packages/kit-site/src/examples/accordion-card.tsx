@@ -37,7 +37,7 @@ export default function AccordionCard() {
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
-        <CardTitle>Subscription & Billing</CardTitle>
+        <CardTitle>Subscription & billing</CardTitle>
         <CardDescription>
           Common questions about your account, plans, payments and
           cancellations.

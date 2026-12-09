@@ -26,7 +26,7 @@ export default function ButtonGroupPopover() {
       <Popover>
         <PopoverTrigger
           render={
-            <Button variant="outline" size="icon" aria-label="Open Popover" />
+            <Button variant="outline" size="icon" aria-label="Open popover" />
           }
         >
           <ChevronDownIcon />
@@ -40,7 +40,7 @@ export default function ButtonGroupPopover() {
           </PopoverHeader>
           <Field>
             <FieldLabel htmlFor="task" className="sr-only">
-              Task Description
+              Task description
             </FieldLabel>
             <Textarea
               id="task"

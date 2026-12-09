@@ -29,7 +29,7 @@ export function MenubarRadio() {
           </MenubarRadioGroup>
           <MenubarSeparator />
           <MenubarItem inset>Edit...</MenubarItem>
-          <MenubarItem inset>Add Profile...</MenubarItem>
+          <MenubarItem inset>Add profile...</MenubarItem>
         </MenubarContent>
       </MenubarMenu>
       <MenubarMenu>

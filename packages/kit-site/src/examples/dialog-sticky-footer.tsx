@@ -14,11 +14,11 @@ export function DialogStickyFooter() {
   return (
     <Dialog>
       <DialogTrigger render={<Button variant="outline" />}>
-        Sticky Footer
+        Sticky footer
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Sticky Footer</DialogTitle>
+          <DialogTitle>Sticky footer</DialogTitle>
           <DialogDescription>
             This dialog has a sticky footer that stays visible while the content
             scrolls.

@@ -18,7 +18,7 @@ export function AlertDialogWithMedia() {
   return (
     <AlertDialog>
       <AlertDialogTrigger
-        render={<Button variant="outline">Share Project</Button>}
+        render={<Button variant="outline">Share project</Button>}
       />
       <AlertDialogContent>
         <AlertDialogHeader>

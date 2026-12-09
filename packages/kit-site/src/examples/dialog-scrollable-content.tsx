@@ -12,11 +12,11 @@ export function DialogScrollableContent() {
   return (
     <Dialog>
       <DialogTrigger render={<Button variant="outline" />}>
-        Scrollable Content
+        Scrollable content
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Scrollable Content</DialogTitle>
+          <DialogTitle>Scrollable content</DialogTitle>
           <DialogDescription>
             This is a dialog with scrollable content.
           </DialogDescription>

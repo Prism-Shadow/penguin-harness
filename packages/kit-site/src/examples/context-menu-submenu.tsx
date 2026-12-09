@@ -37,16 +37,16 @@ export function ContextMenuSubmenu() {
           </ContextMenuItem>
         </ContextMenuGroup>
         <ContextMenuSub>
-          <ContextMenuSubTrigger>More Tools</ContextMenuSubTrigger>
+          <ContextMenuSubTrigger>More tools</ContextMenuSubTrigger>
           <ContextMenuSubContent>
             <ContextMenuGroup>
-              <ContextMenuItem>Save Page...</ContextMenuItem>
-              <ContextMenuItem>Create Shortcut...</ContextMenuItem>
-              <ContextMenuItem>Name Window...</ContextMenuItem>
+              <ContextMenuItem>Save page...</ContextMenuItem>
+              <ContextMenuItem>Create shortcut...</ContextMenuItem>
+              <ContextMenuItem>Name window...</ContextMenuItem>
             </ContextMenuGroup>
             <ContextMenuSeparator />
             <ContextMenuGroup>
-              <ContextMenuItem>Developer Tools</ContextMenuItem>
+              <ContextMenuItem>Developer tools</ContextMenuItem>
             </ContextMenuGroup>
             <ContextMenuSeparator />
             <ContextMenuGroup>

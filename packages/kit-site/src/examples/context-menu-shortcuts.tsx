@@ -44,7 +44,7 @@ export function ContextMenuShortcuts() {
             <ContextMenuShortcut>⌘S</ContextMenuShortcut>
           </ContextMenuItem>
           <ContextMenuItem>
-            Save As...
+            Save as...
             <ContextMenuShortcut>⇧⌘S</ContextMenuShortcut>
           </ContextMenuItem>
         </ContextMenuGroup>

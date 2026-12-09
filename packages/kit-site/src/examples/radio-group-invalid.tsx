@@ -10,7 +10,7 @@ import { RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
 export function RadioGroupInvalid() {
   return (
     <FieldSet className="w-full max-w-xs">
-      <FieldLegend variant="label">Notification Preferences</FieldLegend>
+      <FieldLegend variant="label">Notification preferences</FieldLegend>
       <FieldDescription>
         Choose how you want to receive notifications.
       </FieldDescription>
@@ -30,7 +30,7 @@ export function RadioGroupInvalid() {
         <Field orientation="horizontal" data-invalid>
           <RadioGroupItem value="both" id="invalid-both" aria-invalid />
           <FieldLabel htmlFor="invalid-both" className="font-normal">
-            Both Email & SMS
+            Both email & SMS
           </FieldLabel>
         </Field>
       </RadioGroup>

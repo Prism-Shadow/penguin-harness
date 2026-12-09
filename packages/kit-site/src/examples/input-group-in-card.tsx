@@ -23,13 +23,13 @@ export function InputGroupInCard() {
   return (
     <Card className="w-full">
       <CardHeader>
-        <CardTitle>Card with Input Group</CardTitle>
+        <CardTitle>Card with input group</CardTitle>
         <CardDescription>This is a card with an input group.</CardDescription>
       </CardHeader>
       <CardContent>
         <FieldGroup>
           <Field>
-            <FieldLabel htmlFor="email-input">Email Address</FieldLabel>
+            <FieldLabel htmlFor="email-input">Email address</FieldLabel>
             <InputGroup>
               <InputGroupInput
                 id="email-input"
@@ -55,7 +55,7 @@ export function InputGroupInCard() {
           </Field>
           <Field>
             <FieldLabel htmlFor="feedback-textarea">
-              Feedback & Comments
+              Feedback & comments
             </FieldLabel>
             <InputGroup>
               <InputGroupTextarea

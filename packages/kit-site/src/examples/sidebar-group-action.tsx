@@ -28,20 +28,20 @@ export default function AppSidebar() {
               title="Add Project"
               onClick={() => toast("You clicked the group action!")}
             >
-              <PlusIcon /> <span className="sr-only">Add Project</span>
+              <PlusIcon /> <span className="sr-only">Add project</span>
             </SidebarGroupAction>
             <SidebarGroupContent>
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton render={<a href="#" />} isActive>
                     <FrameIcon />
-                    <span>Design Engineering</span>
+                    <span>Design engineering</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
                 <SidebarMenuItem>
                   <SidebarMenuButton render={<a href="#" />}>
                     <PieChartIcon />
-                    <span>Sales & Marketing</span>
+                    <span>Sales & marketing</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
                 <SidebarMenuItem>

@@ -5,7 +5,7 @@ import { Button } from "@prismshadow/penguin-kit"
 export default function ButtonRounded() {
   return (
     <div className="flex gap-2">
-      <Button className="rounded-full">Get Started</Button>
+      <Button className="rounded-full">Get started</Button>
       <Button
         variant="outline"
         size="icon"
