@@ -21,9 +21,11 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests && node scripts/gen-index.mjs --check",
+    "test": "vitest run --passWithNoTests && node scripts/gen-index.mjs --check && node scripts/gen-motion-tokens.mjs --check",
     "gen:index": "node scripts/gen-index.mjs",
-    "check:index": "node scripts/gen-index.mjs --check"
+    "check:index": "node scripts/gen-index.mjs --check",
+    "gen:motion": "node scripts/gen-motion-tokens.mjs",
+    "check:motion": "node scripts/gen-motion-tokens.mjs --check"
   },
   "peerDependencies": {
     "react": "^19.1.0",
