@@ -29,12 +29,12 @@ The palette is shadcn/ui's neutral scale: every neutral is achromatic (chroma 0)
 | `card` / `popover` | white | `oklch(0.205 0 0)` | Surfaces on the canvas. In light a card is told from the canvas by its hairline, not by a tint |
 | `foreground` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` | Text |
 | `primary` | `oklch(0.205 0 0)` | `oklch(0.922 0 0)` | Primary actions. Flat: no inner highlight, no shadow. One per view |
-| `secondary` / `muted` / `accent` | `oklch(0.97 0 0)` | `oklch(0.269 0 0)` | Quiet fills: hover, selected rows, the highlighted item of a menu, secondary buttons |
+| `secondary` / `muted` / `accent` | `oklch(0.97 0 0)` | `oklch(0.269 0 0)` | Quiet fills: hover, selected rows, the highlighted item of a menu, secondary buttons, the track of a progress bar or slider, a skeleton |
 | `muted-foreground` | `oklch(0.54 0 0)` | `oklch(0.708 0 0)` | Secondary text. A hair darker than shadcn's 0.556 (4.34:1 on its own `muted`) so it stays above 4.5:1 on `muted`, `accent` and a checked choice card as well as on white |
 | `highlight` | = `accent` | = `accent` | Kept as an alias of `accent` for existing code. New code uses `accent` |
 | `border` | `oklch(0.922 0 0)` | white at 10% | The hairline: cards, separators, tables |
 | `input` | `oklch(0.922 0 0)` | white at 15% | The edge of inputs, selects, textareas and outline buttons: a hairline as light as `border`, with no shadow. A field is identified by its edge, placeholder and label; focus (the ring) and invalid (destructive) carry the contrast |
-| `input-fill` | = `input` | = `input` | Fills derived from the field edge: a disabled field (`/50`), a dark-mode field well (`/30`), a slider track |
+| `input-fill` | = `input` | = `input` | Fills derived from the field edge: a disabled field (`/50`), a dark-mode field well (`/30`), the active tab or segment in dark (`/30` with the `input` edge), the command palette's search well (`/30`) |
 | `control-edge` | black at 45% | white at 40% | The unchecked edge of a checkbox and a radio, and the unchecked track of a switch: these controls have nothing else to identify them, so this edge keeps 3:1 against the canvas, the card and `muted` (WCAG 1.4.11). Nowhere else |
 | `sidebar` | `oklch(0.985 0 0)` | `oklch(0.205 0 0)` | Sidebar fill, one step off the canvas, untinted. `sidebar-accent` is `accent` |
 | `ring` / `info` | glacier, hue 248 | lighter | Focus and information. The focus ring is the one cool color always on screen, because it has to be found |
@@ -64,7 +64,8 @@ Rules:
 | Display | Geist, tracking −0.025em (−0.05em from 48px) | 36–48 / 1.1 | 600 |
 | Title | Geist, tracking −0.025em | 20–30 / 1.25 | 600 |
 | Component heading: card | Geist | 16 / 1.375 | 500 |
-| Component heading: dialog, sheet | Geist | 16 / 1 | 500 |
+| Component heading: dialog | Geist | 16 / 1 | 500 |
+| Component heading: alert dialog, sheet | Geist | 16 / 1.5 | 500 |
 | Component heading: empty state | Geist, `tracking-tight` | 14 / 1.43 | 500 |
 | Body | Geist | 15–16 / 1.65 | 400 |
 | UI | Geist | 14 / 1.45 | 400 / 500 |
@@ -86,7 +87,7 @@ Rules:
 |---|---|
 | Control: button, input, textarea, select trigger, input group, toggle, item, alert | `radius-lg` (10px) |
 | Small control (button `sm`/`xs`, icon `sm`/`xs`), menu item, tabs trigger, tooltip | `radius-md` (8px) |
-| Kbd, inline code | `radius-sm` (6px) |
+| Kbd, inline code, command palette item (as shadcn/ui's) | `radius-sm` (6px) |
 | Popover, menu, select list, combobox list | `radius-lg` (10px) |
 | Card, dialog, alert dialog | `radius-xl` (14px) |
 | Badge, avatar, switch, slider thumb | full (pill) |
@@ -148,7 +149,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 - A popover that holds a Calendar (a date picker) opens with focus on the calendar's selected day, else today, so the arrow keys move through the grid at once (APG date picker). Any other popover keeps Base UI's default, its first tabbable element. A caller's `initialFocus` wins in both cases.
 - Invalid is a destructive border at rest, with no halo. The ring turns destructive only while the invalid control has focus.
 - Hover changes the fill one step. It never moves anything.
-- A pressed Toggle or ToggleGroup item takes the `accent` fill with ink text; hovering an unpressed one takes the `muted` fill with `muted-foreground` text, so on and hovered differ by their text in both modes. A slider thumb's edge is ink at rest; glacier appears on it only as the focus ring.
+- A pressed Toggle or ToggleGroup item takes the `accent` fill with ink text; hovering an unpressed one takes the `muted` fill with `muted-foreground` text, so on and hovered differ by their text in both modes. A slider thumb is white in both modes (shadcn/ui) with an ink edge at rest; glacier appears on it only as the focus ring.
 - Press scales the control to 0.98 over 100ms, for a pointer press only. Keyboard activation does not animate.
 - Selected navigation (sidebar and docs rows, tree rows, settings sections) takes the `accent` fill and medium weight (500). No leading bar, stripe, underline or marker of any color. A table of contents marks its current link with `foreground` text and medium weight, the others `muted-foreground`, with no rail. A header nav marks the current page with `foreground` text only. A tab bar marks its active item with `foreground` icon and label.
 - The highlighted item of a menu, select, combobox or command list takes the `accent` fill, the same as a selected row.

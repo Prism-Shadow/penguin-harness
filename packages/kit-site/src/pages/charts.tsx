@@ -37,7 +37,8 @@ import { usePrefs, type Lang } from "../site/prefs"
  * (`/charts/<type>`), the type's interactive chart across the page, then a grid of variants. Each
  * variant is one self-contained file under src/charts (`<type>-<variant>.tsx`) exporting the chart
  * as its default, a `title` and a `description`; the grid reads them by globbing, so a new file
- * appears with no registration. The demos are English, like every copyable demo on the site.
+ * appears with no registration. The charts are English; unlike the component demos
+ * (src/examples/zh.json) they are not translated yet.
  */
 
 interface ChartModule {

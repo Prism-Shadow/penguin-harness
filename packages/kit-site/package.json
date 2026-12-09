@@ -14,7 +14,8 @@
     "gen:skill": "node scripts/gen-skill.mjs",
     "check:skill": "node scripts/gen-skill.mjs --check",
     "check:served": "node scripts/check-served.mjs",
-    "test": "node scripts/check-snippets.mjs && node scripts/check-links.mjs && node scripts/gen-skill.mjs --check && node scripts/check-served.mjs"
+    "check:demo-zh": "node scripts/check-demo-zh.mjs",
+    "test": "node scripts/check-snippets.mjs && node scripts/check-demo-zh.mjs && node scripts/check-links.mjs && node scripts/gen-skill.mjs --check && node scripts/check-served.mjs"
   },
   "dependencies": {
     "@prismshadow/penguin-kit": "workspace:*",

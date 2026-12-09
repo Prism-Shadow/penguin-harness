@@ -11,10 +11,12 @@ import remarkGfm from "remark-gfm";
 import remarkMdxFrontmatter from "remark-mdx-frontmatter";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { defineConfig, type Connect, type Plugin } from "vite";
 
 import { agentFiles } from "./scripts/lib/agent-docs.mjs";
+import { translateSource } from "./scripts/lib/demo-i18n.mjs";
 
 import { createSlugger } from "./src/site/slug";
 
@@ -122,6 +124,31 @@ function agentDocs(): Plugin {
   };
 }
 
+/**
+ * `examples/<name>.tsx?zh` is the demo with its copy in Chinese, from examples/zh.json (see
+ * scripts/lib/demo-i18n.mjs). The English file stays the source shown under View Code.
+ */
+function demoLocale(): Plugin {
+  const dict = fileURLToPath(new URL("./src/examples/zh.json", import.meta.url));
+  return {
+    name: "kit-demo-locale",
+    enforce: "pre",
+    transform(code, id) {
+      const [file, query] = id.split("?");
+      if (query !== "zh" || !file.includes("/src/examples/") || !file.endsWith(".tsx")) return null;
+      this.addWatchFile(dict);
+      const map = JSON.parse(fs.readFileSync(dict, "utf8")) as Record<string, string>;
+      return { code: translateSource(code, map, path.basename(file)), map: null };
+    },
+    handleHotUpdate({ file, server }) {
+      if (file !== dict) return;
+      for (const m of server.moduleGraph.idToModuleMap.values()) if (m.id?.endsWith(".tsx?zh")) server.moduleGraph.invalidateModule(m);
+      server.ws.send({ type: "full-reload" });
+      return [];
+    },
+  };
+}
+
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
   plugins: [
@@ -133,6 +160,7 @@ export default defineConfig({
         providerImportSource: undefined,
       }),
     },
+    demoLocale(),
     react({ include: /\.(mdx|tsx?)$/ }),
     tailwindcss(),
     agentDocs(),

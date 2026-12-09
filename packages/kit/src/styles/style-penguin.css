@@ -150,7 +150,7 @@
   }
 
   .pk-alert-dialog-title {
-    @apply text-pretty wrap-break-word font-heading text-base leading-snug font-medium sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2;
+    @apply text-pretty wrap-break-word font-heading text-base leading-normal font-medium sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2;
   }
 
   .pk-alert-dialog-description {
@@ -506,7 +506,7 @@
   /* The palette's search field is a quiet well, not a bordered control: the control-edge token
      would make it read as a disabled field. */
   .pk-command-input-group {
-    @apply bg-muted! border-transparent! has-[[data-slot=command-input]:focus-visible]:ring-2 has-[[data-slot=command-input]:focus-visible]:ring-inset has-[[data-slot=command-input]:focus-visible]:ring-ring h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!;
+    @apply bg-input-fill/30! border-input-fill/30! has-[[data-slot=command-input]:focus-visible]:ring-2 has-[[data-slot=command-input]:focus-visible]:ring-inset has-[[data-slot=command-input]:focus-visible]:ring-ring h-8! rounded-lg! shadow-none! *:data-[slot=input-group-addon]:pl-2!;
   }
 
   .pk-command-input-icon {
@@ -534,7 +534,7 @@
   }
 
   .pk-command-item {
-    @apply wrap-anywhere data-selected:bg-accent data-selected:text-foreground data-selected:*:[svg]:text-foreground relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none in-data-[slot=dialog-content]:rounded-lg! [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere data-selected:bg-accent data-selected:text-foreground data-selected:*:[svg]:text-foreground relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none in-data-[slot=dialog-content]:rounded-lg! [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-command-item-aria {
@@ -636,7 +636,7 @@
   }
 
   .pk-dialog-title {
-    @apply text-pretty wrap-break-word font-heading text-base leading-snug font-medium;
+    @apply text-pretty wrap-break-word font-heading text-base leading-none font-medium;
   }
 
   .pk-dialog-description {
@@ -784,7 +784,7 @@
   }
 
   .pk-field-legend {
-    @apply mb-1.5 font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base data-[variant=legend]:font-semibold;
+    @apply mb-1.5 font-medium data-[variant=label]:text-sm data-[variant=legend]:text-base;
   }
 
   .pk-field-group {
@@ -1147,7 +1147,7 @@
   }
 
   .pk-progress-track {
-    @apply bg-input-fill h-1 rounded-full;
+    @apply bg-muted h-1 rounded-full;
   }
 
   .pk-progress-indicator {
@@ -1352,7 +1352,7 @@
   }
 
   .pk-sheet-title {
-    @apply text-pretty wrap-break-word text-foreground font-heading text-base leading-snug font-medium;
+    @apply text-pretty wrap-break-word text-foreground font-heading text-base leading-normal font-medium;
   }
 
   .pk-sheet-description {
@@ -1483,7 +1483,7 @@
 
   /* MARK: Skeleton */
   .pk-skeleton {
-    @apply bg-input-fill rounded-md;
+    @apply bg-muted rounded-md;
   }
 
   /* MARK: Slider */
@@ -1492,7 +1492,7 @@
   }
 
   .pk-slider-track {
-    @apply bg-input-fill rounded-full data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1;
+    @apply bg-muted rounded-full data-horizontal:h-1 data-horizontal:w-full data-vertical:h-full data-vertical:w-1;
   }
 
   .pk-slider-range {
@@ -1500,7 +1500,7 @@
   }
 
   .pk-slider-thumb {
-    @apply border-primary relative size-3 rounded-full border bg-background transition-[color,box-shadow] after:absolute after:-inset-2 has-focus-visible:ring-ring has-focus-visible:ring-2 has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background focus-visible:outline-hidden;
+    @apply border-primary relative size-3 rounded-full border bg-white transition-[color,box-shadow] after:absolute after:-inset-2 has-focus-visible:ring-ring has-focus-visible:ring-2 has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background focus-visible:outline-hidden;
   }
 
   /* MARK: Toast */
@@ -1711,7 +1711,7 @@
   }
 
   .pk-input-group-button-size-icon-xs {
-    @apply size-6 rounded-[calc(var(--radius)-3px)] p-0 has-[>svg]:p-0;
+    @apply size-6 min-h-0 rounded-[calc(var(--radius)-3px)] p-0 has-[>svg]:p-0;
   }
 
   .pk-input-group-button-size-icon-sm {
@@ -2142,7 +2142,7 @@
   }
 
   .pk-segmented-item {
-    @apply text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium transition-[color,background-color,border-color,box-shadow] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-background data-checked:text-foreground data-checked:shadow-sm dark:data-checked:bg-input-fill/60 dark:data-checked:border-input-fill [&_svg:not([class*='size-'])]:size-4;
+    @apply text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium transition-[color,background-color,border-color,box-shadow] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-background data-checked:text-foreground data-checked:shadow-sm dark:data-checked:bg-input-fill/30 dark:data-checked:border-input [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-segmented-item[data-size=sm] {
@@ -2164,7 +2164,7 @@
 
   /* A hairline parts a button from whatever sits beside it, in any order of the parts. */
   .pk-number-input-button {
-    @apply border-border not-first:border-l not-last:border-r first:rounded-l-[calc(var(--radius-md)-1px)] last:rounded-r-[calc(var(--radius-md)-1px)];
+    @apply border-border not-first:border-l not-last:border-r first:rounded-l-[calc(var(--radius-lg)-1px)] last:rounded-r-[calc(var(--radius-lg)-1px)];
   }
 
   .pk-number-input-button + .pk-number-input-button {

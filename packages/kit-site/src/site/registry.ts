@@ -2,6 +2,12 @@ import type { ComponentType } from "react"
 
 /** Demo modules, keyed by file name without extension (`button-demo`). */
 const exampleModules = import.meta.glob<Record<string, unknown>>("../examples/*.tsx")
+/**
+ * The same demos with their copy in Chinese: the `?zh` import is compiled with the strings from
+ * examples/zh.json (scripts/lib/demo-i18n.mjs, wired in vite.config.ts). The source shown under
+ * View Code is the English file.
+ */
+const exampleModulesZh = import.meta.glob<Record<string, unknown>>("../examples/*.tsx", { query: "?zh" })
 const exampleSources = import.meta.glob<string>("../examples/*.tsx", {
   query: "?raw",
   import: "default",
@@ -27,8 +33,8 @@ const base = (p: string) => p.replace(/^.*\//, "").replace(/\.(tsx|mdx)$/, "")
 
 export const exampleNames = new Set(Object.keys(exampleModules).map(base))
 
-export async function loadExample(name: string): Promise<ComponentType | null> {
-  const loader = exampleModules[`../examples/${name}.tsx`]
+export async function loadExample(name: string, lang: "en" | "zh" = "en"): Promise<ComponentType | null> {
+  const loader = (lang === "zh" ? exampleModulesZh : exampleModules)[`../examples/${name}.tsx`]
   if (!loader) return null
   const mod = await loader()
   const fn = (mod.default ??
