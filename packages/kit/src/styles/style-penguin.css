@@ -1980,7 +1980,12 @@
 
   /* MARK: Copy Button */
   .pk-copy-button-icon {
-    @apply transition-[scale,opacity] duration-(--duration-state);
+    @apply transition-[scale,opacity] duration-(--duration-state) ease-(--ease-out);
+  }
+
+  .pk-copy-button:not([data-copied]) .pk-copy-button-check-icon,
+  .pk-copy-button[data-copied] .pk-copy-button-copy-icon {
+    @apply scale-50 opacity-0;
   }
 
   /* MARK: Segmented */

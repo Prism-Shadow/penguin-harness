@@ -114,7 +114,6 @@ function CopyButton({
   const t = useKitStrings()
   const { copied, copy } = useCopyToClipboard({ timeout, onCopy, onCopyError })
   const labelled = React.Children.count(children) > 0
-  const Icon = copied ? CheckIcon : CopyIcon
   return (
     <>
       <Button
@@ -131,7 +130,11 @@ function CopyButton({
         }}
         {...props}
       >
-        <Icon data-icon={labelled ? "inline-start" : undefined} aria-hidden className="pk-copy-button-icon" />
+        {/* Both icons share one cell and cross-fade: the check scales in as the copy icon leaves. */}
+        <span data-icon={labelled ? "inline-start" : undefined} aria-hidden className="pk-copy-button-icons grid shrink-0 place-items-center">
+          <CopyIcon className="pk-copy-button-icon pk-copy-button-copy-icon col-start-1 row-start-1" />
+          <CheckIcon className="pk-copy-button-icon pk-copy-button-check-icon col-start-1 row-start-1" />
+        </span>
         {children}
       </Button>
       {/* A sibling, not a child, so it joins neither the label nor the accessible name. */}
