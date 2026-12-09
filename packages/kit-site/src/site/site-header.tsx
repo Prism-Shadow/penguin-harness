@@ -125,7 +125,7 @@ function SearchCommand() {
           </CommandGroup>
           <CommandGroup heading={t.nav.patterns}>
             <CommandItem value="pattern:overview" keywords={["Patterns", "模式", t.patternsOverview]} onSelect={() => go("/patterns")}>
-              {t.nav.patterns}: {t.patternsOverview}
+              {t.patternsOverview}
             </CommandItem>
             {patterns.map((p) => (
               <CommandItem key={p.slug} value={`pattern:${p.slug}`} keywords={[p.title, p.titleZh ?? ""]} onSelect={() => go(`/patterns/${p.slug}`)}>

@@ -1,4 +1,4 @@
-import { BotIcon, FileDiffIcon, FilePenIcon, GitCommitHorizontalIcon } from "lucide-react"
+import { BotIcon, FileDiffIcon, FilePenIcon, FileXIcon, GitCommitHorizontalIcon, Undo2Icon } from "lucide-react"
 import {
   Avatar,
   AvatarFallback,
@@ -64,6 +64,37 @@ function FilesByWho({ marked = true, pin = false }: { marked?: boolean; pin?: bo
         </ChangesList>
       </Changes>
       {pin ? <Pin n={3} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
+    </div>
+  )
+}
+
+/** What unmarked files lead to: "Undo agent changes" can't tell the person's edit from the
+ *  agent's, so it reverts all three, the person's own config.ts with them. */
+function FilesUndoneTogether() {
+  const t = useT()
+  return (
+    <div className="flex w-full flex-col gap-3 text-sm">
+      <Changes className="w-full">
+        <ChangesHeader>
+          <Undo2Icon />
+          <ChangesTitle>{t("Undid 3 files", "撤销了 3 个文件")}</ChangesTitle>
+        </ChangesHeader>
+        <ChangesList>
+          {files.map((f) => (
+            <ChangesItem key={f.path}>
+              <ChangesItemIcon>
+                <FileXIcon />
+              </ChangesItemIcon>
+              <ChangesPath path={f.path} className="text-muted-foreground line-through" />
+            </ChangesItem>
+          ))}
+        </ChangesList>
+      </Changes>
+      <UserSays>
+        {t("My own change to ", "我自己改的 ")}
+        <C>config.ts</C>
+        {t(" is gone too.", " 也没了。")}
+      </UserSays>
     </div>
   )
 }
@@ -159,7 +190,7 @@ export const provenanceArt = {
   "provenance-commit-trailer": () => <CommitInHistory />,
   "provenance-commit-bare": () => <CommitInHistory trailer={false} />,
   "provenance-files-marked": () => <FilesByWho />,
-  "provenance-files-unmarked": () => <FilesByWho marked={false} />,
+  "provenance-files-unmarked": () => <FilesUndoneTogether />,
   "provenance-reply-named": function Named() {
     const t = useT()
     return (

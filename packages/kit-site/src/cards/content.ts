@@ -7,13 +7,29 @@ import {
   sessions as allSessions,
   spendByProject,
   tokensLabel,
-  weekTokens,
+  waitingSessions,
+  week,
+  weekday,
   weeklyBudgetPercent,
 } from "../blocks/demo-data"
 
 // The machines, models, tokens and budget are the blocks' own (src/blocks/demo-data.ts), so the
 // home cards and the blocks tell one story. So are the sessions: their titles, models and ages.
 const modelNames = sessionModels.map((x) => x.name)
+
+// The waiting approval is the one the dashboard counts and the bento shows: its session's command.
+const waiting = waitingSessions[0]
+
+// The last seven days, Wednesday to today (Tuesday), as the dashboard's 7 days count them.
+function activity(lang: Lang) {
+  const change = Math.round(Math.abs(((week.sessions - week.previous.sessions) / week.previous.sessions) * 100))
+  const up = week.sessions > week.previous.sessions
+  return {
+    data: week.daily.map((d) => ({ day: weekday(d.day, lang), sessions: d.sessions })),
+    up,
+    change,
+  }
+}
 
 type State = "running" | "waiting" | "done"
 
@@ -36,16 +52,16 @@ const en = {
   approval: {
     title: "Run a shell command?",
     description: "The agent wants to run this in penguin-harness.",
-    command: "pnpm --filter @prismshadow/penguin-kit test -- --update",
+    command: waiting.waitingFor!.command,
     // `code` marks a path or command, set in the code face (cards/index.tsx).
-    reason: "Updates the snapshot files after the Button change. Writes to `packages/kit/test` only.",
+    reason: waiting.waitingFor!.reason.en,
     deny: "Deny",
     allow: "Allow once",
   },
   usage: {
     title: "Model usage",
-    description: "This week, all sessions.",
-    total: tokensLabel(weekTokens, "en"),
+    description: "Last 7 days, all sessions.",
+    total: tokensLabel(week.tokens, "en"),
     totalLabel: "tokens",
     bars: [
       { label: "Cached input", value: 62 },
@@ -93,10 +109,10 @@ const en = {
     sessionMenu: "Session",
   },
   activity: {
-    title: "Sessions this week",
-    days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+    title: "Sessions in the last 7 days",
+    ...activity("en"),
     series: "Sessions",
-    up: "18% more than last week",
+    trendText: (up: boolean, n: number) => `${n}% ${up ? "more" : "fewer"} than last week`,
   },
   changes: {
     title: "Changes to review",
@@ -142,15 +158,15 @@ const zh: CardContent = {
   approval: {
     title: "允许运行这条命令吗？",
     description: "Agent 想在 penguin-harness 里运行它。",
-    command: "pnpm --filter @prismshadow/penguin-kit test -- --update",
-    reason: "Button 改动后更新快照文件，只会写入 `packages/kit/test`。",
+    command: waiting.waitingFor!.command,
+    reason: waiting.waitingFor!.reason.zh,
     deny: "拒绝",
     allow: "仅本次允许",
   },
   usage: {
     title: "模型用量",
-    description: "本周，所有会话。",
-    total: tokensLabel(weekTokens, "zh"),
+    description: "近 7 天，所有会话。",
+    total: tokensLabel(week.tokens, "zh"),
     totalLabel: "Token",
     bars: [
       { label: "缓存命中的输入", value: 62 },
@@ -182,7 +198,7 @@ const zh: CardContent = {
     title: "无需询问即可执行",
     items: [
       { label: "读取项目里的文件", description: "", on: true },
-      { label: "运行测试和 lint", description: "限项目配置里列出的命令。", on: true },
+      { label: "运行测试和代码检查", description: "限项目配置里列出的命令。", on: true },
       { label: "安装依赖", description: "关闭时每次都会询问。", on: false },
     ],
   },
@@ -198,10 +214,10 @@ const zh: CardContent = {
     sessionMenu: "会话",
   },
   activity: {
-    title: "本周会话",
-    days: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
+    title: "近 7 天的会话",
+    ...activity("zh"),
     series: "会话",
-    up: "比上周多 18%",
+    trendText: (up: boolean, n: number) => `比上周${up ? "多" : "少"} ${n}%`,
   },
   changes: {
     title: "待审查的改动",

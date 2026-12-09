@@ -25,7 +25,7 @@ const copy = {
     status: { approved: "Approved", pending: "Pending", proposed: "Proposed" } as Record<Status, string>,
     count: (n: number, of: number) => (n === of ? `${of} terms` : `${n} of ${of} terms`),
     term: "Term",
-    not: "Don't use",
+    not: "Don’t use",
     emptyTitle: "No term matches",
     emptyBody: "Try the other language.",
   },

@@ -17,6 +17,7 @@ import {
   ShieldCheckIcon,
   SquareIcon,
   TerminalIcon,
+  TrendingDownIcon,
   TrendingUpIcon,
   XIcon,
 } from "lucide-react"
@@ -390,7 +391,6 @@ function Workspace() {
 
 function Activity() {
   const c = useContent().activity
-  const data = [42, 58, 51, 67, 74, 23, 18].map((v, i) => ({ day: c.days[i], sessions: v }))
   const config = { sessions: { label: c.series, color: "var(--chart-1)" } } satisfies ChartConfig
   return (
     <Card data-card="activity">
@@ -399,7 +399,7 @@ function Activity() {
       </CardHeader>
       <CardContent>
         <ChartContainer config={config} className="aspect-auto h-40 w-full">
-          <BarChart accessibilityLayer data={data}>
+          <BarChart accessibilityLayer data={c.data}>
             <CartesianGrid vertical={false} />
             <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={8} />
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
@@ -408,8 +408,8 @@ function Activity() {
         </ChartContainer>
       </CardContent>
       <CardFooter className="gap-2 text-sm font-medium">
-        {c.up}
-        <TrendingUpIcon className="size-4" />
+        {c.trendText(c.up, c.change)}
+        {c.up ? <TrendingUpIcon className="size-4" /> : <TrendingDownIcon className="size-4" />}
       </CardFooter>
     </Card>
   )

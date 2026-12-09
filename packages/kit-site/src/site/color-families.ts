@@ -43,7 +43,7 @@ export const families: { id: string; title: L; note?: L; tokens: string[] }[] = 
   {
     id: "chart",
     title: { en: "Chart", zh: "图表" },
-    note: { en: "Never the brand gold or a status hue.", zh: "不用品牌金，也不用状态色。" },
+    note: { en: "Never the brand gold, success, warning or destructive.", zh: "不用品牌金，也不用成功、警告、危险色。" },
     tokens: ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"],
   },
   {

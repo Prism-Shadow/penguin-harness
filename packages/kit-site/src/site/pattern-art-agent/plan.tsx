@@ -18,7 +18,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { Line, Pin } from "../pattern-art"
-import { C, Pane, StateStage, useT } from "./common"
+import { AgentSays, C, Pane, StateStage, UserSays, useT } from "./common"
 
 /* Plan preview: the steps and files before any edit, approve buttons that name how it runs next,
    revisions marked, and the same steps ticked off while it runs. */
@@ -234,7 +234,23 @@ export const planArt = {
     </Pane>
   ),
   "plan-revised-marked": () => <RevisedPlan />,
-  "plan-revised-unmarked": () => <RevisedPlan marked={false} />,
+  // What an unmarked revision leads to: the person can't see their comment was taken, and makes it again.
+  "plan-revised-unmarked": function PlanRevisedUnmarked() {
+    const t = useT()
+    return (
+      <div className="flex w-full flex-col gap-3 text-sm">
+        <RevisedPlan marked={false} />
+        <UserSays>
+          {t("Old clients still call ", "旧客户端还在调用 ")}
+          <C>/token</C>
+          {t(".", "。")}
+        </UserSays>
+        <AgentSays>
+          <p>{t("Step 2 already keeps it.", "第 2 步已经保留了它。")}</p>
+        </AgentSays>
+      </div>
+    )
+  },
   "plan-running-steps": () => <RunningPlan />,
   "plan-running-spinner": function Spinning() {
     const t = useT()
