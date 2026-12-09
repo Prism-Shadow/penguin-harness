@@ -1,0 +1,163 @@
+---
+title: Dropdown Menu
+description: A list of actions or options that opens from a button.
+descriptionZh: "从按钮打开的一组操作或选项。"
+featured: true
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/menu
+  api: https://base-ui.com/react/components/menu#api-reference
+---
+
+{/* en: sha256:e37d2afddade */}
+
+<ComponentPreview
+  name="dropdown-menu-demo"
+  description="带图标、快捷键和子菜单的下拉菜单。"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Button } from "@prismshadow/penguin-kit"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<DropdownMenu>
+  <DropdownMenuTrigger render={<Button variant="outline" />}>
+    Session actions
+  </DropdownMenuTrigger>
+  <DropdownMenuContent>
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>Session</DropdownMenuLabel>
+      <DropdownMenuItem>Rename</DropdownMenuItem>
+      <DropdownMenuItem>Branch</DropdownMenuItem>
+    </DropdownMenuGroup>
+    <DropdownMenuSeparator />
+    <DropdownMenuGroup>
+      <DropdownMenuItem>Pin</DropdownMenuItem>
+      <DropdownMenuItem>Archive</DropdownMenuItem>
+    </DropdownMenuGroup>
+  </DropdownMenuContent>
+</DropdownMenu>
+```
+
+## 处理选择 \{#handling-selection\}
+
+菜单项接受 `onClick`，也和 Radix 一样接受 `onSelect`。在 `onSelect` 里调用 `event.preventDefault()` 可以让菜单保持打开。
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `DropdownMenu`：
+
+```text
+DropdownMenu
+├── DropdownMenuTrigger
+└── DropdownMenuContent
+    ├── DropdownMenuGroup
+    │   ├── DropdownMenuLabel
+    │   ├── DropdownMenuItem
+    │   └── DropdownMenuItem
+    ├── DropdownMenuSeparator
+    ├── DropdownMenuGroup
+    │   ├── DropdownMenuLabel
+    │   ├── DropdownMenuCheckboxItem
+    │   └── DropdownMenuCheckboxItem
+    ├── DropdownMenuSeparator
+    ├── DropdownMenuGroup
+    │   ├── DropdownMenuLabel
+    │   └── DropdownMenuRadioGroup
+    │       ├── DropdownMenuRadioItem
+    │       └── DropdownMenuRadioItem
+    └── DropdownMenuSub
+        ├── DropdownMenuSubTrigger
+        └── DropdownMenuSubContent
+            └── DropdownMenuGroup
+                ├── DropdownMenuLabel
+                ├── DropdownMenuItem
+                └── DropdownMenuItem
+```
+
+## 基础 \{#basic\}
+
+基础的下拉菜单，带标签和分隔线。
+
+<ComponentPreview name="dropdown-menu-basic" />
+
+## 子菜单 \{#submenu\}
+
+用 `DropdownMenuSub` 嵌套次级操作。
+
+<ComponentPreview name="dropdown-menu-submenu" />
+
+## 快捷键 \{#shortcuts\}
+
+加上 `DropdownMenuShortcut` 显示快捷键。
+
+<ComponentPreview name="dropdown-menu-shortcuts" />
+
+## 图标 \{#icons\}
+
+图标配合文字，方便快速浏览。
+
+<ComponentPreview name="dropdown-menu-icons" />
+
+## 复选框 \{#checkboxes\}
+
+开关项用 `DropdownMenuCheckboxItem`。
+
+<ComponentPreview name="dropdown-menu-checkboxes" />
+
+## 带图标的复选框 \{#checkboxes-icons\}
+
+给复选框菜单项加上图标。
+
+<ComponentPreview name="dropdown-menu-checkboxes-icons" />
+
+## 单选组 \{#radio-group\}
+
+互斥的选项用 `DropdownMenuRadioGroup`。
+
+<ComponentPreview name="dropdown-menu-radio-group" />
+
+## 带图标的单选项 \{#radio-icons\}
+
+单选项配上图标。
+
+<ComponentPreview name="dropdown-menu-radio-icons" />
+
+## 危险操作 \{#destructive\}
+
+无法撤销的操作用 `variant="destructive"`。
+
+<ComponentPreview name="dropdown-menu-destructive" />
+
+## 头像 \{#avatar\}
+
+由头像触发的账号切换下拉菜单。
+
+<ComponentPreview name="dropdown-menu-avatar" />
+
+## 复杂示例 \{#complex\}
+
+组合了分组、图标和子菜单的更丰富的示例。
+
+<ComponentPreview name="dropdown-menu-complex" />
+
+## API 参考 \{#api-reference\}
+
+完整的 API 参考见 [Base UI 文档](https://base-ui.com/react/components/menu)。
