@@ -35,7 +35,7 @@ const images = [
 
 export function AttachmentDemo() {
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-3 py-12">
+    <div className="mx-auto flex w-fit max-w-full flex-col gap-3 py-12">
       <AttachmentGroup>
         {images.map((image) => (
           <Attachment key={image.name} orientation="vertical" className="w-42">
