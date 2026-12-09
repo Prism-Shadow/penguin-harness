@@ -93,8 +93,8 @@ The **rescue surface** (command palette, safe-mode indicator, and boot-failure f
 
 Plugin web UIs run behind a single narrow **host face** in three hosting tiers:
 
-1. **Shipped plugins** export a web entry compiled alongside the host and registered as children of the composition root. They import only the host face, the shared UI library, the UI framework runtime (`react`), and the module kernel.
-2. **Runtime external plugins (in-tree)** are compiled on demand by the server's JIT compiler and advertised in the runtime module manifest. The browser resolves shared host singletons (the UI framework runtime, the shared UI library, the module kernel, and the host face) natively through `<script type="importmap">` and boots each plugin's modules through the real kernel against a host `WebAppModule` bridge. Any plugin that fails peer-version validation, JIT compilation, or kernel validation is isolated into `unsatisfied` without disrupting valid plugins or the host app.
+1. **Shipped plugins** export a web entry compiled alongside the host and registered as children of the composition root. They import only the host face, the shared UI library, the UI framework runtime (`react`), and `@prismshadow/penguin-core/kernel`.
+2. **Runtime external plugins (in-tree)** are compiled on demand by the server's JIT compiler and advertised in the runtime module manifest. The browser resolves shared host singletons (the UI framework runtime, the shared UI library, `@prismshadow/penguin-core/kernel`, and the host face) natively through `<script type="importmap">` and boots each plugin's modules through the real kernel against a host `WebAppModule` bridge. Any plugin that fails peer-version validation, JIT compilation, or kernel validation is isolated into `unsatisfied` without disrupting valid plugins or the host app.
 3. **Sandboxed `iframe` pages** host plugins that need full document/realm isolation, a non-React UI framework, or long-term version freeze across host major upgrades.
 
 Headless interactive UI engines (such as ARIA widget primitives) remain encapsulated inside the shared UI library and are never exposed directly on the shared import map, allowing the host to upgrade or swap underlying widget engines without breaking plugins.
@@ -187,7 +187,7 @@ To keep plugin packages and agent authoring skills lightweight and independently
 - The host build emits:
   - shared runtime ESM chunks and the browser import map;
   - a peer-version manifest recording exact runtime versions of every import-map singleton (plus the host's Tailwind major version when utility compilation is enabled);
-  - a materialized host type bundle containing declarations for the module kernel, the shared UI library, the UI framework runtime, and the host face (including emitted ambient CSS Module declarations);
+  - a materialized host type bundle containing declarations for `@prismshadow/penguin-core/kernel`, the shared UI library, the UI framework runtime, and the host face (including emitted ambient CSS Module declarations);
   - a self-contained locked theme/variant prelude and the host's compiled utility candidate manifest.
 - Before JIT compiling any runtime plugin's browser entry, the server validates every declared `peerDependencies` range against the host peer-version manifest. On mismatch, compilation is skipped and the plugin is reported in `unsatisfied` with its required vs. host-provided versions.
 - During JIT compilation over a plugin's browser source graph:
@@ -226,7 +226,7 @@ Allowing dynamic contributions to shadow core routes would permit a misbehaving 
 
 ### Host singletons are peer dependencies, intercepted before load on major mismatch
 
-> Every in-tree Web UI plugin declares host-provided import-map singletons (UI framework runtime, host face, shared UI library, module kernel) in `peerDependencies`, and the host intercepts any semver mismatch against its published peer-version manifest into `unsatisfied` prior to JIT compilation and browser loading.
+> Every in-tree Web UI plugin declares host-provided import-map singletons (UI framework runtime, host face, shared UI library, `@prismshadow/penguin-core/kernel`) in `peerDependencies`, and the host intercepts any semver mismatch against its published peer-version manifest into `unsatisfied` prior to JIT compilation and browser loading.
 
 Allowing plugins to bundle React or omit `peerDependencies` leads to dual-React crashes or silent ABI breakage across major upgrades (`react@19` to `react@20`), hiding the true cause behind opaque type or runtime failures instead of guiding the author or user to update and recompile.
 
@@ -282,10 +282,38 @@ Without per-plugin render boundaries and unload cleanup, one crashing or disable
 ## Prior art
 [prior-art]: #prior-art
 
-- **[PRFC-0001](PRFC-0001-module.md) "Module"** and **[PRFC-0024](PRFC-0024-cli-modules.md) "CLI Modules"**: establish the same two-half contribution model (static manifest data + bound code) and process-ownership boundaries on the server and CLI.
+- **[PRFC-0001](PRFC-0001-module.md) "Module"** and **[PRFC-0024](PRFC-0024-cli-modules.md) "CLI Modules"**: establish the same two-half contribution model (static manifest data + bound code), the `@prismshadow/penguin-core/kernel` module runtime, and process-ownership boundaries on the server and CLI.
 - **[PRFC-0014](PRFC-0014-workflow.md) "Workflow"**: introduced the first server-to-web slot (`WebModule.sessionTabs`) folded via `/api/contributions`.
-- **W3C CSS Cascading and Inheritance Level 5 (`@layer`)** and **WAI-ARIA Authoring Practices Guide (APG)**: provide the native cascade isolation and semantic table/disclosure/landmark accessibility contracts used here.
-- **shadcn/ui (`data-slot` + headless ARIA primitives)** and **AI SDK Elements**: establish widely recognized component anatomies, domain subpaths, and `data-slot` theming conventions that coding agents produce accurately on first attempt.
+- **W3C CSS Cascading and Inheritance Level 5 (`@layer`)**, **WAI-ARIA 1.2**, **WAI-ARIA APG**, and **WCAG 2.2**: provide the native cascade isolation and semantic accessibility standards used here.
+- **shadcn/ui** and **AI SDK Elements**: establish widely recognized component anatomies, domain subpaths, and `data-slot` theming conventions that coding agents produce accurately on first attempt.
+
+### Authoritative references
+
+| Source | Category | Scope in this RFC |
+| --- | --- | --- |
+| [PRFC-0001: Module](PRFC-0001-module.md) (`@prismshadow/penguin-core/kernel`) | Internal PRFC | Kernel module tree, decorators (`@Module`, `@Interface`, `@Component`, `@Bind`, `@Use`), and `ifaces.json` validation |
+| [PRFC-0003: Plugin](PRFC-0003-plugin.md) | Internal PRFC | Plugin packaging, distribution, installation, and runtime lifecycle |
+| [PRFC-0014: Workflow](PRFC-0014-workflow.md) | Internal PRFC | Server-to-web slot folding via `GET /api/contributions` |
+| [PRFC-0022: RFC Invariant](PRFC-0022-rfc-invariant.md) | Internal PRFC | Architectural invariant specification discipline |
+| [PRFC-0024: CLI Modules](PRFC-0024-cli-modules.md) | Internal PRFC | Sibling two-half module architecture for the CLI |
+| [W3C CSS Cascading and Inheritance Level 5](https://www.w3.org/TR/css-cascade-5/) | W3C Standard | `@layer` cascade ordering (`theme..ui-font`) and conflict resolution |
+| [W3C CSS Properties and Values API Level 1](https://www.w3.org/TR/css-properties-values-api-1/) | W3C Standard | Global document scope of `@property` declarations |
+| [W3C CSS Containment Module Level 3](https://www.w3.org/TR/css-contain-3/) | W3C Standard | Container queries (`@container`) for slot-adaptive layouts |
+| [W3C CSS Logical Properties and Values Level 1](https://www.w3.org/TR/css-logical-1/) | W3C Standard | Direction-agnostic spacing (`padding-inline`, `margin-inline`) |
+| [WHATWG HTML Standard: Import Maps](https://html.spec.whatwg.org/multipage/webappapis.html#import-maps) | WHATWG Standard | Native browser module resolution for shared host singletons |
+| [W3C Content Security Policy Level 3](https://www.w3.org/TR/CSP3/) | W3C Standard | Script, style, and resource execution constraints in the host document |
+| [W3C WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/) | W3C Standard | Normative ARIA roles, states, and properties |
+| [W3C WAI-ARIA Authoring Practices Guide (APG)](https://www.w3.org/WAI/ARIA/apg/) | W3C Standard | Keyboard interaction and focus patterns for composite widgets |
+| [W3C WCAG 2.2](https://www.w3.org/TR/WCAG22/) | W3C Standard | Baseline accessibility conformance criteria |
+| [ECMA-402 Internationalization API](https://tc39.es/ecma402/) | ECMA Standard | Locale-aware number and date/time formatting (`Intl`) |
+| [React](https://react.dev/) | Ecosystem Spec | Shared in-tree UI runtime and `peerDependencies` major-version boundary |
+| [Tailwind CSS](https://tailwindcss.com/docs) | Ecosystem Spec | Recommended utility-first styling model (`@theme`, unified `@layer utilities`) |
+| [CSS Modules](https://github.com/css-modules/css-modules) | Ecosystem Spec | Optional locally scoped stylesheet modules (`@layer plugin`) |
+| [Stylelint](https://stylelint.io) | Ecosystem Tool | Authoritative CSS static analysis and token/isolation linting |
+| [css-modules-kit](https://github.com/mizdra/css-modules-kit) | Ecosystem Tool | Authoritative CSS Modules static analysis and unused/typo class checking |
+| [Oxlint](https://oxc.rs/docs/guide/usage/linter) | Ecosystem Tool | Authoritative JS/TSX static analysis, accessibility, and import-boundary linting |
+| [shadcn/ui](https://ui.shadcn.com/docs) | Ecosystem Convention | `data-slot` theming convention and composable component anatomy |
+| [AI SDK Elements](https://elements.ai-sdk.dev/) | Ecosystem Convention | Recognized AI/chat domain component patterns |
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions

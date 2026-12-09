@@ -93,8 +93,8 @@ export class ExampleWebModule {
 
 插件前端一律站在同一套窄**宿主面**之后，支持三种承载形态：
 
-1. **随仓插件**：导出前端入口随宿主一并编译并挂入组合根，仅允许 import 宿主面、共享 UI 库、UI 框架运行时（`react`）与模块内核。
-2. **运行时外置插件（同树挂载）**：由服务端 JIT 按需编译并在运行时模块清单中声明。浏览器通过 `<script type="importmap">` 原生解析共享宿主单例（UI 框架运行时、共享 UI 库、模块内核与宿主面），再经真实内核对接宿主 `WebAppModule` 桥接模块启动插件。任何未通过 peer 版本校验、JIT 编译或内核校验的插件都会被隔离记入 `unsatisfied`，不波及宿主或其他合法插件。
+1. **随仓插件**：导出前端入口随宿主一并编译并挂入组合根，仅允许 import 宿主面、共享 UI 库、UI 框架运行时（`react`）与 `@prismshadow/penguin-core/kernel`。
+2. **运行时外置插件（同树挂载）**：由服务端 JIT 按需编译并在运行时模块清单中声明。浏览器通过 `<script type="importmap">` 原生解析共享宿主单例（UI 框架运行时、共享 UI 库、`@prismshadow/penguin-core/kernel` 与宿主面），再经真实内核对接宿主 `WebAppModule` 桥接模块启动插件。任何未通过 peer 版本校验、JIT 编译或内核校验的插件都会被隔离记入 `unsatisfied`，不波及宿主或其他合法插件。
 3. **沙箱 `iframe` 页面**：承载需要完整文档/执行域隔离、使用非 React 前端框架或需要跨宿主大版本长期冻结的插件。
 
 复杂无头交互组件引擎（如 ARIA 交互原语）始终封装在共享 UI 库内部，不直接暴露到共享 import map，使宿主可以独立演进或替换底层交互引擎而不破坏插件。
@@ -187,7 +187,7 @@ export class ExampleWebModule {
 - 宿主构建一并产出：
   - 共享运行时 ESM chunk 与浏览器 import map；
   - peer 版本清单，记录每个 import map 单例（以及启用工具类编译时的宿主 Tailwind 大版本）的精确版本；
-  - 物化的宿主类型声明包，内含模块内核、共享 UI 库、UI 框架运行时与宿主面的声明（包括随分发产出的环境 CSS Modules 声明）；
+  - 物化的宿主类型声明包，内含 `@prismshadow/penguin-core/kernel`、共享 UI 库、UI 框架运行时与宿主面的声明（包括随分发产出的环境 CSS Modules 声明）；
   - 自包含的锁定主题/变体前导与宿主已编译的 utility 候选集清单。
 - 在对任何运行时插件的浏览器入口执行 JIT 编译前，服务端先对照宿主 peer 版本清单校验其全部 `peerDependencies` 区间。任一不匹配即跳过编译，并在 `unsatisfied` 中记录插件要求版本与宿主实际版本。
 - 在针对插件前端源码图执行 JIT 编译期间：
@@ -226,7 +226,7 @@ export class ExampleWebModule {
 
 ### 宿主单例必须声明为 Peer 依赖，大版本不匹配在加载前拦截
 
-> 所有同树挂载的 Web UI 插件都必须在 `peerDependencies` 中声明宿主 import map 提供的单例依赖（UI 框架运行时、宿主面、共享 UI 库、模块内核），且宿主必须在 JIT 编译与浏览器加载之前对照其发布的 peer 版本清单将任何 semver 不匹配项拦截进 `unsatisfied`。
+> 所有同树挂载的 Web UI 插件都必须在 `peerDependencies` 中声明宿主 import map 提供的单例依赖（UI 框架运行时、宿主面、共享 UI 库、`@prismshadow/penguin-core/kernel`），且宿主必须在 JIT 编译与浏览器加载之前对照其发布的 peer 版本清单将任何 semver 不匹配项拦截进 `unsatisfied`。
 
 若允许插件自行打包 React 或省略 `peerDependencies`，宿主跨大版本升级（如 `react@19` 到 `react@20`）会引发双实例崩溃或静默 ABI 破坏，把真正原因掩盖在晦涩的类型或运行时报错后面，无法清晰引导作者或用户更新并重编。
 
@@ -282,10 +282,38 @@ export class ExampleWebModule {
 ## Prior art
 [prior-art]: #prior-art
 
-- **[PRFC-0001](PRFC-0001-module.zh.md)「Module」** 与 **[PRFC-0024](PRFC-0024-cli-modules.zh.md)「CLI Modules」**：在服务端与 CLI 建立了同一套两半式贡献（静态 manifest 数据 + 绑定代码）与按进程归属的边界模型。
+- **[PRFC-0001](PRFC-0001-module.zh.md)「Module」** 与 **[PRFC-0024](PRFC-0024-cli-modules.zh.md)「CLI Modules」**：在服务端与 CLI 建立了同一套两半式贡献（静态 manifest 数据 + 绑定代码）、`@prismshadow/penguin-core/kernel` 模块运行时以及按进程归属的边界模型。
 - **[PRFC-0014](PRFC-0014-workflow.zh.md)「Workflow」**：首次通过 `/api/contributions` 将服务端槽位（`WebModule.sessionTabs`）折入 Web。
-- **W3C CSS Cascading and Inheritance Level 5（`@layer`）** 与 **WAI-ARIA Authoring Practices Guide（APG）**：提供本设计采用的原生层叠隔离与语义表格/折展/地标无障碍契约。
-- **shadcn/ui（`data-slot` + 无头 ARIA 原语）** 与 **AI SDK Elements**：确立了业界通用且被 AI 高度熟悉的组件解剖结构、领域子路径划分与 `data-slot` 主题定制约定。
+- **W3C CSS Cascading and Inheritance Level 5（`@layer`）**、**WAI-ARIA 1.2**、**WAI-ARIA APG** 与 **WCAG 2.2**：提供本设计采用的原生层叠隔离与语义无障碍规范。
+- **shadcn/ui** 与 **AI SDK Elements**：确立了业界通用且被 AI 高度熟悉的组件解剖结构、领域子路径划分与 `data-slot` 主题定制约定。
+
+### 权威参考
+
+| 来源 | 类别 | 在本 RFC 中的参考范围 |
+| --- | --- | --- |
+| [PRFC-0001：Module](PRFC-0001-module.zh.md)（`@prismshadow/penguin-core/kernel`） | 内部 PRFC | 模块内核树、装饰器（`@Module`、`@Interface`、`@Component`、`@Bind`、`@Use`）与 `ifaces.json` 校验 |
+| [PRFC-0003：Plugin](PRFC-0003-plugin.zh.md) | 内部 PRFC | 插件打包、分发、安装与运行时生命周期 |
+| [PRFC-0014：Workflow](PRFC-0014-workflow.zh.md) | 内部 PRFC | 经 `GET /api/contributions` 折入的服务端到前端槽位 |
+| [PRFC-0022：RFC Invariant](PRFC-0022-rfc-invariant.zh.md) | 内部 PRFC | 架构不变量的编写与演进规范 |
+| [PRFC-0024：CLI Modules](PRFC-0024-cli-modules.zh.md) | 内部 PRFC | CLI 侧对称的两半式模块架构 |
+| [W3C CSS Cascading and Inheritance Level 5](https://www.w3.org/TR/css-cascade-5/) | W3C 标准 | `@layer` 规范层序（`theme..ui-font`）与冲突裁决 |
+| [W3C CSS Properties and Values API Level 1](https://www.w3.org/TR/css-properties-values-api-1/) | W3C 标准 | `@property` 声明的全局文档作用域语义 |
+| [W3C CSS Containment Module Level 3](https://www.w3.org/TR/css-contain-3/) | W3C 标准 | 面向槽位自适应布局的容器查询（`@container`） |
+| [W3C CSS Logical Properties and Values Level 1](https://www.w3.org/TR/css-logical-1/) | W3C 标准 | 方向无关的逻辑间距属性（`padding-inline`、`margin-inline`） |
+| [WHATWG HTML Standard: Import Maps](https://html.spec.whatwg.org/multipage/webappapis.html#import-maps) | WHATWG 标准 | 共享宿主单例的浏览器原生模块解析 |
+| [W3C Content Security Policy Level 3](https://www.w3.org/TR/CSP3/) | W3C 标准 | 宿主文档内脚本、样式与资源执行安全边界 |
+| [W3C WAI-ARIA 1.2](https://www.w3.org/TR/wai-aria-1.2/) | W3C 标准 | 规范 ARIA 角色、状态与属性定义 |
+| [W3C WAI-ARIA Authoring Practices Guide (APG)](https://www.w3.org/WAI/ARIA/apg/) | W3C 标准 | 复合交互控件的键盘导航与焦点管理范式 |
+| [W3C WCAG 2.2](https://www.w3.org/TR/WCAG22/) | W3C 标准 | 无障碍合规基线标准 |
+| [ECMA-402 Internationalization API](https://tc39.es/ecma402/) | ECMA 标准 | 面向语言环境的数字与日期格式化（`Intl`） |
+| [React](https://react.dev/) | 生态规范 | 同树共享 UI 运行时与 `peerDependencies` 大版本边界 |
+| [Tailwind CSS](https://tailwindcss.com/docs) | 生态规范 | 推荐的 utility 样式模型（`@theme`、单一合并 `@layer utilities`） |
+| [CSS Modules](https://github.com/css-modules/css-modules) | 生态规范 | 可选的局部作用域样式模块（`@layer plugin`） |
+| [Stylelint](https://stylelint.io) | 生态工具 | 权威 CSS 静态检查与 token/隔离护栏 |
+| [css-modules-kit](https://github.com/mizdra/css-modules-kit) | 生态工具 | 权威 CSS Modules 静态分析与未用/拼错类名检查 |
+| [Oxlint](https://oxc.rs/docs/guide/usage/linter) | 生态工具 | 权威 JS/TSX 静态分析、无障碍与导入边界检查 |
+| [shadcn/ui](https://ui.shadcn.com/docs) | 生态约定 | `data-slot` 主题契约与可组合组件解剖结构 |
+| [AI SDK Elements](https://elements.ai-sdk.dev/) | 生态约定 | 业界通用的 AI/对话领域组件范式 |
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
