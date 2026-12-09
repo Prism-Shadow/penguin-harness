@@ -7,6 +7,9 @@ import { type DateRange } from "react-day-picker"
 import { Calendar, CalendarDayButton } from "@prismshadow/penguin-kit"
 import { Card, CardContent } from "@prismshadow/penguin-kit"
 
+const price = (date: Date) =>
+  date.getDay() === 0 || date.getDay() === 6 ? "$120" : "$100"
+
 export function CalendarCustomDays() {
   const [range, setRange] = React.useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 11, 8),
@@ -24,6 +27,15 @@ export function CalendarCustomDays() {
           numberOfMonths={1}
           captionLayout="dropdown"
           className="[--cell-size:--spacing(10)] md:[--cell-size:--spacing(12)]"
+          labels={{
+            // The price is part of each day's name, right after the day number, so the name
+            // contains the visible "1 $100" and screen readers hear the price too.
+            labelDayButton: (date, modifiers) =>
+              `${modifiers.today ? "Today, " : ""}${date.toLocaleDateString(
+                "en-US",
+                { weekday: "long", month: "long", day: "numeric" }
+              )}, ${price(date)}${modifiers.selected ? ", selected" : ""}`,
+          }}
           formatters={{
             formatMonthDropdown: (date) => {
               return date.toLocaleString("default", { month: "long" })
@@ -31,15 +43,10 @@ export function CalendarCustomDays() {
           }}
           components={{
             DayButton: ({ children, modifiers, day, ...props }) => {
-              const isWeekend =
-                day.date.getDay() === 0 || day.date.getDay() === 6
-
               return (
                 <CalendarDayButton day={day} modifiers={modifiers} {...props}>
                   {children}
-                  {!modifiers.outside && (
-                    <span>{isWeekend ? "$120" : "$100"}</span>
-                  )}
+                  {!modifiers.outside && <> <span>{price(day.date)}</span></>}
                 </CalendarDayButton>
               )
             },
