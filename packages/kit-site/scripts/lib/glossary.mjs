@@ -66,9 +66,20 @@ const ac = await autocorrect
 
 /** AutoCorrect's version of a piece of Chinese text: Markdown for doc lines, plain text otherwise. */
 export function autocorrectText(s, markdown = false) {
-  if (!markdown) return ac.format(s)
+  if (!markdown) return unspaceHanLinks(ac.format(s))
   const r = ac.formatFor(s, "md")
-  return typeof r?.out === "string" ? r.out : s
+  return typeof r?.out === "string" ? unspaceHanLinks(r.out) : s
+}
+
+/**
+ * AutoCorrect spaces a Markdown link off the text around it. A link whose text is Chinese runs on
+ * from the Chinese beside it with no space (「或阅读[文档]」, glossary typography); only Latin letters
+ * and digits are spaced from Han.
+ */
+function unspaceHanLinks(s) {
+  return s
+    .replace(/(?<=[\p{Script=Han}，。、：；！？）」]) (?=\[\p{Script=Han})/gu, "")
+    .replace(/(?<=\[\p{Script=Han}[^\]\n]*\]\([^)\s]*\)) (?=\p{Script=Han})/gu, "")
 }
 
 /**
