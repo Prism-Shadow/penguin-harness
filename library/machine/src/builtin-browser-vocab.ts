@@ -38,7 +38,7 @@ export interface BrowserHello {
 export type BuiltinBrowserAction =
   "navigate" | "scan" | "exec" | "click" | "type" | "wait" | "screenshot" | "cdp" | "resize";
 
-/** What a `builtin_browser_pointer` gesture is: the pointer moving, a click where it is, a wheel scroll there. */
+/** What a pointer gesture (`BuiltinBrowserPointer`) is: the pointer moving, a click where it is, a wheel scroll there. */
 export type BuiltinBrowserPointerKind = "move" | "click" | "wheel";
 
 /** Who operates a leased tab's page now: the Agent driving it, or the user who took control. */
@@ -60,6 +60,16 @@ export interface BuiltinBrowserLease {
    * control, and they take it with "Take control".
    */
   allowWhileDriving: boolean;
+}
+
+/**
+ * An agent's pointer gesture in a tab, told just before its input is sent, for a window to draw
+ * the agent's cursor along: `points` in the page's viewport CSS pixels, each `at` ms after the
+ * first (a move's first point is where the pointer was). Display only.
+ */
+export interface BuiltinBrowserPointer {
+  kind: BuiltinBrowserPointerKind;
+  points: { x: number; y: number; at: number }[];
 }
 
 /**
@@ -224,6 +234,8 @@ export type DesktopBrowserCommand =
       busy: boolean;
       action: BuiltinBrowserAction;
       sessionId?: string;
+      /** With `busy`: a pointer gesture of the action, for the hub's window to draw. */
+      pointer?: BuiltinBrowserPointer;
       /**
        * `end`: the Session's turn lease on the machine ended (sent with `busy: false` for each
        * tab it covered), so the hub ends its own. A busy activity starts or renews it; an older
@@ -333,18 +345,11 @@ export type BuiltinBrowserServerEvent =
       busy: boolean;
       action: BuiltinBrowserAction;
       sessionId?: string;
-    }
-  /**
-   * An agent's pointer gesture in a tab, told just before its input is sent, for a window to draw
-   * the agent's cursor along: `points` in the page's viewport CSS pixels, each `at` ms after the
-   * first (a move's first point is where the pointer was). Display only; nothing answers it.
-   */
-  | {
-      type: "builtin_browser_pointer";
-      tabId: number;
-      kind: BuiltinBrowserPointerKind;
-      points: { x: number; y: number; at: number }[];
-      sessionId?: string;
+      /**
+       * A pointer gesture of the busy action (a window draws the agent's cursor along it); sent
+       * as often as the agent moves, so it changes nothing else the event says.
+       */
+      pointer?: BuiltinBrowserPointer;
     }
   /** The shell measured the browser's load (see BuiltinBrowserMetrics). */
   | { type: "builtin_browser_metrics"; metrics: BuiltinBrowserMetrics }

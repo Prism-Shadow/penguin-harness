@@ -32,6 +32,8 @@ A custom dropdown (a button that opens a list) needs trusted clicks, in two call
 
 ## Wait for content that loads late
 
+`penguin browser wait '.result'` (or `--text '…'`, `--gone '.spinner'`) waits without a script. For a condition it cannot express, poll inside an exec:
+
 ```js
 const deadline = Date.now() + 10000;
 while (Date.now() < deadline) {
@@ -122,7 +124,7 @@ penguin browser cdp Page.createIsolatedWorld --params '{"frameId":"<frame id who
 penguin browser cdp Runtime.evaluate --params '{"contextId":7,"expression":"document.title","returnByValue":true}'
 ```
 
-An open shadow root is `host.shadowRoot`. A closed one is only visible to the protocol: `DOM.getDocument` with `{"depth":-1,"pierce":true}` walks through it, and `DOM.getBoxModel` gives the coordinates for a `click --at`.
+An open shadow root is `host.shadowRoot`; `click`, `type` and `wait` selectors reach into open shadow roots and same-origin frames on their own. A closed one is only visible to the protocol: `DOM.getDocument` with `{"depth":-1,"pierce":true}` walks through it, and `DOM.getBoxModel` gives the coordinates for a `click --at`.
 
 ## Images, canvases and captchas
 
@@ -139,4 +141,4 @@ const r = document.querySelector('#target').getBoundingClientRect();
 return `${Math.round(r.x + r.width / 2)},${Math.round(r.y + r.height / 2)}`;
 ```
 
-Scroll the element into view first (`el.scrollIntoView({ block: 'center' })`) and measure after; `penguin browser click '<selector>'` does both itself.
+Scroll the element into view first (`el.scrollIntoView({ block: 'center' })`) and measure after; `penguin browser click '<selector>'` does both itself, and also refuses to press when something covers the element (`target_covered`). A `click --at` presses whatever is at the point.

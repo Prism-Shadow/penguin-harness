@@ -10,7 +10,7 @@
  *   clamp(120 + 90 · log2(1 + distance / width), 150, 650) ms, the steps placed by minimum-jerk
  *   easing (10t³ − 15t⁴ + 6t⁵), each gap jittered by ±15 %. The last step is the landing point.
  * - A press follows 30–80 ms after the pointer arrives and is held 50–110 ms.
- * - A wheel scroll goes out in eased steps of at most about 120 px, 16–40 ms apart.
+ * - A wheel scroll goes out in eased steps of at most about 120 px, 12–28 ms apart.
  */
 
 export interface Point {
@@ -149,7 +149,7 @@ const MAX_WHEEL_STEPS = 12;
 
 /**
  * A scroll by (`deltaX`, `deltaY`) px as wheel events: eased (minimum-jerk) increments that add up
- * exactly to the total, the first sent at once, the rest 16–40 ms apart.
+ * exactly to the total, the first sent at once, the rest 12–28 ms apart.
  */
 export function wheelSteps(deltaX: number, deltaY: number, rng: Rng): WheelStep[] {
   const distance = Math.hypot(deltaX, deltaY);
@@ -162,7 +162,7 @@ export function wheelSteps(deltaX: number, deltaY: number, rng: Rng): WheelStep[
     const s = minimumJerk(i / steps);
     const x = i === steps ? deltaX : Math.round(deltaX * s);
     const y = i === steps ? deltaY : Math.round(deltaY * s);
-    out.push({ deltaX: x - sentX, deltaY: y - sentY, delayMs: i === 1 ? 0 : between(rng, 16, 40) });
+    out.push({ deltaX: x - sentX, deltaY: y - sentY, delayMs: i === 1 ? 0 : between(rng, 12, 28) });
     sentX = x;
     sentY = y;
   }

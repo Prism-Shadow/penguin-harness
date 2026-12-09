@@ -525,6 +525,7 @@ export class BrowserActions {
    * error, the tab is simply still loading. A page that cannot be reached is.
    */
   async navigate(tabId: number, url: string): Promise<void> {
+    this.pointers.forget(tabId);
     const deadline = this.now() + this.timing.loadWaitMs;
     let answer: { errorText?: unknown };
     try {

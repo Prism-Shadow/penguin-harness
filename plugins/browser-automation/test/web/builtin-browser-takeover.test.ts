@@ -247,7 +247,16 @@ describe("the agent's cursor", () => {
     noteCursorEvent({ type: "builtin_browser_activity", tabId: 8, busy: true, action: "click" }, 0);
     noteCursorEvent({ type: "builtin_browser_activity", tabId: 8, busy: false, action: "click" }, 5);
     expect(cursorLabel(8)).toBe("click");
-    noteCursorEvent({ type: "builtin_browser_pointer", tabId: 8, kind: "move", points }, 10);
+    noteCursorEvent(
+      {
+        type: "builtin_browser_activity",
+        tabId: 8,
+        busy: true,
+        action: "click",
+        pointer: { kind: "move", points },
+      },
+      10,
+    );
     expect(cursorTrack(8)?.receivedAt).toBe(10);
     noteCursorEvent({ type: "builtin_browser_activity", tabId: 8, busy: true, action: "type" }, 20);
     expect(cursorLabel(8)).toBe("type");

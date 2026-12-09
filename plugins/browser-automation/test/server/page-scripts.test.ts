@@ -383,7 +383,7 @@ button { width: 160px; height: 60px; }
 <button id="covered">Covered</button>
 <div class="cookie-banner">We use cookies to improve your experience</div>
 <button id="jumper">Jumper</button>
-<div id="list">${Array.from({ length: 60 }, (_, i) => `<div>Row ${i}</div>`).join("")}<button id="deep">Deep in the list</button></div>
+<div id="list">${Array.from({ length: 40 }, (_, i) => `<div>Row ${i}</div>`).join("")}<button id="deep">Deep in the list</button></div>
 <button id="off">Hidden</button>
 <button id="disabled" disabled style="position:absolute;top:560px;left:40px">Disabled</button>
 <script>
@@ -391,6 +391,9 @@ button { width: 160px; height: 60px; }
     b.dataset.clicks = '0';
     b.addEventListener('click', (e) => { if (e.isTrusted) b.dataset.clicks = String(Number(b.dataset.clicks) + 1); });
   }
+  const list = document.getElementById('list');
+  list.dataset.wheels = '0';
+  list.addEventListener('wheel', (e) => { if (e.isTrusted) list.dataset.wheels = String(Number(list.dataset.wheels) + 1); });
   let jumped = false;
   document.addEventListener('mousemove', () => {
     if (jumped) return;
@@ -408,6 +411,7 @@ const DEEP = `<!doctype html><html><head><title>Deep</title></head><body>
 <input id="locked" readonly value="fixed">
 <input id="secret" type="password">
 <input id="keys">
+<div id="editor" contenteditable="true" style="width:300px;min-height:40px;border:1px solid #999">Old note</div>
 <script>
   const root = document.getElementById('host').attachShadow({ mode: 'open' });
   root.innerHTML = '<button id="shadow-btn" style="width:120px;height:40px">In the shadow</button><input id="shadow-input">';
@@ -422,6 +426,17 @@ const DEEP = `<!doctype html><html><head><title>Deep</title></head><body>
   for (const type of ['keydown', 'keypress', 'input', 'keyup']) {
     keys.addEventListener(type, (e) => window.keyLog.push([type, e.isTrusted, e.key || null, e.code || null, e.shiftKey || false].join(':')));
   }
+</script>
+</body></html>`;
+
+/** A button far down a long page: farther than anyone wheels. */
+const LONG = `<!doctype html><html><head><title>Long</title></head><body>
+<div style="height:30000px">Top of a long page</div>
+<button id="bottom" style="width:160px;height:40px">At the bottom</button>
+<script>
+  const b = document.getElementById('bottom');
+  b.dataset.clicks = '0';
+  b.addEventListener('click', (e) => { if (e.isTrusted) b.dataset.clicks = String(Number(b.dataset.clicks) + 1); });
 </script>
 </body></html>`;
 
@@ -461,6 +476,7 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
       if (req.url === "/actionable") return res.end(ACTIONABLE);
       if (req.url === "/deep") return res.end(DEEP);
       if (req.url === "/late") return res.end(LATE);
+      if (req.url === "/long") return res.end(LONG);
       if (req.url === "/strict") {
         // No script of its own, no eval, and Trusted Types enforced with no policy allowed.
         res.setHeader(
@@ -804,6 +820,16 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
     expect(result.status).toBe("success");
     expect(await clicksOf("deep")).toBe("1");
     expect(await read("return document.getElementById('list').scrollTop")).toBeGreaterThan(1000);
+    expect(
+      Number(await read("return document.getElementById('list').dataset.wheels")),
+    ).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("has the browser scroll to an element too far down to wheel to, then clicks it", async () => {
+    await actions.navigate(TAB, `${origin}/long`);
+    const result = await actions.click(TAB, { selector: "#bottom" });
+    expect(result.clicked).toMatchObject({ tag: "button", text: "At the bottom" });
+    expect(await clicksOf("bottom")).toBe("1");
   }, 60_000);
 
   it("fails fast on a missing element of a settled page, and says why for hidden and disabled ones", async () => {
@@ -852,7 +878,7 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
     expect(log.every((e) => e.split(":")[1] === "true")).toBe(true);
   }, 60_000);
 
-  it("reads the field back: reformatted, refused, and a password never echoed", async () => {
+  it("reads the field back: reformatted, refused, an editable element's text, and a password never echoed", async () => {
     await actions.navigate(TAB, `${origin}/deep`);
     const phone = await actions.type(TAB, { text: "5550102030", target: { selector: "#phone" } });
     expect(phone.typed).toEqual({ match: "changed", value: "(555) 010-2030" });
@@ -861,6 +887,8 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
     expect(locked.typed?.match).toBe("unchanged");
     const secret = await actions.type(TAB, { text: "hunter2", target: { selector: "#secret" } });
     expect(secret.typed).toEqual({ match: "exact" });
+    const note = await actions.type(TAB, { text: "New note", target: { selector: "#editor" } });
+    expect(note.typed).toEqual({ match: "exact", value: "New note" });
   }, 60_000);
 
   it("waits for an element to appear, a text to show and an element to go, and times out in band", async () => {

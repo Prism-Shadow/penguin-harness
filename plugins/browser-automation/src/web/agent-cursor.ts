@@ -1,8 +1,7 @@
 /**
  * The agent's cursor in each tab, as the server's events tell it: where the agent's pointer is
- * going (a gesture's points with their times, from `builtin_browser_pointer` or an activity
- * event's `pointer`), and what the agent last started doing there (`builtin_browser_activity`),
- * for the short label beside the cursor.
+ * going (an activity event's `pointer`: a gesture's points with their times), and what the agent
+ * last started doing there (`builtin_browser_activity`), for the short label beside the cursor.
  *
  * A gesture is replayed in this window from the moment it arrived: the cursor follows its points
  * at their own pace, and rests on the last one until the next gesture. The label is the latest
@@ -82,33 +81,15 @@ function changed(): void {
   for (const listener of listeners) listener();
 }
 
-/** A gesture as an event carries it. */
-interface Gesture {
-  kind: BuiltinBrowserPointerKind;
-  points: readonly CursorPoint[];
-}
-
-/**
- * The gesture an activity event carries in its `pointer`, if any: the server may send the pointer
- * there (and over a machine's hub) rather than as its own event; both are drawn the same.
- */
-function gestureOf(event: object): Gesture | null {
-  const pointer = (event as { pointer?: Partial<Gesture> }).pointer;
-  if (pointer === undefined || !Array.isArray(pointer.points) || pointer.kind === undefined) {
-    return null;
-  }
-  return { kind: pointer.kind, points: pointer.points };
-}
-
-/** Takes in one browser event: a pointer gesture or an action starting moves or labels a tab's cursor. */
+/** Takes in one browser event: an action's pointer gesture or its start moves or labels a tab's cursor. */
 export function noteCursorEvent(event: BuiltinBrowserServerEvent, now: number): void {
-  if (event.type === "builtin_browser_pointer") {
-    tracks.set(event.tabId, { kind: event.kind, points: event.points, receivedAt: now });
-    changed();
-  } else if (event.type === "builtin_browser_activity" && event.busy) {
-    const gesture = gestureOf(event);
-    if (gesture !== null) tracks.set(event.tabId, { ...gesture, receivedAt: now });
-    if (gesture === null && labels.get(event.tabId) === event.action) return;
+  if (event.type === "builtin_browser_activity" && event.busy) {
+    const { pointer } = event;
+    if (pointer !== undefined) {
+      tracks.set(event.tabId, { kind: pointer.kind, points: pointer.points, receivedAt: now });
+    } else if (labels.get(event.tabId) === event.action) {
+      return;
+    }
     labels.set(event.tabId, event.action);
     changed();
   } else if (event.type === "builtin_browser_close") {

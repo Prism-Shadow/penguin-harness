@@ -832,10 +832,23 @@ describe("agent actions", () => {
     expect(moves.at(-1)).toMatchObject({ x: 120, y: 48 });
     expect(mouse.at(-2)).toMatchObject({ x: 120, y: 48, button: "left", clickCount: 1 });
     // The window hears the gestures, to draw the agent's cursor.
-    for (const event of h.events) if (event.type === "builtin_browser_pointer") pointer.push(event);
+    for (const event of h.events) {
+      if (event.type === "builtin_browser_activity" && event.pointer !== undefined)
+        pointer.push(event);
+    }
     expect(pointer).toEqual([
-      expect.objectContaining({ tabId: 2, kind: "move" }),
-      expect.objectContaining({ tabId: 2, kind: "click", points: [{ x: 120, y: 48, at: 0 }] }),
+      expect.objectContaining({
+        tabId: 2,
+        busy: true,
+        action: "click",
+        pointer: expect.objectContaining({ kind: "move" }),
+      }),
+      expect.objectContaining({
+        tabId: 2,
+        busy: true,
+        action: "click",
+        pointer: { kind: "click", points: [{ x: 120, y: 48, at: 0 }] },
+      }),
     ]);
   });
 

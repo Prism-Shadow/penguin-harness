@@ -353,6 +353,52 @@ describe("a machine's Session in the person's browser on the hub", () => {
     ]);
   });
 
+  it("draws a machine agent's pointer in the hub's window as it clicks there", async () => {
+    const p = await pair();
+    await linked(p);
+    await p.agent("POST", "/tabs", { url: "https://shop.example/", sessionId: "work-1" });
+    const loaded = p.shell.cdp;
+    p.shell.cdp = (tabId, method, params) => {
+      const expression = expressionOf(params);
+      if (expression.includes("__penguinScrollPlan(m.el")) {
+        return evaluated({
+          ok: true,
+          point: { x: 300, y: 200 },
+          box: { x: 260, y: 188, width: 80, height: 24 },
+          viewport: { width: 1280, height: 800 },
+          tag: "button",
+          text: "Go",
+        });
+      }
+      if (expression.includes("return { moved: true }")) {
+        return evaluated({ ok: true, tag: "button", text: "Go" });
+      }
+      if (method === "Input.dispatchMouseEvent") return {};
+      return loaded(tabId, method, params);
+    };
+    const clicked = await p.agent("POST", "/tabs/active/click", {
+      selector: "#go",
+      sessionId: "work-1",
+    });
+    expect(clicked.status).toBe(200);
+    await until(
+      () =>
+        p.events.some(
+          (event) => event.type === "builtin_browser_activity" && event.pointer?.kind === "click",
+        ),
+      "the click's gesture",
+    );
+    const gestures = p.events.flatMap((event) =>
+      event.type === "builtin_browser_activity" && event.pointer !== undefined
+        ? [[event.tabId, event.busy, event.sessionId, event.pointer.kind]]
+        : [],
+    );
+    expect(gestures).toEqual([
+      [21, true, "work-1", "move"],
+      [21, true, "work-1", "click"],
+    ]);
+  });
+
   it("opens a page from the hub's panel once the machine vouches for the Session", async () => {
     const p = await pair();
     await linked(p);
