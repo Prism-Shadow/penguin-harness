@@ -20,7 +20,7 @@ export function ToolBasic() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>Ran git status --short</TraceTitle>
+            <TraceTitle>Ran <code className="font-mono">git status --short</code></TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>

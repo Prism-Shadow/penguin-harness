@@ -28,15 +28,13 @@ export function SubagentBasic() {
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>Ran grep -rn cacheKey scripts</TraceTitle>
+              <TraceTitle>Ran <code className="font-mono">grep -rn cacheKey scripts</code></TraceTitle>
             </TraceLine>
             <TraceLine>
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>
-                Ran sed -n 13,15p scripts/optimize-images.ts
-              </TraceTitle>
+              <TraceTitle>Ran <code className="font-mono">sed -n 13,15p scripts/optimize-images.ts</code></TraceTitle>
             </TraceLine>
           </Trace>
           <p>The cache is keyed on the commit SHA.</p>

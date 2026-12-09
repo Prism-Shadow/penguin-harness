@@ -15,16 +15,14 @@ export function TraceDescriptionDemo() {
         <TraceIcon>
           <FilePenIcon />
         </TraceIcon>
-        <TraceTitle>
-          Edited components/settings/notification-preferences-form.tsx
-        </TraceTitle>
+        <TraceTitle>Edited <code className="font-mono">components/settings/notification-preferences-form.tsx</code></TraceTitle>
         <TraceDescription className="font-mono">+48 −12</TraceDescription>
       </TraceLine>
       <TraceLine>
         <TraceIcon>
           <TerminalIcon />
         </TraceIcon>
-        <TraceTitle>Ran pnpm test</TraceTitle>
+        <TraceTitle>Ran <code className="font-mono">pnpm test</code></TraceTitle>
         <TraceDescription>14s</TraceDescription>
       </TraceLine>
       <TraceLine>

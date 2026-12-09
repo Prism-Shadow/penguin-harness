@@ -25,7 +25,7 @@ export function TraceOpen() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>Ran node --version</TraceTitle>
+            <TraceTitle>Ran <code className="font-mono">node --version</code></TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
@@ -42,7 +42,7 @@ export function TraceOpen() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>Ran pnpm --version</TraceTitle>
+            <TraceTitle>Ran <code className="font-mono">pnpm --version</code></TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>

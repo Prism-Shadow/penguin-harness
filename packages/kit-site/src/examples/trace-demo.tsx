@@ -158,7 +158,9 @@ function ToolRow({
         <TraceIcon>
           <LoaderCircleIcon className="animate-spin" />
         </TraceIcon>
-        <TraceTitle>Running {part.command}</TraceTitle>
+        <TraceTitle>
+          Running <code className="font-mono">{part.command}</code>
+        </TraceTitle>
       </TraceLine>
     )
   }
@@ -171,7 +173,8 @@ function ToolRow({
         <TraceLine status={failed ? "error" : undefined}>
           <TraceIcon>{failed ? <CircleAlertIcon /> : <CircleCheckIcon />}</TraceIcon>
           <TraceTitle>
-            {failed ? "Failed to run" : "Ran"} {part.command}
+            {failed ? "Failed to run" : "Ran"}{" "}
+            <code className="font-mono">{part.command}</code>
           </TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>
