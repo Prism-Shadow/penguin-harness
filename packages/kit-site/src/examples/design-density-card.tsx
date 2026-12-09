@@ -8,11 +8,14 @@ const rows = [
   { title: "Nightly dependency audit", meta: "12:40" },
 ]
 
-const band = cn("bg-chart-1/15 pointer-events-none absolute")
-const mark = cn("text-foreground text-[10px] leading-none font-medium tabular-nums")
+/** A redline band: a hatch in the focus-ring hue, with no solid fill, so it reads as a mark, not a surface. */
+const band = cn(
+  "pointer-events-none absolute bg-[repeating-linear-gradient(135deg,color-mix(in_oklab,var(--ring)_45%,transparent)_0_1px,transparent_1px_5px)]"
+)
+const mark = cn("bg-card text-foreground rounded-sm px-0.5 text-[10px] leading-none font-medium tabular-nums")
 
 /**
- * A card at the kit's density, redlined: the tinted bands are its 16px padding, the bracket is one
+ * A card at the kit's density, redlined: the hatched bands are its 16px padding, the bracket is one
  * 36px row, and the mark between the buttons is their 8px gap.
  */
 export function DesignDensityCard() {
@@ -34,7 +37,7 @@ export function DesignDensityCard() {
               <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{r.meta}</span>
               {i === 0 ? (
                 <span aria-hidden className="absolute inset-y-0 left-[calc(100%+1.375rem)] flex items-center gap-1">
-                  <span className="border-chart-1 h-full w-1.5 border-y border-r" />
+                  <span className="border-ring h-full w-1.5 border-y border-r" />
                   <span className={mark}>36</span>
                 </span>
               ) : null}
@@ -47,7 +50,7 @@ export function DesignDensityCard() {
           </Button>
           <span className="relative flex">
             <span aria-hidden className={`${band} inset-y-0 right-full w-2`} />
-            <span aria-hidden className={`${mark} absolute top-[calc(100%+0.25rem)] right-full w-2 text-center`}>8</span>
+            <span aria-hidden className={`${mark} absolute top-[calc(100%+0.25rem)] right-[calc(100%+4px)] translate-x-1/2`}>8</span>
             <Button>New session</Button>
           </span>
         </div>

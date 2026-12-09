@@ -28,7 +28,7 @@ const RADII: { token: string; px: string; use: L }[] = [
   { token: "rounded-full", px: "", use: { en: "Badges, conversation chips", zh: "徽标、对话中的胶囊按钮" } },
 ]
 
-/** Only floating surfaces cast a shadow (DESIGN.md §Elevation). */
+/** The tabs pill and switch thumb, then floating surfaces, cast a shadow (DESIGN.md §Elevation). */
 const SHADOWS: { token: string; ring?: boolean; use: L }[] = [
   { token: "shadow-sm", use: { en: "Active tab, switch thumb", zh: "当前标签页、开关滑块" } },
   { token: "shadow-md", ring: true, use: { en: "Popovers and menus, with the ring", zh: "弹出层和菜单，加描边" } },
@@ -105,7 +105,7 @@ export function TokensPage() {
       <section className="mt-12">
         <h2 className="font-heading text-lg font-semibold">{zh ? "阴影" : "Shadow"}</h2>
         <p className="text-muted-foreground mt-1 mb-4 max-w-2xl text-sm">
-          {zh ? "只有浮起的表面才有阴影；按钮、输入框和代码块没有。" : "Only floating surfaces cast a shadow; buttons, fields and code blocks don't."}
+          {zh ? "标签页、滑块和浮起的表面有阴影；按钮、输入框和代码块没有。" : "Tabs, thumbs and floating surfaces cast a shadow; buttons, fields and code blocks don't."}
         </p>
         <div className="bg-muted grid grid-cols-1 gap-6 rounded-xl p-5 sm:grid-cols-3">
           {SHADOWS.map((s) => (
