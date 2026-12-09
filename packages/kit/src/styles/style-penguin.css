@@ -2485,7 +2485,7 @@
   }
 
   .pk-confirmation:not([data-requested]) {
-    @apply border-transparent bg-transparent p-0;
+    @apply border-transparent bg-transparent p-0 outline-none;
   }
 
   .pk-confirmation-title {
@@ -2500,8 +2500,10 @@
     @apply -mt-1.5 text-xs text-muted-foreground;
   }
 
+  /* The outcome and the settled block take focus from a decision made with the keyboard, as a
+     place to carry on from; they are not controls, so they draw no ring. */
   .pk-confirmation-outcome {
-    @apply gap-2 text-muted-foreground [&>svg]:size-4 [&>svg]:shrink-0;
+    @apply gap-2 text-muted-foreground outline-none [&>svg]:size-4 [&>svg]:shrink-0;
   }
 
   .pk-confirmation-actions {
