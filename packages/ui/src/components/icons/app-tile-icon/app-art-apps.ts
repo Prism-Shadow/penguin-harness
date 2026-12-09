@@ -29,6 +29,10 @@ export const APP_CENTER_ART: AppArt = {
     },
     { role: "accent", accent: "amber", d: rect(19.5, 19.5, 9, 9, 3) },
   ],
+  mark: [
+    { role: "body", d: rect(6, 6, 16, 16, 5) + rect(6, 26, 16, 16, 5) + rect(26, 26, 16, 16, 5) },
+    { role: "accent", accent: "amber", d: rect(26, 6, 16, 16, 5) },
+  ],
 };
 
 /** Agents — the workers you run: a robot's head, its visor and eyes, an antenna lit amber. */
@@ -56,6 +60,12 @@ export const TERMINAL_ART: AppArt = {
     { role: "detail", d: circle(11.5, 11.5, 1.6) + circle(16.5, 11.5, 1.6), fine: true },
     { role: "accent", accent: "green", d: polyline(14, 21, 19.5, 25.5, 14, 30), stroke: 3.4 },
     { role: "accent", accent: "green", d: polyline(23, 30.5, 31, 30.5), stroke: 3.4 },
+  ],
+  mark: [
+    { role: "body", d: rect(4, 7, 40, 34, 8) },
+    { role: "face", d: rect(8.5, 12, 31, 25, 4.5) },
+    { role: "accent", accent: "green", d: polyline(14, 18.5, 21.5, 24.5, 14, 30.5), stroke: 5 },
+    { role: "accent", accent: "green", d: polyline(25.5, 31, 33, 31), stroke: 5 },
   ],
 };
 
@@ -131,6 +141,12 @@ export const SCHEDULES_ART: AppArt = {
     { role: "detail", d: polyline(24, 18.5, 24, 26, 29.5, 29.5), stroke: 3 },
     { role: "accent", accent: "red", d: circle(24, 26, 2.4) },
   ],
+  mark: [
+    { role: "body", d: circle(10.5, 10.5, 7) + circle(37.5, 10.5, 7) },
+    { role: "body", d: circle(24, 26, 18) },
+    { role: "face", d: circle(24, 26, 12) },
+    { role: "detail", d: polyline(24, 17.5, 24, 26, 30.5, 30), stroke: 4.5 },
+  ],
 };
 
 /** Browser — the web, inside the app: a white globe, its meridian and parallels in blue. */
@@ -148,6 +164,11 @@ export const BROWSER_ART: AppArt = {
       stroke: 2.6,
       fine: true,
     },
+  ],
+  mark: [
+    { role: "body", d: circle(24, 24, 20) },
+    { role: "detail", d: ellipse(24, 24, 8, 18.5), stroke: 4.5 },
+    { role: "detail", d: polyline(5, 24, 43, 24), stroke: 4.5 },
   ],
 };
 
@@ -176,22 +197,38 @@ export const MODELS_ART: AppArt = {
     { role: "face", d: rect(15.5, 15.5, 17, 17, 3.5) },
     { role: "accent", accent: "blue", d: spark(24, 24, 6.5) },
   ],
+  mark: [
+    {
+      role: "body",
+      d:
+        rect(9, 9, 30, 30, 7) +
+        [15.5, 27.5]
+          .map(
+            (p) =>
+              rect(p, 3, 5, 8, 2.5) +
+              rect(p, 37, 5, 8, 2.5) +
+              rect(3, p, 8, 5, 2.5) +
+              rect(37, p, 8, 5, 2.5),
+          )
+          .join(""),
+    },
+    { role: "face", d: rect(14.5, 14.5, 19, 19, 4.5) },
+    { role: "accent", accent: "blue", d: spark(24, 24, 8) },
+  ],
 };
 
-/** Plugin market — get more for your Agents: a shopping bag that carries a puzzle piece. */
+/**
+ * Plugin market — more for your Agents, piece by piece: one puzzle piece in white, a knob on top
+ * and one at the side, a socket under it — the same piece its line glyph draws.
+ */
 export const PLUGINS_ART: AppArt = {
   tile: "green",
   ink: "green",
   glyph: ICONS.puzzle,
   layers: [
-    { role: "body", d: "M15.5 16.5V14a8.5 6.5 0 0 1 17 0V16.5", stroke: 3.4 },
     {
       role: "body",
-      d: "M9.6 15H38.4A3 3 0 0 1 41.4 17.8L42.8 38.8A4 4 0 0 1 38.8 43H9.2A4 4 0 0 1 5.2 38.8L6.6 17.8A3 3 0 0 1 9.6 15Z",
-    },
-    {
-      role: "face",
-      d: rect(15.5, 25, 15, 12.5, 2.5) + circle(23, 25, 3.8) + circle(30.5, 31.25, 3.8),
+      d: "M6 21A4 4 0 0 1 10 17H15.5A5.4 5.4 0 1 1 23.5 17H29A4 4 0 0 1 33 21V25.5A5.4 5.4 0 1 1 33 33.5V38A4 4 0 0 1 29 42H24A4.6 4.6 0 0 0 15 42H10A4 4 0 0 1 6 38Z",
     },
   ],
 };
@@ -233,6 +270,15 @@ export const TASKS_ART: AppArt = {
       stroke: 3.2,
     },
   ],
+  mark: [
+    { role: "body", d: circle(24, 24, 20) },
+    { role: "face", d: circle(24, 24, 14.5) },
+    {
+      role: "detail",
+      d: polyline(10, 25, 16, 25, 20, 16, 27, 33, 31, 24.5, 38, 24.5),
+      stroke: 4.5,
+    },
+  ],
 };
 
 /** Storage — what the data root holds: a disk stack, its top lit. */
@@ -265,6 +311,13 @@ export const SLIDES_ART: AppArt = {
     },
     { role: "accent", accent: "blue", d: circle(34, 17.5, 2.6), fine: true },
   ],
+  mark: [
+    { role: "body", d: polyline(24, 34, 24, 42), stroke: 5 },
+    { role: "body", d: polyline(15, 43, 33, 43), stroke: 5 },
+    { role: "body", d: rect(3, 5, 42, 30, 6) },
+    { role: "face", d: rect(8, 10, 32, 20, 3) },
+    { role: "detail", d: rect(12, 19, 6, 8, 2) + rect(21, 15, 6, 12, 2) + rect(30, 12, 6, 15, 2) },
+  ],
 };
 
 /** Image studio — make and edit pictures: a framed landscape under an amber sun. */
@@ -291,6 +344,11 @@ export const SUPPORT_ART: AppArt = {
     { role: "face", d: rect(8.5, 26, 4, 9, 2) + rect(35.5, 26, 4, 9, 2), fine: true },
     { role: "detail", d: "M37.5 38.5Q37.5 43 31 43H28", stroke: 3 },
     { role: "accent", accent: "amber", d: rect(20.5, 40, 8.5, 6, 3) },
+  ],
+  mark: [
+    { role: "body", d: "M10 27V23.5a14 14 0 0 1 28 0V27", stroke: 7 },
+    { role: "body", d: rect(3, 20, 14, 20, 6) + rect(31, 20, 14, 20, 6) },
+    { role: "accent", accent: "amber", d: rect(18, 38, 12, 8, 4) },
   ],
 };
 

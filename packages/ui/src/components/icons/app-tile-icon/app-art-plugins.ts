@@ -8,7 +8,7 @@
  * built-in plugins other repositories publish.
  */
 import { circle, poly, polyline, rect, ring, spark } from "./art-shapes";
-import type { AppArt, AppArtLayer } from "./app-art";
+import type { AppArt, AppArtInk, AppArtLayer } from "./app-art";
 import {
   BENCHMARK_ART,
   BROWSER_ART,
@@ -142,11 +142,14 @@ const PLAN_ART: AppArt = {
   ],
 };
 
-/** A sandbox backend's shield, the mark inside telling the four apart. */
-function sandboxArt(mark: readonly AppArtLayer[]): AppArt {
+/**
+ * A sandbox backend's shield: each backend's shield in its own ink, the mark inside telling the
+ * four apart again.
+ */
+function sandboxArt(ink: AppArtInk, mark: readonly AppArtLayer[]): AppArt {
   return {
     tile: "silver",
-    ink: "graphite",
+    ink,
     layers: [
       { role: "body", d: "M24 5L40 10.5V23C40 32 33 39 24 43C15 39 8 32 8 23V10.5Z" },
       {
@@ -158,36 +161,35 @@ function sandboxArt(mark: readonly AppArtLayer[]): AppArt {
   };
 }
 
-/** Bubblewrap (Linux) — commands confined: a shield holding a closed box. */
-const SANDBOX_BWRAP_ART = sandboxArt([
-  { role: "tint", d: poly(24, 15, 31.5, 19, 24, 23, 16.5, 19) },
-  { role: "detail", d: poly(16.5, 19, 24, 23, 24, 31.5, 16.5, 27.5) },
-  { role: "accent", accent: "amber", d: poly(24, 23, 31.5, 19, 31.5, 27.5, 24, 31.5) },
+/** Bubblewrap (Linux) — commands confined: an amber shield holding a closed box. */
+const SANDBOX_BWRAP_ART = sandboxArt("amber", [
+  { role: "tint", d: poly(24, 14.5, 32, 18.7, 24, 23, 16, 18.7) },
+  { role: "detail", d: poly(16, 18.7, 24, 23, 24, 32, 16, 27.7) },
+  { role: "body", d: poly(24, 23, 32, 18.7, 32, 27.7, 24, 32) },
 ]);
 
-/** Seatbelt (macOS) — commands confined: a shield holding a buckle. */
-const SANDBOX_SEATBELT_ART = sandboxArt([
-  { role: "detail", d: rect(16.5, 19, 15, 10, 3.5), stroke: 3 },
-  { role: "accent", accent: "blue", d: rect(22.5, 17, 3, 14, 1.5) },
+/** Seatbelt (macOS) — commands confined: a graphite shield holding a buckle, its tongue blue. */
+const SANDBOX_SEATBELT_ART = sandboxArt("graphite", [
+  { role: "detail", d: rect(16, 18.5, 16, 11, 4), stroke: 3.6 },
+  { role: "accent", accent: "blue", d: rect(22, 16, 4, 16, 2) },
 ]);
 
-/** WSL (Windows) — commands in their own distro: a shield holding four panes. */
-const SANDBOX_WSL_ART = sandboxArt([
+/** WSL (Windows) — commands in their own distro: a blue shield holding four panes. */
+const SANDBOX_WSL_ART = sandboxArt("blue", [
   {
-    role: "accent",
-    accent: "blue",
+    role: "detail",
     d:
-      rect(17.5, 16.5, 6, 6, 1.2) +
-      rect(24.5, 16.5, 6, 6, 1.2) +
-      rect(17.5, 23.5, 6, 6, 1.2) +
-      rect(24.5, 23.5, 6, 6, 1.2),
+      rect(16.5, 15.5, 7, 7, 1.4) +
+      rect(24.5, 15.5, 7, 7, 1.4) +
+      rect(16.5, 23.5, 7, 7, 1.4) +
+      rect(24.5, 23.5, 7, 7, 1.4),
   },
 ]);
 
-/** DeepSeek Harness sandbox — a backend chain: a shield holding stacked layers. */
-const SANDBOX_DSH_ART = sandboxArt([
-  { role: "detail", d: polyline(17, 26, 24, 30, 31, 26), stroke: 2.8 },
-  { role: "accent", accent: "green", d: poly(24, 15, 31.5, 19.5, 24, 24, 16.5, 19.5) },
+/** DeepSeek Harness sandbox — a backend chain: a green shield holding stacked layers. */
+const SANDBOX_DSH_ART = sandboxArt("green", [
+  { role: "detail", d: polyline(16.5, 26.5, 24, 31, 31.5, 26.5), stroke: 3.4 },
+  { role: "body", d: poly(24, 14.5, 32, 19.5, 24, 24.5, 16, 19.5) },
 ]);
 
 /** Testing the desktop shell end to end — a lab flask, bubbles rising. */

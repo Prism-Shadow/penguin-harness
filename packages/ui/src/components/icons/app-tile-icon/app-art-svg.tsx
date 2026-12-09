@@ -6,8 +6,8 @@
  * `useId`, so two icons on a page never share one) and every colour is a theme token, so the
  * drawing follows the theme and the colour scheme like any other surface.
  *
- * `compact` is the small round mark's drawing: the layers marked `fine` drop out, leaving the
- * body, its planes and the accent — what still reads at a sidebar row's size.
+ * `compact` is the small round mark's drawing: the artwork's own `mark` when it has one, else its
+ * layers without those marked `fine` — what still reads at a sidebar row's size.
  */
 import { useId } from "react";
 import { APP_ART_GRID, artPaint, type AppArt } from "./app-art";
@@ -16,19 +16,18 @@ export interface AppArtSvgProps {
   art: AppArt;
   /** Edge of the drawing, in px. */
   size: number;
-  /** Drop the `fine` layers, for the small round mark. */
+  /** Draw the small round mark: the artwork's `mark`, else its layers without the `fine` ones. */
   compact?: boolean;
 }
 
 export function AppArtSvg({ art, size, compact = false }: AppArtSvgProps) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const layers = art.layers
-    .filter((layer) => !(compact && layer.fine))
-    .map((layer) => {
-      const [top, bottom] = artPaint(art, layer);
-      // The flat colour a stroke or a one-stop role takes: the bottom stop, the hue itself.
-      return { layer, top, bottom, flat: layer.stroke !== undefined || top === bottom };
-    });
+  const drawn = compact ? (art.mark ?? art.layers.filter((layer) => !layer.fine)) : art.layers;
+  const layers = drawn.map((layer) => {
+    const [top, bottom] = artPaint(art, layer);
+    // The flat colour a stroke or a one-stop role takes: the bottom stop, the hue itself.
+    return { layer, top, bottom, flat: layer.stroke !== undefined || top === bottom };
+  });
   return (
     <svg
       aria-hidden="true"

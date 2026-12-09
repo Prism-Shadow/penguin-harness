@@ -1,8 +1,8 @@
 /**
  * Foundations › Icons › the app icon contact sheet: every artwork of the registry (the apps by app
  * id, our plugins by name, and the default app icon) in its three forms — the App Center's tile,
- * the sidebar's round mark and the bare line glyph — at 128, 64, 32, 20 and 16 px, in the theme
- * and colour scheme the gallery shows; then all of them at 20 px in greyscale, where two icons
+ * the sidebar's round mark and the bare line glyph — at 128, 64, 32, 20, 16 and 14 px (14 is a
+ * sidebar row's disc), in the theme and colour scheme the gallery shows; then all of them at 20 px in greyscale, where two icons
  * that read alike by silhouette alone would show it. It is the icons' review surface: each is
  * checked here at every size before it ships.
  */
@@ -20,7 +20,7 @@ import { useGallery } from "../state";
 import { BoardGroup } from "./shared";
 
 /** The sizes every form is drawn at on the sheet, largest first. */
-const SHEET_SIZES = [128, 64, 32, 20, 16] as const;
+const SHEET_SIZES = [128, 64, 32, 20, 16, 14] as const;
 
 /** Every artwork on the sheet: the apps, our plugins (prefixed), the default. */
 function sheetEntries(): readonly { id: string; art: AppArt }[] {

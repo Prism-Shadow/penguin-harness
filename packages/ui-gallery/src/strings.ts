@@ -410,7 +410,7 @@ export const zh = {
     appIconForm: { tile: "应用中心", favicon: "侧边栏", bare: "其他界面" },
     appIconDefault: "默认应用图标",
     appIconSheet: "应用图标总表",
-    appIconSheetAside: (n: number) => `${n} 个图标，128 / 64 / 32 / 20 / 16 px`,
+    appIconSheetAside: (n: number) => `${n} 个图标，128 / 64 / 32 / 20 / 16 / 14 px`,
     appIconGrey: "灰度 20 px",
     appIconGreyAside: "去掉颜色只看轮廓：任意两个图标都不应读成同一个",
     durations: "时长 × 缓动",

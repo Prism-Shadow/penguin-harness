@@ -33,11 +33,6 @@ export function appTileArtPx(size: number): number {
   return Math.round(size * 0.8);
 }
 
-/** A monochrome image's edge on a tile `size` px wide: a glyph's half of the tile, never under 10px. */
-function imagePx(size: number): number {
-  return Math.max(10, Math.round(size * 0.48));
-}
-
 export interface AppTileIconProps {
   /** The app's artwork from the registry (`appArtOf`, `pluginArtOf`); absent, the default app's. */
   art?: AppArt | undefined;
@@ -77,7 +72,13 @@ export function AppTileIcon({
       }}
       className={`flex items-center justify-center ${className}`}
     >
-      {ownImage ? <ImageIcon icon={ownImage} size={imagePx(size)} fallback={artwork} /> : artwork}
+      {ownImage ? (
+        // A line icon's box carries its own margin (2 of 24 units, as the grid's 4 of 48), so the
+        // image takes the artwork's whole box and lands at the drawings' optical size.
+        <ImageIcon icon={ownImage} size={appTileArtPx(size)} fallback={artwork} />
+      ) : (
+        artwork
+      )}
     </AppIconShape>
   );
 }

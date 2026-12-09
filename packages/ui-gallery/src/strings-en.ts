@@ -368,7 +368,7 @@ export const en: GalleryStrings = {
     appIconForm: { tile: "App Center", favicon: "Sidebar", bare: "Elsewhere" },
     appIconDefault: "Default app icon",
     appIconSheet: "App icon sheet",
-    appIconSheetAside: (n) => `${n} icons at 128 / 64 / 32 / 20 / 16 px`,
+    appIconSheetAside: (n) => `${n} icons at 128 / 64 / 32 / 20 / 16 / 14 px`,
     appIconGrey: "Greyscale at 20 px",
     appIconGreyAside: "Colour taken away, outline only: no two icons should read as one",
     durations: "Durations × easings",

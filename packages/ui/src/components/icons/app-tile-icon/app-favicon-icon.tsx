@@ -20,11 +20,11 @@ import { ImageIcon, type ImageIconSource } from "../image-icon/image-icon";
 import type { AppArt } from "./app-art";
 
 /**
- * The artwork's edge on a disc `size` px wide: three quarters of it, so a square drawing's
- * corners stay inside the circle.
+ * The artwork's edge on a disc `size` px wide: most of it, as large as a row's size allows, its
+ * subject (the grid's 4–44) still inside the circle.
  */
 export function appFaviconArtPx(size: number): number {
-  return Math.round(size * 0.74);
+  return Math.round(size * 0.84);
 }
 
 export interface AppFaviconIconProps {
@@ -62,11 +62,8 @@ export function AppFaviconIcon({ art, size, appId, image, className = "" }: AppF
       }}
     >
       {ownImage ? (
-        <ImageIcon
-          icon={ownImage}
-          size={Math.max(10, Math.round(size * 0.62))}
-          fallback={artwork}
-        />
+        // The artwork's whole box, as on the tile: the line icon's own margin is the grid's.
+        <ImageIcon icon={ownImage} size={appFaviconArtPx(size)} fallback={artwork} />
       ) : (
         artwork
       )}

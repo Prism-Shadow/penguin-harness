@@ -8,12 +8,12 @@
  *   on a light tile the body takes the app's ink, on a graphite or saturated tile it is white;
  *   each with the shadow its size takes, the spread one at home-screen size, the tight one at a
  *   row's.
- * - Given the same artwork, the round mark draws it on a disc of the same tile, without the fine
- *   marks that would blur at a row's size, and the bare form draws the app's line glyph with no
+ * - Given the same artwork, the round mark draws it on a disc of the same tile, as its own bolder
+ *   mark where it has one, else without the fine marks that would blur at a row's size, and the bare form draws the app's line glyph with no
  *   background and no colour of its own: one app, one drawing on its tile and its sidebar mark.
  * - Given no artwork, every form draws the default app icon, with no text, on the default's white
  *   tile; a third party's monochrome image is its mark on that tile instead, masked in the
- *   default ink, and the default artwork stands in for a coloured picture or an image that fails
+ *   default ink at the size our drawings take, and the default artwork stands in for a coloured picture or an image that fails
  *   to load.
  * - The registry draws our apps by app id and our plugins by package name, scoped or short; a
  *   name it does not know, or another scope's, has no artwork.
@@ -41,9 +41,11 @@ const art = (id: string): AppArt => appArtOf(id)!;
 const drawn = (el: Element) =>
   [...el.querySelectorAll("[data-app-art] path")].map((p) => p.getAttribute("d"));
 
-/** The paths an artwork draws: all of them, or the round mark's without the fine marks. */
+/** The paths an artwork draws: all of them, or the round mark's (its mark, else no fine marks). */
 const layersOf = (a: AppArt, compact = false) =>
-  a.layers.filter((layer) => !(compact && layer.fine)).map((layer) => layer.d);
+  (compact ? (a.mark ?? a.layers.filter((layer) => !layer.fine)) : a.layers).map(
+    (layer) => layer.d,
+  );
 
 /** The paint of the first drawn layer of a role. */
 const paintOf = (el: Element, role: string) => {
@@ -126,7 +128,7 @@ describe("the forms outside the App Center", () => {
     expect(mark.style.background).toBe(tileEl.style.background);
     expect(mark.style.borderRadius).toBe("50%");
     expect(paintOf(mark, "body")).toBe(paintOf(tileEl, "body"));
-    // The round mark is the same drawing without the fine marks a row's size would blur.
+    // The round mark is the same metaphor redrawn bolder, with fewer parts, for a row's size.
     expect(drawn(tileEl)).toEqual(layersOf(app.art));
     expect(drawn(mark)).toEqual(layersOf(app.art, true));
     expect(drawn(mark).length).toBeLessThan(drawn(tileEl).length);
@@ -156,6 +158,9 @@ describe("an app with no artwork of its own", () => {
     expect(mask.style.backgroundColor).toBe("currentcolor");
     expect(mask.style.maskImage || mask.getAttribute("style")).toContain("/api/icons/mono.svg");
     expect(el.querySelector("[data-app-art]")).toBeNull();
+    // It takes the box our drawings take on a tile of the same size, not a smaller one.
+    const ours = (await tile({ art: art("builtin-browser") })).querySelector("[data-app-art]")!;
+    expect(mask.style.width).toBe(`${ours.getAttribute("width")}px`);
   });
 
   it("wears the default app icon for a coloured picture, or an image that fails to load", async () => {

@@ -20,9 +20,14 @@
  * its shapes keep to the grid's live area (4–44; a square's edges near 6–42, a circle's reach to
  * 4–44): the artwork, not the tile, carries the app's identity.
  *
+ * Amber is the one ink whose own token is too dark to draw with: held to 3:1 on a light tile for
+ * the marks that need it, a darkened yellow reads as brown. Its large planes (body, tint) take
+ * the clean amber of the amber tile's stops instead, and its detail the ink warmed toward the
+ * tile's deep stop, never mixed toward black.
+ *
  * The same artwork is the icon's two coloured forms — the App Center's tile (`AppTileIcon`) and
- * the sidebar's round mark (`AppFaviconIcon`, where layers marked `fine` drop out at the mark's
- * small size) — while the bare form a dock, a "+" menu or the floating launcher draws is the
+ * the sidebar's round mark (`AppFaviconIcon`, which draws the artwork's own simpler `mark` when it
+ * has one, else the layers without those marked `fine`) — while the bare form a dock, a "+" menu or the floating launcher draws is the
  * app's line glyph (`glyph`), the same metaphor on the line icons' scale, among the line icons
  * those surfaces also hold. A session tool's or a system app's glyph is the one its contribution
  * declares (its dock panel, its page), which those surfaces read directly.
@@ -61,6 +66,11 @@ export interface AppArt {
   /** The drawing, bottom to top. */
   layers: readonly AppArtLayer[];
   /**
+   * The sidebar's round mark, where dropping the `fine` layers is not enough: the same metaphor
+   * redrawn bolder and with fewer parts, so it still reads at a row's size (a 14px disc).
+   */
+  mark?: readonly AppArtLayer[];
+  /**
    * The bare form's line glyph (an `ICONS` path): an app's; a plugin that is not itself an app
    * has none, as it is never drawn bare.
    */
@@ -85,6 +95,22 @@ export function artPaint(art: AppArt, layer: AppArtLayer): readonly [string, str
   const white = "var(--ui-app-tile-ink)";
   if (isLightAppTile(art.tile)) {
     const ink = `var(--ui-app-ink-${art.ink})`;
+    if (art.ink === "amber") {
+      const top = "var(--ui-app-hue-amber-top)";
+      const bottom = "var(--ui-app-hue-amber-bottom)";
+      switch (layer.role) {
+        case "body":
+          return [top, mix(top, 40, bottom)];
+        case "tint":
+          return [mix(top, 40, white), mix(top, 62, white)];
+        case "face":
+          return [white, mix(white, 92, top)];
+        case "detail": {
+          const deep = mix(ink, 60, bottom);
+          return [deep, deep];
+        }
+      }
+    }
     switch (layer.role) {
       case "body":
         return [mix(ink, 74, white), ink];

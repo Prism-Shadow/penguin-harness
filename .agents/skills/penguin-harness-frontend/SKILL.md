@@ -317,7 +317,8 @@ chunky, never hairlines; one metaphor per app; silhouettes stay apart at 16–20
 greyscale. Material — the tile gradient, highlight, shadow — belongs to the tile, never to the
 drawing, and every colour is derived from the existing app tokens with `color-mix` (no new
 tokens). The tile (`AppTileIcon`) and the sidebar disc (`AppFaviconIcon`, compact: `fine` layers
-drop out) draw the same artwork; every other surface draws its line glyph (`art.glyph`, or a
+drop out, or the artwork's own bolder `mark` where it would still blur at 14 px) draw the same
+artwork; amber planes take the amber tile's stops, as a darkened yellow reads brown; every other surface draws its line glyph (`art.glyph`, or a
 system app's contribution glyph). The artwork lives in one registry, `app-art-registry.ts` —
 `APP_ART` by app id, `PLUGIN_ART` by our plugin's short name; `packages/web/src/lib/app-marks.ts`
 only turns an entry into its app id. A new app or plugin of ours gets a drawing there with a
