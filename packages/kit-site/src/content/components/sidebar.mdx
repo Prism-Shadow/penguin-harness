@@ -104,7 +104,7 @@ SidebarProvider
 └── SidebarTrigger
 ```
 
-The examples below use these parts, all named exports of the kit:
+The examples below import these parts:
 
 ```tsx
 import {
@@ -141,7 +141,7 @@ import {
 - **SidebarContent** — Scrollable region between the header and footer.
 - **SidebarGroup** — Groups related navigation with optional label, action, and content areas.
 - **SidebarMenu** / **SidebarMenuItem** — Menu structure for links, badges, actions, and nested submenus.
-- **SidebarRail** — Resize handle for adjusting sidebar width when applicable.
+- **SidebarRail** — A thin strip on the sidebar's edge that toggles it. To resize, use `SidebarResizeHandle`.
 - **SidebarInset** — Wraps main content when using the `inset` variant.
 - **SidebarTrigger** — Control that toggles the sidebar open or collapsed.
 
@@ -195,7 +195,7 @@ You can also set `--sidebar-width-mobile` on `:root` in your CSS.
 
 ### Keyboard Shortcut
 
-`Cmd+B` (`Ctrl+B` on Windows and Linux) toggles the sidebar. Pass another key to `keyboardShortcut`, or `false` to turn it off, for example when `Cmd+B` means bold in your editor:
+`Cmd+B` (`Ctrl+B` on Windows and Linux) toggles the sidebar. Change the key if it clashes, for example when `Cmd+B` means bold in your editor:
 
 ```tsx showLineNumbers
 <SidebarProvider keyboardShortcut="j">
@@ -231,7 +231,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <SidebarProvider>
       <Sidebar variant="inset" />
-      {/* SidebarInset is the page's <main>: do not nest another one inside it. */}
       <SidebarInset>{children}</SidebarInset>
     </SidebarProvider>
   )
@@ -499,9 +498,9 @@ The `SidebarRail` component is used to render a rail within a `Sidebar`. This ra
 
 ## SidebarResizeHandle
 
-`SidebarResizeHandle` lets people resize the open sidebar by dragging its edge. Use it instead of `SidebarRail`. With focus, the arrow keys move the edge, Home and End jump to `min` and `max`, and a double click resets the width.
+`SidebarResizeHandle` lets people resize the open sidebar by dragging its edge. Use it instead of `SidebarRail`. With focus, the arrow keys move the edge, Home and End jump to `min` and `max`, and a double click returns it to the width it started with.
 
-`onValueCommitted` reports the new width in px when a drag ends: store it and pass it back through the provider's `style`. The handle hides while the sidebar is collapsed, and on phones.
+`onValueCommitted` reports the new width in px after each drag, key press or double click. Store it and pass it back through the provider's `style`. The handle hides while the sidebar is collapsed, and on phones.
 
 <ComponentPreview name="sidebar-resize-handle" type="block" />
 

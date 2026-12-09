@@ -36,6 +36,8 @@ Copy the classes below onto your own elements. For HTML you don't write by hand,
 
 ## blockquote
 
+Not italic, since Chinese has no italic.
+
 <ComponentPreview name="typography-blockquote" />
 
 ## table
@@ -87,11 +89,11 @@ import {
 
 <ComponentPreview name="typography-prose" previewClassName="h-auto" />
 
-Use `size="sm"` for a chat message. Blockquotes are not italic, since Chinese has no italic.
+Use `size="sm"` for a chat message.
 
 ### Heading and Text
 
-`Heading` renders an `h1` to `h6`. `Text` renders a `p` as `default`, `lead`, `large`, `small`, `muted` or `caption`. Both take `render` to use another element; a heading keeps its level for screen readers.
+`Heading` renders an `h1` to `h6`. `Text` renders a `p`; its `variant` is `default`, `lead`, `large`, `small`, `muted` or `caption`. Both take `render` to use another element; a heading keeps its level for screen readers.
 
 <ComponentPreview name="typography-heading-text" previewClassName="h-auto" />
 

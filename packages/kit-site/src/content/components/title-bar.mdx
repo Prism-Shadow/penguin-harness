@@ -1,7 +1,7 @@
 ---
 title: Title Bar
-description: The desktop window's title bar, a drag region with the app's controls and, where the system draws none, minimize, maximize and close.
-descriptionZh: "桌面窗口的标题栏：可拖动区域，放应用的控件；在系统不绘制时提供最小化、最大化和关闭按钮。"
+description: A desktop window's own title bar, which drags the window and holds the app's controls.
+descriptionZh: "桌面窗口自绘的标题栏，可拖动窗口，放应用的控件。"
 base: base
 component: true
 ---
@@ -11,9 +11,9 @@ component: true
 Use it when a desktop app draws its own title bar, as an Electron app with a hidden or frameless title bar does. Put it first in an [AppShell](/docs/components/app-shell).
 
 - The bar drags the window. Buttons, links, inputs and anything marked `data-no-drag` stay clickable.
-- `platform` leaves room for the system's own controls: the traffic lights on macOS, the caption buttons on Windows and Linux.
+- `platform` leaves room for the system's own controls: the traffic lights on macOS, and on Windows and Linux the caption buttons the Window Controls Overlay draws.
 - In a frameless window, `TitleBarControls` draws minimize, maximize and close. They stay usable while a dialog is open.
-- Its height is `--title-bar-height`, which follows the Window Controls Overlay.
+- Its height is `--title-bar-height`: the Window Controls Overlay's height, or 2.5rem without it.
 
 ## Installation
 
@@ -76,7 +76,7 @@ macOS leaves room for the traffic lights. Windows gets full-height caption butto
 | ---------- | -------------------------------- | ------- |
 | `platform` | `"mac" \| "windows" \| "linux"` |         |
 
-Leave it out in a browser. Takes the props of a `div`.
+Leave `platform` out in a browser; the bar then reserves no space. Takes the props of a `div`.
 
 ### TitleBarTitle
 

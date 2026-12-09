@@ -17,7 +17,7 @@ It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, fol
 
 ## Usage
 
-Mount one `<Toaster />` near the root, inside `KitProvider`:
+Mount one `<Toaster />` near the root, inside `KitProvider` so its strings follow the app's language:
 
 ```tsx title="app.tsx"
 import { KitProvider, Toaster } from "@prismshadow/penguin-kit"
@@ -53,7 +53,7 @@ Set `type` to show a status icon: `success`, `info`, `warning`, `error` or `load
 
 ## Action
 
-Pass button props with `actionProps` to render an action.
+Pass button props with `actionProps` to render an action. At the default width the action sits on its own row under the text.
 
 ```tsx
 const id = toast.add({
@@ -69,11 +69,33 @@ const id = toast.add({
 
 ## Long Text
 
-**This differs from shadcn/ui.** A title stops at 3 lines and a description at 4, and the action gets its own row under the text. Keep toast text short; put long detail behind an action, such as "Details" opening a dialog.
+**This differs from shadcn/ui.** A title stops at 3 lines and a description at 4. Keep toast text short and put long detail behind an action, such as "Details" opening a dialog.
 
 <ComponentPreview name="toast-details" />
 
-The action closes its toast, so the dialog has no trigger to return focus to. Pass `finalFocus` to `DialogContent`, as here.
+The action closes its toast, so the dialog has nothing to return focus to. Pass `finalFocus` to `DialogContent` with a ref to the button that raised the toast, or focus falls back to the page.
+
+## Promise
+
+Use `toast.promise` to move one toast through loading, success and error.
+
+<ComponentPreview name="toast-promise" />
+
+## Progress
+
+`toast.progress(title, { progress, description })` shows a bar for long work, such as an upload, and stays until you end it. `progress` runs from 0 to 100; leave it out or pass `null` for a spinner. Keep the title fixed and put changing figures in the description: screen readers announce the title.
+
+Call it again with the returned `id` to update it. End it with `toast.success(title, { id })` or `toast.error(title, { id })`.
+
+<ComponentPreview name="toast-progress" />
+
+## Toaster
+
+`<Toaster />` takes `limit`, `timeout` in ms (Sonner's `duration` also works), `closeButton` (default `true`) and `position`: `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center` or `bottom-right` (the default).
+
+```tsx
+<Toaster position="top-center" closeButton={false} />
+```
 
 ## Sonner-style calls
 
@@ -91,31 +113,10 @@ These Sonner options fail at type-check:
 | `<Toaster richColors />` | None: only the icon takes status color. |
 | `<Toaster theme>` | Not needed: toasts follow the `.dark` class. |
 | `<Toaster visibleToasts>` | `limit` |
-| `<Toaster expand>`, `offset`, `toastOptions` | `toast.custom` |
+| `<Toaster expand>`, `toastOptions` | `toast.custom` |
+| `<Toaster offset>` | None: the stack sits 1rem from the screen edge. |
 
 <ComponentPreview name="toast-sonner" />
-
-## Toaster
-
-`<Toaster />` takes `limit`, `timeout`, `duration`, `position` (default `bottom-right`) and `closeButton` (default `true`).
-
-```tsx
-<Toaster position="top-center" closeButton={false} />
-```
-
-## Promise
-
-Use `toast.promise` to move one toast through loading, success and error.
-
-<ComponentPreview name="toast-promise" />
-
-## Progress
-
-`toast.progress(title, { progress, description })` shows a bar for long work, such as an upload. `progress` runs from 0 to 100; pass `null` for a spinner. Keep figures in the description, since screen readers announce the title.
-
-Call it again with the returned `id` to update it. End it with `toast.success(title, { id })` or `toast.error(title, { id })`.
-
-<ComponentPreview name="toast-progress" />
 
 ## API Reference
 

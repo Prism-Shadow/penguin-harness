@@ -8,7 +8,7 @@ component: true
 
 <ComponentPreview name="toc-demo" />
 
-The section being read is highlighted as the page scrolls. Pass `container` when something other than the window scrolls, and raise `offset` under a sticky header. At the bottom of the page, the last section is current even if it is short.
+Pass `container` when something other than the window scrolls, and raise `offset` under a sticky header. At the bottom of the page, the last section is current even if it is short.
 
 ## Installation
 
@@ -51,7 +51,7 @@ Pass `value` to set the current section yourself, such as for a guide shown one 
 | `value`         | `string \| null`                        | -       | The id of the current section. Turns off scroll tracking.      |
 | `defaultValue`  | `string \| null`                        | `null`  | The current section before the first scroll reading.           |
 | `onValueChange` | `(id: string \| null) => void`          | -       | Called when the section being read changes.                    |
-| `offset`        | `number`                                | `96`    | How far below the top of the scroll area a heading is reached. |
+| `offset`        | `number`                                | `96`    | Pixels below the top of the scroll area where a heading counts as reached. |
 | `container`     | `() => HTMLElement \| null \| undefined` | -       | The scrolling element, when it is not the window.              |
 
 The nav is named "On this page" unless you pass `aria-label` or `aria-labelledby`.

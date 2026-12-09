@@ -47,9 +47,9 @@ Use `ScrollBar` with `orientation="horizontal"` for horizontal scrolling.
 
 ## Scroll Fade
 
-Add `scroll-fade` to fade only the edges the content can still scroll toward. It is plain CSS, with no state to manage.
+Add `scroll-fade` to fade only the edges the content can still scroll toward.
 
-Put it on the element that scrolls. On a `ScrollArea`, that is the viewport: add `*:data-[slot=scroll-area-viewport]:scroll-fade` to the `ScrollArea`.
+Put it on the element that scrolls. On a `ScrollArea`, that is the viewport: add `*:data-[slot=scroll-area-viewport]:scroll-fade` to the `ScrollArea`. In a menu, dialog or sheet, use `scroll-hint-b` instead: `scroll-fade` would clip their shadow and open animation.
 
 <ComponentPreview name="scroll-area-fade" />
 
@@ -89,8 +89,6 @@ Nothing to scroll, nothing to fade.
 ### Off
 
 <ComponentPreview name="scroll-fade-none" />
-
-For a menu, dialog or sheet, use `scroll-hint-b` instead. A mask would clip its shadow and its open animation.
 
 ## API Reference
 
