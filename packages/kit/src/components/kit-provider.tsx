@@ -78,6 +78,20 @@ interface KitStrings {
   edit: string
   /** Name of one Rating step; `{value}` and `{max}` are replaced. */
   ratingLabel: string
+  pickDate: string
+  pickTime: string
+  pickDateTime: string
+  pickDateRange: string
+  today: string
+  done: string
+  cancel: string
+  apply: string
+  hour: string
+  minute: string
+  dayPeriod: string
+  time: string
+  startDate: string
+  endDate: string
   /** TagInput's placeholder. */
   addTag: string
 }
@@ -133,6 +147,20 @@ const en: KitStrings = {
   dropFilesDescription: "or click to browse",
   edit: "Edit",
   ratingLabel: "{value} of {max}",
+  pickDate: "Pick a date",
+  pickTime: "Pick a time",
+  pickDateTime: "Pick a date and time",
+  pickDateRange: "Pick a date range",
+  today: "Today",
+  done: "Done",
+  cancel: "Cancel",
+  apply: "Apply",
+  hour: "Hour",
+  minute: "Minute",
+  dayPeriod: "AM or PM",
+  time: "Time",
+  startDate: "Start date",
+  endDate: "End date",
   addTag: "Add…",
 }
 
@@ -185,6 +213,20 @@ const zh: KitStrings = {
   dropFilesDescription: "或点击选择文件",
   edit: "编辑",
   ratingLabel: "{value} 分，满分 {max}",
+  pickDate: "选择日期",
+  pickTime: "选择时间",
+  pickDateTime: "选择日期和时间",
+  pickDateRange: "选择日期范围",
+  today: "今天",
+  done: "完成",
+  cancel: "取消",
+  apply: "确定",
+  hour: "时",
+  minute: "分",
+  dayPeriod: "上午或下午",
+  time: "时间",
+  startDate: "开始日期",
+  endDate: "结束日期",
   addTag: "添加…",
 }
 
