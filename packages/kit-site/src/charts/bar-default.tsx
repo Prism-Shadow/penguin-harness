@@ -52,7 +52,7 @@ export default function ChartBarDefault() {
               tickFormatter={(value) => value.slice(0, 3)}
             />
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-            <Bar dataKey="sessions" fill="var(--color-sessions)" radius={6} />
+            <Bar isAnimationActive={false} dataKey="sessions" fill="var(--color-sessions)" radius={6} />
           </BarChart>
         </ChartContainer>
       </CardContent>

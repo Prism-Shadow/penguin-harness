@@ -1,6 +1,7 @@
 ---
 title: Diff
 description: Shows the difference between two versions of a file, or a patch, with highlighting and changed words marked.
+descriptionZh: "展示文件两个版本或一个补丁之间的差异，带语法高亮并标出改动的词。"
 base: base
 component: true
 ---
@@ -55,7 +56,7 @@ Diff
 - **It diffs in proportion to the change.** The line diff is Myers' algorithm over the lines between the common head and tail, so a small edit to a long file is cheap. Past 1,000 changed lines the middle is shown as replaced outright.
 - **It marks changed words.** A removed line and the added line paired with it mark the words that differ. Chinese is compared character by character. When the two lines share less than 40%, nothing is marked: the whole line changed.
 - **It folds unchanged lines.** Three lines of context stay around each change; the rest fold into a row that says how many lines it hides.
-- **It never relies on colour.** Every changed line carries a `+` or `−` sign as well as its tint.
+- **It never relies on color.** Every changed line carries a `+` or `−` sign as well as its tint.
 
 ## Examples
 

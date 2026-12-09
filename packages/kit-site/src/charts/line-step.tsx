@@ -52,7 +52,7 @@ export default function ChartLineStep() {
               tickFormatter={(value) => value.slice(0, 3)}
             />
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-            <Line
+            <Line isAnimationActive={false}
               dataKey="sessions"
               type="step"
               stroke="var(--color-sessions)"

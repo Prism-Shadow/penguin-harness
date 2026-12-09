@@ -1,6 +1,7 @@
 ---
 title: Find Bar
 description: A find row with a query, a match counter, previous and next, match case and close, plus a hook that finds in rendered text.
+descriptionZh: "查找栏：查询词、匹配计数、上一个/下一个、区分大小写和关闭，另附一个在渲染文本中查找的 hook。"
 base: base
 component: true
 ---
@@ -51,7 +52,7 @@ FindBar
 ## Features
 
 - **It finds across markup, not across paragraphs.** A paragraph's text nodes are joined, so `say **hello** now` matches "hello now", but a query never spans two paragraphs.
-- **It paints without touching the DOM.** Hits are painted with the CSS Custom Highlight API, so a reply that is still streaming, or a code block colouring itself, re-renders freely under an open search. Where the API is missing, the search still counts and scrolls.
+- **It paints without touching the DOM.** Hits are painted with the CSS Custom Highlight API, so a reply that is still streaming, or a code block coloring itself, re-renders freely under an open search. Where the API is missing, the search still counts and scrolls.
 - **It keeps its place.** When the text changes under an open search, it re-indexes once the text settles and stays on the same hit.
 - **It scrolls only what it must.** A hit is brought into its nearest scroll box; the page around it does not move.
 

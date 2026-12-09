@@ -63,7 +63,7 @@ export default function ChartRadialGrid() {
           <RadialBarChart data={chartData} innerRadius={30} outerRadius={100}>
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel nameKey="model" />} />
             <PolarGrid gridType="circle" />
-            <RadialBar dataKey="sessions" />
+            <RadialBar isAnimationActive={false} dataKey="sessions" />
           </RadialBarChart>
         </ChartContainer>
       </CardContent>

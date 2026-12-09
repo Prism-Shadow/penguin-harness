@@ -83,7 +83,9 @@ function QRCodeIcon({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 /** Covers the code with a message and an action: expired, scanned, loading. */
-function QRCodeOverlay({ className, ...props }: React.ComponentProps<"div">) {
+/** Covers the code. With no children it says the code expired (`qrCodeExpired`, en and zh). */
+function QRCodeOverlay({ className, children, ...props }: React.ComponentProps<"div">) {
+  const t = useKitStrings()
   return (
     <div
       data-slot="qr-code-overlay"
@@ -92,7 +94,9 @@ function QRCodeOverlay({ className, ...props }: React.ComponentProps<"div">) {
         className
       )}
       {...props}
-    />
+    >
+      {children ?? <p>{t.qrCodeExpired}</p>}
+    </div>
   )
 }
 

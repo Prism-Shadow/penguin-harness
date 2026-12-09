@@ -13,6 +13,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  buttonVariants,
 } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "../site/code"
@@ -79,12 +80,12 @@ export function BlocksPage() {
         lead={t.lead}
         actions={
           <>
-            <Button nativeButton={false} render={<a href="#blocks" />}>
+            <a href="#blocks" className={buttonVariants()}>
               {t.browse}
-            </Button>
-            <Button variant="secondary" nativeButton={false} render={<Link to="/docs/components" />}>
+            </a>
+            <Link to="/docs/components" className={buttonVariants({ variant: "secondary" })}>
               {t.components}
-            </Button>
+            </Link>
           </>
         }
       />
@@ -207,6 +208,9 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
             {copied ? <CheckIcon /> : <CopyIcon />}
             {name}.tsx
           </Button>
+          <span role="status" aria-live="polite" className="sr-only">
+            {copied ? t.copied : ""}
+          </span>
         </div>
         <code className="text-muted-foreground font-mono text-sm md:hidden" lang="en">
           {name}
@@ -221,7 +225,7 @@ export function BlockViewer({ name, meta }: { name: string; meta: BlockMeta }) {
       ) : (
         <div className="bg-muted/40 overflow-hidden rounded-xl border" style={{ height }}>
           <div
-            className="bg-background mx-auto h-full transition-[width] duration-300 ease-out"
+            className="bg-background mx-auto h-full"
             style={{ width: widths[viewport], maxWidth: "100%", boxShadow: viewport === "desktop" ? undefined : "0 0 0 1px var(--border)" }}
             lang={htmlLang(lang)}
           >
@@ -248,7 +252,15 @@ function IconAction({
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick} nativeButton={!render} render={render} />
+          render ? (
+            // A link stays a link (button.mdx, As Link): only its look comes from the button.
+            React.cloneElement(render as React.ReactElement<{ className?: string; "aria-label"?: string }>, {
+              "aria-label": label,
+              className: buttonVariants({ variant: "ghost", size: "icon-sm" }),
+            })
+          ) : (
+            <Button variant="ghost" size="icon-sm" aria-label={label} onClick={onClick} />
+          )
         }
       >
         {children}

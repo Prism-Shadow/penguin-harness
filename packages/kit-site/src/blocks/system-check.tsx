@@ -45,7 +45,7 @@ export const meta = {
 
 type State = "ok" | "action" | "unknown" | "na"
 
-/** Each state has its own shape, so the states part without colour; the tooltip names it. */
+/** Each state has its own shape, so the states part without color; the tooltip names it. */
 const marks: Record<State, { icon: typeof CheckIcon; label: string; className: string }> = {
   ok: { icon: CheckIcon, label: "Holds", className: "text-success" },
   action: { icon: TriangleAlertIcon, label: "Needs you", className: "text-warning" },
@@ -82,10 +82,10 @@ const checks: { state: State; title: string; finding: string; action?: string; d
 export default function SystemCheck() {
   const waiting = checks.filter((c) => c.state === "action").length
   return (
-    <div className="flex min-h-svh items-start justify-center p-4 sm:p-10">
+    <main className="flex min-h-svh items-start justify-center p-4 sm:p-10">
       <Card className="w-full max-w-2xl">
         <CardHeader>
-          <CardTitle>System check</CardTitle>
+          <CardTitle role="heading" aria-level={1}>System check</CardTitle>
           <CardDescription>
             {waiting} of {checks.length} need you before agents can use this Mac.
           </CardDescription>
@@ -151,6 +151,6 @@ export default function SystemCheck() {
           </ItemGroup>
         </CardContent>
       </Card>
-    </div>
+    </main>
   )
 }

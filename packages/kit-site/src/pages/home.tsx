@@ -1,5 +1,5 @@
 import { Link } from "react-router"
-import { Button } from "@prismshadow/penguin-kit"
+import { buttonVariants } from "@prismshadow/penguin-kit"
 
 import { HomeCards } from "../cards"
 import { PageHero } from "../site/page-hero"
@@ -16,12 +16,12 @@ export function HomePage() {
         lead={t.heroLead}
         actions={
           <>
-            <Button nativeButton={false} render={<Link to="/docs" />}>
+            <Link to="/docs" className={buttonVariants()}>
               {t.heroPrimary}
-            </Button>
-            <Button variant="secondary" nativeButton={false} render={<Link to="/docs/components" />}>
+            </Link>
+            <Link to="/docs/components" className={buttonVariants({ variant: "secondary" })}>
               {t.heroSecondary}
-            </Button>
+            </Link>
           </>
         }
       />

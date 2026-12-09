@@ -67,10 +67,10 @@ export default function CleanupReview() {
     })
 
   return (
-    <div className="flex min-h-svh items-start justify-center p-4 sm:p-10">
+    <main className="flex min-h-svh items-start justify-center p-4 sm:p-10">
       <Card className="w-full max-w-2xl">
         <CardHeader>
-          <CardTitle>Free up disk space</CardTitle>
+          <CardTitle role="heading" aria-level={1}>Free up disk space</CardTitle>
           <CardDescription>Check what to delete. Nothing is removed until you confirm.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
@@ -159,6 +159,6 @@ export default function CleanupReview() {
           </Button>
         </CardFooter>
       </Card>
-    </div>
+    </main>
   )
 }

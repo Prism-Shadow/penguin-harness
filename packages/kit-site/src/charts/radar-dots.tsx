@@ -46,7 +46,7 @@ export default function ChartRadarDots() {
             <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
             <PolarAngleAxis dataKey="month" />
             <PolarGrid />
-            <Radar
+            <Radar isAnimationActive={false}
               dataKey="sessions"
               fill="var(--color-sessions)"
               fillOpacity={0.6}

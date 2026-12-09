@@ -56,8 +56,8 @@ export default function ChartBarMultiple() {
               tickFormatter={(value) => value.slice(0, 3)}
             />
             <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dashed" />} />
-            <Bar dataKey="sessions" fill="var(--color-sessions)" radius={4} />
-            <Bar dataKey="approvals" fill="var(--color-approvals)" radius={4} />
+            <Bar isAnimationActive={false} dataKey="sessions" fill="var(--color-sessions)" radius={4} />
+            <Bar isAnimationActive={false} dataKey="approvals" fill="var(--color-approvals)" radius={4} />
           </BarChart>
         </ChartContainer>
       </CardContent>

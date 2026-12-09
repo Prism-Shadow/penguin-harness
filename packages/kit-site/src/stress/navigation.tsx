@@ -98,7 +98,7 @@ const normal = {
       { value: "terminal", label: "终端", count: 0 },
       { value: "usage", label: "用量", count: 0 },
     ],
-    tabBody: "智能体修改了 4 个文件，正在等你批准一条 Shell 命令。",
+    tabBody: "Agent 修改了 4 个文件，正在等你批准一条 Shell 命令。",
     crumbs: ["项目", "penguin-harness", "会话"],
     current: "修复会话列表中不稳定的 e2e 测试",
     page: 5,
@@ -125,7 +125,7 @@ const normal = {
       main: "会话记录",
     },
     faq: [
-      { q: "为什么这个会话在等待？", a: "智能体请求运行一条 Shell 命令。你可以允许一次、在此项目中始终允许，或者拒绝。" },
+      { q: "为什么这个会话在等待？", a: "Agent 请求运行一条 Shell 命令。你可以允许一次、在此项目中始终允许，或者拒绝。" },
       { q: "会话在哪里运行？", a: "通过 SSH 在 build-box-02 上运行，工作目录是 ~/Developer/penguin-harness。" },
       { q: "会话进行中可以换模型吗？", a: "可以。下一轮使用新模型，之前的轮次保持原来的模型。" },
     ],
@@ -208,7 +208,7 @@ const worst: Record<"en" | "zh", Copy> = {
       main: "",
     },
     faq: [
-      { q: `为什么 ${LONG_MACHINE} 在等 ${EMAIL} 批准？`, a: "因为智能体请求在 /Users/aleksandra.wisniewska-kowalczyk/Developer/northwind-industries-holdings/monorepo 中运行 pnpm --filter @prismshadow/penguin-kit test -- --update --reporter=verbose --shard=1/1234567。" },
+      { q: `为什么 ${LONG_MACHINE} 在等 ${EMAIL} 批准？`, a: "因为 Agent 请求在 /Users/aleksandra.wisniewska-kowalczyk/Developer/northwind-industries-holdings/monorepo 中运行 pnpm --filter @prismshadow/penguin-kit test -- --update --reporter=verbose --shard=1/1234567。" },
       { q: "？", a: "" },
       { q: "🤔 会话进行中可以换模型吗（Claude Opus 5.5 → claude-opus-5-5-20261201-preview-extended-thinking）？", a: "可以。" },
     ],

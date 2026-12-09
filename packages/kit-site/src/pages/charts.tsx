@@ -23,6 +23,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  buttonVariants,
 } from "@prismshadow/penguin-kit"
 
 import { PageHero } from "../site/page-hero"
@@ -108,9 +109,9 @@ export function ChartsPage() {
           >
             {t.browse}
           </Button>
-          <Button variant="secondary" nativeButton={false} render={<Link to="/docs/components/chart" />}>
+          <Link to="/docs/components/chart" className={buttonVariants({ variant: "secondary" })}>
             {t.docs}
-          </Button>
+          </Link>
           </>
         }
       />
