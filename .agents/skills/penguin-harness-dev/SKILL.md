@@ -117,7 +117,10 @@ platform-specific code (the PR's CI summary flags OS-sensitive input) gets its m
 run before merging with `gh workflow run ci.yml --ref <branch> -f platforms=all` or the `ci:full`
 label. The label fires once, on being added, against the head at that moment: after pushing new
 commits, remove and re-add it (`gh pr edit <n> --remove-label ci:full`, then `--add-label ci:full`)
-or dispatch again, or the cross-platform result you are reading is for an older commit. **Do not reach for `pnpm test` by reflex** — it is the whole workspace,
+or dispatch again, or the cross-platform result you are reading is for an older commit. A failing
+scheduled nightly files itself as one open `nightly-failure` issue per workflow (later failures
+comment on it, the next green run closes it; jobs that never got a macOS runner are listed apart, not
+as failures): look there first for what is red on `main`. **Do not reach for `pnpm test` by reflex** — it is the whole workspace,
 every package with a test script, minutes per run, and for a docs-only diff it proves nothing the
 narrow run does not. Pick the narrowest evidence that would actually fail for this change's
 regression:

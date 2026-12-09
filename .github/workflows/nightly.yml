@@ -1,7 +1,8 @@
 # Nightly validation of the default branch: the complete cross-platform CI pass, plus the full
 # mock-LLM browser e2e suite in four shards. Pull requests and pushes to main run the affected-only
 # plan on Linux alone; this run is where macOS and Windows are tested between releases, and the
-# floor that keeps every OS job and every e2e spec honest. A failure fails this run (summary).
+# floor that keeps every OS job and every e2e spec honest. A failure fails this run (summary), and
+# on the schedule the report job files it as a `nightly-failure` issue (scripts/nightly-report.mjs).
 name: Nightly
 
 on:
@@ -15,6 +16,14 @@ on:
         default: ""
       run_full_e2e:
         description: "Run the full mock-LLM browser e2e suite"
+        type: boolean
+        default: true
+      report_run_id:
+        description: "Test the report job only: report on this past run id instead of validating (titles get a [test] prefix)"
+        type: string
+        default: ""
+      report_dry_run:
+        description: "With report_run_id: print the issue or comment instead of writing it"
         type: boolean
         default: true
 
@@ -31,6 +40,8 @@ jobs:
   # Pin the commit both jobs validate: `inputs.ref || github.sha` resolved once, so a push
   # landing between the jobs' starts cannot split the run across two commits.
   resolve:
+    # A report_run_id dispatch tests the report job alone; everything else skips.
+    if: ${{ !inputs.report_run_id }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -118,7 +129,7 @@ jobs:
   # One line per job in the run summary; a failed full-ci or e2e shard fails the run. The e2e
   # suite is legitimately absent when the dispatch asked for the CI pass alone.
   summary:
-    if: always()
+    if: ${{ always() && !inputs.report_run_id }}
     needs: [full-ci, e2e-full]
     runs-on: ubuntu-latest
     steps:
@@ -145,3 +156,32 @@ jobs:
           else
             [ "$E2E" = "skipped" ] || { echo "e2e-full: expected skipped, got $E2E"; exit 1; }
           fi
+
+  # On the schedule, file the result on the tracker: one rolling `nightly-failure` issue per
+  # workflow, opened by the first failing run, commented on by each later one, and closed by the
+  # next fully green run. Jobs that never got a hosted runner (macOS capacity) are listed apart and
+  # are no verdict either way. !cancelled(): a run cancelled by hand or by concurrency reports
+  # nothing. The only job here that writes, so the only one granted issues: write.
+  report:
+    needs: summary
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || inputs.report_run_id) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts
+      - name: Open, update or close the nightly-failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT_RUN_ID: ${{ inputs.report_run_id }}
+          REPORT_TITLE_PREFIX: ${{ inputs.report_run_id && '[test] ' || '' }}
+          REPORT_DRY_RUN: ${{ inputs.report_run_id && inputs.report_dry_run || false }}
+          REPORT_IGNORE_JOBS: report
+          REPORT_AGGREGATE_JOBS: "summary,full-ci / ci"
+        run: node scripts/nightly-report.mjs
