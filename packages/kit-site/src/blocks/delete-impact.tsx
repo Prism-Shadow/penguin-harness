@@ -49,7 +49,7 @@ const copy = {
   zh: {
     screen: "删除技能",
     trigger: "删除技能",
-    title: "删除 web-research 技能？",
+    title: "删除「web-research」技能？",
     lead: (n: number) => `有 ${n} 个 Agent 和文件夹在用它。删除后它们照常工作，只是不再搜索网页。`,
     list: "这次删除会波及的内容",
     more: (n: number) => `还有 ${n} 项`,

@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Trash2Icon } from "lucide-react"
+import { HourglassIcon, Trash2Icon } from "lucide-react"
 
 import {
   Badge,
@@ -30,12 +30,13 @@ export const meta = {
 } as const
 
 // Each worktree belongs to a session in the shared list (demo-data.ts): its project, when it last
-// changed, and whether its session still runs.
+// changed, and whether its session still runs or waits for an approval. A worktree whose session is
+// running or waiting is in use: it gets the session's state and cannot be picked.
 function worktree(key: string, id: SessionId, lang: Lang): Entry {
   const s = sessions[id]
   const age = sessionAge(s, lang, true)
   const time = lang === "zh" ? `${age}前` : `${age.replace(/ hr$/, " hours")} ago`
-  return { key, title: branches[id] ?? id, meta: s.project, time, size: sizes[key], running: s.status === "running" }
+  return { key, title: branches[id] ?? id, meta: s.project, time, size: sizes[key], busy: s.status === "running" || s.status === "waiting" ? s.status : undefined }
 }
 const branches: Partial<Record<SessionId, string>> = {
   fixFlaky: "fix-flaky-e2e-session-list",
@@ -44,7 +45,7 @@ const branches: Partial<Record<SessionId, string>> = {
 }
 const sizes: Record<string, number> = { w1: 812e6, w2: 640e6, w3: 1.4e9 }
 
-type Entry = { key: string; title: string; meta: string; time: string; size: number; running?: boolean; state?: string }
+type Entry = { key: string; title: string; meta: string; time: string; size: number; busy?: "running" | "waiting"; state?: string }
 type Group = { key: string; name: string; note?: string; items: Entry[] }
 
 const copy = {
@@ -53,8 +54,8 @@ const copy = {
     count: (n: number, size: string) => `${n} items, ${size}`,
     selectAll: "Select all",
     deselectAll: "Deselect all",
-    busy: "A session is running in this worktree.",
-    running: "Running",
+    busy: { running: "A session is running in this worktree.", waiting: "A session in this worktree is waiting for your approval." },
+    states: { running: "Running", waiting: "Waiting" },
     selected: (n: number) => `${n} selected, `,
     delete: (n: number) => `Delete ${n} items`,
     groups: [
@@ -79,8 +80,8 @@ const copy = {
     count: (n: number, size: string) => `${n} 项，${size}`,
     selectAll: "全选",
     deselectAll: "取消全选",
-    busy: "有会话正在这个工作树里运行。",
-    running: "运行中",
+    busy: { running: "有会话正在这个工作树里运行。", waiting: "这个工作树里有会话在等待审批。" },
+    states: { running: "运行中", waiting: "等待中" },
     selected: (n: number) => `已选 ${n} 项，`,
     delete: (n: number) => `删除 ${n} 项`,
     groups: [
@@ -107,7 +108,7 @@ const fmt = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` 
 export default function CleanupReview() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   const groups = t.groups
-  const [selected, setSelected] = React.useState<Set<string>>(() => new Set(["w1", "w3", "c1"]))
+  const [selected, setSelected] = React.useState<Set<string>>(() => new Set(["w3", "c1"]))
   const all = groups.flatMap((g) => g.items)
   const total = all.filter((i) => selected.has(i.key)).reduce((n, i) => n + i.size, 0)
 
@@ -129,7 +130,7 @@ export default function CleanupReview() {
         </CardHeader>
         <CardContent className="flex flex-col gap-6">
           {groups.map((g) => {
-            const choosable = g.items.filter((i) => !i.running)
+            const choosable = g.items.filter((i) => !i.busy)
             const allOn = choosable.every((i) => selected.has(i.key))
             const size = g.items.reduce((n, i) => n + i.size, 0)
             return (
@@ -155,7 +156,7 @@ export default function CleanupReview() {
                       <Checkbox
                         id={i.key}
                         checked={selected.has(i.key)}
-                        disabled={i.running}
+                        disabled={!!i.busy}
                         onCheckedChange={(on) => toggle(i.key, on)}
                       />
                     )
@@ -165,10 +166,10 @@ export default function CleanupReview() {
                           htmlFor={i.key}
                           className="hover:bg-muted/60 has-[:disabled]:hover:bg-transparent -mx-2 flex items-center gap-3 rounded-md px-2 py-2"
                         >
-                          {i.running ? (
+                          {i.busy ? (
                             <Tooltip>
                               <TooltipTrigger render={<span className="flex" />}>{box}</TooltipTrigger>
-                              <TooltipContent>{t.busy}</TooltipContent>
+                              <TooltipContent>{t.busy[i.busy]}</TooltipContent>
                             </Tooltip>
                           ) : (
                             box
@@ -179,10 +180,10 @@ export default function CleanupReview() {
                                 {i.title}
                               </span>
                               {i.state ? <Badge variant="secondary">{i.state}</Badge> : null}
-                              {i.running ? (
+                              {i.busy ? (
                                 <Badge variant="outline">
-                                  <Spinner />
-                                  {t.running}
+                                  {i.busy === "running" ? <Spinner /> : <HourglassIcon className="text-warning" />}
+                                  {t.states[i.busy]}
                                 </Badge>
                               ) : null}
                             </span>
