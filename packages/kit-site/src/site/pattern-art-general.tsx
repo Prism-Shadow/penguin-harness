@@ -3,6 +3,7 @@ import {
   ArchiveIcon,
   ChevronDownIcon,
   CircleCheckIcon,
+  CirclePauseIcon,
   ClockIcon,
   FilterIcon,
   FolderGitIcon,
@@ -781,7 +782,21 @@ function ProviderSessions({ banner }: { banner: "named" | "vague" | "none" }) {
         </AlertBanner>
       ) : null}
       {rows.map((r) => (
-        <Row key={r.name} end={<Status status={r.paused ? "stopped" : "running"}>{r.paused ? t("Paused", "已暂停") : undefined}</Status>}>
+        <Row
+          key={r.name}
+          end={
+            r.paused ? (
+              // Paused, not stopped: the pause mark Cost uses, in the warning tone of a state that
+              // waits on something.
+              <Status status="pending">
+                <CirclePauseIcon aria-hidden="true" className="pk-status-icon pk-status-tone-pending" />
+                {t("Paused", "已暂停")}
+              </Status>
+            ) : (
+              <Status status="running" />
+            )
+          }
+        >
           {r.name} <span className="text-muted-foreground">· {r.model}</span>
         </Row>
       ))}
