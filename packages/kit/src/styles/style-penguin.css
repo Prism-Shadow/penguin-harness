@@ -1843,7 +1843,7 @@
   }
 
   .pk-code-block-variant-default {
-    @apply border border-input text-foreground dark:bg-input-fill/30;
+    @apply border border-border bg-code text-foreground;
   }
 
   .pk-code-block-variant-destructive {
@@ -3883,7 +3883,7 @@
      deleted colours, with a +/− sign so the change never rests on colour; changed words a
      stronger wash. Red appears only here (DESIGN.md §Color). */
   .pk-diff {
-    @apply rounded-lg border border-input text-sm text-foreground dark:bg-input-fill/30;
+    @apply rounded-lg border border-border text-sm text-foreground dark:bg-input-fill/30;
   }
 
   .pk-diff-header {
@@ -3978,7 +3978,7 @@
   /* The code-block surface, dense: 12px lines on a fixed 20px rhythm, so an unwrapped log needs
      no measuring. Earlier lines are muted; the line a running job is on can stand out in ink. */
   .pk-log-view {
-    @apply rounded-lg border border-input text-foreground dark:bg-input-fill/30 has-[[role=log]:focus-visible]:ring-2 has-[[role=log]:focus-visible]:ring-ring has-[[role=log]:focus-visible]:ring-offset-2 has-[[role=log]:focus-visible]:ring-offset-background;
+    @apply rounded-lg border border-border text-foreground dark:bg-input-fill/30 has-[[role=log]:focus-visible]:ring-2 has-[[role=log]:focus-visible]:ring-ring has-[[role=log]:focus-visible]:ring-offset-2 has-[[role=log]:focus-visible]:ring-offset-background;
   }
 
   .pk-log-view-header {
@@ -4042,7 +4042,7 @@
   /* MARK: Code Editor */
   /* The code-block surface with an input's focus ring: it is a field. */
   .pk-code-editor {
-    @apply min-h-24 rounded-lg border border-input text-[0.8125rem] dark:bg-input-fill/30 has-[.cm-focused]:ring-2 has-[.cm-focused]:ring-ring has-[.cm-focused]:ring-offset-2 has-[.cm-focused]:ring-offset-background;
+    @apply min-h-24 rounded-lg border border-border text-[0.8125rem] dark:bg-input-fill/30 has-[.cm-focused]:ring-2 has-[.cm-focused]:ring-ring has-[.cm-focused]:ring-offset-2 has-[.cm-focused]:ring-offset-background;
   }
 
   .pk-code-editor-fallback {
@@ -4051,7 +4051,7 @@
 
   /* MARK: Html Preview */
   .pk-html-preview {
-    @apply rounded-lg border border-input text-foreground dark:bg-input-fill/30;
+    @apply rounded-lg border border-border text-foreground dark:bg-input-fill/30;
   }
 
   .pk-html-preview-header {
