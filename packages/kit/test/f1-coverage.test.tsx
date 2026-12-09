@@ -11,6 +11,7 @@ import { BreadcrumbTrail } from "../src/components/breadcrumb"
 import { KitProvider } from "../src/components/kit-provider"
 import { PaginationPageField } from "../src/components/pagination"
 import { PasswordInput } from "../src/components/password-input"
+import { GlideHighlight } from "../src/components/glide-highlight"
 
 declare global {
   // eslint-disable-next-line no-var
@@ -254,5 +255,31 @@ describe("LoadingDots", () => {
     act(() => root?.unmount())
     el = render(<LoadingDots aria-label="Assistant is writing" />)
     expect(el.querySelector('[data-slot="loading-dots"]')!.getAttribute("aria-label")).toBe("Assistant is writing")
+  })
+})
+
+describe("GlideHighlight", () => {
+  it("moves one hidden fill to the hovered item and hides it on leave", () => {
+    const el = render(
+      <GlideHighlight>
+        <a href="#a">A</a>
+        <a href="#b">B</a>
+      </GlideHighlight>
+    )
+    const box = el.querySelector<HTMLElement>("[data-slot=glide-highlight]")!
+    const fill = el.querySelector<HTMLElement>("[data-slot=glide-highlight-fill]")!
+    const [a, b] = el.querySelectorAll("a")
+    // React listens for pointerover as mouseover-like bubbling events; pointerleave via pointerout.
+    const over = (t: Element) => act(() => void t.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })))
+    expect(fill.getAttribute("aria-hidden")).toBe("true")
+    expect(fill.hasAttribute("data-visible")).toBe(false)
+    over(b)
+    expect(fill.hasAttribute("data-visible")).toBe(true)
+    // The first item it reaches it enters in place; only moves between items glide.
+    expect(fill.hasAttribute("data-instant")).toBe(true)
+    over(a)
+    expect(fill.hasAttribute("data-instant")).toBe(false)
+    act(() => void box.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body })))
+    expect(fill.hasAttribute("data-visible")).toBe(false)
   })
 })

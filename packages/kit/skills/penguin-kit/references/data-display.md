@@ -174,6 +174,32 @@ ItemGroup
     └── ItemFooter
 ```
 
+## Glide Highlight
+
+One hover fill that glides between the items of a list, a nav row or a grid.
+
+- Exports: `GlideHighlight`
+- Full page, every example's source inline: `/docs/components/glide-highlight.md` on the kit site
+
+### Usage
+
+```tsx
+import { GlideHighlight, Item, ItemGroup } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<GlideHighlight render={<ItemGroup />}>
+  <Item render={<a href="/projects/1" />}>Project one</Item>
+  <Item render={<a href="/projects/2" />}>Project two</Item>
+</GlideHighlight>
+```
+
+Instead of each item lighting up on its own, one fill moves to the item under the pointer, or to the item that has keyboard focus. It appears in place on the first item it reaches, glides only between items, and fades out when the pointer leaves. It is decoration: hidden from screen readers and drawn under the items, which keep their own focus rings. Under reduced motion it jumps.
+
+The fill moves to descendants that match `itemSelector` (Items, links and buttons by default). An `Item`'s own hover fill is turned off inside it, so there is only one; give other items no hover fill of their own. `render` makes the wrapper any element, such as an `ItemGroup` or a `<nav>` list.
+
+The fill animates its size as well as its position, like the line tabs' indicator: items of different sizes would otherwise make it jump.
+
 ## Table
 
 A responsive table component.

@@ -1,0 +1,51 @@
+---
+title: Glide Highlight
+description: One hover fill that glides between the items of a list, a nav row or a grid.
+descriptionZh: "在列表、导航或网格的条目之间滑动的悬停底色。"
+base: base
+component: true
+---
+
+<ComponentPreview name="glide-highlight-demo" />
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx
+import { GlideHighlight, Item, ItemGroup } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<GlideHighlight render={<ItemGroup />}>
+  <Item render={<a href="/projects/1" />}>Project one</Item>
+  <Item render={<a href="/projects/2" />}>Project two</Item>
+</GlideHighlight>
+```
+
+Instead of each item lighting up on its own, one fill moves to the item under the pointer, or to the item that has keyboard focus. It appears in place on the first item it reaches, glides only between items, and fades out when the pointer leaves. It is decoration: hidden from screen readers and drawn under the items, which keep their own focus rings. Under reduced motion it jumps.
+
+The fill moves to descendants that match `itemSelector` (Items, links and buttons by default). An `Item`'s own hover fill is turned off inside it, so there is only one; give other items no hover fill of their own. `render` makes the wrapper any element, such as an `ItemGroup` or a `<nav>` list.
+
+The fill animates its size as well as its position, like the line tabs' indicator: items of different sizes would otherwise make it jump.
+
+## Examples
+
+### Navigation
+
+A row of links that differ in width.
+
+<ComponentPreview name="glide-highlight-nav" />
+
+## API Reference
+
+### GlideHighlight
+
+Accepts the props of a `<div>`.
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `itemSelector` | `string` | `"[data-slot=item], a, button"` |
+| `render` | `React.ReactElement \| (props, state) => React.ReactElement` | `<div>` |

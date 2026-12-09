@@ -865,6 +865,16 @@
     @apply [a]:hover:bg-muted rounded-md border text-sm;
   }
 
+  /* MARK: Glide Highlight */
+  .pk-glide-highlight-fill {
+    @apply bg-muted rounded-md opacity-0 transition-[translate,width,height,opacity] duration-(--duration-enter) ease-out data-instant:transition-opacity data-visible:opacity-100;
+  }
+
+  /* One fill: an Item's own hover fill gives way to the glide. */
+  .pk-glide-highlight [data-slot=item]:hover {
+    background-color: transparent;
+  }
+
   .pk-item-variant-default {
     @apply border-transparent;
   }
