@@ -18,7 +18,7 @@ export interface BlockMeta {
   replaces?: string
 }
 
-export const blockCategories = ["featured", "dashboard", "settings", "lists", "files", "chat", "auth"] as const
+export const blockCategories = ["featured", "dashboard", "settings", "lists", "files", "chat", "auth", "landing"] as const
 export type BlockCategory = Exclude<(typeof blockCategories)[number], "featured">
 
 export const categoryTitles: Record<(typeof blockCategories)[number], { en: string; zh: string }> = {
@@ -29,6 +29,7 @@ export const categoryTitles: Record<(typeof blockCategories)[number], { en: stri
   files: { en: "Files", zh: "文件" },
   chat: { en: "Chat", zh: "对话" },
   auth: { en: "Auth", zh: "登录" },
+  landing: { en: "Landing", zh: "落地页" },
 }
 
 const metas = import.meta.glob<BlockMeta>("../blocks/*.tsx", { eager: true, import: "meta" })

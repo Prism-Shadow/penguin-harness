@@ -3,9 +3,10 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "../lib/utils"
-import { useKitStrings } from "./kit-provider"
+import { useKitLocale, useKitStrings } from "./kit-provider"
 
 import { Button, buttonVariants } from "./button"
+import { Input } from "./input"
 
 function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
   const t = useKitStrings()
@@ -42,6 +43,11 @@ function PaginationItem({ ...props }: React.ComponentProps<"li">) {
 
 type PaginationLinkProps = {
   isActive?: boolean
+  /**
+   * Turns the step off, as at either end of the pages. Reaches the element as `disabled` (render a
+   * `<button>` for pages held in state) and as `aria-disabled` plus `data-disabled` on a link.
+   */
+  disabled?: boolean
 } & Pick<React.ComponentProps<typeof Button>, "size"> &
   useRender.ComponentProps<"a">
 
@@ -52,12 +58,16 @@ type PaginationLinkProps = {
 function PaginationLink({
   className,
   isActive,
+  disabled,
   size = "icon",
   render,
   ...props
 }: PaginationLinkProps) {
   const ownProps = {
     "aria-current": isActive ? ("page" as const) : undefined,
+    "aria-disabled": disabled || undefined,
+    "data-disabled": disabled || undefined,
+    disabled,
     "data-active": isActive,
     className: cn(
       buttonVariants({ variant: isActive ? "outline" : "ghost", size }),
@@ -89,9 +99,11 @@ function PaginationPrevious({
       {...props}
     >
       <ChevronLeftIcon data-icon="inline-start" className="pk-rtl-flip" />
-      <span className="pk-pagination-previous-text hidden sm:block">
-        {text ?? t.previous}
-      </span>
+      {text === "" ? null : (
+        <span className="pk-pagination-previous-text hidden sm:block">
+          {text ?? t.previous}
+        </span>
+      )}
     </PaginationLink>
   )
 }
@@ -109,7 +121,9 @@ function PaginationNext({
       className={cn("pk-pagination-next", className)}
       {...props}
     >
-      <span className="pk-pagination-next-text hidden sm:block">{text ?? t.next}</span>
+      {text === "" ? null : (
+        <span className="pk-pagination-next-text hidden sm:block">{text ?? t.next}</span>
+      )}
       <ChevronRightIcon data-icon="inline-end" className="pk-rtl-flip" />
     </PaginationLink>
   )
@@ -136,6 +150,85 @@ function PaginationEllipsis({
   )
 }
 
+/** The page typed, 1-based and inside the range, or `null` when the text is not a whole number. */
+function typedPage(text: string, pageCount: number): number | null {
+  const digits = text.normalize("NFKC").trim()
+  if (!/^\d+$/.test(digits)) return null
+  return Math.min(Math.max(Number(digits), 1), pageCount)
+}
+
+/**
+ * The current page as a number the reader can type over: focus selects it, Enter goes to the page
+ * typed (a number past either end lands on that end; text that is not a whole number is ignored),
+ * Escape or leaving the field puts the current page back. Full-width digits from an IME count, and
+ * nothing is decided while a composition is open. The total follows it ("/ 12"), and the field
+ * is as wide as the last page's digits, so paging never moves the row.
+ */
+function PaginationPageField({
+  className,
+  page,
+  pageCount,
+  onPageChange,
+  disabled,
+  "aria-label": ariaLabel,
+  ...props
+}: Omit<React.ComponentProps<"input">, "value" | "defaultValue" | "onChange" | "type"> & {
+  /** The current page, 1-based. */
+  page: number
+  pageCount: number
+  /** Called with the page typed, 1-based and inside the range, when it differs from `page`. */
+  onPageChange: (page: number) => void
+}) {
+  const t = useKitStrings()
+  const totalId = React.useId()
+  const [draft, setDraft] = React.useState<string | null>(null)
+  const digits = String(pageCount).length
+  const locale = useKitLocale()
+  const total = new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en").format(pageCount)
+  return (
+    <span
+      data-slot="pagination-page-field"
+      className={cn("pk-pagination-page-field flex items-center", className)}
+    >
+      <Input
+        type="text"
+        inputMode="numeric"
+        enterKeyHint="go"
+        autoComplete="off"
+        spellCheck={false}
+        disabled={disabled}
+        aria-label={ariaLabel ?? t.goToPage}
+        aria-describedby={totalId}
+        value={draft ?? String(page)}
+        style={{ width: `calc(${digits}ch + 1.5rem)` }}
+        className="pk-pagination-page-field-input"
+        onFocus={(event) => event.currentTarget.select()}
+        onBlur={() => setDraft(null)}
+        onChange={(event) => setDraft(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === "Enter") {
+            event.preventDefault()
+            const target = draft === null ? null : typedPage(draft, pageCount)
+            setDraft(null)
+            event.currentTarget.select()
+            if (target !== null && target !== page) onPageChange(target)
+          } else if (event.key === "Escape" && draft !== null) {
+            event.preventDefault()
+            event.stopPropagation()
+            setDraft(null)
+          }
+        }}
+        {...props}
+      />
+      <span id={totalId} className="pk-pagination-page-field-total">
+        <span aria-hidden>/ {total}</span>
+        <span className="sr-only">{t.ofPages.replace("{count}", total)}</span>
+      </span>
+    </span>
+  )
+}
+
 export {
   Pagination,
   PaginationContent,
@@ -143,5 +236,6 @@ export {
   PaginationItem,
   PaginationLink,
   PaginationNext,
+  PaginationPageField,
   PaginationPrevious,
 }

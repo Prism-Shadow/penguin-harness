@@ -203,6 +203,27 @@ Escape in a box that holds text clears it and goes no further, so one press empt
 
 For a search box with other addons (a result count, a keyboard hint), compose an [`InputGroup`](forms.md#input-group) directly.
 
+## Password Input
+
+A password field with a button that shows and hides what was typed.
+
+- Exports: `PasswordInput`
+- Full page, every example's source inline: `/docs/components/password-input.md` on the kit site
+
+### Usage
+
+```tsx
+import { PasswordInput } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<PasswordInput id="password" autoComplete="current-password" />
+```
+
+An [`InputGroup`](forms.md#input-group) with a `type="password"` input and an eye button at its end. The button's name says what a press does ("Show password", then "Hide password", from `KitProvider`), so it has no pressed state. Pressing it keeps focus and the caret in the field, so the reader can check what they typed and carry on. The button's room is always kept, so the text never shifts.
+
+Props other than the ones below reach the `<input>`, and so does a `ref`: label it with a [`Field`](forms.md#field) and `FieldLabel htmlFor`, mark it invalid with `aria-invalid`. `autoComplete` defaults to `current-password`; pass `new-password` on a sign-up or change-password form.
+
 ## Textarea
 
 Displays a form textarea or a component that looks like a textarea.

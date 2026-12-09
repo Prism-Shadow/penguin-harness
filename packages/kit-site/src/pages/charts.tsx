@@ -1,7 +1,9 @@
 import * as React from "react"
 import { Link, NavLink, useParams } from "react-router"
 import {
+  ActivityIcon,
   AreaChartIcon,
+  ChartScatterIcon,
   BarChart3Icon,
   CheckIcon,
   CopyIcon,
@@ -62,6 +64,8 @@ const TYPES: { id: string; icon: LucideIcon; label: Record<Lang, string>; one: R
   { id: "pie", icon: PieChartIcon, label: { en: "Pie Charts", zh: "饼图" }, one: { en: "Pie Chart", zh: "饼图" } },
   { id: "radar", icon: RadarIcon, label: { en: "Radar Charts", zh: "雷达图" }, one: { en: "Radar Chart", zh: "雷达图" } },
   { id: "radial", icon: PieChartIcon, label: { en: "Radial Charts", zh: "径向图" }, one: { en: "Radial Chart", zh: "径向图" } },
+  { id: "scatter", icon: ChartScatterIcon, label: { en: "Scatter Charts", zh: "散点图" }, one: { en: "Scatter Chart", zh: "散点图" } },
+  { id: "sparkline", icon: ActivityIcon, label: { en: "Sparklines", zh: "迷你图" }, one: { en: "Sparkline", zh: "迷你图" } },
   { id: "tooltip", icon: MessageSquareTextIcon, label: { en: "Tooltips", zh: "提示框" }, one: { en: "Tooltip", zh: "提示框" } },
 ]
 

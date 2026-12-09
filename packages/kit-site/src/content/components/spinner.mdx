@@ -71,3 +71,18 @@ Add a spinner to a badge to indicate a loading state. Place the `<Spinner />` be
 
 <ComponentPreview name="spinner-empty" />
 
+## Loading Dots
+
+`LoadingDots` is three dots that rise and fall in turn: the "still writing" mark in a chat reply before its first words, or a quiet loading state beside text. Like `Spinner` it is `role="status"`, named "Loading" (pass `aria-label` to say what is loading, or `aria-hidden` when visible text beside it already says so), and it takes the text color. The dots are sized in `em`, so a `text-*` class sizes them. Under reduced motion they hold still and the group breathes in opacity.
+
+<ComponentPreview name="spinner-dots" />
+
+## API Reference
+
+### Spinner
+
+Accepts the props of a lucide icon (`<svg>`). Named "Loading" by `KitProvider` unless `aria-label` is passed.
+
+### LoadingDots
+
+Accepts the props of a `<span>`. Named "Loading" by `KitProvider` unless `aria-label` is passed.

@@ -32,6 +32,28 @@ function Alert({
   )
 }
 
+/**
+ * A notice that owns a row of the page rather than sitting in its content: edge to edge across
+ * an app or a column (an initial-password warning, a lost connection, a read-only mode), square,
+ * with a rule under it and its status as a light tint. Takes Alert's `variant`s and parts
+ * (an icon, AlertTitle, AlertDescription, AlertAction). It is `role="status"`, not `"alert"`: a
+ * banner present when the page loads is context, not an interruption.
+ */
+function AlertBanner({
+  className,
+  variant,
+  ...props
+}: React.ComponentProps<"div"> & VariantProps<typeof alertVariants>) {
+  return (
+    <div
+      data-slot="alert-banner"
+      role="status"
+      className={cn(alertVariants({ variant }), "pk-alert-banner", className)}
+      {...props}
+    />
+  )
+}
+
 function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
@@ -71,4 +93,4 @@ function AlertAction({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-export { Alert, AlertTitle, AlertDescription, AlertAction, alertVariants }
+export { Alert, AlertBanner, AlertTitle, AlertDescription, AlertAction, alertVariants }

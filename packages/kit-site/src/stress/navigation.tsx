@@ -12,12 +12,14 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
+  BreadcrumbTrail,
   Pagination,
   PaginationContent,
   PaginationEllipsis,
   PaginationItem,
   PaginationLink,
   PaginationNext,
+  PaginationPageField,
   PaginationPrevious,
   Sidebar,
   SidebarContent,
@@ -278,6 +280,10 @@ export default function NavigationStress() {
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
+          <BreadcrumbTrail
+            aria-label={lang === "zh" ? "面包屑（按宽度折叠）" : "Breadcrumb, folded to fit"}
+            items={[...c.crumbs, ...c.crumbs, c.current].map((label, i, all) => ({ label, href: i < all.length - 1 ? "#" : undefined }))}
+          />
         </div>
       </Section>
 
@@ -315,6 +321,19 @@ export default function NavigationStress() {
                   <PaginationEllipsis />
                 </PaginationItem>
               ) : null}
+              <PaginationItem>
+                <PaginationNext href="#" text={c.next} />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+          <Pagination aria-label={c.sections.pagination}>
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious href="#" text={c.previous} />
+              </PaginationItem>
+              <PaginationItem>
+                <PaginationPageField page={c.page} pageCount={c.pages} onPageChange={() => {}} />
+              </PaginationItem>
               <PaginationItem>
                 <PaginationNext href="#" text={c.next} />
               </PaginationItem>

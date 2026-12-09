@@ -3,6 +3,10 @@ import { CircleCheckIcon, FolderGit2Icon, InfoIcon, OctagonXIcon, PlusIcon, Serv
 import {
   Alert,
   AlertAction,
+  AlertBanner,
+  UsageBar,
+  UsageBarLegend,
+  UsageBarTrack,
   AlertDescription,
   AlertTitle,
   Button,
@@ -28,7 +32,7 @@ import { Section, type StressMeta, StressPage, useStress } from "../site/stress"
 
 export const meta: StressMeta = {
   title: { en: "Feedback", zh: "反馈" },
-  covers: ["alert", "toast", "progress", "skeleton", "empty"],
+  covers: ["alert", "toast", "progress", "usage-bar", "skeleton", "empty"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -37,7 +41,7 @@ const PATH = "/Users/aleksandra.wisniewska-kowalczyk/Developer/northwind-industr
 
 // `details`: the action opens the full text in a dialog. A toast clamps its title at 3 lines and its
 // description at 4 (DESIGN.md §Long content), so a long error keeps its detail behind the action.
-type ToastSpec = { type?: "success" | "error" | "info" | "warning" | "loading"; title: string; description?: string; action?: string; details?: boolean }
+type ToastSpec = { type?: "success" | "error" | "info" | "warning" | "loading"; title: string; description?: string; action?: string; details?: boolean; progress?: number }
 
 const normal = {
   en: {
@@ -46,6 +50,7 @@ const normal = {
       toastOne: "Toast with an action",
       toastError: "Error toast",
       toastStack: "Toast stack",
+      toastProgress: "Progress toast",
       progress: "Progress",
       skeleton: "Skeleton",
       empty: "Empty states",
@@ -59,6 +64,7 @@ const normal = {
     ],
     toastOne: { type: "success", title: "Session archived", description: "Fix flaky e2e in session list", action: "Undo" } as ToastSpec,
     toastError: { type: "error", title: "Couldn't reach build-box-02", description: "SSH timed out after 30 seconds.", action: "Retry" } as ToastSpec,
+    toastProgress: { title: "Uploading the workspace", description: "45 of 120 files", progress: 37.5 } as ToastSpec,
     toastStack: [
       { type: "info", title: "Opus 5.5 is now the default model" },
       { type: "warning", title: "Weekly budget at 80%" },
@@ -80,6 +86,7 @@ const normal = {
       toastOne: "带操作的通知",
       toastError: "错误通知",
       toastStack: "通知堆叠",
+      toastProgress: "进度通知",
       progress: "进度",
       skeleton: "骨架屏",
       empty: "空状态",
@@ -93,6 +100,7 @@ const normal = {
     ],
     toastOne: { type: "success", title: "会话已归档", description: "修复会话列表中不稳定的 e2e 测试", action: "撤销" } as ToastSpec,
     toastError: { type: "error", title: "无法连接 build-box-02", description: "SSH 在 30 秒后超时。", action: "重试" } as ToastSpec,
+    toastProgress: { title: "正在上传工作区", description: "已上传 45／120 个文件", progress: 37.5 } as ToastSpec,
     toastStack: [
       { type: "info", title: "Opus 5.5 现在是默认模型" },
       { type: "warning", title: "本周预算已用 80%" },
@@ -124,6 +132,7 @@ const worst: Record<"en" | "zh", Copy> = {
     ],
     toastOne: { type: "success", title: `Archived “Refactor every settings form in packages/web to use the new Field component on ${LONG_MACHINE}”`, description: "", action: "Undo archive" },
     toastError: { type: "error", title: `Couldn't reach ${LONG_MACHINE}`, description: `ssh: connect to host ${LONG_MACHINE}.eu-central-1.compute.internal port 22: Operation timed out after 1,234,567 ms. Ask ${EMAIL} to check the firewall.`, action: "Details", details: true },
+    toastProgress: { title: `Uploading 1,234,567 files from ${PATH} to ${LONG_MACHINE}`, description: `1,234,566 of 1,234,567 files, 98.7 GB of 98.7 GB`, progress: 99.99 },
     toastStack: [
       { type: "info", title: "i" },
       { type: "warning", title: "⚠️ 1,234,567 tool calls are waiting for approval" },
@@ -150,6 +159,7 @@ const worst: Record<"en" | "zh", Copy> = {
     ],
     toastOne: { type: "success", title: `已归档「在 ${LONG_MACHINE} 上把 packages/web 里的所有设置表单改成新的 Field 组件」`, description: "", action: "撤销归档" },
     toastError: { type: "error", title: `无法连接 ${LONG_MACHINE}`, description: `ssh: connect to host ${LONG_MACHINE}.eu-central-1.compute.internal port 22: 1,234,567 毫秒后超时。请让 ${EMAIL} 检查防火墙。`, action: "查看详情", details: true },
+    toastProgress: { title: `正在把 ${PATH} 里的 1,234,567 个文件上传到 ${LONG_MACHINE}`, description: `已上传 1,234,566／1,234,567 个文件，98.7 GB／98.7 GB`, progress: 99.99 },
     toastStack: [
       { type: "info", title: "息" },
       { type: "warning", title: "⚠️ 1,234,567 个工具调用正在等待批准" },
@@ -177,12 +187,35 @@ const alertIcons = {
 
 /** Adds the toasts once per frame (StrictMode runs effects twice), kept open until closed. */
 let shown = false
+function usageItems(lang: "en" | "zh", worst: boolean) {
+  const zh = lang === "zh"
+  if (!worst)
+    return [
+      { key: "s", label: zh ? "会话" : "Sessions", value: 18.4, display: "18.4 GB" },
+      { key: "m", label: zh ? "模型" : "Models", value: 9.1, display: "9.1 GB" },
+      { key: "l", label: zh ? "日志" : "Logs", value: 1.2, display: "1.2 GB" },
+    ]
+  return [
+    { key: "s", label: zh ? `${LONG_MACHINE} 上的会话记录` : `Session transcripts on ${LONG_MACHINE}`, value: 1_234_567, display: "1,234,567 GB" },
+    { key: "z", label: zh ? "空" : "Empty", value: 0, display: "0 B" },
+    { key: "x", label: "x", value: 1, display: "1 B" },
+    { key: "p", label: PATH, value: 2, display: "2 B" },
+    { key: "e", label: "🧊", value: 3, display: "3 B" },
+    { key: "f", label: zh ? "缓存" : "Cache", value: 4, display: "4 B" },
+    { key: "g", label: zh ? "其他" : "Other", value: 5, display: "5 B" },
+  ]
+}
+
 function Toasts({ specs }: { specs: ToastSpec[] }) {
   const [details, setDetails] = React.useState<ToastSpec | null>(null)
   React.useEffect(() => {
     if (shown) return
     shown = true
     for (const s of specs) {
+      if (s.progress !== undefined) {
+        toast.progress(s.title, { progress: s.progress, description: s.description })
+        continue
+      }
       toast.add({
         type: s.type,
         title: s.title,
@@ -207,7 +240,7 @@ function Toasts({ specs }: { specs: ToastSpec[] }) {
 }
 
 export default function FeedbackStress() {
-  const { pick, lang } = useStress()
+  const { pick, lang, worst: isWorst } = useStress()
   const c = pick(normal, worst)
   return (
     <StressPage name="feedback" meta={meta}>
@@ -231,6 +264,31 @@ export default function FeedbackStress() {
             )
           })}
         </div>
+        <div className="mt-4 overflow-hidden rounded-xl border">
+          {c.alerts.slice(0, 2).map((a, i) => {
+            const Icon = alertIcons[a.variant as keyof typeof alertIcons]
+            return (
+              <AlertBanner key={i} variant={a.variant as keyof typeof alertIcons}>
+                <Icon />
+                <AlertDescription>{a.description || a.title}</AlertDescription>
+                {a.action ? (
+                  <AlertAction>
+                    <Button size="xs" variant="outline">
+                      {a.action}
+                    </Button>
+                  </AlertAction>
+                ) : null}
+              </AlertBanner>
+            )
+          })}
+        </div>
+      </Section>
+
+      <Section id="usage-bar" title={lang === "zh" ? "用量条" : "Usage bar"}>
+        <UsageBar label={lang === "zh" ? "存储用量" : "Storage used"} max={isWorst ? undefined : 64} items={usageItems(lang, isWorst)}>
+          <UsageBarTrack />
+          <UsageBarLegend />
+        </UsageBar>
       </Section>
 
       <Section id="toast-one" title={c.sections.toastOne} frame height={320}>
@@ -238,6 +296,9 @@ export default function FeedbackStress() {
       </Section>
       <Section id="toast-error" title={c.sections.toastError} frame height={420}>
         <Toasts specs={[c.toastError]} />
+      </Section>
+      <Section id="toast-progress" title={c.sections.toastProgress} frame height={420}>
+        <Toasts specs={[c.toastProgress]} />
       </Section>
       <Section id="toast-stack" title={c.sections.toastStack} frame height={240}>
         <Toasts specs={c.toastStack} />

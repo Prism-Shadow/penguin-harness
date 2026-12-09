@@ -146,7 +146,8 @@ Collapsible
 
 Displays the path to the current resource using a hierarchy of links.
 
-- Exports: `Breadcrumb`, `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbPage`, `BreadcrumbSeparator`, `BreadcrumbEllipsis`
+- Exports: `Breadcrumb`, `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbPage`, `BreadcrumbSeparator`, `BreadcrumbEllipsis`, `BreadcrumbTrail`
+- Types: `BreadcrumbTrailItem`
 - Full page, every example's source inline: `/docs/components/breadcrumb.md` on the kit site
 
 ### Usage
@@ -203,7 +204,7 @@ Breadcrumb
 
 Pagination with page navigation, next and previous links.
 
-- Exports: `Pagination`, `PaginationContent`, `PaginationEllipsis`, `PaginationItem`, `PaginationLink`, `PaginationNext`, `PaginationPrevious`
+- Exports: `Pagination`, `PaginationContent`, `PaginationEllipsis`, `PaginationItem`, `PaginationLink`, `PaginationNext`, `PaginationPageField`, `PaginationPrevious`
 - Full page, every example's source inline: `/docs/components/pagination.md` on the kit site
 
 ### Usage
@@ -260,6 +261,8 @@ Pagination
     │   └── PaginationLink
     ├── PaginationItem
     │   └── PaginationEllipsis
+    ├── PaginationItem
+    │   └── PaginationPageField
     └── PaginationItem
         └── PaginationNext
 ```

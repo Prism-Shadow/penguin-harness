@@ -1,0 +1,285 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeAll, describe, expect, it } from "vitest"
+
+import { AlertBanner, AlertDescription } from "../src/components/alert"
+import { UsageBar, UsageBarLegend, UsageBarTrack, usageBarPlaces } from "../src/components/usage-bar"
+import { LoadingDots } from "../src/components/spinner"
+import { Toaster, toast } from "../src/components/toast"
+import { BreadcrumbTrail } from "../src/components/breadcrumb"
+import { KitProvider } from "../src/components/kit-provider"
+import { PaginationPageField } from "../src/components/pagination"
+import { PasswordInput } from "../src/components/password-input"
+import { GlideHighlight } from "../src/components/glide-highlight"
+
+declare global {
+  // eslint-disable-next-line no-var
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+let root: Root | null = null
+let host: HTMLDivElement | null = null
+
+beforeAll(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  Element.prototype.scrollIntoView ??= () => {}
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
+})
+
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = null
+  host = null
+})
+
+function render(node: React.ReactNode) {
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+  act(() => root!.render(node))
+  return host
+}
+
+describe("PasswordInput", () => {
+  it("reveals and hides the text, naming what a press does", () => {
+    const el = render(<PasswordInput id="pw" defaultValue="secret" />)
+    const input = el.querySelector("input")!
+    const toggle = el.querySelector<HTMLButtonElement>('[data-slot="password-input-toggle"]')!
+    expect(input.type).toBe("password")
+    expect(input.autocomplete).toBe("current-password")
+    expect(toggle.getAttribute("aria-label")).toBe("Show password")
+    expect(toggle.getAttribute("aria-controls")).toBe("pw")
+    act(() => toggle.click())
+    expect(input.type).toBe("text")
+    expect(toggle.getAttribute("aria-label")).toBe("Hide password")
+  })
+
+  it("follows a controlled visible prop and reports presses", () => {
+    const calls: boolean[] = []
+    const el = render(
+      <KitProvider locale="zh">
+        <PasswordInput visible={false} onVisibleChange={(v) => calls.push(v)} />
+      </KitProvider>
+    )
+    const toggle = el.querySelector<HTMLButtonElement>('[data-slot="password-input-toggle"]')!
+    act(() => toggle.click())
+    expect(calls).toEqual([true])
+    expect(el.querySelector("input")!.type).toBe("password")
+    expect(toggle.getAttribute("aria-label")).toBe("显示密码")
+  })
+
+  it("keeps focus in the field when the eye is pressed with a pointer", () => {
+    const el = render(<PasswordInput defaultValue="secret" />)
+    const toggle = el.querySelector<HTMLButtonElement>('[data-slot="password-input-toggle"]')!
+    const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true })
+    toggle.dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(true)
+  })
+})
+
+function type(input: HTMLInputElement, text: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+  act(() => {
+    setter.call(input, text)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+function key(el: HTMLElement, k: string) {
+  const event = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })
+  act(() => {
+    el.dispatchEvent(event)
+  })
+  return event
+}
+
+describe("PaginationPageField", () => {
+  it("goes to the page typed on Enter, clamped to the range", () => {
+    const pages: number[] = []
+    const el = render(<PaginationPageField page={2} pageCount={12} onPageChange={(p) => pages.push(p)} />)
+    const input = el.querySelector("input")!
+    expect(input.value).toBe("2")
+    expect(input.getAttribute("aria-label")).toBe("Go to page")
+    type(input, "７")
+    key(input, "Enter")
+    type(input, "99")
+    key(input, "Enter")
+    type(input, "abc")
+    key(input, "Enter")
+    expect(pages).toEqual([7, 12])
+    expect(input.value).toBe("2")
+  })
+
+  it("puts the current page back on Escape and stops the Escape there", () => {
+    const el = render(<PaginationPageField page={4} pageCount={9} onPageChange={() => {}} />)
+    const input = el.querySelector("input")!
+    type(input, "8")
+    expect(input.value).toBe("8")
+    const esc = key(input, "Escape")
+    expect(esc.defaultPrevented).toBe(true)
+    expect(input.value).toBe("4")
+    expect(key(input, "Escape").defaultPrevented).toBe(false)
+  })
+})
+
+describe("BreadcrumbTrail", () => {
+  it("folds the crumbs after the root into a menu when the row is too narrow", () => {
+    // 10px a character for every measured crumb, no gap; the nav is 120px wide.
+    const rect = Element.prototype.getBoundingClientRect
+    const width = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth")!
+    Element.prototype.getBoundingClientRect = function () {
+      const w = this.matches("[data-measure=separator], [data-measure=ellipsis]") ? 10 : (this.textContent?.length ?? 0) * 10
+      return { width: w, height: 20, x: 0, y: 0, top: 0, left: 0, right: w, bottom: 20, toJSON() {} } as DOMRect
+    }
+    Object.defineProperty(Element.prototype, "clientWidth", { configurable: true, get: () => 120 })
+    try {
+      const el = render(
+        <BreadcrumbTrail
+          items={[{ label: "root", href: "/" }, { label: "aaaa", href: "/a" }, { label: "bbbb", href: "/b" }, { label: "page" }]}
+        />
+      )
+      const nav = el.querySelector("nav")!
+      // root, …, bbbb, page needs 160px with separators; root, …, page fits in 110.
+      expect(nav.getAttribute("data-folded")).toBe("2")
+      const list = nav.querySelector('[data-slot="breadcrumb-list"]')!
+      expect(list.textContent).toContain("root")
+      expect(list.textContent).not.toContain("aaaa")
+      expect(list.textContent).toContain("page")
+      expect(list.querySelector("button")!.getAttribute("aria-label")).toBe("Show hidden path")
+    } finally {
+      Element.prototype.getBoundingClientRect = rect
+      Object.defineProperty(Element.prototype, "clientWidth", width)
+    }
+  })
+
+  it("shows the whole trail when it fits", () => {
+    const el = render(<BreadcrumbTrail items={[{ label: "a", href: "/" }, { label: "b", href: "/b" }, { label: "c" }]} />)
+    expect(el.querySelector("nav")!.hasAttribute("data-folded")).toBe(false)
+    expect(el.querySelector('[data-slot="breadcrumb-list"]')!.textContent).toBe("abc")
+  })
+})
+
+describe("AlertBanner", () => {
+  it("is a status region with Alert's variant classes", () => {
+    const el = render(
+      <AlertBanner variant="warning">
+        <AlertDescription>Read-only</AlertDescription>
+      </AlertBanner>
+    )
+    const banner = el.querySelector('[data-slot="alert-banner"]')!
+    expect(banner.getAttribute("role")).toBe("status")
+    expect(banner.className).toContain("pk-alert-variant-warning")
+    expect(banner.className).toContain("pk-alert-banner")
+  })
+})
+
+describe("toast.progress", () => {
+  it("draws a bar that moves with the same id and gives way to the result", async () => {
+    render(<Toaster />)
+    let id = ""
+    act(() => {
+      id = toast.progress("Uploading", { description: "Counting files" })
+    })
+    // No amount yet: the loading spinner, no bar.
+    expect(document.querySelector('[data-slot="toast-progress"]')).toBeNull()
+    expect(document.querySelector('[data-slot="toast-icon"]')).not.toBeNull()
+    act(() => {
+      toast.progress("Uploading", { id, progress: 40, description: "48 of 120 files" })
+    })
+    const bar = document.querySelector('[data-slot="toast-progress"]')!
+    expect(bar.getAttribute("aria-valuenow")).toBe("40")
+    expect(bar.getAttribute("aria-label")).toBe("Uploading")
+    expect(document.querySelectorAll('[data-slot="toast"]').length).toBe(1)
+    act(() => {
+      toast.success("Uploaded", { id })
+    })
+    expect(document.querySelector('[data-slot="toast-progress"]')).toBeNull()
+    expect(document.querySelector('[data-slot="toast-title"]')!.textContent).toBe("Uploaded")
+    act(() => toast.dismiss())
+  })
+})
+
+describe("UsageBar", () => {
+  it("places parts in proportion and holds a sliver at the floor", () => {
+    const places = usageBarPlaces(
+      [
+        { key: "a", value: 1000 },
+        { key: "zero", value: 0 },
+        { key: "b", value: 1 },
+      ],
+      2
+    )
+    expect(places.map((p) => p.key)).toEqual(["a", "b"])
+    expect(places[1].width).toBe(2)
+    expect(places[0].width).toBeCloseTo(98)
+    expect(usageBarPlaces([{ key: "a", value: 50 }], 0, 50)[0].width).toBe(50)
+  })
+
+  it("is an image named by its parts without a legend, and hides the track behind one", () => {
+    const items = [
+      { key: "s", label: "Sessions", value: 3, display: "3 GB" },
+      { key: "m", label: "Models", value: 1, display: "1 GB" },
+    ]
+    let el = render(<UsageBar label="Storage" items={items} />)
+    const track = el.querySelector('[data-slot="usage-bar-track"]')!
+    expect(track.getAttribute("role")).toBe("img")
+    expect(track.getAttribute("aria-label")).toBe("Storage: Sessions 3 GB, Models 1 GB")
+    act(() => root?.unmount())
+    el = render(
+      <UsageBar label="Storage" items={items}>
+        <UsageBarTrack />
+        <UsageBarLegend />
+      </UsageBar>
+    )
+    expect(el.querySelector('[data-slot="usage-bar-track"]')!.getAttribute("aria-hidden")).toBe("true")
+    expect(el.querySelectorAll('[data-slot="usage-bar-legend-item"]').length).toBe(2)
+  })
+})
+
+describe("LoadingDots", () => {
+  it("is a status named Loading in the kit's language, overridable", () => {
+    let el = render(
+      <KitProvider locale="zh">
+        <LoadingDots />
+      </KitProvider>
+    )
+    const dots = el.querySelector('[data-slot="loading-dots"]')!
+    expect(dots.getAttribute("role")).toBe("status")
+    expect(dots.getAttribute("aria-label")).toBe("加载中")
+    expect(dots.querySelectorAll('[aria-hidden]').length).toBe(3)
+    act(() => root?.unmount())
+    el = render(<LoadingDots aria-label="Assistant is writing" />)
+    expect(el.querySelector('[data-slot="loading-dots"]')!.getAttribute("aria-label")).toBe("Assistant is writing")
+  })
+})
+
+describe("GlideHighlight", () => {
+  it("moves one hidden fill to the hovered item and hides it on leave", () => {
+    const el = render(
+      <GlideHighlight>
+        <a href="#a">A</a>
+        <a href="#b">B</a>
+      </GlideHighlight>
+    )
+    const box = el.querySelector<HTMLElement>("[data-slot=glide-highlight]")!
+    const fill = el.querySelector<HTMLElement>("[data-slot=glide-highlight-fill]")!
+    const [a, b] = el.querySelectorAll("a")
+    // React listens for pointerover as mouseover-like bubbling events; pointerleave via pointerout.
+    const over = (t: Element) => act(() => void t.dispatchEvent(new MouseEvent("pointerover", { bubbles: true })))
+    expect(fill.getAttribute("aria-hidden")).toBe("true")
+    expect(fill.hasAttribute("data-visible")).toBe(false)
+    over(b)
+    expect(fill.hasAttribute("data-visible")).toBe(true)
+    // The first item it reaches it enters in place; only moves between items glide.
+    expect(fill.hasAttribute("data-instant")).toBe(true)
+    over(a)
+    expect(fill.hasAttribute("data-instant")).toBe(false)
+    act(() => void box.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body })))
+    expect(fill.hasAttribute("data-visible")).toBe(false)
+  })
+})

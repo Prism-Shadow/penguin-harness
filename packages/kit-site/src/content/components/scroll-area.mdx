@@ -45,6 +45,53 @@ Use `ScrollBar` with `orientation="horizontal"` for horizontal scrolling.
 
 <ComponentPreview name="scroll-area-horizontal-demo" />
 
+## Scroll Fade
+
+The kit's `scroll-fade` utilities fade the edge a scroller can still scroll toward, and only that edge: the top edge appears once the content has moved, the bottom one goes when the end is reached. They are CSS only (a mask driven by a scroll timeline), so they cost nothing at rest and need no state. This is what LobeHub's `ScrollShadow` and `MaskShadow` do.
+
+Put the class on the element that scrolls. On a `ScrollArea`, that is its viewport: `*:data-[slot=scroll-area-viewport]:scroll-fade` on the `ScrollArea`.
+
+<ComponentPreview name="scroll-area-fade" />
+
+On a plain scroller:
+
+<ComponentPreview name="scroll-fade-demo" />
+
+| Utility | Fades |
+| --- | --- |
+| `scroll-fade` | top and bottom |
+| `scroll-fade-y` | top and bottom, for a block that also scrolls sideways |
+| `scroll-fade-x` | the start and end edges |
+| `scroll-fade-t`, `scroll-fade-b` | one edge only |
+| `scroll-fade-s`, `scroll-fade-e` | the start or end edge, following the writing direction |
+| `scroll-fade-l`, `scroll-fade-r` | the left or right edge, whatever the direction |
+| `scroll-fade-<n>` | sets the fade's depth on the spacing scale (`scroll-fade-t-<n>` and so on for one edge) |
+| `scroll-fade-none` | turns it off, at a breakpoint for example |
+
+### One edge
+
+<ComponentPreview name="scroll-fade-edge" />
+
+### Sideways
+
+<ComponentPreview name="scroll-fade-horizontal" />
+
+### Depth
+
+<ComponentPreview name="scroll-fade-size" />
+
+### Content that fits
+
+With nothing to scroll there is nothing to fade.
+
+<ComponentPreview name="scroll-fade-overflow" />
+
+### Off
+
+<ComponentPreview name="scroll-fade-none" />
+
+A menu, dialog or sheet that also animates or casts a shadow uses `scroll-hint-b` instead, which draws the hint as a sticky gradient rather than a mask, since a mask would clip the shadow and replace the open animation.
+
 ## API Reference
 
 See the [Base UI Scroll Area](https://base-ui.com/react/components/scroll-area#api-reference) documentation.

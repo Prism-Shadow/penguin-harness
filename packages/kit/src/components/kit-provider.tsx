@@ -25,6 +25,8 @@ interface KitStrings {
   sidebarDescription: string
   toggleSidebar: string
   breadcrumb: string
+  /** BreadcrumbTrail's "…" button, which opens the folded crumbs. */
+  showHiddenCrumbs: string
   more: string
   pagination: string
   previous: string
@@ -32,6 +34,9 @@ interface KitStrings {
   goToPreviousPage: string
   goToNextPage: string
   morePages: string
+  /** PaginationPageField's name, and the total it reads after the number; `{count}` is replaced. */
+  goToPage: string
+  ofPages: string
   /** `aria-roledescription` of a Carousel. Not its name: pass `aria-label` to say what it shows. */
   carousel: string
   slide: string
@@ -54,6 +59,9 @@ interface KitStrings {
   search: string
   /** SearchInput's clear button. */
   clearSearch: string
+  /** PasswordInput's reveal button, in each state. */
+  showPassword: string
+  hidePassword: string
   /** NumberInput's plus button. */
   increment: string
   /** NumberInput's minus button. */
@@ -269,6 +277,7 @@ const en: KitStrings = {
   sidebarDescription: "Displays the mobile sidebar.",
   toggleSidebar: "Toggle sidebar",
   breadcrumb: "Breadcrumb",
+  showHiddenCrumbs: "Show hidden path",
   more: "More",
   pagination: "Pagination",
   previous: "Previous",
@@ -276,6 +285,8 @@ const en: KitStrings = {
   goToPreviousPage: "Go to previous page",
   goToNextPage: "Go to next page",
   morePages: "More pages",
+  goToPage: "Go to page",
+  ofPages: "of {count}",
   carousel: "carousel",
   slide: "slide",
   slideLabel: "{index} of {count}",
@@ -291,6 +302,8 @@ const en: KitStrings = {
   // actions & forms build-out
   search: "Search",
   clearSearch: "Clear search",
+  showPassword: "Show password",
+  hidePassword: "Hide password",
   increment: "Increase",
   decrement: "Decrease",
   recordHotkey: "Record a shortcut",
@@ -438,6 +451,7 @@ const zh: KitStrings = {
   sidebarDescription: "显示移动端侧边栏。",
   toggleSidebar: "展开或收起侧边栏",
   breadcrumb: "面包屑",
+  showHiddenCrumbs: "显示隐藏的路径",
   more: "更多",
   pagination: "分页",
   previous: "上一页",
@@ -445,6 +459,8 @@ const zh: KitStrings = {
   goToPreviousPage: "转到上一页",
   goToNextPage: "转到下一页",
   morePages: "更多页",
+  goToPage: "页码",
+  ofPages: "共 {count} 页",
   carousel: "轮播",
   slide: "幻灯片",
   slideLabel: "第 {index} 张，共 {count} 张",
@@ -460,6 +476,8 @@ const zh: KitStrings = {
   // actions & forms build-out
   search: "搜索",
   clearSearch: "清除搜索",
+  showPassword: "显示密码",
+  hidePassword: "隐藏密码",
   increment: "增加",
   decrement: "减少",
   recordHotkey: "录制快捷键",

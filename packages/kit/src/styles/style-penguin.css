@@ -44,6 +44,58 @@
     @apply bg-card text-card-foreground *:[svg]:text-info;
   }
 
+  /* A banner owns its row: square, a rule under it, the status as a light tint (DESIGN.md allows a
+     tinted panel for an alert), its text in ink. */
+  .pk-alert-banner {
+    @apply rounded-none border-x-0 border-t-0 px-4 py-2;
+  }
+
+  .pk-alert-banner.pk-alert-variant-default {
+    @apply bg-muted;
+  }
+
+  .pk-alert-banner.pk-alert-variant-destructive {
+    @apply bg-destructive/8;
+  }
+
+  .pk-alert-banner.pk-alert-variant-success {
+    @apply bg-success/8;
+  }
+
+  .pk-alert-banner.pk-alert-variant-warning {
+    @apply bg-warning/10;
+  }
+
+  .pk-alert-banner.pk-alert-variant-info {
+    @apply bg-info/8;
+  }
+
+  .pk-alert-banner .pk-alert-description {
+    @apply text-foreground/80;
+  }
+
+  /* A banner is one line where it can be: icon, text and action side by side on the first row. */
+  .pk-alert-banner > svg {
+    grid-row: 1;
+  }
+
+  @container alert (width >= 28rem) {
+    .pk-alert-banner:has(> [data-slot=alert-action]) > .pk-alert-description:first-of-type {
+      grid-column: -3 / -2;
+      grid-row: 1;
+      align-self: center;
+    }
+
+    .pk-alert-banner > svg,
+    .pk-alert-banner > .pk-alert-action {
+      align-self: center;
+    }
+
+    .pk-alert-banner > svg {
+      translate: 0;
+    }
+  }
+
   .pk-alert-title {
     @apply wrap-break-word font-medium group-has-[>svg]/alert:col-start-2;
   }
@@ -813,6 +865,16 @@
     @apply [a]:hover:bg-muted rounded-md border text-sm;
   }
 
+  /* MARK: Glide Highlight */
+  .pk-glide-highlight-fill {
+    @apply bg-muted rounded-md opacity-0 transition-[translate,width,height,opacity] duration-(--duration-enter) ease-out data-instant:transition-opacity data-visible:opacity-100;
+  }
+
+  /* One fill: an Item's own hover fill gives way to the glide. */
+  .pk-glide-highlight [data-slot=item]:hover {
+    background-color: transparent;
+  }
+
   .pk-item-variant-default {
     @apply border-transparent;
   }
@@ -1040,6 +1102,22 @@
     @apply pr-1.5!;
   }
 
+  .pk-pagination-link[data-disabled] {
+    @apply pointer-events-none opacity-50;
+  }
+
+    .pk-pagination-page-field {
+    @apply gap-1.5 text-sm;
+  }
+
+  .pk-pagination-page-field-input {
+    @apply h-8 px-2 text-center tabular-nums;
+  }
+
+  .pk-pagination-page-field-total {
+    @apply text-muted-foreground whitespace-nowrap tabular-nums;
+  }
+
   /* MARK: Popover */
   .pk-popover-content {
     @apply bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 flex flex-col gap-2.5 rounded-lg p-2.5 text-sm shadow-md motion-overlay;
@@ -1080,6 +1158,58 @@
 
   .pk-progress-value {
     @apply text-muted-foreground ml-auto text-sm;
+  }
+
+  /* MARK: Loading Dots */
+  .pk-loading-dots {
+    @apply h-[1em] gap-[0.2em];
+  }
+
+  .pk-loading-dots-dot {
+    @apply size-[0.3em] rounded-full bg-current opacity-30;
+    animation: pk-loading-dot 1.2s var(--ease-out) infinite;
+  }
+
+  .pk-loading-dots-dot:nth-child(2) {
+    animation-delay: 160ms;
+  }
+
+  .pk-loading-dots-dot:nth-child(3) {
+    animation-delay: 320ms;
+  }
+
+  /* MARK: Usage Bar */
+  .pk-usage-bar {
+    @apply gap-2.5;
+  }
+
+  .pk-usage-bar-track {
+    @apply bg-input-fill h-2.5 rounded-full;
+  }
+
+  .pk-usage-bar-size-sm .pk-usage-bar-track {
+    @apply h-1.5;
+  }
+
+  /* Joined parts meet at a hairline of the surface, so neighbours of close hues stay apart. */
+  .pk-usage-bar-segment {
+    @apply transition-opacity data-dimmed:opacity-30 [&+&]:border-s [&+&]:border-card;
+  }
+
+  .pk-usage-bar-legend {
+    @apply gap-x-4 gap-y-1 text-sm;
+  }
+
+  .pk-usage-bar-legend-item {
+    @apply gap-1.5 transition-opacity data-dimmed:opacity-40;
+  }
+
+  .pk-usage-bar-swatch {
+    @apply size-2.5 rounded-[3px];
+  }
+
+  .pk-usage-bar-legend-value {
+    @apply text-muted-foreground tabular-nums;
   }
 
   /* MARK: Radio Group */
@@ -2044,6 +2174,11 @@
 
   /* MARK: Search Input */
   .pk-search-input-clear {
+    @apply text-muted-foreground;
+  }
+
+  /* MARK: Password Input */
+  .pk-password-input-toggle {
     @apply text-muted-foreground;
   }
 
@@ -4147,5 +4282,18 @@
 
   .pk-emoji-picker-skin-tone {
     @apply rounded-md text-lg hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring;
+  }
+}
+
+@keyframes pk-loading-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-0.15em);
   }
 }

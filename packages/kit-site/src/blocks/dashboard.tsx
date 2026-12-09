@@ -19,10 +19,8 @@ import {
   Badge,
   Button,
   Card,
-  CardAction,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
   ChartContainer,
@@ -41,6 +39,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Segmented,
+  SegmentedItem,
   Separator,
   Sheet,
   SheetContent,
@@ -64,14 +64,16 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  Stat,
+  StatDescription,
+  StatLabel,
+  StatValue,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-  ToggleGroup,
-  ToggleGroupItem,
   type ChartConfig,
 } from "@prismshadow/penguin-kit"
 
@@ -100,23 +102,17 @@ const stats = [
   { label: "Tokens", value: "18.4M", trend: "+12.5%", up: true, note: "Up from 16.4M last period" },
   { label: "Cost", value: "$214.60", trend: "+8.1%", up: true, note: "Most of it on Opus" },
   { label: "Sessions", value: "1,284", trend: "-4.2%", up: false, note: "Fewer, longer sessions" },
-  { label: "Approvals waiting", value: "3", trend: "2 new", up: true, note: "Oldest waiting 14 min" },
+  { label: "Approvals waiting", value: "3", queue: "2 new", note: "Oldest waiting 14 min" },
 ]
 
-const daily = [
-  { day: "Jun 1", input: 410, output: 160 },
-  { day: "Jun 3", input: 520, output: 210 },
-  { day: "Jun 5", input: 480, output: 190 },
-  { day: "Jun 7", input: 690, output: 260 },
-  { day: "Jun 9", input: 610, output: 240 },
-  { day: "Jun 11", input: 760, output: 300 },
-  { day: "Jun 13", input: 720, output: 280 },
-  { day: "Jun 15", input: 880, output: 350 },
-  { day: "Jun 17", input: 810, output: 320 },
-  { day: "Jun 19", input: 940, output: 390 },
-  { day: "Jun 21", input: 870, output: 360 },
-  { day: "Jun 23", input: 1020, output: 420 },
-]
+// Thirty days of plausible usage: a steady climb with a weekday rhythm (weekends run lighter),
+// computed rather than random so the chart is the same on every load.
+const daily = Array.from({ length: 30 }, (_, i) => {
+  const weekday = Math.cos(((i - 2) / 7) * 2 * Math.PI)
+  const input = Math.round(480 + i * 16 + weekday * 70)
+  return { day: `Jun ${i + 1}`, input, output: Math.round(input * 0.38 + weekday * 12) }
+})
+const dailyTicks = ["Jun 1", "Jun 8", "Jun 15", "Jun 22", "Jun 29"]
 
 const dailyConfig = {
   input: { label: "Input", color: "var(--chart-1)" },
@@ -284,17 +280,11 @@ export default function DashboardBlock() {
         </header>
         <div className="flex flex-1 flex-col gap-4 p-4 md:gap-6 md:p-6">
           <div className="flex flex-wrap items-center gap-2">
-            <ToggleGroup
-              variant="outline"
-              size="sm"
-              value={[period]}
-              onValueChange={(v) => v[0] && setPeriod(v[0])}
-              aria-label="Period"
-            >
-              <ToggleGroupItem value="7d">7 days</ToggleGroupItem>
-              <ToggleGroupItem value="30d">30 days</ToggleGroupItem>
-              <ToggleGroupItem value="90d">90 days</ToggleGroupItem>
-            </ToggleGroup>
+            <Segmented size="sm" value={period} onValueChange={setPeriod} aria-label="Period">
+              <SegmentedItem value="7d">7 days</SegmentedItem>
+              <SegmentedItem value="30d">30 days</SegmentedItem>
+              <SegmentedItem value="90d">90 days</SegmentedItem>
+            </Segmented>
             <Select items={models} defaultValue="all">
               <SelectTrigger size="sm" className="w-36" aria-label="Model">
                 <SelectValue />
@@ -309,21 +299,24 @@ export default function DashboardBlock() {
             </Select>
             <FiltersSheet />
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             {stats.map((s) => (
-              <Card key={s.label} size="sm">
-                <CardHeader>
-                  <CardDescription>{s.label}</CardDescription>
-                  <CardTitle className="text-2xl font-semibold tabular-nums">{s.value}</CardTitle>
-                  <CardAction>
-                    <Badge variant="outline">
-                      {s.up ? <TrendingUpIcon /> : <TrendingDownIcon />}
-                      {s.trend}
-                    </Badge>
-                  </CardAction>
-                </CardHeader>
-                <CardFooter className="text-muted-foreground text-sm">{s.note}</CardFooter>
-              </Card>
+              <Stat key={s.label} variant="outline">
+                <StatLabel>{s.label}</StatLabel>
+                <StatValue className="tabular-nums">{s.value}</StatValue>
+                <StatDescription className="flex flex-wrap items-center gap-x-1.5">
+                  {/* A queue is not a trend: new approvals get a warning badge, not a rising arrow. */}
+                  {"queue" in s ? (
+                    <Badge variant="warning">{s.queue}</Badge>
+                  ) : (
+                    <>
+                      {s.up ? <TrendingUpIcon className="size-3.5 shrink-0" /> : <TrendingDownIcon className="size-3.5 shrink-0" />}
+                      <span className="text-foreground font-medium whitespace-nowrap">{s.trend}</span>
+                    </>
+                  )}
+                  <span>{s.note}</span>
+                </StatDescription>
+              </Stat>
             ))}
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -334,12 +327,12 @@ export default function DashboardBlock() {
               </CardHeader>
               <CardContent>
                 <ChartContainer config={dailyConfig} className="aspect-auto h-60 w-full">
-                  <AreaChart accessibilityLayer data={daily} margin={{ left: 0, right: 8 }}>
+                  <AreaChart accessibilityLayer data={daily} margin={{ left: 14, right: 14 }}>
                     <CartesianGrid vertical={false} />
-                    <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
+                    <XAxis dataKey="day" ticks={dailyTicks} interval={0} tickLine={false} axisLine={false} tickMargin={8} />
                     <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
-                    <Area isAnimationActive={false} dataKey="output" type="natural" stackId="a" fill="var(--color-output)" fillOpacity={0.35} stroke="var(--color-output)" />
-                    <Area isAnimationActive={false} dataKey="input" type="natural" stackId="a" fill="var(--color-input)" fillOpacity={0.35} stroke="var(--color-input)" />
+                    <Area dataKey="output" type="natural" stackId="a" fill="var(--color-output)" fillOpacity={0.35} stroke="var(--color-output)" isAnimationActive={false} />
+                    <Area dataKey="input" type="natural" stackId="a" fill="var(--color-input)" fillOpacity={0.35} stroke="var(--color-input)" isAnimationActive={false} />
                     <ChartLegend content={<ChartLegendContent />} />
                   </AreaChart>
                 </ChartContainer>
@@ -357,7 +350,7 @@ export default function DashboardBlock() {
                     <YAxis dataKey="model" type="category" tickLine={false} axisLine={false} width={56} />
                     <XAxis type="number" hide />
                     <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-                    <Bar isAnimationActive={false} dataKey="tokens" fill="var(--color-tokens)" radius={4} />
+                    <Bar dataKey="tokens" fill="var(--color-tokens)" radius={4} isAnimationActive={false} />
                   </BarChart>
                 </ChartContainer>
               </CardContent>

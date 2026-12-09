@@ -214,6 +214,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Input** ([input](references/forms.md#input)): A text input component for forms and user data entry with built-in styling and accessibility features.
 - **Input Group** ([input-group](references/forms.md#input-group)): Add addons, buttons, and helper content to inputs.
 - **Search Input** ([search-input](references/forms.md#search-input)): A search box with a clear button that empties on Escape.
+- **Password Input** ([password-input](references/forms.md#password-input)): A password field with a button that shows and hides what was typed.
 - **Textarea** ([textarea](references/forms.md#textarea)): Displays a form textarea or a component that looks like a textarea.
 - **Number Input** ([number-input](references/forms.md#number-input)): A number box with minus and plus buttons, keyboard stepping and an optional unit.
 - **Select** ([select](references/forms.md#select)): Displays a list of options for the user to pick from—triggered by a button.
@@ -239,6 +240,7 @@ Reference: [references/data-display.md](references/data-display.md)
 
 - **Card** ([card](references/data-display.md#card)): Displays a card with header, content, and footer.
 - **Item** ([item](references/data-display.md#item)): A versatile component for displaying content with media, title, description, and actions.
+- **Glide Highlight** ([glide-highlight](references/data-display.md#glide-highlight)): One hover fill that glides between the items of a list, a nav row or a grid.
 - **Table** ([table](references/data-display.md#table)): A responsive table component.
 - **Data Table** ([data-table](references/data-display.md#data-table)): Powerful table and datagrids built using TanStack Table.
 - **Badge** ([badge](references/data-display.md#badge)): Displays a badge or a component that looks like a badge.
@@ -266,6 +268,7 @@ Reference: [references/feedback.md](references/feedback.md)
 
 - **Alert** ([alert](references/feedback.md#alert)): Displays a callout for user attention.
 - **Progress** ([progress](references/feedback.md#progress)): Displays an indicator showing the completion progress of a task, typically displayed as a progress bar.
+- **Usage Bar** ([usage-bar](references/feedback.md#usage-bar)): One stacked bar that shows how a total splits into its parts.
 - **Spinner** ([spinner](references/feedback.md#spinner)): An indicator that can be used to show a loading state.
 - **Toast** ([toast](references/feedback.md#toast)): A succinct message that is displayed temporarily.
 - **Status** ([status](references/feedback.md#status)): A state as an icon and a word, a dot, or an icon alone.

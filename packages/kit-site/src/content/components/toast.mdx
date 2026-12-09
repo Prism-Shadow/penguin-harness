@@ -114,6 +114,12 @@ loading, success, and error states.
 
 <ComponentPreview name="toast-promise" />
 
+## Progress
+
+`toast.progress(title, { progress, description })` shows a bar under the title for work that takes a while (an upload, an index, a download). `progress` is 0–100; leave it out or pass `null` for a spinner while there is no amount yet. The toast stays until the work ends. Call `toast.progress` again with the returned `id` to move the bar or change the words, then end it with `toast.success(title, { id })` or `toast.error(title, { id })`, which close on the usual timer. Keep the figures in the description; the title is what screen readers announce.
+
+<ComponentPreview name="toast-progress" />
+
 ## API Reference
 
 See the [Base UI Toast documentation](https://base-ui.com/react/components/toast)

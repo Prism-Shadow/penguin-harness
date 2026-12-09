@@ -66,6 +66,8 @@ Pagination
     │   └── PaginationLink
     ├── PaginationItem
     │   └── PaginationEllipsis
+    ├── PaginationItem
+    │   └── PaginationPageField
     └── PaginationItem
         └── PaginationNext
 ```
@@ -81,6 +83,20 @@ A simple pagination with only page numbers.
 Use just the previous and next buttons without page numbers. This is useful for data tables with a rows per page selector.
 
 <ComponentPreview name="pagination-icons-only" />
+
+## Page Field
+
+`PaginationPageField` is the current page as a number the reader can type over, for lists too long to step through: focus selects it, Enter goes to the page typed, Escape puts the current page back. A number past either end lands on that end. With rows per page beside it, this is a data table's footer.
+
+<ComponentPreview name="pagination-page-field" />
+
+When the pages are state rather than URLs, render the steps as buttons (`render={<button type="button" />}`), so they can be `disabled` at the ends.
+
+## Compact
+
+A stepper narrow enough for a grouped list in a sidebar: icon-only steps (`size="icon"`, `text=""`) around the page field. The steps keep their accessible names ("Go to previous page").
+
+<ComponentPreview name="pagination-compact" />
 
 ## With a Router
 
@@ -120,4 +136,15 @@ import Link from "next/link"
 | `size` | `Button`'s `size` | `"icon"` |
 | `render` | `React.ReactElement \| (props, state) => React.ReactElement` | `<a>` |
 
-`PaginationPrevious` and `PaginationNext` take the same props plus `text`, the visible label.
+`PaginationPrevious` and `PaginationNext` take the same props plus `text`, the visible label (shown from `sm` up; `text=""` leaves the icon alone).
+
+### PaginationPageField
+
+Accepts the props of an `<input>` other than `value`, `defaultValue`, `onChange` and `type`.
+
+| Prop | Type | Default |
+|---|---|---|
+| `page` | `number` (1-based) | - |
+| `pageCount` | `number` | - |
+| `onPageChange` | `(page: number) => void` | - |
+| `aria-label` | `string` | `"Go to page"` from `KitProvider` |
