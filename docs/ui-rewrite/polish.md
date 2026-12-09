@@ -183,3 +183,9 @@ These are review findings we chose not to fix during the copy cleanup (P3.4). So
 - **Native file input text** ("Choose File / No file chosen") comes from the browser.
 - **Approval-mode labels** (「每次都询问 / 允许编辑文件 / 允许项目内的一切操作」) are pending the glossary's approval-mode-names ruling.
 - **The questionnaire's zh "下一页"** comes from the kit's shared `next` string, which pagination also uses. Saying 「下一题」 needs its own key.
+
+## Left by the v3 round 1 site fixer
+
+- **/docs/installation packages table at 390** (V3R1-site-rest-027, P3) still stacks into label/value cards. Stacking is the site-wide rule for three-column docs tables on a phone (mdx-components `Table`); keeping this one as a sideways-scrolling table means a per-table opt-out (or a rule that short-celled tables stay tables), checked against every docs table at 390.
+- **compaction.mdx em dash** in a table cell (V3R1-ca-006) is component content, left to the components fixer.
+- **Provider marks**: `src/blocks/demo-data.ts` stores each model's provider as a name ("Anthropic", "OpenAI", "Google") so the Simple Icons task can map it to a mark (DESIGN.md §Iconography). No marks were added.
