@@ -28,11 +28,22 @@ Each role is a separate subagent with its own skills. A role reports only on its
 
 | Role | Looks at | Skills |
 |---|---|---|
-| Visual | Screenshots: hierarchy, spacing, alignment, density, color, typography, CJK rendering, dark mode | `impeccable` (critique), `frontend-design`, `emil-design-eng`, `baseline-ui` |
+| Visual and content | Screenshots: hierarchy, spacing, alignment, density, color, typography, CJK rendering, dark mode; the copy on screen, by the rubric below | `impeccable` (critique, clarify, distill), `frontend-design`, `emil-design-eng`, `baseline-ui` |
 | API | Source against [api-spec.md](api-spec.md) and the shadcn/ui source of the same component | `shadcn`, `vercel-composition-patterns` |
 | Accessibility | Screenshots of focus states, the axe report, keyboard walk-through | `fixing-accessibility`, `web-design-guidelines` |
 | Motion | Short recordings or frame strips of open/close, hover, press | `review-animations`, `animation-performance`, `fixing-motion-performance` |
 | Edge cases | Worst-case screenshots, overflow, truncation, empty and error states | `break-ui`, `impeccable` (harden) |
+
+### Rubric: secondary text earns its place
+
+The visual and content reviewer scores every screen it reports on (rules R1–R12 in `packages/kit/DESIGN.md` §Voice):
+
+1. List each line of secondary text on the screenshot: subtitle, description, lead, hint, info popover, tooltip, empty-state body.
+2. Cover each line and ask what fact was lost that the reader needs to act and that the title, label, value or control does not already give.
+3. It passes only if what was lost is a scope, a state, a unit, a constraint, a consequence or a decision, in one sentence. Nothing lost, a definition of the title, a narration of the screen, or how it works fails.
+4. Report the score as passing lines over all lines, in en and in zh, with each failing line as a finding (rule `DESIGN.md §Voice R<n>`). **Below 80% blocks the change**, whatever the severity of the single findings.
+
+`check-copy.mjs` (section 6) catches the mechanical part first: a tooltip that repeats its text, a "This page…" opener, an echoed title. The rubric is for what it can't judge.
 
 ## 3. Findings format
 
@@ -74,4 +85,5 @@ These run in CI and before every review round; a reviewer does not spend time on
 - Lint: no palette utilities, no hex or `rgb()` in components, no raw `<button>` outside the kit, no `asChild`
 - axe on every page
 - Impeccable's deterministic detector (`impeccable` skill scripts)
+- Copy: `packages/kit-site/scripts/check-copy.mjs` (redundant secondary text; blocks on a tooltip equal to its text and on "This page…"/"Manage your…" openers, warns on the rest)
 - Bundle and `.d.ts` size budgets
