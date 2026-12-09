@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## Field
 
-Combine labels, controls, and help text to compose accessible form fields and grouped inputs.
+A label, a control, a hint and an error, laid out together.
 
 - Exports: `Field`, `FieldLabel`, `FieldDescription`, `FieldError`, `FieldGroup`, `FieldLegend`, `FieldSeparator`, `FieldSet`, `FieldContent`, `FieldTitle`, `fieldVariants`
 - Full page, every example's source inline: `/docs/components/field.md` on the kit site
@@ -106,7 +106,7 @@ FieldSet
 
 ## Label
 
-Renders an accessible label associated with controls.
+A control’s name, which clicks through to the control.
 
 - Exports: `Label`
 - Base UI: https://base-ui.com/react/components/label
@@ -124,7 +124,7 @@ import { Label, Field, FieldLabel, Input } from "@prismshadow/penguin-kit"
 
 ## Input
 
-A text input component for forms and user data entry with built-in styling and accessibility features.
+A one-line text box.
 
 - Exports: `Input`
 - Full page, every example's source inline: `/docs/components/input.md` on the kit site
@@ -358,7 +358,7 @@ Select
 
 ## Native Select
 
-A styled native HTML select element with consistent design system integration.
+The browser’s own select, styled like the kit.
 
 - Exports: `NativeSelect`, `NativeSelectOptGroup`, `NativeSelectOption`
 - Full page, every example's source inline: `/docs/components/native-select.md` on the kit site
@@ -604,7 +604,7 @@ import { Slider } from "@prismshadow/penguin-kit"
 
 ## Input OTP
 
-Accessible one-time password component with copy-paste functionality.
+One box per character for a code, with paste.
 
 - Exports: `InputOTP`, `InputOTPGroup`, `InputOTPSlot`, `InputOTPSeparator`
 - Base UI: https://input-otp.rodz.dev

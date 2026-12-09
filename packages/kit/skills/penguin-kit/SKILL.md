@@ -202,29 +202,29 @@ Reference: [references/actions.md](references/actions.md)
 - **Toggle** ([toggle](references/actions.md#toggle)): A two-state button that can be either on or off.
 - **Toggle Group** ([toggle-group](references/actions.md#toggle-group)): A set of two-state buttons that can be toggled on or off.
 - **Copy Button** ([copy-button](references/actions.md#copy-button)): A button that copies text to the clipboard and confirms it in place.
-- **Kbd** ([kbd](references/actions.md#kbd)): Used to display textual user input from keyboard.
+- **Kbd** ([kbd](references/actions.md#kbd)): A key or shortcut, drawn as a keycap.
 - **Link** ([link](references/actions.md#link)): A text link, inline in a sentence or standing on its own.
 
 ### Forms
 
 Reference: [references/forms.md](references/forms.md)
 
-- **Field** ([field](references/forms.md#field)): Combine labels, controls, and help text to compose accessible form fields and grouped inputs.
-- **Label** ([label](references/forms.md#label)): Renders an accessible label associated with controls.
-- **Input** ([input](references/forms.md#input)): A text input component for forms and user data entry with built-in styling and accessibility features.
+- **Field** ([field](references/forms.md#field)): A label, a control, a hint and an error, laid out together.
+- **Label** ([label](references/forms.md#label)): A control’s name, which clicks through to the control.
+- **Input** ([input](references/forms.md#input)): A one-line text box.
 - **Input Group** ([input-group](references/forms.md#input-group)): Add addons, buttons, and helper content to inputs.
 - **Search Input** ([search-input](references/forms.md#search-input)): A search box with a clear button that empties on Escape.
 - **Password Input** ([password-input](references/forms.md#password-input)): A password field with a button that shows and hides what was typed.
 - **Textarea** ([textarea](references/forms.md#textarea)): Displays a form textarea or a component that looks like a textarea.
 - **Number Input** ([number-input](references/forms.md#number-input)): A number box with minus and plus buttons, keyboard stepping and an optional unit.
 - **Select** ([select](references/forms.md#select)): Displays a list of options for the user to pick from—triggered by a button.
-- **Native Select** ([native-select](references/forms.md#native-select)): A styled native HTML select element with consistent design system integration.
+- **Native Select** ([native-select](references/forms.md#native-select)): The browser’s own select, styled like the kit.
 - **Combobox** ([combobox](references/forms.md#combobox)): Autocomplete input with a list of suggestions.
 - **Checkbox** ([checkbox](references/forms.md#checkbox)): A control that allows the user to toggle between checked and not checked.
 - **Radio Group** ([radio-group](references/forms.md#radio-group)): A set of checkable buttons—known as radio buttons—where no more than one of the buttons can be checked at a time.
 - **Switch** ([switch](references/forms.md#switch)): A control that allows the user to toggle between checked and not checked.
 - **Slider** ([slider](references/forms.md#slider)): An input where the user selects a value from within a given range.
-- **Input OTP** ([input-otp](references/forms.md#input-otp)): Accessible one-time password component with copy-paste functionality.
+- **Input OTP** ([input-otp](references/forms.md#input-otp)): One box per character for a code, with paste.
 - **Segmented** ([segmented](references/forms.md#segmented)): A 2- to 5-way choice drawn as one control, with the chosen option raised.
 - **Tag Input** ([tag-input](references/forms.md#tag-input)): A text box that turns what is typed into removable tags.
 - **Hotkey Input** ([hotkey-input](references/forms.md#hotkey-input)): Records a keyboard shortcut and shows it as keycaps.
@@ -247,7 +247,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Badge** ([badge](references/data-display.md#badge)): A small label for a status, a count or a tag.
 - **Avatar** ([avatar](references/data-display.md#avatar)): An image element with a fallback for representing the user.
 - **Typography** ([typography](references/data-display.md#typography)): Styles for headings, body text, lists, quotes, tables and code.
-- **Empty** ([empty](references/data-display.md#empty)): Use the Empty component to display an empty state.
+- **Empty** ([empty](references/data-display.md#empty)): What a list or panel shows when there’s nothing in it yet.
 - **Skeleton** ([skeleton](references/data-display.md#skeleton)): Use to show a placeholder while content is loading.
 - **Chart** ([chart](references/data-display.md#chart)): Charts built on Recharts, styled by the kit.
 - **Description List** ([description-list](references/data-display.md#description-list)): Label and value pairs, such as the details of a session, a machine or a release.
@@ -289,7 +289,7 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Tooltip** ([tooltip](references/overlays.md#tooltip)): A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.
 - **Dropdown Menu** ([dropdown-menu](references/overlays.md#dropdown-menu)): A list of actions or options that opens from a button.
 - **Context Menu** ([context-menu](references/overlays.md#context-menu)): The actions for what’s under the pointer, opened with a right-click or a long press.
-- **Menubar** ([menubar](references/overlays.md#menubar)): A visually persistent menu common in desktop applications that provides quick access to a consistent set of commands.
+- **Menubar** ([menubar](references/overlays.md#menubar)): A desktop app’s row of window menus.
 - **Command** ([command](references/overlays.md#command)): Command menu for search and quick actions.
 
 ### Navigation and layout

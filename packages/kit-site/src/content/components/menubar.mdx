@@ -1,7 +1,7 @@
 ---
 title: Menubar
-description: A visually persistent menu common in desktop applications that provides quick access to a consistent set of commands.
-descriptionZh: "桌面应用中常见的常驻菜单，快速访问一组固定命令。"
+description: "A desktop app’s row of window menus."
+descriptionZh: "桌面应用顶部的一排窗口菜单。"
 base: base
 component: true
 links:
@@ -53,7 +53,7 @@ import {
 
 ## Handling Selection
 
-Items take `onClick`. Radix's `onSelect` also works, and `event.preventDefault()` in it keeps the menu open.
+Items take `onClick`. `onSelect` also works, for code moved from Radix; call `event.preventDefault()` in it to keep the menu open.
 
 ## Composition
 
