@@ -13,7 +13,7 @@ const TIMING = { quietMs: 250, capMs: 3_000, reloadWaitMs: 10_000 };
 function fakeDriver(quiet: EvaluateOutcome = { value: { quiet: true, waitedMs: 250 } }) {
   const calls: string[] = [];
   const driver = {
-    evaluate: async (_tab: number, code: string) => {
+    evaluateLibrary: async (_tab: number, code: string) => {
       calls.push(code.includes("MutationObserver") ? "quiet" : "evaluate");
       return quiet;
     },
@@ -63,7 +63,7 @@ describe("the wait after an action", () => {
 
   it("measures the page as it is when the quiet script cannot answer", async () => {
     const { driver } = fakeDriver();
-    (driver as unknown as { evaluate: () => Promise<never> }).evaluate = async () => {
+    (driver as unknown as { evaluateLibrary: () => Promise<never> }).evaluateLibrary = async () => {
       throw new Error("busy");
     };
     expect(await waitQuiet(driver, 1, null, TIMING)).toEqual({ reloaded: false });

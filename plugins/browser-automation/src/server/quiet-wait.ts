@@ -76,7 +76,7 @@ export async function waitQuiet(
   if (!(await navigating())) {
     let reloaded = false;
     try {
-      const outcome = await driver.evaluate(
+      const outcome = await driver.evaluateLibrary(
         tabId,
         quietScript({ quietMs: timing.quietMs, capMs: timing.capMs }),
         { timeoutMs: timing.capMs + 2_000 },

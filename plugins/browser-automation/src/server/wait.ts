@@ -45,7 +45,7 @@ export async function waitFor(
     const left = Math.max(0, deadline - deps.now());
     let outcome: EvaluateOutcome;
     try {
-      outcome = await deps.driver.evaluate(tabId, waitScript(condition, Math.min(left, SLICE_MS)), {
+      outcome = await deps.driver.evaluateLibrary(tabId, waitScript(condition, Math.min(left, SLICE_MS)), {
         timeoutMs: Math.min(left, SLICE_MS) + LINK_MARGIN_MS,
       });
     } catch (err) {

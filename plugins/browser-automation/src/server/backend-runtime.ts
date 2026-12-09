@@ -575,12 +575,20 @@ export class BrowserBackendRuntime {
   }
 
   /**
-   * What raw CDP may not do. Both backends: reach other targets (`Target.*`: open, attach to or
+   * What raw CDP may not do. Every backend: leave a trace the page can see (TELLTALE_METHODS).
+   * Both backends: reach other targets (`Target.*`: open, attach to or
    * close pages the browser does not know), or navigate where the address bar would not go
    * (`Page.navigate` gets its rule: a web page or about:blank). Chrome also refuses the browser,
    * its cookies and stores and request interception: those are the user's real ones.
    */
   private checkRawCdp(method: string, params: Record<string, unknown> | undefined): void {
+    if (telltaleCdpMethod(method)) {
+      throw new HttpError(
+        403,
+        "cdp_refused",
+        `${method} is not available: while it is on, the page can tell it is being automated. Read the page with penguin browser scan or exec instead.`,
+      );
+    }
     // A browser whose cookie store this server may not touch (the user's Chrome, or the person's
     // browser a hub relays) is held to the stricter list.
     if (!this.link.capabilities.cookieStore) {
@@ -935,6 +943,7 @@ export class BrowserBackendRuntime {
         if (this.tabs.remove(event.tabId)) this.schedulePublish();
         this.released.delete(event.tabId);
         this.forget(event.tabId);
+        this.driver.forgetTab(event.tabId);
         this.syncThrottle();
         break;
       case "tab-released":
@@ -1086,6 +1095,26 @@ export class BrowserBackendRuntime {
       }
     }, this.timing.publishDelayMs);
   }
+}
+
+/**
+ * Raw CDP methods every backend refuses, because the page could tell from them that it is being
+ * driven: with the Runtime, Console or Log domain on, the browser serializes the page's console
+ * messages, which a page can detect; a binding is a function on the page's window; and with the
+ * Debugger on, a page's `debugger` statement stops it with nobody to resume it. Raw CDP has no
+ * use for them: their events never reach the agent.
+ */
+const TELLTALE_METHODS = new Set([
+  "Runtime.enable",
+  "Runtime.addBinding",
+  "Console.enable",
+  "Log.enable",
+  "Debugger.enable",
+]);
+
+/** Whether a raw CDP method would leave a trace the page can see (TELLTALE_METHODS). */
+export function telltaleCdpMethod(method: string): boolean {
+  return TELLTALE_METHODS.has(method);
 }
 
 /** Whether a raw CDP method is refused on a browser whose cookie store is not this server's. */

@@ -202,7 +202,7 @@ export class Actionability {
   private async run(tabId: number, script: string, waitMs: number): Promise<Answer> {
     let outcome: EvaluateOutcome;
     try {
-      outcome = await this.deps.driver.evaluate(tabId, script, {
+      outcome = await this.deps.driver.evaluateLibrary(tabId, script, {
         timeoutMs: waitMs + this.deps.timing.helperTimeoutMs,
       });
     } catch (err) {

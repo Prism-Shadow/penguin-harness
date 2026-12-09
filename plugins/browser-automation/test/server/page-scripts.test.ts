@@ -11,7 +11,9 @@
  *   truncates to the budget and never makes the page load a shortened address; scripts run
  *   GenericAgent's way; a script's change and a toast that came and went are reported; typing
  *   and a trusted click land; dialogs are answered; a navigation is a reload; a page that
- *   enforces Trusted Types and forbids eval still works; screenshots are taken.
+ *   enforces Trusted Types and forbids eval still works; screenshots are taken; and none of it
+ *   leaves a trace the page could see — no global of ours, no attribute written, no console
+ *   serialization, no user activation from a read.
  */
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -341,6 +343,41 @@ const DIALOGS = `<!doctype html><html><head><title>Dialogs</title></head><body>
 <div id="answer"></div>
 </body></html>`;
 
+/**
+ * A page that watches for automation: the globals it started with, any attribute written into
+ * its DOM, and a console message whose serialization calls a getter one time more than usual —
+ * which happens only while a DevTools client has the Runtime domain on. The list has no id, so the scan
+ * has to name it some other way than by writing one.
+ */
+const FOOTPRINT = `<!doctype html><html><head><title>Footprint</title></head><body>
+<h1>Footprint</h1>
+<input id="field" name="field">
+<button id="press" onclick="document.getElementById('out').textContent = 'Pressed with ' + document.getElementById('field').value">Press</button>
+<div id="out"></div>
+<section><ul>
+${Array.from(
+  { length: 12 },
+  (_, i) =>
+    `  <li class="row"><b>Row ${i}</b> <span>${"some words to make the row long enough to fold ".repeat(5)}</span></li>`,
+).join("\n")}
+</ul></section>
+<script>
+  window.__footprint = { baseline: Object.getOwnPropertyNames(window), trapped: [], written: [] };
+  // Blink reads a logged error's name once to word the console message; a DevTools client with
+  // the Runtime domain on has it read again to describe the error to the client.
+  setInterval(() => {
+    let reads = 0;
+    const error = new Error('probe');
+    Object.defineProperty(error, 'name', { configurable: true, get() { reads++; return 'Error'; } });
+    console.debug(error);
+    if (reads > 1) __footprint.trapped.push(reads);
+  }, 20);
+  new MutationObserver((records) => {
+    for (const r of records) __footprint.written.push(r.target.localName + '[' + r.attributeName + ']');
+  }).observe(document.documentElement, { attributes: true, subtree: true });
+</script>
+</body></html>`;
+
 /** Images whose addresses the scan shortens: a long file name, and a data: URL. */
 const IMAGES = `<!doctype html><html><head><title>Images</title></head><body><main>
 <h1>Pictures</h1>
@@ -461,6 +498,7 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
       if (req.url === "/actionable") return res.end(ACTIONABLE);
       if (req.url === "/deep") return res.end(DEEP);
       if (req.url === "/late") return res.end(LATE);
+      if (req.url === "/footprint") return res.end(FOOTPRINT);
       if (req.url === "/strict") {
         // No script of its own, no eval, and Trusted Types enforced with no policy allowed.
         res.setHeader(
@@ -482,11 +520,12 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
         "--no-sandbox",
         "--disable-gpu",
         "--no-first-run",
-        // A fresh profile otherwise asks the desktop keyring for its cookie key, and where the
-        // keyring does not answer (a headless Linux box), every network request waits on it.
-        "--password-store=basic",
         "--window-size=1280,800",
         "--remote-debugging-port=0",
+        // Cookies are encrypted with a key from the desktop's keyring, asked for over D-Bus on
+        // the first HTTP request: on a machine whose session bus has no keyring that answers
+        // (a server, a CI runner), the request — and every command behind it — waits forever.
+        "--password-store=basic",
         `--user-data-dir=${profileDir}`,
         "about:blank",
       ],
@@ -746,6 +785,68 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
       "document.getElementById('out').textContent = 'Changed on the strict page'; return 1",
     );
     expect(changed.diff?.topChange).toContain("Changed on the strict page");
+  }, 60_000);
+
+  it("leaves no trace the page can see: no globals, no attributes, no console serialization", async () => {
+    await actions.navigate(TAB, `${origin}/footprint`);
+    // Read without a user gesture, so the reading itself activates nothing.
+    const seen = async () => {
+      const outcome = await driver.evaluateMain(
+        TAB,
+        `const f = window.__footprint;
+const before = new Set(f.baseline);
+return JSON.stringify({
+  added: Object.getOwnPropertyNames(window).filter((n) => !before.has(n) && n !== '__footprint'),
+  trapped: f.trapped.length,
+  written: f.written,
+  activated: navigator.userActivation.hasBeenActive,
+  out: document.getElementById('out').textContent,
+});`,
+        { userGesture: false },
+      );
+      expect("value" in outcome).toBe(true);
+      return JSON.parse((outcome as { value: string }).value) as {
+        added: string[];
+        trapped: number;
+        written: string[];
+        activated: boolean;
+        out: string;
+      };
+    };
+
+    // Reading the page: twice over (the second scan runs in the world the first one made).
+    const scan = await actions.scan(TAB, {});
+    expect(scan.content).toMatch(/\[FAKE ELEMENT\] 9 more items hidden, selector: "([^"]+)"/);
+    const selector = /selector: "([^"]+)"/.exec(scan.content)![1]!;
+    await actions.scan(TAB, { textOnly: true });
+    expect(await seen()).toEqual({ added: [], trapped: 0, written: [], activated: false, out: "" });
+
+    // Acting on it: trusted typing and a click, each measured by the monitor.
+    expect((await actions.type(TAB, { text: "quietly", selector: "#field" })).status).toBe(
+      "success",
+    );
+    const pressed = await actions.click(TAB, { selector: "#press" });
+    expect(pressed.diff?.topChange).toContain("Pressed with quietly");
+    // The agent's own script: its declarations stay inside it, and the list's selector, named
+    // without touching the page, finds every row.
+    const exec = await actions.exec(
+      TAB,
+      `var leaked = 1;\nfunction leakedFn() {}\ndocument.querySelectorAll(${JSON.stringify(selector)}).length`,
+    );
+    expect(exec.value).toBe(12);
+    const after = await seen();
+    expect(after).toMatchObject({
+      added: [],
+      trapped: 0,
+      written: [],
+      out: "Pressed with quietly",
+    });
+
+    // The trap is live: an enabled Runtime domain springs it.
+    await driver.cdp(TAB, "Runtime.enable");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await driver.cdp(TAB, "Runtime.disable");
+    expect((await seen()).trapped).toBeGreaterThan(0);
   }, 60_000);
 
   it("takes screenshots", async () => {
