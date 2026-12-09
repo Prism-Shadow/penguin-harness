@@ -1,7 +1,7 @@
 ---
 title: Prompt Input
-description: The composer a person writes to the agent in, with attachments, a toolbar and a send button that turns into stop.
-descriptionZh: "人向 Agent 写消息的输入区，带附件、工具栏和会变成停止按钮的发送按钮。"
+description: A message field with attachments, a toolbar and a send button that turns into a stop button.
+descriptionZh: "给 Agent 发消息的输入框，带附件和工具栏；生成时发送按钮变为停止按钮。"
 base: base
 component: true
 ---
@@ -101,7 +101,7 @@ Pass `PromptInputSubmit` the `status` from the AI SDK's `useChat`. While `submit
 
 ### Select
 
-`PromptInputSelect` is a [Select](/docs/components/select) for the toolbar, such as for the agent's mode. `globalDrop` accepts files dropped anywhere on the page.
+`PromptInputSelect` is a [Select](/docs/components/select) for the toolbar, such as for the agent's mode. This demo also sets `globalDrop`, so a file dropped anywhere on the page is attached.
 
 <ComponentPreview
   name="prompt-input-select"
@@ -175,13 +175,15 @@ An `InputGroupButton`, `variant="ghost"`. Its size is `icon-sm` when its only ch
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `status` | `"idle" \| "recording" \| "waiting"` | `"idle"` | Where the dictation is. Only `idle` can be `disabled`. |
-| `variant` / `size` | | `"ghost"` (`"secondary"` while recording) / `"icon-sm"` | Yours win. |
+| `variant` / `size` | Button variant / InputGroupButton size | `"ghost"` (`"secondary"` while recording) / `"icon-sm"` | Override the defaults, also while recording. |
 
 ### PromptInputSelect, PromptInputSelectTrigger, PromptInputSelectContent, PromptInputSelectItem, PromptInputSelectValue
 
 The [Select](/docs/components/select) parts, with a small trigger that matches the toolbar.
 
 ### PromptInputMicrophoneMeter
+
+With reduced motion it says "Sound detected" or "Quiet" in place of bars.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |

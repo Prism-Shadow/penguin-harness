@@ -11,7 +11,7 @@ component: true
   previewClassName="h-auto"
 />
 
-`Tool` is one call the agent makes, such as running a command. It is a [Trace](/docs/components/trace) line that expands to the input and the result. Its icon follows `state`, which takes the AI SDK's tool states, and screen readers announce it.
+`Tool` is a [Trace](/docs/components/trace) line that expands to a call's input and result. Set `state` to the AI SDK tool state; the icon shows it and screen readers announce it.
 
 ## Installation
 
@@ -104,7 +104,7 @@ export function ToolPartView({ part }: { part: ToolPart }) {
 
 ### Approval
 
-A call in `approval-requested` waits for a person. Put a [Confirmation](/docs/components/confirmation) under it, outside `ToolContent`, so it shows even when the line is closed.
+A call in `approval-requested` waits for a person. Put a [Confirmation](/docs/components/confirmation) under it, outside `ToolContent`, so it shows even when the line is closed. Pass `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses` to `useChat` so the chat continues once every approval has an answer.
 
 <ComponentPreview
   name="tool-approval"

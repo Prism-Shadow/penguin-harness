@@ -197,9 +197,9 @@ import { SearchInput } from "@prismshadow/penguin-kit"
 <SearchInput placeholder="Search sessions…" onValueChange={(query) => console.log(query)} />
 ```
 
-Use it to filter what is already on screen. It has no visible label, so pass an `aria-label`; the default is "Search".
+Use it to filter what is already on screen. It has no visible label. Screen readers call it "Search" unless you pass an `aria-label`.
 
-Escape clears the text. Only in an empty box does it close the dialog or popover around it. A `ref` reaches the `<input>`.
+With text in the box, Escape only clears it; the dialog or popover around it stays open until the next press. Its `ref` points at the `<input>`.
 
 For other addons, such as a result count, build it from an [`InputGroup`](forms.md#input-group).
 
@@ -700,7 +700,7 @@ import { TagInput } from "@prismshadow/penguin-kit"
 <TagInput defaultValue={["frontend", "kit"]} placeholder="Add a label…" />
 ```
 
-Enter, a comma or Tab adds a tag; Backspace in an empty box removes the last one. A pasted list splits on commas and new lines. A duplicate, or a tag `validate` refuses, stays in the box to be fixed.
+Enter, a comma or Tab adds what is typed as a tag; in an empty box Tab moves focus as usual, and Backspace removes the last tag. A pasted list splits on commas and new lines. A duplicate, or a tag that `validate` refuses, stays in the box to be fixed.
 
 `id`, `aria-*`, `placeholder` and `name` go to the text box, so `FieldLabel htmlFor` works; with `name`, each tag is sent as its own form value. To pick from a known list, use a [multiple Combobox](forms.md#combobox).
 
@@ -859,7 +859,7 @@ ColorPicker
 
 ## Rating
 
-A row of stars for a one-to-five score.
+A row of stars for a score, five by default.
 
 - Exports: `Rating`, `ratingVariants`
 - Full page, every example's source inline: `/docs/components/rating.md` on the kit site

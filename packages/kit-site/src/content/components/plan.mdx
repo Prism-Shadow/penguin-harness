@@ -11,7 +11,7 @@ component: true
   previewClassName="h-auto"
 />
 
-`Plan` is built on [Trace](/docs/components/trace) and starts open, since people read a plan before it runs. Each step is pending, running, done or failed.
+`Plan` is a [Trace](/docs/components/trace) line that starts open. Each step's `status` is `pending`, `running`, `done` or `error`.
 
 ## Installation
 
@@ -59,7 +59,6 @@ Plan
 │   ├── PlanTitle
 │   ├── PlanProgress (or PlanDescription)
 │   └── PlanAction
-│       └── PlanTrigger
 ├── PlanContent
 │   ├── PlanDescription
 │   └── PlanSteps
@@ -74,8 +73,6 @@ Code written for AI SDK Elements works as is: every part keeps its name and prop
 
 - The whole `PlanHeader` opens and closes the plan, so `PlanTrigger` inside it draws no chevron button of its own.
 - `PlanAction` is drawn after the line, not inside it. Put it directly in `PlanHeader`.
-
-`PlanDescription` in the header is a short fact after the title, such as "2 of 4 done"; in `PlanContent` it is a paragraph above the steps.
 
 ## Examples
 
@@ -115,7 +112,7 @@ The same plan, written with [Trace](/docs/components/trace) parts.
 
 ### Plan
 
-A `TraceCollapsible`, `defaultOpen` true.
+A `TraceCollapsible` that starts open.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -148,8 +145,12 @@ A row of controls after the line, and a row under the plan.
 
 ### PlanTrigger
 
-Inside `PlanHeader`, renders its children only. On its own, it is the line, a short form of `PlanHeader`.
+Use it on its own as a shorter `PlanHeader`. Inside `PlanHeader` it only renders its children.
 
-### PlanTitle, PlanContent, PlanDescription, PlanSteps, PlanStepTitle
+### PlanDescription
 
-The title, the body, the description, the list of steps and a step's title. `PlanSteps` animates steps as they are added, removed or reordered; give each `PlanStep` a stable `key`.
+In `PlanHeader`, a short fact after the title, such as "2 of 4 done". In `PlanContent`, a paragraph above the steps.
+
+### PlanTitle, PlanContent, PlanSteps, PlanStepTitle
+
+The title, the body, the list of steps and a step's title. `PlanSteps` animates steps as they are added, removed or reordered; give each `PlanStep` a stable `key`.

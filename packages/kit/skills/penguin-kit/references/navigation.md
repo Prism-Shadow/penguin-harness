@@ -400,7 +400,7 @@ SidebarProvider
 └── SidebarTrigger
 ```
 
-The examples below use these parts, all named exports of the kit:
+The examples below import these parts:
 
 ```tsx
 import {
@@ -715,5 +715,7 @@ export function FallbackOrder() {
   )
 }
 ```
+
+`value` is the item ids in order. Render the items from it, and set it again from `onValueChange`. Name the list with `aria-label`.
 
 Screen readers use `SortableItemLabel` to name the item, such as "Drag to reorder: Claude Opus".

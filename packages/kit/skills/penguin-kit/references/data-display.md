@@ -439,11 +439,11 @@ import {
 
 `Typography` applies the styles on this page to the plain HTML inside it. A class on a child still wins, and kit components keep their own look. [Markdown](content.md#markdown) renders into it.
 
-Use `size="sm"` for a chat message. Blockquotes are not italic, since Chinese has no italic.
+Use `size="sm"` for a chat message.
 
 #### Heading and Text
 
-`Heading` renders an `h1` to `h6`. `Text` renders a `p` as `default`, `lead`, `large`, `small`, `muted` or `caption`. Both take `render` to use another element; a heading keeps its level for screen readers.
+`Heading` renders an `h1` to `h6`. `Text` renders a `p`; its `variant` is `default`, `lead`, `large`, `small`, `muted` or `caption`. Both take `render` to use another element; a heading keeps its level for screen readers.
 
 ## Empty
 
@@ -1008,6 +1008,13 @@ Timeline
         │   ├── TimelineTitle
         │   └── TimelineTime
         └── TimelineDescription
+
+TimelineLanes
+└── TimelineLane
+    ├── TimelineLaneLabel
+    └── TimelineLaneTrack
+        ├── TimelineBar
+        └── TimelineTick
 ```
 
 An empty `TimelineIndicator` draws a dot.

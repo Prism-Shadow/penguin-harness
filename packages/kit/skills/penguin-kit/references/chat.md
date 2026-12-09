@@ -222,7 +222,7 @@ BubbleGroup
 
 ## Prompt Input
 
-The composer a person writes to the agent in, with attachments, a toolbar and a send button that turns into stop.
+A message field with attachments, a toolbar and a send button that turns into a stop button.
 
 - Exports: `PromptInput`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
 - Types: `PromptInputFile`, `PromptInputMessage`, `PromptInputStatus`, `PromptInputSpeechStatus`
@@ -683,7 +683,6 @@ Plan
 │   ├── PlanTitle
 │   ├── PlanProgress (or PlanDescription)
 │   └── PlanAction
-│       └── PlanTrigger
 ├── PlanContent
 │   ├── PlanDescription
 │   └── PlanSteps
@@ -871,7 +870,7 @@ Marker
 
 ## Suggestions
 
-A row of follow-ups the person can send with one press.
+A row of prompts the person can send with one press.
 
 - Exports: `Suggestions`, `Suggestion`
 - Full page, every example's source inline: `/docs/components/suggestions.md` on the kit site

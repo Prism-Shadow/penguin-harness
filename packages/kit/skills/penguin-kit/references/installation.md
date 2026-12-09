@@ -2,7 +2,7 @@
 
 # Installation
 
-Add the kit to a React app: the package, the style sheet, one class and one provider.
+Add the kit to a React app with Tailwind CSS v4.
 
 The kit is a package you import, so there is no CLI step. You need React 19, Tailwind CSS v4 and a bundler that compiles TypeScript in `node_modules`. Vite does this out of the box.
 
@@ -87,8 +87,8 @@ Dark mode follows a `dark` class on `<html>`, as in shadcn/ui.
 Mount these once, at the root:
 
 - `KitProvider` sets the language of the kit's built-in text, such as "Close". The default is English. See [i18n](i18n.md).
-- `TooltipProvider` lets the next tooltip open without waiting again.
-- `` shows the toasts `toast()` adds. Put it inside `KitProvider`.
+- `TooltipProvider` shares one delay: once a tooltip is open, the next one opens at once.
+- `` shows the toasts `toast()` adds. Put it inside `KitProvider`, or its labels stay English.
 
 ```tsx fragment title="src/main.tsx"
 import * as React from "react"

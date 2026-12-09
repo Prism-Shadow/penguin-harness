@@ -315,6 +315,8 @@ import {
 </Popover>
 ```
 
+Name every popover: use a `PopoverTitle`, or an `aria-label` on `PopoverContent` when there is no visible title.
+
 ### Composition
 
 Use the following composition to build a `Popover`:
@@ -327,9 +329,7 @@ Popover
 
 ### Initial Focus
 
-**This differs from shadcn/ui.** A popover that holds a `Calendar` opens with focus on the selected day, or today, so the arrow keys work at once. Other popovers focus their first control. Pass `initialFocus` a ref to choose, or `false` to keep focus on the trigger.
-
-Name every popover: use a `PopoverTitle`, or an `aria-label` on `PopoverContent` when there is no visible title.
+**This differs from shadcn/ui.** A popover that holds a `Calendar` opens with focus on the selected day, or today, so the arrow keys work at once. Other popovers focus their first control. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
 
 ## Hover Card
 

@@ -100,7 +100,7 @@ import { ToggleGroup, ToggleGroupItem } from "@prismshadow/penguin-kit"
 </ToggleGroup>
 ```
 
-One item is pressed at a time. Add `multiple` to allow several. The value is always an array; there is no Radix `type` prop.
+At most one item is pressed at a time. Add `multiple` to allow several. The value is always an array; there is no Radix `type` prop.
 
 ```tsx
 <ToggleGroup multiple defaultValue={["bold", "italic"]}>

@@ -1,7 +1,7 @@
 ---
 title: Subagent Chip
 description: The row a spawned subagent leaves in its parent's conversation, with its status.
-descriptionZh: "派生的子 Agent 在父对话中留下的一行，带其状态。"
+descriptionZh: "子 Agent 在父对话里的一行，显示它的运行状态。"
 base: base
 component: true
 ---
@@ -13,7 +13,7 @@ component: true
 
 Pressing the chip opens the subagent's own conversation. The short tag tells two runs of the same agent apart.
 
-Set `status="waiting"` while an approval waits anywhere under the subagent. The chip then shows a warning dot, so the request is easy to find.
+Set `status="waiting"` while an approval waits anywhere under the subagent. The chip shows a warning dot.
 
 ## Installation
 
@@ -80,7 +80,7 @@ A `button` by default; `render={<a href="…" />}` for a link.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `status` | `"running" \| "waiting" \| "done" \| "error"` | `"done"` | The child's status. |
+| `status` | `"running" \| "waiting" \| "done" \| "error"` | `"done"` | The subagent's status. |
 | `render` | `ReactElement \| function` | - | Render as a different element. |
 
 ### SubagentChipAvatar
@@ -89,8 +89,8 @@ An [Avatar](/docs/components/avatar), an emoji or an icon.
 
 ### SubagentChipName, SubagentChipDescription
 
-One line each. Long text truncates.
+The agent's name, and what it is doing now. One line each; long text truncates.
 
 ### SubagentChipTag
 
-A short id in the code face.
+A short id in monospace.

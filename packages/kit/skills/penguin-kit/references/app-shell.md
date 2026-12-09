@@ -69,7 +69,7 @@ SidebarProvider
 
 ## Title Bar
 
-The desktop window's title bar, a drag region with the app's controls and, where the system draws none, minimize, maximize and close.
+A desktop window's own title bar, which drags the window and holds the app's controls.
 
 - Exports: `TitleBar`, `TitleBarTitle`, `TitleBarControls`, `TitleBarControl`, `titleBarControlVariants`
 - Types: `TitleBarPlatform`, `TitleBarAction`
@@ -161,7 +161,7 @@ PageHeader
 
 ## Section
 
-A titled run of content on a page, ruled off under its title instead of drawn as a box.
+A titled part of a page, with a rule under its title instead of a box around it.
 
 - Exports: `Section`, `SectionHeader`, `SectionTitle`, `SectionDescription`, `SectionAction`, `SectionContent`
 - Full page, every example's source inline: `/docs/components/section.md` on the kit site

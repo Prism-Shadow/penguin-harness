@@ -19,7 +19,7 @@ Use `Trace` for the steps an agent takes, like calling a tool, running a subagen
 
 ## Built with Trace
 
-Reasoning, sources, tool calls and commits are all built from `Trace` parts, as the examples below show.
+[Plan](/docs/components/plan), [Reasoning](/docs/components/reasoning), [Tool](/docs/components/tool) and [Subagent Chip](/docs/components/subagent-chip) are built from `Trace` parts, and so are the patterns below.
 
 ## Installation
 
@@ -113,7 +113,7 @@ Trace
 - Rows that expand, link out, or open a dialog, sheet, drawer or popover
 - `running`, `error` and `pending` states, with a shimmer while running
 - Nested rows, so a summary expands into steps and a step into its output
-- Renders reasoning, tool calls and sources from your own message parts
+- Works with reasoning, tool and source parts from your messages
 - Keyboard and screen reader support from the trigger that wraps each row
 - Customizable styling through the `className` prop on every part
 
@@ -290,7 +290,7 @@ Three levels: the turn, a summary, and the rows. Text between steps sits between
 
 ## Reasoning
 
-Render a reasoning part of your own message. The row is a `TraceLine` until the first text arrives. The demo replays a scripted turn. See [Open State](#open-state).
+Render a reasoning part of your own message. The row is a `TraceLine` until the first text arrives. See [Open State](#open-state).
 
 <ComponentPreview
   name="trace-thinking"
@@ -299,7 +299,7 @@ Render a reasoning part of your own message. The row is a `TraceLine` until the 
 
 ## Tool
 
-Render each tool call of your message as a row: a `TraceLine` with `status="running"` while it runs, then a row that expands to its output, with `status="error"` if it failed. The demo replays a scripted turn.
+Render each tool call of your message as a row. See [Tool](/docs/components/tool) for the states.
 
 <ComponentPreview
   name="trace-tool-calls"
@@ -321,12 +321,16 @@ The AI Elements patterns, each built from `Trace` parts.
 
 ### Chain of Thought
 
+A summary that expands into the steps behind it.
+
 <ComponentPreview
   name="chain-of-thought-basic"
   previewClassName="h-auto"
 />
 
 ### Sources
+
+The sources the agent used, under one line.
 
 <ComponentPreview
   name="sources-basic"
@@ -335,6 +339,8 @@ The AI Elements patterns, each built from `Trace` parts.
 
 ### Inline Citation
 
+A source cited inside the reply's text.
+
 <ComponentPreview
   name="inline-citation-demo"
   previewClassName="h-auto"
@@ -342,12 +348,16 @@ The AI Elements patterns, each built from `Trace` parts.
 
 ### Task
 
+The steps the agent takes, as it takes them.
+
 <ComponentPreview
   name="task-basic"
   previewClassName="h-auto"
 />
 
 ### Queue
+
+The agent's todo list, split into what is left and what is done.
 
 <ComponentPreview
   name="queue-basic"
@@ -361,6 +371,8 @@ The AI Elements patterns, each built from `Trace` parts.
 
 ### Terminal
 
+A command the agent runs, with its output as it streams.
+
 <ComponentPreview
   name="terminal-basic"
   previewClassName="h-auto"
@@ -373,6 +385,8 @@ The AI Elements patterns, each built from `Trace` parts.
 
 ### Test Results
 
+A test run, with its suites and failures.
+
 <ComponentPreview
   name="test-results-basic"
   previewClassName="h-auto"
@@ -384,6 +398,8 @@ The AI Elements patterns, each built from `Trace` parts.
 />
 
 ### Stack Trace
+
+A failed call and its stack frames.
 
 <ComponentPreview
   name="stack-trace-basic"

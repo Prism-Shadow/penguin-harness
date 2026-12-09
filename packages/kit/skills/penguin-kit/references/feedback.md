@@ -121,11 +121,7 @@ import { UsageBar, UsageBarLegend, UsageBarTrack } from "@prismshadow/penguin-ki
 </UsageBar>
 ```
 
-Use it to show what a total is made of, such as storage by kind or a context window by source. For how far one task has come, use [`Progress`](feedback.md#progress).
-
-`max` is what the whole track stands for, such as a quota; leave it out and the parts fill the track. A tiny part still shows as a sliver, and a part of zero is left out.
-
-Screen readers read the legend, or `label` and each part when there is none.
+Leave out `max` and the parts fill the track. A tiny part still shows as a sliver; a part of zero is left out. Screen readers read the legend; without one, they read `label` and each part.
 
 ### Composition
 
@@ -165,7 +161,7 @@ A succinct message that is displayed temporarily.
 
 ### Usage
 
-Mount one `` near the root, inside `KitProvider`:
+Mount one `` near the root, inside `KitProvider` so its strings follow the app's language:
 
 ```tsx title="app.tsx"
 import { KitProvider, Toaster } from "@prismshadow/penguin-kit"
@@ -195,9 +191,9 @@ toast.add({
 
 ### Long Text
 
-**This differs from shadcn/ui.** A title stops at 3 lines and a description at 4, and the action gets its own row under the text. Keep toast text short; put long detail behind an action, such as "Details" opening a dialog.
+**This differs from shadcn/ui.** A title stops at 3 lines and a description at 4. Keep toast text short and put long detail behind an action, such as "Details" opening a dialog.
 
-The action closes its toast, so the dialog has no trigger to return focus to. Pass `finalFocus` to `DialogContent`, as here.
+The action closes its toast, so the dialog has nothing to return focus to. Pass `finalFocus` to `DialogContent` with a ref to the button that raised the toast, or focus falls back to the page.
 
 ## Status
 
@@ -217,7 +213,7 @@ import { Status } from "@prismshadow/penguin-kit"
 <Status status="error">Failed to start</Status>
 ```
 
-Without children, it shows the kit's word for the state, such as "Failed". See [i18n](i18n.md) to change the words.
+Without children, it shows a default word for the state, such as "Failed", in the app's language. See [i18n](i18n.md) to change the words.
 
 ### Composition
 

@@ -20,7 +20,7 @@ Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base
 |---|---|
 | `` (also context menu and menubar items, checkbox and radio items) | Runs when the item is activated by pointer, Enter or Space. `event.preventDefault()` keeps the menu open, as in Radix. Base UI's `onClick` works too. |
 | `…` | `CommandDialog` renders its own `Command` root. Wrapping the children in `` also works, when you need `filter`, `shouldFilter` or `loop`. |
-| `toast("Saved", { description, duration, action: { label, onClick } })` | Sonner's options are accepted: `duration` maps to `timeout`, `action` to `actionProps`. |
+| `toast("Saved", { description, duration, action: { label, onClick } })` | Sonner's options are accepted. |
 | `toast.promise(p, { loading, success })` | `error` is optional; a rejection shows a generic error in the current language. |
 | `toast.message`, `toast.custom`, `toast.dismiss(id?)` | Supported. |
 | `` | Supported, plus `duration`; `richColors` is not. [Toast](feedback.md#toast) lists the other Sonner options and what to use instead. |
@@ -32,9 +32,9 @@ Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base
 | `<a href="/x">Docs</a>` | `}>Docs` | Base UI composes through `render`. Every trigger and button takes it: `}>Open`. |
 | `` | `` | Base UI's name. The kit waits 500 ms by default. |
 | `` | `` | Opens the list below the trigger instead of over it. |
-| `` with `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI passes `string \| null`, where `null` means nothing is selected. With `items` and no `defaultValue`, type the parameter yourself. |
+| `` with `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI passes `string \| null`, where `null` means nothing is selected. With `items` and no `defaultValue`, annotate it: `(value: string \| null) => …`. |
 | ` e.preventDefault()}>` | ` { if (details.reason === "escape-key") details.cancel() }}>` | Every close goes through `onOpenChange` with a `reason`. For `onInteractOutside`, check `"outside-press"`. |
-| `` | `` | No `type` or `collapsible`: one item opens at a time, and a click closes it. The value is always an array. |
+| `` | `` | No `type` or `collapsible`: one item opens at a time, and clicking an open item closes it. The value is always an array. |
 | `` | `` | Several items open at once. |
 | `` | `` | One item at a time by default; add `multiple` for several. The value is always an array. |
 | `` with `useState([50])` | `onValueChange={(value) => setValue(Array.isArray(value) ? [...value] : [value])}` | Base UI passes `number \| readonly number[]`. |
