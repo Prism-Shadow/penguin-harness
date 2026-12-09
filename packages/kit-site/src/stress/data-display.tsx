@@ -7,13 +7,17 @@ import {
   DescriptionListTerm,
   MetaLine,
   MetaLineItem,
+  type RunStatus,
+  Status,
+  StatusDot,
+  StatusIcon,
 } from "@prismshadow/penguin-kit"
 
 import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from "../site/stress"
 
 export const meta: StressMeta = {
   title: { en: "Data display", zh: "数据展示" },
-  covers: ["description-list", "meta-line"],
+  covers: ["description-list", "meta-line", "status"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -146,11 +150,57 @@ function MetaLineSection() {
   )
 }
 
+
+/* MARK: Status */
+
+const STATUSES: RunStatus[] = ["running", "pending", "success", "warning", "error", "stopped", "idle"]
+
+const stCopy = {
+  normal: {
+    en: { title: "Status", custom: "Waiting for approval", machine: "build-box-02" },
+    zh: { title: "状态", custom: "等待批准", machine: "build-box-02" },
+  },
+  worst: {
+    en: { title: "Status", custom: `Waiting for ${EMAIL} to approve the command on ${LONG_MACHINE}`, machine: LONG_MACHINE },
+    zh: { title: "状态", custom: `等待 ${EMAIL} 批准在 ${LONG_MACHINE} 上运行的命令`, machine: LONG_MACHINE },
+  },
+}
+
+function StatusSection() {
+  const { pick } = useStress()
+  const c = pick(stCopy.normal, stCopy.worst)
+  return (
+    <Section id="status" title={c.title}>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <div className="flex flex-col gap-2">
+          {STATUSES.map((s) => (
+            <Status key={s} status={s} />
+          ))}
+        </div>
+        <div className="flex flex-col gap-2">
+          {STATUSES.map((s) => (
+            <Status key={s} status={s} variant="dot" />
+          ))}
+        </div>
+        <div className="flex min-w-0 flex-col gap-3">
+          <Status status="pending">{c.custom}</Status>
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            <StatusIcon status="running" />
+            <span className="min-w-0 truncate">{c.machine}</span>
+            <StatusDot status="success" aria-label={c.custom} className="ms-auto" />
+          </div>
+        </div>
+      </div>
+    </Section>
+  )
+}
+
 export default function DataDisplayStress() {
   return (
     <StressPage name="data-display" meta={meta}>
       <DescriptionListSection />
       <MetaLineSection />
+      <StatusSection />
     </StressPage>
   )
 }

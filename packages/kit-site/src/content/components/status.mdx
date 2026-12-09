@@ -1,0 +1,95 @@
+---
+title: Status
+titleZh: 状态
+description: A state as an icon and a word, a dot, or an icon alone.
+base: base
+component: true
+---
+
+<ComponentPreview name="status-demo" />
+
+`Status` shows a state as a mark and a word. The mark carries the color and the word stays in the line's muted ink, so a column of statuses reads as words with a colored mark, not as colored text.
+
+Every state has its own shape, so the states part without color: a spinner while it runs, an hourglass while it waits for someone, a check once it is done, a triangle when it needs attention, an octagon when it failed, a square when it was stopped and a dashed circle before it starts. Running work stays quiet: its spinner is muted, and color goes to the states that need a person or have settled.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import { Status } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Status status="error">Failed to start</Status>
+```
+
+Without children, the status says itself in the kit's own words ("Failed", "失败"), set by [`KitProvider`](/docs/i18n).
+
+## Composition
+
+```text
+Status
+├── StatusIcon | StatusDot
+└── StatusLabel
+```
+
+A `Status` with no element children renders its mark and its label for you. Pass the parts to arrange them yourself; they take the status from the `Status` around them.
+
+<ComponentPreview name="status-compose" />
+
+## Dot
+
+Use `variant="dot"` for a quieter mark, as in a list of machines. A dot pulses while its status is `running`. `StatusDot` alone is a notification mark, such as an unread reply; give it an `aria-label` when nothing beside it says what it means.
+
+<ComponentPreview name="status-dot" />
+
+## Icon beside a label
+
+Beside text that already says the state, `StatusIcon` is decoration and hidden from screen readers.
+
+<ComponentPreview name="status-icon" />
+
+## Icon alone
+
+An icon with no word beside it needs a name: pass `aria-label` and it becomes an image that names itself. Add a tooltip so sighted people can read it too.
+
+<ComponentPreview name="status-alone" />
+
+## API Reference
+
+`RunStatus` is `"running" | "pending" | "success" | "warning" | "error" | "stopped" | "idle"`.
+
+### Status
+
+| Prop        | Type                | Default  | Description                                                   |
+| ----------- | ------------------- | -------- | ------------------------------------------------------------- |
+| `status`    | `RunStatus`         | `"idle"` | The state to show.                                            |
+| `variant`   | `"icon" \| "dot"`   | `"icon"` | The mark it renders when it has no element children.          |
+| `children`  | `ReactNode`         | -        | A string replaces the word; elements replace mark and word.   |
+| `className` | `string`            | -        | Additional classes to apply to the status.                    |
+
+### StatusIcon
+
+| Prop         | Type        | Default | Description                                                         |
+| ------------ | ----------- | ------- | ------------------------------------------------------------------- |
+| `status`     | `RunStatus` | -       | The state. Defaults to the surrounding `Status`'s, else `"idle"`.   |
+| `aria-label` | `string`    | -       | Names the icon. Without it the icon is hidden from assistive tech.  |
+| `className`  | `string`    | -       | Additional classes to apply to the icon.                            |
+
+### StatusDot
+
+| Prop         | Type        | Default | Description                                                         |
+| ------------ | ----------- | ------- | ------------------------------------------------------------------- |
+| `status`     | `RunStatus` | -       | The state. Defaults to the surrounding `Status`'s, else `"idle"`.   |
+| `aria-label` | `string`    | -       | Names the dot. Without it the dot is hidden from assistive tech.    |
+| `className`  | `string`    | -       | Additional classes to apply to the dot.                             |
+
+### StatusLabel
+
+| Prop        | Type        | Default | Description                                         |
+| ----------- | ----------- | ------- | --------------------------------------------------- |
+| `children`  | `ReactNode` | -       | The word. Defaults to the kit's word for the status. |
+| `className` | `string`    | -       | Additional classes to apply to the label.           |

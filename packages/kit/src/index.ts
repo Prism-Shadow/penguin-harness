@@ -71,3 +71,4 @@ export * from "./components/trace"
 // data display build-out
 export * from "./components/description-list"
 export * from "./components/meta-line"
+export * from "./components/status"

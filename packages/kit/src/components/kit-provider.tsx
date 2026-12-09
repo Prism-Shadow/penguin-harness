@@ -49,6 +49,36 @@ interface KitStrings {
   clear: string
   /** Button that removes a combobox chip; followed by the chip's text when it is plain text. */
   remove: string
+  // data display build-out
+  /** StatusIcon and StatusMark words, also each icon's default accessible name. */
+  statusRunning: string
+  statusPending: string
+  statusSuccess: string
+  statusWarning: string
+  statusError: string
+  statusStopped: string
+  statusIdle: string
+  /** ClampedText's toggle. */
+  showMore: string
+  showLess: string
+  /** Image's fallback when its source fails to load. */
+  imageError: string
+  /** Name of the button that opens an image larger, and of the lightbox dialog. */
+  viewImage: string
+  /** Toc's default heading and landmark name. */
+  onThisPage: string
+  /** Citation marker's accessible name; `{index}` is replaced. */
+  citationSource: string
+  openSource: string
+  /** SortableList's drag handle, and its screen reader announcements. `{item}`, `{position}` and `{count}` are replaced. */
+  dragToReorder: string
+  sortableGrabbed: string
+  sortableMoved: string
+  sortableDropped: string
+  sortableCanceled: string
+  /** Stepper's sr-only state of a finished or failed step. */
+  stepCompleted: string
+  stepFailed: string
 }
 
 type KitLocale = "en" | "zh"
@@ -86,6 +116,28 @@ const en: KitStrings = {
   showOptions: "Show options",
   clear: "Clear",
   remove: "Remove",
+  // data display build-out
+  statusRunning: "Running",
+  statusPending: "Waiting",
+  statusSuccess: "Done",
+  statusWarning: "Needs attention",
+  statusError: "Failed",
+  statusStopped: "Stopped",
+  statusIdle: "Not started",
+  showMore: "Show more",
+  showLess: "Show less",
+  imageError: "Image failed to load",
+  viewImage: "View image",
+  onThisPage: "On this page",
+  citationSource: "Source {index}",
+  openSource: "Open source",
+  dragToReorder: "Drag to reorder",
+  sortableGrabbed: "Picked up {item}. Use the arrow keys to move it, Space to drop it, Escape to cancel.",
+  sortableMoved: "{item} moved to position {position} of {count}.",
+  sortableDropped: "{item} dropped at position {position} of {count}.",
+  sortableCanceled: "Reorder canceled. {item} is back at position {position}.",
+  stepCompleted: "Completed",
+  stepFailed: "Failed",
 }
 
 const zh: KitStrings = {
@@ -121,6 +173,28 @@ const zh: KitStrings = {
   showOptions: "显示选项",
   clear: "清除",
   remove: "移除",
+  // data display build-out
+  statusRunning: "运行中",
+  statusPending: "等待中",
+  statusSuccess: "已完成",
+  statusWarning: "需要处理",
+  statusError: "失败",
+  statusStopped: "已停止",
+  statusIdle: "未开始",
+  showMore: "展开",
+  showLess: "收起",
+  imageError: "图片加载失败",
+  viewImage: "查看图片",
+  onThisPage: "本页内容",
+  citationSource: "来源 {index}",
+  openSource: "打开来源",
+  dragToReorder: "拖动以排序",
+  sortableGrabbed: "已拿起{item}。用方向键移动，按空格键放下，按 Esc 取消。",
+  sortableMoved: "{item}已移到第 {position} 位，共 {count} 项。",
+  sortableDropped: "{item}已放在第 {position} 位，共 {count} 项。",
+  sortableCanceled: "已取消排序。{item}回到第 {position} 位。",
+  stepCompleted: "已完成",
+  stepFailed: "失败",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

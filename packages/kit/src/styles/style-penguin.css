@@ -2030,4 +2030,48 @@
   .pk-meta-line-item:not(:first-child) {
     @apply ms-2 border-s ps-2;
   }
+
+  /* MARK: Status */
+  /* Live work stays quiet (a muted spinner); color goes to what needs the person or has settled.
+     The tone is the icon's ink, or a dot's fill. */
+  .pk-status-icon {
+    @apply [&:not([class*='size-'])]:size-4;
+  }
+
+  .pk-status-tone-running,
+  .pk-status-tone-stopped,
+  .pk-status-tone-idle {
+    @apply text-muted-foreground;
+  }
+
+  .pk-status-tone-pending,
+  .pk-status-tone-warning {
+    @apply text-warning;
+  }
+
+  .pk-status-tone-success {
+    @apply text-success;
+  }
+
+  .pk-status-tone-error {
+    @apply text-destructive;
+  }
+
+  /* A dot is too small to have an interior: a solid fill. A running dot is glacier, so it never
+     reads as a stopped one. */
+  .pk-status-dot {
+    @apply size-1.5 bg-current;
+  }
+
+  .pk-status-dot.pk-status-tone-running {
+    @apply text-info;
+  }
+
+  .pk-status {
+    @apply text-muted-foreground gap-1.5 text-xs;
+  }
+
+  .pk-status .pk-status-icon {
+    @apply size-3.5;
+  }
 }
