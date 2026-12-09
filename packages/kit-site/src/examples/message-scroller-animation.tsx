@@ -10,13 +10,11 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
   cn,
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -148,7 +146,7 @@ const script: ChatMessage[] = [
 ]
 
 export function MessageScrollerAnimation() {
-  const chat = useScriptedChat(script)
+  const chat = useScriptedChat(script, 2)
   const [animationId, setAnimationId] = React.useState<AnimationId>("pop")
   // Remember the preset each message was sent with, so changing it never replays old rows.
   const [sentWith, setSentWith] = React.useState<Record<string, AnimationId>>({})
@@ -159,9 +157,6 @@ export function MessageScrollerAnimation() {
       <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
         <CardHeader className="border-b">
           <CardTitle>Animation</CardTitle>
-          <CardDescription>
-            Choose how a sent message enters the session.
-          </CardDescription>
           <CardAction>
             <Button
               type="button"
@@ -186,9 +181,6 @@ export function MessageScrollerAnimation() {
                   <MessageCircleDashedIcon />
                 </EmptyMedia>
                 <EmptyTitle>No messages yet</EmptyTitle>
-                <EmptyDescription>
-                  Press send to add the first message.
-                </EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : (
@@ -252,9 +244,6 @@ export function MessageScrollerAnimation() {
           </Button>
         </CardFooter>
       </Card>
-      <div className="mx-auto max-w-sm px-0.5 text-center text-xs text-balance text-muted-foreground">
-        Pick an animation, then press send to see it.
-      </div>
     </div>
   )
 }

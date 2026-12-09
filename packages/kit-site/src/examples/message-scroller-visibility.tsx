@@ -8,7 +8,6 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
   cn,
@@ -85,7 +84,6 @@ export function MessageScrollerVisibility() {
         <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
           <CardHeader className="gap-1 border-b">
             <CardTitle>Transcript outline</CardTitle>
-            <CardDescription>Track the turn you are reading.</CardDescription>
             <CardAction>
               <TranscriptOutline />
             </CardAction>
@@ -107,9 +105,6 @@ export function MessageScrollerVisibility() {
             </MessageScroller>
           </CardContent>
         </Card>
-        <div className="mx-auto max-w-sm px-0.5 text-center text-xs text-muted-foreground">
-          Open the outline to jump between turns as you read.
-        </div>
       </div>
     </MessageScrollerProvider>
   )

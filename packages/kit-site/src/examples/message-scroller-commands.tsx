@@ -9,7 +9,6 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
   DropdownMenu,
@@ -87,7 +86,6 @@ export function MessageScrollerCommands() {
         <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
           <CardHeader className="gap-1 border-b">
             <CardTitle>Commands</CardTitle>
-            <CardDescription>Drive the transcript from outside.</CardDescription>
             <CardAction>
               <JumpMenu />
             </CardAction>
@@ -109,9 +107,6 @@ export function MessageScrollerCommands() {
             </MessageScroller>
           </CardContent>
         </Card>
-        <div className="mx-auto max-w-sm px-0.5 text-center text-xs text-balance text-muted-foreground">
-          Use the menu to jump to any prompt in the session.
-        </div>
       </div>
     </MessageScrollerProvider>
   )

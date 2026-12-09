@@ -10,7 +10,6 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -83,7 +82,6 @@ export function MessageScrollerLoadHistory() {
         <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
           <CardHeader className="gap-1 border-b">
             <CardTitle>Load history</CardTitle>
-            <CardDescription>Prepended messages keep your place.</CardDescription>
             <CardAction>
               <Tooltip>
                 <TooltipTrigger
@@ -139,9 +137,6 @@ export function MessageScrollerLoadHistory() {
             >
               {canLoadHistory ? "Load history" : "History loaded"}
             </Button>
-            <p className="text-xs text-muted-foreground">
-              Earlier messages load above without moving what you are reading.
-            </p>
           </CardFooter>
         </Card>
       </div>
