@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** feature
 - **Scope:** `server`, `web`, `cli`, `skills`, `browser-extension`
+- **PR:** [#2113](https://github.com/Prism-Shadow/penguin-harness/pull/2113)
 
 [中文版](2026-12-09-browser-takeover.zh.md)
 
