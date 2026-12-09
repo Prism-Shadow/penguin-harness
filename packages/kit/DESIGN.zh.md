@@ -24,7 +24,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 6. **这套 UI 由 Agent 编写。** 优先选择显而易见的组合方式，而非巧妙的那种。如果一个按 shadcn/ui 训练的 Agent 会换一种方式构建，就以 Agent 的方式为准，除非它违反了这里的某条规则。
 
 ## 颜色
-<!-- en: "Color" sha256:4d97ab856ec3 -->
+<!-- en: "Color" sha256:9cf48e4138f5 -->
 
 调色板是 shadcn/ui 的中性色阶：每个中性色都是无彩色的（chroma 0）。颜色只留给状态和品牌标志。
 
@@ -45,7 +45,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 | `ring` / `info` | 冰川蓝，色相 248 | 更浅 | 焦点和信息。焦点环是屏幕上始终存在的唯一冷色，因为它必须能被找到 |
 | `success` / `warning` / `destructive` | 色相 162 / 52 / 25 | 更浅 | 只表示状态，绝不用于装饰 |
 | `brand` / `brand-ink` | 帝企鹅金 `oklch(0.815 0.155 82)` / `oklch(0.56 0.12 70)` | 金色 | 标志，以及每个视图至多一个主要行动号召。绝不用作线条、条纹、标记、描边或图表系列 |
-| `chart-1`…`chart-5` | 一条冰川蓝色阶，色相 248：L 0.55、0.8、0.68、0.45、0.9（C 0.15…0.04） | L 0.75、0.5、0.62、0.86、0.4 | 图表系列，只用一个冷色相，正如 ui.shadcn.com 只用一种蓝色绘制图表。相邻系列强弱交替：`chart-1` 和 `chart-2` 的 L 至少相差 0.25，彼此对比至少 2.5:1，因此两个堆叠的系列绝不会被看成一个；`chart-1` 是强的那一级（在画布上至少 4.5:1），因此单个系列也能作为线条看清。绝不用品牌金，绝不用状态色相。必须靠色相区分五个或更多系列的图表，自行传入颜色 |
+| `chart-1`…`chart-5` | 一条冰川蓝色阶，色相 248：L 0.55、0.8、0.68、0.45、0.9（C 0.15…0.04） | L 0.75、0.5、0.62、0.86、0.4 | 图表系列，只用一个冷色相，正如 ui.shadcn.com 只用一种蓝色绘制图表。相邻系列强弱交替：`chart-1` 和 `chart-2` 的 L 至少相差 0.25，彼此对比至少 2.5:1，因此两个堆叠的系列绝不会被看成一个；`chart-1` 是强的那一级（在画布上至少 4.5:1），因此单个系列也能作为线条看清。绝不用品牌金，也不用成功、警告、危险色。`chart-1` 与 `info` 同色相。必须靠色相区分五个或更多系列的图表，自行传入颜色 |
 | `code` / `code-foreground` / `code-highlight` / `code-number` | `oklch(0.975 0 0)` / foreground / `oklch(0.94 0 0)` / muted | `oklch(0.205 0 0)` / foreground / `oklch(0.269 0 0)` / muted | 代码块的底槽、其文字、高亮行、行号 |
 | 语法 `code-keyword` `code-string` `code-comment` `code-tag` `code-constant` `code-inserted` `code-deleted` `code-warning` | 墨色、冰川蓝 248、muted、青色 200、紫色 292、绿色 162、destructive、橙色 60 | 相同的角色，更浅（`code-string` 为 `info`，`code-inserted` 为 `success`） | 语法颜色。每种在 `code` 和 `code-highlight` 上都至少为 4.5:1；红色只出现在 diff 的删除行上 |
 | `overlay` | 10% 的黑色 | 10% 的黑色 | 模态遮罩，带轻微的背景模糊 |
