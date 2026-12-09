@@ -103,7 +103,7 @@ export function CodeBlockShowMore() {
             aria-controls={id}
             onClick={() => setExpanded(!expanded)}
           >
-            <ChevronDownIcon className="transition-transform in-aria-expanded:rotate-180" />
+            <ChevronDownIcon className="motion-chevron in-aria-expanded:rotate-180" />
             {expanded ? "Show less" : "Show more"}
           </Button>
         </CodeBlockFooter>

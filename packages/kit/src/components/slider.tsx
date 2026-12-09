@@ -1,5 +1,30 @@
+import type * as React from "react"
 import { Slider as SliderPrimitive } from "@base-ui/react/slider"
 import { cn } from "../lib/utils"
+
+/**
+ * Marks the press that starts a drag (`data-press`) until the pointer moves, so CSS can glide the
+ * thumb to where the track was clicked and then follow the pointer 1:1 (Base UI marks both as
+ * `data-dragging`).
+ */
+const pressHandlers = {
+  onPointerDown(e: React.PointerEvent<HTMLElement>) {
+    e.currentTarget.dataset.press = ""
+    const x = e.clientX
+    const y = e.clientY
+    const el = e.currentTarget
+    const end = (ev: PointerEvent) => {
+      if (ev.type === "pointermove" && Math.hypot(ev.clientX - x, ev.clientY - y) < 3) return
+      delete el.dataset.press
+      window.removeEventListener("pointermove", end)
+      window.removeEventListener("pointerup", end)
+      window.removeEventListener("pointercancel", end)
+    }
+    window.addEventListener("pointermove", end)
+    window.addEventListener("pointerup", end)
+    window.addEventListener("pointercancel", end)
+  },
+}
 
 function Slider({
   className,
@@ -43,7 +68,7 @@ function Slider({
       thumbAlignment="edge"
       {...props}
     >
-      <SliderPrimitive.Control className="pk-slider relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:w-auto data-vertical:flex-col">
+      <SliderPrimitive.Control {...pressHandlers} className="pk-slider relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:w-auto data-vertical:flex-col">
         <SliderPrimitive.Track
           data-slot="slider-track"
           className="pk-slider-track relative grow overflow-hidden select-none"

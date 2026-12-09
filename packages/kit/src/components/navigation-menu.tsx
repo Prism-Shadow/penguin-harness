@@ -84,7 +84,7 @@ function NavigationMenuContent({
     <NavigationMenuPrimitive.Content
       data-slot="navigation-menu-content"
       className={cn(
-        "pk-navigation-menu-content data-ending-style:data-[activation-direction=left]:translate-x-[25%] data-ending-style:data-[activation-direction=right]:translate-x-[-25%] data-starting-style:data-[activation-direction=left]:translate-x-[-25%] data-starting-style:data-[activation-direction=right]:translate-x-[25%] h-full w-auto transition-[opacity,translate] motion-overlay data-ending-style:opacity-0 data-starting-style:opacity-0 **:data-[slot=navigation-menu-link]:focus:outline-none",
+        "pk-navigation-menu-content h-full w-auto **:data-[slot=navigation-menu-link]:focus:outline-none",
         className
       )}
       {...props}
@@ -108,12 +108,12 @@ function NavigationMenuPositioner({
         align={align}
         alignOffset={alignOffset}
         className={cn(
-          "pk-navigation-menu-positioner isolate z-50 h-(--positioner-height) w-(--positioner-width) max-w-(--available-width) transition-[top,left,right,bottom] motion-overlay data-instant:transition-none",
+          "pk-navigation-menu-positioner isolate z-50 h-(--positioner-height) w-(--positioner-width) max-w-(--available-width)",
           className
         )}
         {...props}
       >
-        <NavigationMenuPrimitive.Popup className="pk-navigation-menu-popup xs:w-(--popup-width) relative h-(--popup-height) w-(--popup-width) origin-(--transform-origin) transition-[opacity,scale,width,height] motion-overlay">
+        <NavigationMenuPrimitive.Popup className="pk-navigation-menu-popup xs:w-(--popup-width) relative h-(--popup-height) w-(--popup-width)">
           <NavigationMenuPrimitive.Viewport className="relative size-full overflow-hidden" />
         </NavigationMenuPrimitive.Popup>
       </NavigationMenuPrimitive.Positioner>

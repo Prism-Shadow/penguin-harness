@@ -43,7 +43,7 @@ function PopoverContent({
           data-slot="popover-content"
           initialFocus={(openType) => initialFocusInPopover(popupRef.current, openType)}
           className={cn(
-            "pk-popover-content pk-popover-content-logical z-50 w-72 origin-(--transform-origin) outline-hidden",
+            "pk-popover-content z-50 w-72 origin-(--transform-origin) outline-hidden",
             className
           )}
           {...props}

@@ -22,7 +22,7 @@ function Switch({
     >
       <SwitchPrimitive.Thumb
         data-slot="switch-thumb"
-        className="pk-switch-thumb pointer-events-none block ring-0 transition-transform"
+        className="pk-switch-thumb pointer-events-none block ring-0"
       />
     </SwitchPrimitive.Root>
   )

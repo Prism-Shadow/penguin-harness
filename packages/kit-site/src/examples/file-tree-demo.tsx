@@ -72,7 +72,7 @@ function FileTreeNode({
               />
             }
           >
-            <ChevronRightIcon className="transition-transform group-data-panel-open/button:rotate-90" />
+            <ChevronRightIcon className="motion-chevron group-data-panel-open/button:rotate-90" />
             <FolderIcon />
             {node.name}
           </CollapsibleTrigger>

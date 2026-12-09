@@ -109,22 +109,24 @@
  * Motion (DESIGN.md §Motion). What answers a tap runs on one curve, --ease-out, in four durations:
  *   state  150ms  hover, checked, selected, colour and ring changes
  *   press  100ms  the 0.98 press scale of a pointer press
- *   enter  200ms  an overlay (popover, menu, tooltip, dialog, sheet, drawer) appearing
- *   exit   150ms  the same overlay leaving: dismissing is a system response, so it is quicker
- * What travels a distance runs on a spring (the generated block below). The drawer has its own
- * pair and curve, and toasts and the two loops have a fixed time each.
+ *   enter  200ms  a panel opening on its measured height; an element entering once by keyframe
+ *   exit   150ms  the same leaving: dismissing is a system response, so it is quicker
+ * What travels a distance, and every overlay, runs on a spring (the generated block below, and
+ * the motion-* overlay utilities after it). A drawer dismissed by a swipe leaves on its own curve,
+ * and the two loops have a fixed time each.
  */
 :root {
   --duration-state: 150ms;
   --duration-press: 100ms;
   --duration-enter: 200ms;
   --duration-exit: 150ms;
-  /* The drawer is the one overlay off the main curve: it follows a finger, so it settles on the
-     iOS sheet curve (Vaul's) and takes longer, scaled by swipe strength when released. */
+  /* A drawer dismissed by a swipe leaves on the iOS sheet curve (Vaul's), which starts at speed so
+     the drawer carries on at the finger's pace, scaled by the swipe's strength. --duration-drawer-
+     enter and --duration-toast are no longer used by a component (the drawer and toasts run on
+     springs); they stay while the Motion page lists them. */
   --duration-drawer-enter: 300ms;
   --duration-drawer-exit: 250ms;
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  /* Sonner's budget for a toast moving in its stack. */
   --duration-toast: 400ms;
   /* The two loops: the OTP caret's blink and one cycle of the loading dots. */
   --duration-caret-blink: 1s;
@@ -164,11 +166,11 @@
 /* motion:springs:end */
 
 /*
- * The timing of every overlay. tw-animate's enter/exit keyframes and Tailwind's `transition-<props>`
- * utilities (used by the transition-driven overlays: sheet, drawer, navigation menu) both read
- * --tw-duration and --tw-ease, so this sets only those two: the exit is quicker than the enter.
- * It sets no transition-duration of its own, which would make the initial `transition-property:
- * all` animate every property of the popup.
+ * Keyframe timing on the tap curve for tw-animate's enter/exit keyframes and Tailwind's
+ * `transition-<props>` utilities, which both read --tw-duration and --tw-ease: the exit is quicker
+ * than the enter. The kit's overlays no longer use it (they take the motion-* utilities below);
+ * it stays for an element that enters once with a keyframe. It sets no transition-duration of its
+ * own, which would make the initial `transition-property: all` animate every property.
  */
 @utility motion-overlay {
   --tw-duration: var(--duration-enter);
@@ -177,6 +179,114 @@
     --tw-duration: var(--duration-exit);
   }
 }
+
+/*
+ * motion:overlays:begin
+ * How overlays enter and leave (DESIGN.md §Motion, "Overlays"). Each is a CSS transition between
+ * the popup's resting style and its starting/ending style (Base UI's data-starting-style and
+ * data-ending-style, React Aria's data-entering and data-exiting), never a keyframe: a transition
+ * reverses from where it is when the person closes mid-open or reopens mid-close, and it starts
+ * after the frame that mounts the popup, so a slow mount does not eat the first half of the
+ * entrance. Spatial properties (scale, translate) run on a spatial spring, opacity on an effects
+ * spring; the exit takes the fast spring of each, so leaving is quicker than arriving. Base UI's
+ * data-instant (a menu opened from the keyboard, closed with Escape, or switched to from a
+ * neighbour in a menubar; a tooltip whose neighbour was already open) skips the transition.
+ * Under reduced motion nothing scales or slides: the overlay only fades, on effects.fast.
+ */
+
+/* Anchored popups: popover, menus and submenus, select and combobox lists, hover card, tooltip.
+   They grow from the trigger (--transform-origin, set by Base UI's positioner). */
+@utility motion-popup {
+  transform-origin: var(--transform-origin, center);
+  transition-property: opacity, scale;
+  transition-duration: var(--duration-spring-effects-fast), var(--duration-spring-spatial-fast);
+  transition-timing-function: var(--ease-spring-effects-fast), var(--ease-spring-spatial-fast);
+  &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+    opacity: 0;
+    scale: var(--motion-from-scale, 0.96);
+  }
+  &:is([data-ending-style], [data-exiting]) {
+    transition-duration: var(--duration-spring-effects-fast);
+    transition-timing-function: var(--ease-spring-effects-fast);
+  }
+  &[data-instant] {
+    transition-property: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --motion-from-scale: 1;
+    transition-property: opacity !important;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+    &[data-instant] {
+      transition-property: none !important;
+    }
+  }
+}
+
+/* Centred modals: dialog, alert dialog, the lightbox. A larger surface, so the default springs in. */
+@utility motion-modal {
+  transition-property: opacity, scale;
+  transition-duration: var(--duration-spring-effects-default), var(--duration-spring-spatial-default);
+  transition-timing-function: var(--ease-spring-effects-default), var(--ease-spring-spatial-default);
+  &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+    opacity: 0;
+    scale: var(--motion-from-scale, 0.96);
+  }
+  &:is([data-ending-style], [data-exiting]) {
+    transition-duration: var(--duration-spring-effects-fast), var(--duration-spring-spatial-fast);
+    transition-timing-function: var(--ease-spring-effects-fast), var(--ease-spring-spatial-fast);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --motion-from-scale: 1;
+    transition-property: opacity !important;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+  }
+}
+
+/* The scrim behind a modal, sheet or drawer: opacity only. */
+@utility motion-scrim {
+  transition-property: opacity;
+  transition-duration: var(--duration-spring-effects-default);
+  transition-timing-function: var(--ease-spring-effects-default);
+  &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+    opacity: 0;
+  }
+  &:is([data-ending-style], [data-exiting]) {
+    transition-duration: var(--duration-spring-effects-fast);
+    transition-timing-function: var(--ease-spring-effects-fast);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+  }
+}
+
+/* A sheet slides its whole width (or height) in from the edge it is attached to: an opaque surface
+   travelling, not fading, so the page never shows through it on the way. The component sets
+   --motion-sheet-from per side. */
+@utility motion-sheet {
+  transition-property: translate;
+  transition-duration: var(--duration-spring-spatial-default);
+  transition-timing-function: var(--ease-spring-spatial-default);
+  &:is([data-starting-style], [data-ending-style]) {
+    translate: var(--motion-sheet-from);
+  }
+  &[data-ending-style] {
+    transition-duration: var(--duration-spring-spatial-fast);
+    transition-timing-function: var(--ease-spring-spatial-fast);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: opacity !important;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+    &:is([data-starting-style], [data-ending-style]) {
+      translate: none;
+      opacity: 0;
+    }
+  }
+}
+/* motion:overlays:end */
 
 /*
  * CJK punctuation. Geist has its own glyphs for the ellipsis, the em dash and the curly quotes, so

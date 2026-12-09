@@ -95,7 +95,7 @@ function StagedProgressStage({
       ) : fill ? (
         <div
           data-slot="staged-progress-fill"
-          className="pk-staged-progress-fill absolute inset-0 origin-left transition-transform duration-(--duration-enter) ease-out rtl:origin-right"
+          className="pk-staged-progress-fill absolute inset-0 origin-left transition-transform duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) rtl:origin-right"
           style={{ transform: `scaleX(${fill ?? 0})` }}
         />
       ) : null}
