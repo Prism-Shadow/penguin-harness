@@ -91,7 +91,7 @@ import { Button } from "@prismshadow/penguin-kit"
 
 可以用 `buttonVariants` 辅助函数让链接看起来像按钮。
 
-**不要用 `<Button render={<a />} nativeButton={false} />` 做链接。**Base UI 的 `Button` 组件总会加上 `role="button"`，覆盖 `<a>` 元素本来的链接语义。改用 `buttonVariants` 配一个普通的 `<a>` 标签。
+**不要用 `<Button render={<a />} nativeButton={false} />` 做链接**。Base UI 的 `Button` 组件总会加上 `role="button"`，覆盖 `<a>` 元素本来的链接语义。改用 `buttonVariants` 配一个普通的 `<a>` 标签。
 
 <ComponentPreview name="button-render" />
 

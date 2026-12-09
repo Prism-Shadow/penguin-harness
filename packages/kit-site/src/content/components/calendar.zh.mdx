@@ -107,9 +107,9 @@ export function CalendarWithTimezone() {
 }
 ```
 
-**注意：**如果选中的日期有偏差（比如选了 20 号，高亮的却是 19 号），检查 `timeZone` 属性是否设为用户的本地时区。
+**注意**：如果选中的日期有偏差（比如选了 20 号，高亮的却是 19 号），检查 `timeZone` 属性是否设为用户的本地时区。
 
-**为什么在客户端检测？**时区在 `useEffect` 里用 `Intl.DateTimeFormat().resolvedOptions().timeZone` 检测，以兼容服务端渲染。在渲染时检测时区会导致水合不匹配，因为服务端和客户端可能在不同的时区。
+**为什么在客户端检测**：时区在 `useEffect` 里用 `Intl.DateTimeFormat().resolvedOptions().timeZone` 检测，以兼容服务端渲染。在渲染时检测时区会导致水合不匹配，因为服务端和客户端可能在不同的时区。
 
 ## 基础 \{#basic\}
 
