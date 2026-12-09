@@ -47,18 +47,26 @@ export function DocsToc({ deps, english }: { deps: unknown; english?: boolean })
   }, [items])
 
   if (!items.length) return null
+  // An h3 is indented only under an h2 above it: a page whose list opens with h3s (Installation's
+  // steps) starts flush, and its later h2 does not stick out to the left of them.
+  let parent = false
+  const nested = items.map((i) => {
+    if (i.level === 2) parent = true
+    return i.level === 3 && parent
+  })
   return (
     // ui.shadcn.com's table of contents: 12.8px links 8px apart under a 24px title; the current
-    // link is ink and medium, the others muted, with no rail.
+    // link is ink and medium, the others muted, with no rail. A long entry wraps (text-pretty)
+    // rather than ending in an ellipsis.
     <nav aria-label={strings[lang].onThisPage} className="flex flex-col gap-2 px-4 text-[0.8rem] leading-[calc(20/14)]">
       <h2 className="text-muted-foreground flex h-6 items-center text-xs font-medium">{strings[lang].onThisPage}</h2>
       <ul lang={english ? "en" : undefined} className="flex flex-col gap-2">
         {items.map((i, n) => (
-          <li key={`${n}-${i.id}`} className={cn(i.level === 3 && "pl-3")}>
+          <li key={`${n}-${i.id}`} className={cn(nested[n] && "pl-3")}>
             <a
               href={`#${i.id}`}
               className={cn(
-                "block truncate transition-colors",
+                "block text-pretty transition-colors",
                 active === i.id ? "text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
               )}
             >
