@@ -58,8 +58,18 @@ export function formatModelRef(ref: ModelRef): string {
   return `(provider=${ref.provider}, model_id=${ref.model_id})`;
 }
 
+/** One modality's prices in a `[models.pricing.<modality>]` table; a missing key is the text price. */
+export interface ModelBucketPricing {
+  cache_read?: number;
+  cache_write?: number;
+  output?: number;
+}
+
 /**
- * Pricing for a single Model: three price buckets, in USD per million tokens.
+ * Pricing for a single Model: three price buckets, in USD per million tokens. The three are the
+ * TEXT prices; `image` / `video` / `audio` override them bucket by bucket, and `tool.output` is
+ * the price of one billed tool call (USD per call, never the text price when absent). A table
+ * written before the modality tables existed has none, and reads as text prices throughout.
  * Docs: /docs/configuration § "Project config".
  */
 export interface ModelPricing {
@@ -68,6 +78,10 @@ export interface ModelPricing {
   cache_read: number;
   cache_write: number;
   output: number;
+  image?: ModelBucketPricing;
+  video?: ModelBucketPricing;
+  audio?: ModelBucketPricing;
+  tool?: { output?: number };
 }
 
 /**
@@ -1181,11 +1195,17 @@ export async function addModel(
     mergedPricing.cache_write !== undefined ||
     mergedPricing.output !== undefined
   ) {
+    // The modality tables ride along untouched: the CLI writes text prices only.
+    const { image, video, audio, tool } = mergedPricing;
     modelEntry.pricing = {
       unit: "usd_per_mtok",
       cache_read: mergedPricing.cache_read ?? 0,
       cache_write: mergedPricing.cache_write ?? 0,
       output: mergedPricing.output ?? 0,
+      ...(image !== undefined ? { image } : {}),
+      ...(video !== undefined ? { video } : {}),
+      ...(audio !== undefined ? { audio } : {}),
+      ...(tool !== undefined ? { tool } : {}),
     };
   }
   // Inline credential entry: fields not provided keep their existing value, cleared ones go.

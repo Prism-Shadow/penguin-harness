@@ -47,6 +47,7 @@ import {
   tokenUsage,
   withOrigin,
 } from "@prismshadow/penguin-core";
+import { tokenCountsOf } from "@prismshadow/penguin-core";
 import type { SessionMetaPayload, TokenCounts } from "@prismshadow/penguin-core";
 import { ORIGIN_MODELS_MAX, UsageRecorder } from "../src/usage-recorder.js";
 import { ErrorsRepo } from "../src/repos/errors.js";
@@ -124,6 +125,23 @@ describe("usage-recorder", () => {
     expect(row.model_id).toBe("main-model");
     expect(row.total).toBe(115); // taken from request.total
     expect(row.cache_read).toBe(100);
+  });
+
+  it("a request with media or billed tool calls keeps its split by modality; a text-only one stores none", async () => {
+    const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+    const media = tokenCountsOf({
+      cache_read: { text: 0, image: 0, video: 0, audio: 0, tool: 0 },
+      cache_write: { text: 40, image: 1000, video: 0, audio: 0, tool: 0 },
+      output: { text: 7, image: 0, video: 0, audio: 0, tool: 2 },
+    });
+    await rec.record(CTX, tokenUsage(media, media));
+    await rec.record(CTX, tokenUsage(counts(115), counts(115)));
+    const rows = db
+      .prepare("SELECT cache_write, output, modalities FROM usage_records ORDER BY id")
+      .all() as { cache_write: number; output: number; modalities: string | null }[];
+    expect(rows[0]).toMatchObject({ cache_write: 1040, output: 7 });
+    expect(JSON.parse(rows[0]!.modalities!)).toEqual(media.modalities);
+    expect(rows[1]!.modalities).toBeNull();
   });
 
   it("a request cut off at its output cap is metered by its token_usage and adds no failure row; a failed one adds a 0-token row", async () => {
@@ -332,6 +350,57 @@ describe("usage-service (cost computed on the fly)", () => {
       const res = await svc.query("p1", { groupBy: "date", from: "2026-08-31", to: "2026-08-31" });
       expect(res.summary.total.cost, at).toBeCloseTo(expected, 10);
     }
+  });
+
+  it("prices media at its modality's price and tool calls per call, beside rows recorded before the split as text, in each tier", async () => {
+    // 2026-08-31 is a Monday: 01:30Z is peak in Beijing, 12:00Z off-peak.
+    const REF = { provider: "deepseek", modelId: "deepseek-flash" };
+    const peak = {
+      cacheRead: 1,
+      cacheWrite: 2,
+      output: 4,
+      image: { cacheWrite: 10 },
+      tool: { output: 0.01 },
+    };
+    const tiered = async () => ({
+      peak,
+      offPeak: {
+        ...peak,
+        cacheRead: 0.5,
+        cacheWrite: 1,
+        output: 2,
+        image: { cacheWrite: 5 },
+        tool: { output: 0.005 },
+      },
+    });
+    // An old row: no split, so its 10 / 1 / 5 Tokens are text.
+    insert("2026-08-31", { ...REF, ts: "2026-08-31T01:30:00.000Z" });
+    // A new row in each tier: 1,000 image Tokens of input beside 40 text, and 2 billed calls.
+    const split = tokenCountsOf({
+      cache_read: { text: 0, image: 0, video: 0, audio: 0, tool: 0 },
+      cache_write: { text: 40, image: 1000, video: 0, audio: 0, tool: 0 },
+      output: { text: 7, image: 0, video: 0, audio: 0, tool: 2 },
+    });
+    for (const ts of ["2026-08-31T01:30:00.000Z", "2026-08-31T12:00:00.000Z"]) {
+      insert("2026-08-31", {
+        ...REF,
+        ts,
+        cacheRead: split.cache_read,
+        cacheWrite: split.cache_write,
+        output: split.output,
+        modalities: split.modalities!,
+      });
+    }
+    const oldCost = (10 * 1 + 1 * 2 + 5 * 4) / 1e6;
+    const newPeak = (40 * 2 + 1000 * 10 + 7 * 4) / 1e6 + 2 * 0.01;
+    const svc = wire(UsageService, {
+      usage: repo,
+      errors: wire(ErrorsRepo, { db: db }),
+      lookupPricing: tiered,
+      clock: { now: () => new Date("2026-09-01T00:00:00Z") },
+    });
+    const res = await svc.query("p1", { groupBy: "date", from: "2026-08-31", to: "2026-08-31" });
+    expect(res.summary.total.cost).toBeCloseTo(oldCost + newPeak + newPeak / 2, 12);
   });
 
   it("each scheduled reference is priced by its own seller's windows in the same query", async () => {

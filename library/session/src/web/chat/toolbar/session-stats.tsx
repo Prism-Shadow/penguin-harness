@@ -123,6 +123,9 @@ export function liveHeaderStats({
           cacheRead: stream.model.stats.taskCacheRead,
           cacheWrite: stream.model.stats.taskCacheWrite,
           output: stream.model.stats.taskOutput,
+          ...(stream.model.stats.taskModalities !== undefined
+            ? { modalities: stream.model.stats.taskModalities }
+            : {}),
         },
         modelPricing,
       )

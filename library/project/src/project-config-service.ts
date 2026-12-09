@@ -121,6 +121,7 @@ import {
   presetPromotions,
 } from "@prismshadow/penguin-library-model/model-catalog/seed";
 import { sameClientType, sameEndpoint } from "@prismshadow/penguin-core/model-connection";
+import { mapRates, pricingRatesOf, pricingTableOf, sameRates } from "@prismshadow/penguin-core";
 import type {
   PluginTables,
   CommandPolicyRule,
@@ -195,35 +196,20 @@ function platformPricingMatches(value: unknown, pricing: PlatformCatalogPricing)
   );
 }
 
-/**
- * A stored `pricing` table as the three buckets, or undefined when it holds none: one present
- * bucket is a price, and a missing one reads as 0.
- */
+/** A stored `pricing` table as prices (see pricing-table.ts), or undefined when it holds none. */
 function pricingDtoOf(value: unknown): ModelPricingDto | undefined {
-  const pricing = asTable(value);
-  const cacheRead = optNum(pricing.cache_read);
-  const cacheWrite = optNum(pricing.cache_write);
-  const output = optNum(pricing.output);
-  if (cacheRead === undefined && cacheWrite === undefined && output === undefined) {
-    return undefined;
-  }
-  return { cacheRead: cacheRead ?? 0, cacheWrite: cacheWrite ?? 0, output: output ?? 0 };
+  return pricingRatesOf(value);
 }
 
-/** The same three numbers, or both absent. */
+/** The same prices, or both absent. */
 function samePricing(a: ModelPricingDto | undefined, b: ModelPricingDto | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
-  return a.cacheRead === b.cacheRead && a.cacheWrite === b.cacheWrite && a.output === b.output;
+  return sameRates(a, b);
 }
 
-/** A promotion's fraction off every bucket, rounded to six decimals the way `tieredRates` rounds. */
+/** A promotion's fraction off every price, rounded to six decimals the way `tieredRates` rounds. */
 function promotedRates(rates: PricingRates, discount: number): PricingRates {
-  const off = (v: number): number => Math.round(v * (1 - discount) * 1e6) / 1e6;
-  return {
-    cacheRead: off(rates.cacheRead),
-    cacheWrite: off(rates.cacheWrite),
-    output: off(rates.output),
-  };
+  return mapRates(rates, (v) => Math.round(v * (1 - discount) * 1e6) / 1e6);
 }
 
 /**
@@ -246,20 +232,12 @@ function tieredRates(provider: string, modelId: string, rates: PricingRates): Ti
   const schedule = entry?.offPeakDiscount;
   if (schedule === undefined || entry?.pricing === undefined)
     return { peak: rates, offPeak: rates };
-  const peak = entry.pricing;
-  const untouched =
-    rates.cacheRead === peak.cache_read &&
-    rates.cacheWrite === peak.cache_write &&
-    rates.output === peak.output;
-  if (!untouched) return { peak: rates, offPeak: rates };
-  const off = (v: number): number => Math.round(v * (1 - schedule.rate) * 1e6) / 1e6;
+  // "Untouched" compares the whole table: an edited modality price is an edited price.
+  const peak = pricingRatesOf(entry.pricing);
+  if (peak === undefined || !sameRates(rates, peak)) return { peak: rates, offPeak: rates };
   return {
     peak: rates,
-    offPeak: {
-      cacheRead: off(rates.cacheRead),
-      cacheWrite: off(rates.cacheWrite),
-      output: off(rates.output),
-    },
+    offPeak: mapRates(rates, (v) => Math.round(v * (1 - schedule.rate) * 1e6) / 1e6),
   };
 }
 
@@ -2062,14 +2040,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       if (entry.maxTokens !== undefined) next.max_tokens = entry.maxTokens;
       // Off by default: only `true` is written to disk (absent = off); omitted or false clears the annotation.
       if (entry.fastMode === true) next.fast_mode = true;
-      if (entry.pricing !== undefined) {
-        next.pricing = {
-          unit: "usd_per_mtok",
-          cache_read: entry.pricing.cacheRead,
-          cache_write: entry.pricing.cacheWrite,
-          output: entry.pricing.output,
-        };
-      }
+      if (entry.pricing !== undefined) next.pricing = pricingTableOf(entry.pricing);
       // The row's own credential — an override of its group's — added/removed on top of the
       // old value per the request (migrates automatically with the base entry when the key
       // changes). It never touches the group's key, nor the ModelScope group's authorization,

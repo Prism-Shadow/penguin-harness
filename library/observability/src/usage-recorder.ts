@@ -5,8 +5,8 @@
  *   - A subagent's `session_meta` (carrying origin) → registers the mapping "origin's
  *     last session_id → (provider, model_id)" (a subagent may use a different Model, so
  *     cost is priced against the actual Model used);
- *   - `token_usage` → inserts one usage_records row: the four token fields come from
- *     `payload.request` (per-Request increment; subagents are recorded one row at a
+ *   - `token_usage` → inserts one usage_records row: the four token fields and the modality
+ *     split come from `payload.request` (per-Request increment; subagents are recorded one row at a
  *     time, with `session_id` attributed to their owning main Session). Only tokens are
  *     persisted, not cost — pricing may be added later, and cost is computed on the fly
  *     against current pricing when usage-service queries.
@@ -14,7 +14,7 @@
  * model_id name across different vendors is attributed separately).
  */
 import { isEventMessage, isSessionMeta } from "@prismshadow/penguin-core";
-import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { AmspRecord, TokenCounts } from "@prismshadow/penguin-core";
 import { formatLocalDate } from "./dates.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { UsageContext, UsageClock, UsageRecording, UsageStore } from "./observability.js";
@@ -69,7 +69,7 @@ export class UsageRecorder implements UsageRecording {
     if (!isEventMessage(msg)) return;
     const payload = msg.payload as {
       type?: string;
-      request?: { cache_read: number; cache_write: number; output: number; total: number };
+      request?: TokenCounts;
       status?: string;
       error_code?: string;
     };
@@ -128,6 +128,7 @@ export class UsageRecorder implements UsageRecording {
         cacheWrite: r.cache_write,
         output: r.output,
         total: r.total,
+        ...(r.modalities !== undefined ? { modalities: r.modalities } : {}),
       });
       // A compaction's request boundaries are skipped above. Do not
       // retain state for those unpaired records after the compaction has finished.

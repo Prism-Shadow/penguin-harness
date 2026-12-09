@@ -105,12 +105,42 @@ export type MessageOrigin = string;
  */
 export type ApprovalDecision = "allow" | "deny" | "forbidden";
 
-/** Token counts (input/output/cache/total). */
+/** A modality a usage count is split by: MMSP's `UsageModality`, spelled the same. */
+export type TokenModality = "text" | "image" | "video" | "audio" | "tool";
+
+/**
+ * One bucket split by modality, all five keys present. `text` / `image` / `video` / `audio` are
+ * Tokens; `tool` is a number of tool calls billed per call, and is non-zero only in `output`.
+ */
+export interface ModalityCounts {
+  text: number;
+  image: number;
+  video: number;
+  audio: number;
+  tool: number;
+}
+
+/** The three buckets of {@link TokenCounts}, each split by modality. */
+export interface TokenModalities {
+  cache_read: ModalityCounts;
+  cache_write: ModalityCounts;
+  output: ModalityCounts;
+}
+
+/**
+ * Token counts (input/output/cache/total). The four numbers are sums: each bucket is the Tokens
+ * of its modalities, `total` the three buckets', and tool calls are in none of them.
+ */
 export interface TokenCounts {
   cache_read: number;
   cache_write: number;
   output: number;
   total: number;
+  /**
+   * The buckets split by modality; written only when something is not text. Absent means every
+   * Token is text and no tool call was billed — which is how every record before it reads.
+   */
+  modalities?: TokenModalities;
 }
 
 // ---------------------------------------------------------------------------

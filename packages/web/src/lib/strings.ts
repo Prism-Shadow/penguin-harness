@@ -2875,6 +2875,24 @@ export const zh = {
     priceOutput: "输出价格",
     /** The price fields' placeholder: a model with no prices is left out of every cost (the three are filled together or not at all). */
     priceBlankHint: "留空则不计算费用",
+    /** The model dialog's fold under the three (text) price fields: per-modality and per-call prices. */
+    modalityPricesToggle: "按模态定价",
+    modalityImage: "图像",
+    modalityVideo: "视频",
+    modalityAudio: "音频",
+    modalityTool: "工具调用",
+    bucketCacheRead: "缓存命中",
+    bucketCacheWrite: "缓存未命中",
+    bucketOutput: "输出",
+    /** Placeholder of a modality price field: blank follows the text price of the same column. */
+    modalityPriceBlank: "同文本价",
+    /** Placeholder of the per-call price: blank bills tool calls at nothing. */
+    modalityToolPriceBlank: "不计费",
+    priceUnitPerCall: "/次",
+    /** Short modality tags on a model card's price, where a bucket shows a modality's price instead of text. */
+    modalityTag: { image: "图", video: "视", audio: "音", tool: "次" },
+    /** Tooltip over a card's prices when the row prices modalities apart from text. */
+    modalityPricesTitle: (lines: string): string => `文本价；另按模态定价：\n${lines}`,
     /** Line under the model dialog's price fields on a row with a running promotion: the fields hold the list price, and changing it cancels the promotion. */
     promotionPriceHint: (pct: number): string =>
       `此处为牌价，当前促销在此基础上省 ${pct}%；修改价格会取消促销`,

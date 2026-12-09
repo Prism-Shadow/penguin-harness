@@ -5,16 +5,17 @@
  * ProjectConfigStore and model services implement the reads and writes these name.
  */
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { UsageRates } from "@prismshadow/penguin-core/usage-cost";
 
 // ---------------------------------------------------------------------------
 // Pricing (per-model list price and its promotion fractions)
 // ---------------------------------------------------------------------------
 
-export interface PricingRates {
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
+/**
+ * A row's prices as the cost formula reads them: text prices in USD per million Tokens, the
+ * optional per-modality overrides and the per-call tool price (core's `UsageRates`).
+ */
+export type PricingRates = UsageRates;
 
 /** Peak/off-peak pricing. */
 export interface TieredRates {
@@ -30,12 +31,11 @@ export interface PlatformCatalogPricing {
   output: number;
 }
 
-/** One model's stored price (from .project_config.toml's `[models.<id>]`). */
-export interface ModelPricingDto {
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
+/**
+ * One model's stored price (from .project_config.toml's `[models.pricing]`): the three text
+ * prices, and its `image` / `video` / `audio` / `tool` tables where the row has them.
+ */
+export type ModelPricingDto = UsageRates;
 
 // ---------------------------------------------------------------------------
 // The platform catalog (platform-auth-types.ts's normalized shapes)

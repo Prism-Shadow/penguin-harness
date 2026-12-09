@@ -45,6 +45,14 @@
       "types": "./dist/state/model-connection.d.ts",
       "import": "./dist/state/model-connection.js"
     },
+    "./usage-cost": {
+      "types": "./dist/state/usage-cost.d.ts",
+      "import": "./dist/state/usage-cost.js"
+    },
+    "./pricing-table": {
+      "types": "./dist/state/pricing-table.d.ts",
+      "import": "./dist/state/pricing-table.js"
+    },
     "./kernel": {
       "types": "./dist/kernel/index.d.ts",
       "import": "./dist/kernel/index.js",

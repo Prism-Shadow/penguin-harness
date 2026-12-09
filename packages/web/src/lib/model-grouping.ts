@@ -26,6 +26,13 @@ import {
 } from "@prismshadow/penguin-server/model-catalog";
 
 import { orderModelGroups } from "./model-group-order";
+import { pricingRatesOf } from "@prismshadow/penguin-core/pricing-table";
+import {
+  hasNonZeroRate,
+  mapRates,
+  sameRates,
+  type UsageRates,
+} from "@prismshadow/penguin-core/usage-cost";
 import type { PeakWindows } from "./peak-windows";
 
 /** Paired model reference (same shape as the server DTO's ModelRefDto; a model is always referenced as (provider, modelId)). */
@@ -199,13 +206,36 @@ export function hasConfiguredKey(m: ModelCredentialRowLike): boolean {
  */
 export function isFreeModel(
   pricing:
-    | { cacheRead: number | string; cacheWrite: number | string; output: number | string }
+    | ({ cacheRead: number | string; cacheWrite: number | string; output: number | string } & {
+        modalityPrices?: ModalityPrices;
+      } & ModalityPrices)
     | undefined,
 ): boolean {
   if (!pricing) return false;
-  return [pricing.cacheRead, pricing.cacheWrite, pricing.output].every((b) =>
+  const textFree = [pricing.cacheRead, pricing.cacheWrite, pricing.output].every((b) =>
     typeof b === "string" ? b.trim() !== "" && Number(b) === 0 : b === 0,
   );
+  // A modality or per-call price above zero is a price: an image model free for its text input
+  // is not free. The DTO carries them on the pricing; the page's row beside the text fields.
+  return textFree && !hasNonZeroModalityPrice(pricing.modalityPrices ?? pricing);
+}
+
+/** The per-modality and per-call prices of a row (the DTO's beyond its three text prices). */
+export type ModalityPrices = Pick<UsageRates, "image" | "video" | "audio" | "tool">;
+
+/** Whether any modality or per-call price is above zero. */
+export function hasNonZeroModalityPrice(m: ModalityPrices): boolean {
+  return hasNonZeroRate({ cacheRead: 0, cacheWrite: 0, output: 0, ...pickModalityPrices(m) });
+}
+
+/** Only the modality and per-call prices of a price table, nothing absent written out. */
+export function pickModalityPrices(m: ModalityPrices): ModalityPrices {
+  return {
+    ...(m.image !== undefined ? { image: m.image } : {}),
+    ...(m.video !== undefined ? { video: m.video } : {}),
+    ...(m.audio !== undefined ? { audio: m.audio } : {}),
+    ...(m.tool !== undefined ? { tool: m.tool } : {}),
+  };
 }
 
 /**
@@ -216,6 +246,8 @@ export interface PricingBucketsLike {
   cacheRead?: number | string;
   cacheWrite?: number | string;
   output?: number | string;
+  /** The row's per-modality and per-call prices, USD (absent: text prices throughout). */
+  modalityPrices?: ModalityPrices;
 }
 
 /** The discount decoration for one model card, and the price it makes the row cost right now. */
@@ -255,12 +287,11 @@ export function peakWindows(schedule: OffPeakDiscount): PeakWindows {
   };
 }
 
-/** The three price buckets in USD per million tokens, in the numeric shape the DTO carries. */
-export interface BucketPrices {
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-}
+/**
+ * A row's prices in the numeric shape the DTO carries: three text prices in USD per million
+ * tokens, and its per-modality and per-call prices where it has them.
+ */
+export type BucketPrices = UsageRates;
 
 /** One bucket as a finite number, or undefined for an unpriced ("" / absent) field. */
 function bucketValue(v: number | string | undefined): number | undefined {
@@ -291,11 +322,7 @@ export function promotedPricing(
 ): BucketPrices | undefined {
   const promotion = fractionOff(discount);
   if (pricing === undefined || promotion === undefined) return pricing;
-  return {
-    cacheRead: pricing.cacheRead * (1 - promotion),
-    cacheWrite: pricing.cacheWrite * (1 - promotion),
-    output: pricing.output * (1 - promotion),
-  };
+  return mapRates(pricing, (v) => v * (1 - promotion));
 }
 
 /**
@@ -312,8 +339,7 @@ export function turnPricing(
   if (rows === undefined || !ref) return undefined;
   const row = rows.find((m) => sameModelRef(m, ref));
   if (row !== undefined) return promotedPricing(row.pricing, row.discount);
-  const kept = retainedCatalogPricing(ref.provider, ref.modelId);
-  return kept && { cacheRead: kept.cache_read, cacheWrite: kept.cache_write, output: kept.output };
+  return pricingRatesOf(retainedCatalogPricing(ref.provider, ref.modelId));
 }
 
 /**
@@ -345,13 +371,15 @@ export function discountedPrice(
   const promotion = fractionOff(row.discount) ?? 0;
   const entry = catalogEntryFor(row.provider, row.modelId);
   const schedule = entry?.offPeakDiscount;
-  const peak = entry?.pricing;
+  // "Still the catalog's peak price" compares the whole table, modality prices included.
+  const peak = pricingRatesOf(entry?.pricing);
   const tier =
     schedule !== undefined &&
     peak !== undefined &&
-    cacheRead === peak.cache_read &&
-    cacheWrite === peak.cache_write &&
-    output === peak.output &&
+    sameRates(
+      { cacheRead, cacheWrite, output, ...pickModalityPrices(row.modalityPrices ?? {}) },
+      peak,
+    ) &&
     offPeakAt(schedule, now)
       ? (fractionOff(schedule.rate) ?? 0)
       : 0;
@@ -359,11 +387,43 @@ export function discountedPrice(
   const off = (v: number): number => Math.round(v * (1 - promotion) * (1 - tier) * 1e6) / 1e6;
   return {
     percent: Math.round((promotion + tier - promotion * tier) * 100),
-    billed: { cacheRead: off(cacheRead), cacheWrite: off(cacheWrite), output: off(output) },
+    // The whole table comes off: the card's modality prices are billed prices too.
+    billed: mapRates(
+      { cacheRead, cacheWrite, output, ...pickModalityPrices(row.modalityPrices ?? {}) },
+      off,
+    ),
     ...(schedule !== undefined && tier > 0 && promotion === 0
       ? { peak: peakWindows(schedule) }
       : {}),
   };
+}
+
+/** A card's price slot: the text price, or — where text is 0 and a modality has a price — that one. */
+export interface CardPriceSlot {
+  usd: number;
+  /** The modality whose price the slot shows instead of text's. */
+  tag?: "image" | "video" | "audio" | "tool";
+}
+
+/**
+ * What a card prints for one bucket. Text first, as everywhere prices are shown; a bucket whose
+ * text price is 0 while a modality has its own (an image model's output) shows that modality's,
+ * tagged, so the card does not read as free. Image, then video, then audio; the output slot falls
+ * back to the per-call price last.
+ */
+export function cardPriceSlot(
+  rates: UsageRates,
+  bucket: "cacheRead" | "cacheWrite" | "output",
+): CardPriceSlot {
+  const text = rates[bucket];
+  if (text !== 0) return { usd: text };
+  for (const m of ["image", "video", "audio"] as const) {
+    const v = rates[m]?.[bucket];
+    if (v !== undefined && v !== 0) return { usd: v, tag: m };
+  }
+  const call = rates.tool?.output;
+  if (bucket === "output" && call !== undefined && call !== 0) return { usd: call, tag: "tool" };
+  return { usd: text };
 }
 
 /**
@@ -380,7 +440,14 @@ export function billedPrice(
   const cacheWrite = bucketValue(row.cacheWrite);
   const output = bucketValue(row.output);
   if (cacheRead === undefined || cacheWrite === undefined || output === undefined) return undefined;
-  return discountedPrice(row, now)?.billed ?? { cacheRead, cacheWrite, output };
+  return (
+    discountedPrice(row, now)?.billed ?? {
+      cacheRead,
+      cacheWrite,
+      output,
+      ...pickModalityPrices(row.modalityPrices ?? {}),
+    }
+  );
 }
 
 export interface VisibleChatModelsOptions {

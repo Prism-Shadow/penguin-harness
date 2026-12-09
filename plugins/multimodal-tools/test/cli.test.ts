@@ -69,11 +69,21 @@ async function setup(
   return { root, model, tools, sessionDir };
 }
 
+/** One MMSP usage bucket (MMSP 0.6.0 splits every bucket by modality). */
+const bucket = (over: { text?: number; image?: number; audio?: number }) => ({
+  text: 0,
+  image: 0,
+  video: 0,
+  audio: 0,
+  tool: 0,
+  ...over,
+});
+
 const image: Reply = answer([{ type: "inline_data.done", mime_type: "image/png", data: PNG }], {
-  cached_tokens: 0,
-  prompt_tokens: 12,
+  cached_tokens: bucket({}),
+  prompt_tokens: bucket({ text: 12 }),
   thoughts_tokens: null,
-  response_tokens: 4096,
+  response_tokens: bucket({ image: 4096 }),
 });
 
 describe("penguin tools", () => {
@@ -94,7 +104,10 @@ describe("penguin tools", () => {
       usage: unknown;
     };
     expect(record.status).toBe("completed");
-    expect(record.usage).toMatchObject({ prompt_tokens: 12, response_tokens: 4096 });
+    expect(record.usage).toMatchObject({
+      prompt_tokens: { text: 12 },
+      response_tokens: { image: 4096 },
+    });
     expect(record.files[0]!.url).toContain(`/sessions/${SESSION}/files/${run.files[0]!.name}`);
     expect(await fs.readFile(path.join(sessionDir, run.files[0]!.name))).toEqual(PNG);
     expect(model.received).toHaveLength(1);
@@ -169,9 +182,9 @@ describe("penguin tools", () => {
   it("accepts a completed empty ASR response locally or through an MMSP server", async () => {
     const usage = {
       cached_tokens: null,
-      prompt_tokens: 1,
+      prompt_tokens: bucket({ audio: 1 }),
       thoughts_tokens: null,
-      response_tokens: 0,
+      response_tokens: bucket({}),
     };
     const client = "OpenaiTranscriptionClient";
     const wire = {

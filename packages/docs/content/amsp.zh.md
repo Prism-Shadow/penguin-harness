@@ -35,7 +35,7 @@ Web App 的服务器事件（运行状态、审批请求、标题、goal 进度�
 2. **先分片，后完整消息。** 一条流式消息依次是 `event_type: "start"` 的 `partial_*`、任意个 `delta`、一个 `stop`，随后的完整消息取代这些分片。两者从不对账。文本和思考的 delta 拼接起来与完整消息相同；工具调用的 delta 是供应商流式输出的原文，完整的 `tool_call.arguments` 则是引擎对解析后参数的再序列化，所以流里可能是 `{"command": "ls"}`，完整消息里是 `{"command":"ls"}`，两者解析为同一个对象。完整消息之前也可能没有任何分片；从流中途加入的读取方，丢弃没见过其 `start` 的 `delta` 即可。
 3. **同一来源的模型输出依次出现，工具结果不受此限。** 在同一 `origin` 内，思考、文本和工具调用依次出现。工具输出、审批决定和钩子记录可以落在一条消息的任意两条记录之间；工具并行执行时，输出彼此交错，按 `tool_call_id` 归属。不同来源之间可以任意交错，按 `origin` 归属。
 4. **Request 成对包住的是其模型输出，不是其工具执行。** 引擎在调用完整时就开始执行工具，此时 Request 尚未结束，所以调用的 `approval_decision` 和输出的开头通常在该 Request 的 `request_end` 之前，输出可能在它之后才结束。一次 Request 的全部调用输出都在同一来源的下一个 `request_begin` 之前到齐。重试的尝试是新的一对：先是 `status: "retryable"` 且带 `retry_in_ms` 的 `request_end`，再是新的 `request_begin`。`request_begin.thinking_level` 是这次 Request 发出时的思考等级。
-5. **每次 Request 都附带用量。** `token_usage` 在该 Request 的 `request_end` 之前：`request` 是这次 Request 的计数，`session` 是 Session 的累计值，两者都是 `{cache_read, cache_write, output, total}`。
+5. **每次 Request 都附带用量。** `token_usage` 在该 Request 的 `request_end` 之前：`request` 是这次 Request 的计数，`session` 是 Session 的累计值，两者都是 `{cache_read, cache_write, output, total}`，有非文本时另带按模态细分 `modalities`（见 [`token_usage`](/amsp-records)）。
 6. **流即 Trace，外加分片。** 主 Session 写入 Trace 的每条记录，都在写入之时、按 Trace 的顺序在流上出现恰好一次。例外如下：
    - 有两类记录只写 Trace、从不上流：压缩自身请求的 `request_begin` / `request_end`，以及 `subagent` 指针；
    - 子 Agent 的记录带 `origin`，只在父 Session 的流上出现，持久保存在子 Session 自己的 Trace 中；

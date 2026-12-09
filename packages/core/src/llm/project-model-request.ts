@@ -16,9 +16,12 @@
  */
 import {
   EmptyResponseError,
+  emptyModalityCounts,
   IncompleteStreamError,
+  textCounts,
   UpstreamError,
   type AutoLLMClient,
+  type ModalityCounts,
   type UniConfig,
   type UniEvent,
   type UniMessage,
@@ -118,14 +121,30 @@ export interface ProjectModelRequestEnd {
   usage: UsageMetadata | null;
 }
 
-/** A value shaped as MMSP's usage, counts non-negative integers or null; null otherwise. */
+/**
+ * A value shaped as MMSP's usage, each bucket a modality split of non-negative integers or null;
+ * null otherwise. A bare count is read as that many text Tokens: a remote MMSP server (the
+ * `mmsp` protocol, a relay's error envelope) may still speak the shape before 0.6.0.
+ */
 function usageOf(value: unknown): UsageMetadata | null {
   if (value === null || typeof value !== "object") return null;
   const v = value as Partial<Record<keyof UsageMetadata, unknown>>;
-  // null for an absent count, undefined for one that is not a count at all.
-  const field = (n: unknown): number | null | undefined => {
-    if (n === undefined || n === null) return null;
-    return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+  const count = (n: unknown): number | undefined =>
+    typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+  // null for an absent bucket, undefined for one that is not a bucket at all.
+  const field = (b: unknown): ModalityCounts | null | undefined => {
+    if (b === undefined || b === null) return null;
+    if (typeof b === "number") return count(b) === undefined ? undefined : textCounts(b);
+    if (typeof b !== "object") return undefined;
+    const o = b as Record<string, unknown>;
+    const out = emptyModalityCounts();
+    for (const m of ["text", "image", "video", "audio", "tool"] as const) {
+      if (o[m] === undefined) continue;
+      const n = count(o[m]);
+      if (n === undefined) return undefined;
+      out[m] = n;
+    }
+    return out;
   };
   const usage = {
     cached_tokens: field(v.cached_tokens),

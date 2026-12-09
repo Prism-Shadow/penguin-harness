@@ -8,6 +8,8 @@
 import type { UsageGroupBy, UsageStore } from "../observability.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
+import type { TokenModalities } from "@prismshadow/penguin-core";
+import { modalitySumColumns, modalitiesOfSums, modalitiesToColumn } from "../usage-modalities.js";
 
 export interface UsageRecordInsert {
   ts: string;
@@ -24,6 +26,8 @@ export interface UsageRecordInsert {
   cacheWrite: number;
   output: number;
   total: number;
+  /** The buckets split by modality, when not all text (token_usage.request.modalities). */
+  modalities?: TokenModalities;
   /** Request outcome; defaults to completed (success, carries tokens). Failed requests are stored with 0 tokens + status, for success-rate calculations. */
   status?: string;
   /** What a request outside a chat turn was for (`<package>:<operation>`); absent for a chat turn's. */
@@ -58,6 +62,8 @@ export interface UsageModelSums {
   cacheWrite: number;
   output: number;
   total: number;
+  /** The sums split by modality; absent when every summed row was all text with no tool call. */
+  modalities?: TokenModalities;
   requests: number;
   /**
    * Whether these are the sums of tool requests (rows with a `purpose`: a plugin's requests through
@@ -191,10 +197,11 @@ const SUM_COLUMNS = `COALESCE(SUM(cache_read), 0) AS cache_read,
                 COALESCE(SUM(cache_write), 0) AS cache_write,
                 COALESCE(SUM(output), 0) AS output,
                 COALESCE(SUM(total), 0) AS total,
+                ${modalitySumColumns("modalities")},
                 COUNT(*) AS requests`;
 
 function toSums(r: Record<string, unknown>): UsageModelSums {
-  return {
+  const sums: UsageModelSums = {
     provider: r.provider as string,
     modelId: r.model_id as string,
     peak: r.peak !== 0,
@@ -205,6 +212,9 @@ function toSums(r: Record<string, unknown>): UsageModelSums {
     requests: r.requests as number,
     tool: r.tool !== 0,
   };
+  const modalities = modalitiesOfSums(r, sums);
+  if (modalities !== undefined) sums.modalities = modalities;
+  return sums;
 }
 
 @Component()
@@ -216,8 +226,8 @@ export class UsageRepo implements UsageStore {
       .prepare(
         `INSERT INTO usage_records
            (ts, date, project_id, agent_id, session_id, origin_session_id, provider, model_id,
-            cache_read, cache_write, output, total, status, purpose)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            cache_read, cache_write, output, total, status, purpose, modalities)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         r.ts,
@@ -234,6 +244,7 @@ export class UsageRepo implements UsageStore {
         r.total,
         r.status ?? "completed",
         r.purpose ?? null,
+        modalitiesToColumn(r.modalities),
       );
   }
 

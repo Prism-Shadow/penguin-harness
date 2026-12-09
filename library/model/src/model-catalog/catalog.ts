@@ -47,6 +47,10 @@
  * - cache_write: the vendor's "cache write" price (e.g. Anthropic uses 1.25 x input); vendors
  *   without a separate cache-write fee use the standard input price;
  * - output: output price (thinking + reply).
+ * The three are text prices. A row whose vendor prices a modality differently (image or audio
+ * input, image, audio or video output) states that modality's buckets beside them, and a request
+ * billed per call states its per-call price (`usd(…, { image: { output }, tool })`); a bucket
+ * left out is billed at the text price, an unstated per-call price at nothing (MMSP-RFC-0012).
  * OpenAI charges extra for >272K input, Gemini 3.1 Pro for >200K input, MiniMax M3 doubles
  * every rate above 512K input, and Claude Haiku 5.5 quintuples every rate above 100K; this
  * catalog records their base tier (the cost center uses a single rate, so long-context usage
@@ -108,7 +112,7 @@ import {
   OFFICIAL_CLIENT_TYPES,
   routedClientType,
 } from "@prismshadow/mmsp/credentials";
-import type { ModelPricing } from "@prismshadow/penguin-core";
+import type { ModelBucketPricing, ModelPricing } from "@prismshadow/penguin-core";
 import { sameClientType } from "@prismshadow/penguin-core/model-connection";
 
 /** Model provider info (used for web grouping/logo and the "API key blank falls back to env var" hint). */
@@ -248,11 +252,6 @@ export interface ModelProviderInfo {
   connectDefault?: string;
 }
 
-/** Published standard rates for the text-to-image endpoint. Unknown cache rates stay absent. */
-export type ImageToolPricing =
-  | { unit: "usd_per_mtok"; input: number; output: number; thoughts: number; cached?: number }
-  | { unit: "usd_per_image"; output: number; highResolution?: number };
-
 /** A single built-in model's catalog entry (`modelId` is the upstream id; paired with `provider` it forms the catalog's unique key). */
 export interface ModelCatalogEntry {
   /** Dedicated tool model, selected through project capabilities. */
@@ -263,7 +262,6 @@ export interface ModelCatalogEntry {
   provider: string;
   contextWindow?: number;
   pricing?: ModelPricing;
-  imagePricing?: ImageToolPricing;
   /**
    * A model for the tools plugins offer (an image, speech or web model, bound through a Project's
    * `[tools]` table), not for conversation: the chat model pickers never offer it (ModelInfo's
@@ -708,19 +706,75 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
   },
 ];
 
-/** Three-bucket price literal (unit fixed to usd_per_mtok). */
+/** Price literals (unit fixed to usd_per_mtok): three text prices plus optional modality extras. */
 /**
  * Converts official CNY pricing to USD for storage (prices are always persisted in USD). The
  * conversion rate matches the web display's 7:1 convention, so switching the UI to CNY shows
  * exactly the vendor's official CNY price.
  */
-function cny(cacheRead: number, cacheWrite: number, output: number): ModelPricing {
+function cny(
+  cacheRead: number,
+  cacheWrite: number,
+  output: number,
+  extras: PriceExtras = {},
+): ModelPricing {
   const r = (v: number): number => Math.round((v / 7) * 1e6) / 1e6;
-  return usd(r(cacheRead), r(cacheWrite), r(output));
+  const media = (m: MediaPrices | undefined): MediaPrices | undefined =>
+    m && {
+      ...(m.cacheRead !== undefined ? { cacheRead: r(m.cacheRead) } : {}),
+      ...(m.cacheWrite !== undefined ? { cacheWrite: r(m.cacheWrite) } : {}),
+      ...(m.output !== undefined ? { output: r(m.output) } : {}),
+    };
+  return usd(r(cacheRead), r(cacheWrite), r(output), {
+    image: media(extras.image),
+    video: media(extras.video),
+    audio: media(extras.audio),
+    // A call costs a fraction of a cent: nine decimals keep the CNY price exact on display.
+    ...(extras.tool !== undefined ? { tool: Math.round((extras.tool / 7) * 1e9) / 1e9 } : {}),
+  });
 }
 
-function usd(cacheRead: number, cacheWrite: number, output: number): ModelPricing {
-  return { unit: "usd_per_mtok", cache_read: cacheRead, cache_write: cacheWrite, output };
+/**
+ * The prices a row states beyond its three text prices, in the catalog's bucket order: a
+ * modality's prices where they differ from text (MMSP's prompt set is `cacheWrite`, its cached
+ * set `cacheRead`, its response set `output`), and the per-call price of a billed tool call.
+ */
+interface PriceExtras {
+  image?: MediaPrices;
+  video?: MediaPrices;
+  audio?: MediaPrices;
+  tool?: number;
+}
+
+interface MediaPrices {
+  cacheRead?: number;
+  cacheWrite?: number;
+  output?: number;
+}
+
+function usd(
+  cacheRead: number,
+  cacheWrite: number,
+  output: number,
+  extras: PriceExtras = {},
+): ModelPricing {
+  const pricing: ModelPricing = {
+    unit: "usd_per_mtok",
+    cache_read: cacheRead,
+    cache_write: cacheWrite,
+    output,
+  };
+  for (const m of ["image", "video", "audio"] as const) {
+    const e = extras[m];
+    if (e === undefined) continue;
+    pricing[m] = {
+      ...(e.cacheRead !== undefined ? { cache_read: e.cacheRead } : {}),
+      ...(e.cacheWrite !== undefined ? { cache_write: e.cacheWrite } : {}),
+      ...(e.output !== undefined ? { output: e.output } : {}),
+    };
+  }
+  if (extras.tool !== undefined) pricing.tool = { output: extras.tool };
+  return pricing;
 }
 
 /**
@@ -834,12 +888,27 @@ export function effectivePricing(
   const kept = (1 - tier) * (1 - (entry.discount ?? 0));
   if (kept === 1) return pricing;
   const off = (v: number): number => Math.round(v * kept * 1e6) / 1e6;
-  return {
+  const bucket = (b: ModelBucketPricing | undefined): ModelBucketPricing | undefined =>
+    b === undefined
+      ? undefined
+      : {
+          ...(b.cache_read !== undefined ? { cache_read: off(b.cache_read) } : {}),
+          ...(b.cache_write !== undefined ? { cache_write: off(b.cache_write) } : {}),
+          ...(b.output !== undefined ? { output: off(b.output) } : {}),
+        };
+  const out: ModelPricing = {
     unit: pricing.unit,
     cache_read: off(pricing.cache_read),
     cache_write: off(pricing.cache_write),
     output: off(pricing.output),
   };
+  // The modality tables and the per-call price come off by the same fraction.
+  for (const m of ["image", "video", "audio"] as const) {
+    const b = bucket(pricing[m]);
+    if (b !== undefined) out[m] = b;
+  }
+  if (pricing.tool?.output !== undefined) out.tool = { output: off(pricing.tool.output) };
+  return out;
 }
 
 /**
@@ -1147,8 +1216,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   {
     // MMSP exposes the image endpoint as text-to-image, without a conversational context limit.
     modelId: "google/gemini-nano-banana-2.1",
-    imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
     displayName: "Gemini Nano Banana 2.1",
+    pricing: usd(1.5, 1.5, 7.5, { image: { output: 30 } }),
     provider: "openrouter",
     capability: "image",
     tool: true,
@@ -2639,7 +2708,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Flash-Lite",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
-    pricing: usd(0.025, 0.25, 1.5),
+    pricing: usd(0.025, 0.25, 1.5, { audio: { cacheRead: 0.05, cacheWrite: 0.5 } }),
     supportsVision: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
@@ -2680,7 +2749,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "gemini-3.1-flash-image",
     displayName: "Gemini 3.1 Flash Image",
     provider: PENGUIN_GO_PROVIDER_ID,
-    // Go prices text and generated images separately. The catalog has a single output rate.
+    // Go prices text and generated images separately; neither rate is recorded here yet.
     supportsVision: true,
     tool: true,
     clientType: "mmsp",
@@ -2689,12 +2758,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   {
     modelId: "gemini-nano-banana-2.1",
     displayName: "Gemini Nano Banana 2.1",
+    pricing: usd(1.5, 1.5, 7.5, { image: { output: 30 } }),
     provider: PENGUIN_GO_PROVIDER_ID,
     capability: "image",
     tool: true,
     contextWindow: 131072,
     supportsVision: true,
-    imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2702,8 +2771,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "gemini-omni-1.2-flash",
     displayName: "Gemini Omni 1.2 Flash",
     provider: PENGUIN_GO_PROVIDER_ID,
-    // The Harness estimate uses the same output rate for thinking and video.
-    pricing: usd(1.5, 1.5, 12),
+    // $9 text output (thinking included), $12 video output (MMSP 0.6.0's registry).
+    pricing: usd(1.5, 1.5, 9, { video: { output: 12 } }),
     supportsVision: true,
     tool: true,
     clientType: "mmsp",
@@ -2713,7 +2782,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "gemini-3.8-flash-tts",
     displayName: "Gemini 3.8 Flash TTS",
     provider: PENGUIN_GO_PROVIDER_ID,
-    pricing: usd(0, 0.5, 9),
+    pricing: usd(0, 0.5, 0, { audio: { output: 9 } }),
     supportsVision: false,
     tool: true,
     clientType: "mmsp",
@@ -2734,8 +2803,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-asr",
     displayName: "DeepSeek ASR",
     provider: PENGUIN_GO_PROVIDER_ID,
-    // Go receives the billed audio seconds in the MMSP prompt bucket.
-    pricing: cny(0, 216.666667, 0),
+    // Go receives the billed audio seconds as MMSP's audio prompt tokens.
+    pricing: cny(0, 0, 0, { audio: { cacheRead: 216.666667, cacheWrite: 216.666667 } }),
     supportsVision: false,
     tool: true,
     clientType: "mmsp",
@@ -2745,8 +2814,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-search",
     displayName: "DeepSeek Search",
     provider: PENGUIN_GO_PROVIDER_ID,
-    // Go's MMSP relay reports one prompt unit per successful ¥0.005 search.
-    pricing: cny(0, 5000, 0),
+    // Go's MMSP relay reports one billed call per successful ¥0.005 search.
+    pricing: cny(0, 0, 0, { tool: 0.005 }),
     supportsVision: false,
     tool: true,
     clientType: "mmsp",
@@ -2756,8 +2825,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "deepseek-fetch",
     displayName: "DeepSeek Fetch",
     provider: PENGUIN_GO_PROVIDER_ID,
-    // Go's MMSP relay reports one prompt unit per successful ¥0.005 fetch.
-    pricing: cny(0, 5000, 0),
+    // Go's MMSP relay reports one billed call per successful ¥0.005 fetch.
+    pricing: cny(0, 0, 0, { tool: 0.005 }),
     supportsVision: false,
     tool: true,
     clientType: "mmsp",
@@ -3504,10 +3573,10 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // -- Google Gemini (official USD pricing). Gemini 3.7 Flash left the group on 2026-10-10:
   // Google retires the id and reroutes it to 3.8 Flash, at the same price. --
   {
-    // The provider bills image output and thoughts at different rates.
+    // $7.50 text output and thinking, $30 per 1M image output tokens (MMSP 0.6.0's registry).
     modelId: "gemini-nano-banana-2.1",
-    imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
     displayName: "Gemini Nano Banana 2.1",
+    pricing: usd(1.5, 1.5, 7.5, { image: { output: 30 } }),
     provider: "google",
     capability: "image",
     tool: true,
@@ -3586,7 +3655,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Flash-Lite",
     provider: "google",
     contextWindow: 1048576,
-    pricing: usd(0.025, 0.25, 1.5),
+    pricing: usd(0.025, 0.25, 1.5, { audio: { cacheRead: 0.05, cacheWrite: 0.5 } }),
     supportsVision: true,
   },
   {
@@ -3603,7 +3672,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3 Flash (Preview)",
     provider: "google",
     contextWindow: 1048576,
-    pricing: usd(0.05, 0.5, 3),
+    pricing: usd(0.05, 0.5, 3, { audio: { cacheRead: 0.1, cacheWrite: 1 } }),
     supportsVision: true,
   },
   // -- Anthropic (official USD pricing; cache write = 1.25 x input, the 5-minute write).
@@ -4061,15 +4130,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   // --- Tool models: what plugins' tools bind (images, video, speech, transcription, web search
   // and page fetching), kept out of the chat pickers (`tool`). Each is priced as MMSP's registry
-  // prices it (0.5.10, read 2026-11-19): MMSP folds the provider's billing units — an image's
-  // output tokens, a search, a second of audio, a character — into its token buckets
-  // (MMSP-RFC-0003 §3.2), so the bill is the reported usage times these rates. A row MMSP prices
-  // nowhere is unpriced. A video model's thinking is billed as output, at the output price: there
-  // is no separate thinking rate.
+  // prices it (0.6.0): MMSP folds the provider's billing units — an image, a second of audio, a
+  // character — into the Tokens of the modality they measure, and a request billed per call into
+  // a billed call (MMSP-RFC-0003 §3.2, MMSP-RFC-0012), so the bill is the reported usage times
+  // these rates, a modality priced on its own table where it differs from text. A row MMSP prices
+  // nowhere is unpriced. A model's thinking is billed as text output: there is no separate
+  // thinking rate.
   {
     provider: "google",
     modelId: "gemini-3.1-flash-lite-image",
     displayName: "Gemini 3.1 Flash Lite Image",
+    pricing: usd(0.25, 0.25, 1.5, { image: { output: 30 } }),
     supportsVision: true,
     tool: true,
   },
@@ -4077,6 +4148,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "google",
     modelId: "gemini-3.1-flash-image",
     displayName: "Gemini 3.1 Flash Image",
+    pricing: usd(0.5, 0.5, 3, { image: { output: 60 } }),
     supportsVision: true,
     tool: true,
   },
@@ -4084,6 +4156,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "google",
     modelId: "gemini-3.8-flash-tts",
     displayName: "Gemini 3.8 Flash TTS",
+    pricing: usd(1, 1, 0, { audio: { output: 18 } }),
     supportsVision: false,
     tool: true,
   },
@@ -4091,43 +4164,44 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "google",
     modelId: "gemini-3.8-flash-lite-tts",
     displayName: "Gemini 3.8 Flash Lite TTS",
+    pricing: usd(1, 1, 0, { audio: { output: 12 } }),
     supportsVision: false,
     tool: true,
   },
   {
-    // $1.50 input and $12 per 1M output tokens (5,792 video tokens a second at 720p); thinking is
-    // billed as output, at the same $12, with no separate thinking rate.
+    // $1.50 input, $9 per 1M text output (thinking included) and $12 per 1M video output tokens
+    // (5,792 video tokens a second at 720p).
     provider: "google",
     modelId: "gemini-omni-1.2-flash",
     displayName: "Gemini Omni 1.2 Flash",
-    pricing: usd(1.5, 1.5, 12),
+    pricing: usd(1.5, 1.5, 9, { video: { output: 12 } }),
     supportsVision: true,
     tool: true,
   },
   {
-    // $5 text input, $1.25 cached, $30 per 1M image output tokens.
+    // $5 text input, $1.25 cached; $8 image input, $2 cached; $30 per 1M image output tokens.
     provider: "openai",
     modelId: "gpt-image-2.5-flare",
     displayName: "GPT Image 2.5 Flare",
-    pricing: usd(1.25, 5, 30),
+    pricing: usd(1.25, 5, 0, { image: { cacheRead: 2, cacheWrite: 8, output: 30 } }),
     supportsVision: false,
     tool: true,
   },
   {
-    // ¥0.005 a search that returns results, counted as 1,000 prompt tokens.
+    // ¥0.005 a search that returns results, one billed call each.
     provider: "deepseek",
     modelId: "deepseek-search",
     displayName: "DeepSeek Search",
-    pricing: cny(5, 5, 0),
+    pricing: cny(0, 0, 0, { tool: 0.005 }),
     supportsVision: false,
     tool: true,
   },
   {
-    // ¥0.005 a fetch that returns Markdown, counted as 1,000 prompt tokens.
+    // ¥0.005 a fetch that returns Markdown, one billed call each.
     provider: "deepseek",
     modelId: "deepseek-fetch",
     displayName: "DeepSeek Fetch",
-    pricing: cny(5, 5, 0),
+    pricing: cny(0, 0, 0, { tool: 0.005 }),
     supportsVision: false,
     tool: true,
   },
@@ -4141,11 +4215,11 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     tool: true,
   },
   {
-    // ¥0.78 per hour of audio, by the second: the seconds are the prompt tokens.
+    // ¥0.78 per hour of audio, by the second: the seconds are the audio prompt tokens.
     provider: "deepseek",
     modelId: "deepseek-asr",
     displayName: "DeepSeek ASR",
-    pricing: cny(216.666667, 216.666667, 0),
+    pricing: cny(0, 0, 0, { audio: { cacheRead: 216.666667, cacheWrite: 216.666667 } }),
     supportsVision: false,
     tool: true,
   },
@@ -4168,22 +4242,22 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     tool: true,
   },
   {
-    // $0.02 an image (1K, 4,096 output tokens), four times that for 2K.
+    // $0.02 an image, counted as 1,000 image output tokens (MMSP 0.6.0).
     provider: "openrouter",
     modelId: "bytedance-seed/seedream-5-5",
     displayName: "Seedream 5.5",
-    pricing: usd(0, 0, 4.790419),
+    pricing: usd(0, 0, 0, { image: { output: 20 } }),
     supportsVision: false,
     tool: true,
     clientType: "openai-image",
     baseUrl: "https://openrouter.ai/api/v1",
   },
   {
-    // $0.018 an image whatever its size.
+    // $0.018 an image whatever its size, counted as 1,000 image output tokens.
     provider: "openrouter",
     modelId: "bytedance-seed/seedream-5-0-flash",
     displayName: "Seedream 5.0 Flash",
-    pricing: usd(0, 0, 4.311377),
+    pricing: usd(0, 0, 0, { image: { output: 18 } }),
     supportsVision: false,
     tool: true,
     clientType: "openai-image",
@@ -4201,33 +4275,33 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: "https://openrouter.ai/api/v1",
   },
   {
-    // $0.0001 a second of audio: the seconds, rounded up, are the prompt tokens.
+    // $0.0001 a second of audio: the seconds, rounded up, are the audio prompt tokens.
     provider: "openrouter",
     modelId: "fish-audio/transcribe-1",
     displayName: "Fish Audio Transcribe 1",
-    pricing: usd(100, 100, 0),
+    pricing: usd(0, 0, 0, { audio: { cacheRead: 100, cacheWrite: 100 } }),
     supportsVision: false,
     tool: true,
     clientType: "openai-transcription",
     baseUrl: "https://openrouter.ai/api/v1",
   },
   {
-    // ¥0.005 a search that returns results, counted as 1,000 prompt tokens.
+    // ¥0.005 a search that returns results, one billed call each.
     provider: "tokendance",
     modelId: "deepseek-search",
     displayName: "DeepSeek Search",
-    pricing: cny(5, 5, 0),
+    pricing: cny(0, 0, 0, { tool: 0.005 }),
     supportsVision: false,
     tool: true,
     clientType: "deepseek-webtool",
     baseUrl: TOKENDANCE_DEEPSEEK_BASE_URL,
   },
   {
-    // ¥0.005 a fetch that returns Markdown, counted as 1,000 prompt tokens.
+    // ¥0.005 a fetch that returns Markdown, one billed call each.
     provider: "tokendance",
     modelId: "deepseek-fetch",
     displayName: "DeepSeek Fetch",
-    pricing: cny(5, 5, 0),
+    pricing: cny(0, 0, 0, { tool: 0.005 }),
     supportsVision: false,
     tool: true,
     clientType: "deepseek-webtool",
@@ -4245,22 +4319,23 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_DEEPSEEK_BASE_URL,
   },
   {
-    // ¥0.00011 a second of audio (TokenDance's items rate, MMSP 0.5.12's registry, read 2026-11-19).
+    // ¥0.00011 a second of audio (TokenDance's items rate, MMSP 0.5.12's registry, read 2026-11-19),
+    // the seconds as audio prompt tokens.
     provider: "tokendance",
     modelId: "deepseek-asr",
     displayName: "DeepSeek ASR",
-    pricing: cny(110, 110, 0),
+    pricing: cny(0, 0, 0, { audio: { cacheRead: 110, cacheWrite: 110 } }),
     supportsVision: false,
     tool: true,
     clientType: "deepseek-transcription",
     baseUrl: TOKENDANCE_DEEPSEEK_BASE_URL,
   },
   {
-    // ¥0.22 an image, over the 16,384 output tokens of its default 2048x2048.
+    // ¥0.22 an image, counted as 1,000 image output tokens (MMSP 0.6.0).
     provider: "tokendance",
     modelId: "seedream-5.0-lite",
     displayName: "Seedream 5.0 Lite",
-    pricing: cny(0, 0, 13.427734),
+    pricing: cny(0, 0, 0, { image: { output: 220 } }),
     supportsVision: false,
     tool: true,
     clientType: "openai-image",

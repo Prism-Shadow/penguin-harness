@@ -19,7 +19,14 @@ function payloads(records: readonly AmspRecord[]) {
 }
 const project = "default_project";
 const agent = "default_agent";
-const usage = { prompt_tokens: 4, cached_tokens: 0, response_tokens: 4, thoughts_tokens: 0 };
+/** One MMSP usage bucket of `n` text Tokens (MMSP 0.6.0 splits every bucket by modality). */
+const text = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
+const usage = {
+  prompt_tokens: text(4),
+  cached_tokens: text(0),
+  response_tokens: text(4),
+  thoughts_tokens: text(0),
+};
 
 it("addresses and stops original child Sessions by true ID across authorized parents and a cold restart", async () => {
   const pending = new Map<string, { name: string; args: Record<string, unknown> }>();
