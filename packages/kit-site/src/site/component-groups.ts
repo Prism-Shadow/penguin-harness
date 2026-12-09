@@ -60,7 +60,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "direction",
     ],
   },
-  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block"] },
+  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "editable-text"] },
   {
     id: "chat",
     title: { en: "Chat and agent", zh: "对话与智能体" },

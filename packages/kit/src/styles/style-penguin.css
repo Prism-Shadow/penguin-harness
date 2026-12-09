@@ -2076,6 +2076,22 @@
     @apply text-muted-foreground;
   }
 
+  /* MARK: Editable Text */
+  /* The text keeps the font around it and lines up with its neighbours: the hover fill and the
+     focus ring sit on a pseudo-element 6px past the text, so they cost no width (a negative margin
+     would shrink the text's own max-content and wrap it). */
+  .pk-editable-text-preview {
+    @apply relative isolate gap-1.5 py-0.5 before:absolute before:-inset-x-1.5 before:inset-y-0 before:-z-10 before:rounded-md before:transition-colors hover:before:bg-muted focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-offset-2 focus-visible:before:ring-offset-background disabled:hover:before:bg-transparent data-empty:text-muted-foreground;
+  }
+
+  .pk-editable-text-icon {
+    @apply text-muted-foreground size-[0.85em] opacity-0 transition-opacity group-hover/editable-text:opacity-100 group-focus-visible/editable-text:opacity-100 group-disabled/editable-text:hidden pointer-coarse:opacity-100;
+  }
+
+  .pk-editable-text-input {
+    @apply border-input -mx-1.5 rounded-md border bg-card px-[calc(--spacing(1.5)-1px)] py-[calc(--spacing(0.5)-1px)] shadow-xs ring-2 ring-ring ring-offset-2 ring-offset-background dark:bg-input-fill/30;
+  }
+
   /* MARK: Link */
   .pk-link {
     @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 transition-colors outline-none hover:decoration-foreground;

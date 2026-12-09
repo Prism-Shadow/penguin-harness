@@ -62,6 +62,8 @@ interface KitStrings {
   recordHotkey: string
   /** HotkeyInput's text while it listens for a shortcut. */
   pressKeys: string
+  /** EditableText's button that starts editing. */
+  edit: string
   /** TagInput's placeholder. */
   addTag: string
 }
@@ -108,6 +110,7 @@ const en: KitStrings = {
   decrement: "Decrease",
   recordHotkey: "Record a shortcut",
   pressKeys: "Press keys…",
+  edit: "Edit",
   addTag: "Add…",
 }
 
@@ -151,6 +154,7 @@ const zh: KitStrings = {
   decrement: "减少",
   recordHotkey: "录制快捷键",
   pressKeys: "请按下按键…",
+  edit: "编辑",
   addTag: "添加…",
 }
 
