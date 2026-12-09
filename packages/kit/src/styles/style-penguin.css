@@ -2437,4 +2437,94 @@
   .pk-image-lightbox-close {
     @apply end-4 top-4;
   }
+
+  /* MARK: Stepper */
+  .pk-stepper {
+    @apply text-sm;
+  }
+
+  /* In a row, steps share the width and titles wrap. Below 28rem only the current step keeps its
+     title: the row of numbers still shows where the process stands. */
+  .pk-stepper-orientation-horizontal {
+    @apply @container/stepper;
+  }
+
+  .pk-stepper-orientation-horizontal > .pk-stepper-item {
+    @apply flex-[1_1_0] items-start gap-2 last:max-w-[40%] last:flex-[0_1_auto];
+  }
+
+  .pk-stepper-orientation-horizontal > .pk-stepper-item:not([data-status='current'], [data-status='error']) > .pk-stepper-content {
+    @apply @max-md/stepper:sr-only;
+  }
+
+  .pk-stepper-orientation-vertical > .pk-stepper-item {
+    @apply gap-3 pb-5 last:pb-0;
+  }
+
+  .pk-stepper-indicator {
+    @apply bg-background text-muted-foreground size-6 rounded-full border text-xs font-medium tabular-nums [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  .pk-stepper-item[data-status='complete'] .pk-stepper-indicator {
+    @apply bg-primary text-primary-foreground border-primary;
+  }
+
+  .pk-stepper-item[data-status='current'] .pk-stepper-indicator {
+    @apply border-primary text-foreground border-2 font-semibold;
+  }
+
+  .pk-stepper-item[data-status='error'] .pk-stepper-indicator {
+    @apply border-destructive text-destructive border-2;
+  }
+
+  .pk-stepper-content {
+    @apply gap-0.5 pt-0.5;
+  }
+
+  .pk-stepper-title {
+    @apply font-medium leading-5;
+  }
+
+  .pk-stepper-item[data-status='upcoming'] .pk-stepper-title {
+    @apply text-muted-foreground font-normal;
+  }
+
+  .pk-stepper-description {
+    @apply text-muted-foreground text-xs;
+  }
+
+  /* The line to the next step: across in a row, down in a column. Done steps draw it in ink. */
+  .pk-stepper-separator {
+    @apply bg-border;
+  }
+
+  .pk-stepper-orientation-horizontal .pk-stepper-separator {
+    @apply mt-3 h-px min-w-4 flex-1;
+  }
+
+  .pk-stepper-orientation-vertical .pk-stepper-separator {
+    @apply absolute start-3 top-7 bottom-1 w-px;
+  }
+
+  .pk-stepper-item[data-status='complete'] > .pk-stepper-separator {
+    @apply bg-primary;
+  }
+
+  /* MARK: Staged Progress */
+  /* Progress's track and fill, cut into one segment per stage. */
+  .pk-staged-progress {
+    @apply gap-1;
+  }
+
+  .pk-staged-progress-stage {
+    @apply bg-input-fill h-1 rounded-full;
+  }
+
+  .pk-staged-progress-fill {
+    @apply bg-primary rounded-full;
+  }
+
+  .pk-staged-progress-stage[data-state='stopped'] .pk-staged-progress-fill {
+    @apply bg-warning;
+  }
 }

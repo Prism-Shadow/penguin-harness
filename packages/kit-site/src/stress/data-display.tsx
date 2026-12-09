@@ -24,6 +24,8 @@ import {
   MetaLine,
   MetaLineItem,
   type RunStatus,
+  StagedProgress,
+  StagedProgressStage,
   Stat,
   StatChip,
   StatDescription,
@@ -31,6 +33,12 @@ import {
   StatLabel,
   StatUnit,
   StatValue,
+  Stepper,
+  StepperContent,
+  StepperDescription,
+  StepperIndicator,
+  StepperItem,
+  StepperTitle,
   Timeline,
   TimelineBar,
   TimelineContent,
@@ -57,7 +65,7 @@ import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from 
 
 export const meta: StressMeta = {
   title: { en: "Data display", zh: "数据展示" },
-  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card", "image"],
+  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card", "image", "stepper", "staged-progress"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -539,6 +547,60 @@ function ImageSection() {
   )
 }
 
+/* MARK: Stepper */
+
+const stepCopy = {
+  normal: {
+    en: { title: "Stepper and staged progress", steps: ["Connect", "Install", "Choose a model"], description: "84.2 MB of 120 MB", stage: "Downloading" },
+    zh: { title: "步骤条与分段进度", steps: ["连接", "安装", "选择模型"], description: "已下载 84.2 MB，共 120 MB", stage: "下载中" },
+  },
+  worst: {
+    en: { title: "Stepper and staged progress", steps: [`Connect to ${LONG_MACHINE}`, "I", "Choose a default model for every agent in Northwind Industries Holdings"], description: `Requested by ${EMAIL}`, stage: "Downloading the runtime and every model it needs" },
+    zh: { title: "步骤条与分段进度", steps: [`连接到 ${LONG_MACHINE}`, "装", "为 Northwind Industries Holdings 的每个智能体选择默认模型"], description: `由 ${EMAIL} 发起`, stage: "正在下载运行时和它需要的所有模型" },
+  },
+}
+
+function StepperSection() {
+  const { pick } = useStress()
+  const c = pick(stepCopy.normal, stepCopy.worst)
+  const steps = (orientation: "horizontal" | "vertical") => (
+    <Stepper value={1} orientation={orientation} className="min-w-0">
+      {c.steps.map((title, i) => (
+        <StepperItem key={i} status={orientation === "vertical" && i === 2 ? "error" : undefined}>
+          <StepperIndicator />
+          <StepperContent>
+            <StepperTitle>{title}</StepperTitle>
+            {orientation === "vertical" && i === 1 ? <StepperDescription>{c.description}</StepperDescription> : null}
+          </StepperContent>
+        </StepperItem>
+      ))}
+    </Stepper>
+  )
+  return (
+    <Section id="stepper" title={c.title}>
+      <div className="flex flex-col gap-6">
+        {steps("horizontal")}
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          {steps("vertical")}
+          <div className="flex min-w-0 flex-col gap-2 text-sm">
+            <span className="wrap-break-word">{c.stage}</span>
+            <StagedProgress value={1} stageValue={0.7} aria-label={c.title} aria-valuetext={c.stage}>
+              <StagedProgressStage />
+              <StagedProgressStage weight={3} />
+              <StagedProgressStage />
+            </StagedProgress>
+            <StagedProgress value={1} status="stopped" aria-label={c.title}>
+              {Array.from({ length: 12 }, (_, i) => (
+                <StagedProgressStage key={i} />
+              ))}
+            </StagedProgress>
+          </div>
+        </div>
+      </div>
+    </Section>
+  )
+}
+
 export default function DataDisplayStress() {
   return (
     <StressPage name="data-display" meta={meta}>
@@ -551,6 +613,7 @@ export default function DataDisplayStress() {
       <TimelineSection />
       <EntityCardSection />
       <ImageSection />
+      <StepperSection />
     </StressPage>
   )
 }
