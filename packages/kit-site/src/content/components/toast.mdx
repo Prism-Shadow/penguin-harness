@@ -72,7 +72,7 @@ const id = toast.add({
 
 **This differs from shadcn/ui.** A toast stops its title at 3 lines and its description at 4, so a long error cannot grow the stack past the screen. The full text stays in the toast's `title` attribute and screen readers read all of it, but a sighted keyboard or touch user sees only the clipped lines. Keep toast text short, and put the detail behind the action, for example a "Details" action that opens a dialog with the full error.
 
-On a narrow screen, or when the text is long, the action moves under the text instead of squeezing it.
+**This differs from shadcn/ui.** The action sits on its own row under the text in any toast narrower than 25rem, which includes the default 384px toast at every screen width, so the title keeps the full width; a toast made wider keeps the action inline. The close button stays in the corner.
 
 <ComponentPreview name="toast-details" />
 
