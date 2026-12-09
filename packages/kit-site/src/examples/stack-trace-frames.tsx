@@ -74,7 +74,7 @@ export function StackTraceFrames() {
                 </TraceLine>
               </TraceCollapsibleTrigger>
               <TraceCollapsibleContent>
-                <ol className="flex flex-col gap-1 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs">
+                <ol tabIndex={0} className="flex flex-col gap-1 overflow-x-auto rounded-md bg-muted p-3 font-mono text-xs outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring">
                   {internalFrames.map((frame) => (
                     <li key={frame.line} className="whitespace-nowrap">
                       {frame.line}
