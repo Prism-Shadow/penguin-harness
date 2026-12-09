@@ -22,15 +22,15 @@ export function TableActions() {
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Product</TableHead>
-          <TableHead>Price</TableHead>
+          <TableHead>Machine</TableHead>
+          <TableHead>Status</TableHead>
           <TableHead className="text-right">Actions</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         <TableRow>
-          <TableCell className="font-medium">Wireless mouse</TableCell>
-          <TableCell>$29.99</TableCell>
+          <TableCell className="font-medium">mira-macbook</TableCell>
+          <TableCell>Online</TableCell>
           <TableCell className="text-right">
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -42,19 +42,19 @@ export function TableActions() {
                 <span className="sr-only">Open menu</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem>Edit</DropdownMenuItem>
-                <DropdownMenuItem>Duplicate</DropdownMenuItem>
+                <DropdownMenuItem>Rename</DropdownMenuItem>
+                <DropdownMenuItem>View sessions</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive">
-                  Delete
+                  Remove
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </TableCell>
         </TableRow>
         <TableRow>
-          <TableCell className="font-medium">Mechanical keyboard</TableCell>
-          <TableCell>$129.99</TableCell>
+          <TableCell className="font-medium">build-box-02</TableCell>
+          <TableCell>Syncing</TableCell>
           <TableCell className="text-right">
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -66,19 +66,19 @@ export function TableActions() {
                 <span className="sr-only">Open menu</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem>Edit</DropdownMenuItem>
-                <DropdownMenuItem>Duplicate</DropdownMenuItem>
+                <DropdownMenuItem>Rename</DropdownMenuItem>
+                <DropdownMenuItem>View sessions</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive">
-                  Delete
+                  Remove
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </TableCell>
         </TableRow>
         <TableRow>
-          <TableCell className="font-medium">USB-C hub</TableCell>
-          <TableCell>$49.99</TableCell>
+          <TableCell className="font-medium">gpu-runner</TableCell>
+          <TableCell>Offline</TableCell>
           <TableCell className="text-right">
             <DropdownMenu>
               <DropdownMenuTrigger
@@ -90,11 +90,11 @@ export function TableActions() {
                 <span className="sr-only">Open menu</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem>Edit</DropdownMenuItem>
-                <DropdownMenuItem>Duplicate</DropdownMenuItem>
+                <DropdownMenuItem>Rename</DropdownMenuItem>
+                <DropdownMenuItem>View sessions</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive">
-                  Delete
+                  Remove
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
