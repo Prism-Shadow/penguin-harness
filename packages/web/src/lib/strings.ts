@@ -1344,8 +1344,6 @@ export const zh = {
     empty: "此 Agent 没有可打开的工作台。",
   },
   sidebarApps: {
-    moveUp: "上移",
-    moveDown: "下移",
     search: "搜索应用",
     sort: "应用排序",
     noMatches: "没有匹配的应用",
@@ -1353,9 +1351,10 @@ export const zh = {
     title: "应用",
     /** The group header's action: the Agent's Workbenches sub-page. */
     manage: "管理应用",
-    /** A row's menu. */
+    /** A row's menu: its two entries. */
     open: "打开",
-    viewInSettings: "在 Agent 设置中查看",
+    fullScreen: "全屏",
+    reload: "刷新",
     /**
      * A row's accessible name, and its hint when that says more than the name: the title, the
      * Agent of an app that is only listed because it runs, and the app's state.
@@ -1440,7 +1439,6 @@ export const zh = {
     /** A failed tile with no recorded message (an older status file). */
     errorUnknown: "没有记录错误信息。打开应用可查看它的加载状态。",
     /** The windowed app's title bar. */
-    windowMinimize: "最小化",
     windowClose: "关闭",
     windowFullScreen: "全屏打开",
     /** A system app's full page: its way out, back to the app's window where the page is now. */
@@ -1925,7 +1923,7 @@ export const zh = {
     changeAvatar: "更换头像",
     /**
      * Shared label of the two buttons that put a field back to what an account with nothing set
-     * shows: the letter tile for the avatar, the username for the nickname. Neither deletes
+     * shows: the default person for the avatar, the username for the nickname. Neither deletes
      * anything the app cannot draw again, which is why it does not say "remove".
      */
     restoreDefault: "恢复默认",

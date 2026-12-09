@@ -168,6 +168,26 @@ export type ToneName = (typeof TONES)[number];
 export const TONE_PARTS = ["fg", "bg", "line", "emphasis", "emphasis-fg"] as const;
 export type TonePart = (typeof TONE_PARTS)[number];
 
+/**
+ * The app icon palette: the tiles an app's icon is drawn on (`AppTileIcon`, and the sidebar's
+ * round mark), after a phone launcher's tactile icons — mostly neutral tiles (white, silver,
+ * graphite) with the mark in colour, and a few saturated tiles from three hues (blue, green,
+ * amber) with the mark in white. Every theme declares each tile's two stops in both modes; in
+ * dark mode the white and silver tiles are toned down to the surface so they never glare.
+ */
+export const APP_HUES = ["white", "silver", "graphite", "blue", "green", "amber"] as const;
+export type AppHue = (typeof APP_HUES)[number];
+
+/** The light tiles, whose mark takes an ink colour (`APP_INKS`) instead of white. */
+export const NEUTRAL_APP_HUES = ["white", "silver"] as const satisfies readonly AppHue[];
+
+/**
+ * The colours a mark takes on a light tile (`--ui-app-ink-<ink>`): the three tile hues, a red
+ * kept for a mark's accent only (an alarm, a recorder) and never a tile, and graphite.
+ */
+export const APP_INKS = ["blue", "green", "amber", "red", "graphite"] as const;
+export type AppInk = (typeof APP_INKS)[number];
+
 /** Token groups, in the order the Foundations pages and the theme files list them. */
 export const TOKEN_GROUPS = [
   {
@@ -579,6 +599,38 @@ export const TOKEN_GROUPS = [
       "--ui-icon-tint-green",
       "--ui-icon-tint-teal",
       "--ui-icon-tint-slate",
+    ],
+  },
+  {
+    id: "app-tile",
+    title: "App tiles",
+    // The material every app icon is drawn on (`AppTileIcon`, `AppFaviconIcon`): the white ink of
+    // the mark on a dark or saturated tile, its shadow — a top highlight, a hairline and a soft
+    // drop — with a tight twin for tiles under 28px, where a spread shadow smears; the palette
+    // of tiles (`APP_HUES`), each a top and a bottom stop, a soft vertical light falloff — a
+    // material, not decoration; and the inks a mark takes on a light tile (`APP_INKS`). Every
+    // mark reads at 3:1 on its tile's bottom stop.
+    names: [
+      "--ui-app-tile-ink",
+      "--ui-app-tile-shadow",
+      "--ui-app-tile-shadow-sm",
+      "--ui-app-hue-white-top",
+      "--ui-app-hue-white-bottom",
+      "--ui-app-hue-silver-top",
+      "--ui-app-hue-silver-bottom",
+      "--ui-app-hue-graphite-top",
+      "--ui-app-hue-graphite-bottom",
+      "--ui-app-hue-blue-top",
+      "--ui-app-hue-blue-bottom",
+      "--ui-app-hue-green-top",
+      "--ui-app-hue-green-bottom",
+      "--ui-app-hue-amber-top",
+      "--ui-app-hue-amber-bottom",
+      "--ui-app-ink-blue",
+      "--ui-app-ink-green",
+      "--ui-app-ink-amber",
+      "--ui-app-ink-red",
+      "--ui-app-ink-graphite",
     ],
   },
   {

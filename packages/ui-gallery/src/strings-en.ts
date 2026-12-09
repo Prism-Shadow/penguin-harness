@@ -364,7 +364,13 @@ export const en: GalleryStrings = {
     iconMarks: "Marks drawn as components",
     appIcons: "App icons",
     appIconsAside:
-      "A system app: its page's glyph on the app icon's shape, the same shape at every size",
+      "Each app is one drawing: three tones of one hue and at most one accent, lit from above. Most apps sit on a light neutral tile (white, silver), the machine room on graphite, a few on a saturated blue, green or amber tile; the sidebar draws the same drawing on a small disc, every other surface its line glyph. An app with no icon of its own wears the default app icon, never a letter",
+    appIconForm: { tile: "App Center", favicon: "Sidebar", bare: "Elsewhere" },
+    appIconDefault: "Default app icon",
+    appIconSheet: "App icon sheet",
+    appIconSheetAside: (n) => `${n} icons at 128 / 64 / 32 / 20 / 16 / 14 px`,
+    appIconGrey: "Greyscale at 20 px",
+    appIconGreyAside: "Colour taken away, outline only: no two icons should read as one",
     durations: "Durations × easings",
     reducedNote: "Reduced motion: every change shows its end state at once.",
     liveSignal: "Live signals",
@@ -1385,7 +1391,8 @@ export const en: GalleryStrings = {
       appIcon: "App icon shape",
       appIconAside:
         "One rounded square for every app and folder; its corner scales with the icon, so a small icon is the same shape as a large one. Switch the theme to see each theme's corner",
-      appIconLetter: "Letter tile",
+      userPicture: "An uploaded picture",
+      appIconDefault: "Default app icon",
       appIconFolder: "Folder",
       userNames: ["admin", "Demo admin"],
       agents: [
@@ -2083,9 +2090,9 @@ export const en: GalleryStrings = {
       appsRunning: "Running",
       appsBuilding: "Building",
       appsFailed: "Failed to load",
-      appsRestore: "Restore",
-      appsMinimize: "Minimize",
-      appsSettings: "View in agent settings",
+      appsFullScreen: "Full screen",
+      appsReload: "Reload",
+      appsClose: "Close",
       launch: "Launch tiles",
       launchHint:
         "What things are opened with: the app's icon over its name, two lines at most, shared by the dock's start page and the App Center. On the start page every tile is the theme glyph on the neutral tile, as in the \"+\" menu; an app's own icon appears only in the App Center. The grid takes its columns from its own width and fills its rows as evenly as it can; a short bottom dock sets icon and name side by side in rows. The arrow keys move the focus across the grid, and Enter opens.",

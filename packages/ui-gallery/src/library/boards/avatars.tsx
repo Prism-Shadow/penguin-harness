@@ -1,11 +1,11 @@
 /**
- * 头像: the user avatar at its two rungs, with and without a nickname; the agent avatar — the
+ * 头像: the user avatar — the default person at its two rungs, and an uploaded picture; the agent avatar — the
  * active theme's drawing for twelve Agents, one in each palette colour, wearing the accessories
  * in turn, at 14, 18, 24, 48 and 96 px; one Agent per accessory, named; every theme's drawing
  * pinned side by side; an agent's own picture at those sizes, beside one whose picture fails to
  * load and draws the default; and the avatar stack — agents and an account overlapping, then the
  * count of the rest; and the app icon shape — one picture at the home-screen size and smaller,
- * a letter tile and a folder of four, whose corner is the active theme's. The page's mode switch
+ * the default app icon and a folder of four, whose corner is the active theme's. The page's mode switch
  * shows the other mode.
  */
 import {
@@ -15,6 +15,7 @@ import {
   APP_ICON_PX,
   AgentAvatar,
   AppIconShape,
+  AppTileIcon,
   AvatarStack,
   ICON_SIZE,
   ImageIcon,
@@ -132,21 +133,18 @@ export function AvatarsBoard() {
     <div className="gf-board">
       <BoardGroup title={t.user}>
         <div className="lib-row">
+          {/* No picture stored: the default person, never a letter of the name. */}
           <span className="lib-cell">
-            <UserAvatar userId={userId ?? "admin"} />
-            <span className="lib-caption">{userId}</span>
+            <UserAvatar />
+            <span className="lib-caption">{displayName ?? userId}</span>
           </span>
           <span className="lib-cell">
-            <UserAvatar userId={userId ?? "admin"} displayName={displayName} />
-            <span className="lib-caption">{displayName}</span>
-          </span>
-          <span className="lib-cell">
-            <UserAvatar
-              userId={userId ?? "admin"}
-              displayName={displayName}
-              size={USER_AVATAR_SIZE.preview}
-            />
+            <UserAvatar size={USER_AVATAR_SIZE.preview} />
             <span className="lib-caption">{USER_AVATAR_SIZE.preview}px</span>
+          </span>
+          <span className="lib-cell">
+            <UserAvatar avatar={PICTURE} size={USER_AVATAR_SIZE.preview} />
+            <span className="lib-caption">{t.userPicture}</span>
           </span>
         </div>
       </BoardGroup>
@@ -227,10 +225,8 @@ export function AvatarsBoard() {
             </span>
           ))}
           <span className="lib-cell">
-            <AppIconShape className="flex items-center justify-center bg-accent text-2xl font-semibold text-accent-fg">
-              A
-            </AppIconShape>
-            <span className="lib-caption">{t.appIconLetter}</span>
+            <AppTileIcon />
+            <span className="lib-caption">{t.appIconDefault}</span>
           </span>
           <span className="lib-cell">
             <AppIconShape

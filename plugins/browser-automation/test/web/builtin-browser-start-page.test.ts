@@ -5,7 +5,7 @@
  * DOM).
  *
  * - Given a tab this window opened blank and that is not loading, the panel shows the start page:
- *   the common sites by name.
+ *   the common sites by name, each drawn as the glyph of what it is for.
  * - A tab opened at the homepage never shows it, not even before its first page starts loading;
  *   nor does a page not attached here yet.
  * - Once the tab loads an address, or shows a web page, the start page goes; a crashed tab shows
@@ -113,6 +113,8 @@ describe("the panel", () => {
     expect(blank).toContain('data-testid="builtin-browser-start-page"');
     for (const site of START_PAGE_SITES) {
       expect(blank).toContain(B.builtinBrowser.startPage.sites[site.id]);
+      // Each tile is the glyph of what the site is for, not a letter of its name.
+      expect(blank).toContain(`d="${site.glyph}"`);
     }
 
     load(hosting(21, "", tab(21, { url: "https://example.com/", title: "Example" })));

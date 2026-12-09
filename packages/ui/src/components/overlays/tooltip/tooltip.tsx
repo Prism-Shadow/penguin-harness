@@ -11,8 +11,8 @@
  * Either way in, a hint shows only for an element with no visible text of its own or one
  * whose visible text is cut off (`hintAllowed`, checked when the hint would open): a label the
  * reader can already read in full gets no tooltip. Text that is not read as words does not
- * count — an SVG's own text (an avatar's initial) and anything `aria-hidden` (a letter or a
- * count drawn as an icon). The one exception is a hint marked as carrying what the screen does
+ * count — an SVG's own text and anything `aria-hidden` (a mark or a count drawn as an icon).
+ * The one exception is a hint marked as carrying what the screen does
  * not show — a consequence, a shortcut, the full value behind an abbreviation, what a state
  * means: `data-tooltip-extra`, or `<Tooltip extra>`, opens it over fully visible text. A hint
  * that only repeats the visible words is never marked, and never shows.
@@ -183,9 +183,9 @@ const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
 
 /**
- * Whether an element's text is out of the reading: an SVG's (an avatar's initial is part of a
- * picture), anything hidden from assistive technology (a letter or a count drawn as an icon,
- * its control named elsewhere), screen-reader-only copy, and anything the page does not render.
+ * Whether an element's text is out of the reading: an SVG's (its text is part of a picture),
+ * anything hidden from assistive technology (a mark or a count drawn as an icon, its control
+ * named elsewhere), screen-reader-only copy, and anything the page does not render.
  */
 function outOfReading(el: ReadingNode): boolean {
   return (

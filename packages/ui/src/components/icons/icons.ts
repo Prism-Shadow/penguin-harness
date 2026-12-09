@@ -457,6 +457,13 @@ export const ICONS = {
   appWindow:
     "M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6zM3 9h18M6 6.5h.01M9 6.5h.01",
   /**
+   * Three blocks fitted into an L, and a fourth lifted off to its top right (lucide blocks): an
+   * app, any app — the default mark of an app that brings no glyph of its own, the way a phone's
+   * launcher draws an app without an icon.
+   */
+  blocks:
+    "M14 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1zM10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3",
+  /**
    * A pane with an arrow escaping its top-right corner: this moves out into a window of its own.
    * A different drawing from `externalLink`, whose arrow leaves from the pane's edge.
    */
@@ -529,7 +536,7 @@ export const ICONS = {
 /** A glyph's registry key. */
 export type IconName = keyof typeof ICONS;
 
-/** Layer outlines for the 32-unit system app marks drawn by GlyphAppIcon. */
+/** Layer outlines for the 32-unit app marks of the landing page's product scenes (session-tool-art.tsx). */
 export const APP_MARK_PATHS = {
   terminal: {
     divider: "M5 7h22",

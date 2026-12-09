@@ -405,7 +405,14 @@ export const zh = {
     duplicateNames: "同一路径的多个名字",
     iconMarks: "组件标记",
     appIcons: "应用图标",
-    appIconsAside: "系统应用：页面字形画在应用图标的形状上，各尺寸同一形状",
+    appIconsAside:
+      "每个应用一幅插画：一种色相的三个色调加至多一处点缀色，光从上方来。多数应用用浅色中性底（白、银），机房类用石墨底，少数用蓝、绿、琥珀三种饱和底；侧边栏把同一幅画放进小圆，其他界面画它的线条字形。没有自带图标的应用一律用默认应用图标，从不用首字母",
+    appIconForm: { tile: "应用中心", favicon: "侧边栏", bare: "其他界面" },
+    appIconDefault: "默认应用图标",
+    appIconSheet: "应用图标总表",
+    appIconSheetAside: (n: number) => `${n} 个图标，128 / 64 / 32 / 20 / 16 / 14 px`,
+    appIconGrey: "灰度 20 px",
+    appIconGreyAside: "去掉颜色只看轮廓：任意两个图标都不应读成同一个",
     durations: "时长 × 缓动",
     reducedNote: "已减弱动效：每个变化直接呈现终态。",
     liveSignal: "实时信号",
@@ -1358,7 +1365,8 @@ export const zh = {
       appIcon: "应用图标的形状",
       appIconAside:
         "所有应用与分组共用一个圆角方形；圆角随图标缩放，小图标与大图标是同一个形状。切换主题可看到各主题的圆角",
-      appIconLetter: "首字母方块",
+      userPicture: "上传的头像",
+      appIconDefault: "默认应用图标",
       appIconFolder: "分组",
       userNames: ["admin", "演示管理员"] as readonly string[],
       agents: [
@@ -2037,9 +2045,9 @@ export const zh = {
       appsRunning: "运行中",
       appsBuilding: "构建中",
       appsFailed: "加载失败",
-      appsRestore: "恢复",
-      appsMinimize: "最小化",
-      appsSettings: "在 Agent 设置中查看",
+      appsFullScreen: "全屏",
+      appsReload: "刷新",
+      appsClose: "关闭",
       launch: "启动图块",
       launchHint:
         "打开东西用的图块：应用图标在上、名称在下，最多两行，停靠栏的启动页与应用中心同用这一种。启动页的图块一律是中性底色上的主题字形，与「+」菜单相同；应用自己的图标只出现在应用中心。列数按网格自身的宽度取，每行尽量一样多；矮的底部停靠栏改为图标与名称并排的行。方向键按网格移动焦点，Enter 打开。",
