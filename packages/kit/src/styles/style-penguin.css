@@ -565,6 +565,13 @@
     @apply absolute top-2 right-2;
   }
 
+  /* A dialog that scrolls with its footer still below the fold: the hint sits over the footer's
+     muted band, so it fades into that band, not into the white sheet. */
+  .pk-dialog-content:has(> [data-slot="dialog-footer"]:nth-last-child(1 of :not([data-slot="dialog-close"]))),
+  .pk-alert-dialog-content:has(> [data-slot="alert-dialog-footer"]:last-child) {
+    --scroll-hint-surface: color-mix(in srgb, var(--muted) 50%, var(--popover));
+  }
+
   /* The header keeps clear of the close button in the corner. */
   .pk-dialog-header {
     @apply gap-2 in-[[data-slot=dialog-content]:has(>[data-slot=dialog-close])]:pr-5;
