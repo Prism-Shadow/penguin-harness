@@ -10,9 +10,9 @@
 ## Summary
 [summary]: #summary
 
-The Web App frontend is a **kernel module tree** built on the same module mechanism as the server ([PRFC-0001](PRFC-0001-module.md)): the same `@Interface`, `@Component`, and `@Module` decorators, the same generated `ifaces.json` signature table, and the same boot discipline that validates the entire tree before the first component renders. Built-in domains, shipped plugins, and dynamically loaded runtime plugins all contribute UI through named slots and a narrow host face rather than importing host internals or coupling to the host's CSS utility build.
+The Web App frontend is a **kernel module tree** built on the same module mechanism as the server ([PRFC-0001](PRFC-0001-module.md)): the same `@Interface`, `@Component`, and `@Module` decorators, the same generated `ifaces.json` signature table, and the same boot discipline that validates the entire tree before the first component renders. Built-in domains, shipped plugins, and dynamically loaded runtime plugins all contribute UI through named slots and a narrow host face rather than importing host internals or breaking stylesheet isolation.
 
-This PRFC settles eight durable architectural boundaries:
+This PRFC settles nine durable architectural boundaries:
 
 1. **Boot before first render.** A single composition root imports module definitions and boots the tree once before mounting React; boot performs no network I/O and fails fast if contracts do not match.
 2. **The composition module is named `WebApp`.** `WebAppModule` owns layout framing, routing, and the unified page table (`WebAppModule.pages`), eliminating naming collisions with terminal shells, host shells, and the UI library's `AppShell` primitive.
@@ -20,21 +20,23 @@ This PRFC settles eight durable architectural boundaries:
 4. **Unified page table across compile-time, server data, and runtime plugin origins.** One reader folds server contributions (`GET /api/contributions`) and runtime plugin contributions into the same page table, with compile-time host routes taking precedence and conflicts skipped.
 5. **The rescue surface lives permanently outside the composition root.** The command palette, safe mode (`?safe`), and boot-failure fallback mount outside the router error boundary so a broken page or failed module tree can never remove the recovery path.
 6. **Three-tier plugin UI hosting via a narrow host face and browser import map.** Shipped plugins compile in through a stable host face package; runtime external plugins compile via server-side JIT, load natively through `<script type="importmap">`, and boot through the real kernel with per-plugin fault isolation.
-7. **CSS cascade isolation via W3C `@layer` and zero-codegen CSS Modules.** Plugins never depend on the host's Tailwind CSS compiler or `@source` scans; plugin stylesheets live in scoped CSS Modules automatically wrapped into `@layer plugin`, strictly below `@layer ui-base..ui-font` so Theme Packs and user preferences always win, with ambient module types emitted into distributed host types rather than per-plugin codegen.
-8. **Semantic-First HTML, closed-role UI primitives, and standard mechanical guardrails.** Plugin UIs compose native Semantic HTML with closed-role primitives (never CSS-as-Props style soup), enforced by standard community linters (`stylelint` and `oxlint`) rather than custom parsers.
+7. **Host Peer Contract (`peerDependencies`) with fail-fast major-version interception.** Shared host singletons (`react`, `react-dom`, host face, UI kit, kernel) must be declared as `peerDependencies` (never bundled, never dev-only), validated against the host's emitted `host-peers.json` before JIT compilation so major upgrades (such as `react@19` to `react@20`) are intercepted cleanly and fixed via plugin update or local recompilation.
+8. **Cascade-isolated styling: recommended unified Tailwind utilities plus optional scoped CSS Modules.** Tailwind utilities locked to host design tokens are the **recommended** styling convention — compiled into a **single** host-managed `@layer utilities` sheet (never separate per-plugin Tailwind sheets, which cause undefined cascade behavior). Tailwind is **not mandatory**: plugins may independently author scoped CSS Modules (`*.module.css`) or namespace-prefixed third-party CSS wrapped into `@layer plugin`, strictly below Theme Packs (`@layer ui-base..ui-font`), with zero per-plugin CSS codegen.
+9. **Semantic-First HTML, two-layer theme contract (`tokens` + `data-slot`), and standard mechanical guardrails.** Plugin UIs pair native Semantic HTML with closed-role shared UI components (grouped by domain subpath, never CSS-as-Props style soup or thin layout wrappers), themed through minimal semantic tokens plus stable `data-slot` hooks, and checked by standard community linters (`stylelint` and `oxlint`).
 
 ## Motivation
 [motivation]: #motivation
 
-Before modularizing the frontend, the Web App accumulated five structural failures:
+Before modularizing the frontend, the Web App accumulated six structural failures:
 
 - **Adding a page or feature required editing the host base.** The router imported every feature page directly; sidebar navigation looked up titles and icons in host tables; global providers, overlays, and SSE event dispatchers named features directly, making it impossible to extract features into plugins.
 - **Cross-feature coupling via internal imports.** Features imported one another's internal files directly, turning core views into multi-thousand-line tangles with cyclic dependencies.
 - **Vocabulary collision.** Naming the composition module "shell" collided with the terminal page, desktop/server host shells, and the UI library's `AppShell` component.
-- **Monolithic CSS build coupling.** Even after plugin JavaScript became dynamically loadable via import maps, styling remained coupled to a single host Tailwind CSS build scanning static `@source` globs. Third-party or runtime plugins could not ship independent styles reliably, and host utility updates risked breaking plugin appearance or letting plugin styles override user Theme Packs.
-- **High friction and poor AI/skill ergonomics.** Hand-rolling custom style linters, per-plugin `.d.ts` code generators, or JSX style-prop proxies bloated plugin scaffolding and made plugin authoring skills difficult to distribute.
+- **Monolithic CSS coupling and per-plugin utility UB.** Even after plugin JavaScript became dynamically loadable via import maps, styling remained tied to a single host stylesheet with hardcoded `@source` globs across the monorepo. Conversely, naively compiling a separate Tailwind stylesheet per plugin into `<style>` tags or `@layer plugin` causes undefined behavior under W3C CSS Cascade rules (cross-plugin/host utility clobbering, async load-order races, broken portals under `[data-plugin]` scoping, and `:root` theme token drift).
+- **Unchecked host runtime ABI upgrades.** Putting `react` only in `devDependencies` without a runtime peer check leaves external plugins silently exposed when the host upgrades across major versions (such as `react@19` to `react@20`), producing opaque compiler errors or late runtime crashes instead of an actionable upgrade/recompile gate.
+- **High friction and poor AI/skill ergonomics.** Hand-rolling custom style linters, per-plugin `.d.ts` code generators, bloated component-level CSS variable APIs, or JSX style-prop proxies slowed both humans and coding agents and made plugin authoring skills difficult to distribute.
 
-Extending [PRFC-0001](PRFC-0001-module.md) across both the module graph and the styling/UI contract lets a plugin contribute server behavior and frontend UI as one coherent, independently verifiable unit.
+Extending [PRFC-0001](PRFC-0001-module.md) across the module graph, host peer ABI contract, and styling/UI contract lets a plugin contribute server behavior and frontend UI as one coherent, independently verifiable unit.
 
 ## Guide-level explanation
 [guide-level-explanation]: #guide-level-explanation
@@ -88,34 +90,54 @@ The **rescue surface** (command palette, safe-mode indicator, and boot-failure f
 
 ### Three-tier plugin UI hosting
 
-Plugin web UIs run in one of two hosting modes behind the same narrow host face (`@prismshadow/penguin-web-plugin`):
+Plugin web UIs run behind a single narrow host face (`@prismshadow/penguin-web-plugin`) in three hosting tiers:
 
-1. **Shipped plugins** export a `./web` entry compiled alongside the host and registered as children of the composition root. They import only the host face, `@prismshadow/penguin-ui`, React, and `@prismshadow/penguin-core/kernel`.
-2. **Runtime external plugins** are compiled on demand by the server's JIT compiler and advertised in the plugin manifest. The browser resolves shared host modules (`react`, `@prismshadow/penguin-ui`, `@prismshadow/penguin-core/kernel`, `@prismshadow/penguin-web-plugin`) natively through `<script type="importmap">` and boots each plugin's modules through the real kernel against a host `WebAppModule` bridge. Any plugin that fails kernel validation is isolated into an `unsatisfied` list without disrupting valid plugins or the host app.
+1. **Shipped plugins** export a `./web` entry compiled alongside the host and registered as children of the composition root. They import only the host face, the shared UI library, React, and `@prismshadow/penguin-core/kernel`.
+2. **Runtime external plugins (in-tree)** are compiled on demand by the server's JIT compiler and advertised in the plugin manifest. The browser resolves shared host singletons (`react`, `react-dom`, `@prismshadow/penguin-ui` / `@prismshadow/penguin-kit`, `@prismshadow/penguin-core/kernel`, `@prismshadow/penguin-web-plugin`) natively through `<script type="importmap">` and boots each plugin's modules through the real kernel against a host `WebAppModule` bridge. Any plugin that fails peer-version validation, JIT compilation, or kernel validation is isolated into `unsatisfied` without disrupting valid plugins or the host app.
+3. **Sandboxed `iframe` pages** host plugins that need full document/realm isolation, a non-React UI framework, or long-term version freeze across host major upgrades.
 
-Headless interactive UI engines (such as Base UI or ARIA widget primitives) remain encapsulated inside `@prismshadow/penguin-ui` and are never exposed directly on the shared import map, allowing the host to upgrade or swap underlying widget engines without breaking plugins.
+Headless interactive UI engines (such as Base UI or ARIA widget primitives) remain encapsulated inside the shared UI library and are never exposed directly on the shared import map, allowing the host to upgrade or swap underlying widget engines without breaking plugins.
 
-### CSS Cascade isolation without Tailwind lock-in
+### Host Peer Contract and React major-version lifecycle
 
-Plugin UIs do not depend on Tailwind CSS or host `@source` scanning. Instead, styling ownership is enforced by the browser's W3C CSS Cascade Layers specification in one canonical order:
+Every in-tree Web UI plugin shares the host's single React fiber tree, hook dispatcher, and Context through `<script type="importmap">`. Two React major versions cannot coexist in the same tree. Therefore:
+
+- **`react` (and every other import-map host singleton) MUST be declared in `peerDependencies`**: plugins must never bundle `react` in `dependencies` or `bundledDependencies`, and must never omit it from `peerDependencies` (declaring it only in `devDependencies` strips the runtime compatibility contract from published packages).
+- **Host-provided peers do not trigger `npm install`**: the plugin installer's dependency classifier exempts host-provided import-map peers from requiring `npm`, preserving fast zero-npm direct installs and preventing duplicate copies of React inside plugin directories.
+- **Optional `tailwindcss` peer**: plugins opting into Tailwind utility classes declare `"tailwindcss": "^4.0.0"` in `peerDependencies` (so future Tailwind major upgrades are caught symmetrically); plugins written strictly in CSS Modules + semantic `--ui-*` tokens omit `tailwindcss` and remain unaffected by Tailwind major upgrades.
+- **Fail-fast interception on `react@19` to `react@20` (and other host major upgrades)**:
+  1. **Pre-compile semver gate**: the host build emits `host-peers.json` with the exact versions served by its import map. Before JIT compilation (and during install, version selection, and `vet`), the host verifies every plugin's `peerDependencies` against `host-peers.json`. A plugin declaring `react@^19.0.0` on a `react@20.0.0` host is **immediately intercepted** into `unsatisfied` with a clear diagnostic (`Peer dependency mismatch: plugin requires react@^19.0.0, host provides react@20.0.0`) rather than silently running with a mismatched ABI or surfacing opaque `@types/react` compile errors.
+  2. **JIT TypeScript gate**: once `peerDependencies` is updated to the host's major range, the server JIT compiles the plugin's source against the host's distributed `dist/types/` (`@types/react@20`), catching removed APIs and type changes with exact file and line diagnostics before browser execution.
+  3. **Recovery paths**: either the **plugin author publishes a compatible release** (which market version selection can pick automatically against `host-peers.json`), or the **user / coding agent updates `peerDependencies`, fixes breaking API calls, and triggers local JIT recompilation** — without rebuilding the host.
+- **Minimizing upgrade blast radius**: plugins should keep business logic in pure React-free TypeScript modules (MVVM separation) and avoid deprecated React APIs (enforced via `oxlint`, such as forbidding `forwardRef` in favor of the `ref` prop).
+
+### Cascade-isolated styling: recommended unified Tailwind + optional scoped CSS Modules
+
+Styling ownership is enforced by W3C CSS Cascade Layers in one canonical order declared before any plugin or utility rule opens:
 
 ```css
-@layer theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font;
+@layer theme, base, components, plugin, utilities, ui-base, ui-theme, ui-accent, ui-font;
 ```
 
-- **`components`**: `@prismshadow/penguin-ui` component stylesheets, written strictly with `--ui-*` design tokens and zero Tailwind directives.
-- **`utilities`**: legacy host Tailwind utilities during incremental migration.
-- **`plugin`**: plugin-authored CSS Modules (`*.module.css`), automatically wrapped into `@layer plugin` with the canonical layer-order prelude by the host bundler (for shipped plugins) and the server JIT compiler (for runtime plugins). Prepending the layer-order prelude guarantees that ESM development injection order or dynamic runtime stylesheet insertion can never place `@layer plugin` ahead of `@layer base` preflight rules.
-- **`ui-base < ui-theme < ui-accent < ui-font`**: Theme Packs and user appearance preferences always outrank plugin styles.
+- **Host shell split (static shell + single dynamic utility sheet)**:
+  - **`app-shell.css` (static, never recompiled for plugins)**: declares the canonical layer order, `@layer theme` (locked semantic design tokens with raw default palette disabled so arbitrary colors such as `bg-red-500` cannot be emitted), `@layer base` (preflight), `@layer components` (shared UI library base stylesheets), and `@layer ui-base..ui-font` (Theme Packs and user preferences).
+  - **`utilities.css` (single host-managed `@layer utilities`)**: compiled in **one deterministic pass** from `candidates(host) ∪ candidates(active runtime plugins)` against the host's exact `@theme` and `@custom-variant` prelude. When no active runtime plugin introduces utility candidates outside the host set, the prebuilt static utility sheet is served with zero server work; when new candidates appear, the server builds one content-hashed merged stylesheet and the browser swaps `<link id="penguin-tw-utilities">` atomically after `onload` (zero FOUC).
+- **Tailwind utilities are *recommended*, not mandatory**:
+  - Using host-locked Tailwind utilities gives host pages, shared UI components, and plugins one consistent authoring idiom with high first-guess accuracy for both humans and AI agents.
+  - **Per-plugin standalone Tailwind compilation is strictly forbidden**: emitting separate per-plugin Tailwind `<style>` sheets (whether into `@layer utilities` or `@layer plugin`) breaks Tailwind's global shorthand-before-longhand ordering and causes cross-plugin/host style corruption and async load-order races.
+- **Independent CSS Modules and prefixed third-party CSS in `@layer plugin`**:
+  - Plugins that prefer not to couple to Tailwind — or that need custom grids, `@keyframes`, pseudo-elements, or third-party widget CSS (such as `xterm.js`, `CodeMirror`, or `KaTeX`) — can independently author scoped CSS Modules (`*.module.css`) or namespace-prefixed CSS.
+  - Both the host bundler and server JIT hash CSS Module class names (guaranteeing disjoint selector sets and Portal compatibility) and wrap them into `@layer plugin` with the canonical layer-order prelude.
+  - Because `components < plugin < utilities < ui-base..ui-font`, scoped CSS Modules in `@layer plugin` cleanly override shared component defaults, can be adjusted by element-level utilities when mixed on the same element, never clash across plugins, and always yield to Theme Packs.
 
-### Semantic-First HTML and closed-role primitives
+### Semantic-First HTML, UI library boundaries, and two-layer theming
 
-Plugin UIs follow a **Semantic-First HTML** model with strict separation of concerns:
-
-- **Native HTML carries document and interaction semantics**: `<table>`, `<thead>`, `<th scope="col" aria-sort>`, `<tbody>`, `<tfoot>`, `<dl>`/`<dt>`/`<dd>`, `<code>`, `<strong>`, and native `<button>` elements.
-- **Shared UI components expose closed semantic roles, not CSS-as-Props**: components such as `PageFrame`, `PageHeader`, `Card`, `Table` (with sortable headers and `<tfoot>`), `Text` (closed type roles and semantic ink tone only), and minimal `Stack`/`Inline`/`VisuallyHidden` encapsulate design-system grammar. Layout properties (`flex-shrink`, single-line truncation, custom column gaps) and arbitrary styling knobs (`weight`, `mono`, `tabular`, `truncate`, `shrink`) are **not** bolted onto leaf text components as React props.
-- **Scoped CSS Modules own component-local layout**: truncation, non-shrinking flex slots, indentation, and domain-specific proportions live in co-located `*.module.css` files consuming `--ui-*` tokens.
-- **No single-consumer abstractions in the shared UI library**: bespoke layouts stay in their owning plugin; shared primitives enter `@prismshadow/penguin-ui` only when reusable across multiple domains.
+- **Native Semantic HTML carries document and interaction semantics**: `<table>`, `<thead>`, `<th scope="col" aria-sort>`, `<tbody>`, `<tfoot>`, `<dl>`/`<dt>`/`<dd>`, `<code>`, `<strong>`, and native `<button>` elements.
+- **No CSS-as-Props and no thin layout wrappers**: shared UI components expose closed semantic roles and accessibility contracts rather than arbitrary CSS property proxies (`weight`, `mono`, `tabular`, `truncate`, `shrink`) or thin flex wrappers (`Stack`, `Inline`, `VisuallyHidden`). Layout uses Tailwind utilities (`flex gap-2`, `sr-only`) or co-located `*.module.css`.
+- **Shared UI library inclusion criterion**: recurring interaction patterns and recognized industry-standard patterns (such as shadcn/ui and AI SDK Elements — tool-call cards, approvals, plans, model selectors, context usage) belong in the shared UI library, organized under domain subpaths (such as `/chat`) separate from core primitives so plugins do not reinvent inconsistent versions. Bespoke single-page layouts remain in their owning feature or plugin.
+- **Two-layer Theme Contract (minimal semantic tokens + `data-slot`)**:
+  - **Layer 1 (semantic tokens)**: a compact set of semantic custom properties covering color, radius, typography, elevation/shadow, and spacing/density scale — avoiding proliferation of per-component size/padding tokens (`--ui-badge-pad-md`, etc.).
+  - **Layer 2 (`data-slot` hooks in `@layer ui-theme`)**: shared UI components attach stable, uniformly named `data-slot` attributes to their parts so expressive Theme Packs (such as `doodle` or `geek`) can restyle component geometry in `@layer ui-theme`. `data-slot` names are treated as a tested public theming API contract.
 
 ### Zero-codegen types and standard mechanical guardrails
 
@@ -124,7 +146,7 @@ To keep plugin packages and agent authoring skills lightweight and independently
 - **Zero per-plugin CSS codegen**: plugin development does not require running a `.d.ts` generator (`cmk`), maintaining `.cache/` directories, or configuring `tsconfig` `rootDirs`. Ambient `declare module "*.module.css"` declarations are emitted directly into the distributed host type bundle (`dist/types/`) for external plugins, and inherited cleanly for in-repo plugins — never committed as loose `.d.ts` files inside source directories.
 - **Standard community linters instead of custom parsers**:
   - **CSS Modules (`stylelint`)**: validates every `var(--*)` against the UI package's token stylesheets, requires design tokens for colors, transition durations, and `z-index`, detects unused class names and class-name typos against co-located components, and disallows `!important`, `:global()`, manual `@layer`, `@import`, bare global type/universal/ID selectors, and viewport width/height `@media` queries (while permitting accessibility media queries such as `prefers-reduced-motion` and `forced-colors`).
-  - **TSX (`oxlint`)**: enforces built-in `jsx-a11y` semantic and ARIA rules alongside `no-restricted-imports` blocking direct Tailwind imports, deep private UI imports, and unexposed headless engines.
+  - **TSX (`oxlint`)**: enforces built-in `jsx-a11y` semantic and ARIA rules, forbids deprecated React APIs (`forwardRef`, legacy lifecycles) to reduce major-upgrade friction, and uses `no-restricted-imports` to block deep private UI imports, unexposed headless engines, and direct Tailwind CSS imports inside plugin code.
 
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
@@ -144,10 +166,18 @@ To keep plugin packages and agent authoring skills lightweight and independently
 - Builtin server contributions resolve their renderer by name from `WebAppModule.pageRenderers` (missing names are skipped); iframe contributions render through `WebApp`'s sandboxed frame page.
 - Saved dock layouts remain backward-compatible: unknown panel `kind`s without a contributor are ignored in memory without rewriting persisted layout storage.
 
-### Runtime plugin compilation and styling contract
+### Runtime plugin compilation, peer validation, and stylesheet lifecycle
 
-- The host build emits shared runtime ESM chunks, an import map, and a materialized `dist/types/` tree containing declarations for `@prismshadow/penguin-core/kernel`, `@prismshadow/penguin-ui`, React, and `@prismshadow/penguin-web-plugin` (including emitted `css-modules.d.ts` referenced from the distributed `index.d.ts`).
-- Both the host Vite build and the server JIT compiler transform plugin `*.module.css` files by scoping local class names, prepending the canonical `@layer` order prelude, and wrapping rules inside `@layer plugin { ... }`.
+- The host build emits:
+  - shared runtime ESM chunks and the `<script type="importmap">`;
+  - `host-peers.json` recording exact runtime versions of every import-map singleton (plus the host's Tailwind version when enabled);
+  - a materialized `dist/types/` tree containing declarations for `@prismshadow/penguin-core/kernel`, the shared UI library, React, and `@prismshadow/penguin-web-plugin` (including emitted `css-modules.d.ts` referenced from the distributed `index.d.ts`);
+  - `tw-prelude.css` (self-contained locked `@theme`, `@custom-variant`, and custom `@utility` definitions) and `tw-candidates.json` (the host's compiled utility candidate set).
+- Before JIT compiling any runtime plugin's `browser` entry, the server validates every declared `peerDependencies` range against `host-peers.json`. On mismatch, compilation is skipped and the plugin is reported in `unsatisfied` with its required vs. host-provided versions.
+- During JIT compilation (which already builds a `ts.Program` over the plugin's browser source graph):
+  - Candidate tokens are extracted from the plugin's browser source files into a content-hashed `tw-candidates.json`.
+  - If the union `candidates(host) ∪ candidates(active plugins)` contains any utility outside `candidates(host)`, the server runs one cached pure-JS Tailwind v4 `compile(tw-prelude.css).build(union)` pass and advertises `utilitiesUrl` (`/assets/modules/_tw/<union-hash>.css`, `immutable`) in `/assets/modules.json`. The browser loads the new stylesheet and swaps `<link id="penguin-tw-utilities">` only after `onload`.
+  - Any `*.module.css` imported by the plugin is compiled into a hashed stylesheet wrapped in `@layer plugin` (with the canonical layer-order prelude) plus an ESM key-map module (`*.module.css.js`), mounted while the plugin is active and removed on unload.
 - Plugin CSS Modules must not author `@layer` manually; the build/JIT pipeline owns layer placement uniformly across dev, production, and runtime loading.
 
 ### Naming and boundary rules
@@ -178,40 +208,48 @@ If the rescue surface depended on the module tree, a broken page or invalid boot
 
 Allowing dynamic contributions to shadow core routes would permit a misbehaving or malicious plugin to hijack authentication or core navigation.
 
-### Theme Packs always outrank plugin styles
+### Host singletons are peer dependencies, intercepted before load on major mismatch
 
-> Every plugin stylesheet executes inside `@layer plugin`, strictly below `@layer ui-base`, `@layer ui-theme`, `@layer ui-accent`, and `@layer ui-font`, with the canonical layer order declared before any plugin rule opens.
+> Every in-tree Web UI plugin declares host-provided import-map singletons (`react`, `react-dom`, host face, UI library, kernel) in `peerDependencies`, and the host intercepts any semver mismatch against `host-peers.json` into `unsatisfied` prior to JIT compilation and browser loading.
 
-If a plugin loaded unlayered CSS or opened `@layer plugin` before the base layer order was declared, plugin rules would either be wiped by preflight resets or override user themes and accessibility preferences.
+Allowing plugins to bundle React or omit `peerDependencies` leads to dual-React crashes or silent ABI breakage across major upgrades (`react@19` to `react@20`), hiding the true cause behind opaque type or runtime failures instead of guiding the author or user to update and recompile.
 
-### Plugin UIs are decoupled from the host CSS utility compiler
+### Theme Packs always outrank plugin styles and utilities
 
-> Plugins never require host Tailwind CSS scanning or per-plugin CSS type codegen to build, typecheck, or load at runtime.
+> Every plugin CSS Module executes inside `@layer plugin` and all Tailwind utilities execute inside a single host-managed `@layer utilities`, both strictly below `@layer ui-base`, `@layer ui-theme`, `@layer ui-accent`, and `@layer ui-font`, with the canonical layer order declared before any rule opens.
 
-Coupling plugins to host Tailwind `@source` scanning breaks independently distributed runtime plugins, while requiring per-plugin CSS codegen breaks standalone plugin ergonomics and agent skills.
+If a plugin loaded unlayered CSS or opened `@layer plugin` before the canonical layer order was declared, plugin rules would either be wiped by preflight resets or override user themes and accessibility preferences.
 
-### UI primitives expose closed semantic roles, not CSS-as-Props
+### No per-plugin Tailwind stylesheets; Tailwind is optional for plugins
 
-> Shared `@prismshadow/penguin-ui` primitives expose closed semantic variants and accessibility contracts rather than arbitrary CSS property proxies (`weight`, `mono`, `tabular`, `truncate`, `shrink`) or single-consumer page layouts.
+> Utility classes in `@layer utilities` are always produced by a single unified compilation pass from the union of host and active plugin candidates against the host's locked `@theme`; per-plugin standalone Tailwind stylesheets are forbidden, and plugins may independently author scoped CSS Modules in `@layer plugin` without using Tailwind.
 
-Turning leaf UI components into verbose style-prop proxies destroys typographic consistency, mixes layout concerns into content components, and bloats the shared UI contract.
+Compiling separate Tailwind stylesheets per plugin breaks Tailwind's global shorthand-before-longhand ordering and causes cross-plugin/host clobbering, async load-order races, broken portals, and theme token drift. Keeping Tailwind recommended rather than mandatory preserves zero-Tailwind independence for plugins using CSS Modules or third-party prefixed CSS.
+
+### UI primitives expose closed semantic roles and stable `data-slot` hooks
+
+> Shared UI components expose closed semantic variants, accessibility contracts, and stable `data-slot` theming hooks rather than CSS-as-Props proxies (`weight`, `mono`, `tabular`, `truncate`, `shrink`), thin flex wrappers (`Stack`, `Inline`), or bespoke single-page layouts.
+
+Turning leaf UI components into style-prop proxies or proliferating component-level CSS variables bloats the UI and theming contracts while degrading consistency and AI authoring accuracy.
 
 ## Drawbacks
 [drawbacks]: #drawbacks
 
 - **Fixed entry-chunk overhead**: bundling the kernel and schema validator into the frontend entry adds a non-tree-shakeable fixed cost (~55 kB gzipped) in exchange for whole-tree validation before first render.
-- **No `tsc` CLI typo check on CSS Module keys**: omitting per-plugin `.d.css.ts` codegen means `tsc --noEmit` treats CSS Module imports via the ambient wildcard declaration; class-name typos are instead caught statically by `stylelint`'s co-located unused-class check (`css-modules-kit/no-unused-class-names`) and at runtime/test time.
-- **Co-located CSS Module naming convention**: static unused-class detection works best when each `foo.module.css` pairs 1:1 with `foo.tsx`; shared multi-component styles should live in `@prismshadow/penguin-ui` rather than orphan shared `.module.css` files.
-- **Visual divergence when migrating `<div>` layouts to native `<table>`**: replacing flex-simulated tables with native HTML `<table>` trades custom per-row height animations for authentic table accessibility, automatic column alignment, and zero column-width CSS hacks.
+- **Host Tailwind version coupling for utility-using plugins**: plugins that opt into recommended Tailwind utilities couple to the host's Tailwind major version and locked `@theme` token vocabulary (parallel to sharing `react` via import map). Plugins that need full independence from Tailwind major upgrades can opt into scoped CSS Modules (`@layer plugin`) and `--ui-*` tokens instead.
+- **Server-side unified utility rebuild on new plugin candidates**: installing or enabling a runtime plugin that introduces utility classes absent from the host triggers one pure-JS Tailwind compile pass (~tens of milliseconds, cached by candidate-set hash) and swaps `<link id="penguin-tw-utilities">`.
+- **No `tsc` CLI typo check on CSS Module keys**: omitting per-plugin `.d.css.ts` codegen means `tsc --noEmit` treats CSS Module imports via the ambient wildcard declaration; class-name typos are instead caught statically by `stylelint`'s co-located unused-class check (`css-modules-kit/no-unused-class-names`) and at test time.
+- **Public stability burden on `data-slot` names**: shifting expressive theming from component-level CSS variables to `data-slot` selectors makes `data-slot` attribute names a versioned public contract that must be guarded against accidental renames.
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
 - **Reusing PRFC-0001 instead of a bespoke frontend DI container**: the frontend faces the exact same cross-compilation interface validation problem as the server once external plugins contribute web halves; reusing `ifaces.json` and `bootModules` avoids maintaining two incompatible module systems.
-- **CSS Modules + W3C `@layer plugin` vs. plugin Tailwind JIT**: running Tailwind JIT per plugin would lock every third-party plugin to Tailwind v4 and require shipping a Tailwind compiler in the server JIT pipeline. Standard CSS Modules compiled via `lightningcss`/Vite + `@layer plugin` work with plain CSS, need zero utility compiler in plugins, and guarantee deterministic cascade order.
-- **Ambient `dist/types` CSS Module declarations vs. `cmk` codegen**: `cmk` codegen (`@css-modules-kit/codegen`) provides exact `tsc` key checking, but requires a root codegen config, `.cache` output directory, `rootDirs` plumbing, and an extra `gen:css-types` build step — excessive ceremony for external plugins and AI authoring skills. Shipping a 4-line ambient `css-modules.d.ts` inside `dist/types/` combined with `@css-modules-kit/stylelint-plugin` achieves zero-codegen DX while still catching typos and dead classes.
-- **Semantic HTML + scoped CSS vs. CSS-as-Props (`<Text weight mono truncate shrink>`)**: style-prop primitives merely rewrite Tailwind utilities as verbose JSX attributes and leak parent flex-layout concerns into text components. Native HTML (`<table>`, `<th aria-sort>`, `<dl>`, `<code>`, `<strong>`, `<button>`) paired with closed-role UI components and small scoped CSS Modules produces better accessibility, cleaner diffs, and a smaller UI library surface.
-- **Standard linters (`stylelint`, `oxlint`) vs. custom linter scripts**: hand-written regex/AST scripts drift and duplicate community tooling. Composing `stylelint` (`stylelint-value-no-unknown-custom-properties`, `stylelint-declaration-strict-value`, `@css-modules-kit/stylelint-plugin`) with `oxlint` (`jsx-a11y`, `no-restricted-imports`) enforces all styling, token, a11y, and boundary rules with zero custom parser maintenance.
+- **Single host-merged `@layer utilities` + optional `@layer plugin` CSS Modules vs. per-plugin Tailwind compilation**: empirically verified in headless Chromium with `tailwindcss@4.3.2`, compiling a separate Tailwind sheet per plugin (even inside `@layer plugin`) corrupts host/plugin shorthand-longhand pairs (`.p-4` overriding `.px-3`), causes non-deterministic async load-order races, breaks Portals when `[data-plugin]` scoping is added, and drifts theme spacing variables. Merging candidates into one pure-JS Tailwind compile pass (241 KB, zero native Oxide bindings required) preserves single-idiom Tailwind ergonomics for humans and AI without UB, while keeping `@layer plugin` CSS Modules open for plugins that want zero Tailwind coupling.
+- **Mandatory `peerDependencies` + `host-peers.json` gate vs. best-effort `devDependencies` loading**: relying only on `tsc` or runtime errors during a `react@19` to `react@20` upgrade yields unpredictable partial failures and opaque diagnostics. Enforcing `peerDependencies` with a pre-compile semver gate (while exempting host-provided peers from `npm install`) makes major-version incompatibility explicit, safe, and immediately actionable for both plugin authors and local recompilation.
+- **Two-layer theming (semantic tokens + `data-slot`) vs. component-level CSS tokens**: enumerating `--ui-<component>-<part>-<size>` variables for every component causes combinatorial API bloat and still cannot express structural theme overrides (such as sketchy borders or custom shapes). Keeping a small semantic token set plus stable `data-slot` hooks in `@layer ui-theme` keeps the contract learnable in one rule.
+- **Industry-standard domain subpaths (`/chat`) vs. strict multi-consumer gating**: excluding widely recognized patterns (such as tool-call cards, approvals, or model selectors) until a second caller appears forces every future plugin to build inconsistent clones; grouping recognized domain patterns under explicit subpaths keeps core primitives lean while preventing fragmentation.
+- **Standard linters (`stylelint`, `oxlint`) vs. custom linter scripts**: hand-written regex/AST scripts drift and duplicate community tooling. Composing `stylelint` and `oxlint` enforces token usage, isolation, dead-class detection, accessibility, deprecated-API checks, and import boundaries with zero custom parser maintenance.
 
 ## Prior art
 [prior-art]: #prior-art
@@ -219,12 +257,13 @@ Turning leaf UI components into verbose style-prop proxies destroys typographic 
 - **[PRFC-0001](PRFC-0001-module.md) "Module"** and **[PRFC-0024](PRFC-0024-cli-modules.md) "CLI Modules"**: establish the same two-half contribution model (static manifest data + bound code) and process-ownership boundaries on the server and CLI.
 - **[PRFC-0014](PRFC-0014-workflow.md) "Workflow"**: introduced the first server-to-web slot (`WebModule.sessionTabs`) folded via `/api/contributions`.
 - **W3C CSS Cascading and Inheritance Level 5 (`@layer`)** and **WAI-ARIA Authoring Practices Guide (APG)**: provide the native cascade isolation and semantic table/disclosure/landmark accessibility contracts used here.
-- **CUBE CSS** and **Adobe Spectrum / Shopify Polaris**: demonstrate separating semantic HTML and closed design-system tokens from small, locally scoped layout CSS rather than unbounded style-prop APIs.
+- **shadcn/ui (Base UI + `data-slot`)** and **AI SDK Elements**: establish widely recognized component anatomies, domain subpaths, and `data-slot` theming conventions that coding agents produce accurately on first attempt.
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-- **Runtime plugin CSS JIT implementation**: completing server-side `.module.css` compilation (scoping + `@layer plugin` wrapping + `<style>` mount/unmount lifecycle on plugin unload) in the runtime plugin compiler.
+- **Dev-server (`vite dev`) candidate sync for runtime plugins**: in production, `tw-candidates.json` and `tw-prelude.css` are emitted by the host build; wiring an equivalent zero-drift dev middleware when testing runtime plugins against `vite dev` remains to be finalized.
+- **Runtime plugin `.module.css` JIT and `host-peers.json` implementation**: completing server-side `.module.css` compilation (scoping + `@layer plugin` wrapping + `<link>` mount/unmount lifecycle), unified utility rebuilding, and pre-compile `peerDependencies` gating in the runtime plugin compiler and installer.
 - **Cross-browser command palette shortcut**: `Mod+Shift+P` may be intercepted first by Firefox; user rebinding exists, and whether the default shortcut should change remains open.
 - **Kernel boundary linting for `@Use()` surface bloat**: static checks preventing fat interfaces or unused injected dependencies are PenguinHarness-specific and outside standard CSS/TSX linters.
 
@@ -233,11 +272,11 @@ Turning leaf UI components into verbose style-prop proxies destroys typographic 
 
 - **Richer page-table contributions**: hierarchical nav indentation, per-page file renderers, and server-driven page removal reusing the same merge and precedence rules.
 - **Server data contributions beyond pages**: sidebar sections, badges, and dock panels arriving purely as server data where no custom client code is needed.
-- **Shared data-fetching context on the import map**: exposing a single host-managed query cache (such as TanStack Query's client context) alongside React on the shared import map so plugins share cache invalidation and background refresh with host pages.
-- **Incremental migration of legacy host domains off Tailwind**: moving existing built-in domains and plugins onto the same `@layer plugin` / CSS Module + Semantic-First HTML contract one domain at a time without disrupting untouched pages.
+- **Shared data-fetching context on the import map**: exposing a single host-managed query cache (such as TanStack Query's client context) alongside React on the shared import map — covered by the same `peerDependencies` / `host-peers.json` contract — so plugins share cache invalidation and background refresh with host pages.
+- **Automated agent-assisted plugin upgrade on major host bumps**: using structured `unsatisfied` peer-mismatch diagnostics plus JIT `tsc` errors to let a local coding agent upgrade `peerDependencies`, migrate deprecated React/Tailwind usage, and recompile user-installed source plugins in one guided step.
 
 ## Changes
 
 ### v1.0.0
 
-- Initial version defining the frontend kernel module tree (`WebAppModule`, slots, unified page table, rescue surface), three-tier plugin UI hosting (shipped and runtime import-map plugins), W3C `@layer plugin` CSS Modules isolation, Semantic-First HTML with closed-role UI primitives, zero-codegen host type distribution, and standard `stylelint` / `oxlint` mechanical guardrails.
+- Initial version defining the frontend kernel module tree (`WebAppModule`, slots, unified page table, rescue surface), three-tier plugin UI hosting (shipped, runtime import-map, and sandboxed iframe), mandatory `peerDependencies` + `host-peers.json` fail-fast interception for React and other host major upgrades, cascade-isolated styling (recommended single host-merged `@layer utilities` Tailwind sheet plus optional scoped CSS Modules in `@layer plugin`, strictly banning per-plugin Tailwind sheets), Semantic-First HTML with two-layer `tokens` + `data-slot` theming and domain-subpath UI components, zero-codegen host type distribution, and standard `stylelint` / `oxlint` mechanical guardrails.
