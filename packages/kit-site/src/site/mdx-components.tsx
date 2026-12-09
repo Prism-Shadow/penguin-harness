@@ -5,22 +5,21 @@ import { Alert, AlertDescription, Kbd, KbdGroup, cn, kitStrings, type KitStrings
 import { CodeView } from "./code"
 import { ComponentPreview } from "./component-preview"
 import { useScrollFocusable } from "./scroll-focus"
+import { slugText } from "./slug"
 
-function slugify(children: React.ReactNode): string {
-  const text = React.Children.toArray(children)
-    .map((c) => (typeof c === "string" ? c : ""))
-    .join("")
-  return text
-    .toLowerCase()
-    .trim()
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-|-$/g, "")
+/** The text of a heading's children, inline code and links included. */
+function textOf(node: React.ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join("")
+  if (React.isValidElement<{ children?: React.ReactNode }>(node)) return textOf(node.props.children)
+  return ""
 }
 
 function heading(level: 2 | 3) {
   const Tag = `h${level}` as const
-  return function Heading({ children, className, ...props }: React.ComponentProps<"h2">) {
-    const id = slugify(children)
+  return function Heading({ children, className, id: givenId, ...props }: React.ComponentProps<"h2">) {
+    // MDX headings arrive with a unique id from the build (vite.config.ts, src/site/slug.ts).
+    const id = givenId ?? slugText(textOf(children))
     return (
       <Tag
         id={id}
