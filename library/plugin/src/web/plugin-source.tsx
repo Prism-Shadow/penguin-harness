@@ -1,9 +1,9 @@
 /**
  * Where a plugin comes from, as the install guide says it under the plugin's name (06 「插件库页」
- * 安装导引, 2026-12-09): the kind of source in words, the npm package and version, and links to
- * its repository and homepage when the package or its index entry carries them. Only what the
- * row already holds is said; a source with no link is named without one, and no address is made
- * up.
+ * 安装导引, 2026-12-09): the kind of source in words and the version, the npm package in its
+ * tooltip, and one link — to its repository, else its homepage — when the package or its index
+ * entry carries one. Only what the row already holds is said; a source with no link is named
+ * without one, and no address is made up.
  *
  * - A link (`penguin plugin link`): the directory it points at.
  * - Built in: the build ships the package.
@@ -11,7 +11,7 @@
  * - Not on the server yet: the index that listed it (`listedBy`) — the official market for the
  *   index this release ships with, the build's own index, or another index by its host.
  */
-import type { ReactNode } from "react";
+import { GlyphIcon, ICON_SIZE, ICONS } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { OFFICIAL_INDEX_URL } from "./official-index";
 import type { PluginRow } from "./plugin-groups";
@@ -66,41 +66,43 @@ export function pluginSource(row: PluginRow): PluginSource {
   };
 }
 
-/** One external link of the line: a new tab that keeps no handle on this one (the shell opens it outside). */
-function SourceLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="text-fg-muted underline decoration-line-emphasis underline-offset-2 hover:text-fg"
-    >
-      {children}
-    </a>
-  );
-}
-
-/** The guide's source line: one compact row under the plugin's name. */
+/**
+ * The guide's source line, one compact row under the plugin's name: the source in words and the
+ * version, then one link — the repository, else the homepage — as a small icon that opens outside
+ * the app. The npm package rides in the source's tooltip rather than on the line.
+ */
 export function PluginSourceLine({ source }: { source: PluginSource }) {
-  const words = S.plugins.source;
+  const pkg =
+    source.pkg === null
+      ? null
+      : `${source.pkg}${source.version !== null ? `@${source.version}` : ""}`;
+  const link =
+    source.repository !== null
+      ? { href: source.repository, name: S.plugins.detailRepository }
+      : source.homepage !== null
+        ? { href: source.homepage, name: S.plugins.detailHomepage }
+        : null;
   return (
-    <p
-      className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-fg-muted"
-      data-plugin-source=""
-    >
-      <span className="shrink-0">{words.label}</span>
-      <span className="min-w-0 break-words text-fg">{source.where}</span>
-      {source.pkg !== null && (
-        <span className="min-w-0 font-mono [overflow-wrap:anywhere]">
-          {source.pkg}
-          {source.version !== null && `@${source.version}`}
-        </span>
-      )}
-      {source.repository !== null && (
-        <SourceLink href={source.repository}>{S.plugins.detailRepository}</SourceLink>
-      )}
-      {source.homepage !== null && source.homepage !== source.repository && (
-        <SourceLink href={source.homepage}>{S.plugins.detailHomepage}</SourceLink>
+    <p className="flex min-w-0 items-center gap-2 text-xs text-fg-muted" data-plugin-source="">
+      <span
+        className="min-w-0 truncate"
+        data-tooltip={[source.where, ...(pkg !== null ? [pkg] : [])].join("\n")}
+      >
+        {source.where}
+      </span>
+      {source.version !== null && <span className="shrink-0 font-mono">v{source.version}</span>}
+      {link !== null && (
+        // A new tab that keeps no handle on this one; the desktop shell opens it outside.
+        <a
+          href={link.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-tooltip={link.name}
+          aria-label={link.name}
+          className="inline-flex shrink-0 rounded-sm hover:text-fg focus-visible:[outline:var(--ui-focus-ring)]"
+        >
+          <GlyphIcon d={ICONS.externalLink} size={ICON_SIZE.inlineGlyph} />
+        </a>
       )}
     </p>
   );

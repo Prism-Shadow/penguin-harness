@@ -1,26 +1,28 @@
 // @vitest-environment jsdom
 /**
- * A plugin's one install control and its guide (plugin-install-guide.tsx): About, the Agents,
- * then the install as one run — the server first, the library reading it, each Agent, its apps —
- * that ends on Open.
+ * A plugin's one install control and its guide (plugin-install-guide.tsx): one page with the
+ * plugin and where it goes, then the install as one run — the server first, the library reading
+ * it, the Agent, its apps — that ends on Open.
  *
  * - Given a server install under way, the card's install control says the step it is at, in its
  *   one-line words — looking up, downloading with its percent, installing, starting — over the
  *   install's staged bar; the flow says the step as a sentence under the same bar.
  * - Given a plugin not on the server whose offline archive carries Agent content, an admin's
- *   Install opens the guide on About with no bar: it says what installing on the server does;
- *   Next picks the Agents (the current one ticked) and Install hands the server install to the
- *   page; while it runs the guide shows its step line, and says the install carries on if the
- *   guide is closed; a failure marks the step it stopped at with the reason, Retry and the next
- *   steps (Plugin Sources, a zip import).
+ *   Install opens the guide with no bar and no explanation, its location the one Agent there is,
+ *   and its Install hands the server install to the page; while it runs the guide shows its step
+ *   line, and says the install carries on if the guide is closed; a failure marks the step it
+ *   stopped at with the reason, Retry and the next steps (Plugin Sources, a zip import).
  * - Given a market package nobody has read, with a workbench: one Install runs the server's part,
  *   waits for the library to read it, adds it to the chosen Agent and loads its app, and ends on
  *   Open — no second Install. A step that fails in the middle says why, and Retry picks the run
  *   up there without running the server's part again. The run's log is folded until asked.
  * - Members can request an Agent package or an unread release, from the card or its detail.
  *   A request never runs the server install or opens the Agent step.
- * - A prepared plugin goes from About to its Agents; Back returns without installing, and only
- *   the chosen copy is added. An Agent that has it reads Installed and cannot be chosen again.
+ * - A prepared plugin installs on one Agent, the current one to start with; another is chosen
+ *   from the location's list, and only that copy is added. An Agent that has it reads Installed
+ *   and cannot be chosen.
+ * - Given an admin uninstalling the last Agent's copy with the library's removal ticked, the
+ *   uninstall dialog stays on top to its end, and the lists are read again only once it closes.
  * - Given a module the build ships that another Project's shared table lists, the detail's
  *   Disable server module is held and described by the shared tag and its hint.
  */
@@ -134,45 +136,40 @@ describe("the install control under way", () => {
   });
 });
 
-/** The guide's step on show, by its name in the step trail; Done once every step is done. */
-const step = () => {
-  const trail = dialog()?.querySelectorAll("[data-step-state]") ?? [];
-  const current = dialog()?.querySelector('[aria-current="step"]');
-  if (current) return current.textContent?.replace(/^\d+/, "");
-  const all = [...trail];
-  return all.length > 0 && all.every((li) => li.getAttribute("data-step-state") === "done")
-    ? all.at(-1)!.textContent
-    : undefined;
-};
-const next = () => click(dialog()!.querySelector<HTMLElement>("[data-guide-next]")!);
-/** Every step of the trail is done: the run ended well. */
-const trailDone = () => {
-  const all = [...(dialog()?.querySelectorAll("[data-step-state]") ?? [])];
-  return all.length > 0 && all.every((li) => li.getAttribute("data-step-state") === "done");
-};
+/** The guide's page on show: the plugin with its location, or the run. */
+const page = () => dialog()?.querySelector("[data-guide-page]")?.getAttribute("data-guide-page");
 /** The run's step line, each step as `key:state`. */
 const runSteps = () =>
   [...(dialog()?.querySelectorAll("li[data-step]") ?? [])].map(
     (li) => `${li.getAttribute("data-step")}:${li.getAttribute("data-state")}`,
   );
+/** Every step of the run is done: it ended well. */
+const trailDone = () => {
+  const all = runSteps();
+  return all.length > 0 && all.every((s) => s.endsWith(":done"));
+};
+/** The guide's Install, on its first page. */
+const install = () => click(dialog()!.querySelector<HTMLElement>("[data-guide-install]")!);
+/** Opens the location's list of Agents. */
+const change = () => click(dialog()!.querySelector<HTMLElement>("[data-guide-change]")!);
+/** The location's choice for an Agent, by the name it reads out. */
+const choice = (name: string) =>
+  dialog()!.querySelector<HTMLInputElement>(`input[type="radio"][aria-label="${name}"]`);
 const quiet = expect.objectContaining({ quiet: true });
 const guide = en.plugins.guide;
 
 describe("the guide of a plugin not on the server", () => {
-  it("explains the shared server copy on About, then installs on the server and the chosen Agent", async () => {
+  it("shows the plugin and its one Agent on one page, and one Install runs the server's part", async () => {
     const onInstallServer = vi.fn();
     await show(props({ onInstallServer }));
     await click(installControl(en.skills.install)!);
-    expect(step()).toBe(guide.steps.about);
+    expect(page()).toBe("about");
     expect(dialog()!.querySelector('[role="progressbar"]')).toBeNull();
-    expect(dialog()!.textContent).toContain(words.prepareForAgents);
-    await next();
-    expect(step()).toBe(guide.steps.location);
-    expect(dialog()!.querySelector<HTMLInputElement>('input[aria-label="helper"]')!.checked).toBe(
-      true,
-    );
-    await click(buttonWithText(en.skills.install, dialog()!)!);
-    expect(step()).toBe(guide.steps.installing);
+    expect(dialog()!.querySelector("[data-guide-location]")!.textContent).toContain("helper");
+    await change();
+    expect(choice("helper")!.checked).toBe(true);
+    await install();
+    expect(page()).toBe("installing");
     expect(onInstallServer).toHaveBeenCalledOnce();
   });
 
@@ -183,22 +180,22 @@ describe("the guide of a plugin not on the server", () => {
         ? { ...published, offline: { version: ENTRY.version, library: false, modules: true } }
         : published;
       const row = { ...marketRow, module: { ...marketRow.module!, entry } };
-      const page = await show(props({ row }));
+      const shown = await show(props({ row }));
       await click(installControl(en.skills.install)!);
-      expect(dialog()!.textContent).toContain(
-        known ? words.prepareService : words.prepareForAgents,
+      // What it adds is said once it is known, and nothing stands in for it before.
+      expect(dialog()!.querySelector("[data-guide-adds]")?.textContent ?? null).toBe(
+        known ? guide.module : null,
       );
-      expect(dialog()!.textContent).toContain(known ? guide.module : guide.addsUnknown);
-      // Server modules alone: no location step. Not read yet: it may have Agent content, so ask.
-      expect(dialog()!.querySelector("[data-guide-next]") === null).toBe(known);
-      await page.unmount();
+      // Server modules alone: no location. Not read yet: it may have Agent content, so ask.
+      expect(dialog()!.querySelector("[data-guide-location]") === null).toBe(known);
+      await shown.unmount();
     }
   });
 
   it("shows the server's step while it runs, and a failure at its step with the next steps", async () => {
     const running = await show(props({ busy: true, stage: { stage: "checking" } }));
     await click(installControl(words.stepShort.checking)!);
-    expect(step()).toBe(guide.steps.installing);
+    expect(page()).toBe("installing");
     expect(runSteps()).toEqual(["fetch:current", "modules:pending"]);
     expect(dialog()!.textContent).toContain(words.noCancel);
     expect(buttonWithText(words.background, dialog()!)).toBeDefined();
@@ -214,8 +211,7 @@ describe("the guide of a plugin not on the server", () => {
     const p = props({ onInstallServer, onOpenSources: vi.fn(), onImportFile: vi.fn() });
     await show(p);
     await click(installControl(en.skills.install)!);
-    await next();
-    await click(buttonWithText(en.skills.install, dialog()!)!);
+    await install();
     expect(onInstallServer).toHaveBeenCalledOnce();
     // The download is where it stopped: its step says why, the Agent's has not started.
     await waitFor(() => runSteps()[0] === "fetch:failed");
@@ -288,8 +284,7 @@ describe("the install this guide ran, once the server has the plugin", () => {
     const before = props({ onInstallServer: server.fn });
     const page = await show(before);
     await click(installControl(en.skills.install)!);
-    await next();
-    await click(buttonWithText(en.skills.install, dialog()!)!);
+    await install();
     // The server's answer lands, then the library is read: the card now carries the plugin.
     server.settle(true);
     const after = {
@@ -336,8 +331,7 @@ describe("the install as one run", () => {
     const page = await show(p);
     await click(installControl(en.skills.install)!);
     // Not read yet, so the guide asks where it goes.
-    await next();
-    await click(buttonWithText(en.skills.install, dialog()!)!);
+    await install();
     expect(runSteps()).toEqual(["fetch:current", "agent:helper:pending", "apps:pending"]);
     server.settle(true);
     const installs = new Map([
@@ -403,8 +397,7 @@ describe("the install as one run", () => {
     const p = props({ row: flashRow, onInstallServer: server.fn, onToggleInstall });
     const page = await show(p);
     await click(installControl(en.skills.install)!);
-    await next();
-    await click(buttonWithText(en.skills.install, dialog()!)!);
+    await install();
     server.settle(true);
     const after = { ...p, row: flashInstalled, status: "installed" as const };
     await page.rerender(h(LocaleProvider, null, h(PluginCard, after)));
@@ -431,8 +424,7 @@ describe("the install as one run", () => {
     const p = props({ row: flashRow, onInstallServer: server.fn });
     const page = await show(p);
     await click(installControl(en.skills.install)!);
-    await next();
-    await click(buttonWithText(en.skills.install, dialog()!)!);
+    await install();
     const fold = () => dialog()!.querySelector("[data-log-fold]")!;
     expect(fold().getAttribute("data-log-fold")).toBe("closed");
     expect(fold().querySelector('[role="log"]')!.closest("[hidden]")).not.toBeNull();
@@ -454,34 +446,88 @@ describe("the install as one run", () => {
 });
 
 describe("a plugin on the server", () => {
-  it("goes from About to the Agents and adds only the chosen copy", async () => {
-    const other = { key: "writer", agent: agent("writer"), machine: null };
-    const p = props({
+  const threeAgents = (over: Partial<PluginCardProps> = {}) =>
+    props({
       row: installedRow,
       status: "installed",
       usage: { usedBy: [], behind: [] },
-      targets: [{ key: "helper", agent: agent("helper"), machine: null }, other],
+      targets: [
+        { key: "helper", agent: agent("helper"), machine: null },
+        { key: "default_agent", agent: agent("default_agent"), machine: null },
+        { key: "writer", agent: agent("writer"), machine: null },
+      ],
       currentAgentId: "helper",
+      ...over,
     });
+
+  it("starts on the General Agent alone, whichever Agent is current", async () => {
+    const p = threeAgents();
     await show(p);
     await click(installControl(en.skills.install)!);
     expect(dialog()!.textContent).toContain(guide.skills(1));
-    await next();
-    expect(dialog()!.querySelector('[role="progressbar"]')).toBeNull();
-    expect(dialog()!.querySelector<HTMLInputElement>('input[aria-label="helper"]')!.checked).toBe(
-      true,
+    expect(dialog()!.querySelector("[data-guide-location]")!.textContent).toContain(
+      "default_agent",
     );
-    expect(dialog()!.querySelector<HTMLInputElement>('input[aria-label="writer"]')!.checked).toBe(
-      false,
-    );
-    await click(buttonWithText(guide.back, dialog()!)!);
-    expect(step()).toBe(guide.steps.about);
-    expect(p.onToggleInstall).not.toHaveBeenCalled();
-    await next();
-    await click(buttonWithText(en.skills.install, dialog()!)!);
+    await install();
     await vi.waitFor(() => expect(trailDone()).toBe(true));
     expect(p.onToggleInstall).toHaveBeenCalledOnce();
-    expect(p.onToggleInstall).toHaveBeenCalledWith("helper", LIBRARY, true, quiet);
+    expect(p.onToggleInstall).toHaveBeenCalledWith("default_agent", LIBRARY, true, quiet);
+  });
+
+  it("starts on the current Agent once the General Agent has it, and adds only the one chosen", async () => {
+    const p = threeAgents({
+      usage: { usedBy: ["default_agent"], behind: [] },
+      onOpenChat: vi.fn(),
+    });
+    await show(p);
+    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    await click(buttonNamed(`${words.installAgent} computer-use`)!);
+    await change();
+    expect(dialog()!.querySelector('[role="progressbar"]')).toBeNull();
+    // One choice at a time, the current Agent's to start with.
+    expect(dialog()!.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
+    expect(choice("helper")!.checked).toBe(true);
+    await click(choice("writer")!);
+    expect(choice("writer")!.checked).toBe(true);
+    expect(choice("helper")!.checked).toBe(false);
+    expect(p.onToggleInstall).not.toHaveBeenCalled();
+    await install();
+    await vi.waitFor(() => expect(trailDone()).toBe(true));
+    expect(p.onToggleInstall).toHaveBeenCalledOnce();
+    expect(p.onToggleInstall).toHaveBeenCalledWith("writer", LIBRARY, true, quiet);
+  });
+
+  it("creates a blank Agent as a step of the run when that, the last choice, is chosen", async () => {
+    const fetch = stubFetch(() =>
+      json({ agent: { agentId: "computer_use", name: "computer-use" } }),
+    );
+    const onCreated = vi.fn(async () => undefined);
+    const p = threeAgents({ blankAgent: { library: null, onCreated } });
+    await show(p);
+    await click(installControl(en.skills.install)!);
+    await change();
+    const choices = [...dialog()!.querySelectorAll('input[type="radio"]')].map((box) =>
+      box.getAttribute("aria-label"),
+    );
+    expect(choices.at(-1)).toBe(en.plugins.blankAgent);
+    expect(choice(en.plugins.blankAgent)!.disabled).toBe(false);
+    await click(choice(en.plugins.blankAgent)!);
+    await install();
+    await vi.waitFor(() => expect(trailDone()).toBe(true));
+    expect(runSteps()).toEqual(["newAgent:done"]);
+    // One request creates the Agent with the plugin; nothing is added on the side.
+    expect(fetch.requests.map((r) => `${r.method} ${r.path}`)).toEqual([
+      "POST /api/projects/A/agents",
+    ]);
+    expect(fetch.requests[0]!.body).toEqual({
+      agentId: "computer_use",
+      name: "computer-use",
+      author: "user",
+      plugins: ["computer-use"],
+      defaultPlugins: true,
+    });
+    expect(onCreated).toHaveBeenCalledOnce();
+    expect(p.onToggleInstall).not.toHaveBeenCalled();
   });
 
   it("marks an Agent that has it as installed, not to choose again", async () => {
@@ -500,9 +546,10 @@ describe("a plugin on the server", () => {
     );
     await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
     await click(buttonNamed(`${words.installAgent} computer-use`)!);
-    await next();
-    const helper = dialog()!.querySelector<HTMLInputElement>('input[aria-label="helper"]')!;
+    await change();
+    const helper = choice("helper")!;
     expect(helper.disabled).toBe(true);
+    expect(helper.checked).toBe(false);
     expect(dialog()!.textContent).toContain(guide.alreadyInstalled);
   });
 });
@@ -527,8 +574,8 @@ describe("the guide's Agents of one name", () => {
       }),
     );
     await click(installControl(en.skills.install)!);
-    await next();
-    const names = [...dialog()!.querySelectorAll('input[type="checkbox"]')].map((box) =>
+    await change();
+    const names = [...dialog()!.querySelectorAll('input[type="radio"]')].map((box) =>
       box.getAttribute("aria-label"),
     );
     // The same Agent on another machine is no namesake: its machine tells it apart.
@@ -551,6 +598,61 @@ describe("the detail of a plugin an admin put on the server", () => {
     expect(onServerUninstall).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps its uninstall dialog on top to the end, the lists read again only once it closes", async () => {
+    const reload = vi.fn();
+    const removed = vi.fn();
+    const p = props({
+      row: installedRow,
+      status: "installed",
+      usage: { usedBy: ["helper"], behind: [] },
+      onOpenChat: vi.fn(),
+      libraryRemoval: {
+        holders: async () => ({
+          package: ENTRY.name,
+          plugin: "computer-use",
+          onServer: true,
+          shipped: false,
+          shared: [],
+          agents: [{ projectId: "A", projectName: "A", agentId: "helper", agentName: "helper" }],
+        }),
+        // The library removal's re-read is what would move the card under the dialog.
+        steps: (_deleteData, reloadLater) => [
+          {
+            key: "library",
+            name: en.plugins.uninstallRun.library,
+            run: async () => {
+              removed();
+              reloadLater(reload);
+              return null;
+            },
+          },
+        ],
+      },
+    });
+    await show(p);
+    await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
+    await click(buttonNamed(`${en.skills.uninstall} helper`)!);
+    const also = await vi.waitFor(() => {
+      const box = [...dialog()!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
+        (input) =>
+          input.closest("label")?.textContent?.includes(en.plugins.uninstallRun.alsoLibrary),
+      );
+      expect(box).toBeDefined();
+      return box!;
+    });
+    await click(also);
+    await click(buttonWithText(en.skills.uninstall, dialog()!)!);
+    await vi.waitFor(() => expect(trailDone()).toBe(true));
+    expect(removed).toHaveBeenCalledOnce();
+    // Done, and still the dialog on top: nothing has been read again under it.
+    expect(dialog()!.getAttribute("aria-label")).toBe(
+      en.plugins.uninstallRun.flowTitle("computer-use"),
+    );
+    expect(reload).not.toHaveBeenCalled();
+    await click(buttonWithText(words.finish, dialog()!)!);
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
   it("offers a member no removal from the server", async () => {
     await show(
       props({ row: installedRow, status: "installed", isAdmin: false, onServerUninstall: vi.fn() }),
@@ -571,8 +673,7 @@ describe("a shipped Skill with a Project server module", () => {
     await show(props({ row: row("none"), onInstallServer: apply }));
     await click(installControl(en.skills.install)!);
     expect(dialog()!.querySelector('[role="progressbar"]')).toBeNull();
-    await next();
-    await click(buttonWithText(en.skills.install, dialog()!)!);
+    await install();
     expect(apply).toHaveBeenCalledOnce();
   });
   it("enables the server module even when every Agent already has the Skill", async () => {
@@ -588,8 +689,7 @@ describe("a shipped Skill with a Project server module", () => {
     // The row offers Open (an Agent has the Skill); the detail's Install opens the guide.
     await click(document.querySelector<HTMLElement>(".showcase-card-open")!);
     await click(buttonNamed(`${en.skills.install} computer-use`)!);
-    await next();
-    await click(buttonWithText(en.skills.install, dialog()!)!);
+    await install();
     expect(apply).toHaveBeenCalledOnce();
   });
   it("keeps the member's Agent install and shows that the Project module is off", async () => {
@@ -597,8 +697,10 @@ describe("a shipped Skill with a Project server module", () => {
     await click(installControl(en.skills.install)!);
     expect(dialog()!.textContent).toContain(words.projectServiceOff);
     expect(buttonWithText(words.enableNow, dialog()!)).toBeUndefined();
-    await next();
-    expect(step()).toBe(guide.steps.location);
+    expect(dialog()!.querySelector("[data-guide-location]")).not.toBeNull();
+    expect(dialog()!.querySelector<HTMLButtonElement>("[data-guide-install]")!.disabled).toBe(
+      false,
+    );
   });
   it("shows a module-loading failure even when the package already carries a Skill", async () => {
     const failed = row("failed");

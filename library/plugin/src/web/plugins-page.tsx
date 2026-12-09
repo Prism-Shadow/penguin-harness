@@ -240,6 +240,10 @@ export function pluginUpdatePlan(
   return { perAgent, plugins: [...plugins].sort() };
 }
 
+/** A row's plugin, the same across its market and library forms: its name, and its machine's. */
+const rowIdentity = (row: PluginRow) =>
+  row.origin === undefined ? row.name : `${row.origin.machineId}/${row.name}`;
+
 export function PluginsPage() {
   useDocumentTitle(S.nav.plugins);
   const navigate = useNavigate();
@@ -365,6 +369,8 @@ export function PluginsPage() {
     deleteData: boolean;
   } | null>(null);
   const [serverUninstalling, setServerUninstalling] = useState(false);
+  /** The re-reads a server uninstall's run holds until its dialog closes. */
+  const serverUninstallReload = useRef<(() => void) | null>(null);
   const isAdmin = user?.isAdmin === true;
   const isOwner = currentProject?.role === "owner";
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -752,6 +758,12 @@ export function PluginsPage() {
     deleteData: boolean;
     /** The run's last step, named as the dialog it is part of names it. */
     stepName?: string;
+    /**
+     * Holds the re-reads the run's writes call for until its dialog closes: reading the lists
+     * again moves the row, which would mount the plugin's detail again over the dialog (or, for a
+     * card's dialog, take the card and its dialog away) before the run has said how it went.
+     */
+    reloadLater?: (reload: () => void) => void;
   }): UninstallStep[] => {
     const server = target.machineId === selfId ? null : target.machineId;
     const words = S.plugins.uninstallRun;
@@ -768,7 +780,9 @@ export function PluginsPage() {
       } finally {
         setServerUninstalling(false);
         setPendingSpecifier(null);
-        afterServerUninstall(server);
+        const reload = () => afterServerUninstall(server);
+        if (target.reloadLater !== undefined) target.reloadLater(reload);
+        else reload();
       }
     };
     return [
@@ -1324,7 +1338,7 @@ export function PluginsPage() {
       selected: market?.selected ?? [],
       usedBy: (row) => usages.get(row.key)?.usedBy.length ?? 0,
     }),
-    (row) => (row.origin === undefined ? row.name : `${row.origin.machineId}/${row.name}`),
+    rowIdentity,
     `${activeTab}\n${query.trim()}\n${compatibleOnly}\n${allMachines ? "*" : viewMachine}\n${locale}`,
   );
   // Only attribute an empty result to compatibility when an excluded row matches this tab + query.
@@ -1468,13 +1482,14 @@ export function PluginsPage() {
                   row.library!.package,
                   rowMachine === selfId ? null : rowMachine,
                 ),
-              steps: (deleteData: boolean) =>
+              steps: (deleteData: boolean, reloadLater: (reload: () => void) => void) =>
                 serverUninstallSteps({
                   specifier: row.module?.specifier ?? row.library!.package,
                   name: row.name,
                   machineId: rowMachine,
                   deleteData,
                   stepName: S.plugins.uninstallRun.library,
+                  reloadLater,
                 }),
             },
           }
@@ -1533,17 +1548,20 @@ export function PluginsPage() {
       onMcpChanged: refreshAgentMcp,
     };
   };
-  // Keyed by the package, not the row: a market row becomes a library row once the server has it,
-  // and the card (with its open install flow) must stay mounted through that. A machine's card
-  // keeps its machine in the key, beside this server's card of the same package.
-  const card = (row: PluginRow) => (
-    <PluginCard
-      key={`${row.origin === undefined ? "" : `${row.origin.machineId}/`}${
-        row.module?.specifier ?? row.library?.package ?? row.key
-      }`}
-      {...cardProps(row)}
-    />
-  );
+  // Keyed by the plugin, not the row: a market row becomes a library row once the server has it
+  // and a market row again once it leaves, and the card — with its open detail and the install or
+  // uninstall dialog over it — must stay mounted through both, or the detail mounts again on top
+  // of that dialog. A machine's card keeps its machine in the key, beside this server's card of
+  // the same plugin; namesakes on one machine take their rank.
+  const cards = (list: readonly PluginRow[]) => {
+    const seen = new Map<string, number>();
+    return list.map((row) => {
+      const id = rowIdentity(row);
+      const n = seen.get(id) ?? 0;
+      seen.set(id, n + 1);
+      return <PluginCard key={n === 0 ? id : `${id}#${n}`} {...cardProps(row)} />;
+    });
+  };
   /** Some row can be downloaded in a batch (an admin's server package not here yet). */
   const batchAvailable = rows.some(
     (r) =>
@@ -1878,13 +1896,13 @@ export function PluginsPage() {
         </Waiting>
       ) : visible.length > 0 ? (
         layout === "list" ? (
-          <StoreList label={S.plugins.pageTitle}>{visible.map(card)}</StoreList>
+          <StoreList label={S.plugins.pageTitle}>{cards(visible)}</StoreList>
         ) : (
           <ShowcaseGrid
             layout="cards"
             className="lg:[--showcase-column-min:12rem] xl:[--showcase-column-min:14rem]"
           >
-            {visible.map(card)}
+            {cards(visible)}
           </ShowcaseGrid>
         )
       ) : tab.elsewhere > 0 ? (
@@ -1973,7 +1991,12 @@ export function PluginsPage() {
       {/* From the server: it leaves every Agent first, which the confirm names before it runs. */}
       {pendingServerUninstall !== null && (
         <UninstallRunDialog
-          title={pendingServerUninstall.name}
+          // The plugin as its card names it, when the confirm was asked from a card.
+          title={
+            pendingServerUninstall.row !== null
+              ? rowTitle(pendingServerUninstall.row, locale)
+              : pendingServerUninstall.name
+          }
           icon={
             <SkillTile
               icon={
@@ -1994,8 +2017,17 @@ export function PluginsPage() {
             pendingServerUninstall.holders.shipped ||
             pendingServerUninstall.holders.shared.length > 0
           }
-          plan={() => serverUninstallSteps(pendingServerUninstall)}
-          onClose={() => setPendingServerUninstall(null)}
+          plan={() =>
+            serverUninstallSteps({
+              ...pendingServerUninstall,
+              reloadLater: (reload) => (serverUninstallReload.current = reload),
+            })
+          }
+          onClose={() => {
+            serverUninstallReload.current?.();
+            serverUninstallReload.current = null;
+            setPendingServerUninstall(null);
+          }}
           body={
             <ServerUninstallBody
               target={pendingServerUninstall}

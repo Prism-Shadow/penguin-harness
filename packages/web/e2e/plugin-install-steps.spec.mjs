@@ -58,16 +58,19 @@ test("a server install and two Agent installs can be managed independently from 
   await page.goto("/plugins");
   const row = page.locator('[data-plugin="' + name + '"]');
   const guide = page.getByRole("dialog", { name: "Install " + title, exact: true });
-  // The row's one action, Install, opens the guide: About, then the location step, where both
-  // Agents are ticked and installed together.
+  // The row's one action, Install, opens the guide on one page, the General Agent chosen; its
+  // Install runs to the end. A second install puts it on the helper as well.
   await row.getByRole("button", { name: "Install " + title, exact: true }).click();
-  await guide.locator("[data-guide-next]").click();
-  for (const label of ["Step helper", "General Agent"]) {
-    const box = guide.getByRole("checkbox", { name: label, exact: true });
-    if (!(await box.isChecked())) await box.check();
-  }
-  await guide.getByRole("button", { name: "Install", exact: true }).click();
+  await guide.locator("[data-guide-install]").click();
   await guide.getByRole("button", { name: "Done", exact: true }).click();
+  await expect.poll(holders).toEqual(["default_agent"]);
+  await row.locator("[data-store-open]").click();
+  await page.getByRole("button", { name: "Install on Agent " + name, exact: true }).click();
+  await guide.locator("[data-guide-change]").click();
+  await guide.getByRole("radio", { name: "Step helper", exact: true }).check();
+  await guide.locator("[data-guide-install]").click();
+  await guide.getByRole("button", { name: "Done", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect.poll(holders).toEqual(["default_agent", helper]);
   const visitor = await browser.newContext({
     baseURL: BASE,
@@ -168,8 +171,7 @@ test("an administrator activates the bundled Computer Use module from the market
   await row.locator("[data-store-open]").click();
   await page.getByRole("button", { name: "Install computer-use", exact: true }).click();
   const flow = page.getByRole("dialog", { name: "Install Computer Use", exact: true });
-  await flow.locator("[data-guide-next]").click();
-  await flow.getByRole("button", { name: "Install", exact: true }).click();
+  await flow.locator("[data-guide-install]").click();
   await expect.poll(async () => (await status())?.active, { timeout: 20000 }).toBe(true);
   await flow.getByRole("button", { name: "Done", exact: true }).click();
   await page.keyboard.press("Escape");
@@ -266,12 +268,9 @@ for (const lang of ["en", "zh"]) {
       })
       .click();
     const flow = page.getByRole("dialog").last();
-    await flow.locator("[data-guide-next]").click();
-    // Only the chosen Agent: untick whatever the guide chose by default.
-    for (const box of await flow.getByRole("checkbox", { checked: true, disabled: false }).all())
-      await box.uncheck();
-    const action = flow.getByRole("button", { name: english ? "Install" : "安装", exact: true });
-    await flow.getByRole("checkbox", { name: longName, exact: true }).check();
+    await flow.locator("[data-guide-change]").click();
+    const action = flow.locator("[data-guide-install]");
+    await flow.getByRole("radio", { name: longName, exact: true }).check();
     await action.scrollIntoViewIfNeeded();
     await expect(action).toBeEnabled();
     // The visible verb and both button edges fit its action row, even if the button overflows to the left.
@@ -283,11 +282,10 @@ for (const lang of ["en", "zh"]) {
     expect.soft(bounds.left).toBeGreaterThanOrEqual(0);
     expect.soft(bounds.right).toBeGreaterThanOrEqual(0);
     await expect.soft(action).toBeInViewport({ ratio: 1 });
-    // Namesakes carry their ids; only beta is ticked when Install runs.
-    await flow.getByRole("checkbox", { name: longName, exact: true }).uncheck();
+    // Namesakes carry their ids; beta is the one chosen when Install runs.
     for (const id of ["alpha", "beta"])
       await expect(flow.getByText(id, { exact: true })).toBeVisible();
-    await flow.getByRole("checkbox", { name: displayName + " beta", exact: true }).check();
+    await flow.getByRole("radio", { name: displayName + " beta", exact: true }).check();
     await action.click();
     const installed = async (id) =>
       (await (await page.request.get(agents + "/" + id + "/plugins")).json()).skills.map(

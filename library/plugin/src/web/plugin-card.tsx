@@ -32,8 +32,8 @@
  *   command it runs on the Agent's server, and an update's confirmation shows it too (the
  *   reinstall writes the servers again). Beside an Agent whose copy of the plugin's MCP
  *   servers waits for vault values or a sign-in, marks say so, and the Project owner gets Set up,
- *   which writes those values into the Agent's vault. The list's first row, 「新建空白 Agent」,
- *   opens the Create agent dialog over it, prefilled with the plugin (blank-agent.tsx); the new
+ *   which writes those values into the Agent's vault. The location's last choice, 「新建空白
+ *   Agent」, has the install create a blank Agent carrying the plugin (blank-agent.ts); the new
  *   Agent then joins the list.
  * What changes the server itself lives in the detail, an admin's: uninstalling the plugin from the
  * server (from every Agent first, which the page's confirm names), enabling or disabling a server
@@ -58,7 +58,7 @@
  * `CoverCard`, `EntityCardAction`, `StatusMark` through plugin-marks.tsx, `MetaLine`); this
  * module fills them for one plugin and owns its dialogs.
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
@@ -94,6 +94,7 @@ import {
   useLocale,
   agentDisplayName,
   toastApiError,
+  DEFAULT_AGENT_ID,
 } from "@prismshadow/penguin-web/internal";
 import { packageUpdate } from "./plugin-package-update";
 import { MarketPluginCard } from "./plugin-market-card";
@@ -144,7 +145,7 @@ import {
   type PluginStatus,
 } from "./plugin-status";
 import { PluginUpdateParts } from "./plugin-update-parts";
-import { BlankAgentDialog, BlankAgentRow, type BlankAgentSource } from "./blank-agent";
+import { createBlankAgent, type BlankAgentSource } from "./blank-agent";
 
 /** The same target names the selected action and its confirmation. */
 function installTargetLabel(name: string, id: string | null, machine: string | null): string {
@@ -156,6 +157,8 @@ function installTargetLabel(name: string, id: string | null, machine: string | n
 const INSTALL_ICON = ICONS.download;
 /** The plugin's icon in the install flow's head, in px. */
 const FLOW_ICON_PX = 44;
+/** The install guide's icon: the app-store size, the page's largest mark. */
+const GUIDE_ICON_PX = 64;
 
 /**
  * An Agent a library plugin can be installed on: one of this server's, or a machine's own.
@@ -267,7 +270,7 @@ export interface PluginCardProps {
   showCategory: boolean;
   /** Every Agent a library plugin can go on, in the Agents page's order: the flow's Agent step. */
   targets: readonly InstallTarget[];
-  /** The install flow's 「新建空白 Agent」 row (blank-agent.tsx); absent, the list has none. */
+  /** The install location's 「新建空白 Agent」 (blank-agent.ts); absent, the location has none. */
   blankAgent?: BlankAgentSource | null;
   installed: InstalledMap;
   /** Targets whose installs are not known yet (not answered, or failed): their rows wait. */
@@ -343,7 +346,8 @@ export interface PluginCardProps {
    */
   libraryRemoval?: {
     holders: () => Promise<PluginHoldersResponse>;
-    steps: (deleteData: boolean) => UninstallStep[];
+    /** `reloadLater` holds the re-reads until the dialog closes (the card would move under it). */
+    steps: (deleteData: boolean, reloadLater: (reload: () => void) => void) => UninstallStep[];
   };
   onUpdateOutdated: (name: string, keys: string[]) => Promise<void>;
   /** Asks to install (true) or remove (false) the server module; the page confirms first. */
@@ -371,12 +375,7 @@ export function PluginCard(props: PluginCardProps) {
   // or not, so the Agents chosen still get the plugin once the server has it.
   const [installOpen, setInstallOpen] = useState(false);
   const [guideRunning, setGuideRunning] = useState(false);
-  // The Create agent dialog over the guide's location page, opened by its first row.
-  const [blankOpen, setBlankOpen] = useState(false);
-  const closeInstall = () => {
-    setInstallOpen(false);
-    setBlankOpen(false);
-  };
+  const closeInstall = () => setInstallOpen(false);
   // Agents pending an update confirmation (null = none): an update is an overwriting reinstall,
   // so it is confirmed against the list of parts it rewrites before it runs.
   const [pendingUpdate, setPendingUpdate] = useState<string[] | null>(null);
@@ -391,6 +390,8 @@ export function PluginCard(props: PluginCardProps) {
   const [deleteData, setDeleteData] = useState(false);
   const [libraryAllowed, setLibraryAllowed] = useState(false);
   const [alsoLibrary, setAlsoLibrary] = useState(false);
+  /** The re-reads a library removal holds until the uninstall dialog closes. */
+  const libraryReload = useRef<(() => void) | null>(null);
   useEffect(() => {
     setKeptData(null);
     setDeleteData(false);
@@ -469,7 +470,7 @@ export function PluginCard(props: PluginCardProps) {
         },
       },
       ...(alsoLibrary && libraryAllowed && props.libraryRemoval !== undefined
-        ? props.libraryRemoval.steps(false)
+        ? props.libraryRemoval.steps(false, (reload) => (libraryReload.current = reload))
         : []),
     ];
   };
@@ -944,7 +945,8 @@ export function PluginCard(props: PluginCardProps) {
           apps: plugin.workbenches?.length ?? 0,
           tools: plugin.mcpServers.length,
           hooks: plugin.hooks.length,
-          module: plugin.modules === true || row.module !== undefined,
+          // The package says whether it runs a server module; an index row is no module.
+          module: plugin.modules === true,
         }
       : contentsKnown && !preServerAgent
         ? { skills: 0, apps: 0, tools: 0, hooks: 0, module: row.module !== undefined }
@@ -970,7 +972,39 @@ export function PluginCard(props: PluginCardProps) {
           ? true
           : null,
   };
-  /** The guide's location page: every Agent, whether it has the plugin, and why it may not. */
+  /**
+   * The location's 「新建空白 Agent」: the run creates it on this server, carrying the plugin, and
+   * the page reads it into the list. Not for a plugin another machine installs, whose library
+   * this server does not hold.
+   */
+  const blank = props.blankAgent;
+  const newAgent =
+    blank != null && props.projectId !== null && props.remoteInstall !== true
+      ? {
+          name: title,
+          create: async (): Promise<string> => {
+            const projectId = props.projectId!;
+            const name = plugin?.name ?? row.name;
+            let agent;
+            try {
+              agent = await createBlankAgent({
+                projectId,
+                plugin: name,
+                title,
+                library: blank.library,
+                taken: targets.filter((t) => t.machine === null).map((t) => t.agent.agentId),
+              });
+            } catch (e) {
+              throw new Error(api.apiErrorText(e));
+            }
+            await blank.onCreated(agent);
+            recordInstall(projectId, name, [agent.agentId], Date.now());
+            // This server's Agent: its install-target key is its id.
+            return agent.agentId;
+          },
+        }
+      : null;
+  /** The guide's location: every Agent, whether it has the plugin, and why it may not. */
   const guideTargets: GuideTarget[] = targets.map((t) => ({
     key: t.key,
     agentId: t.agent.agentId,
@@ -1053,11 +1087,11 @@ export function PluginCard(props: PluginCardProps) {
               icon={rowIcon(row)}
               name={row.name}
               fallback={ICONS.puzzle}
-              size={FLOW_ICON_PX}
-              glyph={24}
+              size={GUIDE_ICON_PX}
+              glyph={32}
             />
           }
-          iconSize={FLOW_ICON_PX}
+          iconSize={GUIDE_ICON_PX}
           {...(description !== S.plugins.noDescription && description !== S.plugins.shippedNoEntry
             ? { description }
             : {})}
@@ -1101,17 +1135,9 @@ export function PluginCard(props: PluginCardProps) {
               : readInstallHistory(props.projectId),
             guideTargets.filter((t) => !t.installed && t.held === null).map((t) => t.key),
             currentId,
+            targets.find((t) => t.machine === null && t.agent.agentId === DEFAULT_AGENT_ID)?.key,
           )}
-          {...(props.blankAgent != null
-            ? {
-                newAgentRow: (
-                  <BlankAgentRow
-                    disabled={props.projectId === null || plugin === undefined}
-                    onOpen={() => setBlankOpen(true)}
-                  />
-                ),
-              }
-            : {})}
+          newAgent={newAgent}
           disclosure={(keys) =>
             plugin !== undefined &&
             keys.some((key) => installNeedsConfirm(plugin, installed.get(key))) ? (
@@ -1136,17 +1162,6 @@ export function PluginCard(props: PluginCardProps) {
           }
           onRunningChange={setGuideRunning}
           onClose={closeInstall}
-        />
-      )}
-      {/* A sibling of the list's dialog rather than inside it, so the list's panel never handles
-          the create dialog's keys; opened later, it sits on top and takes the first Escape. */}
-      {plugin !== undefined && installOpen && blankOpen && props.blankAgent != null && (
-        <BlankAgentDialog
-          plugin={plugin}
-          title={title}
-          projectId={props.projectId}
-          source={props.blankAgent}
-          onClose={() => setBlankOpen(false)}
         />
       )}
       {plugin !== undefined && pendingUpdate !== null && (
@@ -1198,7 +1213,11 @@ export function PluginCard(props: PluginCardProps) {
           iconSize={FLOW_ICON_PX}
           confirmLabel={S.skills.uninstall}
           plan={() => uninstallSteps(pendingUninstall, plugin)}
-          onClose={() => setPendingUninstall(null)}
+          onClose={() => {
+            setPendingUninstall(null);
+            libraryReload.current?.();
+            libraryReload.current = null;
+          }}
           body={
             <>
               <p>
@@ -1207,6 +1226,11 @@ export function PluginCard(props: PluginCardProps) {
                   nameOf(pendingUninstall),
                   plugin.mcpServers.length > 0,
                 )}
+                {/* No data folder measured: the workbenches' going, and their data's staying, in words. */}
+                {(plugin.workbenches?.length ?? 0) > 0 &&
+                  Array.isArray(keptData) &&
+                  keptData.length === 0 &&
+                  ` ${S.plugins.uninstallWorkbenchRecords}`}
               </p>
               {(plugin.workbenches?.length ?? 0) > 0 && (
                 <KeptPluginData
@@ -1217,19 +1241,14 @@ export function PluginCard(props: PluginCardProps) {
                 />
               )}
               {libraryAllowed && (
-                <label className="flex items-start gap-2 text-fg">
-                  <Checkbox
-                    checked={alsoLibrary}
-                    aria-label={S.plugins.uninstallRun.alsoLibrary}
-                    onChange={setAlsoLibrary}
-                  />
-                  <span className="min-w-0">
-                    {S.plugins.uninstallRun.alsoLibrary}
-                    <span className="block text-xs text-fg-muted">
-                      {S.plugins.uninstallRun.alsoLibraryHint}
-                    </span>
-                  </span>
-                </label>
+                <Checkbox
+                  size="sm"
+                  className="w-full"
+                  checked={alsoLibrary}
+                  onChange={setAlsoLibrary}
+                  label={S.plugins.uninstallRun.alsoLibrary}
+                  hint={S.plugins.uninstallRun.alsoLibraryHint}
+                />
               )}
             </>
           }

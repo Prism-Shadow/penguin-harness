@@ -49,6 +49,13 @@ export interface InstallRunIo {
   refreshLibrary?: (() => void) | undefined;
   /** Adds the plugin to one Agent: null once it took it, else why not. */
   addTo: (target: string) => Promise<string | null>;
+  /**
+   * Creates the blank Agent the location chose, carrying the plugin, and reads it into the list:
+   * its target key. Rejects, with why, when it was not created.
+   */
+  createAgent?: (() => Promise<string>) | undefined;
+  /** The blank Agent's name, as the steps say it. */
+  newAgentName?: string | undefined;
   /** Loads the plugin's apps on these Agents (`reload` on a retry). */
   prepareApps: (targets: readonly string[], reload: boolean) => Promise<AppPrepared[]>;
   /** An Agent's name as the steps say it. */
@@ -100,6 +107,8 @@ export function useInstallRun(io: InstallRunIo) {
   /** The run's state, for the async steps that outlive the render that started them. */
   const run = useRef({ steps: [] as readonly RunStep[], states: new Map<string, RunStepState>() });
   const waiters = useRef(new Set<() => void>());
+  /** The Agent a done `newAgent` step created, by its target key. */
+  const created = useRef<string | null>(null);
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -192,7 +201,7 @@ export function useInstallRun(io: InstallRunIo) {
           const serverSteps = all.filter((s) => SERVER_KINDS.has(s.kind));
           for (const s of serverSteps) mark(s.key, s === serverSteps[0] ? "current" : "pending");
           const response = await runServer();
-          const agentsAfter = all.some((s) => s.kind === "agent");
+          const agentsAfter = all.some((s) => s.kind === "agent" || s.kind === "newAgent");
           if (response?.installed?.library === false && agentsAfter) {
             note(S.plugins.run.nothingForAgents);
             for (const s of all) mark(s.key, "done");
@@ -236,10 +245,31 @@ export function useInstallRun(io: InstallRunIo) {
           }
           note(S.plugins.run.log.agentDone(name));
           setAdded((keys) => (keys.includes(target) ? keys : [...keys, target]));
+        } else if (step.kind === "newAgent") {
+          const name = latest.current.newAgentName ?? "";
+          note(S.plugins.run.log.agentCreating(name));
+          const create = latest.current.createAgent;
+          let key: string;
+          try {
+            if (create === undefined) throw new Error(S.plugins.guide.agentFailed);
+            key = await create();
+          } catch (e) {
+            const why = e instanceof Error ? e.message : String(e);
+            note(S.plugins.run.log.agentFailed(name, why));
+            throw new StepFailed(said(why));
+          }
+          created.current = key;
+          note(S.plugins.run.log.agentCreated(name));
+          setAdded((keys) => (keys.includes(key) ? keys : [...keys, key]));
         } else if (step.kind === "apps") {
           const targets = all
-            .filter((s) => s.kind === "agent" && run.current.states.get(s.key) === "done")
-            .map((s) => s.target ?? "");
+            .filter(
+              (s) =>
+                (s.kind === "agent" || s.kind === "newAgent") &&
+                run.current.states.get(s.key) === "done",
+            )
+            .map((s) => (s.kind === "newAgent" ? (created.current ?? "") : (s.target ?? "")))
+            .filter((key) => key !== "");
           const results = await latest.current.prepareApps(targets, retry);
           const broken: string[] = [];
           for (const r of results) {
@@ -291,6 +321,7 @@ export function useInstallRun(io: InstallRunIo) {
     setSteps(plan);
     setStates(run.current.states);
     setAdded([]);
+    created.current = null;
     setLog([{ at: Date.now(), text: opening }]);
     void go(0, false);
   };

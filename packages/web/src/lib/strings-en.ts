@@ -3294,19 +3294,17 @@ export const en: Strings = {
       openChatWith: (agent: string) => `Use it in a new chat with ${agent}`,
     },
     guide: {
-      stepsLabel: "Installation steps",
-      steps: { about: "About", location: "Location", installing: "Install" },
-      publisher: (who: string) => `By ${who}`,
-      addsTitle: "What it adds",
+      publisher: (who: string) => who,
       skills: (n: number) => (n === 1 ? "1 Skill" : `${n} Skills`),
       apps: (n: number) => (n === 1 ? "1 app" : `${n} apps`),
       tools: (n: number) => (n === 1 ? "1 tool (MCP)" : `${n} tools (MCP)`),
       hooks: (n: number) => (n === 1 ? "1 hook" : `${n} hooks`),
       module: "A server module",
-      addsUnknown: "What it adds shows once it is downloaded.",
-      next: "Next",
       back: "Back",
-      locationHelp: "Choose the Agents to add it to. You can pick several.",
+      locationLabel: "Install to",
+      locationList: "Location",
+      change: "Change",
+      newAgentHint: (name: string) => `Named "${name}", created by the install`,
       alreadyInstalled: "Installed",
       noAgents: "This Project has no Agents to add it to yet.",
       installingTitle: (name: string) => `Installing ${name}`,
@@ -3321,6 +3319,7 @@ export const en: Strings = {
       handoff: (machine: string) => `Hand it to ${machine}`,
       machineLibrary: (machine: string) => `Wait for ${machine}'s plugin library`,
       agent: (name: string) => `Add to ${name}`,
+      newAgent: (name: string) => `Create the agent "${name}" with it`,
       apps: "Prepare the app",
       retryHint: "Retry picks up at the step that failed; steps already done are not redone.",
       showLog: "Show log",
@@ -3338,12 +3337,14 @@ export const en: Strings = {
         waitLibrary: "Waiting for the plugin library to read it…",
         libraryRead: "The plugin library has it.",
         agentStart: (name: string) => `Adding it to ${name}…`,
+        agentCreating: (name: string) => `Creating the agent "${name}"…`,
+        agentCreated: (name: string) => `Created the agent "${name}" with it installed.`,
         agentDone: (name: string) => `Added to ${name}.`,
         agentFailed: (name: string, why: string) => `Could not add it to ${name}: ${why}`,
         appReady: (app: string, agent: string) => `App ${app} (${agent}) is ready.`,
         appFailed: (app: string, agent: string, why: string) =>
           `App ${app} (${agent}) did not load: ${why}`,
-        retry: (step: string) => `Retrying from "${step}".`,
+        retry: (step: string) => `Retrying: ${step}`,
         done: "Installed.",
       },
     },
@@ -3365,7 +3366,7 @@ export const en: Strings = {
         "No other Agent uses it. Once it leaves the library, installing it again downloads it again.",
       log: {
         start: (name: string) => `Uninstalling ${name}`,
-        retry: (step: string) => `Retrying from "${step}".`,
+        retry: (step: string) => `Retrying: ${step}`,
         failed: (step: string, why: string) => `"${step}" failed: ${why}`,
         done: "Uninstalled.",
         agentRemoved: (name: string) => `Removed from ${name}.`,
@@ -3379,7 +3380,6 @@ export const en: Strings = {
       },
     },
     source: {
-      label: "Source",
       link: (path: string) => `Linked from ${path}`,
       builtin: "Built in to this release",
       server: "Installed on this server by an admin",
@@ -3418,16 +3418,8 @@ export const en: Strings = {
         "The plugin is installed. Choose an agent to use it; until you add it to one, no agent has it.",
       chooseLater: "Choose later",
       addAnother: "Add to another agent",
-      prepareForAgents:
-        "All projects on this server share one copy. After installation, choose which agents can use it.",
-      preparePackage:
-        "All projects on this server share one copy. Install the plugin to see what it provides.",
-      prepareService:
-        "All projects on this server share one copy. This service runs without an agent installation.",
       projectServiceOff: "This project’s service is off. You can still add the plugin to an agent.",
       projectReady: "The plugin’s service is enabled for this project.",
-      projectServiceHelp:
-        "The plugin is already on this server. Enable its service for this project.",
       add: "Add",
       addToAgent: (name: string) => `Add to ${name}`,
       addedToAgent: "Added",
@@ -3907,10 +3899,6 @@ export const en: Strings = {
     uninstalledToast: (plugin: string, agent: string): string =>
       `Uninstalled ${plugin} from ${agent}`,
     blankAgent: "New blank agent",
-    blankAgentCreate: "Create and install",
-    blankAgentHint: "Opens Create agent with this plugin picked",
-    blankAgentCreatedToast: (agent: string): string =>
-      `Created ${agent} with this plugin installed`,
     updateOutdated: (n: number): string => `Update available: update ${n} agent install(s)`,
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>

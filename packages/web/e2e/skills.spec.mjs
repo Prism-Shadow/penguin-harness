@@ -174,20 +174,19 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await allTab.click();
   await expect(card("default-rsi-toolkit")).toBeVisible();
 
-  // The install guide, from the detail's Install on Agent: About, then the location step lists
-  // each Agent; the default one already carries the plugin, the helper can take it.
+  // The install guide, from the detail's Install on Agent: its location lists each Agent; the
+  // default one already carries the plugin, so the helper is the choice.
   await facts.locator("[data-store-open]").click();
   const detailOf = page.getByRole("dialog").first();
   await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
   const guide = page.getByRole("dialog", { name: "安装 数据分析" });
-  await guide.locator("[data-guide-next]").click();
-  const defaultRow = guide.getByRole("checkbox", { name: "General Agent", exact: true });
+  await guide.locator("[data-guide-change]").click();
+  const defaultRow = guide.getByRole("radio", { name: "General Agent", exact: true });
   await expect(defaultRow).toBeDisabled();
-  await expect(defaultRow).toBeChecked();
-  const helperRow = guide.getByRole("checkbox", { name: "Helper Agent", exact: true });
-  if (!(await helperRow.isChecked())) await helperRow.check();
+  const helperRow = guide.getByRole("radio", { name: "Helper Agent", exact: true });
+  await helperRow.check();
   // Install on the helper, then read the result from the server.
-  await guide.getByRole("button", { name: "安装", exact: true }).click();
+  await guide.locator("[data-guide-install]").click();
   await guide.getByRole("button", { name: "完成", exact: true }).click();
   await expect
     .poll(async () => {
@@ -201,36 +200,29 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   const uninstallHelper = detailOf.getByRole("button", { name: "卸载 Helper Agent" });
   await expect(uninstallHelper).toBeVisible();
   await uninstallHelper.click();
-  await page
-    .getByRole("dialog", { name: "卸载 数据分析" })
-    .getByRole("button", { name: "卸载", exact: true })
-    .click();
+  const uninstall = page.getByRole("dialog", { name: "卸载 数据分析" });
+  await uninstall.getByRole("button", { name: "卸载", exact: true }).click();
+  await uninstall.getByRole("button", { name: "完成", exact: true }).click();
   await expect(uninstallHelper).toHaveCount(0);
-  // The location step's first row, 「新建空白 Agent」: Create Agent opens over the guide with the
-  // plugin ticked; once created, it closes and the new Agent is in the still-open list, installed.
+  // The location's last choice, 「新建空白 Agent」: the install creates it, carrying the plugin.
   await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
-  await guide.locator("[data-guide-next]").click();
-  await page.getByRole("button", { name: "新建并安装" }).click();
-  const createDialog = page.getByRole("dialog").filter({ hasText: "创建 Agent" });
-  await expect(createDialog).toBeVisible();
-  await createDialog.getByRole("textbox", { name: "Agent id", exact: true }).fill("blank_analyst");
-  await createDialog.getByRole("button", { name: "创建", exact: true }).click();
-  await expect(createDialog).toHaveCount(0);
-  await expect(guide.locator("label").filter({ hasText: "已安装" })).toHaveCount(2);
+  await guide.locator("[data-guide-change]").click();
+  await guide.getByRole("radio", { name: "新建空白 Agent", exact: true }).check();
+  await guide.locator("[data-guide-install]").click();
+  await guide.getByRole("button", { name: "完成", exact: true }).click();
   await expect
     .poll(async () => {
       const res = await (
-        await page.request.get(`${BASE}/api/projects/${projectId}/agents/blank_analyst/skills`)
+        await page.request.get(`${BASE}/api/projects/${projectId}/agents/data_analysis/skills`)
       ).json();
       return res.skills.map((s) => s.name);
     })
     .toContain("data-analysis");
   // Deleted again, so the rest of the run sees only the Agents it set up.
   expect(
-    (await page.request.delete(`${BASE}/api/projects/${projectId}/agents/blank_analyst`)).ok(),
+    (await page.request.delete(`${BASE}/api/projects/${projectId}/agents/data_analysis`)).ok(),
   ).toBe(true);
-  // Escape closes the guide, then the detail.
-  await page.keyboard.press("Escape");
+  // Escape closes the detail.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 

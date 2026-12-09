@@ -186,6 +186,8 @@ describe("the Plugins page's response lifecycle", () => {
         "self",
         expect.any(Function),
         expect.any(Function),
+        // The server's log lines.
+        expect.any(Function),
       );
       context.projectId = "B";
       await page.rerender(h(PluginsPage));
@@ -225,6 +227,8 @@ describe("the Plugins page's response lifecycle", () => {
       "@acme/plugin",
       "Other00000000000",
       expect.any(Function),
+      expect.any(Function),
+      // The server's log lines.
       expect.any(Function),
     );
     await click(row("plugin")!.querySelector("button")!);
@@ -313,6 +317,8 @@ describe("a server module installed for the machine in view", () => {
         "@acme/plugin",
         OTHER,
         expect.any(Function),
+        expect.any(Function),
+        // The server's log lines.
         expect.any(Function),
       );
       expect(machineReads).toBe(2);

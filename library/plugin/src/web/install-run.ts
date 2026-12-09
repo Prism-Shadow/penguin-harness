@@ -23,6 +23,8 @@ export type RunStepKind =
   | "machineLibrary"
   /** Add it to one Agent. */
   | "agent"
+  /** Create a blank Agent that carries it (the location's 「新建空白 Agent」). */
+  | "newAgent"
   /** Load its workbenches on the Agents that took it. */
   | "apps";
 
@@ -43,7 +45,7 @@ export interface RunPlanInput {
   remote: boolean;
   /** The package carries server modules; null while nobody has read it. */
   modules: boolean | null;
-  /** The chosen Agents' target keys, in the order they were listed. */
+  /** The chosen Agents' target keys, in the order they were listed; {@link NEW_AGENT} for a new one. */
   agents: readonly string[];
   /** It carries a workbench; null while nobody has read it. */
   workbench: boolean | null;
@@ -54,6 +56,9 @@ export interface RunPlanInput {
  * module of a package not downloaded) is not listed rather than listed and then dropped, so the
  * column never changes shape while it runs.
  */
+/** The location's 「新建空白 Agent」, as a chosen target: the run creates it. */
+export const NEW_AGENT = "+new";
+
 export function planRun(input: RunPlanInput): RunStep[] {
   const steps: RunStep[] = [];
   if (input.server === "install" && input.remote) {
@@ -66,7 +71,11 @@ export function planRun(input: RunPlanInput): RunStep[] {
     steps.push({ key: "enable", kind: "enable" });
   }
   for (const target of input.agents) {
-    steps.push({ key: `agent:${target}`, kind: "agent", target });
+    steps.push(
+      target === NEW_AGENT
+        ? { key: "newAgent", kind: "newAgent" }
+        : { key: `agent:${target}`, kind: "agent", target },
+    );
   }
   if (input.workbench === true && input.agents.length > 0) {
     steps.push({ key: "apps", kind: "apps" });
@@ -77,7 +86,7 @@ export function planRun(input: RunPlanInput): RunStep[] {
 /** A step's name: fixed for the run, whatever its state. */
 export function stepName(
   step: RunStep,
-  names: { machine: string; agent: (key: string) => string },
+  names: { machine: string; agent: (key: string) => string; newAgent?: string },
 ) {
   const words = S.plugins.run;
   switch (step.kind) {
@@ -93,6 +102,8 @@ export function stepName(
       return words.machineLibrary(names.machine);
     case "agent":
       return words.agent(names.agent(step.target ?? ""));
+    case "newAgent":
+      return words.newAgent(names.newAgent ?? "");
     case "apps":
       return words.apps;
   }

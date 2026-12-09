@@ -3502,19 +3502,17 @@ export const zh = {
     },
     /** The install guide: an installer's four steps. */
     guide: {
-      stepsLabel: "安装步骤",
-      steps: { about: "概览", location: "安装位置", installing: "安装" },
-      publisher: (who: string) => `发布者：${who}`,
-      addsTitle: "它会添加",
+      publisher: (who: string) => who,
       skills: (n: number) => `${n} 个 Skill`,
       apps: (n: number) => `${n} 个应用`,
       tools: (n: number) => `${n} 个工具（MCP）`,
       hooks: (n: number) => `${n} 个钩子`,
       module: "服务端模块",
-      addsUnknown: "下载后可见它提供的内容。",
-      next: "下一步",
       back: "上一步",
-      locationHelp: "选择要添加到的智能体，可多选。",
+      locationLabel: "安装到",
+      locationList: "安装位置",
+      change: "更改",
+      newAgentHint: (name: string) => `名为「${name}」，随安装一起创建`,
       alreadyInstalled: "已安装",
       noAgents: "当前项目还没有可用的智能体。",
       installingTitle: (name: string) => `正在安装 ${name}`,
@@ -3529,6 +3527,7 @@ export const zh = {
       handoff: (machine: string) => cjk`交给 ${machine}`,
       machineLibrary: (machine: string) => cjk`等待 ${machine} 的插件库`,
       agent: (name: string) => `添加到「${name}」`,
+      newAgent: (name: string) => `新建智能体「${name}」并添加`,
       apps: "准备应用",
       retryHint: "重试会从失败的那一步接着做，已完成的步骤不再重做。",
       showLog: "显示日志",
@@ -3546,12 +3545,14 @@ export const zh = {
         waitLibrary: "等待插件库读到它…",
         libraryRead: "插件库已读到它。",
         agentStart: (name: string) => `正在添加到「${name}」…`,
+        agentCreating: (name: string) => `正在新建智能体「${name}」…`,
+        agentCreated: (name: string) => `已新建智能体「${name}」，并装上了它。`,
         agentDone: (name: string) => `已添加到「${name}」。`,
         agentFailed: (name: string, why: string) => `添加到「${name}」失败：${why}`,
         appReady: (app: string, agent: string) => cjk`应用 ${app}（${agent}）已就绪。`,
         appFailed: (app: string, agent: string, why: string) =>
           cjk`应用 ${app}（${agent}）加载失败：${why}`,
-        retry: (step: string) => `从「${step}」重试。`,
+        retry: (step: string) => `重试：${step}`,
         done: "安装完成。",
       },
     },
@@ -3572,7 +3573,7 @@ export const zh = {
       alsoLibraryHint: "没有其他智能体在用它。从插件库移除后，再装需要重新下载。",
       log: {
         start: (name: string) => cjk`开始卸载 ${name}`,
-        retry: (step: string) => `从「${step}」重试。`,
+        retry: (step: string) => `重试：${step}`,
         failed: (step: string, why: string) => `「${step}」失败：${why}`,
         done: "卸载完成。",
         agentRemoved: (name: string) => `已从「${name}」移除。`,
@@ -3586,7 +3587,6 @@ export const zh = {
       },
     },
     source: {
-      label: "来源",
       link: (path: string) => cjk`本机链接 ${path}`,
       builtin: "随本版本内置",
       server: "管理员已装到这台服务器",
@@ -3630,12 +3630,8 @@ export const zh = {
       chooseAfterInstall: "插件已经装好。选一个智能体来使用它；添加之前，没有智能体会用到它。",
       chooseLater: "以后再选",
       addAnother: "添加给其他智能体",
-      prepareForAgents: "这台服务器上的所有项目共用一份插件。安装后，选择哪些智能体可以使用它。",
-      preparePackage: "这台服务器上的所有项目共用一份插件。安装后即可查看它提供的功能。",
-      prepareService: "这台服务器上的所有项目共用一份插件。这项服务无需添加给智能体。",
       projectServiceOff: "当前项目尚未启用这项服务。你仍可将插件添加给智能体。",
       projectReady: "当前项目已启用这款插件的服务。",
-      projectServiceHelp: "插件已随服务端提供，启用后当前项目就能使用这项服务。",
       add: "添加",
       addToAgent: (name: string) => cjk`添加给 ${name}`,
       addedToAgent: "已添加",
@@ -4085,13 +4081,8 @@ export const zh = {
     /** Top toast shown on successful install / uninstall. */
     installedToast: (plugin: string, agent: string): string => cjk`已将 ${plugin} 安装到 ${agent}`,
     uninstalledToast: (plugin: string, agent: string): string => cjk`已从 ${agent} 卸载 ${plugin}`,
-    /** The manage-installs dialog's first row: a new Agent for this plugin, made through the Create agent dialog. */
+    /** The install location's last choice: a new Agent for this plugin, created by the install. */
     blankAgent: "新建空白 Agent",
-    blankAgentCreate: "新建并安装",
-    /** The row button's hint: it opens a dialog rather than creating at once. */
-    blankAgentHint: "打开「创建 Agent」对话框，已勾选此插件",
-    /** Names the new Agent alone: its default name is the plugin's title, which the list's title already shows. */
-    blankAgentCreatedToast: (agent: string): string => cjk`已新建 ${agent}，并装上此插件`,
     updateOutdated: (n: number): string => cjk`有新版本：更新 ${n} 个 Agent 的安装`,
     updateConfirmTitle: (name: string): string => cjk`更新 ${name}`,
     updateConfirmWarning: (name: string): string =>
