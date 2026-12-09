@@ -1,0 +1,80 @@
+---
+title: Forms
+titleZh: 表单
+description: Check on submit, and put each error under its field with the fix.
+descriptionZh: 提交时校验，错误写在字段下面，并说明怎么改。
+covers: Hints, optional fields, errors, submit
+coversZh: 提示文字、选填字段、错误、提交
+group: general
+order: 3
+---
+
+<Hero name="forms" />
+
+<Anatomy>
+
+1. Hint with the rule
+2. Error with the fix
+3. Optional, marked
+4. Submit, always enabled
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Put a field’s rule in a hint the person sees before typing.
+- Mark the optional fields, not the required ones.
+- Check the form on submit, then recheck a field as it is corrected.
+- Under the field, say what is wrong and how to fix it.
+- Keep the submit button enabled, so pressing it shows what is missing.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="forms-error-fix">
+
+The error gives the range to type.
+
+</Do>
+<Dont art="forms-error-vague">
+
+The error says it is wrong, not what is right.
+
+</Dont>
+<Do art="forms-submit-enabled">
+
+Pressing Connect says what is missing.
+
+</Do>
+<Dont art="forms-submit-disabled">
+
+Connect is greyed out, and nothing says why.
+
+</Dont>
+<Do art="forms-hint-visible">
+
+The rule stays above the field while typing.
+
+</Do>
+<Dont art="forms-hint-placeholder">
+
+The rule is a placeholder: it reads like a value, and goes on the first key.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Field](/docs/components/field)
+- [Input](/docs/components/input)
+- [Button](/docs/components/button)
+- [Notifications](/patterns/notification-hierarchy)
+- [Disabled and read-only](/patterns/disabled-and-read-only)
+
+## Code
+
+<PatternCode example="pattern-form-validation" label="The submit check example" />
