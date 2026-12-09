@@ -10,7 +10,9 @@
  *                                 tarball (plugin/source.ts), which installs here only
  *   POST   /archive               install an uploaded package — a zip, or a .tgz as npm packs
  *          { dataBase64,          it — on this server (admin); 409 plugin_exists when another
- *            overwrite? }         version is installed, unless `overwrite`
+ *            overwrite? }         version is installed, unless `overwrite`; the same version
+ *                                 is left as it is, unless `overwrite` and neither copy carries
+ *                                 server modules
  *   PUT    / { plugins }          rewrite this Project's shared table, and apply (admin)
  *   DELETE /?specifier=…          drop it from every table of this Project — or, with
  *          [&machineId=…]         `machineId`, from that machine's own table — and apply (admin);
@@ -412,16 +414,28 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         here: specifier in here,
       };
       const declared = await readPluginDeclaration(specifier, bases);
+      const link = linkTable.has(specifier)
+        ? { linked: true as const, linkPath: linkTable.get(specifier)! }
+        : {};
       if ("error" in declared) {
+        // A link to a package of content alone (Skills, hooks, MCP servers, workbenches) has no
+        // entry to boot: the library reads it from the directory, so a missing entry is no fault.
+        const content =
+          linkTable.has(specifier) &&
+          !where.here &&
+          ((kinds) => kinds.library && !kinds.modules)(kindsOf(specifier));
         plugins.push({
           specifier,
           active: false,
           builtin: false,
           modules: [],
           replaces: [],
+          ...link,
           // A link's row exists because the link exists, not because a Project asked: the
           // fault IS its disk truth, and the page reads it wherever the row shows.
-          ...(where.here || linkTable.has(specifier) ? { error: declared.error } : {}),
+          ...((where.here || linkTable.has(specifier)) && !content
+            ? { error: declared.error }
+            : {}),
           ...where,
         });
         continue;
@@ -437,7 +451,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         builtin: declared.builtin,
         modules: declared.modules,
         replaces: declared.replaces,
-        ...(linkTable.has(specifier) ? { linked: true, linkPath: linkTable.get(specifier) } : {}),
+        ...link,
         ...(!active && failure !== undefined ? { error: failure } : {}),
         ...(unmet !== undefined
           ? { unsatisfied: { disabled: unmet.disabled, reason: unmet.reason } }
@@ -1003,7 +1017,16 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       () => true,
       () => false,
     );
-    if (current === archive.version) {
+    // The same version again is left as it is, unless the admin asks to overwrite a package of
+    // content alone: an author editing a workbench re-uploads it without inventing a version.
+    // Nothing loads such a package, so its files are simply replaced; a package with server
+    // modules keeps the version as its identity and needs a new one.
+    const sameAgain =
+      current === archive.version &&
+      body.overwrite === true &&
+      !archive.modules &&
+      !kindsOf(archive.name).modules;
+    if (current === archive.version && !sameAgain) {
       return c.json(
         await answer(
           projectId,

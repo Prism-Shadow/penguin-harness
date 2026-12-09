@@ -1360,9 +1360,9 @@ export const en: Strings = {
     aiCreateTitle: "Create an app with AI",
     aiCreateDescription: "The agent you pick builds a workbench and puts it in the App Center.",
     aiCreatePlaceholder: "Describe the app you want, such as a board for daily to-dos",
-    /** The fixed instruction after the user's draft: a Workbench of the Agent's own, shown here. */
+    /** The fixed instruction after the user's draft: an app of the Agent's own, a plugin package with a workbench, shown here. */
     aiCreateTail:
-      "Build it as a workbench of your own, not as a separate project: settle the interface with the web-design Skill, then write it and check that it loads with the penguin-plugin Skill. In its package.json, set penguin.appCenter.show to true so it appears in the App Center. Tell me its name when you are done.",
+      "Build it as an app of your own, not as a separate project: settle the interface with the web-design Skill, then follow the penguin-plugin Skill to make it a plugin package with a workbench, install it on this agent, and check that it loads and has its tile in the App Center. Tell me its name when you are done.",
     aiCreateExamples: {
       board: {
         label: "Daily to-do board",
@@ -4421,7 +4421,7 @@ export const en: Strings = {
       buildApp: {
         label: "Build New App",
         desc: "Build a workbench app on the current agent and publish it to the App Center",
-        prompt: `Build a new workbench app for me on the current Agent and publish it to the App Center (set penguin.appCenter.show to true in package.json). Use a modern design with commercial-product quality, and verify that the app loads and runs cleanly when done:
+        prompt: `Build a new app for me as a plugin package with a workbench, install it on the current Agent and put it in the App Center. Use a modern design with commercial-product quality, and verify that the app loads and runs cleanly when done:
 <Enter your idea>
 
 Example: Build a PenguinHarness support app, similar to a ticket system, that answers PenguinHarness usage questions and cites the source for each answer.`,
