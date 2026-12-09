@@ -425,12 +425,9 @@
 
   /* MARK: Combobox */
   .pk-combobox-content {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg motion-overlay *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none motion-popup;
   }
 
-  .pk-combobox-content-logical {
-    @apply data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2;
-  }
 
   .pk-combobox-label {
     @apply text-muted-foreground px-2 py-1.5 text-xs;
@@ -1263,12 +1260,9 @@
   }
 
   .pk-select-content {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-36 rounded-lg shadow-md motion-overlay;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground min-w-36 rounded-lg shadow-md motion-popup;
   }
 
-  .pk-select-content-logical {
-    @apply data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2;
-  }
 
   .pk-select-label {
     @apply text-muted-foreground px-1.5 py-1 text-xs;
@@ -2059,7 +2053,7 @@
   }
 
   .pk-combobox-content-aria {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg motion-overlay *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none motion-popup;
   }
 
   .pk-context-menu-content-aria {
@@ -2087,7 +2081,7 @@
   }
 
   .pk-select-content-aria {
-    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 min-w-36 rounded-lg motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-36 rounded-lg motion-popup;
   }
 
   .pk-tooltip-content-aria {
