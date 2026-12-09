@@ -95,10 +95,10 @@ function ScrollStateFooter() {
 
 // `start` and `end` say whether there is more to scroll toward each edge.
 function getScrollStatus({ start, end }: { start: boolean; end: boolean }) {
-  if (start && end) return "You can scroll both ways."
-  if (end) return "You are at the top. You can only scroll down."
-  if (start) return "You are at the bottom. You can only scroll up."
-  return "All messages fit in the viewport."
+  if (start && end) return "More above and below"
+  if (end) return "At top"
+  if (start) return "At bottom"
+  return "All messages fit"
 }
 
 /** Splits a reply into paragraphs and renders `inline code`. */
