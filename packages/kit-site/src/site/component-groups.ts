@@ -28,6 +28,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "hotkey-input",
       "date-picker",
       "calendar",
+      "color-picker",
       "rating",
       "file-upload",
     ],

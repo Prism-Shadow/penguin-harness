@@ -69,6 +69,7 @@ export * from "./components/toggle"
 export * from "./components/tooltip"
 export * from "./components/trace"
 // actions & forms build-out
+export * from "./components/color-picker"
 export * from "./components/copy-button"
 export * from "./components/editable-text"
 export * from "./components/file-upload"

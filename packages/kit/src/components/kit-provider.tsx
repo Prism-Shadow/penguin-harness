@@ -62,6 +62,14 @@ interface KitStrings {
   recordHotkey: string
   /** HotkeyInput's text while it listens for a shortcut. */
   pressKeys: string
+  /** ColorPicker trigger's name when it has no label. */
+  pickColor: string
+  /** The ColorPicker's saturation and brightness area. */
+  colorArea: string
+  hue: string
+  alpha: string
+  /** The ColorPicker's hex box. */
+  hexColor: string
   /** FileUploadDropzone's default title. */
   dropFiles: string
   /** FileUploadDropzone's default description. */
@@ -116,6 +124,11 @@ const en: KitStrings = {
   decrement: "Decrease",
   recordHotkey: "Record a shortcut",
   pressKeys: "Press keys…",
+  pickColor: "Pick a color",
+  colorArea: "Saturation and brightness",
+  hue: "Hue",
+  alpha: "Opacity",
+  hexColor: "Hex color",
   dropFiles: "Drop files here",
   dropFilesDescription: "or click to browse",
   edit: "Edit",
@@ -163,6 +176,11 @@ const zh: KitStrings = {
   decrement: "减少",
   recordHotkey: "录制快捷键",
   pressKeys: "请按下按键…",
+  pickColor: "选择颜色",
+  colorArea: "饱和度和亮度",
+  hue: "色相",
+  alpha: "不透明度",
+  hexColor: "十六进制颜色值",
   dropFiles: "把文件拖到这里",
   dropFilesDescription: "或点击选择文件",
   edit: "编辑",

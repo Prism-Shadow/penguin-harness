@@ -2170,6 +2170,69 @@
     @apply truncate;
   }
 
+  /* MARK: Color Picker */
+  .pk-color-picker-trigger {
+    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors h-8 gap-2 pr-2.5 pl-1.5 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-expanded:bg-muted;
+  }
+
+  .pk-color-picker-swatch {
+    @apply size-5 rounded-sm shadow-[inset_0_0_0_1px_var(--border)];
+  }
+
+  .pk-color-picker-value {
+    @apply text-[0.8rem];
+  }
+
+  .pk-color-picker-content {
+    @apply gap-3 p-3;
+  }
+
+  .pk-color-picker-area {
+    @apply aspect-[4/3] rounded-md data-disabled:opacity-50;
+  }
+
+  /* The two washes that make a hue into a saturation × brightness plane. Functional colour, not
+     decoration: this is the one place the kit paints a gradient. */
+  .pk-color-picker-area-saturation {
+    @apply bg-[linear-gradient(to_right,white,transparent)];
+  }
+
+  .pk-color-picker-area-brightness {
+    @apply bg-[linear-gradient(to_top,black,transparent)] shadow-[inset_0_0_0_1px_var(--border)];
+  }
+
+  .pk-color-picker-area-thumb {
+    @apply size-4 rounded-full border-2 border-white shadow-[0_0_0_1px_oklch(0_0_0/0.3),0_1px_3px_oklch(0_0_0/0.3)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+
+  .pk-color-picker-hue-control {
+    @apply h-4;
+  }
+
+  .pk-color-picker-hue-track {
+    @apply h-3 rounded-full bg-[linear-gradient(to_right,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)] shadow-[inset_0_0_0_1px_var(--border)];
+  }
+
+  .pk-color-picker-hue-thumb {
+    @apply size-4 rounded-full border-2 border-white shadow-[0_0_0_1px_oklch(0_0_0/0.3),0_1px_3px_oklch(0_0_0/0.3)] has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background;
+  }
+
+  .pk-color-picker-input {
+    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors h-8 gap-2 pl-1.5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-2 has-[input:focus-visible]:ring-offset-background;
+  }
+
+  .pk-color-picker-input-control {
+    @apply pr-2.5 text-[0.8rem];
+  }
+
+  .pk-color-swatches {
+    @apply gap-1.5;
+  }
+
+  .pk-color-swatch {
+    @apply size-5 rounded-full shadow-[inset_0_0_0_1px_var(--border)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--border),0_0_0_2px_var(--background),0_0_0_3px_var(--input)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-checked:shadow-[inset_0_0_0_1px_var(--border),0_0_0_2px_var(--background),0_0_0_4px_var(--foreground)];
+  }
+
   /* MARK: Link */
   .pk-link {
     @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 transition-colors outline-none hover:decoration-foreground;
