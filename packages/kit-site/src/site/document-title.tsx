@@ -1,0 +1,47 @@
+import * as React from "react"
+import { useLocation } from "react-router"
+
+import { usePrefs } from "./prefs"
+import { components, docs } from "./registry"
+import { strings } from "./strings"
+
+/** "name-like-this" → "Name like this", for routes whose title is their slug. */
+const fromSlug = (slug: string) => slug.charAt(0).toUpperCase() + slug.slice(1).replace(/-/g, " ")
+
+/** The page part of the document title for a route, in the reader's language. */
+export function pageTitle(pathname: string, lang: "en" | "zh"): string | null {
+  const t = strings[lang]
+  const parts = pathname.replace(/\/+$/, "").split("/").filter(Boolean)
+  const [first, second, third] = parts
+  const doc = (slug: string) => {
+    const d = docs.find((x) => x.slug === slug)
+    return d ? (lang === "zh" ? (d.titleZh ?? d.title) : d.title) : null
+  }
+  if (!first) return null
+  if (first === "docs") {
+    if (!second) return doc("index") ?? t.nav.docs
+    if (second === "components") {
+      // A component's name is API: English in both languages.
+      if (!third) return t.nav.components
+      return components.find((c) => c.slug === third)?.title ?? fromSlug(third)
+    }
+    return doc(second) ?? fromSlug(second)
+  }
+  const nav = t.nav as Record<string, string>
+  if (first in nav) return second ? `${fromSlug(second)} – ${nav[first]}` : nav[first]
+  if (first === "stress") return second ? `${second} – Stress` : "Stress"
+  if (first === "view") return parts.slice(1).join("/")
+  return null
+}
+
+/** Sets document.title per route: "<Page> – Penguin Kit", or the site name alone on the home page. */
+export function DocumentTitle() {
+  const { pathname } = useLocation()
+  const { lang } = usePrefs()
+  const site = strings[lang].siteName
+  React.useEffect(() => {
+    const page = pageTitle(pathname, lang)
+    document.title = page ? `${page} – ${site}` : site
+  }, [pathname, lang, site])
+  return null
+}
