@@ -1,0 +1,50 @@
+---
+title: Glide Highlight
+description: One hover fill that glides between the items of a list, a nav row or a grid.
+descriptionZh: "在列表、导航或网格的条目之间滑动的悬停底色。"
+base: base
+component: true
+---
+
+{/* en: sha256:be5334607e37 */}
+
+<ComponentPreview name="glide-highlight-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { GlideHighlight, Item, ItemGroup } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<GlideHighlight render={<ItemGroup />}>
+  <Item render={<a href="/projects/1" />}>Project one</Item>
+  <Item render={<a href="/projects/2" />}>Project two</Item>
+</GlideHighlight>
+```
+
+底色跟随指针和键盘焦点，滑到任何匹配 `itemSelector` 的元素上；开启「减少动态效果」时直接跳过去，不滑动。各项保留自己的焦点环；不要再给它们加自己的悬停底色（`Item` 的已替你关掉）。
+
+## 示例 \{#examples\}
+
+### 导航 \{#navigation\}
+
+设置 `restSelector` 后，底色停在当前页面上，离开后会滑回来。
+
+<ComponentPreview name="glide-highlight-nav" />
+
+## API 参考 \{#api-reference\}
+
+### GlideHighlight
+
+接受 `<div>` 的属性。
+
+| 属性 | 类型 | 默认值 |
+| --- | --- | --- |
+| `itemSelector` | `string` | `"[data-slot=item], a, button"` |
+| `restSelector` | `string` | - |
+| `render` | `React.ReactElement \| (props, state) => React.ReactElement` | `<div>` |

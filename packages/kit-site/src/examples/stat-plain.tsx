@@ -1,4 +1,4 @@
-import { Stat, StatLabel, StatUnit, StatValue } from "@prismshadow/penguin-kit"
+import { Stat, StatLabel, StatValue } from "@prismshadow/penguin-kit"
 
 export function StatPlain() {
   return (
@@ -10,7 +10,7 @@ export function StatPlain() {
       <Stat>
         <StatLabel>Cache hit rate</StatLabel>
         <StatValue>
-          92<StatUnit>%</StatUnit>
+          92%
         </StatValue>
       </Stat>
     </div>

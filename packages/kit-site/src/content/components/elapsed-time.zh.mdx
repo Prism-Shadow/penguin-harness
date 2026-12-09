@@ -1,0 +1,70 @@
+---
+title: Elapsed Time
+description: How long something has been running, its final duration, or the time left until it runs again.
+descriptionZh: "某件事已运行多久、最终耗时，或距离下次运行还剩多久。"
+base: base
+component: true
+---
+
+{/* en: sha256:5980a5f09db4 */}
+
+<ComponentPreview name="elapsed-time-demo" />
+
+工作进行期间，`ElapsedTime` 每秒跳动一次。屏幕阅读器不会播报每次跳动。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { ElapsedTime } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<ElapsedTime startTime={run.startedAt} endTime={run.endedAt} />
+```
+
+传入工作本身的 `startTime`，这样组件重新挂载时计时不会归零。
+
+## 已结束的耗时 \{#settled-durations\}
+
+传入 `endTime` 后，计时停止并显示耗时，比如 `12.3s` 或 `3m 05s`。
+
+<ComponentPreview name="elapsed-time-settled" />
+
+## 时钟格式 \{#clock-format\}
+
+用 `format="clock"` 显示 `01:05`，而不是 `1m 05s`。也可以传入函数，自己格式化毫秒数。
+
+<ComponentPreview name="elapsed-time-clock" />
+
+## 倒计时 \{#countdown\}
+
+`Countdown` 显示距离 `to` 还剩多久，到零时调用 `onComplete`。倒数时宽度保持不变。屏幕阅读器不播报倒计时，到零时发生了什么需要你自己播报，比如「正在重试」。
+
+<ComponentPreview name="elapsed-time-countdown" />
+
+## API 参考 \{#api-reference\}
+
+### ElapsedTime
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `startTime` | `Date \| number \| string` | 挂载时刻 | 工作开始的时间。 |
+| `endTime` | `Date \| number \| string` | - | 工作结束的时间，耗时随之固定。 |
+| `running` | `boolean` | `true` | 设为 `false` 时停在当前值。 |
+| `offset` | `number` | `0` | 已用掉的毫秒数（比如暂停前的部分），累加在上面。 |
+| `format` | `"short" \| "clock" \| (ms) => ReactNode` | `"short"` | 耗时的显示方式。 |
+| `interval` | `number` | `1000` | 两次更新之间的毫秒数。 |
+
+### Countdown \{#countdown-1\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `to` | `Date \| number \| string` | - | 倒计时到零的时间。 |
+| `format` | `"short" \| "clock" \| (ms) => ReactNode` | `"clock"` | 剩余时间的显示方式。 |
+| `onComplete` | `() => void` | - | 到零时调用一次。 |
+
+自己渲染耗时时，可以用导出的 `formatDuration(ms, format)`。

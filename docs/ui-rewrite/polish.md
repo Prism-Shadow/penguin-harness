@@ -212,3 +212,9 @@ Logged by the fixer of `.review/v3/r1/patterns-design` (screenshots in `.review/
 - **Command page at 390**: a command name wraps after its hyphen (ca-027). It needs a no-break rule in the shared inline-code style.
 - **command-dialog demo** shows only a button until pressed, like the menu demos. An open-by-default dialog would cover the page.
 - **zh page bodies** for these pages are still English (ca-020); only titles, descriptions and demo copy are translated.
+
+## V3 R2 components c (plan to video)
+
+- **Stat demo descriptions wrap at 1440** ("12 more than / last week", cc-011). The tiles hit `--stat-min` in a three-up group; the `%` gap is fixed, the wrap is left as the narrow-tile behaviour the kit documents.
+- **The English quote and apostrophe pass** is left to the mechanical pass after this round.
+- **The old shadcn sidebar diagrams** (`public/images/sidebar-*.png`) stay on disk: Image's own page still uses `sidebar-menu.png` as its sample picture. The Sidebar page now draws both diagrams live, in neutrals.

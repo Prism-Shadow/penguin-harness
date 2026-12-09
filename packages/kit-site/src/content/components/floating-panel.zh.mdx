@@ -1,0 +1,108 @@
+---
+title: Floating Panel
+description: A panel in a corner of the window that leaves the page usable.
+descriptionZh: "浮在窗口一角的面板，页面仍可操作。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/dialog
+  api: https://base-ui.com/react/components/dialog#api-reference
+---
+
+{/* en: sha256:28795841863a */}
+
+<ComponentPreview name="floating-panel-demo" />
+
+用于旁支对话、运行中的任务或检查器。按 `Escape` 关闭；点击外部不会关闭。调整大小时拖动内侧的角，或聚焦角上的手柄后用方向键。
+
+要占据整个页面的面板，用[侧边面板 Sheet](/docs/components/sheet)。锚定在某个控件上的内容，用[弹出层 Popover](/docs/components/popover)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Button,
+  FloatingPanel,
+  FloatingPanelBody,
+  FloatingPanelContent,
+  FloatingPanelHeader,
+  FloatingPanelTitle,
+  FloatingPanelTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<FloatingPanel>
+  <FloatingPanelTrigger render={<Button variant="outline" />}>Open</FloatingPanelTrigger>
+  <FloatingPanelContent>
+    <FloatingPanelHeader>
+      <FloatingPanelTitle>Task output</FloatingPanelTitle>
+    </FloatingPanelHeader>
+    <FloatingPanelBody>…</FloatingPanelBody>
+  </FloatingPanelContent>
+</FloatingPanel>
+```
+
+## 结构 \{#composition\}
+
+```text
+FloatingPanel
+├── FloatingPanelTrigger
+└── FloatingPanelContent
+    ├── FloatingPanelHeader
+    │   ├── FloatingPanelTitle
+    │   └── FloatingPanelDescription
+    ├── FloatingPanelBody
+    └── FloatingPanelFooter
+```
+
+## 示例 \{#examples\}
+
+### 位置 \{#placement\}
+
+<ComponentPreview name="floating-panel-placement" />
+
+## API 参考 \{#api-reference\}
+
+### FloatingPanel
+
+| 属性 | 类型 | 默认值 |
+| ------------------------- | ------------------------- | ------- |
+| `open`                    | `boolean`                 |         |
+| `defaultOpen`             | `boolean`                 | `false` |
+| `onOpenChange`            | `(open: boolean) => void` |         |
+| `modal`                   | `boolean \| "trap-focus"` | `false` |
+| `disablePointerDismissal` | `boolean`                 | `true`  |
+
+即 Base UI 的 `Dialog.Root`，默认非模态。
+
+### FloatingPanelContent
+
+| 属性 | 类型 | 默认值 |
+| ----------------- | -------------------------------------------------------------- | ---------------- |
+| `placement`       | `"bottom-right" \| "bottom-left" \| "top-right" \| "top-left"` | `"bottom-right"` |
+| `resizable`       | `boolean`                                                      | `true`           |
+| `showCloseButton` | `boolean`                                                      | `true`           |
+| `container`       | `HTMLElement \| RefObject<HTMLElement>`                        | `<body>`         |
+
+默认 `w-96 h-[28rem]`、`min-w-72 min-h-48`，且不会超出窗口。用 `className` 设置自己的尺寸。
+
+### FloatingPanelHeader, FloatingPanelTitle, FloatingPanelDescription
+
+面板的头部。标题就是面板的可访问名称。
+
+### FloatingPanelBody
+
+填满头部和底部之间的空间，可滚动。
+
+### FloatingPanelFooter
+
+一行控件，比如输入框或操作按钮。
+
+### FloatingPanelTrigger, FloatingPanelClose
+
+即 Base UI 的 `Dialog.Trigger` 和 `Dialog.Close`。

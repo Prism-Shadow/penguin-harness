@@ -1,0 +1,87 @@
+---
+title: Number Input
+description: A number box with minus and plus buttons, keyboard stepping and an optional unit.
+descriptionZh: "带加减按钮、键盘步进和可选单位的数字输入框。"
+base: base
+component: true
+---
+
+{/* en: sha256:f178ca0274d5 */}
+
+<ComponentPreview name="number-input-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import {
+  NumberInput,
+  NumberInputDecrement,
+  NumberInputGroup,
+  NumberInputIncrement,
+  NumberInputInput,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<NumberInput defaultValue={20} min={1} max={100} aria-label="Max turns" />
+```
+
+基于 Base UI 的 [Number Field](https://base-ui.com/react/components/number-field)。值是数字，为空时是 `null`。`↑` 和 `↓` 按 `step` 增减；按住 `Shift`（或按 `PageUp`、`PageDown`）按 `largeStep`，按住 `Alt` 按 `smallStep`。
+
+要自己排列各部件，把它们作为子元素传入。给 `NumberInputInput` 设置 `FieldLabel htmlFor` 指向的 `id`。
+
+```tsx
+<NumberInput defaultValue={20} min={1} max={100}>
+  <NumberInputGroup>
+    <NumberInputDecrement />
+    <NumberInputInput id="max-turns" />
+    <NumberInputIncrement />
+  </NumberInputGroup>
+</NumberInput>
+```
+
+## 结构 \{#composition\}
+
+```text
+NumberInput
+├── NumberInputScrubArea (optional label you can drag)
+└── NumberInputGroup
+    ├── NumberInputDecrement
+    ├── NumberInputInput
+    ├── NumberInputUnit (optional)
+    └── NumberInputIncrement
+```
+
+## 单位与格式 \{#unit-and-format\}
+
+货币或百分比，把 `Intl.NumberFormatOptions` 作为 `format` 传入；值按浏览器的区域设置显示和输入，传了 `locale` 则按 `locale`。其他单位（比如「Token」）用 `NumberInputUnit`，它不属于值的一部分。
+
+<ComponentPreview name="number-input-unit" />
+
+## 无效与禁用 \{#invalid-and-disabled\}
+
+范围写在 `FieldDescription` 里，错误放在 `FieldError` 里，并给输入框加 `aria-invalid`。传入 `allowOutOfRange`，输入超出范围时显示错误，而不是悄悄截到范围内。
+
+<ComponentPreview name="number-input-states" />
+
+## API 参考 \{#api-reference\}
+
+### NumberInput
+
+接受 Base UI `NumberField.Root` 的属性：`value`、`defaultValue`、`onValueChange`、`min`、`max`、`step`、`smallStep`、`largeStep`、`format`、`locale`、`allowOutOfRange`、`disabled`、`readOnly`、`required`、`name`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `aria-label`, `aria-labelledby`, `placeholder` | `string` | - | 没有子元素时传给输入框。 |
+
+### NumberInputGroup, NumberInputInput, NumberInputDecrement, NumberInputIncrement, NumberInputScrubArea
+
+即 Base UI 中同名的部件。按钮的标签是「减少」和「增加」，传入 `aria-label` 可修改。
+
+### NumberInputUnit
+
+输入框内、值后面的一个 `<span>`。
