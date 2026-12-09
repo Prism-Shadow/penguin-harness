@@ -4,7 +4,7 @@
 
 <h1 align="center">PenguinHarness</h1>
 
-<p align="center"><strong>统一、稳定的 Agent 自进化框架</strong><br />全自动优化：<strong>任意模型&nbsp;· 任意算法&nbsp;· 任意 Benchmark</strong></p>
+<p align="center"><strong>从许愿式编程到许愿式调优</strong><br />Agent 应用的统一自进化底座，成本降低几十倍<br /><strong>1000+ 模型&nbsp;· 20+ 自进化算法&nbsp;· 20+ 评估集</strong></p>
 
 <p align="center">
   <a href="https://penguin.ooo/download">
@@ -44,20 +44,36 @@
 <p align="center"><a href="README.md">English</a> | 简体中文</p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-14-start-page-zh.png" alt="PenguinHarness 起始页：Agent、RSI 算法、Benchmark 与示例" width="900" />
+  <img src="https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-20-app-center-zh.png" alt="应用中心：模型库、插件、机器、自进化工作台与各个 Agent 应用都在同一个 Harness OS 里" width="900" />
 </p>
 
-## 为什么选择 PenguinHarness
+PenguinHarness 是开源的自进化 Harness OS，为 Agent 自进化（recursive self-improvement, RSI）而生：Agent 应用跑在同一个底座上，共享模型 Token 与 Agent Memory，并持续自我进化。模型保持不变，进化的是 Harness：提示词、Skill、工具和钩子。它可以在你的电脑或服务器上运行，提供桌面端、Web App、CLI 和 SDK。
 
-PenguinHarness 是开源的 Agent 自进化（recursive self-improvement, RSI）框架。模型保持不变，进化的是 Harness：提示词、Skill、工具和钩子。它可以在你的电脑或服务器上运行，提供桌面端、Web App、CLI 和 SDK。
+## 一个 Harness OS，共享 Token 与记忆
 
-- **一个框架**，**集齐所有 RSI 算法**。 Default、OPRO、APE、ACE、AWM、SkillAdam、SkillOpt、OpenSkill 和 TRACE 都以插件形式提供，跑在同一套内置 Benchmark、记分板和快照上。
-- **一句话生成一个 Agent 应用**。 描述你的需求，Agent 就会把应用、页面和运行说明都写好。
-- **跑起来很便宜**。 工具集刻意保持精简，专为开源模型调优：在我们的数据分析测试集上，以 Claude Code 1/70 的成本取得最高准确率。
+**Agent 应用越装越多，管不过来？** 传统 OS 调度 CPU 和内存，Harness OS 调度模型 Token 和 Agent Memory。编码 Agent 和运营 Agent 跑在同一套框架里，共享上下文，复用彼此的经验，不抢资源，也不爆额度。
 
-## 自进化
+## 让 Agent 自我进化，越用越好
 
-选一个算法，选一个 Benchmark，一个 Agent 就能一轮一轮地优化另一个 Agent。每个候选版本都是一个新版本，改动前先存快照；每个分数都会进入自进化工作台。
+**Agent 效果不够好？** 内置数十种开箱即用的 RSI 算法，一句话启动，不到 2 美元。延续 LlamaFactory 的思路，所有应用接入同一个底座，一起进化：统一 RSI 接口，N 个应用 × N 种算法。
+
+## 一句话生成 Agent 应用，支持热更新
+
+**想要一个自己的 Agent 应用？** 描述需求，应用直接装进应用中心；想改哪里接着说，热更新无需重启。做好的应用还能分享到应用市场。
+
+```text
+新建一个法务智能体，负责审阅合同、协议等法律文件：找出风险条款、说明理由并给出修改建议。再在法务智能体上做一个 Agent Workbench 标签页，当作它的工作台：我上传文件后，由它在后台分析，完成后生成一份分析报告供我下载。页面上只要上传、文件列表（每个文件的处理状态）和报告下载，不显示任何对话过程；颜色一律取自主题变量，明暗两种主题下都要好看。
+```
+
+结果：一个法务审阅应用。上传合同后，可以查看每个文件的处理状态，并下载列出风险条款、理由和修改建议的审阅报告。5 次样件审阅的模型花费是 $0.0423。
+
+https://github.com/user-attachments/assets/138744cd-9ab8-42f3-bf6d-b0a25f404132
+
+## 内置多 Agent 自进化工作台
+
+Optimizer 并行派发多个 Evaluator 逐题打分，再改写被测 Agent 的提示词与 Skill，分数更高才保留。每个版本改动前先存快照，每个分数都会进入自进化工作台。
+
+本仓库提供的 RSI 工具包：
 
 | 工具包 | 算法 |
 | --- | --- |
@@ -82,17 +98,19 @@ PenguinHarness 是开源的 Agent 自进化（recursive self-improvement, RSI）
 
 https://github.com/user-attachments/assets/8ab00e36-9da6-4706-aede-5cf63c3080fc
 
-## 一句话，一个应用
+## 极其轻量的 Agent 架构设计
 
-```text
-新建一个法务智能体，负责审阅合同、协议等法律文件：找出风险条款、说明理由并给出修改建议。再在法务智能体上做一个 Agent Workbench 标签页，当作它的工作台：我上传文件后，由它在后台分析，完成后生成一份分析报告供我下载。页面上只要上传、文件列表（每个文件的处理状态）和报告下载，不显示任何对话过程；颜色一律取自主题变量，明暗两种主题下都要好看。
-```
+一个 Agent 就是一组文件，自进化只改文件，不动模型。
 
-结果：一个法务审阅应用。上传合同后，可以查看每个文件的处理状态，并下载列出风险条款、理由和修改建议的审阅报告。5 次样件审阅的模型花费是 $0.0423。
+| 概念 | 原则 | 含义 |
+| --- | --- | --- |
+| AMSP | Simplest Is the Best | 引擎流式推送 AMSP 记录，Trace 负责存储，Web App 负责渲染，Agent API 对外提供服务。只有一种格式。（[AMSP 记录](https://penguin.ooo/docs/amsp-records)） |
+| Penguin SDK | Harness for Building Agents | Task 运行在 `@prismshadow/penguin-core` 上，npm 上也能直接安装。有了 `penguin-sdk` Skill，Agent 就能构建独立应用，例如 RAG 应用。（[SDK 快速上手](https://penguin.ooo/docs/quickstart-sdk)） |
+| Agent State | Harness for Recursive Self-Improvement | 提示词、Skill 和设置都是 Agent State 里的文件。自进化会修改这些文件，每个版本都先保存快照。（[配置参考](https://penguin.ooo/docs/configuration)） |
 
-https://github.com/user-attachments/assets/138744cd-9ab8-42f3-bf6d-b0a25f404132
+## Agent 各个组件快速集成
 
-## Agent 能做什么
+Agent 开发库只提供调用模型和工具的循环，界面、运行记录、评分和 API 都要自己搭建。其余组件 PenguinHarness 已经集成好：Web App、Trace、内置 Benchmark 的自进化工作台、自进化工具包、Agent API 和沙箱。
 
 <table>
   <tr>
@@ -123,18 +141,7 @@ https://github.com/user-attachments/assets/138744cd-9ab8-42f3-bf6d-b0a25f404132
 
 回复还可以自带 UI：选项、表单、步骤、Mermaid 图表和实时小组件（[A2UI](https://penguin.ooo/blog/penguinharness-0-2-15)）。
 
-## 评测结果
-
-每个 Harness 都在自己通常搭配的模型上，跑同一组任务：
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark.svg" />
-    <img src="assets/readme/benchmark-light.svg" alt="Benchmark：PenguinHarness 在数据分析套件上领先，在编程上与 OpenAI Codex 打平，成本只有两家竞品的一小部分" width="920" />
-  </picture>
-</p>
-
-## 内置插件库
+### 内置插件库
 
 Agent 还能编写并优化自己的 Skill（[文档](https://penguin.ooo/docs/skills)）。
 
@@ -146,6 +153,27 @@ Agent 还能编写并优化自己的 Skill（[文档](https://penguin.ooo/docs/s
 | AI 应用开发 | `agent-development`, `model-development`, `skill-porting` |
 
 A2UI、外部插件移植和 Firecrawl 从 [PenguinHarness Apps](https://github.com/Prism-Shadow/penguin-harness-apps) 随产品分发。其他来自该仓库的工作台和技能可在插件市场按需安装。
+
+## 成本只要几十分之一
+
+准确率比肩 Claude Code 与 OpenAI Codex。每个产品都跑在自己常用的模型上，我们对比准确率、Token 用量和成本。
+
+- **复杂数据分析**：PenguinHarness 准确率三者最高，达 66.67%，两款竞品均为 53.33%，成本是 OpenAI Codex 的 1/35、Claude Code 的 1/70。
+- **代码任务**：准确率与 OpenAI Codex 持平（71.25%），低于 Claude Code（86.25%），成本分别是 OpenAI Codex 的 1/58、Claude Code 的 1/39。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark.svg" />
+    <img src="assets/readme/benchmark-light.svg" alt="Benchmark：PenguinHarness 在数据分析套件上领先，在编程上与 OpenAI Codex 打平，成本只有两家竞品的一小部分" width="920" />
+  </picture>
+</p>
+
+## 在真实企业场景已经落地
+
+两家企业用 PenguinHarness 构建的 Agent 已在生产环境中运行。
+
+- **体检报告质控**：一家体检机构的报告质控 Agent 跑在本地 Qwen3 14B 上，数据不出机房。人工审核一轮要 30 分钟，现在每分钟能过 30 份报告。
+- **产线设备巡检**：一家制造商的产线巡检 Agent 同时跑在多条产线上，全天候盯着设备。出了问题先尝试自动恢复。停机时间下降 65%，产出提升约 2 倍。
 
 ## 支持的模型
 
@@ -159,23 +187,25 @@ A2UI、外部插件移植和 Firecrawl 从 [PenguinHarness Apps](https://github.
 | Claude 5.5 | Anthropic, OpenRouter, OpenCode Go |
 | Gemini 4 | Google Gemini, OpenRouter, Penguin Go, OpenCode Go |
 | Grok 4.7 | OpenRouter, OpenCode Go |
-| Qwen3.8 Max | Qwen Token Plan, Qwen Pay-As-You-Go, OpenRouter, TokenDance, OpenCode Go |
+| Qwen 4 Max | TokenDance, JellyToken, OpenCode Go |
 
 ### 开源模型
 
 | 模型 | 服务商 |
 | --- | --- |
-| DeepSeek V4.1 | DeepSeek, OpenRouter, Fireworks AI, Atlas Cloud, TokenDance, Penguin Go, OpenCode Go, Qwen Token Plan, Qwen Pay-As-You-Go, ModelScope |
-| Kimi K3 | Moonshot AI, OpenRouter, Fireworks AI, TokenDance, OpenCode Go, Qwen Pay-As-You-Go |
-| GLM 5.3 | Z.AI, OpenRouter, TokenDance, OpenCode Go |
-| Hunyuan 4 | OpenRouter, TokenDance, OpenCode Go |
-| MiMo v2.6 | OpenRouter, TokenDance, OpenCode Go |
+| DeepSeek V4.1 | DeepSeek, OpenRouter, Fireworks AI, SiliconFlow, Atlas Cloud, Runcrate, JellyToken, TokenDance, Penguin Go, OpenCode Go, Qwen Token Plan, Qwen Pay-As-You-Go, ModelScope |
+| Kimi K3.1 | Moonshot AI, OpenRouter, TokenDance, OpenCode Go |
+| GLM 5.4 | Z.AI, OpenRouter, TokenDance, Qwen Pay-As-You-Go |
+| MiniMax M4 | MiniMax, OpenRouter, TokenDance, Qwen Pay-As-You-Go |
+| Hy4 | OpenRouter, TokenDance, OpenCode Go, SiliconFlow |
 
-Claude 5.5 的 OpenCode Go 预设为 Haiku；Fable 5.1、Opus 5.5 和 Sonnet 5.5 可通过 Anthropic、OpenRouter 使用。Hunyuan 4 使用 `hy4-preview`。
+Claude 5.5 的 OpenCode Go 预设为 Haiku；Opus 5.5 和 Sonnet 5.5 可通过 Anthropic、OpenRouter 使用。Kimi K3.1 为 Pro 型号。SiliconFlow 提供的是 Hy4 preview。
 
 此外支持自定义 OpenAI 协议端点，可接入 1000+ 个在线和本地模型。
 
-## 安装
+## 一键安装桌面版客户端
+
+桌面版内置本地服务与完整界面，装好即用；服务器上也可以一行命令安装，再用 Web 界面或终端。
 
 ### 桌面端
 
@@ -281,6 +311,15 @@ pnpm dev                     # 服务端 + Web 一起启动（带前缀日志，
 用编码 Agent 开发本仓库：开发用的 Skill 在 `.agents/skills/` 下（`penguin-harness-dev`、`penguin-harness-frontend`、`penguin-harness-manual-test`、`penguin-harness-writing`）。Claude Code 通过 `.claude` → `.agents` 软链接直接加载，无需安装；换用其他 Agent 时，把 `.agents/skills/*` 链接或复制到它读取 Skill 的目录即可。
 
 完整的 Workspace 开发指南见 [CONTRIBUTING.md](.github/CONTRIBUTING.md)：开发命令、质量门禁、仓库布局和 changelog 规则。
+
+## 加入社区，一起探索自进化的未来
+
+有问题欢迎提问，或提交 Issue 与 PR。
+
+- [Discord](https://discord.gg/eFHKqqcU3D)：和团队及其他开发者交流。
+- [X（Twitter）](https://x.com/code_hiyouga)：产品更新与发布消息。
+- [微信群](https://github.com/Prism-Shadow/penguin-harness-community/blob/main/assets/wechat/penguin.jpg)：中文交流群。
+- [GitHub](https://github.com/Prism-Shadow/penguin-harness)：源码、Issue 和 PR。
 
 ## 贡献者
 

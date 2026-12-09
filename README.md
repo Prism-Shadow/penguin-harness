@@ -4,7 +4,7 @@
 
 <h1 align="center">PenguinHarness</h1>
 
-<p align="center"><strong>Unified and Stable RSI Framework</strong><br />Fully automatic optimization: <strong>any model&nbsp;· any algorithm&nbsp;· any benchmark</strong></p>
+<p align="center"><strong>From Vibe-Coding to Vibe-Finetuning</strong><br />The unified self-evolving foundation for agent apps, dozens of times cheaper.<br /><strong>1000+ models&nbsp;· 20+ RSI algorithms&nbsp;· 20+ Benchmarks</strong></p>
 
 <p align="center">
   <a href="https://penguin.ooo/download">
@@ -44,20 +44,36 @@
 <p align="center">English | <a href="README.zh.md">简体中文</a></p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-14-start-page-en.png" alt="The PenguinHarness start page: agents, RSI algorithms and Benchmarks, and the examples" width="900" />
+  <img src="https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-20-app-center-en.png" alt="The App Center: models, plugins, machines, the Self-Evolution Workbench and agent apps in one Harness OS" width="900" />
 </p>
 
-## Why PenguinHarness
+PenguinHarness is an open-source, self-evolving Harness OS for recursive self-improvement (RSI): agent apps run on one base, share its model tokens and Agent Memory, and improve themselves. The model stays fixed; the harness evolves: prompts, Skills, tools and hooks. It runs on your computer or server as a desktop app, a Web App, a CLI and an SDK.
 
-PenguinHarness is an open-source framework for agent self-evolution (recursive self-improvement, RSI). The model stays fixed; the harness evolves: prompts, Skills, tools and hooks. It runs on your computer or server as a desktop app, a Web App, a CLI and an SDK.
+## One Harness OS. Shared tokens, shared memory.
 
-- **Every RSI algorithm in one framework.** Default, OPRO, APE, ACE, AWM, SkillAdam, SkillOpt, OpenSkill and TRACE ship as plugins and run on the same built-in Benchmarks, scoreboard and snapshots.
-- **One sentence builds an agent app.** Describe what you need, and an agent writes the app, its page and its run instructions.
-- **Cheap to run.** A deliberately small toolset, tuned for open models: on our data-analysis suite, the best accuracy at 1/70 of Claude Code's cost.
+**Too many agent apps to keep track of?** A classic OS schedules CPU and memory. A Harness OS schedules model tokens and Agent Memory. Coding and operations agents run in one framework, sharing context and each other's experience, with no fights over resources and every app within budget.
 
-## Self-evolution
+## Let your agents improve themselves
 
-Pick an algorithm, pick a Benchmark, and an agent improves another agent round by round. Every candidate is a new version, snapshotted before it changes, and every score lands in the Self-Evolution Workbench.
+**Agent not good enough yet?** Dozens of RSI algorithms come built in. Start one with a sentence, for under US$2. In the spirit of LlamaFactory, every app plugs into one base and evolves with the rest: one RSI interface, N apps × N algorithms.
+
+## Describe an agent app in a sentence, with hot reload
+
+**Want an agent app of your own?** Say what you need and the app lands in your App Center. Ask for a change and it hot-reloads, no restart. Share the ones you like on the app market.
+
+```text
+Build a legal review agent with a simple workspace where users upload contracts, track the review, and download a report with risky clauses, explanations, and suggested revisions.
+```
+
+The result: a legal review app. Users upload contracts, follow each file's review, and download a report of risky clauses with explanations and suggested revisions. Five sample reviews cost $0.0423 in model calls.
+
+https://github.com/user-attachments/assets/28c0ef95-1dfa-47be-bad0-7326ccdf4e7c
+
+## A built-in multi-agent self-evolution workbench
+
+An Optimizer dispatches parallel Evaluators to score every case, then rewrites the target agent's prompts and Skills, keeping only what scores higher. Every version is snapshotted before it changes, and every score lands in the Self-Evolution Workbench.
+
+The RSI toolkits that ship from this repository:
 
 | Toolkit | Algorithm |
 | --- | --- |
@@ -82,17 +98,19 @@ The Self-Evolution Workbench of every new Project's default agent includes seven
 
 https://github.com/user-attachments/assets/7925b4b5-db78-4e00-b209-89deca394e34
 
-## One sentence, one app
+## An extremely lightweight agent architecture
 
-```text
-Build a legal review agent with a simple workspace where users upload contracts, track the review, and download a report with risky clauses, explanations, and suggested revisions.
-```
+An agent is a set of files. Self-evolution changes the files, never the model.
 
-The result: a legal review app. Users upload contracts, follow each file's review, and download a report of risky clauses with explanations and suggested revisions. Five sample reviews cost $0.0423 in model calls.
+| Concept | Principle | What it means |
+| --- | --- | --- |
+| AMSP | Simplest is the best | The engine streams AMSP records, the Trace stores them, the Web App renders them, the Agent API serves them. No second format. ([AMSP records](https://penguin.ooo/docs/amsp-records)) |
+| Penguin SDK | Harness for building agents | Tasks run on `@prismshadow/penguin-core`, also on npm. With the `penguin-sdk` Skill an agent builds a standalone app, such as a RAG app. ([SDK quick start](https://penguin.ooo/docs/quickstart-sdk)) |
+| Agent State | Harness for recursive self-improvement | Its prompt, Skills and settings are files in its Agent State. Self-evolution edits them and snapshots each version first. ([Configuration reference](https://penguin.ooo/docs/configuration)) |
 
-https://github.com/user-attachments/assets/28c0ef95-1dfa-47be-bad0-7326ccdf4e7c
+## Every agent component, integrated
 
-## What agents can do
+An agent library gives you only the loop that calls the model and its tools; you build the interface, run records, scoring and API yourself. PenguinHarness integrates the rest: the Web App, Traces, the Self-Evolution Workbench with built-in Benchmarks, self-evolution toolkits, the Agent API and a sandbox.
 
 <table>
   <tr>
@@ -123,18 +141,7 @@ https://github.com/user-attachments/assets/28c0ef95-1dfa-47be-bad0-7326ccdf4e7c
 
 Replies can also carry UI: choices, forms, steps, Mermaid diagrams and live widgets ([A2UI](https://penguin.ooo/blog/penguinharness-0-2-15)).
 
-## Results
-
-Each harness on the model it is usually paired with, on the same tasks:
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark.svg" />
-    <img src="assets/readme/benchmark-light.svg" alt="Benchmark: PenguinHarness leads the data-analysis suite and ties OpenAI Codex on coding, at a small fraction of both rivals' cost" width="920" />
-  </picture>
-</p>
-
-## Built-in plugins
+### Built-in plugins
 
 Agents can also write and optimize their own Skills ([docs](https://penguin.ooo/docs/skills)).
 
@@ -146,6 +153,27 @@ Agents can also write and optimize their own Skills ([docs](https://penguin.ooo/
 | AI App Development   | `agent-development`, `model-development`, `skill-porting` |
 
 A2UI, External Plugin Porting and Firecrawl ship with the product from [PenguinHarness Apps](https://github.com/Prism-Shadow/penguin-harness-apps). Its other workbenches and Skills can be installed through the plugin marketplace.
+
+## Dozens of times cheaper
+
+Accuracy on par with Claude Code and OpenAI Codex. Each product runs on the model it is usually paired with; we compare accuracy, Tokens used and cost.
+
+- **Complex data analysis:** best accuracy, 66.67% against 53.33% for both rivals, at 1/35 of OpenAI Codex's cost and 1/70 of Claude Code's.
+- **Coding tasks:** ties OpenAI Codex on accuracy (71.25%), trails Claude Code (86.25%), at 1/58 and 1/39 of their cost.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark.svg" />
+    <img src="assets/readme/benchmark-light.svg" alt="Benchmark: PenguinHarness leads the data-analysis suite and ties OpenAI Codex on coding, at a small fraction of both rivals' cost" width="920" />
+  </picture>
+</p>
+
+## Already in production at real companies
+
+Agents two companies built with PenguinHarness now run in production.
+
+- **Screening-report QC.** A health-screening group's report-QC agent runs on a local Qwen3 14B, so data never leaves the facility. A review round that took 30 minutes by hand now clears 30 reports a minute.
+- **Production-line inspection.** A manufacturer's inspection agent runs across multiple live lines, watching equipment around the clock. It tries automated recovery first when something goes wrong. Downtime fell 65% and output roughly doubled.
 
 ## Supported models
 
@@ -159,23 +187,25 @@ These are the model families we focus on supporting. The app's **Models** page l
 | Claude 5.5 | Anthropic, OpenRouter, OpenCode Go |
 | Gemini 4 | Google Gemini, OpenRouter, Penguin Go, OpenCode Go |
 | Grok 4.7 | OpenRouter, OpenCode Go |
-| Qwen3.8 Max | Qwen Token Plan, Qwen Pay-As-You-Go, OpenRouter, TokenDance, OpenCode Go |
+| Qwen 4 Max | TokenDance, JellyToken, OpenCode Go |
 
 ### Open-source models
 
 | Model | Providers |
 | --- | --- |
-| DeepSeek V4.1 | DeepSeek, OpenRouter, Fireworks AI, Atlas Cloud, TokenDance, Penguin Go, OpenCode Go, Qwen Token Plan, Qwen Pay-As-You-Go, ModelScope |
-| Kimi K3 | Moonshot AI, OpenRouter, Fireworks AI, TokenDance, OpenCode Go, Qwen Pay-As-You-Go |
-| GLM 5.3 | Z.AI, OpenRouter, TokenDance, OpenCode Go |
-| Hunyuan 4 | OpenRouter, TokenDance, OpenCode Go |
-| MiMo v2.6 | OpenRouter, TokenDance, OpenCode Go |
+| DeepSeek V4.1 | DeepSeek, OpenRouter, Fireworks AI, SiliconFlow, Atlas Cloud, Runcrate, JellyToken, TokenDance, Penguin Go, OpenCode Go, Qwen Token Plan, Qwen Pay-As-You-Go, ModelScope |
+| Kimi K3.1 | Moonshot AI, OpenRouter, TokenDance, OpenCode Go |
+| GLM 5.4 | Z.AI, OpenRouter, TokenDance, Qwen Pay-As-You-Go |
+| MiniMax M4 | MiniMax, OpenRouter, TokenDance, Qwen Pay-As-You-Go |
+| Hy4 | OpenRouter, TokenDance, OpenCode Go, SiliconFlow |
 
-OpenCode Go offers Claude Haiku 5.5; Fable 5.1, Opus 5.5 and Sonnet 5.5 are available through Anthropic and OpenRouter. Hunyuan 4 uses `hy4-preview`.
+OpenCode Go offers Claude Haiku 5.5; Opus 5.5 and Sonnet 5.5 are available through Anthropic and OpenRouter. Kimi K3.1 is the Pro model. SiliconFlow serves Hy4 preview.
 
 Custom OpenAI-protocol endpoints also work, covering 1000+ online and local models.
 
-## Install
+## Install the desktop app in one step
+
+The desktop app ships its own local server and full interface, ready once installed. On a server, one command installs it for the Web UI or terminal.
 
 ### Desktop app
 
@@ -281,6 +311,15 @@ pnpm dev                     # backend + web app together (prefixed logs, deps b
 Working on this repository with a coding agent: its development Skills are in `.agents/skills/` (`penguin-harness-dev`, `penguin-harness-frontend`, `penguin-harness-manual-test`, `penguin-harness-writing`). Claude Code loads them with no install, through the `.claude` → `.agents` symlink; for another agent, link or copy `.agents/skills/*` into the directory it reads Skills from.
 
 See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for the full workspace guide: dev commands, quality gates, repo layout, and the changelog rule.
+
+## Join the community and explore the future of self-evolution
+
+Ask a question, or open an Issue or a PR.
+
+- [Discord](https://discord.gg/eFHKqqcU3D): talk with the team and other developers.
+- [X (Twitter)](https://x.com/code_hiyouga): product updates and releases.
+- [WeChat group](https://github.com/Prism-Shadow/penguin-harness-community/blob/main/assets/wechat/penguin.jpg): the Chinese-language group.
+- [GitHub](https://github.com/Prism-Shadow/penguin-harness): source code, Issues and PRs.
 
 ## Contributors
 
