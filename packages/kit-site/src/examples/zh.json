@@ -2164,7 +2164,6 @@
  "The event cannot start before 8:00 AM.": "日程不能早于上午 8:00 开始。",
  "The event could not be created.": "无法创建日程。",
  "The export worker started backing up at 09:42 UTC. The retry queue crossed its warning threshold at 09:51 and paged the on-call channel.\n\nExports for large workspaces ran about 12 minutes behind. Nothing customer-facing outside exports was affected.": "导出 worker 从 09:42 UTC 开始积压。重试队列在 09:51 超过警告阈值，并通知了值班频道。\n\n大型工作区的导出延迟了约 12 分钟。除导出外，没有影响任何面向客户的功能。",
- "The eye shows what you typed; focus stays in the field.": "点眼睛图标可显示输入内容，焦点仍留在输入框中。",
  "The host stores the active checkpoint while Questionnaire navigates.": "Questionnaire 切换问题时，由宿主保存当前检查点。",
  "The ice shelf, as the agent drew it.": "冰架，由 Agent 绘制。",
  "The install failure is coming from the workspace package.": "安装失败来自 workspace 包。",
