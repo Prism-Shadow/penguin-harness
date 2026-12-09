@@ -2035,6 +2035,52 @@
     @apply size-6 rounded-full bg-foreground/7 text-foreground/80 hover:bg-foreground/12 hover:text-foreground active:bg-foreground/18;
   }
 
+  /* MARK: AppShell */
+  /* Inside the shell the sidebar is laid out in the columns' box under the title bar instead of
+     over the whole viewport, and the main column scrolls on its own. */
+  .pk-app-shell {
+    @apply bg-sidebar text-foreground;
+  }
+
+  /* The kit's sheet sits in the base layer, so overriding the container's own utilities takes `!`. */
+  .pk-app-shell-body [data-slot="sidebar-container"] {
+    @apply absolute! h-auto!;
+  }
+
+  .pk-app-shell-body > [data-slot="sidebar-inset"] {
+    @apply min-h-0 min-w-0 overflow-y-auto;
+  }
+
+  /* Under a title bar, the main column is ruled off from it, as it is from the sidebar. */
+  .pk-app-shell:has(> [data-slot="title-bar"]) > .pk-app-shell-body > :is([data-slot="sidebar-inset"], [data-slot="dock"]) {
+    @apply border-t;
+  }
+
+  .pk-app-shell:has(> [data-slot="title-bar"]) > .pk-app-shell-body > [data-slot="sidebar"]:is([data-variant="inset"], [data-variant="floating"]) ~ [data-slot="sidebar-inset"] {
+    @apply border-t-0;
+  }
+
+  .pk-app-shell-header {
+    @apply bg-background h-12 gap-2 border-b px-3;
+  }
+
+  /* MARK: SidebarResizeHandle */
+  .pk-sidebar-resize-handle {
+    @apply cursor-col-resize outline-none after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-sidebar-border focus-visible:after:bg-ring focus-visible:after:w-0.5;
+  }
+
+  [data-slot="sidebar-wrapper"][data-resizing] {
+    @apply cursor-col-resize select-none;
+
+    & :is(.pk-sidebar-gap, .pk-sidebar-container) {
+      @apply transition-none;
+    }
+
+    & .pk-sidebar-resize-handle::after {
+      @apply bg-ring;
+    }
+  }
+
   /* MARK: Dock */
   /* Opening and closing animate the box's height (bottom) or width (right): the page beside it has
      to move, as with the sidebar (DESIGN.md §Motion exceptions). The inside keeps its open size. */

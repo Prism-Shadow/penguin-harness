@@ -55,6 +55,8 @@ interface KitStrings {
   maximizeWindow: string
   restoreWindow: string
   closeWindow: string
+  /** SidebarResizeHandle's accessible name. */
+  resizeSidebar: string
   /** DockTab's close button, followed by the tab's text: "Close tab: README.md". */
   closeTab: string
   /** FloatingPanel's resize grip. */
@@ -101,6 +103,7 @@ const en: KitStrings = {
   maximizeWindow: "Maximize",
   restoreWindow: "Restore",
   closeWindow: "Close window",
+  resizeSidebar: "Resize sidebar",
   closeTab: "Close tab",
   resizePanel: "Resize panel",
 }
@@ -143,6 +146,7 @@ const zh: KitStrings = {
   maximizeWindow: "最大化",
   restoreWindow: "还原",
   closeWindow: "关闭窗口",
+  resizeSidebar: "调整侧边栏宽度",
   closeTab: "关闭标签页",
   resizePanel: "调整面板大小",
 }

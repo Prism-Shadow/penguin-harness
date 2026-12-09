@@ -496,6 +496,46 @@ The `SidebarRail` component is used to render a rail within a `Sidebar`. This ra
 </Sidebar>
 ```
 
+## SidebarResizeHandle
+
+`SidebarResizeHandle` lets the reader size the open sidebar by dragging its end edge. It is a kit addition (LobeHub's `DraggableSideNav`, PenguinHarness's resizable navigation column); use it in place of `SidebarRail`. With focus, the arrow keys move the edge 16px at a time, Home and End go to `min` and `max`, and a double click returns to the width it started with.
+
+It writes `--sidebar-width` on the provider while it moves, so nothing re-renders per frame. `onValueCommitted` reports the width in px once per gesture: store it, and hand it back through the provider's `style`. The handle is hidden while the sidebar is collapsed, and on phones, where the sidebar is a sheet.
+
+<ComponentPreview name="sidebar-resize-handle" type="block" />
+
+```tsx showLineNumbers
+import * as React from "react"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarInset,
+  SidebarProvider,
+  SidebarResizeHandle,
+} from "@prismshadow/penguin-kit"
+
+export function Layout({ children }: { children: React.ReactNode }) {
+  const [width, setWidth] = React.useState(256)
+  return (
+    <SidebarProvider style={{ "--sidebar-width": `${width}px` } as React.CSSProperties}>
+      <Sidebar>
+        <SidebarContent />
+        <SidebarResizeHandle min={200} max={420} onValueCommitted={setWidth} />
+      </Sidebar>
+      <SidebarInset>{children}</SidebarInset>
+    </SidebarProvider>
+  )
+}
+```
+
+| Prop               | Type                      | Default |
+| ------------------ | ------------------------- | ------- |
+| `min`              | `number`                  | `200`   |
+| `max`              | `number`                  | `480`   |
+| `step`             | `number`                  | `16`    |
+| `onValueChange`    | `(width: number) => void` |         |
+| `onValueCommitted` | `(width: number) => void` |         |
+
 ## Controlled Sidebar
 
 Use the `open` and `onOpenChange` props to control the sidebar.
