@@ -263,7 +263,7 @@ import { BotIcon, MessageSquareIcon } from "lucide-react"
 ```
 
 ```tsx
-<TabBar aria-label="Main" className="md:hidden">
+<TabBar aria-label="App" className="md:hidden">
   <TabBarItem render={<a href="/sessions" />} isActive>
     <MessageSquareIcon />
     <span>Sessions</span>

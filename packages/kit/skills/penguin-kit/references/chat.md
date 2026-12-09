@@ -891,7 +891,7 @@ import {
 
 ```tsx
 <ModelSelector defaultValue="claude-sonnet-4-5">
-  <ModelSelectorTrigger aria-label="Model: Claude Sonnet 4.5">
+  <ModelSelectorTrigger aria-label="Claude Sonnet 4.5, model">
     <ModelSelectorLogo provider="Anthropic" />
     <ModelSelectorName>Claude Sonnet 4.5</ModelSelectorName>
   </ModelSelectorTrigger>
