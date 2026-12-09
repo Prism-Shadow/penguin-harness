@@ -25,9 +25,7 @@ export function MessageHeaderFooterDemo() {
             </BubbleContent>
           </Bubble>
           <MessageFooter>
-            <div>
-              Read <span className="font-normal">Yesterday</span>
-            </div>
+            <div>Read yesterday</div>
           </MessageFooter>
         </MessageContent>
       </Message>
