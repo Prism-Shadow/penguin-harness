@@ -2674,7 +2674,7 @@
 
   /* MARK: Tool */
   .pk-tool-status-icon {
-    @apply data-[state=approval-requested]:text-warning;
+    @apply data-[state=approval-requested]:text-warning data-[state=output-error]:text-destructive;
   }
 
   .pk-tool-content {
