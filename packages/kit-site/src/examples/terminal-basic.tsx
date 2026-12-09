@@ -11,12 +11,12 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-const BUILD_OUTPUT = `> acme-chat@0.1.0 build
-> next build
+const BUILD_OUTPUT = `> @prismshadow/penguin-web@0.2.21 build
+> vite build
 
-   ▲ Next.js 16.3.0
- ✓ Compiled successfully in 4.2s
- ✓ Generating static pages (12/12)`
+vite v7.3.7 building for production...
+✓ 1342 modules transformed.
+✓ built in 4.21s`
 
 export function TerminalBasic() {
   return (

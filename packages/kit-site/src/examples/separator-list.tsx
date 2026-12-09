@@ -15,7 +15,7 @@ export function SeparatorList() {
       <Separator />
       <dl className="flex items-center justify-between">
         <dt>Workspace</dt>
-        <dd className="text-muted-foreground font-mono">~/code/penguin</dd>
+        <dd className="text-muted-foreground font-mono">~/Developer/penguin-harness</dd>
       </dl>
     </div>
   )

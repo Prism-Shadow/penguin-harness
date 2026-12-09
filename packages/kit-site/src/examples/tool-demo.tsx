@@ -18,8 +18,8 @@ export function ToolDemo() {
           <ToolDescription>0.4s</ToolDescription>
         </ToolHeader>
         <ToolContent>
-          <ToolInput input={{ command: "git status --short", cwd: "~/Developer/acme" }} />
-          <ToolOutput output={" M app/api/chat/route.ts\n M components/chat.tsx\n?? components/tool.tsx"} />
+          <ToolInput input={{ command: "git status --short", cwd: "~/Developer/penguin-harness" }} />
+          <ToolOutput output={" M packages/web/src/settings/general.tsx\n M packages/web/src/settings/notifications.tsx\n?? packages/web/src/settings/field-row.tsx"} />
         </ToolContent>
       </Tool>
       <Tool state="input-available">
@@ -33,11 +33,11 @@ export function ToolDemo() {
       </Tool>
       <Tool state="output-error">
         <ToolHeader>
-          <ToolTitle>Failed to read <code className="font-mono">app/settings/page.tsx</code></ToolTitle>
+          <ToolTitle>Failed to read <code className="font-mono">packages/web/src/settings/index.tsx</code></ToolTitle>
         </ToolHeader>
         <ToolContent>
-          <ToolInput input={{ path: "app/settings/page.tsx" }} />
-          <ToolOutput errorText="ENOENT: no such file or directory, open 'app/settings/page.tsx'" />
+          <ToolInput input={{ path: "packages/web/src/settings/index.tsx" }} />
+          <ToolOutput errorText="ENOENT: no such file or directory, open 'packages/web/src/settings/index.tsx'" />
         </ToolContent>
       </Tool>
       <Tool state="output-denied">

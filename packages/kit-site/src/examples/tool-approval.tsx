@@ -21,7 +21,7 @@ import {
   type ToolState,
 } from "@prismshadow/penguin-kit"
 
-const command = "pnpm dlx shadcn@latest add tool"
+const command = "git push origin fix/session-list"
 
 export function ToolApproval() {
   const [state, setState] = React.useState<ToolState>("approval-requested")
@@ -52,7 +52,7 @@ export function ToolApproval() {
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ command }} />
-          {state === "output-available" && <ToolOutput output="✔ Added components/ui/tool.tsx" />}
+          {state === "output-available" && <ToolOutput output=" * [new branch]      fix/session-list -> fix/session-list" />}
         </ToolContent>
       </Tool>
       <Confirmation state={state} approval={{ approved }}>

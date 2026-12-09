@@ -86,7 +86,7 @@ export function TraceTurn() {
                 <TraceIcon>
                   <FileTextIcon />
                 </TraceIcon>
-                <TraceTitle>Read <code className="font-mono">apps/v4/lib/docs.ts</code></TraceTitle>
+                <TraceTitle>Read <code className="font-mono">packages/docs/src/lib/docs.ts</code></TraceTitle>
                 <TraceIcon>
                   <ChevronRightIcon />
                 </TraceIcon>

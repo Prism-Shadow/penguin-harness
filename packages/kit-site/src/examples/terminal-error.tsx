@@ -11,13 +11,13 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-const LINT_OUTPUT = `> acme-chat@0.1.0 lint
+const LINT_OUTPUT = `> @prismshadow/penguin-web@0.2.21 lint
 > eslint .
 
-app/api/chat/route.ts
+src/settings/general.tsx
   14:7  error  'model' is assigned a value but never used  no-unused-vars
 
-components/chat.tsx
+src/components/session-view.tsx
   42:5  error  React Hook useEffect has a missing dependency: 'messages'  react-hooks/exhaustive-deps
 
 ✖ 2 problems (2 errors, 0 warnings)

@@ -26,8 +26,8 @@ export function ToolStates() {
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
             <CodeBlockContent wrap className="max-h-64">
-              {` M app/api/chat/route.ts
- M components/chat.tsx`}
+              {` M packages/web/src/settings/general.tsx
+ M packages/web/src/settings/notifications.tsx`}
             </CodeBlockContent>
           </CodeBlock>
         </TraceCollapsibleContent>

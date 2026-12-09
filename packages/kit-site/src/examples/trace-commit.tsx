@@ -31,7 +31,7 @@ import {
 
 const files = [
   {
-    path: "app/login/page.tsx",
+    path: "packages/web/src/pages/login.tsx",
     added: false,
     additions: 2,
     deletions: 2,
@@ -47,7 +47,7 @@ const files = [
  }`,
   },
   {
-    path: "lib/auth/redirect.ts",
+    path: "packages/web/src/lib/redirect.ts",
     added: true,
     additions: 7,
     deletions: 0,
