@@ -9,7 +9,7 @@ import { cn } from "../lib/utils"
 import { Button } from "./button"
 
 const attachmentVariants = cva(
-  "pk-attachment group/attachment relative flex max-w-full min-w-0 shrink-0 flex-wrap border bg-card text-card-foreground transition-colors has-[>a,>button]:hover:bg-muted/50 data-[state=error]:border-destructive/30 data-[state=idle]:border-dashed",
+  "pk-attachment group/attachment relative flex max-w-full min-w-0 shrink-0 flex-wrap border bg-card text-card-foreground transition-colors has-[>a,>button]:hover:bg-muted/50 data-[state=idle]:border-dashed",
   {
     variants: {
       size: {

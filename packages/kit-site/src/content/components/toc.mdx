@@ -8,7 +8,7 @@ component: true
 
 <ComponentPreview name="toc-demo" />
 
-`Toc` lists a page's sections and marks the one being read, with the gold marker the kit gives selected navigation. It reads its targets from its own links (`href="#id"`) and watches the window as it scrolls, or the element `container` returns. A heading counts as reached once its top passes `offset` pixels below the top of the scroll area. At the end of the page the last section is current, even when it is too short to reach the top.
+`Toc` lists a page's sections and marks the one being read in ink and the medium weight, the others muted, with no rail or marker. It reads its targets from its own links (`href="#id"`) and watches the window as it scrolls, or the element `container` returns. A heading counts as reached once its top passes `offset` pixels below the top of the scroll area. At the end of the page the last section is current, even when it is too short to reach the top.
 
 The current link carries `aria-current="location"`. Links too long for the column are cut with an ellipsis and show in full on hover.
 

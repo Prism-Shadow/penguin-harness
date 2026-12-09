@@ -186,7 +186,7 @@ export function SiteHeader() {
                   // Docs owns every /docs page except the components section, which has its own tab.
                   (isActive || (n.to !== "/docs" && pathname.startsWith(`${n.to}/`))) &&
                     !(n.to === "/docs" && pathname.startsWith("/docs/components"))
-                    ? "text-foreground after:bg-brand font-medium after:absolute after:inset-x-2.5 after:-bottom-[13px] after:h-0.5 after:rounded-full"
+                    ? "text-foreground font-medium"
                     : "text-muted-foreground hover:text-foreground"
                 )
               }

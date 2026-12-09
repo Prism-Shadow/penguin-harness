@@ -181,7 +181,7 @@ export default function SettingsPage() {
                       "relative flex h-8 items-center gap-2 rounded-md px-2.5 text-sm whitespace-nowrap transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
                       "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                       id === active
-                        ? "bg-accent text-foreground before:bg-brand font-medium before:absolute before:inset-y-1.5 before:start-0 before:w-0.5 before:rounded-full"
+                        ? "bg-accent text-foreground font-medium"
                         : "text-muted-foreground hover:bg-muted hover:text-foreground"
                     )}
                   >
@@ -322,7 +322,7 @@ export default function SettingsPage() {
           </Section>
 
           <Section id="danger" title={t.sections.danger}>
-            <Card className="border-destructive/40">
+            <Card>
               <CardHeader>
                 <CardTitle>{t.reset}</CardTitle>
                 <CardDescription>{t.resetHint}</CardDescription>

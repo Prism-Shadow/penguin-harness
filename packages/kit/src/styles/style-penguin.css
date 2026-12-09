@@ -5,7 +5,7 @@
   }
 
   .pk-accordion-trigger {
-    @apply focus-visible:ring-ring **:data-[slot=accordion-trigger-icon]:text-muted-foreground -mx-1.5 rounded-lg px-1.5 py-2.5 text-left text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-offset-0 focus-visible:ring-offset-background **:data-[slot=accordion-trigger-icon]:ml-auto **:data-[slot=accordion-trigger-icon]:size-4;
+    @apply focus-visible:ring-ring **:data-[slot=accordion-trigger-icon]:text-muted-foreground rounded-lg px-0 py-2.5 text-left text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-offset-0 focus-visible:ring-offset-background **:data-[slot=accordion-trigger-icon]:ml-auto **:data-[slot=accordion-trigger-icon]:size-4;
   }
 
   .pk-accordion-content {
@@ -134,11 +134,11 @@
 
   /* MARK: Alert Dialog */
   .pk-alert-dialog-overlay {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay motion-overlay;
+    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-overlay;
   }
 
   .pk-alert-dialog-content {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 bg-popover text-popover-foreground shadow-lg gap-4 rounded-2xl p-5 motion-overlay data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(5)];
+    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 bg-popover text-popover-foreground ring-1 ring-foreground/10 gap-4 rounded-xl p-4 motion-overlay data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)];
   }
 
   .pk-alert-dialog-header {
@@ -150,7 +150,7 @@
   }
 
   .pk-alert-dialog-title {
-    @apply text-pretty wrap-break-word font-heading text-base leading-snug font-semibold sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2;
+    @apply text-pretty wrap-break-word font-heading text-base leading-snug font-medium sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2;
   }
 
   .pk-alert-dialog-description {
@@ -158,7 +158,7 @@
   }
 
   .pk-alert-dialog-footer {
-    @apply bg-muted/50 -mx-5 -mb-5 rounded-b-2xl border-t px-5 py-4;
+    @apply bg-muted/50 -mx-4 -mb-4 rounded-b-xl border-t p-4;
   }
 
   /* MARK: Avatar */
@@ -184,7 +184,7 @@
 
   /* MARK: Badge */
   .pk-badge {
-    @apply h-5 gap-1 rounded-sm border border-transparent px-2 py-0.5 text-xs font-medium transition-[color,background-color,border-color,box-shadow] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&>svg]:size-3!;
+    @apply h-5 gap-1 rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium transition-[color,background-color,border-color,box-shadow] has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&>svg]:size-3!;
   }
 
   .pk-badge-variant-default {
@@ -260,19 +260,19 @@
  /* A label never overflows or truncates: a button stops at its container's width and its label
      wraps there, so the button grows taller (sizes set a minimum height, not a height). */
   .pk-button {
-    @apply text-center text-pretty wrap-break-word focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive rounded-md border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),border-color_var(--duration-state)_var(--ease-out),box-shadow_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] [&:active:not(:focus-visible)]:not-aria-[haspopup]:scale-[0.98] focus-visible:border-transparent [&_svg:not([class*='size-'])]:size-4;
+    @apply text-center text-pretty wrap-break-word focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive rounded-lg border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),border-color_var(--duration-state)_var(--ease-out),box-shadow_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] [&:active:not(:focus-visible)]:not-aria-[haspopup]:scale-[0.98] focus-visible:border-transparent [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-button-variant-default {
-    @apply bg-primary text-primary-foreground shadow-[inset_0_1px_0_0_oklch(1_0_0/0.12),0_1px_2px_0_var(--shadow-soft)] hover:bg-primary/88;
+    @apply bg-primary text-primary-foreground hover:bg-primary/90;
   }
 
   .pk-button-variant-outline {
-    @apply border-input bg-card shadow-xs hover:bg-accent hover:text-foreground dark:bg-input-fill/30 dark:border-input dark:hover:bg-input-fill/50 aria-expanded:bg-muted aria-expanded:text-foreground;
+    @apply border-input bg-background hover:bg-accent hover:text-foreground dark:bg-input-fill/30 dark:border-input dark:hover:bg-input-fill/50 aria-expanded:bg-muted aria-expanded:text-foreground;
   }
 
   .pk-button-variant-secondary {
-    @apply bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground;
+    @apply bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklab,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground;
   }
 
   .pk-button-variant-ghost {
@@ -355,7 +355,7 @@
   }
 
   .pk-calendar-dropdown-root {
-    @apply border-input has-focus:ring-ring border has-focus:ring-2 has-focus:ring-offset-2 has-focus:ring-offset-background;
+    @apply hover:bg-accent has-focus:ring-ring has-focus:ring-2 has-focus:ring-offset-2 has-focus:ring-offset-background;
   }
 
   .pk-calendar-caption-label {
@@ -364,7 +364,7 @@
 
   /* MARK: Card */
   .pk-card {
-    @apply shadow-sm bg-card text-card-foreground gap-(--card-spacing) overflow-hidden rounded-xl py-(--card-spacing) text-sm [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl;
+    @apply ring-1 ring-foreground/10 bg-card text-card-foreground gap-(--card-spacing) overflow-hidden rounded-xl py-(--card-spacing) text-sm [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl;
   }
 
   .pk-card-header {
@@ -372,7 +372,7 @@
   }
 
   .pk-card-title {
-    @apply text-pretty wrap-break-word font-heading text-[15px] leading-snug font-semibold group-data-[size=sm]/card:text-sm;
+    @apply text-pretty wrap-break-word font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm;
   }
 
   .pk-card-description {
@@ -403,7 +403,7 @@
 
   /* MARK: Checkbox */
   .pk-checkbox {
-    @apply border-input dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive flex size-4 items-center justify-center rounded-[4px] border transition-colors group-has-disabled/field:opacity-50 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:ring-0 group-has-[:focus-visible]/field-label:not-data-checked:border-input group-has-[:focus-visible]/field-label:data-checked:border-primary;
+    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive flex size-4 items-center justify-center rounded-[4px] border transition-colors group-has-disabled/field:opacity-50 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:ring-0 group-has-[:focus-visible]/field-label:not-data-checked:border-control-edge group-has-[:focus-visible]/field-label:data-checked:border-primary;
   }
 
   .pk-checkbox-aria {
@@ -423,7 +423,7 @@
 
   /* MARK: Combobox */
   .pk-combobox-content {
-    @apply shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg motion-overlay *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg motion-overlay *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none;
   }
 
   .pk-combobox-content-logical {
@@ -435,7 +435,7 @@
   }
 
   .pk-combobox-item {
-    @apply wrap-anywhere data-highlighted:bg-highlight data-highlighted:text-accent-foreground not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground gap-2 rounded-md py-1 pr-8 pl-1.5 text-sm [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere data-highlighted:bg-accent data-highlighted:text-accent-foreground not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground gap-2 rounded-md py-1 pr-8 pl-1.5 text-sm [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-combobox-item-aria {
@@ -532,15 +532,15 @@
   }
 
   .pk-command-item {
-    @apply wrap-anywhere data-selected:bg-highlight data-selected:text-foreground data-selected:*:[svg]:text-foreground relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none in-data-[slot=dialog-content]:rounded-lg! [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere data-selected:bg-accent data-selected:text-foreground data-selected:*:[svg]:text-foreground relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-hidden select-none in-data-[slot=dialog-content]:rounded-lg! [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-command-item-aria {
-    @apply data-focused:bg-highlight data-focused:text-foreground data-focused:*:[svg]:text-foreground;
+    @apply data-focused:bg-accent data-focused:text-foreground data-focused:*:[svg]:text-foreground;
   }
 
   .pk-command-item-ui-sdk {
-    @apply data-highlighted:bg-highlight data-highlighted:text-foreground data-highlighted:*:[svg]:text-foreground;
+    @apply data-highlighted:bg-accent data-highlighted:text-foreground data-highlighted:*:[svg]:text-foreground;
   }
 
   .pk-command-shortcut {
@@ -557,7 +557,7 @@
 
   /* MARK: Context Menu */
   .pk-context-menu-content {
-    @apply shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-36 rounded-lg p-1 motion-overlay scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply ring-1 ring-foreground/10 shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-36 rounded-lg p-1 motion-overlay scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
   .pk-context-menu-content-logical {
@@ -565,15 +565,15 @@
   }
 
   .pk-context-menu-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-checkbox-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-radio-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-item-indicator {
@@ -593,11 +593,11 @@
   }
 
   .pk-context-menu-sub-trigger {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground data-open:bg-highlight data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-sub-content {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg border p-1 shadow-lg motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklch,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-lg motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
   .pk-context-menu-subcontent {
@@ -606,11 +606,11 @@
 
   /* MARK: Dialog */
   .pk-dialog-overlay {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay motion-overlay;
+    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-overlay;
   }
 
   .pk-dialog-content {
-    @apply bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 shadow-lg max-w-[calc(100%-2rem)] gap-4 rounded-2xl p-5 text-sm motion-overlay sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(5)];
+    @apply bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 ring-1 ring-foreground/10 max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm motion-overlay sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)];
   }
 
   .pk-dialog-close {
@@ -630,11 +630,11 @@
   }
 
   .pk-dialog-footer {
-    @apply bg-muted/50 -mx-5 -mb-5 rounded-b-2xl border-t px-5 py-4;
+    @apply bg-muted/50 -mx-4 -mb-4 rounded-b-xl border-t p-4;
   }
 
   .pk-dialog-title {
-    @apply text-pretty wrap-break-word font-heading text-base leading-snug font-semibold;
+    @apply text-pretty wrap-break-word font-heading text-base leading-snug font-medium;
   }
 
   .pk-dialog-description {
@@ -643,7 +643,7 @@
 
   /* MARK: Drawer */
   .pk-drawer-overlay {
-    @apply bg-overlay;
+    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs;
   }
 
   .pk-drawer-content {
@@ -688,7 +688,7 @@
 
   /* MARK: Dropdown Menu */
   .pk-dropdown-menu-content {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 shadow-md motion-overlay scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply ring-1 ring-foreground/10 data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 shadow-md motion-overlay scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
   .pk-dropdown-menu-content-logical {
@@ -698,15 +698,15 @@
   /* Menu items wrap a label that does not fit the menu instead of clipping it; shortcuts and
      indicators keep their space. */
   .pk-dropdown-menu-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-dropdown-menu-checkbox-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-dropdown-menu-radio-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-dropdown-menu-item-indicator {
@@ -726,11 +726,11 @@
   }
 
   .pk-dropdown-menu-sub-trigger {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground data-open:bg-highlight data-open:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-dropdown-menu-sub-content {
-    @apply shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklch,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply ring-1 ring-foreground/10 shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
   .pk-dropdown-menu-subcontent {
@@ -759,7 +759,7 @@
   }
 
   .pk-empty-title {
-    @apply wrap-break-word font-heading text-[15px] font-semibold;
+    @apply wrap-break-word font-heading text-sm font-medium tracking-tight;
   }
 
   .pk-empty-description {
@@ -827,7 +827,7 @@
 
   /* MARK: Hover Card */
   .pk-hover-card-content {
-    @apply shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground w-64 rounded-lg p-2.5 text-sm motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground w-64 rounded-lg p-2.5 text-sm motion-overlay;
   }
 
   .pk-hover-card-content-logical {
@@ -836,7 +836,7 @@
 
   /* MARK: Input */
    .pk-input {
-    @apply dark:bg-input-fill/30 border-input focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 h-8 rounded-md shadow-xs border bg-transparent px-2.5 py-1 text-base transition-colors file:h-6 file:text-sm file:font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background md:text-sm;
+    @apply dark:bg-input-fill/30 border-input focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 h-8 rounded-lg border bg-transparent px-2.5 py-1 text-base transition-colors file:h-6 file:text-sm file:font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background md:text-sm;
   }
 
   /* MARK: Input OTP */
@@ -862,12 +862,12 @@
 
   /* MARK: Item */
   .pk-item {
-    @apply [a]:hover:bg-muted rounded-md border text-sm;
+    @apply [a]:hover:bg-muted rounded-lg border text-sm;
   }
 
   /* MARK: Glide Highlight */
   .pk-glide-highlight-fill {
-    @apply bg-muted rounded-md opacity-0 transition-[translate,width,height,opacity] duration-(--duration-enter) ease-out data-instant:transition-opacity data-visible:opacity-100;
+    @apply bg-muted rounded-lg opacity-0 transition-[translate,width,height,opacity] duration-(--duration-enter) ease-out data-instant:transition-opacity data-visible:opacity-100;
   }
 
   /* One fill: an Item's own hover fill gives way to the glide. */
@@ -888,7 +888,7 @@
   }
 
   .pk-item-size-default {
-    @apply gap-3 px-4 py-3;
+    @apply gap-2.5 px-3 py-2.5;
   }
 
   .pk-item-size-sm {
@@ -976,7 +976,7 @@
   }
 
   .pk-menubar-content {
-    @apply shadow-md bg-popover text-popover-foreground data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-36 rounded-lg p-1 motion-overlay scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-36 rounded-lg p-1 motion-overlay scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
   .pk-menubar-content-logical {
@@ -984,11 +984,11 @@
   }
 
   .pk-menubar-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:text-destructive! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-checkbox-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm data-inset:pl-7;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm data-inset:pl-7;
   }
 
   .pk-menubar-checkbox-item-indicator {
@@ -996,7 +996,7 @@
   }
 
   .pk-menubar-radio-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-1.5 pl-7 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-radio-item-indicator {
@@ -1016,11 +1016,11 @@
   }
 
   .pk-menubar-sub-trigger {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground data-open:bg-highlight data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-sub-content {
-    @apply shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-32 rounded-lg p-1 motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklch,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-32 rounded-lg p-1 motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklab,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
   /* MARK: Navigation Menu */
@@ -1049,7 +1049,7 @@
   }
 
   .pk-navigation-menu-viewport {
-    @apply shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:zoom-out-97 data-open:zoom-in-97 rounded-lg shadow motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:zoom-out-97 data-open:zoom-in-97 rounded-lg shadow motion-overlay;
   }
 
   .pk-navigation-menu-indicator {
@@ -1068,7 +1068,7 @@
   }
 
   .pk-navigation-menu-popup {
-    @apply shadow-md bg-popover text-popover-foreground rounded-lg shadow outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground rounded-lg shadow outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0;
   }
 
   /* MARK: Native Select */
@@ -1120,7 +1120,7 @@
 
   /* MARK: Popover */
   .pk-popover-content {
-    @apply bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 flex flex-col gap-2.5 rounded-lg p-2.5 text-sm shadow-md motion-overlay;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 flex flex-col gap-2.5 rounded-lg p-2.5 text-sm shadow-md motion-overlay;
   }
 
   .pk-popover-content-logical {
@@ -1218,7 +1218,7 @@
   }
 
   .pk-radio-group-item {
-    @apply border-input dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive flex size-4 rounded-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:ring-0 group-has-[:focus-visible]/field-label:not-data-checked:border-input group-has-[:focus-visible]/field-label:data-checked:border-primary;
+    @apply border-control-edge dark:bg-input-fill/30 data-checked:bg-primary data-checked:text-primary-foreground dark:data-checked:bg-primary data-checked:border-primary aria-invalid:aria-checked:border-primary aria-invalid:border-destructive focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive flex size-4 rounded-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:ring-0 group-has-[:focus-visible]/field-label:not-data-checked:border-control-edge group-has-[:focus-visible]/field-label:data-checked:border-primary;
   }
 
   .pk-radio-group-item-aria {
@@ -1249,7 +1249,7 @@
 
   /* MARK: Select */
    .pk-select-trigger {
-    @apply border-input data-placeholder:text-muted-foreground dark:bg-input-fill/30 dark:hover:bg-input-fill/50 focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive gap-1.5 rounded-md shadow-xs border bg-transparent py-2 pr-2 pl-2.5 text-sm transition-colors select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] [&_svg:not([class*='size-'])]:size-4;
+    @apply border-input data-placeholder:text-muted-foreground dark:bg-input-fill/30 dark:hover:bg-input-fill/50 focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive gap-1.5 rounded-lg border bg-transparent py-2 pr-2 pl-2.5 text-sm transition-colors select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] [&_svg:not([class*='size-'])]:size-4;
   }
 
   /* One line ending in an ellipsis (with a title while cut); an icon in the value sits inline. */
@@ -1266,7 +1266,7 @@
   }
 
   .pk-select-content {
-    @apply bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-36 rounded-lg shadow-md motion-overlay;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-36 rounded-lg shadow-md motion-overlay;
   }
 
   .pk-select-content-logical {
@@ -1278,7 +1278,7 @@
   }
 
   .pk-select-item {
-    @apply wrap-anywhere focus:bg-highlight focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2;
   }
 
   .pk-select-item-aria {
@@ -1328,7 +1328,7 @@
 
   /* MARK: Sheet */
   .pk-sheet-overlay {
-    @apply bg-overlay;
+    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs;
   }
 
   /* Content taller than the sheet scrolls, so the footer stays reachable. */
@@ -1350,7 +1350,7 @@
   }
 
   .pk-sheet-title {
-    @apply text-pretty wrap-break-word text-foreground font-heading text-base leading-snug font-semibold;
+    @apply text-pretty wrap-break-word text-foreground font-heading text-base leading-snug font-medium;
   }
 
   .pk-sheet-description {
@@ -1406,7 +1406,7 @@
   }
 
   .pk-sidebar-menu {
-    @apply gap-0;
+    @apply gap-1;
   }
 
   .pk-sidebar-group-content {
@@ -1422,8 +1422,8 @@
   }
 
   .pk-sidebar-menu-button {
-    /* The gold marker sits inside the button: the button clips overflow so long labels truncate. */
-    @apply relative data-active:before:absolute data-active:before:inset-y-2 data-active:before:start-0 data-active:before:w-0.5 data-active:before:rounded-full data-active:before:bg-brand ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-has-data-[sidebar=menu-badge]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
+    /* Selected = the accent fill and medium weight, no marker (DESIGN.md §Focus and state). */
+    @apply relative ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-has-data-[sidebar=menu-badge]/menu-item:pr-8 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! focus-visible:ring-2 data-active:font-medium;
   }
 
   .pk-sidebar-menu-button-aria {
@@ -1475,8 +1475,8 @@
   }
 
   .pk-sidebar-menu-sub-button {
-    /* Same gold marker as .pk-sidebar-menu-button, inside the button, which clips overflow. */
-    @apply relative data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:start-0 data-active:before:w-0.5 data-active:before:rounded-full data-active:before:bg-brand data-active:font-medium text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
+    /* Selected = the accent fill and medium weight, as .pk-sidebar-menu-button. */
+    @apply relative data-active:font-medium text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */
@@ -1503,16 +1503,16 @@
 
   /* MARK: Toast */
   .pk-toast {
-    @apply rounded-2xl;
+    @apply rounded-lg;
   }
 
   /* MARK: Switch */
   .pk-switch {
-    @apply data-checked:bg-primary data-unchecked:bg-foreground/20 focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive dark:data-unchecked:bg-input-fill/80 shrink-0 rounded-full border border-transparent focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:ring-0 group-has-[:focus-visible]/field-label:border-transparent data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px];
+    @apply data-checked:bg-primary data-unchecked:bg-control-edge focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive shrink-0 rounded-full border border-transparent focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background group-has-[:focus-visible]/field-label:ring-0 group-has-[:focus-visible]/field-label:border-transparent data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px];
   }
 
   .pk-switch-aria {
-    @apply data-selected:bg-primary not-data-selected:bg-foreground/20 data-focus-visible:ring-ring dark:not-data-selected:bg-input-fill/80 data-focus-visible:ring-2 data-focus-visible:ring-offset-2 data-focus-visible:ring-offset-background data-focus-visible:data-invalid:ring-destructive data-invalid:border-destructive;
+    @apply data-selected:bg-primary not-data-selected:bg-control-edge data-focus-visible:ring-ring data-focus-visible:ring-2 data-focus-visible:ring-offset-2 data-focus-visible:ring-offset-background data-focus-visible:data-invalid:ring-destructive data-invalid:border-destructive;
   }
 
   .pk-switch-thumb {
@@ -1604,12 +1604,12 @@
 
   /* MARK: Textarea */
    .pk-textarea {
-    @apply border-input dark:bg-input-fill/30 focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 rounded-md shadow-xs border bg-transparent px-2.5 py-2 text-base transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background md:text-sm;
+    @apply border-input dark:bg-input-fill/30 focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 rounded-lg border bg-transparent px-2.5 py-2 text-base transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background md:text-sm;
   }
 
   /* MARK: Toggle */
   .pk-toggle {
-    @apply hover:text-foreground aria-pressed:bg-highlight aria-pressed:text-foreground focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-highlight data-[state=on]:text-foreground gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] [&_svg:not([class*='size-'])]:size-4;
+    @apply hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-accent data-[state=on]:text-foreground gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-toggle-aria {
@@ -1649,7 +1649,7 @@
   /* Once a tooltip is open its neighbours open at once and without motion (Base UI marks them
      data-instant), so sweeping a toolbar swaps the label instead of replaying the fade. */
   .pk-tooltip-content {
-    @apply data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-97 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm motion-overlay data-instant:animate-none;
+    @apply data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-97 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm motion-overlay data-instant:animate-none;
   }
 
   .pk-tooltip-content-logical {
@@ -1742,11 +1742,11 @@
   }
 
   .pk-bubble-variant-secondary {
-    @apply *:data-[slot=bubble-content]:bg-secondary *:data-[slot=bubble-content]:text-secondary-foreground [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)];
+    @apply *:data-[slot=bubble-content]:bg-secondary *:data-[slot=bubble-content]:text-secondary-foreground [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklab,var(--secondary),var(--foreground)_5%)];
   }
 
   .pk-bubble-variant-muted {
-    @apply *:data-[slot=bubble-content]:bg-muted [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklch,var(--muted),var(--foreground)_5%)];
+    @apply *:data-[slot=bubble-content]:bg-muted [&>[data-slot=bubble-content]:is(button,a):hover]:bg-[color-mix(in_oklab,var(--muted),var(--foreground)_5%)];
   }
 
   .pk-bubble-variant-tinted {
@@ -1977,9 +1977,9 @@
   }
 
   .pk-code-block-variant-destructive {
-    /* Status on a line only (DESIGN.md §Color): the output keeps the code surface and ink text,
-       and a destructive-tinted hairline marks it as failed. No side stripe (principle 3). */
-    @apply border border-destructive/50 bg-code text-foreground;
+    /* Status on an icon or a word only (DESIGN.md §Color): the output keeps the code surface, ink
+       text and the neutral hairline. No colored outline, no side stripe (principle 3). */
+    @apply border bg-code text-foreground;
   }
 
   .pk-code-block-header {
@@ -2053,55 +2053,55 @@
 
   /* MARK: React Aria */
   .pk-alert-dialog-overlay-aria {
-    @apply data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 bg-overlay motion-overlay;
+    @apply data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-overlay;
   }
 
   .pk-alert-dialog-content-aria {
-    @apply shadow-lg data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 bg-popover text-popover-foreground gap-4 rounded-2xl p-5 motion-overlay data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm;
+    @apply ring-1 ring-foreground/10 data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 bg-popover text-popover-foreground gap-4 rounded-xl p-4 motion-overlay data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm;
   }
 
   .pk-combobox-content-aria {
-    @apply shadow-md bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg motion-overlay *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:bg-input-fill/30 *:data-[slot=input-group]:border-input/30 max-h-72 min-w-36 overflow-hidden rounded-lg motion-overlay *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:shadow-none;
   }
 
   .pk-context-menu-content-aria {
-    @apply shadow-md data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-36 rounded-lg p-1 motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-36 rounded-lg p-1 motion-overlay;
   }
 
   .pk-dialog-overlay-aria {
-    @apply data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 bg-overlay motion-overlay;
+    @apply data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-overlay;
   }
 
   .pk-dialog-content-aria {
-    @apply shadow-lg bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 flex flex-col max-w-[calc(100%-2rem)] gap-4 rounded-2xl p-5 text-sm motion-overlay sm:max-w-sm;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 flex flex-col max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm motion-overlay sm:max-w-sm;
   }
 
   .pk-dropdown-menu-content-aria {
-    @apply shadow-md data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg p-1 motion-overlay;
   }
 
   .pk-popover-content-aria {
-    @apply shadow-md bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 flex flex-col gap-2.5 rounded-lg p-2.5 text-sm motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 flex flex-col gap-2.5 rounded-lg p-2.5 text-sm motion-overlay;
   }
 
   .pk-hover-card-content-aria {
-    @apply shadow-md data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground w-64 rounded-lg p-2.5 text-sm motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground w-64 rounded-lg p-2.5 text-sm motion-overlay;
   }
 
   .pk-select-content-aria {
-    @apply shadow-md bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 min-w-36 rounded-lg motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 min-w-36 rounded-lg motion-overlay;
   }
 
   .pk-tooltip-content-aria {
-    @apply data-entering:animate-in data-entering:fade-in-0 data-entering:zoom-in-97 data-exiting:animate-out data-exiting:fade-out-0 data-exiting:zoom-out-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm motion-overlay;
+    @apply data-entering:animate-in data-entering:fade-in-0 data-entering:zoom-in-97 data-exiting:animate-out data-exiting:fade-out-0 data-exiting:zoom-out-97 data-[placement=bottom]:slide-in-from-top-2 data-[placement=left]:slide-in-from-right-2 data-[placement=right]:slide-in-from-left-2 data-[placement=top]:slide-in-from-bottom-2 inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm motion-overlay;
   }
 
   .pk-context-menu-sub-content-aria {
-    @apply bg-popover text-popover-foreground min-w-32 rounded-lg border p-1 shadow-lg motion-overlay;
+    @apply bg-popover text-popover-foreground min-w-32 rounded-lg p-1 ring-1 ring-foreground/10 shadow-lg motion-overlay;
   }
 
   .pk-dropdown-menu-sub-content-aria {
-    @apply shadow-md bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 motion-overlay;
+    @apply ring-1 ring-foreground/10 shadow-md bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 motion-overlay;
   }
 
   /* UI SDK. */
@@ -2149,7 +2149,7 @@
 
   /* MARK: Number Input */
   .pk-number-input-group {
-    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors h-8 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-2 has-[input:focus-visible]:ring-offset-background has-aria-invalid:border-destructive has-[input:focus-visible]:has-aria-invalid:ring-destructive has-[input:disabled]:bg-input-fill/50 dark:has-[input:disabled]:bg-input-fill/80 data-disabled:opacity-50;
+    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-colors h-8 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-2 has-[input:focus-visible]:ring-offset-background has-aria-invalid:border-destructive has-[input:focus-visible]:has-aria-invalid:ring-destructive has-[input:disabled]:bg-input-fill/50 dark:has-[input:disabled]:bg-input-fill/80 data-disabled:opacity-50;
   }
 
   .pk-number-input-input {
@@ -2190,7 +2190,7 @@
   /* MARK: Tag Input */
   /* The box is the multiple combobox's chips box; a tag is its chip. */
   .pk-tag-input {
-    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors min-h-8 gap-1 px-1 py-[3px] text-sm focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background focus-within:has-aria-invalid:ring-destructive has-aria-invalid:border-destructive data-disabled:bg-input-fill/50;
+    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-colors min-h-8 gap-1 px-1 py-[3px] text-sm focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background focus-within:has-aria-invalid:ring-destructive has-aria-invalid:border-destructive data-disabled:bg-input-fill/50;
   }
 
   .pk-tag-input-item {
@@ -2208,7 +2208,7 @@
 
   /* MARK: Hotkey Input */
   .pk-hotkey-input {
-    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors h-8 pr-1 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background has-[button:focus-visible]:ring-2 aria-invalid:border-destructive aria-invalid:focus-within:ring-destructive data-disabled:bg-input-fill/50 data-disabled:opacity-50 data-recording:border-ring;
+    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-colors h-8 pr-1 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background has-[button:focus-visible]:ring-2 aria-invalid:border-destructive aria-invalid:focus-within:ring-destructive data-disabled:bg-input-fill/50 data-disabled:opacity-50 data-recording:border-ring;
   }
 
   .pk-hotkey-input-control {
@@ -2240,7 +2240,7 @@
   }
 
   .pk-editable-text-input {
-    @apply border-input -mx-1.5 rounded-md border bg-card px-[calc(--spacing(1.5)-1px)] py-[calc(--spacing(0.5)-1px)] shadow-xs ring-2 ring-ring ring-offset-2 ring-offset-background dark:bg-input-fill/30;
+    @apply border-input -mx-1.5 rounded-lg border bg-card px-[calc(--spacing(1.5)-1px)] py-[calc(--spacing(0.5)-1px)] ring-2 ring-ring ring-offset-2 ring-offset-background dark:bg-input-fill/30;
   }
 
   /* MARK: Rating */
@@ -2324,7 +2324,7 @@
 
   /* MARK: Color Picker */
   .pk-color-picker-trigger {
-    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors h-8 gap-2 pr-2.5 pl-1.5 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-expanded:bg-muted;
+    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-colors h-8 gap-2 pr-2.5 pl-1.5 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background aria-expanded:bg-muted;
   }
 
   .pk-color-picker-swatch {
@@ -2370,7 +2370,7 @@
   }
 
   .pk-color-picker-input {
-    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors h-8 gap-2 pl-1.5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-2 has-[input:focus-visible]:ring-offset-background;
+    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-colors h-8 gap-2 pl-1.5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-2 has-[input:focus-visible]:ring-offset-background;
   }
 
   .pk-color-picker-input-control {
@@ -2411,7 +2411,7 @@
   }
 
   .pk-date-picker-time {
-    @apply font-normal aria-pressed:bg-highlight;
+    @apply font-normal aria-pressed:bg-accent;
   }
 
   /* MARK: Time Wheels */
@@ -2510,7 +2510,7 @@
   }
 
   .pk-prompt-input-microphone-meter-bars {
-    @apply h-5 w-14 gap-0.5 text-brand-ink motion-reduce:w-auto;
+    @apply h-5 w-14 gap-0.5 text-foreground motion-reduce:w-auto;
   }
 
   .pk-prompt-input-microphone-meter-bar {
@@ -2631,10 +2631,10 @@
 
   /* MARK: Confirmation */
   .pk-confirmation {
-    /* Status on a line and an icon only (DESIGN.md §Color): the block keeps the card surface and
-       ink text; a warning-tinted hairline and the shield icon mark it as waiting on the person.
-       No side stripe: it would bend round the corners as an ornament (principle 3). */
-    @apply gap-3 rounded-xl border bg-card p-3 text-sm text-card-foreground data-requested:border-warning/50;
+    /* Status on an icon only (DESIGN.md §Color): the block keeps the card surface, ink text and
+       the neutral hairline; the shield icon marks it as waiting on the person. No colored
+       outline, no side stripe (principle 3). */
+    @apply gap-3 rounded-xl border bg-card p-3 text-sm text-card-foreground;
   }
 
   .pk-confirmation:not([data-requested]) {
@@ -2774,11 +2774,11 @@
   }
 
   .pk-changes-stat-added {
-    @apply text-[color-mix(in_oklch,var(--success)_70%,var(--foreground))];
+    @apply text-[color-mix(in_oklab,var(--success)_70%,var(--foreground))];
   }
 
   .pk-changes-stat-removed {
-    @apply text-[color-mix(in_oklch,var(--destructive)_70%,var(--foreground))];
+    @apply text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))];
   }
 
   .pk-changes-item-hint {
@@ -2946,7 +2946,7 @@
   }
 
   .pk-dock-tab {
-    @apply text-muted-foreground hover:bg-muted hover:text-foreground has-data-active:bg-highlight has-data-active:text-foreground h-7 max-w-48 rounded-md text-xs transition-colors has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
+    @apply text-muted-foreground hover:bg-muted hover:text-foreground has-data-active:bg-accent has-data-active:text-foreground h-7 max-w-48 rounded-md text-xs transition-colors has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
   }
 
   .pk-dock-tab-trigger {
@@ -3012,10 +3012,9 @@
     @apply bg-background border-t px-1 pt-1 pb-[max(env(safe-area-inset-bottom),--spacing(1))];
   }
 
-  /* The current destination: ink text in the medium weight, and the gold marker along its top edge
-     (decorative; the weight and the ink carry the state). */
+  /* The current destination: ink icon and label in the medium weight. No marker. */
   .pk-tab-bar-item {
-    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring min-h-12 gap-0.5 rounded-md px-1 py-1 text-xs leading-tight transition-colors focus-visible:ring-2 focus-visible:ring-inset data-active:text-foreground data-active:font-medium data-active:before:bg-brand before:absolute before:-top-1 before:start-1/2 before:h-0.5 before:w-6 before:-translate-x-1/2 before:rounded-full rtl:before:translate-x-1/2 [&_svg:not([class*='size-'])]:size-5 [&>[data-slot=badge]]:absolute [&>[data-slot=badge]]:top-0.5 [&>[data-slot=badge]]:start-[calc(50%+0.25rem)] *:[span]:max-w-full *:[span]:truncate;
+    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring min-h-12 gap-0.5 rounded-md px-1 py-1 text-xs leading-tight transition-colors focus-visible:ring-2 focus-visible:ring-inset data-active:text-foreground data-active:font-medium [&_svg:not([class*='size-'])]:size-5 [&>[data-slot=badge]]:absolute [&>[data-slot=badge]]:top-0.5 [&>[data-slot=badge]]:start-[calc(50%+0.25rem)] *:[span]:max-w-full *:[span]:truncate;
   }
 
   /* MARK: FloatingPanel */
@@ -3258,7 +3257,8 @@
   }
 
   /* The row carries the look; the treeitem (which holds its children too) carries focus, drawn on
-     its own row as an inset ring. The selected row takes the gold marker of a selected nav item. */
+     its own row as an inset ring. The selected row takes the accent fill and medium weight of a
+     selected nav item, with no marker. */
   .pk-tree-item-label {
     @apply relative h-7 gap-1.5 rounded-md pe-2 ps-[calc(var(--tree-depth)*1rem+0.25rem)] select-none transition-colors hover:bg-muted [&_svg:not([class*='size-'])]:size-4;
   }
@@ -3268,7 +3268,7 @@
   }
 
   .pk-tree-item[data-selected] > .pk-tree-item-label {
-    @apply bg-accent text-accent-foreground font-medium before:bg-brand before:absolute before:inset-y-1 before:start-0 before:w-0.5 before:rounded-full;
+    @apply bg-accent text-accent-foreground font-medium;
   }
 
   .pk-tree-item[data-disabled] > .pk-tree-item-label {
@@ -3371,7 +3371,7 @@
   }
 
   .pk-timeline-bar-variant-live {
-    @apply bg-brand;
+    @apply bg-primary;
   }
 
   .pk-timeline-tick {
@@ -3635,7 +3635,7 @@
   }
 
   /* MARK: Toc */
-  /* A hairline track down the start of the list; the current link lays the gold marker over it. */
+  /* No rail and no marker: the current link is ink in the medium weight, the others muted. */
   .pk-toc {
     @apply gap-2 text-[13px];
   }
@@ -3645,11 +3645,11 @@
   }
 
   .pk-toc-list {
-    @apply border-s;
+    @apply -ms-1;
   }
 
   .pk-toc-link {
-    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm py-1 ps-[calc(0.75rem+var(--toc-depth,0)*0.75rem)] pe-1 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset;
+    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm py-1 ps-[calc(0.25rem+var(--toc-depth,0)*0.75rem)] pe-1 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset;
   }
 
   /* Until the first current link is marked, links do not fade (nothing animates on load). */
@@ -3658,7 +3658,7 @@
   }
 
   .pk-toc-link[data-active] {
-    @apply text-foreground font-medium before:bg-brand before:absolute before:inset-y-1 before:-start-px before:w-0.5 before:rounded-full;
+    @apply text-foreground font-medium;
   }
 
   /* MARK: Sortable List */
@@ -4164,7 +4164,7 @@
   }
 
   .pk-find-bar-match-case {
-    @apply aria-pressed:bg-highlight aria-pressed:text-foreground;
+    @apply aria-pressed:bg-accent aria-pressed:text-foreground;
   }
 
   /* Hits are painted with the CSS Custom Highlight API (useFind), so only colour can change: a
@@ -4280,7 +4280,7 @@
   }
 
   .pk-emoji-picker-search {
-    @apply h-8 rounded-md border border-input bg-transparent ps-8 pe-2.5 text-sm [&::-webkit-search-cancel-button]:appearance-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:bg-input-fill/30;
+    @apply h-8 rounded-lg border border-input bg-transparent ps-8 pe-2.5 text-sm [&::-webkit-search-cancel-button]:appearance-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:bg-input-fill/30;
   }
 
   .pk-emoji-picker-category-header {
@@ -4290,7 +4290,7 @@
   /* While the keyboard is in the picker the active emoji also gets the focus ring: the fill alone
      is too faint to follow in dark. */
   .pk-emoji-picker-emoji {
-    @apply rounded-md text-lg data-active:bg-highlight in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-2 in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-ring in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-inset;
+    @apply rounded-md text-lg data-active:bg-accent in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-2 in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-ring in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-inset;
   }
 
   .pk-emoji-picker-loading,

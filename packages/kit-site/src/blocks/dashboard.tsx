@@ -148,11 +148,11 @@ const models = [
 function StatusBadge({ status }: { status: string }) {
   const tone =
     status === "Running"
-      ? "bg-info/12 text-[color-mix(in_oklch,var(--info),var(--foreground)_30%)]"
+      ? "bg-info/12 text-[color-mix(in_oklab,var(--info),var(--foreground)_30%)]"
       : status === "Waiting"
-        ? "bg-warning/12 text-[color-mix(in_oklch,var(--warning),var(--foreground)_30%)]"
+        ? "bg-warning/12 text-[color-mix(in_oklab,var(--warning),var(--foreground)_30%)]"
         : status === "Failed"
-          ? "bg-destructive/12 text-[color-mix(in_oklch,var(--destructive),var(--foreground)_30%)]"
+          ? "bg-destructive/12 text-[color-mix(in_oklab,var(--destructive),var(--foreground)_30%)]"
           : ""
   return (
     <Badge variant={status === "Done" ? "outline" : "secondary"} className={tone}>

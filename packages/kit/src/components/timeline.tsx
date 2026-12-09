@@ -148,7 +148,7 @@ const timelineBarVariants = cva("pk-timeline-bar absolute inset-y-0 min-w-0.5", 
 /**
  * One span along its track, from `start` to `end`, both fractions of the track (0 to 1). Give it
  * an `aria-label` (and a `title` for the pointer) saying what it is and how long it took.
- * `variant="live"` is a span still open: gold, the kit's live color.
+ * `variant="live"` is a span still open, drawn in `primary`.
  */
 function TimelineBar({
   start,

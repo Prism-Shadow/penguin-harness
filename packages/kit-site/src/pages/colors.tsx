@@ -13,7 +13,7 @@ const formatLabels: Record<Format, string> = { class: "class", var: "var()", okl
 
 const copy = {
   en: {
-    title: "The Emperor palette, in every format",
+    title: "The palette, in every format",
     lead: "Every color token of the kit, live in the current mode, ready to copy as a class name, a CSS variable, oklch, hex or rgb.",
     browse: "Browse colors",
     tokens: "All tokens",
@@ -22,7 +22,7 @@ const copy = {
     hint: "Click a swatch to copy it. Components use these names, never a palette class like bg-blue-500.",
   },
   zh: {
-    title: "帝企鹅色板，任意格式",
+    title: "色板，任意格式",
     lead: "组件库的每个颜色变量，按当前明暗模式实时读取，可复制为类名、CSS 变量、oklch、hex 或 rgb。",
     browse: "浏览颜色",
     tokens: "全部设计变量",

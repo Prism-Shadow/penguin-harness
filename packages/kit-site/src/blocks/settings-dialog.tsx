@@ -173,7 +173,7 @@ export default function SettingsDialog() {
                       "relative flex h-8 shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm transition-colors [&_svg]:size-4",
                       "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                       p.id === page
-                        ? "bg-sidebar-accent text-foreground before:bg-brand font-medium before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full"
+                        ? "bg-sidebar-accent text-foreground font-medium"
                         : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
                     )}
                   >

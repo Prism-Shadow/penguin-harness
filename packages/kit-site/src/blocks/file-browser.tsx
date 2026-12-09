@@ -107,7 +107,7 @@ The interface has one job: **let a person see at a glance what their agents are 
 
 1. Calm by default, loud only when it needs the person.
 2. Dense, not cramped: 32px controls, 13–14px UI text.
-3. One warm thing: gold marks the active item, never a large fill.
+3. The brand is the logo: no bars, stripes or markers.
 
 | Surface | Radius |
 | --- | --- |
