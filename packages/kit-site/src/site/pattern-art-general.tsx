@@ -54,6 +54,7 @@ import {
   Message,
   MessageContent,
   Progress,
+  PromptInputButton,
   ProgressLabel,
   ProgressValue,
   SearchInput,
@@ -66,6 +67,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { dialogSurface, floating, Line, Pin, Rows, scrim, StaticToast, useT } from "./pattern-art"
+import { Composer as AgentComposer } from "./pattern-art-agent/common"
 
 /**
  * The pictures of the General pattern pages written after the first three (forms, empty states,
@@ -1585,28 +1587,34 @@ const keyboardArt: Record<string, () => React.ReactNode> = {
 /* Onboarding                                                                                    */
 /* -------------------------------------------------------------------------------------------- */
 
-function Composer({ plan = true, badge = true, children }: { plan?: boolean; badge?: boolean; children?: React.ReactNode }) {
+/** The kit's PromptInput, as every Agent page draws it, with a Plan mode chip that may still be new. */
+function Composer({ plan = true, badge = true }: { plan?: boolean; badge?: boolean }) {
   const t = useT()
   return (
-    <div className="border-input bg-card relative flex w-full flex-col gap-2 rounded-2xl border p-2.5 text-xs">
-      <span className="text-muted-foreground px-1">{t("Ask the agent…", "向 Agent 提问…")}</span>
-      <span className="flex items-center gap-1.5">
-        <Button size="icon-xs" variant="ghost" tabIndex={-1} aria-label={t("Add files", "添加文件")}>
-          <PlusIcon />
-        </Button>
-        {plan ? (
-          <Button size="xs" variant="outline" tabIndex={-1} className="rounded-full">
-            {t("Plan mode", "计划模式")}
-            {badge ? (
-              <Badge variant="info" className="h-4 px-1.5 text-[10px]">
-                {t("New", "新")}
-              </Badge>
-            ) : null}
-          </Button>
-        ) : null}
-      </span>
-      {children}
-    </div>
+    <AgentComposer
+      tools={
+        <>
+          <PromptInputButton tabIndex={-1} aria-label={t("Add files", "添加文件")}>
+            <PlusIcon />
+          </PromptInputButton>
+          {plan ? (
+            <PromptInputButton tabIndex={-1}>
+              {t("Plan mode", "计划模式")}
+              {badge ? <NewBadge /> : null}
+            </PromptInputButton>
+          ) : null}
+        </>
+      }
+    />
+  )
+}
+
+function NewBadge() {
+  const t = useT()
+  return (
+    <Badge variant="info" className="h-4 px-1.5 text-[10px]">
+      {t("New", "新")}
+    </Badge>
   )
 }
 
@@ -1714,25 +1722,20 @@ const onboardingArt: Record<string, () => React.ReactNode> = {
 
 function ComposerChips({ all }: { all: boolean }) {
   const t = useT()
+  // The three chips are the picture: they wrap in a narrow frame rather than scroll out of sight.
   return (
-    <div className="border-input bg-card flex w-full flex-col gap-2 rounded-2xl border p-2.5 text-xs">
-      <span className="text-muted-foreground px-1">{t("Ask the agent…", "向 Agent 提问…")}</span>
-      <span className="flex flex-wrap items-center gap-1.5">
-        <Button size="icon-xs" variant="ghost" tabIndex={-1} aria-label={t("Add files", "添加文件")}>
-          <PlusIcon />
-        </Button>
-        {[t("Plan mode", "计划模式"), t("Model", "模型"), t("Voice", "语音")].map((l, i) => (
-          <Button key={l} size="xs" variant="outline" tabIndex={-1} className="rounded-full">
-            {l}
-            {all || i === 0 ? (
-              <Badge variant="info" className="h-4 px-1.5 text-[10px]">
-                {t("New", "新")}
-              </Badge>
-            ) : null}
-          </Button>
-        ))}
-      </span>
-    </div>
+    <AgentComposer
+      tools={
+        <span className="flex min-w-0 flex-wrap gap-1">
+          {[t("Plan mode", "计划模式"), t("Model", "模型"), t("Voice", "语音")].map((l, i) => (
+            <PromptInputButton key={l} tabIndex={-1}>
+              {l}
+              {all || i === 0 ? <NewBadge /> : null}
+            </PromptInputButton>
+          ))}
+        </span>
+      }
+    />
   )
 }
 
