@@ -333,8 +333,8 @@ registry, `app-art-registry.ts` — `APP_ART` by app id, `PLUGIN_ART` by our plu
 `packages/web/src/lib/app-marks.ts` only turns an entry into its app id. A new app or plugin of ours gets a drawing there with a
 one-line brief above it; check it on the gallery's contact sheet (Foundations › Icons) at every
 size, in all three forms, light and dark, and the greyscale row. A third party's app or plugin
-gets no drawing: a monochrome SVG icon (`tint`) is masked on the default tile, anything else
-wears the default.
+gets no drawing: a monochrome SVG icon (`tint`) is its mark in white on a saturated tile picked
+from its id by a stable hash (`markTileOf`), anything else wears the default.
 
 Two marks deliberately live off that grid, because a two-stroke mark aliases when its grid and its
 render size disagree: `ChevronDown` (12×12, stroke 1.5) and `CloseIcon` (14×14, stroke 1.5). Charts,

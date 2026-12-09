@@ -14,8 +14,9 @@
  *   its tile, the field tinted with its hue;
  * - **the subject's own picture** (`icon`, a raster or coloured image): the finished mark fills
  *   the tile, on the calm untinted field;
- * - **its own monochrome SVG** (`icon` with `tint`): masked in the default ink on the default
- *   white tile, as the App Center draws a third party's line icon;
+ * - **its own monochrome SVG** (`icon` with `tint`): its mark in white on the saturated tile its
+ *   address picks (`markTileOf`), the field tinted with that tile's hue, as the App Center draws
+ *   a third party's line icon;
  * - **nothing, or an image that fails to load**: the default app icon (`DEFAULT_APP_ART`).
  *
  * The box keeps its ratio and measures itself (container units), so the tile keeps its proportion
@@ -33,6 +34,8 @@ import { appArtHue, type AppArt } from "../icons/app-tile-icon/app-art";
 import { appTileMaterial } from "../icons/app-tile-icon/app-tile-material";
 import { APP_TILE_ART_FRACTION } from "../icons/app-tile-icon/app-tile-icon";
 import { DEFAULT_APP_ART } from "../icons/app-tile-icon/default-app-icon";
+import { AppGlyphIcon } from "../icons/app-tile-icon/app-glyph-icon";
+import { markTileHue, markTileOf, type MarkTile } from "../icons/app-tile-icon/mark-tile";
 
 export interface CoverProps {
   /** Our artwork for the subject (`pluginArtOf`): drawn in preference to any image. */
@@ -48,25 +51,34 @@ export interface CoverProps {
 }
 
 /** An artwork's icon filling the cover's tile: the tile's material, the drawing over it. */
-function ArtTile({ art, image }: { art: AppArt; image?: ImageIconSource | null | undefined }) {
-  const material = appTileMaterial(art.tile);
-  const drawing = <AppArtSvg art={art} size="fill" fraction={APP_TILE_ART_FRACTION} lift />;
+function ArtTile({ art }: { art: AppArt }) {
   return (
     <span
       className="showcase-art-tile"
       data-part="tile"
       data-kind="app"
       data-app-hue={art.tile}
-      style={material}
+      style={appTileMaterial(art.tile)}
     >
-      {image != null ? (
-        // A line icon's own margin is the grid's, so the mask takes the grid's box.
-        <span className="showcase-art-mask">
-          <ImageIcon icon={image} size="fill" fallback={drawing} />
-        </span>
-      ) : (
-        drawing
-      )}
+      <AppArtSvg art={art} size="fill" fraction={APP_TILE_ART_FRACTION} lift />
+    </span>
+  );
+}
+
+/** A third party's monochrome icon: its mark in white on the saturated tile its address picks. */
+function MarkTileArt({ tile, image }: { tile: MarkTile; image: ImageIconSource }) {
+  return (
+    <span
+      className="showcase-art-tile"
+      data-part="tile"
+      data-kind="app"
+      data-app-hue={tile}
+      style={appTileMaterial(tile)}
+    >
+      {/* A line icon's own margin is the grid's, so the mask takes the grid's box. */}
+      <span className="showcase-art-mask">
+        <ImageIcon icon={image} size="fill" fallback={<AppGlyphIcon size={24} />} />
+      </span>
     </span>
   );
 }
@@ -96,8 +108,11 @@ export function Cover({ art, icon, shot, className = "" }: CoverProps) {
   }
   const picture = art == null && icon != null && !icon.tint && failed !== icon.url ? icon : null;
   const drawn = art ?? DEFAULT_APP_ART;
+  const mark = art == null && icon?.tint === true ? icon : null;
+  const markTile = mark === null ? null : markTileOf(mark.url);
+  const hue = markTile === null ? appArtHue(drawn) : markTileHue(markTile);
   const field: CSSProperties | undefined =
-    picture === null ? ({ "--showcase-cover-hue": appArtHue(drawn) } as CSSProperties) : undefined;
+    picture === null ? ({ "--showcase-cover-hue": hue } as CSSProperties) : undefined;
   return (
     <div
       className={`showcase showcase-cover ui-showcase ${className}`}
@@ -118,8 +133,10 @@ export function Cover({ art, icon, shot, className = "" }: CoverProps) {
               onError={() => setFailed(picture.url)}
             />
           </span>
+        ) : markTile !== null && mark !== null ? (
+          <MarkTileArt tile={markTile} image={mark} />
         ) : (
-          <ArtTile art={drawn} image={art == null && icon?.tint === true ? icon : null} />
+          <ArtTile art={drawn} />
         )}
       </div>
     </div>

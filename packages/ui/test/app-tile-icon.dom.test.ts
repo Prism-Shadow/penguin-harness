@@ -12,9 +12,10 @@
  *   mark where it has one, else without the fine marks that would blur at a row's size, and the bare form draws the app's line glyph with no
  *   background and no colour of its own: one app, one drawing on its tile and its sidebar mark.
  * - Given no artwork, every form draws the default app icon, with no text, on the default's white
- *   tile; a third party's monochrome image is its mark on that tile instead, masked in the
- *   default ink at the size our drawings' grid takes, and the default artwork stands in for a coloured picture or an image that fails
- *   to load.
+ *   tile, and for a coloured picture. A third party's monochrome image is its mark in white on a
+ *   saturated tile its key picks — the same tile on its tile and its sidebar mark, every time —
+ *   at the size our drawings' grid takes; if it fails to load, the default app's line glyph
+ *   stands in on that tile.
  * - The registry draws our apps by app id and our plugins by package name, scoped or short; a
  *   name it does not know, or another scope's, has no artwork. No drawing has a hairline.
  */
@@ -35,8 +36,8 @@ import {
   pluginArtOf,
 } from "../src/components/icons/app-tile-icon/app-art-registry";
 import type { AppArt } from "../src/components/icons/app-tile-icon/app-art";
-import { APP_TILES } from "../src/components/icons/app-tile-icon/app-art-palette";
-import { APP_TILE_INK } from "../src/components/icons/app-tile-icon/app-tile-material";
+import { APP_TILES, ART_WHITE } from "../src/components/icons/app-tile-icon/app-art-palette";
+import { MARK_TILES, markTileOf } from "../src/components/icons/app-tile-icon/mark-tile";
 import { ICONS } from "../src/components/icons/icons";
 import { mount, unmountAll } from "./helpers/dom";
 
@@ -159,10 +160,14 @@ describe("an app with no artwork of its own", () => {
     for (const el of [tileEl, favicon, bare]) expect(el.textContent).toBe("");
   });
 
-  it("shows its own monochrome image on the default tile, masked in the default ink", async () => {
-    const el = await tile({ image: { url: "/api/icons/mono.svg", tint: true } });
-    expect(el.dataset.appHue).toBe(DEFAULT_APP_HUE);
-    expect(el.style.color).toBe(rgb(APP_TILE_INK));
+  it("shows its own monochrome image in white on the saturated tile its key picks", async () => {
+    const el = await tile({
+      appId: "acme/board",
+      image: { url: "/api/icons/mono.svg", tint: true },
+    });
+    expect(el.dataset.appHue).toBe(markTileOf("acme/board"));
+    expect(MARK_TILES).toContain(el.dataset.appHue);
+    expect(el.style.color).toBe(rgb(ART_WHITE));
     // The mask is the span around the image's error watcher.
     const mask = el.querySelector<HTMLElement>("img[hidden]")!.parentElement!;
     expect(mask.style.backgroundColor).toBe("currentcolor");
@@ -172,7 +177,7 @@ describe("an app with no artwork of its own", () => {
     expect(mask.style.width).toBe(`${appTileArtPx(56)}px`);
   });
 
-  it("wears the default app icon for a coloured picture, or an image that fails to load", async () => {
+  it("wears the default app icon for a coloured picture; a mark that fails to load, the default glyph", async () => {
     const coloured = await tile({ image: { url: "/api/icons/photo.png", tint: false } });
     expect(coloured.querySelector("img")).toBeNull();
     expect(drawn(coloured)).toEqual(layersOf(DEFAULT_APP_ART));
@@ -181,7 +186,22 @@ describe("an app with no artwork of its own", () => {
     await act(async () => {
       broken.querySelector("img")!.dispatchEvent(new Event("error"));
     });
-    expect(drawn(broken)).toEqual(layersOf(DEFAULT_APP_ART));
+    expect(broken.innerHTML).toContain(`d="${DEFAULT_APP_GLYPH}"`);
+    expect(broken.dataset.appHue).toBe(markTileOf("/missing.svg"));
+  });
+
+  it("gives one app's mark the same tile on its tile and its sidebar mark, and apps different ones", async () => {
+    const image = { url: "/api/icons/mono.svg", tint: true };
+    const ids = ["acme/board", "acme/ledger", "acme/notes", "acme/radar", "acme/inbox"];
+    const tileHues: (string | undefined)[] = [];
+    const discHues: (string | undefined)[] = [];
+    for (const appId of ids) {
+      tileHues.push((await tile({ appId, image })).dataset.appHue);
+      const disc = (await mount(h(AppFaviconIcon, { size: 16, appId, image }))).container;
+      discHues.push(disc.querySelector<HTMLElement>("[data-app-favicon]")!.dataset.appHue);
+    }
+    expect(discHues).toEqual(tileHues);
+    expect(new Set(tileHues).size).toBeGreaterThan(1);
   });
 
   it("keeps an app we draw on its artwork, whatever image it brings", async () => {
