@@ -46,6 +46,16 @@ Reviewers check every component against this page. A finding that cites a rule h
 4. Semantic color tokens only (`bg-primary`, `text-muted-foreground`, `border-border`). No palette utilities (`bg-blue-500`), no hex, no `rgb()` in components.
 5. Variants are declared with `cva`, exported as `<component>Variants` like `buttonVariants`.
 6. Where the kit's look departs from shadcn/ui's to hold long or CJK content (wrapping buttons, a one-row breadcrumb, AlertAction in its own column), the change is classes only and is recorded in DESIGN.md §Long content. Names, props and default behaviour stay shadcn's.
+7. **A default behaviour may differ from shadcn/ui's only on purpose:** DESIGN.md records the change and why, and the component's page states it with the prop that restores shadcn's behaviour. A caller's prop always wins over the kit's default. The current deliberate changes:
+
+   | Component | shadcn/ui | Kit | Where it is recorded | Override |
+   |---|---|---|---|---|
+   | `TooltipProvider` | `delay={0}` | `delay={500}` before the first tooltip; neighbours then open at once | DESIGN.md §Motion | `<TooltipProvider delay={0}>` |
+   | `DialogContent`, `SheetContent` | Base UI's initial focus: the first tabbable element | the first control outside the footer, else the close button; never a footer action | DESIGN.md §Focus and state | `initialFocus={ref}`, `initialFocus={false}` |
+   | `PopoverContent` | Base UI's initial focus | a Calendar inside it gets focus on its selected day, else today | DESIGN.md §Focus and state | `initialFocus` |
+   | Toast | title and description unclamped | title stops at 3 lines, description at 4, full text in `title` and to screen readers | DESIGN.md §Long content | none: put detail behind the toast's action |
+   | `TabsList variant="line"` | each `TabsTrigger` draws its own `after:` underline | one `[data-slot=tabs-indicator]` element, the list's last child, slides to the active tab | DESIGN.md §Motion | style it with `[&_[data-slot=tabs-indicator]]:bg-primary` on `TabsList` |
+   | `CardFooter`, `DialogFooter`, `AlertDialogFooter` | no wrap | `flex-wrap` (plain, not reversed) | DESIGN.md §Long content | `flex-nowrap` |
 
 ## 6. Accessibility and behavior
 
