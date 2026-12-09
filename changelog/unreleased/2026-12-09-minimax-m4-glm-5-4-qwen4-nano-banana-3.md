@@ -1,4 +1,4 @@
-# MiniMax M4, GLM-5.4, Step 5, Qwen 4 35B A3B and Gemini Nano Banana 3
+# GPT-6.2, MiniMax M4, GLM-5.4, Step 5, Qwen 4 35B A3B and Gemini Nano Banana 3
 
 - **Date:** 2026-12-09
 - **Type:** feature
@@ -7,10 +7,11 @@
 
 [中文版](2026-12-09-minimax-m4-glm-5-4-qwen4-nano-banana-3.zh.md)
 
-Added twelve presets. New Projects include them; in an existing Project, **Add new models** in the model library adds them and keeps the current connections.
+Added sixteen presets. New Projects include them; in an existing Project, **Add new models** in the model library adds them and keeps the current connections.
 
 ## New presets
 
+- GPT-6.2 Astra and GPT-6.2 Sol: `gpt-6.2-astra` and `gpt-6.2-sol` in the OpenAI group and `openai/gpt-6.2-astra` and `openai/gpt-6.2-sol` in OpenRouter, with a 1,050,000-token context window and image input, at OpenAI's list prices.
 - MiniMax M4: `MiniMax-M4` in the MiniMax group, `minimax/minimax-m4` in OpenRouter and `minimax-m4` in TokenDance, with a 1,000,000-token context window and image input. The TokenDance row runs on MiniMax's own client at the gateway's base URL.
 - GLM-5.4: `glm-5.4` in the Z.AI group and `z-ai/glm-5.4` in OpenRouter, with image input, beside the TokenDance row added earlier.
 - Qwen pay-as-you-go: `glm-5.4`, `MiniMax/MiniMax-M4` and `stepfun/step-5`, each with a 1,000,000-token context window and image input, on the group's Chat Completions client.
@@ -40,4 +41,4 @@ MiniMax M3.1 Flash and M4 no longer offer the **Fast mode** switch on MiniMax's 
 
 ## Docs
 
-The models page lists the new presets and documents the thinking levels MiniMax M3.1 Flash, M4, GLM-5.3 and GLM-5.4 accept.
+The models page lists the new presets and documents the thinking levels GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra and Sol, MiniMax M3.1 Flash, M4, GLM-5.3 and GLM-5.4 accept.

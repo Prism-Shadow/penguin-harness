@@ -1346,6 +1346,34 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // The openai/* rows below mirror the direct OpenAI group one-for-one. Their context
   // windows are OpenRouter's published 1,050,000 / 400,000, matching the direct rows.
   {
+    // Read 2026-12-09 from openrouter.ai/api/v1/models/openai/gpt-6.2-astra/endpoints: OpenAI,
+    // Azure, Google and Amazon Bedrock all list $8 input / $0.40 cached input / $10 cache write
+    // / $40 output with `discount: 0`, OpenAI's list, over 1,050,000 tokens with text and image
+    // input. The `overrides` from 272,000 prompt tokens (2x prompt and cache, 1.5x completion)
+    // are the long-context tier, not recorded, as on the direct row.
+    modelId: "openai/gpt-6.2-astra",
+    displayName: "GPT-6.2 Astra",
+    provider: "openrouter",
+    contextWindow: 1050000,
+    pricing: usd(0.4, 10, 40),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    // Read 2026-12-09 from openrouter.ai/api/v1/models/openai/gpt-6.2-sol/endpoints: $2 input /
+    // $0.10 cached input / $2.50 cache write / $10 output with `discount: 0` on every endpoint,
+    // OpenAI's list; the same window, modalities and long-context tier as the row above.
+    modelId: "openai/gpt-6.2-sol",
+    displayName: "GPT-6.2 Sol",
+    provider: "openrouter",
+    contextWindow: 1050000,
+    pricing: usd(0.1, 2.5, 10),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // Read 2026-10-10: the default endpoint is OpenAI's own, at $2 input / $0.10 cached input
     // / $2.50 cache write / $10 output with `discount: 0`, OpenAI's list. The listing's
     // `overrides` from 272,000 prompt tokens (2x prompt and cache, 1.5x completion) are the
@@ -3870,6 +3898,33 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   // -- OpenAI (official USD pricing) --
+  {
+    // OpenAI's list price (developers.openai.com/api/docs/models/gpt-6.2-astra, read
+    // 2026-12-09): $8 input / $0.40 cached input / $10 cache write (30-minute retention; $20
+    // for 12 hours) / $40 output, over a 1,050,000-token window (922,000 input, 128,000 output)
+    // with text and image input. As on gpt-6.1-sol, cache_write carries the 30-minute
+    // cache-write price; above 272K input tokens input and cache double and output is 1.5x, a
+    // tier this row does not record. Fast mode bills 2x. It rejects the `none` effort, which
+    // MMSP sends as `low`.
+    modelId: "gpt-6.2-astra",
+    displayName: "GPT-6.2 Astra",
+    provider: "openai",
+    contextWindow: 1050000,
+    pricing: usd(0.4, 10, 40),
+    supportsVision: true,
+  },
+  {
+    // OpenAI's list price (developers.openai.com/api/docs/models/gpt-6.2-sol, read
+    // 2026-12-09): $2 input / $0.10 cached input / $2.50 cache write ($5 for 12 hours) / $10
+    // output, with the window, modalities, long-context tier, fast-mode rate and `none`
+    // handling of the row above.
+    modelId: "gpt-6.2-sol",
+    displayName: "GPT-6.2 Sol",
+    provider: "openai",
+    contextWindow: 1050000,
+    pricing: usd(0.1, 2.5, 10),
+    supportsVision: true,
+  },
   {
     // OpenAI's list price per MMSP 0.5.2's registry and the model page it carries
     // (llmsdk_docs/gpt6/docs/gpt-6.1-sol.md, read 2026-10-10): $2 input / $0.10 cached input
