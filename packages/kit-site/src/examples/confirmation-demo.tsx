@@ -22,7 +22,9 @@ export function ConfirmationDemo() {
 
   return (
     <Confirmation state={state} approval={{ approved }} className="w-full max-w-md">
-      <ConfirmationTitle>Allow the agent to push to origin/main?</ConfirmationTitle>
+      <ConfirmationTitle>
+        This session wants to push to <code>origin/main</code>. Allow it?
+      </ConfirmationTitle>
       <ConfirmationDescription>
         The project asks before any push, whatever the session's approval mode.
       </ConfirmationDescription>
@@ -31,7 +33,9 @@ export function ConfirmationDemo() {
           <CodeBlockContent wrap>git push origin main</CodeBlockContent>
         </CodeBlock>
       </ConfirmationRequest>
-      <ConfirmationAccepted>Allowed. Pushed 3 commits to origin/main.</ConfirmationAccepted>
+      <ConfirmationAccepted>
+        Allowed. <code>origin/main</code> has 3 new commits.
+      </ConfirmationAccepted>
       <ConfirmationRejected>Denied. Nothing was pushed.</ConfirmationRejected>
       <ConfirmationActions>
         <ConfirmationAction
