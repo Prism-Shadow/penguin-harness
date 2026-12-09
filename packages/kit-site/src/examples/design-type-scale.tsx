@@ -11,6 +11,8 @@ const roles = [
   { label: "Code", spec: "12.5–13 / 400", className: "font-mono text-[13px]", sample: "pnpm test --filter kit" },
 ]
 
+const other = { label: "Chinese", sample: "Agent 想运行这次迁移，需要你批准。" }
+
 /** Each role over its sample on a phone, beside it from 640px; a sample wraps, never truncates. */
 export function DesignTypeScale() {
   return (
@@ -24,13 +26,14 @@ export function DesignTypeScale() {
           <dd className={`min-w-0 wrap-break-word ${r.className}`}>{r.sample}</dd>
         </div>
       ))}
+      {/* The other script: Chinese on the English page; the Chinese page's copy swaps it for English. */}
       <div className="contents">
         <dt className="text-muted-foreground mt-3 text-xs sm:mt-0">
-          Chinese
+          {other.label}
           <span className="ms-2 tabular-nums sm:ms-0 sm:block">15–16 / 400</span>
         </dt>
-        <dd lang="zh-CN" className="min-w-0 text-[15px] leading-relaxed wrap-break-word">
-          Agent 想运行这次迁移，需要你批准。
+        <dd lang={/[\u4e00-\u9fff]/.test(other.sample) ? "zh-CN" : "en"} className="min-w-0 text-[15px] leading-relaxed wrap-break-word">
+          {other.sample}
         </dd>
       </div>
     </dl>

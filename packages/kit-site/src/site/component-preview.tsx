@@ -98,6 +98,7 @@ export function ComponentPreview({
   direction,
   hideCode,
   compact,
+  caption,
 }: {
   name: string
   className?: string
@@ -111,6 +112,8 @@ export function ComponentPreview({
   hideCode?: boolean
   /** The stage hugs its demo (32px padding, no minimum height): the Design pages' examples. */
   compact?: boolean
+  /** One muted line under the stage saying what the example shows. */
+  caption?: React.ReactNode
   description?: string
 }) {
   const { lang } = usePrefs()
@@ -149,9 +152,10 @@ export function ComponentPreview({
   // hideCode shows the demo alone, without the Preview / Code tabs (as on ui.shadcn.com).
   if (hideCode) {
     return (
-      <div className={cn("kit-preview my-6", className)} data-preview={name}>
+      <figure className={cn("kit-preview my-6", className)} data-preview={name}>
         {stage}
-      </div>
+        {caption ? <figcaption className="text-muted-foreground mt-3 text-sm text-pretty">{caption}</figcaption> : null}
+      </figure>
     )
   }
 
@@ -164,6 +168,7 @@ export function ComponentPreview({
         {stage}
         <PreviewCode source={example?.source ?? null} />
       </div>
+      {caption ? <p className="text-muted-foreground mt-3 text-sm text-pretty">{caption}</p> : null}
     </div>
   )
 }

@@ -30,6 +30,8 @@ export function DesignWritingUseful() {
           </Button>
         </ItemActions>
       </Item>
+      {/* The toast the button raises, drawn in place so the pair reads without a click. */}
+      <div className="bg-popover w-fit self-end rounded-2xl px-4 py-3 text-sm font-medium shadow-lg ring-1 ring-foreground/10">Archived</div>
     </div>
   )
 }

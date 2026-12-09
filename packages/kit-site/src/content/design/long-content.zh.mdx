@@ -5,14 +5,10 @@ description: Long names, paths and numbers never widen the page.
 descriptionZh: 长名称、路径和数字绝不撑宽页面。
 ---
 
-[压力测试页](/stress)逐个组件检验这些情况。
+看看每个组件遇到极端文字时的样子：[压力测试页](/stress)。
 
 <DoDont>
-<Do example="design-long-wrap">
-
-按钮让标签换行。标题以省略号结尾，悬停时显示全文，徽标保持原有大小。
-
-</Do>
+<Do example="design-long-wrap" />
 <Dont example="design-long-clip">
 
 不要裁掉按钮的标签，也不要挤压徽标：操作和状态都会变得无法辨认。
@@ -22,7 +18,7 @@ descriptionZh: 长名称、路径和数字绝不撑宽页面。
 
 ## 规则 \{#rules\}
 
-- 按钮和按钮行都换行，绝不截断。
+- 按钮文字和一排按钮都换行，不截断。
 - 单行标签以省略号结尾，只在确实被截断时才有工具提示。
 - 长单词只在一行都放不下时才拆开。
 

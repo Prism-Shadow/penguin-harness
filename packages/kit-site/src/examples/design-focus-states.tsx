@@ -19,7 +19,7 @@ export function DesignFocusStates() {
           tabIndex={-1}
           className="border-ring ring-ring/30 ring-offset-ring ring-3 ring-offset-1"
         />
-        <figcaption className="text-muted-foreground text-xs">A text field: the border turns, with a soft halo</figcaption>
+        <figcaption className="text-muted-foreground text-xs">A text field: the border turns blue, with a soft halo</figcaption>
       </figure>
     </div>
   )
