@@ -8,6 +8,7 @@ import {
   DescriptionListItem,
   DescriptionListTerm,
   ElapsedTime,
+  FileIcon,
   Icon,
   MetaLine,
   MetaLineItem,
@@ -19,6 +20,10 @@ import {
   StatLabel,
   StatUnit,
   StatValue,
+  Tree,
+  TreeGroup,
+  TreeItem,
+  TreeItemLabel,
   Status,
   StatusDot,
   StatusIcon,
@@ -28,7 +33,7 @@ import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from 
 
 export const meta: StressMeta = {
   title: { en: "Data display", zh: "数据展示" },
-  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time"],
+  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -308,6 +313,71 @@ function StatSection() {
   )
 }
 
+/* MARK: Tree */
+
+const treeCopy = {
+  normal: {
+    en: { title: "Tree and file icon", root: "docs", dir: "release notes", files: ["0.3.0.md", "plan.md", "cover.png"] },
+    zh: { title: "树与文件图标", root: "文档", dir: "发布说明", files: ["0.3.0.md", "计划.md", "封面.png"] },
+  },
+  worst: {
+    en: { title: "Tree and file icon", root: LONG_MACHINE, dir: "a folder whose name is far too long to fit the column it sits in", files: [`${HASH}.json`, "x", "🐧🐧🐧 Ship it 发布.md"] },
+    zh: { title: "树与文件图标", root: LONG_MACHINE, dir: "一个名字长到这一栏根本放不下的文件夹名字非常非常长", files: [`${HASH}.json`, "叉", "🐧🐧🐧 发布吧 Ship it.md"] },
+  },
+}
+
+function TreeSection() {
+  const { pick } = useStress()
+  const c = pick(treeCopy.normal, treeCopy.worst)
+  const dir = `${c.root}/${c.dir}`
+  return (
+    <Section id="tree" title={c.title}>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <Tree aria-label={c.title} defaultExpanded={[c.root, dir]} defaultValue={`${dir}/${c.files[0]}`} className="max-w-72 min-w-0">
+          <TreeItem value={c.root}>
+            <TreeItemLabel title={c.root}>
+              <FileIcon type="folder" variant="color" />
+              <span className="truncate">{c.root}</span>
+            </TreeItemLabel>
+            <TreeGroup>
+              <TreeItem value={dir}>
+                <TreeItemLabel title={c.dir}>
+                  <FileIcon type="folder" open variant="color" />
+                  <span className="truncate">{c.dir}</span>
+                </TreeItemLabel>
+                <TreeGroup>
+                  {c.files.map((f) => (
+                    <TreeItem key={f} value={`${dir}/${f}`}>
+                      <TreeItemLabel title={f}>
+                        <FileIcon name={f} variant="color" />
+                        <span className="truncate">{f}</span>
+                      </TreeItemLabel>
+                    </TreeItem>
+                  ))}
+                </TreeGroup>
+              </TreeItem>
+              <TreeItem value="disabled" disabled>
+                <TreeItemLabel>
+                  <FileIcon name=".env" />
+                  .env
+                </TreeItemLabel>
+              </TreeItem>
+            </TreeGroup>
+          </TreeItem>
+        </Tree>
+        <ul className="flex min-w-0 flex-col gap-2 text-sm">
+          {c.files.map((f) => (
+            <li key={f} className="flex min-w-0 items-center gap-2">
+              <FileIcon name={f} />
+              <span className="min-w-0 wrap-anywhere">{f}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Section>
+  )
+}
+
 export default function DataDisplayStress() {
   return (
     <StressPage name="data-display" meta={meta}>
@@ -316,6 +386,7 @@ export default function DataDisplayStress() {
       <StatusSection />
       <IconSection />
       <StatSection />
+      <TreeSection />
     </StressPage>
   )
 }

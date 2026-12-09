@@ -2130,4 +2130,50 @@
   .pk-stat-chip {
     @apply text-muted-foreground gap-1 text-xs tabular-nums [&_svg:not([class*='size-'])]:size-3.5;
   }
+
+  /* MARK: File Icon */
+  /* Muted by default. The color variant gives each kind a quiet chart hue, never a status hue. */
+  .pk-file-icon {
+    @apply [&:not([class*='size-'])]:size-4;
+    stroke-width: 1.75;
+  }
+
+  .pk-file-icon-variant-default {
+    @apply text-muted-foreground;
+  }
+
+  .pk-file-icon-variant-color {
+    @apply text-muted-foreground data-[kind=code]:text-chart-1 data-[kind=data]:text-chart-2 data-[kind=config]:text-chart-5 data-[kind=markdown]:text-chart-1 data-[kind=image]:text-chart-4 data-[kind=video]:text-chart-4 data-[kind=audio]:text-chart-4 data-[kind=archive]:text-chart-3 data-[kind=spreadsheet]:text-chart-2 data-[kind=shell]:text-chart-5 data-[kind=database]:text-chart-3 data-[kind=package]:text-chart-3 data-[kind=folder]:text-chart-1;
+  }
+
+  /* MARK: Tree */
+  .pk-tree {
+    @apply text-sm;
+  }
+
+  /* The row carries the look; the treeitem (which holds its children too) carries focus, drawn on
+     its own row as an inset ring. The selected row takes the gold marker of a selected nav item. */
+  .pk-tree-item-label {
+    @apply relative h-7 gap-1.5 rounded-md pe-2 ps-[calc(var(--tree-depth)*1rem+0.25rem)] select-none transition-colors hover:bg-muted [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-tree-item:focus-visible > .pk-tree-item-label {
+    @apply ring-ring ring-2 ring-inset;
+  }
+
+  .pk-tree-item[data-selected] > .pk-tree-item-label {
+    @apply bg-accent text-accent-foreground font-medium before:bg-brand before:absolute before:inset-y-1 before:start-0 before:w-0.5 before:rounded-full;
+  }
+
+  .pk-tree-item[data-disabled] > .pk-tree-item-label {
+    @apply pointer-events-none opacity-50;
+  }
+
+  .pk-tree-item-indicator {
+    @apply text-muted-foreground size-4 [&_svg]:size-3.5! [&_svg]:transition-transform rtl:[&_svg]:-scale-x-100;
+  }
+
+  .pk-tree-item[aria-expanded='true'] > .pk-tree-item-label > .pk-tree-item-indicator svg {
+    @apply rotate-90 rtl:-rotate-90;
+  }
 }
