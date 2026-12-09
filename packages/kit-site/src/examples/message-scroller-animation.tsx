@@ -298,6 +298,7 @@ function ChatRow({
     <MessageScrollerItem
       messageId={message.id}
       scrollAnchor={scrollAnchor}
+      enter={false}
       className={className}
     >
       <Message align={isUser ? "end" : "start"}>

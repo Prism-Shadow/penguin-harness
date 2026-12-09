@@ -115,6 +115,8 @@ const copy = {
     searching: "Searching e2e/ for waitForTimeout",
     placeholder: "Ask for a follow-up change...",
     model: "Model",
+    streamed:
+      "I searched e2e/ and found two more fixed waits, in login.spec.ts and settings.spec.ts. Both now wait for the element they need instead of a set time, and the suite passes ten runs in a row.",
   },
   zh: {
     newSession: "新建会话",
@@ -145,6 +147,8 @@ const copy = {
     searching: "正在 e2e/ 中搜索 waitForTimeout",
     placeholder: "让它接着改点什么……",
     model: "模型",
+    streamed:
+      "我在 e2e/ 里又找到两处固定等待，分别在 login.spec.ts 和 settings.spec.ts。现在它们都改为等待所需的元素出现，而不是等一段固定时间，整套测试连续十次都通过了。",
   },
 }
 
@@ -189,9 +193,11 @@ function SessionList({ label, items, running }: { label: string; items: Session[
   )
 }
 
-function Composer({ t }: { t: (typeof copy)["en"] }) {
+function Composer({ t, onSend }: { t: (typeof copy)["en"]; onSend: (text: string) => void }) {
   return (
-    <PromptInput className="mx-auto max-w-3xl" onSubmit={() => {}}>
+    <PromptInput className="mx-auto max-w-3xl" onSubmit={({ text }) => {
+        if (text.trim()) onSend(text.trim())
+      }}>
       <PromptInputBody>
         <PromptInputTextarea placeholder={t.placeholder} />
       </PromptInputBody>
@@ -222,8 +228,38 @@ function Composer({ t }: { t: (typeof copy)["en"] }) {
   )
 }
 
+type Turn = { id: number; role: "user" | "assistant"; text: string }
+
+/**
+ * What the person sends is appended and a scripted reply streams in under it: the new turn enters
+ * on the spatial spring and the scroller keeps the end in view as the reply grows (DESIGN.md
+ * §Motion).
+ */
+function useScriptedTurns(reply: string) {
+  const [turns, setTurns] = React.useState<Turn[]>([])
+  const next = React.useRef(0)
+  const timers = React.useRef<number[]>([])
+  React.useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), [])
+  const send = (text: string) => {
+    const userId = next.current++
+    const replyId = next.current++
+    setTurns((t) => [...t, { id: userId, role: "user", text }])
+    const stream = (shown: number) => {
+      setTurns((t) =>
+        t.some((x) => x.id === replyId)
+          ? t.map((x) => (x.id === replyId ? { ...x, text: reply.slice(0, shown) } : x))
+          : [...t, { id: replyId, role: "assistant", text: reply.slice(0, shown) }]
+      )
+      if (shown < reply.length) timers.current.push(window.setTimeout(() => stream(shown + 4), 30))
+    }
+    timers.current.push(window.setTimeout(() => stream(4), 600))
+  }
+  return { turns, send }
+}
+
 export default function ChatBlock() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  const { turns, send } = useScriptedTurns(t.streamed)
   return (
     <SidebarProvider className="h-svh min-h-0">
       <Sidebar>
@@ -319,21 +355,42 @@ export default function ChatBlock() {
                     </MessageContent>
                   </Message>
                 </MessageScrollerItem>
-                <MessageScrollerItem>
-                  <Marker role="status">
-                    <MarkerIcon>
-                      <Spinner />
-                    </MarkerIcon>
-                    <MarkerContent className="shimmer">{t.searching}</MarkerContent>
-                  </Marker>
-                </MessageScrollerItem>
+                {turns.length === 0 ? (
+                  <MessageScrollerItem>
+                    <Marker role="status">
+                      <MarkerIcon>
+                        <Spinner />
+                      </MarkerIcon>
+                      <MarkerContent className="shimmer">{t.searching}</MarkerContent>
+                    </Marker>
+                  </MessageScrollerItem>
+                ) : null}
+                {turns.map((turn) => (
+                  <MessageScrollerItem key={turn.id} scrollAnchor={turn.role === "user"}>
+                    {turn.role === "user" ? (
+                      <Message align="end">
+                        <MessageContent>
+                          <Bubble align="end" variant="muted">
+                            <BubbleContent>{turn.text}</BubbleContent>
+                          </Bubble>
+                        </MessageContent>
+                      </Message>
+                    ) : (
+                      <Message>
+                        <MessageContent className="text-sm">
+                          <Markdown size="sm">{turn.text}</Markdown>
+                        </MessageContent>
+                      </Message>
+                    )}
+                  </MessageScrollerItem>
+                ))}
               </MessageScrollerContent>
             </MessageScrollerViewport>
             <MessageScrollerButton />
           </MessageScroller>
         </MessageScrollerProvider>
         <div className="shrink-0 p-4 pt-0">
-          <Composer t={t} />
+          <Composer t={t} onSend={send} />
         </div>
       </SidebarInset>
     </SidebarProvider>

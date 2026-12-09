@@ -4383,3 +4383,33 @@
     transform: translateY(-0.15em);
   }
 }
+
+/* ==== MOTION (P3.2) ===========================================================================
+ * Motion owned by DESIGN.md §Motion. Kept in this one block so edits to the component blocks
+ * above do not collide with it. Every timing here is a token from tokens.css.
+ * ============================================================================================ */
+.style-penguin {
+  /* A message added after the conversation has painted rises 8px and fades in, once: the rise on
+     the spatial spring, the fade on the effects spring. It runs on the row's children, not the
+     row: the scroller measures the row (getBoundingClientRect includes transforms) to anchor
+     turns, and a translated row would make it scroll by 8px and back. Transform and opacity only,
+     so the row's height is final from its first frame. */
+  .pk-message-scroller-item[data-enter] > * {
+    animation:
+      pk-message-rise var(--duration-spring-spatial-default) var(--ease-spring-spatial-default) both,
+      pk-message-fade var(--duration-spring-effects-default) var(--ease-spring-effects-default) both;
+  }
+}
+
+@keyframes pk-message-rise {
+  from {
+    translate: 0 0.5rem;
+  }
+}
+
+@keyframes pk-message-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* ==== END MOTION ============================================================================ */
