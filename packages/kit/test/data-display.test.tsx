@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { formatDuration } from "../src/components/elapsed-time"
 import { fileKind } from "../src/components/file-icon"
 import { StagedProgress, StagedProgressStage } from "../src/components/staged-progress"
+import { Stat } from "../src/components/stat"
 import { Stepper, StepperIndicator, StepperItem } from "../src/components/stepper"
 import { Status } from "../src/components/status"
 import { Toc, TocItem, TocLink, TocList } from "../src/components/toc"
@@ -87,5 +88,15 @@ describe("Toc", () => {
     )
     expect(html.match(/aria-current="location"/g)).toHaveLength(1)
     expect(html).toMatch(/href="#b"[^>]*aria-current="location"/)
+  })
+})
+
+describe("Stat", () => {
+  // A stat is a size container, which has no intrinsic width: without a floor it collapses to zero
+  // in a shrink-to-fit parent and its value draws over the next stat (v3r1-cc-019).
+  it("has a minimum width, not min-w-0", () => {
+    const html = renderToStaticMarkup(<Stat>x</Stat>)
+    expect(html).toContain("min-w-24")
+    expect(html).not.toMatch(/class="[^"]*\bmin-w-0\b/)
   })
 })

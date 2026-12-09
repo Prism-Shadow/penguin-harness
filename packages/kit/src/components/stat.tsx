@@ -6,7 +6,10 @@ import { truncateText } from "../lib/text"
 import { cn } from "../lib/utils"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 
-const statVariants = cva("pk-stat @container/stat min-w-0", {
+// A stat is a size container (it steps its value down when narrow), and a size container has no
+// intrinsic width: in a shrink-to-fit parent (a flex row, an auto grid track, a popover) it would
+// collapse to zero and its label and value would draw over the next stat. `min-w-24` is the floor.
+const statVariants = cva("pk-stat @container/stat min-w-24", {
   variants: {
     variant: {
       default: "pk-stat-variant-default",
