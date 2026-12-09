@@ -43,19 +43,13 @@
 
 <p align="center"><a href="README.md">English</a> | 简体中文</p>
 
-PenguinHarness 是一个 Harness OS：你的 Agent 应用跑在同一个底座上，共享模型 Token 与 Agent Memory，并在模型不变的前提下自我进化；提供桌面端、Web App、CLI 和 SDK。
-
-📖 文档：[penguin.ooo/docs](https://penguin.ooo/docs/)
-
-设计：每一项设计决策都是 [`rfcs/`](rfcs/) 下的一份 RFC，索引见 [penguin.ooo/rfcs](https://penguin.ooo/rfcs/)。
-
-在用编码 Agent？本仓库的开发 Skill 在 [`.agents/skills/`](.agents/skills/) 下，Claude Code 通过 `.claude` 软链接直接加载。
-
 [![PenguinHarness 宣传片：在同一个 Harness OS 上管理、调优和定制 Agent 应用（2:10）](assets/readme/promo-poster-zh.jpg)](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases/download/v10/penguinharness-promo-zh-v10-720p.mp4)
 
 PenguinHarness 宣传片（2:10，720p）。[全部版本与字幕](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases/tag/v10) · [English cut](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases/download/v10/penguinharness-promo-en-v10-720p.mp4)
 
 ## 为什么选择 PenguinHarness？
+
+PenguinHarness 是一个 Harness OS：你的 Agent 应用跑在同一个底座上，共享模型 Token 与 Agent Memory，并在模型不变的前提下自我进化；提供桌面端、Web App、CLI 和 SDK。
 
 - 🧩 **Harness OS**：在同一个底座上管理**众多 Agent 应用**，统一调度它们的模型 Token 与 Agent Memory。
 
@@ -64,6 +58,29 @@ PenguinHarness 宣传片（2:10，720p）。[全部版本与字幕](https://gith
 - ✨ **一句话一个应用**：描述一个 **Agent 应用**，它就装进应用中心，想改哪里接着说，**热更新**无需重启。
 
 ## 功能
+
+| 功能 | 说明 | 文档 |
+| --- | --- | --- |
+| 浏览器自动化 | Agent 操作桌面端的内置浏览器或你自己的 Chrome，以文本方式读取页面。 | [内置浏览器](https://penguin.ooo/docs/builtin-browser) |
+| 电脑操作 | Agent 在本机的桌面应用里工作：读取窗口、点击、输入、截图。 | [电脑操作](https://penguin.ooo/docs/computer-use) |
+| 应用中心 | 所有 Agent 应用都从同一个图标网格打开，可自行整理成文件夹。 | [应用中心](https://penguin.ooo/docs/web-app#应用中心) |
+| 一句话一个应用 | Agent 按你的描述构建应用；每次修改立即重新加载，并保存为可还原的版本。 | [工作台](https://penguin.ooo/docs/agents#工作台) |
+| 插件市场 | 安装和分享由 Skill、钩子包、MCP Server 与应用组成的插件。 | [技能与插件](https://penguin.ooo/docs/skills) |
+| 自进化工作台 | Optimizer 与并行的 Evaluator 在 Benchmark 上改进 Agent，分数更高才保留新版本。 | [自进化工作台](https://penguin.ooo/docs/self-evolution-workbench) |
+| RSI 算法 | 20+ 种自进化算法（如 OPRO、APE、ACE）在模型不变的前提下改进 Agent 的提示词、Skill、工具与钩子。 | [自我进化](https://penguin.ooo/docs/self-improvement) |
+| 目标模式 | 给 Agent 一个目标，它一轮接一轮地工作，直到目标完成、受阻或预算用尽。 | [目标模式](https://penguin.ooo/docs/goal-mode) |
+| 公司模式 | 一个 Project 的 Agent 组成公司，靠日历、工单看板和频道连续运转数周，你坐在董事会里。 | [公司模式](https://penguin.ooo/docs/company-mode) |
+| 远程机器 | 连接其他机器后，它们的 Agent 与对话和本机的并列，并在那台机器上运行。 | [机器上的 Agent](https://penguin.ooo/docs/agents#机器上的-agent) |
+| 记忆 | Agent 跨对话保留学到的内容，你可以查看、编辑、导出和导入。 | [记忆](https://penguin.ooo/docs/agents#记忆标签页) |
+| 密钥保险柜 | API Key 等变量传给 Agent 的命令，模型只看得到变量名。 | [密钥保险柜](https://penguin.ooo/docs/agents#密钥保险柜标签页) |
+| 工具与 MCP | 刻意精简的内置工具集、审批模式与 MCP Server。 | [工具与审批](https://penguin.ooo/docs/tools) |
+| Agent 沙盒 | 按文件与网络策略约束 Agent 的命令、钩子、MCP Server 和文件工具。 | [沙盒](https://penguin.ooo/docs/settings#沙盒) |
+| 定时任务 | 在设定的时间给 Agent 发送提示词，单次或按周期重复。 | [定时任务](https://penguin.ooo/docs/schedules) |
+| 聊天应用机器人 | 把一个对话连接到飞书、Telegram、QQ 或微信上的机器人。 | [远程控制](https://penguin.ooo/docs/remote-control) |
+| 模型 | 通过内置的服务商目录和自定义 OpenAI 协议端点接入 1000+ 个模型，每个对话自选。 | [模型与供应商](https://penguin.ooo/docs/models) |
+| 成本中心 | 按 Agent、模型和时间范围统计 Token、费用与失败的请求。 | [成本中心](https://penguin.ooo/docs/usage) |
+| Agent API | 外部程序通过 HTTP 与 Agent 对话，并以 AMSP 流读取运行过程。 | [Agent API](https://penguin.ooo/docs/agent-api) |
+| SDK 与 CLI | 用 `@prismshadow/penguin-core` 嵌入引擎，或用 `penguin` 命令运行任务。 | [SDK](https://penguin.ooo/docs/quickstart-sdk)、[CLI](https://penguin.ooo/docs/cli) |
 
 ### 浏览器自动化
 
@@ -91,8 +108,6 @@ Optimizer 与并行的 Evaluator 在 Benchmark 上**改进 Agent 的提示词与
   <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark.svg" />
   <img src="assets/readme/benchmark-light.svg" alt="Benchmark：PenguinHarness 在数据分析套件上领先，在编程上与 OpenAI Codex 打平，成本只有两家竞品的一小部分" />
 </picture>
-
-此外还内置：[远程机器](https://penguin.ooo/blog/run-agents-on-remote-machines)、[公司模式](https://penguin.ooo/docs/company-mode)、[电脑操控](https://penguin.ooo/docs/computer-use)、[Skill、钩子与 MCP](https://penguin.ooo/docs/tools#mcp-servers)、[Agent API](https://penguin.ooo/docs/agent-api)、[聊天应用机器人](https://penguin.ooo/docs/remote-control)、[定时任务](https://penguin.ooo/docs/schedules)和[成本中心](https://penguin.ooo/docs/usage)。
 
 ## 支持的模型
 
@@ -142,13 +157,21 @@ pnpm install && pnpm build   # 先构建：core 的导出指向 dist/
 pnpm dev                     # 服务端 + Web 一起启动
 ```
 
+每一项设计决策都是 [`rfcs/`](rfcs/) 下的一份 RFC，索引见 [penguin.ooo/rfcs](https://penguin.ooo/rfcs/)。在用编码 Agent？本仓库的开发 Skill 在 [`.agents/skills/`](.agents/skills/) 下，Claude Code 通过 `.claude` 软链接直接加载。
+
 开发命令、质量门禁、仓库布局和 changelog 规则见 [CONTRIBUTING.md](.github/CONTRIBUTING.md)。
 
 ## 贡献者
 
-[![PenguinHarness 贡献者](https://contrib.rocks/image?repo=Prism-Shadow/penguin-harness)](https://github.com/Prism-Shadow/penguin-harness/graphs/contributors)
+感谢所有为 PenguinHarness 贡献过的伙伴。
+
+<p align="center">
+  <a href="https://github.com/Prism-Shadow/penguin-harness/graphs/contributors"><img src="https://contrib.rocks/image?repo=Prism-Shadow/penguin-harness" alt="PenguinHarness 贡献者" /></a>
+</p>
 
 ## 引用
+
+如果你的研究使用了 PenguinHarness，请引用：
 
 ```bibtex
 @software{penguinharness2026,
@@ -160,12 +183,33 @@ pnpm dev                     # 服务端 + Web 一起启动
 }
 ```
 
+## 致谢
+
+本仓库得益于以下项目：
+
+- [MinGit](https://github.com/git-for-windows/git)：Windows 上捆绑的 POSIX shell 和 Git
+- [GenericAgent](https://github.com/lsdefine/genericagent)：内置浏览器自动化
+
+各项目的许可证见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
 ## 协议
 
-[Apache-2.0](LICENSE) © 2026 Prism Shadow。随附的第三方软件（如 [MinGit](https://github.com/git-for-windows/git) 与 [GenericAgent](https://github.com/lsdefine/genericagent)）见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+[Apache-2.0](LICENSE) © 2026 Prism Shadow
 
 ## 维护团队
 
 **组织**：PrismShadow AI、清和乐章
 
-**维护成员**：Yaowei Zheng（LlamaFactory、PrismShadow）、Yangxi Xiang、Junhao Hu、Leijun Zhou（PrismShadow）、Zhihao Liu（PrismShadow）、Xiang Qu（PrismShadow）、Hengjin Dou（PrismShadow）、Ning Wang（清和乐章）、Ming Lu（清和乐章）
+**维护成员**：
+
+- Yaowei Zheng（LlamaFactory、PrismShadow）
+- Yangxi Xiang
+- Junhao Hu
+- Leijun Zhou（PrismShadow）
+- Zhihao Liu（PrismShadow）
+- Xiang Qu（PrismShadow）
+- Hengjin Dou（PrismShadow）
+- Ning Wang（清和乐章）
+- Ming Lu（清和乐章）
+
+Built with ❤️
