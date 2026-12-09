@@ -1,139 +1,71 @@
 ---
-title: "Choosing a surface: inline, popover, sheet, dialog, page"
-titleZh: 选择承载界面：内联、弹出层、侧边面板、对话框、页面
-description: Where extra content and tasks open, from least to most disruptive, and how each surface opens, closes and moves focus.
-descriptionZh: 额外的内容和任务该在哪里打开：从干扰最小到最大，以及每种界面如何打开、关闭和移动焦点。
+title: Surfaces
+titleZh: 承载界面
+description: Inline, popover, sheet, dialog or page. Pick the least disruptive one that fits.
+descriptionZh: 内联、弹出层、侧边面板、对话框或页面，选能装下内容、打扰最少的那个。
+covers: Inline, popover, sheet, dialog, page
+coversZh: 内联、弹出层、侧边面板、对话框、页面
 group: basics
 order: 2
 ---
 
-## 概述 \{#summary\}
+<Hero name="choosing-a-surface" />
 
-流程需要的空间一旦超出它的起点，就得在别处展开：原地展开、在跟随触发按钮的弹出层里、在页面旁边的侧边面板里、在盖住页面的对话框里，或者在一个单独的页面上。越往后，遮住的页面越多，对用户的打扰也越大。按下面的规则依次判断，选干扰最小、又能完整装下内容的那一种。
+## 要点 \{#guidelines\}
 
-<WhenToUse>
-<Use>
+<Guidelines>
 
-- 一个按钮、一行或一个链接要展示的内容，在原位置放不下。
-- 你在两种界面之间犹豫，比如弹出层还是侧边面板，对话框还是页面。
+- 选能完整装下内容、打扰最少的那一种。
+- 几个即改即生效的控件放进弹出层，不要用对话框。
+- 破坏性操作用警示对话框确认，并写明会失去什么。
+- 屏幕上某样东西的更多细节，就地展开在它下面。
 
-</Use>
-<DontUse>
+</Guidelines>
 
-- 系统有话要告诉用户（结果、失败、警告）：用[通知层级](/patterns/notification-hierarchy)。
-- 只是要把长文本缩短：用 [Clamped Text](/docs/components/clamped-text)，或者截断并配上提示。
-
-</DontUse>
-</WhenToUse>
-
-## 用到的组件 \{#components-used\}
-
-<ComponentsUsed>
-
-- [Collapsible](/docs/components/collapsible) 和 [Accordion](/docs/components/accordion)：内联，原地展开更多细节。
-- [Tooltip](/docs/components/tooltip)：给只有图标的控件加标签，里面的内容不可交互。
-- [Popover](/docs/components/popover) 和 [Dropdown Menu](/docs/components/dropdown-menu)：跟随一个触发按钮的少量控件，或一组命令。
-- [Sheet](/docs/components/sheet)，手机上用 [Drawer](/docs/components/drawer)：页面旁边的相关任务。
-- [Dialog](/docs/components/dialog)：一个必须先完成、页面才能继续的简短任务。
-- [Alert Dialog](/docs/components/alert-dialog)：一个需要用户做的决定，通常是不可撤销的操作。
-
-</ComponentsUsed>
-
-## 状态 \{#states\}
-
-每种界面，按干扰从小到大排列。
-
-| 界面 | 背后的页面 | 如何关闭 | 打开时焦点 | 关闭后焦点 |
-|---|---|---|---|---|
-| 内联 | 照常可用 | 同一个开关 | 留在开关上 | 留在开关上 |
-| 弹出层 | 保持可见；点击外部会关闭弹出层 | Esc、点击外部、触发按钮 | 第一个控件 | 触发按钮 |
-| 侧边面板 | 可见但被遮罩挡住 | Esc、关闭按钮、底部操作 | 底部以外的第一个控件 | 触发按钮 |
-| 对话框 | 被遮罩挡住 | Esc、关闭按钮、底部操作 | 底部以外的第一个控件 | 触发按钮 |
-| 警告对话框 | 被遮罩挡住 | 只能点底部操作，Esc 等同于取消 | 取消 | 触发按钮 |
-| 页面 | 被替换 | 返回 | 页面标题 | 返回后回到原链接 |
-
-## 行为规则 \{#behaviour-rules\}
-
-用第 1 至 6 条选择界面，以第一条匹配的为准。
-
-1. 如果只是给只有图标的控件起个名字，或把被截断的值完整显示出来，用**提示（Tooltip）**。提示里没有可点击的东西。
-2. 如果用户必须先做决定，其他事情才能继续，或者这个操作会销毁数据，用**警告对话框**。如果用户要填一些内容才能完成自己发起的任务，而且只需几个字段，用**对话框**。
-3. 如果是屏幕上已有内容的更多细节，而且原地阅读更不容易丢失上下文，就**内联**展示：折叠面板、手风琴的一项，或可展开的截断文本。
-4. 如果是跟随一个触发按钮的少量控件，每项一改就生效，关掉也不会丢任何东西，用**弹出层**。如果是一组命令，用**下拉菜单**。
-5. 如果是有好几个字段和“保存”按钮的相关任务，或者要在保留页面的同时查看细节，用**侧边面板**。
-6. 其他情况用**页面**：内容需要自己的 URL、自己的返回，滚动超过大约一屏，包含表格，或者要从中再打开别的界面。
-
-所有界面都适用的规则：
-
-7. 只有用户操作时才打开界面。不要在定时器或页面加载时弹出任何东西；系统要说的话按[通知层级](/patterns/notification-hierarchy)处理。
-8. 如果关闭会丢失输入，就不能用弹出层。改用带明确“保存”的侧边面板或对话框，放弃更改前先询问。
-9. 不要从模态界面里再打开模态界面。唯一的例外：在侧边面板或对话框里发起的不可撤销操作，可以用警告对话框确认。
-10. 打开时焦点落在第一个控件上，绝不落在底部操作上，免得一按 Enter 就直接确认。关闭后焦点回到触发按钮。
-11. Esc 只关闭最上层的界面。警告对话框把 Esc 当作“取消”。
-12. 同一时间只打开一个弹出层或菜单；打开另一个时，先前那个会关闭。
-13. 宽度小于 640px 时，含多个字段的弹出层改为抽屉（Drawer），侧边面板占满整个宽度。
-14. 如果对话框的内容要滚动超过大约一屏，就改用侧边面板或页面。
-
-## 文案 \{#copy\}
-
-| 场景 | en | zh |
-|---|---|---|
-| 不可撤销操作的警告对话框标题 | Delete `{name}`? | 删除 `{name}`？ |
-| 说明会丢失什么 | The session, its 48 messages and its checkpoints are deleted. This can't be undone. | 会话及其 48 条消息和检查点都会被删除，且无法恢复。 |
-| 确认按钮重复同一个动词 | Delete | 删除 |
-| 不做操作直接离开 | Cancel | 取消 |
-| 保存侧边面板或对话框 | Save | 保存 |
-| 放弃更改前询问 | Discard unsaved changes? | 放弃未保存的更改？ |
-| 内联开关，收起和展开时 | Show the log / Hide the log | 显示日志 / 隐藏日志 |
-
-## 推荐与避免 \{#do-and-don-t\}
+## 推荐与避免 \{#do-and-dont\}
 
 <DoDont>
-<Do example="pattern-surface-popover-filter">
+<Do art="surface-filter-popover">
 
-只有三个选项的筛选放在弹出层里。每个复选框一勾就生效，后面的列表始终可见（第 4 条）。
+筛选即时生效，列表一直看得见。
 
 </Do>
-<Dont example="pattern-surface-dialog-filter">
+<Dont art="surface-filter-dialog">
 
-不要为三个复选框弹出对话框挡住页面。它遮住了筛选的对象，还给本可以直接生效的选择加上了“取消”和“应用”。
+对话框挡住了要筛选的列表。
 
 </Dont>
-<Do example="pattern-surface-alert-dialog-delete">
+<Do art="surface-delete-alert">
 
-删除会话要用警告对话框。它写清楚会丢失什么，打开时焦点在“取消”上（第 2 条）。
+警示对话框写明会失去什么。
 
 </Do>
-<Dont example="pattern-surface-popover-delete">
+<Dont art="surface-delete-popover">
 
-不要在弹出层里确认不可撤销的操作。随手点到外面它就悄无声息地关了，下一次点“删除”也很容易误触。
+在外面点一下，它就悄无声息地关了。
 
 </Dont>
-<Do example="pattern-surface-inline-details">
+<Do art="surface-details-inline">
 
-错误日志就在它所解释的错误下面内联展开（第 3 条）。
-
-</Do>
-<Dont example="pattern-surface-dialog-details">
-
-不要为两行细节打开对话框。它恰好盖住了这些细节所属的错误。
-
-</Dont>
-<Do example="pattern-surface-sheet-provider">
-
-有四个字段和“保存”按钮的表单放在侧边面板里，“保存”和“取消”放在面板底部（第 5 条）。
+日志展开在它所解释的错误下面。
 
 </Do>
-<Dont example="pattern-surface-popover-crammed">
+<Dont art="surface-details-dialog">
 
-不要把需要保存的表单放进弹出层。点到外面它就关了，改动全部丢失（第 8 条）。
+对话框盖住了日志所属的错误。
 
 </Dont>
 </DoDont>
 
-## 参考 \{#references\}
+## 相关 \{#related\}
 
-- Carbon Design System，[Dialogs](https://carbondesignsystem.com/patterns/dialog-pattern/)：模态与非模态对话框、什么时候不该用模态、不要嵌套模态、打开和关闭时的焦点。
-- Carbon Design System，[Disclosures](https://carbondesignsystem.com/patterns/disclosures-pattern/)：弹出层只在用户请求时打开，同一时间只开一个，不放关键信息。
-- GitHub Primer，[Progressive disclosure](https://primer.style/product/ui-patterns/progressive-disclosure/)：保持用户所在的位置，开关的图标要配文字。
-- WAI-ARIA Authoring Practices，[Dialog (modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)：打开时焦点移入，关闭时回到触发按钮。
+- [Popover](/docs/components/popover)
+- [Sheet](/docs/components/sheet)
+- [Dialog](/docs/components/dialog)
+- [Alert Dialog](/docs/components/alert-dialog)
+- [Collapsible](/docs/components/collapsible)
+- [通知](/patterns/notification-hierarchy)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-surface-alert-dialog-delete" />
