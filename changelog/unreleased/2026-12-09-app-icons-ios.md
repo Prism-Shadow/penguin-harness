@@ -3,7 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** feat
 - **Scope:** `ui`, `web`, `landing`
-- **PR:** [#2093](https://github.com/Prism-Shadow/penguin-harness/pull/2093)
+- **PR:** [#2097](https://github.com/Prism-Shadow/penguin-harness/pull/2097)
 
 [中文版](2026-12-09-app-icons-ios.zh.md)
 
