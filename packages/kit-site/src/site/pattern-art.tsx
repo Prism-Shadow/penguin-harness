@@ -107,6 +107,8 @@ const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 dar
 // A picture of a modal darkens its scrim past the overlay token, which vanishes at this size
 // (DESIGN.md §Elevation allows it for scaled-down pictures only).
 const scrim = "bg-black/25 dark:bg-black/65 absolute inset-0"
+// A sheet's picture is about the page beside it, so its scrim stays light (DESIGN.md §Elevation).
+const sheetScrim = "bg-black/15 dark:bg-black/30 absolute inset-0"
 
 /* -------------------------------------------------------------------------------------------- */
 /* Surfaces                                                                                      */
@@ -156,12 +158,12 @@ function surfaceWire(id: (typeof surfaces)[number]["id"]) {
         <MiniWindow>
           <Rows n={4} />
           <span className={scrim} />
-          <span className={cn(floating, "absolute inset-y-0 right-0 flex w-1/2 flex-col gap-1.5 p-2")}>
+          <span className={cn(floating, "absolute inset-y-1 right-1 flex w-1/2 flex-col gap-1.5 rounded-[5px] p-2 shadow-lg")}>
             <Line className="w-3/4" />
-            <span className="h-2.5 rounded-sm border" />
-            <span className="h-2.5 rounded-sm border" />
+            <span className="h-2.5 rounded-[2px] border" />
+            <span className="h-2.5 rounded-[2px] border" />
             <span className="mt-auto flex justify-end">
-              <span className="bg-primary h-2.5 w-6 rounded-sm" />
+              <span className="bg-primary h-2.5 w-6 rounded-[2px]" />
             </span>
           </span>
         </MiniWindow>
@@ -276,7 +278,8 @@ function SessionList({
   rowAction,
   children,
 }: {
-  dim?: boolean
+  /** Puts the list behind a scrim: a modal's, or the lighter one of a sheet. */
+  dim?: boolean | "sheet"
   /** Shown in place under the second row. */
   detail?: React.ReactNode
   /** A control at the end of the first row (what a popover opens from). */
@@ -311,7 +314,7 @@ function SessionList({
           </React.Fragment>
         ))}
       </ul>
-      {dim ? <span className={scrim} /> : null}
+      {dim ? <span className={dim === "sheet" ? sheetScrim : scrim} /> : null}
       {children}
     </div>
   )
@@ -402,7 +405,7 @@ const art: Record<string, () => React.ReactNode> = {
   "surface-edit-sheet": function EditSheet() {
     const t = useT()
     return (
-      <SessionList dim>
+      <SessionList dim="sheet">
         <div className={cn(floating, "absolute inset-y-1.5 right-1.5 flex w-[55%] flex-col gap-2 rounded-xl p-3 shadow-lg")}>
           <span className="flex items-center justify-between text-sm font-medium">
             {t("Edit session", "编辑会话")}
@@ -786,7 +789,11 @@ function ApprovalHero() {
                 )}
               </ConfirmationAccepted>
             </Confirmation>
-            <p className="text-sm">{t("All 24 tests in src/auth pass.", "src/auth 的 24 个测试全部通过。")}</p>
+            <p className="text-sm">
+              {t("All 24 tests in ", "")}
+              <code className="font-mono">src/auth</code>
+              {t(" pass.", " 的 24 个测试全部通过。")}
+            </p>
           </>
         ))}
         {stage("blocked", (
@@ -893,7 +900,7 @@ function NotificationsThumb() {
       </span>
       <span className="flex flex-col gap-1.5 p-2">
         <Line className="w-1/3" />
-        <span className="border-destructive h-3 rounded-sm border" />
+        <span className="border-destructive h-3 rounded-[2px] border" />
         <span className="flex items-center gap-1">
           <OctagonXIcon aria-hidden="true" className="text-destructive size-2.5" />
           <Line className="w-1/2" />
