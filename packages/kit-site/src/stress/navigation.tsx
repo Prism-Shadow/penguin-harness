@@ -12,6 +12,7 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
+  BreadcrumbTrail,
   Pagination,
   PaginationContent,
   PaginationEllipsis,
@@ -279,6 +280,10 @@ export default function NavigationStress() {
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
+          <BreadcrumbTrail
+            aria-label={lang === "zh" ? "面包屑（按宽度折叠）" : "Breadcrumb, folded to fit"}
+            items={[...c.crumbs, ...c.crumbs, c.current].map((label, i, all) => ({ label, href: i < all.length - 1 ? "#" : undefined }))}
+          />
         </div>
       </Section>
 

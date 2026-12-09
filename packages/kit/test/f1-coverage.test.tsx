@@ -3,6 +3,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 
+import { BreadcrumbTrail } from "../src/components/breadcrumb"
 import { KitProvider } from "../src/components/kit-provider"
 import { PaginationPageField } from "../src/components/pagination"
 import { PasswordInput } from "../src/components/password-input"
@@ -118,5 +119,42 @@ describe("PaginationPageField", () => {
     expect(esc.defaultPrevented).toBe(true)
     expect(input.value).toBe("4")
     expect(key(input, "Escape").defaultPrevented).toBe(false)
+  })
+})
+
+describe("BreadcrumbTrail", () => {
+  it("folds the crumbs after the root into a menu when the row is too narrow", () => {
+    // 10px a character for every measured crumb, no gap; the nav is 120px wide.
+    const rect = Element.prototype.getBoundingClientRect
+    const width = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth")!
+    Element.prototype.getBoundingClientRect = function () {
+      const w = this.matches("[data-measure=separator], [data-measure=ellipsis]") ? 10 : (this.textContent?.length ?? 0) * 10
+      return { width: w, height: 20, x: 0, y: 0, top: 0, left: 0, right: w, bottom: 20, toJSON() {} } as DOMRect
+    }
+    Object.defineProperty(Element.prototype, "clientWidth", { configurable: true, get: () => 120 })
+    try {
+      const el = render(
+        <BreadcrumbTrail
+          items={[{ label: "root", href: "/" }, { label: "aaaa", href: "/a" }, { label: "bbbb", href: "/b" }, { label: "page" }]}
+        />
+      )
+      const nav = el.querySelector("nav")!
+      // root, …, bbbb, page needs 160px with separators; root, …, page fits in 110.
+      expect(nav.getAttribute("data-folded")).toBe("2")
+      const list = nav.querySelector('[data-slot="breadcrumb-list"]')!
+      expect(list.textContent).toContain("root")
+      expect(list.textContent).not.toContain("aaaa")
+      expect(list.textContent).toContain("page")
+      expect(list.querySelector("button")!.getAttribute("aria-label")).toBe("Show hidden path")
+    } finally {
+      Element.prototype.getBoundingClientRect = rect
+      Object.defineProperty(Element.prototype, "clientWidth", width)
+    }
+  })
+
+  it("shows the whole trail when it fits", () => {
+    const el = render(<BreadcrumbTrail items={[{ label: "a", href: "/" }, { label: "b", href: "/b" }, { label: "c" }]} />)
+    expect(el.querySelector("nav")!.hasAttribute("data-folded")).toBe(false)
+    expect(el.querySelector('[data-slot="breadcrumb-list"]')!.textContent).toBe("abc")
   })
 })

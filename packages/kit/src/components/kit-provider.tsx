@@ -25,6 +25,8 @@ interface KitStrings {
   sidebarDescription: string
   toggleSidebar: string
   breadcrumb: string
+  /** BreadcrumbTrail's "…" button, which opens the folded crumbs. */
+  showHiddenCrumbs: string
   more: string
   pagination: string
   previous: string
@@ -262,6 +264,7 @@ const en: KitStrings = {
   sidebarDescription: "Displays the mobile sidebar.",
   toggleSidebar: "Toggle sidebar",
   breadcrumb: "Breadcrumb",
+  showHiddenCrumbs: "Show hidden path",
   more: "More",
   pagination: "Pagination",
   previous: "Previous",
@@ -428,6 +431,7 @@ const zh: KitStrings = {
   sidebarDescription: "显示移动端侧边栏。",
   toggleSidebar: "展开或收起侧边栏",
   breadcrumb: "面包屑",
+  showHiddenCrumbs: "显示隐藏的路径",
   more: "更多",
   pagination: "分页",
   previous: "上一页",

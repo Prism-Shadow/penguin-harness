@@ -91,6 +91,30 @@ We provide a `<BreadcrumbEllipsis />` component to show a collapsed state when t
   previewClassName="p-2"
 />
 
+## Collapse to fit
+
+`BreadcrumbTrail` builds the trail from `items` and folds crumbs into a "…" menu when the row is too narrow, measured from the width it is given (not a fixed count), so it holds any path, language or zoom on one row. The root and the current page stay; the crumbs after the root fold first, then the root. The "…" opens a menu of what was folded. Give it a width: in a row beside other controls, `className="flex-1"`.
+
+<ComponentPreview name="breadcrumb-trail" />
+
+```tsx
+import { Link } from "react-router"
+
+import { BreadcrumbTrail } from "@prismshadow/penguin-kit"
+
+export function FilePath({ parts }: { parts: string[] }) {
+  return (
+    <BreadcrumbTrail
+      className="flex-1"
+      items={parts.map((part, i) => ({
+        label: part,
+        render: <Link to={"/files/" + parts.slice(0, i + 1).join("/")} />,
+      }))}
+    />
+  )
+}
+```
+
 ## Link component
 
 To use a custom link component from your routing library, you can use the `render` prop on `<BreadcrumbLink />`.
@@ -155,3 +179,13 @@ The `BreadcrumbEllipsis` component displays an ellipsis indicator for collapsed 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
 | `className` | `string` | -       |
+
+### BreadcrumbTrail
+
+Accepts the props of a `<nav>` other than `children`.
+
+| Prop | Type | Default |
+| --- | --- | --- |
+| `items` | `{ label: React.ReactNode; href?: string; render?: React.ReactElement }[]` | - |
+
+The last item is the current page (`BreadcrumbPage`); the others are links, through `render` when given (a router link) or `<a href>`. The "…" button is named "Show hidden path" from `KitProvider`.

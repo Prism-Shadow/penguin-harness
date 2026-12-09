@@ -146,7 +146,8 @@ Collapsible
 
 Displays the path to the current resource using a hierarchy of links.
 
-- Exports: `Breadcrumb`, `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbPage`, `BreadcrumbSeparator`, `BreadcrumbEllipsis`
+- Exports: `Breadcrumb`, `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbPage`, `BreadcrumbSeparator`, `BreadcrumbEllipsis`, `BreadcrumbTrail`
+- Types: `BreadcrumbTrailItem`
 - Full page, every example's source inline: `/docs/components/breadcrumb.md` on the kit site
 
 ### Usage
