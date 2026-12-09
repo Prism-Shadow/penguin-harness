@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -26,7 +26,7 @@ import { Segmented, SegmentedItem } from "@prismshadow/penguin-kit"
 </Segmented>
 ```
 
-Use it for a short choice that applies at once, such as a theme or a time range. For panels of content, use `Tabs`; for more than five options, a `Select`; for buttons that can all be off, a `ToggleGroup`.
+Use it for a short choice that applies at once, such as a theme or a time range. For panels of content, use [Tabs](/docs/components/tabs); for more than five options, a [Select](/docs/components/select); for buttons that can all be off, a [Toggle Group](/docs/components/toggle-group).
 
 It is a radio group: one tab stop, and the arrow keys move the choice. Name it with `aria-label`.
 
@@ -40,9 +40,9 @@ An icon-only option needs an `aria-label`.
 
 <ComponentPreview name="segmented-sizes" />
 
-## Full width and disabled
+## Full Width and Disabled
 
-Add `className="w-full"` to fill the row. In a narrow row, labels wrap instead of overflowing.
+Add `className="w-full"` to fill the row. In a narrow row, labels wrap instead of overflowing. Set `disabled` on a `SegmentedItem` to turn off one option.
 
 <ComponentPreview name="segmented-full-width" />
 
@@ -66,4 +66,4 @@ Accepts the props of Base UI's `Radio.Root`.
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `value` | `string` | - | The option's value. |
-| `disabled` | `boolean` | `false` | |
+| `disabled` | `boolean` | `false` | Turns off this option. |

@@ -12,7 +12,7 @@ A stat is not a control. To link to more detail, put a link or a button in `Stat
 
 ## Installation
 
-It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -51,7 +51,7 @@ StatGroup
 
 `StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
 
-## Outline and action
+## Outline and Action
 
 `variant="outline"` puts the stat in its own tile. `StatAction` puts a trend badge or a link at its top-right. In a trend badge, color only the icon.
 
@@ -63,19 +63,19 @@ Without a variant, a stat has no box. Use it for a row of readings inside a card
 
 <ComponentPreview name="stat-plain" />
 
-## Status color
+## Status Color
 
 To mark a value as good or bad, such as failed runs, add a status color class to `StatValue`, like `text-destructive`. Say it in the description too; color alone is not enough.
 
 <ComponentPreview name="stat-card" />
 
-## Stat chip
+## Stat Chip
 
 `StatChip` is an icon and a value, for a row of small readings such as a reply's tokens, speed and cost. Its `label` is the tooltip and the accessible name.
 
 <ComponentPreview name="stat-chip" />
 
-## Animated values
+## Animated Values
 
 To count up to a new value, put an [Animated Number](/docs/components/animated-number) in `StatValue`.
 

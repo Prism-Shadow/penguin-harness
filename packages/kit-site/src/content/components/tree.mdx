@@ -12,7 +12,7 @@ The tree is one tab stop. The arrow keys move through it and open or close branc
 
 ## Installation
 
-It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -47,13 +47,13 @@ Tree
 
 `TreeItemLabel` is the row you see and click. An item with a `TreeGroup` is a branch.
 
-## File tree
+## File Tree
 
 Build it from your own data, with a [File Icon](/docs/components/file-icon) in each row. `value` is the selected path; `expanded` holds the open folders.
 
 <ComponentPreview name="tree-file-tree" />
 
-## Loading children
+## Loading Children
 
 For a folder that loads its contents when opened, pass `branch` and fetch the children in `onExpandedChange`.
 

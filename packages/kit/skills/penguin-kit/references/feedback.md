@@ -68,7 +68,7 @@ import { Progress } from "@prismshadow/penguin-kit"
 
 ### Composition
 
-#### With label and value
+#### With Label and Value
 
 Use `ProgressLabel` and `ProgressValue` to add a label and value display.
 

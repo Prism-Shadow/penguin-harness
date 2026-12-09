@@ -679,7 +679,7 @@ import { Segmented, SegmentedItem } from "@prismshadow/penguin-kit"
 </Segmented>
 ```
 
-Use it for a short choice that applies at once, such as a theme or a time range. For panels of content, use `Tabs`; for more than five options, a `Select`; for buttons that can all be off, a `ToggleGroup`.
+Use it for a short choice that applies at once, such as a theme or a time range. For panels of content, use [Tabs](navigation.md#tabs); for more than five options, a [Select](forms.md#select); for buttons that can all be off, a [Toggle Group](actions.md#toggle-group).
 
 It is a radio group: one tab stop, and the arrow keys move the choice. Name it with `aria-label`.
 

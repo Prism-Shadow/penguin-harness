@@ -23,7 +23,7 @@ Use `Trace` for the steps an agent takes, like calling a tool, running a subagen
 
 ## Installation
 
-It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -113,7 +113,7 @@ Trace
 - Rows that expand, link out, or open a dialog, sheet, drawer or popover
 - `running`, `error` and `pending` states, with a shimmer while running
 - Nested rows, so a summary expands into steps and a step into its output
-- Works with reasoning, tool and source parts from your messages
+- Works with reasoning, tool and source parts from the agent's reply
 - Keyboard and screen reader support from the trigger that wraps each row
 - Customizable styling through the `className` prop on every part
 
@@ -261,12 +261,22 @@ A collapsible row whose detail is a `Trace` of link rows.
   previewClassName="h-auto"
 />
 
+<ComponentPreview
+  name="sources-basic"
+  previewClassName="h-auto"
+/>
+
 ## Chain of Thought
 
 A chain of thought is a collapsible row with step rows inside. Set the parent's status and title from its children.
 
 <ComponentPreview
   name="trace-steps"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="chain-of-thought-basic"
   previewClassName="h-auto"
 />
 
@@ -318,24 +328,6 @@ Fold the steps between two parts of a reply under one line. While they run, the 
 ## More Patterns
 
 The AI Elements patterns, each built from `Trace` parts.
-
-### Chain of Thought
-
-A summary that expands into the steps behind it.
-
-<ComponentPreview
-  name="chain-of-thought-basic"
-  previewClassName="h-auto"
-/>
-
-### Sources
-
-The sources the agent used, under one line.
-
-<ComponentPreview
-  name="sources-basic"
-  previewClassName="h-auto"
-/>
 
 ### Inline Citation
 
