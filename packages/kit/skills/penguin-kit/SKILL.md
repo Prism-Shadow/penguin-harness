@@ -342,6 +342,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Reasoning** ([reasoning](references/chat.md#reasoning)): The model's thinking, as one line that streams with a live clock and folds to "Thought for 12s".
 - **Tool** ([tool](references/chat.md#tool)): A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
 - **Confirmation** ([confirmation](references/chat.md#confirmation)): A tool call that waits on a person, with what it will do and the buttons that decide it.
+- **Permission Rule** ([permission-rule](references/chat.md#permission-rule)): The rules that let an agent run a tool without asking, make it ask, or refuse it, one row each.
 - **Trace** ([trace](references/chat.md#trace)): The building block for reasoning, tool calls, sources and more.
 - **Plan** ([plan](references/chat.md#plan)): The agent's plan, as a line with its progress that expands to its steps.
 - **Questionnaire** ([questionnaire](references/chat.md#questionnaire)): A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable questions.

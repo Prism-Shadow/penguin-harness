@@ -71,7 +71,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
   {
     id: "chat",
     title: { en: "Chat and agent", zh: "对话与 Agent" },
-    slugs: ["message-scroller", "message", "bubble", "prompt-input", "attachment", "reasoning", "tool", "confirmation", "trace", "plan", "questionnaire", "marker", "suggestions", "context", "model-selector", "subagent-chip", "changes", "chat-header"],
+    slugs: ["message-scroller", "message", "bubble", "prompt-input", "attachment", "reasoning", "tool", "confirmation", "permission-rule", "trace", "plan", "questionnaire", "marker", "suggestions", "context", "model-selector", "subagent-chip", "changes", "chat-header"],
   },
   // app shell build-out (Section and TabBar belong under Navigation and layout, FloatingPanel under
   // Overlays in inventory.md; kept here so the merge touches one line)

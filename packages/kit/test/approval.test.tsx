@@ -1,0 +1,249 @@
+// @vitest-environment jsdom
+import * as React from "react"
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import {
+  Confirmation,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationQueue,
+  ConfirmationQueueNext,
+  ConfirmationScope,
+  ConfirmationScopeItem,
+  ConfirmationTitle,
+} from "../src/components/confirmation"
+import { KitProvider } from "../src/components/kit-provider"
+import {
+  PermissionRule,
+  PermissionRuleEffect,
+  PermissionRuleExample,
+  PermissionRuleExamples,
+  PermissionRuleList,
+  PermissionRulePattern,
+} from "../src/components/permission-rule"
+import type { ToolState } from "../src/components/tool"
+
+// The tool-approval pattern: decision keys and scopes on Confirmation, a queue of pending
+// approvals, and the permission rules an "always" approval saves.
+
+declare global {
+  // eslint-disable-next-line no-var
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+let root: Root | null = null
+let host: HTMLDivElement | null = null
+
+beforeAll(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  Element.prototype.scrollIntoView ??= () => {}
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
+})
+
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = null
+  host = null
+  document.body.innerHTML = ""
+})
+
+function render(node: React.ReactNode) {
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+  act(() => root!.render(node))
+  return host
+}
+
+function rerender(node: React.ReactNode) {
+  act(() => root!.render(node))
+}
+
+function press(target: Element, key: string, init: KeyboardEventInit = {}) {
+  act(() => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }))
+  })
+}
+
+function Approval({
+  state = "approval-requested",
+  onAllow,
+  onDeny,
+  onScope,
+  children,
+}: {
+  state?: ToolState
+  onAllow?: () => void
+  onDeny?: () => void
+  onScope?: (value: unknown) => void
+  children?: React.ReactNode
+}) {
+  return (
+    <Confirmation state={state}>
+      <ConfirmationTitle>Run npm test?</ConfirmationTitle>
+      <ConfirmationScope defaultValue="once" onValueChange={onScope}>
+        <ConfirmationScopeItem value="once">Only this time</ConfirmationScopeItem>
+        <ConfirmationScopeItem value="session" description="Until you close the session">
+          For this session
+        </ConfirmationScopeItem>
+      </ConfirmationScope>
+      {children}
+      <ConfirmationActions>
+        <ConfirmationAction decision="deny" onClick={onDeny}>
+          Deny
+        </ConfirmationAction>
+        <ConfirmationAction decision="allow" onClick={onAllow}>
+          Allow
+        </ConfirmationAction>
+      </ConfirmationActions>
+    </Confirmation>
+  )
+}
+
+describe("Confirmation decision keys", () => {
+  it("names the group by its title and marks each decision's key", () => {
+    const el = render(<Approval />)
+    const group = el.querySelector('[data-slot="confirmation"]')!
+    expect(group.getAttribute("role")).toBe("group")
+    const title = el.querySelector('[data-slot="confirmation-title"]')!
+    expect(group.getAttribute("aria-labelledby")).toBe(title.id)
+    const [deny, allow] = el.querySelectorAll('[data-slot="confirmation-action"]')
+    expect(deny.getAttribute("aria-keyshortcuts")).toBe("N")
+    expect(allow.getAttribute("aria-keyshortcuts")).toBe("Y")
+    expect(deny.className).toContain("pk-button-variant-outline")
+    expect(allow.querySelector('[data-slot="confirmation-action-key"]')?.getAttribute("aria-hidden")).toBe("true")
+  })
+
+  it("Y allows and N denies while the focus is inside", () => {
+    const onAllow = vi.fn()
+    const onDeny = vi.fn()
+    const el = render(<Approval onAllow={onAllow} onDeny={onDeny} />)
+    const group = el.querySelector<HTMLElement>('[data-slot="confirmation"]')!
+    act(() => group.focus())
+    press(group, "y")
+    expect(onAllow).toHaveBeenCalledTimes(1)
+    press(group, "N")
+    expect(onDeny).toHaveBeenCalledTimes(1)
+  })
+
+  it("ignores the keys with a modifier, on repeat, or typed into a field", () => {
+    const onAllow = vi.fn()
+    const el = render(
+      <Approval onAllow={onAllow}>
+        <input aria-label="Reason" />
+      </Approval>
+    )
+    const group = el.querySelector('[data-slot="confirmation"]')!
+    press(group, "y", { metaKey: true })
+    press(group, "y", { repeat: true })
+    press(el.querySelector("input")!, "y")
+    expect(onAllow).not.toHaveBeenCalled()
+  })
+
+  it("does nothing once decided", () => {
+    const onAllow = vi.fn()
+    const el = render(<Approval state="output-available" onAllow={onAllow} />)
+    press(el.querySelector('[data-slot="confirmation"]')!, "y")
+    expect(onAllow).not.toHaveBeenCalled()
+  })
+})
+
+describe("ConfirmationScope", () => {
+  it("is a named radio group, and digits pick an item", () => {
+    const onScope = vi.fn()
+    const el = render(<Approval onScope={onScope} />)
+    const scope = el.querySelector('[data-slot="confirmation-scope"]')!
+    expect(scope.getAttribute("role")).toBe("radiogroup")
+    expect(scope.getAttribute("aria-label")).toBe("Allow for")
+    const radios = el.querySelectorAll('[role="radio"]')
+    expect(radios).toHaveLength(2)
+    expect(radios[1].getAttribute("aria-describedby")).toBeTruthy()
+    press(el.querySelector('[data-slot="confirmation"]')!, "2")
+    expect(onScope).toHaveBeenCalledWith("session", expect.anything())
+  })
+
+  it("is hidden once the call is decided", () => {
+    const el = render(<Approval state="output-denied" />)
+    expect(el.querySelector('[data-slot="confirmation-scope"]')).toBeNull()
+  })
+
+  it("takes its name from the kit's strings", () => {
+    const el = render(
+      <KitProvider locale="zh">
+        <Approval />
+      </KitProvider>
+    )
+    expect(el.querySelector('[data-slot="confirmation-scope"]')!.getAttribute("aria-label")).toBe("允许范围")
+  })
+})
+
+describe("ConfirmationQueue", () => {
+  function Queue({ states }: { states: ToolState[] }) {
+    return (
+      <ConfirmationQueue>
+        <button type="button">Start</button>
+        {states.map((state, i) => (
+          <Confirmation key={i} state={state} data-testid={`c${i}`}>
+            <ConfirmationTitle>Call {i}</ConfirmationTitle>
+          </Confirmation>
+        ))}
+        <ConfirmationQueueNext />
+      </ConfirmationQueue>
+    )
+  }
+
+  it("J and K move between the confirmations still waiting", () => {
+    const el = render(<Queue states={["approval-requested", "output-available", "approval-requested"]} />)
+    const start = el.querySelector("button")!
+    act(() => start.focus())
+    press(start, "j")
+    expect(document.activeElement).toBe(el.querySelector('[data-testid="c0"]'))
+    press(document.activeElement!, "j")
+    expect(document.activeElement).toBe(el.querySelector('[data-testid="c2"]'))
+    press(document.activeElement!, "j")
+    expect(document.activeElement).toBe(el.querySelector('[data-testid="c0"]'))
+    press(document.activeElement!, "k")
+    expect(document.activeElement).toBe(el.querySelector('[data-testid="c2"]'))
+  })
+
+  it("the next button counts what waits, and goes once none does", async () => {
+    const el = render(<Queue states={["approval-requested", "approval-requested"]} />)
+    const next = () => el.querySelector('[data-slot="confirmation-queue-next"]')
+    expect(next()?.textContent).toContain("2 waiting for approval")
+    expect(next()?.getAttribute("aria-keyshortcuts")).toBe("J")
+    rerender(<Queue states={["approval-requested", "output-available"]} />)
+    await act(async () => {})
+    expect(next()?.textContent).toContain("1 waiting for approval")
+    rerender(<Queue states={["output-denied", "output-available"]} />)
+    await act(async () => {})
+    expect(next()).toBeNull()
+  })
+})
+
+describe("PermissionRule", () => {
+  it("words the effect and says whether each example matches", () => {
+    const el = render(
+      <PermissionRuleList>
+        <PermissionRule effect="deny">
+          <PermissionRuleEffect />
+          <PermissionRulePattern>Bash(git push *)</PermissionRulePattern>
+          <PermissionRuleExamples>
+            <PermissionRuleExample matched>git push origin main</PermissionRuleExample>
+            <PermissionRuleExample>git pull</PermissionRuleExample>
+          </PermissionRuleExamples>
+        </PermissionRule>
+      </PermissionRuleList>
+    )
+    expect(el.querySelector("li")!.getAttribute("data-effect")).toBe("deny")
+    expect(el.querySelector('[data-slot="permission-rule-effect"]')!.textContent).toBe("Deny")
+    const examples = el.querySelectorAll('[data-slot="permission-rule-example"]')
+    expect(examples[0].textContent).toBe("Matches: git push origin main")
+    expect(examples[1].textContent).toBe("Doesn't match: git pull")
+  })
+})

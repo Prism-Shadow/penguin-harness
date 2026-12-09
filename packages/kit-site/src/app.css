@@ -30,7 +30,9 @@
   :is(.kit-prose-body, .kit-steps) > :is(ul, ol) > li + li {
     @apply mt-2;
   }
-  .kit-prose code:not(pre code) {
+  /* A component that draws its own code (a permission rule's pattern and examples) keeps its look
+     in a preview. */
+  .kit-prose code:not(pre code, .pk-permission-rule-list code) {
     @apply bg-muted inline-block max-w-full rounded-sm px-[0.3em] py-[0.15em] align-baseline font-mono text-[0.86em] leading-snug wrap-anywhere;
   }
   /* ui.shadcn.com's rhythm: an h2 is 1.25em on a 1.4 line, untracked, 32px under what precedes it. */

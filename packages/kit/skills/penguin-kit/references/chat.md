@@ -430,7 +430,7 @@ Tool
 
 A tool call that waits on a person, with what it will do and the buttons that decide it.
 
-- Exports: `Confirmation`, `ConfirmationTitle`, `ConfirmationDescription`, `ConfirmationRequest`, `ConfirmationAccepted`, `ConfirmationRejected`, `ConfirmationActions`, `ConfirmationAction`
+- Exports: `Confirmation`, `ConfirmationTitle`, `ConfirmationDescription`, `ConfirmationRequest`, `ConfirmationAccepted`, `ConfirmationRejected`, `ConfirmationActions`, `ConfirmationAction`, `ConfirmationScope`, `ConfirmationScopeItem`, `ConfirmationQueue`, `ConfirmationQueueNext`
 - Types: `ConfirmationApproval`
 - Full page, every example's source inline: `/docs/components/confirmation.md` on the kit site
 
@@ -444,6 +444,8 @@ import {
   ConfirmationActions,
   ConfirmationRejected,
   ConfirmationRequest,
+  ConfirmationScope,
+  ConfirmationScopeItem,
   ConfirmationTitle,
   CodeBlock,
   CodeBlockContent,
@@ -460,10 +462,16 @@ import {
   </ConfirmationRequest>
   <ConfirmationAccepted>You allowed this command</ConfirmationAccepted>
   <ConfirmationRejected>You denied this command</ConfirmationRejected>
+  <ConfirmationScope defaultValue="once">
+    <ConfirmationScopeItem value="once">Only this time</ConfirmationScopeItem>
+    <ConfirmationScopeItem value="session">For this session</ConfirmationScopeItem>
+  </ConfirmationScope>
   <ConfirmationActions>
-    <ConfirmationAction onClick={() => console.log("allow")}>Allow once</ConfirmationAction>
-    <ConfirmationAction variant="outline" onClick={() => console.log("deny")}>
+    <ConfirmationAction decision="deny" onClick={() => console.log("deny")}>
       Deny
+    </ConfirmationAction>
+    <ConfirmationAction decision="allow" onClick={() => console.log("allow")}>
+      Allow
     </ConfirmationAction>
   </ConfirmationActions>
 </Confirmation>
@@ -476,10 +484,64 @@ Confirmation
 ├── ConfirmationTitle
 ├── ConfirmationDescription
 ├── ConfirmationRequest
+├── ConfirmationScope
+│   └── ConfirmationScopeItem
 ├── ConfirmationAccepted
 ├── ConfirmationRejected
 └── ConfirmationActions
     └── ConfirmationAction
+
+ConfirmationQueue
+├── Confirmation (any number, anywhere inside)
+└── ConfirmationQueueNext
+```
+
+## Permission Rule
+
+The rules that let an agent run a tool without asking, make it ask, or refuse it, one row each.
+
+- Exports: `PermissionRuleList`, `PermissionRule`, `PermissionRuleEffect`, `PermissionRulePattern`, `PermissionRuleMeta`, `PermissionRuleActions`, `PermissionRuleExamples`, `PermissionRuleExample`
+- Types: `PermissionEffect`
+- Full page, every example's source inline: `/docs/components/permission-rule.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  Button,
+  PermissionRule,
+  PermissionRuleActions,
+  PermissionRuleEffect,
+  PermissionRuleList,
+  PermissionRuleMeta,
+  PermissionRulePattern,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<PermissionRuleList>
+  <PermissionRule effect="allow">
+    <PermissionRuleEffect />
+    <PermissionRulePattern>Bash(npm test *)</PermissionRulePattern>
+    <PermissionRuleMeta>Project · added today</PermissionRuleMeta>
+    <PermissionRuleActions>
+      <Button variant="ghost" size="sm">Remove</Button>
+    </PermissionRuleActions>
+  </PermissionRule>
+</PermissionRuleList>
+```
+
+### Composition
+
+```text
+PermissionRuleList
+└── PermissionRule
+    ├── PermissionRuleEffect
+    ├── PermissionRulePattern
+    ├── PermissionRuleMeta
+    ├── PermissionRuleExamples
+    │   └── PermissionRuleExample
+    └── PermissionRuleActions
 ```
 
 ## Trace

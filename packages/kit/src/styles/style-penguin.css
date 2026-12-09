@@ -2667,8 +2667,26 @@
     @apply mt-0.5 size-4 shrink-0 text-warning;
   }
 
+  /* While it waits, the block takes focus from ConfirmationQueue (J and K): draw the ring then. */
+  .pk-confirmation[data-requested] {
+    @apply outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+
+  /* Body size, as in AI Elements' confirmation: the line says why the call asks, and is read. */
   .pk-confirmation-description {
-    @apply -mt-1.5 text-xs text-muted-foreground;
+    @apply -mt-1.5 text-sm text-muted-foreground;
+  }
+
+  .pk-confirmation-scope {
+    @apply gap-2;
+  }
+
+  .pk-confirmation-scope-item {
+    @apply gap-2 leading-snug has-data-disabled:opacity-50;
+  }
+
+  .pk-confirmation-scope-description {
+    @apply mt-0.5 text-xs text-muted-foreground;
   }
 
   /* The outcome and the settled block take focus from a decision made with the keyboard, as a
@@ -2677,8 +2695,54 @@
     @apply gap-2 text-muted-foreground outline-none [&>svg]:size-4 [&>svg]:shrink-0;
   }
 
+  /* At the trailing edge, Deny before Allow, as in AI Elements and platform dialogs: the primary
+     decision is last, where the eye ends. */
   .pk-confirmation-actions {
-    @apply gap-2;
+    @apply justify-end gap-2;
+  }
+
+  /* The shortcut key inside a decision button, quieter than the label. */
+  .pk-confirmation-action-key {
+    @apply -me-1 h-4 min-w-4 bg-transparent px-0.5 text-current opacity-60;
+  }
+
+  /* MARK: Permission rule */
+  /* Rows ruled off by hairlines, no card: the list sits in a settings section or a confirmation. */
+  .pk-permission-rule-list {
+    @apply divide-y text-sm;
+  }
+
+  .pk-permission-rule {
+    @apply gap-x-3 gap-y-1.5 py-2.5;
+  }
+
+  /* One width for every effect, so the patterns line up down the list. */
+  .pk-permission-rule-effect {
+    @apply min-w-17 shrink-0 justify-start;
+  }
+
+  .pk-permission-rule-pattern {
+    @apply font-mono text-[0.8125rem];
+  }
+
+  .pk-permission-rule-meta {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .pk-permission-rule-actions {
+    @apply gap-1;
+  }
+
+  .pk-permission-rule-examples {
+    @apply gap-1 text-xs;
+  }
+
+  .pk-permission-rule-example {
+    @apply gap-1.5 text-muted-foreground [&>code]:font-mono [&>svg]:mt-px [&>svg]:size-3.5 [&>svg]:shrink-0;
+  }
+
+  .pk-permission-rule-example[data-matched] {
+    @apply text-foreground [&>svg]:text-success;
   }
 
   /* MARK: Plan */

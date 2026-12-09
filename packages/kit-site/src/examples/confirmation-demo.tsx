@@ -35,6 +35,16 @@ export function ConfirmationDemo() {
       <ConfirmationRejected>Denied. Nothing was pushed.</ConfirmationRejected>
       <ConfirmationActions>
         <ConfirmationAction
+          decision="deny"
+          onClick={() => {
+            setApproved(false)
+            setState("output-denied")
+          }}
+        >
+          Deny
+        </ConfirmationAction>
+        <ConfirmationAction
+          decision="allow"
           onClick={() =>
             new Promise<void>((resolve) =>
               window.setTimeout(() => {
@@ -46,15 +56,6 @@ export function ConfirmationDemo() {
           }
         >
           Allow once
-        </ConfirmationAction>
-        <ConfirmationAction
-          variant="outline"
-          onClick={() => {
-            setApproved(false)
-            setState("output-denied")
-          }}
-        >
-          Deny
         </ConfirmationAction>
       </ConfirmationActions>
     </Confirmation>

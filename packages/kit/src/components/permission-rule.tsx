@@ -1,0 +1,146 @@
+"use client"
+
+import * as React from "react"
+import { BanIcon, CheckIcon, CircleHelpIcon, XIcon } from "lucide-react"
+import { cn } from "../lib/utils"
+
+import { Badge } from "./badge"
+import { useKitStrings } from "./kit-provider"
+
+type PermissionEffect = "allow" | "ask" | "deny"
+
+const PermissionRuleContext = React.createContext<PermissionEffect>("allow")
+
+/**
+ * The saved permission rules of an agent, one row each: the effect, the pattern it matches, where
+ * it came from, and the actions to edit or remove it. Also the preview of a rule an "always"
+ * approval would save, with commands it would and would not match.
+ */
+function PermissionRuleList({ className, ...props }: React.ComponentProps<"ul">) {
+  return (
+    <ul
+      data-slot="permission-rule-list"
+      className={cn("pk-permission-rule-list flex w-full min-w-0 flex-col", className)}
+      {...props}
+    />
+  )
+}
+
+/** One rule. `effect` says what a match does: run without asking, ask, or refuse. */
+function PermissionRule({
+  effect = "allow",
+  className,
+  ...props
+}: React.ComponentProps<"li"> & { effect?: PermissionEffect }) {
+  return (
+    <PermissionRuleContext.Provider value={effect}>
+      <li
+        data-slot="permission-rule"
+        data-effect={effect}
+        className={cn("pk-permission-rule flex min-w-0 flex-wrap items-center", className)}
+        {...props}
+      />
+    </PermissionRuleContext.Provider>
+  )
+}
+
+const effectIcon = { allow: CheckIcon, ask: CircleHelpIcon, deny: BanIcon }
+const effectVariant = { allow: "success", ask: "warning", deny: "destructive" } as const
+
+/** The rule's effect as a badge, worded and with an icon, so it does not rest on color. */
+function PermissionRuleEffect({ className, children, ...props }: React.ComponentProps<"span">) {
+  const effect = React.useContext(PermissionRuleContext)
+  const t = useKitStrings()
+  const Icon = effectIcon[effect]
+  const label = { allow: t.permissionAllow, ask: t.permissionAsk, deny: t.permissionDeny }[effect]
+  return (
+    <Badge
+      data-slot="permission-rule-effect"
+      variant={effectVariant[effect]}
+      className={cn("pk-permission-rule-effect", className)}
+      {...props}
+    >
+      <Icon aria-hidden="true" />
+      {children ?? label}
+    </Badge>
+  )
+}
+
+/** The pattern, verbatim and in mono: `Bash(npm test *)`, `WebFetch(domain:github.com)`. */
+function PermissionRulePattern({ className, ...props }: React.ComponentProps<"code">) {
+  return (
+    <code
+      data-slot="permission-rule-pattern"
+      className={cn("pk-permission-rule-pattern min-w-0 wrap-break-word", className)}
+      {...props}
+    />
+  )
+}
+
+/** Where the rule lives and when it was added: "Project · added today". Muted. */
+function PermissionRuleMeta({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="permission-rule-meta"
+      className={cn("pk-permission-rule-meta min-w-0", className)}
+      {...props}
+    />
+  )
+}
+
+/** The rule's buttons, at the row's trailing edge. */
+function PermissionRuleActions({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="permission-rule-actions"
+      className={cn("pk-permission-rule-actions ms-auto flex shrink-0 items-center", className)}
+      {...props}
+    />
+  )
+}
+
+/** Sample commands under a rule, each marked as matched or not, so the reach is visible. */
+function PermissionRuleExamples({ className, ...props }: React.ComponentProps<"ul">) {
+  return (
+    <ul
+      data-slot="permission-rule-examples"
+      className={cn("pk-permission-rule-examples flex w-full min-w-0 flex-col", className)}
+      {...props}
+    />
+  )
+}
+
+/** One sample. `matched` puts a check (it would match) or a cross before it, and says so. */
+function PermissionRuleExample({
+  matched = false,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"li"> & { matched?: boolean }) {
+  const t = useKitStrings()
+  const Icon = matched ? CheckIcon : XIcon
+  return (
+    <li
+      data-slot="permission-rule-example"
+      data-matched={matched || undefined}
+      className={cn("pk-permission-rule-example flex min-w-0 items-start", className)}
+      {...props}
+    >
+      <Icon aria-hidden="true" />
+      <span className="sr-only">{matched ? t.permissionMatches : t.permissionNoMatch}: </span>
+      <code className="min-w-0 wrap-anywhere">{children}</code>
+    </li>
+  )
+}
+
+export {
+  PermissionRuleList,
+  PermissionRule,
+  PermissionRuleEffect,
+  PermissionRulePattern,
+  PermissionRuleMeta,
+  PermissionRuleActions,
+  PermissionRuleExamples,
+  PermissionRuleExample,
+  type PermissionEffect,
+}
