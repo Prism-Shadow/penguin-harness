@@ -1,62 +1,11 @@
 import * as React from "react"
 import { Link } from "react-router"
 import { CheckIcon } from "lucide-react"
-import { Button, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from "@prismshadow/penguin-kit"
+import { buttonVariants, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from "@prismshadow/penguin-kit"
 
+import { families } from "../site/color-families"
 import { PageHero } from "../site/page-hero"
 import { usePrefs } from "../site/prefs"
-
-type L = { en: string; zh: string }
-
-/**
- * The kit's palette, laid out like ui.shadcn.com/colors: one row per family, each swatch a token,
- * light to dark. The kit has no numbered scales (components use semantic tokens only, DESIGN.md
- * §Color), so the rows are the tokens themselves, read live from the page in the current mode.
- */
-const families: { id: string; title: L; note?: L; tokens: string[] }[] = [
-  {
-    id: "ice",
-    title: { en: "Snow and ice", zh: "雪与冰" },
-    note: { en: "Canvas, surfaces and quiet fills. Cool greys on hue 250–258; never a pure grey.", zh: "画布、表面和安静的填充。色相 250–258 的冷灰，从不使用纯灰。" },
-    tokens: ["card", "background", "surface", "sidebar", "muted", "secondary", "accent", "sidebar-accent", "highlight"],
-  },
-  {
-    id: "ink",
-    title: { en: "Ink", zh: "墨" },
-    note: { en: "Text and the one primary action.", zh: "文字和唯一的主操作。" },
-    tokens: ["muted-foreground", "foreground", "primary"],
-  },
-  {
-    id: "lines",
-    title: { en: "Lines", zh: "线条" },
-    note: { en: "Translucent, so they work on any surface.", zh: "半透明，放在任何表面上都成立。" },
-    tokens: ["border", "input-fill", "input", "ring"],
-  },
-  {
-    id: "brand",
-    title: { en: "Emperor gold", zh: "帝企鹅金" },
-    note: { en: "The one warm thing: the brand mark, the active marker and live state. Never a fill behind text.", zh: "唯一的暖色：品牌标记、选中标记和进行中状态。从不作为文字背后的填充。" },
-    tokens: ["brand", "brand-ink"],
-  },
-  {
-    id: "status",
-    title: { en: "Status", zh: "状态" },
-    note: { en: "On an icon, a small badge or a thin bar; never decoration.", zh: "用在图标、小徽章或细条上，从不用于装饰。" },
-    tokens: ["success", "info", "warning", "destructive"],
-  },
-  {
-    id: "chart",
-    title: { en: "Chart", zh: "图表" },
-    note: { en: "Series colours, cool and off the brand and status hues.", zh: "数据系列的颜色，偏冷，避开品牌色和状态色。" },
-    tokens: ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"],
-  },
-  {
-    id: "code",
-    title: { en: "Code", zh: "代码" },
-    note: { en: "A code block's well and its syntax colours, each at least 4.5:1 on the well.", zh: "代码块的底色和语法颜色，每种在底色上都至少 4.5:1。" },
-    tokens: ["code", "code-highlight", "code-foreground", "code-keyword", "code-string", "code-comment", "code-tag", "code-constant", "code-inserted", "code-deleted", "code-warning"],
-  },
-]
 
 const formats = ["class", "var", "oklch", "hex", "rgb"] as const
 type Format = (typeof formats)[number]
@@ -65,7 +14,7 @@ const formatLabels: Record<Format, string> = { class: "class", var: "var()", okl
 const copy = {
   en: {
     title: "The Emperor palette, in every format",
-    lead: "Every colour token of the kit, live in the current mode, ready to copy as a class name, a CSS variable, oklch, hex or rgb.",
+    lead: "Every color token of the kit, live in the current mode, ready to copy as a class name, a CSS variable, oklch, hex or rgb.",
     browse: "Browse colors",
     tokens: "All tokens",
     format: "Format",
@@ -141,6 +90,9 @@ export function ColorsPage() {
   const t = copy[lang]
   const values = useTokenValues()
   const [format, setFormat] = React.useState<Format>("class")
+  // One polite live region for the page: a swatch's own "Copied" would be read from inside the
+  // button the reader is on, which screen readers do not announce.
+  const [announcement, setAnnouncement] = React.useState("")
   const items = formats.map((f) => ({ value: f, label: formatLabels[f] }))
   return (
     <div className="flex flex-1 flex-col" data-page="colors">
@@ -149,12 +101,12 @@ export function ColorsPage() {
         lead={t.lead}
         actions={
           <>
-            <Button nativeButton={false} render={<a href="#colors" />}>
+            <a href="#colors" className={buttonVariants()}>
               {t.browse}
-            </Button>
-            <Button variant="secondary" nativeButton={false} render={<Link to="/tokens" />}>
+            </a>
+            <Link to="/tokens" className={buttonVariants({ variant: "secondary" })}>
               {t.tokens}
-            </Button>
+            </Link>
           </>
         }
       />
@@ -185,17 +137,41 @@ export function ColorsPage() {
             </div>
             <div className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-11">
               {f.tokens.map((token) => (
-                <Swatch key={token} token={token} value={values[token] ?? ""} format={format} copiedLabel={t.copied} />
+                <Swatch
+                  key={token}
+                  token={token}
+                  value={values[token] ?? ""}
+                  format={format}
+                  onCopied={(text) => setAnnouncement(`${t.copied}: ${text}`)}
+                />
               ))}
             </div>
           </section>
         ))}
       </div>
+      <div role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </div>
     </div>
   )
 }
 
-function Swatch({ token, value, format, copiedLabel }: { token: string; value: string; format: Format; copiedLabel: string }) {
+/** A token name or value that may wrap only after a "-" (or a space), never mid-word. */
+function Breakable({ text }: { text: string }) {
+  const parts = text.split(/(?<=-)/)
+  return (
+    <>
+      {parts.map((p, i) => (
+        <React.Fragment key={i}>
+          {p}
+          {i < parts.length - 1 ? <wbr /> : null}
+        </React.Fragment>
+      ))}
+    </>
+  )
+}
+
+function Swatch({ token, value, format, onCopied }: { token: string; value: string; format: Format; onCopied: (text: string) => void }) {
   const [copied, setCopied] = React.useState(false)
   const text = formatToken(token, value, format)
   return (
@@ -205,9 +181,9 @@ function Swatch({ token, value, format, copiedLabel }: { token: string; value: s
       onClick={async () => {
         await navigator.clipboard.writeText(text)
         setCopied(true)
+        onCopied(text)
         setTimeout(() => setCopied(false), 1500)
       }}
-      aria-label={`${token}: ${text}`}
       title={text}
       data-token={token}
     >
@@ -220,18 +196,22 @@ function Swatch({ token, value, format, copiedLabel }: { token: string; value: s
         )}
       >
         <span className="absolute inset-0 rounded-xl" style={{ background: `var(--${token})` }} />
-        {/* The hairline sits above the fill, so a swatch the colour of the page still has an edge. */}
+        {/* The hairline sits above the fill, so a swatch the color of the page still has an edge. */}
         <span className="absolute inset-0 rounded-xl shadow-[inset_0_0_0_1px_var(--border)]" />
         {copied ? (
           <span className="bg-background text-foreground relative flex size-6 items-center justify-center rounded-md shadow-sm">
             <CheckIcon className="size-3.5" />
-            <span className="sr-only">{copiedLabel}</span>
           </span>
         ) : null}
       </span>
       <span className="flex min-w-0 flex-col px-0.5">
-        <span className="truncate font-mono text-xs">{token}</span>
-        <span className="text-muted-foreground truncate font-mono text-[11px] group-hover/swatch:text-foreground">{text}</span>
+        {/* The page is for reading and copying these names, so they wrap at "-" rather than truncate. */}
+        <span className="font-mono text-xs [overflow-wrap:anywhere]">
+          <Breakable text={token} />
+        </span>
+        <span className="text-muted-foreground group-hover/swatch:text-foreground font-mono text-[11px] [overflow-wrap:anywhere]">
+          <Breakable text={text} />
+        </span>
       </span>
     </button>
   )

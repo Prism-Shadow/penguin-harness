@@ -1,6 +1,7 @@
 ---
 title: Tool
 description: A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
+descriptionZh: "Agent 发起的一次工具调用，从输入到输出，包括错误和等待批准的调用。"
 base: base
 component: true
 ---
@@ -12,7 +13,7 @@ component: true
 
 `Tool` is one call the agent makes, such as running a command or reading a file. It is a [Trace](/docs/components/trace) line whose mark follows the call's `state`, the AI SDK's tool-part states: a spinner while it runs, a shield while it waits on a person, a check, a cross or a slash once settled. The line expands to the parameters and the result.
 
-The mark carries the state for screen readers too, from the kit strings `toolRunning`, `toolCompleted` and the rest. An error also turns the title to ink, so a failure never rests on colour alone.
+The mark carries the state for screen readers too, from the kit strings `toolRunning`, `toolCompleted` and the rest. An error also turns the title to ink, so a failure never rests on color alone.
 
 ## Installation
 

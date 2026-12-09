@@ -1,6 +1,7 @@
 ---
 title: Color Picker
-description: Picks a colour from an area, a hue slider, a hex box or preset swatches.
+description: Picks a color from an area, a hue slider, a hex box or preset swatches.
+descriptionZh: "通过色域、色相滑块、十六进制输入框或预设色板选取颜色。"
 base: base
 component: true
 ---
@@ -19,12 +20,12 @@ import { ColorPicker, ColorPickerContent, ColorPickerTrigger } from "@prismshado
 
 ```tsx
 <ColorPicker defaultValue="#3b82f6" onValueChange={(color) => console.log(color)}>
-  <ColorPickerTrigger aria-label="Label colour" />
+  <ColorPickerTrigger aria-label="Label color" />
   <ColorPickerContent />
 </ColorPicker>
 ```
 
-The value is a lowercase `#rrggbb` string. The trigger shows the colour and its hex; the popover holds a saturation and brightness area (a 2D slider: the arrow keys move it, Shift by 10%), a hue slider and a hex box that applies what is typed once it is a valid colour. `ColorPicker` is a [`Popover`](/docs/components/popover) underneath, so `open` and `onOpenChange` work as there.
+The value is a lowercase `#rrggbb` string. The trigger shows the color and its hex; the popover holds a saturation and brightness area (a 2D slider: the arrow keys move it, Shift by 10%), a hue slider and a hex box that applies what is typed once it is a valid color. `ColorPicker` is a [`Popover`](/docs/components/popover) underneath, so `open` and `onOpenChange` work as there.
 
 ## Composition
 
@@ -45,7 +46,7 @@ ColorPicker
 
 ## Swatches on their own
 
-`ColorSwatches` is a row of round swatches with one chosen, for a short list of colours: an accent picker. It is a radio group (one tab stop, arrow keys move the choice). Each swatch's `aria-label` names it and is shown as its tooltip, since a dot has no text. Outside a `ColorPicker` the value can be any string, with `color` for the fill.
+`ColorSwatches` is a row of round swatches with one chosen, for a short list of colors: an accent picker. It is a radio group (one tab stop, arrow keys move the choice). Each swatch's `aria-label` names it and is shown as its tooltip, since a dot has no text. Outside a `ColorPicker` the value can be any string, with `color` for the fill.
 
 <ComponentPreview name="color-swatches-demo" />
 
@@ -57,13 +58,13 @@ Accepts the props of `Popover`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `value`, `defaultValue` | `string` | `"#000000"` | A hex colour. |
+| `value`, `defaultValue` | `string` | `"#000000"` | A hex color. |
 | `onValueChange` | `(value: string) => void` | - | |
 | `disabled` | `boolean` | `false` | |
 
 ### ColorPickerTrigger, ColorPickerContent
 
-`PopoverTrigger` and `PopoverContent`. The trigger's `aria-label` says what the colour is for; the trigger puts the hex it shows first, so it is read as "#3b82f6, Label colour" (with your own children it is used as given). The content is named "Pick a colour" unless you pass `aria-label`.
+`PopoverTrigger` and `PopoverContent`. The trigger's `aria-label` says what the color is for; the trigger puts the hex it shows first, so it is read as "#3b82f6, Label color" (with your own children it is used as given). The content is named "Pick a color" unless you pass `aria-label`.
 
 ### ColorSwatches
 

@@ -22,7 +22,10 @@
  * every file scripts/lib/agent-docs.mjs generates (/llms.txt, /docs/**.md, /skills.md). A
  * `?query` is ignored. A `#hash` (same page or another page) must name a heading id of the target
  * MDX page, computed with the site's own slugger (src/site/slug.ts); a hash on a non-MDX page is
- * not checked. Exits 1 when any link misses, printing `file:line: target`.
+ * not checked. The generated Markdown itself (llms.txt, every .md page, /skills.md and the skill's
+ * references) is checked as served: each link resolved against the file's own URL must be a route
+ * or a generated file, and a #hash on a generated .md must name one of its headings. Exits 1 when
+ * any link misses, printing `file:line: target`.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -88,7 +91,8 @@ const files = [
 
 // Blank out code (keeping newlines, so line numbers hold) before looking for links.
 const blank = (s) => s.replace(/[^\n]/g, " ");
-const stripFences = (s) => s.replace(/^(```|~~~)[^\n]*\n[\s\S]*?^\1[^\n]*$/gm, blank);
+// A fence closes on a run at least as long as its opener (```` holds ``` inside), as CommonMark reads it.
+const stripFences = (s) => s.replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[`~]*[ \t]*$/gm, blank);
 const stripCode = (s) => stripFences(s).replace(/`[^`\n]*`/g, blank);
 
 // The URL an MDX page is served at, and the heading ids it renders.
@@ -201,6 +205,60 @@ for (const file of files) {
       if (!a.ids.has(hash)) miss(`no heading #${hash} in ${path.relative(site, a.file)}`);
   }
 }
+
+// The served Markdown (llms.txt, llms-full.txt, every .md page, /skills.md and the skill's
+// references) is what an agent follows, so its links are checked too: each one, resolved against
+// the URL the file is served at, must be a route, and a `.md` / `.txt` link must be one of the
+// generated files (anything else is a 404, or worse, the SPA's HTML). A #hash on a generated
+// Markdown file must name one of its headings (GitHub-style ids, as an agent's renderer makes them).
+const agent = await agentFiles();
+const githubSlugger = () => {
+  const seen = new Map();
+  return (text) => {
+    const base = text.toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return n ? `${base}-${n}` : base;
+  };
+}
+const mdAnchors = new Map();
+const mdAnchorsOf = (file) => {
+  if (!mdAnchors.has(file)) {
+    const slug = githubSlugger();
+    const ids = new Set();
+    for (const m of stripFences(agent.get(file)).matchAll(/^#{1,6}\s+(.+?)\s*#*\s*$/gm)) ids.add(slug(headingText(m[1])));
+    mdAnchors.set(file, ids);
+  }
+  return mdAnchors.get(file);
+};
+let agentCount = 0;
+for (const [file, body] of agent) {
+  const text = stripCode(body);
+  const pageAt = `http://site/${file}`;
+  for (const m of text.matchAll(/\]\(<?([^)\s>]+)>?\)/g)) {
+    const raw = m[1];
+    if (external.test(raw)) continue;
+    agentCount++;
+    const line = text.slice(0, m.index).split("\n").length;
+    const miss = (why) => problems.push(`(served) ${file}:${line}: ${raw} (${why})`);
+    const resolved = new URL(raw, pageAt);
+    const target = decodeURI(resolved.pathname).replace(/(.)\/$/, "$1") || "/";
+    const hash = decodeURIComponent(resolved.hash.slice(1));
+    if (/\.(md|txt)$/.test(target)) {
+      if (!agent.has(target.slice(1)) && !routes.has(target)) {
+        miss(`resolves to ${target}, which is not a generated file`);
+        continue;
+      }
+      if (hash && agent.has(target.slice(1)) && target.endsWith(".md") && !mdAnchorsOf(target.slice(1)).has(hash))
+        miss(`no heading #${hash} in ${target}`);
+    } else if (!routes.has(target)) {
+      miss(`resolves to ${target}, not a route`);
+    } else if (hash) {
+      for (const a of anchors.get(target) ?? []) if (!a.ids.has(hash)) miss(`no heading #${hash} in ${path.relative(site, a.file)}`);
+    }
+  }
+}
+count += agentCount;
 
 for (const p of problems) console.error(p);
 console.log(`check-links: ${count} internal links in ${files.length} files, ${routes.size} routes, ${problems.length} problems`);

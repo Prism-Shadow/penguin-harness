@@ -52,7 +52,7 @@ export default function ChartBarLabel() {
               tickFormatter={(value) => value.slice(0, 3)}
             />
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-            <Bar dataKey="sessions" fill="var(--color-sessions)" radius={6}>
+            <Bar isAnimationActive={false} dataKey="sessions" fill="var(--color-sessions)" radius={6}>
               <LabelList position="top" offset={12} className="fill-foreground" fontSize={12} />
             </Bar>
           </BarChart>

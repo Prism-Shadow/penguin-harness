@@ -139,7 +139,7 @@ const worst: Record<"en" | "zh", Copy> = {
     delete: "删除 bartholomew.fitzgerald@northwind-industries-holdings.example.com",
     connecting: "正在连接 gpu-runner-eu-central-1-spot-instance-7f3a9c…",
     approve: "好",
-    narrowActions: ["允许一次", "在此项目中始终允许运行 pnpm --filter @prismshadow/penguin-kit test", "拒绝并告诉智能体原因"],
+    narrowActions: ["允许一次", "在此项目中始终允许运行 pnpm --filter @prismshadow/penguin-kit test", "拒绝并告诉 Agent 原因"],
     statuses: [
       { label: "已运行 1,234,567 秒", variant: "info" },
       { label: "等待 bartholomew.fitzgerald@northwind-industries-holdings.example.com 批准", variant: "warning" },

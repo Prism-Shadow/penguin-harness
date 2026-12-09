@@ -171,7 +171,7 @@ function DescriptionListSection() {
 const mlCopy = {
   normal: {
     en: { title: "Meta line", name: "Charts", facts: ["v2.4.1", "Installed", "Used by 3 agents in Research and Writing"] },
-    zh: { title: "信息行", name: "图表", facts: ["v2.4.1", "已安装", "研究与写作中的 3 个智能体在用"] },
+    zh: { title: "信息行", name: "图表", facts: ["v2.4.1", "已安装", "研究与写作中的 3 个 Agent 在用"] },
   },
   worst: {
     en: { title: "Meta line", name: LONG_MACHINE, facts: ["v2026.12.09-preview.1234567890", "Installed", `Owned by ${EMAIL}`] },
@@ -308,7 +308,7 @@ const statCopy = {
   },
   worst: {
     en: { title: "Stat, animated number and elapsed time", sessions: "Sessions started by every agent in every workspace of Northwind Industries", spend: "S", of: `of $1,234,567,890.12 budgeted for ${LONG_MACHINE}`, detail: `Requested by ${EMAIL}`, tokens: 1234567890123, input: "I", running: "R", retry: "Retrying the connection to the machine in" },
-    zh: { title: "统计数值、动画数字与耗时", sessions: "Northwind Industries 所有工作区里每个智能体启动的会话", spend: "花", of: `共 $1,234,567,890.12，预算给 ${LONG_MACHINE}`, detail: `由 ${EMAIL} 发起`, tokens: 1234567890123, input: "入", running: "跑", retry: "重新连接这台机器的倒计时" },
+    zh: { title: "统计数值、动画数字与耗时", sessions: "Northwind Industries 所有工作区里每个 Agent 启动的会话", spend: "花", of: `共 $1,234,567,890.12，预算给 ${LONG_MACHINE}`, detail: `由 ${EMAIL} 发起`, tokens: 1234567890123, input: "入", running: "跑", retry: "重新连接这台机器的倒计时" },
   },
 }
 
@@ -482,11 +482,11 @@ function TimelineSection() {
 const ecCopy = {
   normal: {
     en: { title: "Entity card", name: "Charts", description: "Draws bar, line and pie charts from data in the conversation.", version: "v2.4.1", used: "Used by 3 agents", tags: ["Charts", "Data"], action: "Configure" },
-    zh: { title: "实体卡片", name: "图表", description: "根据对话中的数据绘制柱状图、折线图和饼图。", version: "v2.4.1", used: "3 个智能体在用", tags: ["图表", "数据"], action: "配置" },
+    zh: { title: "实体卡片", name: "图表", description: "根据对话中的数据绘制柱状图、折线图和饼图。", version: "v2.4.1", used: "3 个 Agent 在用", tags: ["图表", "数据"], action: "配置" },
   },
   worst: {
     en: { title: "Entity card", name: LONG_MACHINE, description: `Maintained by ${EMAIL}. Draws every chart, table, diagram and dashboard you could possibly want from any data anywhere in any conversation, forever.`, version: "v2026.12.09-preview.1234567890", used: "Used by 1,234,567 agents", tags: ["🐧", "A very long tag name that will not fit"], action: "Configure this plugin for every agent" },
-    zh: { title: "实体卡片", name: LONG_MACHINE, description: `由 ${EMAIL} 维护。可以根据任何对话中的任何数据绘制你想要的每一种图表、表格、示意图和仪表盘，永远如此。`, version: "v2026.12.09-preview.1234567890", used: "1,234,567 个智能体在用", tags: ["🐧", "一个非常非常长放不下的标签名"], action: "为所有智能体配置这个插件" },
+    zh: { title: "实体卡片", name: LONG_MACHINE, description: `由 ${EMAIL} 维护。可以根据任何对话中的任何数据绘制你想要的每一种图表、表格、示意图和仪表盘，永远如此。`, version: "v2026.12.09-preview.1234567890", used: "1,234,567 个 Agent 在用", tags: ["🐧", "一个非常非常长放不下的标签名"], action: "为所有 Agent 配置这个插件" },
   },
 }
 
@@ -574,7 +574,7 @@ const stepCopy = {
   },
   worst: {
     en: { title: "Stepper and staged progress", steps: [`Connect to ${LONG_MACHINE}`, "I", "Choose a default model for every agent in Northwind Industries Holdings"], description: `Requested by ${EMAIL}`, stage: "Downloading the runtime and every model it needs" },
-    zh: { title: "步骤条与分段进度", steps: [`连接到 ${LONG_MACHINE}`, "装", "为 Northwind Industries Holdings 的每个智能体选择默认模型"], description: `由 ${EMAIL} 发起`, stage: "正在下载运行时和它需要的所有模型" },
+    zh: { title: "步骤条与分段进度", steps: [`连接到 ${LONG_MACHINE}`, "装", "为 Northwind Industries Holdings 的每个 Agent 选择默认模型"], description: `由 ${EMAIL} 发起`, stage: "正在下载运行时和它需要的所有模型" },
   },
 }
 
@@ -623,12 +623,12 @@ function StepperSection() {
 
 const tocCopy = {
   normal: {
-    en: { title: "Toc", items: ["Install", "Configure", "Models", "Run your first session"] },
+    en: { title: "Table of contents", items: ["Install", "Configure", "Models", "Run your first session"] },
     zh: { title: "目录", items: ["安装", "配置", "模型", "运行第一个会话"] },
   },
   worst: {
-    en: { title: "Toc", items: [`Connect to ${LONG_MACHINE}`, "I", `Ask ${EMAIL}`, "Choose a default model for every agent in Northwind Industries Holdings"] },
-    zh: { title: "目录", items: [`连接到 ${LONG_MACHINE}`, "装", `询问 ${EMAIL}`, "为 Northwind Industries Holdings 的每个智能体选择默认模型"] },
+    en: { title: "Table of contents", items: [`Connect to ${LONG_MACHINE}`, "I", `Ask ${EMAIL}`, "Choose a default model for every agent in Northwind Industries Holdings"] },
+    zh: { title: "目录", items: [`连接到 ${LONG_MACHINE}`, "装", `询问 ${EMAIL}`, "为 Northwind Industries Holdings 的每个 Agent 选择默认模型"] },
   },
 }
 
@@ -654,12 +654,13 @@ function TocSection() {
 /* MARK: Sortable List */
 
 function SortableListSection() {
-  const { pick } = useStress()
+  const { pick, lang } = useStress()
+  const title = lang === "zh" ? "可排序列表" : "Sortable list"
   const c = pick(tocCopy.normal, tocCopy.worst)
   const [order, setOrder] = React.useState(["0", "1", "2", "3"])
   return (
-    <Section id="sortable-list" title="Sortable List">
-      <SortableList value={order} onValueChange={setOrder} aria-label="Sortable List" className="w-full max-w-sm">
+    <Section id="sortable-list" title={title}>
+      <SortableList value={order} onValueChange={setOrder} aria-label={title} className="w-full max-w-sm">
         {order.map((id) => (
           <SortableItem key={id} value={id}>
             <SortableItemHandle />
@@ -674,10 +675,10 @@ function SortableListSection() {
 /* MARK: Citation */
 
 function CitationSection() {
-  const { pick, worst } = useStress()
+  const { pick, worst, lang } = useStress()
   const c = pick(tocCopy.normal, tocCopy.worst)
   return (
-    <Section id="citation" title="Citation">
+    <Section id="citation" title={lang === "zh" ? "引用" : "Citation"}>
       <p className="max-w-md text-sm leading-6">
         {c.items[3]}
         {Array.from({ length: worst ? 3 : 1 }, (_, i) => (
@@ -700,11 +701,11 @@ function CitationSection() {
 /* MARK: Clamped Text */
 
 function ClampedTextSection() {
-  const { pick } = useStress()
+  const { pick, lang } = useStress()
   const c = pick(tocCopy.normal, tocCopy.worst)
   const text = [c.items[0], c.items[2], c.items[3], c.items[0], c.items[3]].join(" ")
   return (
-    <Section id="clamped-text" title="Clamped Text">
+    <Section id="clamped-text" title={lang === "zh" ? "折叠文本" : "Clamped text"}>
       <div className="grid gap-6 sm:grid-cols-2">
         <ClampedText lines={2} className="min-w-0 text-sm">
           <ClampedTextContent>{text}</ClampedTextContent>

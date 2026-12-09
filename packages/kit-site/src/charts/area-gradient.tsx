@@ -66,7 +66,7 @@ export default function ChartAreaGradient() {
                 <stop offset="95%" stopColor="var(--color-approvals)" stopOpacity={0.05} />
               </linearGradient>
             </defs>
-            <Area
+            <Area isAnimationActive={false}
               dataKey="approvals"
               type="natural"
               fill="url(#fill-approvals)"
@@ -74,7 +74,7 @@ export default function ChartAreaGradient() {
               stroke="var(--color-approvals)"
               stackId="a"
             />
-            <Area
+            <Area isAnimationActive={false}
               dataKey="sessions"
               type="natural"
               fill="url(#fill-sessions)"

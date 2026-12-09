@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-/** Writes src/index.ts: one `export *` per component file, so adding a component needs no hand edit. */
+/**
+ * Writes src/index.ts: one `export *` per component file, so adding a component needs no hand edit.
+ * `--check` writes nothing and exits 1 when src/index.ts differs from what this script would write.
+ */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,9 +18,20 @@ const lines = [
   'export { useIsMobile } from "./hooks/use-mobile"',
   'export { useColorMode, type ColorMode } from "./hooks/use-theme"',
   'export { useHighlightedCode } from "./hooks/use-highlighted-code"',
-  'export { highlightCode, loadHighlighter } from "./lib/highlighter"',
+  'export { highlightCode, loadHighlighter, penguinCodeTheme } from "./lib/highlighter"',
   ...files.map((f) => `export * from "./components/${f.replace(/\.tsx$/, "")}"`),
   "",
 ];
-fs.writeFileSync(path.join(root, "src/index.ts"), lines.join("\n"));
-console.log(`index.ts: ${files.length} component files`);
+const out = path.join(root, "src/index.ts");
+const next = lines.join("\n");
+if (process.argv.includes("--check")) {
+  const current = fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "";
+  if (current !== next) {
+    console.error("src/index.ts is stale: run `pnpm --filter @prismshadow/penguin-kit gen:index` and commit the result.");
+    process.exit(1);
+  }
+  console.log(`index.ts up to date (${files.length} component files)`);
+} else {
+  fs.writeFileSync(out, next);
+  console.log(`index.ts: ${files.length} component files`);
+}

@@ -1,6 +1,7 @@
 ---
 title: Context
 description: How full the model's context window is, as a small ring that opens a breakdown.
+descriptionZh: "模型上下文窗口的占用情况：一个小圆环，点开可查看明细。"
 base: base
 component: true
 ---
@@ -12,7 +13,7 @@ component: true
 
 `Context` shows how much of the model's context window a conversation has used. The trigger is a ring and the share; hovering or pressing it opens a breakdown with a bar and the usage rows. The names and props are AI SDK Elements' (`usedTokens`, `maxTokens`, `usage`), so `usage={message.metadata?.usage}` passes straight through.
 
-The ring stays in the muted ink until 80%, turns warning past it and destructive past 95%, so the warning is the ring's colour and nothing else changes. `usedTokens={undefined}` means nothing has been measured since the context was replaced (after a compaction): the track is empty and the share reads "–", never a measured zero.
+The ring stays in the muted ink until 80%, turns warning past it and destructive past 95%, so the warning is the ring's color and nothing else changes. `usedTokens={undefined}` means nothing has been measured since the context was replaced (after a compaction): the track is empty and the share reads "–", never a measured zero.
 
 ## Installation
 

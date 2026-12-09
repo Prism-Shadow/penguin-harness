@@ -211,7 +211,7 @@ export default function FileBrowser() {
   )
 
   return (
-    <div className="flex h-svh flex-col p-3 sm:p-6">
+    <main className="flex h-svh flex-col p-3 sm:p-6">
       <div className="bg-card flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border shadow-sm">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b px-3">
           <FolderIcon className="text-muted-foreground size-4" />
@@ -243,6 +243,6 @@ export default function FileBrowser() {
           </ResizablePanelGroup>
         )}
       </div>
-    </div>
+    </main>
   )
 }

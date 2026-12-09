@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router"
 import { LanguagesIcon, MenuIcon, MoonIcon, SearchIcon, SunIcon } from "lucide-react"
 import {
   Button,
+  buttonVariants,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -11,7 +12,6 @@ import {
   CommandList,
   Kbd,
   Sheet,
-  SheetClose,
   SheetContent,
   SheetTitle,
   SheetTrigger,
@@ -53,14 +53,16 @@ function SearchCommand() {
 
   return (
     <>
+      {/* At phone width the box shrinks to its icon, as ui.shadcn.com's does. */}
       <Button
         variant="outline"
-        className="text-muted-foreground w-full justify-start gap-2 font-normal sm:w-56"
+        aria-label={t.search}
+        className="text-muted-foreground size-9 gap-2 px-0 font-normal sm:w-56 sm:justify-start sm:px-3"
         onClick={() => setOpen(true)}
       >
         <SearchIcon />
-        <span className="truncate">{t.search}</span>
-        <Kbd className="ml-auto">⌘K</Kbd>
+        <span className="hidden truncate sm:inline">{t.search}</span>
+        <Kbd className="ml-auto hidden sm:inline-flex">⌘K</Kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title={t.search}>
         <CommandInput placeholder={t.search} />
@@ -139,11 +141,14 @@ export function SiteHeader() {
   const t = strings[lang]
   const isDark = typeof document !== "undefined" && document.documentElement.classList.contains("dark")
   const nav = mainNav(lang)
+  // The phone menu closes when a link in it (header link or docs page) changes the route.
+  const [menuOpen, setMenuOpen] = React.useState(false)
+  React.useEffect(() => setMenuOpen(false), [pathname])
 
   return (
     <header className="bg-background sticky top-0 z-40 border-b">
       <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-2 px-4 md:px-6">
-        <Sheet>
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger render={<Button variant="ghost" size="icon" className="lg:hidden" aria-label={t.menu} />}>
             <MenuIcon />
           </SheetTrigger>
@@ -153,14 +158,14 @@ export function SiteHeader() {
             <nav aria-label={t.mainNav} className="mb-6 flex flex-col gap-px">
               <h2 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{t.menu}</h2>
               {[{ to: "/", label: t.nav.home }, ...nav].map((n) => (
-                <SheetClose
+                <Link
                   key={n.to}
-                  nativeButton={false}
-                  render={<Link to={n.to} />}
+                  to={n.to}
+                  onClick={() => setMenuOpen(false)}
                   className="hover:bg-accent/60 flex h-7 items-center rounded-md px-2 text-[13px]"
                 >
                   {n.label}
-                </SheetClose>
+                </Link>
               ))}
             </nav>
             <DocsNav />
@@ -191,18 +196,17 @@ export function SiteHeader() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-1">
-          <div className="hidden sm:block">
-            <SearchCommand />
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            nativeButton={false}
+          <SearchCommand />
+          {/* A link styled as a button (button.mdx, As Link): Button would give it role="button". */}
+          <a
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noreferrer"
             aria-label={t.github}
-            render={<a href={GITHUB_URL} target="_blank" rel="noreferrer" />}
+            className={buttonVariants({ variant: "ghost", size: "icon" })}
           >
             <GitHubMark />
-          </Button>
+          </a>
           <Button
             variant="ghost"
             size="icon"

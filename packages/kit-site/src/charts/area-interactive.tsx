@@ -200,8 +200,8 @@ export default function ChartAreaInteractive() {
                 />
               }
             />
-            <Area dataKey="waiting" type="natural" fill="url(#fill-waiting)" stroke="var(--color-waiting)" stackId="a" />
-            <Area dataKey="running" type="natural" fill="url(#fill-running)" stroke="var(--color-running)" stackId="a" />
+            <Area isAnimationActive={false} dataKey="waiting" type="natural" fill="url(#fill-waiting)" stroke="var(--color-waiting)" stackId="a" />
+            <Area isAnimationActive={false} dataKey="running" type="natural" fill="url(#fill-running)" stroke="var(--color-running)" stackId="a" />
             <ChartLegend content={<ChartLegendContent />} />
           </AreaChart>
         </ChartContainer>

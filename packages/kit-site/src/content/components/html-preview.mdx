@@ -1,6 +1,7 @@
 ---
 title: HTML Preview
 description: Runs an HTML document in a sandboxed frame that fits its height, with its source a toggle away.
+descriptionZh: "在自适应高度的沙箱框架中运行 HTML 文档，可切换查看源码。"
 base: base
 component: true
 ---
@@ -10,7 +11,7 @@ component: true
   previewClassName="h-auto"
 />
 
-`HtmlPreview` shows a page an agent wrote (a report, a chart, a small demo) running, and its source a click away. The page runs in a sandboxed `iframe`: its scripts work, but in an opaque origin, with no access to the app, its cookies or its storage, no forms, no popups and no navigation of the app. The frame grows to fit the page, up to a maximum height. The page starts in the app's colour scheme, background and text colour, so a page with no colours of its own matches light and dark mode; any colour the page sets wins, and `light-dark()` lets it pick per mode.
+`HtmlPreview` shows a page an agent wrote (a report, a chart, a small demo) running, and its source a click away. The page runs in a sandboxed `iframe`: its scripts work, but in an opaque origin, with no access to the app, its cookies or its storage, no forms, no popups and no navigation of the app. The frame grows to fit the page, up to a maximum height. The page starts in the app's color scheme, background and text color, so a page with no colors of its own matches light and dark mode; any color the page sets wins, and `light-dark()` lets it pick per mode.
 
 ## Installation
 

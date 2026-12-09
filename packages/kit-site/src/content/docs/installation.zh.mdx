@@ -26,6 +26,12 @@ description: "在 React 应用中接入组件库：一个包、一份样式表�
 pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
 ```
 
+随后 pnpm 11 会以 `ERR_PNPM_IGNORED_BUILDS` 退出，并把组件库列为 `skills` 待批准，但依赖其实已装好，应用也能构建。这两条都是 pnpm 11 的权限提示，并非安装失败：`esbuild`（Vite 使用）带有构建脚本，组件库附带一个 Agent 技能（`skills/penguin-kit`，见 [Agent 技能](/docs/skills)），pnpm 11 同样要求你允许。批准一次即可；pnpm 会把决定记在 `pnpm-workspace.yaml`（`allowBuilds`、`permissions`）中，之后安装都以 0 退出：
+
+```bash
+pnpm approve esbuild @prismshadow/penguin-kit
+```
+
 ## 需要自己安装的包 \{#packages-you-import-yourself\}
 
 组件库依赖下面这些包，但包管理器只允许你的代码导入自己 `package.json` 中列出的包（pnpm 不会提升依赖的依赖）。你的代码直接导入哪个，就添加哪个，版本与组件库保持一致，这样只会有一份副本：

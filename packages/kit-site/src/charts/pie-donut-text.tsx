@@ -64,7 +64,7 @@ export default function ChartPieDonutText() {
         <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[250px]">
           <PieChart>
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-            <Pie data={chartData} dataKey="sessions" nameKey="model" innerRadius={60} strokeWidth={5}>
+            <Pie isAnimationActive={false} data={chartData} dataKey="sessions" nameKey="model" innerRadius={60} strokeWidth={5}>
               <Label
                 content={({ viewBox }) => {
                   if (viewBox && "cx" in viewBox && "cy" in viewBox) {

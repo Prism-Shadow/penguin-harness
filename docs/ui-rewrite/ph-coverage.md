@@ -19,10 +19,10 @@ A file that is a sub-part of another (a wheel column inside the time picker, a m
 
 | Class | Files |
 |---|---|
-| (a) kit | 173 |
+| (a) kit | 171 |
 | (b) block | 11 |
 | (c) new | 15 |
-| (d) app | 59 |
+| (d) app | 61 |
 | **total** | **258** |
 
 ## actions
@@ -81,7 +81,7 @@ A file that is a sub-part of another (a wheel column inside the time picker, a m
 | `context-ring/context-ring.tsx` | 101 | 1 | 0 | (a) kit | Context (ContextRing) |
 | `menu-select/menu-select.tsx` | 171 | 4 | 0 | (a) kit | PromptInput (`PromptInputSelect` on DropdownMenu radio) |
 | `message-bubble/message-bubble.tsx` | 160 | 3 | 0 | (a) kit | Message (row, meta, attachments) |
-| `model-select/model-select.tsx` | 78 | 3 | 0 | (a) kit | ModelSelect |
+| `model-select/model-select.tsx` | 78 | 3 | 0 | (a) kit | ModelSelector |
 | `stream-text/stream-text.tsx` | 148 | 1 | 0 | (a) kit | Markdown (`streaming` reveal) |
 | `subagent-chip/subagent-chip.tsx` | 67 | 1 | 0 | (a) kit | SubagentChip |
 | `thinking-block/thinking-block.tsx` | 68 | 1 | 0 | (a) kit | Reasoning |
@@ -110,7 +110,7 @@ A file that is a sub-part of another (a wheel column inside the time picker, a m
 | `a2ui/weather-block.tsx` | 175 | 0 | 0 | (a) kit | a2ui subpath (weather) |
 | `a2ui/weather-hourly.tsx` | 92 | 0 | 0 | (a) kit | a2ui subpath (hourly row; sub-part of weather) |
 | `a2ui/widget.tsx` | 93 | 0 | 0 | (a) kit | a2ui subpath (widget surface, on Card) |
-| `clamped-text/clamped-text.tsx` | 69 | 1 | 0 | (a) kit | Typography (`Text` line clamp + expand, as L Text `ellipsis`) |
+| `clamped-text/clamped-text.tsx` | 69 | 1 | 0 | (a) kit | ClampedText (line clamp + Show more, as L Text `ellipsis`) |
 | `code-block/code-block.tsx` | 391 | 6 | 2 | (a) kit | CodeBlock |
 | `diff-viewer/diff-viewer.tsx` | 240 | 0 | 0 | (a) kit | Diff (P DiffViewer, already listed) |
 | `find/find-field.tsx` | 173 | 1 | 1 | (c) new | **FindBar** (new) |
@@ -131,7 +131,7 @@ A file that is a sub-part of another (a wheel column inside the time picker, a m
 | `key-value/key-value.tsx` | 53 | 3 | 0 | (a) kit | DescriptionList (P KeyValue, already listed) |
 | `list-row/list-row.tsx` | 269 | 8 | 0 | (a) kit | Item (P ListRow, already listed) |
 | `log-view/log-view.tsx` | 58 | 1 | 0 | (a) kit | LogView |
-| `meta-line/meta-line.tsx` | 34 | 2 | 0 | (a) kit | EntityCard (facts line, `EntityCardMeta`) |
+| `meta-line/meta-line.tsx` | 34 | 2 | 0 | (a) kit | MetaLine (facts line, used by EntityCard and PageHeader) |
 | `review-list/review-list.tsx` | 212 | 2 | 0 | (b) block | Block "cleanup review" (grouped Item rows + Checkbox) |
 | `stat-chip/stat-chip.tsx` | 65 | 5 | 0 | (a) kit | Stat (inline chip size) |
 | `stat-tile/stat-tile.tsx` | 76 | 3 | 0 | (a) kit | Stat (P StatTile, already listed) |
@@ -231,7 +231,7 @@ A file that is a sub-part of another (a wheel column inside the time picker, a m
 | `marks/marks.tsx` | 120 | 21 | 1 | (c) new | **Icon** (fixed marks: check, close, caret, plus, upload, download) |
 | `spinner/spinner.tsx` | 157 | 26 | 3 | (a) kit | Spinner (P InstallRing = Spinner around an icon) |
 | `status-icon/status-icon.tsx` | 81 | 6 | 0 | (c) new | **Status** (new; run state: spinner / done / failed / waiting) |
-| `update-dot/update-dot.tsx` | 100 | 6 | 3 | (a) kit | Badge (`variant="dot"` notification dot, pill form) |
+| `update-dot/update-dot.tsx` | 100 | 6 | 3 | (a) kit | Badge (an empty `Badge` is the notification dot; pill form) |
 
 ## layout
 
@@ -323,10 +323,10 @@ A file that is a sub-part of another (a wheel column inside the time picker, a m
 | `app-window/app-window-bar.tsx` | 72 | 0 | 0 | (a) kit | AppShell (P AppWindow title bar; sub-part) |
 | `app-window/app-window.tsx` | 67 | 5 | 0 | (a) kit | AppShell (P AppWindow, already listed) |
 | `dock-frame/dock-frame.tsx` | 575 | 2 | 0 | (c) new | **Dock** (new) |
-| `dock-picker/dock-picker.tsx` | 56 | 1 | 0 | (b) block | Block "dock start page" (Dock + Launcher grid) |
+| `dock-picker/dock-picker.tsx` | 56 | 1 | 0 | (b) block | Block "dock start page" (Dock + the app's launch grid; not built yet) |
 | `floating-ball/floating-ball.tsx` | 396 | 2 | 0 | (a) kit | FloatingBall |
-| `launch-grid/launch-grid.tsx` | 213 | 1 | 0 | (a) kit | Launcher (launch tiles; sub-part) |
-| `launcher/launcher.tsx` | 355 | 1 | 0 | (a) kit | Launcher |
+| `launch-grid/launch-grid.tsx` | 213 | 1 | 0 | (d) app | App: Launcher launch tiles (stays in the app; Item + Icon) |
+| `launcher/launcher.tsx` | 355 | 1 | 0 | (d) app | App: Launcher (stays in the app, built from kit components) |
 | `mobile-top-bar/mobile-top-bar.tsx` | 45 | 1 | 1 | (a) kit | AppShell (phone top bar with `SidebarTrigger`) |
 | `panels-toolbar/panels-toolbar.tsx` | 69 | 1 | 0 | (c) new | **Dock** (edge toggles; sub-part) |
 | `rail/rail.tsx` | 206 | 15 | 9 | (a) kit | Sidebar (P Rail, already listed) |

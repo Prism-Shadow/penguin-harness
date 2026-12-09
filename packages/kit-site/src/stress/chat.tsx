@@ -85,7 +85,7 @@ import {
 import { Row, Section, type StressMeta, StressPage, useStress } from "../site/stress"
 
 export const meta: StressMeta = {
-  title: { en: "Chat and agent", zh: "对话与智能体" },
+  title: { en: "Chat and agent", zh: "对话与 Agent" },
   covers: [
     "prompt-input",
     "model-selector",
@@ -219,11 +219,11 @@ const normal: Record<"en" | "zh", Copy> = {
       confirmation: "确认",
       plan: "计划",
       suggestions: "建议",
-      subagents: "子智能体",
+      subagents: "子 Agent",
       changes: "改动",
       header: "对话标题栏",
     },
-    placeholder: "让智能体修改你的代码…",
+    placeholder: "让 Agent 修改你的代码…",
     draft: "把 settings 路由改名为 preferences，并更新所有指向它的链接。",
     files: [
       { name: "发布说明.md", size: 1_840 },
@@ -251,7 +251,7 @@ const normal: Record<"en" | "zh", Copy> = {
       { title: "正在运行 pnpm test", description: "12 秒", state: "input-available" },
       { title: "读取 app/settings/page.tsx", state: "output-error", error: "ENOENT：文件或目录不存在" },
     ],
-    confirmTitle: "允许智能体推送到 origin/main 吗？",
+    confirmTitle: "允许 Agent 推送到 origin/main 吗？",
     confirmReason: "无论会话的审批模式如何，这个项目在推送前都会询问。",
     command: "git push origin main",
     allow: "允许一次",
@@ -344,7 +344,7 @@ const worst: Record<"en" | "zh", Copy> = {
     ...normal.zh,
     draft: `运行 ${LONG_COMMAND}，告诉我为什么 ${PATH} 在 ${LONG_MACHINE} 上总是失败，本地却从不失败。${"顺便检查一下重试。".repeat(12)}`,
     files: [
-      { name: "西北工业控股集团智能体运行时第四季度事故报告最终版第三稿-northwind-2026-q4.md", size: 1_234_567_890 },
+      { name: "西北工业控股集团 Agent 运行时第四季度事故报告最终版第三稿-northwind-2026-q4.md", size: 1_234_567_890 },
       { name: "甲", size: 0 },
       { name: "🐧.png", size: 12 },
     ],
@@ -363,8 +363,8 @@ const worst: Record<"en" | "zh", Copy> = {
       { title: "读", state: "input-available" },
       { title: `读取 ${PATH}`, state: "output-error", error: `EACCES: permission denied, open '${PATH}'` },
     ],
-    confirmTitle: `允许智能体在 ${LONG_MACHINE} 上运行这条命令吗？`,
-    confirmReason: "西北工业控股集团要求所有触及生产环境的命令都必须经过批准，无论会话的审批模式或智能体自己的权限如何。",
+    confirmTitle: `允许 Agent 在 ${LONG_MACHINE} 上运行这条命令吗？`,
+    confirmReason: "西北工业控股集团要求所有触及生产环境的命令都必须经过批准，无论会话的审批模式或 Agent 自己的权限如何。",
     command: LONG_COMMAND,
     allow: "在这台机器上为本会话允许一次",
     deny: "拒绝",

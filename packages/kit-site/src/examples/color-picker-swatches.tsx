@@ -22,7 +22,7 @@ const presets = [
 export default function ColorPickerSwatches() {
   return (
     <ColorPicker defaultValue="#10b981">
-      <ColorPickerTrigger aria-label="Project colour" />
+      <ColorPickerTrigger aria-label="Project color" />
       <ColorPickerContent>
         <ColorPickerArea />
         <ColorPickerHue />

@@ -1,11 +1,8 @@
 import * as React from "react"
-import {
-  createHighlighterCore,
-  type GrammarState,
-  type HighlighterCore,
-  type ThemeRegistration,
-} from "shiki/core"
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
+// Types only: shiki's core and regex engine are imported inside getHighlighter, so an app pays
+// nothing for highlighting until the first code block asks for it. Until then a code surface
+// shows its plain lines in the same monospace box, and the colours arrive without a layout shift.
+import type { GrammarState, HighlighterCore, ThemeRegistration } from "shiki/core"
 
 // Add the languages you need. Each one loads the first time it is used.
 const languages = {
@@ -136,11 +133,16 @@ export const penguinCodeTheme: ThemeRegistration = {
 let highlighter: Promise<HighlighterCore> | undefined
 
 function getHighlighter() {
-  highlighter ??= createHighlighterCore({
-    themes: [penguinCodeTheme],
-    langs: [],
-    engine: createJavaScriptRegexEngine({ forgiving: true }),
-  })
+  highlighter ??= Promise.all([
+    import("shiki/core"),
+    import("shiki/engine/javascript"),
+  ]).then(([{ createHighlighterCore }, { createJavaScriptRegexEngine }]) =>
+    createHighlighterCore({
+      themes: [penguinCodeTheme],
+      langs: [],
+      engine: createJavaScriptRegexEngine({ forgiving: true }),
+    })
+  )
 
   return highlighter
 }

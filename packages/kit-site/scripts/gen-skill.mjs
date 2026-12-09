@@ -65,7 +65,10 @@ function componentEntry(p) {
   if (p.links?.doc) lines.push(`- Base UI: ${p.links.doc}`)
   lines.push(`- Full page, every example's source inline: \`/docs/components/${p.slug}.md\` on the kit site`, "")
   for (const s of kept) {
-    const md = mdxToMarkdown(s.text, { examples: "omit", kitStrings, link })
+    // A same-page link (`see [Basic](#basic)`) points at a section the skill may have left out, in
+    // a file that holds a whole group: keep its text, drop the link.
+    const text = s.text.replace(/\[([^\]]+)\]\(#[\w-]+\)/g, "$1")
+    const md = mdxToMarkdown(text, { examples: "omit", kitStrings, link })
       .replace(/^(#{2,5}) /gm, "$1# ")
     if (md) lines.push(`### ${s.heading}`, "", md, "")
   }

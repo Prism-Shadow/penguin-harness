@@ -3,7 +3,7 @@ import { ColorPicker, ColorPickerContent, ColorPickerTrigger } from "@prismshado
 export default function ColorPickerDemo() {
   return (
     <ColorPicker defaultValue="#3b82f6">
-      <ColorPickerTrigger aria-label="Label colour" />
+      <ColorPickerTrigger aria-label="Label color" />
       <ColorPickerContent />
     </ColorPicker>
   )

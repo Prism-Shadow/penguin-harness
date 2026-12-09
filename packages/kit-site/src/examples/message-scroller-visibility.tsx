@@ -119,7 +119,7 @@ function TranscriptOutline() {
   const { scrollToMessage } = useMessageScroller()
   // The anchored turn nearest the top of the viewport.
   const { currentAnchorId } = useMessageScrollerVisibility()
-  // The current marker is measured once the transcript lays out, after the first paint. Colour
+  // The current marker is measured once the transcript lays out, after the first paint. Color
   // changes animate only after the reader acts, so that first measurement does not fade in on load.
   const [interacted, setInteracted] = React.useState(false)
   React.useEffect(() => {

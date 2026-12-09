@@ -50,14 +50,14 @@ export default function ChartRadarLinesOnly() {
             <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
             <PolarAngleAxis dataKey="month" />
             <PolarGrid radialLines={false} />
-            <Radar
+            <Radar isAnimationActive={false}
               dataKey="sessions"
               fill="var(--color-sessions)"
               fillOpacity={0}
               stroke="var(--color-sessions)"
               strokeWidth={2}
             />
-            <Radar
+            <Radar isAnimationActive={false}
               dataKey="approvals"
               fill="var(--color-approvals)"
               fillOpacity={0}

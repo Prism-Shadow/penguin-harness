@@ -119,7 +119,7 @@ Diff
 
 ## Log View
 
-Shows a command's output or a long log, with ANSI colours, following new lines as they arrive.
+Shows a command's output or a long log, with ANSI colors, following new lines as they arrive.
 
 - Exports: `LogView`, `LogViewHeader`, `LogViewTitle`, `LogViewActions`, `LogViewContent`
 - Full page, every example's source inline: `/docs/components/log-view.md` on the kit site
@@ -157,7 +157,7 @@ LogView
 
 ## Code Editor
 
-Edits code with CodeMirror 6, highlighted in the kit's code colours. Loads on first use.
+Edits code with CodeMirror 6, highlighted in the kit's code colors. Loads on first use.
 
 - Exports: `CodeEditor`
 - Full page, every example's source inline: `/docs/components/code-editor.md` on the kit site
@@ -178,7 +178,7 @@ Give it a height (`h-72`, or `flex-1` in a column). It scrolls inside.
 
 ## Mermaid
 
-Draws a Mermaid diagram from its source, in the kit's colours.
+Draws a Mermaid diagram from its source, in the kit's colors.
 
 - Exports: `Mermaid`
 - Full page, every example's source inline: `/docs/components/mermaid.md` on the kit site

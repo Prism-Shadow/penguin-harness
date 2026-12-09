@@ -194,7 +194,7 @@ import { Link } from "@prismshadow/penguin-kit"
 
 shadcn/ui styles links with classes; the kit has a part so they look the same everywhere. Two placements:
 
-- `variant="inline"` (default) sits in running text. It is underlined at rest, so it is not told apart by colour alone. Its focus is the underline turning glacier over a tint, since a ring would paint over the lines above and below.
+- `variant="inline"` (default) sits in running text. It is underlined at rest, so it is not told apart by color alone. Its focus is the underline turning glacier over a tint, since a ring would paint over the lines above and below.
 - `variant="standalone"` stands on its own in a row or a header ("Manage keys"). Its place says it is a link, so the underline waits for hover, and focus is the usual ring.
 
 `external` opens the page in a new tab with `rel="noopener noreferrer"` and draws an arrow after the text, the one sign that a click leaves the app.
