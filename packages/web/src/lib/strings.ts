@@ -3680,7 +3680,13 @@ export const zh = {
         agents === 0
           ? cjk`将从服务端卸载 ${name}。没有 Agent 装有它。`
           : cjk`将从服务端卸载 ${name}，并同时从 ${agents} 个 Agent 卸载。`,
-      uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及 Workbench 的数据与历史。",
+      /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
+      uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的数据与历史。",
+      uninstallCopiesKeep: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的历史。",
+      /** What the server uninstall keeps: the workbenches' data, in each Agent's folder. */
+      uninstallKeptData: (agents: number, size: string) =>
+        cjk`工作台的数据保留在各 Agent 目录的 app/data/ 下：${agents} 个 Agent，共 ${size}。重新安装该插件即可找回。`,
+      uninstallDeleteData: (size: string) => cjk`同时删除工作台的数据（${size}）`,
       holdersLoading: "正在查找装有它的 Agent…",
       moreAgents: (n: number) => cjk`还有 ${n} 个 Agent`,
       sharedRefused: (projects: string) =>
@@ -3890,7 +3896,8 @@ export const zh = {
     detailDescription: "说明",
     detailFiles: "文件",
     detailSkills: "技能",
-    uninstallWorkbenchRecords: "其工作台及保存的记录也会被删除。",
+    uninstallWorkbenchRecords:
+      "其工作台也会删除；工作台的数据保留在 Agent 目录中，重新安装即可找回。",
     detailHooks: "钩子",
     /** The detail dialog's section of the MCP servers a plugin installs into an Agent's tools. */
     detailMcpServers: "MCP 服务器",
@@ -4130,8 +4137,21 @@ export const zh = {
     partWorkbench: (name: string) => cjk`工作台：${name}`,
     uninstallBody: (plugin: string, agent: string) =>
       cjk`将从 ${agent} 删除 ${plugin} 的以下部件，本地改动也会一起删除：`,
+    /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
     uninstallWorkbenchData:
       "工作台的数据和历史版本会一起删除。只想暂时不用的话，关掉它的开关即可。",
+    /** The uninstall confirm's account of the workbench data it leaves in place. */
+    keptDataTitle: "以下内容保留在 Agent 上：",
+    keptDataLine: (workbench: string, path: string, size: string) =>
+      cjk`${workbench} 的数据：${path}（${size}）`,
+    keptDataNote: "重新安装该插件即可找回这些数据。工作台的历史版本会一起删除。",
+    deleteDataOption: (size: string) => cjk`同时删除其数据（${size}）`,
+    dataMeasuring: "正在统计工作台数据…",
+    /** A data folder's contents; `complete` false when the count stopped early (at least that much). */
+    dataSize: (files: number, bytes: string, complete: boolean) =>
+      cjk`${complete ? "" : "至少 "}${files} 个文件，${bytes}`,
+    /** After an uninstall that left workbench data in place. */
+    keptDataToast: "；工作台数据已保留",
     /** A part the server could not remove, and why; the rest were removed. */
     failedPart: (name: string, error: string) => cjk`${name}（${error}）`,
     uninstallPartly: (plugin: string, failed: string) =>

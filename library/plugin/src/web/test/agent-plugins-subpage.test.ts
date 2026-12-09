@@ -12,9 +12,12 @@
  *   Installed, and no row offers Uninstall.
  * - Given a plugin with a stdio server, Install asks first, naming the command; cancelling writes
  *   nothing.
- * - Given the owner uninstalls Charts, the confirmation names each of its parts and warns that
- *   its workbench's data goes too; cancelling writes nothing, confirming sends one DELETE for the
- *   plugin and none for a part, and Charts moves to Available.
+ * - Given the owner uninstalls Charts on a server older than the keep rule, the confirmation names
+ *   each of its parts and warns that its workbench's data goes too; cancelling writes nothing,
+ *   confirming sends one DELETE for the plugin and none for a part, and Charts moves to Available.
+ * - Given its workbench keeps data, the confirmation says the data stays, where and how much, and
+ *   its box to delete it too is unticked: confirming keeps the data (no `deleteData`) and the toast
+ *   says so; ticking the box first sends `deleteData=1`.
  * - Given the server could not remove one part, the toast names it with the reason.
  * - Given a plugin missing a part, its row reads Incomplete with Update; Update asks first, then
  *   reinstalls it from the library.
@@ -39,7 +42,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
 import { toastStore } from "@prismshadow/penguin-ui";
 import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
-import { api, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { api, formatBytes, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 import {
   AGENT_ID,
   buttonIn,
@@ -246,6 +249,41 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     expect(deletes(server)).toEqual([`${AGENT_PATH}/plugins/charts`]);
     expect(dialogs()).toEqual([]);
     expect(toasts("error")).toEqual([]);
+  });
+
+  it("keeps the workbench's data unless its unticked box is ticked, saying where and how much", async () => {
+    const data = { board: { files: 3, bytes: 2048 } };
+    const where = `/data/agents/${AGENT_ID}/app/data/board`;
+    const size = en.agentPlugins.dataSize(3, formatBytes(2048), true);
+    const dataDeletes = (server: Awaited<ReturnType<typeof openAgentPlugins>>["server"]) =>
+      server
+        .writes()
+        .filter((r) => r.method === "DELETE")
+        .map((r) => [r.path, r.query.get("deleteData")]);
+
+    const kept = await openAgentPlugins({ workbenchData: data });
+    await click(button(`${en.skills.uninstall} Charts`));
+    await waitFor(() => (topDialog().textContent ?? "").includes(en.agentPlugins.keptDataTitle));
+    const body = topDialog().textContent ?? "";
+    expect(body).toContain(en.agentPlugins.keptDataLine("board", where, size));
+    expect(body).not.toContain(en.agentPlugins.uninstallWorkbenchData);
+    expect((field(en.agentPlugins.deleteDataOption(size)) as HTMLInputElement).checked).toBe(false);
+    await click(buttonIn(topDialog(), en.skills.uninstall));
+    await waitFor(() => sectionOf("Charts") === AVAILABLE);
+    expect(dataDeletes(kept.server)).toEqual([[`${AGENT_PATH}/plugins/charts`, null]]);
+    expect(toasts("success")[0]).toContain(en.agentPlugins.keptDataToast);
+    await unmountAll();
+    toastStore.setState({ items: [] });
+
+    const gone = await openAgentPlugins({ workbenchData: data });
+    await click(button(`${en.skills.uninstall} Charts`));
+    await waitFor(() => (topDialog().textContent ?? "").includes(en.agentPlugins.keptDataTitle));
+    await click(field(en.agentPlugins.deleteDataOption(size)));
+    expect(topDialog().textContent).not.toContain(en.agentPlugins.keptDataTitle);
+    await click(buttonIn(topDialog(), en.skills.uninstall));
+    await waitFor(() => sectionOf("Charts") === AVAILABLE);
+    expect(dataDeletes(gone.server)).toEqual([[`${AGENT_PATH}/plugins/charts`, "1"]]);
+    expect(toasts("success")[0]).not.toContain(en.agentPlugins.keptDataToast);
   });
 
   it("names a part the server could not remove, with the reason", async () => {

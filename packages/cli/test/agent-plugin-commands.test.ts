@@ -8,7 +8,10 @@
  * - A plugin the library does not have fails with the server's code, and nothing is printed as
  *   installed.
  * - `rm` deletes the one plugin, its package name encoded as one path segment, and prints what it
- *   uninstalled; a part the server could not take off is printed and the command exits 1.
+ *   uninstalled and each workbench data folder the server kept, with its path; a part the server
+ *   could not take off is printed and the command exits 1.
+ * - `rm --delete-data` asks the server to delete the workbenches' data too (`deleteData=1`); without
+ *   it the request asks nothing of the kind.
  * - `--json` prints the server's answer as it came.
  * - The agent is never a default: without `--agent-id`, nothing is sent.
  */
@@ -122,13 +125,31 @@ describe("penguin agent plugin rm", () => {
     server.plugins.agentUninstall = (name) => {
       asked.push(name);
       return {
-        body: { removed: { skills: ["notes"], hooks: [], mcpServers: [], workbenches: [] } },
+        body: {
+          removed: { skills: ["notes"], hooks: [], mcpServers: [], workbenches: ["notes-board"] },
+          keptData: [{ workbench: "notes-board", path: "/srv/agents/lf_lab/app/data/notes-board" }],
+        },
       };
     };
     expect(await cli(["agent", "plugin", "rm", "@acme/notes", "--agent-id", "lf_lab"])).toBe(0);
     expect(writes()).toEqual([["DELETE", `${PLUGINS}/%40acme%2Fnotes`, null]]);
+    expect(server.requests.at(-1)?.search).toBe("");
     expect(asked).toEqual(["@acme/notes"]);
-    expect(out()).toBe(`${t.agent.pluginRemoved("@acme/notes", REF)}\n`);
+    expect(out()).toBe(
+      [
+        t.agent.pluginRemoved("@acme/notes", REF),
+        t.agent.pluginDataKept("notes-board", "/srv/agents/lf_lab/app/data/notes-board"),
+      ].join("\n") + "\n",
+    );
+  });
+
+  it("asks the server to delete the workbenches' data too with --delete-data", async () => {
+    expect(
+      await cli(["agent", "plugin", "rm", "notes", "--agent-id", "lf_lab", "--delete-data"]),
+    ).toBe(0);
+    expect(writes()).toEqual([["DELETE", `${PLUGINS}/notes`, null]]);
+    expect(server.requests.at(-1)?.search).toBe("?deleteData=1");
+    expect(out()).toBe(`${t.agent.pluginRemoved("notes", REF)}\n`);
   });
 
   it("prints each part the server could not take off and exits 1", async () => {

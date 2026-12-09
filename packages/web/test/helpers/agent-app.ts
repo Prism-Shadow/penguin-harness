@@ -23,7 +23,10 @@
  * a file's content with its version; any other directory is not found. Uninstalling a plugin takes
  * away what the server would — the Skills its library entry contributes, the hook package of its
  * name, the MCP entries and workbenches recording it — and reports any part the suite names in
- * `uninstallFailures` as not removed; uninstalling one Skill or hook package takes that one. A server `older` than the workbench switches lists no
+ * `uninstallFailures` as not removed; the data a suite gives its workbenches (`workbenchData`) is
+ * measured for the confirm and stays unless the uninstall asks `deleteData=1` (without it, the
+ * server is older than that rule and has no data route); uninstalling one Skill or hook package
+ * takes that one. A server `older` than the workbench switches lists no
  * `enabled` and has neither those routes nor the plugin uninstall.
  *
  * It answers the plugin library too: this server's (`library`) and each machine's own, and an
@@ -385,6 +388,12 @@ export function agentServer(
     };
     /** Parts a plugin uninstall leaves in place and reports as failed. */
     uninstallFailures?: NonNullable<PluginUninstallResponse["failed"]>;
+    /**
+     * The data each workbench keeps (by id), which a plugin uninstall leaves in place unless asked
+     * with `deleteData=1`, and which `…/plugins/:name/data` measures. Absent: a server older than
+     * that rule, which has no such route.
+     */
+    workbenchData?: Record<string, { files: number; bytes: number }>;
     /** The library plugins the Agent's list says it is behind on. */
     pluginUpdates?: PluginUpdateRef[];
     /** The library plugins the Agent's list says its copy is newer than, with the library's version. */
@@ -1115,6 +1124,21 @@ export function agentServer(
         })),
       } satisfies WorkspaceFilesResponse);
     }
+    const dataPath = /^\/api\/projects\/[^/]+\/agents\/[^/]+\/plugins\/([^/]+)\/data$/.exec(path);
+    if (dataPath !== null && method === "GET" && options.workbenchData !== undefined) {
+      const name = decodeURIComponent(dataPath[1]!);
+      const data = options.workbenchData;
+      return json({
+        folders: receipts
+          .filter((r) => r.plugin === name && data[r.name] !== undefined)
+          .map((r) => ({
+            workbench: r.name,
+            path: `/data/agents/${AGENT_ID}/app/data/${r.name}`,
+            ...data[r.name]!,
+            complete: true,
+          })),
+      });
+    }
     const pluginPath = /^\/api\/projects\/[^/]+\/agents\/([^/]+)\/plugins\/([^/]+)$/.exec(path);
     if (pluginPath !== null && method === "DELETE" && !options.older) {
       const key = installKey(request.machine, decodeURIComponent(pluginPath[1]!));
@@ -1147,7 +1171,17 @@ export function agentServer(
         key,
         (installs.get(key) ?? []).filter((n) => !removed.skills.includes(n)),
       );
-      return json({ removed, ...(failures.length > 0 ? { failed: failures } : {}) });
+      const keptData =
+        options.workbenchData === undefined || request.query.get("deleteData") === "1"
+          ? []
+          : removed.workbenches
+              .filter((id) => options.workbenchData![id] !== undefined)
+              .map((id) => ({ workbench: id, path: `/data/agents/${AGENT_ID}/app/data/${id}` }));
+      return json({
+        removed,
+        ...(failures.length > 0 ? { failed: failures } : {}),
+        ...(keptData.length > 0 ? { keptData } : {}),
+      });
     }
     if (path === `${AGENT_PATH}/workbenches/enabled` && method === "PUT" && !options.older) {
       allOn = (request.body as { enabled: boolean }).enabled;

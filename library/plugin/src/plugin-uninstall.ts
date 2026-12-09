@@ -10,9 +10,11 @@
  *   left the library takes no Skill with it (there is nothing to read the names from).
  *
  * Workbenches go first and through the workbench service, as a single removal does: the
- * instance is let go and the removal is recorded in the Agent State history. The rest is file
- * work in core. A part that fails is reported and the others are still removed; nothing is
- * rolled back. The caller invalidates the Agent's runtimes once, afterwards.
+ * instance is let go and the removal is recorded in the Agent State history. Their data folders
+ * stay (05 「插件库」, 2026-12-08: an uninstall must not take a finished run with it unasked) and
+ * are named in the answer; `deleteData` deletes them with the workbench. The rest is file work in
+ * core. A part that fails is reported and the others are still removed; nothing is rolled back.
+ * The caller invalidates the Agent's runtimes once, afterwards.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -29,6 +31,7 @@ import type { InstalledMcpServer } from "@prismshadow/penguin-core";
 import type { PluginUninstallResponse } from "./types.js";
 import type { PluginUninstallWorkbenches } from "./ports.js";
 import type { PluginLibrary } from "./library-module.js";
+import { keptDataOn } from "./plugin-data.js";
 
 export interface PluginUninstallDeps {
   root: string;
@@ -76,14 +79,17 @@ export async function pluginPartsOn(
 
 /**
  * Removes every part of plugin `name` from the Agent (see the file header), in order:
- * workbenches, MCP servers, the hook package, Skills. Null when the Agent has no part of it.
+ * workbenches, MCP servers, the hook package, Skills — keeping the workbenches' data folders
+ * unless `deleteData`. Null when the Agent has no part of it.
  */
 export async function uninstallAgentPlugin(
   deps: PluginUninstallDeps,
   projectId: string,
   agentId: string,
   name: string,
+  options: { deleteData?: boolean } = {},
 ): Promise<PluginUninstallResponse | null> {
+  const keepData = options.deleteData !== true;
   const removed: PluginUninstallResponse["removed"] = {
     skills: [],
     hooks: [],
@@ -112,7 +118,7 @@ export async function uninstallAgentPlugin(
   const held = await pluginPartsOn(deps, projectId, agentId, name);
   for (const id of held.workbenches) {
     const done = await attempt("workbench", [id], () =>
-      deps.workbenches.remove(projectId, agentId, id).then(
+      deps.workbenches.remove(projectId, agentId, id, { keepData }).then(
         () => true,
         (err: unknown) => {
           // Removed by someone else since the receipts were read: nothing left to do.
@@ -153,5 +159,12 @@ export async function uninstallAgentPlugin(
 
   const touched = Object.values(removed).some((parts) => parts.length > 0) || failed.length > 0;
   if (!touched) return null;
-  return failed.length > 0 ? { removed, failed } : { removed };
+  const keptData = keepData
+    ? await keptDataOn(deps.root, projectId, agentId, removed.workbenches)
+    : [];
+  return {
+    removed,
+    ...(failed.length > 0 ? { failed } : {}),
+    ...(keptData.length > 0 ? { keptData } : {}),
+  };
 }

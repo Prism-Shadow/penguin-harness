@@ -97,6 +97,10 @@ export interface AgentText {
     pluginRemoved(name: string, agentRef: string): string;
     /** After `plugin rm`: one part the server could not take off. */
     pluginRemoveFailed(kind: string, name: string, error: string): string;
+    /** `plugin rm --delete-data`. */
+    pluginDeleteDataOpt: string;
+    /** After `plugin rm`: a workbench's data folder left in place. */
+    pluginDataKept(workbench: string, path: string): string;
     /** `penguin agent export|import`: an Agent as a zip of its directory. */
     exportDesc: string;
     exportOut: string;
@@ -218,7 +222,7 @@ export const agentEn: AgentText = {
     pluginAddDesc:
       "Install library plugins on an agent, each named as `penguin plugin list` prints it (its npm package name) or by its plugin name; it works from the agent's next task",
     pluginRmDesc:
-      "Uninstall a plugin from an agent: its Skills, hook package, MCP servers and workbenches leave the agent (project owners only)",
+      "Uninstall a plugin from an agent: its Skills, hook package, MCP servers and workbenches leave the agent, the workbenches' data stays (project owners only)",
     pluginAdded: (names, agentRef) => `Installed ${names.join(", ")} on ${agentRef}.`,
     pluginModuleRequested: (plugin) =>
       `${plugin}: its server module waits for an administrator to enable it.`,
@@ -227,6 +231,10 @@ export const agentEn: AgentText = {
       `${plugin}: its server module did not start${reason === "" ? "." : `: ${reason}`}`,
     pluginRemoved: (name, agentRef) => `Uninstalled ${name} from ${agentRef}.`,
     pluginRemoveFailed: (kind, name, error) => `Could not remove ${kind} ${name}: ${error}`,
+    pluginDeleteDataOpt:
+      "Also delete the data its workbenches keep in the agent's folder (kept by default, for a later install to find)",
+    pluginDataKept: (workbench, path) =>
+      `Kept the data of workbench ${workbench} in ${path}; installing the plugin again finds it.`,
     exportDesc: "Export an agent as a zip of its directory (the vault never travels)",
     exportOut: "File to write (defaults to the server's name for it, <agent-id>-<yyyymmdd>.zip)",
     exportNoSkills: "Leave out the skills",
@@ -326,7 +334,7 @@ export const agentZh: AgentText = {
     pluginAddDesc:
       "把插件库中的插件安装到 Agent：插件名用 `penguin plugin list` 打印的名字（npm 包名）或插件名均可；从 Agent 的下一个任务起生效",
     pluginRmDesc:
-      "从 Agent 卸载插件：它的 Skill、钩子包、MCP Server 与 Workbench 离开该 Agent（仅 Project owner）",
+      "从 Agent 卸载插件：它的 Skill、钩子包、MCP Server 与 Workbench 离开该 Agent，Workbench 的数据保留（仅 Project owner）",
     pluginAdded: (names, agentRef) => `已把 ${names.join("、")} 安装到 ${agentRef}。`,
     pluginModuleRequested: (plugin) => `${plugin}：它的服务端模块等待管理员启用。`,
     pluginModuleBlocked: (plugin) => `${plugin}：管理员已停用它的服务端模块。`,
@@ -334,6 +342,10 @@ export const agentZh: AgentText = {
       `${plugin}：它的服务端模块没有启动${reason === "" ? "。" : `：${reason}`}`,
     pluginRemoved: (name, agentRef) => `已从 ${agentRef} 卸载 ${name}。`,
     pluginRemoveFailed: (kind, name, error) => `无法移除 ${kind} ${name}：${error}`,
+    pluginDeleteDataOpt:
+      "同时删除其工作台保存在 Agent 目录中的数据（默认保留，供以后重新安装时找回）",
+    pluginDataKept: (workbench, path) =>
+      `已保留工作台 ${workbench} 的数据：${path}；重新安装该插件即可找回。`,
     exportDesc: "将 Agent 导出为其目录的 zip（vault 从不进包）",
     exportOut: "写入的文件（缺省为服务端给出的名称 <agent-id>-<yyyymmdd>.zip）",
     exportNoSkills: "不带技能",

@@ -316,6 +316,8 @@ export type {
   PluginStatusSummary,
   PluginStatusVersion,
   PluginStatusCheck,
+  PluginDataFolder,
+  PluginDataResponse,
   PluginHolder,
   PluginHoldersResponse,
   PluginItem,

@@ -9,9 +9,11 @@
  *   edits included. The confirmation lists what it rewrites (`PluginUpdateParts`) and, where the
  *   plugin has stdio servers, the commands they run. For a copy newer than the library's the same
  *   reinstall is Use library version: its confirmation says so, and its parts read newer → older.
- * - Uninstall, the owner's: always asks — every part by name, and a workbench's data and versions
- *   going with it. One request takes the whole plugin; a part the server could not remove is named
- *   with why, and nothing left to remove counts as done.
+ * - Uninstall, the owner's: always asks — every part by name, and what stays: the workbenches'
+ *   data folders, by path and size, read from the Agent's server when the confirmation opens,
+ *   with one unticked box that deletes them too (`KeptPluginData`). A server older than that rule
+ *   deletes them anyway, and the confirmation says so. One request takes the whole plugin; a part
+ *   the server could not remove is named with why, and nothing left to remove counts as done.
  * - The server module of an installed plugin, any member's: at once — enabled, or asked of the
  *   administrator, by the rule an install applies (`askModuleOnAgent`). An install says in its
  *   toast what became of the module too.
@@ -21,11 +23,16 @@
  * A failed write is said in a toast (a machine older than the request needs an update) and its
  * dialog stays open; nothing is read again.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import type { PluginModuleStatus } from "@prismshadow/penguin-library-plugin/types";
+import type {
+  PluginDataFolder,
+  PluginModuleStatus,
+} from "@prismshadow/penguin-library-plugin/types";
 import { ConfirmModal, ICONS, toastSuccess } from "@prismshadow/penguin-ui";
 import {
+  ApiError,
+  api,
   toastInstall,
   S,
   localizedText,
@@ -33,6 +40,7 @@ import {
   toldFailure,
 } from "@prismshadow/penguin-web/internal";
 import {
+  KeptPluginData,
   PluginUpdateParts,
   StdioInstallBody,
   askModuleOnAgent,
@@ -107,6 +115,36 @@ export function useAgentPluginActions({
     entry: AgentPluginGroup;
     verb: "install" | "update" | "uninstall";
   } | null>(null);
+  /**
+   * The uninstall confirmation's data folders, read when it opens: null while on the way, "legacy"
+   * for a server whose uninstall deletes them anyway. `deleteData` is its box, unticked each time.
+   */
+  const [keptData, setKeptData] = useState<readonly PluginDataFolder[] | "legacy" | null>(null);
+  const [deleteData, setDeleteData] = useState(false);
+  const uninstalling = pending?.verb === "uninstall" ? pending.entry : null;
+  useEffect(() => {
+    setKeptData(null);
+    setDeleteData(false);
+    if (uninstalling === null) return;
+    if (uninstalling.parts.workbenches.length === 0) {
+      setKeptData([]);
+      return;
+    }
+    let live = true;
+    api
+      .getAgentPluginData(target.projectId, target.agentId, uninstalling.name, target.machineId)
+      .then(
+        (res) => live && setKeptData(res.folders),
+        // A 404 is a server without the route (a machine's may carry another code, or none),
+        // whose uninstall keeps nothing; any other failure leaves the default (keep) unmeasured,
+        // which the box then cannot offer to delete.
+        (e: unknown) =>
+          live && setKeptData(e instanceof ApiError && e.status === 404 ? "legacy" : []),
+      );
+    return () => {
+      live = false;
+    };
+  }, [uninstalling, target.projectId, target.agentId, target.machineId]);
 
   /** Install or update: the library's copy written onto the Agent, which puts a missing part back too. */
   const runInstall = async (entry: AgentPluginGroup, verb: "install" | "update") => {
@@ -132,7 +170,7 @@ export function useAgentPluginActions({
     const title = agentPluginTitle(entry, locale);
     setRunning(entry.name);
     try {
-      const outcome = await uninstallFromAgent(target, entry.name, entry.plugin);
+      const outcome = await uninstallFromAgent(target, entry.name, entry.plugin, deleteData);
       if (outcome.kind === "removed" && outcome.failed.length > 0) {
         const named = outcome.failed.map((f) => S.agentPlugins.failedPart(f.name, f.error));
         toastFailure(
@@ -143,7 +181,10 @@ export function useAgentPluginActions({
           }),
         );
       } else {
-        toastSuccess(`${S.plugins.uninstalledToast(title, agentName)}${S.agent.takesEffectSuffix}`);
+        const kept = outcome.kind === "removed" && outcome.keptData.length > 0;
+        toastSuccess(
+          `${S.plugins.uninstalledToast(title, agentName)}${S.agent.takesEffectSuffix}${kept ? S.agentPlugins.keptDataToast : ""}`,
+        );
       }
       setPending(null);
       await onChanged();
@@ -286,7 +327,15 @@ export function useAgentPluginActions({
                 <li key={line}>{line}</li>
               ))}
             </ul>
-            {entry.parts.workbenches.length > 0 && <p>{S.agentPlugins.uninstallWorkbenchData}</p>}
+            {entry.parts.workbenches.length > 0 && (
+              <KeptPluginData
+                folders={keptData === "legacy" ? [] : keptData}
+                legacy={keptData === "legacy"}
+                deleteData={deleteData}
+                onDeleteData={setDeleteData}
+                disabled={busy}
+              />
+            )}
           </div>
         </ConfirmModal>
       )}

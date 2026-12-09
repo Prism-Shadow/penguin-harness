@@ -292,10 +292,10 @@ penguin agent import ./ported/my_agent
 
 ```bash
 penguin agent plugin add <plugin...> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
-penguin agent plugin rm <plugin> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
+penguin agent plugin rm <plugin> --agent-id <id> [--delete-data] [--project-id <id>] [--json] [--server <url>]
 ```
 
-`add` installs plugins from the server's plugin library on an agent, as **Install on Agent** does on the **Plugins** page: each plugin's Skills, hook package, MCP servers and workbenches are copied onto the agent, all of them or none — an unknown name, or an MCP server name the agent already has from elsewhere, refuses the whole request. Name a plugin as `penguin plugin list` prints it (its npm package name, such as `@acme/penguin-notes`) or by its plugin name (`penguin-notes`). The plugin works from the agent's next task; when its server module now waits for an administrator, the command says so. `rm` uninstalls a plugin from the agent, which only a project owner may do. The plugin must already be in the library: `penguin plugin install` puts it there.
+`add` installs plugins from the server's plugin library on an agent, as **Install on Agent** does on the **Plugins** page: each plugin's Skills, hook package, MCP servers and workbenches are copied onto the agent, all of them or none — an unknown name, or an MCP server name the agent already has from elsewhere, refuses the whole request. Name a plugin as `penguin plugin list` prints it (its npm package name, such as `@acme/penguin-notes`) or by its plugin name (`penguin-notes`). The plugin works from the agent's next task; when its server module now waits for an administrator, the command says so. `rm` uninstalls a plugin from the agent, which only a project owner may do. Its workbenches' data stays in the agent's folder (`app/data/<workbench>`), and the command prints where; installing the plugin again finds it. Add `--delete-data` to delete that data too. The plugin must already be in the library: `penguin plugin install` puts it there.
 
 ```bash
 penguin plugin install ./acme-penguin-notes-1.2.0.tgz

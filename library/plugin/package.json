@@ -253,6 +253,7 @@
     "./web/plugin-groups": "./src/web/plugin-groups.ts",
     "./web/plugin-import-modal": "./src/web/plugin-import-modal.tsx",
     "./web/plugin-import-prompt": "./src/web/plugin-import-prompt.ts",
+    "./web/plugin-kept-data": "./src/web/plugin-kept-data.tsx",
     "./web/plugin-market": "./src/web/plugin-market.ts",
     "./web/plugin-marks": "./src/web/plugin-marks.tsx",
     "./web/plugin-mcp": "./src/web/plugin-mcp.tsx",

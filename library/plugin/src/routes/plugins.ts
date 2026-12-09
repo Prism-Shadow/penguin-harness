@@ -69,6 +69,7 @@ import type {
   AgentMcpServersResponse,
   AgentPluginsInstallResponse,
   PluginUninstallResponse,
+  PluginDataResponse,
   PluginFilesResponse,
   PluginIndexEntry,
   PluginIndexResponse,
@@ -103,7 +104,8 @@ import { installedPackageDir, prefixDependencies } from "../install.js";
 import { pluginArchiveResponse, unscopedName, zipPluginPackage } from "../plugin-archive.js";
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import type { PluginLibrary } from "../library-module.js";
-import { uninstallAgentPlugin } from "../plugin-uninstall.js";
+import { pluginPartsOn, uninstallAgentPlugin } from "../plugin-uninstall.js";
+import { pluginDataOn } from "../plugin-data.js";
 import type {
   PluginAgentConfig,
   PluginProcessConfig,
@@ -326,20 +328,49 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     );
   });
 
-  // Owner only, unlike an install: it takes the plugin's workbenches with their data and
-  // history, which is the owner's call like deleting the Agent.
-  app.delete("/:name", async (c) => {
-    const projectId = requireValidId(c, "projectId");
-    const agentId = requireValidId(c, "agentId");
-    deps.access.requireProjectOwner(c.var.user.userId, projectId);
-    // The plugin's name, or the npm package name the library knows it by (`@scope/name`, sent
-    // with its slash encoded): either is the one plugin. What is left must be a plugin name, the
-    // id its parts are kept under.
+  /**
+   * The plugin's name, or the npm package name the library knows it by (`@scope/name`, sent with
+   * its slash encoded): either is the one plugin. What is left must be a plugin name, the id its
+   * parts are kept under.
+   */
+  const pluginNameOf = (c: Parameters<typeof pathParam>[0]): string => {
     const ref = pathParam(c, "name");
     const name = findLibraryPlugin(deps.library, ref)?.name ?? ref;
     if (!isValidId(name)) {
       throw new HttpError(404, "not_found", "Resource does not exist or you do not have access.");
     }
+    return name;
+  };
+
+  // The data the plugin's workbenches keep on the Agent, measured for the uninstall confirm,
+  // which keeps it unless asked to delete it.
+  app.get("/:name/data", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    const agentId = requireValidId(c, "agentId");
+    deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    const name = pluginNameOf(c);
+    await deps.agentConfigService.requireExists(projectId, agentId);
+    const root = deps.config.root;
+    await migrateWorkbenches(agentDir(root, projectId, agentId));
+    const { workbenches } = await pluginPartsOn(
+      { root, library: deps.library },
+      projectId,
+      agentId,
+      name,
+    );
+    return c.json({
+      folders: await pluginDataOn(root, projectId, agentId, workbenches),
+    } satisfies PluginDataResponse);
+  });
+
+  // Owner only, unlike an install: it takes the plugin's workbenches with their history — and,
+  // with `?deleteData=1`, their data — which is the owner's call like deleting the Agent.
+  app.delete("/:name", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    const agentId = requireValidId(c, "agentId");
+    deps.access.requireProjectOwner(c.var.user.userId, projectId);
+    const name = pluginNameOf(c);
+    const deleteData = c.req.query("deleteData") === "1";
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
     // Workbenches in the layout before Agent State are found where they move to.
@@ -349,6 +380,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
       projectId,
       agentId,
       name,
+      { deleteData },
     );
     if (result === null) {
       throw new HttpError(

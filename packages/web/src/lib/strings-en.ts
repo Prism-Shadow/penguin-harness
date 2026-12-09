@@ -3480,8 +3480,15 @@ export const en: Strings = {
         agents === 0
           ? `${name} will be uninstalled from the server. No Agent has it.`
           : `${name} will be uninstalled from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
+      /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies:
         "Their copies are deleted, local edits included, and so are the workbenches' data and history.",
+      uninstallCopiesKeep:
+        "Their copies are deleted, local edits included, and so is the workbenches' history.",
+      /** What the server uninstall keeps: the workbenches' data, in each Agent's folder. */
+      uninstallKeptData: (agents: number, size: string) =>
+        `The workbenches' data stays in each Agent's folder, under app/data/: ${size}, on ${agents} ${agents === 1 ? "Agent" : "Agents"}. Installing the plugin again finds it.`,
+      uninstallDeleteData: (size: string) => `Also delete the workbenches' data (${size})`,
       holdersLoading: "Looking for the Agents that have it…",
       moreAgents: (n: number) => `${n} more ${n === 1 ? "Agent" : "Agents"}`,
       sharedRefused: (projects: string) =>
@@ -3705,7 +3712,8 @@ export const en: Strings = {
     detailDescription: "About",
     detailFiles: "Files",
     detailSkills: "Skills",
-    uninstallWorkbenchRecords: "Its workbenches and saved records will also be deleted.",
+    uninstallWorkbenchRecords:
+      "Its workbenches go too; their data stays in the agent's folder, where installing the plugin again finds it.",
     detailHooks: "Hooks",
     detailMcpServers: "MCP servers",
     /** The detail dialog's links to the package's homepage and repository: their names and hover hints. */
@@ -3942,8 +3950,21 @@ export const en: Strings = {
     partWorkbench: (name: string) => `Workbench: ${name}`,
     uninstallBody: (plugin: string, agent: string) =>
       `These parts of ${plugin} will be deleted from ${agent}, local edits included:`,
+    /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
     uninstallWorkbenchData:
       "A workbench's data and versions are deleted with it. To stop using one for now, turn its switch off instead.",
+    /** The uninstall confirm's account of the workbench data it leaves in place. */
+    keptDataTitle: "These stay on the agent:",
+    keptDataLine: (workbench: string, path: string, size: string) =>
+      `${workbench}'s data in ${path} (${size})`,
+    keptDataNote: "Installing the plugin again finds its data. A workbench's versions go with it.",
+    deleteDataOption: (size: string) => `Also delete its data (${size})`,
+    dataMeasuring: "Measuring its workbench data…",
+    /** A data folder's contents; `complete` false when the count stopped early (at least that much). */
+    dataSize: (files: number, bytes: string, complete: boolean) =>
+      `${complete ? "" : "at least "}${files} ${files === 1 ? "file" : "files"}, ${bytes}`,
+    /** After an uninstall that left workbench data in place. */
+    keptDataToast: "; its workbench data stays",
     /** A part the server could not remove, and why; the rest were removed. */
     failedPart: (name: string, error: string) => `${name} (${error})`,
     uninstallPartly: (plugin: string, failed: string) =>
