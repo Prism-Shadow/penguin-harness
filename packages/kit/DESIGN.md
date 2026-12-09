@@ -46,6 +46,8 @@ Rules:
 - Neutrals are always tinted toward hue 250–258. A pure grey (`oklch(x 0 0)`) is a bug.
 - Primary actions are ink. There is one primary action per view.
 - Status colors appear on an icon, a small badge or a thin bar, never as a large tinted panel unless it is an alert.
+- A code well (CodeBlock, Diff, LogView, CodeEditor, HtmlPreview) has the hairline `border`, and CodeBlock the `code` fill. The `input` edge belongs to fields; on a code well it makes read-only text look editable.
+- No status stripe on a rounded card's leading edge: it bends round the corners as an ornament. A waiting or failed block tints its hairline instead (`warning/50`, `destructive/50`) and keeps its icon.
 - A status alert keeps the card surface and ink text; only its icon takes the status hue. A status badge is a 12% tint with its text mixed 30% toward ink, which keeps it above 4.5:1 in both modes.
 - Status text straight on its own 10% tint (`text-success` on `bg-success/10`) is below 4.5:1 in light for success, info, brand-ink and warning; mix the text toward ink as the badge does. `muted-foreground` stays above 4.5:1 on `highlight`, the deepest row fill it sits on. A destructive control's hover deepens the fill, so its text steps 20% toward ink.
 - Warning (orange, hue 52) and brand gold (hue 82) must not appear side by side at the same size.

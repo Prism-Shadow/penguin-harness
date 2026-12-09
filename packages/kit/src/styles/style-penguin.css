@@ -1847,9 +1847,9 @@
   }
 
   .pk-code-block-variant-destructive {
-    /* Status on a thin bar only (DESIGN.md §Color): the output keeps the code surface and ink
-       text, and a 2px destructive bar on the leading edge marks it as failed. */
-    @apply border border-input text-foreground dark:bg-input-fill/30 shadow-[inset_2px_0_0_0_var(--destructive)] rtl:shadow-[inset_-2px_0_0_0_var(--destructive)];
+    /* Status on a line only (DESIGN.md §Color): the output keeps the code surface and ink text,
+       and a destructive-tinted hairline marks it as failed. No side stripe (principle 3). */
+    @apply border border-destructive/50 bg-code text-foreground;
   }
 
   .pk-code-block-header {
@@ -2496,9 +2496,10 @@
 
   /* MARK: Confirmation */
   .pk-confirmation {
-    /* Status on a thin bar only (DESIGN.md §Color): the block keeps the card surface and ink
-       text, and a 2px warning bar on the leading edge marks it as waiting on the person. */
-    @apply gap-3 rounded-xl border bg-card p-3 text-sm text-card-foreground data-requested:shadow-[inset_2px_0_0_0_var(--warning)] rtl:data-requested:shadow-[inset_-2px_0_0_0_var(--warning)];
+    /* Status on a line and an icon only (DESIGN.md §Color): the block keeps the card surface and
+       ink text; a warning-tinted hairline and the shield icon mark it as waiting on the person.
+       No side stripe: it would bend round the corners as an ornament (principle 3). */
+    @apply gap-3 rounded-xl border bg-card p-3 text-sm text-card-foreground data-requested:border-warning/50;
   }
 
   .pk-confirmation:not([data-requested]) {
