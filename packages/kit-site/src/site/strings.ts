@@ -47,7 +47,7 @@ const en = {
   heroLead: "React components with the shadcn/ui API, built on Base UI.",
   notFound: {
     title: "Page not found",
-    body: "Check the address, or press ⌘K to search the docs.",
+    body: "Check the address, or search the docs from the header.",
     docs: "Go to docs",
     components: "Browse components",
   },
@@ -103,7 +103,7 @@ const zh: Strings = {
   heroLead: "沿用 shadcn/ui API 的 React 组件，基于 Base UI。",
   notFound: {
     title: "找不到这个页面",
-    body: "检查一下地址，或按 ⌘K 搜索文档。",
+    body: "检查一下地址，或从页头搜索文档。",
     docs: "前往文档",
     components: "浏览组件",
   },
