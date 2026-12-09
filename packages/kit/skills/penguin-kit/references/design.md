@@ -51,10 +51,11 @@ Rules:
 
 - Syntax colors reach code through `penguinCodeTheme`, a Shiki `ThemeRegistration` whose colors are these variables, so one theme serves light and dark and follows a theme that redefines the tokens. CodeBlock (through `highlightCode` / `useHighlightedCode`) uses it; pass it to your own Shiki highlighter (`themes: [penguinCodeTheme]`) to highlight code elsewhere in the same colors. To recolor code, override the `--code-*` variables, not the theme.
 - Neutrals are achromatic (chroma 0 to 0.005). A blue or navy cast on a neutral is a bug.
-- Primary actions are `primary`. There is one primary action per view. That one action may take the brand color instead, if the view wants a brand accent at all.
+- Primary actions are `primary`. There is one primary action per view. That one action may take the brand color instead, if the view wants a brand accent at all. A specimen on a docs page (a demo stage, a do/don’t frame) is its own view: the rule holds inside each specimen, not across the page.
 - Status color appears only where it carries meaning: an icon, a dot or a word. Never a stripe, a colored outline round a card, an underline or a large tinted panel (an alert keeps the card surface too).
 - CodeBlock is AI Elements' well: the `code` fill, no border, a 1px ring of `foreground` at 5%, 16px padding. The other code wells (Diff, LogView, CodeEditor, HtmlPreview) have the hairline `border`. A destructive or waiting block keeps that neutral edge; only its icon takes the status hue.
-- A status alert keeps the card surface and ink text; only its icon takes the status hue. The default alert's icon is ink, not a status color. A status badge is a 12% tint with its text mixed 30% toward ink, which keeps it above 4.5:1 in both modes.
+- A docs demo stage and a do/don’t frame are the page’s own inset, not a card: `muted` at 40% with the hairline, so the specimen’s own cards stand out on it: in light by their white fill, in dark (where `card` and the frame are close) by their ring. `surface` (`code` aliases it) is the fill of code wells and other recessed areas inside a component.
+- A status alert keeps the card surface and ink text; only its icon takes the status hue. A banner (AlertBanner) is the same rule across a row: the muted surface for every variant, ink text, the hue on its icon only. The default alert's icon is ink, not a status color. A status badge is a 12% tint with its text mixed 30% toward ink, which keeps it above 4.5:1 in both modes.
 - **Mix status colors toward ink in oklab, never oklch.** `color-mix(in oklch, …)` interpolates hue the short way round the wheel, and ink's hue (or a neutral's undefined hue) is far from the status hue, so the mix swings: warning toward ink in oklch came out pink (hue 5.8) and destructive magenta. In oklab the mix stays on the line between the two colors. The same holds for any `color-mix` in the kit.
 - Status text straight on its own 10% tint (`text-success` on `bg-success/10`) is below 4.5:1 in light for success, info, brand-ink and warning; mix the text toward ink as the badge does. A destructive control's hover deepens the fill, so its text steps 20% toward ink.
 - Warning (orange, hue 52) and brand gold (hue 82) must not appear side by side at the same size.
@@ -75,6 +76,7 @@ Rules:
 | Caption | Geist | 12 / 1.35 | 400 |
 | Code | Geist Mono | 12.5–13 / 1.6 | 400 |
 
+- A command, path or rule inside UI text (a tool title, a hint, a status line) is set in the code face: Run `npm test`, not Run npm test.
 - The faces are Geist and Geist Mono, the pair ui.shadcn.com uses, so the kit reads like the shadcn/ui it stands in for. A page heading is told apart by weight, size and tracking, as there: semibold, and from 20px up `tracking-tight` (`tracking-tighter` on a 48px display line). Component headings (card, dialog, sheet, empty state, alert) are medium (500), not semibold, as in shadcn/ui. Body text is never tracked.
 - Chinese falls back to the platform UI face (PingFang SC, HarmonyOS Sans, MiSans, Microsoft YaHei UI). `text-autospace` adds the CJK–Latin gap; nobody types spaces by hand. On a Chinese page the ellipsis, em dash and curly quotes also come from that face (a `unicode-range` alias that leads the stack under `:lang(zh)`): Geist would draw "……" as six small Latin dots. Under `:lang(zh)` the `--tracking-tight`/`--tracking-tighter` values are 0, so a tracked heading class never squeezes Chinese; an element marked `lang="en"` inside a Chinese page gets the Latin stack and the Latin tracking back.
 - The font is set in one place: `--font-sans-latin` holds the Latin stack (with the CJK faces behind it), `--font-sans` is that stack on an English page and `"PK CJK Punctuation", var(--font-sans-latin)` on a Chinese one, and `--font-mono` is the code face. An app changes its face by overriding `--font-sans-latin`, which carries to both languages; overriding `--font-sans` alone does not reach Chinese pages (`:root:lang(zh)` outranks `:root`).
@@ -95,6 +97,8 @@ Rules:
 | Card, dialog, alert dialog | `radius-xl` (14px) |
 | Toast | `radius-2xl` (18px, as shadcn/ui's) |
 | Side drawer, which floats 8px in from the edge | 24px (`--radius` × 2.4, as shadcn/ui's) |
+| Docs demo stage (a hero, a preview) | `radius-2xl` |
+| Do/don’t frame on a docs page | `radius-xl` |
 | Code well (CodeBlock; the docs site's code) | `radius-2xl` (18px); `radius-xl` nested in a tool or an approval |
 | Badge, avatar, switch, slider thumb | full (pill) |
 | Chips and actions inside a conversation: suggestion, approval, replay; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
@@ -118,13 +122,14 @@ In dark mode, elevation is mostly the ring; the shadow only separates.
 
 A submenu sits one level above its menu, so in dark its surface steps 5% further toward white than the menu it opens from.
 
-Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token, black at 10% in both modes, with `backdrop-blur-xs` where the browser supports it: the page behind stays legible but out of focus, as on ui.shadcn.com. Menus and popovers are opaque; frosted glass is not used on them.
+Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token, black at 10% in both modes, with `backdrop-blur-xs` where the browser supports it: the page behind stays legible but out of focus, as on ui.shadcn.com. A scaled-down picture of a modal on a docs or pattern page (no blur, a few hundred pixels wide) darkens its scrim to black at 25% in light and 65% in dark (a sheet’s picture, whose point is the page beside it, keeps the token in light and darkens to 45% in dark), or the veil vanishes and the picture stops showing that the page is blocked; a live demo keeps the token. Such a picture keeps every other token role (a code well has the `code` fill and its ring, a sheet floats in from the edge, a control keeps its radius role) and only scales sizes, radii and type in proportion. Menus and popovers are opaque; frosted glass is not used on them.
 
 ## Density and spacing
 
 - Spacing scale is Tailwind's 4px grid. Card padding is 16px (12px for `size="sm"`); a dialog's padding is 16px; the gap between related controls is 8px.
 - Control heights are 24 (`xs`), 28 (`sm`), 32 (default) and 36 (`lg`).
 - List rows are 32–40px. Menus use 28px items. Sidebar menu rows sit 4px apart. An Item is padded 10px by 12px, with a 10px gap.
+- A docs stage with a state switcher keeps the height of its tallest state and centres the state it shows in it, as shadcn/ui’s previews do. The switcher sits at the top of the stage, so a switch moves nothing on the page.
 
 ## Long content
 
@@ -146,6 +151,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 - **Counts are compact.** SidebarMenuBadge holds up to three characters; pass `99+` or `1.2k`. PaginationLink and AvatarGroupCount grow for long numbers.
 - **Tables keep one-line cells** (shadcn) and scroll sideways inside their container. A free-text column opts into wrapping with `whitespace-normal` and a minimum width; an identifier column uses `max-w-* truncate` with a `title`.
 - An ItemGroup with ItemSeparators is a ruled list: no gap and no separator margin, the rows' padding spaces them.
+- A short Chinese status, error or description line (a FieldError, a blocked or allowed outcome, a confirmation description) must not split a word at a line end (未询/问你). Give it `break-keep`, so it wraps only at spaces and punctuation, or reword it so the break falls at a comma.
 
 ## Focus and state
 
@@ -155,7 +161,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
   Where an offset ring would be clipped or would run into a neighbour (a tab inside its TabsList, a link inside a NavigationMenu panel), the same 2px ring is drawn inset. A text link in a trail (BreadcrumbLink) has no offset either: it carries a 4px pad, cancelled by a negative margin, and the ring sits on the pad, clear of the neighbouring glyphs. A link inside running text (prose, a paragraph, a typography demo) takes no ring at all: an offset ring paints over the glyphs of the lines above and below, and a box ring breaks apart where the link wraps. Its focus is the underline turning glacier and 2px thick (`focus-visible:decoration-ring focus-visible:decoration-2`) over a 15% glacier tint (`focus-visible:bg-ring/15`, `rounded-xs`); the underline carries the 3:1 contrast, the tint makes it findable at a glance. Links that stand alone (a nav item, a button-like link, a card link) keep the ring. A scroll container that is a tab stop while it overflows (table, attachment row, scroll area) draws it as an inset 2px outline, which its content's fills cannot cover. Its edge fade (`scroll-fade-x`/`-y`) would fade that outline too, so while focused the fade mask leaves the outer 2px band opaque (`--scroll-fade-ring`) and the ring stays whole at the edge it can scroll toward.
 - A dialog or sheet opens with focus on its first control outside the footer and outside its own navigation (a settings dialog's section list), passing over a scroll region made tabbable for the keyboard; else on its close button, else (an alert dialog whose controls are all in its footer) on the popup itself, which draws no ring; never on a footer action, where Enter right after opening would confirm. A dialog shown open on load (a block, a preview) passes `initialFocus` its own popup, so no ring appears before anyone has touched the page.
 - A popover that holds a Calendar (a date picker) opens with focus on the calendar's selected day, else today, so the arrow keys move through the grid at once (APG date picker). Any other popover keeps Base UI's default, its first tabbable element. A caller's `initialFocus` wins in both cases.
-- Invalid is a destructive border at rest, with no halo. The ring turns destructive only while the invalid control has focus.
+- Invalid is a destructive border at rest, with no halo. In a Field, the control's edge and the FieldError text carry the status; the label and the typed value stay ink (shadcn/ui also turns the label red; we don't, because status color goes on a word, not on everything near it). The ring turns destructive only while the invalid control has focus.
 - Hover changes the fill one step. It never moves anything.
 - Controls (buttons, tabs, menu items, options, rows) keep the arrow cursor; only a link that navigates takes the hand. The hover fill is the signal, so `cursor-pointer` is not added to a control.
 - A pressed Toggle or ToggleGroup item takes the `accent` fill with ink text; hovering an unpressed one takes the `muted` fill with `muted-foreground` text, so on and hovered differ by their text in both modes. A slider thumb is white in both modes (shadcn/ui) with a `control-edge` edge at rest; glacier appears on it only as the focus ring.
@@ -269,7 +275,8 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 
 ## Voice
 
-- Plain verbs and sentence case: "Allow once", "允许一次".
+- English UI copy and prose use typographic quotes and apostrophes (“Refactor auth”, don’t); straight marks only in code.
+- Plain verbs and sentence case: "Allow once", "仅本次允许" (glossary: allow). A confirm button under a scope choice is a bare "Allow" / "允许"; the choice names the scope. Site chrome too: "Copy page", "On this page".
 - An action keeps its name through the flow: the "Archive" button leads to an "Archived" toast.
 - Errors say what happened and what to do, without apologizing.
 - Chinese uses full-width punctuation with no spaces around it, and half-width digits.
@@ -292,9 +299,9 @@ Secondary text is every subtitle, description, lead, hint, info popover, tooltip
 | **R10** A switch's description gives the consequence, not the state the switch already shows. | **Read files in the project** [on] / "Always allowed."<br>**读取项目内文件** [开] /「始终允许。」 | **Install dependencies** [off] / "Asks every time when off."<br>**安装依赖** [关] /「关闭时每次都会询问。」 |
 | **R11** If a title needs a description to make sense, rename the title. | **Permissions** / "What agents may do without asking."<br>**权限** /「Agent 不用问就能做的事。」 | **Allowed without asking**, no description<br>**无需询问即可执行**，不加描述 |
 | **R12** Demos and blocks are product copy, because agents copy them. Placeholder copy ported from upstream is replaced or deleted. | **Settings** / "Manage your account preferences and options. Customize your experience…"<br>**设置** /「管理账户偏好和选项，按需定制你的使用体验。」 | **Notifications** / "Muted until 9:00"<br>**通知** /「9:00 前静音」 |
+| **R13** A page for people is not a spec. A docs or pattern page shows the thing first, keeps at most five rules on screen (one sentence each, each visible in an example), and no paragraph runs past three sentences. The full rule list, the copy table and the event tables go to the agent's `.md`; a Chinese page shows Chinese only, except component names, which are API and stay English (pair them with the Chinese word the page uses: 弹出层 Popover). A page title is a name that fits the sidebar on one line (12 Chinese characters, 28 English), with the list of what it covers moved to the description. | 15 numbered behaviour rules and a Moment / en / zh table on the page; **选择承载界面：内联、弹出层、侧边面板、对话框、页面** | A hero of the pattern, three one-line rules under it, the full list in the `.md`; **承载界面** / "Open things where they cover the least of the page." |
 
-| **R13** A page for people is not a spec. A docs or pattern page shows the thing first, keeps at most five rules on screen (one sentence each, each visible in an example), and no paragraph runs past three sentences. The full rule list, the copy table and the event tables go to the agent's `.md`; a Chinese page shows Chinese only. A page title is a name that fits the sidebar on one line (12 Chinese characters, 28 English), with the list of what it covers moved to the description. | 15 numbered behaviour rules and a Moment / en / zh table on the page; **选择承载界面：内联、弹出层、侧边面板、对话框、页面** | A hero of the pattern, three one-line rules under it, the full list in the `.md`; **承载界面** / "Inline, popover, sheet, dialog or page." |
-Budgets: a card or section description and a lead, one sentence and 90 characters (45 in Chinese); a field hint, 80 (40); an empty-state body, one sentence and 90 (45); a tooltip, one sentence and 60 (30); an info popover, two sentences and 160 (80). A description on most cards of a screen, or the same description on sibling cards, means the descriptions are filler. `packages/kit-site/scripts/check-copy.mjs` checks the kit and the site against these rules. A tooltip, `title` or `aria-label` equal to the visible text fails it, so does a description that opens as R2 forbids, and so does a page that breaks R13 (a list over five items, a paragraph over three sentences, a copy table, a title over the sidebar width); the rest are warnings.
+Budgets: a card or section description and a lead, one sentence and 90 characters (45 in Chinese); a field hint, 80 (40); an empty-state body, one sentence and 90 (45); a tooltip, one sentence and 60 (30); an info popover, two sentences and 160 (80). A description on most cards of a screen, or the same description on sibling cards, means the descriptions are filler; an index whose cards each list what their page covers (R13) is the exception. `packages/kit-site/scripts/check-copy.mjs` checks the kit and the site against these rules. A tooltip, `title` or `aria-label` equal to the visible text fails it, so does a description that opens as R2 forbids, and so does a page that breaks R13 (a list over five items, a paragraph over three sentences, a copy table, a title over the sidebar width); the rest are warnings.
 
 ## Things that are wrong here
 

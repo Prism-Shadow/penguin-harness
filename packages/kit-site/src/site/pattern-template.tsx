@@ -1,84 +1,138 @@
 import * as React from "react"
-import { CheckIcon, CircleCheckIcon, CircleXIcon, XIcon } from "lucide-react"
-import { cn } from "@prismshadow/penguin-kit"
+import { ChevronRightIcon, CircleCheckIcon, CircleXIcon } from "lucide-react"
+import { Button, cn, Collapsible, CollapsibleContent, CollapsibleTrigger } from "@prismshadow/penguin-kit"
 
-import { ComponentPreview } from "./component-preview"
-import { usePrefs } from "./prefs"
+import { CodeView } from "./code"
+import { ExampleView } from "./component-preview"
+import { ExampleArt, hasArt, HeroArt } from "./pattern-art"
+import { htmlLang, usePrefs } from "./prefs"
+import { loadExampleSource } from "./registry"
 import { strings } from "./strings"
 
 /**
- * The MDX parts of a pattern page (src/content/patterns, documented on /patterns/how-to-use-patterns).
- * Each one wraps ordinary Markdown, so the page's `.md` variant (scripts/lib/agent-docs.mjs) keeps
- * the same text and its links are checked like any other link:
+ * The MDX parts of a pattern page (src/content/patterns). A page for people shows the pattern
+ * first and keeps the words short (DESIGN.md §Voice R13); the full rules live in
+ * src/content/patterns/agent/<slug>.md, which the page's Markdown variant appends.
  *
- *   <WhenToUse>              the "Use when / Don't use when" pair under the summary
- *     <Use>- …</Use>
- *     <DontUse>- …</DontUse>
- *   </WhenToUse>
- *   <ComponentsUsed>- [Name](/docs/components/x): what it does here</ComponentsUsed>
- *   <DoDont>                 live examples, each a ComponentPreview with View Code
- *     <Do example="pattern-x-do">caption</Do>
- *     <Dont example="pattern-x-dont">caption</Dont>
+ *   <Hero name="tool-approval" />   the whole pattern, rendered at load (src/site/pattern-art.tsx)
+ *   <Anatomy>1. …</Anatomy>          what the hero's numbered pins point at, at most five
+ *   ## Guidelines
+ *   <Guidelines>- …</Guidelines>     at most five rules, one sentence each
+ *   ## Do and don't
+ *   <DoDont>                         pairs, side by side from sm, each a static picture
+ *     <Do art="surface-filter-popover">caption</Do>             a picture from pattern-art.tsx
+ *     <Dont example="pattern-approval-summary">caption</Dont>   or a demo under src/examples
  *   </DoDont>
+ *   ## Related                       a list of links
+ *   ## Code
+ *   <PatternCode example="pattern-approval-flow" />   one collapsed source
+ *
+ * Each part wraps ordinary Markdown, so the `.md` variant (scripts/lib/agent-docs.mjs) keeps the
+ * text and its links are checked like any other link.
  */
 
-export function WhenToUse({ children }: { children?: React.ReactNode }) {
-  return <div className="kit-when my-6 grid gap-3 sm:grid-cols-2">{children}</div>
-}
-
-function WhenColumn({ kind, children }: { kind: "use" | "dont"; children?: React.ReactNode }) {
+export function Hero({ name }: { name: string }) {
   const { lang } = usePrefs()
-  const t = strings[lang]
-  const Icon = kind === "use" ? CheckIcon : XIcon
   return (
-    <section className="kit-when-column rounded-xl border p-4" data-kind={kind}>
-      <h3 className="flex items-center gap-2 text-sm font-medium">
-        <Icon aria-hidden className={cn("size-4", kind === "use" ? "text-success" : "text-destructive")} />
-        {kind === "use" ? t.patternUse : t.patternDontUse}
-      </h3>
-      <div className="kit-when-body mt-2 text-sm">{children}</div>
-    </section>
+    <figure
+      lang={htmlLang(lang)}
+      className="kit-pattern-hero bg-muted/40 my-6 flex min-h-64 w-full items-center justify-center overflow-hidden rounded-2xl border px-4 py-8 sm:px-10 sm:py-10"
+      data-hero={name}
+    >
+      <HeroArt name={name} />
+    </figure>
   )
 }
 
-export const Use = ({ children }: { children?: React.ReactNode }) => <WhenColumn kind="use">{children}</WhenColumn>
-export const DontUse = ({ children }: { children?: React.ReactNode }) => <WhenColumn kind="dont">{children}</WhenColumn>
+/** The legend of the hero's numbered pins: a numbered list, under an optional title naming the
+ *  state the pins are drawn in (a hero with a state switcher). */
+export function Anatomy({ title, children }: { title?: string; children?: React.ReactNode }) {
+  return (
+    <div className="kit-anatomy -mt-2 mb-10">
+      {title ? <p className="text-muted-foreground mb-2 text-sm">{title}</p> : null}
+      {children}
+    </div>
+  )
+}
 
-/** The kit components a pattern is built from: a list of links to their pages. */
-export function ComponentsUsed({ children }: { children?: React.ReactNode }) {
-  return <div className="kit-components-used my-6">{children}</div>
+/** The page's rules: at most five, one sentence each. */
+export function Guidelines({ children }: { children?: React.ReactNode }) {
+  return <div className="kit-guidelines my-4">{children}</div>
 }
 
 export function DoDont({ children }: { children?: React.ReactNode }) {
-  return <div className="kit-dodont my-6 flex flex-col gap-8">{children}</div>
+  return <div className="kit-dodont my-6 grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2">{children}</div>
 }
 
 function Example({
   kind,
   example,
-  align,
+  art,
   children,
 }: {
   kind: "do" | "dont"
-  /** The demo under src/examples, rendered live with View Code. */
-  example: string
-  align?: "center" | "start" | "end"
+  /** A demo under src/examples, rendered as is. */
+  example?: string
+  /** A picture from src/site/pattern-art.tsx. */
+  art?: string
   children?: React.ReactNode
 }) {
   const { lang } = usePrefs()
   const t = strings[lang]
   const Icon = kind === "do" ? CircleCheckIcon : CircleXIcon
   return (
-    <figure className="kit-dodont-item" data-kind={kind}>
-      <div className="flex items-center gap-2 text-sm font-medium">
-        <Icon aria-hidden className={cn("size-4", kind === "do" ? "text-success" : "text-destructive")} />
+    <figure className="kit-dodont-item flex min-w-0 flex-col" data-kind={kind}>
+      <div className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+        <Icon aria-hidden className={cn("size-4 shrink-0", kind === "do" ? "text-success" : "text-destructive")} />
         {kind === "do" ? t.patternDo : t.patternDont}
       </div>
-      <ComponentPreview name={example} align={align} className="mt-3 mb-3" />
-      <figcaption className="kit-dodont-caption text-muted-foreground text-sm text-pretty">{children}</figcaption>
+      <div
+        lang={htmlLang(lang)}
+        // A picture, not a control: nothing in it takes the focus or a click.
+        inert
+        className="bg-muted/40 flex flex-1 items-start justify-center sm:min-h-48 rounded-xl border p-4 sm:p-5"
+      >
+        {art && hasArt(art) ? <ExampleArt name={art} /> : example ? <ExampleView name={example} /> : null}
+      </div>
+      <figcaption className="kit-dodont-caption mt-2.5 text-sm text-pretty">{children}</figcaption>
     </figure>
   )
 }
 
 export const Do = (props: Omit<React.ComponentProps<typeof Example>, "kind">) => <Example kind="do" {...props} />
 export const Dont = (props: Omit<React.ComponentProps<typeof Example>, "kind">) => <Example kind="dont" {...props} />
+
+/** One collapsed source at the end of the page: a live demo's file under src/examples. */
+/** The pattern's code, collapsed. `label` names the picture on the page the code draws, when
+ *  that is not the hero. */
+export function PatternCode({ example, label }: { example: string; label?: string }) {
+  const [source, setSource] = React.useState<string | null>(null)
+  React.useEffect(() => {
+    let live = true
+    loadExampleSource(example).then((s) => {
+      if (live) setSource(s)
+    })
+    return () => {
+      live = false
+    }
+  }, [example])
+  return (
+    <Collapsible className="my-4">
+      <CollapsibleTrigger render={<Button variant="outline" size="sm" className="group h-auto min-h-8 max-w-full items-start justify-start py-1.5 text-left whitespace-normal" />}>
+        {/* Right when closed, down when open: the convention every disclosure on the site uses. */}
+        <ChevronRightIcon data-icon="inline-start" className="mt-0.5 group-data-[panel-open]:rotate-90" />
+        <span className="flex min-w-0 flex-wrap gap-x-2">
+          {label ? <span>{label}</span> : null}
+          <span className={cn("min-w-0 font-mono break-all", label && "text-muted-foreground")}>
+            {example}.tsx
+          </span>
+        </span>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="mt-3" lang="en">
+          {source ? <CodeView code={source} title={`${example}.tsx`} /> : null}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}

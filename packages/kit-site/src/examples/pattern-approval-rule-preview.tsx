@@ -21,7 +21,7 @@ export function PatternApprovalRulePreview() {
           <CodeBlockContent wrap>git log --oneline -20</CodeBlockContent>
         </CodeBlock>
       </ConfirmationRequest>
-      <ConfirmationScope defaultValue="project">
+      <ConfirmationScope defaultValue="once">
         <ConfirmationScopeItem value="once">Only this time</ConfirmationScopeItem>
         <ConfirmationScopeItem
           value="project"

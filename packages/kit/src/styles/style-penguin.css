@@ -44,34 +44,14 @@
     @apply bg-card text-card-foreground *:[svg]:text-info;
   }
 
-  /* A banner owns its row: square, a rule under it, the status as a light tint (DESIGN.md allows a
-     tinted panel for an alert), its text in ink. */
+  /* A banner owns its row: square, a rule under it, the muted surface for every variant, its text
+     in ink. Only the icon takes the status hue (DESIGN.md §Color: never a large tinted panel). */
   .pk-alert-banner {
-    @apply rounded-none border-x-0 border-t-0 px-4 py-2;
-  }
-
-  .pk-alert-banner.pk-alert-variant-default {
-    @apply bg-muted;
-  }
-
-  .pk-alert-banner.pk-alert-variant-destructive {
-    @apply bg-destructive/8;
-  }
-
-  .pk-alert-banner.pk-alert-variant-success {
-    @apply bg-success/8;
-  }
-
-  .pk-alert-banner.pk-alert-variant-warning {
-    @apply bg-warning/10;
-  }
-
-  .pk-alert-banner.pk-alert-variant-info {
-    @apply bg-info/8;
+    @apply bg-muted rounded-none border-x-0 border-t-0 px-4 py-2;
   }
 
   .pk-alert-banner .pk-alert-description {
-    @apply text-foreground/80;
+    @apply text-foreground;
   }
 
   /* A banner is one line where it can be: icon, text and action side by side on the first row. */
@@ -794,8 +774,10 @@
     @apply gap-5 data-[slot=checkbox-group]:gap-3 *:data-[slot=field-group]:gap-4;
   }
 
+  /* An invalid field marks its control's edge and its FieldError, not its label or value
+     (DESIGN.md §Focus and state). */
   .pk-field {
-    @apply data-[invalid=true]:text-destructive gap-2;
+    @apply gap-2;
   }
 
   .pk-field-content {
@@ -2841,7 +2823,7 @@
     @apply max-w-80 whitespace-nowrap;
   }
 
-  :is(.pk-suggestion, .pk-confirmation-actions > [data-slot=confirmation-action]) {
+  :is(.pk-suggestion, .pk-confirmation-actions > [data-slot=confirmation-action], [data-slot=confirmation-queue-next]) {
     @apply rounded-full px-3 text-sm;
   }
 

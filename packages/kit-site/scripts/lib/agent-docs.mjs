@@ -14,7 +14,8 @@
  *   <KitStringsTable />              the kit's string table, read from kit-provider.tsx
  *   <Image src alt />                a Markdown image
  *   <Use> / <DontUse>                "**Use when**" / "**Don't use when**" over their list
- *   <Do example> / <Dont example>    "**Do**" / "**Don't**", the caption, then the example's source
+ *   <Do example> / <Dont example>    "**Do**" / "**Don't**", the caption, then the example's source (none for `art`)
+ *   <PatternCode example="x" />     the source of src/examples/x.tsx in a ```tsx fence
  *   other JSX tags                   dropped, their text kept
  *   `## Heading \{#id\}`             the explicit-anchor suffix removed
  *   [text](/docs/x#h)                [text](<origin>/docs/x.md#h), so an agent fetches Markdown
@@ -111,6 +112,30 @@ export function kitExportsOf(slug) {
 
 const byOrder = (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.title.localeCompare(b.title)
 
+/**
+ * A pattern page's agent notes: src/content/patterns/agent/<slug>.md (and .zh.md). The page for
+ * people shows the pattern, at most five rules and its do and don't; the complete rule list, the
+ * states keyed to AG-UI events, the copy table and the references live here, and are appended to
+ * the page's Markdown variant and to the skill's references/patterns.md.
+ */
+function agentNotes(dir, slug) {
+  const read = (f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), "utf8") : null)
+  return { agentSrc: read(`${slug}.md`), agentZhSrc: read(`${slug}.zh.md`) }
+}
+
+/** The agent notes as Markdown, under one `##` heading, their own headings a level down. */
+export function agentNotesMarkdown(page, { origin = "", kitStrings, link, lang = "en" } = {}) {
+  const src = lang === "zh" && page.agentZhSrc ? page.agentZhSrc : page.agentSrc
+  if (!src) return ""
+  const heading = lang === "zh" ? "## 完整规则" : "## Full rules"
+  const lead =
+    lang === "zh"
+      ? "页面只展示要点；下面是完整的规则、状态、文案和参考，供 Agent 和评审使用。"
+      : "The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers."
+  const md = mdxToMarkdown(src, { origin, kitStrings, link, lang }).replace(/^(#{2,5}) /gm, "#$1 ")
+  return `${heading}\n\n${lead}\n\n${md}`
+}
+
 /** Every page of the site, read from disk: docs (with their Chinese versions) and components. */
 export async function loadSite() {
   const content = path.join(siteDir, "src/content")
@@ -130,6 +155,8 @@ export async function loadSite() {
           file,
           src,
           zhSrc: fs.existsSync(zhFile) ? fs.readFileSync(zhFile, "utf8") : null,
+          // A pattern's full rules, kept off the page for people (DESIGN.md §Voice R13).
+          ...(dir === "patterns" ? agentNotes(path.join(content, dir, "agent"), slug) : {}),
           title: data.title ?? slug,
           titleZh: data.titleZh,
           description: data.description ?? "",
@@ -248,6 +275,13 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
       const src = exampleSource(name)
       return src ? fence("tsx", src, `title="${name}.tsx"`) : ""
     })
+    // A pattern page's collapsed code: the demo's source.
+    text = text.replace(/<PatternCode\b([\s\S]*?)\/>/g, (_, attrs) => {
+      const name = attr(attrs, "example")
+      if (examples === "omit" || !name) return ""
+      const src = exampleSource(name)
+      return src ? fence("tsx", src, `title="${name}.tsx"`) : ""
+    })
     text = text.replace(/<KitStringsTable\s*\/>/g, () => {
       if (!kitStrings) return ""
       const rows = Object.keys(kitStrings.en).map(
@@ -293,7 +327,8 @@ export function pageMarkdown(page, { origin = "", lang = "en", kitStrings, link 
   const head = [`# ${title}`, "", description ? `${description}\n` : ""]
   const links = data.links ? Object.entries(data.links).map(([k, v]) => `- ${k === "doc" ? "Base UI docs" : k === "api" ? "Base UI API reference" : k}: ${v}`) : []
   if (links.length) head.push(links.join("\n"), "")
-  return `${head.join("\n").trimEnd()}\n\n${mdxToMarkdown(body, { origin, kitStrings, link, lang })}\n`
+  const notes = page.kind === "pattern" ? agentNotesMarkdown(page, { origin, kitStrings, link, lang }) : ""
+  return `${head.join("\n").trimEnd()}\n\n${mdxToMarkdown(body, { origin, kitStrings, link, lang })}${notes ? `\n\n${notes}` : ""}\n`
 }
 
 /** The `##` sections of an MDX body: [{ heading, text }], text without the heading line. */
@@ -517,11 +552,21 @@ export function patternsIndexMarkdown(site, { origin = "" } = {}) {
   return [
     "# Patterns",
     "",
-    "When to use which component, and how a flow behaves. Every pattern page has the same sections: Summary (with Use when / Don't use when), Components used, States, Behaviour rules, Copy, Do and Don't, References. Agent pages key their states to the AG-UI events.",
+    "When to use which component, and how a flow behaves. Each page's Markdown variant ends with its full rules.",
     "",
-    ...site.patternSections.flatMap((g) => [`## ${g.title}`, "", g.description, "", ...g.pages.map((p) => `- [${p.title}](${origin}${mdRoute(p.route)}): ${p.description}`), ""]),
+    patternsAbout({ origin }).replace(/^### /gm, "## "),
+    "",
+    "## Pages",
+    "",
+    ...site.patternSections.flatMap((g) => [`### ${g.title}`, "", g.description, "", ...g.pages.map((p) => `- [${p.title}](${origin}${mdRoute(p.route)}): ${p.description}`), ""]),
   ]
     .join("\n")
     .trimEnd()
     .concat("\n")
+}
+
+/** How to read, apply and write a pattern page (src/content/patterns/agent/_about.md), for agents. */
+export function patternsAbout({ origin = "", link } = {}) {
+  const file = path.join(siteDir, "src/content/patterns/agent/_about.md")
+  return fs.existsSync(file) ? mdxToMarkdown(fs.readFileSync(file, "utf8"), { origin, link }) : ""
 }

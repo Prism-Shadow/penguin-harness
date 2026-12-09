@@ -22,7 +22,7 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { kitDir, kitExportsOf, loadSite, mdxToMarkdown, parseFrontmatter, readKitStrings, sections, siteDir } from "./lib/agent-docs.mjs"
+import { agentNotesMarkdown, kitDir, patternsAbout, kitExportsOf, loadSite, mdxToMarkdown, parseFrontmatter, readKitStrings, sections, siteDir } from "./lib/agent-docs.mjs"
 
 const skillDir = path.join(kitDir, "skills/penguin-kit")
 const refsDir = path.join(skillDir, "references")
@@ -123,13 +123,19 @@ if (site.patterns.length) {
       "",
       "# Patterns",
       "",
-      "When to use which component, and how a flow behaves. Each `##` is one pattern page. The site serves each page with its examples' source at `/patterns/<slug>.md`.",
+      "When to use which component, and how a flow behaves. Each `##` after the first is one pattern page, with its full rules. The site serves each page with its examples' source at `/patterns/<slug>.md`.",
+      "",
+      "## About patterns",
+      "",
+      patternsAbout({ link }),
       "",
       ...site.patternSections.flatMap((g) =>
         g.pages.map((p) => {
           const { body } = parseFrontmatter(p.src)
           const md = mdxToMarkdown(body.replace(/\[([^\]]+)\]\(#[\w-]+\)/g, "$1"), { examples: "omit", kitStrings, link }).replace(/^(#{2,5}) /gm, "$1# ")
-          return [`## ${p.title}`, "", `Group: ${g.title}. ${p.description}`, "", md, ""].join("\n")
+          // The full rules, states, copy and references (src/content/patterns/agent/<slug>.md).
+          const notes = agentNotesMarkdown(p, { kitStrings, link }).replace(/^(#{2,5}) /gm, "$1# ")
+          return [`## ${p.title}`, "", `Group: ${g.title}. ${p.description}`, "", md, "", notes, ""].join("\n")
         })
       ),
     ]

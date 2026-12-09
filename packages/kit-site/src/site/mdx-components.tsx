@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle, Kbd, KbdGroup, cn, kitStrings, typ
 import { CodeView } from "./code"
 import { ComponentPreview } from "./component-preview"
 import { useScrollFocusable } from "./scroll-focus"
-import { ComponentsUsed, DoDont, Do, Dont, DontUse, Use, WhenToUse } from "./pattern-template"
+import { Anatomy, Do, DoDont, Dont, Guidelines, Hero, PatternCode } from "./pattern-template"
 import { slugText } from "./slug"
 import { usePrefs } from "./prefs"
 
@@ -167,11 +167,11 @@ export const mdxComponents = {
   TabsContent: Passthrough,
   ComponentSource: () => null,
   Link: Anchor,
-  WhenToUse,
-  Use,
-  DontUse,
-  ComponentsUsed,
+  Hero,
+  Anatomy,
+  Guidelines,
   DoDont,
+  PatternCode,
   Do,
   Dont,
   Kbd,

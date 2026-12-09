@@ -2,118 +2,98 @@
 
 # Patterns
 
-When to use which component, and how a flow behaves. Each `##` is one pattern page. The site serves each page with its examples' source at `/patterns/<slug>.md`.
+When to use which component, and how a flow behaves. Each `##` after the first is one pattern page, with its full rules. The site serves each page with its examples' source at `/patterns/<slug>.md`.
 
-## How to use patterns
+## About patterns
 
-Group: Basics. What a pattern page holds, in what order, and how a person or an agent applies one.
+A component page tells you how a part works. A pattern page tells you which parts to use for a job and how the flow behaves: when to ask, what to say, what happens on each event, and what to avoid.
 
-### Summary
+### What a pattern page holds
 
-A component page tells you how a part works. A pattern page tells you which parts to use for a job and how the flow behaves: when to ask, what to say, what happens on each event, and what to avoid. Every pattern page has the same sections in the same order, so you can jump straight to the one you need. Each rule is numbered and phrased as a decision, so an agent can apply it and a reviewer can cite it ("breaks rule 4").
+The page for people shows the pattern first and keeps the rest short (DESIGN.md §Voice R13). Its Markdown variant adds the full rules for agents and reviewers.
 
-**Use when**
-
-- You are building a flow, not a single control: an approval, a notification, a form that saves.
-- You are choosing between two components that both seem to fit (a popover or a sheet, a toast or a banner).
-- An agent is writing UI from these docs and needs rules it can follow.
-
-**Don't use when**
-
-- You need a component's props or parts: read its [component page](/docs/components.md).
-- You want a whole screen to copy: start from [Blocks](/blocks).
-
-### The sections
-
-Every pattern page has these sections, in this order. A section with nothing to say for a pattern is left out, never padded. A page whose subject needs more room adds its own sections after the Summary, as this one does.
-
-| Section | Holds | Written as |
+| Part | On the page | In the Markdown variant |
 |---|---|---|
-| Summary | What the pattern solves, then **Use when** and **Don't use when** | One paragraph and two short lists |
-| Components used | The kit parts the pattern is built from, each linked to its page | A list: the part, then its role here |
-| States | Every state the flow can be in: what starts it, what is on screen, what ends it. Agent pages key each state to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it | A table |
-| Behaviour rules | Timing, persistence, focus, keyboard, precedence | Numbered decision rules: "If …, do …" |
-| Copy | The strings the pattern needs, in English and Chinese | A table with an en and a zh column |
-| Do and don't | Pairs of live examples, built from the kit, each with View Code | A caption that states the rule |
-| References | The sources the rules come from | Links |
+| Title and description | A short name; the description says what it covers | The same |
+| Hero | The whole pattern, rendered from the kit, with numbered parts or a state switcher | The numbered parts, as a list |
+| Guidelines | At most five rules, one sentence each, each visible in the hero or a do and don't | The same |
+| Do and don't | Pairs side by side, each with one caption | The captions |
+| Related | Links to the components and the neighbouring patterns | The same |
+| Code | One collapsed live example with its source | The source |
+| Full rules | Not shown | Use when / Don't use when, Components used, States (agent pages keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events)), every behaviour rule, numbered, the copy in English and Chinese, References |
 
-### Components used
+### How to apply a pattern
 
-The examples on this page are built from:
-
-- [Tool](chat.md#tool): the tool call whose states the examples show.
-- [Segmented](forms.md#segmented): switches the example between its states.
-
-### States
-
-A pattern's examples show every state in its States table, not just the happy path. These are the states almost every flow has; a pattern page lists the ones that apply and adds its own.
-
-| State | Starts when | On screen | Ends when |
-|---|---|---|---|
-| Idle | The page opens | The resting layout, with nothing pending | The person acts |
-| Pending | A request leaves | The control that sent it shows it is working; the rest stays usable | A reply arrives |
-| Waiting on the person | The flow needs a decision | The question, the exact thing it is about, the choices | The person decides |
-| Done | The work succeeds | The result, or nothing if the result is already visible | The next action |
-| Failed | The work fails | What failed and what to do next, next to where it happened | A retry or a dismissal |
-| Empty | There is nothing to show | Why it is empty and the next step | Content arrives |
-
-On an agent page, add a column for the AG-UI events. For example, a tool call's arguments stream between `TOOL_CALL_START` and `TOOL_CALL_END`, and its result arrives with `TOOL_CALL_RESULT`.
-
-### Behaviour rules
-
-How to apply a pattern:
-
-1. If a pattern covers the flow you are building, follow it. If two patterns seem to apply, the more specific one wins: [Notification hierarchy](patterns.md#notification-hierarchy-toast-banner-inline-callout-dialog) over [Choosing a surface](patterns.md#choosing-a-surface-inline-popover-sheet-dialog-page) for a message.
+1. If a pattern covers the flow you are building, follow it. If two patterns seem to apply, the more specific one wins: Notifications over Surfaces for a message.
 2. Check **Don't use when** first. If one of its lines matches, stop and use the pattern it points to.
 3. Build only from the parts in **Components used**. If the flow needs a part the kit lacks, add the part to the kit with its own page, demo and tests; do not draw it on the page.
 4. Build every state in the States table, and check each one rendered, in both languages.
 5. Apply the behaviour rules in order. Where a rule says "first match wins", stop at the first rule that matches.
-6. Take the copy from the Copy table. If you need a string that is not there, write it in the same voice (DESIGN.md, Voice) and in both languages.
-7. When you review a screen, cite rules by page and number: "notification hierarchy, rule 3".
+6. Take the copy from the Copy table. If you need a string that is not there, write it in the same voice (DESIGN.md §Voice) and in both languages.
+7. When you review a screen, cite rules by page and number: "Notifications, rule 3".
 
-How to write a pattern page:
+### How to write a pattern page
 
-8. Write each behaviour rule as a decision someone can check: a condition and an action. If it cannot be checked on a screenshot or in code, it is advice; cut it or make it a rule.
-9. Make every Do and Don't a live example built from the kit, with its source under View Code. A caption states the rule the example shows; it does not describe the picture.
-10. Link sources in References. Pages from shapeof.ai are licensed CC BY-NC-SA: link and cite them, never copy their text or images.
+8. Name the page in two to six Chinese characters or one to three English words; it must fit the sidebar on one line. The list of what it covers goes in the description.
+9. Open on a hero built from kit components, fully rendered at load. Number its parts, or give it a small switcher between its states.
+10. Keep at most five guidelines on the page, one sentence each, each one visible in the hero or a do and don't. Everything else goes in `src/content/patterns/agent/<slug>.md` and `.zh.md`.
+11. Make every do and don't a static picture whose difference shows without a click, side by side with its pair, with one short caption.
+12. Write each behaviour rule in the agent notes as a decision someone can check: a condition and an action.
+13. Link sources in References. Pages from shapeof.ai are licensed CC BY-NC-SA: link and cite them, never copy their text or images.
 
-### Copy
+## Surfaces
 
-The section names, as they appear on every pattern page.
+Group: General. Open things where they cover the least of the page.
 
-| Section | en | zh |
-|---|---|---|
-| Summary | Summary | 概述 |
-| Use when | Use when | 适用于 |
-| Don't use when | Don't use when | 不适用于 |
-| Components used | Components used | 用到的组件 |
-| States | States | 状态 |
-| Behaviour rules | Behaviour rules | 行为规则 |
-| Copy | Copy | 文案 |
-| Do and don't | Do / Don't | 推荐 / 避免 |
-| References | References | 参考 |
+### Guidelines
 
-### Do and don't
+- Show more detail right under the thing it explains.
+- Put a few controls that apply at once in a popover, not a dialog.
+- Use a sheet for a side task that needs the page in view, like editing one row.
+- Confirm a destructive action in an alert dialog that says what is lost.
+
+### Do and don’t
 
 **Do**
 
-Show every state the pattern lists. Here one example steps through the tool call's states, so a reader, a reviewer and an agent all see the waiting and failed lines, not only the result.
+The error stays in view while the log is open.
 **Don't**
 
-Don't show only the happy path. A reader learns nothing about the states that need care, and nobody notices when the failed state breaks.
+The error is dimmed behind the log that explains it.
+**Do**
 
-### References
+The filter applies at once, and the list stays in view.
+**Don't**
 
-- Carbon Design System, [Patterns overview](https://carbondesignsystem.com/patterns/overview/): rule tables and do and don't lists.
-- Microsoft HAX Toolkit, [Design patterns](https://www.microsoft.com/en-us/haxtoolkit/design-patterns/): the problem, solution, when to use and pitfalls format.
-- AG-UI, [Events](https://docs.ag-ui.com/concepts/events): the event names in agent pages' States tables.
-- GitHub Primer, [UI patterns](https://primer.style/product/ui-patterns/): decision flowcharts written as questions.
+A dialog hides the list the filter is for.
+**Do**
 
-## Choosing a surface: inline, popover, sheet, dialog, page
+The list stays legible beside the row being edited.
+**Don't**
 
-Group: Basics. Where extra content and tasks open, from least to most disruptive, and how each surface opens, closes and moves focus.
+The dialog hides the row being edited.
+**Do**
 
-### Summary
+The person knows 48 messages go with it.
+**Don't**
+
+The popover doesn’t say 48 messages will be lost.
+
+### Related
+
+- [Popover](overlays.md#popover)
+- [Sheet](overlays.md#sheet)
+- [Alert dialog](overlays.md#alert-dialog)
+- [Collapsible](navigation.md#collapsible)
+- [Notifications](patterns.md#notifications)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
 
 Every time a flow needs more room than the spot it starts from, it has to open somewhere: in place, in a popover tied to its trigger, in a sheet beside the page, in a dialog over it, or on a page of its own. Each step up that list hides more of the page and asks more of the person. Pick the least disruptive surface that can hold the content without losing anything, using the rules below in order.
 
@@ -124,10 +104,10 @@ Every time a flow needs more room than the spot it starts from, it has to open s
 
 **Don't use when**
 
-- The system has something to tell the person (a result, a failure, a warning): use [Notification hierarchy](patterns.md#notification-hierarchy-toast-banner-inline-callout-dialog).
+- The system has something to tell the person (a result, a failure, a warning): use [Notification hierarchy](patterns.md#notifications).
 - You only need to shorten long text: use [Clamped Text](data-display.md#clamped-text) or truncate with a tooltip.
 
-### Components used
+#### Components used
 
 - [Collapsible](navigation.md#collapsible) and [Accordion](navigation.md#accordion): inline, more detail in place.
 - [Tooltip](overlays.md#tooltip): a label for an icon-only control. Never interactive.
@@ -136,7 +116,7 @@ Every time a flow needs more room than the spot it starts from, it has to open s
 - [Dialog](overlays.md#dialog): a short task that must finish before the page continues.
 - [Alert Dialog](overlays.md#alert-dialog): a decision, usually a destructive one.
 
-### States
+#### States
 
 Each surface, from least to most disruptive.
 
@@ -149,7 +129,7 @@ Each surface, from least to most disruptive.
 | Alert dialog | Blocked, under a scrim | Only a footer action, or Esc for Cancel | Cancel | The trigger |
 | Page | Replaced | Back | The page heading | The link, on return |
 
-### Behaviour rules
+#### Behaviour rules
 
 Choose the surface with rules 1 to 6. The first rule that matches wins.
 
@@ -162,7 +142,7 @@ Choose the surface with rules 1 to 6. The first rule that matches wins.
 
 Rules for every surface:
 
-7. A surface opens only when the person acts. Nothing pops up on a timer or on page load; what the system says goes through [Notification hierarchy](patterns.md#notification-hierarchy-toast-banner-inline-callout-dialog).
+7. A surface opens only when the person acts. Nothing pops up on a timer or on page load; what the system says goes through [Notification hierarchy](patterns.md#notifications).
 8. If closing would lose input, it is not a popover. Use a sheet or a dialog with an explicit Save, and ask before discarding changes.
 9. Never open a modal from a modal. The one exception is an alert dialog that confirms a destructive action started inside a sheet or a dialog.
 10. On open, focus goes to the first control, never to a footer action, so Enter does not confirm at once. On close, focus returns to the trigger.
@@ -171,7 +151,7 @@ Rules for every surface:
 13. Below 640px, a popover with more than one field becomes a drawer, and a sheet takes the full width.
 14. If a dialog's body scrolls by more than about one screen, it should be a sheet or a page.
 
-### Copy
+#### Copy
 
 | Moment | en | zh |
 |---|---|---|
@@ -183,45 +163,66 @@ Rules for every surface:
 | Asking before discarding | Discard unsaved changes? | 放弃未保存的更改？ |
 | Inline toggle, closed and open | Show the log / Hide the log | 显示日志 / 隐藏日志 |
 
-### Do and don't
-
-**Do**
-
-A filter of three options goes in a popover. Each checkbox applies at once and the list behind stays in view (rule 4).
-**Don't**
-
-Don't block the page with a dialog for three checkboxes. It hides the list the filter is for and adds Cancel and Apply to a choice that could just apply.
-**Do**
-
-Deleting a session needs an alert dialog. It says exactly what is lost, and focus opens on Cancel (rule 2).
-**Don't**
-
-Don't confirm a destructive action in a popover. A stray click outside closes it without a word, and the next click on Delete is easy to land by mistake.
-**Do**
-
-Show an error's log inline, under the error it explains (rule 3).
-**Don't**
-
-Don't open a dialog for two lines of detail. It covers the error the detail belongs to.
-**Do**
-
-A form with four fields and a Save button goes in a sheet, with Save and Cancel in its footer (rule 5).
-**Don't**
-
-Don't put a form that saves in a popover. A click outside closes it and throws the edits away (rule 8).
-
-### References
+#### References
 
 - Carbon Design System, [Dialogs](https://carbondesignsystem.com/patterns/dialog-pattern/): modal and non-modal dialogs, when not to use a modal, no nested modals, focus on open and close.
 - Carbon Design System, [Disclosures](https://carbondesignsystem.com/patterns/disclosures-pattern/): popovers that open only on request, one at a time, never holding critical information.
 - GitHub Primer, [Progressive disclosure](https://primer.style/product/ui-patterns/progressive-disclosure/): keep the person's place, and pair the toggle's icon with text.
 - WAI-ARIA Authoring Practices, [Dialog (modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/): focus moves in on open and back to the trigger on close.
 
-## Notification hierarchy: toast, banner, inline, callout, dialog
+## Notifications
 
-Group: General. Which surface a message takes, how long it stays and what it may ask of the person, from saying nothing to stopping the page.
+Group: General. Interrupt only as much as the message is worth.
 
-### Summary
+1. Banner
+2. Callout
+3. Inline error
+4. Toast with Undo
+
+### Guidelines
+
+- Put a state that lasts, like being offline, in a banner until it clears.
+- Put a fact that holds for the whole page in a callout.
+- Show a field’s error under the field, with how to fix it.
+- Use a toast for an action that finished out of view or can be undone.
+- Never stop the page with a dialog to say something worked.
+
+### Do and don’t
+
+**Do**
+
+The banner stays until the connection is back.
+**Don't**
+
+The toast closes, and the person is still offline.
+**Do**
+
+The person fixes the key without looking elsewhere.
+**Don't**
+
+The toast names no field and gives no fix.
+**Do**
+
+The toast says what was archived and offers Undo.
+**Don't**
+
+A dialog stops the page to say nothing new.
+
+### Related
+
+- [Alert](feedback.md#alert)
+- [Toast](feedback.md#toast)
+- [Field](forms.md#field)
+- [Alert dialog](overlays.md#alert-dialog)
+- [Surfaces](patterns.md#surfaces)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
 
 A message costs attention. The more it interrupts, the more it has to be worth, so match the surface to how much the person needs to know and how soon. From least to most disruptive: say nothing and let the result show; an inline message beside the thing it is about; a callout that is part of the page; a toast that comes and goes; a banner that stays until a condition clears; a dialog that stops everything until the person answers. Pick with the rules below, in order: the first one that matches decides.
 
@@ -233,10 +234,10 @@ A message costs attention. The more it interrupts, the more it has to be worth, 
 
 **Don't use when**
 
-- A tool call waits for the person's approval: that is a decision in the transcript, not a notification. See [Tool approval](patterns.md#tool-approval-and-permission-scopes).
+- A tool call waits for the person's approval: that is a decision in the transcript, not a notification. See [Tool approval](patterns.md#tool-approval).
 - You want a field's error: [Field](forms.md#field) shows it under the field. Rule 2 says when.
 
-### Components used
+#### Components used
 
 - [Field](forms.md#field): `FieldError` under the field that is wrong.
 - [Alert](feedback.md#alert): an inline message beside the thing it is about, or, with the default variant, a callout.
@@ -244,7 +245,7 @@ A message costs attention. The more it interrupts, the more it has to be worth, 
 - [Toast](feedback.md#toast): `toast()`, `toast.success()`, `toast.error()` and their action.
 - [Alert Dialog](overlays.md#alert-dialog): the one message that blocks the page.
 
-### States
+#### States
 
 The types, from least to most disruptive, and how long each stays.
 
@@ -257,7 +258,7 @@ The types, from least to most disruptive, and how long each stays.
 | Banner | A product, connection or provider state | The state clears | Only if it is purely informational | One |
 | Alert dialog | A decision needed before work continues | The person decides | No; Cancel does it | Cancel and one action |
 
-### Behaviour rules
+#### Behaviour rules
 
 Pick the type with rules 1 to 7. The first rule that matches wins.
 
@@ -281,7 +282,7 @@ Rules for every type:
 15. Status color goes on the icon only; the text stays ink. An error says "error" in words as well as in red.
 16. Never interrupt with a dialog for a success. A success with nothing to do next gets rule 1 or a toast.
 
-### Copy
+#### Copy
 
 | Moment | en | zh |
 |---|---|---|
@@ -293,39 +294,65 @@ Rules for every type:
 | Field error | This key was revoked. Create a new one in the OpenRouter console and paste it here. | 这个密钥已被吊销。请在 OpenRouter 控制台新建一个，再粘贴到这里。 |
 | Callout | Sessions are kept for 30 days after they are archived. | 会话归档后保留 30 天。 |
 
-### Do and don't
-
-**Do**
-
-Archiving is visible in the list, so the toast is only there to offer Undo, and stays 10 seconds to give time to use it (rules 6 and 10).
-**Don't**
-
-Don't stop the page to say something worked. The person has to dismiss a dialog that tells them nothing they can act on (rule 16).
-**Do**
-
-Being offline stays true until the connection is back, so it is a banner at the top of the area it affects, with a way to retry (rule 4).
-**Don't**
-
-Don't announce a lasting state in a toast. It closes after five seconds and the person is still offline, with nothing on screen to say so (rule 12).
-**Do**
-
-Show a field's error under the field, with what went wrong and how to fix it (rule 2). Press Save to see it.
-**Don't**
-
-Don't report a field's error in a toast. It appears away from the field, doesn't say which field or why, and disappears before it can be fixed (rule 11).
-
-### References
+#### References
 
 - Carbon Design System, [Notifications](https://carbondesignsystem.com/patterns/notification-pattern/): the notification types, which ones persist and which close, one action of two words at most, and no automatic dismissal of critical messages.
 - GitHub Primer, [Notification messaging](https://primer.style/product/ui-patterns/notification-messaging/): the decision flow (is the success already evident? is it a form error?) and placing messages next to the action.
 - Atlassian Design System, [Designing messages](https://atlassian.design/foundations/content/designing-messages/): a message gives the reason and the next step.
 - WCAG 2.2, [Timing Adjustable](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html): content that closes on a timer can be paused.
 
-## Tool approval and permission scopes
+## Tool approval
 
-Group: Agent. How an agent asks before it runs a tool, how far an approval reaches, and how the rules it saves are shown, matched and taken back.
+Group: Agent. Allow what this one command needs, and nothing more.
 
-### Summary
+1. Command
+2. Scope
+3. The rule it saves
+4. Shortcuts: Y allows, N denies
+5. Queue: J opens the next request
+
+### Guidelines
+
+- Show the command the agent will run, never its summary of it.
+- Start at the narrowest scope and let the person widen it.
+- When a scope saves a rule, show what the rule matches.
+- When a deny rule matches, block the call without asking and name the rule.
+
+### Do and don’t
+
+**Do**
+
+The person sees `rm -rf` before saying yes.
+**Don't**
+
+The person approves a sentence, not the command.
+**Do**
+
+The person sees `git push` isn’t covered.
+**Don't**
+
+“Always allow git” also allows `git push`.
+**Do**
+
+The person is never asked to override their own rule.
+**Don't**
+
+One click would undo the person’s own deny rule.
+
+### Related
+
+- [Confirmation](chat.md#confirmation)
+- [Permission rule](chat.md#permission-rule)
+- [Tool](chat.md#tool)
+- [Notifications](patterns.md#notifications)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
 
 An agent that runs commands, edits files or fetches pages asks first, unless a rule already decides. The question shows the exact operation, offers a scope (only this time, this session, this project, always) that starts at the narrowest, and says which rule a wider scope would save and what that rule would match. Deny rules win over allow rules. Every saved rule can be found and removed later. The keyboard decides as fast as the mouse: Y, N, a digit for the scope, and J to the next call that waits.
 
@@ -337,13 +364,9 @@ An agent that runs commands, edits files or fetches pages asks first, unless a r
 **Don't use when**
 
 - The agent asks the person a question to choose a path, not to permit an operation: use [Questionnaire](chat.md#questionnaire).
-- The app reports something that already happened: see [Notification hierarchy](patterns.md#notification-hierarchy-toast-banner-inline-callout-dialog).
+- The app reports something that already happened: see [Notification hierarchy](patterns.md#notifications).
 
-### Saved rules
-
-The rules an "always" approval saves, with their effect and where they live. The person removes one with its button, and can undo it from the toast.
-
-### Components used
+#### Components used
 
 - [Tool](chat.md#tool): the call's line, with its input and result.
 - [Confirmation](chat.md#confirmation): the question, the exact operation in `ConfirmationRequest`, the scope in `ConfirmationScope`, Deny and Allow with `decision`, and the outcome.
@@ -352,7 +375,7 @@ The rules an "always" approval saves, with their effect and where they live. The
 - [Code Block](content.md#code-block): the command, verbatim.
 - [Toast](feedback.md#toast): Undo after a rule is removed.
 
-### States
+#### States
 
 What the person sees for each state of a tool call, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
 
@@ -365,7 +388,7 @@ What the person sees for each state of a tool call, keyed to the [AG-UI events](
 | Denied | `RUN_STARTED` (resuming) | The outcome line says denied; the agent is told and carries on without it | The agent's next step |
 | Run stopped while waiting | `RUN_ERROR`, or the run is cancelled | The question gives way to a line saying it was not decided | Never turns into Allowed |
 
-### Behaviour rules
+#### Behaviour rules
 
 How a call is decided:
 
@@ -391,53 +414,29 @@ After the decision:
 14. List every saved rule in one place, with its effect, its pattern and where it is saved. Removing a rule applies from the next call, and offers Undo in a toast.
 15. A mode (accept edits, plan) changes which calls ask, never what a deny rule blocks.
 
-### Copy
+#### Copy
 
 | Moment | en | zh |
 |---|---|---|
 | Question | Allow the agent to run this command? | 允许 Agent 运行这条命令吗？ |
-| Narrowest scope | Only this time | 仅这一次 |
-| Session scope | For this session | 本会话内 |
+| Allow button, scope shown | Allow | 允许 |
+| Allow button, no scope choice | Allow once | 仅本次允许 |
+| Narrowest scope | Only this time | 仅本次允许 |
+| Session scope | For this session | 本会话内允许 |
 | Project scope | Always, in this project | 在本项目中始终允许 |
 | Every project | Always, in every project | 在所有项目中始终允许 |
 | What a scope saves | Saves `{rule}`, which matches: | 将 `{rule}` 保存为规则，匹配： |
 | Decisions | Deny / Allow | 拒绝 / 允许 |
+| Allowed, once | Allowed only this time | 已允许（仅本次） |
 | Allowed | Allowed for this session | 已在本会话内允许 |
 | Allowed by a rule | Allowed by `{rule}` | 已按 `{rule}` 允许 |
-| Blocked by a rule | Blocked by `{rule}`. Nothing was asked. | 已被 `{rule}` 拦截，没有询问。 |
+| Blocked by a rule | Blocked by `{rule}`. You weren’t asked. | 已被 `{rule}` 拦截，没有询问你。 |
 | Denied | Denied. The agent was told not to run it. | 已拒绝，Agent 已被告知不要运行。 |
 | Not decided | Not decided. The run stopped. | 未作决定，运行已停止。 |
 | Queue | `{count}` waiting for approval | `{count}` 项等待审批 |
 | Rule removed | Removed `{rule}` · Undo | 已移除 `{rule}` · 撤销 |
 
-### Do and don't
-
-**Do**
-
-Show the command as the agent will run it, so the person sees the `rm -rf` before saying yes (rule 3).
-**Don't**
-
-Don't ask with the agent's description of what it will do. The person approves a sentence, not the command that runs.
-**Do**
-
-Name the rule an "always" scope saves, and show what it would and would not match (rule 6).
-**Don't**
-
-Don't offer a blanket "Always allow git". It also allows `git push` and `git reset --hard`, and the person cannot tell.
-**Do**
-
-Show each waiting call with its own command, and let J move to the next one (rules 8 and 9).
-**Don't**
-
-Don't fold waiting calls behind one Approve all. The person approves commands they never saw, and cannot deny one.
-**Do**
-
-When a deny rule matches, block the call without asking, and name the rule (rule 1).
-**Don't**
-
-Don't ask when a deny rule matches. One Allow click would undo a rule the person saved to stop exactly this.
-
-### References
+#### References
 
 - Claude Code, [Permissions](https://code.claude.com/docs/en/permissions): deny, then ask, then allow, first match wins; rule syntax like `Bash(npm test *)`; where rules are saved.
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): modes that change which calls ask.
