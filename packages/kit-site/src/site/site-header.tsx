@@ -77,8 +77,13 @@ function SearchCommand() {
           <CommandEmpty>{t.searchEmpty}</CommandEmpty>
           <CommandGroup heading={t.getStarted}>
             {docs.map((d) => (
-              <CommandItem key={d.slug} value={`doc ${d.title}`} onSelect={() => go(`/docs/${d.slug}`)}>
-                {d.title}
+              // Show the title the sidebar shows; index both, so either language finds the page.
+              <CommandItem
+                key={d.slug}
+                value={`doc ${d.title} ${d.titleZh ?? ""}`}
+                onSelect={() => go(d.slug === "index" ? "/docs" : `/docs/${d.slug}`)}
+              >
+                {lang === "zh" ? (d.titleZh ?? d.title) : d.title}
               </CommandItem>
             ))}
           </CommandGroup>

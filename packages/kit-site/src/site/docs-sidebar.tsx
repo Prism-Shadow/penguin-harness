@@ -32,14 +32,11 @@ export function DocsNav() {
       <section>
         <h2 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{t.getStarted}</h2>
         <div className="flex flex-col gap-px">
-          <Item to="/docs">{lang === "zh" ? "介绍" : "Introduction"}</Item>
-          {docs
-            .filter((d) => d.slug !== "index")
-            .map((d) => (
-              <Item key={d.slug} to={`/docs/${d.slug}`}>
-                {lang === "zh" ? (d.titleZh ?? d.title) : d.title}
-              </Item>
-            ))}
+          {docs.map((d) => (
+            <Item key={d.slug} to={d.slug === "index" ? "/docs" : `/docs/${d.slug}`}>
+              {lang === "zh" ? (d.titleZh ?? d.title) : d.title}
+            </Item>
+          ))}
         </div>
       </section>
       <section>
