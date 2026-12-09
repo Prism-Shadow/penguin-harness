@@ -1365,14 +1365,15 @@
 
   /* MARK: Sidebar */
   /* Collapsing to icons animates the gap's and the container's width (the page beside the
-     sidebar has to move), on --ease-out; offcanvas slides the container with translate. The inner
-     clips, and its sections keep their expanded width, so text is revealed, not re-laid out. */
+     sidebar has to move), on the default spatial spring; offcanvas slides the container with
+     translate on the same spring. The inner clips, and its sections keep their expanded width, so
+     text is revealed, not re-laid out. */
   .pk-sidebar-gap {
-    @apply transition-[width] duration-(--duration-enter) ease-out;
+    @apply transition-[width] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default);
   }
 
   .pk-sidebar-container {
-    @apply transition-[translate,width] duration-(--duration-enter) ease-out;
+    @apply transition-[translate,width] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default);
   }
 
   .pk-sidebar-inner {
@@ -2989,7 +2990,7 @@
   /* The dock takes the surface it sits on (the inset's background, a card's card), so in dark it
      never reads as a hole cut into its pane. */
   .pk-dock {
-    @apply bg-inherit transition-[width,height] duration-(--duration-enter) ease-out data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none;
+    @apply bg-inherit transition-[width,height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none;
   }
 
   .pk-dock[data-side="bottom"] {
