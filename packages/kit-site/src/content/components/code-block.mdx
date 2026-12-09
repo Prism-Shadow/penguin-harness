@@ -334,6 +334,32 @@ Pass `"ansi"` as the language to render the colors in terminal output. Without i
 
 ANSI colors do not carry from one line to the next.
 
+### Theming
+
+The highlighter's colours are CSS variables, so code follows the color mode and any theme that sets them, with no second Shiki theme for dark:
+
+| Token | Colours |
+| --- | --- |
+| `--code`, `--code-foreground` | The block's surface and plain text |
+| `--code-highlight`, `--code-number` | A highlighted line, line numbers |
+| `--code-keyword`, `--code-string`, `--code-comment` | Keywords, strings, comments |
+| `--code-tag`, `--code-constant` | Tags and types, constants and numbers |
+| `--code-inserted`, `--code-deleted`, `--code-warning` | A diff's inserted and deleted lines, warnings |
+
+Override them on any ancestor to recolour code. To highlight with your own Shiki instance (a Markdown pipeline, a server route), pass `penguinCodeTheme`, the kit's Shiki `ThemeRegistration`; its output uses the same variables:
+
+```ts fragment
+import { createHighlighter } from "shiki"
+import { penguinCodeTheme } from "@prismshadow/penguin-kit"
+
+export async function toHtml(source: string) {
+  const highlighter = await createHighlighter({ themes: [penguinCodeTheme], langs: ["ts"] })
+  return highlighter.codeToHtml(source, { lang: "ts", theme: "penguin" })
+}
+```
+
+See [Design tokens](/tokens) for their values in light and dark.
+
 ### Server Rendering
 
 `highlightCode` is async and works in a Server Component, so Shiki stays out of the client bundle.

@@ -3,7 +3,8 @@ import * as React from "react"
 import { usePrefs } from "../site/prefs"
 
 type Role = { zh: string; en: string }
-type Token = { name: string; fg?: string; role: Role }
+/** `text`: a text colour, shown as a sample on the `--code` surface instead of as a fill. */
+type Token = { name: string; fg?: string; text?: boolean; role: Role }
 
 /** One line per token, from DESIGN.md §Color. */
 const COLOR_GROUPS: { title: Role; note?: Role; tokens: Token[] }[] = [
@@ -63,6 +64,26 @@ const COLOR_GROUPS: { title: Role; note?: Role; tokens: Token[] }[] = [
     ],
   },
   {
+    title: { zh: "代码", en: "Code" },
+    note: {
+      zh: "CodeBlock 与 penguinCodeTheme（Shiki 主题）使用的颜色。语法色都在 --code 和 --code-highlight 上保持 4.5:1 以上。",
+      en: "The colours CodeBlock and penguinCodeTheme (the Shiki theme) use. Every syntax colour stays above 4.5:1 on --code and --code-highlight.",
+    },
+    tokens: [
+      { name: "code", fg: "code-foreground", role: { zh: "代码块背景", en: "Code block surface" } },
+      { name: "code-highlight", fg: "code-foreground", role: { zh: "高亮行", en: "A highlighted line" } },
+      { name: "code-number", text: true, role: { zh: "行号", en: "Line numbers" } },
+      { name: "code-keyword", text: true, role: { zh: "关键字", en: "Keywords" } },
+      { name: "code-string", text: true, role: { zh: "字符串", en: "Strings" } },
+      { name: "code-comment", text: true, role: { zh: "注释", en: "Comments" } },
+      { name: "code-tag", text: true, role: { zh: "标签与类型", en: "Tags and types" } },
+      { name: "code-constant", text: true, role: { zh: "常量与数字", en: "Constants and numbers" } },
+      { name: "code-inserted", text: true, role: { zh: "diff 新增行", en: "A diff's inserted lines" } },
+      { name: "code-deleted", text: true, role: { zh: "diff 删除行", en: "A diff's deleted lines" } },
+      { name: "code-warning", text: true, role: { zh: "警告输出", en: "Warning output" } },
+    ],
+  },
+  {
     title: { zh: "图表", en: "Charts" },
     tokens: [1, 2, 3, 4, 5].map((i) => ({
       name: `chart-${i}`,
@@ -92,9 +113,13 @@ function Swatch({ token, lang }: { token: Token; lang: "zh" | "en" }) {
     <div className="flex min-w-0 flex-col gap-1.5" data-token={token.name}>
       <div
         className="flex h-16 items-end rounded-lg border p-2 text-xs font-medium"
-        style={{ background: `var(--${token.name})`, color: token.fg ? `var(--${token.fg})` : undefined }}
+        style={
+          token.text
+            ? { background: "var(--code)", color: `var(--${token.name})` }
+            : { background: `var(--${token.name})`, color: token.fg ? `var(--${token.fg})` : undefined }
+        }
       >
-        {token.fg ? "Aa 文字" : null}
+        {token.text ? <span className="font-mono text-[13px]">const x = 1</span> : token.fg ? "Aa 文字" : null}
       </div>
       <code className="text-foreground font-mono text-[11px]">--{token.name}</code>
       <code className="text-muted-foreground font-mono text-[11px] wrap-anywhere">
