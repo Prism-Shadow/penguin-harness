@@ -38,6 +38,7 @@ import {
   ToolTitle,
 } from "@prismshadow/penguin-kit"
 
+import { agentArt, agentHeroes, agentThumbs } from "./pattern-art-agent"
 import { usePrefs } from "./prefs"
 
 /**
@@ -48,7 +49,7 @@ import { usePrefs } from "./prefs"
  */
 
 type Lang = "en" | "zh"
-const useT = () => {
+export const useT = () => {
   const { lang } = usePrefs()
   return React.useCallback((en: string, zh: string) => (lang === "zh" ? zh : en), [lang]) as (en: string, zh: string) => string
 }
@@ -70,7 +71,7 @@ export function Pin({ n, className }: { n: number; className?: string }) {
 }
 
 /** A short placeholder line inside a wireframe window. */
-function Line({ className }: { className?: string }) {
+export function Line({ className }: { className?: string }) {
   return <span aria-hidden="true" className={cn("bg-muted-foreground/15 dark:bg-muted-foreground/30 block h-1.5 rounded-full", className)} />
 }
 
@@ -100,12 +101,12 @@ function Rows({ n = 4 }: { n?: number }) {
   )
 }
 
-const floating = "bg-popover text-popover-foreground ring-foreground/10 shadow-md ring-1"
+export const floating = "bg-popover text-popover-foreground ring-foreground/10 shadow-md ring-1"
 // A dialog takes the ring alone; the scrim does the separating (DESIGN.md §Elevation, level 4).
-const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 ring-1"
+export const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 ring-1"
 // A picture of a modal darkens its scrim past the overlay token, which vanishes at this size
 // (DESIGN.md §Elevation allows it for scaled-down pictures only).
-const scrim = "bg-black/25 dark:bg-black/65 absolute inset-0"
+export const scrim = "bg-black/25 dark:bg-black/65 absolute inset-0"
 // A sheet's picture is about the page beside it, so its scrim stays light (DESIGN.md §Elevation).
 const sheetScrim = "bg-overlay dark:bg-black/45 absolute inset-0"
 
@@ -585,10 +586,11 @@ const art: Record<string, () => React.ReactNode> = {
       </div>
     )
   },
+  ...agentArt,
 }
 
 /** A toast drawn in place: the kit's toast look, without the toast manager. */
-function StaticToast({
+export function StaticToast({
   icon,
   title,
   action,
@@ -921,12 +923,14 @@ const heroes: Record<string, () => React.ReactNode> = {
   "tool-approval": ApprovalHero,
   "choosing-a-surface": SurfacesHero,
   "notification-hierarchy": NotificationsHero,
+  ...agentHeroes,
 }
 
 const thumbs: Record<string, () => React.ReactNode> = {
   "tool-approval": ApprovalThumb,
   "choosing-a-surface": SurfacesThumb,
   "notification-hierarchy": NotificationsThumb,
+  ...agentThumbs,
 }
 
 export const hasHero = (name: string) => name in heroes

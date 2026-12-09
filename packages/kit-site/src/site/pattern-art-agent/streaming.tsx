@@ -1,0 +1,223 @@
+import { ArrowDownIcon } from "lucide-react"
+import {
+  Button,
+  cn,
+  Diff,
+  DiffContent,
+  DiffHeader,
+  DiffTitle,
+  ElapsedTime,
+  LogView,
+  LogViewContent,
+  LogViewHeader,
+  LogViewTitle,
+  Markdown,
+  Spinner,
+  Tool,
+  ToolContent,
+  ToolDescription,
+  ToolHeader,
+  ToolTitle,
+} from "@prismshadow/penguin-kit"
+
+import { Line } from "../pattern-art"
+import { AgentSays, C, Pane, StateStage, UserSays, useT } from "./common"
+
+/* Streaming: follow the end only while the reader is there; logs, code and diffs as they arrive. */
+
+const partialEn =
+  "The refresh runs after the token expires. Start it 30 seconds early:\n\n```ts\nfunction scheduleRefresh(t: Token) {\n  const at = t.expiresAt - 30_000\n  return setTimeout(refresh, at - Da"
+const partialZh =
+  "刷新发生在令牌过期之后。改成提前 30 秒开始：\n\n```ts\nfunction scheduleRefresh(t: Token) {\n  const at = t.expiresAt - 30_000\n  return setTimeout(refresh, at - Da"
+
+/** The reply as it streams: prose, then a code block still being written. */
+function StreamingReply({ raw = false }: { raw?: boolean }) {
+  const t = useT()
+  const text = t(partialEn, partialZh)
+  return (
+    <AgentSays>
+      {raw ? (
+        <p className="font-sans whitespace-pre-wrap">{text}</p>
+      ) : (
+        <Markdown streaming>{text}</Markdown>
+      )}
+    </AgentSays>
+  )
+}
+
+/** A conversation window of a fixed height, at its end or scrolled up. */
+function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) {
+  const t = useT()
+  return (
+    <Pane className="h-72 text-sm">
+      <div className={cn("flex h-full flex-col gap-4 p-3", at === "end" ? "justify-end" : "justify-start")}>
+        {at === "earlier" ? (
+          <>
+            <UserSays>{t("Why does the session drop after an hour?", "为什么会话一小时后就断了？")}</UserSays>
+            <AgentSays>
+              <p>
+                {t("The access token lives for 60 minutes. ", "访问令牌的有效期是 60 分钟。")}
+                <C>scheduleRefresh</C>
+                {t(" starts the refresh at the expiry time, so the first request after it fails with 401.", " 在过期的那一刻才开始刷新，所以紧接着的第一个请求会返回 401。")}
+              </p>
+              <p>{t("The retry then signs the person out instead of waiting for the new token.", "随后的重试没有等新令牌，而是直接把用户登出了。")}</p>
+            </AgentSays>
+          </>
+        ) : (
+          <>
+            <UserSays>{t("Fix it.", "修一下。")}</UserSays>
+            <StreamingReply />
+          </>
+        )}
+      </div>
+      {at === "earlier" && jump ? (
+        <Button
+          size="sm"
+          variant="outline"
+          tabIndex={-1}
+          className="bg-background absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full px-3 shadow-sm"
+        >
+          <ArrowDownIcon data-icon="inline-start" />
+          {t("Jump to latest", "跳到最新")}
+        </Button>
+      ) : null}
+    </Pane>
+  )
+}
+
+const logLines = [
+  "$ npm test -- src/auth",
+  "",
+  " RUN  v4.1.12 ~/acme",
+  "",
+  " \u001b[32m✓\u001b[39m src/auth/session.test.ts (6 tests) 41ms",
+  " \u001b[32m✓\u001b[39m src/auth/token.test.ts (9 tests) 58ms",
+  " \u001b[32m✓\u001b[39m src/auth/login.test.ts (4 tests) 112ms",
+  " \u001b[32m✓\u001b[39m src/auth/logout.test.ts (3 tests) 37ms",
+  " \u001b[32m✓\u001b[39m src/auth/refresh.test.ts (5 tests) 1.2s",
+  " \u001b[2m·\u001b[22m src/auth/sso.test.ts running…",
+]
+
+function RunningLog() {
+  const t = useT()
+  return (
+    <Tool state="input-available" defaultOpen>
+      <ToolHeader>
+        <ToolTitle>
+          {t("Running", "正在运行")} <C>npm test -- src/auth</C>
+        </ToolTitle>
+        <ToolDescription>
+          <ElapsedTime offset={14_000} running={false} />
+        </ToolDescription>
+      </ToolHeader>
+      <ToolContent>
+      <LogView className="text-xs" lang="en">
+        <LogViewHeader>
+          <LogViewTitle>{t("Output", "输出")}</LogViewTitle>
+        </LogViewHeader>
+        <LogViewContent lines={logLines} wrap highlightLast className="h-36" aria-label={t("Test output", "测试输出")} />
+      </LogView>
+      </ToolContent>
+    </Tool>
+  )
+}
+
+/** The same output poured into the reply: every line pushes the conversation up. */
+function DumpedLog() {
+  const t = useT()
+  return (
+    <Pane className="flex flex-col gap-2 p-3">
+      <span className="text-muted-foreground">
+        {t("Running", "正在运行")} <C>npm test -- src/auth</C>
+      </span>
+      <pre className="font-mono text-[11px] leading-relaxed whitespace-pre-wrap" lang="en">
+        {[...logLines, ...logLines.slice(4)].map((l) => l.replace(/\u001b\[\d+m/g, "")).join("\n")}
+      </pre>
+    </Pane>
+  )
+}
+
+const patch = `--- a/src/auth/refresh.ts
++++ b/src/auth/refresh.ts
+@@ -12,7 +12,8 @@
+ export function scheduleRefresh(token: Token) {
+-  return setTimeout(refresh, token.expiresAt - Date.now())
++  const at = token.expiresAt - 30_000
++  return setTimeout(refresh, at - Date.now())
+ }
+`
+
+function StreamingDiff() {
+  const t = useT()
+  return (
+    <Diff patch={patch} language="ts" className="w-full text-xs">
+      <DiffHeader>
+        <DiffTitle>src/auth/refresh.ts</DiffTitle>
+        <span className="text-muted-foreground ms-auto flex items-center gap-1.5 text-xs">
+          <Spinner className="size-3.5" />
+          {t("Writing", "正在写入")}
+        </span>
+      </DiffHeader>
+      <DiffContent />
+    </Diff>
+  )
+}
+
+export function StreamingHero() {
+  const t = useT()
+  type Id = "end" | "reading" | "log" | "diff"
+  return (
+    <StateStage<Id>
+      label={t("State", "状态")}
+      states={[
+        { id: "end", label: t("At the end", "在末尾") },
+        { id: "reading", label: t("Scrolled up", "往上翻") },
+        { id: "log", label: t("Log", "日志") },
+        { id: "diff", label: t("Diff", "Diff") },
+      ]}
+      render={{
+        end: <Window at="end" />,
+        reading: <Window at="earlier" />,
+        log: <RunningLog />,
+        diff: <StreamingDiff />,
+      }}
+      caption={{
+        end: t("New text stays in view while the reader is at the end.", "读者在末尾时，新内容一直在视野里。"),
+        reading: t("The view stays put until the reader comes back.", "视图不动，直到读者自己回到末尾。"),
+        log: t("Output scrolls in its own box, not in the conversation.", "输出在自己的框里滚动，不挤占对话。"),
+        diff: t("The file shows as being written until the edit ends.", "编辑结束前，文件一直标为正在写入。"),
+      }}
+    />
+  )
+}
+
+export const streamingArt = {
+  "streaming-reading-jump": () => <Window at="earlier" />,
+  "streaming-reading-silent": () => <Window at="earlier" jump={false} />,
+  "streaming-code-block": () => (
+    <Pane className="p-3 text-sm">
+      <StreamingReply />
+    </Pane>
+  ),
+  "streaming-code-raw": () => (
+    <Pane className="p-3 text-sm">
+      <StreamingReply raw />
+    </Pane>
+  ),
+  "streaming-log-boxed": () => <RunningLog />,
+  "streaming-log-dumped": () => <DumpedLog />,
+}
+
+export function StreamingThumb() {
+  return (
+    <div className="bg-card ring-foreground/10 relative flex h-28 w-44 flex-col justify-end gap-1.5 overflow-hidden rounded-lg p-2.5 ring-1">
+      <span className="bg-muted ms-auto h-3 w-1/2 rounded-full" />
+      <Line className="w-4/5" />
+      <Line className="w-3/5" />
+      <span className="bg-code ring-foreground/10 flex flex-col gap-1 rounded-md p-1.5 ring-1">
+        <Line className="w-2/3" />
+        <Line className="w-1/3" />
+      </span>
+    </div>
+  )
+}

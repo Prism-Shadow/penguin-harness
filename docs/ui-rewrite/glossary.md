@@ -71,7 +71,7 @@ Status:
 | provider | **Provider** | noun (a model provider); keep English | 供应商 / 服务商 / 厂商 / 提供商 | The original is split four ways, so the English stays. | approved (P1) |
 | server (PenguinHarness) | **服务端** | noun: the PenguinHarness server process. A machine that serves is 服务器 | — | 服务端 is PenguinHarness's server; 服务器 only for a machine that serves. | approved (P1) |
 | memory | **记忆** | noun (agent memory; RAM is 内存) | — |  | approved (P1) |
-| allow-all / read-only / deny-all / always-ask | **全部放行 / 放行只读 / 全部拒绝 / 总是询问** | names of the four approval modes | — | 总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are "Approve everything" / "Approve read-only" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button "Approve all" is a decision, 全部批准. | approved (D2) |
+| always-ask / allow-reads / allow-edits / auto-review / allow-all (deny-all) | **总是询问 / 放行只读 / 放行编辑 / 自动审查 / 全部放行（全部拒绝）** | names of the permission modes, which decide how much an agent does without asking (Permission modes pattern) | — | 总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are "Approve everything" / "Approve read-only" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button "Approve all" is a decision, 全部批准. The kit's mode names (Permission modes pattern): Always ask 总是询问, Allow reads 放行只读, Allow edits 放行编辑, Auto-review 自动审查 (a model checks each call), Allow all 全部放行. Allow here is a mode letting calls through, so it takes 放行, not 允许. | approved (D2) |
 | toast | **Toast** | noun: the transient notice (toast(), Toast); keep English, capital T | — | No Chinese term is settled (吐司 / 轻提示 / 消息提示 all appear in other systems), so the English stays, spaced from Chinese. | proposed |
 | blocked (by a deny rule) | **已拦截** | resolved state when a deny rule matches and nobody is asked; 已拒绝 is a person's deny | 自动拒绝 for a call a rule blocked | Blocked by `{rule}` → 已被 `{rule}` 拦截. A bare "Blocked by" is the first half of a sentence split around a code span; its zh half carries 拦截. | proposed |
 | API key | **API 密钥** | noun: a provider's secret key | API 令牌 / API Key for a key (令牌 stays for tokens) |  | proposed |
@@ -81,6 +81,11 @@ Status:
 | collapsible | **折叠面板** | noun: the Collapsible component | — |  | proposed |
 | callout | **提示块** | noun: an Alert used in page content; pair as 提示块 Alert | — |  | proposed |
 | banner | **横幅** | noun: AlertBanner, a notice that owns a row | — |  | proposed |
+| stop (a run) | **停止** | verb, button, resolved state (已停止): ends the run; what was done is kept | 终止 for stopping a run |  | proposed |
+| steer (a run) | **引导** | verb: send a message while the agent works, read at its next step | 插话 for steering |  | proposed |
+| needs you | **需要你处理** | status of a background task that waits for the person | — |  | proposed |
+| background (task) | **后台** | a run the person left; the action is 转到后台 (Run in background) | — |  | proposed |
+| limit (cost) | **上限** | the most a session or run may spend; at it the run pauses | 限额 for a cost limit |  | proposed |
 <!-- /glossary:terms -->
 
 ## Typography
@@ -216,7 +221,7 @@ compare the same English string's Chinese.
 | provider | Provider | Partly | Web App pairs: 供应商 7, 服务商 3, 厂商 3, 提供商 1 of 18. 供应商 376× overall. |  |
 | server (PenguinHarness) | 服务端 | — | Web App pairs for “server”: 服务端 133, 服务器 47 of 230. |  |
 | memory | 记忆 | Agrees | Web App pairs: 记忆 42 of 48. |  |
-| allow-all / read-only / deny-all / always-ask | 全部放行 / 放行只读 / 全部拒绝 / 总是询问 | Agrees | 放行 is the original's word for an approval mode letting calls through: Web App, docs (chat, agents, concepts, agent-api) and four blog posts. | `packages/web/src/lib/strings.ts:4601 全部放行` |
+| always-ask / allow-reads / allow-edits / auto-review / allow-all (deny-all) | 总是询问 / 放行只读 / 放行编辑 / 自动审查 / 全部放行（全部拒绝） | Agrees | 放行 is the original's word for an approval mode letting calls through: Web App, docs (chat, agents, concepts, agent-api) and four blog posts. | `packages/web/src/lib/strings.ts:4601 全部放行` |
 | toast | Toast | Agrees | The Web App and the kit say Toast in Chinese UI and docs. | `packages/kit-site/src/content/components/toast.mdx` |
 | blocked (by a deny rule) | 已拦截 | Agrees | New with the tool approval pattern. | `packages/kit-site/src/content/patterns/tool-approval.mdx` |
 | API key | API 密钥 | Agrees | The Web App's provider settings say API 密钥. | `packages/kit-site/src/site/pattern-art.tsx` |
@@ -226,6 +231,11 @@ compare the same English string's Chinese.
 | collapsible | 折叠面板 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
 | callout | 提示块 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
 | banner | 横幅 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
+| stop (a run) | 停止 | Agrees | Added with the Interrupting pattern; the Web App stops a run with 停止. | `packages/kit-site/src/content/patterns/interrupting.zh.mdx` |
+| steer (a run) | 引导 | Agrees | Added with the Interrupting pattern (VS Code: Steer with Message). | `packages/kit-site/src/content/patterns/interrupting.zh.mdx` |
+| needs you | 需要你处理 | Agrees | Added with the Background tasks pattern. | `packages/kit-site/src/content/patterns/background-tasks.zh.mdx` |
+| background (task) | 后台 | Agrees | Added with the Background tasks pattern. | `packages/kit-site/src/content/patterns/background-tasks.zh.mdx` |
+| limit (cost) | 上限 | Agrees | Added with the Cost and usage pattern. | `packages/kit-site/src/content/patterns/cost-and-usage.zh.mdx` |
 <!-- /glossary:original -->
 
 Other checks of the original:
@@ -255,7 +265,7 @@ PenguinHarness's own terms. The rule behind them: if no Chinese term is settled,
 - **Decision:** Keep the original's 放行 family: 全部放行 / 放行只读 / 全部拒绝 / 总是询问, and auto-approved → 自动放行. 批准 is for the decision (批准 button, 已批准). 允许 is for scope buttons (仅本次允许 / 本会话内允许 / 始终允许).
 - **Reason:** 放行 is established and consistent across the Web App, docs and posts, and precise: it lets a call through without a decision.
 - **Original product:** The tool-call button is “Allow” → 允许 and the resolved state is 已批准, which match the table. But the four approval modes are 全部放行 / 放行只读 / 全部拒绝 / 总是询问, and “auto-approved” is 自动放行. That wording is used the same way in the Web App, the docs (chat, agents, concepts, agent-api, configuration) and four blog posts.
-- **Terms:** approve, allow (scope), always allow, auto-approve, allow-all / read-only / deny-all / always-ask
+- **Terms:** approve, allow (scope), always allow, auto-approve, always-ask / allow-reads / allow-edits / auto-review / allow-all (deny-all)
 
 ### D3. reasoning effort
 
