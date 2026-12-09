@@ -50,6 +50,10 @@ interface KitStrings {
   /** Button that removes a combobox chip; followed by the chip's text when it is plain text. */
   remove: string
   // actions & forms build-out
+  /** Accessible name of a SearchInput without its own label. */
+  search: string
+  /** SearchInput's clear button. */
+  clearSearch: string
   /** NumberInput's plus button. */
   increment: string
   /** NumberInput's minus button. */
@@ -92,6 +96,8 @@ const en: KitStrings = {
   clear: "Clear",
   remove: "Remove",
   // actions & forms build-out
+  search: "Search",
+  clearSearch: "Clear search",
   increment: "Increase",
   decrement: "Decrease",
 }
@@ -130,6 +136,8 @@ const zh: KitStrings = {
   clear: "清除",
   remove: "移除",
   // actions & forms build-out
+  search: "搜索",
+  clearSearch: "清除搜索",
   increment: "增加",
   decrement: "减少",
 }

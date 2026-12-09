@@ -2032,6 +2032,11 @@
     @apply text-sm font-medium;
   }
 
+  /* MARK: Search Input */
+  .pk-search-input-clear {
+    @apply text-muted-foreground;
+  }
+
   /* MARK: Link */
   .pk-link {
     @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 transition-colors outline-none hover:decoration-foreground;

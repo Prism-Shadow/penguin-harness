@@ -12,6 +12,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "label",
       "input",
       "input-group",
+      "search-input",
       "textarea",
       "number-input",
       "select",
