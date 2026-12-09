@@ -110,6 +110,7 @@ export function PromptInputInputGroup() {
           multiple
           className="sr-only"
           tabIndex={-1}
+          aria-hidden="true"
           onChange={onAttach}
         />
         <InputGroup>
@@ -143,6 +144,7 @@ export function PromptInputInputGroup() {
             value={text}
             onChange={(event) => setText(event.target.value)}
             placeholder="Ask the agent to change your code..."
+            aria-label="Message"
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault()
@@ -167,12 +169,12 @@ export function PromptInputInputGroup() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    aria-label={`${currentModel.name}, model`}
                     className="ml-auto"
                   />
                 }
               >
                 {currentModel.name}
+                <span className="sr-only">, model</span>
                 <ChevronDownIcon />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-48">
@@ -203,11 +205,10 @@ export function PromptInputInputGroup() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    aria-label={`Effort ${currentEffort.name}`}
                   />
                 }
               >
-                <span className="text-muted-foreground">Effort</span>
+                <span className="text-muted-foreground">Effort</span>{" "}
                 {currentEffort.name}
                 <ChevronDownIcon />
               </DropdownMenuTrigger>

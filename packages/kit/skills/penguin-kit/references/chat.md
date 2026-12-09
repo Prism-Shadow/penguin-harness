@@ -224,8 +224,8 @@ BubbleGroup
 
 The composer a person writes to the agent in, with attachments, a toolbar and a send button that turns into stop.
 
-- Exports: `PromptInput`, `PromptInputHeader`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputRecordButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
-- Types: `PromptInputFile`, `PromptInputMessage`, `PromptInputStatus`, `PromptInputRecordStatus`
+- Exports: `PromptInput`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
+- Types: `PromptInputFile`, `PromptInputMessage`, `PromptInputStatus`, `PromptInputSpeechStatus`
 - Full page, every example's source inline: `/docs/components/prompt-input.md` on the kit site
 
 ### Usage
@@ -259,7 +259,8 @@ PromptInput
 ├── PromptInputHeader
 │   └── PromptInputAttachments
 │       └── PromptInputAttachment
-├── PromptInputTextarea
+├── PromptInputBody
+│   └── PromptInputTextarea
 └── PromptInputFooter
     ├── PromptInputTools
     │   ├── PromptInputButton
@@ -268,10 +269,15 @@ PromptInput
     │   │   └── PromptInputActionMenuContent
     │   │       ├── PromptInputActionAddAttachments
     │   │       └── PromptInputActionMenuItem
+    │   ├── PromptInputSelect
+    │   │   ├── PromptInputSelectTrigger
+    │   │   │   └── PromptInputSelectValue
+    │   │   └── PromptInputSelectContent
+    │   │       └── PromptInputSelectItem
     │   ├── PromptInputMicrophoneMeter
     │   └── ModelSelector
-    ├── ContextUsage
-    ├── PromptInputRecordButton
+    ├── Context
+    ├── PromptInputSpeechButton
     └── PromptInputSubmit
 ```
 
@@ -377,7 +383,7 @@ Reasoning
 A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
 
 - Exports: `Tool`, `ToolHeader`, `ToolStatusIcon`, `ToolTitle`, `ToolDescription`, `ToolContent`, `ToolInput`, `ToolOutput`, `useToolState`
-- Types: `ToolState`
+- Types: `ToolState`, `ToolType`
 - Full page, every example's source inline: `/docs/components/tool.md` on the kit site
 
 ### Usage
@@ -569,7 +575,7 @@ Trace
 
 The agent's plan, as a line with its progress that expands to its steps.
 
-- Exports: `Plan`, `PlanTrigger`, `PlanTitle`, `PlanProgress`, `PlanContent`, `PlanDescription`, `PlanSteps`, `PlanStep`, `PlanStepTitle`
+- Exports: `Plan`, `PlanHeader`, `PlanAction`, `PlanTrigger`, `PlanTitle`, `PlanProgress`, `PlanContent`, `PlanDescription`, `PlanSteps`, `PlanStep`, `PlanStepTitle`, `PlanFooter`
 - Types: `PlanStepStatus`
 - Full page, every example's source inline: `/docs/components/plan.md` on the kit site
 
@@ -579,21 +585,21 @@ The agent's plan, as a line with its progress that expands to its steps.
 import {
   Plan,
   PlanContent,
+  PlanHeader,
   PlanProgress,
   PlanStep,
   PlanSteps,
   PlanStepTitle,
   PlanTitle,
-  PlanTrigger,
 } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
 <Plan>
-  <PlanTrigger>
+  <PlanHeader>
     <PlanTitle>Plan: migrate to Base UI</PlanTitle>
     <PlanProgress done={2} total={5} />
-  </PlanTrigger>
+  </PlanHeader>
   <PlanContent>
     <PlanSteps>
       <PlanStep status="done">
@@ -611,14 +617,17 @@ import {
 
 ```text
 Plan
-├── PlanTrigger
+├── PlanHeader
 │   ├── PlanTitle
-│   └── PlanProgress
-└── PlanContent
-    ├── PlanDescription
-    └── PlanSteps
-        └── PlanStep
-            └── PlanStepTitle
+│   ├── PlanProgress (or PlanDescription)
+│   └── PlanAction
+│       └── PlanTrigger
+├── PlanContent
+│   ├── PlanDescription
+│   └── PlanSteps
+│       └── PlanStep
+│           └── PlanStepTitle
+└── PlanFooter
 ```
 
 ## Questionnaire
@@ -818,58 +827,60 @@ import { Suggestion, Suggestions } from "@prismshadow/penguin-kit"
 </Suggestions>
 ```
 
-## Context Usage
+## Context
 
 How full the model's context window is, as a small ring that opens a breakdown.
 
-- Exports: `ContextUsage`, `ContextUsageTrigger`, `ContextUsageRing`, `ContextUsageContent`, `ContextUsageHeader`, `ContextUsageBody`, `ContextUsageItem`, `ContextUsageFooter`, `contextUsageTone`, `useContextUsage`, `CONTEXT_USAGE_WARNING`, `CONTEXT_USAGE_DANGER`
-- Types: `ContextUsageTone`
-- Full page, every example's source inline: `/docs/components/context-usage.md` on the kit site
+- Exports: `Context`, `ContextTrigger`, `ContextRing`, `ContextContent`, `ContextContentHeader`, `ContextContentBody`, `ContextContentFooter`, `ContextItem`, `ContextInputUsage`, `ContextOutputUsage`, `ContextReasoningUsage`, `ContextCacheUsage`, `contextTone`, `useContextValue`, `CONTEXT_WARNING`, `CONTEXT_DANGER`
+- Types: `ContextTone`, `ContextTokenUsage`
+- Full page, every example's source inline: `/docs/components/context.md` on the kit site
 
 ### Usage
 
 ```tsx
 import {
-  ContextUsage,
-  ContextUsageBody,
-  ContextUsageContent,
-  ContextUsageHeader,
-  ContextUsageItem,
-  ContextUsageTrigger,
+  Context,
+  ContextContent,
+  ContextContentBody,
+  ContextContentHeader,
+  ContextInputUsage,
+  ContextOutputUsage,
+  ContextTrigger,
 } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<ContextUsage used={84_300} max={200_000}>
-  <ContextUsageTrigger />
-  <ContextUsageContent>
-    <ContextUsageHeader />
-    <ContextUsageBody>
-      <ContextUsageItem value={61_200}>Messages</ContextUsageItem>
-      <ContextUsageItem value={14_900}>Tool results</ContextUsageItem>
-    </ContextUsageBody>
-  </ContextUsageContent>
-</ContextUsage>
+<Context usedTokens={84_300} maxTokens={200_000} usage={{ inputTokens: 61_200, outputTokens: 14_900 }}>
+  <ContextTrigger />
+  <ContextContent>
+    <ContextContentHeader />
+    <ContextContentBody>
+      <ContextInputUsage />
+      <ContextOutputUsage />
+    </ContextContentBody>
+  </ContextContent>
+</Context>
 ```
 
 ### Composition
 
 ```text
-ContextUsage
-├── ContextUsageTrigger
-│   └── ContextUsageRing
-└── ContextUsageContent
-    ├── ContextUsageHeader
-    ├── ContextUsageBody
-    │   └── ContextUsageItem
-    └── ContextUsageFooter
+Context
+├── ContextTrigger
+│   └── ContextRing
+└── ContextContent
+    ├── ContextContentHeader
+    ├── ContextContentBody
+    │   ├── ContextInputUsage, ContextOutputUsage, ContextReasoningUsage, ContextCacheUsage
+    │   └── ContextItem
+    └── ContextContentFooter
 ```
 
 ## Model Selector
 
 A trigger showing the chosen model and a searchable list of models grouped by provider.
 
-- Exports: `ModelSelector`, `ModelSelectorTrigger`, `ModelSelectorContent`, `ModelSelectorInput`, `ModelSelectorList`, `ModelSelectorEmpty`, `ModelSelectorGroup`, `ModelSelectorSeparator`, `ModelSelectorItem`, `ModelSelectorShortcut`, `ModelSelectorLogo`, `ModelSelectorName`
+- Exports: `ModelSelector`, `ModelSelectorTrigger`, `ModelSelectorContent`, `ModelSelectorDialog`, `ModelSelectorInput`, `ModelSelectorList`, `ModelSelectorEmpty`, `ModelSelectorGroup`, `ModelSelectorSeparator`, `ModelSelectorItem`, `ModelSelectorShortcut`, `ModelSelectorLogo`, `ModelSelectorLogoGroup`, `ModelSelectorName`
 - Full page, every example's source inline: `/docs/components/model-selector.md` on the kit site
 
 ### Usage
@@ -891,7 +902,7 @@ import {
 
 ```tsx
 <ModelSelector defaultValue="claude-sonnet-4-5">
-  <ModelSelectorTrigger aria-label="Claude Sonnet 4.5, model">
+  <ModelSelectorTrigger>
     <ModelSelectorLogo provider="Anthropic" />
     <ModelSelectorName>Claude Sonnet 4.5</ModelSelectorName>
   </ModelSelectorTrigger>
@@ -917,7 +928,7 @@ ModelSelector
 ├── ModelSelectorTrigger
 │   ├── ModelSelectorLogo
 │   └── ModelSelectorName
-└── ModelSelectorContent
+└── ModelSelectorContent (or ModelSelectorDialog, with no trigger)
     ├── ModelSelectorInput
     └── ModelSelectorList
         ├── ModelSelectorEmpty

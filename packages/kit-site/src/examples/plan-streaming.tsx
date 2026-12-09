@@ -1,19 +1,19 @@
 import {
   Plan,
   PlanContent,
+  PlanHeader,
   PlanStep,
-  PlanSteps,
   PlanStepTitle,
+  PlanSteps,
   PlanTitle,
-  PlanTrigger,
 } from "@prismshadow/penguin-kit"
 
 export function PlanStreaming() {
   return (
     <Plan isStreaming className="max-w-md">
-      <PlanTrigger>
+      <PlanHeader>
         <PlanTitle>Planning: add dark mode</PlanTitle>
-      </PlanTrigger>
+      </PlanHeader>
       <PlanContent>
         <PlanSteps>
           <PlanStep>

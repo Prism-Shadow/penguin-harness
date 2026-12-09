@@ -1,0 +1,131 @@
+---
+title: Context
+description: How full the model's context window is, as a small ring that opens a breakdown.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="context-demo"
+  previewClassName="h-auto"
+/>
+
+`Context` shows how much of the model's context window a conversation has used. The trigger is a ring and the share; hovering or pressing it opens a breakdown with a bar and the usage rows. The names and props are AI SDK Elements' (`usedTokens`, `maxTokens`, `usage`), so `usage={message.metadata?.usage}` passes straight through.
+
+The ring stays in the muted ink until 80%, turns warning past it and destructive past 95%, so the warning is the ring's colour and nothing else changes. `usedTokens={undefined}` means nothing has been measured since the context was replaced (after a compaction): the track is empty and the share reads "–", never a measured zero.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Context,
+  ContextContent,
+  ContextContentBody,
+  ContextContentHeader,
+  ContextInputUsage,
+  ContextOutputUsage,
+  ContextTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Context usedTokens={84_300} maxTokens={200_000} usage={{ inputTokens: 61_200, outputTokens: 14_900 }}>
+  <ContextTrigger />
+  <ContextContent>
+    <ContextContentHeader />
+    <ContextContentBody>
+      <ContextInputUsage />
+      <ContextOutputUsage />
+    </ContextContentBody>
+  </ContextContent>
+</Context>
+```
+
+## Composition
+
+```text
+Context
+├── ContextTrigger
+│   └── ContextRing
+└── ContextContent
+    ├── ContextContentHeader
+    ├── ContextContentBody
+    │   ├── ContextInputUsage, ContextOutputUsage, ContextReasoningUsage, ContextCacheUsage
+    │   └── ContextItem
+    └── ContextContentFooter
+```
+
+## Coming from AI SDK Elements
+
+The parts and props are AI SDK Elements', with these differences:
+
+- The root is a [Popover](/docs/components/popover) whose trigger also opens on hover, where AI SDK Elements uses a Hover Card: a click or a tap opens it too.
+- The kit computes no cost. AI SDK Elements reads prices for `modelId` from tokenlens; `modelId` is accepted and ignored, the usage rows show tokens only, and `ContextContentFooter` shows what you pass it.
+- `usedTokens` may be `undefined` (not measured yet).
+- `ContextItem` is a breakdown row of your own (messages, tool results), beside the four usage rows.
+
+## Examples
+
+### Levels
+
+<ComponentPreview
+  name="context-levels"
+  previewClassName="h-auto"
+/>
+
+### Built from Hover Card
+
+A plain [Hover Card](/docs/components/hover-card) with a [Progress](/docs/components/progress) bar, as shadcn/ui's AI Elements page shows it.
+
+<ComponentPreview
+  name="context-hover-card"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+The trigger's name says the share and the figures ("Context 42% used, 84.3K of 200K tokens"), from the kit string `contextUsage`. The popup is named "Context window" (`contextWindow`). The ring and the bar are decorative. Token counts are compact and follow the `KitProvider` locale (`8.4万` in Chinese).
+
+## API Reference
+
+### Context
+
+A [Popover](/docs/components/popover) root.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `usedTokens` | `number \| undefined` | - | Tokens used; `undefined` when not measured. |
+| `maxTokens` | `number` | - | The context window. |
+| `usage` | `{ inputTokens?, outputTokens?, reasoningTokens?, cachedInputTokens? }` | - | The AI SDK's `LanguageModelUsage`, read by the usage rows. |
+| `modelId` | `string` | - | Accepted for AI SDK Elements parity; unused. |
+
+### ContextTrigger
+
+A `PopoverTrigger` that opens on hover too. Its children replace the share text after the ring.
+
+### ContextRing
+
+The ring alone, 16px, for a place of your own (a session row). `data-tone` is `default`, `warning` or `destructive`. The thresholds are exported as `CONTEXT_WARNING` (0.8) and `CONTEXT_DANGER` (0.95), and `contextTone(ratio)` returns the tone.
+
+### ContextContentHeader
+
+The share, the figures and a bar of the same reading. Children replace them.
+
+### ContextInputUsage, ContextOutputUsage, ContextReasoningUsage, ContextCacheUsage
+
+One row each for `usage.inputTokens`, `outputTokens`, `reasoningTokens` and `cachedInputTokens`, labelled from the kit strings. A row with no tokens renders nothing; children replace the row.
+
+### ContextItem
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `number` | - | The tokens on this line, shown compact. |
+| `children` | `ReactNode` | - | What the line is. |
+
+### ContextContent, ContextContentBody, ContextContentFooter
+
+The popup and two ruled sections in it.
