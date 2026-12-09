@@ -3,8 +3,6 @@ title: Motion
 description: Quick and quiet. What moves runs on a spring.
 ---
 
-Motion is quick and quiet. Anything that travels, grows or opens runs on a spring and can be reversed mid-way.
-
 ## Springs \{#springs\}
 
 Spatial springs move and resize things; effects springs fade them. Each curve runs over its own settle time, and the dashed line is where it ends.
@@ -76,8 +74,12 @@ A spring in CSS is a curve and a duration, used as a pair:
 ```css
 .panel {
   transition:
-    translate var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
-    opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
+    translate
+      var(--duration-spring-spatial-default)
+      var(--ease-spring-spatial-default),
+    opacity
+      var(--duration-spring-effects-default)
+      var(--ease-spring-effects-default);
 }
 ```
 

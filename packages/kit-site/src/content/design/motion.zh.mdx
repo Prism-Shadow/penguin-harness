@@ -5,15 +5,13 @@ description: Quick and quiet. What moves runs on a spring.
 descriptionZh: 快而安静。会移动的东西都用弹簧。
 ---
 
-动效快而安静。会移动、变大或展开的东西都用弹簧，中途可以随时折返。
-
 ## 弹簧 \{#springs\}
 
-spatial 弹簧负责移动和改变尺寸，effects 弹簧负责淡入淡出。每条曲线画在它自己的稳定时间内，虚线是终点。
+`spatial` 弹簧负责移动和缩放，`effects` 弹簧负责淡入淡出。每条曲线画在它自己的稳定时间内，虚线是终点。
 
 <SpringCurves />
 
-expressive 弹簧会冲过终点，只用于落地页。
+`expressive` 弹簧会冲过终点，只用于落地页。
 
 ## 试一试 \{#try\}
 
@@ -78,8 +76,12 @@ expressive 弹簧会冲过终点，只用于落地页。
 ```css
 .panel {
   transition:
-    translate var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
-    opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
+    translate
+      var(--duration-spring-spatial-default)
+      var(--ease-spring-spatial-default),
+    opacity
+      var(--duration-spring-effects-default)
+      var(--ease-spring-effects-default);
 }
 ```
 
@@ -91,6 +93,6 @@ expressive 弹簧会冲过终点，只用于落地页。
 - 人能触发的动效都可以打断，并从当前位置折返。
 - 频繁的键盘操作不做动画，比如命令面板、用方向键在菜单里移动。
 - 只动 `transform` 和 `opacity`，每个过渡都写明属性。
-- 开启减少动态效果时，变化立即完成，弹出层只淡入淡出。
+- 开启「减弱动态效果」时，变化立即完成，弹出层只淡入淡出。
 
 <FullRules />

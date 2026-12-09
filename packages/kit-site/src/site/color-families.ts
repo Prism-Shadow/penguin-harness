@@ -14,26 +14,25 @@ export const families: { id: string; title: L; note?: L; tokens: string[] }[] = 
     id: "ice",
     title: { en: "Neutrals", zh: "中性色" },
     note: {
-      en: "Canvas, cards and quiet fills. Tokens with the same value share a swatch.",
-      zh: "画布、卡片和浅色填充。取值相同的 Token 共用一个色块。",
+      en: "Tokens with the same value share a swatch.",
+      zh: "取值相同的 Token 共用一个色块。",
     },
     tokens: ["card", "background", "surface", "sidebar", "muted", "secondary", "accent", "sidebar-accent", "highlight"],
   },
   {
     id: "ink",
     title: { en: "Ink", zh: "文字" },
-    note: { en: "Text and the one primary action.", zh: "文字和唯一的主操作。" },
     tokens: ["muted-foreground", "foreground", "primary"],
   },
   {
     id: "lines",
     title: { en: "Lines", zh: "线条" },
-    note: { en: "Hairlines and the focus ring.", zh: "分隔线和焦点环。" },
     tokens: ["border", "input-fill", "input", "ring"],
   },
   {
     id: "brand",
     title: { en: "Brand", zh: "品牌色" },
+    note: { en: "The logo, and at most one call to action per view.", zh: "只用于标志，每个视图最多再用在一个主按钮上。" },
     tokens: ["brand", "brand-ink"],
   },
   {

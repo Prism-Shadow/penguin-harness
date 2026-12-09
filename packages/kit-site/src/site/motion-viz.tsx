@@ -40,7 +40,7 @@ export function parseLinear(value: string): [number, number][] {
 /** What each productive spring is for, shown under its curve. The expressive ones are for landing pages. */
 const uses: Record<string, { en: string; zh: string }> = {
   "spatial.fast": { en: "A tab indicator, a switch thumb, a popup opening", zh: "标签页指示条、开关滑块、弹出层展开" },
-  "spatial.default": { en: "Rows moving, panels opening, a dialog, a sheet", zh: "行的移动、面板展开、对话框、Sheet" },
+  "spatial.default": { en: "Rows moving, panels opening, a dialog, a sheet", zh: "行的移动、面板展开、对话框、侧边面板" },
   "spatial.slow": { en: "Moves across most of the screen", zh: "横跨大半个屏幕的移动" },
   "effects.fast": { en: "Fades on a press or a leave", zh: "按下或离开时的淡出" },
   "effects.default": { en: "Fades and color, a number counting", zh: "淡入淡出与颜色、数字滚动" },

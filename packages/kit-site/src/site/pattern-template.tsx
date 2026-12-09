@@ -80,7 +80,7 @@ function Example({
         {kind === "do" ? t.patternDo : t.patternDont}
       </div>
       <ComponentPreview name={example} align={align} hideCode={hideCode} compact={compact} className="mt-3 mb-3" />
-      <figcaption className="kit-dodont-caption text-muted-foreground text-sm text-pretty">{children}</figcaption>
+      {children ? <figcaption className="kit-dodont-caption text-muted-foreground text-sm text-pretty">{children}</figcaption> : null}
     </figure>
   )
 }
