@@ -395,7 +395,8 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
   let step = 0
   for (const chunk of splitFences(body)) {
     if (chunk.type === "code") {
-      out.push(fence(chunk.lang, chunk.code, keptMeta(chunk.meta)))
+      // {{origin}} in a fence (a prompt to paste into an agent) is the site's absolute URL.
+      out.push(fence(chunk.lang, chunk.code.replaceAll("{{origin}}", origin), keptMeta(chunk.meta)))
       continue
     }
     let text = chunk.text

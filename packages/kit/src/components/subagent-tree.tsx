@@ -5,6 +5,7 @@ import { CircleXIcon, Loader2Icon, SquareIcon } from "lucide-react"
 import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
+import { StatusIcon } from "./status"
 import { Tree, TreeItem, TreeItemLabel } from "./tree"
 
 type SubagentStatus = "running" | "waiting" | "done" | "error" | "stopped"
@@ -57,9 +58,9 @@ function SubagentTreeItem({
 
 /**
  * The agent's row: SubagentChip's parts (avatar, name, tag, description), then `SubagentTreeMeta`,
- * then the status mark at the end, as on SubagentChip: a spinner while it runs, a warning dot while
- * an approval waits, a mark when it failed or was stopped, nothing when it is done. The status is
- * read out after the name.
+ * then the status mark at the end: a spinner while it runs, Status's hourglass while an approval
+ * waits (a shape, not only a color), a mark when it failed or was stopped, nothing when it is
+ * done. The status is read out after the name.
  */
 function SubagentTreeRow({ className, children, ...props }: React.ComponentProps<typeof TreeItemLabel>) {
   const t = useKitStrings()
@@ -78,7 +79,7 @@ function SubagentTreeRow({ className, children, ...props }: React.ComponentProps
         {status === "running" && <Loader2Icon aria-hidden="true" className="animate-spin" />}
         {status === "error" && <CircleXIcon aria-hidden="true" className="text-destructive" />}
         {status === "stopped" && <SquareIcon aria-hidden="true" />}
-        {status === "waiting" && <span aria-hidden="true" className="pk-subagent-chip-dot" />}
+        {status === "waiting" && <StatusIcon status="pending" />}
       </span>
       <span className="sr-only">, {label}</span>
     </TreeItemLabel>

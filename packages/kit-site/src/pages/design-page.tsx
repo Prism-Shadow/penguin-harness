@@ -8,6 +8,7 @@ import { agentTextOf } from "../site/design-source"
 import { DocsToc } from "../site/docs-toc"
 import { ComponentPreview } from "../site/component-preview"
 import { mdxComponents } from "../site/mdx-components"
+import { NotFound } from "../site/not-found"
 import { PageActions } from "../site/page-actions"
 import { usePrefs } from "../site/prefs"
 import { hasZhDesignPage, loadDesignPage, type PageModule } from "../site/registry"
@@ -65,9 +66,9 @@ export function DesignPage() {
     window.scrollTo(0, 0)
   }, [slug])
 
-  if (!entry) return <p className="text-muted-foreground py-20">Not found: {slug}</p>
+  if (!entry) return <NotFound />
   if (!Custom && page === undefined) return <div className="min-h-[60vh]" />
-  if (!Custom && !page) return <p className="text-muted-foreground py-20">Not found: {slug}</p>
+  if (!Custom && !page) return <NotFound />
 
   const sequence = designSequence().map((p) => ({ to: designRoute(p.slug), title: p.title[lang] }))
   const route = designRoute(slug)

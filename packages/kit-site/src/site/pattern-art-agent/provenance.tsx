@@ -1,5 +1,9 @@
 import { BotIcon, FileDiffIcon, FilePenIcon, GitCommitHorizontalIcon } from "lucide-react"
 import {
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockHeader,
+  CodeBlockTitle,
   Badge,
   Bubble,
   BubbleContent,
@@ -61,25 +65,19 @@ function FilesByWho({ marked = true, pin = false }: { marked?: boolean; pin?: bo
   )
 }
 
+/** The commit message, in the kit's CodeBlock under a header naming the commit. */
 function Commit({ trailer = true, className }: { trailer?: boolean; className?: string }) {
+  const message = trailer
+    ? "Fix token refresh before expiry\n\nCo-authored-by: Fixer (Claude Opus 5.5) <agent@penguin.ooo>"
+    : "Fix token refresh before expiry"
   return (
-    <div
-      className={cn(
-        "bg-code text-code-foreground ring-foreground/5 rounded-xl p-3 font-mono text-[11px] leading-relaxed ring-1",
-        className,
-      )}
-      lang="en"
-    >
-      <span className="flex items-center gap-1.5">
-        <GitCommitHorizontalIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
-        Fix token refresh before expiry
-      </span>
-      {trailer ? (
-        <span className="text-muted-foreground mt-2 block">
-          Co-authored-by: Fixer (Claude Opus 5.5) &lt;agent@penguin.ooo&gt;
-        </span>
-      ) : null}
-    </div>
+    <CodeBlock size="sm" className={className} lang="en">
+      <CodeBlockHeader>
+        <GitCommitHorizontalIcon aria-hidden="true" />
+        <CodeBlockTitle>a3f9c21</CodeBlockTitle>
+      </CodeBlockHeader>
+      <CodeBlockContent wrap>{message}</CodeBlockContent>
+    </CodeBlock>
   )
 }
 

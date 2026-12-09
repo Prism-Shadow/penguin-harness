@@ -187,3 +187,19 @@ These are review findings we chose not to fix during the copy cleanup (P3.4). So
 - **Sidebar demo copy.** sidebar-demo still uses shadcn's team and project names (Acme Inc, Design Engineering, Sales & Marketing, Travel). sidebar-resize-handle's header line "Drag the sidebar's edge" narrates the demo.
 - **Block previews on a phone.** At 390, sidebar-* previews show the phone layout, with the sidebar in its sheet behind the trigger. That is the real phone behaviour, but the stage shows no sidebar until it is opened.
 - **Questionnaire Controlled demo.** "Now answering: …" sits on the progress row, absolutely positioned. A long question label would run into the counter.
+
+## Left by the v3 round 1 site fixer
+
+- **/docs/installation packages table at 390** (V3R1-site-rest-027, P3) still stacks into label/value cards. Stacking is the site-wide rule for three-column docs tables on a phone (mdx-components `Table`); keeping this one as a sideways-scrolling table means a per-table opt-out (or a rule that short-celled tables stay tables), checked against every docs table at 390.
+- **compaction.mdx em dash** in a table cell (V3R1-ca-006) is component content, left to the components fixer.
+- **Provider marks**: `src/blocks/demo-data.ts` stores each model's provider as a name ("Anthropic", "OpenAI", "Google") so the Simple Icons task can map it to a mark (DESIGN.md §Iconography). No marks were added.
+
+## Patterns and Design, v3 review round 1
+
+Logged by the fixer of `.review/v3/r1/patterns-design` (screenshots in `.review/v3/r1-fix/patterns-design/`).
+
+- **SubagentChip still marks a waiting agent with a bare warning dot.** SubagentTree now uses Status's hourglass (V3R1-pd-007); the chip is a separate component and was not in the finding.
+- **Two pairs still differ by one line**, not on the reviewer's list: sub-agents pair 2 (a named or an anonymous approval title) and Who did what pair 3 (a commit with or without its trailer).
+- **The citation card in the Citations pictures is drawn still** with the popup surface (path + CodeBlock), because the kit's CitationContent is a positioned popup. A static mode for popups would let pictures use the real card.
+- **The Background tasks browser tab stays drawn by hand.** The finding suggested TabBar, but the kit's TabBar is the phone's bottom bar, not a browser tab strip. Its favicon and the notification tile are now the logo.
+- **Context window, Do pair 1**: at the do/don't frame's width the composer truncates "Claude Opus 5.5" beside "Compacts at 95%".

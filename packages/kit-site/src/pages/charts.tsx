@@ -28,7 +28,9 @@ import {
   buttonVariants,
 } from "@prismshadow/penguin-kit"
 
+import { NotFound } from "../site/not-found"
 import { PageHero } from "../site/page-hero"
+import { chartTypes } from "../site/chart-types"
 import { CodeView } from "../site/code"
 import { usePrefs, type Lang } from "../site/prefs"
 
@@ -51,6 +53,41 @@ const modules = import.meta.glob<ChartModule>("../charts/*.tsx", { eager: true }
 const modulesZh = import.meta.glob<ChartModule>("../charts/*.tsx", { eager: true, query: "?zh" })
 const sources = import.meta.glob<string>("../charts/*.tsx", { eager: true, query: "?raw", import: "default" })
 
+/**
+ * The eyebrow over each card names its variant, as ui.shadcn.com does ("Area Chart - Stacked"): the
+ * part of the chart file's `title` after the dash, in sentence case, with its Chinese. A plain chart
+ * (no dash) is "Basic".
+ */
+const variantZh: Record<string, string> = {
+  basic: "基础",
+  linear: "直线",
+  interactive: "可交互",
+  legend: "图例",
+  step: "阶梯",
+  multiple: "多系列",
+  dots: "数据点",
+  horizontal: "横向",
+  "lines only": "仅线条",
+  area: "面积",
+  "label formatter": "格式化标签",
+  stacked: "堆叠",
+  gradient: "渐变",
+  negative: "负值",
+  label: "标签",
+  donut: "环形",
+  grid: "网格",
+  default: "默认",
+  "no indicator": "无指示符",
+  text: "中心数值",
+  "donut with text": "环形带数字",
+  icons: "图标",
+  "line indicator": "线形指示符",
+}
+function variantOf(title: string) {
+  const v = (title.split(" - ")[1] ?? "Basic").toLowerCase()
+  return { en: v.charAt(0).toUpperCase() + v.slice(1), zh: variantZh[v] ?? v }
+}
+
 const isPlain = (n: string) => /-(default|simple)$/.test(n)
 const name = (p: string) => p.replace(/^.*\//, "").replace(/\.tsx$/, "")
 
@@ -59,22 +96,24 @@ const charts = Object.entries(modules)
     name: name(p),
     Comp: { en: m.default, zh: modulesZh[p]?.default ?? m.default } satisfies Record<Lang, React.ComponentType>,
     title: m.title ?? name(p),
+    variant: variantOf(m.title ?? ""),
     source: sources[p] ?? "",
   }))
   // The plain chart of each type leads its grid, as on ui.shadcn.com; the variants follow by name.
   .sort((a, b) => Number(isPlain(b.name)) - Number(isPlain(a.name)) || a.name.localeCompare(b.name))
 
-const TYPES: { id: string; icon: LucideIcon; label: Record<Lang, string>; one: Record<Lang, string> }[] = [
-  { id: "area", icon: AreaChartIcon, label: { en: "Area charts", zh: "面积图" }, one: { en: "Area chart", zh: "面积图" } },
-  { id: "bar", icon: BarChart3Icon, label: { en: "Bar charts", zh: "柱状图" }, one: { en: "Bar chart", zh: "柱状图" } },
-  { id: "line", icon: LineChartIcon, label: { en: "Line charts", zh: "折线图" }, one: { en: "Line chart", zh: "折线图" } },
-  { id: "pie", icon: PieChartIcon, label: { en: "Pie charts", zh: "饼图" }, one: { en: "Pie chart", zh: "饼图" } },
-  { id: "radar", icon: RadarIcon, label: { en: "Radar charts", zh: "雷达图" }, one: { en: "Radar chart", zh: "雷达图" } },
-  { id: "radial", icon: PieChartIcon, label: { en: "Radial charts", zh: "径向图" }, one: { en: "Radial chart", zh: "径向图" } },
-  { id: "scatter", icon: ChartScatterIcon, label: { en: "Scatter charts", zh: "散点图" }, one: { en: "Scatter chart", zh: "散点图" } },
-  { id: "sparkline", icon: ActivityIcon, label: { en: "Sparklines", zh: "迷你图" }, one: { en: "Sparkline", zh: "迷你图" } },
-  { id: "tooltip", icon: MessageSquareTextIcon, label: { en: "Tooltips", zh: "提示框" }, one: { en: "Tooltip", zh: "提示框" } },
-]
+const icons: Record<string, LucideIcon> = {
+  area: AreaChartIcon,
+  bar: BarChart3Icon,
+  line: LineChartIcon,
+  pie: PieChartIcon,
+  radar: RadarIcon,
+  radial: PieChartIcon,
+  scatter: ChartScatterIcon,
+  sparkline: ActivityIcon,
+  tooltip: MessageSquareTextIcon,
+}
+const TYPES = chartTypes.map((x) => ({ ...x, icon: icons[x.id] }))
 
 const STRINGS = {
   en: {
@@ -103,10 +142,12 @@ export function ChartsPage() {
   const { lang } = usePrefs()
   const t = STRINGS[lang]
   const { type: param } = useParams()
-  const type = TYPES.find((x) => x.id === param) ?? TYPES[0]
+  const found = TYPES.find((x) => x.id === param)
+  const type = found ?? TYPES[0]
   const ofType = charts.filter((c) => c.name.startsWith(`${type.id}-`))
   const hero = ofType.find((c) => c.name.endsWith("-interactive"))
   const rest = ofType.filter((c) => c !== hero)
+  if (param && !found) return <NotFound />
 
   return (
     <div className="flex flex-1 flex-col" data-page="charts">
@@ -171,7 +212,7 @@ function ChartCell({ chart, type }: { chart: (typeof charts)[number]; type: (typ
       <div className="flex items-center gap-2">
         <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-sm">
           <Icon className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{type.one[lang]}</span>
+          <span className="truncate">{chart.variant[lang]}</span>
         </span>
         <Tooltip>
           <TooltipTrigger

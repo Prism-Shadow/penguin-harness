@@ -94,7 +94,7 @@ describe("SubagentTree", () => {
     expect(items[1].textContent).toContain("Fixer, Awaiting approval")
     expect(items[2].textContent).toContain("Test runner, Running")
     expect(items[2].querySelector(".animate-spin")).not.toBeNull()
-    expect(items[1].querySelector(".pk-subagent-chip-dot")).not.toBeNull()
+    expect(items[1].querySelector('[data-slot="status-icon"][data-status="pending"]')).not.toBeNull()
   })
 
   it("speaks the KitProvider locale", () => {

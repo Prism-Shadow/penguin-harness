@@ -32,6 +32,8 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
+import { models } from "./demo-data"
+
 export const meta = {
   description: {
     en: "Filter sidebar with counts",
@@ -45,13 +47,15 @@ export const meta = {
 type Capability = "vision" | "tools" | "reasoning"
 type Model = { id: string; name: string; provider: string; context: number; caps: Capability[]; note: { en: string; zh: string } }
 
-const models: Model[] = [
-  { id: "opus", name: "Claude Opus", provider: "Anthropic", context: 200, caps: ["vision", "tools", "reasoning"], note: { en: "Long agentic runs and hard refactors.", zh: "长时间的 Agent 任务和复杂重构。" } },
-  { id: "sonnet", name: "Claude Sonnet", provider: "Anthropic", context: 1000, caps: ["vision", "tools", "reasoning"], note: { en: "The everyday default for coding sessions.", zh: "日常写代码会话的默认选择。" } },
-  { id: "haiku", name: "Claude Haiku", provider: "Anthropic", context: 200, caps: ["vision", "tools"], note: { en: "Fast summaries, titles and triage.", zh: "快速摘要、标题和分诊。" } },
-  { id: "gpt", name: "GPT-5", provider: "OpenAI", context: 400, caps: ["vision", "tools", "reasoning"], note: { en: "Second opinion on reviews.", zh: "评审时的第二意见。" } },
-  { id: "gpt-mini", name: "GPT-5 mini", provider: "OpenAI", context: 400, caps: ["tools"], note: { en: "Cheap batch classification.", zh: "低成本的批量分类。" } },
-  { id: "gemini", name: "Gemini 2.5 Pro", provider: "Google", context: 1000, caps: ["vision", "tools", "reasoning"], note: { en: "Whole-repository reading.", zh: "通读整个代码仓库。" } },
+const ids = (m: { id: string; name: string; provider: string }) => ({ id: m.id, name: m.name, provider: m.provider })
+
+const catalogue: Model[] = [
+  { ...ids(models.opus), context: 200, caps: ["vision", "tools", "reasoning"], note: { en: "Long agentic runs and hard refactors.", zh: "长时间的 Agent 任务和复杂重构。" } },
+  { ...ids(models.sonnet), context: 1000, caps: ["vision", "tools", "reasoning"], note: { en: "The everyday default for coding sessions.", zh: "日常写代码会话的默认选择。" } },
+  { ...ids(models.haiku), context: 200, caps: ["vision", "tools"], note: { en: "Fast summaries, titles and triage.", zh: "快速摘要、标题和分诊。" } },
+  { ...ids(models.gpt), context: 400, caps: ["vision", "tools", "reasoning"], note: { en: "Second opinion on reviews.", zh: "评审时的第二意见。" } },
+  { ...ids(models.gptMini), context: 400, caps: ["tools"], note: { en: "Cheap batch classification.", zh: "低成本的批量分类。" } },
+  { ...ids(models.gemini), context: 1000, caps: ["vision", "tools", "reasoning"], note: { en: "Whole-repository reading.", zh: "通读整个代码仓库。" } },
   {
     id: "local",
     name: "qwen3-coder-30b-a3b-instruct-q4_k_m-local-gguf",
@@ -74,7 +78,7 @@ const copy = {
     capability: "Can use",
     caps: { vision: "Images", tools: "Tools", reasoning: "Reasoning" } as Record<Capability, string>,
     context: (k: number) => (k >= 1000 ? `${k / 1000}M context` : `${k}k context`),
-    count: (n: number) => (n === 1 ? "1 model" : `${n} models`),
+    count: (n: number, of: number) => (n === of ? `${of} models` : `${n} of ${of} models`),
     clear: "Clear filters",
     none: "No models match",
     noneHint: "Clear a filter or search for another name.",
@@ -90,7 +94,7 @@ const copy = {
     capability: "能力",
     caps: { vision: "图像", tools: "工具", reasoning: "推理" } as Record<Capability, string>,
     context: (k: number) => (k >= 1000 ? `${k / 1000}M 上下文` : `${k}k 上下文`),
-    count: (n: number) => `共 ${n} 个`,
+    count: (n: number, of: number) => (n === of ? `共 ${of} 个模型` : `${of} 个模型中的 ${n} 个`),
     clear: "清除筛选",
     none: "没有匹配的模型",
     noneHint: "清除一个筛选条件，或搜索其他名称。",
@@ -99,7 +103,7 @@ const copy = {
 
 type Kind = "all" | "vision" | "reasoning"
 const kindIcons = { all: LayersIcon, vision: EyeIcon, reasoning: BrainIcon }
-const providers = Array.from(new Set(models.map((m) => m.provider)))
+const providers = Array.from(new Set(catalogue.map((m) => m.provider)))
 
 interface Filters {
   query: string
@@ -110,7 +114,7 @@ interface Filters {
 
 function apply(f: Filters, except?: "kind" | "providers" | "caps") {
   const q = f.query.trim().toLowerCase()
-  return models.filter(
+  return catalogue.filter(
     (m) =>
       (!q || m.name.toLowerCase().includes(q) || m.provider.toLowerCase().includes(q)) &&
       (except === "kind" || f.kind === "all" || m.caps.includes(f.kind)) &&
@@ -134,11 +138,13 @@ function FilterPanel({ f, set, t, idPrefix }: { f: Filters; set: (f: Filters) =>
         <InputGroupInput value={f.query} onChange={(e) => set({ ...f, query: e.target.value })} placeholder={t.search} aria-label={t.search} />
       </InputGroup>
 
-      {/* One-of options: buttons that hold their pressed state, with the count each would show. */}
+      {/* One-of options: buttons that hold their pressed state, each with its count. */}
       <div role="group" aria-label={t.kind} className="flex flex-col gap-0.5">
         {(Object.keys(t.kinds) as Kind[]).map((k) => {
           const Icon = kindIcons[k]
-          const n = apply({ ...f, kind: k }).length
+          // Every count is against the whole catalogue, so the rows agree with each other (All
+          // models is 7, as the providers add up to) and the header says how many are shown.
+          const n = k === "all" ? catalogue.length : catalogue.filter((m) => m.caps.includes(k)).length
           const on = f.kind === k
           return (
             <button
@@ -171,7 +177,7 @@ function FilterPanel({ f, set, t, idPrefix }: { f: Filters; set: (f: Filters) =>
                 <FieldLabel htmlFor={id} className="flex-1 font-normal">
                   {t.providerName(p)}
                 </FieldLabel>
-                <span className="text-muted-foreground text-xs tabular-nums">{apply({ ...f, providers: [p] }).length}</span>
+                <span className="text-muted-foreground text-xs tabular-nums">{catalogue.filter((m) => m.provider === p).length}</span>
               </Field>
             )
           })}
@@ -189,7 +195,7 @@ function FilterPanel({ f, set, t, idPrefix }: { f: Filters; set: (f: Filters) =>
                 <FieldLabel htmlFor={id} className="flex-1 font-normal">
                   {t.caps[c]}
                 </FieldLabel>
-                <span className="text-muted-foreground text-xs tabular-nums">{apply({ ...f, caps: toggle(f.caps.filter((x) => x !== c), c) }).length}</span>
+                <span className="text-muted-foreground text-xs tabular-nums">{catalogue.filter((m) => m.caps.includes(c)).length}</span>
               </Field>
             )
           })}
@@ -216,7 +222,7 @@ export default function FilterSidebarBlock() {
       <main className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-6">
         <header className="flex flex-wrap items-center gap-2">
           <h1 className="font-heading text-xl font-semibold tracking-tight">{t.title}</h1>
-          <span className="text-muted-foreground text-sm tabular-nums">{t.count(results.length)}</span>
+          <span className="text-muted-foreground text-sm tabular-nums">{t.count(results.length, catalogue.length)}</span>
           <div className="ms-auto flex items-center gap-2">
             {active ? (
               <Button variant="ghost" size="sm" onClick={() => setF(empty)}>

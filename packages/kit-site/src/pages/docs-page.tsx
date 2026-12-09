@@ -5,6 +5,7 @@ import { buttonVariants, cn } from "@prismshadow/penguin-kit"
 
 import { DocsToc } from "../site/docs-toc"
 import { mdxComponents } from "../site/mdx-components"
+import { NotFound } from "../site/not-found"
 import { usePrefs } from "../site/prefs"
 import { PageActions } from "../site/page-actions"
 import { groupedPatterns, patternTitle } from "../site/patterns-nav"
@@ -46,7 +47,7 @@ export function DocsPage({ kind }: { kind: Kind }) {
   }, [slug])
 
   if (page === undefined) return <div className="min-h-[60vh]" />
-  if (page === null) return <p className="text-muted-foreground py-20">Not found: {slug}</p>
+  if (page === null) return <NotFound />
 
   const Content = page.default
   const fm = page.frontmatter ?? {}

@@ -1,6 +1,6 @@
 ---
 title: Agent Skill
-description: 让编程 Agent 写出正确 Penguin Kit 代码的 Skill。
+description: 装一次，Agent 就不再照 shadcn/ui 猜写法。
 ---
 
 组件库自带一个 [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills)，教编程 Agent 按组件库的规矩写代码。它放在 `packages/kit/skills/penguin-kit`，本站也以 [skills.md](/skills.md) 提供。
@@ -22,7 +22,7 @@ cp -R packages/kit/skills/penguin-kit ~/.claude/skills/
 也可以让 Agent 直接从本站读取：
 
 ```text
-先读 Penguin Kit 站点上的 /skills.md，再用 @prismshadow/penguin-kit 做一个设置页。只用其中记载的组件、属性和导入。
+先读 {{origin}}/skills.md，再用 @prismshadow/penguin-kit 搭设置页。只用其中写明的组件、属性和导入。
 ```
 
 ## Skill 里有什么 \{#what-the-skill-holds\}

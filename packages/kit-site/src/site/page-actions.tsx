@@ -80,9 +80,14 @@ export function PageActions({
         </Button>
         <ButtonGroupSeparator />
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="secondary" size="icon-sm" aria-label={t.pageActions} />}>
-            <ChevronDownIcon />
-          </DropdownMenuTrigger>
+          <Tooltip>
+            <TooltipTrigger
+              render={<DropdownMenuTrigger render={<Button variant="secondary" size="icon-sm" aria-label={t.pageActions} />} />}
+            >
+              <ChevronDownIcon />
+            </TooltipTrigger>
+            <TooltipContent>{t.pageActions}</TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem render={<a href={md} target="_blank" rel="noreferrer" />}>
               <FileTextIcon />
@@ -123,6 +128,9 @@ export function PageActions({
 
 /** The arrows take the 10px of the joined Copy page group beside them, so the cluster has one radius. */
 function PagerArrow({ to, title, label, children }: { to?: string; title?: string; label: string; children: React.ReactNode }) {
+  const { lang } = usePrefs()
+  // The tooltip reads the same as the accessible name; Chinese joins with the full-width colon.
+  const name = lang === "zh" ? `${label}：${title}` : `${label}: ${title}`
   if (!to) {
     return (
       <Button variant="secondary" size="icon-sm" disabled aria-label={label} className="rounded-lg">
@@ -133,11 +141,11 @@ function PagerArrow({ to, title, label, children }: { to?: string; title?: strin
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<Link to={to} aria-label={`${label}: ${title}`} className={buttonVariants({ variant: "secondary", size: "icon-sm", className: "rounded-lg" })} />}
+        render={<Link to={to} aria-label={name} className={buttonVariants({ variant: "secondary", size: "icon-sm", className: "rounded-lg" })} />}
       >
         {children}
       </TooltipTrigger>
-      <TooltipContent>{title}</TooltipContent>
+      <TooltipContent>{name}</TooltipContent>
     </Tooltip>
   )
 }

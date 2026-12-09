@@ -74,42 +74,48 @@ export function isBlockExample(name: string) {
 // app shell build-out: whole-window demos.
 const blockPrefixes = ["app-shell-"]
 
-/** Height of a block stage, in px (36rem). */
-const BLOCK_HEIGHT = 576
 /**
- * A block lays out against its own viewport, and the docs column (about 700px at 1440) is under the
- * kit's 768px mobile breakpoint, so a sidebar there would show only its phone sheet. Between a phone
- * and that breakpoint, the frame renders at this desktop width and is scaled down to the stage, as
+ * A sidebar lays out against its own viewport, and the docs column (about 700px at 1440) is under
+ * the kit's 768px mobile breakpoint, so it would show only its phone sheet. Between a phone and that
+ * breakpoint, a sidebar-* frame renders at this desktop width and is scaled down to the stage, as
  * ui.shadcn.com's block previews are. On a phone the stage is the phone layout, unscaled.
  */
 const BLOCK_DESKTOP_WIDTH = 960
 const BLOCK_PHONE_MAX = 560
 
-function BlockFrame({ name }: { name: string }) {
+function BlockFrame({ name, className }: { name: string; className?: string }) {
   const { mode, lang, worst } = usePrefs()
   const t = strings[lang]
   const ref = React.useRef<HTMLDivElement>(null)
-  const [width, setWidth] = React.useState<number | null>(null)
+  const [size, setSize] = React.useState<{ width: number; height: number } | null>(null)
   React.useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
+    const ro = new ResizeObserver(([entry]) =>
+      setSize({ width: entry.contentRect.width, height: entry.contentRect.height })
+    )
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+  const scalable = name.startsWith("sidebar-")
+  const width = size?.width ?? 0
   const inner =
-    width != null && width > BLOCK_PHONE_MAX && width < BLOCK_DESKTOP_WIDTH ? BLOCK_DESKTOP_WIDTH : width
-  const scale = width != null && inner ? width / inner : 1
+    scalable && width > BLOCK_PHONE_MAX && width < BLOCK_DESKTOP_WIDTH ? BLOCK_DESKTOP_WIDTH : width
+  const scale = inner ? width / inner : 1
   // The demo inside speaks the site language, like every other demo (see ComponentPreview).
   const q = new URLSearchParams({ mode, lang, ...(worst ? { worst: "1" } : {}) })
   return (
-    <div ref={ref} className="relative w-full overflow-hidden" style={{ height: BLOCK_HEIGHT }}>
-      {width != null && (
+    <div ref={ref} className={cn("relative h-[36rem] w-full overflow-hidden", className)}>
+      {size && (
         <iframe
           src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/view/${name}?${q}`}
           title={`${t.preview}: ${name}`}
           className="absolute start-0 top-0 block origin-top-left"
-          style={{ width: inner ?? undefined, height: BLOCK_HEIGHT / scale, transform: scale === 1 ? undefined : `scale(${scale})` }}
+          style={{
+            width: inner,
+            height: size.height / scale,
+            transform: scale === 1 ? undefined : `scale(${scale})`,
+          }}
           data-block-frame={name}
         />
       )}
@@ -127,6 +133,7 @@ export function ComponentPreview({
   hideCode,
   compact,
   caption,
+  frameClassName,
 }: {
   name: string
   className?: string
@@ -134,6 +141,8 @@ export function ComponentPreview({
   align?: "center" | "start" | "end"
   /** `block` renders the demo in an iframe; implied for demos that need the whole viewport. */
   type?: "block"
+  /** The iframe's height for a `block` demo that needs less than the whole-window 36rem. */
+  frameClassName?: string
   /** Renders the stage in this direction: sets `dir` on it and wraps it in a `DirectionProvider`. */
   direction?: "ltr" | "rtl"
   /** Shows the demo alone: no source peek and no View Code under the stage. */
@@ -154,7 +163,7 @@ export function ComponentPreview({
   // in one voice. Component names and the source under View Code stay English.
   const stage = block ? (
     <div lang={htmlLang(lang)} className="kit-preview-stage overflow-hidden">
-      <BlockFrame name={name} />
+      <BlockFrame name={name} className={frameClassName} />
     </div>
   ) : (
     <div

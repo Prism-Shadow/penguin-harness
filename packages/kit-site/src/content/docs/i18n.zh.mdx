@@ -1,6 +1,6 @@
 ---
 title: 多语言
-description: 组件库内置的中英文文字，以及如何修改。
+description: 内置文字默认是英文，设置 locale 后才切换。
 ---
 
 少数组件自带文字，比如对话框的「关闭」、分页的「上一页」「下一页」。这些文字的语言由 `KitProvider` 决定，不设置时默认英文。
@@ -50,7 +50,5 @@ export function CopyLink({ onCopy }: { onCopy: () => void }) {
 要支持其他语言，在 `kitStrings.en` 的基础上改出一整套，传给 `strings`：`<KitProvider strings={{ ...kitStrings.en, close: "Fermer" }}>`。
 
 ## 全部内置文字 \{#every-string\}
-
-下表与你安装的组件库版本一致。
 
 <KitStringsTable />
