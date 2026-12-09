@@ -48,10 +48,13 @@ function Citation({
 function CitationTrigger({ className, children, ...props }: PopoverPrimitive.Trigger.Props) {
   const t = useKitStrings()
   const { index } = React.useContext(CitationContext)
-  // A word joiner binds the marker to the word it cites, so a line never starts with the marker
-  // (or, in Chinese, with the 。 after it).
+  // The marker must stay on the line of the word it cites, and in Chinese the 。 after it must not
+  // open the next line. Chromium allows a break on either side of an inline-flex button whatever
+  // text sits next to it, so the button goes inside a no-wrap span with a word joiner at each end:
+  // the span forbids the breaks around the button, and the joiners, being text, forbid the breaks
+  // between the span and the words on either side.
   return (
-    <>
+    <span data-slot="citation-marker" className="whitespace-nowrap">
       {"\u2060"}
       <PopoverPrimitive.Trigger
         data-slot="citation-trigger"
@@ -63,7 +66,8 @@ function CitationTrigger({ className, children, ...props }: PopoverPrimitive.Tri
       >
         {children ?? index}
       </PopoverPrimitive.Trigger>
-    </>
+      {"\u2060"}
+    </span>
   )
 }
 
