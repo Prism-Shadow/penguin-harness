@@ -598,3 +598,121 @@ import { DirectionProvider } from "@prismshadow/penguin-kit"
   </body>
 </html>
 ```
+
+## Stepper
+
+The steps of a process and where it stands.
+
+- Exports: `Stepper`, `StepperItem`, `StepperIndicator`, `StepperContent`, `StepperTitle`, `StepperDescription`, `stepperVariants`
+- Types: `StepStatus`
+- Full page, every example's source inline: `/docs/components/stepper.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  Stepper,
+  StepperContent,
+  StepperIndicator,
+  StepperItem,
+  StepperTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Stepper value={1}>
+  <StepperItem>
+    <StepperIndicator />
+    <StepperContent>
+      <StepperTitle>Connect</StepperTitle>
+    </StepperContent>
+  </StepperItem>
+  <StepperItem>
+    <StepperIndicator />
+    <StepperContent>
+      <StepperTitle>Install</StepperTitle>
+    </StepperContent>
+  </StepperItem>
+</Stepper>
+```
+
+### Composition
+
+```text
+Stepper
+└── StepperItem
+    ├── StepperIndicator
+    └── StepperContent
+        ├── StepperTitle
+        └── StepperDescription
+```
+
+The line between two steps is drawn for you, in ink once the step before it is complete.
+
+## Toc
+
+A page's table of contents that follows the section being read.
+
+- Exports: `Toc`, `TocTitle`, `TocList`, `TocItem`, `TocLink`
+- Full page, every example's source inline: `/docs/components/toc.md` on the kit site
+
+### Usage
+
+```tsx
+import { Toc, TocItem, TocLink, TocList, TocTitle } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Toc>
+  <TocTitle />
+  <TocList>
+    <TocItem>
+      <TocLink href="#install">Install</TocLink>
+    </TocItem>
+    <TocItem level={3}>
+      <TocLink href="#models">Models</TocLink>
+    </TocItem>
+  </TocList>
+</Toc>
+```
+
+`TocTitle` reads "On this page" unless you give it children. `level` on `TocItem` indents a subsection.
+
+## Sortable List
+
+A list people put in order by dragging, or from the keyboard.
+
+- Exports: `SortableList`, `SortableItem`, `SortableItemLabel`, `SortableItemHandle`
+- Full page, every example's source inline: `/docs/components/sortable-list.md` on the kit site
+
+### Usage
+
+```tsx
+import * as React from "react"
+import {
+  SortableItem,
+  SortableItemHandle,
+  SortableItemLabel,
+  SortableList,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+const names: Record<string, string> = { opus: "Claude Opus", sonnet: "Claude Sonnet" }
+
+export function FallbackOrder() {
+  const [order, setOrder] = React.useState(["opus", "sonnet"])
+  return (
+    <SortableList value={order} onValueChange={setOrder} aria-label="Fallback order">
+      {order.map((id) => (
+        <SortableItem key={id} value={id}>
+          <SortableItemHandle />
+          <SortableItemLabel>{names[id]}</SortableItemLabel>
+        </SortableItem>
+      ))}
+    </SortableList>
+  )
+}
+```
+
+`SortableItemLabel` names the item when a move is announced and when the handle is read out, such as "Drag to reorder: Claude Opus".

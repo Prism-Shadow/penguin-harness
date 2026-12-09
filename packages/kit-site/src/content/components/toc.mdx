@@ -1,0 +1,73 @@
+---
+title: Toc
+titleZh: 目录
+description: A page's table of contents that follows the section being read.
+base: base
+component: true
+---
+
+<ComponentPreview name="toc-demo" />
+
+`Toc` lists a page's sections and marks the one being read, with the gold marker the kit gives selected navigation. It reads its targets from its own links (`href="#id"`) and watches the window as it scrolls, or the element `container` returns. A heading counts as reached once its top passes `offset` pixels below the top of the scroll area. At the end of the page the last section is current, even when it is too short to reach the top.
+
+The current link carries `aria-current="location"`. Links too long for the column are cut with an ellipsis and show in full on hover.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import { Toc, TocItem, TocLink, TocList, TocTitle } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Toc>
+  <TocTitle />
+  <TocList>
+    <TocItem>
+      <TocLink href="#install">Install</TocLink>
+    </TocItem>
+    <TocItem level={3}>
+      <TocLink href="#models">Models</TocLink>
+    </TocItem>
+  </TocList>
+</Toc>
+```
+
+`TocTitle` reads "On this page" unless you give it children. `level` on `TocItem` indents a subsection.
+
+## Controlled
+
+Pass `value` to decide the current section yourself, such as for steps of a guide shown one at a time. The Toc then stops watching the scroll.
+
+<ComponentPreview name="toc-controlled" />
+
+## API Reference
+
+### Toc
+
+| Prop            | Type                                    | Default | Description                                                    |
+| --------------- | --------------------------------------- | ------- | -------------------------------------------------------------- |
+| `value`         | `string \| null`                        | -       | The id of the current section. Turns off scroll tracking.      |
+| `defaultValue`  | `string \| null`                        | `null`  | The current section before the first scroll reading.           |
+| `onValueChange` | `(id: string \| null) => void`          | -       | Called when the section being read changes.                    |
+| `offset`        | `number`                                | `96`    | How far below the top of the scroll area a heading is reached. |
+| `container`     | `() => HTMLElement \| null \| undefined` | -       | The scrolling element, when it is not the window.              |
+
+The nav is named "On this page" unless you pass `aria-label` or `aria-labelledby`.
+
+### TocTitle, TocList
+
+Accept the props of a `<div>` and a `<ul>`.
+
+### TocItem
+
+| Prop    | Type          | Default | Description                         |
+| ------- | ------------- | ------- | ----------------------------------- |
+| `level` | `2 \| 3 \| 4` | `2`     | The heading level; deeper indents.  |
+
+### TocLink
+
+An `<a>`. Its `href` names the section: `#id`.

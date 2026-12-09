@@ -1,0 +1,98 @@
+---
+title: Stepper
+titleZh: 步骤条
+description: The steps of a process and where it stands.
+base: base
+component: true
+---
+
+<ComponentPreview name="stepper-demo" />
+
+`Stepper` shows the steps of a process, such as a setup flow, an install or a release, and which one it is on. `value` is the index of the current step: the steps before it are complete and show a check, the current one is marked for screen readers with `aria-current="step"`, and the rest are still to come.
+
+A stepper shows progress; it is not a control. To let people go back to a step, render its title as a button or a link.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Stepper,
+  StepperContent,
+  StepperIndicator,
+  StepperItem,
+  StepperTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Stepper value={1}>
+  <StepperItem>
+    <StepperIndicator />
+    <StepperContent>
+      <StepperTitle>Connect</StepperTitle>
+    </StepperContent>
+  </StepperItem>
+  <StepperItem>
+    <StepperIndicator />
+    <StepperContent>
+      <StepperTitle>Install</StepperTitle>
+    </StepperContent>
+  </StepperItem>
+</Stepper>
+```
+
+## Composition
+
+```text
+Stepper
+└── StepperItem
+    ├── StepperIndicator
+    └── StepperContent
+        ├── StepperTitle
+        └── StepperDescription
+```
+
+The line between two steps is drawn for you, in ink once the step before it is complete.
+
+## Vertical
+
+Use `orientation="vertical"` for steps with descriptions, or in a narrow column.
+
+<ComponentPreview name="stepper-vertical" />
+
+## Failed step
+
+Pass `status="error"` to the step that failed. Say what happened and what to do in its description.
+
+<ComponentPreview name="stepper-error" />
+
+## One bar for the whole job
+
+For a job whose stages follow on their own, such as an install, a single segmented bar says more than a list of steps. See [Staged Progress](/docs/components/staged-progress).
+
+## API Reference
+
+### Stepper
+
+| Prop          | Type                         | Default        | Description                                                          |
+| ------------- | ---------------------------- | -------------- | -------------------------------------------------------------------- |
+| `value`       | `number`                     | `0`            | The index of the current step; the number of steps when all are done. |
+| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | Steps in a row or a column.                                          |
+
+### StepperItem
+
+| Prop     | Type                                                | Default         | Description                                       |
+| -------- | --------------------------------------------------- | --------------- | ------------------------------------------------- |
+| `status` | `"complete" \| "current" \| "upcoming" \| "error"`  | from `value`    | Overrides the status, such as `"error"`.          |
+
+### StepperIndicator
+
+The step's number, a check once complete, a cross when it failed. Children replace the mark.
+
+### StepperContent, StepperTitle, StepperDescription
+
+Each accepts the props of a `<div>`.

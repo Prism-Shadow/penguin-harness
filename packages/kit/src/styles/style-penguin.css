@@ -2899,3 +2899,660 @@
     @apply bg-primary/80 hover:bg-primary focus-visible:ring-ring w-3.5 shadow-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 data-[side=left]:rounded-r-full data-[side=right]:rounded-l-full;
   }
 }
+
+/* data display build-out */
+.style-penguin {
+  /* MARK: Description List */
+  .pk-description-list {
+    @apply text-sm;
+  }
+
+  .pk-description-list-orientation-horizontal {
+    @apply gap-x-6 gap-y-2;
+  }
+
+  .pk-description-list-orientation-vertical {
+    @apply gap-y-3;
+  }
+
+  .pk-description-list-orientation-vertical .pk-description-list-item {
+    @apply gap-y-0.5;
+  }
+
+  .pk-description-list-size-sm {
+    @apply gap-x-4 gap-y-1.5 text-xs;
+  }
+
+  .pk-description-list-term {
+    @apply text-muted-foreground;
+  }
+
+  .pk-description-list-details {
+    @apply text-foreground;
+  }
+
+  /* Bordered: a ruled list inside a hairline box, the rows' padding spaces them. */
+  .pk-description-list-variant-bordered {
+    @apply gap-y-0 rounded-xl border;
+  }
+
+  .pk-description-list-variant-bordered .pk-description-list-item {
+    @apply px-4 py-2.5 not-last:border-b;
+  }
+
+  .pk-description-list-variant-bordered.pk-description-list-size-sm .pk-description-list-item {
+    @apply px-3 py-2;
+  }
+
+  /* MARK: Meta Line */
+  .pk-meta-line {
+    @apply text-muted-foreground text-xs;
+  }
+
+  .pk-meta-line-item {
+    @apply gap-1 [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  .pk-meta-line-item:last-child > svg {
+    @apply inline-block align-[-0.2em] me-1;
+  }
+
+  .pk-meta-line-item:not(:first-child) {
+    @apply ms-2 border-s ps-2;
+  }
+
+  /* MARK: Status */
+  /* Live work stays quiet (a muted spinner); color goes to what needs the person or has settled.
+     The tone is the icon's ink, or a dot's fill. */
+  .pk-status-icon {
+    @apply [&:not([class*='size-'])]:size-4;
+  }
+
+  .pk-status-tone-running,
+  .pk-status-tone-stopped,
+  .pk-status-tone-idle {
+    @apply text-muted-foreground;
+  }
+
+  .pk-status-tone-pending,
+  .pk-status-tone-warning {
+    @apply text-warning;
+  }
+
+  .pk-status-tone-success {
+    @apply text-success;
+  }
+
+  .pk-status-tone-error {
+    @apply text-destructive;
+  }
+
+  /* A dot is too small to have an interior: a solid fill. A running dot is glacier, so it never
+     reads as a stopped one. */
+  .pk-status-dot {
+    @apply size-1.5 bg-current;
+  }
+
+  .pk-status-dot.pk-status-tone-running {
+    @apply text-info;
+  }
+
+  .pk-status {
+    @apply text-muted-foreground gap-1.5 text-xs;
+  }
+
+  .pk-status .pk-status-icon {
+    @apply size-3.5;
+  }
+
+  /* MARK: Icon */
+  /* 16px in controls, 14px in dense rows (DESIGN.md §Iconography). A caller's size-* wins, and so
+     does a parent's `[&_svg]:size-*` (a button's), which is more specific. */
+  .pk-icon:where(:not([class*=' size-']):not([class^='size-'])) {
+    @apply size-4 data-[size=xs]:size-3 data-[size=sm]:size-3.5 data-[size=lg]:size-5;
+  }
+
+  .pk-icon-variant-default {
+    stroke-width: 1.75;
+  }
+
+  .pk-icon-variant-mask {
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    mask-position: center;
+  }
+
+  .pk-icon > svg {
+    @apply size-full;
+  }
+
+  /* MARK: Stat */
+  .pk-stat {
+    @apply gap-1;
+  }
+
+  .pk-stat-variant-outline {
+    @apply bg-card text-card-foreground rounded-xl border p-3 shadow-xs;
+  }
+
+  .pk-stat-group {
+    @apply gap-4;
+  }
+
+  .pk-stat-label {
+    @apply text-muted-foreground gap-1.5 text-xs [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  /* A single reading keeps proportional figures (DESIGN.md §Typography). */
+  .pk-stat-value {
+    @apply font-heading gap-x-1 text-2xl leading-tight font-semibold;
+  }
+
+  .pk-stat-unit {
+    @apply text-muted-foreground font-sans text-sm font-normal;
+  }
+
+  .pk-stat-description {
+    @apply text-muted-foreground text-xs leading-snug;
+  }
+
+  /* Chips update while a run streams: tabular figures keep a row of them from jittering. */
+  .pk-stat-chip {
+    @apply text-muted-foreground gap-1 text-xs tabular-nums [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  /* MARK: File Icon */
+  /* Muted by default. The color variant gives each kind a quiet chart hue, never a status hue. */
+  .pk-file-icon {
+    @apply [&:not([class*='size-'])]:size-4;
+    stroke-width: 1.75;
+  }
+
+  .pk-file-icon-variant-default {
+    @apply text-muted-foreground;
+  }
+
+  .pk-file-icon-variant-color {
+    @apply text-muted-foreground data-[kind=code]:text-chart-1 data-[kind=data]:text-chart-2 data-[kind=config]:text-chart-5 data-[kind=markdown]:text-chart-1 data-[kind=image]:text-chart-4 data-[kind=video]:text-chart-4 data-[kind=audio]:text-chart-4 data-[kind=archive]:text-chart-3 data-[kind=spreadsheet]:text-chart-2 data-[kind=shell]:text-chart-5 data-[kind=database]:text-chart-3 data-[kind=package]:text-chart-3 data-[kind=folder]:text-chart-1;
+  }
+
+  /* MARK: Tree */
+  .pk-tree {
+    @apply text-sm;
+  }
+
+  /* The row carries the look; the treeitem (which holds its children too) carries focus, drawn on
+     its own row as an inset ring. The selected row takes the gold marker of a selected nav item. */
+  .pk-tree-item-label {
+    @apply relative h-7 gap-1.5 rounded-md pe-2 ps-[calc(var(--tree-depth)*1rem+0.25rem)] select-none transition-colors hover:bg-muted [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-tree-item:focus-visible > .pk-tree-item-label {
+    @apply ring-ring ring-2 ring-inset;
+  }
+
+  .pk-tree-item[data-selected] > .pk-tree-item-label {
+    @apply bg-accent text-accent-foreground font-medium before:bg-brand before:absolute before:inset-y-1 before:start-0 before:w-0.5 before:rounded-full;
+  }
+
+  .pk-tree-item[data-disabled] > .pk-tree-item-label {
+    @apply pointer-events-none opacity-50;
+  }
+
+  .pk-tree-item-indicator {
+    @apply text-muted-foreground size-4 [&_svg]:size-3.5! [&_svg]:transition-transform rtl:[&_svg]:-scale-x-100;
+  }
+
+  .pk-tree-item[aria-expanded='true'] > .pk-tree-item-label > .pk-tree-item-indicator svg {
+    @apply rotate-90 rtl:-rotate-90;
+  }
+
+  /* MARK: Timeline */
+  .pk-timeline {
+    @apply text-sm;
+  }
+
+  .pk-timeline-item {
+    @apply gap-x-3 pb-5 last:pb-0;
+  }
+
+  /* The rail: from below this event's mark to the next event's. */
+  .pk-timeline-item:not(:last-child)::before {
+    @apply bg-border absolute top-6 -bottom-0 start-2.75 w-px content-[''];
+  }
+
+  .pk-timeline-indicator {
+    @apply text-muted-foreground mt-0.5 size-6 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-timeline-indicator:empty::after {
+    @apply bg-muted-foreground/60 size-2 rounded-full content-[''];
+  }
+
+  .pk-timeline-content {
+    @apply gap-0.5 pt-0.5;
+  }
+
+  .pk-timeline-header {
+    @apply gap-x-3 gap-y-0.5;
+  }
+
+  .pk-timeline-title {
+    @apply font-medium;
+  }
+
+  .pk-timeline-time {
+    @apply text-muted-foreground text-xs;
+  }
+
+  .pk-timeline-description {
+    @apply text-muted-foreground;
+  }
+
+  .pk-timeline-lanes {
+    @apply gap-1.5 text-xs;
+  }
+
+  .pk-timeline-lane {
+    @apply h-5;
+  }
+
+  .pk-timeline-lane-label {
+    @apply text-muted-foreground bg-(--timeline-surface,var(--background)) pe-2 text-end;
+  }
+
+  .pk-timeline-lane-track {
+    @apply bg-muted rounded-sm;
+  }
+
+  .pk-timeline-lane:not(:has(.pk-timeline-lane-label)) .pk-timeline-lane-track,
+  .pk-timeline-lane-label:empty + .pk-timeline-lane-track {
+    @apply bg-transparent;
+  }
+
+  .pk-timeline-bar {
+    @apply rounded-sm;
+  }
+
+  .pk-timeline-bar-variant-default {
+    @apply bg-chart-1;
+  }
+
+  .pk-timeline-bar-variant-secondary {
+    @apply bg-chart-5/60;
+  }
+
+  .pk-timeline-bar-variant-success {
+    @apply bg-success;
+  }
+
+  .pk-timeline-bar-variant-warning {
+    @apply bg-warning;
+  }
+
+  .pk-timeline-bar-variant-destructive {
+    @apply bg-destructive;
+  }
+
+  .pk-timeline-bar-variant-live {
+    @apply bg-brand;
+  }
+
+  .pk-timeline-tick {
+    @apply text-muted-foreground leading-5 whitespace-nowrap tabular-nums;
+  }
+
+  /* MARK: Entity Card */
+  /* A card surface (Card's radius, fill and shadow). With a stretched title link, hovering steps
+     the fill once and keyboard focus rings the whole card. */
+  .pk-entity-card {
+    @apply bg-card text-card-foreground gap-3 rounded-xl p-4 text-sm shadow-sm transition-colors;
+  }
+
+  .pk-entity-card:has(.pk-entity-card-link) {
+    @apply hover:bg-muted/60;
+  }
+
+  .pk-entity-card:has(.pk-entity-card-link:focus-visible) {
+    @apply ring-ring ring-offset-background ring-2 ring-offset-2;
+  }
+
+  /* The text keeps at least 10rem: actions that would squeeze it below that wrap onto their own
+     row, at the card's end. */
+  .pk-entity-card-orientation-horizontal {
+    @apply flex-wrap;
+  }
+
+  .pk-entity-card-orientation-horizontal > .pk-entity-card-content {
+    @apply min-w-[min(10rem,100%)];
+  }
+
+  .pk-entity-card-orientation-horizontal > .pk-entity-card-actions {
+    @apply ms-auto max-w-full self-center;
+  }
+
+  .pk-entity-card-media-variant-icon {
+    @apply bg-muted text-muted-foreground size-10 rounded-lg [&_svg:not([class*='size-'])]:size-5 [&_img]:size-full [&_img]:object-cover;
+  }
+
+  .pk-entity-card-media-variant-image {
+    @apply bg-muted size-16 rounded-lg [&_img]:size-full [&_img]:object-cover;
+  }
+
+  .pk-entity-card-orientation-vertical > .pk-entity-card-media-variant-image {
+    @apply -mx-4 -mt-4 aspect-[4/3] h-auto w-[calc(100%+2rem)] rounded-none rounded-t-xl;
+  }
+
+  .pk-entity-card-content {
+    @apply min-w-0 gap-0.5;
+  }
+
+  .pk-entity-card-title {
+    @apply gap-1.5 font-semibold;
+  }
+
+  .pk-entity-card-description {
+    @apply text-muted-foreground text-xs leading-5;
+  }
+
+  .pk-entity-card-footer {
+    @apply mt-2 gap-1.5;
+  }
+
+  .pk-entity-card-actions {
+    @apply gap-1.5;
+  }
+
+  /* MARK: Image */
+  .pk-image {
+    @apply @container/image rounded-lg;
+  }
+
+  .pk-image-variant-default {
+    @apply bg-muted;
+  }
+
+  .pk-image-variant-outline {
+    @apply bg-muted border;
+  }
+
+  .pk-image-img {
+    @apply object-cover;
+  }
+
+  .pk-image[data-state='loading'] {
+    @apply animate-pulse;
+  }
+
+  .pk-image[data-state='loading'] .pk-image-img {
+    @apply opacity-0;
+  }
+
+  .pk-image[data-state='loaded'] .pk-image-img {
+    @apply opacity-100 transition-opacity duration-(--duration-enter);
+  }
+
+  .pk-image-error {
+    @apply text-muted-foreground gap-1.5 p-2 text-center text-xs [&_svg]:size-4 @[7rem]/image:[&_svg]:size-5;
+  }
+
+  /* Small frames keep the icon only: the words need room. */
+  .pk-image-error-text {
+    @apply hidden line-clamp-2 @[7rem]/image:block;
+  }
+
+  .pk-image-grid {
+    @apply auto-rows-fr gap-1.5 [&>*]:min-h-0 [&>*]:min-w-0;
+  }
+
+  .pk-image-grid[data-count='1'] {
+    @apply grid-cols-1;
+  }
+
+  .pk-image-grid[data-count='2'] {
+    @apply grid-cols-2;
+  }
+
+  .pk-image-grid[data-count='3'] {
+    @apply grid-cols-2 grid-rows-2 [&>*:first-child]:row-span-2;
+  }
+
+  .pk-image-grid[data-count='4'] {
+    @apply grid-cols-2;
+  }
+
+  .pk-image-grid[data-count='many'] {
+    @apply grid-cols-3;
+  }
+
+  .pk-image-lightbox-trigger {
+    @apply focus-visible:ring-ring focus-visible:ring-offset-background block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-offset-2;
+  }
+
+  /* A dark scrim in both modes: a picture reads best on near-black. */
+  .pk-image-lightbox-overlay {
+    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-[oklch(0.12_0.012_258/0.92)] motion-overlay;
+  }
+
+  .pk-image-lightbox-content {
+    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 gap-3 p-4 motion-overlay sm:p-10;
+  }
+
+  /* Fitted, the stage lets clicks through to the scrim layer that closes; at actual size it takes
+     them, so it scrolls. */
+  .pk-image-lightbox-stage {
+    @apply pointer-events-none;
+  }
+
+  .pk-image-lightbox-content[data-zoom='actual'] .pk-image-lightbox-stage {
+    @apply pointer-events-auto;
+  }
+
+  .pk-image-lightbox-img {
+    @apply cursor-zoom-in rounded-md object-contain;
+  }
+
+  .pk-image-lightbox-content[data-zoom='fit'] .pk-image-lightbox-img {
+    @apply max-h-full max-w-full;
+  }
+
+  .pk-image-lightbox-content[data-zoom='actual'] .pk-image-lightbox-img {
+    @apply max-w-none cursor-zoom-out;
+  }
+
+  .pk-image-lightbox-caption {
+    @apply max-w-prose text-center text-sm text-[oklch(0.9_0.006_250)];
+  }
+
+  .pk-image-lightbox-close {
+    @apply end-4 top-4;
+  }
+
+  /* MARK: Stepper */
+  .pk-stepper {
+    @apply text-sm;
+  }
+
+  /* In a row, steps share the width and titles wrap. Below 28rem only the current step keeps its
+     title: the row of numbers still shows where the process stands. */
+  .pk-stepper-orientation-horizontal {
+    @apply @container/stepper;
+  }
+
+  .pk-stepper-orientation-horizontal > .pk-stepper-item {
+    @apply flex-[1_1_0] items-start gap-2 last:max-w-[40%] last:flex-[0_1_auto];
+  }
+
+  .pk-stepper-orientation-horizontal > .pk-stepper-item:not([data-status='current'], [data-status='error']) > .pk-stepper-content {
+    @apply @max-md/stepper:sr-only;
+  }
+
+  .pk-stepper-orientation-vertical > .pk-stepper-item {
+    @apply gap-3 pb-5 last:pb-0;
+  }
+
+  .pk-stepper-indicator {
+    @apply bg-background text-muted-foreground size-6 rounded-full border text-xs font-medium tabular-nums [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  .pk-stepper-item[data-status='complete'] .pk-stepper-indicator {
+    @apply bg-primary text-primary-foreground border-primary;
+  }
+
+  .pk-stepper-item[data-status='current'] .pk-stepper-indicator {
+    @apply border-primary text-foreground border-2 font-semibold;
+  }
+
+  .pk-stepper-item[data-status='error'] .pk-stepper-indicator {
+    @apply border-destructive text-destructive border-2;
+  }
+
+  .pk-stepper-content {
+    @apply gap-0.5 pt-0.5;
+  }
+
+  .pk-stepper-title {
+    @apply font-medium leading-5;
+  }
+
+  .pk-stepper-item[data-status='upcoming'] .pk-stepper-title {
+    @apply text-muted-foreground font-normal;
+  }
+
+  .pk-stepper-description {
+    @apply text-muted-foreground text-xs;
+  }
+
+  /* The line to the next step: across in a row, down in a column. Done steps draw it in ink. */
+  .pk-stepper-separator {
+    @apply bg-border;
+  }
+
+  .pk-stepper-orientation-horizontal .pk-stepper-separator {
+    @apply mt-3 h-px min-w-4 flex-1;
+  }
+
+  .pk-stepper-orientation-vertical .pk-stepper-separator {
+    @apply absolute start-3 top-7 bottom-1 w-px;
+  }
+
+  .pk-stepper-item[data-status='complete'] > .pk-stepper-separator {
+    @apply bg-primary;
+  }
+
+  /* MARK: Staged Progress */
+  /* Progress's track and fill, cut into one segment per stage. */
+  .pk-staged-progress {
+    @apply gap-1;
+  }
+
+  .pk-staged-progress-stage {
+    @apply bg-input-fill h-1 rounded-full;
+  }
+
+  .pk-staged-progress-fill {
+    @apply bg-primary rounded-full;
+  }
+
+  .pk-staged-progress-stage[data-state='stopped'] .pk-staged-progress-fill {
+    @apply bg-warning;
+  }
+
+  /* MARK: Toc */
+  /* A hairline track down the start of the list; the current link lays the gold marker over it. */
+  .pk-toc {
+    @apply gap-2 text-[13px];
+  }
+
+  .pk-toc-title {
+    @apply text-muted-foreground text-xs font-medium;
+  }
+
+  .pk-toc-list {
+    @apply border-s;
+  }
+
+  .pk-toc-link {
+    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm py-1 ps-[calc(0.75rem+var(--toc-depth,0)*0.75rem)] pe-1 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset;
+  }
+
+  .pk-toc-link[data-active] {
+    @apply text-foreground font-medium before:bg-brand before:absolute before:inset-y-1 before:-start-px before:w-0.5 before:rounded-full;
+  }
+
+  /* MARK: Sortable List */
+  .pk-sortable-list {
+    @apply gap-1;
+  }
+
+  .pk-sortable-list[data-dragging] {
+    @apply select-none;
+  }
+
+  .pk-sortable-item {
+    @apply bg-card min-h-10 gap-2 rounded-lg border py-1.5 ps-1 pe-3 text-sm;
+  }
+
+  /* The moving item lifts: a shadow and the ring, nothing that changes its size. */
+  .pk-sortable-item[data-dragging] {
+    @apply ring-ring/60 z-10 shadow-md ring-2;
+  }
+
+  .pk-sortable-item-handle {
+    @apply text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring h-7 w-6 cursor-grab touch-none rounded-md outline-none focus-visible:ring-2 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-sortable-list[data-dragging] .pk-sortable-item-handle,
+  .pk-sortable-list[data-dragging] {
+    @apply cursor-grabbing;
+  }
+
+  /* MARK: Citation */
+  /* A small numbered chip riding the text; it never changes the line's height. */
+  .pk-citation-trigger {
+    @apply bg-muted text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-ring mx-0.5 h-4 min-w-4 cursor-pointer rounded-sm px-1 text-[10px] leading-none font-medium tabular-nums outline-none focus-visible:ring-2;
+  }
+
+  .pk-citation-content {
+    @apply gap-1.5 p-3;
+  }
+
+  .pk-citation-source {
+    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring -mx-1 gap-1.5 rounded-sm px-1 text-xs outline-none focus-visible:ring-2;
+  }
+
+  .pk-citation-source-icon {
+    @apply [&_img]:size-3.5 [&_img]:rounded-sm [&_svg]:size-3.5;
+  }
+
+  .pk-citation-source-open {
+    @apply size-3 opacity-0 transition-opacity;
+  }
+
+  .pk-citation-source:hover .pk-citation-source-open,
+  .pk-citation-source:focus-visible .pk-citation-source-open {
+    @apply opacity-100;
+  }
+
+  .pk-citation-title {
+    @apply font-medium leading-5;
+  }
+
+  .pk-citation-description {
+    @apply text-muted-foreground text-xs leading-relaxed;
+  }
+
+  /* MARK: Clamped Text */
+  .pk-clamped-text {
+    @apply gap-1;
+  }
+
+  .pk-clamped-text:not([data-expanded]) > .pk-clamped-text-content,
+  .pk-clamped-text-content[data-measuring] {
+    @apply overflow-hidden [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:var(--clamped-text-lines)];
+  }
+
+  .pk-clamped-text-trigger {
+    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring -mx-1 cursor-pointer rounded-sm px-1 text-xs font-medium outline-none focus-visible:ring-2;
+  }
+}

@@ -1,0 +1,78 @@
+---
+title: Image
+titleZh: 图片
+description: A picture that holds its place while it loads, says so when it fails, and opens larger.
+base: base
+component: true
+---
+
+<ComponentPreview name="image-demo" />
+
+`Image` draws a picture in a frame. The frame holds its place with a quiet pulse while the picture loads, so nothing below it jumps, and shows "Image failed to load" instead of a broken-image icon when it fails. Size the frame with `className`, such as `aspect-video w-full` or `size-24`; the picture covers it.
+
+`alt` is required. Describe what the picture shows, or pass `alt=""` for one that only decorates.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import { Image } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Image src="/screenshot.png" alt="The settings page" className="aspect-video w-full" />
+```
+
+## States
+
+A picture that fails to load says so in the kit's words. Use `variant="outline"` and `[&_img]:object-contain` for a picture that must show whole, such as a screenshot or a diagram.
+
+<ComponentPreview name="image-states" />
+
+## Grid
+
+`ImageGrid` lays out pictures by how many there are: one fills it, two sit side by side, three put the first beside the other two, four make a square, and more run in rows of three. Give the grid its size; the pictures fill their cells.
+
+<ComponentPreview name="image-grid" />
+
+## Lightbox
+
+`ImageLightbox` opens a picture larger, on a dark scrim. Click the picture to see it at its natural size, and again to fit it to the window. Escape, the close button or a click on the scrim closes it. The trigger is named "View image" unless you name it.
+
+<ComponentPreview name="image-lightbox" />
+
+## API Reference
+
+### Image
+
+| Prop        | Type                                 | Default     | Description                                          |
+| ----------- | ------------------------------------ | ----------- | ---------------------------------------------------- |
+| `src`       | `string`                             | -           | The picture.                                         |
+| `alt`       | `string`                             | -           | What it shows; `""` for decoration.                  |
+| `variant`   | `"default" \| "outline" \| "ghost"`  | `"default"` | The frame: a muted fill, a hairline too, or nothing. |
+| `className` | `string`                             | -           | Classes for the frame, which sets the size.          |
+
+Other `<img>` props, such as `loading="lazy"` and `onLoad`, go to the picture.
+
+### ImageGrid
+
+A `<div>` grid. It accepts the props of a `<div>`.
+
+### ImageLightbox
+
+The root. It accepts the props of the Base UI [Dialog](https://base-ui.com/react/components/dialog) root, such as `open` and `onOpenChange`.
+
+### ImageLightboxTrigger
+
+What opens it. Render it as a button around the thumbnail: `render={<button type="button" />}`.
+
+### ImageLightboxContent
+
+| Prop       | Type        | Default | Description                    |
+| ---------- | ----------- | ------- | ------------------------------ |
+| `src`      | `string`    | -       | The picture at full size.      |
+| `alt`      | `string`    | -       | What it shows.                 |
+| `children` | `ReactNode` | -       | A caption under the picture.   |

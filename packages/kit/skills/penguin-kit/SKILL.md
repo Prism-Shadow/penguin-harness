@@ -247,6 +247,18 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Empty** ([empty](references/data-display.md#empty)): Use the Empty component to display an empty state.
 - **Skeleton** ([skeleton](references/data-display.md#skeleton)): Use to show a placeholder while content is loading.
 - **Chart** ([chart](references/data-display.md#chart)): Charts built on Recharts, styled by the kit.
+- **Description List** ([description-list](references/data-display.md#description-list)): Label and value pairs, such as the details of a session, a machine or a release.
+- **Meta Line** ([meta-line](references/data-display.md#meta-line)): A thing's short facts on one line, such as a version, a status and a count.
+- **Stat** ([stat](references/data-display.md#stat)): One reading, such as a count, a spend or a duration, with its label and a line of detail.
+- **Animated Number** ([animated-number](references/data-display.md#animated-number)): A number that counts to its new value when it changes.
+- **Elapsed Time** ([elapsed-time](references/data-display.md#elapsed-time)): How long something has been running, its final duration, or the time left until it runs again.
+- **Tree** ([tree](references/data-display.md#tree)): A hierarchy people expand and walk with the keyboard, such as a file tree.
+- **File Icon** ([file-icon](references/data-display.md#file-icon)): The icon of a file or folder, picked from its name.
+- **Icon** ([icon](references/data-display.md#icon)): One icon renderer for components, named marks a theme can redraw, and image icons.
+- **Timeline** ([timeline](references/data-display.md#timeline)): Events in order on a rail, and spans of time laid out in lanes.
+- **Entity Card** ([entity-card](references/data-display.md#entity-card)): One thing's card in a grid, such as a plugin, a model or an agent.
+- **Image** ([image](references/data-display.md#image)): A picture that holds its place while it loads, says so when it fails, and opens larger.
+- **Clamped Text** ([clamped-text](references/data-display.md#clamped-text)): Long text cut after a few lines, with Show more to read the rest.
 
 ### Feedback
 
@@ -256,6 +268,8 @@ Reference: [references/feedback.md](references/feedback.md)
 - **Progress** ([progress](references/feedback.md#progress)): Displays an indicator showing the completion progress of a task, typically displayed as a progress bar.
 - **Spinner** ([spinner](references/feedback.md#spinner)): An indicator that can be used to show a loading state.
 - **Toast** ([toast](references/feedback.md#toast)): A succinct message that is displayed temporarily.
+- **Status** ([status](references/feedback.md#status)): A state as an icon and a word, a dot, or an icon alone.
+- **Staged Progress** ([staged-progress](references/feedback.md#staged-progress)): One progress bar for a job that runs in a few stages.
 
 ### Overlays
 
@@ -290,6 +304,9 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Aspect Ratio** ([aspect-ratio](references/navigation.md#aspect-ratio)): Displays content within a desired ratio.
 - **Carousel** ([carousel](references/navigation.md#carousel)): A carousel with motion and swipe built using Embla.
 - **Direction** ([direction](references/navigation.md#direction)): A provider component that sets the text direction for your application.
+- **Stepper** ([stepper](references/navigation.md#stepper)): The steps of a process and where it stands.
+- **Toc** ([toc](references/navigation.md#toc)): A page's table of contents that follows the section being read.
+- **Sortable List** ([sortable-list](references/navigation.md#sortable-list)): A list people put in order by dragging, or from the keyboard.
 
 ### Content
 
@@ -297,6 +314,7 @@ Reference: [references/content.md](references/content.md)
 
 - **Code Block** ([code-block](references/content.md#code-block)): Displays code, terminal output and diffs with an optional header, line numbers and a copy button.
 - **Editable Text** ([editable-text](references/content.md#editable-text)): Text that turns into a text box in place when pressed.
+- **Citation** ([citation](references/content.md#citation)): A numbered reference in text that shows its source.
 
 ### Chat and agent
 

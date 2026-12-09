@@ -470,3 +470,374 @@ export function MyChart() {
 ```
 
 The kit does not wrap Recharts, so everything Recharts documents still applies, and a Recharts upgrade follows Recharts' own guide.
+
+## Description List
+
+Label and value pairs, such as the details of a session, a machine or a release.
+
+- Exports: `DescriptionList`, `DescriptionListItem`, `DescriptionListTerm`, `DescriptionListDetails`, `descriptionListVariants`
+- Full page, every example's source inline: `/docs/components/description-list.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<DescriptionList>
+  <DescriptionListItem>
+    <DescriptionListTerm>Model</DescriptionListTerm>
+    <DescriptionListDetails>Opus 5.5</DescriptionListDetails>
+  </DescriptionListItem>
+</DescriptionList>
+```
+
+### Composition
+
+```text
+DescriptionList
+└── DescriptionListItem
+    ├── DescriptionListTerm
+    └── DescriptionListDetails
+```
+
+`DescriptionListItem` is the `<div>` HTML allows around a term and its details. It is a subgrid row, so every label in the list shares one column.
+
+## Meta Line
+
+A thing's short facts on one line, such as a version, a status and a count.
+
+- Exports: `MetaLine`, `MetaLineItem`
+- Full page, every example's source inline: `/docs/components/meta-line.md` on the kit site
+
+### Usage
+
+```tsx
+import { MetaLine, MetaLineItem } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<MetaLine>
+  <MetaLineItem>v2.4.1</MetaLineItem>
+  <MetaLineItem>Installed</MetaLineItem>
+  <MetaLineItem>Used by 3 agents</MetaLineItem>
+</MetaLine>
+```
+
+### Composition
+
+```text
+MetaLine
+└── MetaLineItem
+```
+
+Render items only for the facts you have: a rule appears only between two items, so a missing fact leaves no stray separator.
+
+## Stat
+
+One reading, such as a count, a spend or a duration, with its label and a line of detail.
+
+- Exports: `Stat`, `StatGroup`, `StatLabel`, `StatValue`, `StatUnit`, `StatDescription`, `StatChip`, `statVariants`
+- Full page, every example's source inline: `/docs/components/stat.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  Stat,
+  StatDescription,
+  StatLabel,
+  StatUnit,
+  StatValue,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Stat>
+  <StatLabel>Spend</StatLabel>
+  <StatValue>
+    $42.10<StatUnit>of $50</StatUnit>
+  </StatValue>
+  <StatDescription>Resets Monday at 00:00</StatDescription>
+</Stat>
+```
+
+### Composition
+
+```text
+StatGroup
+└── Stat
+    ├── StatLabel
+    ├── StatValue
+    │   └── StatUnit
+    └── StatDescription
+```
+
+`StatGroup` lays stats out in as many columns as fit, each at least 12rem wide; set `--stat-min` to change that.
+
+## Animated Number
+
+A number that counts to its new value when it changes.
+
+- Exports: `AnimatedNumber`
+- Types: `AnimatedNumberProps`
+- Full page, every example's source inline: `/docs/components/animated-number.md` on the kit site
+
+### Usage
+
+```tsx
+import { AnimatedNumber } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<AnimatedNumber value={48210} />
+```
+
+## Elapsed Time
+
+How long something has been running, its final duration, or the time left until it runs again.
+
+- Exports: `ElapsedTime`, `Countdown`, `formatDuration`
+- Types: `ElapsedTimeProps`, `CountdownProps`
+- Full page, every example's source inline: `/docs/components/elapsed-time.md` on the kit site
+
+### Usage
+
+```tsx
+import { ElapsedTime } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<ElapsedTime startTime={run.startedAt} endTime={run.endedAt} />
+```
+
+Pass `startTime` from the work itself, so the clock does not restart when the component remounts. A start time from a server can be slightly ahead of the local clock; a negative span reads as zero.
+
+## Tree
+
+A hierarchy people expand and walk with the keyboard, such as a file tree.
+
+- Exports: `Tree`, `TreeItem`, `TreeItemLabel`, `TreeGroup`
+- Full page, every example's source inline: `/docs/components/tree.md` on the kit site
+
+### Usage
+
+```tsx
+import { Tree, TreeGroup, TreeItem, TreeItemLabel } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Tree aria-label="Files" defaultExpanded={["src"]}>
+  <TreeItem value="src">
+    <TreeItemLabel>src</TreeItemLabel>
+    <TreeGroup>
+      <TreeItem value="src/index.ts">
+        <TreeItemLabel>index.ts</TreeItemLabel>
+      </TreeItem>
+    </TreeGroup>
+  </TreeItem>
+</Tree>
+```
+
+Give the tree a name with `aria-label`.
+
+### Composition
+
+```text
+Tree
+└── TreeItem
+    ├── TreeItemLabel
+    └── TreeGroup
+        └── TreeItem
+```
+
+`TreeItem` is the item a screen reader announces and the keyboard focuses. `TreeItemLabel` is its row: what is drawn and clicked, with the chevron of a branch at its start. An item with a `TreeGroup` is a branch; the group renders only while the branch is open.
+
+## File Icon
+
+The icon of a file or folder, picked from its name.
+
+- Exports: `FileIcon`, `fileKind`, `fileIconVariants`
+- Types: `FileKind`
+- Full page, every example's source inline: `/docs/components/file-icon.md` on the kit site
+
+### Usage
+
+```tsx
+import { FileIcon } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<>
+  <FileIcon name="src/index.ts" />
+  <FileIcon type="folder" open />
+</>
+```
+
+## Icon
+
+One icon renderer for components, named marks a theme can redraw, and image icons.
+
+- Exports: `Icon`, `IconProvider`, `useIconSet`, `iconVariants`, `defaultIcons`
+- Types: `IconName`, `IconSet`
+- Full page, every example's source inline: `/docs/components/icon.md` on the kit site
+
+### Usage
+
+```tsx
+import { Icon } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Icon name="settings" />
+```
+
+## Timeline
+
+Events in order on a rail, and spans of time laid out in lanes.
+
+- Exports: `Timeline`, `TimelineItem`, `TimelineIndicator`, `TimelineContent`, `TimelineHeader`, `TimelineTitle`, `TimelineTime`, `TimelineDescription`, `TimelineLanes`, `TimelineLane`, `TimelineLaneLabel`, `TimelineLaneTrack`, `TimelineBar`, `TimelineTick`, `timelineBarVariants`
+- Full page, every example's source inline: `/docs/components/timeline.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  Timeline,
+  TimelineContent,
+  TimelineDescription,
+  TimelineHeader,
+  TimelineIndicator,
+  TimelineItem,
+  TimelineTime,
+  TimelineTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Timeline>
+  <TimelineItem>
+    <TimelineIndicator />
+    <TimelineContent>
+      <TimelineHeader>
+        <TimelineTitle>Session started</TimelineTitle>
+        <TimelineTime>09:41</TimelineTime>
+      </TimelineHeader>
+      <TimelineDescription>Opus 5.5 on build-box-02.</TimelineDescription>
+    </TimelineContent>
+  </TimelineItem>
+</Timeline>
+```
+
+### Composition
+
+```text
+Timeline
+└── TimelineItem
+    ├── TimelineIndicator
+    └── TimelineContent
+        ├── TimelineHeader
+        │   ├── TimelineTitle
+        │   └── TimelineTime
+        └── TimelineDescription
+```
+
+An empty `TimelineIndicator` draws a dot. The time sits at the end of the header and moves under a title that is too long to share the line.
+
+## Entity Card
+
+One thing's card in a grid, such as a plugin, a model or an agent.
+
+- Exports: `EntityCard`, `EntityCardMedia`, `EntityCardContent`, `EntityCardTitle`, `EntityCardDescription`, `EntityCardFooter`, `EntityCardActions`, `entityCardVariants`, `entityCardMediaVariants`
+- Full page, every example's source inline: `/docs/components/entity-card.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  Button,
+  EntityCard,
+  EntityCardActions,
+  EntityCardContent,
+  EntityCardDescription,
+  EntityCardMedia,
+  EntityCardTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<EntityCard>
+  <EntityCardMedia>
+    <PuzzleIcon />
+  </EntityCardMedia>
+  <EntityCardContent>
+    <EntityCardTitle render={<a href="/plugins/charts" />}>Charts</EntityCardTitle>
+    <EntityCardDescription>Draws charts from data in the conversation.</EntityCardDescription>
+  </EntityCardContent>
+  <EntityCardActions>
+    <Button variant="outline" size="sm">
+      Configure
+    </Button>
+  </EntityCardActions>
+</EntityCard>
+```
+
+### Composition
+
+```text
+EntityCard
+├── EntityCardMedia
+├── EntityCardContent
+│   ├── EntityCardTitle
+│   ├── EntityCardDescription
+│   └── EntityCardFooter
+└── EntityCardActions
+```
+
+The title holds one line and the description two; text that is cut carries its full text as a tooltip. Put a [Meta Line](data-display.md#meta-line) or [Badges](data-display.md#badge) in `EntityCardFooter`.
+
+## Image
+
+A picture that holds its place while it loads, says so when it fails, and opens larger.
+
+- Exports: `Image`, `ImageGrid`, `ImageLightbox`, `ImageLightboxTrigger`, `ImageLightboxContent`, `imageVariants`
+- Full page, every example's source inline: `/docs/components/image.md` on the kit site
+
+### Usage
+
+```tsx
+import { Image } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Image src="/screenshot.png" alt="The settings page" className="aspect-video w-full" />
+```
+
+## Clamped Text
+
+Long text cut after a few lines, with Show more to read the rest.
+
+- Exports: `ClampedText`, `ClampedTextContent`, `ClampedTextTrigger`
+- Full page, every example's source inline: `/docs/components/clamped-text.md` on the kit site
+
+### Usage
+
+```tsx
+import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<ClampedText lines={3}>
+  <ClampedTextContent render={<p />}>
+    This agent reviews pull requests in the repositories you choose, runs the tests the change
+    touches, and leaves comments where it finds a bug.
+  </ClampedTextContent>
+  <ClampedTextTrigger />
+</ClampedText>
+```

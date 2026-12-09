@@ -1,0 +1,99 @@
+---
+title: Timeline
+titleZh: 时间线
+description: Events in order on a rail, and spans of time laid out in lanes.
+base: base
+component: true
+---
+
+<ComponentPreview name="timeline-demo" />
+
+`Timeline` lists events in order, each with a mark on a rail: what happened in a session, a release's history, a day's agenda. `TimelineLanes` lays spans of time out in lanes on one axis, such as the tool calls of a trace.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Timeline,
+  TimelineContent,
+  TimelineDescription,
+  TimelineHeader,
+  TimelineIndicator,
+  TimelineItem,
+  TimelineTime,
+  TimelineTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Timeline>
+  <TimelineItem>
+    <TimelineIndicator />
+    <TimelineContent>
+      <TimelineHeader>
+        <TimelineTitle>Session started</TimelineTitle>
+        <TimelineTime>09:41</TimelineTime>
+      </TimelineHeader>
+      <TimelineDescription>Opus 5.5 on build-box-02.</TimelineDescription>
+    </TimelineContent>
+  </TimelineItem>
+</Timeline>
+```
+
+## Composition
+
+```text
+Timeline
+└── TimelineItem
+    ├── TimelineIndicator
+    └── TimelineContent
+        ├── TimelineHeader
+        │   ├── TimelineTitle
+        │   └── TimelineTime
+        └── TimelineDescription
+```
+
+An empty `TimelineIndicator` draws a dot. The time sits at the end of the header and moves under a title that is too long to share the line.
+
+## Icons
+
+Put an icon, a [Status](/docs/components/status) icon or an avatar in `TimelineIndicator` to say what kind of event it is.
+
+<ComponentPreview name="timeline-icons" />
+
+## Lanes
+
+`TimelineLanes` holds one `TimelineLane` per row: a `TimelineLaneLabel` and a `TimelineLaneTrack` with `TimelineBar`s placed by `start` and `end`, fractions of the track from 0 to 1. A lane with an empty label and `TimelineTick`s is the axis. Give each bar an `aria-label` and a `title` saying what it is and how long it took.
+
+Bars use the first chart color; `secondary`, `success`, `warning` and `destructive` mark other kinds or outcomes, and `live` marks a span still open in gold, the kit's live color. Set `--timeline-width` to give the track a least width: the lanes then scroll sideways and become a tab stop, while the labels stay in place over `--timeline-surface` (set it to `var(--card)` inside a card).
+
+<ComponentPreview name="timeline-lanes" />
+
+## API Reference
+
+### Timeline
+
+An `<ol>`. `TimelineItem` is its `<li>`, `TimelineTime` a `<time>`; the other parts are `<div>`s. Every part accepts the props of its element.
+
+### TimelineBar
+
+| Prop         | Type                                                                                       | Default     | Description                            |
+| ------------ | ------------------------------------------------------------------------------------------ | ----------- | -------------------------------------- |
+| `start`      | `number`                                                                                   | -           | Where the span starts, from 0 to 1.    |
+| `end`        | `number`                                                                                   | -           | Where it ends, from 0 to 1.            |
+| `variant`    | `"default" \| "secondary" \| "success" \| "warning" \| "destructive" \| "live"`            | `"default"` | The bar's color.                       |
+| `aria-label` | `string`                                                                                   | -           | What the span is. Makes the bar an image. |
+
+### TimelineTick
+
+| Prop | Type     | Default | Description                         |
+| ---- | -------- | ------- | ----------------------------------- |
+| `at` | `number` | -       | Where the tick sits, from 0 to 1.   |
+
+### TimelineLanes, TimelineLane, TimelineLaneLabel, TimelineLaneTrack
+
+`<div>`s that accept the props of a `<div>`. A label that is plain text gets its text as a `title`.

@@ -157,3 +157,57 @@ toast.add({
 **This differs from shadcn/ui.** The action sits on its own row under the text in any toast narrower than 25rem, which includes the default 384px toast at every screen width, so the title keeps the full width; a toast made wider keeps the action inline. The close button stays in the corner.
 
 The action closes its toast, so when the dialog closes there is no trigger left to return focus to. Pass `finalFocus` to `DialogContent` (a ref to the button that raised the toast, as here), or focus falls back to the page.
+
+## Status
+
+A state as an icon and a word, a dot, or an icon alone.
+
+- Exports: `Status`, `StatusIcon`, `StatusDot`, `StatusLabel`, `statusVariants`, `useStatusLabel`
+- Types: `RunStatus`
+- Full page, every example's source inline: `/docs/components/status.md` on the kit site
+
+### Usage
+
+```tsx
+import { Status } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Status status="error">Failed to start</Status>
+```
+
+Without children, the status says itself in the kit's own words ("Failed", "失败"), set by [`KitProvider`](i18n.md).
+
+### Composition
+
+```text
+Status
+├── StatusIcon | StatusDot
+└── StatusLabel
+```
+
+A `Status` with no element children renders its mark and its label for you. Pass the parts to arrange them yourself; they take the status from the `Status` around them.
+
+## Staged Progress
+
+One progress bar for a job that runs in a few stages.
+
+- Exports: `StagedProgress`, `StagedProgressStage`
+- Types: `StagedProgressStatus`
+- Full page, every example's source inline: `/docs/components/staged-progress.md` on the kit site
+
+### Usage
+
+```tsx
+import { StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<StagedProgress value={1} stageValue={0.4} aria-label="Install" aria-valuetext="Downloading">
+  <StagedProgressStage />
+  <StagedProgressStage weight={3} />
+  <StagedProgressStage />
+</StagedProgress>
+```
+
+`weight` sets a stage's share of the bar beside the others, so a long download can take most of it.
