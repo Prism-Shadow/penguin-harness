@@ -1215,12 +1215,6 @@ Each item shows its key.
 No item shows a key.
 **Do**
 
-A Mac shows ⌘.
-**Don't**
-
-A Mac shows Ctrl, which does something else there.
-**Do**
-
 Esc stops the run; the terminal keeps Ctrl+C.
 **Don't**
 
@@ -1650,10 +1644,10 @@ Group: Agent. Follow new text only while the reader is at the end, and never mov
 
 **Do**
 
-The reader scrolled up, and a button shows the way back.
+The view stays where the reader is, and a button leads to the new text.
 **Don't**
 
-Nothing says the reply is still growing below.
+The view jumped to the new text, and the paragraph being read is gone.
 **Do**
 
 The unfinished block is already code.
@@ -3042,7 +3036,7 @@ The person can open the line the claim rests on.
 “The auth module” could be any of 14 files.
 **Do**
 
-Each claim shows which source backs it.
+Each marker opens the source behind its claim.
 **Don't**
 
 Two claims, two sources, and no way to match them.
@@ -3335,7 +3329,7 @@ Group: Agent. Let the person rate, retry or branch without losing the response t
 
 **Do**
 
-The first response is one click away.
+After a retry, the arrows bring the first response back.
 **Don't**
 
 Retry replaced the first response for good.

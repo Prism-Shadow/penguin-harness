@@ -74,7 +74,7 @@ export function isBlockExample(name: string) {
 // app shell build-out: whole-window demos.
 const blockPrefixes = ["app-shell-"]
 
-function BlockFrame({ name }: { name: string }) {
+function BlockFrame({ name, className }: { name: string; className?: string }) {
   const { mode, lang, worst } = usePrefs()
   const t = strings[lang]
   // The demo inside speaks the site language, like every other demo (see ComponentPreview).
@@ -83,7 +83,7 @@ function BlockFrame({ name }: { name: string }) {
     <iframe
       src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/view/${name}?${q}`}
       title={`${t.preview}: ${name}`}
-      className="block h-[36rem] w-full"
+      className={cn("block h-[36rem] w-full", className)}
       data-block-frame={name}
     />
   )
@@ -99,6 +99,7 @@ export function ComponentPreview({
   hideCode,
   compact,
   caption,
+  frameClassName,
 }: {
   name: string
   className?: string
@@ -106,6 +107,8 @@ export function ComponentPreview({
   align?: "center" | "start" | "end"
   /** `block` renders the demo in an iframe; implied for demos that need the whole viewport. */
   type?: "block"
+  /** The iframe's height for a `block` demo that needs less than the whole-window 36rem. */
+  frameClassName?: string
   /** Renders the stage in this direction: sets `dir` on it and wraps it in a `DirectionProvider`. */
   direction?: "ltr" | "rtl"
   /** Shows the demo alone: no source peek and no View Code under the stage. */
@@ -126,7 +129,7 @@ export function ComponentPreview({
   // in one voice. Component names and the source under View Code stay English.
   const stage = block ? (
     <div lang={htmlLang(lang)} className="kit-preview-stage overflow-hidden">
-      <BlockFrame name={name} />
+      <BlockFrame name={name} className={frameClassName} />
     </div>
   ) : (
     <div
