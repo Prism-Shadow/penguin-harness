@@ -1,0 +1,57 @@
+---
+title: File Icon
+description: The icon of a file or folder, picked from its name.
+descriptionZh: "根据名称选出的文件或文件夹图标。"
+base: base
+component: true
+---
+
+{/* en: sha256:778d88528cb7 */}
+
+<ComponentPreview name="file-icon-demo" />
+
+屏幕阅读器会忽略 `FileIcon`。图标旁没有文件名时，给它加 `aria-label`。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { FileIcon } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<>
+  <FileIcon name="src/index.ts" />
+  <FileIcon type="folder" open />
+</>
+```
+
+## 颜色 \{#color\}
+
+用 `variant="color"` 给每种类型上色，长列表可以按类型扫读。
+
+<ComponentPreview name="file-icon-color" />
+
+## 类型 \{#kinds\}
+
+名称看不出类型时（比如没有扩展名的文件），传入 `kind`。`fileKind(name)` 返回名称对应的类型：`code`、`data`、`config`、`text`、`markdown`、`image`、`video`、`audio`、`archive`、`spreadsheet`、`shell`、`lock`、`key`、`font`、`diff`、`database`、`package`、`folder` 或 `file`。
+
+## 网站图标 \{#site-icons\}
+
+网站的 favicon 用 [Icon](/docs/components/icon)，传入 `src`，并以 `GlobeIcon` 兜底。
+
+## API 参考 \{#api-reference\}
+
+### FileIcon
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------------ | ------------------------ | ----------- | -------------------------------------------------- |
+| `name`       | `string`                 | -           | 文件名或路径。 |
+| `kind`       | `FileKind`               | -           | 名称看不出时指定的类型。 |
+| `type`       | `"file" \| "folder"`     | `"file"`    | 文件夹会忽略 `name`。 |
+| `open`       | `boolean`                | `false`     | 画成打开的文件夹。 |
+| `variant`    | `"default" \| "color"`   | `"default"` | `color` 给每种类型上色。 |
+| `aria-label` | `string`                 | -           | 旁边没有文件名时，为图标命名。 |
