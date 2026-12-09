@@ -183,3 +183,7 @@ These are review findings we chose not to fix during the copy cleanup (P3.4). So
 - **Native file input text** ("Choose File / No file chosen") comes from the browser.
 - **Approval-mode labels** (「每次都询问 / 允许编辑文件 / 允许项目内的一切操作」) are pending the glossary's approval-mode-names ruling.
 - **The questionnaire's zh "下一页"** comes from the kit's shared `next` string, which pagination also uses. Saying 「下一题」 needs its own key.
+- **Trace page length (v3r1-cc-028).** The page still renders all nine More Patterns demos inline. shadcn's page lists the patterns in a two-column table (Pattern / Shows) and keeps one demo per pattern. Dropping queue-descriptions, terminal-error, test-results-suites and stack-trace-frames is a page-structure change for a later pass. Only the repeated TraceCollapsible sentence was cut.
+- **Sidebar demo copy.** sidebar-demo still uses shadcn's team and project names (Acme Inc, Design Engineering, Sales & Marketing, Travel). sidebar-resize-handle's header line "Drag the sidebar's edge" narrates the demo.
+- **Block previews on a phone.** At 390, sidebar-* previews show the phone layout, with the sidebar in its sheet behind the trigger. That is the real phone behaviour, but the stage shows no sidebar until it is opened.
+- **Questionnaire Controlled demo.** "Now answering: …" sits on the progress row, absolutely positioned. A long question label would run into the counter.
