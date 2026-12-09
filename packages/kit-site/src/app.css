@@ -133,6 +133,31 @@
     }
   }
 
+  /* A Design page's rule list (src/pages/design-page.tsx): one rule per ruled row, its bold lead on
+     a line of its own and the reason under it, so a list of long rules scans like Primer's and
+     Carbon's guideline lists. A numbered list keeps its number in a gutter. */
+  .kit-design-body.kit-prose-body > :is(ul, ol) {
+    @apply my-5 list-none pl-0;
+    counter-reset: rule;
+  }
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li {
+    @apply border-border relative mt-0 border-t py-3;
+  }
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li:last-child {
+    @apply border-b;
+  }
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li > strong:first-child {
+    @apply text-foreground block font-semibold;
+  }
+  .kit-design-body.kit-prose-body > ol > li {
+    @apply pl-8;
+    counter-increment: rule;
+  }
+  .kit-design-body.kit-prose-body > ol > li::before {
+    content: counter(rule);
+    @apply text-muted-foreground absolute top-3 left-0 font-mono text-sm leading-[1.75] tabular-nums;
+  }
+
   /* The stage is the canvas, so a demo's Card keeps its sheet against it. With its source under
      it (ui.shadcn.com's preview), the frame draws the one border round both. */
   .kit-preview-stage {

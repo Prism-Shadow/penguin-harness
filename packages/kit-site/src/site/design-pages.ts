@@ -20,7 +20,7 @@ export type DesignPage = {
 }
 
 export const designGroups: { id: string; title: { en: string; zh: string }; slugs: string[] }[] = [
-  { id: "design", title: { en: "Design", zh: "设计" }, slugs: ["index"] },
+  { id: "design", title: { en: "Design", zh: "设计" }, slugs: ["index", "principles"] },
   { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["tokens"] },
 ]
 
@@ -33,6 +33,15 @@ export const designPages: DesignPage[] = [
       zh: "PenguinHarness 的设计语言：Agent 用组件库构建界面时遵循的规则，附实时示例。",
     },
     mdx: true,
+  },
+  {
+    slug: "principles",
+    title: { en: "Principles", zh: "原则" },
+    description: {
+      en: "What the interface is for, the six principles behind every rule, and the things that are wrong here.",
+      zh: "界面为何而做、每条规则背后的六条原则，以及在这里算错的做法。",
+    },
+    sections: ["(intro)", "Brief", "Principles", "Things that are wrong here"],
   },
   {
     slug: "tokens",

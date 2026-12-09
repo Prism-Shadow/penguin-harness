@@ -157,6 +157,8 @@ export default defineConfig({
     {
       enforce: "pre",
       ...mdx({
+        // Only .mdx is a page: a .md file (DESIGN.md?raw) is imported as text.
+        include: /\.mdx$/,
         remarkPlugins: [remarkGfm, remarkFrontmatter, [remarkMdxFrontmatter, { name: "frontmatter" }]],
         rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle],
         providerImportSource: undefined,
