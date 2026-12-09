@@ -2176,4 +2176,39 @@
   .pk-tab-bar-item {
     @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring min-h-12 gap-0.5 rounded-md px-1 py-1 text-xs leading-tight transition-colors focus-visible:ring-2 focus-visible:ring-inset data-active:text-foreground data-active:font-medium data-active:before:bg-brand before:absolute before:-top-1 before:start-1/2 before:h-0.5 before:w-6 before:-translate-x-1/2 before:rounded-full rtl:before:translate-x-1/2 [&_svg:not([class*='size-'])]:size-5 [&>[data-slot=badge]]:absolute [&>[data-slot=badge]]:top-0.5 [&>[data-slot=badge]]:start-[calc(50%+0.25rem)] *:[span]:max-w-full *:[span]:truncate;
   }
+
+  /* MARK: FloatingPanel */
+  /* A floating surface, not a dialog: popover's radius step up (xl) with the dialog's shadow, and it
+     grows from the corner it is pinned to. */
+  .pk-floating-panel-content {
+    @apply bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 motion-overlay h-[28rem] max-h-[calc(100dvh-2rem)] min-h-48 w-96 max-w-[calc(100vw-2rem)] min-w-72 overflow-hidden rounded-xl border text-sm shadow-lg data-[placement=bottom-left]:origin-bottom-left data-[placement=bottom-right]:origin-bottom-right data-[placement=top-left]:origin-top-left data-[placement=top-right]:origin-top-right data-resizing:select-none;
+  }
+
+  .pk-floating-panel-close {
+    @apply absolute top-2 right-2;
+  }
+
+  .pk-floating-panel-header {
+    @apply gap-0.5 border-b px-4 py-3 in-[[data-slot=floating-panel-content]:has(>[data-slot=floating-panel-close])]:pr-11;
+  }
+
+  .pk-floating-panel-title {
+    @apply text-pretty wrap-break-word font-heading text-[15px] leading-snug font-semibold;
+  }
+
+  .pk-floating-panel-description {
+    @apply wrap-break-word text-muted-foreground text-sm;
+  }
+
+  .pk-floating-panel-body {
+    @apply p-4;
+  }
+
+  .pk-floating-panel-footer {
+    @apply bg-muted/50 gap-2 border-t px-4 py-3;
+  }
+
+  .pk-floating-panel-resize-grip {
+    @apply size-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset in-data-[placement=bottom-right]:cursor-nwse-resize in-data-[placement=top-left]:cursor-nwse-resize in-data-[placement=bottom-left]:cursor-nesw-resize in-data-[placement=top-right]:cursor-nesw-resize;
+  }
 }
