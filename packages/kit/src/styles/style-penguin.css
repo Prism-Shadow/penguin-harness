@@ -2165,4 +2165,15 @@
   .pk-section-action {
     @apply gap-1.5;
   }
+
+  /* MARK: TabBar */
+  .pk-tab-bar {
+    @apply bg-background border-t px-1 pt-1 pb-[max(env(safe-area-inset-bottom),--spacing(1))];
+  }
+
+  /* The current destination: ink text in the medium weight, and the gold marker along its top edge
+     (decorative; the weight and the ink carry the state). */
+  .pk-tab-bar-item {
+    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring min-h-12 gap-0.5 rounded-md px-1 py-1 text-xs leading-tight transition-colors focus-visible:ring-2 focus-visible:ring-inset data-active:text-foreground data-active:font-medium data-active:before:bg-brand before:absolute before:-top-1 before:start-1/2 before:h-0.5 before:w-6 before:-translate-x-1/2 before:rounded-full rtl:before:translate-x-1/2 [&_svg:not([class*='size-'])]:size-5 [&>[data-slot=badge]]:absolute [&>[data-slot=badge]]:top-0.5 [&>[data-slot=badge]]:start-[calc(50%+0.25rem)] *:[span]:max-w-full *:[span]:truncate;
+  }
 }

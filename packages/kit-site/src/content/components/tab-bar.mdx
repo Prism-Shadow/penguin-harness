@@ -1,0 +1,61 @@
+---
+title: Tab Bar
+description: The phone's bottom tab bar, with three to five destinations, each an icon over a short label.
+base: base
+component: true
+---
+
+<ComponentPreview name="tab-bar-demo" />
+
+On a phone the [Sidebar](/docs/components/sidebar) is a sheet; a tab bar keeps the main destinations one tap away. It sits in the flow at the foot of a full-height column and pads itself clear of the home indicator (`env(safe-area-inset-bottom)`). Hide it where the sidebar takes over with `className="md:hidden"`.
+
+The current destination takes ink text, the medium weight and the gold marker along its top edge.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import { TabBar, TabBarItem } from "@prismshadow/penguin-kit"
+import { BotIcon, MessageSquareIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<TabBar aria-label="Main" className="md:hidden">
+  <TabBarItem render={<a href="/sessions" />} isActive>
+    <MessageSquareIcon />
+    <span>Sessions</span>
+  </TabBarItem>
+  <TabBarItem render={<a href="/agents" />}>
+    <BotIcon />
+    <span>Agents</span>
+  </TabBarItem>
+</TabBar>
+```
+
+## Composition
+
+```text
+TabBar
+└── TabBarItem
+    ├── icon
+    ├── label (span)
+    └── Badge
+```
+
+## API Reference
+
+### TabBar
+
+A `nav`: give it an `aria-label`.
+
+### TabBarItem
+
+| Prop       | Type                 | Default      |
+| ---------- | -------------------- | ------------ |
+| `isActive` | `boolean`            | `false`      |
+| `render`   | `React.ReactElement` | `<button />` |
+
+A button by default; a link with `render={<a href="…" />}` or your router's `Link`. `isActive` sets `aria-current="page"`. A [Badge](/docs/components/badge) inside it sits on the icon's corner. A label that does not fit ends in an ellipsis: keep labels to one short word.
