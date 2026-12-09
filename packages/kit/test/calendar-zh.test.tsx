@@ -19,9 +19,10 @@ describe("Calendar in zh", () => {
     expect(html).not.toMatch(/>2026年12月</)
   })
 
-  it("spaces the month dropdown options", () => {
+  it("spaces the month and year dropdown options", () => {
     const html = zh(<Calendar defaultMonth={month} captionLayout="dropdown" />)
     expect(html).toContain(">12 月<")
+    expect(html).toContain(">2026 年<")
     expect(html).not.toMatch(/>\d+月</)
   })
 

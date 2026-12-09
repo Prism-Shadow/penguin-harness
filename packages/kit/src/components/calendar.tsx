@@ -20,6 +20,8 @@ import { useKitLocale } from "./kit-provider"
 const zhFormatters = {
   formatCaption: (date: Date) => `${date.getFullYear()} 年 ${date.getMonth() + 1} 月`,
   formatMonthDropdown: (date: Date) => `${date.getMonth() + 1} 月`,
+  // The zh caption puts the year first, so the two dropdowns read 「2026 年 12 月」 too.
+  formatYearDropdown: (date: Date) => `${date.getFullYear()} 年`,
 }
 
 function Calendar({
