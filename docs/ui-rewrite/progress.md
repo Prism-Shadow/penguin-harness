@@ -50,6 +50,15 @@ Guidance between components and blocks: when to use which component, and how a f
 - Original ground, where no reference is good enough: approval scopes; approvals made by a classifier; sub-agent presentation; context pressure; background tasks across desktop and web; live cost budgets; the agent keyboard system; interruption semantics; streaming developer output.
 - Review: every page goes through the loop like a component page (rendered screenshots, en and zh, light and dark, 1440 and 390).
 
+## P3.4 Content and terminology — in progress
+
+Research: [research-content.md](research-content.md) (benchmarks, the term table) and [research-redundant-text.md](research-redundant-text.md) (over-explaining UI text).
+
+- Benchmarks: Google developer documentation style (CC BY 4.0) plus GitHub Primer content for English; AWS Cloudscape's generative-AI patterns for agent copy (paraphrased); Semi Design's 文案规范 plus 中文文案排版指北 for Chinese.
+- Terminology: the recommended term table, cross-checked against what the original PenguinHarness app, docs and penguin.ooo already use; established terms win unless inconsistent. Source of truth: docs/ui-rewrite/glossary.md plus a machine-readable glossary; a checker compares en/zh pairs by key, bans forbidden variants and checks CJK–Latin spacing. A codemod applies it to existing copy after the v2 fixers merge.
+- Redundant text: every line of secondary text must carry a fact the title, label, value or control does not (scope, state, unit, constraint, consequence or decision). Rules R1–R12 go into DESIGN.md §Voice and the ai-slop reference: no description that defines its title, no page subtitle without state, hints only for constraints and consequences, tooltips never repeat visible text, empty states are one line plus an action, how-it-works belongs in docs. Demos follow the same rules, since agents copy them. Checks: a tooltip equal to visible text and "This page…/Manage your…" openers fail the gate; title-echo, length budgets and description-on-every-card warn. A review-loop rubric item covers the rest.
+- Cleanup: the kit site's 271 CardDescription uses, the home cards, the 31 chart descriptions, block leads and shadcn's placeholder copy in demos. The original app's ~240 explanation points are P4 work.
+
 ## P3.5 Fit PRFC-0010 "UI modules" (Prism-Shadow/penguin-harness#1245) — in progress
 
 PRFC-0010 settles how UI enters the Web App: the kernel module tree and slots, plugin hosting through an import map, and the cascade `@layer theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font`. The kit is the component layer inside that structure; P4 happens inside the module tree, not beside it. Our proposal is posted on #1245 (one styling dialect for host, plugins and kit; shared components chosen by recurring pattern, not by consumer count; a theme contract of semantic tokens plus `data-slot`; no Stack/Inline wrappers).
