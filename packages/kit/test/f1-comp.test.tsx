@@ -11,6 +11,7 @@ import { ColorPicker, ColorPickerTrigger } from "../src/components/color-picker"
 import { Dock, DockTab, DockTabList } from "../src/components/dock"
 import { FindBar, FindBarInput } from "../src/components/find-bar"
 import { HotkeyInput } from "../src/components/hotkey-input"
+import { Diff, DiffContent } from "../src/components/diff"
 import { HtmlPreview, HtmlPreviewContent } from "../src/components/html-preview"
 import { KitProvider } from "../src/components/kit-provider"
 import { Markdown } from "../src/components/markdown"
@@ -282,5 +283,18 @@ describe("TitleBar (F1-a11y-024)", () => {
   it("is not a banner landmark", () => {
     const html = renderToStaticMarkup(<TitleBar />)
     expect(html.startsWith("<div")).toBe(true)
+  })
+})
+
+describe("Diff word marks (F1-vis-comp-013)", () => {
+  it("marks a changed run of several words as one mark", () => {
+    render(
+      <Diff before={"function canRun(tool: string) {}\n"} after={"function canRun(tool: keyof typeof approvals) {}\n"}>
+        <DiffContent />
+      </Diff>
+    )
+    const marks = [...host!.querySelectorAll("[data-slot=diff-word]")].map((m) => m.textContent)
+    expect(marks).toContain("keyof typeof approvals")
+    expect(marks).not.toContain("keyof")
   })
 })

@@ -192,6 +192,17 @@ function renderText(line: DiffLine, tokens: Token[] | undefined) {
           fontStyle: token.fontStyle && token.fontStyle & 1 ? "italic" : undefined,
         }
       : undefined
+  // One mark per changed range, however many syntax tokens it spans, so a change reads as one run.
+  let run: { end: number; children: React.ReactNode[] } | null = null
+  const flush = () => {
+    if (!run) return
+    out.push(
+      <mark key={key++} data-slot="diff-word" className="pk-diff-word">
+        {run.children}
+      </mark>
+    )
+    run = null
+  }
   for (const token of pieces) {
     const start = at
     const end = at + token.content.length
@@ -207,25 +218,25 @@ function renderText(line: DiffLine, tokens: Token[] | undefined) {
       const from = points[i]!
       const to = points[i + 1]!
       const text = token.content.slice(from - start, to - start)
-      const marked = line.words.some(([a, b]) => from >= a && to <= b)
+      const range = line.words.find(([a, b]) => from >= a && to <= b)
       // A changed word is set in the foreground: the syntax colours are only guaranteed 4.5:1 on
       // the code fills, not on the stronger word mark (F1-a11y-005).
       const span = (
-        <span key={key++} style={marked ? { ...style(token), color: undefined } : style(token)}>
+        <span key={key++} style={range ? { ...style(token), color: undefined } : style(token)}>
           {text}
         </span>
       )
-      out.push(
-        marked ? (
-          <mark key={key++} data-slot="diff-word" className="pk-diff-word">
-            {span}
-          </mark>
-        ) : (
-          span
-        )
-      )
+      if (!range) {
+        flush()
+        out.push(span)
+        continue
+      }
+      if (run && run.end !== range[1]) flush()
+      run ??= { end: range[1], children: [] }
+      run.children.push(span)
     }
   }
+  flush()
   return out
 }
 
