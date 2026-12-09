@@ -1,0 +1,79 @@
+---
+title: Tool calls
+titleZh: 工具调用
+description: Show each call as one line that says what it did, with the details a click away.
+descriptionZh: 每次调用占一行，说清做了什么，细节点开再看。
+covers: Titles, grouping, errors, slow calls
+coversZh: 标题、合并、错误、耗时长的调用
+group: agent
+order: 3
+---
+
+<Hero name="tool-calls" />
+
+<Anatomy>
+
+1. 动词加上它作用的对象
+2. 连续的读取合成一行
+3. 失败的调用自动展开，首行错误写在行上
+4. 已用时间，以及只取消这一次调用的「取消」
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 调用的标题用动词加对象，像人说话那样：读取了 `src/auth.ts`，而不是 `read_file`。
+- 完成的调用保持收起，只有失败时才自动展开。
+- 连续的读取和搜索合成一行，并写明数量。
+- 运行超过几秒的调用，显示已用时间，并配一个只取消它的「取消」。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="tools-title-words">
+
+用户读到的是发生了什么。
+
+</Do>
+<Dont art="tools-title-raw">
+
+用户读到的是工具的内部名称和 JSON。
+
+</Dont>
+<Do art="tools-error-open">
+
+失败的调用已展开，能看到是哪个测试挂了。
+
+</Do>
+<Dont art="tools-error-closed">
+
+只有一个红色标记说明出了问题。
+
+</Dont>
+<Do art="tools-reads-grouped">
+
+六次读取之后，那次编辑一眼就能找到。
+
+</Do>
+<Dont art="tools-reads-each">
+
+六行读取把唯一重要的编辑淹没了。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [工具调用 Tool](/docs/components/tool)
+- [Trace](/docs/components/trace)
+- [已用时间 Elapsed Time](/docs/components/elapsed-time)
+- [工具审批](/patterns/tool-approval)
+- [中断与重试](/patterns/interrupting)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-tool-calls" label="一轮中的工具调用" />

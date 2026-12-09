@@ -1,0 +1,79 @@
+---
+title: Tool calls
+titleZh: 工具调用
+description: Show each call as one line that says what it did, with the details a click away.
+descriptionZh: 每次调用占一行，说清做了什么，细节点开再看。
+covers: Titles, grouping, errors, slow calls
+coversZh: 标题、合并、错误、耗时长的调用
+group: agent
+order: 3
+---
+
+<Hero name="tool-calls" />
+
+<Anatomy>
+
+1. A verb and what it acted on
+2. Reads in a row, as one line
+3. A failure opens, with its first line on the row
+4. Time so far, and Cancel for this call alone
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Title a call with a verb and its object, as a person would say it: Read `src/auth.ts`, not `read_file`.
+- Keep finished calls closed, and open one by itself only when it fails.
+- Fold reads and searches in a row into one line with a count.
+- On a call that runs past a few seconds, show the time so far and a Cancel of its own.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="tools-title-words">
+
+The person reads what happened.
+
+</Do>
+<Dont art="tools-title-raw">
+
+The person reads the tool’s internal name and its JSON.
+
+</Dont>
+<Do art="tools-error-open">
+
+The failure is open, with the test that failed.
+
+</Do>
+<Dont art="tools-error-closed">
+
+Only a red mark says something went wrong.
+
+</Dont>
+<Do art="tools-reads-grouped">
+
+The edit is easy to find after six reads.
+
+</Do>
+<Dont art="tools-reads-each">
+
+Six reads bury the one edit that matters.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Tool](/docs/components/tool)
+- [Trace](/docs/components/trace)
+- [Elapsed Time](/docs/components/elapsed-time)
+- [Tool approval](/patterns/tool-approval)
+- [Interrupting](/patterns/interrupting)
+
+## Code
+
+<PatternCode example="pattern-tool-calls" label="A turn’s calls" />
