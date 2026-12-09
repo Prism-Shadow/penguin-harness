@@ -24,7 +24,7 @@ import { FileUpload, FileUploadDropzone } from "@prismshadow/penguin-kit"
 </FileUpload>
 ```
 
-Files can be dropped anywhere on `FileUpload`. Those that pass `accept`, `maxSize` and `maxFiles` become the value; each refused file goes to `onFileReject` with the reason, so you can show it in a toast or a `FieldError`. Without `multiple`, a new file replaces the old one.
+Files that pass `accept`, `maxSize` and `maxFiles` become the value. Refused files go to `onFileReject` with the reason, for a toast or a `FieldError`. Without `multiple`, a new file replaces the old one.
 
 `FileUpload` only picks files; you upload them. Show them with [Attachment](/docs/components/attachment). Inside `FileUpload`, `useFileUpload()` returns the files and `open()`, `remove(file)` and `clear()`.
 

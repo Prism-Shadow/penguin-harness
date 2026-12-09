@@ -25,9 +25,7 @@ import { GlideHighlight, Item, ItemGroup } from "@prismshadow/penguin-kit"
 </GlideHighlight>
 ```
 
-The fill follows keyboard focus too, and fades out when the pointer leaves; items keep their own focus rings. With reduced motion it jumps instead of gliding.
-
-It moves to any element inside that matches `itemSelector`. Give those items no hover fill of their own; an `Item`'s is turned off for you. Use `render` to make the wrapper an `ItemGroup` or a `<nav>`.
+The fill follows the pointer and keyboard focus to any element that matches `itemSelector`, and jumps instead of gliding under reduced motion. Items keep their own focus rings; give them no hover fill of their own (an `Item`'s is turned off for you).
 
 ## Examples
 

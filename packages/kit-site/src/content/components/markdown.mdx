@@ -33,7 +33,7 @@ Raw HTML in the source shows as text, so a reply can't inject markup. Links to o
 
 ### Streaming
 
-Pass the text so far with `streaming`. An unclosed `**` or `` ` `` doesn't show as raw syntax, and diagrams and math wait until their block is complete. Set `streaming` to `false` when the reply ends, or its last code block can't be copied.
+Pass the text so far with `streaming`. An unclosed `**` or `` ` `` doesn't show as raw syntax, and diagrams and math wait until their block is complete. Set `streaming` to `false` when the reply ends, or its last block never settles: its code can't be copied and its diagram or math isn't drawn.
 
 <ComponentPreview
   name="markdown-streaming"
@@ -87,7 +87,7 @@ Use `components` to replace the element for any tag, such as a link that opens a
 
 ### Block Trailer
 
-`blockTrailer` adds content below a paragraph or list item, based on the links in it, such as a file card under the sentence that links the file.
+`blockTrailer` gets the links in each paragraph or list item and returns what to show below it, such as a card for a linked file.
 
 <ComponentPreview
   name="markdown-block-trailer"
