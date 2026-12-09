@@ -261,12 +261,17 @@ function HtmlPreviewContent({
     return sandbox.split(/\s+/).includes("allow-scripts") ? page + MEASURE : page
   }, [html, sandbox, locale, name, theme])
   const showSource = mode === "source" || streaming
+  // A page that streamed in mounts its frame as the reader watches it finish: load it at once. A
+  // lazy frame that mounts after the page settled can stay blank until it is scrolled again.
+  const streamed = React.useRef(streaming)
+  if (streaming) streamed.current = true
 
   return (
     <div
       ref={composedRef}
       data-slot="html-preview-content"
       data-view={showSource ? "source" : "preview"}
+      data-streaming={streaming || undefined}
       data-frame-focused={(!showSource && frameFocused) || undefined}
       className={cn("pk-html-preview-content relative flex min-h-0 min-w-0 flex-col", className)}
       {...props}
@@ -281,7 +286,7 @@ function HtmlPreviewContent({
           sandbox={sandbox}
           srcDoc={srcDoc}
           referrerPolicy="no-referrer"
-          loading="lazy"
+          loading={streamed.current ? "eager" : "lazy"}
           className="pk-html-preview-frame block w-full min-h-0 flex-1 border-0"
           style={height ? { height } : undefined}
         />
