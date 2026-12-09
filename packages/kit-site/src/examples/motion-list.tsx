@@ -24,6 +24,17 @@ export function MotionListDemo() {
   // The last row moves to the top, as a session with a new reply would.
   const bump = () => setRows((r) => (r.length > 1 ? [r[r.length - 1], ...r.slice(0, -1)] : r))
   const archive = (id: number) => setRows((r) => r.filter((row) => row.id !== id))
+  // The card's height follows the rows on spring.spatial.default, the rows' own spring, so it
+  // closes the gap with them instead of snapping shut before they arrive.
+  const list = React.useRef<HTMLUListElement>(null)
+  const [height, setHeight] = React.useState<number>()
+  React.useLayoutEffect(() => {
+    const el = list.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setHeight(el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   return (
     <div className="flex w-full max-w-sm flex-col gap-3">
       <div className="flex gap-2">
@@ -35,28 +46,33 @@ export function MotionListDemo() {
           Move the last to top
         </Button>
       </div>
-      <ul className="relative flex flex-col rounded-lg border p-1" data-motion-target>
-        <MotionList>
-          {rows.map((row) => (
-            <MotionItem
-              key={row.id}
-              render={<li />}
-              className="hover:bg-accent flex h-9 items-center justify-between gap-2 rounded-md ps-2.5 pe-1 text-sm"
-            >
-              <span className="truncate">{row.title}</span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Archive ${row.title}`}
-                onClick={() => archive(row.id)}
-                data-motion-action="archive"
+      <div
+        className="overflow-hidden rounded-lg border transition-[height] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) motion-reduce:transition-none"
+        style={{ height: height == null ? undefined : height + 2 }}
+      >
+        <ul ref={list} className="relative flex flex-col p-1" data-motion-target>
+          <MotionList>
+            {rows.map((row) => (
+              <MotionItem
+                key={row.id}
+                render={<li />}
+                className="hover:bg-accent flex h-9 items-center justify-between gap-2 rounded-md ps-2.5 pe-1 text-sm"
               >
-                <ArchiveIcon />
-              </Button>
-            </MotionItem>
-          ))}
-        </MotionList>
-      </ul>
+                <span className="truncate">{row.title}</span>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Archive ${row.title}`}
+                  onClick={() => archive(row.id)}
+                  data-motion-action="archive"
+                >
+                  <ArchiveIcon />
+                </Button>
+              </MotionItem>
+            ))}
+          </MotionList>
+        </ul>
+      </div>
     </div>
   )
 }
