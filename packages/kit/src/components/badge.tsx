@@ -5,7 +5,7 @@ import { truncateText } from "../lib/text"
 import { cn } from "../lib/utils"
 
 const badgeVariants = cva(
-  "pk-badge group/badge inline-flex w-fit max-w-full shrink-0 items-center justify-center overflow-hidden whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive [&>svg]:pointer-events-none",
+  "pk-badge group/badge inline-flex w-fit max-w-full not-only:max-w-[60%] shrink-0 empty:hidden items-center justify-center overflow-hidden whitespace-nowrap focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive [&>svg]:pointer-events-none",
   {
     variants: {
       variant: {

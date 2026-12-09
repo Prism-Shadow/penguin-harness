@@ -98,7 +98,7 @@
   }
 
   .pk-alert-dialog-title {
-    @apply wrap-break-word font-heading text-base leading-snug font-semibold sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2;
+    @apply text-pretty wrap-break-word font-heading text-base leading-snug font-semibold sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2;
   }
 
   .pk-alert-dialog-description {
@@ -204,7 +204,7 @@
  /* A label never overflows or truncates: a button stops at its container's width and its label
      wraps there, so the button grows taller (sizes set a minimum height, not a height). */
   .pk-button {
-    @apply text-center wrap-break-word focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive rounded-md border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),border-color_var(--duration-state)_var(--ease-out),box-shadow_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] [&:active:not(:focus-visible)]:not-aria-[haspopup]:scale-[0.98] focus-visible:border-transparent [&_svg:not([class*='size-'])]:size-4;
+    @apply text-center text-pretty wrap-break-word focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive rounded-md border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),border-color_var(--duration-state)_var(--ease-out),box-shadow_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] [&:active:not(:focus-visible)]:not-aria-[haspopup]:scale-[0.98] focus-visible:border-transparent [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-button-variant-default {
@@ -316,7 +316,7 @@
   }
 
   .pk-card-title {
-    @apply wrap-break-word font-heading text-[15px] leading-snug font-semibold group-data-[size=sm]/card:text-sm;
+    @apply text-pretty wrap-break-word font-heading text-[15px] leading-snug font-semibold group-data-[size=sm]/card:text-sm;
   }
 
   .pk-card-description {
@@ -541,7 +541,7 @@
   }
 
   .pk-context-menu-sub-content {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg border p-1 shadow-lg motion-overlay scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-32 rounded-lg border p-1 shadow-lg motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklch,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
   .pk-context-menu-subcontent {
@@ -571,7 +571,7 @@
   }
 
   .pk-dialog-title {
-    @apply wrap-break-word font-heading text-base leading-snug font-semibold;
+    @apply text-pretty wrap-break-word font-heading text-base leading-snug font-semibold;
   }
 
   .pk-dialog-description {
@@ -667,7 +667,7 @@
   }
 
   .pk-dropdown-menu-sub-content {
-    @apply shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 motion-overlay scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply shadow-md data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 bg-popover text-popover-foreground min-w-[96px] rounded-lg p-1 motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklch,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
   .pk-dropdown-menu-subcontent {
@@ -947,7 +947,7 @@
   }
 
   .pk-menubar-sub-content {
-    @apply shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-32 rounded-lg p-1 motion-overlay scroll-hint-b [--scroll-hint-pad:--spacing(1)];
+    @apply shadow-md bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 min-w-32 rounded-lg p-1 motion-overlay dark:[--scroll-hint-surface:color-mix(in_oklch,var(--popover),var(--foreground)_5%)] dark:bg-(--scroll-hint-surface) scroll-hint-b [--scroll-hint-pad:--spacing(1)];
   }
 
   /* MARK: Navigation Menu */
@@ -1056,7 +1056,7 @@
   }
 
   .pk-progress-track {
-    @apply bg-muted h-1 rounded-full;
+    @apply bg-input-fill h-1 rounded-full;
   }
 
   .pk-progress-indicator {
@@ -1209,7 +1209,7 @@
   }
 
   .pk-sheet-title {
-    @apply wrap-break-word text-foreground font-heading text-base leading-snug font-semibold;
+    @apply text-pretty wrap-break-word text-foreground font-heading text-base leading-snug font-semibold;
   }
 
   .pk-sheet-description {
@@ -1357,7 +1357,7 @@
   }
 
   .pk-slider-thumb {
-    @apply border-ring relative size-3 rounded-full border bg-background transition-[color,box-shadow] after:absolute after:-inset-2 has-focus-visible:ring-ring has-focus-visible:ring-2 has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background focus-visible:outline-hidden;
+    @apply border-primary relative size-3 rounded-full border bg-background transition-[color,box-shadow] after:absolute after:-inset-2 has-focus-visible:ring-ring has-focus-visible:ring-2 has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background focus-visible:outline-hidden;
   }
 
   /* MARK: Toast */
@@ -1468,7 +1468,7 @@
 
   /* MARK: Toggle */
   .pk-toggle {
-    @apply hover:text-foreground aria-pressed:bg-muted focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-muted gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] [&_svg:not([class*='size-'])]:size-4;
+    @apply hover:text-foreground aria-pressed:bg-highlight aria-pressed:text-foreground focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive data-[state=on]:bg-highlight data-[state=on]:text-foreground gap-1 rounded-lg text-sm font-medium transition-[color,background-color,border-color,box-shadow] [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-toggle-aria {

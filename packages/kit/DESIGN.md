@@ -93,6 +93,8 @@ Elevation is a hairline plus a cool-tinted shadow, never a grey drop shadow.
 
 In dark mode, elevation is mostly the surface stepping lighter; the shadow only separates.
 
+A submenu sits one level above its menu, so in dark its surface steps 5% further toward snow than the menu it opens from.
+
 Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token: ink at 16% in light, deep polar night at 55% in dark, with no backdrop blur. Menus and popovers are opaque; frosted glass is not used.
 
 ## Density and spacing
@@ -107,9 +109,11 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 
 - **Text that may wrap breaks long words.** Titles and descriptions of Card, Dialog, AlertDialog, Sheet, Alert, Toast and Empty, and FieldDescription and FieldError, use `overflow-wrap: anywhere`, which splits a word only when it cannot fit a line on its own.
 - **Buttons wrap, they do not truncate.** A Button stops at its container's width and its label wraps there; sizes set a minimum height (24/28/32/36), so a one-line button is unchanged. Buttons stay `shrink-0`, so a button beside a `w-full` input is not squeezed. To make a button smaller, use `size`, not `h-*`.
+- Wrapped button labels and the titles of Card, Dialog, AlertDialog and Sheet use `text-pretty`, so no line ends on a single character.
 - **Rows of buttons wrap.** CardFooter wraps (shadcn's does not); DialogFooter and AlertDialogFooter wrap on wide screens and stack on narrow ones (shadcn's `flex-col-reverse sm:flex-row`, plus `sm:flex-wrap`). The wrap is a plain `flex-wrap`: an action that no longer fits moves to the next line, still at the trailing edge. It is not reversed, because `flex-wrap-reverse` swaps the cross axis and a caller's `flex-col items-start` would then align to the right. Any other row of Buttons uses `flex-wrap` too: a Button is `shrink-0` and `max-w-full`, so a row that cannot wrap overflows its box. In EmptyContent, wrapped actions share one width.
 - **Popup items wrap.** Dropdown, context-menu, menubar, select and combobox items wrap a label that does not fit the popup; shortcuts and check indicators keep their space. A menu that fits is still sized to its widest item.
 - **One-line labels end in an ellipsis and carry a title** (principle 5, api-spec 7.2): ItemTitle (ItemDescription after two lines), Badge, ComboboxChip, SidebarGroupLabel, SidebarMenuBadge, breadcrumb crumbs and the select trigger's value.
+- **A badge beside other content takes at most 60% of the row,** so a `flex-1 truncate` name next to it still shows; alone, it can take the full width. An empty Badge is hidden.
 - **Corner actions get their own space.** AlertAction takes a column beside the alert title, at most half the alert, instead of shadcn's absolute corner; in an alert narrower than 28rem it moves to its own row under the description. CardAction takes at most half the card header; a dialog or sheet header leaves room for the close button.
 - **Overlays scroll, not clip.** SheetContent, DialogContent and AlertDialogContent scroll when their content is taller than the viewport (dialogs stop 1rem from each edge), so the footer stays reachable. Every scrolling popup (those three, menus and submenus, the command list) shows a hint at its bottom edge while more is below: a short fade into the surface with a soft ink shadow (`scroll-hint-b`), so a cut that lands on a separator or blank padding still reads as "more below".
 - **A toast is a summary.** Its title stops at three lines and its description at four, ending in an ellipsis with the full text as a title (screen readers read all of it). Detail worth reading goes behind the toast's action, not into a scrolling toast.
@@ -128,6 +132,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 - A popover that holds a Calendar (a date picker) opens with focus on the calendar's selected day, else today, so the arrow keys move through the grid at once (APG date picker). Any other popover keeps Base UI's default, its first tabbable element. A caller's `initialFocus` wins in both cases.
 - Invalid is a destructive border at rest, with no halo. The ring turns destructive only while the invalid control has focus.
 - Hover changes the fill one step. It never moves anything.
+- A pressed Toggle or ToggleGroup item takes `highlight` with ink text, one step deeper than the hover fill (`muted`), so on and hovered differ in both modes. A slider thumb's edge is ink at rest; glacier appears on it only as the focus ring.
 - Press scales the control to 0.98 over 100ms, for a pointer press only. Keyboard activation does not animate.
 - Selected items in navigation get the **gold marker**: a 2px gold bar on the leading edge, plus the `accent` fill. The marker is decorative: the fill and the medium weight carry the selected state on their own, so the gold bar is exempt from the 3:1 non-text contrast rule (it measures 1.5:1 on the accent in light) and is never the only cue.
 - Disabled is 50% opacity with no pointer events.
