@@ -3,7 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** fix
 - **Scope:** `web`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2102](https://github.com/Prism-Shadow/penguin-harness/pull/2102)
 
 [English](2026-12-09-sign-in-first-login-copy.md)
 
