@@ -1,0 +1,313 @@
+import * as React from "react"
+import {
+  ArchiveIcon,
+  CalendarClockIcon,
+  CircleAlertIcon,
+  MessageCircleIcon,
+  MoreHorizontalIcon,
+  PencilIcon,
+  PinIcon,
+  PinOffIcon,
+  SearchIcon,
+  SquarePenIcon,
+  Trash2Icon,
+} from "lucide-react"
+
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  useKitLocale,
+} from "@prismshadow/penguin-kit"
+
+export const meta = {
+  description: {
+    en: "A session list: conversations grouped by when they were last active, each row with its live state, its marks and a menu that replaces the time on hover.",
+    zh: "会话列表：按最近活动时间分组的对话，每行带运行状态和标记，悬停时操作菜单替换时间。",
+  },
+  category: "lists",
+  height: 720,
+  replaces: "PenguinHarness SessionRow and RowHoverActions",
+} as const
+
+type Live = "running" | "waiting" | "unread"
+type Session = {
+  id: string
+  title: { en: string; zh: string }
+  time: { en: string; zh: string }
+  live?: Live
+  scheduled?: boolean
+  channel?: boolean
+}
+
+const sessions: { group: "pinned" | "today" | "yesterday" | "earlier"; items: Session[] }[] = [
+  {
+    group: "pinned",
+    items: [
+      { id: "s1", title: { en: "Release checklist for 0.3", zh: "0.3 版本发布清单" }, time: { en: "09:12", zh: "09:12" }, scheduled: true },
+      { id: "s2", title: { en: "Nightly dependency audit", zh: "每晚依赖审计" }, time: { en: "02:00", zh: "02:00" }, live: "running", scheduled: true },
+    ],
+  },
+  {
+    group: "today",
+    items: [
+      { id: "s3", title: { en: "Fix flaky e2e in session list", zh: "修复会话列表里不稳定的端到端测试" }, time: { en: "11:48", zh: "11:48" }, live: "waiting" },
+      { id: "s4", title: { en: "Migrate settings forms to Field", zh: "把设置表单迁移到 Field" }, time: { en: "11:02", zh: "11:02" }, live: "running" },
+      {
+        id: "s5",
+        title: {
+          en: "Investigate why the Windows installer leaves an empty program folder behind after an upgrade from 0.2.18",
+          zh: "排查 Windows 安装程序从 0.2.18 升级后为什么会留下一个空的程序文件夹，以及卸载时是否也会出现同样的问题",
+        },
+        time: { en: "10:31", zh: "10:31" },
+        live: "unread",
+        channel: true,
+      },
+      { id: "s6", title: { en: "Draft the blog post on prompt caching", zh: "起草关于提示缓存的博客文章" }, time: { en: "08:15", zh: "08:15" } },
+    ],
+  },
+  {
+    group: "yesterday",
+    items: [
+      { id: "s7", title: { en: "Bump Base UI to 1.6", zh: "把 Base UI 升级到 1.6" }, time: { en: "Yesterday", zh: "昨天" } },
+      { id: "s8", title: { en: "Answer the Telegram question about proxies", zh: "回复 Telegram 上关于代理的问题" }, time: { en: "Yesterday", zh: "昨天" }, channel: true },
+    ],
+  },
+  {
+    group: "earlier",
+    items: [
+      { id: "s9", title: { en: "Translate the docs landing page", zh: "翻译文档首页" }, time: { en: "Mon", zh: "周一" } },
+      { id: "s10", title: { en: "Profile the trace view", zh: "分析调用链视图的性能" }, time: { en: "Dec 2", zh: "12月2日" } },
+    ],
+  },
+]
+
+const copy = {
+  en: {
+    title: "Sessions",
+    newSession: "New session",
+    search: "Search sessions",
+    groups: { pinned: "Pinned", today: "Today", yesterday: "Yesterday", earlier: "Earlier" },
+    running: "Running",
+    waiting: "Waiting for your approval",
+    unread: "Unread",
+    scheduled: "Runs on a schedule",
+    channel: "Relayed to a messaging channel",
+    more: "More actions",
+    pin: "Pin",
+    unpin: "Unpin",
+    rename: "Rename",
+    archive: "Archive",
+    delete: "Delete",
+    noMatch: "No sessions match",
+    noMatchHint: "Try another word, or clear the search.",
+    openHint: "The conversation opens here.",
+  },
+  zh: {
+    title: "会话",
+    newSession: "新建会话",
+    search: "搜索会话",
+    groups: { pinned: "已置顶", today: "今天", yesterday: "昨天", earlier: "更早" },
+    running: "运行中",
+    waiting: "等待你批准",
+    unread: "未读",
+    scheduled: "按计划运行",
+    channel: "已转发到消息频道",
+    more: "更多操作",
+    pin: "置顶",
+    unpin: "取消置顶",
+    rename: "重命名",
+    archive: "归档",
+    delete: "删除",
+    noMatch: "没有匹配的会话",
+    noMatchHint: "换个词试试，或清空搜索。",
+    openHint: "对话会在这里打开。",
+  },
+}
+
+/** The live state's box: always reserved, so the title does not move when a run starts or ends. */
+function LiveMark({ live, t }: { live?: Live; t: (typeof copy)["en"] }) {
+  return (
+    <span className="flex size-4 shrink-0 items-center justify-center">
+      {live === "running" ? (
+        <Spinner className="size-3.5" aria-label={t.running} />
+      ) : live === "waiting" ? (
+        <>
+          <CircleAlertIcon className="text-warning size-3.5" aria-hidden />
+          <span className="sr-only">{t.waiting}</span>
+        </>
+      ) : live === "unread" ? (
+        <>
+          <span className="bg-info size-2 rounded-full" aria-hidden />
+          <span className="sr-only">{t.unread}</span>
+        </>
+      ) : null}
+    </span>
+  )
+}
+
+function SessionRow({
+  session,
+  active,
+  pinned,
+  onSelect,
+  t,
+  lang,
+}: {
+  session: Session
+  active: boolean
+  pinned: boolean
+  onSelect: () => void
+  t: (typeof copy)["en"]
+  lang: "en" | "zh"
+}) {
+  const title = session.title[lang]
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton isActive={active} onClick={onSelect} className="max-md:pe-8">
+        <LiveMark live={session.live} t={t} />
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        {session.channel ? (
+          <>
+            <MessageCircleIcon className="text-muted-foreground size-3.5!" aria-hidden />
+            <span className="sr-only">{t.channel}</span>
+          </>
+        ) : null}
+        {session.scheduled ? (
+          <>
+            <CalendarClockIcon className="text-muted-foreground size-3.5!" aria-hidden />
+            <span className="sr-only">{t.scheduled}</span>
+          </>
+        ) : null}
+        {/* The time stands at the row's end; on hover or focus the menu button takes its place. */}
+        <span className="text-muted-foreground shrink-0 text-xs tabular-nums transition-opacity md:group-focus-within/menu-item:opacity-0 md:group-hover/menu-item:opacity-0 md:group-has-aria-expanded/menu-item:opacity-0">
+          {session.time[lang]}
+        </span>
+      </SidebarMenuButton>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<SidebarMenuAction showOnHover aria-label={t.more} />}>
+          <MoreHorizontalIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="right" align="start">
+          <DropdownMenuItem>
+            {pinned ? <PinOffIcon /> : <PinIcon />}
+            {pinned ? t.unpin : t.pin}
+          </DropdownMenuItem>
+          <DropdownMenuItem>
+            <PencilIcon />
+            {t.rename}
+          </DropdownMenuItem>
+          <DropdownMenuItem>
+            <ArchiveIcon />
+            {t.archive}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive">
+            <Trash2Icon />
+            {t.delete}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </SidebarMenuItem>
+  )
+}
+
+export default function SessionList() {
+  const lang = useKitLocale() === "zh" ? "zh" : "en"
+  const t = copy[lang]
+  const [active, setActive] = React.useState("s4")
+  const [query, setQuery] = React.useState("")
+  const q = query.trim().toLowerCase()
+  const groups = sessions
+    .map((g) => ({ ...g, items: g.items.filter((s) => !q || s.title[lang].toLowerCase().includes(q)) }))
+    .filter((g) => g.items.length > 0)
+  const current = sessions.flatMap((g) => g.items).find((s) => s.id === active)
+
+  return (
+    <SidebarProvider className="min-h-svh" style={{ "--sidebar-width": "19rem" } as React.CSSProperties}>
+      <Sidebar collapsible="none" className="h-svh border-e max-md:w-full">
+        <SidebarHeader className="gap-2">
+          <div className="flex items-center justify-between gap-2 ps-2">
+            <h1 className="text-sm font-semibold">{t.title}</h1>
+            <Tooltip>
+              <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.newSession} />}>
+                <SquarePenIcon />
+              </TooltipTrigger>
+              <TooltipContent>{t.newSession}</TooltipContent>
+            </Tooltip>
+          </div>
+          <InputGroup className="h-8">
+            <InputGroupAddon>
+              <SearchIcon />
+            </InputGroupAddon>
+            <InputGroupInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.search} aria-label={t.search} />
+          </InputGroup>
+        </SidebarHeader>
+        <SidebarContent>
+          {groups.length === 0 ? (
+            <Empty className="border-0">
+              <EmptyHeader>
+                <EmptyTitle>{t.noMatch}</EmptyTitle>
+                <EmptyDescription>{t.noMatchHint}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : (
+            groups.map((g) => (
+              <SidebarGroup key={g.group}>
+                <SidebarGroupLabel>{t.groups[g.group]}</SidebarGroupLabel>
+                <SidebarGroupContent>
+                  <SidebarMenu>
+                    {g.items.map((s) => (
+                      <SessionRow
+                        key={s.id}
+                        session={s}
+                        active={s.id === active}
+                        pinned={g.group === "pinned"}
+                        onSelect={() => setActive(s.id)}
+                        t={t}
+                        lang={lang}
+                      />
+                    ))}
+                  </SidebarMenu>
+                </SidebarGroupContent>
+              </SidebarGroup>
+            ))
+          )}
+        </SidebarContent>
+      </Sidebar>
+      <main className="flex min-w-0 flex-1 flex-col max-md:hidden">
+        <header className="flex h-12 shrink-0 items-center border-b px-4">
+          <h2 className="truncate text-sm font-medium" title={current?.title[lang]}>
+            {current?.title[lang]}
+          </h2>
+        </header>
+        <div className="text-muted-foreground flex flex-1 items-center justify-center p-6 text-sm">{t.openHint}</div>
+      </main>
+    </SidebarProvider>
+  )
+}
