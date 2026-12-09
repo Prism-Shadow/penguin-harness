@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog"
+import { initialFocusOutsideFooter } from "../lib/focus"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
@@ -38,17 +40,33 @@ function AlertDialogOverlay({
   )
 }
 
+/**
+ * Opens with focus on its first control outside the footer (DESIGN.md §Focus). An alert dialog
+ * usually has controls only in its footer, and focus there means Enter right after opening
+ * confirms; then the popup itself takes focus (it draws no ring) and Tab reaches the actions.
+ */
 function AlertDialogContent({
   className,
   size = "default",
+  ref,
   ...props
 }: AlertDialogPrimitive.Popup.Props & {
   size?: "default" | "sm"
 }) {
+  const popupRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(popupRef, ref)
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
       <AlertDialogPrimitive.Popup
+        ref={composedRef}
+        tabIndex={-1}
+        initialFocus={() => {
+          const popup = popupRef.current
+          const target = initialFocusOutsideFooter(popup)
+          if (popup && (target === true || target.closest('[data-slot$="-footer"]'))) return popup
+          return target
+        }}
         data-slot="alert-dialog-content"
         data-size={size}
         className={cn(
