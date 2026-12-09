@@ -374,6 +374,7 @@ When to use which component and how a flow behaves (which surface, which notific
 <!-- generated:patterns -->
 ### Basics
 
+- **How to use patterns** ([how-to-use-patterns](references/patterns.md#how-to-use-patterns)): What a pattern page holds, in what order, and how a person or an agent applies one.
 - **Choosing a surface: inline, popover, sheet, dialog, page** ([choosing-a-surface](references/patterns.md#choosing-a-surface-inline-popover-sheet-dialog-page)): Where extra content and tasks open, from least to most disruptive, and how each surface opens, closes and moves focus.
 
 ### General

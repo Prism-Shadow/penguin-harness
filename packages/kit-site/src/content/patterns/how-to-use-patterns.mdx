@@ -1,0 +1,124 @@
+---
+title: How to use patterns
+titleZh: 如何使用模式
+description: What a pattern page holds, in what order, and how a person or an agent applies one.
+descriptionZh: 模式页包含什么、按什么顺序排列，以及人或 Agent 如何套用一个模式。
+group: basics
+order: 1
+---
+
+## Summary
+
+A component page tells you how a part works. A pattern page tells you which parts to use for a job and how the flow behaves: when to ask, what to say, what happens on each event, and what to avoid. Every pattern page has the same sections in the same order, so you can jump straight to the one you need. Each rule is numbered and phrased as a decision, so an agent can apply it and a reviewer can cite it ("breaks rule 4").
+
+<WhenToUse>
+<Use>
+
+- You are building a flow, not a single control: an approval, a notification, a form that saves.
+- You are choosing between two components that both seem to fit (a popover or a sheet, a toast or a banner).
+- An agent is writing UI from these docs and needs rules it can follow.
+
+</Use>
+<DontUse>
+
+- You need a component's props or parts: read its [component page](/docs/components).
+- You want a whole screen to copy: start from [Blocks](/blocks).
+
+</DontUse>
+</WhenToUse>
+
+## The sections
+
+Every pattern page has these sections, in this order. A section with nothing to say for a pattern is left out, never padded. A page whose subject needs more room adds its own sections after the Summary, as this one does.
+
+| Section | Holds | Written as |
+|---|---|---|
+| Summary | What the pattern solves, then **Use when** and **Don't use when** | One paragraph and two short lists |
+| Components used | The kit parts the pattern is built from, each linked to its page | A list: the part, then its role here |
+| States | Every state the flow can be in: what starts it, what is on screen, what ends it. Agent pages key each state to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it | A table |
+| Behaviour rules | Timing, persistence, focus, keyboard, precedence | Numbered decision rules: "If …, do …" |
+| Copy | The strings the pattern needs, in English and Chinese | A table with an en and a zh column |
+| Do and don't | Pairs of live examples, built from the kit, each with View Code | A caption that states the rule |
+| References | The sources the rules come from | Links |
+
+## Components used
+
+The examples on this page are built from:
+
+<ComponentsUsed>
+
+- [Tool](/docs/components/tool): the tool call whose states the examples show.
+- [Segmented](/docs/components/segmented): switches the example between its states.
+
+</ComponentsUsed>
+
+## States
+
+A pattern's examples show every state in its States table, not just the happy path. These are the states almost every flow has; a pattern page lists the ones that apply and adds its own.
+
+| State | Starts when | On screen | Ends when |
+|---|---|---|---|
+| Idle | The page opens | The resting layout, with nothing pending | The person acts |
+| Pending | A request leaves | The control that sent it shows it is working; the rest stays usable | A reply arrives |
+| Waiting on the person | The flow needs a decision | The question, the exact thing it is about, the choices | The person decides |
+| Done | The work succeeds | The result, or nothing if the result is already visible | The next action |
+| Failed | The work fails | What failed and what to do next, next to where it happened | A retry or a dismissal |
+| Empty | There is nothing to show | Why it is empty and the next step | Content arrives |
+
+On an agent page, add a column for the AG-UI events. For example, a tool call's arguments stream between `TOOL_CALL_START` and `TOOL_CALL_END`, and its result arrives with `TOOL_CALL_RESULT`.
+
+## Behaviour rules
+
+How to apply a pattern:
+
+1. If a pattern covers the flow you are building, follow it. If two patterns seem to apply, the more specific one wins: [Notification hierarchy](/patterns/notification-hierarchy) over [Choosing a surface](/patterns/choosing-a-surface) for a message.
+2. Check **Don't use when** first. If one of its lines matches, stop and use the pattern it points to.
+3. Build only from the parts in **Components used**. If the flow needs a part the kit lacks, add the part to the kit with its own page, demo and tests; do not draw it on the page.
+4. Build every state in the States table, and check each one rendered, in both languages.
+5. Apply the behaviour rules in order. Where a rule says "first match wins", stop at the first rule that matches.
+6. Take the copy from the Copy table. If you need a string that is not there, write it in the same voice (DESIGN.md, Voice) and in both languages.
+7. When you review a screen, cite rules by page and number: "notification hierarchy, rule 3".
+
+How to write a pattern page:
+
+8. Write each behaviour rule as a decision someone can check: a condition and an action. If it cannot be checked on a screenshot or in code, it is advice; cut it or make it a rule.
+9. Make every Do and Don't a live example built from the kit, with its source under View Code. A caption states the rule the example shows; it does not describe the picture.
+10. Link sources in References. Pages from shapeof.ai are licensed CC BY-NC-SA: link and cite them, never copy their text or images.
+
+## Copy
+
+The section names, as they appear on every pattern page.
+
+| Section | en | zh |
+|---|---|---|
+| Summary | Summary | 概述 |
+| Use when | Use when | 适用于 |
+| Don't use when | Don't use when | 不适用于 |
+| Components used | Components used | 用到的组件 |
+| States | States | 状态 |
+| Behaviour rules | Behaviour rules | 行为规则 |
+| Copy | Copy | 文案 |
+| Do and don't | Do / Don't | 推荐 / 避免 |
+| References | References | 参考 |
+
+## Do and don't
+
+<DoDont>
+<Do example="pattern-how-to-states">
+
+Show every state the pattern lists. Here one example steps through the tool call's states, so a reader, a reviewer and an agent all see the waiting and failed lines, not only the result.
+
+</Do>
+<Dont example="pattern-how-to-happy-path">
+
+Don't show only the happy path. A reader learns nothing about the states that need care, and nobody notices when the failed state breaks.
+
+</Dont>
+</DoDont>
+
+## References
+
+- Carbon Design System, [Patterns overview](https://carbondesignsystem.com/patterns/overview/): rule tables and do and don't lists.
+- Microsoft HAX Toolkit, [Design patterns](https://www.microsoft.com/en-us/haxtoolkit/design-patterns/): the problem, solution, when to use and pitfalls format.
+- AG-UI, [Events](https://docs.ag-ui.com/concepts/events): the event names in agent pages' States tables.
+- GitHub Primer, [UI patterns](https://primer.style/product/ui-patterns/): decision flowcharts written as questions.
