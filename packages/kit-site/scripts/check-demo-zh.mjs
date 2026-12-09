@@ -1,7 +1,8 @@
 /**
  * Every demo speaks the site language (scripts/lib/demo-i18n.mjs). This fails when a demo has copy
  * with no entry in src/examples/zh.json (a new demo, or edited copy), or when zh.json holds an entry
- * no demo uses any more. A string that stays English maps to itself.
+ * no demo uses any more, or when a Chinese entry ends a phrase in three ASCII dots instead of "…". A
+ * string that stays English maps to itself.
  *
  *   node scripts/check-demo-zh.mjs           check
  *   node scripts/check-demo-zh.mjs --missing print the missing strings as JSON, to translate
@@ -25,6 +26,8 @@ for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".tsx")).sort()) {
   }
 }
 const stale = Object.keys(map).filter((k) => !used.has(k))
+// Chinese copy takes the ellipsis character; "..." in it reads as an untouched machine translation.
+const dots = Object.entries(map).filter(([, v]) => /[\u4e00-\u9fff]/.test(v) && /(?<!\.)\.\.\.(?!\.)/.test(v.replace(/`[^`]*`/g, "")))
 
 if (process.argv.includes("--missing")) {
   console.log(JSON.stringify(Object.fromEntries(missing), null, 1))
@@ -32,8 +35,9 @@ if (process.argv.includes("--missing")) {
 }
 for (const [k, f] of missing) console.error(`demo copy with no Chinese in src/examples/zh.json (${f}): ${JSON.stringify(k)}`)
 for (const k of stale) console.error(`src/examples/zh.json entry no demo uses: ${JSON.stringify(k)}`)
-if (missing.size || stale.length) {
-  console.error(`\n${missing.size} missing, ${stale.length} stale. Add the Chinese (or the English itself, for a string that stays English).`)
+for (const [k, v] of dots) console.error(`src/examples/zh.json entry uses "..." where Chinese takes "…": ${JSON.stringify(k)} -> ${JSON.stringify(v)}`)
+if (missing.size || stale.length || dots.length) {
+  console.error(`\n${missing.size} missing, ${stale.length} stale, ${dots.length} with "...". Add the Chinese (or the English itself, for a string that stays English).`)
   process.exit(1)
 }
 console.log(`demo copy: ${used.size} strings, all with Chinese`)

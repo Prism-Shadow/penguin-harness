@@ -212,7 +212,7 @@ function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
     <ToastPrimitive.Content
       data-slot="toast-content"
       className={cn(
-        "flex h-full flex-wrap items-start gap-x-3 gap-y-2 overflow-hidden p-4 transition-opacity duration-(--duration-enter) ease-out data-behind:opacity-0 data-expanded:opacity-100",
+        "flex h-full flex-wrap items-start gap-3 overflow-hidden p-4 transition-opacity duration-(--duration-enter) ease-out data-behind:opacity-0 data-expanded:opacity-100",
         className
       )}
       {...props}

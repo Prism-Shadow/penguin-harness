@@ -8,7 +8,7 @@ export default function AvatarDemo() {
   return (
     <Avatar>
       <AvatarImage
-        src="https://github.com/shadcn.png"
+        src={`${import.meta.env.BASE_URL}avatars/02.png`}
         alt="@shadcn"
         className="grayscale"
       />

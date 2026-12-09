@@ -29,7 +29,7 @@ export function DropdownMenuAvatar() {
         render={<Button variant="ghost" size="icon" className="rounded-full" />}
       >
         <Avatar>
-          <AvatarImage src="https://github.com/shadcn.png" alt="shadcn" />
+          <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="shadcn" />
           <AvatarFallback>LR</AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
