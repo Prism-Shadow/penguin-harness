@@ -2841,7 +2841,10 @@ export function ModelCard({
     priced ? (
       <span
         data-slot="price"
-        {...(modalityNote !== undefined ? { "data-tooltip": modalityNote } : {})}
+        // The note adds to what the line shows (the modality prices), so it opens on full text.
+        {...(modalityNote !== undefined
+          ? { "data-tooltip": modalityNote, "data-tooltip-extra": "" }
+          : {})}
       >
         {priceLine}
       </span>

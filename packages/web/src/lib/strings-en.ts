@@ -2711,7 +2711,8 @@ export const en: Strings = {
     modalityToolPriceBlank: "Not billed",
     priceUnitPerCall: "/call",
     modalityTag: { image: "img", video: "vid", audio: "aud", tool: "call" },
-    modalityPricesTitle: (lines: string): string => `Text prices; by modality:\n${lines}`,
+    modalityPriceLine: (name: string, prices: string): string => `${name}: ${prices}`,
+    modalityPricesSeparator: "; ",
     promotionPriceHint: (pct: number): string =>
       `These are list prices. A running promotion takes ${pct}% off them; changing a price cancels it`,
     currency: "Currency",

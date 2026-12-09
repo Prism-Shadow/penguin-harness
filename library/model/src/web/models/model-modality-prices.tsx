@@ -8,7 +8,8 @@
  * on its own when the row already has any of these prices, so a stored price is never hidden.
  * Design: specs/06-PROTOTYPE.md「模型配置页」; specs/05-ARCHITECTURE.md「模型价格」.
  */
-import { Button, Input } from "@prismshadow/penguin-ui";
+import { useId } from "react";
+import { Chevron, FieldLabel, ICON_GAP, ICON_SIZE, Input } from "@prismshadow/penguin-ui";
 import { S, type CardPriceSlot, type ModalityPrices } from "@prismshadow/penguin-web/internal";
 import type { BucketRates } from "@prismshadow/penguin-core/usage-cost";
 
@@ -100,9 +101,8 @@ export function modalityPricesOf(
 }
 
 /**
- * The folded block under the text price fields: a text toggle, then a small table — image, video
- * and audio rows under the three bucket columns, and a tool-call row with only the output cell,
- * priced per call.
+ * The folded block under the text price fields: a chevron toggle, then image, video and audio
+ * rows of three bucket fields, and a tool-call row with only the output field, priced per call.
  */
 export function ModalityPricesEditor({
   open,
@@ -121,6 +121,7 @@ export function ModalityPricesEditor({
   currencySymbol: string;
   onChange: (key: ModalityPriceKey, value: string) => void;
 }) {
+  const panelId = useId();
   const rowLabel: Record<Media | "tool", string> = {
     image: S.models.modalityImage,
     video: S.models.modalityVideo,
@@ -150,36 +151,39 @@ export function ModalityPricesEditor({
       placeholder={perCall ? S.models.modalityToolPriceBlank : S.models.modalityPriceBlank}
     />
   );
+  // Each modality is a labelled row of three fields under the three text price fields above,
+  // in the same columns, so a column means the same bucket all the way down; the tool-call row
+  // has only the output cell. A fold like the dialog's own Details, one rung inside it.
   return (
-    <div className="space-y-2">
-      <Button variant="link" size="sm" aria-expanded={open} onClick={onToggle}>
+    <div className="pt-1">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={onToggle}
+        className={`flex items-center ${ICON_GAP.tight} rounded-sm text-xs font-semibold text-gray-600 transition-colors duration-150 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100`}
+      >
+        <Chevron open={open} size={ICON_SIZE.chevronDense} />
         {S.models.modalityPricesToggle}
-      </Button>
-      {open && (
-        <div className="grid grid-cols-[auto_1fr_1fr_1fr] items-start gap-x-2 gap-y-1.5">
-          <span />
-          {BUCKETS.map((b) => (
-            <span key={b} className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-              {bucketLabel[b]}
-            </span>
-          ))}
-          {MEDIA.map((m) => [
-            <span
-              key={`${m}-label`}
-              className="pt-1.5 text-xs font-semibold text-gray-600 dark:text-gray-400"
-            >
-              {rowLabel[m]}
-            </span>,
-            ...BUCKETS.map((b) => cell(`${m}.${b}`, `${rowLabel[m]} · ${bucketLabel[b]}`)),
-          ])}
-          <span className="pt-1.5 text-xs font-semibold text-gray-600 dark:text-gray-400">
-            {rowLabel.tool}
-          </span>
-          <span />
-          <span />
-          {cell("tool.output", `${rowLabel.tool} · ${bucketLabel.output}`, true)}
+      </button>
+      <div id={panelId} hidden={!open} className="space-y-2 pt-2">
+        {MEDIA.map((m) => (
+          <div key={m}>
+            <FieldLabel>{rowLabel[m]}</FieldLabel>
+            <div className="grid grid-cols-3 items-start gap-2">
+              {BUCKETS.map((b) => cell(`${m}.${b}`, `${rowLabel[m]} · ${bucketLabel[b]}`))}
+            </div>
+          </div>
+        ))}
+        <div>
+          <FieldLabel>{rowLabel.tool}</FieldLabel>
+          <div className="grid grid-cols-3 items-start gap-2">
+            <div className="col-start-3">
+              {cell("tool.output", `${rowLabel.tool} · ${bucketLabel.output}`, true)}
+            </div>
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -217,12 +221,16 @@ export function modalityPricesNote(
     const parts = BUCKETS.filter((b) => r[b] !== undefined).map(
       (b) => `${bucketNames[b]} ${display(String(r[b]))}`,
     );
-    if (parts.length > 0) lines.push(`${names[m]}: ${parts.join(" · ")}`);
+    if (parts.length > 0) lines.push(S.models.modalityPriceLine(names[m], parts.join(" · ")));
   }
   if (prices.tool?.output !== undefined) {
     lines.push(
-      `${S.models.modalityTool}: ${display(String(prices.tool.output))}${S.models.priceUnitPerCall}`,
+      S.models.modalityPriceLine(
+        S.models.modalityTool,
+        `${display(String(prices.tool.output))}${S.models.priceUnitPerCall}`,
+      ),
     );
   }
-  return lines.length > 0 ? S.models.modalityPricesTitle(lines.join("\n")) : undefined;
+  // The tooltip is one paragraph, so the modalities are joined on one line.
+  return lines.length > 0 ? lines.join(S.models.modalityPricesSeparator) : undefined;
 }
