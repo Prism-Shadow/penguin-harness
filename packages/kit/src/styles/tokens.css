@@ -208,9 +208,10 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  /* shadcn's 0.556 is 4.34:1 on its own muted fill; 0.545 keeps secondary text above 4.5:1 on
-     muted, accent and the sidebar as well as on white (4.96:1). */
-  --muted-foreground: oklch(0.545 0 0);
+  /* shadcn's 0.556 is 4.34:1 on its own muted fill; 0.54 keeps secondary text above 4.5:1 on
+     muted, accent, the sidebar and a checked choice card's primary/5 fill (4.56:1), and 5.06:1
+     on white. */
+  --muted-foreground: oklch(0.54 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   /* The highlighted row of a menu, select, combobox or command list is the accent fill, as in

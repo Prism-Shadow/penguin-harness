@@ -32,7 +32,7 @@ The palette is shadcn/ui's neutral scale: every neutral is achromatic (chroma 0)
 | `foreground` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` | Text |
 | `primary` | `oklch(0.205 0 0)` | `oklch(0.922 0 0)` | Primary actions. Flat: no inner highlight, no shadow. One per view |
 | `secondary` / `muted` / `accent` | `oklch(0.97 0 0)` | `oklch(0.269 0 0)` | Quiet fills: hover, selected rows, the highlighted item of a menu, secondary buttons |
-| `muted-foreground` | `oklch(0.545 0 0)` | `oklch(0.708 0 0)` | Secondary text. A hair darker than shadcn's 0.556 so it stays above 4.5:1 on `muted` as well as on white |
+| `muted-foreground` | `oklch(0.54 0 0)` | `oklch(0.708 0 0)` | Secondary text. A hair darker than shadcn's 0.556 (4.34:1 on its own `muted`) so it stays above 4.5:1 on `muted`, `accent` and a checked choice card as well as on white |
 | `highlight` | = `accent` | = `accent` | Kept as an alias of `accent` for existing code. New code uses `accent` |
 | `border` | `oklch(0.922 0 0)` | white at 10% | The hairline: cards, separators, tables |
 | `input` | `oklch(0.922 0 0)` | white at 15% | The edge of inputs, selects, textareas and outline buttons: a hairline as light as `border`, with no shadow. A field is identified by its edge, placeholder and label; focus (the ring) and invalid (destructive) carry the contrast |
