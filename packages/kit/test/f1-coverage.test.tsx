@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 
 import { KitProvider } from "../src/components/kit-provider"
+import { PaginationPageField } from "../src/components/pagination"
 import { PasswordInput } from "../src/components/password-input"
 
 declare global {
@@ -73,5 +74,49 @@ describe("PasswordInput", () => {
     const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true })
     toggle.dispatchEvent(down)
     expect(down.defaultPrevented).toBe(true)
+  })
+})
+
+function type(input: HTMLInputElement, text: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+  act(() => {
+    setter.call(input, text)
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+function key(el: HTMLElement, k: string) {
+  const event = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })
+  act(() => {
+    el.dispatchEvent(event)
+  })
+  return event
+}
+
+describe("PaginationPageField", () => {
+  it("goes to the page typed on Enter, clamped to the range", () => {
+    const pages: number[] = []
+    const el = render(<PaginationPageField page={2} pageCount={12} onPageChange={(p) => pages.push(p)} />)
+    const input = el.querySelector("input")!
+    expect(input.value).toBe("2")
+    expect(input.getAttribute("aria-label")).toBe("Go to page")
+    type(input, "７")
+    key(input, "Enter")
+    type(input, "99")
+    key(input, "Enter")
+    type(input, "abc")
+    key(input, "Enter")
+    expect(pages).toEqual([7, 12])
+    expect(input.value).toBe("2")
+  })
+
+  it("puts the current page back on Escape and stops the Escape there", () => {
+    const el = render(<PaginationPageField page={4} pageCount={9} onPageChange={() => {}} />)
+    const input = el.querySelector("input")!
+    type(input, "8")
+    expect(input.value).toBe("8")
+    const esc = key(input, "Escape")
+    expect(esc.defaultPrevented).toBe(true)
+    expect(input.value).toBe("4")
+    expect(key(input, "Escape").defaultPrevented).toBe(false)
   })
 })

@@ -1040,6 +1040,22 @@
     @apply pr-1.5!;
   }
 
+  .pk-pagination-link[data-disabled] {
+    @apply pointer-events-none opacity-50;
+  }
+
+    .pk-pagination-page-field {
+    @apply gap-1.5 text-sm;
+  }
+
+  .pk-pagination-page-field-input {
+    @apply h-8 px-2 text-center tabular-nums;
+  }
+
+  .pk-pagination-page-field-total {
+    @apply text-muted-foreground whitespace-nowrap tabular-nums;
+  }
+
   /* MARK: Popover */
   .pk-popover-content {
     @apply bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 flex flex-col gap-2.5 rounded-lg p-2.5 text-sm shadow-md motion-overlay;

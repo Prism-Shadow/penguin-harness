@@ -32,6 +32,9 @@ interface KitStrings {
   goToPreviousPage: string
   goToNextPage: string
   morePages: string
+  /** PaginationPageField's name, and the total it reads after the number; `{count}` is replaced. */
+  goToPage: string
+  ofPages: string
   /** `aria-roledescription` of a Carousel. Not its name: pass `aria-label` to say what it shows. */
   carousel: string
   slide: string
@@ -266,6 +269,8 @@ const en: KitStrings = {
   goToPreviousPage: "Go to previous page",
   goToNextPage: "Go to next page",
   morePages: "More pages",
+  goToPage: "Go to page",
+  ofPages: "of {count}",
   carousel: "carousel",
   slide: "slide",
   slideLabel: "{index} of {count}",
@@ -430,6 +435,8 @@ const zh: KitStrings = {
   goToPreviousPage: "转到上一页",
   goToNextPage: "转到下一页",
   morePages: "更多页",
+  goToPage: "页码",
+  ofPages: "共 {count} 页",
   carousel: "轮播",
   slide: "幻灯片",
   slideLabel: "第 {index} 张，共 {count} 张",

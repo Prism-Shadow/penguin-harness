@@ -18,6 +18,7 @@ import {
   PaginationItem,
   PaginationLink,
   PaginationNext,
+  PaginationPageField,
   PaginationPrevious,
   Sidebar,
   SidebarContent,
@@ -315,6 +316,19 @@ export default function NavigationStress() {
                   <PaginationEllipsis />
                 </PaginationItem>
               ) : null}
+              <PaginationItem>
+                <PaginationNext href="#" text={c.next} />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+          <Pagination aria-label={c.sections.pagination}>
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious href="#" text={c.previous} />
+              </PaginationItem>
+              <PaginationItem>
+                <PaginationPageField page={c.page} pageCount={c.pages} onPageChange={() => {}} />
+              </PaginationItem>
               <PaginationItem>
                 <PaginationNext href="#" text={c.next} />
               </PaginationItem>
