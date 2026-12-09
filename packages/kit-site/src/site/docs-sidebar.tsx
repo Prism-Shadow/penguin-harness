@@ -12,10 +12,10 @@ function Item({ to, children }: { to: string; children: React.ReactNode }) {
       end
       className={({ isActive }) =>
         cn(
-          "kit-side-link relative flex h-7 items-center rounded-md px-2 text-[13px] transition-colors",
-          isActive
-            ? "bg-accent text-foreground font-medium"
-            : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+          // ui.shadcn.com's docs rows: 30px, 12.8px medium ink, the fill hugging the label. The current
+          // page takes the accent fill; no marker (DESIGN.md, Focus and state).
+          "kit-side-link flex min-h-[30px] w-fit max-w-full items-center rounded-md px-2 py-1.5 text-[0.8rem] leading-[calc(20/14)] font-medium transition-colors",
+          isActive ? "bg-accent text-foreground" : "text-foreground hover:bg-accent"
         )
       }
     >
@@ -28,10 +28,10 @@ export function DocsNav() {
   const { lang } = usePrefs()
   const t = strings[lang]
   return (
-    <nav aria-label={t.docsNav} className="flex flex-col gap-6">
+    <nav aria-label={t.docsNav} className="flex flex-col gap-4">
       <section>
         <h2 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{t.getStarted}</h2>
-        <div className="flex flex-col gap-px">
+        <div className="flex flex-col gap-0.5">
           {docs.map((d) => (
             <Item key={d.slug} to={d.slug === "index" ? "/docs" : `/docs/${d.slug}`}>
               {lang === "zh" ? (d.titleZh ?? d.title) : d.title}
@@ -41,7 +41,7 @@ export function DocsNav() {
       </section>
       <section>
         <h2 className="text-muted-foreground mb-1 px-2 text-xs font-medium">{t.componentsGroup}</h2>
-        <div className="flex flex-col gap-px">
+        <div className="flex flex-col gap-0.5">
           {components.map((c) => (
             <Item key={c.slug} to={`/docs/components/${c.slug}`}>
               {c.title}
@@ -56,8 +56,13 @@ export function DocsNav() {
 export function DocsSidebar() {
   const { lang } = usePrefs()
   return (
-    <aside aria-label={strings[lang].docsAside} className="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-60 shrink-0 overflow-y-auto py-6 pr-4 lg:block">
-      <DocsNav />
+    // A 288px column with a 224px scroller, as on ui.shadcn.com; the rule on its right fades out at
+    // both ends.
+    <aside aria-label={strings[lang].docsAside} className="sticky top-16 hidden h-[calc(100svh-4rem)] w-72 shrink-0 lg:block">
+      <div aria-hidden className="absolute top-12 right-2 bottom-0 w-px bg-[linear-gradient(to_bottom,transparent_0%,var(--border)_10%,var(--border)_90%,transparent_100%)]" />
+      <div className="scroll-fade-y h-full w-56 overflow-y-auto py-4 pl-4.5">
+        <DocsNav />
+      </div>
     </aside>
   )
 }

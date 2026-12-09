@@ -48,16 +48,18 @@ export function DocsToc({ deps, english }: { deps: unknown; english?: boolean })
 
   if (!items.length) return null
   return (
-    <nav aria-label={strings[lang].onThisPage} className="text-[13px]">
-      <h2 className="text-muted-foreground mb-2 text-xs font-medium">{strings[lang].onThisPage}</h2>
-      <ul lang={english ? "en" : undefined} className="flex flex-col gap-1.5">
+    // ui.shadcn.com's table of contents: 12.8px links 8px apart under a 24px title; the current
+    // link is ink and medium, the others muted, with no rail.
+    <nav aria-label={strings[lang].onThisPage} className="flex flex-col gap-2 px-4 text-[0.8rem] leading-[calc(20/14)]">
+      <h2 className="text-muted-foreground flex h-6 items-center text-xs font-medium">{strings[lang].onThisPage}</h2>
+      <ul lang={english ? "en" : undefined} className="flex flex-col gap-2">
         {items.map((i, n) => (
           <li key={`${n}-${i.id}`} className={cn(i.level === 3 && "pl-3")}>
             <a
               href={`#${i.id}`}
               className={cn(
                 "block truncate transition-colors",
-                active === i.id ? "text-foreground" : "text-muted-foreground hover:text-foreground"
+                active === i.id ? "text-foreground font-medium" : "text-muted-foreground hover:text-foreground"
               )}
             >
               {i.text}
