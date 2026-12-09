@@ -364,8 +364,9 @@ export const en: GalleryStrings = {
     iconMarks: "Marks drawn as components",
     appIcons: "App icons",
     appIconsAside:
-      "The App Center draws a white line mark on each app's own system colour; the sidebar draws the same mark in a quiet circle, every other surface bare",
+      "Most apps sit on a light neutral tile with the line mark in colour, a few on graphite or on a saturated blue, green or amber tile with a white mark; the sidebar draws the same tile and mark on a small disc, every other surface the mark bare. An app with no glyph of its own wears the default app icon on the white tile, never a letter",
     appIconForm: { tile: "App Center", favicon: "Sidebar", bare: "Elsewhere" },
+    appIconDefault: "Default app icon",
     appTileNames: [
       "Contracts",
       "Weekly report",
@@ -1400,7 +1401,8 @@ export const en: GalleryStrings = {
       appIcon: "App icon shape",
       appIconAside:
         "One rounded square for every app and folder; its corner scales with the icon, so a small icon is the same shape as a large one. Switch the theme to see each theme's corner",
-      appIconLetter: "Letter tile",
+      userPicture: "An uploaded picture",
+      appIconDefault: "Default app icon",
       appIconFolder: "Folder",
       userNames: ["admin", "Demo admin"],
       agents: [
@@ -2098,7 +2100,6 @@ export const en: GalleryStrings = {
       appsRunning: "Running",
       appsBuilding: "Building",
       appsFailed: "Failed to load",
-      appsMinimize: "Minimize",
       appsFullScreen: "Full screen",
       appsReload: "Reload",
       appsClose: "Close",

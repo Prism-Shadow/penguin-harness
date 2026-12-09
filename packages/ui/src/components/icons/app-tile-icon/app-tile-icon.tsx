@@ -1,25 +1,26 @@
 /**
- * An app's icon in the App Center: a white line mark on a small slab in the app's own system
- * colour — the launcher grid's tiles, its folders' previews and the folder dialog's rows, and the
- * settings rows that list an Agent's apps the way the App Center does. Every app shares the tile —
- * its shape, its light, its white mark — and wears one colour of a single designed palette
- * (`APP_HUES`), the way a desktop's system apps do: the set reads as one family, and an app is
- * found again by its colour as much as by its mark. Every other surface that shows an app entry
- * draws the same mark without the colour: the sidebar's app rows in a small circle
- * (`AppFaviconIcon`), a dock and the floating launcher bare (`AppGlyphIcon`).
+ * An app's icon in the App Center: the app's line mark on a small tactile tile — the launcher
+ * grid's tiles, its folders' previews and the folder dialog's rows, and the settings rows that
+ * list an Agent's apps the way the App Center does. Every app shares the tile's shape and light,
+ * after a phone launcher's icons: most apps sit on a neutral tile (white, silver or graphite) with
+ * the mark in colour, and only a few of the most used wear a saturated tile (blue, green or
+ * amber) with the mark in white, so the set reads calm and the few colours stand out. The
+ * sidebar's app rows draw the same mark on the same material in a small disc (`AppFaviconIcon`);
+ * a dock and the floating launcher draw it bare (`AppGlyphIcon`). An app with no glyph of its own
+ * wears the default app icon (`DEFAULT_APP_GLYPH`), never a letter.
  *
- * The slab is the app icon shape (`AppIconShape`, whose corner scales with the size) filled from
- * the hue's two stops, `--ui-app-hue-<hue>-top` into `--ui-app-hue-<hue>-bottom` (a soft vertical
- * gradient, a material rather than decoration), with `--ui-app-tile-ink` for the mark and
- * `--ui-app-tile-shadow` — a top highlight, a hairline and a soft drop — or, under 28px where a
- * spread shadow would smear, `--ui-app-tile-shadow-sm`. Which hue an app wears is the caller's:
- * the Web App maps its app entries to theirs in one place, and an app nobody assigned one takes
- * `hashedAppHue` of its id. The mark is the bare form's, drawn in the ink.
+ * The tile is the app icon shape (`AppIconShape`, whose corner scales with the size), filled and
+ * inked by the shared material (`appTileMaterial`), with `--ui-app-tile-shadow` — a top
+ * highlight, a hairline and a soft drop — or, under 28px where a spread shadow would smear,
+ * `--ui-app-tile-shadow-sm`. Which tile and ink an app wears is the caller's: the Web App maps its
+ * app entries to theirs in one place; an app nobody assigned one wears the default's.
  */
 import { APP_ICON_PX, AppIconShape } from "../app-icon-shape/app-icon-shape";
 import { AppGlyphIcon } from "./app-glyph-icon";
+import { appTileMaterial } from "./app-tile-material";
+import { DEFAULT_APP_HUE, DEFAULT_APP_INK } from "./default-app-icon";
 import type { ImageIconSource } from "../image-icon/image-icon";
-import type { AppHue } from "../../../tokens";
+import type { AppHue, AppInk } from "../../../tokens";
 
 /** Below this edge (px) the tile drops its spread shadow for the tight one. */
 const SMALL_TILE_PX = 28;
@@ -30,10 +31,18 @@ export function appTileGlyphPx(size: number): number {
 }
 
 export interface AppTileIconProps {
-  /** The registry glyph the app is drawn with, when it brings no monochrome image of its own. */
-  glyph: string;
-  /** The app's colour from the palette: its mapped hue, or `hashedAppHue` of its id. */
-  hue: AppHue;
+  /**
+   * The registry glyph the app is drawn with, when it brings no monochrome image of its own;
+   * absent, the default app icon (`DEFAULT_APP_GLYPH`).
+   */
+  glyph?: string | undefined;
+  /** The app's tile from the palette; absent, the default app's (`DEFAULT_APP_HUE`). */
+  hue?: AppHue | undefined;
+  /**
+   * The mark's colour on a light tile (white, silver); a graphite or saturated tile draws it
+   * white. Absent, the default app's (`DEFAULT_APP_INK`).
+   */
+  ink?: AppInk | undefined;
   /**
    * The app's id, written on the tile (`data-app-id`) so one app can be found, and compared, on
    * every surface that draws it.
@@ -48,7 +57,8 @@ export interface AppTileIconProps {
 
 export function AppTileIcon({
   glyph,
-  hue,
+  hue = DEFAULT_APP_HUE,
+  ink = DEFAULT_APP_INK,
   appId,
   image,
   size = APP_ICON_PX,
@@ -59,11 +69,11 @@ export function AppTileIcon({
       aria-hidden
       data-app-tile=""
       data-app-hue={hue}
+      data-app-ink={ink}
       data-app-id={appId}
       size={size}
       style={{
-        background: `linear-gradient(180deg, var(--ui-app-hue-${hue}-top), var(--ui-app-hue-${hue}-bottom))`,
-        color: "var(--ui-app-tile-ink)",
+        ...appTileMaterial(hue, ink),
         boxShadow:
           size < SMALL_TILE_PX ? "var(--ui-app-tile-shadow-sm)" : "var(--ui-app-tile-shadow)",
       }}

@@ -3,8 +3,8 @@
  * lib/icon-registry.ts) drawn by the package's own renderer, `GlyphIcon`, grouped by the file that
  * declares it, after the size rungs of `ICON_SIZE`, and then the app icons (the App Center's
  * tile, the sidebar's round mark and the bare glyph every other surface draws, each at the sizes
- * it is drawn at, and a home screen of twelve apps over the same apps' sidebar marks) and the
- * marks drawn as components.
+ * it is drawn at; a home screen of twelve apps over the same apps' sidebar marks; and the default
+ * app icon in each form) and the marks drawn as components.
  * Each registry glyph and each mark is drawn in every icon set and the theme shows its own, so
  * switching the theme switches the set: Primer's line drawings, Frost's line drawings with their
  * duotone bodies, Console's pixel drawings. A path declared under several names shows once,
@@ -27,6 +27,7 @@ import {
   PlusIcon,
   UploadIcon,
   type AppHue,
+  type AppInk,
 } from "@prismshadow/penguin-ui";
 import { WEB_ICON_SIZES, WEB_ICONS } from "../sources";
 import { useGallery } from "../state";
@@ -43,21 +44,26 @@ const MARKS: readonly { key: string; mark: ReactElement }[] = [
   { key: "chevron", mark: <Chevron open={false} size={16} /> },
 ];
 
-/** A home screen of twelve apps: one glyph and one palette hue each, as the Web App's app marks assign. */
-const APP_GRID: readonly { d: string; hue: AppHue }[] = [
-  { d: ICONS.rectangleCheck, hue: "blue" },
-  { d: ICONS.penLine, hue: "cyan" },
-  { d: ICONS.bubbleLines, hue: "green" },
-  { d: ICONS.eye, hue: "teal" },
-  { d: ICONS.barChart, hue: "purple" },
-  { d: ICONS.monitor, hue: "orange" },
-  { d: ICONS.calendar, hue: "red" },
-  { d: ICONS.bookOpen, hue: "indigo" },
-  { d: ICONS.microphone, hue: "pink" },
-  { d: ICONS.dollarCircle, hue: "graphite" },
-  { d: ICONS.gauge, hue: "amber" },
-  { d: ICONS.puzzle, hue: "indigo" },
+/**
+ * A home screen of twelve apps, as the Web App's app marks assign them: most on a light neutral
+ * tile with the glyph in colour, two on graphite, and three on a saturated tile — one per accent
+ * hue — with a white glyph.
+ */
+const APP_GRID: readonly { d: string; hue: AppHue; ink: AppInk }[] = [
+  { d: ICONS.rectangleCheck, hue: "white", ink: "blue" },
+  { d: ICONS.penLine, hue: "silver", ink: "amber" },
+  { d: ICONS.bubbleLines, hue: "green", ink: "green" },
+  { d: ICONS.eye, hue: "white", ink: "graphite" },
+  { d: ICONS.barChart, hue: "white", ink: "green" },
+  { d: ICONS.monitor, hue: "blue", ink: "blue" },
+  { d: ICONS.calendar, hue: "white", ink: "red" },
+  { d: ICONS.bookOpen, hue: "silver", ink: "blue" },
+  { d: ICONS.microphone, hue: "graphite", ink: "graphite" },
+  { d: ICONS.dollarCircle, hue: "silver", ink: "green" },
+  { d: ICONS.gauge, hue: "amber", ink: "amber" },
+  { d: ICONS.puzzle, hue: "graphite", ink: "graphite" },
 ];
+
 /** Each form of an app icon and the sizes it is drawn at. */
 const APP_ICON_FORMS = [
   // The App Center: the grid, a settings row, the folder dialog's row.
@@ -133,9 +139,9 @@ export function IconsBoard() {
               {sizes.map((px) => (
                 <span key={px} className="gf-icon-size">
                   {form === "tile" ? (
-                    <AppTileIcon glyph={ICONS.gauge} hue="amber" size={px} />
+                    <AppTileIcon glyph={ICONS.gauge} hue="white" ink="amber" size={px} />
                   ) : form === "favicon" ? (
-                    <AppFaviconIcon glyph={ICONS.gauge} size={px} className="text-fg-muted" />
+                    <AppFaviconIcon glyph={ICONS.gauge} hue="white" ink="amber" size={px} />
                   ) : (
                     <AppGlyphIcon glyph={ICONS.gauge} size={px} />
                   )}
@@ -145,17 +151,37 @@ export function IconsBoard() {
             </div>
           ))}
           <div className="gf-app-grid">
-            {APP_GRID.map(({ d, hue }, i) => (
+            {APP_GRID.map(({ d, hue, ink }, i) => (
               <span key={d} className="gf-icon-size">
-                <AppTileIcon glyph={d} hue={hue} />
+                <AppTileIcon glyph={d} hue={hue} ink={ink} />
                 <span className="gf-caption">{S.foundations.appTileNames[i]}</span>
               </span>
             ))}
           </div>
           <div className="gf-icon-sizes">
-            {APP_GRID.map(({ d }) => (
-              <AppFaviconIcon key={d} glyph={d} size={ICON_SIZE.navRow} className="text-fg-muted" />
+            {APP_GRID.map(({ d, hue, ink }) => (
+              <AppFaviconIcon key={d} glyph={d} hue={hue} ink={ink} size={ICON_SIZE.navRow} />
             ))}
+          </div>
+          {/* The default app icon, in each form: an app that brings no glyph of its own. */}
+          <div className="gf-icon-sizes" data-app-icon-board="default">
+            <span className="gf-caption gf-app-tile-state">{S.foundations.appIconDefault}</span>
+            <span className="gf-icon-size">
+              <AppTileIcon />
+              <span className="gf-caption">{S.foundations.appIconForm.tile}</span>
+            </span>
+            <span className="gf-icon-size">
+              <AppTileIcon size={36} />
+              <span className="gf-caption gf-mono">36</span>
+            </span>
+            <span className="gf-icon-size">
+              <AppFaviconIcon size={ICON_SIZE.navRow} />
+              <span className="gf-caption">{S.foundations.appIconForm.favicon}</span>
+            </span>
+            <span className="gf-icon-size">
+              <AppGlyphIcon size={ICON_SIZE.launcherEntry} />
+              <span className="gf-caption">{S.foundations.appIconForm.bare}</span>
+            </span>
           </div>
         </div>
       </BoardGroup>

@@ -175,7 +175,7 @@ const frameSurface = (page) =>
     };
   });
 
-test("the workbench opened beside a conversation returns to its docked App Center on minimize and close", async ({
+test("the workbench opened beside a conversation returns to its docked App Center on Back and close", async ({
   page,
 }) => {
   await openChat(page);
@@ -204,7 +204,8 @@ test("the workbench opened beside a conversation returns to its docked App Cente
     .locator("iframe[title='Clear']")
     .evaluate((f) => (f.contentWindow.__tag = "kept"));
 
-  await action(page, "最小化");
+  // Back leaves the window for the App Center it was opened from; the app keeps running.
+  await page.goBack();
   await expect(page).toHaveURL(
     (url) =>
       url.pathname === "/apps" &&
@@ -317,9 +318,8 @@ test("a running workbench's versions, portable download and scoped removal live 
   // The pane draws the page switcher and nothing else above the app.
   await expect(window.getByRole("button", { name: /更多/ })).toHaveCount(0);
   // The Apps row holds window controls only: the workbench's own menu is on its Agent's settings,
-  // reached from the App Center tile while the app keeps running.
+  // reached from the App Center tile while the app keeps running behind its window.
   const manage = async (name, key = KEY) => {
-    if (await row(page, key).getAttribute("aria-current")) await action(page, "最小化", key);
     await page
       .getByRole("link", { name: /^应用中心(?: ·|$)/ })
       .first()

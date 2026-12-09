@@ -216,6 +216,9 @@ export const DUOTONE: Readonly<Partial<Record<GlyphKey, string>>> = {
   /** The chrome bar above the rule, which is what makes the frame a window. */
   anvil: "M3 7h5V4h13v5l-4 3H8c-3 0-5-2-5-5Z",
   appWindow: "M3 9V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3z",
+  /** The four blocks, the L filled whole. */
+  blocks:
+    "M14 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1zM4 7h5a1 1 0 0 1 1 1v6h6a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z",
   /** All four tiles, as drawn (and so for `dashboard`). */
   tiles: ICONS.tiles,
   dashboard: ICONS.dashboard,
@@ -301,6 +304,7 @@ export const ICON_TINTS: Readonly<Record<IconName, IconTint>> = {
   archiveRestore: "blue",
   image: "blue",
   appWindow: "blue",
+  blocks: "blue",
   dashboard: "blue",
   info: "blue",
 

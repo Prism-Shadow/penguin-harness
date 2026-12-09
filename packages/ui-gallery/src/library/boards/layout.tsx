@@ -293,10 +293,39 @@ export function LayoutBoard() {
               <ul aria-label={t.appsGroup} className="space-y-px">
                 {(
                   [
-                    { key: "board", glyph: ICONS.tiles, build: "ready", running: false },
-                    { key: "notes", glyph: ICONS.penLine, build: "ready", running: true },
-                    { key: "build", glyph: ICONS.chip, build: "building", running: false },
-                    { key: "broken", glyph: ICONS.alarmClock, build: "failed", running: false },
+                    // A third party's app with no glyph of its own: the default app icon.
+                    {
+                      key: "board",
+                      glyph: undefined,
+                      hue: "white",
+                      ink: "blue",
+                      build: "ready",
+                      running: false,
+                    },
+                    {
+                      key: "notes",
+                      glyph: ICONS.penLine,
+                      hue: "silver",
+                      ink: "amber",
+                      build: "ready",
+                      running: true,
+                    },
+                    {
+                      key: "build",
+                      glyph: ICONS.chip,
+                      hue: "graphite",
+                      ink: "graphite",
+                      build: "building",
+                      running: false,
+                    },
+                    {
+                      key: "broken",
+                      glyph: ICONS.alarmClock,
+                      hue: "white",
+                      ink: "red",
+                      build: "failed",
+                      running: false,
+                    },
                   ] as const
                 ).map((app) => {
                   const state = app.running
@@ -315,8 +344,9 @@ export function LayoutBoard() {
                       icon={
                         <AppFaviconIcon
                           glyph={app.glyph}
+                          hue={app.hue}
+                          ink={app.ink}
                           size={APP_ROW_ICON_PX}
-                          className={frontApp === app.key ? "text-fg" : "text-fg-muted"}
                         />
                       }
                       name={name}
@@ -337,16 +367,6 @@ export function LayoutBoard() {
                           glyph: ICONS.refresh,
                           onSelect: () => {},
                         },
-                        ...(frontApp === app.key
-                          ? [
-                              {
-                                id: "minimize",
-                                label: t.appsMinimize,
-                                glyph: ICONS.minus,
-                                onSelect: () => setFrontApp(null),
-                              },
-                            ]
-                          : []),
                       ]}
                       moreLabel={t.appsMore}
                       closeLabel={t.appsClose}

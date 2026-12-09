@@ -3,8 +3,8 @@
  *   has one Apps row, can share a pane with a conversation and is reachable on a phone.
  * - A native app can fill the screen while retaining its split and the other pane’s draft.
  * - The touch drawer offers More, Full screen and Close on each running app.
- * - Minimizing a workbench keeps its document; closing it destroys that document and
- *   keeps the conversation and its unfinished message available.
+ * - Hiding a docked workbench keeps its document and its sidebar row restores it; closing it
+ *   destroys that document and keeps the conversation and its unfinished message available.
  */
 import { expect, test } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
@@ -145,7 +145,9 @@ test("many visited conversations and repeated launches use only their own sideba
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test("sidebar minimize restores the same workbench and close ends its frame", async ({ page }) => {
+test("a hidden workbench's sidebar row restores the same frame and close ends it", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const project = await setup(page, ADMIN_ID);
   const notes = await addSession(page.request, project, "Support triage", "penguin_support");
@@ -172,7 +174,8 @@ test("sidebar minimize restores the same workbench and close ends its frame", as
   await expect(app.getByRole("button", { name: "Minimize", exact: true })).toHaveCount(0);
   await expect(app.getByRole("button", { name: "Close", exact: true })).toHaveCount(0);
   const target = apps(page).locator('[data-app-row="penguin_support/support"]');
-  await fromRow(page, target, "Minimize");
+  // The row's menu has nothing to minimize: hiding the dock puts the app out of sight, running.
+  await chat.getByTestId("dock-toggle-right").click();
   await expect(iframe).not.toBeVisible();
   await expect(chat.locator(composer)).toHaveValue("Keep this triage note");
   await target.click();
@@ -254,9 +257,6 @@ test.describe("touch app controls", () => {
       expect(box.x).toBeGreaterThanOrEqual(right);
       right = box.x + box.width;
     }
-    await more.tap();
-    await page.getByRole("menuitem", { name: "Minimize", exact: true }).tap();
-    await drawer.tap();
     await more.tap();
     await page.getByRole("menuitem", { name: "Full screen", exact: true }).tap();
     await expect(slot(page, "app:" + models)).toHaveAttribute("data-pane", "full");

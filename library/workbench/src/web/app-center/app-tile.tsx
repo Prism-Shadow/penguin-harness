@@ -28,10 +28,10 @@
  * (`AppIconShape`), whose corner scales with the icon, so a folder's previews are the outline of
  * the icons they grow into when it opens.
  *
- * Every icon is the one app tile (`AppTileIcon`, a white mark on the app's own system colour), so
- * the grid reads as one set. An app's own icon is an image from the URL the server serves it at
- * under a sandboxing policy, never markup put into the page, and is the mark only when it is a
- * monochrome SVG; otherwise, or when it fails to load, the app window glyph is.
+ * Every icon is the one app tile (`AppTileIcon`, the app's mark on its tile of the calm palette),
+ * so the grid reads as one set. An app's own icon is an image from the URL the server serves it
+ * at under a sandboxing policy, never markup put into the page, and is the mark only when it is a
+ * monochrome SVG; otherwise, or when it fails to load, the app's glyph or the default app icon is.
  */
 import type { DragEvent as ReactDragEvent, ReactNode } from "react";
 import {
@@ -79,11 +79,11 @@ export interface TileDragProps {
 
 /**
  * The app's icon, on the one app tile every app shares in the App Center (the UI package's
- * `AppTileIcon`), in the app's colour from the shared app marks (lib/app-marks.ts): its own image
- * as the mark when that is a monochrome SVG, masked in the tile's ink; else — a coloured or raster
- * image, none, or one that fails to load — the app's glyph (`appGlyphOf`: a system app's page
- * glyph, its mapped glyph, else the app window glyph), the same glyph the sidebar and the docks
- * draw bare. The tile is cut to the app icon shape at its size, so a small icon is the same
+ * `AppTileIcon`), in the app's tile and ink from the shared app marks (lib/app-marks.ts): its own
+ * image as the mark when that is a monochrome SVG, masked in the mark's colour; else — a coloured
+ * or raster image, none, or one that fails to load — the app's glyph (`appGlyphOf`: a system
+ * app's page glyph, its mapped glyph, else the default app icon), the same glyph the sidebar
+ * draws on its disc and the docks draw bare. The tile is cut to the app icon shape at its size, so a small icon is the same
  * outline as a full one.
  */
 interface TileOwner {
@@ -107,6 +107,7 @@ export function TileIcon({
       appId={appId}
       size={size}
       hue={appMarkOf(appId).hue}
+      ink={appMarkOf(appId).ink}
       glyph={appGlyphOf(shortcut)}
       image={shortcut.icon ?? null}
     />

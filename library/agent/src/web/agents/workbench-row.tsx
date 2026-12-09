@@ -3,7 +3,7 @@
  * that say what they do: the workbench's mark, its switches with their words beside them, and the
  * "More" menu in its file details.
  *
- * - The mark is the app tile in the app's colour (lib/app-marks.ts): the workbench's own App
+ * - The mark is the app tile in the app's tile and ink (lib/app-marks.ts): the workbench's own App
  *   Center icon when its manifest names a monochrome one that reads clean (drawn in the tile's
  *   ink), else its plugin's, else the glyph of a workbench we ship, else the anvil.
  * - The Enable label toggles its switch. "More" offers reload, version history, export and removal.
@@ -18,8 +18,8 @@ import { appIdOf, appMarkOf } from "@prismshadow/penguin-web/internal";
 const MARK_PX = 36;
 
 /**
- * The row's mark: the app tile every app shares (`AppTileIcon`) in the app's colour, as the App
- * Center draws it; its mark the declared App Center icon, else the plugin's icon, when it is a
+ * The row's mark: the app tile every app shares (`AppTileIcon`) in the app's tile and ink, as the
+ * App Center draws it; its mark the declared App Center icon, else the plugin's icon, when it is a
  * monochrome SVG; else (and when that image fails to load) the glyph of a workbench we ship, or
  * the anvil. A coloured or raster icon is not drawn on the tile.
  */
@@ -43,6 +43,7 @@ export function WorkbenchMark({
       appId={appId}
       glyph={mark.glyph ?? ICONS.anvil}
       hue={mark.hue}
+      ink={mark.ink}
       image={image}
       size={MARK_PX}
     />

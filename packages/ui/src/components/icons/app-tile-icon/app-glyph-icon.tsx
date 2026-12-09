@@ -8,17 +8,21 @@
  * surface.
  *
  * What the mark is, in order: the app's own image when it is a monochrome SVG (`tint`), masked in
- * the text colour like a glyph; else the glyph (`glyph`, a registry path: the app's mapped glyph, a
- * system app's page glyph, or the caller's generic mark for an app without one). A coloured or
- * raster image is not drawn — beside line glyphs it would be a blob — and an image that fails to
- * load falls back the same way.
+ * the text colour like a glyph; else the glyph (`glyph`, a registry path: the app's mapped glyph or
+ * a system app's page glyph), else the default app icon (`DEFAULT_APP_GLYPH`) — never a letter. A
+ * coloured or raster image is not drawn — beside line glyphs it would be a blob — and an image
+ * that fails to load falls back the same way.
  */
 import { GlyphIcon } from "../glyph-icon/glyph-icon";
+import { DEFAULT_APP_GLYPH } from "./default-app-icon";
 import { ImageIcon, type ImageIconSource } from "../image-icon/image-icon";
 
 export interface AppGlyphIconProps {
-  /** The registry glyph the app is drawn with, when it brings no monochrome image of its own. */
-  glyph: string;
+  /**
+   * The registry glyph the app is drawn with, when it brings no monochrome image of its own;
+   * absent, the default app icon.
+   */
+  glyph?: string | undefined;
   /** Edge of the mark, in px. */
   size: number;
   /**
@@ -31,7 +35,13 @@ export interface AppGlyphIconProps {
   className?: string;
 }
 
-export function AppGlyphIcon({ glyph, size, appId, image, className = "" }: AppGlyphIconProps) {
+export function AppGlyphIcon({
+  glyph = DEFAULT_APP_GLYPH,
+  size,
+  appId,
+  image,
+  className = "",
+}: AppGlyphIconProps) {
   const fallback = <GlyphIcon d={glyph} size={size} />;
   return (
     <span

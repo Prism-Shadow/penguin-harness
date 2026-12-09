@@ -1329,7 +1329,6 @@ export const en: Strings = {
     /** A failed tile with no recorded message (an older status file). */
     errorUnknown: "No error message was recorded. Open the app to see how it loads.",
     /** The windowed app's title bar. */
-    windowMinimize: "Minimize",
     windowClose: "Close",
     windowFullScreen: "Open full screen",
     exitToWindow: "Exit full page (back to the app window)",
@@ -1786,7 +1785,7 @@ export const en: Strings = {
     changeAvatar: "Change avatar",
     /**
      * Shared label of the two buttons that put a field back to what an account with nothing set
-     * shows: the letter tile for the avatar, the username for the nickname. Neither deletes
+     * shows: the default person for the avatar, the username for the nickname. Neither deletes
      * anything the app cannot draw again, which is why it does not say "remove".
      */
     restoreDefault: "Restore default",

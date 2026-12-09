@@ -380,34 +380,29 @@
   --ui-icon-tint-teal: oklch(57.5% 0.085 190);
   --ui-icon-tint-slate: oklch(58.5% 0.03 250);
 
-  /* App tiles: a white mark on a system colour from the shared palette, with a soft drop. */
+  /* App tiles: neutral porcelain with a coloured mark, a few accent tiles; a soft drop. */
   --ui-app-tile-ink: #ffffff;
   --ui-app-tile-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px rgb(24 25 27 / 0.07),
     0 1px 2px rgb(24 25 27 / 0.06), 0 4px 10px -3px rgb(24 25 27 / 0.14);
   --ui-app-tile-shadow-sm: 0 0 0 1px rgb(24 25 27 / 0.09), 0 1px 1.5px rgb(24 25 27 / 0.1);
-  --ui-app-hue-graphite-top: #8a8d94;
-  --ui-app-hue-graphite-bottom: #55585f;
+  --ui-app-hue-white-top: #ffffff;
+  --ui-app-hue-white-bottom: #eceef1;
+  --ui-app-hue-silver-top: #eef0f3;
+  --ui-app-hue-silver-bottom: #d6dbe1;
+  --ui-app-hue-graphite-top: #5d626a;
+  --ui-app-hue-graphite-bottom: #3a3e44;
   --ui-app-hue-blue-top: #3b95f7;
   --ui-app-hue-blue-bottom: #1166e0;
-  --ui-app-hue-indigo-top: #7476f0;
-  --ui-app-hue-indigo-bottom: #4a46d4;
-  --ui-app-hue-purple-top: #b06ee6;
-  --ui-app-hue-purple-bottom: #853fc4;
-  --ui-app-hue-pink-top: #ef5f97;
-  --ui-app-hue-pink-bottom: #cf2f6b;
-  --ui-app-hue-red-top: #f8604f;
-  --ui-app-hue-red-bottom: #d93226;
-  --ui-app-hue-orange-top: #f88a2a;
-  --ui-app-hue-orange-bottom: #dd5806;
-  --ui-app-hue-amber-top: #efa91c;
-  --ui-app-hue-amber-bottom: #c97b00;
   --ui-app-hue-green-top: #3fbf5f;
   --ui-app-hue-green-bottom: #1e9440;
-  --ui-app-hue-teal-top: #2bb5a5;
-  --ui-app-hue-teal-bottom: #108a80;
-  --ui-app-hue-cyan-top: #35b3e0;
-  --ui-app-hue-cyan-bottom: #0d88bf;
+  --ui-app-hue-amber-top: #f5b330;
+  --ui-app-hue-amber-bottom: #c47800;
+  --ui-app-ink-blue: #1a66e0;
+  --ui-app-ink-green: #17803a;
+  --ui-app-ink-amber: #a86400;
+  --ui-app-ink-red: #d93226;
+  --ui-app-ink-graphite: #4a4f56;
 
   /* Focus, selection and scrollbar. The outline follows the element's radius, so pills get a
      round halo; inputs draw theirs as a box-shadow. */
@@ -560,28 +555,23 @@
     0 6px 14px -4px rgb(0 0 0 / 0.45);
   --ui-app-tile-shadow-sm:
     inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.35);
-  --ui-app-hue-graphite-top: #7c7f86;
-  --ui-app-hue-graphite-bottom: #4a4d53;
+  --ui-app-hue-white-top: #4b4f56;
+  --ui-app-hue-white-bottom: #3d4148;
+  --ui-app-hue-silver-top: #3f434a;
+  --ui-app-hue-silver-bottom: #33363c;
+  --ui-app-hue-graphite-top: #34373c;
+  --ui-app-hue-graphite-bottom: #26282c;
   --ui-app-hue-blue-top: #3a8ff0;
   --ui-app-hue-blue-bottom: #165fcf;
-  --ui-app-hue-indigo-top: #6d6eea;
-  --ui-app-hue-indigo-bottom: #4440c6;
-  --ui-app-hue-purple-top: #a866de;
-  --ui-app-hue-purple-bottom: #7a38b6;
-  --ui-app-hue-pink-top: #e85a90;
-  --ui-app-hue-pink-bottom: #c22a62;
-  --ui-app-hue-red-top: #f05a4a;
-  --ui-app-hue-red-bottom: #c92e23;
-  --ui-app-hue-orange-top: #f08424;
-  --ui-app-hue-orange-bottom: #cf5205;
-  --ui-app-hue-amber-top: #e5a118;
-  --ui-app-hue-amber-bottom: #bb7200;
   --ui-app-hue-green-top: #38b257;
   --ui-app-hue-green-bottom: #1a873b;
-  --ui-app-hue-teal-top: #27a999;
-  --ui-app-hue-teal-bottom: #0e7f75;
-  --ui-app-hue-cyan-top: #30a8d6;
-  --ui-app-hue-cyan-bottom: #0b7db0;
+  --ui-app-hue-amber-top: #e5a118;
+  --ui-app-hue-amber-bottom: #b56f00;
+  --ui-app-ink-blue: #6cb0ff;
+  --ui-app-ink-green: #5ad07f;
+  --ui-app-ink-amber: #f5b84a;
+  --ui-app-ink-red: #ff7b6b;
+  --ui-app-ink-graphite: #c4c8cf;
 
   /* Focus, selection and scrollbar */
   --ui-focus-ring: 3px solid color-mix(in srgb, var(--ui-accent) 40%, transparent);

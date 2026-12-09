@@ -604,7 +604,6 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       });
     } else dismiss(id, page.kind === "session");
   };
-  const minimize = (id: string) => dismiss(id, true);
   const openPage = (page: OpenPage) => {
     const docked = byApp.current.get(page.id);
     if (docked) {
@@ -676,7 +675,6 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
           go(paired(ref.current, session, app));
         },
         close,
-        minimize,
         fullScreen,
         ...(dockedFullScreen || nativeFullScreen
           ? {

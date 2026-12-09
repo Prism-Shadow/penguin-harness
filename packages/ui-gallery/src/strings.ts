@@ -406,8 +406,9 @@ export const zh = {
     iconMarks: "组件标记",
     appIcons: "应用图标",
     appIconsAside:
-      "应用中心：每个应用一种系统配色，上面是白色线条字形；侧边栏把同一字形放在浅色圆形里，其他界面不带背景",
+      "多数应用用浅色中性底（白、银）配彩色线条字形，少数用石墨底或蓝、绿、琥珀三种饱和底配白色字形；侧边栏把同样的底和字形放进小圆，其他界面不带背景。没有自带字形的应用一律用白底的默认应用图标，从不用首字母",
     appIconForm: { tile: "应用中心", favicon: "侧边栏", bare: "其他界面" },
+    appIconDefault: "默认应用图标",
     appTileNames: [
       "合同台账",
       "周报生成",
@@ -1374,7 +1375,8 @@ export const zh = {
       appIcon: "应用图标的形状",
       appIconAside:
         "所有应用与分组共用一个圆角方形；圆角随图标缩放，小图标与大图标是同一个形状。切换主题可看到各主题的圆角",
-      appIconLetter: "首字母方块",
+      userPicture: "上传的头像",
+      appIconDefault: "默认应用图标",
       appIconFolder: "分组",
       userNames: ["admin", "演示管理员"] as readonly string[],
       agents: [
@@ -2052,7 +2054,6 @@ export const zh = {
       appsRunning: "运行中",
       appsBuilding: "构建中",
       appsFailed: "加载失败",
-      appsMinimize: "最小化",
       appsFullScreen: "全屏",
       appsReload: "刷新",
       appsClose: "关闭",

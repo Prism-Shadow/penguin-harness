@@ -11,11 +11,13 @@ test("Support restores both bundled pages and keeps the same question when reope
   const tile = page.locator('li[data-app="penguin_support/support"] > button');
   const row = page.locator('[data-app-row="penguin_support/support"]');
   const open = () => tile.click();
-  // A workbench's versions live in its Agent's settings: hide the window, then go there from the
-  // tile's menu. The app keeps running, and its row brings the window back.
+  // A workbench's versions live in its Agent's settings: leave the window for the grid, then go
+  // there from the tile's menu. The app keeps running, and its row brings the window back.
   const toSettings = async () => {
-    await row.click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Minimize", exact: true }).click();
+    await page
+      .getByRole("link", { name: /^App Center(?: ·|$)/ })
+      .first()
+      .click();
     await tile.click({ button: "right" });
     await page.getByRole("menuitem", { name: "View in agent settings" }).click();
   };

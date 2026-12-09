@@ -50,6 +50,7 @@ export function SystemAgentApps() {
                   glyph={glyphOf(app.icon)}
                   appId={appId}
                   hue={appMarkOf(appId).hue}
+                  ink={appMarkOf(appId).ink}
                   size={MARK_PX}
                 />
               }

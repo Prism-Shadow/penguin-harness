@@ -3,10 +3,10 @@
  * Opening a running row selects its workspace page, whether it renders a native route, a
  * contributed iframe or an Agent workbench. A row is a tab: its × closes the app, and its menu
  * (the "more" button the hover shows, or a right-click) holds full screen and reload, which
- * mounts the page afresh as a browser tab's Reload does, and minimize while the app's window is
- * on screen, since nothing else hides a window and keeps its app running. Ordering is by drag
- * or the group's sort; what manages a workbench itself (version history, download, removal)
- * lives in its Agent's settings, on the Workbenches sub-page.
+ * mounts the page afresh as a browser tab's Reload does. Leaving an app's window for another page
+ * keeps the app running, and its row brings the window back. Ordering is by drag or the group's
+ * sort; what manages a workbench itself (version history, download, removal) lives in its Agent's
+ * settings, on the Workbenches sub-page.
  */
 import { useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -30,6 +30,7 @@ import {
   S,
   appGlyphOf,
   appIdOf,
+  appMarkOf,
   reloadPage,
   usePageWorkspace,
 } from "@prismshadow/penguin-web/internal";
@@ -96,10 +97,7 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
     workspace.openPage(row.page);
     onNavigate?.();
   };
-  /**
-   * A row's menu: full screen and reload, then — while its window is on screen — minimize, which
-   * no other control offers (a click on the row brings the window back).
-   */
+  /** A row's menu: full screen and reload, the two things a tab does besides open and close. */
   const menuOf = (row: SidebarAppRow): RowActionItem[] => [
     {
       id: "fullscreen",
@@ -116,19 +114,6 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
       glyph: ICONS.refresh,
       onSelect: () => reloadPage(row.page.id),
     },
-    ...(workspace.layout.visible.includes(row.page.id)
-      ? [
-          {
-            id: "minimize",
-            label: S.appCenter.windowMinimize,
-            glyph: ICONS.minus,
-            onSelect: () => {
-              workspace.minimize(row.page.id);
-              onNavigate?.();
-            },
-          },
-        ]
-      : []),
   ];
   return (
     <nav aria-label={S.sidebarApps.title}>
@@ -229,15 +214,16 @@ export function MainSidebarApps({ onNavigate }: { onNavigate?: () => void }) {
                   },
                 }}
                 icon={
-                  // The app's glyph in a quiet circle, as a browser tab wears its favicon; only
-                  // the App Center draws an app on its coloured tile. The row's own fill says
-                  // which app is on screen, not the mark.
+                  // The app's glyph on a disc in its colour, as a browser tab wears its favicon:
+                  // the App Center tile's colour and mark at a row's size. The row's own fill
+                  // says which app is on screen, not the mark.
                   <AppFaviconIcon
                     appId={appIdOf(row)}
+                    hue={appMarkOf(appIdOf(row)).hue}
+                    ink={appMarkOf(appIdOf(row)).ink}
                     glyph={appGlyphOf(row)}
                     image={row.icon}
                     size={APP_ROW_ICON_PX}
-                    className={activeAppKey === row.key ? "text-fg" : "text-fg-muted"}
                   />
                 }
                 name={row.title}
