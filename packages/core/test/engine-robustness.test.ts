@@ -16,6 +16,10 @@
  *   the user's abort before any request, and the Prompt is held for the next run.
  * - Given a consumer that stops reading as the context a mid-Task compaction opened starts its
  *   Trace file, then that context's opening is still sent by the next run.
+ * - Given a pre-tool-use hook whose answer the engine cannot read, then the request ends as a
+ *   failed one instead of the run throwing, and the model's stream is closed.
+ * - Given a background-notice source that announces input and delivers none, then the Task
+ *   ends where it would have, and no empty request is sent.
  * - Given a backlog of thousands of records, the merge queue hands them out in the order they
  *   went in, whether they are taken one by one or after the producers finished.
  */
@@ -248,6 +252,53 @@ describe("a stop while the host does not answer", () => {
 
     await drain(engine.run([], { approve: async () => "allow" }));
     expect(llm.inputs[0]!.map(textOf)).toEqual(["the question"]);
+  });
+});
+
+describe("a host that breaks its contract", () => {
+  it("a pre-tool-use answer the engine cannot read ends the request as failed and closes the model's stream", async () => {
+    let streamClosed = false;
+    const llm = scriptedLLM([
+      async function* () {
+        try {
+          yield toolCall({ name: "read_file", arguments: "{}", toolCallId: "c1" });
+          yield usage();
+          return { status: "completed" };
+        } finally {
+          streamClosed = true;
+        }
+      },
+    ]);
+    const engine = new ContextEngine({ llm, environment: environmentAnswering() });
+
+    const { records, result } = await drain(
+      engine.run([userText("go")], {
+        approve: async () => "allow",
+        // `events` must be a list of records.
+        preToolUse: async () => ({ events: 5 }) as never,
+      }),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(result).toMatchObject({ kind: "llm_failure" });
+    const end = records.find((r) => typeOf(r) === "request_end")!.payload as RequestEndPayload;
+    expect(end.status).toBe("fatal");
+    expect(streamClosed).toBe(true);
+    expect(engine.hasPendingInput()).toBe(true);
+  });
+
+  it("a notice source that announces input and delivers none ends the Task without an empty request", async () => {
+    const llm = scriptedLLM([answer]);
+    const engine = new ContextEngine({
+      llm,
+      environment: environmentAnswering(),
+      backgroundNotices: { pending: () => 1, drain: () => [] },
+    });
+
+    const { result } = await drain(engine.run([userText("go")], { approve: async () => "allow" }));
+
+    expect(result).toBeNull();
+    expect(llm.inputs).toHaveLength(1);
   });
 });
 

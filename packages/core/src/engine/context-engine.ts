@@ -267,7 +267,7 @@ interface Span {
  * | `summary` | the model wrote one                     | the summary                       | nothing: the summary absorbed it        |
  * | `handoff` | no summary could be had                 | `note`, else the in-place note    | its text                                |
  * | `discard` | the settings say so                     | nothing                           | all but its tool outputs                |
- * | `switch`  | a model switch with nothing to compact  | `note`, else the opening it had   | its text                                |
+ * | `switch`  | a model switch that asks for no summary | `note`, else the opening it had   | its text                                |
  * | `aborted` | the user stopped the compaction         | — the context is kept             | — what the kept context is still owed   |
  *
  * Tool outputs never cross: they pair with calls of the closed context.
@@ -856,6 +856,8 @@ export class ContextEngine {
     // The whole batch reaches the provider as one user message, so no two user messages are
     // ever adjacent on the wire; the per-message grain exists on the stream and in the Trace.
     const injected = [...(yield* this.deliverNotices()), ...(yield* this.deliverSteering())];
+    // A source that announced input and delivered none: the Task is over after all.
+    if (!midTask && injected.length === 0) return null;
     // Tool results go first and contiguous: what a kept context is owed, then this turn's.
     return compacted
       ? [...this.takePendingInput(), ...injected]
@@ -1021,8 +1023,9 @@ export class ContextEngine {
     let reportedUsage = false;
     // Which partial kinds of a compaction's request carried content.
     const partials = { text: false, thinking: false };
+    let stream: AsyncGenerator<AmspRecord, LLMOutcome> | undefined;
     try {
-      const stream = this.llm.streamGenerate({
+      stream = this.llm.streamGenerate({
         newMessages: input,
         ...(plan.signal ? { signal: plan.signal } : {}),
         ...(level !== undefined ? { thinkingLevel: level } : {}),
@@ -1053,10 +1056,13 @@ export class ContextEngine {
         }
       }
     } catch (err) {
-      // The LLM interface is contracted never to throw. One that does anyway is taken for a
-      // request that failed for good — it gets its `request_end`, and the run its carry-over —
-      // rather than left to reject this producer while the stream is still being drained.
+      // The LLM interface is contracted never to throw, and so is everything a record meets on
+      // its way through. When something throws anyway, the request is taken for one that failed
+      // for good — it gets its `request_end`, and the run its carry-over — rather than left to
+      // reject this producer while the stream is still being drained. The LLM's stream is
+      // closed, not waited for: it may be the very thing that is stuck.
       raw = { status: "fatal", errorCode: "malformed", errorMessage: messageOf(err) };
+      void stream?.return({ status: "aborted" }).catch(() => {});
     }
 
     const { outcome, next } = plan.judge(raw, reply.receivedContent);
@@ -1239,7 +1245,7 @@ export class ContextEngine {
     const closed = yield* this.runCompaction({
       reason: "manual",
       mode,
-      folded: this.carryOver,
+      folded: this.takeCarryOver(),
       ...(mode === "discard" ? { closing: { as: "discard" } } : {}),
       signal: opts?.signal,
       approve: opts?.approve,
@@ -1350,7 +1356,7 @@ export class ContextEngine {
    * or a request fails for good — refused, cut at the output cap, or transient past the
    * `compactionMaxReconnects` ladder, which spans the whole compaction so a provider that
    * cannot produce the summary is given up on in bounded time — the context is handed off
-   * instead, with the reason. A stop at any point keeps the context.
+   * instead, with the reason. A stop at any point of the asking keeps the context.
    *
    * The Prompt and the reminders are written to the Trace and stay off the stream.
    * Docs: /docs/agent-loop § "Compaction".
