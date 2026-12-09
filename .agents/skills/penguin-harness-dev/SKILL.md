@@ -114,7 +114,9 @@ The full chain CI runs is `pnpm build`, `pnpm format:check`, `pnpm lint`, `pnpm 
 run in the nightly workflow (`nightly.yml`) and in the release's validation. A change to
 platform-specific code (the PR's CI summary flags OS-sensitive input) gets its macOS and Windows
 run before merging with `gh workflow run ci.yml --ref <branch> -f platforms=all` or the `ci:full`
-label. **Do not reach for `pnpm test` by reflex** — it is the whole workspace,
+label. The label fires once, on being added, against the head at that moment: after pushing new
+commits, remove and re-add it (`gh pr edit <n> --remove-label ci:full`, then `--add-label ci:full`)
+or dispatch again, or the cross-platform result you are reading is for an older commit. **Do not reach for `pnpm test` by reflex** — it is the whole workspace,
 every package with a test script, minutes per run, and for a docs-only diff it proves nothing the
 narrow run does not. Pick the narrowest evidence that would actually fail for this change's
 regression:
