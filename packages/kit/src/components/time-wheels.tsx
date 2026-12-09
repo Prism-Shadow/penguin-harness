@@ -79,6 +79,8 @@ function WheelColumn({
   const drawn = React.useRef(false)
   const aimed = React.useRef<number | null>(null)
   const travelled = React.useRef(0)
+  /** The next value change came from the wheel: glide to it. Keys and outside changes jump. */
+  const glide = React.useRef(false)
 
   const rowHeight = () => scroller.current?.querySelector<HTMLElement>("[data-row]")?.offsetHeight || 32
 
@@ -105,7 +107,8 @@ function WheelColumn({
   React.useLayoutEffect(() => {
     aimed.current = null
     if (drag.current?.moved) return
-    scrollToRow(index, drawn.current)
+    scrollToRow(index, drawn.current && glide.current)
+    glide.current = false
     drawn.current = true
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index])
@@ -132,6 +135,7 @@ function WheelColumn({
       const at = aimed.current ?? Math.max(0, rows.findIndex((o) => o.value === held))
       const next = clamp(at + steps, 0, rows.length - 1)
       aimed.current = next
+      glide.current = true
       if (rows[next].value !== held) report(rows[next].value)
     }
     el.addEventListener("wheel", onWheel, { passive: false })
