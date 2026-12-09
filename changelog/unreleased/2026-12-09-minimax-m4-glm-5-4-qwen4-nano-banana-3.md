@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** feature
 - **Scope:** `model-catalog`, `docs`
+- **PR:** [#2095](https://github.com/Prism-Shadow/penguin-harness/pull/2095)
 
 [中文版](2026-12-09-minimax-m4-glm-5-4-qwen4-nano-banana-3.zh.md)
 
