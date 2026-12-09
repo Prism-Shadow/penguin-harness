@@ -18,6 +18,7 @@ import {
   MarkerContent,
   MarkerIcon,
   Message,
+  Markdown,
   MessageContent,
   MessageScroller,
   MessageScrollerButton,
@@ -221,17 +222,16 @@ export default function ChatBlock() {
                           </TraceCollapsibleContent>
                         </TraceCollapsible>
                       </Trace>
-                      <p>
-                        The test waits a fixed 500 ms for the upload to finish, and on a slow run the upload takes longer. I replaced the
-                        wait with an assertion on the status message, which retries until it appears.
-                      </p>
+                      <Markdown size="sm">
+                        {"The test waits a fixed 500 ms for the upload to finish, and on a slow run the upload takes longer. I replaced the `waitForTimeout` with an assertion on the status message, which retries until it appears."}
+                      </Markdown>
                       <CodeBlock>
                         <CodeBlockHeader>
                           <CodeBlockTitle>e2e/upload.spec.ts</CodeBlockTitle>
                         </CodeBlockHeader>
                         <CodeBlockContent>{diff}</CodeBlockContent>
                       </CodeBlock>
-                      <p>Ten runs in a row now pass. Want me to look for other fixed waits in the suite?</p>
+                      <Markdown size="sm">{"Ten runs in a row now pass. Want me to look for other fixed waits in the suite?"}</Markdown>
                     </MessageContent>
                   </Message>
                 </MessageScrollerItem>
