@@ -169,9 +169,9 @@ export function TokensPage() {
         <h2 className="font-heading mb-4 text-lg font-semibold">{zh ? "字体层级" : "Type scale"}</h2>
         <div className="divide-y rounded-xl border">
           {TYPE.map((t) => (
-            <div key={t.label} className="flex items-baseline gap-6 px-4 py-3">
+            <div key={t.label} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-baseline sm:gap-6">
               <span className="text-muted-foreground w-24 shrink-0 text-xs">{t.label}</span>
-              <span className={t.cls}>
+              <span className={`${t.cls} text-balance`}>
                 {zh ? "帝企鹅在冰原上排成一列 Emperor 2026" : "Emperors cross the ice shelf 帝企鹅 2026"}
               </span>
             </div>
@@ -180,22 +180,31 @@ export function TokensPage() {
       </section>
 
       <section className="mt-12">
-        <h2 className="font-heading mb-4 text-lg font-semibold">{zh ? "圆角与层级" : "Radius and elevation"}</h2>
+        <h2 className="font-heading text-lg font-semibold">{zh ? "圆角与层级" : "Radius and elevation"}</h2>
+        <p className="text-muted-foreground mt-1 mb-4 max-w-2xl text-sm">
+          {zh
+            ? "每一级都是发丝线加阴影，放在它所属的表面上。暗色模式下层级主要靠表面变亮，阴影只负责分隔。"
+            : "Each level is a hairline plus a shadow, on the surface it belongs to. In dark mode a level reads mostly as its surface stepping lighter; the shadow only separates."}
+        </p>
         <div className="grid grid-cols-2 gap-6 sm:grid-cols-5">
           {(
             [
-              ["sm", "xs"],
-              ["md", "sm"],
-              ["lg", "md"],
-              ["xl", "lg"],
-              ["2xl", "lg"],
+              ["sm", "xs", "card", "Badge, kbd"],
+              ["md", "xs", "card", "Control"],
+              ["lg", "md", "popover", "Popover, menu"],
+              ["xl", "sm", "card", "Card"],
+              ["2xl", "lg", "popover", "Dialog, sheet"],
             ] as const
-          ).map(([r, s]) => (
+          ).map(([r, s, surface, use]) => (
             <div key={r} className="flex flex-col gap-2">
-              <div className="bg-card h-24" style={{ borderRadius: `var(--radius-${r})`, boxShadow: `var(--shadow-${s})` }} />
+              <div
+                className="h-24 border"
+                style={{ background: `var(--${surface})`, borderRadius: `var(--radius-${r})`, boxShadow: `var(--shadow-${s})` }}
+              />
               <code className="text-muted-foreground font-mono text-[11px]">
-                radius-{r} · shadow-{s}
+                radius-{r} · shadow-{s} · {surface}
               </code>
+              <span className="text-muted-foreground text-xs">{use}</span>
             </div>
           ))}
         </div>
