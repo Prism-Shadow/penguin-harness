@@ -20,6 +20,8 @@ These are review findings we chose not to fix during the copy cleanup (P3.4). So
 - **questionnaire-card**: the "Question 1 of 2" counter sits off the title's baseline (R5).
 - **charts at 390**: the 3-month daily area chart turns into noise. Aggregate it by week, or default to 30 days on narrow screens (R5).
 - **dock-start-page**: the session pane shows one line about a waiting approval above empty space. It should show the approval card itself (R3, R6).
+- **settings-page at 390**: the section nav is cut off mid-word with no edge fade, so "Danger zone" looks missing (R7). It needs the TabsList edge fade, or the nav should wrap.
+- **Screenshot race**: a /blocks preview frame sometimes captures blank in one of the four variants (R5, R7). shots.mjs should wait for each preview frame's load event.
 - **card-image** still uses a grey gradient where the image should be (R5).
 
 ## Copy the reviewers kept reversing
