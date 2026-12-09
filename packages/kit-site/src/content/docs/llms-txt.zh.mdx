@@ -1,0 +1,27 @@
+---
+title: llms.txt
+description: 以 Markdown 提供的全部文档页，供编程 Agent 和 LLM 工具读取。
+---
+
+本站不仅给人看，也给机器读，做法参照 [llmstxt.org](https://llmstxt.org)，与 ui.shadcn.com 和 ui.lobehub.com 相同。
+
+| 地址 | 内容 |
+|---|---|
+| [/llms.txt](/llms.txt) | 索引：每一页的说明和大纲，按侧边栏分组 |
+| [/llms-full.txt](/llms-full.txt) | 全部页面合成一个文件 |
+| `/docs/components/<slug>.md` | 单页的 Markdown，预览处换成示例源码 |
+| [/skills.md](/skills.md) | Agent 技能（[Agent 技能](/docs/skills)） |
+
+每页标题旁还有**复制本页**，复制的就是这份 Markdown；它的菜单可以直接查看，或在 ChatGPT、Claude 中打开。
+
+## 如何生成 \{#how-it-is-made\}
+
+这些文件在构建时由 MDX 生成，新页面无需登记就会出现。有中文版的页面另有 `<route>.zh.md`。
+
+## 使用方式 \{#use-it\}
+
+把索引交给 Agent，让它按需读取：
+
+```text
+Read /llms.txt on the Penguin Kit site. Before using a component, fetch its .md page and follow its usage exactly.
+```
