@@ -55,7 +55,7 @@ export function MessageAvatarDemo() {
         <MessageContent>
           <BubbleGroup>
             <Bubble variant="muted">
-              <BubbleContent>Here&apos;s the error from the logs</BubbleContent>
+              <BubbleContent>Here’s the error from the logs.</BubbleContent>
             </Bubble>
             <Bubble variant="muted">
               <BubbleContent>
