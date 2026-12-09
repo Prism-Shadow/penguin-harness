@@ -83,12 +83,12 @@ export default function SettingsDialog() {
           <SettingsIcon />
           Open settings
         </DialogTrigger>
-        <DialogContent className="flex h-[min(40rem,calc(100svh-2rem))] flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl md:flex-row">
+        <DialogContent className="flex h-[min(40rem,calc(100svh-2rem))] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-4xl md:flex-row">
           <DialogTitle className="sr-only">Settings</DialogTitle>
           <DialogDescription className="sr-only">Change how PenguinHarness looks and runs agents.</DialogDescription>
           <nav
             aria-label="Settings pages"
-            className="bg-sidebar flex shrink-0 gap-1 overflow-x-auto border-b p-2 md:w-56 md:flex-col md:gap-4 md:overflow-y-auto md:border-r md:border-b-0 md:p-3"
+            className="bg-sidebar flex shrink-0 gap-1 overflow-x-auto border-b p-2 max-md:pe-12 max-md:[mask-image:linear-gradient(to_left,transparent_2.75rem,black_4.5rem)] md:w-56 md:flex-col md:gap-4 md:overflow-y-auto md:border-r md:border-b-0 md:p-3"
           >
             {pages.map((g) => (
               <div key={g.group} className="flex gap-1 md:flex-col md:gap-px">
