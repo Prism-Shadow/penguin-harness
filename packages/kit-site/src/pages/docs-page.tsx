@@ -57,18 +57,24 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
   const next = i >= 0 && i < sequence.length - 1 ? sequence[i + 1] : undefined
 
   return (
-    <div className="flex min-w-0 flex-1 gap-10">
-      <article className="kit-prose min-w-0 flex-1 py-8 lg:py-10" data-page={slug}>
-        <header className="mb-8">
+    // ui.shadcn.com's page: a 640px column centred in the space beside the sidebar, and a 288px
+    // table of contents at the right edge from xl.
+    <div className="flex min-w-0 flex-1 items-stretch">
+      <div className="flex min-w-0 flex-1 flex-col">
+      <article className="kit-prose mx-auto w-full max-w-[40rem] min-w-0 px-4 py-6 md:px-0 lg:pt-12 lg:pb-8" data-page={slug}>
+        <header className="mb-6">
           <div className="flex items-start justify-between gap-4">
-            <h1 className="font-heading min-w-0 text-3xl font-semibold tracking-tight">
+            <h1 className="font-heading min-w-0 scroll-m-24 text-3xl font-semibold tracking-tight">
               {/* A component's name is API: its page title stays English in Chinese too. */}
               {lang === "zh" && kind === "doc" && fm.titleZh ? fm.titleZh : fm.title}
             </h1>
             <PageActions route={route} zh={kind === "doc" && hasZhPage("doc", slug)} prev={prev} next={next} />
           </div>
           {fm.description ? (
-            <p lang={english && !fm.descriptionZh ? "en" : undefined} className="text-muted-foreground mt-2 text-base">
+            <p
+              lang={english && !fm.descriptionZh ? "en" : undefined}
+              className="text-muted-foreground mt-2 text-base text-pretty sm:text-balance md:max-w-[80%]"
+            >
               {lang === "zh" ? (fm.descriptionZh ?? fm.description) : fm.description}
             </p>
           ) : null}
@@ -81,26 +87,27 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
           <Content components={mdxComponents} />
         </div>
         {prev || next ? (
-          <nav aria-label={t.pager} className="mt-16 flex items-center justify-between border-t pt-6">
+          <nav aria-label={t.pager} className="mt-12 flex h-16 items-center justify-between gap-2">
             {prev ? (
-              <Link to={prev.to} className={buttonVariants({ variant: "ghost" })}>
-                <ChevronLeftIcon />
+              <Link to={prev.to} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+                <ChevronLeftIcon data-icon="inline-start" />
                 {prev.title}
               </Link>
             ) : (
               <span />
             )}
             {next ? (
-              <Link to={next.to} className={buttonVariants({ variant: "ghost" })}>
+              <Link to={next.to} className={buttonVariants({ variant: "secondary", size: "sm" })}>
                 {next.title}
-                <ChevronRightIcon />
+                <ChevronRightIcon data-icon="inline-end" />
               </Link>
             ) : null}
           </nav>
         ) : null}
         <span className="sr-only">{t.siteName}</span>
       </article>
-      <aside aria-label={t.onThisPage} className="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-52 shrink-0 overflow-y-auto py-10 xl:block">
+      </div>
+      <aside aria-label={t.onThisPage} className="sticky top-16 hidden h-[calc(100svh-4rem)] w-72 shrink-0 overflow-y-auto px-8 pt-8 pb-8 xl:block">
         <DocsToc deps={page} english={english} />
       </aside>
     </div>

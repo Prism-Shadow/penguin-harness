@@ -108,12 +108,12 @@ export function ChartsPage() {
         lead={t.lead}
         actions={
           <>
-          <Button
+          <Button size="lg"
             onClick={() => document.getElementById("charts")?.scrollIntoView({ behavior: "smooth", block: "start" })}
           >
             {t.browse}
           </Button>
-          <Link to="/docs/components/chart" className={buttonVariants({ variant: "secondary" })}>
+          <Link to="/docs/components/chart" className={buttonVariants({ variant: "secondary", size: "lg" })}>
             {t.docs}
           </Link>
           </>

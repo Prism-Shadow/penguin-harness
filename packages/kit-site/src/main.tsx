@@ -32,11 +32,15 @@ function SiteLayout() {
   )
 }
 
+/** ui.shadcn.com's docs layout: full width with an 8px edge, a 288px sidebar column flush left, then
+ *  the page (its own 640px column and the table of contents). */
 function DocsLayout() {
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-1 gap-8 px-4 md:px-6">
-      <DocsSidebar />
-      <Outlet />
+    <div className="flex flex-1 flex-col px-2">
+      <div className="flex w-full flex-1 items-start lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <DocsSidebar />
+        <Outlet />
+      </div>
     </div>
   )
 }

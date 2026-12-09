@@ -6,9 +6,11 @@ Add the kit to a React app: the package, the style sheet, one class and one prov
 
 The kit is a package, not a copy-paste registry: there is no CLI step. It needs React 19, Tailwind CSS v4 and a bundler that compiles TypeScript from `node_modules` (Vite does, with no configuration), because the package ships its source.
 
-## Install the package
+> **Not on npm yet**
+>
+> `@prismshadow/penguin-kit` is a private package (version 0.0.0) in the PenguinHarness monorepo, so `pnpm add @prismshadow/penguin-kit` from the npm registry fails with a 404. Until it is published, install it from the repository.
 
-**The kit is not published yet.** `@prismshadow/penguin-kit` is a private package (version 0.0.0) in the PenguinHarness monorepo, so `pnpm add @prismshadow/penguin-kit` from the npm registry fails with a 404. Until it is published, install it from the repository.
+### Install the package
 
 Inside the repository, depend on it from the workspace and run `pnpm install`:
 
@@ -27,13 +29,17 @@ In an app outside the repository, point a `file:` dependency at `packages/kit` i
 pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
 ```
 
-pnpm 11 then exits with `ERR_PNPM_IGNORED_BUILDS` and lists the kit as awaiting approval for `skills`, although the packages are installed and the app builds. Both are pnpm 11's permission prompts, not install failures: `esbuild` (used by Vite) has a build script, and the kit ships an agent skill (`skills/penguin-kit`, see [Skills](/docs/skills.md)), which pnpm 11 also asks you to allow. Approve both once; pnpm records the decisions in `pnpm-workspace.yaml` (`allowBuilds`, `permissions`) and installs exit 0 from then on:
+> **pnpm 11 asks for two approvals**
+>
+> pnpm 11 then exits with `ERR_PNPM_IGNORED_BUILDS` and lists the kit as awaiting approval for `skills`, although the packages are installed and the app builds. Both are pnpm 11's permission prompts, not install failures: `esbuild` (used by Vite) has a build script, and the kit ships an agent skill (`skills/penguin-kit`, see [Skills](/docs/skills.md)), which pnpm 11 also asks you to allow. Approve both once; pnpm records the decisions in `pnpm-workspace.yaml` (`allowBuilds`, `permissions`) and installs exit 0 from then on.
+
+Approve them:
 
 ```bash
 pnpm approve esbuild @prismshadow/penguin-kit
 ```
 
-## Packages you import yourself
+### Packages you import yourself
 
 The kit depends on the packages below, but a package manager only lets your code import what your own `package.json` lists (pnpm does not hoist a dependency's dependencies). Add each one your code imports directly, at the version the kit uses so there is a single copy:
 
@@ -46,7 +52,7 @@ The kit depends on the packages below, but a package manager only lets your code
 
 Packages the kit does not depend on at all, such as `embla-carousel-autoplay` ([Carousel](navigation.md#carousel)) and `@tanstack/react-table` ([Data Table](data-display.md#data-table)), are always yours to add.
 
-## Import the style sheet
+### Import the style sheet
 
 Import the kit's style sheet in your app's CSS entry, **after** Tailwind. It brings the design tokens, the `style-penguin` look and an `@source` line so Tailwind also scans the kit's components. `fonts.css` is optional: it loads the Latin faces (Geist and Geist Mono); Chinese text always uses the platform's UI face.
 
@@ -64,7 +70,7 @@ To use another Latin face, set `--font-sans-latin` (not `--font-sans`) after the
 }
 ```
 
-## Put `style-penguin` on an ancestor
+### Put `style-penguin` on an ancestor
 
 The look is scoped to the `style-penguin` class. Put it on `<body>` (or any ancestor of the kit). Without it every component renders unstyled, and nothing reports an error.
 
@@ -76,7 +82,7 @@ The look is scoped to the `style-penguin` class. Put it on `<body>` (or any ance
 
 Dark mode follows a `dark` class on an ancestor, usually `<html>`, as in shadcn/ui. See [Coming from Radix](coming-from-radix.md) for the API differences from Radix-based shadcn/ui code.
 
-## Wrap the app
+### Wrap the app
 
 Mount the providers once, at the root:
 

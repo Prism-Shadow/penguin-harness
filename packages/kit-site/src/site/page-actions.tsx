@@ -110,10 +110,11 @@ export function PageActions({
   )
 }
 
+/** The arrows take the 10px of the joined Copy Page group beside them, so the cluster has one radius. */
 function PagerArrow({ to, title, label, children }: { to?: string; title?: string; label: string; children: React.ReactNode }) {
   if (!to) {
     return (
-      <Button variant="secondary" size="icon-sm" disabled aria-label={label}>
+      <Button variant="secondary" size="icon-sm" disabled aria-label={label} className="rounded-lg">
         {children}
       </Button>
     )
@@ -121,7 +122,7 @@ function PagerArrow({ to, title, label, children }: { to?: string; title?: strin
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<Link to={to} aria-label={`${label}: ${title}`} className={buttonVariants({ variant: "secondary", size: "icon-sm" })} />}
+        render={<Link to={to} aria-label={`${label}: ${title}`} className={buttonVariants({ variant: "secondary", size: "icon-sm", className: "rounded-lg" })} />}
       >
         {children}
       </TooltipTrigger>

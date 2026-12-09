@@ -32,8 +32,6 @@ const en = {
   docsNav: "Docs",
   docsAside: "Documentation",
   heroTitle: "The interface kit for agent tools",
-  heroLead:
-    "Base UI components with the shadcn/ui API your agents already know, in the PenguinHarness design language. Dense where it needs to be, calm everywhere else.",
   heroPrimary: "Get started",
   heroSecondary: "Browse components",
 }
@@ -73,8 +71,6 @@ const zh: Strings = {
   docsAside: "文档",
   // keep-all on the hero only breaks at spaces and the zero-width space, so 打造 stays whole.
   heroTitle: "为 Agent 工具\u200b打造的界面组件库",
-  heroLead:
-    "基于 Base UI，API 与 shadcn/ui 一致，Agent 一写就对；视觉采用 PenguinHarness 的设计语言，该密的地方密，其余地方安静。",
   heroPrimary: "开始使用",
   heroSecondary: "浏览组件",
 }

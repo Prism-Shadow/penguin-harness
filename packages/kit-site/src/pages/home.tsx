@@ -13,19 +13,20 @@ export function HomePage() {
     <div className="flex flex-1 flex-col">
       <PageHero
         title={t.heroTitle}
-        lead={t.heroLead}
         actions={
           <>
-            <Link to="/docs" className={buttonVariants()}>
+            <Link to="/docs" className={buttonVariants({ size: "lg" })}>
               {t.heroPrimary}
             </Link>
-            <Link to="/docs/components" className={buttonVariants({ variant: "secondary" })}>
+            <Link to="/docs/components" className={buttonVariants({ variant: "secondary", size: "lg" })}>
               {t.heroSecondary}
             </Link>
           </>
         }
       />
-      <section className="mx-auto w-full max-w-[1400px] px-4 pb-20 md:px-6">
+      {/* Full width with a 24px gutter. The wall stops at 52rem and fades out at its foot, as
+          ui.shadcn.com's does (on a phone that shows the first few cards of the one column). */}
+      <section className="max-h-[52rem] w-full overflow-hidden px-6 [mask-image:linear-gradient(to_bottom,black_75%,transparent)]">
         <HomeCards />
       </section>
     </div>

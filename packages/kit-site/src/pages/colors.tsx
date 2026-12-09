@@ -7,6 +7,9 @@ import { families } from "../site/color-families"
 import { PageHero } from "../site/page-hero"
 import { usePrefs } from "../site/prefs"
 
+/** Display order: rows of 9 + 2, 3 + 4 + 4, 5 and 11 swatches on the 11-column grid. */
+const order = ["ice", "brand", "ink", "lines", "status", "chart", "code"]
+
 const formats = ["class", "var", "oklch", "hex", "rgb"] as const
 type Format = (typeof formats)[number]
 const formatLabels: Record<Format, string> = { class: "class", var: "var()", oklch: "oklch", hex: "hex", rgb: "rgb" }
@@ -101,41 +104,55 @@ export function ColorsPage() {
         lead={t.lead}
         actions={
           <>
-            <a href="#colors" className={buttonVariants()}>
+            <a href="#colors" className={buttonVariants({ size: "lg" })}>
               {t.browse}
             </a>
-            <Link to="/tokens" className={buttonVariants({ variant: "secondary" })}>
+            <Link to="/tokens" className={buttonVariants({ variant: "secondary", size: "lg" })}>
               {t.tokens}
             </Link>
           </>
         }
       />
-      <div id="colors" className="mx-auto flex w-full max-w-[1400px] scroll-mt-20 flex-col gap-14 px-4 pb-20 md:px-6">
-        <p className="text-muted-foreground -mb-6 text-sm text-pretty">{t.hint}</p>
-        {families.map((f) => (
-          <section key={f.id} id={f.id} aria-labelledby={`${f.id}-title`} className="scroll-mt-20">
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 id={`${f.id}-title`} className="font-heading text-base font-semibold">
-                  {f.title[lang]}
-                </h2>
-                {f.note ? <p className="text-muted-foreground mt-1 text-sm text-pretty">{f.note[lang]}</p> : null}
-              </div>
-              <Select items={items} value={format} onValueChange={(v) => v && setFormat(v as Format)}>
-                <SelectTrigger size="sm" className="w-36" aria-label={`${t.format}: ${f.title[lang]}`}>
-                  <span className="text-muted-foreground">{t.format}:</span>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {items.map((i) => (
-                    <SelectItem key={i.value} value={i.value}>
-                      {i.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+      {/* From xl the families pack into an 11-column grid, each as wide as its swatches, so short
+          families share a row instead of leaving most of it empty. */}
+      <div
+        id="colors"
+        className="mx-auto grid w-full max-w-[1400px] scroll-mt-20 grid-cols-1 gap-x-3 gap-y-14 px-6 pb-20 xl:grid-cols-11"
+      >
+        {/* One format for the whole page, set once above the swatches. */}
+        <div className="-mb-6 flex flex-wrap items-center justify-between gap-3 xl:col-span-full">
+          <p className="text-muted-foreground min-w-0 text-sm text-pretty">{t.hint}</p>
+          <Select items={items} value={format} onValueChange={(v) => v && setFormat(v as Format)}>
+            <SelectTrigger size="sm" className="w-36" aria-label={t.format}>
+              <span className="text-muted-foreground">{t.format}:</span>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {items.map((i) => (
+                <SelectItem key={i.value} value={i.value}>
+                  {i.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {order.map((id) => families.find((f) => f.id === id)!).map((f) => (
+          // From xl a family's header and swatches sit on the grid's rows (subgrid), so families
+          // that share a row line their swatches up whatever the length of their notes.
+          <section
+            key={f.id}
+            id={f.id}
+            aria-labelledby={`${f.id}-title`}
+            className="grid min-w-0 scroll-mt-20 content-start gap-y-4 xl:row-span-2 xl:grid-rows-subgrid xl:[grid-column:span_var(--n)/span_var(--n)]"
+            style={{ "--n": Math.min(f.tokens.length, 11) } as React.CSSProperties}
+          >
+            <div className="min-w-0">
+              <h2 id={`${f.id}-title`} className="font-heading text-base font-semibold">
+                {f.title[lang]}
+              </h2>
+              {f.note ? <p className="text-muted-foreground mt-1 text-sm text-pretty">{f.note[lang]}</p> : null}
             </div>
-            <div className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-11">
+            <div className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-[repeat(var(--n),minmax(0,1fr))]">
               {f.tokens.map((token) => (
                 <Swatch
                   key={token}

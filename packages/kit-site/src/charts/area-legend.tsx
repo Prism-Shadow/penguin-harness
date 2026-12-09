@@ -62,7 +62,7 @@ export default function ChartAreaLegend() {
               dataKey="approvals"
               type="natural"
               fill="var(--color-approvals)"
-              fillOpacity={0.4}
+              fillOpacity={0.25}
               stroke="var(--color-approvals)"
               stackId="a"
             />
@@ -70,7 +70,7 @@ export default function ChartAreaLegend() {
               dataKey="sessions"
               type="natural"
               fill="var(--color-sessions)"
-              fillOpacity={0.4}
+              fillOpacity={0.25}
               stroke="var(--color-sessions)"
               stackId="a"
             />

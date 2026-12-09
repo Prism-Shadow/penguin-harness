@@ -6,33 +6,39 @@
 
 /* Site-only styles: prose, code and the preview stage. Components never use these. */
 @layer components {
+  /* ui.shadcn.com's docs type: 15px on a 1.75 line. */
   .kit-prose {
-    @apply text-[15px] leading-7;
+    @apply text-[15px] leading-[1.75];
   }
   /* No one-character last line (a lone "。" or "辑。" at 390): prose and the page's description
      wrap with text-wrap: pretty. */
-  .kit-prose :is(p, li, blockquote) {
+  .kit-prose :is(p, li, blockquote, td) {
     text-wrap: pretty;
   }
-  .kit-prose-body > p,
-  .kit-prose-body > ul,
-  .kit-prose-body > ol {
+  .kit-prose :is(h2, h3) {
+    text-wrap: balance;
+  }
+  :is(.kit-prose-body, .kit-steps) > :is(p, ul, ol) {
     @apply my-4;
   }
-  .kit-prose-body > ul {
+  :is(.kit-prose-body, .kit-steps) > ul {
     @apply list-disc pl-6;
   }
-  .kit-prose-body > ol {
+  :is(.kit-prose-body, .kit-steps) > ol {
     @apply list-decimal pl-6;
+  }
+  :is(.kit-prose-body, .kit-steps) > :is(ul, ol) > li + li {
+    @apply mt-2;
   }
   .kit-prose code:not(pre code) {
     @apply bg-muted inline-block max-w-full rounded-sm px-[0.3em] py-[0.15em] align-baseline font-mono text-[0.86em] leading-snug wrap-anywhere;
   }
+  /* ui.shadcn.com's rhythm: an h2 is 1.25em on a 1.4 line, untracked, 32px under what precedes it. */
   .kit-h2 {
-    @apply font-heading mt-12 mb-3 scroll-mt-20 text-xl font-semibold tracking-tight first:mt-0;
+    @apply font-heading mt-8 mb-3 scroll-mt-24 text-[1.25em] leading-[1.4] font-semibold tracking-normal first:mt-0;
   }
   .kit-h3 {
-    @apply font-heading mt-8 mb-2 scroll-mt-20 text-base font-semibold;
+    @apply font-heading mt-6 mb-2 scroll-mt-24 text-[1.125em] leading-[1.45] font-semibold;
   }
   .kit-link {
     @apply text-foreground decoration-foreground/30 hover:decoration-foreground font-medium underline underline-offset-4 transition-colors;
@@ -43,36 +49,43 @@
     @apply bg-ring/15 decoration-ring rounded-xs decoration-2 outline-none;
   }
 
+  /* ui.shadcn.com's steps: a hairline down the left, each step heading (an h3, or <Step>) numbered
+     in a 36px muted disc that sits on the line, ringed by the canvas. */
   .kit-steps {
-    @apply border-border my-4 ml-3 border-l pl-6;
+    @apply border-border my-6 ml-4 border-l pl-6 [--steps-pad:--spacing(6)] md:pl-8 md:[--steps-pad:--spacing(8)];
     counter-reset: step;
   }
-  .kit-step {
-    @apply font-heading relative mt-6 mb-2 text-base font-semibold;
+  .kit-steps > :is(h3, .kit-step) {
+    @apply relative mt-8 first:mt-0;
     counter-increment: step;
   }
-  .kit-step::before {
+  .kit-steps > :is(h3, .kit-step)::before {
     content: counter(step);
-    @apply bg-muted text-muted-foreground absolute top-0 -left-[37px] flex size-6 items-center justify-center rounded-full border text-xs font-medium;
+    left: calc(-1 * var(--steps-pad) - 18.5px);
+    @apply bg-muted text-foreground border-background absolute -top-1.5 flex size-9 items-center justify-center rounded-full border-4 font-mono text-base font-medium;
+  }
+  .kit-step {
+    @apply font-heading mb-2 text-[1.125em] font-semibold;
   }
 
   /* A docs table keeps readable columns and scrolls sideways on narrow screens, with the kit's edge
      fade showing there is more. */
+  /* A ruled table, as on ui.shadcn.com: no box and no header fill, a hairline between rows, 15px. */
   .kit-table-wrap {
-    @apply my-6 w-full overflow-x-auto scroll-fade-x [--scroll-fade-reveal:--spacing(4)] rounded-lg border;
+    @apply my-5 w-full overflow-x-auto scroll-fade-x [--scroll-fade-reveal:--spacing(4)];
   }
   .kit-table-wrap table {
-    @apply w-full text-sm;
+    @apply w-full text-[15px] leading-normal;
   }
   .kit-table-wrap th {
-    @apply bg-muted/50 border-b px-3 py-2 text-left font-medium whitespace-nowrap;
+    @apply border-b py-2.5 pr-4 text-left font-medium whitespace-nowrap last:pr-0;
   }
   /* Inline code breaks anywhere in prose; in a table it stays whole and the table scrolls instead. */
   .kit-prose .kit-table-wrap code {
     overflow-wrap: normal;
   }
   .kit-table-wrap td {
-    @apply border-b px-3 py-2 align-top;
+    @apply border-b py-3 pr-4 align-top last:pr-0;
   }
   /* A cell with prose in it is never narrower than 12rem (an empty 12rem block sets its
      min-content width), so on a phone the table scrolls instead of crushing a Description column
@@ -98,7 +111,7 @@
       @apply sr-only;
     }
     .kit-table-wrap[data-stack] tr {
-      @apply border-b px-3 py-2;
+      @apply border-b py-3;
     }
     .kit-table-wrap[data-stack] tr:last-child {
       @apply border-b-0;
@@ -121,10 +134,11 @@
   /* The stage is the canvas, so a demo's Card keeps its sheet against it. With its source under
      it (ui.shadcn.com's preview), the frame draws the one border round both. */
   .kit-preview-stage {
-    @apply bg-background rounded-xl border;
+    @apply bg-background rounded-2xl border;
   }
+  /* ui.shadcn.com's frame: 18px corners round the stage and its code. */
   .kit-preview-frame {
-    @apply overflow-hidden rounded-xl border;
+    @apply overflow-hidden rounded-2xl border;
   }
   .kit-preview-frame > .kit-preview-stage {
     @apply rounded-none border-0;
@@ -136,18 +150,30 @@
     @apply rounded-none border-0;
   }
 
+  /* ui.shadcn.com's code: the code fill with no edge, 18px corners, 14px on a 1.75 line. A block of
+     three lines or more numbers its lines (a counter in a 64px gutter). The kit's CodeBlock keeps its
+     hairline (DESIGN.md); this is the docs site's own well. */
   .kit-code-plain {
-    @apply bg-code text-code-foreground max-h-[32rem] overflow-auto rounded-xl border p-4 pr-12 font-mono text-[13px] leading-6;
+    @apply bg-code text-code-foreground max-h-[32rem] overflow-auto rounded-2xl px-4 py-3.5 pr-12 font-mono text-sm leading-[1.75];
   }
-  /* A fence with title="file": the name on a bar over the code, one border round both. */
+  .kit-code-plain[data-line-numbers] {
+    @apply pl-0;
+    counter-reset: line;
+  }
+  .kit-code-plain[data-line-numbers] .kit-code-line::before {
+    counter-increment: line;
+    content: counter(line);
+    @apply text-code-number inline-block w-16 pr-6 text-right select-none;
+  }
+  /* A fence with title="file": a bar with the file's icon and name over the code, on one fill. */
   .kit-code-title {
-    @apply bg-code text-muted-foreground rounded-t-xl border border-b-0 px-4 pt-2.5 pb-0 font-mono text-xs;
+    @apply bg-code text-code-foreground border-border/60 flex items-center gap-2 rounded-t-2xl border-b px-4 py-2.5 font-mono text-[0.875em] [&_svg]:size-4 [&_svg]:opacity-70;
   }
   .kit-code-titled .kit-code-plain {
-    @apply rounded-t-none border-t-0;
+    @apply rounded-t-none;
   }
   .kit-code-titled .kit-code-copy {
-    @apply top-1;
+    @apply top-1.5;
   }
   /* The copy button sits over long lines, so it carries the well's own fill; a collapsed preview
      peek is inert, so it shows none. */
