@@ -320,6 +320,19 @@ Reference: [references/chat.md](references/chat.md)
 - **Subagent Chip** ([subagent-chip](references/chat.md#subagent-chip)): The row a spawned subagent leaves in its parent's conversation, with its status.
 - **Changes** ([changes](references/chat.md#changes)): The card that lists the files a task touched, with what changed in each.
 - **Chat Header** ([chat-header](references/chat.md#chat-header)): The bar over a conversation, with what it is on one side and its actions on the other.
+
+### App shell
+
+Reference: [references/app-shell.md](references/app-shell.md)
+
+- **App Shell** ([app-shell](references/app-shell.md#app-shell)): The app window, with a title bar across the top, the sidebar and the main column under it, and an optional dock.
+- **Title Bar** ([title-bar](references/app-shell.md#title-bar)): The desktop window's title bar, a drag region with the app's controls and, where the system draws none, minimize, maximize and close.
+- **Page Header** ([page-header](references/app-shell.md#page-header)): The head of a page, with its title, a line under it, the page's actions and, for a page about one thing, that thing's mark.
+- **Section** ([section](references/app-shell.md#section)): A titled run of content on a page, ruled off under its title instead of drawn as a box.
+- **Dock** ([dock](references/app-shell.md#dock)): A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the reader sets.
+- **Tab Bar** ([tab-bar](references/app-shell.md#tab-bar)): The phone's bottom tab bar, with three to five destinations, each an icon over a short label.
+- **Floating Panel** ([floating-panel](references/app-shell.md#floating-panel)): A panel that floats in a corner of the viewport beside the page, for a side conversation, a running task or an inspector.
+- **Floating Ball** ([floating-ball](references/app-shell.md#floating-ball)): A round button floating over a page that the reader can drag to either side or tuck into the edge.
 <!-- /generated:catalogue -->
 
 ## References

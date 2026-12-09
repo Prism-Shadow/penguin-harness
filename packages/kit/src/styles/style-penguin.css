@@ -2637,3 +2637,265 @@
     @apply gap-1;
   }
 }
+
+/* app shell build-out */
+.style-penguin {
+  /* MARK: TitleBar */
+  /* The bar drags the window; what is on it to be pressed does not. Its height is the Window
+     Controls Overlay's band where there is one, else 2.5rem. It takes the sidebar's surface, so the
+     bar and the column under it read as one piece of chrome. */
+  .pk-title-bar {
+    --title-bar-height: env(titlebar-area-height, 2.5rem);
+    @apply bg-sidebar text-sidebar-foreground gap-1 px-2 text-sm;
+    -webkit-app-region: drag;
+    app-region: drag;
+  }
+
+  .pk-title-bar :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+  }
+
+  /* macOS: the system's traffic lights sit at the start. */
+  .pk-title-bar[data-platform="mac"] {
+    padding-inline-start: calc(env(titlebar-area-x, 4.5rem) + --spacing(2));
+  }
+
+  /* Windows and Linux under the Window Controls Overlay: the system's caption buttons take the end.
+     Without the overlay both env() fall back and the reserve is zero. */
+  .pk-title-bar:is([data-platform="windows"], [data-platform="linux"]) {
+    padding-inline-end: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + --spacing(2));
+  }
+
+  .pk-title-bar:has(> [data-slot="title-bar-controls"]) {
+    padding-inline-end: 0;
+  }
+
+  .pk-title-bar-title {
+    @apply font-medium;
+  }
+
+  /* Above dialogs' scrims (z-50), as the system's buttons are. */
+  .pk-title-bar-controls {
+    @apply z-[60];
+  }
+
+  .pk-title-bar-controls[data-platform="linux"],
+  .pk-title-bar-controls[data-platform="mac"] {
+    @apply gap-2.5 pe-2.5;
+  }
+
+  .pk-title-bar-control {
+    @apply text-muted-foreground transition-[color,background-color] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring;
+  }
+
+  /* Windows: full-height boxes as wide as the system's, close turns destructive. */
+  [data-platform="windows"] > .pk-title-bar-control {
+    @apply h-full w-[46px] hover:bg-foreground/7 hover:text-foreground active:bg-foreground/12;
+  }
+
+  [data-platform="windows"] > .pk-title-bar-control-action-close {
+    @apply hover:bg-destructive hover:text-white active:bg-destructive/85;
+  }
+
+  /* Linux (and a frameless macOS window): GNOME's round buttons on a quiet fill. */
+  :is([data-platform="linux"], [data-platform="mac"]) > .pk-title-bar-control {
+    @apply size-6 rounded-full bg-foreground/7 text-foreground/80 hover:bg-foreground/12 hover:text-foreground active:bg-foreground/18;
+  }
+
+  /* MARK: AppShell */
+  /* Inside the shell the sidebar is laid out in the columns' box under the title bar instead of
+     over the whole viewport, and the main column scrolls on its own. */
+  .pk-app-shell {
+    @apply bg-sidebar text-foreground;
+  }
+
+  /* The kit's sheet sits in the base layer, so overriding the container's own utilities takes `!`. */
+  .pk-app-shell-body [data-slot="sidebar-container"] {
+    @apply absolute! h-auto!;
+  }
+
+  .pk-app-shell-body > [data-slot="sidebar-inset"] {
+    @apply min-h-0 min-w-0 overflow-y-auto;
+  }
+
+  /* Under a title bar, the main column is ruled off from it, as it is from the sidebar. */
+  .pk-app-shell:has(> [data-slot="title-bar"]) > .pk-app-shell-body > :is([data-slot="sidebar-inset"], [data-slot="dock"]) {
+    @apply border-t;
+  }
+
+  .pk-app-shell:has(> [data-slot="title-bar"]) > .pk-app-shell-body > [data-slot="sidebar"]:is([data-variant="inset"], [data-variant="floating"]) ~ [data-slot="sidebar-inset"] {
+    @apply border-t-0;
+  }
+
+  .pk-app-shell-header {
+    @apply bg-background h-12 gap-2 border-b px-3;
+  }
+
+  /* MARK: SidebarResizeHandle */
+  .pk-sidebar-resize-handle {
+    @apply cursor-col-resize outline-none after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-sidebar-border focus-visible:after:bg-ring focus-visible:after:w-0.5;
+  }
+
+  [data-slot="sidebar-wrapper"][data-resizing] {
+    @apply cursor-col-resize select-none;
+
+    & :is(.pk-sidebar-gap, .pk-sidebar-container) {
+      @apply transition-none;
+    }
+
+    & .pk-sidebar-resize-handle::after {
+      @apply bg-ring;
+    }
+  }
+
+  /* MARK: Dock */
+  /* Opening and closing animate the box's height (bottom) or width (right): the page beside it has
+     to move, as with the sidebar (DESIGN.md §Motion exceptions). The inside keeps its open size. */
+  .pk-dock {
+    @apply bg-background transition-[width,height] duration-200 ease-out data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none;
+  }
+
+  .pk-dock[data-side="bottom"] {
+    --dock-size: 16rem;
+  }
+
+  .pk-dock[data-side="right"] {
+    --dock-size: 22rem;
+  }
+
+  .pk-dock-header {
+    @apply bg-muted/50 h-9 gap-1 border-b px-1.5 in-data-[side=right]:h-12 in-data-[side=right]:px-2;
+  }
+
+  .pk-dock-tab-list {
+    @apply h-full gap-0.5;
+  }
+
+  .pk-dock-tab {
+    @apply text-muted-foreground hover:bg-muted hover:text-foreground has-data-active:bg-highlight has-data-active:text-foreground h-7 max-w-48 rounded-md text-xs transition-colors has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
+  }
+
+  .pk-dock-tab-trigger {
+    @apply gap-1.5 px-2 font-medium [&_svg:not([class*='size-'])]:size-3.5 in-[[data-slot=dock-tab]:has([data-slot=dock-tab-close])]:pe-1;
+  }
+
+  .pk-dock-tab-close {
+    @apply text-muted-foreground hover:bg-foreground/8 hover:text-foreground me-1 size-5 rounded-sm transition-colors [&_svg]:size-3;
+  }
+
+  .pk-dock-actions {
+    @apply gap-0.5;
+  }
+
+  .pk-dock-resize-handle {
+    @apply outline-none after:absolute after:transition-colors hover:after:bg-ring/60 focus-visible:after:bg-ring in-data-[side=bottom]:cursor-row-resize in-data-[side=bottom]:after:inset-x-0 in-data-[side=bottom]:after:top-0 in-data-[side=bottom]:after:h-0.5 in-data-[side=right]:cursor-col-resize in-data-[side=right]:after:inset-y-0 in-data-[side=right]:after:start-0 in-data-[side=right]:after:w-0.5 in-data-resizing:after:bg-ring;
+  }
+
+  /* MARK: PageHeader */
+  .pk-page-header {
+    @apply gap-x-4 gap-y-3;
+  }
+
+  .pk-page-header-media {
+    @apply group-data-[size=sm]/page-header:-me-1;
+  }
+
+  .pk-page-header-title {
+    @apply text-pretty wrap-anywhere gap-x-2 gap-y-1 text-xl leading-tight font-semibold group-data-[size=sm]/page-header:text-base group-data-[size=sm]/page-header:leading-snug;
+  }
+
+  .pk-page-header-description {
+    @apply wrap-break-word text-muted-foreground mt-1 text-sm group-data-[size=sm]/page-header:mt-0.5;
+  }
+
+  .pk-page-header-actions {
+    @apply gap-2;
+  }
+
+  /* MARK: Section */
+  .pk-section {
+    @apply gap-3;
+  }
+
+  .pk-section-header {
+    @apply gap-x-3 gap-y-0.5 border-b pb-2;
+  }
+
+  .pk-section-title {
+    @apply text-pretty wrap-anywhere gap-x-2 gap-y-1 text-[0.9375rem] leading-snug font-semibold;
+  }
+
+  .pk-section-description {
+    @apply wrap-break-word text-muted-foreground text-sm;
+  }
+
+  .pk-section-action {
+    @apply gap-1.5;
+  }
+
+  /* MARK: TabBar */
+  .pk-tab-bar {
+    @apply bg-background border-t px-1 pt-1 pb-[max(env(safe-area-inset-bottom),--spacing(1))];
+  }
+
+  /* The current destination: ink text in the medium weight, and the gold marker along its top edge
+     (decorative; the weight and the ink carry the state). */
+  .pk-tab-bar-item {
+    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring min-h-12 gap-0.5 rounded-md px-1 py-1 text-xs leading-tight transition-colors focus-visible:ring-2 focus-visible:ring-inset data-active:text-foreground data-active:font-medium data-active:before:bg-brand before:absolute before:-top-1 before:start-1/2 before:h-0.5 before:w-6 before:-translate-x-1/2 before:rounded-full rtl:before:translate-x-1/2 [&_svg:not([class*='size-'])]:size-5 [&>[data-slot=badge]]:absolute [&>[data-slot=badge]]:top-0.5 [&>[data-slot=badge]]:start-[calc(50%+0.25rem)] *:[span]:max-w-full *:[span]:truncate;
+  }
+
+  /* MARK: FloatingPanel */
+  /* A floating surface, not a dialog: popover's radius step up (xl) with the dialog's shadow, and it
+     grows from the corner it is pinned to. */
+  .pk-floating-panel-content {
+    @apply bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 motion-overlay h-[28rem] max-h-[calc(100dvh-2rem)] min-h-48 w-96 max-w-[calc(100vw-2rem)] min-w-72 overflow-hidden rounded-xl border text-sm shadow-lg data-[placement=bottom-left]:origin-bottom-left data-[placement=bottom-right]:origin-bottom-right data-[placement=top-left]:origin-top-left data-[placement=top-right]:origin-top-right data-resizing:select-none;
+  }
+
+  .pk-floating-panel-close {
+    @apply absolute top-2 right-2;
+  }
+
+  .pk-floating-panel-header {
+    @apply gap-0.5 border-b px-4 py-3 in-[[data-slot=floating-panel-content]:has(>[data-slot=floating-panel-close])]:pr-11;
+  }
+
+  .pk-floating-panel-title {
+    @apply text-pretty wrap-break-word font-heading text-[15px] leading-snug font-semibold;
+  }
+
+  .pk-floating-panel-description {
+    @apply wrap-break-word text-muted-foreground text-sm;
+  }
+
+  .pk-floating-panel-body {
+    @apply p-4;
+  }
+
+  .pk-floating-panel-footer {
+    @apply bg-muted/50 gap-2 border-t px-4 py-3;
+  }
+
+  .pk-floating-panel-resize-grip {
+    @apply size-3 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset in-data-[placement=bottom-right]:cursor-nwse-resize in-data-[placement=top-left]:cursor-nwse-resize in-data-[placement=bottom-left]:cursor-nesw-resize in-data-[placement=top-right]:cursor-nesw-resize;
+  }
+
+  /* MARK: FloatingBall */
+  /* At rest the ball springs to its edge on --ease-out; while a pointer drags it, it follows with no
+     transition. */
+  .pk-floating-ball-wrapper {
+    @apply transition-[transform,opacity] duration-300 ease-out data-dragging:transition-none data-tuck-zone:opacity-60;
+  }
+
+  .pk-floating-ball-trigger {
+    @apply bg-primary text-primary-foreground focus-visible:ring-ring focus-visible:ring-offset-background size-12 rounded-full shadow-lg outline-none transition-[background-color,scale] duration-150 hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
+  }
+
+  .pk-floating-ball-tuck {
+    @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 rounded-full border opacity-0 shadow-sm outline-none transition-opacity group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
+  }
+
+  .pk-floating-ball-handle {
+    @apply bg-primary/80 hover:bg-primary focus-visible:ring-ring w-3.5 shadow-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 data-[side=left]:rounded-r-full data-[side=right]:rounded-l-full;
+  }
+}

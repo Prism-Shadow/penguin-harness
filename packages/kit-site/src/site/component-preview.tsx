@@ -65,8 +65,11 @@ export function ExampleView({ name }: { name: string }) {
  * an iframe of the bare `/view/<name>` route, which gives them a viewport of their own.
  */
 export function isBlockExample(name: string) {
-  return name.startsWith("sidebar-")
+  return name.startsWith("sidebar-") || blockPrefixes.some((p) => name.startsWith(p))
 }
+
+// app shell build-out: whole-window demos.
+const blockPrefixes = ["app-shell-"]
 
 function BlockFrame({ name }: { name: string }) {
   const { mode, lang, worst } = usePrefs()

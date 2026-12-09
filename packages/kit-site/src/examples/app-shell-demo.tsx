@@ -1,0 +1,150 @@
+"use client"
+
+import * as React from "react"
+import {
+  BotIcon,
+  FolderGit2Icon,
+  MessageSquareIcon,
+  PlusIcon,
+  ServerIcon,
+  SettingsIcon,
+} from "lucide-react"
+
+import {
+  AppShell,
+  AppShellBody,
+  AppShellHeader,
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+  Button,
+  Separator,
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarResizeHandle,
+  SidebarTrigger,
+  TitleBar,
+  TitleBarControl,
+  TitleBarControls,
+  TitleBarTitle,
+} from "@prismshadow/penguin-kit"
+
+const sessions = [
+  { title: "Migrate settings forms to Field", badge: 0 },
+  { title: "Fix flaky e2e in session list", badge: 2 },
+  { title: "Draft release notes for 0.3", badge: 0 },
+]
+
+export default function AppShellDemo() {
+  const [maximized, setMaximized] = React.useState(false)
+  return (
+    <SidebarProvider>
+      <AppShell>
+        <TitleBar platform="windows">
+          <SidebarTrigger className="max-md:hidden" />
+          <TitleBarTitle>PenguinHarness</TitleBarTitle>
+          <TitleBarControls>
+            <TitleBarControl action="minimize" />
+            <TitleBarControl
+              action={maximized ? "restore" : "maximize"}
+              onClick={() => setMaximized((m) => !m)}
+            />
+            <TitleBarControl action="close" />
+          </TitleBarControls>
+        </TitleBar>
+        <AppShellBody>
+          <Sidebar collapsible="icon">
+            <SidebarHeader>
+              <Button className="justify-start group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0">
+                <PlusIcon />
+                <span className="group-data-[collapsible=icon]:hidden">New session</span>
+              </Button>
+            </SidebarHeader>
+            <SidebarContent>
+              <SidebarGroup>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton tooltip="Sessions" isActive>
+                      <MessageSquareIcon />
+                      <span>Sessions</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton tooltip="Agents">
+                      <BotIcon />
+                      <span>Agents</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton tooltip="Machines">
+                      <ServerIcon />
+                      <span>Machines</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton tooltip="Settings">
+                      <SettingsIcon />
+                      <span>Settings</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroup>
+              <SidebarGroup>
+                <SidebarGroupLabel>Recent</SidebarGroupLabel>
+                <SidebarMenu>
+                  {sessions.map((session) => (
+                    <SidebarMenuItem key={session.title}>
+                      <SidebarMenuButton tooltip={session.title}>
+                        <FolderGit2Icon />
+                        <span>{session.title}</span>
+                      </SidebarMenuButton>
+                      {session.badge > 0 && <SidebarMenuBadge>{session.badge}</SidebarMenuBadge>}
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroup>
+            </SidebarContent>
+            <SidebarResizeHandle />
+          </Sidebar>
+          <SidebarInset>
+            <AppShellHeader>
+              <SidebarTrigger className="md:hidden" />
+              <Separator orientation="vertical" className="data-[orientation=vertical]:h-4 md:hidden" />
+              <Breadcrumb>
+                <BreadcrumbList>
+                  <BreadcrumbItem>
+                    <BreadcrumbLink href="#">Sessions</BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                  <BreadcrumbItem>
+                    <BreadcrumbPage>Fix flaky e2e in session list</BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
+            </AppShellHeader>
+            <div className="flex flex-1 flex-col gap-4 p-4">
+              <div className="grid auto-rows-min gap-4 md:grid-cols-3">
+                <div className="bg-muted/50 aspect-video rounded-xl" />
+                <div className="bg-muted/50 aspect-video rounded-xl" />
+                <div className="bg-muted/50 aspect-video rounded-xl" />
+              </div>
+              <div className="bg-muted/50 min-h-[60vh] flex-1 rounded-xl" />
+            </div>
+          </SidebarInset>
+        </AppShellBody>
+      </AppShell>
+    </SidebarProvider>
+  )
+}

@@ -1,0 +1,104 @@
+---
+title: Page Header
+description: The head of a page, with its title, a line under it, the page's actions and, for a page about one thing, that thing's mark.
+base: base
+component: true
+---
+
+<ComponentPreview name="page-header-demo" />
+
+The title is the page's one `h1`. The actions sit at the end of the title row; on a narrow screen they wrap under the title and take the line there, so a search box among them can grow into it. For a page about one thing (an agent, a model, a plugin), `PageHeaderMedia` holds its mark and facts such as a version go on the title's line.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Button,
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<PageHeader>
+  <PageHeaderContent>
+    <PageHeaderTitle>Agents</PageHeaderTitle>
+    <PageHeaderDescription>The agents your sessions can run.</PageHeaderDescription>
+  </PageHeaderContent>
+  <PageHeaderActions>
+    <Button>New agent</Button>
+  </PageHeaderActions>
+</PageHeader>
+```
+
+## Composition
+
+```text
+PageHeader
+├── PageHeaderMedia
+├── PageHeaderContent
+│   ├── PageHeaderTitle
+│   └── PageHeaderDescription
+└── PageHeaderActions
+```
+
+## Examples
+
+### Entity
+
+A page about one thing: its mark before the title, a fact on the title's line.
+
+<ComponentPreview name="page-header-entity" />
+
+### Back link and tabs
+
+The way back to the list goes above the header; the page's tabs go under it, as a line [Tabs](/docs/components/tabs) list.
+
+<ComponentPreview name="page-header-back" />
+
+### Small
+
+`size="sm"` is the same anatomy one step down, for the head of a dialog, a card or a panel about one thing. Give its title `render={<h2 />}` there.
+
+<ComponentPreview name="page-header-size" />
+
+## API Reference
+
+### PageHeader
+
+| Prop   | Type                  | Default     |
+| ------ | --------------------- | ----------- |
+| `size` | `"default" \| "sm"` | `"default"` |
+
+Takes the props of a `header`.
+
+### PageHeaderMedia
+
+The mark of the one thing the page is about: an [Avatar](/docs/components/avatar), a logo, an icon tile.
+
+### PageHeaderContent
+
+Holds the title and the description. It takes the free space, and wraps the actions under it before it gets narrower than 15rem.
+
+### PageHeaderTitle
+
+| Prop     | Type                 | Default |
+| -------- | -------------------- | ------- |
+| `render` | `React.ReactElement` | `<h1 />` |
+
+The page's name. Badges, a version or a "?" [Popover](/docs/components/popover) trigger go inside it, after the text.
+
+### PageHeaderDescription
+
+One line under the title: what the page holds, or the entity's id.
+
+### PageHeaderActions
+
+The page's own controls. They wrap, and on a narrow screen take the whole line under the title.

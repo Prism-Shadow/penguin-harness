@@ -144,6 +144,22 @@ interface KitStrings {
   showLess: string
   /** PlanTrigger's progress; `{done}` and `{total}` are replaced. */
   planProgress: string
+  // app shell build-out
+  /** TitleBar window controls. */
+  minimizeWindow: string
+  maximizeWindow: string
+  restoreWindow: string
+  closeWindow: string
+  /** SidebarResizeHandle's accessible name. */
+  resizeSidebar: string
+  /** DockTab's close button, followed by the tab's text: "Close tab: README.md". */
+  closeTab: string
+  /** FloatingPanel's resize grip. */
+  resizePanel: string
+  /** FloatingBall's × that tucks the ball into the edge. */
+  hideToEdge: string
+  /** The handle a tucked FloatingBall leaves on its edge. */
+  showFloatingBall: string
 }
 
 type KitLocale = "en" | "zh"
@@ -241,6 +257,16 @@ const en: KitStrings = {
   showMore: "Show {count} more",
   showLess: "Show less",
   planProgress: "{done} of {total} done",
+  // app shell build-out
+  minimizeWindow: "Minimize",
+  maximizeWindow: "Maximize",
+  restoreWindow: "Restore",
+  closeWindow: "Close window",
+  resizeSidebar: "Resize sidebar",
+  closeTab: "Close tab",
+  resizePanel: "Resize panel",
+  hideToEdge: "Hide to edge",
+  showFloatingBall: "Show",
 }
 
 const zh: KitStrings = {
@@ -336,6 +362,16 @@ const zh: KitStrings = {
   showMore: "再显示 {count} 项",
   showLess: "收起",
   planProgress: "已完成 {done}/{total}",
+  // app shell build-out
+  minimizeWindow: "最小化",
+  maximizeWindow: "最大化",
+  restoreWindow: "还原",
+  closeWindow: "关闭窗口",
+  resizeSidebar: "调整侧边栏宽度",
+  closeTab: "关闭标签页",
+  resizePanel: "调整面板大小",
+  hideToEdge: "收到边缘",
+  showFloatingBall: "显示",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

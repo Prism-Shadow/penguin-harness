@@ -1,0 +1,96 @@
+---
+title: Title Bar
+description: The desktop window's title bar, a drag region with the app's controls and, where the system draws none, minimize, maximize and close.
+base: base
+component: true
+---
+
+<ComponentPreview name="title-bar-demo" />
+
+A desktop app built on Electron (`titleBarStyle: "hidden"`, the Window Controls Overlay, or a frameless window) draws its own title bar. `TitleBar` is that bar:
+
+- The bar drags the window (`app-region: drag`). Every interactive element on it (buttons, links, inputs, tabs, anything marked `data-no-drag`) does not, so it can still be clicked.
+- Its height is `--title-bar-height`: the Window Controls Overlay's band (`env(titlebar-area-height)`), else 2.5rem.
+- `platform` keeps clear the space the system's own controls take: the traffic lights at the start on macOS, the caption buttons at the end on Windows and Linux under the overlay.
+- Where the system draws no controls (a frameless window on Windows or Linux), `TitleBarControls` draws them. They sit above dialogs' scrims, as the system's do, so a window with a dialog open can still be minimized or closed.
+
+Put it first in an [AppShell](/docs/components/app-shell).
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  TitleBar,
+  TitleBarControl,
+  TitleBarControls,
+  TitleBarTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+// Your desktop shell's bridge (Electron preload); the kit only draws the buttons.
+declare const desktop: { minimize(): void; toggleMaximize(): void; close(): void }
+
+export function WindowTitleBar() {
+  return (
+    <TitleBar platform="windows">
+      <TitleBarTitle>PenguinHarness</TitleBarTitle>
+      <TitleBarControls>
+        <TitleBarControl action="minimize" onClick={() => desktop.minimize()} />
+        <TitleBarControl action="maximize" onClick={() => desktop.toggleMaximize()} />
+        <TitleBarControl action="close" onClick={() => desktop.close()} />
+      </TitleBarControls>
+    </TitleBar>
+  )
+}
+```
+
+## Composition
+
+```text
+TitleBar
+├── Button (sidebar toggle, back, forward)
+├── TitleBarTitle
+└── TitleBarControls
+    ├── TitleBarControl action="minimize"
+    ├── TitleBarControl action="maximize" | "restore"
+    └── TitleBarControl action="close"
+```
+
+## Examples
+
+### Platforms
+
+macOS keeps its start clear for the traffic lights and draws no controls of its own. Windows draws full-height caption buttons, with close turning destructive on hover. Linux draws GNOME's round buttons.
+
+<ComponentPreview name="title-bar-platforms" />
+
+## API Reference
+
+### TitleBar
+
+| Prop       | Type                             | Default |
+| ---------- | -------------------------------- | ------- |
+| `platform` | `"mac" \| "windows" \| "linux"` |         |
+
+Omitted, the bar reserves nothing (a browser). Takes the props of a `header`.
+
+### TitleBarTitle
+
+The window's or the page's name. Takes the free space and ends in an ellipsis.
+
+### TitleBarControls
+
+The group of window controls at the bar's end. Styled for the `platform` of its `TitleBar` (Windows when there is none).
+
+### TitleBarControl
+
+| Prop     | Type                                                | Default |
+| -------- | --------------------------------------------------- | ------- |
+| `action` | `"minimize" \| "maximize" \| "restore" \| "close"` |         |
+
+`action` picks the glyph and the accessible name (from the kit strings: "Minimize", "Maximize", "Restore", "Close window"). Show `restore` in place of `maximize` while the window is maximized. Takes the props of a `button`; `aria-label` and children override the defaults.
