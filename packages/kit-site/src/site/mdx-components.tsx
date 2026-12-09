@@ -60,11 +60,13 @@ function Passthrough({ children }: { children?: React.ReactNode }) {
 
 function Callout({ children, title }: { children?: React.ReactNode; title?: string; icon?: React.ReactNode }) {
   return (
-    <Alert className="my-6">
+    // ui.shadcn.com's docs callout: 12px by 16px inside the code well's 18px corners, the text in
+    // ink at 80%. The kit Alert's neutral hairline and card fill stay (DESIGN.md: no tinted notes).
+    <Alert className="my-6 rounded-2xl px-4 py-3">
       {title ? <AlertTitle>{title}</AlertTitle> : null}
       {/* text-pretty, not the kit's text-balance: balancing a long callout at 390 leaves a wide
           empty strip on the right of every line. */}
-      <AlertDescription className="text-pretty">{children}</AlertDescription>
+      <AlertDescription className="text-foreground/80 text-pretty">{children}</AlertDescription>
     </Alert>
   )
 }
