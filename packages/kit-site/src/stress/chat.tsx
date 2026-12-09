@@ -506,6 +506,9 @@ export default function ChatStress() {
             <ReasoningTrigger />
             <ReasoningContent>{c.thinking.text}</ReasoningContent>
           </Reasoning>
+          <Tool>
+            <ToolHeader type="tool-web_search" state="input-available" />
+          </Tool>
           {c.tools.map((tool) => (
             <Tool key={tool.title} state={tool.state} defaultOpen={tool.state === "output-error"}>
               <ToolHeader>
