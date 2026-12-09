@@ -243,6 +243,9 @@ interface KitStrings {
   matchCase: string
   /** Diff: two identical texts. */
   noChanges: string
+  /** Markdown: a task list item's state, read before its text. */
+  taskDone: string
+  taskToDo: string
 }
 
 type KitLocale = "en" | "zh"
@@ -410,6 +413,8 @@ const en: KitStrings = {
   skinTone: "Skin tone",
   matchCase: "Match case",
   noChanges: "No changes",
+  taskDone: "Done:",
+  taskToDo: "To do:",
 }
 
 const zh: KitStrings = {
@@ -575,6 +580,8 @@ const zh: KitStrings = {
   skinTone: "肤色",
   matchCase: "区分大小写",
   noChanges: "没有改动",
+  taskDone: "已完成：",
+  taskToDo: "待办：",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

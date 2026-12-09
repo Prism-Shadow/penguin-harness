@@ -26,6 +26,7 @@ import {
   CodeBlockLine,
   CodeBlockTitle,
 } from "./code-block"
+import { useKitStrings } from "./kit-provider"
 import { MathFormula } from "./math-formula"
 import { Mermaid } from "./mermaid"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table"
@@ -295,6 +296,21 @@ function MarkdownListItem({ node, children, ...props }: React.ComponentProps<"li
   )
 }
 
+/**
+ * A GFM task's checkbox. A disabled box with no label reads as "checkbox, checked, dimmed", so the
+ * box is hidden from screen readers and the item starts with its state in words ("Done:").
+ */
+function MarkdownInput({ node: _node, type, checked, ...props }: React.ComponentProps<"input"> & ExtraProps) {
+  const t = useKitStrings()
+  if (type !== "checkbox") return <input type={type} checked={checked} {...props} />
+  return (
+    <>
+      <input type="checkbox" checked={checked} aria-hidden tabIndex={-1} {...props} />
+      <span className="sr-only">{checked ? t.taskDone : t.taskToDo}</span>
+    </>
+  )
+}
+
 const KIT_COMPONENTS: Components = {
   pre: MarkdownPre,
   code: MarkdownInlineCode,
@@ -302,6 +318,7 @@ const KIT_COMPONENTS: Components = {
   sup: MarkdownSup,
   p: MarkdownParagraph,
   li: MarkdownListItem,
+  input: MarkdownInput,
   img: ({ node: _node, alt, ...props }) => <img alt={alt ?? ""} loading="lazy" {...props} />,
   table: ({ node: _node, ...props }) => <Table {...props} />,
   thead: ({ node: _node, ...props }) => <TableHeader {...props} />,
