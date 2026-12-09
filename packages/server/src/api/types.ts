@@ -435,6 +435,7 @@ import type {
   BuiltinBrowserAction,
   BuiltinBrowserLoadWarning,
   BuiltinBrowserMetrics,
+  BuiltinBrowserPointerKind,
   BuiltinBrowserServerEvent,
   BuiltinBrowserTab,
   BuiltinBrowserTabMetrics,
@@ -752,6 +753,7 @@ export type {
   BuiltinBrowserAction,
   BuiltinBrowserLoadWarning,
   BuiltinBrowserMetrics,
+  BuiltinBrowserPointerKind,
   BuiltinBrowserServerEvent,
   BuiltinBrowserTab,
   BuiltinBrowserTabMetrics,
@@ -1003,6 +1005,7 @@ export type {
   BuiltinBrowserTabsResponse,
   BuiltinBrowserUnavailableReason,
   BuiltinBrowserViewportResult,
+  BuiltinBrowserWaitResult,
   DesktopBrowserEvent,
   DesktopBrowserEventMessage,
 } from "@prismshadow/penguin-library-machine";

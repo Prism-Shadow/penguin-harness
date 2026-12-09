@@ -371,6 +371,9 @@ function applyEvent(state: BrowserState, event: BuiltinBrowserServerEvent): Brow
       const next = { ...state, extension };
       return info === null ? next : withBackendInfo(next, chromeAfter(info, event));
     }
+    case "builtin_browser_pointer":
+      // The agent's cursor is drawn from these, not kept in the tab state.
+      return state;
   }
 }
 

@@ -4,28 +4,41 @@
  * bridge to do.
  *
  * exec, click and type share execute_js_rich's shape: take a baseline and start the transient
- * monitor, act, give the page a second (or wait out a reload), then report the new tabs the
- * action opened, the transient texts, and the change against the baseline — with a note when
- * nothing visible happened. `noMonitor` skips the measuring for a read that changes nothing.
- * Meanwhile the page's dialogs are answered and reported, since one would block it (see
- * `watchDialogs`); and a tab runs one of them at a time.
+ * monitor, act, wait for the page to go quiet (or wait out a reload, quiet-wait.ts), then report
+ * the new tabs the action opened, the transient texts, and the change against the baseline — with
+ * a note when nothing visible happened. `noMonitor` skips the measuring for a read that changes
+ * nothing. Meanwhile the page's dialogs are answered and reported, since one would block it (see
+ * `watchPage`); and a tab runs one of them at a time.
+ *
+ * Input is a person's: a click finds its target (target.ts), waits for it to be actionable
+ * (actionability.ts) and moves the pointer there along a curved, eased path before pressing
+ * (pointer.ts); short plain text is typed key by key (keyboard.ts) and read back (fill-check.ts).
  */
 import type {
   BuiltinBrowserDialog,
   BuiltinBrowserExecResult,
   BuiltinBrowserScreenshot,
+  BuiltinBrowserWaitResult,
 } from "@prismshadow/penguin-server/api";
 import { HttpError } from "@prismshadow/penguin-server/plugin";
+import { Actionability } from "./actionability.js";
 import { PageScriptError } from "./driver.js";
 import type { BrowserDriver, EvaluateOutcome } from "./driver.js";
+import { checkFill, reportedValue } from "./fill-check.js";
+import { keyEventsFor, typesByKeys } from "./keyboard.js";
+import { sendPaced } from "./paced.js";
+import type { Clock } from "./paced.js";
 import type { TabRegistry } from "./tabs.js";
 import { execExpression, parseExecOutcome } from "./page-scripts/exec.js";
-import {
-  DISPATCH_INPUT_EVENTS_SCRIPT,
-  clickTargetScript,
-  focusScript,
-  pointTargetScript,
-} from "./page-scripts/input.js";
+import { fieldValueScript, pointScript } from "./page-scripts/actionability.js";
+import { DISPATCH_INPUT_EVENTS_SCRIPT } from "./page-scripts/input.js";
+import type { Rng } from "./pointer-path.js";
+import { TabPointers } from "./pointer.js";
+import type { PointerGesture } from "./pointer.js";
+import { NAVIGATION_EVENTS, NavigationWatch, waitQuiet } from "./quiet-wait.js";
+import type { BrowserTarget } from "./target.js";
+import { waitFor } from "./wait.js";
+import type { WaitCondition } from "./wait.js";
 import {
   MONITOR_BEGIN_SCRIPT,
   MONITOR_END_SCRIPT,
@@ -38,16 +51,25 @@ export const DEFAULT_SCAN_MAX_CHARS = 35_000;
 export const DEFAULT_EXEC_TIMEOUT_MS = 15_000;
 
 export interface ActionTiming {
-  /** The pause after an action before the page is measured (execute_js_rich's sleep(1)). */
-  settleMs: number;
+  /** After an action, how long the page must go without a DOM change before it is measured. */
+  quietMs: number;
+  /** The longest that wait lasts. */
+  quietCapMs: number;
+  /** The longest a click or type waits for its target to become actionable. */
+  actionTimeoutMs: number;
+  /** How long the page must be idle before a target that is not there (yet) fails. */
+  idleMs: number;
+  /**
+   * The pace of the pointer and the keyboard, as a factor of a person's: 1 always in the product;
+   * tests that do not measure input pass 0 so the pauses take no time.
+   */
+  inputPace: number;
   /** How long a reload an action caused is waited out. */
   reloadWaitMs: number;
   /** How long navigate waits for the page to load. */
   loadWaitMs: number;
   /** How long a popup's tab gets to be claimed before a call reports its new tabs without it. */
   popupClaimMs: number;
-  /** The gap between the mouse events of one click (the SOP's 50–100 ms). */
-  clickGapMs: number;
   /** The monitor scripts and the element lookups. */
   helperTimeoutMs: number;
   scanTimeoutMs: number;
@@ -55,11 +77,14 @@ export interface ActionTiming {
 }
 
 export const DEFAULT_ACTION_TIMING: ActionTiming = {
-  settleMs: 1_000,
+  quietMs: 250,
+  quietCapMs: 3_000,
+  actionTimeoutMs: 3_000,
+  idleMs: 500,
+  inputPace: 1,
   reloadWaitMs: 10_000,
   loadWaitMs: 15_000,
   popupClaimMs: 3_000,
-  clickGapMs: 70,
   helperTimeoutMs: 10_000,
   scanTimeoutMs: 30_000,
   screenshotTimeoutMs: 20_000,
@@ -69,7 +94,9 @@ export const DEFAULT_ACTION_TIMING: ActionTiming = {
 const MAX_FULL_PAGE_HEIGHT = 16_384;
 
 const NEW_TABS_NOTE = "New tabs opened while this ran; address one by its id to work in it.";
-const NO_CHANGE_NOTE = "No visible change on the page.";
+const NO_CHANGE_NOTE =
+  "No visible change on the page. If it is still loading something, wait for it (penguin browser wait) before acting again.";
+const UNCHANGED_FIELD = "The field did not take the text: it holds what it held before.";
 
 /** The CDP event of a page's dialog opening, and the dialogs it names. */
 const DIALOG_EVENT = "Page.javascriptDialogOpening";
@@ -88,6 +115,8 @@ interface ActOutcome {
   value?: unknown;
   error?: string;
   reloaded?: boolean;
+  /** What the action reports besides (click's `clicked`, type's `typed`). */
+  report?: Pick<BuiltinBrowserExecResult, "clicked" | "typed">;
 }
 
 interface MonitorEnd {
@@ -104,6 +133,11 @@ function tabGone(err: unknown): boolean {
   return err instanceof HttpError && (err.code === "no_such_tab" || err.code === "tab_crashed");
 }
 
+/** A target that cannot be acted on (target.ts): the call fails with it, before or instead of input. */
+function targetFailure(err: unknown): boolean {
+  return err instanceof HttpError && err.status === 422;
+}
+
 /** A page script of ours that threw is the caller's `script_error`, with the page's message. */
 function scriptError(err: unknown): Error {
   return err instanceof PageScriptError
@@ -117,6 +151,10 @@ export interface ActionDeps {
   timing?: Partial<ActionTiming>;
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
+  /** The randomness of the pointer and the keyboard; Math.random by default. */
+  rng?: Rng;
+  /** Told each pointer gesture just before its input is sent (the agent's cursor). */
+  onPointer?: (tabId: number, gesture: PointerGesture) => void;
 }
 
 export class BrowserActions {
@@ -127,6 +165,11 @@ export class BrowserActions {
   private readonly now: () => number;
   /** Per tab, the exec, click or type under way; the next one starts when it has ended. */
   private readonly lanes = new Map<number, Promise<void>>();
+  private readonly rng: Rng;
+  /** The pointer and keyboard's clock: the action's, its pauses scaled by `inputPace`. */
+  private readonly inputClock: Clock;
+  private readonly pointers: TabPointers;
+  private readonly actionability: Actionability;
 
   constructor(deps: ActionDeps) {
     this.driver = deps.driver;
@@ -134,6 +177,29 @@ export class BrowserActions {
     this.timing = { ...DEFAULT_ACTION_TIMING, ...deps.timing };
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.now = deps.now ?? Date.now;
+    this.rng = deps.rng ?? Math.random;
+    const pace = this.timing.inputPace;
+    this.inputClock = {
+      now: this.now,
+      sleep: (ms) => (pace > 0 && ms > 0 ? this.sleep(ms * pace) : Promise.resolve()),
+    };
+    this.pointers = new TabPointers({
+      driver: this.driver,
+      clock: this.inputClock,
+      rng: this.rng,
+      ...(deps.onPointer !== undefined ? { onGesture: deps.onPointer } : {}),
+    });
+    this.actionability = new Actionability({
+      driver: this.driver,
+      pointers: this.pointers,
+      rng: this.rng,
+      now: this.now,
+      timing: {
+        actionTimeoutMs: this.timing.actionTimeoutMs,
+        idleMs: this.timing.idleMs,
+        helperTimeoutMs: this.timing.helperTimeoutMs,
+      },
+    });
   }
 
   /** web_scan: the simplified page (HTML, or text with `textOnly`). */
@@ -180,7 +246,7 @@ export class BrowserActions {
 
   /**
    * web_execute_js. With `acceptDialogs`, every dialog the page opens meanwhile is accepted;
-   * without, only alerts are (see `watchDialogs`). The same goes for click and type.
+   * without, only alerts are (see `watchPage`). The same goes for click and type.
    */
   exec(
     tabId: number,
@@ -193,7 +259,7 @@ export class BrowserActions {
   /** A trusted click (see `clickNow`). */
   click(
     tabId: number,
-    target: { selector: string; index?: number } | { x: number; y: number },
+    target: BrowserTarget,
     opts: { acceptDialogs?: boolean } = {},
   ): Promise<BuiltinBrowserExecResult> {
     return this.serial(tabId, () => this.clickNow(tabId, target, opts.acceptDialogs === true));
@@ -202,9 +268,18 @@ export class BrowserActions {
   /** Typing (see `typeNow`). */
   type(
     tabId: number,
-    opts: { text: string; selector?: string; submit?: boolean; acceptDialogs?: boolean },
+    opts: { text: string; target?: BrowserTarget; submit?: boolean; acceptDialogs?: boolean },
   ): Promise<BuiltinBrowserExecResult> {
     return this.serial(tabId, () => this.typeNow(tabId, opts));
+  }
+
+  /** `penguin browser wait` (wait.ts): reads only, so it does not queue behind the tab's actions. */
+  wait(
+    tabId: number,
+    condition: WaitCondition,
+    timeoutMs?: number,
+  ): Promise<BuiltinBrowserWaitResult> {
+    return waitFor({ driver: this.driver, now: this.now }, tabId, condition, timeoutMs);
   }
 
   /**
@@ -263,81 +338,100 @@ export class BrowserActions {
   }
 
   /**
-   * A trusted click: the element's centre (scrolled into view first) or a viewport point, then
-   * mouseMoved → mousePressed → mouseReleased with a short gap — the full sequence, since
-   * hover-driven components ignore a press that no move preceded.
+   * A trusted click. On an element: once it is actionable (actionability.ts), the pointer moves
+   * to a point inside it along a curved, eased path, the hit test is repeated, and the button is
+   * pressed and released; what the press reached is reported. At a viewport point: the same
+   * motion and press, reporting what is there.
    */
   private async clickNow(
     tabId: number,
-    target: { selector: string; index?: number } | { x: number; y: number },
+    target: BrowserTarget,
     acceptDialogs: boolean,
   ): Promise<BuiltinBrowserExecResult> {
-    let clicked: { x: number; y: number; tag?: string; text?: string };
-    if ("selector" in target) {
-      const found = await this.helper(tabId, clickTargetScript(target.selector, target.index ?? 0));
-      clicked = found as { x: number; y: number; tag?: string; text?: string };
-    } else {
-      const found = (await this.helper(tabId, pointTargetScript(target.x, target.y))) as {
+    let act: () => Promise<NonNullable<ActOutcome["report"]>["clicked"]>;
+    if ("x" in target) {
+      const at = (await this.helper(tabId, pointScript(target))) as {
         tag?: string;
         text?: string;
+        viewport?: { width: number; height: number };
       };
-      clicked = { x: target.x, y: target.y, ...found };
+      const point = { x: Math.round(target.x), y: Math.round(target.y) };
+      act = async () => {
+        await this.pointers.moveTo(tabId, point, 40, at.viewport ?? { width: 0, height: 0 });
+        await this.pointers.click(tabId);
+        return {
+          ...point,
+          ...(at.tag !== undefined ? { tag: at.tag } : {}),
+          ...(at.text !== undefined ? { text: at.text } : {}),
+        };
+      };
+    } else {
+      const located = await this.actionability.locate(tabId, target);
+      act = () => this.actionability.click(tabId, target, located);
     }
-    const { x, y } = clicked;
-    const result = await this.observed(tabId, { noMonitor: false, acceptDialogs }, async () => {
+    return this.observed(tabId, { noMonitor: false, acceptDialogs }, async () => {
       try {
-        await this.driver.cdp(tabId, "Input.dispatchMouseEvent", {
-          type: "mouseMoved",
-          x,
-          y,
-          button: "none",
-        });
-        await this.sleep(this.timing.clickGapMs);
-        await this.driver.cdp(tabId, "Input.dispatchMouseEvent", {
-          type: "mousePressed",
-          x,
-          y,
-          button: "left",
-          buttons: 1,
-          clickCount: 1,
-        });
-        await this.sleep(this.timing.clickGapMs);
-        await this.driver.cdp(tabId, "Input.dispatchMouseEvent", {
-          type: "mouseReleased",
-          x,
-          y,
-          button: "left",
-          buttons: 0,
-          clickCount: 1,
-        });
+        const clicked = await act();
+        return { ok: true, ...(clicked !== undefined ? { report: { clicked } } : {}) };
       } catch (err) {
-        if (tabGone(err)) throw err;
+        if (tabGone(err) || targetFailure(err)) throw err;
         return { ok: false, error: messageOf(err) };
       }
-      return { ok: true };
     });
-    return { ...result, clicked };
   }
 
   /**
-   * Typing: into the field `selector` names (focused, its content selected so the text
-   * replaces it) or wherever focus already is; CDP insertText, then input and change events
-   * for controlled components; Enter (keyDown / keyUp) with `submit`.
+   * Typing: into the field the target names (once it is visible and enabled, focused, its
+   * content selected so the text replaces it) or wherever focus already is. Short plain text is
+   * typed key by key (keyboard.ts); other text goes in with CDP insertText, followed by input and
+   * change events for controlled components. The field is then read back (fill-check.ts): a field
+   * that did not take the text fails the call, one the page reformatted is reported. Enter
+   * (keyDown / keyUp) with `submit`.
    */
   private async typeNow(
     tabId: number,
-    opts: { text: string; selector?: string; submit?: boolean; acceptDialogs?: boolean },
+    opts: { text: string; target?: BrowserTarget; submit?: boolean; acceptDialogs?: boolean },
   ): Promise<BuiltinBrowserExecResult> {
-    if (opts.selector !== undefined) await this.helper(tabId, focusScript(opts.selector));
+    const target = opts.target;
+    let field: { before: string; secret: boolean } | undefined;
+    if (target !== undefined) field = await this.actionability.focus(tabId, target);
+    else if (opts.text !== "") field = await this.readField(tabId, undefined);
     const observe = { noMonitor: false, acceptDialogs: opts.acceptDialogs === true };
     return this.observed(tabId, observe, async () => {
+      let report: ActOutcome["report"];
       try {
-        if (opts.text !== "") {
-          await this.driver.cdp(tabId, "Input.insertText", { text: opts.text });
+        if (opts.text !== "" && typesByKeys(opts.text)) {
+          await sendPaced(
+            keyEventsFor(opts.text, this.rng),
+            (event) => this.driver.cdp(tabId, "Input.dispatchKeyEvent", event.params),
+            this.inputClock,
+          );
+        } else {
+          if (opts.text !== "") {
+            await this.driver.cdp(tabId, "Input.insertText", { text: opts.text });
+          }
+          await this.driver.evaluate(tabId, DISPATCH_INPUT_EVENTS_SCRIPT, {
+            timeoutMs: this.timing.helperTimeoutMs,
+          });
         }
-        await this.driver.evaluate(tabId, DISPATCH_INPUT_EVENTS_SCRIPT, {
-          timeoutMs: this.timing.helperTimeoutMs,
-        });
+        if (opts.text !== "" && field !== undefined) {
+          const after = await this.readField(tabId, target);
+          if (after !== undefined) {
+            const match = checkFill({
+              text: opts.text,
+              before: field.before,
+              after: after.before,
+              replaced: target !== undefined,
+            });
+            const typed = {
+              match,
+              ...(after.secret || field.secret ? {} : { value: reportedValue(after.before) }),
+            };
+            if (match === "unchanged")
+              return { ok: false, error: UNCHANGED_FIELD, report: { typed } };
+            report = { typed };
+          }
+        }
         if (opts.submit === true) {
           const enter = {
             key: "Enter",
@@ -358,10 +452,32 @@ export class BrowserActions {
         }
       } catch (err) {
         if (tabGone(err)) throw err;
-        return { ok: false, error: messageOf(err) };
+        return { ok: false, error: messageOf(err), ...(report !== undefined ? { report } : {}) };
       }
-      return { ok: true };
+      return { ok: true, ...(report !== undefined ? { report } : {}) };
     });
+  }
+
+  /**
+   * What a field holds (the target's, else the focused element's), as `before` and whether it is
+   * a password field; undefined when there is no field to read or the page will not answer.
+   */
+  private async readField(
+    tabId: number,
+    target: BrowserTarget | undefined,
+  ): Promise<{ before: string; secret: boolean } | undefined> {
+    try {
+      const outcome = await this.driver.evaluate(tabId, fieldValueScript(target), {
+        timeoutMs: this.timing.helperTimeoutMs,
+      });
+      if (!("value" in outcome)) return undefined;
+      const value = (outcome.value ?? {}) as { value?: unknown; secret?: unknown };
+      if (typeof value.value !== "string") return undefined;
+      return { before: value.value, secret: value.secret === true };
+    } catch (err) {
+      if (tabGone(err)) throw err;
+      return undefined;
+    }
   }
 
   /** A PNG of the viewport, or of the whole page (up to Chromium's texture height). */
@@ -461,31 +577,36 @@ export class BrowserActions {
     act: () => Promise<ActOutcome>,
   ): Promise<BuiltinBrowserExecResult> {
     const dialogs: BuiltinBrowserDialog[] = [];
-    const unwatch = await this.watchDialogs(tabId, opts.acceptDialogs, dialogs);
+    const watch = await this.watchPage(tabId, opts.acceptDialogs, dialogs);
     try {
-      const result = await this.measured(tabId, opts.noMonitor, act);
+      const result = await this.measured(tabId, opts.noMonitor, watch.navigation, act);
       if (dialogs.length > 0) result.dialogs = dialogs;
       return result;
     } finally {
-      await unwatch();
+      await watch.stop();
     }
   }
 
   /**
-   * Answers the page's dialogs while an action runs. An alert, confirm, prompt or leave-page
-   * dialog blocks the page until someone answers it, and nobody is there to: so the tab's Page
-   * events are on for the span of the action (the shell relays the dialog's), an alert is
-   * accepted and the others dismissed unless `accept`, and each is recorded. They go off again
-   * after, and the user's own dialogs show as the browser's. A tab that cannot turn them on
-   * (its page is blocked already) goes unwatched. Returns what turns them off.
+   * Answers the page's dialogs while an action runs, and watches its navigations. An alert,
+   * confirm, prompt or leave-page dialog blocks the page until someone answers it, and nobody is
+   * there to: so the tab's Page events are on for the span of the action (the shell relays the
+   * dialog's, and the frames' loading for the quiet wait), an alert is accepted and the others
+   * dismissed unless `accept`, and each is recorded. They go off again after, and the user's own
+   * dialogs show as the browser's. A tab that cannot turn them on (its page is blocked already)
+   * goes unwatched. Returns the navigation watch (null when unwatched) and what turns them off.
    */
-  private async watchDialogs(
+  private async watchPage(
     tabId: number,
     accept: boolean,
     into: BuiltinBrowserDialog[],
-  ): Promise<() => Promise<void>> {
-    const stop = this.driver.onCdpEvent(tabId, (method, params) => {
-      if (method !== DIALOG_EVENT) return;
+  ): Promise<{ navigation: NavigationWatch | null; stop: () => Promise<void> }> {
+    const navigation = new NavigationWatch(this.driver, tabId);
+    const unsubscribe = this.driver.onCdpEvent(tabId, (method, params) => {
+      if (method !== DIALOG_EVENT) {
+        navigation.onEvent(method, params);
+        return;
+      }
       const type = DIALOG_TYPES.find((t) => t === params.type) ?? "alert";
       const accepted = type === "alert" || accept;
       const message = typeof params.message === "string" ? params.message : "";
@@ -502,17 +623,23 @@ export class BrowserActions {
         () => undefined,
       );
     try {
-      await this.driver.cdp(tabId, "Page.enable", {}, PAGE_EVENTS_TIMEOUT_MS, [DIALOG_EVENT]);
+      await this.driver.cdp(tabId, "Page.enable", {}, PAGE_EVENTS_TIMEOUT_MS, [
+        DIALOG_EVENT,
+        ...NAVIGATION_EVENTS,
+      ]);
     } catch (err) {
-      stop();
+      unsubscribe();
       // A blocked page takes the enable once it is free: the disable queues behind it.
       void off();
       if (tabGone(err)) throw err;
-      return async () => {};
+      return { navigation: null, stop: async () => {} };
     }
-    return async () => {
-      await off();
-      stop();
+    return {
+      navigation,
+      stop: async () => {
+        await off();
+        unsubscribe();
+      },
     };
   }
 
@@ -520,6 +647,7 @@ export class BrowserActions {
   private async measured(
     tabId: number,
     noMonitor: boolean,
+    navigation: NavigationWatch | null,
     act: () => Promise<ActOutcome>,
   ): Promise<BuiltinBrowserExecResult> {
     const before = new Set(this.tabs.ids());
@@ -547,7 +675,14 @@ export class BrowserActions {
     }
     let reloaded = outcome.reloaded === true;
     if (reloaded) await this.driver.waitForLoad(tabId, this.timing.reloadWaitMs);
-    else await this.sleep(this.timing.settleMs);
+    else {
+      const quiet = await waitQuiet(this.driver, tabId, navigation, {
+        quietMs: this.timing.quietMs,
+        capMs: this.timing.quietCapMs,
+        reloadWaitMs: this.timing.reloadWaitMs,
+      });
+      reloaded = quiet.reloaded;
+    }
 
     const newTabs = await this.newTabs(tabId, before, since);
     const result: BuiltinBrowserExecResult = {
@@ -555,6 +690,7 @@ export class BrowserActions {
       tabId,
       ...(outcome.value !== undefined ? { value: outcome.value } : {}),
       ...(outcome.error !== undefined ? { error: outcome.error } : {}),
+      ...outcome.report,
     };
     if (newTabs.length > 0) {
       result.newTabs = newTabs;

@@ -36,7 +36,10 @@ export interface BrowserHello {
 }
 
 export type BuiltinBrowserAction =
-  "navigate" | "scan" | "exec" | "click" | "type" | "screenshot" | "cdp" | "resize";
+  "navigate" | "scan" | "exec" | "click" | "type" | "wait" | "screenshot" | "cdp" | "resize";
+
+/** What a `builtin_browser_pointer` gesture is: the pointer moving, a click where it is, a wheel scroll there. */
+export type BuiltinBrowserPointerKind = "move" | "click" | "wheel";
 
 /**
  * A tab's fixed page size, set by `resize` (the user's or an agent's); a tab without one fits the
@@ -292,6 +295,18 @@ export type BuiltinBrowserServerEvent =
       action: BuiltinBrowserAction;
       sessionId?: string;
     }
+  /**
+   * An agent's pointer gesture in a tab, told just before its input is sent, for a window to draw
+   * the agent's cursor along: `points` in the page's viewport CSS pixels, each `at` ms after the
+   * first (a move's first point is where the pointer was). Display only; nothing answers it.
+   */
+  | {
+      type: "builtin_browser_pointer";
+      tabId: number;
+      kind: BuiltinBrowserPointerKind;
+      points: { x: number; y: number; at: number }[];
+      sessionId?: string;
+    }
   /** The shell measured the browser's load (see BuiltinBrowserMetrics). */
   | { type: "builtin_browser_metrics"; metrics: BuiltinBrowserMetrics }
   /** The user switched backend (PUT /backend); every window of theirs follows. */
@@ -475,10 +490,37 @@ export interface BuiltinBrowserExecResult {
   transients?: string[];
   diff?: { changed: number; topChange?: string };
   suggestion?: string;
-  /** click only: where the trusted click landed. */
+  /**
+   * click only: where the trusted click landed and the element the hit test found there — the
+   * target itself, or the label or control it sits in.
+   */
   clicked?: { x: number; y: number; tag?: string; text?: string };
+  /**
+   * type only: what the field held once the text was typed. `match`: `exact` (it holds the text,
+   * or ends with it when typing went where focus was), `changed` (the page reformatted or cut it),
+   * `unchanged` (it did not take the text; the call failed). `value` is absent for a password
+   * field, and cut at 200 characters.
+   */
+  typed?: { match: "exact" | "changed" | "unchanged"; value?: string };
   /** The page's dialogs the call answered, in order (see BuiltinBrowserDialog). */
   dialogs?: BuiltinBrowserDialog[];
+}
+
+/**
+ * POST /api/builtin-browser/tabs/:tab/wait: whether what the call waited for came about — an
+ * element visible, a text shown, an element gone — and when. A wait that ran out is `failed` with
+ * an `error`, not an HTTP error.
+ */
+export interface BuiltinBrowserWaitResult {
+  status: "success" | "failed";
+  tabId: number;
+  /** How long the call waited, ms. */
+  waitedMs: number;
+  /** The element that appeared (a wait for an element). */
+  matched?: { tag: string; text: string };
+  error?: string;
+  /** The page navigated while the call waited. */
+  reloaded?: boolean;
 }
 
 /**

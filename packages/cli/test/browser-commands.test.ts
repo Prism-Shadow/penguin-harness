@@ -629,6 +629,58 @@ describe("click, type, screenshot, cdp", () => {
     expect(out()).toBe("status: success   tab: 12\ndiff: 1 element changed\n");
   });
 
+  it("type says what the field holds when the page changed the text, never a password", async () => {
+    routes["POST /tabs/active/type"] = () => ({
+      body: execResult({ typed: { match: "changed", value: "(555) 010-2030" } }),
+    });
+    expect(await cli(["browser", "type", "5550102030", "--selector", "#phone"])).toBe(0);
+    expect(out()).toBe(
+      'status: success   tab: 12\nfield: holds "(555) 010-2030", not exactly what was typed (the page changed it)\n',
+    );
+    routes["POST /tabs/active/type"] = () => ({ body: execResult({ typed: { match: "exact" } }) });
+    stdout.length = 0;
+    await cli(["browser", "type", "hello", "--selector", "#q"]);
+    expect(out()).toBe("status: success   tab: 12\n");
+  });
+
+  it("wait sends an element, a text or a disappearance, and prints what appeared", async () => {
+    routes["POST /tabs/active/wait"] = () => ({
+      body: {
+        status: "success",
+        tabId: 12,
+        waitedMs: 1240,
+        matched: { tag: "div", text: "Results" },
+      },
+    });
+    expect(await cli(["browser", "wait", ".results", "--index", "1", "--timeout", "30s"])).toBe(0);
+    expect(lastBody()).toEqual({ selector: ".results", index: 1, timeoutMs: 30_000 });
+    expect(out()).toBe('status: success   tab: 12\nwaited: div "Results" after 1.2s\n');
+    await cli(["browser", "wait", "--text", "Order placed"]);
+    expect(lastBody()).toEqual({ text: "Order placed" });
+    await cli(["browser", "wait", "--gone", ".spinner"]);
+    expect(lastBody()).toEqual({ selector: ".spinner", gone: true });
+  });
+
+  it("wait that runs out prints the error and exits 1; it needs exactly one thing to wait for", async () => {
+    routes["POST /tabs/active/wait"] = () => ({
+      body: {
+        status: "failed",
+        tabId: 12,
+        waitedMs: 10_000,
+        error: ".results did not appear within 10s.",
+      },
+    });
+    expect(await cli(["browser", "wait", ".results"])).toBe(1);
+    expect(out()).toBe("status: failed   tab: 12\nerror: .results did not appear within 10s.\n");
+    expect(await cli(["browser", "wait"])).toBe(1);
+    expect(await cli(["browser", "wait", "#a", "--text", "b"])).toBe(1);
+    expect(err().split("\n")).toEqual([
+      `error: invalid_argument: ${t.browser.waitTarget()}`,
+      `error: invalid_argument: ${t.browser.waitTarget()}`,
+      "",
+    ]);
+  });
+
   it("screenshot writes the PNG and prints its path, size and weight", async () => {
     const png = Buffer.concat([
       Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"),

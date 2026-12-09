@@ -4,7 +4,8 @@
  *
  * - The transient-text monitor (`startStrMonitor` / `stopStrMonitor`): text that appears while
  *   the action runs and may be gone again by the time anyone looks — a toast, a flash, a
- *   "Saved". It samples the page's text every 450 ms and reports what was new. Texts are
+ *   "Saved". It samples the page's text every 450 ms, and once more at the end (the wait after an
+ *   action may be shorter than one interval), and reports what was new. Texts are
  *   still told apart by their first 20 characters, as upstream, but reported with up to 80
  *   (upstream reports the 20, which rarely says which item a toast was about).
  * - The change diff: a baseline of the simplified page is kept in the page itself
@@ -36,6 +37,8 @@ function stopStrMonitor() {
   if (!tm) return null;
   clearInterval(tm.id);
   const final = tm.extract();
+  // The last look counts as a sample: after a short quiet wait it may be the only one.
+  final.forEach((text, key) => tm.all.has(key) || tm.all.set(key, text));
   const newlySeen = [...tm.all].filter(([key]) => !tm.init.has(key));
   let result;
   if (newlySeen.length < 8) {

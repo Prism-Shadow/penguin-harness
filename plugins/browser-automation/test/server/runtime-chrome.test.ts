@@ -46,7 +46,8 @@ import { evaluated, expressionOf } from "./fake-shell.js";
 import type { CdpHandler } from "./fake-shell.js";
 
 const FAST = {
-  settleMs: 0,
+  quietMs: 0,
+  inputPace: 0,
   reloadWaitMs: 200,
   loadWaitMs: 500,
   openClaimMs: 300,

@@ -35,6 +35,7 @@ import type {
   BuiltinBrowserTab,
   BuiltinBrowserTabsResponse,
   BuiltinBrowserUnavailableReason,
+  BuiltinBrowserWaitResult,
   DesktopBrowserCommand,
   DesktopBrowserEvent,
 } from "@prismshadow/penguin-server/api";
@@ -56,6 +57,8 @@ import { parseTab } from "./shell-link.js";
 import type { ShellLinkTiming } from "./shell-link.js";
 import { TabRegistry } from "./tabs.js";
 import type { OpenRequest } from "./tabs.js";
+import type { BrowserTarget } from "./target.js";
+import type { WaitCondition } from "./wait.js";
 import { ViewportSizer } from "./viewport.js";
 import type { MeasuredViewport, ViewportRequest } from "./viewport.js";
 
@@ -214,6 +217,17 @@ export class BrowserBackendRuntime {
       now,
       ...(deps.sleep ? { sleep: deps.sleep } : {}),
       ...(deps.timing ? { timing: deps.timing } : {}),
+      // The agent's pointer, for a window to draw its cursor: told like the activity.
+      onPointer: (tabId, gesture) => {
+        const sessionId = this.inflight.get(tabId)?.sessionId;
+        this.deps.publish({
+          type: "builtin_browser_pointer",
+          tabId,
+          kind: gesture.kind,
+          points: gesture.points,
+          ...(sessionId !== undefined ? { sessionId } : {}),
+        });
+      },
     });
     this.viewports = new ViewportSizer({
       backend: this.backend,
@@ -439,7 +453,7 @@ export class BrowserBackendRuntime {
 
   click(
     tab: string,
-    target: { selector: string; index?: number } | { x: number; y: number },
+    target: BrowserTarget,
     opts: { acceptDialogs?: boolean },
     sessionId?: string,
   ): Promise<BuiltinBrowserExecResult> {
@@ -450,10 +464,21 @@ export class BrowserBackendRuntime {
 
   type(
     tab: string,
-    opts: { text: string; selector?: string; submit?: boolean; acceptDialogs?: boolean },
+    opts: { text: string; target?: BrowserTarget; submit?: boolean; acceptDialogs?: boolean },
     sessionId?: string,
   ): Promise<BuiltinBrowserExecResult> {
     return this.act(tab, "type", sessionId, (tabId, actions) => actions.type(tabId, opts));
+  }
+
+  wait(
+    tab: string,
+    condition: WaitCondition,
+    timeoutMs: number | undefined,
+    sessionId?: string,
+  ): Promise<BuiltinBrowserWaitResult> {
+    return this.act(tab, "wait", sessionId, (tabId, actions) =>
+      actions.wait(tabId, condition, timeoutMs),
+    );
   }
 
   screenshot(

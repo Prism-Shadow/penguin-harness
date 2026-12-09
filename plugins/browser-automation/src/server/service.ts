@@ -48,6 +48,7 @@ import type {
   BuiltinBrowserTab,
   BuiltinBrowserTabsResponse,
   BuiltinBrowserViewportResult,
+  BuiltinBrowserWaitResult,
 } from "@prismshadow/penguin-server/api";
 import type { BrowserExtensionStore } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { HttpError } from "@prismshadow/penguin-server/plugin";
@@ -73,6 +74,8 @@ import { SettingsStore, settingsFile } from "./settings.js";
 import { ShellLink } from "./shell-link.js";
 import type { BrowserShellPort } from "./shell-link.js";
 import { TabRegistry } from "./tabs.js";
+import type { BrowserTarget } from "./target.js";
+import type { WaitCondition } from "./wait.js";
 
 export { BrowserUnavailableError } from "./link.js";
 export { MAX_TABS } from "./backend-runtime.js";
@@ -580,7 +583,7 @@ export class BuiltinBrowser {
   click(
     actor: Actor,
     tab: string,
-    target: { selector: string; index?: number } | { x: number; y: number },
+    target: BrowserTarget,
     opts: { acceptDialogs?: boolean },
     sessionId?: string,
   ): Promise<BuiltinBrowserExecResult> {
@@ -590,10 +593,20 @@ export class BuiltinBrowser {
   type(
     actor: Actor,
     tab: string,
-    opts: { text: string; selector?: string; submit?: boolean; acceptDialogs?: boolean },
+    opts: { text: string; target?: BrowserTarget; submit?: boolean; acceptDialogs?: boolean },
     sessionId?: string,
   ): Promise<BuiltinBrowserExecResult> {
     return this.runtime(actor).type(tab, opts, sessionId);
+  }
+
+  wait(
+    actor: Actor,
+    tab: string,
+    condition: WaitCondition,
+    timeoutMs: number | undefined,
+    sessionId?: string,
+  ): Promise<BuiltinBrowserWaitResult> {
+    return this.runtime(actor).wait(tab, condition, timeoutMs, sessionId);
   }
 
   screenshot(
