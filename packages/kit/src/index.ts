@@ -71,3 +71,4 @@ export * from "./components/trace"
 // actions & forms build-out
 export * from "./components/copy-button"
 export * from "./components/link"
+export * from "./components/segmented"

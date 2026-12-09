@@ -1976,6 +1976,32 @@
     @apply transition-[scale,opacity] duration-(--duration-state);
   }
 
+  /* MARK: Segmented */
+  /* The well is the muted tabs list; the chosen option is the raised chip of the default tabs. */
+  .pk-segmented {
+    @apply bg-muted rounded-lg p-[3px] gap-[3px];
+  }
+
+  .pk-segmented-size-sm {
+    @apply min-h-7 rounded-[min(var(--radius-md),10px)] p-0.5 gap-0.5;
+  }
+
+  .pk-segmented-size-default {
+    @apply min-h-8;
+  }
+
+  .pk-segmented-size-lg {
+    @apply min-h-9;
+  }
+
+  .pk-segmented-item {
+    @apply text-muted-foreground gap-1.5 rounded-md border border-transparent px-2.5 py-0.5 text-sm leading-tight font-medium transition-[color,background-color,border-color,box-shadow] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-checked:bg-background data-checked:text-foreground data-checked:shadow-sm dark:data-checked:bg-input-fill/60 dark:data-checked:border-input-fill [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-segmented-item[data-size=sm] {
+    @apply rounded-[min(var(--radius-md),8px)] px-2 text-[0.8rem] [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
   /* MARK: Link */
   .pk-link {
     @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 transition-colors outline-none hover:decoration-foreground;
