@@ -30,15 +30,12 @@ export function DesignPrinciplesApproval() {
   return (
     <div className="relative w-full max-w-md">
       <div className="rounded-xl border">
-        <div className="relative">
-          <Item size="sm">
-            <ItemContent>
-              <ItemTitle>Nightly dependency audit</ItemTitle>
-              <ItemDescription>Running · 2 min</ItemDescription>
-            </ItemContent>
-          </Item>
-          <Pin n={3} className="top-1/2 -right-6 -translate-y-1/2" />
-        </div>
+        <Item size="sm">
+          <ItemContent>
+            <ItemTitle>Nightly dependency audit</ItemTitle>
+            <ItemDescription>Running · 2 min</ItemDescription>
+          </ItemContent>
+        </Item>
         <ItemSeparator />
         <div className="flex flex-col gap-3 pb-3">
           <div className="relative">
@@ -75,6 +72,8 @@ export function DesignPrinciplesApproval() {
           </ItemContent>
         </Item>
       </div>
+      {/* 3 is the card itself: its ring and radius, at the corner. */}
+      <Pin n={3} className="top-0 -right-6 -translate-y-1/2" />
     </div>
   )
 }

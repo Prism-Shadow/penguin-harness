@@ -144,7 +144,7 @@ export function Palette() {
             {f.note ? <p className="text-muted-foreground mt-1 text-sm leading-normal text-pretty">{f.note[lang]}</p> : null}
           </div>
           {/* A row per swatch on a phone, so a name never breaks; five a row from 640px. */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-5 sm:gap-x-3 sm:gap-y-5">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-x-3 sm:gap-y-5">
             {groupByValue(f.tokens, values).map(({ token, aliases }) => (
               <Swatch
                 key={token}
@@ -164,20 +164,6 @@ export function Palette() {
       </div>
     </div>
   )
-}
-
-/** `muted-foreground` → `muted-<wbr>foreground`: a line may break after a hyphen and nowhere else. */
-function breakAtHyphens(name: string) {
-  return name.split("-").map((part, i, all) => (
-    <React.Fragment key={i}>
-      {part}
-      {i < all.length - 1 ? (
-        <>
-          -<wbr />
-        </>
-      ) : null}
-    </React.Fragment>
-  ))
 }
 
 function Swatch({
@@ -230,24 +216,24 @@ function Swatch({
         ) : null}
       </span>
       <span className="flex min-w-0 flex-col px-0.5">
-        {/* On a reference page the name is the content, so it is never cut: a name too long for its
-            column breaks after a hyphen, never mid-word. */}
-        <span className="font-mono text-xs">{breakAtHyphens(token)}</span>
+        {/* A name never breaks, not even at a hyphen: the columns fit the long names, and the
+            rare longer one ends in an ellipsis, its full name in the swatch's tooltip. */}
+        <span className="truncate font-mono text-xs">{token}</span>
         {aliases.length ? (
           // The aliases wrap between names, never inside one.
           <span className="text-muted-foreground font-mono text-[11px]">
             <span className="font-sans">{also}</span>
             {aliases.map((a, i) => (
               <React.Fragment key={a}>
-                <span className="inline-block max-w-full align-bottom">
-                  {breakAtHyphens(a)}
+                <span className="inline-block max-w-full truncate align-bottom">
+                  {a}
                   {i < aliases.length - 1 ? "," : ""}
                 </span>{" "}
               </React.Fragment>
             ))}
           </span>
         ) : null}
-        <span className="text-muted-foreground group-hover/swatch:text-foreground font-mono text-[11px] wrap-anywhere">{text}</span>
+        <span className="text-muted-foreground group-hover/swatch:text-foreground truncate font-mono text-[11px]">{text}</span>
       </span>
     </button>
   )

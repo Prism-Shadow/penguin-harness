@@ -14,9 +14,10 @@ import {
   type PlanStepStatus,
 } from "@prismshadow/penguin-kit"
 
+// "build‑01" is written with a non-breaking hyphen (U+2011): a machine name never splits.
 const initial = [
   { id: "read", title: "Read the failing test", status: "done" },
-  { id: "repro", title: "Reproduce it on build-01", status: "running" },
+  { id: "repro", title: "Reproduce it on build‑01", status: "running" },
   { id: "fix", title: "Pass the backoff to the uploader", status: "pending" },
 ] satisfies { id: string; title: string; status: PlanStepStatus }[]
 

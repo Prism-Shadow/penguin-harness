@@ -5,15 +5,15 @@ description: Quick and quiet. What moves runs on a spring.
 
 ## Springs \{#springs\}
 
-Spatial springs move and resize things; effects springs fade them. Each curve runs over its own settle time, and the dashed line is where it ends.
+`spatial` springs move, `effects` springs fade; the dashed line is where each settles.
 
 <SpringCurves />
 
-The expressive springs overshoot, so they are for landing pages only.
+The `expressive` springs overshoot, so they are for landing pages only.
 
 ## Try them \{#try\}
 
-Press Play to send every dot along its spring; with Reduce motion on, they jump to the end. The grey row is `--ease-out`, for presses and state changes.
+Press Play to race the springs; the grey row is `--ease-out`.
 
 <SpringRace />
 
@@ -21,43 +21,43 @@ Press Play to send every dot along its spring; with Reduce motion on, they jump 
 
 ### Rows in and out \{#presence\}
 
-Remove a row and the rest close the gap; add one back before it has gone and it returns from where it is.
+Remove a row and the rest close up; a moved row slides to its new place.
 
 <ComponentPreview name="motion-list" />
 
 ### Attachments \{#attachments\}
 
-Add or remove a file; the others slide over to close the gap.
+Files wrap onto new lines and reflow as they come and go.
 
 <ComponentPreview name="motion-attachments" />
 
 ### Suggestions \{#suggestions\}
 
-Click a suggestion: it fades out and the rest slide into its place.
+A clicked suggestion fades out; Bring them back fades them all in again.
 
 <ComponentPreview name="motion-suggestions" />
 
 ### Plan steps \{#plan\}
 
-Revise the plan and a new step opens a gap between two others; Reorder slides the steps to their new places.
+Revise the plan adds a step between two others; Reorder slides them into place.
 
 <ComponentPreview name="motion-plan" />
 
 ### Tab indicator \{#indicator\}
 
-Switch tabs and the underline slides; arrow through the segmented control and only the fill changes.
+The tab underline slides; the segmented control only changes fill.
 
 <ComponentPreview name="motion-tabs" />
 
 ### Streaming message \{#streaming\}
 
-A new message rises 8px and fades in once. The reply then grows below, and nothing above it moves.
+A new message rises 8px and fades in once; nothing above it moves.
 
 <ComponentPreview name="motion-streaming" />
 
 ### Drawer \{#gesture\}
 
-The drawer follows the finger. A flick closes it; a slow drag lets it settle back.
+It follows the finger: a flick closes it, a slow drag settles back.
 
 <ComponentPreview name="motion-drawer" />
 
@@ -74,12 +74,8 @@ A spring in CSS is a curve and a duration, used as a pair:
 ```css
 .panel {
   transition:
-    translate
-      var(--duration-spring-spatial-default)
-      var(--ease-spring-spatial-default),
-    opacity
-      var(--duration-spring-effects-default)
-      var(--ease-spring-effects-default);
+    translate var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
+    opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
 }
 ```
 

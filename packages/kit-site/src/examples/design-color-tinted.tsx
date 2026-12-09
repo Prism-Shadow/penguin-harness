@@ -5,10 +5,10 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemSeparator, ItemTitle
 export function DesignColorTinted() {
   return (
     <ItemGroup className="w-full max-w-sm rounded-xl border border-blue-300 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/40">
-      <Item size="sm" className="border-l-4 border-l-blue-500">
+      <Item size="sm" className="border-l-4 border-l-red-500 bg-red-100 dark:bg-red-950/50">
         <ItemContent>
           <ItemTitle>Fix the flaky upload test</ItemTitle>
-          <ItemDescription className="text-blue-700 dark:text-blue-300">Running · 4 min</ItemDescription>
+          <ItemDescription className="text-red-700 dark:text-red-300">Failed · 2 min</ItemDescription>
         </ItemContent>
       </Item>
       <ItemSeparator />
