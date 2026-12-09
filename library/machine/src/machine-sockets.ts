@@ -257,6 +257,9 @@ export class MachineSocket {
       } else if ("stream" in frame) {
         if (frame.headers["x-flow"] === CREDIT_FLOW) this.#credited.add(frame.id);
         sink.onStart(frame.status, frame.headers);
+      } else if ("chunk" in frame) {
+        this.#forget(frame.id);
+        sink.onEnd();
       } else {
         this.#forget(frame.id);
         sink.onResponse(frame.status, frame.body);

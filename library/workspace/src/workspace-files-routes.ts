@@ -22,6 +22,7 @@ import path from "node:path";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
+import { serveFile } from "@prismshadow/penguin-library-http/static-files";
 import { MAX_UPLOAD_BYTES } from "./workspace-files-service.js";
 import { assertWorkspaceAllowed } from "./workspace-guard.js";
 import type { WorkspaceFiles } from "./contract.js";
@@ -74,11 +75,9 @@ export function registerWorkspaceFileRoutes(
     // fully in an opaque origin, so agent-generated markup cannot reach this origin's cookies
     // or API. The request itself still authenticates (top-level GET sends the Lax cookie).
     const preview = !download && c.req.query("preview") === "1";
-    const { data, fileName, contentType, scriptable, version } = await deps.workspaceFiles.read(
-      workspace,
-      rel,
-    );
     const disposition = download ? "attachment" : "inline";
+    const { resolvedPath, fileName, contentType, scriptable, version } =
+      await deps.workspaceFiles.statRead(workspace, rel);
     // Same-origin XSS defense: an inline HTML preview is always returned as plain text
     // (Workspace files may be Agent-generated and untrusted); downloads (attachment) keep
     // the real content type, and sandboxed previews keep it under the CSP above. Paired
@@ -93,19 +92,13 @@ export function registerWorkspaceFileRoutes(
     const inertSvg = !download && !preview && scriptable === "svg";
     const effectiveType =
       !download && scriptable === "html" && !preview ? "text/plain; charset=utf-8" : contentType;
-    return new Response(new Uint8Array(data), {
-      status: 200,
+    return serveFile(c, resolvedPath, {
+      etag: version,
       headers: {
         "Content-Type": effectiveType,
         "Content-Disposition": `${disposition}; filename*=UTF-8''${encodeURIComponent(fileName)}`,
         "X-Content-Type-Options": "nosniff",
-        // A Workspace file is whatever the Agent last wrote to that path. Letting a browser
-        // cache it by URL is how a re-read after a settled turn paints the previous version.
         "Cache-Control": "no-store",
-        // Not a cache validator — no-store above means nothing ever revalidates. It is the
-        // version of the bytes in this response, which the Files panel's editor hands back
-        // as `ifVersion` on save so the write can refuse to overwrite a newer file.
-        ETag: version,
         ...(preview && scriptable
           ? {
               "Content-Security-Policy":

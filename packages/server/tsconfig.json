@@ -179,9 +179,6 @@
       "@prismshadow/penguin-library-http/ids": ["../../library/http/src/ids.ts"],
       "@prismshadow/penguin-library-http/iface-check": ["../../library/http/src/iface-check.ts"],
       "@prismshadow/penguin-library-http/json-answer": ["../../library/http/src/json-answer.ts"],
-      "@prismshadow/penguin-library-http/json-compression": [
-        "../../library/http/src/json-compression.ts"
-      ],
       "@prismshadow/penguin-library-http/json-validators": [
         "../../library/http/src/json-validators.ts"
       ],
@@ -216,6 +213,7 @@
       "@prismshadow/penguin-library-http/socket-stream-answer": [
         "../../library/http/src/socket-stream-answer.ts"
       ],
+      "@prismshadow/penguin-library-http/static-files": ["../../library/http/src/static-files.ts"],
       "@prismshadow/penguin-library-http/typescript": ["../../library/http/src/typescript.ts"],
       "@prismshadow/penguin-library-http/user-channel": ["../../library/http/src/user-channel.ts"],
       "@prismshadow/penguin-library-http/validate": ["../../library/http/src/validate.ts"],

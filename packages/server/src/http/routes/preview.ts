@@ -14,6 +14,7 @@
  * would be a same-origin XSS with full API access.
  */
 import { Hono } from "hono";
+import { serveFile } from "@prismshadow/penguin-library-http/static-files";
 import type {
   PreviewTokenPayload,
   PreviewTokenSigner,
@@ -69,17 +70,15 @@ export function previewRoutes(deps: PreviewDeps) {
     }
     if (rel === "" || rel.endsWith("/")) rel += DIRECTORY_INDEX;
 
-    let file;
+    let stat;
     try {
-      file = await deps.workspaceFiles.read(row.workspace, rel);
+      stat = await deps.workspaceFiles.statRead(row.workspace, rel);
     } catch {
       return c.text("Not found", 404);
     }
-
-    return new Response(new Uint8Array(file.data), {
-      status: 200,
+    return serveFile(c, stat.resolvedPath, {
       headers: {
-        "Content-Type": file.contentType,
+        "Content-Type": stat.contentType,
         "X-Content-Type-Options": "nosniff",
         // Without this, third-party requests made by the page leak the token-bearing
         // URL through Referer — a risk that only exists because this origin exists to

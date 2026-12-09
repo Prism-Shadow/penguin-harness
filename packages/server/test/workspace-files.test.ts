@@ -483,12 +483,14 @@ describe("workspace-files-service", () => {
  */
 let t: TestApp;
 let owner: ReturnType<typeof apiClient>;
+let ownerCookie: string;
 let outsider: ReturnType<typeof apiClient>;
 let projectId: string;
 
 beforeAll(async () => {
   t = await createTestApp();
-  owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
+  ownerCookie = (await provisionUser(t.app, "owner")).cookie;
+  owner = apiClient(t.app, ownerCookie);
   outsider = apiClient(t.app, (await provisionUser(t.app, "outsider")).cookie);
   const created = (await (
     await owner.post("/api/projects", { projectId: "owner-ws", name: "project" })
@@ -546,10 +548,25 @@ describe("files/stat route (batch existence check)", () => {
     expect(download.headers.get("content-disposition")).toContain("attachment");
     expect(download.headers.get("content-security-policy")).toBeNull();
 
-    // Non-scriptable files are unaffected by preview.
+    // Non-scriptable files are unaffected by preview; Range streams 206.
     const txt = await owner.get(`/api/sessions/${sessionId}/files/content?path=a.txt&preview=1`);
     expect(txt.headers.get("content-type")).toContain("text/plain");
     expect(txt.headers.get("content-security-policy")).toBeNull();
+    const ranged = await t.app.request(`/api/sessions/${sessionId}/files/content?path=page.html`, {
+      headers: { cookie: ownerCookie, Range: "bytes=0-8" },
+    });
+    expect(ranged.status).toBe(206);
+    expect(await ranged.text()).toBe("<!doctype");
+
+    // Active XHTML/XML documents must also be downgraded inline (never served as active same-origin markup).
+    await fs.writeFile(
+      path.join(workspace, "active.xhtml"),
+      '<html xmlns="http://www.w3.org/1999/xhtml"><script>1</script></html>',
+    );
+    const xhtmlInline = await owner.get(
+      `/api/sessions/${sessionId}/files/content?path=active.xhtml`,
+    );
+    expect(xhtmlInline.headers.get("content-type")).toContain("text/plain");
   });
 
   it("files/content on svg: inline keeps image/svg+xml under a sandbox CSP, so an <img> renders it and a direct visit stays inert", async () => {

@@ -260,6 +260,9 @@ importers:
 
   library/http:
     dependencies:
+      '@hono/node-server':
+        specifier: '>=2.0.5'
+        version: 2.0.12(hono@4.13.13)
       '@prismshadow/penguin-core':
         specifier: workspace:*
         version: file:packages/core(supports-color@10.2.2)(ws@8.21.0)
@@ -278,7 +281,13 @@ importers:
       hono:
         specifier: 4.13.13
         version: 4.13.13
+      mime-types:
+        specifier: ^2.1.35
+        version: 2.1.35
     devDependencies:
+      '@types/mime-types':
+        specifier: ^2.1.4
+        version: 2.1.4
       '@types/ws':
         specifier: ^8.18.1
         version: 8.18.1
@@ -2083,6 +2092,9 @@ importers:
       micromark-extension-gfm-task-list-item:
         specifier: ^2.1.0
         version: 2.1.0
+      mime-types:
+        specifier: ^2.1.35
+        version: 2.1.35
       minimatch:
         specifier: ^10.2.6
         version: 10.2.6
@@ -4972,6 +4984,9 @@ packages:
 
   '@types/mdast@4.0.4':
     resolution: {integrity: sha512-kGaNbPh1k7AFzgpud/gMdvIm5xuECykRR+JnWKQno9TAXVa6WIVCGTPvYGekIDL4uwCZQSYbUxNBSb1aUo79oA==}
+
+  '@types/mime-types@2.1.4':
+    resolution: {integrity: sha512-lfU4b34HOri+kAY5UheuFMWPDOI+OPceBSHZKp69gEyTL/mmJ4cnU6Y/rlme3UL3GyOn6Y42hyIEw0/q8sWx5w==}
 
   '@types/ms@2.1.0':
     resolution: {integrity: sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==}
@@ -9918,12 +9933,14 @@ snapshots:
 
   '@prismshadow/penguin-library-http@file:library/http(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)':
     dependencies:
+      '@hono/node-server': 2.0.12(hono@4.13.13)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-library-auth': file:library/auth(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.21.0)
       fflate: 0.8.3
       hono: 4.13.13
+      mime-types: 2.1.35
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -9939,12 +9956,14 @@ snapshots:
 
   '@prismshadow/penguin-library-http@file:library/http(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.21.0)':
     dependencies:
+      '@hono/node-server': 2.0.12(hono@4.13.13)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-library-auth': file:library/auth(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.21.0)
       fflate: 0.8.3
       hono: 4.13.13
+      mime-types: 2.1.35
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -9960,12 +9979,14 @@ snapshots:
 
   '@prismshadow/penguin-library-http@file:library/http(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)':
     dependencies:
+      '@hono/node-server': 2.0.12(hono@4.13.13)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)
       '@prismshadow/penguin-library-auth': file:library/auth(@types/react@19.2.17)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@10.2.2))(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)
       fflate: 0.8.3
       hono: 4.13.13
+      mime-types: 2.1.35
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -9981,12 +10002,14 @@ snapshots:
 
   '@prismshadow/penguin-library-http@file:library/http(@types/react@19.2.17)(supports-color@10.2.2)':
     dependencies:
+      '@hono/node-server': 2.0.12(hono@4.13.13)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-library-auth': file:library/auth(@types/react@19.2.17)(supports-color@10.2.2)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.21.0)
       fflate: 0.8.3
       hono: 4.13.13
+      mime-types: 2.1.35
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -10002,12 +10025,14 @@ snapshots:
 
   '@prismshadow/penguin-library-http@file:library/http(@types/react@19.2.17)(supports-color@10.2.2)(ws@8.21.0)':
     dependencies:
+      '@hono/node-server': 2.0.12(hono@4.13.13)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-library-auth': file:library/auth(@types/react@19.2.17)(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.21.0)
       fflate: 0.8.3
       hono: 4.13.13
+      mime-types: 2.1.35
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -10023,12 +10048,14 @@ snapshots:
 
   '@prismshadow/penguin-library-http@file:library/http(supports-color@10.2.2)':
     dependencies:
+      '@hono/node-server': 2.0.12(hono@4.13.13)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.21.0)
       fflate: 0.8.3
       hono: 4.13.13
+      mime-types: 2.1.35
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -10044,12 +10071,14 @@ snapshots:
 
   '@prismshadow/penguin-library-http@file:library/http(supports-color@10.2.2)(ws@8.21.0)':
     dependencies:
+      '@hono/node-server': 2.0.12(hono@4.13.13)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-hmr': file:packages/hmr(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-library-auth': file:library/auth(supports-color@10.2.2)(ws@8.21.0)
       '@prismshadow/penguin-library-db': file:library/db(supports-color@10.2.2)(ws@8.21.0)
       fflate: 0.8.3
       hono: 4.13.13
+      mime-types: 2.1.35
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
       - '@types/react'
@@ -12798,6 +12827,7 @@ snapshots:
       micromark-extension-gfm-strikethrough: 2.1.0
       micromark-extension-gfm-table: 2.1.1
       micromark-extension-gfm-task-list-item: 2.1.0
+      mime-types: 2.1.35
       minimatch: 10.2.6
       node-pty: 1.1.0
       parse5: 8.0.1
@@ -12862,6 +12892,7 @@ snapshots:
       micromark-extension-gfm-strikethrough: 2.1.0
       micromark-extension-gfm-table: 2.1.1
       micromark-extension-gfm-task-list-item: 2.1.0
+      mime-types: 2.1.35
       minimatch: 10.2.6
       node-pty: 1.1.0
       parse5: 8.0.1
@@ -12926,6 +12957,7 @@ snapshots:
       micromark-extension-gfm-strikethrough: 2.1.0
       micromark-extension-gfm-table: 2.1.1
       micromark-extension-gfm-task-list-item: 2.1.0
+      mime-types: 2.1.35
       minimatch: 10.2.6
       node-pty: 1.1.0
       parse5: 8.0.1
@@ -13753,6 +13785,8 @@ snapshots:
   '@types/mdast@4.0.4':
     dependencies:
       '@types/unist': 3.0.3
+
+  '@types/mime-types@2.1.4': {}
 
   '@types/ms@2.1.0': {}
 

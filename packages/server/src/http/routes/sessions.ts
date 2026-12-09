@@ -31,6 +31,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { serveFile } from "@prismshadow/penguin-library-http/static-files";
 import {
   THINKING_LEVEL_NAMES,
   imageUrlMessage,
@@ -1075,10 +1076,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       fileName,
     );
     if (!filePath) throw new HttpError(404, "file_not_found", "File does not exist.");
-    let bytes: Buffer;
     try {
-      bytes = await fs.readFile(filePath);
-    } catch {
+      if (!(await fs.stat(filePath)).isFile()) {
+        throw new HttpError(404, "file_not_found", "File does not exist.");
+      }
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
       throw new HttpError(404, "file_not_found", "File does not exist.");
     }
     // SECURITY BOUNDARY — do not extend casually. This map is an allowlist of types that are
@@ -1096,23 +1099,17 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       ".webp": "image/webp",
     };
     const mime = MIME_BY_EXT[path.extname(fileName).toLowerCase()];
-    return c.body(new Uint8Array(bytes), 200, {
-      "content-type": mime ?? "application/octet-stream",
-      // nosniff: the composer's file attachments land in this same directory, so the bytes
-      // here are arbitrary user content served from the App's own origin — without it a
-      // browser could sniff an `application/octet-stream` upload back into HTML and run it
-      // same-origin (the same defense workspace file reads apply).
-      "x-content-type-options": "nosniff",
-      // Second, independent layer for everything that fell off the allowlist: the only reason
-      // this endpoint is fetched inline is the conversation's <img> tags, so anything that is
-      // not one of those images is served as a download and never renders as a document —
-      // nosniff alone would be the whole defense otherwise.
-      ...(mime === undefined
-        ? {
-            "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
-          }
-        : {}),
-      "cache-control": "private, max-age=31536000, immutable",
+    return serveFile(c, filePath, {
+      headers: {
+        "Content-Type": mime ?? "application/octet-stream",
+        "X-Content-Type-Options": "nosniff",
+        ...(mime === undefined
+          ? {
+              "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+            }
+          : {}),
+        "Cache-Control": "private, max-age=31536000, immutable",
+      },
     });
   });
 

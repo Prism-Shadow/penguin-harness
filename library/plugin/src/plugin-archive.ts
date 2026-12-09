@@ -24,6 +24,7 @@ import { packedFiles } from "./packlist.js";
 import { vetPluginDirectory } from "./vet.js";
 import { readPackageTarball, TarballError } from "./tarball.js";
 import { assertSafeEntryPath } from "@prismshadow/penguin-library-http/skill-import-limits";
+import { specialEntries } from "@prismshadow/penguin-library-http/zip-entries";
 
 /** Decoded zip cap: the Skill archive's, which stays within the 20MB body limit after base64. */
 export const MAX_PLUGIN_ARCHIVE_BYTES = 14 * 1024 * 1024;
@@ -211,6 +212,12 @@ function zipPackageFiles(archive: Uint8Array): Map<string, Uint8Array> {
   } catch (err) {
     if (err instanceof HttpError) throw err;
     throw invalid("The upload is not a valid zip archive.");
+  }
+  const special = specialEntries(archive);
+  if (special.length > 0) {
+    throw invalid(
+      `The zip archive contains unsupported special files (such as symlinks): ${special.join(", ")}`,
+    );
   }
   const files = Object.entries(entries).filter(([name]) => !name.endsWith("/"));
   if (files.length === 0) throw invalid("The zip archive contains no files.");

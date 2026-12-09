@@ -227,6 +227,55 @@ describe("calls", () => {
     ]);
     expect(noWs.report().pendingCalls).toEqual([]);
   });
+
+  it("reassembles chunked JSON and plain-text call responses across ResponseChunkFrames", async () => {
+    await openViaReady();
+    const jsonAnswer = socket.call("GET", "/api/large-json", { headers: { "x-chunk": "1" } });
+    const textAnswer = socket.call("GET", "/api/large-text", { headers: { "x-chunk": "1" } });
+    expect(last().frames()).toEqual([
+      { id: 1, call: { method: "GET", path: "/api/large-json", headers: { "x-chunk": "1" } } },
+      { id: 2, call: { method: "GET", path: "/api/large-text", headers: { "x-chunk": "1" } } },
+    ]);
+
+    last().receive({
+      id: 1,
+      status: 200,
+      headers: { "content-type": "application/json" },
+      chunk: '{"items":[',
+    });
+    last().receive({
+      id: 2,
+      status: 200,
+      headers: { "content-type": "text/plain" },
+      chunk: "hello ",
+    });
+    last().receive({ id: 1, chunk: "1,2,3]}", done: true });
+    last().receive({ id: 2, chunk: "world", done: true });
+
+    await expect(jsonAnswer).resolves.toEqual({
+      status: 200,
+      headers: { "content-type": "application/json" },
+      body: { items: [1, 2, 3] },
+    });
+    await expect(textAnswer).resolves.toEqual({
+      status: 200,
+      headers: { "content-type": "text/plain" },
+      body: "hello world",
+    });
+  });
+
+  it("rejects an in-flight chunked response when the socket drops before done", async () => {
+    await openViaReady();
+    const answer = socket.call("GET", "/api/large-json", { headers: { "x-chunk": "1" } });
+    last().receive({
+      id: 1,
+      status: 200,
+      headers: { "content-type": "application/json" },
+      chunk: '{"partial":',
+    });
+    last().drop();
+    await expect(answer).rejects.toThrow("socket_closed");
+  });
 });
 
 describe("identity", () => {

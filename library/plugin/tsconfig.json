@@ -36,6 +36,7 @@
       ],
       "@prismshadow/penguin-library-http/typescript": ["../http/src/typescript.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
+      "@prismshadow/penguin-library-http/zip-entries": ["../http/src/zip-entries.ts"],
       "@prismshadow/penguin-library-machine": ["../machine/src/index.ts"],
       "@prismshadow/penguin-library-machine/contract": ["../machine/src/contract.ts"],
       "@prismshadow/penguin-library-machine/machine": ["../machine/src/machine.ts"],

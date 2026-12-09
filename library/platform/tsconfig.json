@@ -107,7 +107,6 @@
       "@prismshadow/penguin-library-http/icon-response": ["../http/src/icon-response.ts"],
       "@prismshadow/penguin-library-http/ids": ["../http/src/ids.ts"],
       "@prismshadow/penguin-library-http/json-answer": ["../http/src/json-answer.ts"],
-      "@prismshadow/penguin-library-http/json-compression": ["../http/src/json-compression.ts"],
       "@prismshadow/penguin-library-http/json-validators": ["../http/src/json-validators.ts"],
       "@prismshadow/penguin-library-http/media-type": ["../http/src/media-type.ts"],
       "@prismshadow/penguin-library-http/observability-ports": [

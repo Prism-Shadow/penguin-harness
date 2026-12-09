@@ -165,6 +165,36 @@ function declaresExplicitCodeEntry(manifest: Record<string, unknown>): boolean {
   return false;
 }
 
+const MAX_VET_ENTRIES = 10_000;
+
+function findSpecialEntry(
+  rootReal: string,
+): { kind: "ok" } | { kind: "special"; rel: string } | { kind: "too_many" } {
+  let seen = 0;
+  const walk = (at: string, rel: string): ReturnType<typeof findSpecialEntry> => {
+    const dir = fs.opendirSync(at);
+    try {
+      for (let entry = dir.readSync(); entry !== null; entry = dir.readSync()) {
+        if (entry.name === "node_modules" || entry.name === ".git") continue;
+        seen += 1;
+        if (seen > MAX_VET_ENTRIES) return { kind: "too_many" };
+        const childRel = rel === "" ? entry.name : `${rel}/${entry.name}`;
+        if (entry.isSymbolicLink() || (!entry.isFile() && !entry.isDirectory())) {
+          return { kind: "special", rel: childRel };
+        }
+        if (entry.isDirectory()) {
+          const hit = walk(path.join(at, entry.name), childRel);
+          if (hit.kind !== "ok") return hit;
+        }
+      }
+      return { kind: "ok" };
+    } finally {
+      dir.closeSync();
+    }
+  };
+  return walk(rootReal, "");
+}
+
 /** Vets an installed or linked plugin package directory against PenguinHarness admission rules. */
 export function vetPluginDirectory(dir: string): PluginVetResult {
   let rootReal: string;
@@ -199,6 +229,22 @@ export function vetPluginDirectory(dir: string): PluginVetResult {
   }
   if (typeof manifest.name !== "string" || manifest.name.trim() === "") {
     return { ok: false, reason: "carries no valid package.json naming the package" };
+  }
+
+  let scan: ReturnType<typeof findSpecialEntry>;
+  try {
+    scan = findSpecialEntry(rootReal);
+  } catch (err) {
+    return {
+      ok: false,
+      reason: `cannot scan package files: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+  if (scan.kind === "too_many") {
+    return { ok: false, reason: `exceeds the ${MAX_VET_ENTRIES}-entry package scan limit` };
+  }
+  if (scan.kind === "special") {
+    return { ok: false, reason: `contains a symlink or special file (${scan.rel})` };
   }
 
   const ifacesRead = readConfinedFile(rootReal, path.join(rootReal, IFACES_FILE));

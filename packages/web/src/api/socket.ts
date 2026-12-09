@@ -86,6 +86,14 @@ interface PendingCall {
   resolve: (r: SocketCallResult) => void;
   reject: (err: Error) => void;
   deadline: ReturnType<typeof setTimeout>;
+  /** Refreshes `deadline` while transport chunks are actively arriving over a slow link. */
+  refreshDeadline: () => void;
+  /** Reassembly buffer when a large one-shot response arrives as non-resumable transport chunks. */
+  chunked?: {
+    status: number;
+    headers: Record<string, string>;
+    parts: string[];
+  };
 }
 
 /** A call made while the socket was not open: it waits for a handshake and is sent by it. */
@@ -465,7 +473,7 @@ export class ApiSocket {
       return;
     }
     const framesAtSend = this.#framesSeen;
-    const deadline = setTimeout(() => {
+    const onTimeout = () => {
       if (this.#calls.get(id)?.reject !== entry.reject) return;
       this.#calls.delete(id);
       const live = this.#state === "open" && this.#framesSeen > framesAtSend;
@@ -481,21 +489,26 @@ export class ApiSocket {
       // answers by dropping its forward.
       this.#cancel(id);
       entry.reject(new SocketTimeoutError(live));
-    }, ANSWER_TIMEOUT_MS);
-    this.#calls.set(id, {
+    };
+    const pending: PendingCall = {
       method,
       path,
       resolve: entry.resolve,
       reject: entry.reject,
-      deadline,
-    });
+      deadline: setTimeout(onTimeout, ANSWER_TIMEOUT_MS),
+      refreshDeadline: () => {
+        clearTimeout(pending.deadline);
+        pending.deadline = setTimeout(onTimeout, ANSWER_TIMEOUT_MS);
+      },
+    };
+    this.#calls.set(id, pending);
     try {
       this.#ws.send(text);
     } catch {
       // The frame never left: take the call back out and end it now, rather than wait out a
       // deadline for an answer that was never asked for. A socket that cannot send anything
       // is dead; closing it brings the ordinary reconnect for whatever else is waiting.
-      clearTimeout(deadline);
+      clearTimeout(pending.deadline);
       this.#calls.delete(id);
       console.warn(`[api-socket] ${method} ${path}: could not be sent; refusing it`);
       entry.reject(new Error("socket_closed"));
@@ -837,6 +850,38 @@ export class ApiSocket {
     }
     const pending = this.#calls.get(id);
     if (pending === undefined) return;
+    if ("chunk" in frame && typeof frame.chunk === "string") {
+      const state =
+        pending.chunked ??
+        (pending.chunked = {
+          status: (frame.status as number | undefined) ?? 200,
+          headers: (frame.headers as Record<string, string> | undefined) ?? {},
+          parts: [],
+        });
+      state.parts.push(frame.chunk);
+      if (frame.done !== true) {
+        pending.refreshDeadline();
+        return;
+      }
+      this.#calls.delete(id);
+      clearTimeout(pending.deadline);
+      const raw = state.parts.join("");
+      const contentType = state.headers["content-type"] ?? "";
+      let body: unknown = null;
+      if (raw !== "") {
+        if (contentType.includes("json")) {
+          try {
+            body = JSON.parse(raw);
+          } catch {
+            body = raw;
+          }
+        } else {
+          body = raw;
+        }
+      }
+      pending.resolve({ status: state.status, headers: state.headers, body });
+      return;
+    }
     this.#calls.delete(id);
     clearTimeout(pending.deadline);
     pending.resolve({

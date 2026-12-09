@@ -23,6 +23,7 @@
       "@prismshadow/penguin-library-http/host-ports": ["../http/src/host-ports.ts"],
       "@prismshadow/penguin-library-http/media-type": ["../http/src/media-type.ts"],
       "@prismshadow/penguin-library-http/plugin-ports": ["../http/src/plugin-ports.ts"],
+      "@prismshadow/penguin-library-http/static-files": ["../http/src/static-files.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-messaging/mask": ["../messaging/src/mask.ts"],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
