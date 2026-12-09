@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:513d6d1113b9 */}
+{/* en: sha256:23d048c755d1 */}
 
 <ComponentPreview
   name="code-block-demo"
@@ -299,11 +299,18 @@ const lines = useHighlightedCode(code, "json")
 
 | Token | 颜色 |
 | --- | --- |
-| `--code`、`--code-foreground` | 代码块的底色和普通文字 |
-| `--code-highlight`、`--code-number` | 高亮行、行号 |
-| `--code-keyword`、`--code-string`、`--code-comment` | 关键字、字符串、注释 |
-| `--code-tag`、`--code-constant` | 标签和类型、常量和数字 |
-| `--code-inserted`、`--code-deleted`、`--code-warning` | Diff 中新增和删除的行、警告 |
+| `--code` | 代码块的底色 |
+| `--code-foreground` | 普通文字 |
+| `--code-highlight` | 高亮行 |
+| `--code-number` | 行号 |
+| `--code-keyword` | 关键字 |
+| `--code-string` | 字符串 |
+| `--code-comment` | 注释 |
+| `--code-tag` | 标签和类型 |
+| `--code-constant` | 常量和数字 |
+| `--code-inserted` | Diff 中新增的行 |
+| `--code-deleted` | Diff 中删除的行 |
+| `--code-warning` | 警告 |
 
 在任意父元素上设置它们，就能改变代码颜色。要用你自己的 Shiki 实例做高亮，就把 `penguinCodeTheme` 传给它。按[安装](/docs/installation#packages-you-import-yourself)里的说明，安装和组件库相同版本的 `shiki`。
 

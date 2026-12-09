@@ -40,7 +40,9 @@ export function CodeView({
 
   // Each line is its own span, so a block of three lines or more can number them (app.css). A
   // ```text fence is prose or a prompt: it wraps instead of scrolling sideways, and is not numbered.
+  // A tree (├── └──) is the exception: wrapped, its branches lose their names, so it scrolls.
   const rows: React.ReactNode[] = lines ?? text.split("\n")
+  const wraps = lang === "text" && !/[├└]──/.test(text)
   const numbered = numberedProp ?? (lang !== "text" && rows.length > 2)
 
   return (
@@ -55,7 +57,7 @@ export function CodeView({
         </div>
       ) : null}
       <pre
-        className={cn("kit-code-plain", lang === "text" && "whitespace-pre-wrap")}
+        className={cn("kit-code-plain", wraps && "whitespace-pre-wrap")}
         tabIndex={0}
         data-language={lang}
         data-line-numbers={numbered || undefined}
