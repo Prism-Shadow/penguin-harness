@@ -11,11 +11,13 @@
 
 @custom-variant dark (&:is(.dark *));
 
-@theme inline {
-  --font-sans: var(--font-sans);
-  --font-heading: var(--font-heading);
-  --font-mono: var(--font-mono);
-
+/*
+ * Radius and elevation are emitted on :root whether or not a utility uses them (`static`), so
+ * hand-written CSS and inline styles can read var(--radius-lg) or var(--shadow-md); Tailwind
+ * otherwise drops theme variables that no class references. `inline` keeps the utilities
+ * reading --radius and the mode's shadow colours where they are used.
+ */
+@theme inline static {
   --radius-xs: calc(var(--radius) * 0.4);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -24,6 +26,19 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+
+  --shadow-xs: 0 1px 0 0 var(--shadow-hairline);
+  --shadow-sm: 0 0 0 1px var(--shadow-hairline), 0 1px 2px -1px var(--shadow-soft);
+  --shadow-md: 0 0 0 1px var(--shadow-hairline), 0 4px 12px -4px var(--shadow-soft),
+    0 2px 4px -2px var(--shadow-soft);
+  --shadow-lg: 0 0 0 1px var(--shadow-hairline), 0 16px 40px -12px var(--shadow-deep),
+    0 4px 10px -4px var(--shadow-soft);
+}
+
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-heading: var(--font-heading);
+  --font-mono: var(--font-mono);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -79,13 +94,6 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
-
-  --shadow-xs: 0 1px 0 0 var(--shadow-hairline);
-  --shadow-sm: 0 0 0 1px var(--shadow-hairline), 0 1px 2px -1px var(--shadow-soft);
-  --shadow-md: 0 0 0 1px var(--shadow-hairline), 0 4px 12px -4px var(--shadow-soft),
-    0 2px 4px -2px var(--shadow-soft);
-  --shadow-lg: 0 0 0 1px var(--shadow-hairline), 0 16px 40px -12px var(--shadow-deep),
-    0 4px 10px -4px var(--shadow-soft);
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
