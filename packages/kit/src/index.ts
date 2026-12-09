@@ -68,3 +68,5 @@ export * from "./components/toggle-group"
 export * from "./components/toggle"
 export * from "./components/tooltip"
 export * from "./components/trace"
+// actions & forms build-out
+export * from "./components/copy-button"

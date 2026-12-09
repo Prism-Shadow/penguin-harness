@@ -1968,4 +1968,11 @@
   .pk-tabs-trigger-ui-sdk {
     @apply group-data-[variant=default]/tabs-list:data-[selected]:shadow-sm group-data-[variant=line]/tabs-list:data-[selected]:shadow-none;
   }
+
+  /* actions & forms build-out */
+
+  /* MARK: Copy Button */
+  .pk-copy-button-icon {
+    @apply transition-[scale,opacity] duration-(--duration-state);
+  }
 }

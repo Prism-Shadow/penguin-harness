@@ -3,7 +3,7 @@
  * A page missing here still shows, under "Other", so a new component is never hidden.
  */
 export const componentGroups: { id: string; title: { en: string; zh: string }; slugs: string[] }[] = [
-  { id: "actions", title: { en: "Actions", zh: "操作" }, slugs: ["button", "button-group", "toggle", "toggle-group", "kbd"] },
+  { id: "actions", title: { en: "Actions", zh: "操作" }, slugs: ["button", "button-group", "toggle", "toggle-group", "copy-button", "kbd"] },
   {
     id: "forms",
     title: { en: "Forms", zh: "表单" },
