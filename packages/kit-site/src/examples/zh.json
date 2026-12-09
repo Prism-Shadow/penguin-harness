@@ -1118,7 +1118,7 @@
  "Like": "赞",
  "Limits": "限额",
  "Line 1, column 1": "第 1 行，第 1 列",
- "Line: the spring. Grey dots: the stops of its CSS linear() token. Blue: the CSS box, frame by frame.": "曲线：弹簧本身。灰点：对应 CSS linear() 变量的取样点。蓝点：CSS 方块逐帧的实际位置。",
+ "Line: the spring. Grey dots: the stops of its CSS linear() curve. Blue: the CSS box, frame by frame.": "曲线：弹簧本身。灰点：CSS linear() 曲线的取样点。蓝点：CSS 方块逐帧的实际位置。",
  "Link": "链接",
  "Linking and Navigating": "链接与导航",
  "Linking dependencies": "Linking dependencies",

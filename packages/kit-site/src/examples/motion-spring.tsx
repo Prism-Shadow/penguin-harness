@@ -114,7 +114,7 @@ export function MotionSpring() {
               ))}
             </svg>
             <figcaption className="text-muted-foreground text-xs">
-              Line: the spring. Grey dots: the stops of its CSS linear() token. Blue: the CSS box, frame by frame.
+              Line: the spring. Grey dots: the stops of its CSS linear() curve. Blue: the CSS box, frame by frame.
             </figcaption>
           </figure>
           <div className="flex flex-col gap-4 text-sm">
