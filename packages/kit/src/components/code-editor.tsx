@@ -165,13 +165,16 @@ function CodeEditor({
               ...(lineNumbers ? [gutter(), highlightActiveLineGutter()] : []),
               ...(wrap ? [EditorView.lineWrapping] : []),
               ...(placeholder ? [hint(placeholder)] : []),
+              // Read-only stays focusable (editable, but the state refuses changes): the reader can
+              // still move the caret, select and copy, and scroll an overflowing editor from the
+              // keyboard (WCAG 2.1.1). It does not raise a touch keyboard.
               EditorState.readOnly.of(readOnly),
-              EditorView.editable.of(!readOnly),
               EditorView.contentAttributes.of({
                 "aria-label": ariaLabel ?? t.codeEditor,
                 spellcheck: "false",
                 autocorrect: "off",
                 autocapitalize: "off",
+                ...(readOnly ? { "aria-readonly": "true", inputmode: "none" } : {}),
               }),
               keymap.of([
                 {

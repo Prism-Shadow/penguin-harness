@@ -3,6 +3,7 @@
 import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Dialog as FloatingPanelPrimitive } from "@base-ui/react/dialog"
+import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -195,9 +196,13 @@ function FloatingPanelDescription({ className, ...props }: FloatingPanelPrimitiv
 }
 
 /** The panel's content: takes the height between the header and the footer and scrolls. */
-function FloatingPanelBody({ className, ...props }: React.ComponentProps<"div">) {
+function FloatingPanelBody({ className, ref, ...props }: React.ComponentProps<"div">) {
+  // While its content overflows the body is a tab stop, so the keyboard can scroll it.
+  const scrollRef = useScrollFocusable<HTMLDivElement>(props.tabIndex)
+  const composedRef = useComposedRefs(scrollRef, ref)
   return (
     <div
+      ref={composedRef}
       data-slot="floating-panel-body"
       className={cn("pk-floating-panel-body min-h-0 flex-1 overflow-y-auto", className)}
       {...props}

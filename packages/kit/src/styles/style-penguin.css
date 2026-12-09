@@ -2870,7 +2870,7 @@
   }
 
   .pk-floating-panel-body {
-    @apply p-4;
+    @apply p-4 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-floating-panel-footer {
@@ -3807,7 +3807,7 @@
 
   /* MARK: Math Formula */
   .pk-math-formula-variant-block {
-    @apply py-1 text-center;
+    @apply rounded-sm py-1 text-center outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
 
     & :where(.katex-display) {
       @apply m-0;
