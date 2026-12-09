@@ -59,7 +59,7 @@
 .showcase-cover[data-kind="icon"] {
   background: color-mix(
     in oklab,
-    var(--showcase-cover-hue) 13%,
+    var(--showcase-cover-hue) 9%,
     var(
       --showcase-cover-field,
       var(--showcase-surface-muted, color-mix(in srgb, currentColor 5%, transparent))
@@ -72,7 +72,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 26cqw;
+  width: 30cqw;
   aspect-ratio: 1;
   overflow: hidden;
   border: var(--showcase-line-w, 1px) solid
