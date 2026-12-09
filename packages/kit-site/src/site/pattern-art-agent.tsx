@@ -1,0 +1,1439 @@
+import * as React from "react"
+import {
+  BotIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CircleCheckIcon,
+  CircleDashedIcon,
+  CircleSlashIcon,
+  CopyIcon,
+  DatabaseIcon,
+  FileDiffIcon,
+  FilePenIcon,
+  FileTextIcon,
+  GlobeIcon,
+  OctagonXIcon,
+  PencilIcon,
+  RefreshCcwIcon,
+  SearchIcon,
+  TestTubeIcon,
+  ThumbsDownIcon,
+  ThumbsUpIcon,
+  WrenchIcon,
+} from "lucide-react"
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Bubble,
+  BubbleContent,
+  Button,
+  Changes,
+  ChangesAction,
+  ChangesHeader,
+  ChangesItem,
+  ChangesItemIcon,
+  ChangesList,
+  ChangesPath,
+  ChangesStat,
+  ChangesTitle,
+  Citation,
+  CitationTrigger,
+  cn,
+  CodeBlock,
+  CodeBlockContent,
+  Compaction,
+  CompactionContent,
+  CompactionGroup,
+  CompactionItem,
+  CompactionTrigger,
+  Confirmation,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationRequest,
+  ConfirmationTitle,
+  Context,
+  ContextTrigger,
+  Input,
+  Message,
+  MessageContent,
+  MessageFooter,
+  Questionnaire,
+  QuestionnaireActions,
+  QuestionnaireChoice,
+  QuestionnaireChoiceDescription,
+  QuestionnaireChoices,
+  QuestionnaireDescription,
+  QuestionnaireInput,
+  QuestionnaireItem,
+  QuestionnaireSkip,
+  QuestionnaireSubmit,
+  QuestionnaireTitle,
+  Reasoning,
+  ReasoningContent,
+  ReasoningTrigger,
+  rollupSubagentStatus,
+  Segmented,
+  SegmentedItem,
+  Separator,
+  SubagentChipAvatar,
+  SubagentChipName,
+  SubagentChipTag,
+  SubagentTree,
+  SubagentTreeItem,
+  SubagentTreeMeta,
+  SubagentTreeRow,
+  Textarea,
+  Tool,
+  ToolContent,
+  ToolDescription,
+  ToolHeader,
+  ToolOutput,
+  ToolTitle,
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+  TreeGroup,
+} from "@prismshadow/penguin-kit"
+
+import { Pin } from "./pattern-art"
+import { usePrefs } from "./prefs"
+
+/**
+ * The pictures of the agent pattern pages: context window, sub-agents, tool results, reasoning,
+ * citations, verification, asking the user and feedback. Built from kit components, fully drawn at
+ * load, in both languages (see pattern-art.tsx).
+ */
+
+const useT = () => {
+  const { lang } = usePrefs()
+  return React.useCallback((en: string, zh: string) => (lang === "zh" ? zh : en), [lang]) as (en: string, zh: string) => string
+}
+
+const mono = "font-mono"
+// A dialog's picture: the ring alone, the scrim does the separating; the scrim darkens past the
+// overlay token at this size (DESIGN.md §Elevation, scaled-down pictures).
+const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 ring-1"
+const scrim = "bg-black/25 dark:bg-black/65 absolute inset-0"
+
+/** A short placeholder line, as in pattern-art.tsx. */
+function Line({ className }: { className?: string }) {
+  return <span aria-hidden="true" className={cn("bg-muted-foreground/15 dark:bg-muted-foreground/30 block h-1.5 rounded-full", className)} />
+}
+
+/** A stage with a state switcher: every state in one grid cell, centred in the height of the
+ *  tallest, so a switch moves nothing on the page (DESIGN.md §Density and spacing). */
+function Switcher<T extends string>({
+  label,
+  states,
+  render,
+  className,
+}: {
+  label: string
+  states: { id: T; label: string }[]
+  render: (id: T) => React.ReactNode
+  className?: string
+}) {
+  const [state, setState] = React.useState<T>(states[0].id)
+  return (
+    <div className="flex w-full flex-col items-center gap-6 self-start">
+      <Segmented size="sm" value={state} onValueChange={(v) => setState(v as T)} aria-label={label} className="max-w-full overflow-x-auto">
+        {states.map((s) => (
+          <SegmentedItem key={s.id} value={s.id} className="shrink-0 whitespace-nowrap">
+            {s.label}
+          </SegmentedItem>
+        ))}
+      </Segmented>
+      <div className={cn("grid w-full max-w-md", className)}>
+        {states.map((s) => (
+          <div
+            key={s.id}
+            className={cn("col-start-1 row-start-1 flex flex-col justify-center gap-3", s.id !== state && "invisible")}
+            inert={s.id !== state}
+            aria-hidden={s.id !== state || undefined}
+          >
+            {render(s.id)}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** The composer's footer row: the model, and the context meter at its end. */
+function ComposerStrip({ used, children }: { used: number; children?: React.ReactNode }) {
+  const t = useT()
+  return (
+    <div className="bg-card flex w-full flex-col gap-2 rounded-xl border px-3 py-2.5 text-sm">
+      <span className="text-muted-foreground">{t("Ask for a change…", "描述要做的修改…")}</span>
+      <div className="flex items-center gap-2">
+        <span className="text-muted-foreground min-w-0 flex-1 truncate text-xs">Claude Opus 5.5</span>
+        {children}
+        <Context usedTokens={used} maxTokens={200_000}>
+          <ContextTrigger tabIndex={-1} />
+        </Context>
+      </div>
+    </div>
+  )
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Context window                                                                                */
+/* -------------------------------------------------------------------------------------------- */
+
+function CompactionGroups({ pinRules = true, pins = false }: { pinRules?: boolean; pins?: boolean }) {
+  const t = useT()
+  return (
+    <CompactionContent>
+      <CompactionGroup kind="pinned" className="relative">
+        {pins ? <Pin n={2} className="top-0 -left-[4.25rem]" /> : null}
+        {pinRules ? (
+          <CompactionItem value={1_200}>
+            <code className={mono}>AGENTS.md</code>
+          </CompactionItem>
+        ) : null}
+        <CompactionItem value={2_800}>
+          <code className={mono}>src/auth/session.ts</code>
+        </CompactionItem>
+      </CompactionGroup>
+      <CompactionGroup kind="summarized">
+        {pinRules ? null : (
+          <CompactionItem value={1_200}>
+            <code className={mono}>AGENTS.md</code>
+          </CompactionItem>
+        )}
+        <CompactionItem value={61_000}>{t("The first 40 turns", "前 40 轮对话")}</CompactionItem>
+      </CompactionGroup>
+      <CompactionGroup kind="dropped" className="relative">
+        {pins ? <Pin n={3} className="top-0 -left-[4.25rem]" /> : null}
+        <CompactionItem value={96_000}>
+          <code className={mono}>npm test</code>
+          {t(" output, 3 runs", " 的输出，共 3 次")}
+        </CompactionItem>
+        <CompactionItem value={18_000}>
+          <code className={mono}>pnpm-lock.yaml</code>
+        </CompactionItem>
+      </CompactionGroup>
+    </CompactionContent>
+  )
+}
+
+type ContextState = "filling" | "compacting" | "compacted"
+
+function ContextHero() {
+  const t = useT()
+  return (
+    <Switcher<ContextState>
+      label={t("State", "状态")}
+      states={[
+        { id: "filling", label: t("Filling", "将满") },
+        { id: "compacting", label: t("Compacting", "压缩中") },
+        { id: "compacted", label: t("Compacted", "已压缩") },
+      ]}
+      render={(id) => (
+        <>
+          {id === "filling" ? (
+            <Trace>
+              <Tool state="output-available">
+                <ToolHeader>
+                  <ToolTitle>
+                    {t("Ran", "运行了")} <code className={mono}>npm test</code>
+                  </ToolTitle>
+                  <ToolDescription>{t("2 failed", "2 个失败")}</ToolDescription>
+                </ToolHeader>
+              </Tool>
+              <p className="text-sm">{t("Two tests still fail. I’ll read the token refresh code next.", "还有两个测试失败，接下来我看 Token 刷新的代码。")}</p>
+            </Trace>
+          ) : id === "compacting" ? (
+            <Trace>
+              <Compaction status="running" before={190_400}>
+                <CompactionTrigger />
+              </Compaction>
+            </Trace>
+          ) : (
+            <Trace>
+              <Compaction before={190_400} after={23_900} defaultOpen>
+                <CompactionTrigger />
+                <CompactionGroups />
+              </Compaction>
+            </Trace>
+          )}
+          <ComposerStrip used={id === "filling" ? 171_000 : id === "compacting" ? 190_400 : 23_900}>
+            {id === "filling" ? (
+              <span className="text-muted-foreground text-xs break-keep">{t("Compacts at 95%", "达到 95% 时压缩")}</span>
+            ) : null}
+          </ComposerStrip>
+        </>
+      )}
+    />
+  )
+}
+
+const contextArt: Record<string, () => React.ReactNode> = {
+  "context-meter-warns": function ContextMeterWarns() {
+    const t = useT()
+    return (
+      <ComposerStrip used={171_000}>
+        <span className="text-muted-foreground text-xs break-keep">{t("Compacts at 95%", "达到 95% 时压缩")}</span>
+      </ComposerStrip>
+    )
+  },
+  "context-limit-error": function ContextLimitError() {
+    const t = useT()
+    return (
+      <div className="flex w-full flex-col gap-3">
+        <Alert variant="destructive">
+          <OctagonXIcon />
+          <AlertTitle>{t("Context limit reached", "已达到上下文上限")}</AlertTitle>
+          <AlertDescription>{t("Start a new session to continue.", "请新建会话后继续。")}</AlertDescription>
+        </Alert>
+        <div className="bg-card flex w-full flex-col gap-2 rounded-xl border px-3 py-2.5 text-sm">
+          <span className="text-muted-foreground">{t("Ask for a change…", "描述要做的修改…")}</span>
+          <span className="text-muted-foreground text-xs">Claude Opus 5.5</span>
+        </div>
+      </div>
+    )
+  },
+  "context-compaction-listed": function ContextCompactionListed() {
+    return (
+      <Trace className="w-full">
+        <Compaction before={190_400} after={23_900} defaultOpen>
+          <CompactionTrigger />
+          <CompactionGroups />
+        </Compaction>
+      </Trace>
+    )
+  },
+  "context-compaction-silent": function ContextCompactionSilent() {
+    const t = useT()
+    return (
+      <div className="text-muted-foreground flex w-full items-center gap-3 text-sm">
+        <Separator className="flex-1" />
+        <span className="shrink-0">{t("Context compacted", "上下文已压缩")}</span>
+        <Separator className="flex-1" />
+      </div>
+    )
+  },
+  "context-pinned": function ContextPinned() {
+    const t = useT()
+    return (
+      <Trace className="w-full">
+        <Compaction before={190_400} after={23_900} defaultOpen>
+          <CompactionTrigger />
+          <CompactionContent>
+            <CompactionGroup kind="pinned">
+              <CompactionItem value={1_200}>
+                <code className={mono}>AGENTS.md</code>
+              </CompactionItem>
+            </CompactionGroup>
+          </CompactionContent>
+        </Compaction>
+        <Tool state="output-available">
+          <ToolHeader>
+            <ToolTitle>
+              {t("Ran", "运行了")} <code className={mono}>pnpm test</code>
+            </ToolTitle>
+          </ToolHeader>
+        </Tool>
+      </Trace>
+    )
+  },
+  "context-rules-summarized": function ContextRulesSummarized() {
+    const t = useT()
+    return (
+      <Trace className="w-full">
+        <Compaction before={190_400} after={23_900} defaultOpen>
+          <CompactionTrigger />
+          <CompactionContent>
+            <CompactionGroup kind="summarized">
+              <CompactionItem value={1_200}>
+                <code className={mono}>AGENTS.md</code>
+              </CompactionItem>
+            </CompactionGroup>
+          </CompactionContent>
+        </Compaction>
+        <Tool state="output-error">
+          <ToolHeader>
+            <ToolTitle>
+              {t("Ran", "运行了")} <code className={mono}>npm test</code>
+            </ToolTitle>
+          </ToolHeader>
+        </Tool>
+      </Trace>
+    )
+  },
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Sub-agents                                                                                    */
+/* -------------------------------------------------------------------------------------------- */
+
+const dropCommand = "psql -c \"DROP TABLE sessions_old\""
+
+function AgentTree({
+  fixerStatus = rollupSubagentStatus(["running", "waiting"]),
+  costs = true,
+  pins = false,
+}: {
+  fixerStatus?: React.ComponentProps<typeof SubagentTreeItem>["status"]
+  costs?: boolean
+  pins?: boolean
+}) {
+  const t = useT()
+  const cost = (v: string, pin?: boolean) =>
+    costs ? (
+      <SubagentTreeMeta className="relative">
+        {v}
+        {pin ? <Pin n={3} className="top-1/2 -right-14 -translate-y-1/2" /> : null}
+      </SubagentTreeMeta>
+    ) : null
+  return (
+    <SubagentTree defaultExpanded={["lead"]} defaultValue="lead" className="w-full" tabIndex={-1}>
+      <SubagentTreeItem value="lead" status={rollupSubagentStatus(["done", fixerStatus ?? "done"])}>
+        <SubagentTreeRow className="relative">
+          {pins ? <Pin n={1} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
+          <SubagentChipAvatar>
+            <BotIcon />
+          </SubagentChipAvatar>
+          <SubagentChipName>{t("Lead", "主 Agent")}</SubagentChipName>
+          {cost("$0.20")}
+        </SubagentTreeRow>
+        <TreeGroup>
+          <SubagentTreeItem value="researcher" status="done">
+            <SubagentTreeRow>
+              <SubagentChipAvatar>
+                <SearchIcon />
+              </SubagentChipAvatar>
+              <SubagentChipName>{t("Researcher", "研究员")}</SubagentChipName>
+              <SubagentChipTag>a3f9</SubagentChipTag>
+              {cost("$0.31")}
+            </SubagentTreeRow>
+          </SubagentTreeItem>
+          <SubagentTreeItem value="fixer" status={fixerStatus}>
+            <SubagentTreeRow className="relative">
+              {pins ? <Pin n={2} className="top-1/2 -left-8 -translate-y-1/2" /> : null}
+              <SubagentChipAvatar>
+                <WrenchIcon />
+              </SubagentChipAvatar>
+              <SubagentChipName>{t("Fixer", "修复者")}</SubagentChipName>
+              <SubagentChipTag>7c21</SubagentChipTag>
+              {cost("$0.98", pins)}
+            </SubagentTreeRow>
+            <TreeGroup>
+              <SubagentTreeItem value="migrator" status="waiting">
+                <SubagentTreeRow>
+                  <SubagentChipName>{t("Migrator", "迁移者")}</SubagentChipName>
+                </SubagentTreeRow>
+              </SubagentTreeItem>
+            </TreeGroup>
+          </SubagentTreeItem>
+          <SubagentTreeItem value="tests" status="running">
+            <SubagentTreeRow>
+              <SubagentChipAvatar>
+                <TestTubeIcon />
+              </SubagentChipAvatar>
+              <SubagentChipName>{t("Test runner", "测试执行者")}</SubagentChipName>
+              <SubagentChipTag>e04b</SubagentChipTag>
+              {cost("$0.15")}
+            </SubagentTreeRow>
+          </SubagentTreeItem>
+        </TreeGroup>
+      </SubagentTreeItem>
+    </SubagentTree>
+  )
+}
+
+/** The approval a sub-agent sends up, named after the agent that asks. */
+function SubagentApproval({ named = true, pin = false }: { named?: boolean; pin?: boolean }) {
+  const t = useT()
+  return (
+    <Confirmation state="approval-requested" className="relative">
+      {pin ? <Pin n={4} className="top-3.5 -left-8" /> : null}
+      <ConfirmationTitle>
+        {named ? (
+          <span className="inline-flex flex-wrap items-center gap-x-1.5">
+            {t("Allow", "允许")}
+            <span className="inline-flex items-center gap-1">
+              <SubagentChipAvatar className="bg-muted">
+                <DatabaseIcon />
+              </SubagentChipAvatar>
+              <span className="font-medium">{t("Migrator", "迁移者")}</span>
+            </span>
+            {t("to run this command?", "运行这条命令吗？")}
+          </span>
+        ) : (
+          t("Allow the agent to run this command?", "允许 Agent 运行这条命令吗？")
+        )}
+      </ConfirmationTitle>
+      <ConfirmationRequest>
+        <CodeBlock size="sm">
+          <CodeBlockContent wrap>{dropCommand}</CodeBlockContent>
+        </CodeBlock>
+      </ConfirmationRequest>
+      <ConfirmationActions>
+        <ConfirmationAction decision="deny">{t("Deny", "拒绝")}</ConfirmationAction>
+        <ConfirmationAction decision="allow">{t("Allow once", "仅本次允许")}</ConfirmationAction>
+      </ConfirmationActions>
+    </Confirmation>
+  )
+}
+
+function SubagentsHero() {
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4 pl-8 sm:pl-0">
+      <div className="bg-card ring-foreground/10 rounded-xl p-2 ring-1">
+        <AgentTree pins />
+      </div>
+      <SubagentApproval pin />
+    </div>
+  )
+}
+
+const subagentArt: Record<string, () => React.ReactNode> = {
+  "subagent-rollup": () => (
+    <div className="bg-card ring-foreground/10 w-full rounded-xl p-2 ring-1">
+      <AgentTree costs={false} />
+    </div>
+  ),
+  "subagent-rollup-hidden": () => (
+    <div className="bg-card ring-foreground/10 w-full rounded-xl p-2 ring-1">
+      <AgentTree costs={false} fixerStatus="running" />
+    </div>
+  ),
+  "subagent-approval-named": () => <SubagentApproval />,
+  "subagent-approval-anonymous": () => <SubagentApproval named={false} />,
+  "subagent-cost-per-row": () => (
+    <div className="bg-card ring-foreground/10 w-full rounded-xl p-2 ring-1">
+      <AgentTree />
+    </div>
+  ),
+  "subagent-cost-total": function SubagentCostTotal() {
+    const t = useT()
+    return (
+      <div className="bg-card ring-foreground/10 flex w-full flex-col rounded-xl p-2 ring-1">
+        <AgentTree costs={false} />
+        <span className="text-muted-foreground mt-1 flex justify-between border-t px-2 pt-2 text-xs">
+          <span>{t("Total", "合计")}</span>
+          <span className="tabular-nums">$1.64</span>
+        </span>
+      </div>
+    )
+  },
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Tool results                                                                                  */
+/* -------------------------------------------------------------------------------------------- */
+
+const testFailure = "FAIL src/auth/session.test.ts\n  ✕ refreshes an expired token (31 ms)\n    Expected: 200\n    Received: 401"
+
+function ReadGroup({ open = false }: { open?: boolean }) {
+  const t = useT()
+  const files = ["src/auth/session.ts", "src/auth/token.ts", "src/auth/refresh.ts", "src/auth/index.ts", "src/server.ts", "package.json"]
+  return (
+    <TraceCollapsible defaultOpen={open}>
+      <TraceCollapsibleTrigger tabIndex={-1}>
+        <TraceLine>
+          <TraceIcon>
+            <FileTextIcon />
+          </TraceIcon>
+          <TraceTitle>{t("Read 6 files", "读取了 6 个文件")}</TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
+        <Trace>
+          {files.map((f) => (
+            <TraceLine key={f}>
+              <TraceTitle>
+                <code className={mono}>{f}</code>
+              </TraceTitle>
+            </TraceLine>
+          ))}
+        </Trace>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  )
+}
+
+function FailedTests({ open = true }: { open?: boolean }) {
+  const t = useT()
+  return (
+    <Tool state="output-error" defaultOpen={open}>
+      <ToolHeader>
+        <ToolTitle>
+          {t("Ran", "运行了")} <code className={mono}>npm test</code>
+        </ToolTitle>
+        <ToolDescription>{t("1 failed", "1 个失败")}</ToolDescription>
+      </ToolHeader>
+      <ToolContent>
+        <ToolOutput output={testFailure} />
+      </ToolContent>
+    </Tool>
+  )
+}
+
+function EditedFiles() {
+  const t = useT()
+  return (
+    <Changes className="w-full">
+      <ChangesHeader>
+        <FileDiffIcon />
+        <ChangesTitle>{t("2 files changed", "改动了 2 个文件")}</ChangesTitle>
+        <ChangesAction>
+          <Button variant="ghost" size="xs" tabIndex={-1}>
+            {t("Review", "审查")}
+          </Button>
+        </ChangesAction>
+      </ChangesHeader>
+      <ChangesList>
+        {[
+          { path: "src/auth/refresh.ts", a: 12, d: 3 },
+          { path: "src/auth/session.test.ts", a: 4, d: 0 },
+        ].map((f) => (
+          <ChangesItem key={f.path}>
+            <ChangesItemIcon>
+              <FilePenIcon />
+            </ChangesItemIcon>
+            <ChangesPath path={f.path} />
+            <ChangesStat additions={f.a} deletions={f.d} />
+          </ChangesItem>
+        ))}
+      </ChangesList>
+    </Changes>
+  )
+}
+
+function ToolResultsHero() {
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4 pl-8 sm:pl-0">
+      <Trace>
+        <div className="relative">
+          <Pin n={1} className="top-0 -left-8" />
+          <ReadGroup />
+        </div>
+        <div className="relative">
+          <Pin n={2} className="top-0 -left-8" />
+          <FailedTests />
+        </div>
+      </Trace>
+      <div className="relative">
+        <Pin n={3} className="top-2.5 -left-8" />
+        <EditedFiles />
+      </div>
+    </div>
+  )
+}
+
+const toolArt: Record<string, () => React.ReactNode> = {
+  "tool-reads-folded": function ToolReadsFolded() {
+    const t = useT()
+    return (
+      <Trace className="w-full">
+        <ReadGroup />
+        <p className="text-sm">{t("The refresh token is never rotated.", "刷新令牌从未轮换。")}</p>
+      </Trace>
+    )
+  },
+  "tool-reads-expanded": function ToolReadsExpanded() {
+    const t = useT()
+    const files = [
+      ["src/auth/session.ts", "export function getSession(req) {"],
+      ["src/auth/token.ts", "export const TTL = 15 * 60"],
+      ["src/auth/refresh.ts", "export async function refresh() {"],
+    ]
+    return (
+      <Trace className="w-full">
+        {files.map(([f, line]) => (
+          <Tool key={f} state="output-available" defaultOpen>
+            <ToolHeader>
+              <ToolTitle>
+                {t("Read", "读取了")} <code className={mono}>{f}</code>
+              </ToolTitle>
+            </ToolHeader>
+            <ToolContent>
+              <ToolOutput output={line} />
+            </ToolContent>
+          </Tool>
+        ))}
+      </Trace>
+    )
+  },
+  "tool-failure-open": () => (
+    <Trace className="w-full">
+      <FailedTests />
+    </Trace>
+  ),
+  "tool-failure-closed": function ToolFailureClosed() {
+    const t = useT()
+    return (
+      <Trace className="w-full">
+        <ReadGroup />
+        <Tool state="output-available">
+          <ToolHeader>
+            <ToolTitle>
+              {t("Ran", "运行了")} <code className={mono}>tsc --noEmit</code>
+            </ToolTitle>
+          </ToolHeader>
+        </Tool>
+        <FailedTests open={false} />
+      </Trace>
+    )
+  },
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Reasoning                                                                                     */
+/* -------------------------------------------------------------------------------------------- */
+
+function useThinking() {
+  const t = useT()
+  return t(
+    "The test expects 200 after the token expires, so the refresh should run first. The middleware checks the expiry before it refreshes, so an expired token is rejected before it can be renewed.",
+    "测试要求 Token 过期后仍返回 200，所以应该先刷新。中间件在刷新之前就检查了过期时间，所以过期的 Token 还没来得及续期就被拒绝了。"
+  )
+}
+
+function useAnswer() {
+  const t = useT()
+  return t(
+    "The middleware rejects an expired token before it tries to refresh it. Move the refresh above the expiry check.",
+    "中间件在尝试刷新之前就拒绝了过期的 Token。把刷新移到过期检查之前即可。"
+  )
+}
+
+type ReasoningState = "thinking" | "answered" | "opened" | "hidden"
+
+function ReasoningHero() {
+  const t = useT()
+  const thinking = useThinking()
+  const answer = useAnswer()
+  return (
+    <Switcher<ReasoningState>
+      label={t("State", "状态")}
+      states={[
+        { id: "thinking", label: t("Thinking", "思考中") },
+        { id: "answered", label: t("Answered", "已回答") },
+        { id: "opened", label: t("Opened", "已展开") },
+        { id: "hidden", label: t("Hidden", "不可见") },
+      ]}
+      render={(id) =>
+        id === "thinking" ? (
+          <Reasoning isStreaming open>
+            <ReasoningTrigger tabIndex={-1} />
+            <ReasoningContent>{thinking.slice(0, Math.round(thinking.length * 0.55))}</ReasoningContent>
+          </Reasoning>
+        ) : id === "hidden" ? (
+          <>
+            <Reasoning duration={12} open>
+              <ReasoningTrigger tabIndex={-1} />
+              <ReasoningContent>
+                {t("This model doesn’t share its thinking. It thought for 12s before answering.", "这个模型不公开思考内容，它在回答前思考了 12 秒。")}
+              </ReasoningContent>
+            </Reasoning>
+            <p className="text-sm text-pretty">{answer}</p>
+          </>
+        ) : (
+          <>
+            <Reasoning duration={12} open={id === "opened"}>
+              <ReasoningTrigger tabIndex={-1} />
+              <ReasoningContent>{thinking}</ReasoningContent>
+            </Reasoning>
+            <p className="text-sm text-pretty">{answer}</p>
+          </>
+        )
+      }
+    />
+  )
+}
+
+const reasoningArt: Record<string, () => React.ReactNode> = {
+  "reasoning-folded": function ReasoningFolded() {
+    const thinking = useThinking()
+    const answer = useAnswer()
+    return (
+      <div className="flex w-full flex-col gap-3">
+        <Reasoning duration={12} open={false}>
+          <ReasoningTrigger tabIndex={-1} />
+          <ReasoningContent>{thinking}</ReasoningContent>
+        </Reasoning>
+        <p className="text-sm text-pretty">{answer}</p>
+      </div>
+    )
+  },
+  "reasoning-wall": function ReasoningWall() {
+    const thinking = useThinking()
+    const answer = useAnswer()
+    return (
+      <div className="relative flex max-h-56 w-full flex-col gap-3 overflow-hidden">
+        <Reasoning duration={12} open>
+          <ReasoningTrigger tabIndex={-1} />
+          <ReasoningContent>{`${thinking}\n\n${thinking}`}</ReasoningContent>
+        </Reasoning>
+        <p className="text-sm text-pretty">{answer}</p>
+      </div>
+    )
+  },
+  "reasoning-hidden-said": function ReasoningHiddenSaid() {
+    const t = useT()
+    return (
+      <Reasoning duration={12} open className="w-full">
+        <ReasoningTrigger tabIndex={-1} />
+        <ReasoningContent>
+          {t("This model doesn’t share its thinking. It thought for 12s before answering.", "这个模型不公开思考内容，它在回答前思考了 12 秒。")}
+        </ReasoningContent>
+      </Reasoning>
+    )
+  },
+  "reasoning-hidden-empty": () => (
+    <Reasoning duration={12} open className="w-full">
+      <ReasoningTrigger tabIndex={-1} />
+      <ReasoningContent>{" "}</ReasoningContent>
+    </Reasoning>
+  ),
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Citations                                                                                     */
+/* -------------------------------------------------------------------------------------------- */
+
+function Marker({ n }: { n: number }) {
+  return (
+    <Citation index={n}>
+      <CitationTrigger tabIndex={-1} />
+    </Citation>
+  )
+}
+
+function CitedAnswer({ markers = true, pin = false }: { markers?: boolean; pin?: boolean }) {
+  const t = useT()
+  return (
+    <p className="relative text-sm leading-6 text-pretty">
+      {pin ? <Pin n={1} className="top-0.5 -left-8" /> : null}
+      {t("A session expires after 15 minutes", "会话在 15 分钟后过期")}
+      {markers ? <Marker n={1} /> : null}
+      {t(", but the docs still say an hour", "，但文档里写的仍是一小时")}
+      {markers ? <Marker n={2} /> : null}
+      {t(".", "。")}
+    </p>
+  )
+}
+
+function SourceList({ pins = false }: { pins?: boolean }) {
+  const t = useT()
+  return (
+    <TraceCollapsible defaultOpen>
+      <TraceCollapsibleTrigger tabIndex={-1}>
+        <TraceLine>
+          <TraceIcon>
+            <GlobeIcon />
+          </TraceIcon>
+          <TraceTitle>{t("2 sources", "2 个来源")}</TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>
+        <ol className="flex flex-col gap-2 text-sm">
+          <li className="relative flex min-w-0 items-center gap-2">
+            <Marker n={1} />
+            <FileTextIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+            <code className={cn(mono, "min-w-0 text-[13px] break-all")}>src/auth/token.ts:12</code>
+            {pins ? <Pin n={2} className="static shrink-0" /> : null}
+          </li>
+          <li className="relative flex min-w-0 items-center gap-2">
+            <Marker n={2} />
+            <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
+            <span className="min-w-0">
+              {t("Sessions and tokens", "会话与 Token")}
+              <span className="text-muted-foreground"> · docs.acme.dev</span>
+            </span>
+            {pins ? <Pin n={3} className="static shrink-0" /> : null}
+          </li>
+        </ol>
+      </TraceCollapsibleContent>
+    </TraceCollapsible>
+  )
+}
+
+function CitationsHero() {
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4 pl-8 sm:pl-0">
+      <CitedAnswer pin />
+      <div className="relative">
+        <Pin n={4} className="top-0 -left-8" />
+        <SourceList pins />
+      </div>
+    </div>
+  )
+}
+
+const citationArt: Record<string, () => React.ReactNode> = {
+  "citation-file-line": function CitationFileLine() {
+    const t = useT()
+    return (
+      <p className="w-full text-sm leading-6 text-pretty">
+        {t("The token lives for 15 minutes, set in ", "Token 的有效期是 15 分钟，在 ")}
+        <code className={mono}>src/auth/token.ts:12</code>
+        {t(".", " 里设置。")}
+      </p>
+    )
+  },
+  "citation-vague": function CitationVague() {
+    const t = useT()
+    return (
+      <p className="w-full text-sm leading-6 text-pretty">
+        {t("The token lives for 15 minutes, set in the auth module.", "Token 的有效期是 15 分钟，在认证模块里设置。")}
+      </p>
+    )
+  },
+  "citation-inline": () => (
+    <div className="flex w-full flex-col gap-3">
+      <CitedAnswer />
+      <SourceList />
+    </div>
+  ),
+  "citation-list-only": () => (
+    <div className="flex w-full flex-col gap-3">
+      <CitedAnswer markers={false} />
+      <SourceList />
+    </div>
+  ),
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Verification                                                                                  */
+/* -------------------------------------------------------------------------------------------- */
+
+function CheckGroup({ title, children, pin }: { title: string; children: React.ReactNode; pin?: number }) {
+  return (
+    <section className="relative flex flex-col gap-1.5">
+      {pin ? <Pin n={pin} className="top-0 -left-8" /> : null}
+      <span className="text-xs font-medium">{title}</span>
+      <Trace className="gap-1.5">{children}</Trace>
+    </section>
+  )
+}
+
+function Check({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <TraceLine className="items-start text-pretty [&_[data-slot=trace-icon]]:mt-0.5">
+      <TraceIcon>{icon}</TraceIcon>
+      <TraceTitle className="whitespace-normal">{children}</TraceTitle>
+    </TraceLine>
+  )
+}
+
+function Verified() {
+  const t = useT()
+  return (
+    <>
+      <Check icon={<CircleCheckIcon className="text-success" />}>
+        {t("Ran", "运行了")} <code className={mono}>npm test</code>
+        {t(": 24 passed", "：24 个通过")}
+      </Check>
+      <Check icon={<CircleCheckIcon className="text-success" />}>
+        {t("Ran", "运行了")} <code className={mono}>tsc --noEmit</code>
+        {t(": no errors", "：没有错误")}
+      </Check>
+    </>
+  )
+}
+
+function VerificationSummary({ pins = false, skipped = true }: { pins?: boolean; skipped?: boolean }) {
+  const t = useT()
+  return (
+    <div className="flex w-full flex-col gap-4">
+      <p className="text-sm text-pretty">{t("Expired tokens now refresh before the check.", "过期的 Token 现在会先刷新再检查。")}</p>
+      <CheckGroup title={t("Verified", "已验证")} pin={pins ? 1 : undefined}>
+        <Verified />
+      </CheckGroup>
+      <CheckGroup title={t("Assumed", "假设")} pin={pins ? 2 : undefined}>
+        <Check icon={<CircleDashedIcon />}>
+          {t("Sessions are stored in Redis in production, per ", "生产环境用 Redis 存会话，依据 ")}
+          <code className={mono}>.env.example</code>
+        </Check>
+      </CheckGroup>
+      {skipped ? (
+        <CheckGroup title={t("Skipped", "已跳过")} pin={pins ? 3 : undefined}>
+          <Check icon={<CircleSlashIcon />}>{t("The end-to-end tests: no browser on this machine", "端到端测试：这台机器上没有浏览器")}</Check>
+        </CheckGroup>
+      ) : null}
+    </div>
+  )
+}
+
+function VerificationHero() {
+  const t = useT()
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4 pl-8 sm:pl-0">
+      <VerificationSummary pins />
+      <div className="relative flex">
+        <Pin n={4} className="top-1/2 -left-8 -translate-y-1/2" />
+        <Button variant="outline" size="sm" tabIndex={-1} className="rounded-full px-3 text-sm">
+          {t("Run the end-to-end tests", "运行端到端测试")}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+const verificationArt: Record<string, () => React.ReactNode> = {
+  "verify-evidence": function VerifyEvidence() {
+    const t = useT()
+    return (
+      <div className="flex w-full flex-col gap-3">
+        <p className="text-sm">{t("Expired tokens now refresh before the check.", "过期的 Token 现在会先刷新再检查。")}</p>
+        <CheckGroup title={t("Verified", "已验证")}>
+          <Verified />
+        </CheckGroup>
+      </div>
+    )
+  },
+  "verify-claim": function VerifyClaim() {
+    const t = useT()
+    return (
+      <p className="w-full text-sm text-pretty">
+        {t("Expired tokens now refresh before the check. I’ve verified that everything works.", "过期的 Token 现在会先刷新再检查。我已经验证过，一切正常。")}
+      </p>
+    )
+  },
+  "verify-skipped-listed": () => <VerificationSummary />,
+  "verify-skipped-silent": () => <VerificationSummary skipped={false} />,
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Asking the user                                                                               */
+/* -------------------------------------------------------------------------------------------- */
+
+const questionItems = [{ name: "database" }] as const
+
+/** The question as it sits in the conversation: a Questionnaire of one item. */
+function Question({ pins = false, className }: { pins?: boolean; className?: string }) {
+  const t = useT()
+  return (
+    <Questionnaire
+      items={questionItems}
+      defaultItem="database"
+      shortcuts="numbers"
+      className={cn("bg-card ring-foreground/10 relative rounded-xl p-4 ring-1", className)}
+    >
+      <QuestionnaireItem name="database" className="relative">
+        <QuestionnaireTitle>{t("Which database should the migration run on?", "迁移要在哪个数据库上运行？")}</QuestionnaireTitle>
+        <QuestionnaireDescription className="relative">
+          {pins ? <Pin n={1} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
+          <code className={mono}>DATABASE_URL</code>
+          {t(" isn’t set, so I can’t tell.", " 没有设置，我无法判断。")}
+        </QuestionnaireDescription>
+        <QuestionnaireChoices className="relative">
+          {pins ? <Pin n={2} className="top-3 -left-12" /> : null}
+          <QuestionnaireChoice value="postgres" defaultChecked>
+            Postgres
+            <QuestionnaireChoiceDescription>{t("As in docker-compose.yml", "与 docker-compose.yml 一致")}</QuestionnaireChoiceDescription>
+          </QuestionnaireChoice>
+          <QuestionnaireChoice value="sqlite">
+            SQLite
+            <QuestionnaireChoiceDescription>{t("Only for local runs", "仅限本地运行")}</QuestionnaireChoiceDescription>
+          </QuestionnaireChoice>
+          <span className="relative">
+            {pins ? <Pin n={3} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
+            <QuestionnaireInput aria-label={t("Another database", "其他数据库")} placeholder={t("Something else…", "其他…")} />
+          </span>
+        </QuestionnaireChoices>
+      </QuestionnaireItem>
+      <QuestionnaireActions className="items-center">
+        {pins ? <Pin n={4} className="static" /> : null}
+        <QuestionnaireSkip>{t("Skip, use Postgres", "跳过，用 Postgres")}</QuestionnaireSkip>
+        <QuestionnaireSubmit>{t("Continue", "继续")}</QuestionnaireSubmit>
+      </QuestionnaireActions>
+    </Questionnaire>
+  )
+}
+
+function AskingHero() {
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4 pl-12 sm:pl-0">
+      <Question pins />
+    </div>
+  )
+}
+
+const askingArt: Record<string, () => React.ReactNode> = {
+  "ask-choices": () => <Question />,
+  "ask-open": function AskOpen() {
+    const t = useT()
+    return (
+      <div className="bg-card ring-foreground/10 flex w-full flex-col gap-3 rounded-xl p-4 text-sm ring-1">
+        <span className="font-medium">{t("How would you like me to proceed?", "你希望我接下来怎么做？")}</span>
+        <Textarea className="min-h-16" tabIndex={-1} readOnly />
+        <span className="flex justify-end">
+          <Button size="sm" tabIndex={-1}>
+            {t("Send", "发送")}
+          </Button>
+        </span>
+      </div>
+    )
+  },
+  "ask-inline": function AskInline() {
+    const t = useT()
+    return (
+      <div className="flex w-full flex-col gap-3">
+        <p className="text-sm">{t("The migration is ready to run.", "迁移已经可以运行了。")}</p>
+        <Question />
+      </div>
+    )
+  },
+  "ask-dialog": function AskDialog() {
+    const t = useT()
+    return (
+      <div className="bg-card relative min-h-72 w-full overflow-hidden rounded-lg border p-3">
+        <div className="flex flex-col gap-2">
+          <p className="text-sm">{t("The migration is ready to run.", "迁移已经可以运行了。")}</p>
+          <Line className="w-4/5" />
+          <Line className="w-3/5" />
+          <Line className="w-2/3" />
+        </div>
+        <span className={scrim} />
+        <div className={cn(dialogSurface, "absolute inset-x-4 top-8 flex flex-col gap-3 rounded-xl p-3 text-sm")}>
+          <span className="font-medium">{t("Which database should the migration run on?", "迁移要在哪个数据库上运行？")}</span>
+          {["Postgres", "SQLite"].map((c, i) => (
+            <span key={c} className="flex items-center gap-2">
+              <span className={cn("border-control-edge size-4 rounded-full border", i === 0 && "border-foreground border-[5px]")} />
+              {c}
+            </span>
+          ))}
+          <span className="flex justify-end">
+            <Button size="sm" tabIndex={-1}>
+              {t("Continue", "继续")}
+            </Button>
+          </span>
+        </div>
+      </div>
+    )
+  },
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Feedback                                                                                      */
+/* -------------------------------------------------------------------------------------------- */
+
+function IconAction({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <Button variant="ghost" size="icon-sm" tabIndex={-1} aria-label={label}>
+      {children}
+    </Button>
+  )
+}
+
+function Versions({ current, total }: { current: number; total: number }) {
+  const t = useT()
+  return (
+    <span className="text-muted-foreground flex items-center text-xs tabular-nums">
+      <IconAction label={t("Previous version", "上一个版本")}>
+        <ChevronLeftIcon />
+      </IconAction>
+      {current} / {total}
+      <IconAction label={t("Next version", "下一个版本")}>
+        <ChevronRightIcon />
+      </IconAction>
+    </span>
+  )
+}
+
+function Answer({
+  versions,
+  rated,
+  pins = false,
+  children,
+}: {
+  versions?: [number, number]
+  rated?: "down"
+  pins?: boolean
+  children?: React.ReactNode
+}) {
+  const t = useT()
+  const answer = useAnswer()
+  return (
+    <Message className="w-full">
+      <MessageContent>
+        <p className="text-sm text-pretty">{answer}</p>
+        <MessageFooter className="relative -ml-2 flex-wrap">
+          {pins ? <Pin n={2} className="top-1/2 -left-6 -translate-y-1/2" /> : null}
+          <IconAction label={t("Copy", "复制")}>
+            <CopyIcon />
+          </IconAction>
+          <IconAction label={t("Good response", "回答得好")}>
+            <ThumbsUpIcon />
+          </IconAction>
+          <IconAction label={t("Bad response", "回答得不好")}>
+            <ThumbsDownIcon className={rated === "down" ? "fill-current" : undefined} />
+          </IconAction>
+          <IconAction label={t("Retry", "重试")}>
+            <RefreshCcwIcon />
+          </IconAction>
+          {versions ? (
+            <span className="flex items-center gap-1">
+              <Versions current={versions[0]} total={versions[1]} />
+              {pins ? <Pin n={3} className="static" /> : null}
+            </span>
+          ) : null}
+        </MessageFooter>
+        {children}
+      </MessageContent>
+    </Message>
+  )
+}
+
+function Prompt({ pin = false }: { pin?: boolean }) {
+  const t = useT()
+  return (
+    <Message align="end" className="w-full">
+      <MessageContent>
+        <Bubble>
+          <BubbleContent>{t("Why do expired sessions get a 401?", "为什么过期的会话会返回 401？")}</BubbleContent>
+        </Bubble>
+        <MessageFooter className="relative">
+          {pin ? <Pin n={1} className="top-1/2 -left-6 -translate-y-1/2" /> : null}
+          <IconAction label={t("Edit", "编辑")}>
+            <PencilIcon />
+          </IconAction>
+        </MessageFooter>
+      </MessageContent>
+    </Message>
+  )
+}
+
+function FeedbackHero() {
+  return (
+    <div className="flex w-full max-w-md flex-col gap-4 pl-8 sm:pl-0">
+      <Prompt pin />
+      <Answer versions={[2, 2]} pins />
+    </div>
+  )
+}
+
+function ReasonChips() {
+  const t = useT()
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+      <span className="text-muted-foreground mr-1 text-xs">{t("What was wrong?", "哪里不好？")}</span>
+      {[t("Not correct", "不正确"), t("Didn’t follow the request", "没有按要求做"), t("Too long", "太长")].map((c) => (
+        <Button key={c} variant="outline" size="xs" tabIndex={-1} className="rounded-full px-2.5">
+          {c}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+const feedbackArt: Record<string, () => React.ReactNode> = {
+  "feedback-versions": () => <Answer versions={[2, 2]} />,
+  "feedback-replaced": () => <Answer />,
+  "feedback-reason-inline": () => (
+    <Answer rated="down">
+      <ReasonChips />
+    </Answer>
+  ),
+  "feedback-reason-form": function FeedbackReasonForm() {
+    const t = useT()
+    return (
+      <div className="bg-card relative min-h-64 w-full overflow-hidden rounded-lg border p-3">
+        <Answer rated="down" />
+        <span className={scrim} />
+        <div className={cn(dialogSurface, "absolute inset-x-4 top-6 flex flex-col gap-2 rounded-xl p-3 text-sm")}>
+          <span className="font-medium">{t("Tell us what went wrong", "告诉我们哪里出了问题")}</span>
+          <Textarea className="min-h-14" placeholder={t("Required", "必填")} tabIndex={-1} readOnly />
+          <span className="flex justify-end gap-1.5">
+            <Button size="sm" variant="outline" tabIndex={-1}>
+              {t("Cancel", "取消")}
+            </Button>
+            <Button size="sm" tabIndex={-1}>
+              {t("Submit", "提交")}
+            </Button>
+          </span>
+        </div>
+      </div>
+    )
+  },
+}
+
+/* -------------------------------------------------------------------------------------------- */
+/* Thumbnails for /patterns                                                                      */
+/* -------------------------------------------------------------------------------------------- */
+
+function ThumbCard({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn("bg-card ring-foreground/10 flex w-44 flex-col gap-2 rounded-lg p-2.5 ring-1", className)}>{children}</div>
+}
+
+function ContextThumb() {
+  return (
+    <ThumbCard>
+      <span className="flex items-center gap-1.5">
+        <span className="bg-muted-foreground/25 h-px flex-1" />
+        <Line className="w-12" />
+        <span className="bg-muted-foreground/25 h-px flex-1" />
+      </span>
+      <Line className="w-3/4" />
+      <Line className="w-1/2" />
+      <span className="mt-1 flex items-center gap-1.5 rounded-md border px-1.5 py-1">
+        <Line className="w-1/3" />
+        <span className="flex-1" />
+        <span className="border-warning size-2.5 rounded-full border-2 border-r-transparent" />
+      </span>
+    </ThumbCard>
+  )
+}
+
+function SubagentsThumb() {
+  return (
+    <ThumbCard>
+      {[0, 1, 1, 2].map((depth, i) => (
+        <span key={i} className="flex items-center gap-1.5" style={{ paddingInlineStart: depth * 10 }}>
+          <span className="bg-muted size-2.5 rounded-full" />
+          <Line className="w-1/2" />
+          <span className="flex-1" />
+          {i === 2 || i === 0 ? <span className="bg-warning size-1.5 rounded-full" /> : null}
+        </span>
+      ))}
+    </ThumbCard>
+  )
+}
+
+function ToolResultsThumb() {
+  return (
+    <ThumbCard>
+      <span className="flex items-center gap-1.5">
+        <FileTextIcon aria-hidden="true" className="text-muted-foreground size-2.5" />
+        <Line className="w-1/2" />
+      </span>
+      <span className="flex items-center gap-1.5">
+        <OctagonXIcon aria-hidden="true" className="text-destructive size-2.5" />
+        <Line className="w-2/5" />
+      </span>
+      <span className="bg-code ring-foreground/5 ml-1 flex flex-col gap-1 rounded-md p-1.5 ring-1">
+        <span className="bg-muted-foreground/40 block h-1 w-3/4 rounded-full" />
+        <span className="bg-muted-foreground/40 block h-1 w-1/2 rounded-full" />
+      </span>
+    </ThumbCard>
+  )
+}
+
+function ReasoningThumb() {
+  return (
+    <ThumbCard>
+      <span className="flex items-center gap-1.5">
+        <Line className="w-1/3" />
+        <ChevronRightIcon aria-hidden="true" className="text-muted-foreground size-2.5" />
+      </span>
+      <Line className="bg-foreground/30 w-full" />
+      <Line className="bg-foreground/30 w-4/5" />
+      <Line className="bg-foreground/30 w-2/3" />
+    </ThumbCard>
+  )
+}
+
+function CitationsThumb() {
+  return (
+    <ThumbCard>
+      <span className="flex items-center gap-1">
+        <Line className="w-2/3" />
+        <span className="bg-muted text-muted-foreground flex size-3 items-center justify-center rounded-sm text-[7px]">1</span>
+      </span>
+      <span className="flex items-center gap-1">
+        <Line className="w-1/2" />
+        <span className="bg-muted text-muted-foreground flex size-3 items-center justify-center rounded-sm text-[7px]">2</span>
+      </span>
+      <span className="mt-1 flex items-center gap-1.5">
+        <FileTextIcon aria-hidden="true" className="text-muted-foreground size-2.5" />
+        <span className="bg-muted-foreground/40 block h-1 w-1/2 rounded-full" />
+      </span>
+      <span className="flex items-center gap-1.5">
+        <GlobeIcon aria-hidden="true" className="text-muted-foreground size-2.5" />
+        <Line className="w-2/5" />
+      </span>
+    </ThumbCard>
+  )
+}
+
+function VerificationThumb() {
+  return (
+    <ThumbCard>
+      {[CircleCheckIcon, CircleCheckIcon, CircleDashedIcon, CircleSlashIcon].map((Icon, i) => (
+        <span key={i} className="flex items-center gap-1.5">
+          <Icon aria-hidden="true" className={cn("size-2.5", i < 2 ? "text-success" : "text-muted-foreground")} />
+          <Line className={i % 2 ? "w-1/2" : "w-2/3"} />
+        </span>
+      ))}
+    </ThumbCard>
+  )
+}
+
+function AskingThumb() {
+  return (
+    <ThumbCard>
+      <Line className="w-3/4" />
+      {[0, 1].map((i) => (
+        <span key={i} className="flex items-center gap-1.5 rounded-md border px-1.5 py-1">
+          <span className={cn("border-control-edge size-2 rounded-full border", i === 0 && "border-foreground border-[3px]")} />
+          <Line className="w-2/5" />
+        </span>
+      ))}
+      <span className="flex justify-end gap-1">
+        <span className="h-3 w-7 rounded-full border" />
+        <span className="bg-primary h-3 w-7 rounded-full" />
+      </span>
+    </ThumbCard>
+  )
+}
+
+function FeedbackThumb() {
+  return (
+    <ThumbCard>
+      <Line className="w-full" />
+      <Line className="w-4/5" />
+      <span className="text-muted-foreground flex items-center gap-1.5">
+        <CopyIcon aria-hidden="true" className="size-2.5" />
+        <ThumbsUpIcon aria-hidden="true" className="size-2.5" />
+        <ThumbsDownIcon aria-hidden="true" className="size-2.5" />
+        <RefreshCcwIcon aria-hidden="true" className="size-2.5" />
+        <span className="flex items-center text-[8px] tabular-nums">
+          <ChevronLeftIcon aria-hidden="true" className="size-2.5" />2 / 2
+        </span>
+      </span>
+    </ThumbCard>
+  )
+}
+
+export const agentHeroes: Record<string, () => React.ReactNode> = {
+  "context-window": ContextHero,
+  subagents: SubagentsHero,
+  "tool-results": ToolResultsHero,
+  reasoning: ReasoningHero,
+  citations: CitationsHero,
+  verification: VerificationHero,
+  "asking-the-user": AskingHero,
+  "response-feedback": FeedbackHero,
+}
+
+export const agentArt: Record<string, () => React.ReactNode> = {
+  ...contextArt,
+  ...subagentArt,
+  ...toolArt,
+  ...reasoningArt,
+  ...citationArt,
+  ...verificationArt,
+  ...askingArt,
+  ...feedbackArt,
+}
+
+export const agentThumbs: Record<string, () => React.ReactNode> = {
+  "context-window": ContextThumb,
+  subagents: SubagentsThumb,
+  "tool-results": ToolResultsThumb,
+  reasoning: ReasoningThumb,
+  citations: CitationsThumb,
+  verification: VerificationThumb,
+  "asking-the-user": AskingThumb,
+  "response-feedback": FeedbackThumb,
+}
