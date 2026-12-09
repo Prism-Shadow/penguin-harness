@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** feature
 - **Scope:** `amsp`, `core`, `server`, `web`, `docs`, `landing`
+- **PR:** [#2105](https://github.com/Prism-Shadow/penguin-harness/pull/2105)
 - **Breaking:** yes
 
 [中文版](2026-12-09-modality-usage.zh.md)

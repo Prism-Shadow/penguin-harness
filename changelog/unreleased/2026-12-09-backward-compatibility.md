@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** process
 - **Scope:** `amsp`, `core`, `server`, `web`
+- **PR:** [#2105](https://github.com/Prism-Shadow/penguin-harness/pull/2105)
 
 [中文版](2026-12-09-backward-compatibility.zh.md)
 
