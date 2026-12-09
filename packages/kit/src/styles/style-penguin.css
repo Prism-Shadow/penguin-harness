@@ -3980,8 +3980,9 @@
     @apply me-3 w-(--log-view-digits) text-end text-(--code-number) tabular-nums;
   }
 
+  /* Enters and leaves like MessageScroller's scroll button; the scroll itself is instant. */
   .pk-log-view-jump {
-    @apply bg-popover shadow-md;
+    @apply bg-popover shadow-md [transition:translate_var(--duration-enter)_var(--ease-out),scale_var(--duration-enter)_var(--ease-out),opacity_var(--duration-enter)_var(--ease-out),background-color_var(--duration-state)_var(--ease-out)] data-[active=false]:pointer-events-none data-[active=false]:translate-y-2 data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:[transition-duration:var(--duration-exit)];
   }
 
   /* MARK: Find Bar */
