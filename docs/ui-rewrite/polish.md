@@ -183,3 +183,13 @@ These are review findings we chose not to fix during the copy cleanup (P3.4). So
 - **Native file input text** ("Choose File / No file chosen") comes from the browser.
 - **Approval-mode labels** (「每次都询问 / 允许编辑文件 / 允许项目内的一切操作」) are pending the glossary's approval-mode-names ruling.
 - **The questionnaire's zh "下一页"** comes from the kit's shared `next` string, which pagination also uses. Saying 「下一题」 needs its own key.
+
+## Patterns and Design, v3 review round 1
+
+Logged by the fixer of `.review/v3/r1/patterns-design` (screenshots in `.review/v3/r1-fix/patterns-design/`).
+
+- **SubagentChip still marks a waiting agent with a bare warning dot.** SubagentTree now uses Status's hourglass (V3R1-pd-007); the chip is a separate component and was not in the finding.
+- **Two pairs still differ by one line**, not on the reviewer's list: sub-agents pair 2 (a named or an anonymous approval title) and Who did what pair 3 (a commit with or without its trailer).
+- **The citation card in the Citations pictures is drawn still** with the popup surface (path + CodeBlock), because the kit's CitationContent is a positioned popup. A static mode for popups would let pictures use the real card.
+- **The Background tasks browser tab stays drawn by hand.** The finding suggested TabBar, but the kit's TabBar is the phone's bottom bar, not a browser tab strip. Its favicon and the notification tile are now the logo.
+- **Context window, Do pair 1**: at the do/don't frame's width the composer truncates "Claude Opus 5.5" beside "Compacts at 95%".
