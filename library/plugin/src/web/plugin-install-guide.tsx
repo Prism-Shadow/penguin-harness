@@ -1,31 +1,30 @@
 /**
- * The install guide (06 「插件库页」, 2026-12-08): the market's Install opens it, and it walks the
- * plugin in the way a desktop installer does — a step trail across the top, one page per step,
- * Back and Next at the foot:
+ * The install guide (06 「插件库页」): the market's Install opens it, and it walks the plugin in
+ * the way a desktop installer does — a step trail across the top, one page per step, Back and
+ * Next at the foot:
  *
- * 1. **About** — the icon, name, publisher and version, and what it adds: its Skills, apps
- *    (workbenches), tools (MCP servers), hooks and server module, each counted; a market package
- *    not downloaded yet says what it adds shows once it is. A member facing a plugin an admin
- *    must put on the server first asks an admin here.
+ * 1. **About** — the icon, name, publisher and version, where it comes from (plugin-source.tsx),
+ *    and what it adds: its Skills, apps (workbenches), tools (MCP servers), hooks and server
+ *    module, each counted; a market package not downloaded yet says what it adds shows once it
+ *    is. A member facing a plugin an admin must put on the server first asks an admin here.
  * 2. **Location** — which Agents it goes on, the installer's "where": several may be ticked, the
  *    last install's Agents are ticked to start with (install-history.ts), an Agent that has it
  *    already is ticked and fixed, and the first row creates a new Agent with it. A plugin that
- *    runs a stdio MCP server says here what it runs where, so pressing Install is the consent. A
- *    plugin of server modules alone has no location and skips this page.
- * 3. **Install** — the server's part first when the plugin is not on the server yet (the staged
- *    bar and the step's sentence, install-bar.tsx), then each chosen Agent in turn, one line each.
- *    A failed server install says why, with the next steps and Retry.
- * 4. **Done** — who has it now, and Open (the caller's: the plugin's app, else a chat).
- *
- * This is a new face on the existing mechanism, not a new one: the server install is the page's
- * (`onServer`, whose progress comes back as `busy` / `stage` / `progress` / `failure`), and each
- * Agent install is the page's optimistic `addTo` (agent-plugin-writes.ts underneath).
+ *    runs a stdio MCP server says here what it runs where, so pressing Install is the consent.
+ *    A plugin known to carry server modules alone has no location; a market package not read
+ *    yet has one, since most carry something for Agents.
+ * 3. **Install** — one run, from the one press of Install to Open (2026-12-09, "make the install
+ *    one line"): the server's part when the plugin is not there yet, the library reading it, each
+ *    chosen Agent, then the plugin's apps — a step line with each step's state, and the run's log
+ *    folded underneath until asked (install-run.ts, use-install-run.ts). A failed step says why,
+ *    and Retry picks the run up there. Done, the same page offers Open (the caller's: the
+ *    plugin's app, else a chat) and Finish.
  *
  * Closing the dialog never stops an install: the caller keeps the guide mounted while it runs
- * (`onRunningChange`), so the Agents chosen still get it once the server has it, and opening the
- * guide again shows where it stands.
+ * (`onRunningChange`), so the run goes on to its end, and opening the guide again shows where it
+ * stands.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import {
   AgentAvatar,
@@ -36,21 +35,17 @@ import {
   GlyphIcon,
   ICON_SIZE,
   ICONS,
+  LogFold,
   Modal,
-  Spinner,
+  StepLine,
   StepTrail,
 } from "@prismshadow/penguin-ui";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
-import { S, toneInk } from "@prismshadow/penguin-web/internal";
-import { InstallProgress } from "./install-bar";
-import {
-  installAmount,
-  installStepWords,
-  type DownloadProgress,
-  type InstallPhase,
-  type InstallStep,
-} from "./install-progress";
+import { S } from "@prismshadow/penguin-web/internal";
+import { installAmount, type DownloadProgress } from "./install-progress";
+import { logText, planRun, stepName, type RunLogLine, type RunStep } from "./install-run";
 import { InstallIcon, type InstallFailure, type ServerStep } from "./plugin-install-flow";
+import { useInstallRun, type AppPrepared, type ServerOutcome } from "./use-install-run";
 
 /** What the plugin adds, counted; null while a market package has not been downloaded. */
 export interface GuideAdds {
@@ -76,7 +71,7 @@ export interface GuideTarget {
 }
 
 /** The guide's pages, in order. */
-export type GuideStep = "about" | "location" | "installing" | "done";
+export type GuideStep = "about" | "location" | "installing";
 
 export interface InstallGuideProps {
   /** Whether the dialog is on screen; the guide may stay mounted behind it while it installs. */
@@ -89,30 +84,37 @@ export interface InstallGuideProps {
   publisher?: string | undefined;
   /** The machine the plugin comes from; absent for this server. */
   machineLabel?: string | undefined;
+  /** Where the plugin comes from: one line under its name (plugin-source.tsx). */
+  source?: ReactNode;
   adds: GuideAdds | null;
-  /** The plugin has something for Agents: the location page is part of the guide. */
+  /** The plugin has, or may have, something for Agents: the location page is part of the guide. */
   forAgents: boolean;
+  /** What the package carries as far as anyone has read it: null while unknown. */
+  contents: { modules: boolean | null; workbench: boolean | null };
   server: ServerStep;
   /** A shipped hybrid's Agent content installs while its Project module waits for an admin. */
   agentPackageAvailable?: boolean;
   /** What a listed module that does not run says about itself. */
   moduleStatus?: string;
-  plan: readonly InstallStep[];
   remote?: boolean;
   busy: boolean;
   blocked: boolean;
   progress?: DownloadProgress | null;
   stage?: InstallStage | null;
   failure?: InstallFailure | null;
+  /** The server's `log` lines of its install under way, as the page has them. */
+  serverLog?: readonly RunLogLine[];
   onOpenSources?: (() => void) | undefined;
   onConfigureWithAi?: (() => void) | undefined;
   onImportFile?: (() => void) | undefined;
-  /** Installs (or, for `enable`, enables) it on the server. */
-  onServer: () => void;
+  /** Installs (or, for `enable`, enables) it on the server; its outcome, where the page has one. */
+  onServer: () => Promise<ServerOutcome> | void;
   /** Asks an admin to install it on the server (a member). */
   onAsk: () => Promise<void>;
   /** The server's copy has been read: Agents can take it. */
   libraryReady: boolean;
+  /** Asks for the library to be read again while the run waits for it. */
+  refreshLibrary?: () => void;
   targets: readonly GuideTarget[];
   /** The Agents ticked when the location page first shows. */
   initialLocation: readonly string[];
@@ -120,8 +122,10 @@ export interface InstallGuideProps {
   newAgentRow?: ReactNode;
   /** What installing on these Agents runs where (a stdio MCP server); null when nothing. */
   disclosure?: (keys: readonly string[]) => ReactNode;
-  /** Adds the plugin to one Agent; true once it took it. */
-  addTo: (key: string) => Promise<boolean>;
+  /** Adds the plugin to one Agent: null once it took it, else why not. */
+  addTo: (key: string) => Promise<string | null>;
+  /** Loads the plugin's apps on the Agents that took it. */
+  prepareApps?: (keys: readonly string[], reload: boolean) => Promise<AppPrepared[]>;
   /** Opens the plugin with the Agents it was just added to; null when there is nothing to open. */
   onOpenPlugin: ((added: readonly string[]) => void) | null;
   /** The guide is installing, or not: the caller keeps it mounted meanwhile. */
@@ -129,82 +133,72 @@ export interface InstallGuideProps {
   onClose: () => void;
 }
 
-/** How one chosen Agent's install stands on the install page. */
-type AgentRun = "waiting" | "running" | "done" | "failed";
-
 export function InstallGuide(props: InstallGuideProps) {
   const words = S.plugins.guide;
   const flow = S.plugins.installModel;
+  const runWords = S.plugins.run;
   const needsServer = props.server === "install" || props.server === "enable";
   const agentsAllowed =
     props.forAgents &&
     (props.server === "done" || needsServer || props.agentPackageAvailable === true);
-  const steps: GuideStep[] = props.forAgents
-    ? ["about", "location", "installing", "done"]
-    : ["about", "installing", "done"];
-  // A server install already under way opens on its page, to watch it.
-  const [step, setStep] = useState<GuideStep>(props.busy ? "installing" : "about");
+  const pages: GuideStep[] = props.forAgents
+    ? ["about", "location", "installing"]
+    : ["about", "installing"];
+  // A server install already under way (the card's control was pressed elsewhere) opens on its
+  // page, to watch it.
+  const [page, setPage] = useState<GuideStep>(props.busy ? "installing" : "about");
   const [chosen, setChosen] = useState<readonly string[]>(() =>
     props.initialLocation.filter((key) => {
       const target = props.targets.find((t) => t.key === key);
       return target !== undefined && !target.installed && target.held === null;
     }),
   );
-  const [runs, setRuns] = useState<ReadonlyMap<string, AgentRun>>(new Map());
-  // Waiting for the server's part to finish before the Agents' (and whether it has started).
-  const [awaitingServer, setAwaitingServer] = useState(false);
-  const sawBusy = useRef(false);
   const [asked, setAsked] = useState(false);
   const [asking, setAsking] = useState(false);
-  // The latest props, for the steps that run after a render the click did not see.
-  const latest = useRef(props);
-  latest.current = props;
 
-  const running =
-    awaitingServer || [...runs.values()].some((r) => r === "running" || r === "waiting");
+  const nameOf = (key: string) => props.targets.find((t) => t.key === key)?.name ?? key;
+  const names = { machine: props.machineLabel ?? "", agent: nameOf };
+  const run = useInstallRun({
+    busy: props.busy,
+    stage: props.stage ?? null,
+    failure: props.failure ?? null,
+    serverLog: props.serverLog ?? [],
+    startServer: props.onServer,
+    libraryReady: props.libraryReady,
+    refreshLibrary: props.refreshLibrary,
+    addTo: props.addTo,
+    prepareApps: props.prepareApps ?? (async () => []),
+    nameOf,
+    stepNameOf: (step: RunStep) => stepName(step, names),
+    remote: props.remote === true,
+  });
+
+  const running = run.phase === "running";
   useEffect(() => {
     props.onRunningChange?.(running || props.busy);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reports a change of state, not of the callback
   }, [running, props.busy]);
 
-  /** Adds the plugin to each chosen Agent in turn, then moves to Done. */
-  const installAgents = async (keys: readonly string[]) => {
-    setRuns(new Map(keys.map((key) => [key, "waiting" as const])));
-    let tookIt = 0;
-    for (const key of keys) {
-      setRuns((m) => new Map(m).set(key, "running"));
-      const ok = await latest.current.addTo(key).catch(() => false);
-      if (ok) tookIt += 1;
-      setRuns((m) => new Map(m).set(key, ok ? "done" : "failed"));
-    }
-    // Every Agent failing keeps the install page up, with Retry; one taking it is done.
-    if (tookIt > 0 || keys.length === 0) setStep("done");
-  };
-
   const start = () => {
-    setStep("installing");
-    if (needsServer) {
-      sawBusy.current = false;
-      setAwaitingServer(true);
-      props.onServer();
-    } else if (props.forAgents) void installAgents(chosen);
-    else setStep("done");
+    setPage("installing");
+    const agents = props.forAgents && agentsAllowed ? chosen : [];
+    const plan = planRun({
+      server:
+        props.server === "install" ? "install" : props.server === "enable" ? "enable" : "none",
+      remote: props.remote === true,
+      modules: props.contents.modules,
+      agents,
+      workbench: props.contents.workbench,
+    });
+    run.start(
+      plan,
+      runWords.log.start(
+        props.title,
+        props.version ?? null,
+        agents.map(nameOf).join(S.todo.listSeparator),
+      ),
+    );
   };
-
-  // The server's part ends: on to the Agents when it took, or stay with its failure.
-  useEffect(() => {
-    if (!awaitingServer) return;
-    if (props.busy) {
-      sawBusy.current = true;
-      return;
-    }
-    if (!sawBusy.current && props.failure == null) return;
-    setAwaitingServer(false);
-    if (props.failure != null) return;
-    if (props.forAgents && props.libraryReady && chosen.length > 0) void installAgents(chosen);
-    else setStep("done");
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- driven by the server's reports
-  }, [awaitingServer, props.busy, props.failure, props.libraryReady]);
 
   const ask = async () => {
     setAsking(true);
@@ -218,19 +212,11 @@ export function InstallGuide(props: InstallGuideProps) {
     }
   };
 
-  const nameOf = (key: string) => props.targets.find((t) => t.key === key)?.name ?? key;
-  const added = [...runs].filter(([, r]) => r === "done").map(([key]) => key);
-  const failedKeys = [...runs].filter(([, r]) => r === "failed").map(([key]) => key);
-  const serverFailed = props.failure != null && !props.busy;
-  const trailAt = steps.indexOf(step) + (step === "done" ? 1 : 0);
-  const mark =
-    step === "done"
-      ? "done"
-      : props.busy
-        ? "running"
-        : serverFailed && step === "installing"
-          ? "failed"
-          : null;
+  const watching = run.phase === "idle" && page === "installing";
+  const done = run.phase === "done";
+  const failed = run.phase === "failed";
+  const trailAt = done ? pages.length : pages.indexOf(page);
+  const mark = done ? "done" : running || props.busy ? "running" : failed ? "failed" : null;
 
   const head = (
     <div className="flex items-start gap-3">
@@ -254,11 +240,12 @@ export function InstallGuide(props: InstallGuideProps) {
   );
 
   let body: ReactNode;
-  if (step === "about") {
+  if (page === "about") {
     const held = props.server === "held" && !agentsAllowed;
     body = (
       <>
         <section className="space-y-3 text-sm">
+          {props.source}
           {props.description !== undefined && (
             <p className="break-words text-fg">{props.description}</p>
           )}
@@ -311,7 +298,7 @@ export function InstallGuide(props: InstallGuideProps) {
                 variant="primary"
                 data-guide-next=""
                 disabled={!agentsAllowed}
-                onClick={() => setStep("location")}
+                onClick={() => setPage("location")}
               >
                 {words.next}
               </Button>
@@ -329,7 +316,7 @@ export function InstallGuide(props: InstallGuideProps) {
         )}
       </>
     );
-  } else if (step === "location") {
+  } else if (page === "location") {
     const toggle = (key: string, on: boolean) =>
       setChosen((keys) => (on ? [...keys, key] : keys.filter((k) => k !== key)));
     body = (
@@ -403,7 +390,7 @@ export function InstallGuide(props: InstallGuideProps) {
         </section>
         {footer(
           <>
-            <Button size="sm" variant="ghost" className="mr-auto" onClick={() => setStep("about")}>
+            <Button size="sm" variant="ghost" className="mr-auto" onClick={() => setPage("about")}>
               {words.back}
             </Button>
             <Button
@@ -419,149 +406,161 @@ export function InstallGuide(props: InstallGuideProps) {
         )}
       </>
     );
-  } else if (step === "installing") {
-    const showBar = needsServer || props.busy || serverFailed;
-    const phase: InstallPhase = props.busy ? "running" : serverFailed ? "failed" : "done";
-    const sentence = installStepWords(props.progress, props.stage, false, props.remote === true);
+  } else {
+    // Watching an install this guide did not start: the server's part alone, as the page reports it.
+    const plan = watching
+      ? planRun({
+          server: "install",
+          remote: props.remote === true,
+          modules: props.contents.modules,
+          agents: [],
+          workbench: null,
+        })
+      : run.steps;
+    const states = watching ? watchedStates(plan, props) : run.states;
     const amount = installAmount(props.progress);
-    const allFailed = runs.size > 0 && !running && added.length === 0;
+    const failedStep = run.failure?.step;
+    const opener = props.onOpenPlugin;
+    const added = run.added;
     body = (
       <>
-        <section className="space-y-3 text-sm" role="status">
-          <h3 className="font-semibold text-fg">{words.installingTitle(props.title)}</h3>
-          {showBar && (
-            <div className="space-y-2">
-              <InstallProgress
-                plan={props.plan.filter((s) => s !== "agents")}
-                phase={phase}
-                stage={props.failure?.stage ?? props.stage}
-                progress={props.failure?.progress ?? props.progress}
-                label={flow.progressLabel(props.title)}
-                valueText={props.busy ? sentence : undefined}
-              />
-              {props.busy && (
-                <p className="flex items-baseline justify-between gap-3 text-fg">
-                  <span className="min-w-0 break-words">{sentence}</span>
-                  {amount !== null && (
-                    <span className="shrink-0 tabular-nums text-fg-muted">{amount}</span>
-                  )}
-                </p>
+        <section className="space-y-3 text-sm">
+          <h3 className="font-semibold text-fg" role="status">
+            {done
+              ? flow.doneTitle(props.title)
+              : failed
+                ? flow.failedTitle(props.title)
+                : words.installingTitle(props.title)}
+          </h3>
+          <StepLine
+            label={runWords.stepsLabel}
+            steps={plan.map((step) => {
+              const state = states.get(step.key) ?? "pending";
+              const showAmount = step.kind === "fetch" && state === "current" && amount !== null;
+              return {
+                key: step.key,
+                name: stepName(step, names),
+                state,
+                ...(showAmount ? { aside: amount } : {}),
+                ...(state === "failed" && step.key === failedStep && run.failure !== null
+                  ? {
+                      detail: (
+                        <span className="whitespace-pre-line text-fg-muted">
+                          <FailureText failure={run.failure.failure} />
+                        </span>
+                      ),
+                    }
+                  : {}),
+              };
+            })}
+          />
+          {failed && run.failure?.server === true && (
+            <p
+              className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-fg-muted"
+              data-testid="install-failure"
+            >
+              <span>{flow.failedHelp}</span>
+              {props.onOpenSources !== undefined && (
+                <Button variant="link" size="sm" onClick={props.onOpenSources}>
+                  {flow.sourcesSettings}
+                </Button>
               )}
-              {props.busy && <p className="text-xs text-fg-muted">{flow.noCancel}</p>}
-            </div>
+              {props.onConfigureWithAi !== undefined && (
+                <Button variant="link" size="sm" onClick={props.onConfigureWithAi}>
+                  {flow.configureWithAi}
+                </Button>
+              )}
+              {props.onImportFile !== undefined && (
+                <Button variant="link" size="sm" onClick={props.onImportFile}>
+                  {flow.importFromFile}
+                </Button>
+              )}
+            </p>
           )}
-          {serverFailed && (
-            <div className="space-y-1.5" data-testid="install-failure">
-              <p className="break-words font-medium text-fg">{flow.failedTitle(props.title)}</p>
-              <p className="break-words text-fg-muted">
-                <FailureText failure={props.failure!.failure} />
-              </p>
-              <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-fg-muted">
-                <span>{flow.failedHelp}</span>
-                {props.onOpenSources !== undefined && (
-                  <Button variant="link" size="sm" onClick={props.onOpenSources}>
-                    {flow.sourcesSettings}
-                  </Button>
-                )}
-                {props.onConfigureWithAi !== undefined && (
-                  <Button variant="link" size="sm" onClick={props.onConfigureWithAi}>
-                    {flow.configureWithAi}
-                  </Button>
-                )}
-                {props.onImportFile !== undefined && (
-                  <Button variant="link" size="sm" onClick={props.onImportFile}>
-                    {flow.importFromFile}
-                  </Button>
-                )}
-              </p>
-            </div>
+          {failed && <p className="text-xs text-fg-muted">{runWords.retryHint}</p>}
+          {(running || (watching && props.busy)) && (
+            <p className="text-xs text-fg-muted">{flow.noCancel}</p>
           )}
-          {props.forAgents && chosen.length > 0 && (
-            <ul className="space-y-1.5" aria-label={words.steps.location}>
-              {chosen.map((key) => (
-                <AgentRunLine key={key} name={nameOf(key)} run={runs.get(key) ?? "waiting"} />
-              ))}
-            </ul>
+          {watching && !props.busy && props.failure != null && (
+            <p
+              className="whitespace-pre-line break-words text-fg-muted"
+              data-testid="install-failure"
+            >
+              <FailureText failure={props.failure.failure} />
+            </p>
+          )}
+          {done && (
+            <p className="break-words text-fg-muted">
+              {added.length > 0
+                ? flow.doneAgents(added.map(nameOf).join(S.todo.listSeparator))
+                : props.remote === true
+                  ? words.remoteQueued
+                  : props.forAgents
+                    ? flow.projectReady
+                    : flow.doneService}
+            </p>
+          )}
+          {!watching && (
+            <LogFold
+              className="border-t border-line-muted pt-2"
+              lines={logText(run.log)}
+              running={running}
+              toggleLabel={runWords.showLog}
+              copyLabel={runWords.copyLog}
+              logLabel={runWords.logLabel}
+            />
           )}
         </section>
         {footer(
           <>
-            {props.busy && (
+            {(running || (watching && props.busy)) && (
               <Button size="sm" variant="secondary" onClick={props.onClose}>
                 {flow.background}
               </Button>
             )}
-            {serverFailed && (
-              <>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="mr-auto"
-                  onClick={() => setStep(props.forAgents ? "location" : "about")}
-                >
-                  {words.back}
-                </Button>
-                <Button size="sm" variant="primary" disabled={props.blocked} onClick={start}>
-                  {S.common.retry}
-                </Button>
-              </>
-            )}
-            {allFailed && (
-              <>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="mr-auto"
-                  onClick={() => setStep("location")}
-                >
-                  {words.back}
-                </Button>
-                <Button size="sm" variant="primary" onClick={() => void installAgents(failedKeys)}>
-                  {S.common.retry}
-                </Button>
-              </>
-            )}
-          </>,
-        )}
-      </>
-    );
-  } else {
-    const opener = props.onOpenPlugin;
-    body = (
-      <>
-        <section className="space-y-1 text-sm">
-          <h3 className="font-semibold text-fg">{flow.doneTitle(props.title)}</h3>
-          <p className="break-words text-fg-muted">
-            {added.length > 0
-              ? flow.doneAgents(added.map(nameOf).join(S.todo.listSeparator))
-              : props.remote === true
-                ? words.remoteQueued
-                : props.forAgents
-                  ? flow.projectReady
-                  : flow.doneService}
-          </p>
-          {failedKeys.length > 0 && (
-            <p className={`break-words ${toneInk.attention}`}>
-              {words.partFailed(failedKeys.map(nameOf).join(S.todo.listSeparator))}
-            </p>
-          )}
-        </section>
-        {footer(
-          opener !== null && added.length > 0 ? (
-            <>
-              <Button size="sm" variant="ghost" onClick={props.onClose}>
+            {watching && !props.busy && (
+              <Button size="sm" variant="primary" onClick={props.onClose}>
                 {flow.finish}
               </Button>
-              <Button size="sm" variant="primary" onClick={() => opener(added)}>
-                <GlyphIcon d={ICONS.appWindow} />
-                {S.plugins.openApp}
-              </Button>
-            </>
-          ) : (
-            <Button size="sm" variant="primary" onClick={props.onClose}>
-              {flow.finish}
-            </Button>
-          ),
+            )}
+            {failed && (
+              <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="mr-auto"
+                  onClick={() => setPage(props.forAgents ? "location" : "about")}
+                >
+                  {words.back}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  disabled={props.blocked && run.failure?.server === true}
+                  onClick={run.retry}
+                >
+                  <GlyphIcon d={ICONS.rotateCcw} size={ICON_SIZE.inlineGlyph} />
+                  {S.common.retry}
+                </Button>
+              </>
+            )}
+            {done &&
+              (opener !== null && added.length > 0 ? (
+                <>
+                  <Button size="sm" variant="ghost" onClick={props.onClose}>
+                    {flow.finish}
+                  </Button>
+                  <Button size="sm" variant="primary" onClick={() => opener(added)}>
+                    <GlyphIcon d={ICONS.appWindow} />
+                    {S.plugins.openApp}
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" variant="primary" onClick={props.onClose}>
+                  {flow.finish}
+                </Button>
+              ))}
+          </>,
         )}
       </>
     );
@@ -572,7 +571,7 @@ export function InstallGuide(props: InstallGuideProps) {
       <div className="space-y-4">
         {head}
         <StepTrail
-          steps={steps.map((s) => words.steps[s])}
+          steps={pages.map((s) => words.steps[s])}
           current={trailAt}
           label={words.stepsLabel}
         />
@@ -608,30 +607,34 @@ function GuideAddsList({ adds }: { adds: GuideAdds | null }) {
   );
 }
 
-/** One chosen Agent's line on the install page: its name and where its install stands. */
-function AgentRunLine({ name, run }: { name: string; run: AgentRun }) {
-  const words = S.plugins.guide;
-  const state =
-    run === "waiting"
-      ? words.agentWaiting
-      : run === "running"
-        ? words.agentRunning
-        : run === "done"
-          ? words.agentDone
-          : words.agentFailed;
-  return (
-    <li className="flex items-center justify-between gap-3" data-agent-run={run}>
-      <span className="min-w-0 truncate text-fg">{name}</span>
-      <span
-        className={`inline-flex shrink-0 items-center gap-1.5 text-xs ${
-          run === "done" ? toneInk.success : run === "failed" ? toneInk.attention : "text-fg-muted"
-        }`}
-      >
-        {run === "running" && <Spinner size="sm" label={words.agentRunning} />}
-        {run === "done" && <GlyphIcon d={ICONS.checkCircle} size={ICON_SIZE.inlineGlyph} />}
-        {run === "failed" && <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.inlineGlyph} />}
-        {state}
-      </span>
-    </li>
+/**
+ * The step line of a server install the guide watches rather than ran (its control was pressed
+ * elsewhere): the first step while it runs (the module's once the stream says it is loading),
+ * then every step done, or the step it stopped at failed.
+ */
+function watchedStates(
+  plan: readonly RunStep[],
+  props: Pick<InstallGuideProps, "busy" | "stage" | "failure">,
+): Map<string, "done" | "current" | "failed" | "pending"> {
+  const loading = (props.busy ? props.stage : props.failure?.stage)?.stage === "loading";
+  const at = loading
+    ? Math.max(
+        0,
+        plan.findIndex((s) => s.kind === "modules"),
+      )
+    : 0;
+  return new Map(
+    plan.map((s, i) => [
+      s.key,
+      !props.busy && props.failure == null
+        ? "done"
+        : i < at
+          ? "done"
+          : i > at
+            ? "pending"
+            : props.busy
+              ? "current"
+              : "failed",
+    ]),
   );
 }

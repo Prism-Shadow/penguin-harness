@@ -6,14 +6,14 @@
  *
  * - Given a plugin no Agent has, its row offers Install alone. Install opens the guide on About
  *   (what it adds, its version); Next shows the location with the current Agent ticked; Install
- *   runs and ends on Done, whose Open starts a chat with the Agent it went to. The row now reads
+ *   runs as one step line and ends on Open, which starts a chat with the Agent it went to. The row now reads
  *   Open.
  * - Given an install on another Agent, the next guide defaults to that Agent, and the row's Open
  *   opens with it rather than with the current Agent.
  * - Given an Agent another machine carries the plugin on, the row reads Open; the detail's
  *   「Installed on」 lists that Agent.
- * - Given the detail of an installed plugin, Uninstall on an Agent asks first, then removes it,
- *   and the row offers Install again.
+ * - Given the detail of an installed plugin, Uninstall on an Agent asks first, then removes it as
+ *   a one-step run in the same dialog (its log folded), and the row offers Install again.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -54,7 +54,7 @@ const kind = (name = "charts") => action(name)?.getAttribute("data-market-action
 /** The guide's checkbox for an Agent. */
 const spot = (agent: string) =>
   topDialog().querySelector<HTMLInputElement>(`input[type="checkbox"][aria-label="${agent}"]`)!;
-/** The guide's step on show, by its name in the step trail; Done once every step is done. */
+/** The guide's step on show, by its name in the step trail; its last once every step is done. */
 const step = () => {
   const current = topDialog().querySelector('[aria-current="step"]');
   if (current) return current.textContent?.replace(/^\d+/, "");
@@ -80,7 +80,7 @@ async function installThroughGuide(name: string, on: string[]) {
     if (box.checked !== on.includes(agent)) await click(box);
   }
   await click(buttonIn(topDialog(), en.skills.install));
-  await waitFor(() => step() === en.plugins.guide.steps.done, 40);
+  await waitFor(() => step() === en.plugins.guide.steps.installing, 40);
 }
 
 describe("the market row and its install guide", () => {
@@ -91,7 +91,7 @@ describe("the market row and its install guide", () => {
     localStorage.clear();
   });
 
-  it("walks Install through About, Location, Install and Done, and Open starts a chat with the Agent", async () => {
+  it("walks Install through About, Location and Install, and Open starts a chat with the Agent", async () => {
     agentServer(undefined, { library: [CHARTS] });
     const router = await openMarket();
     await waitFor(() => kind() === "install" && !action()!.disabled, 40);
@@ -108,8 +108,8 @@ describe("the market row and its install guide", () => {
     expect(spot("Helper").checked).toBe(true);
 
     await click(buttonIn(topDialog(), en.skills.install));
-    await waitFor(() => step() === en.plugins.guide.steps.done, 40);
-    expect(topDialog().textContent).toContain(en.plugins.guide.agentDone);
+    await waitFor(() => step() === en.plugins.guide.steps.installing, 40);
+    expect(topDialog().textContent).toContain(en.plugins.installModel.doneAgents("Helper"));
 
     await click(buttonIn(topDialog(), en.plugins.openApp));
     expect(whereIs(router)).toMatch(/^\/chat\//);
@@ -168,6 +168,16 @@ describe("the market row and its install guide", () => {
     )!;
     await click(yes);
     await waitFor(() => document.querySelector("[data-installed-on]") === null, 40);
+    // The uninstall ran as one step in the same dialog, its log folded, and ends on Finish.
+    await waitFor(
+      () =>
+        topDialog().querySelector('li[data-step^="agent:"]')?.getAttribute("data-state") === "done",
+      40,
+    );
+    expect(topDialog().querySelector("[data-log-fold]")!.getAttribute("data-log-fold")).toBe(
+      "closed",
+    );
+    await click(buttonIn(topDialog(), en.plugins.installModel.finish));
     // The row under the detail is back to Install.
     await waitFor(() => kind() === "install", 40);
   });

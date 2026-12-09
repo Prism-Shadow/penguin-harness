@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * A plugin's one install control and its guide (plugin-install-guide.tsx): About, the Agents,
- * the install with the server first, then Done.
+ * then the install as one run — the server first, the library reading it, each Agent, its apps —
+ * that ends on Open.
  *
  * - Given a server install under way, the card's install control says the step it is at, in its
  *   one-line words — looking up, downloading with its percent, installing, starting — over the
@@ -9,11 +10,13 @@
  * - Given a plugin not on the server whose offline archive carries Agent content, an admin's
  *   Install opens the guide on About with no bar: it says what installing on the server does;
  *   Next picks the Agents (the current one ticked) and Install hands the server install to the
- *   page; while it runs the guide shows the staged bar and the step's sentence, and says the
- *   install carries on if the guide is closed; a failure stops the bar where the server's reports
- *   stood, with the reason, Try again and the next steps (Plugin Sources, a zip import).
- * - Given the install this guide ran is complete, the guide installs on the chosen Agents and says
- *   the plugin is ready and who has it.
+ *   page; while it runs the guide shows its step line, and says the install carries on if the
+ *   guide is closed; a failure marks the step it stopped at with the reason, Retry and the next
+ *   steps (Plugin Sources, a zip import).
+ * - Given a market package nobody has read, with a workbench: one Install runs the server's part,
+ *   waits for the library to read it, adds it to the chosen Agent and loads its app, and ends on
+ *   Open — no second Install. A step that fails in the middle says why, and Retry picks the run
+ *   up there without running the server's part again. The run's log is folded until asked.
  * - Members can request an Agent package or an unread release, from the card or its detail.
  *   A request never runs the server install or opens the Agent step.
  * - A prepared plugin goes from About to its Agents; Back returns without installing, and only
@@ -30,7 +33,8 @@ import {
 } from "@prismshadow/penguin-library-plugin/web/plugin-card";
 import type { PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
 import { LocaleProvider, setActiveStrings, en } from "@prismshadow/penguin-web/internal";
-import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const words = en.plugins.installModel;
 
@@ -111,11 +115,6 @@ const buttonWithText = (text: string, scope: ParentNode = document) =>
 const installControl = (label: string) => buttonNamed(`${label} · computer-use`);
 /** The dialog on top: the guide over the detail it may be opened from. */
 const dialog = () => [...document.querySelectorAll('[role="dialog"]')].at(-1) ?? null;
-/** The staged bar's segments under `scope`, each as `stage:state`. */
-const stagesOf = (scope: ParentNode) =>
-  [...scope.querySelectorAll("[data-stage]")].map(
-    (segment) => `${segment.getAttribute("data-stage")}:${segment.getAttribute("data-state")}`,
-  );
 
 describe("the install control under way", () => {
   it("says each step the server install reaches", async () => {
@@ -146,6 +145,17 @@ const step = () => {
     : undefined;
 };
 const next = () => click(dialog()!.querySelector<HTMLElement>("[data-guide-next]")!);
+/** Every step of the trail is done: the run ended well. */
+const trailDone = () => {
+  const all = [...(dialog()?.querySelectorAll("[data-step-state]") ?? [])];
+  return all.length > 0 && all.every((li) => li.getAttribute("data-step-state") === "done");
+};
+/** The run's step line, each step as `key:state`. */
+const runSteps = () =>
+  [...(dialog()?.querySelectorAll("li[data-step]") ?? [])].map(
+    (li) => `${li.getAttribute("data-step")}:${li.getAttribute("data-state")}`,
+  );
+const quiet = expect.objectContaining({ quiet: true });
 const guide = en.plugins.guide;
 
 describe("the guide of a plugin not on the server", () => {
@@ -166,7 +176,7 @@ describe("the guide of a plugin not on the server", () => {
     expect(onInstallServer).toHaveBeenCalledOnce();
   });
 
-  it("distinguishes a confirmed server-only package from a listing with unknown contents", async () => {
+  it("asks where only when the package may carry something for Agents", async () => {
     for (const known of [true, false]) {
       const { offline: _offline, ...published } = ENTRY;
       const entry = known
@@ -175,49 +185,43 @@ describe("the guide of a plugin not on the server", () => {
       const row = { ...marketRow, module: { ...marketRow.module!, entry } };
       const page = await show(props({ row }));
       await click(installControl(en.skills.install)!);
-      expect(dialog()!.textContent).toContain(known ? words.prepareService : words.preparePackage);
+      expect(dialog()!.textContent).toContain(
+        known ? words.prepareService : words.prepareForAgents,
+      );
       expect(dialog()!.textContent).toContain(known ? guide.module : guide.addsUnknown);
-      // Nothing for an Agent: no location step.
-      expect(dialog()!.querySelector("[data-guide-next]")).toBeNull();
+      // Server modules alone: no location step. Not read yet: it may have Agent content, so ask.
+      expect(dialog()!.querySelector("[data-guide-next]") === null).toBe(known);
       await page.unmount();
     }
   });
 
-  it("shows the step's sentence under the staged bar while it runs, and a failure with its next steps", async () => {
+  it("shows the server's step while it runs, and a failure at its step with the next steps", async () => {
     const running = await show(props({ busy: true, stage: { stage: "checking" } }));
     await click(installControl(words.stepShort.checking)!);
     expect(step()).toBe(guide.steps.installing);
-    const status = dialog()!.querySelector('[role="status"]')!;
-    expect(status.textContent).toContain(words.checking);
-    expect(stagesOf(status)).toEqual(["check:running", "fetch:pending", "start:pending"]);
+    expect(runSteps()).toEqual(["fetch:current", "modules:pending"]);
     expect(dialog()!.textContent).toContain(words.noCancel);
     expect(buttonWithText(words.background, dialog()!)).toBeDefined();
     await running.unmount();
 
-    const reason = "@penguinharness/computer-use is not published on registry.npmjs.org yet.";
-    const onInstallServer = vi.fn();
-    const p = props({
-      failure: {
-        failure: { text: reason, report: null },
-        stage: { stage: "installing", source: "channel" },
-        progress: { received: 60, total: 100 },
-      },
-      onInstallServer,
-      onOpenSources: vi.fn(),
-      onImportFile: vi.fn(),
-    });
-    const page = await show(p);
+    const reason = "@penguinharness/computer-use is not published on registry.example.com yet.";
+    const failure = {
+      failure: { text: reason, report: null },
+      stage: { stage: "installing" as const, source: "channel" as const },
+      progress: { received: 60, total: 100 },
+    };
+    const onInstallServer = vi.fn(async () => ({ ok: false as const, failure }));
+    const p = props({ onInstallServer, onOpenSources: vi.fn(), onImportFile: vi.fn() });
+    await show(p);
     await click(installControl(en.skills.install)!);
     await next();
     await click(buttonWithText(en.skills.install, dialog()!)!);
     expect(onInstallServer).toHaveBeenCalledOnce();
-    // The server's report of the failure lands while the guide waits on it.
-    await page.rerender(h(LocaleProvider, null, h(PluginCard, { ...p, busy: false })));
-    const failure = dialog()!.querySelector('[data-testid="install-failure"]')!;
-    expect(failure.textContent).toContain(words.failedTitle("computer-use"));
-    expect(failure.textContent).toContain(reason);
-    // The bar stops in the download, where the server's last report stood.
-    expect(stagesOf(dialog()!)).toEqual(["check:done", "fetch:stopped", "start:pending"]);
+    // The download is where it stopped: its step says why, the Agent's has not started.
+    await waitFor(() => runSteps()[0] === "fetch:failed");
+    expect(runSteps()).toEqual(["fetch:failed", "modules:pending", "agent:helper:pending"]);
+    expect(dialog()!.querySelector('li[data-step="fetch"]')!.textContent).toContain(reason);
+    expect(dialog()!.textContent).toContain(words.failedTitle("computer-use"));
     await click(buttonWithText(en.common.retry, dialog()!)!);
     expect(onInstallServer).toHaveBeenCalledTimes(2);
     await click(buttonWithText(words.sourcesSettings)!);
@@ -255,15 +259,39 @@ describe("the guide of a plugin not on the server", () => {
   );
 });
 
+/** A server install the test settles by hand. */
+function deferredInstall() {
+  let settle: (ok: boolean) => void = () => undefined;
+  const fn = vi.fn(
+    () =>
+      new Promise<
+        | { ok: true; response: null }
+        | { ok: false; failure: NonNullable<PluginCardProps["failure"]> }
+      >((resolve) => {
+        settle = (ok) =>
+          resolve(
+            ok
+              ? { ok: true, response: null }
+              : {
+                  ok: false,
+                  failure: { failure: { text: "no", report: null }, stage: null, progress: null },
+                },
+          );
+      }),
+  );
+  return { fn, settle: (ok: boolean) => settle(ok) };
+}
+
 describe("the install this guide ran, once the server has the plugin", () => {
   it("installs on the chosen Agent, then says the plugin is ready and who has it", async () => {
-    const before = props({ onInstallServer: vi.fn() });
+    const server = deferredInstall();
+    const before = props({ onInstallServer: server.fn });
     const page = await show(before);
     await click(installControl(en.skills.install)!);
     await next();
     await click(buttonWithText(en.skills.install, dialog()!)!);
-    // The server runs the install, then its answer lands: the card now carries the library plugin.
-    await page.rerender(h(LocaleProvider, null, h(PluginCard, { ...before, busy: true })));
+    // The server's answer lands, then the library is read: the card now carries the plugin.
+    server.settle(true);
     const after = {
       ...before,
       row: installedRow,
@@ -271,10 +299,157 @@ describe("the install this guide ran, once the server has the plugin", () => {
       usage: { usedBy: [], behind: [] },
     };
     await page.rerender(h(LocaleProvider, null, h(PluginCard, after)));
-    await vi.waitFor(() => expect(step()).toBe(guide.steps.done));
-    expect(before.onToggleInstall).toHaveBeenCalledWith("helper", LIBRARY, true);
+    await vi.waitFor(() => expect(trailDone()).toBe(true));
+    expect(before.onToggleInstall).toHaveBeenCalledWith("helper", LIBRARY, true, quiet);
     expect(dialog()!.textContent).toContain(words.doneTitle("computer-use"));
     expect(dialog()!.textContent).toContain(words.doneAgents("helper"));
+  });
+});
+
+describe("the install as one run", () => {
+  /** A market package nobody has read yet, whose index entry says it has a workbench. */
+  const { offline: _offline, ...published } = ENTRY;
+  const flashRow: PluginRow = {
+    ...marketRow,
+    module: { ...marketRow.module!, entry: { ...published, keywords: ["workbench"] } },
+  };
+  const FLASH: PluginItem = {
+    ...LIBRARY,
+    modules: false,
+    workbenches: [{ name: "flashcards", version: "2026.12.01.1" }],
+  };
+  const flashInstalled: PluginRow = { ...installedRow, library: FLASH };
+  /** The server's workbench route: the app loads clean, or with `error`. */
+  const workbenchRoute = (error: string | null) =>
+    stubFetch((request) =>
+      json(
+        request.path.endsWith("/reload")
+          ? { workbench: { id: "flashcards", error: null } }
+          : { workbenches: [{ id: "flashcards", error }], enabled: true },
+      ),
+    );
+
+  it("takes a workbench plugin from one Install to Open, with no second Install", async () => {
+    const fetch = workbenchRoute(null);
+    const server = deferredInstall();
+    const p = props({ row: flashRow, onInstallServer: server.fn, onOpenApp: vi.fn() });
+    const page = await show(p);
+    await click(installControl(en.skills.install)!);
+    // Not read yet, so the guide asks where it goes.
+    await next();
+    await click(buttonWithText(en.skills.install, dialog()!)!);
+    expect(runSteps()).toEqual(["fetch:current", "agent:helper:pending", "apps:pending"]);
+    server.settle(true);
+    const installs = new Map([
+      [
+        "helper",
+        {
+          skills: new Map([["computer-use", "2026.11.19.1"]]),
+          workbenches: new Map([["flashcards", { plugin: "computer-use", version: "1" }]]),
+          hooks: new Map(),
+          mcp: new Map(),
+        },
+      ],
+    ]);
+    await page.rerender(
+      h(LocaleProvider, null, h(PluginCard, { ...p, row: flashInstalled, status: "installed" })),
+    );
+    await vi.waitFor(() => expect(trailDone()).toBe(true));
+    expect(runSteps()).toEqual(["fetch:done", "agent:helper:done", "apps:done"]);
+    expect(server.fn).toHaveBeenCalledOnce();
+    expect(p.onToggleInstall).toHaveBeenCalledOnce();
+    expect(p.onToggleInstall).toHaveBeenCalledWith("helper", FLASH, true, quiet);
+    // The app was loaded on the Agent it went to.
+    expect(fetch.requests.map((r) => `${r.method} ${r.path}?${r.query}`)).toEqual([
+      "GET /api/projects/A/agents/helper/workbenches?id=flashcards",
+    ]);
+    // Open opens the app with that Agent.
+    await page.rerender(
+      h(
+        LocaleProvider,
+        null,
+        h(PluginCard, {
+          ...p,
+          row: flashInstalled,
+          status: "installed",
+          usage: { usedBy: ["helper"], behind: [] },
+          installed: installs,
+        }),
+      ),
+    );
+    await click(buttonWithText(en.plugins.openApp, dialog()!)!);
+    expect(p.onOpenApp).toHaveBeenCalledOnce();
+  });
+
+  it("stops at a step that fails in the middle, and Retry picks up there", async () => {
+    workbenchRoute(null);
+    const server = deferredInstall();
+    let calls = 0;
+    const onToggleInstall = vi.fn(
+      async (
+        _key: string,
+        _plugin: PluginItem,
+        _on: boolean,
+        report?: { quiet: true; onError: (why: string) => void },
+      ) => {
+        calls += 1;
+        if (calls === 1) {
+          report?.onError("The Agent's folder is read-only.");
+          return false;
+        }
+        return true;
+      },
+    );
+    const p = props({ row: flashRow, onInstallServer: server.fn, onToggleInstall });
+    const page = await show(p);
+    await click(installControl(en.skills.install)!);
+    await next();
+    await click(buttonWithText(en.skills.install, dialog()!)!);
+    server.settle(true);
+    const after = { ...p, row: flashInstalled, status: "installed" as const };
+    await page.rerender(h(LocaleProvider, null, h(PluginCard, after)));
+    await vi.waitFor(() => expect(runSteps()).toContain("agent:helper:failed"));
+    expect(runSteps()).toEqual(["fetch:done", "agent:helper:failed", "apps:pending"]);
+    expect(dialog()!.querySelector('li[data-step="agent:helper"]')!.textContent).toContain(
+      "The Agent's folder is read-only.",
+    );
+    // No server next steps for an Agent's failure: only Retry.
+    expect(dialog()!.querySelector('[data-testid="install-failure"]')).toBeNull();
+    await click(buttonWithText(en.common.retry, dialog()!)!);
+    await vi.waitFor(() => expect(trailDone()).toBe(true));
+    // The server's part is not run again; the Agent's is.
+    expect(server.fn).toHaveBeenCalledOnce();
+    expect(onToggleInstall).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the run's log folded until asked, the server's own lines in it", async () => {
+    workbenchRoute(null);
+    const server = deferredInstall();
+    const serverLog = [
+      { at: Date.now(), text: "Installed computer-use 0.2.18 into this server's plugin library." },
+    ];
+    const p = props({ row: flashRow, onInstallServer: server.fn });
+    const page = await show(p);
+    await click(installControl(en.skills.install)!);
+    await next();
+    await click(buttonWithText(en.skills.install, dialog()!)!);
+    const fold = () => dialog()!.querySelector("[data-log-fold]")!;
+    expect(fold().getAttribute("data-log-fold")).toBe("closed");
+    expect(fold().querySelector('[role="log"]')!.closest("[hidden]")).not.toBeNull();
+    // The server's lines arrive while its install runs.
+    await page.rerender(h(LocaleProvider, null, h(PluginCard, { ...p, serverLog })));
+    server.settle(true);
+    await page.rerender(
+      h(LocaleProvider, null, h(PluginCard, { ...p, serverLog, row: flashInstalled })),
+    );
+    await vi.waitFor(() => expect(trailDone()).toBe(true));
+    expect(fold().getAttribute("data-log-fold")).toBe("closed");
+    await click(buttonWithText(en.plugins.run.showLog, dialog()!)!);
+    expect(fold().getAttribute("data-log-fold")).toBe("open");
+    const log = fold().querySelector('[role="log"]')!.textContent!;
+    expect(log).toContain("into this server's plugin library");
+    expect(log).toContain(en.plugins.run.log.agentDone("helper"));
+    expect(log).toContain(en.plugins.run.log.done);
   });
 });
 
@@ -304,9 +479,9 @@ describe("a plugin on the server", () => {
     expect(p.onToggleInstall).not.toHaveBeenCalled();
     await next();
     await click(buttonWithText(en.skills.install, dialog()!)!);
-    await vi.waitFor(() => expect(step()).toBe(guide.steps.done));
+    await vi.waitFor(() => expect(trailDone()).toBe(true));
     expect(p.onToggleInstall).toHaveBeenCalledOnce();
-    expect(p.onToggleInstall).toHaveBeenCalledWith("helper", LIBRARY, true);
+    expect(p.onToggleInstall).toHaveBeenCalledWith("helper", LIBRARY, true, quiet);
   });
 
   it("marks an Agent that has it as installed, not to choose again", async () => {

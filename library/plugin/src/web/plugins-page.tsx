@@ -75,7 +75,6 @@ import {
   StoreRowSkeleton,
   Tabs,
   Waiting,
-  toastError,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -86,6 +85,7 @@ import {
   saveDraft,
   prepareNewChatDraft,
   pluginPickItems,
+  SkillTile,
 } from "@prismshadow/penguin-web/internal-hub";
 import { MarketOverflowMenu, type MarketMachineChoice } from "./market-overflow-menu";
 import { useMarketLayout } from "./market-layout";
@@ -138,9 +138,13 @@ import {
 import { viewedMachine } from "./viewed-machine";
 import { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
 import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";
-import type { InstallTarget, PluginCardProps } from "./plugin-card";
+import type { InstallTarget, PluginCardProps, QuietWrite } from "./plugin-card";
 import type { InstallFailure } from "./plugin-install-flow";
-import { rowTitle } from "./plugin-marks";
+import type { RunLogLine } from "./install-run";
+import type { ServerOutcome } from "./use-install-run";
+import { useStableOrder } from "./stable-order";
+import { rowBuiltin, rowIcon, rowLinked, rowTitle } from "./plugin-marks";
+import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
 import { ALL_TAB, artOf, isSelected, sortRows, tabRows } from "./plugin-market";
 import {
   INDEX_KEY,
@@ -160,7 +164,12 @@ import {
   useAgentInstalls,
   type InstallsTarget,
 } from "./agent-installs";
-import { installOnAgent, toastWriteError, uninstallFromAgent } from "./agent-plugin-writes";
+import {
+  installOnAgent,
+  toastWriteError,
+  uninstallFromAgent,
+  writeErrorText,
+} from "./agent-plugin-writes";
 import { StdioDisclosure, StdioInstallBody } from "./plugin-mcp";
 import { MarketNotice } from "./market-notice";
 import { ServerKeptPluginData } from "./plugin-kept-data";
@@ -324,6 +333,11 @@ export function PluginsPage() {
     specifier: string;
     stage: api.InstallStage;
   } | null>(null);
+  /** What the server install under way has said in its own words (its stream's `log` lines). */
+  const [installLog, setInstallLog] = useState<{
+    specifier: string;
+    lines: readonly RunLogLine[];
+  } | null>(null);
   /** The last server install that failed, per specifier: said under its card with the next steps. */
   const [installFailures, setInstallFailures] = useState<ReadonlyMap<string, InstallFailure>>(
     new Map(),
@@ -344,6 +358,8 @@ export function PluginsPage() {
     specifier: string;
     name: string;
     machineId: string;
+    /** The row it was asked from, for the dialog's icon. */
+    row: PluginRow | null;
     holders: PluginHoldersResponse | null;
     error: string | null;
     deleteData: boolean;
@@ -547,16 +563,30 @@ export function PluginsPage() {
    */
   const canApply = (target: { projectId: string; machineId: string }) =>
     target.projectId === projectId && (allMachines || target.machineId === viewMachine);
-  const runDeploymentInstall = async (target: NonNullable<typeof pendingApply>) => {
+  /**
+   * `quiet` is the install guide's: its run says the outcome in its step line, so no toast says
+   * it again. The outcome is answered either way, for the run to go on or stop.
+   */
+  const runDeploymentInstall = async (
+    target: NonNullable<typeof pendingApply>,
+    { quiet = false }: { quiet?: boolean } = {},
+  ): Promise<ServerOutcome> => {
+    const refused = (text: string): ServerOutcome => ({
+      ok: false,
+      failure: { failure: { text, report: null }, stage: null, progress: null },
+    });
     // A confirmation names the target that opened it, never a later picker or Project.
-    if (pendingSpecifier !== null) return;
+    if (pendingSpecifier !== null) return refused(S.plugins.run.blocked);
     if (!canApply(target)) {
       setPendingApply(null);
-      return;
+      return refused(S.plugins.run.blocked);
     }
     const { specifier, install } = target;
     setPendingSpecifier(specifier);
-    if (install) failInstall(specifier, null);
+    if (install) {
+      failInstall(specifier, null);
+      setInstallLog({ specifier, lines: [] });
+    }
     // The server's last report, kept for a failure to say where the install stopped.
     let lastStage: api.InstallStage | null = null;
     let lastProgress: { received: number; total: number | null } | null = null;
@@ -580,26 +610,36 @@ export function PluginsPage() {
               // A download belongs to one source: the next step's words replace its percent.
               setInstallProgress(null);
             },
+            (line) => {
+              if (!isCurrentVisit()) return;
+              const said = { at: Date.now(), text: line };
+              setInstallLog((l) =>
+                l?.specifier === specifier ? { specifier, lines: [...l.lines, said] } : l,
+              );
+            },
           )
         : await api.uninstallPlugin(target.projectId, specifier, target.machineId);
       notifyPluginsChanged(target.projectId);
       // A write that answers in a later visit is not taken: that visit read the list itself.
-      if (!isCurrentVisit()) return;
+      if (!isCurrentVisit()) return { ok: true, response: next };
       if (target.machineId !== selfId) {
         // The machine is handed its part in the background: its row keeps the state it has until
         // the machine is asked again, then shows what the machine reports — the tables' new
         // answer is taken together with the machine's, never ahead of it. A machine that cannot
         // answer keeps its last answer; the tables' answer is taken anyway.
         const market = machineMarkets.find((m) => m.machineId === target.machineId);
-        if (market !== undefined) await market.rereadRunning();
-        else {
+        if (market !== undefined) {
+          await market.rereadRunning();
+          // The machine downloads it when the list arrives: its library is read again too.
+          if (install) market.refresh();
+        } else {
           const machineKey = installedPluginsKey(target.projectId, target.machineId);
           installedPlugins.invalidate(machineKey);
           await installedPlugins
             .read(machineKey, () => api.getInstalledPlugins(target.projectId, target.machineId))
             .catch(() => undefined);
         }
-        if (!isCurrentVisit()) return;
+        if (!isCurrentVisit()) return { ok: true, response: next };
       }
       installedPlugins.accept(installedPluginsKey(target.projectId, null), next);
       // What landed may carry Agent content: the library (and the registry's rows) are read
@@ -610,7 +650,9 @@ export function PluginsPage() {
         void reloadAgents().catch(() => undefined);
       }
       const row = next.plugins.find((p) => p.specifier === specifier);
-      if (install && next.loading === true) {
+      if (quiet) {
+        // The guide's run says how it went.
+      } else if (install && next.loading === true) {
         toastSuccess(S.plugins.installModel.loadingToast(specifier));
       } else if (install && next.installed?.from === "offline") {
         toastSuccess(S.plugins.installModel.offlineToast(specifier));
@@ -625,17 +667,19 @@ export function PluginsPage() {
       } else {
         toastSuccess(install ? S.plugins.deploymentInstalledToast(specifier) : S.common.saved);
       }
+      return { ok: true, response: next };
     } catch (e) {
       // A failed install is said under its card, with the next steps; a failed removal toasts.
+      const failed: InstallFailure = {
+        failure: failureOf(e, { what: "a plugin could not be installed on the server" }),
+        stage: lastStage,
+        progress: lastProgress,
+      };
       if (isCurrentVisit()) {
-        if (install) {
-          failInstall(specifier, {
-            failure: failureOf(e, { what: "a plugin could not be installed on the server" }),
-            stage: lastStage,
-            progress: lastProgress,
-          });
-        } else toastApiError(e);
+        if (install) failInstall(specifier, failed);
+        else toastApiError(e);
       }
+      return { ok: false, failure: failed };
     } finally {
       if (isCurrentVisit()) {
         setPendingSpecifier(null);
@@ -653,13 +697,19 @@ export function PluginsPage() {
    * tunnel, and its listing in this Project's table for that machine goes too, so the fleet sync
    * does not put it back.
    */
-  const askServerUninstall = (specifier: string, name: string, machineId: string | undefined) => {
+  const askServerUninstall = (
+    specifier: string,
+    name: string,
+    machineId: string | undefined,
+    row: PluginRow | null = null,
+  ) => {
     if (projectId === null || machineId === undefined) return;
     const server = machineId === selfId ? null : machineId;
     setPendingServerUninstall({
       specifier,
       name,
       machineId,
+      row,
       holders: null,
       error: null,
       deleteData: false,
@@ -677,43 +727,95 @@ export function PluginsPage() {
         ),
     );
   };
-  const runServerUninstall = async () => {
-    const target = pendingServerUninstall;
-    if (target === null || projectId === null) return;
+  /** What a server uninstall moved: the server, its library and every Agent's installs. */
+  const afterServerUninstall = (server: string | null) => {
+    reloadServerPlugins();
+    if (projectId === null) return;
+    if (server !== null) {
+      installedPlugins.invalidate(installedPluginsKey(projectId, server));
+      // The machine's own library and running modules, which its cards show, moved too.
+      machineMarkets.find((m) => m.machineId === server)?.refresh();
+      reloadMachineAgents(server);
+    } else void reloadAgents();
+    for (const t of installsTargets) rereadInstalls(projectId, t.machineId, t.agentId);
+  };
+  /**
+   * The steps of an uninstall from a server (05 「插件库」 「安装模型」): off a machine's list
+   * first when it is a machine's, then one request that takes it off every Agent there and out of
+   * the library. Each Agent it left, and the data each kept, is a line of the run's log. The
+   * per-Agent uninstall dialog ends with the same request when its reader asks for it.
+   */
+  const serverUninstallSteps = (target: {
+    specifier: string;
+    name: string;
+    machineId: string;
+    deleteData: boolean;
+    /** The run's last step, named as the dialog it is part of names it. */
+    stepName?: string;
+  }): UninstallStep[] => {
     const server = target.machineId === selfId ? null : target.machineId;
-    setServerUninstalling(true);
-    setPendingSpecifier(target.specifier);
-    try {
-      if (server !== null) await api.uninstallPlugin(projectId, target.specifier, server);
-      const done = await api.uninstallPluginFromServer(target.specifier, server, target.deleteData);
-      const failed = done.agents.flatMap((a) =>
-        (a.failed ?? []).map((f) =>
-          S.agentPlugins.failedPart(`${a.agentName} · ${f.name}`, f.error),
-        ),
-      );
-      if (failed.length > 0) {
-        toastError(
-          S.plugins.installModel.uninstalledPartly(target.name, failed.join(S.todo.listSeparator)),
-        );
-      } else {
-        toastSuccess(S.plugins.installModel.uninstalledToast(target.name, done.agents.length));
+    const words = S.plugins.uninstallRun;
+    const machineLabel = server === null ? null : nameOf(server);
+    /** One write at a time on the page: the row shows it running, the other rows hold. */
+    const holding = async (work: () => Promise<string | null>) => {
+      if (projectId === null) return S.plugins.run.blocked;
+      setServerUninstalling(true);
+      setPendingSpecifier(target.specifier);
+      try {
+        return await work();
+      } catch (e) {
+        return apiErrorText(e);
+      } finally {
+        setServerUninstalling(false);
+        setPendingSpecifier(null);
+        afterServerUninstall(server);
       }
-      setPendingServerUninstall(null);
-    } catch (e) {
-      toastApiError(e);
-    } finally {
-      setServerUninstalling(false);
-      setPendingSpecifier(null);
-      // The server, its library and every Agent's installs moved.
-      reloadServerPlugins();
-      if (server !== null) {
-        installedPlugins.invalidate(installedPluginsKey(projectId, server));
-        // The machine's own library and running modules, which its cards show, moved too.
-        machineMarkets.find((m) => m.machineId === server)?.refresh();
-        reloadMachineAgents(server);
-      } else void reloadAgents();
-      for (const t of installsTargets) rereadInstalls(projectId, t.machineId, t.agentId);
-    }
+    };
+    return [
+      ...(server !== null && machineLabel !== null && projectId !== null
+        ? [
+            {
+              key: "list",
+              name: words.machineList(machineLabel),
+              run: (log: (line: string) => void) =>
+                holding(async () => {
+                  await api.uninstallPlugin(projectId, target.specifier, server);
+                  log(words.log.listRemoved(machineLabel));
+                  return null;
+                }),
+            },
+          ]
+        : []),
+      {
+        key: "server",
+        name: target.stepName ?? words.server,
+        run: (log: (line: string) => void) =>
+          holding(async () => {
+            const done = await api.uninstallPluginFromServer(
+              target.specifier,
+              server,
+              target.deleteData,
+            );
+            const failed: string[] = [];
+            for (const a of done.agents) {
+              log(words.log.serverAgent(a.agentName, a.projectName));
+              for (const f of a.failed ?? []) {
+                log(words.log.partFailed(f.name, f.error));
+                failed.push(S.agentPlugins.failedPart(`${a.agentName} · ${f.name}`, f.error));
+              }
+              for (const k of a.keptData ?? []) log(words.log.keptData(k.path));
+            }
+            if (target.deleteData) log(words.log.deletedData);
+            log(words.log.libraryRemoved(target.name));
+            return failed.length > 0
+              ? S.plugins.installModel.uninstalledPartly(
+                  target.name,
+                  failed.join(S.todo.listSeparator),
+                )
+              : null;
+          }),
+      },
+    ];
   };
 
   /**
@@ -723,19 +825,22 @@ export function PluginsPage() {
    * list edit, not a download). A machine's card lists it for that machine in this server's
    * tables (market-rows.ts `moduleTarget`), and the machine downloads it when the list arrives.
    */
-  const installServer = (row: PluginRow) => {
+  const installServer = (row: PluginRow): Promise<ServerOutcome> | void => {
     const machineId = moduleTarget(row, viewMachine);
     if (row.module === undefined || projectId === null || machineId === undefined) return;
     const release = row.module.shipped ? undefined : row.module.entry?.version;
-    void runDeploymentInstall({
-      specifier: row.module.specifier,
-      name: row.name,
-      install: true,
-      shipped: row.module.shipped,
-      ...(release !== undefined ? { version: release } : {}),
-      projectId,
-      machineId,
-    });
+    return runDeploymentInstall(
+      {
+        specifier: row.module.specifier,
+        name: row.name,
+        install: true,
+        shipped: row.module.shipped,
+        ...(release !== undefined ? { version: release } : {}),
+        projectId,
+        machineId,
+      },
+      { quiet: true },
+    );
   };
 
   /**
@@ -915,7 +1020,12 @@ export function PluginsPage() {
    * rest, and names what it left with why. The Agent list is re-read afterwards either way: the
    * card's counts and its `pluginUpdates` moved, and both are read off that list.
    */
-  const toggleInstall = async (key: string, plugin: PluginItem, on: boolean) => {
+  const toggleInstall = async (
+    key: string,
+    plugin: PluginItem,
+    on: boolean,
+    report?: QuietWrite,
+  ) => {
     if (!projectId) return false;
     const prev = installed.get(key) ?? NO_INSTALLS;
     const target = targetOf(key);
@@ -945,19 +1055,29 @@ export function PluginsPage() {
     try {
       if (on) {
         const done = await installOnAgent(where, [plugin.name]);
-        toastInstall(
-          `${S.plugins.installedToast(plugin.name, agentName)}${S.agent.takesEffectSuffix}`,
-          plugin.name,
-          done.modules,
-          target?.machine?.label,
-        );
+        if (report === undefined) {
+          toastInstall(
+            `${S.plugins.installedToast(plugin.name, agentName)}${S.agent.takesEffectSuffix}`,
+            plugin.name,
+            done.modules,
+            target?.machine?.label,
+          );
+        }
       } else {
         // One request: the server takes every part apart. "Nothing of it is here" is the state
         // asked for (this page's snapshot was behind), so it does not fail the uninstall —
         // otherwise the row would be stuck at "Installed".
-        const outcome = await uninstallFromAgent(where, plugin.name, plugin);
+        const outcome = await uninstallFromAgent(
+          where,
+          plugin.name,
+          plugin,
+          report?.deleteData ?? false,
+        );
         const failed = outcome.kind === "removed" ? outcome.failed : [];
-        if (failed.length > 0) {
+        if (report !== undefined) {
+          // The uninstall run says what came of it.
+          report.onRemoved?.(outcome);
+        } else if (failed.length > 0) {
           const named = failed.map((f) => S.agentPlugins.failedPart(f.name, f.error));
           toastFailure(
             toldFailure(
@@ -978,7 +1098,8 @@ export function PluginsPage() {
     } catch (e) {
       written();
       // A 404 of any other kind is a server without the request: a machine older than this page.
-      toastWriteError(e, machineId);
+      if (report !== undefined) report.onError(writeErrorText(e, machineId));
+      else toastWriteError(e, machineId);
       return false;
     }
     written();
@@ -1194,12 +1315,18 @@ export function PluginsPage() {
   const sections = groupRows(rows, statusOf, "category", categories);
   const tab = tabRows(sections, tabParam, rows, query);
   const activeTab = tab.active;
-  // The curation's order: the selected plugins first, the rest by name.
-  const visible = sortRows(tab.rows, "featured", {
-    title: (row) => rowTitle(row, locale),
-    selected: market?.selected ?? [],
-    usedBy: (row) => usages.get(row.key)?.usedBy.length ?? 0,
-  });
+  // The curation's order: the selected plugins first, the rest by name — decided when the list
+  // first shows and when the reader changes the tab, the search or the filter; rows that arrive
+  // later join at the end, so nothing moves under the reader (stable-order.ts).
+  const visible = useStableOrder(
+    sortRows(tab.rows, "featured", {
+      title: (row) => rowTitle(row, locale),
+      selected: market?.selected ?? [],
+      usedBy: (row) => usages.get(row.key)?.usedBy.length ?? 0,
+    }),
+    (row) => (row.origin === undefined ? row.name : `${row.origin.machineId}/${row.name}`),
+    `${activeTab}\n${query.trim()}\n${compatibleOnly}\n${allMachines ? "*" : viewMachine}\n${locale}`,
+  );
   // Only attribute an empty result to compatibility when an excluded row matches this tab + query.
   const hiddenMatchingHere =
     visible.length === 0 && tab.elsewhere === 0 && compatibleOnly && hiddenIncompatible > 0
@@ -1287,6 +1414,19 @@ export function PluginsPage() {
       failure:
         row.module !== undefined ? (installFailures.get(row.module.specifier) ?? null) : null,
       remoteInstall: rowMachine !== undefined && selfId !== undefined && rowMachine !== selfId,
+      serverLog:
+        row.module !== undefined && installLog?.specifier === row.module.specifier
+          ? installLog.lines
+          : [],
+      onRefreshLibrary: () => {
+        // The library the row's plugin lands in: its machine's, else this server's.
+        const market =
+          rowMachine !== undefined && rowMachine !== selfId
+            ? machineMarkets.find((m) => m.machineId === rowMachine)
+            : undefined;
+        if (market !== undefined) market.refresh();
+        else pluginLibrary.invalidate(LIBRARY_KEY);
+      },
       onDismissFailure: () => {
         if (row.module !== undefined) failInstall(row.module.specifier, null);
       },
@@ -1309,7 +1449,34 @@ export function PluginsPage() {
                 row.module?.specifier ?? row.library?.package ?? row.name,
                 row.name,
                 rowMachine,
+                row,
               ),
+          }
+        : {}),
+      // An admin's per-Agent uninstall may take a downloaded plugin out of the library too, once
+      // no other Agent holds it; a shipped or linked one is not the library's to drop.
+      ...(isAdmin &&
+      rowMachine !== undefined &&
+      live &&
+      row.library?.source === "installed" &&
+      !rowBuiltin(row) &&
+      rowLinked(row) === null
+        ? {
+            libraryRemoval: {
+              holders: () =>
+                api.getPluginHolders(
+                  row.library!.package,
+                  rowMachine === selfId ? null : rowMachine,
+                ),
+              steps: (deleteData: boolean) =>
+                serverUninstallSteps({
+                  specifier: row.module?.specifier ?? row.library!.package,
+                  name: row.name,
+                  machineId: rowMachine,
+                  deleteData,
+                  stepName: S.plugins.uninstallRun.library,
+                }),
+            },
           }
         : {}),
       blocked: rowBlocked(row, viewMachine, pendingSpecifier),
@@ -1805,36 +1972,48 @@ export function PluginsPage() {
       )}
       {/* From the server: it leaves every Agent first, which the confirm names before it runs. */}
       {pendingServerUninstall !== null && (
-        <ConfirmModal
-          open
-          title={S.plugins.installModel.uninstallTitle(pendingServerUninstall.name)}
-          tone="danger"
+        <UninstallRunDialog
+          title={pendingServerUninstall.name}
+          icon={
+            <SkillTile
+              icon={
+                pendingServerUninstall.row !== null
+                  ? rowIcon(pendingServerUninstall.row)
+                  : undefined
+              }
+              name={pendingServerUninstall.name}
+              fallback={ICONS.puzzle}
+              size={44}
+              glyph={24}
+            />
+          }
+          iconSize={44}
           confirmLabel={S.plugins.installModel.uninstallServer}
-          cancelLabel={S.common.cancel}
-          busy={serverUninstalling}
           confirmDisabled={
             pendingServerUninstall.holders === null ||
             pendingServerUninstall.holders.shipped ||
             pendingServerUninstall.holders.shared.length > 0
           }
+          plan={() => serverUninstallSteps(pendingServerUninstall)}
           onClose={() => setPendingServerUninstall(null)}
-          onConfirm={() => void runServerUninstall()}
-        >
-          <ServerUninstallBody
-            target={pendingServerUninstall}
-            busy={serverUninstalling}
-            onDeleteData={(deleteData) =>
-              setPendingServerUninstall((p) => (p === null ? p : { ...p, deleteData }))
-            }
-            retry={() =>
-              askServerUninstall(
-                pendingServerUninstall.specifier,
-                pendingServerUninstall.name,
-                pendingServerUninstall.machineId,
-              )
-            }
-          />
-        </ConfirmModal>
+          body={
+            <ServerUninstallBody
+              target={pendingServerUninstall}
+              busy={serverUninstalling}
+              onDeleteData={(deleteData) =>
+                setPendingServerUninstall((p) => (p === null ? p : { ...p, deleteData }))
+              }
+              retry={() =>
+                askServerUninstall(
+                  pendingServerUninstall.specifier,
+                  pendingServerUninstall.name,
+                  pendingServerUninstall.machineId,
+                  pendingServerUninstall.row,
+                )
+              }
+            />
+          }
+        />
       )}
       {repairModal}
       {batchModal !== null && (

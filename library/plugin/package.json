@@ -266,6 +266,7 @@
     "./web/plugin-status": "./src/web/plugin-status.ts",
     "./web/plugins-page": "./src/web/plugins-page.tsx",
     "./web/source-failures-notice": "./src/web/source-failures-notice.tsx",
+    "./web/stable-order": "./src/web/stable-order.ts",
     "./web/viewed-machine": "./src/web/viewed-machine.ts",
     "./workspace-prefix": {
       "types": "./dist/workspace-prefix.d.ts",
