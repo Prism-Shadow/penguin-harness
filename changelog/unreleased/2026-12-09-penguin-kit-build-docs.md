@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** process
 - **Scope:** `docs`, `skills`, `plugins`, `core`, `server`
+- **PR:** [#2096](https://github.com/Prism-Shadow/penguin-harness/pull/2096)
 
 [中文版](2026-12-09-penguin-kit-build-docs.zh.md)
 
