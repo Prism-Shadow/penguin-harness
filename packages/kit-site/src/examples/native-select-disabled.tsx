@@ -1,15 +1,13 @@
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@prismshadow/penguin-kit"
+import { Field, FieldLabel, NativeSelect, NativeSelectOption } from "@prismshadow/penguin-kit"
 
 export function NativeSelectDisabled() {
   return (
-    <NativeSelect aria-label="Priority" disabled>
-      <NativeSelectOption value="">Disabled</NativeSelectOption>
-      <NativeSelectOption value="apple">Apple</NativeSelectOption>
-      <NativeSelectOption value="banana">Banana</NativeSelectOption>
-      <NativeSelectOption value="blueberry">Blueberry</NativeSelectOption>
-    </NativeSelect>
+    <Field className="w-48" data-disabled>
+      <FieldLabel htmlFor="native-select-region-fixed">Region</FieldLabel>
+      <NativeSelect id="native-select-region-fixed" defaultValue="us-east-1" disabled>
+        <NativeSelectOption value="us-east-1">us-east-1</NativeSelectOption>
+        <NativeSelectOption value="eu-west-1">eu-west-1</NativeSelectOption>
+      </NativeSelect>
+    </Field>
   )
 }
