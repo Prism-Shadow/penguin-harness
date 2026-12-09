@@ -7,7 +7,11 @@
  * Scans every MDX page under src/content and the site's own TS/TSX (src/main.tsx, src/site,
  * src/pages, src/cards) for internal links: Markdown `](…)` links, reference definitions
  * (`[r]: /…`), `href` / `to` attributes in double or single quotes or `{"…"}` braces, and
- * `to:` / `href:` / `url:` / `path:` keys in objects. Code fences and inline code in MDX are skipped,
+ * `to:` / `href:` / `url:` / `path:` keys in objects. In TS/TSX every string literal that starts
+ * with a route's first segment (/docs, /view, /stress, /tokens …) is a link wherever it appears (an
+ * array, any object key, a constant), and so is a template literal: one without `${}` is checked
+ * whole, one with `${}` must have some route that starts with its static head (`/docs/${x}` needs a
+ * route under /docs/). Code fences and inline code in MDX are skipped,
  * since they show code rather than link. Demos (src/examples) are skipped too: their hrefs are
  * sample data.
  *
@@ -116,6 +120,14 @@ const linkRes = [
   new RegExp(`\\b(?:to|href|url|path):\\s*${q}`, "g"), // { to: "…" }, { url: '…' }
 ];
 const external = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;
+// TS/TSX: string and template literals that start with a route's first segment.
+const heads = [...new Set([...routes].map((r) => r.split("/")[1]).filter(Boolean))].map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+const seg = `/(?:${heads.join("|")})(?=[/#?"'\`$]|$)`;
+const tsStringRe = new RegExp(`(["'])(${seg}[^"'\\n]*)\\1`, "g");
+const tsTemplateRe = new RegExp(`\`(${seg}[^\`$]*)(\\$\\{)?`, "g");
+const tsTemplateWholeRe = new RegExp(`\`(${seg}[^\`$]*)\``, "g");
+// Block and line comments are prose, not links (keeping newlines, so line numbers hold).
+const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, blank).replace(/(^|[^:"'`])\/\/[^\n]*/g, (m, p) => p + blank(m.slice(p.length)));
 const problems = [];
 let count = 0;
 for (const file of files) {
@@ -123,10 +135,25 @@ for (const file of files) {
   let text = fs.readFileSync(file, "utf8");
   if (mdx) text = stripCode(text);
   const base = mdx ? pageUrl(file) : null;
-  for (const re of linkRes) {
+  if (!mdx) {
+    text = stripComments(text);
+    for (const m of text.matchAll(tsTemplateRe)) {
+      if (!m[2]) continue; // no ${}: checked whole below, with the string literals
+      count++;
+      const head = m[1].split(/[?#]/)[0];
+      if (![...routes].some((r) => r.startsWith(head)))
+        problems.push(`${path.relative(site, file)}:${text.slice(0, m.index).split("\n").length}: \`${m[1]}\${…}\` (no route starts with ${head})`);
+    }
+  }
+  const res = mdx
+    ? linkRes
+    : [tsStringRe, tsTemplateWholeRe];
+  for (const re of res) {
     for (const m of text.matchAll(re)) {
-      const raw = m.slice(1).find((x) => x !== undefined);
+      const raw = mdx ? m.slice(1).find((x) => x !== undefined) : re === tsStringRe ? m[2] : m[1];
       if (!raw || external.test(raw)) continue;
+      // A route pattern (main.tsx's <Route path="/docs/:slug">) is not a link.
+      if (!mdx && raw.includes("/:")) continue;
       // Outside MDX only absolute and #hash links are links; other strings are data (route params, ids).
       if (!mdx && !raw.startsWith("/") && !raw.startsWith("#")) continue;
       if (!mdx && raw.startsWith("#")) continue;
