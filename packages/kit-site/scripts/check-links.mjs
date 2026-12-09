@@ -52,7 +52,7 @@ const collections = {
   "/design/:slug": designPages.map((p) => p.slug).filter((s) => s !== "index"),
   "/patterns/:slug": names(path.join(src, "content/patterns"), ".mdx").filter((n) => !n.endsWith(".zh")),
   "/stress/:name": names(path.join(src, "stress"), ".tsx"),
-  "/blocks/:category": ["dashboard", "settings", "lists", "files", "chat", "auth"],
+  "/blocks/:category": ["dashboard", "settings", "lists", "files", "chat", "auth", "landing"],
   "/view/blocks/:name": names(path.join(src, "blocks"), ".tsx"),
   "/charts/:type": [...new Set(names(path.join(src, "charts"), ".tsx").map((n) => n.split("-")[0]))],
   "/view/:name": names(path.join(src, "examples"), ".tsx"),
@@ -62,7 +62,14 @@ const routes = new Set();
 const main = fs.readFileSync(path.join(src, "main.tsx"), "utf8");
 if (/<Route\s+index\b/.test(main)) routes.add("/");
 let failed = false;
+// Unknown URLs render the site's 404 inside its chrome (src/site/not-found.tsx): main.tsx must
+// keep its catch-all route, which is not itself a link target.
+if (!/<Route\s+path="\*"/.test(main)) {
+  console.error("check-links: main.tsx has no catch-all <Route path=\"*\"> for the 404 page");
+  failed = true;
+}
 for (const [, p] of main.matchAll(/<Route\s+path="([^"]+)"/g)) {
+  if (p === "*") continue;
   if (!p.includes(":")) {
     routes.add(p);
   } else if (collections[p]) {

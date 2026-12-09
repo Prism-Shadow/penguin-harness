@@ -4,6 +4,7 @@ import { LanguagesIcon, MenuIcon, MoonIcon, SearchIcon, SunIcon } from "lucide-r
 import {
   Button,
   buttonVariants,
+  Command,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -16,10 +17,15 @@ import {
   SheetContent,
   SheetTitle,
   SheetTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit"
 
-import { blocks } from "./blocks"
+import { blocks, categoryTitles } from "./blocks"
+import { chartTypes } from "./chart-types"
+import { componentZh } from "./component-zh"
 import { DocsNav } from "./docs-sidebar"
 import { designPages, designRoute } from "./design-pages"
 import { DesignNav } from "./design-sidebar"
@@ -31,6 +37,23 @@ import { strings } from "./strings"
 /** The official PenguinHarness mark (the same file the app and the docs ship as public/penguin-logo.svg). */
 export function Logo({ className }: { className?: string }) {
   return <img src="/penguin-logo.svg" alt="" aria-hidden className={cn("size-5 rounded-[5px]", className)} />
+}
+
+/**
+ * The search menu's ranking. Items match on their names (keywords, both languages), never on the
+ * value, which is only an id: a fuzzy match over "pattern …" let "area" find every pattern. Every
+ * word typed must appear in a name; a name that starts with the query ranks first, then a word
+ * that starts with it, then any other place.
+ */
+function searchScore(_value: string, search: string, keywords?: string[]) {
+  const q = search.trim().toLowerCase()
+  if (!q) return 1
+  const names = (keywords ?? []).map((k) => k.toLowerCase()).filter(Boolean)
+  const all = names.join(" ")
+  if (!q.split(/\s+/).every((w) => all.includes(w))) return 0
+  if (names.some((n) => n.startsWith(q))) return 1
+  if (names.some((n) => n.includes(` ${q}`))) return 0.8
+  return 0.5
 }
 
 function SearchCommand() {
@@ -75,6 +98,7 @@ function SearchCommand() {
         <Kbd aria-hidden className="bg-background ml-auto hidden sm:inline-flex">⌘K</Kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title={t.search}>
+        <Command filter={searchScore}>
         <CommandInput placeholder={t.search} />
         <CommandList>
           <CommandEmpty>{t.searchEmpty}</CommandEmpty>
@@ -83,7 +107,8 @@ function SearchCommand() {
               // Show the title the sidebar shows; index both, so either language finds the page.
               <CommandItem
                 key={d.slug}
-                value={`doc ${d.title} ${d.titleZh ?? ""}`}
+                value={`doc:${d.slug}`}
+                keywords={[d.title, d.titleZh ?? ""]}
                 onSelect={() => go(d.slug === "index" ? "/docs" : `/docs/${d.slug}`)}
               >
                 {lang === "zh" ? (d.titleZh ?? d.title) : d.title}
@@ -92,17 +117,17 @@ function SearchCommand() {
           </CommandGroup>
           <CommandGroup heading={t.designGroup}>
             {designPages.map((p) => (
-              <CommandItem key={p.slug} value={`design ${p.title.en} ${p.title.zh}`} onSelect={() => go(designRoute(p.slug))}>
+              <CommandItem key={p.slug} value={`design:${p.slug}`} keywords={[p.title.en, p.title.zh]} onSelect={() => go(designRoute(p.slug))}>
                 {p.title[lang]}
               </CommandItem>
             ))}
           </CommandGroup>
           <CommandGroup heading={t.nav.patterns}>
-            <CommandItem value="pattern overview patterns 模式" onSelect={() => go("/patterns")}>
+            <CommandItem value="pattern:overview" keywords={["Patterns", "模式", t.patternsOverview]} onSelect={() => go("/patterns")}>
               {t.nav.patterns}: {t.patternsOverview}
             </CommandItem>
             {patterns.map((p) => (
-              <CommandItem key={p.slug} value={`pattern ${p.title} ${p.titleZh ?? ""}`} onSelect={() => go(`/patterns/${p.slug}`)}>
+              <CommandItem key={p.slug} value={`pattern:${p.slug}`} keywords={[p.title, p.titleZh ?? ""]} onSelect={() => go(`/patterns/${p.slug}`)}>
                 {patternTitle(p, lang)}
               </CommandItem>
             ))}
@@ -111,28 +136,48 @@ function SearchCommand() {
             {mainNav(lang)
               .filter((n) => !n.to.startsWith("/docs") && n.to !== "/design" && n.to !== "/patterns")
               .map((n) => (
-                <CommandItem key={n.to} value={`page ${n.label} ${n.to}`} onSelect={() => go(n.to)}>
+                <CommandItem key={n.to} value={`page:${n.to}`} keywords={[n.label, ...Object.values(strings).map((s) => s.nav[n.key])]} onSelect={() => go(n.to)}>
                   {n.label}
                 </CommandItem>
               ))}
-            {blocks.map((b) => (
-              <CommandItem key={b.name} value={`block ${b.name} ${b.meta.description.en}`} onSelect={() => go(`/blocks/${b.meta.category}#${b.name}`)}>
-                {t.nav.blocks}: {b.name}
-              </CommandItem>
-            ))}
           </CommandGroup>
           <CommandGroup heading={t.componentsGroup}>
             {components.map((c) => (
+              // The name is API and stays English; the Chinese word is indexed too, and shown beside
+              // it in Chinese (DESIGN.md R13), so 对话框 finds Dialog.
               <CommandItem
                 key={c.slug}
-                value={`component ${c.title}`}
+                value={`component:${c.slug}`}
+                keywords={[c.title, componentZh[c.slug] ?? ""]}
                 onSelect={() => go(`/docs/components/${c.slug}`)}
               >
                 {c.title}
+                {lang === "zh" && componentZh[c.slug] ? <span className="text-muted-foreground">{componentZh[c.slug]}</span> : null}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+          {/* Blocks by what they show, in the page language; both languages are indexed. */}
+          <CommandGroup heading={t.nav.blocks}>
+            {blocks.map((b) => (
+              <CommandItem
+                key={b.name}
+                value={`block:${b.name}`}
+                keywords={[b.meta.description.en, b.meta.description.zh, categoryTitles[b.meta.category].en, categoryTitles[b.meta.category].zh]}
+                onSelect={() => go(`/blocks/${b.meta.category}#${b.name}`)}
+              >
+                {b.meta.description[lang]}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+          <CommandGroup heading={t.nav.charts}>
+            {chartTypes.map((c) => (
+              <CommandItem key={c.id} value={`chart:${c.id}`} keywords={[c.label.en, c.label.zh]} onSelect={() => go(`/charts/${c.id}`)}>
+                {c.label[lang]}
               </CommandItem>
             ))}
           </CommandGroup>
         </CommandList>
+        </Command>
       </CommandDialog>
     </>
   )
@@ -144,15 +189,15 @@ export const GITHUB_URL = "https://github.com/mizorewww/penguin-harness"
  * The header's links, in ui.shadcn.com's order, with the kit's Design section last. Patterns, when
  * it lands, goes between Components and Blocks. Colors, tokens and motion are pages of Design.
  */
-export function mainNav(lang: "en" | "zh") {
+export function mainNav(lang: "en" | "zh"): { to: string; key: keyof (typeof strings)["en"]["nav"]; label: string }[] {
   const t = strings[lang]
   return [
-    { to: "/docs", label: t.nav.docs },
-    { to: "/docs/components", label: t.nav.components },
-    { to: "/patterns", label: t.nav.patterns },
-    { to: "/blocks", label: t.nav.blocks },
-    { to: "/charts", label: t.nav.charts },
-    { to: "/design", label: t.nav.design },
+    { to: "/docs", key: "docs", label: t.nav.docs },
+    { to: "/docs/components", key: "components", label: t.nav.components },
+    { to: "/patterns", key: "patterns", label: t.nav.patterns },
+    { to: "/blocks", key: "blocks", label: t.nav.blocks },
+    { to: "/charts", key: "charts", label: t.nav.charts },
+    { to: "/design", key: "design", label: t.nav.design },
   ]
 }
 
@@ -162,6 +207,16 @@ export function GitHubMark() {
     <svg viewBox="0 0 24 24" aria-hidden fill="currentColor">
       <path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.07 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .32.21.69.82.57A12 12 0 0 0 12 .3" />
     </svg>
+  )
+}
+
+/** An icon-only header control with a tooltip that reads the same as its accessible name. */
+function HeaderTip({ label, icon, children }: { label: string; icon: React.ReactNode; children: React.ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children}>{icon}</TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -231,34 +286,24 @@ export function SiteHeader() {
         <div className="ml-auto flex items-center gap-1">
           <SearchCommand />
           <Separator orientation="vertical" className="mx-1 hidden h-4! sm:block" />
-          {/* A link styled as a button (button.mdx, As Link): Button would give it role="button". */}
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={t.github}
-            className={buttonVariants({ variant: "ghost", size: "icon" })}
-          >
-            <GitHubMark />
-          </a>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t.language}
-            onClick={() => setLang(lang === "zh" ? "en" : "zh")}
-            title={lang === "zh" ? "English" : "中文"}
-          >
-            <LanguagesIcon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t.toggleMode}
-            onClick={() => setMode(isDark ? "light" : "dark")}
-            data-mode={mode}
-          >
-            {isDark ? <SunIcon /> : <MoonIcon />}
-          </Button>
+          {/* Each icon-only control says its name on hover too, in the same words as its accessible
+              name (DESIGN.md §Iconography). */}
+          <HeaderTip label={t.github} icon={<GitHubMark />}>
+            {/* A link styled as a button (button.mdx, As Link): Button would give it role="button". */}
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={t.github}
+              className={buttonVariants({ variant: "ghost", size: "icon" })}
+            />
+          </HeaderTip>
+          <HeaderTip label={t.language} icon={<LanguagesIcon />}>
+            <Button variant="ghost" size="icon" aria-label={t.language} onClick={() => setLang(lang === "zh" ? "en" : "zh")} />
+          </HeaderTip>
+          <HeaderTip label={t.toggleMode} icon={isDark ? <SunIcon /> : <MoonIcon />}>
+            <Button variant="ghost" size="icon" aria-label={t.toggleMode} onClick={() => setMode(isDark ? "light" : "dark")} data-mode={mode} />
+          </HeaderTip>
         </div>
       </div>
     </header>

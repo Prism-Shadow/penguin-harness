@@ -32,6 +32,8 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
+import { person, sessionModels } from "./demo-data"
+
 export const meta = {
   description: {
     en: "Settings page with a section list",
@@ -136,11 +138,7 @@ const languages = (system: string) => [
   { value: "zh", label: "简体中文" },
 ]
 
-const models = [
-  { value: "opus", label: "Claude Opus" },
-  { value: "sonnet", label: "Claude Sonnet" },
-  { value: "haiku", label: "Claude Haiku" },
-]
+const models = sessionModels.map((m) => ({ value: m.id, label: m.name }))
 
 function Section({ id, title, children }: { id: SectionId; title: string; children: React.ReactNode }) {
   return (
@@ -198,12 +196,12 @@ export default function SettingsPage() {
               <FieldGroup>
                 <Field>
                   <FieldLabel htmlFor="sp-name">{t.name}</FieldLabel>
-                  <Input id="sp-name" defaultValue="Mia Lin" />
+                  <Input id="sp-name" defaultValue={person.name} />
                   <FieldDescription>{t.nameHint}</FieldDescription>
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="sp-email">{t.email}</FieldLabel>
-                  <Input id="sp-email" type="email" defaultValue="mia.lin.platform-infrastructure@example-company.com" />
+                  <Input id="sp-email" type="email" defaultValue={person.email} />
                   <FieldDescription>{t.emailHint}</FieldDescription>
                 </Field>
               </FieldGroup>

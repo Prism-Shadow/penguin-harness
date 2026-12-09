@@ -19,6 +19,8 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
+import { machineName, machines, machineStatus, usd, weeklyBudget, weeklyBudgetPercent } from "./demo-data"
+
 export const meta = {
   description: {
     en: "Bento grid of five features",
@@ -32,19 +34,16 @@ export const meta = {
 const copy = {
   en: {
     heading: "Everything an agent run needs, on one screen",
-    approve: { title: "Approve from anywhere", text: "A command waits for you on your desk and on your phone. Allow it once, always, or never." },
+    approve: { title: "Approve from anywhere", text: "A command waits for you on your desk and on your phone. Allow it once, always, or deny it." },
     command: "git push origin fix/session-list",
     allow: "Allow once",
     deny: "Deny",
     machines: { title: "Every machine in one list", text: "See which machine is free before you start a run." },
-    hosts: [
-      { name: "MacBook Pro", status: "running" as const, note: "2 sessions" },
-      { name: "build-box-02", status: "running" as const, note: "1 session" },
-      { name: "gpu-runner", status: "stopped" as const, note: "Offline" },
-    ],
+    sessions: (n: number) => (n === 1 ? "1 session" : `${n} sessions`),
+    offline: "Offline",
     spend: { title: "Spend you can see", text: "Tokens and cost per session, with a budget that stops a run before it surprises you." },
     budget: "This week",
-    of: "of $50",
+    of: `of ${usd(weeklyBudget.limit).replace(".00", "")}`,
     review: { title: "Review before you merge", text: "Every file an agent touched, with its diff." },
     keys: { title: "Keyboard first", text: "Every action has a key. Press it, don't hunt for it." },
     shortcuts: [
@@ -55,19 +54,16 @@ const copy = {
   },
   zh: {
     heading: "一次 Agent 运行需要的一切，都在一屏里",
-    approve: { title: "随时随地批准", text: "一条命令在等你，电脑上和手机上都能处理。仅本次允许、始终允许，或拒绝。" },
+    approve: { title: "随时随地批准", text: "命令会同时在电脑和手机上等你处理：仅本次允许、始终允许，或拒绝。" },
     command: "git push origin fix/session-list",
     allow: "仅本次允许",
     deny: "拒绝",
     machines: { title: "所有机器，一张列表", text: "开始运行前，先看哪台机器空闲。" },
-    hosts: [
-      { name: "MacBook Pro", status: "running" as const, note: "2 个会话" },
-      { name: "build-box-02", status: "running" as const, note: "1 个会话" },
-      { name: "gpu-runner", status: "stopped" as const, note: "离线" },
-    ],
+    sessions: (n: number) => `${n} 个会话`,
+    offline: "离线",
     spend: { title: "花费一目了然", text: "每个会话的 Token 和费用，超出预算前自动停止。" },
     budget: "本周",
-    of: "/ $50",
+    of: `/ ${usd(weeklyBudget.limit).replace(".00", "")}`,
     review: { title: "合并前先审查", text: "Agent 动过的每个文件，连同它的差异。" },
     keys: { title: "键盘优先", text: "每个操作都有快捷键，按下即可，不必四处找。" },
     shortcuts: [
@@ -100,7 +96,14 @@ function Cell({ title, text, className, children }: { title: string; text: strin
 }
 
 export default function LandingBento() {
-  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  const lang = useKitLocale() === "zh" ? "zh" : "en"
+  const t = copy[lang]
+  // The same machines, in the same states, as every other block (demo-data.ts).
+  const hosts = [machines.local, machines.buildBox, machines.gpuRunner].map((m) => ({
+    name: machineName(m, lang),
+    status: machineStatus(m.online),
+    note: m.online ? t.sessions(m.sessions) : t.offline,
+  }))
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-10 px-4 py-16 sm:px-8 sm:py-24">
       <header className="flex max-w-2xl flex-col gap-3">
@@ -128,7 +131,7 @@ export default function LandingBento() {
 
         <Cell title={t.machines.title} text={t.machines.text} className="md:col-span-2">
           <ul className="flex flex-col gap-2">
-            {t.hosts.map((h) => (
+            {hosts.map((h) => (
               <li key={h.name} className="flex items-center gap-2 text-sm">
                 <Status status={h.status}>
                   <StatusDot />
@@ -145,10 +148,11 @@ export default function LandingBento() {
             <Stat>
               <StatLabel>{t.budget}</StatLabel>
               <StatValue className="tabular-nums">
-                $42.10<StatUnit>{t.of}</StatUnit>
+                {usd(weeklyBudget.spent)}
+                <StatUnit>{t.of}</StatUnit>
               </StatValue>
             </Stat>
-            <Progress value={84} aria-label={t.budget} />
+            <Progress value={weeklyBudgetPercent} aria-label={t.budget} />
           </div>
         </Cell>
 

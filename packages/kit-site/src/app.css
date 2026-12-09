@@ -97,6 +97,14 @@
   .kit-table-wrap td:first-child:has(> code:only-child) {
     @apply whitespace-nowrap;
   }
+  /* Long code in a cell (mdx-components.tsx, Table data-long-code) wraps, at spaces first and
+     anywhere when a token is longer than the column, so a table of code habits fits the column. */
+  .kit-prose .kit-table-wrap td[data-long-code] code {
+    overflow-wrap: anywhere;
+  }
+  .kit-table-wrap td[data-long-code]:first-child:has(> code:only-child) {
+    @apply whitespace-normal;
+  }
   .kit-table-wrap td {
     @apply border-b py-3 pr-4 align-top last:pr-0;
   }
@@ -269,18 +277,24 @@
   .kit-preview-code {
     @apply relative border-t;
   }
-  .kit-preview-code .kit-code-plain {
+  .kit-preview-code .kit-code {
     @apply rounded-none border-0;
   }
 
   /* ui.shadcn.com's code: the code fill with no edge, 18px corners, 14px on a 1.75 line. A block of
      three lines or more numbers its lines (a counter in a 64px gutter). This is the docs site's own
-     well; the kit's CodeBlock shares its corners, fill and 16px inset, plus AI Elements' 5% ring. */
+     well; the kit's CodeBlock shares its corners, fill and 16px inset, plus AI Elements' 5% ring.
+     The fill is on the well (.kit-code), and the code scrolls in a box that stops 44px short of its
+     right edge: the copy button sits in that strip, so no line ever runs under it (it used to cover
+     the first line of long code), and the code fades out where the strip starts. */
+  .kit-code {
+    @apply bg-code text-code-foreground rounded-2xl;
+  }
   .kit-code-plain {
-    @apply bg-code text-code-foreground max-h-[32rem] overflow-auto rounded-2xl px-4 py-3.5 pr-12 font-mono text-sm leading-[1.75];
+    @apply scroll-fade-e mr-11 max-h-[32rem] overflow-auto py-3.5 ps-4 pe-2 font-mono text-sm leading-[1.75];
   }
   .kit-code-plain[data-line-numbers] {
-    @apply pl-0;
+    @apply ps-0;
     counter-reset: line;
   }
   .kit-code-plain[data-line-numbers] .kit-code-line::before {
@@ -292,20 +306,15 @@
   .kit-code-title {
     @apply bg-code text-code-foreground border-border/60 flex items-center gap-2 rounded-t-2xl border-b px-4 py-2.5 font-mono text-[0.875em] [&_svg]:size-4 [&_svg]:opacity-70;
   }
-  .kit-code-titled .kit-code-plain {
-    @apply rounded-t-none;
-  }
-  /* The copy button sits over long lines, so it carries the well's own fill and fades 12px of it
-     out to its left, so glyphs running under it are not cut against the icon; a collapsed preview
-     peek is inert, so it shows none. */
-  .kit-code-copy {
-    @apply bg-code shadow-[-12px_0_12px_var(--code)]!;
-  }
   /* On a one-line block the button centres on the line (the 52.5px well, the 28px button), not on
      the block's top 8px. A top offset, not a translate, so the button's own press transform stays.
      Important: the button's own top-2 is a utility, which outranks this layer. */
   [data-single-line] > .kit-code-copy {
     @apply top-[calc(50%-0.875rem)]!;
+  }
+  /* A collapsed preview peek is inert: no button, so no strip for it. */
+  .kit-preview-code:not([data-open]) .kit-code-plain {
+    @apply mr-0;
   }
   .kit-preview-code:not([data-open]) .kit-code-copy {
     @apply hidden!;

@@ -1,4 +1,16 @@
 import type { Lang } from "../site/prefs"
+import {
+  machines as m,
+  sessionModels,
+  spendByProject,
+  tokensLabel,
+  weekTokens,
+  weeklyBudgetPercent,
+} from "../blocks/demo-data"
+
+// The machines, models, tokens and budget are the blocks' own (src/blocks/demo-data.ts), so the
+// home cards and the blocks tell one story.
+const modelNames = sessionModels.map((x) => x.name)
 
 type State = "running" | "waiting" | "done"
 
@@ -18,18 +30,19 @@ const en = {
     title: "Run a shell command?",
     description: "The agent wants to run this in penguin-harness.",
     command: "pnpm --filter @prismshadow/penguin-kit test -- --update",
-    reason: "Updates the snapshot files after the Button change. Writes to packages/kit/test only.",
+    // `code` marks a path or command, set in the code face (cards/index.tsx).
+    reason: "Updates the snapshot files after the Button change. Writes to `packages/kit/test` only.",
     deny: "Deny",
     allow: "Allow once",
   },
   usage: {
     title: "Model usage",
     description: "This week, all sessions.",
-    total: "1.84M",
+    total: tokensLabel(weekTokens, "en"),
     totalLabel: "tokens",
     bars: [
-      { label: "Context window", value: 62 },
-      { label: "Weekly budget", value: 38 },
+      { label: "Cached input", value: 62 },
+      { label: "Weekly budget", value: weeklyBudgetPercent },
     ],
   },
   composer: {
@@ -39,7 +52,7 @@ const en = {
     attach: "Attach a file",
     send: "Send",
     model: "Model",
-    models: ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5"],
+    models: modelNames,
     hintSend: "send",
     hintNewline: "new line",
   },
@@ -48,9 +61,9 @@ const en = {
     offline: "{n} offline",
     allOnline: "All online",
     items: [
-      { name: "This Mac", meta: "macOS 27 · 12 cores", status: "Online", online: true, local: true },
-      { name: "build-box-02", meta: "Ubuntu 26.04 · SSH", status: "Online", online: true, local: false },
-      { name: "gpu-runner", meta: "Last seen 2 days ago", status: "Offline", online: false, local: false },
+      { name: m.local.name.en, meta: m.local.meta.en, status: "Online", online: m.local.online, local: true },
+      { name: m.buildBox.name, meta: m.buildBox.meta.en, status: "Online", online: m.buildBox.online, local: false },
+      { name: m.gpuRunner.name, meta: `Last seen ${m.gpuRunner.lastSeen.en}`, status: "Offline", online: m.gpuRunner.online, local: false },
     ],
   },
   permissions: {
@@ -102,11 +115,7 @@ const en = {
     title: "Spend by project",
     description: "This month",
     agents: ["Coder", "Reviewer", "Planner"],
-    projects: [
-      { name: "penguin-harness", parts: [42, 18, 6] },
-      { name: "northwind-api", parts: [12, 20, 2] },
-      { name: "docs-site", parts: [3, 1, 0.4] },
-    ],
+    projects: spendByProject,
   },
   workspace: {
     title: "Workspace",
@@ -132,18 +141,18 @@ const zh: CardContent = {
     title: "允许运行这条命令吗？",
     description: "Agent 想在 penguin-harness 里运行它。",
     command: "pnpm --filter @prismshadow/penguin-kit test -- --update",
-    reason: "Button 改动后更新快照文件，只会写入 packages/kit/test。",
+    reason: "Button 改动后更新快照文件，只会写入 `packages/kit/test`。",
     deny: "拒绝",
     allow: "仅本次允许",
   },
   usage: {
     title: "模型用量",
     description: "本周，所有会话。",
-    total: "184 万",
+    total: tokensLabel(weekTokens, "zh"),
     totalLabel: "Token",
     bars: [
-      { label: "上下文窗口", value: 62 },
-      { label: "每周额度", value: 38 },
+      { label: "缓存命中的输入", value: 62 },
+      { label: "每周额度", value: weeklyBudgetPercent },
     ],
   },
   composer: {
@@ -153,7 +162,7 @@ const zh: CardContent = {
     attach: "添加附件",
     send: "发送",
     model: "模型",
-    models: ["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Haiku 5.5"],
+    models: modelNames,
     hintSend: "发送",
     hintNewline: "换行",
   },
@@ -162,9 +171,9 @@ const zh: CardContent = {
     offline: "{n} 台离线",
     allOnline: "全部在线",
     items: [
-      { name: "这台 Mac", meta: "macOS 27 · 12 核", status: "在线", online: true, local: true },
-      { name: "build-box-02", meta: "Ubuntu 26.04 · SSH", status: "在线", online: true, local: false },
-      { name: "gpu-runner", meta: "2 天前在线", status: "离线", online: false, local: false },
+      { name: m.local.name.zh, meta: m.local.meta.zh, status: "在线", online: m.local.online, local: true },
+      { name: m.buildBox.name, meta: m.buildBox.meta.zh, status: "在线", online: m.buildBox.online, local: false },
+      { name: m.gpuRunner.name, meta: `${m.gpuRunner.lastSeen.zh}在线`, status: "离线", online: m.gpuRunner.online, local: false },
     ],
   },
   permissions: {
@@ -216,11 +225,7 @@ const zh: CardContent = {
     title: "各 Project 花费",
     description: "本月",
     agents: ["编码", "审查", "规划"],
-    projects: [
-      { name: "penguin-harness", parts: [42, 18, 6] },
-      { name: "northwind-api", parts: [12, 20, 2] },
-      { name: "docs-site", parts: [3, 1, 0.4] },
-    ],
+    projects: spendByProject,
   },
   workspace: {
     title: "工作区",
