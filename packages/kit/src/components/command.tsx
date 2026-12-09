@@ -25,10 +25,10 @@ import {
  * and fills it with CommandEmpty's children while the list is empty.
  */
 const CommandEmptyTextContext = React.createContext<
-  ((text: React.ReactNode | undefined) => void) | null
+  ((text: string | undefined) => void) | null
 >(null)
 
-function CommandStatus({ text }: { text: React.ReactNode | undefined }) {
+function CommandStatus({ text }: { text: string | undefined }) {
   const empty = useCommandState((state) => state.filtered.count === 0)
   return (
     <div role="status" aria-live="polite" data-slot="command-status" className="sr-only">
@@ -42,7 +42,7 @@ function Command({
   children,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive>) {
-  const [emptyText, setEmptyText] = React.useState<React.ReactNode | undefined>(undefined)
+  const [emptyText, setEmptyText] = React.useState<string | undefined>(undefined)
   return (
     <CommandPrimitive
       data-slot="command"
@@ -176,19 +176,38 @@ function CommandList({
 function CommandEmpty({
   className,
   children,
+  ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Empty>) {
   // The visible text keeps cmdk's role="presentation"; screen readers hear it from the root's
   // status region (see CommandStatus), which exists before the text arrives. Without a Command
-  // root (a bare cmdk root), nothing is announced, as in cmdk.
+  // root (a bare cmdk root), nothing is announced, as in cmdk. The region gets the rendered
+  // element's text, never its nodes: a "Create …" button inside the empty state would otherwise
+  // be duplicated there, as a second, invisible tab stop with the same id.
   const setEmptyText = React.useContext(CommandEmptyTextContext)
-  React.useEffect(() => {
-    if (!setEmptyText) return
-    setEmptyText(children)
-    return () => setEmptyText(undefined)
-  }, [setEmptyText, children])
+  const element = React.useRef<HTMLDivElement | null>(null)
+  const announce = React.useCallback(() => {
+    const text = element.current?.textContent?.replace(/\s+/g, " ").trim()
+    setEmptyText?.(text || undefined)
+  }, [setEmptyText])
+  // cmdk mounts the element only while nothing matches, so read it whenever it attaches.
+  const setElement = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      element.current = node
+      if (node) announce()
+      if (typeof ref === "function") ref(node)
+      else if (ref) ref.current = node
+    },
+    [announce, ref]
+  )
+  // New children while it is shown: read the text again.
+  React.useLayoutEffect(() => {
+    if (element.current) announce()
+  }, [announce, children])
+  React.useEffect(() => () => setEmptyText?.(undefined), [setEmptyText])
   return (
     <CommandPrimitive.Empty
+      ref={setElement}
       data-slot="command-empty"
       className={cn("pk-command-empty", className)}
       {...props}
