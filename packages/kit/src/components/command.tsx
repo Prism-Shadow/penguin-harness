@@ -2,7 +2,7 @@
 
 import { CheckIcon, SearchIcon } from "lucide-react"
 import * as React from "react"
-import { Command as CommandPrimitive } from "cmdk"
+import { Command as CommandPrimitive, useCommandState } from "cmdk"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -110,11 +110,34 @@ function CommandInput({
 
 function CommandList({
   className,
+  ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List>) {
+  // A listbox must own at least one option. When nothing matches, cmdk still renders
+  // role="listbox" (after the props, so it cannot be overridden), leaving an empty, invalid
+  // listbox. While empty, the role is taken off the element, so the list is a plain container and
+  // CommandEmpty's text reads as text; it comes back as soon as an item matches.
+  const empty = useCommandState((state) => state.filtered.count === 0)
+  const listRef = React.useRef<HTMLDivElement | null>(null)
+  React.useLayoutEffect(() => {
+    const el = listRef.current
+    if (!el) return
+    if (empty) el.removeAttribute("role")
+    else el.setAttribute("role", "listbox")
+  }, [empty])
+  const setRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      listRef.current = node
+      if (typeof ref === "function") ref(node)
+      else if (ref) ref.current = node
+    },
+    [ref]
+  )
   return (
     <CommandPrimitive.List
+      ref={setRef}
       data-slot="command-list"
+      data-empty={empty || undefined}
       className={cn(
         "pk-command-list overflow-x-hidden overflow-y-auto",
         className
@@ -126,10 +149,22 @@ function CommandList({
 
 function CommandEmpty({
   className,
+  ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Empty>) {
+  // cmdk renders the empty state with role="presentation" (after the props). It is the result of
+  // the search, so it is made a status region instead and screen readers hear "No results".
+  const setRole = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      node?.setAttribute("role", "status")
+      if (typeof ref === "function") ref(node)
+      else if (ref) ref.current = node
+    },
+    [ref]
+  )
   return (
     <CommandPrimitive.Empty
+      ref={setRole}
       data-slot="command-empty"
       className={cn("pk-command-empty", className)}
       {...props}
