@@ -22,12 +22,12 @@ import {
   ConfirmationDescription,
   ConfirmationRequest,
   ConfirmationTitle,
-  ContextUsage,
-  ContextUsageBody,
-  ContextUsageContent,
-  ContextUsageHeader,
-  ContextUsageItem,
-  ContextUsageTrigger,
+  Context,
+  ContextContent,
+  ContextContentBody,
+  ContextContentHeader,
+  ContextItem,
+  ContextTrigger,
   ModelSelector,
   ModelSelectorContent,
   ModelSelectorEmpty,
@@ -45,17 +45,19 @@ import {
   PlanSteps,
   PlanStepTitle,
   PlanTitle,
-  PlanTrigger,
+  PlanAction,
+  PlanHeader,
   PromptInput,
   PromptInputActionAddAttachments,
   PromptInputActionMenu,
   PromptInputActionMenuContent,
   PromptInputActionMenuTrigger,
   PromptInputAttachments,
+  PromptInputBody,
   PromptInputFooter,
   PromptInputHeader,
   PromptInputMicrophoneMeter,
-  PromptInputRecordButton,
+  PromptInputSpeechButton,
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
@@ -87,7 +89,7 @@ export const meta: StressMeta = {
   covers: [
     "prompt-input",
     "model-selector",
-    "context-usage",
+    "context",
     "reasoning",
     "tool",
     "confirmation",
@@ -124,6 +126,7 @@ type Copy = {
   allow: string
   deny: string
   planTitle: string
+  runPlan: string
   steps: { title: string; status: PlanStepStatus }[]
   suggestions: string[]
   subagents: { name: string; tag: string; description?: string; status: "running" | "waiting" | "done" | "error" }[]
@@ -183,6 +186,7 @@ const normal: Record<"en" | "zh", Copy> = {
     allow: "Allow once",
     deny: "Deny",
     planTitle: "Plan: migrate to Base UI",
+    runPlan: "Run",
     steps: [
       { title: "Install @base-ui/react", status: "done" },
       { title: "Rename asChild to render", status: "running" },
@@ -253,6 +257,7 @@ const normal: Record<"en" | "zh", Copy> = {
     allow: "允许一次",
     deny: "拒绝",
     planTitle: "计划：迁移到 Base UI",
+    runPlan: "执行",
     steps: [
       { title: "安装 @base-ui/react", status: "done" },
       { title: "把 asChild 改成 render", status: "running" },
@@ -312,6 +317,7 @@ const worst: Record<"en" | "zh", Copy> = {
     allow: "Allow once for this session on this machine",
     deny: "Deny",
     planTitle: `Plan: ${"migrate every settings form to the new Field component ".repeat(2)}`,
+    runPlan: "Run every step without asking",
     steps: [
       { title: PATH, status: "done" },
       { title: "x", status: "error" },
@@ -363,6 +369,7 @@ const worst: Record<"en" | "zh", Copy> = {
     allow: "在这台机器上为本会话允许一次",
     deny: "拒绝",
     planTitle: `计划：${"把所有设置表单迁移到新的 Field 组件，".repeat(3)}`,
+    runPlan: "不再询问，执行所有步骤",
     steps: [
       { title: PATH, status: "done" },
       { title: "改", status: "error" },
@@ -410,7 +417,9 @@ function Composer({ c, recording }: { c: Copy; recording?: boolean }) {
       <PromptInputHeader>
         <PromptInputAttachments />
       </PromptInputHeader>
-      <PromptInputTextarea placeholder={c.placeholder} defaultValue={c.draft} />
+      <PromptInputBody>
+        <PromptInputTextarea placeholder={c.placeholder} defaultValue={c.draft} />
+      </PromptInputBody>
       <PromptInputFooter>
         <PromptInputTools>
           {recording ? (
@@ -432,10 +441,10 @@ function Composer({ c, recording }: { c: Copy; recording?: boolean }) {
             </>
           )}
         </PromptInputTools>
-        <ContextUsage used={c.context[0].used} max={c.context[0].max}>
-          <ContextUsageTrigger />
-        </ContextUsage>
-        <PromptInputRecordButton status={recording ? "recording" : "idle"} />
+        <Context usedTokens={c.context[0].used} maxTokens={c.context[0].max}>
+          <ContextTrigger />
+        </Context>
+        <PromptInputSpeechButton status={recording ? "recording" : "idle"} />
         <PromptInputSubmit status={recording ? "streaming" : "ready"} onStop={() => {}} />
       </PromptInputFooter>
     </PromptInput>
@@ -484,19 +493,19 @@ export default function ChatStress() {
       <Section id="context" title={c.sections.context} frame height={340}>
         <div className="flex flex-wrap items-end gap-4 pt-52">
           {c.context.map((reading, i) => (
-            <ContextUsage key={i} used={reading.used} max={reading.max} defaultOpen={i === 1}>
-              <ContextUsageTrigger />
-              <ContextUsageContent>
-                <ContextUsageHeader />
-                <ContextUsageBody>
+            <Context key={i} usedTokens={reading.used} maxTokens={reading.max} defaultOpen={i === 1}>
+              <ContextTrigger />
+              <ContextContent>
+                <ContextContentHeader />
+                <ContextContentBody>
                   {c.contextRows.map(([label, value]) => (
-                    <ContextUsageItem key={label} value={value}>
+                    <ContextItem key={label} value={value}>
                       {label}
-                    </ContextUsageItem>
+                    </ContextItem>
                   ))}
-                </ContextUsageBody>
-              </ContextUsageContent>
-            </ContextUsage>
+                </ContextContentBody>
+              </ContextContent>
+            </Context>
           ))}
         </div>
       </Section>
@@ -506,6 +515,9 @@ export default function ChatStress() {
             <ReasoningTrigger />
             <ReasoningContent>{c.thinking.text}</ReasoningContent>
           </Reasoning>
+          <Tool>
+            <ToolHeader type="tool-web_search" state="input-available" />
+          </Tool>
           {c.tools.map((tool) => (
             <Tool key={tool.title} state={tool.state} defaultOpen={tool.state === "output-error"}>
               <ToolHeader>
@@ -537,10 +549,15 @@ export default function ChatStress() {
       </Section>
       <Section id="plan" title={c.sections.plan}>
         <Plan className="max-w-xl">
-          <PlanTrigger>
+          <PlanHeader>
             <PlanTitle>{c.planTitle}</PlanTitle>
             <PlanProgress done={c.steps.filter((s) => s.status === "done").length} total={c.steps.length} />
-          </PlanTrigger>
+            <PlanAction>
+              <Button size="xs" variant="outline">
+                {c.runPlan}
+              </Button>
+            </PlanAction>
+          </PlanHeader>
           <PlanContent>
             <PlanSteps>
               {c.steps.map((step) => (

@@ -100,11 +100,11 @@ interface KitStrings {
   stop: string
   /** PromptInputActionAddAttachments and the attach button's name. */
   addAttachments: string
-  /** PromptInputRecordButton at rest. */
+  /** PromptInputSpeechButton at rest. */
   dictate: string
-  /** PromptInputRecordButton while it records: a press finishes. */
+  /** PromptInputSpeechButton while it records: a press finishes. */
   finishRecording: string
-  /** PromptInputRecordButton while the microphone opens or the recording is transcribed. */
+  /** PromptInputSpeechButton while the microphone opens or the recording is transcribed. */
   transcribing: string
   /** PromptInputMicrophoneMeter's name. */
   microphoneLevel: string
@@ -132,7 +132,7 @@ interface KitStrings {
   toolParameters: string
   /** ToolOutput's heading. */
   toolResult: string
-  /** ContextUsageTrigger's name; `{percent}`, `{used}` and `{max}` are replaced. */
+  /** ContextTrigger's name; `{percent}`, `{used}` and `{max}` are replaced. */
   contextUsage: string
   /** ModelSelectorInput's placeholder. */
   searchModels: string
@@ -143,6 +143,19 @@ interface KitStrings {
   showLess: string
   /** PlanTrigger's progress; `{done}` and `{total}` are replaced. */
   planProgress: string
+  /** PromptInputTextarea's default accessible name. */
+  message: string
+  /** ModelSelectorContent and ModelSelectorDialog's name. */
+  chooseModel: string
+  /** Read after the chosen model's name in ModelSelectorTrigger ("GPT-5, model"). */
+  modelSuffix: string
+  /** ContextContent's name. */
+  contextWindow: string
+  /** The Context usage rows' labels. */
+  contextInput: string
+  contextOutput: string
+  contextReasoning: string
+  contextCache: string
   // app shell build-out
   /** TitleBar window controls. */
   minimizeWindow: string
@@ -180,6 +193,8 @@ interface KitStrings {
   /** Citation marker's accessible name; `{index}` is replaced. */
   citationSource: string
   openSource: string
+  /** CitationContent's name when the citation has no number and no CitationTitle. */
+  citation: string
   /** SortableList's drag handle, and its screen reader announcements. `{item}`, `{position}` and `{count}` are replaced. */
   dragToReorder: string
   sortableGrabbed: string
@@ -332,6 +347,14 @@ const en: KitStrings = {
   showMore: "Show {count} more",
   showLess: "Show less",
   planProgress: "{done} of {total} done",
+  message: "Message",
+  chooseModel: "Choose a model",
+  modelSuffix: ", model",
+  contextWindow: "Context window",
+  contextInput: "Input",
+  contextOutput: "Output",
+  contextReasoning: "Reasoning",
+  contextCache: "Cache",
   // app shell build-out
   minimizeWindow: "Minimize",
   maximizeWindow: "Maximize",
@@ -357,6 +380,7 @@ const en: KitStrings = {
   onThisPage: "On this page",
   citationSource: "Source {index}",
   openSource: "Open source",
+  citation: "Source",
   dragToReorder: "Drag to reorder",
   sortableGrabbed: "Picked up {item}. Use the arrow keys to move it, Space to drop it, Escape to cancel.",
   sortableMoved: "{item} moved to position {position} of {count}.",
@@ -492,6 +516,14 @@ const zh: KitStrings = {
   showMore: "再显示 {count} 项",
   showLess: "收起",
   planProgress: "已完成 {done}/{total}",
+  message: "消息",
+  chooseModel: "选择模型",
+  modelSuffix: "，模型",
+  contextWindow: "上下文窗口",
+  contextInput: "输入",
+  contextOutput: "输出",
+  contextReasoning: "推理",
+  contextCache: "缓存",
   // app shell build-out
   minimizeWindow: "最小化",
   maximizeWindow: "最大化",
@@ -517,6 +549,7 @@ const zh: KitStrings = {
   onThisPage: "本页内容",
   citationSource: "来源 {index}",
   openSource: "打开来源",
+  citation: "来源",
   dragToReorder: "拖动以排序",
   sortableGrabbed: "已拿起{item}。用方向键移动，按空格键放下，按 Esc 取消。",
   sortableMoved: "{item}已移到第 {position} 位，共 {count} 项。",

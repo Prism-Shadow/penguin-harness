@@ -344,7 +344,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Questionnaire** ([questionnaire](references/chat.md#questionnaire)): A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable questions.
 - **Marker** ([marker](references/chat.md#marker)): Displays an inline status, system note, bordered row, or labeled separator in a conversation.
 - **Suggestions** ([suggestions](references/chat.md#suggestions)): A row of follow-ups the person can send with one press.
-- **Context Usage** ([context-usage](references/chat.md#context-usage)): How full the model's context window is, as a small ring that opens a breakdown.
+- **Context** ([context](references/chat.md#context)): How full the model's context window is, as a small ring that opens a breakdown.
 - **Model Selector** ([model-selector](references/chat.md#model-selector)): A trigger showing the chosen model and a searchable list of models grouped by provider.
 - **Subagent Chip** ([subagent-chip](references/chat.md#subagent-chip)): The row a spawned subagent leaves in its parent's conversation, with its status.
 - **Changes** ([changes](references/chat.md#changes)): The card that lists the files a task touched, with what changed in each.

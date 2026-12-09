@@ -78,7 +78,7 @@ A file that is a sub-part of another (a wheel column inside the time picker, a m
 | `composer/microphone-meter.tsx` | 88 | 1 | 0 | (a) kit | PromptInput (speech input meter; sub-part) |
 | `composer/record-button.tsx` | 76 | 1 | 0 | (a) kit | PromptInput (speech input button; sub-part) |
 | `composer/toolbar-trigger.tsx` | 100 | 3 | 0 | (a) kit | PromptInput (`PromptInputButton`) |
-| `context-ring/context-ring.tsx` | 101 | 1 | 0 | (a) kit | Context |
+| `context-ring/context-ring.tsx` | 101 | 1 | 0 | (a) kit | Context (ContextRing) |
 | `menu-select/menu-select.tsx` | 171 | 4 | 0 | (a) kit | PromptInput (`PromptInputSelect` on DropdownMenu radio) |
 | `message-bubble/message-bubble.tsx` | 160 | 3 | 0 | (a) kit | Message (row, meta, attachments) |
 | `model-select/model-select.tsx` | 78 | 3 | 0 | (a) kit | ModelSelector |

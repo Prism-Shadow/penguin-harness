@@ -44,19 +44,17 @@ function Plan({
   )
 }
 
-/** The plan's line: a route mark, then `PlanTitle` and `PlanProgress`. */
-function PlanTrigger({
+/** True inside a PlanHeader, where PlanTrigger and PlanDescription take their in-line form. */
+const PlanHeaderContext = React.createContext(false)
+
+function PlanLine({
   className,
   children,
   ...props
 }: React.ComponentProps<typeof TraceCollapsibleTrigger>) {
   const { isStreaming } = React.useContext(PlanContext)
   return (
-    <TraceCollapsibleTrigger
-      data-slot="plan-trigger"
-      className={cn("pk-plan-trigger", className)}
-      {...props}
-    >
+    <TraceCollapsibleTrigger className={cn("pk-plan-trigger", className)} {...props}>
       <TraceLine status={isStreaming ? "running" : undefined}>
         <TraceIcon>
           <RouteIcon />
@@ -64,6 +62,68 @@ function PlanTrigger({
         {children}
       </TraceLine>
     </TraceCollapsibleTrigger>
+  )
+}
+
+/**
+ * The plan's line, as in AI SDK Elements: a route mark, then `PlanTitle` and `PlanDescription` (or
+ * `PlanProgress`). The whole line opens and closes the plan. A `PlanAction` child is drawn after
+ * the line, outside it, since a button cannot sit inside the line's button. `className` goes on
+ * the row; the other props go on the line.
+ */
+function PlanHeader({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof TraceCollapsibleTrigger>) {
+  const line: React.ReactNode[] = []
+  const actions: React.ReactNode[] = []
+  React.Children.forEach(children, (child) => {
+    if (React.isValidElement(child) && child.type === PlanAction) actions.push(child)
+    else line.push(child)
+  })
+  return (
+    <PlanHeaderContext.Provider value={true}>
+      <div
+        data-slot="plan-header"
+        className={cn("pk-plan-header flex min-w-0 items-center", className)}
+      >
+        <PlanLine data-slot="plan-header-trigger" className="min-w-0" {...props}>
+          {line}
+        </PlanLine>
+        {actions}
+      </div>
+    </PlanHeaderContext.Provider>
+  )
+}
+
+/** Controls beside the plan's line (a button that runs or edits it). Put it inside PlanHeader. */
+function PlanAction({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="plan-action"
+      className={cn("pk-plan-action flex shrink-0 items-center", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * Inside a PlanHeader it renders only its children: the whole line already opens the plan, where
+ * AI SDK Elements draws a separate chevron button. On its own it is the line itself (the
+ * short form of PlanHeader): a route mark, then `PlanTitle` and `PlanProgress`.
+ */
+function PlanTrigger({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof TraceCollapsibleTrigger>) {
+  const inHeader = React.useContext(PlanHeaderContext)
+  if (inHeader) return <>{children}</>
+  return (
+    <PlanLine data-slot="plan-trigger" className={className} {...props}>
+      {children}
+    </PlanLine>
   )
 }
 
@@ -100,9 +160,28 @@ function PlanContent({
   )
 }
 
+/**
+ * A lead paragraph above the steps, inside PlanContent. Inside PlanHeader it is the short fact
+ * after the title instead ("2 of 4 done"), as in AI SDK Elements.
+ */
 function PlanDescription({ className, ...props }: React.ComponentProps<"p">) {
+  const inHeader = React.useContext(PlanHeaderContext)
+  if (inHeader) {
+    return <TraceDescription data-slot="plan-description" className={className} {...(props as React.ComponentProps<"span">)} />
+  }
   return (
     <p data-slot="plan-description" className={cn("pk-plan-description", className)} {...props} />
+  )
+}
+
+/** A row under the plan, shown open or closed: a note, or buttons that act on the whole plan. */
+function PlanFooter({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="plan-footer"
+      className={cn("pk-plan-footer flex min-w-0 flex-wrap items-center", className)}
+      {...props}
+    />
   )
 }
 
@@ -154,6 +233,8 @@ function PlanStepTitle(props: React.ComponentProps<typeof TraceTitle>) {
 
 export {
   Plan,
+  PlanHeader,
+  PlanAction,
   PlanTrigger,
   PlanTitle,
   PlanProgress,
@@ -162,5 +243,6 @@ export {
   PlanSteps,
   PlanStep,
   PlanStepTitle,
+  PlanFooter,
   type PlanStepStatus,
 }

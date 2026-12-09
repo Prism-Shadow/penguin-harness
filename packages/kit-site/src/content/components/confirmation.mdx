@@ -85,7 +85,8 @@ See [Tool](/docs/components/tool#approval): the confirmation sits under the call
 ## Behavior
 
 - The buttons are words ("Allow once", "Deny"), never icons alone.
-- If an action's `onClick` returns a promise, every action stays disabled until it settles, so a decision is never sent twice.
+- If an action's `onClick` returns a promise, every action stays disabled until it settles, so a decision is never sent twice. They stay focusable meanwhile (`aria-disabled`), so the focus does not drop to the page; `focusableWhenDisabled={false}` restores a plain `disabled`.
+- When the decision settles and the outcome replaces the buttons, the focus moves from the button to the outcome (or to the block, when no outcome part is rendered), so the next Tab carries on from there. `ConfirmationAccepted` and `ConfirmationRejected` are `role="status"`, so the outcome is read out.
 - `ConfirmationDescription` is for why this call asks when the person's approval mode would not have, such as a project rule. Say it in one line.
 
 ## API Reference

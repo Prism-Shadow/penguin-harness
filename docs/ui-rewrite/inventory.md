@@ -157,18 +157,18 @@ shadcn/ui's AI components and the AI SDK Elements anatomy are the reference for 
 | MessageScroller | S L | 1 | L ChatList, L BackBottom (`MessageScrollerButton`), S Conversation |
 | Message | S L P | 1 | L ChatItem, L EditableMessage, L EditableMessageList, L MessageModal, P MessageBubble, P ChannelBubble, P AssistantText |
 | Bubble | S L | 1 | |
-| PromptInput | L P | 1 | L ChatInputArea, L MessageInput, P Composer, P ToolbarTrigger, P MenuSelect, P RecordButton, P MicrophoneMeter |
+| PromptInput | L P | 1 | L ChatInputArea, L MessageInput, P Composer (`PromptInputBody`, `globalDrop`), P ToolbarTrigger, P MenuSelect (`PromptInputSelect`), P RecordButton and P MicrophoneMeter (`PromptInputSpeechButton`, `PromptInputSpeechStatus`) |
 | Attachment | S P | 1 | |
 | Reasoning | P | 1 | P ThinkingBlock |
-| Tool | P | 1 | P ToolCallCard |
+| Tool | P | 1 | P ToolCallCard (`ToolHeader` with `type`, `state`, `title`) |
 | Confirmation | P | 1 | P ApprovalBlock |
 | Trace | S | 1 | P ActivityGroup, P WorkStepHeader |
-| Plan | P | 2 | |
+| Plan | P | 2 | AI Elements Plan anatomy (`PlanHeader`, `PlanAction`, `PlanFooter`) |
 | Questionnaire | S | 2 | a2ui choice and form |
 | Marker | S | 2 | P TranscriptNote |
 | Suggestions | L | 2 | L FollowUp |
-| Context | L P | 1 | AI Elements Context (named after it; was ContextUsage), L TokenTag, P ContextRing, P TokenDonut |
-| ModelSelector | P | 1 | AI Elements ModelSelector, P ModelSelect |
+| Context | L P | 1 | AI Elements Context (named after it; was ContextUsage): `ContextTrigger`, `ContextContent*`, `ContextInputUsage` / `OutputUsage` / `ReasoningUsage` / `CacheUsage`; L TokenTag, P ContextRing, P TokenDonut |
+| ModelSelector | P | 1 | AI Elements ModelSelector (`ModelSelectorDialog`, `ModelSelectorLogoGroup`), P ModelSelect |
 | SubagentChip | P | 2 | |
 | Changes | P | 2 | P ChangesCard (the files a task touched) |
 | ChatHeader | L | 2 | |

@@ -50,7 +50,8 @@ PromptInput
 ├── PromptInputHeader
 │   └── PromptInputAttachments
 │       └── PromptInputAttachment
-├── PromptInputTextarea
+├── PromptInputBody
+│   └── PromptInputTextarea
 └── PromptInputFooter
     ├── PromptInputTools
     │   ├── PromptInputButton
@@ -59,12 +60,24 @@ PromptInput
     │   │   └── PromptInputActionMenuContent
     │   │       ├── PromptInputActionAddAttachments
     │   │       └── PromptInputActionMenuItem
+    │   ├── PromptInputSelect
+    │   │   ├── PromptInputSelectTrigger
+    │   │   │   └── PromptInputSelectValue
+    │   │   └── PromptInputSelectContent
+    │   │       └── PromptInputSelectItem
     │   ├── PromptInputMicrophoneMeter
     │   └── ModelSelector
-    ├── ContextUsage
-    ├── PromptInputRecordButton
+    ├── Context
+    ├── PromptInputSpeechButton
     └── PromptInputSubmit
 ```
+
+## Coming from AI SDK Elements
+
+The parts keep AI SDK Elements' names and props, `globalDrop` and `PromptInputBody` included. The differences:
+
+- `PromptInputSpeechButton` shows a dictation's `status`; it does not run the browser's speech recognition itself (no `textareaRef` or `onTranscriptionChange`), so the recording and the transcription stay the app's.
+- There is no `PromptInputProvider`, and the tabs, hover card and command parts are not ported: use [Tabs](/docs/components/tabs), [Hover Card](/docs/components/hover-card) and [Command](/docs/components/command).
 
 ## Examples
 
@@ -88,9 +101,18 @@ Pass a render function to show a file your own way: `<PromptInputAttachments>{(f
   previewClassName="h-auto"
 />
 
+### Select
+
+`PromptInputSelect` is the kit's [Select](/docs/components/select) with a quiet toolbar trigger, for a choice such as the agent's mode. `globalDrop` stages files dropped anywhere on the page, not only on the composer.
+
+<ComponentPreview
+  name="prompt-input-select"
+  previewClassName="h-auto"
+/>
+
 ### Dictation
 
-`PromptInputRecordButton` keeps one place for a whole dictation: the microphone at rest, a check while it records (a press finishes), a spinner while the microphone opens or the recording is transcribed. While it records, put `PromptInputMicrophoneMeter` where the tools were. The meter is a `meter` with the latest level as its value; under reduced motion it says "Sound detected" or "Quiet" instead of drawing bars.
+`PromptInputSpeechButton` keeps one place for a whole dictation: the microphone at rest, a check while it records (a press finishes), a spinner while the microphone opens or the recording is transcribed. While it records, put `PromptInputMicrophoneMeter` where the tools were. The meter is a `meter` with the latest level as its value; under reduced motion it says "Sound detected" or "Quiet" instead of drawing bars.
 
 <ComponentPreview
   name="prompt-input-dictation"
@@ -128,10 +150,15 @@ The form. Accepts every `<form>` prop except `onSubmit`, which takes the message
 | `maxFiles` | `number` | - | The most files that can be staged. |
 | `defaultFiles` | `File[]` | - | Files staged when the composer mounts. |
 | `onFilesRejected` | `(files: File[]) => void` | - | Files that were offered but not staged. |
+| `globalDrop` | `boolean` | `false` | Stage files dropped anywhere on the page. A drop another drop zone already handled is left alone. |
 
 ### PromptInputTextarea
 
-An `InputGroupTextarea` named `message`. It grows up to about six lines, then scrolls.
+An `InputGroupTextarea` named `message`. It grows up to about six lines, then scrolls. Its accessible name is "Message" (the kit string `message`), not its placeholder; pass `aria-label`, `aria-labelledby` or an `id` with a `<label>` of your own to change it.
+
+### PromptInputBody
+
+A wrapper for the text body with no box of its own (`display: contents`), as in AI SDK Elements.
 
 ### PromptInputSubmit
 
@@ -139,16 +166,22 @@ An `InputGroupTextarea` named `message`. It grows up to about six lines, then sc
 | --- | --- | --- | --- |
 | `status` | `"ready" \| "submitted" \| "streaming" \| "error"` | `"ready"` | The conversation's status. |
 | `onStop` | `() => void` | - | With `status` `submitted` or `streaming`, the button stops instead of sending. |
+| `variant` / `size` | Button variant / InputGroupButton size | `"default"` / `"icon-sm"` | A labelled button takes `size="sm"`. |
 
 ### PromptInputButton
 
 An `InputGroupButton`, `variant="ghost"`. Its size is `icon-sm` when its only child is an icon and `sm` otherwise.
 
-### PromptInputRecordButton
+### PromptInputSpeechButton
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `status` | `"idle" \| "recording" \| "waiting"` | `"idle"` | Where the dictation is. Only `idle` can be `disabled`; `waiting` keeps focus but takes no press. |
+| `variant` / `size` | | `"ghost"` (`"secondary"` while recording) / `"icon-sm"` | Yours win. |
+
+### PromptInputSelect, PromptInputSelectTrigger, PromptInputSelectContent, PromptInputSelectItem, PromptInputSelectValue
+
+The kit's [Select](/docs/components/select) parts. The trigger is `size="sm"` and has no edge or fill until hovered or open.
 
 ### PromptInputMicrophoneMeter
 
