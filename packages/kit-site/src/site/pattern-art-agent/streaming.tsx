@@ -45,44 +45,43 @@ function StreamingReply({ raw = false }: { raw?: boolean }) {
   )
 }
 
-/** A conversation window of a fixed height, at its end or scrolled up. */
+const code = "```ts\nfunction schedule(t: Token) {\n  const at = t.expiresAt - 30_000\n  return later(refre"
+
+/**
+ * One conversation in a window of a fixed height: the question, then a reply still streaming a
+ * code block at its end. `at="end"` shows its newest lines (the top runs off the window);
+ * `at="earlier"` shows the start, where the reader is, with the end below the window.
+ */
 function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) {
   const t = useT()
   return (
     <Pane className="h-72 overflow-hidden text-sm">
       <div className={cn("flex h-full flex-col gap-4 p-3", at === "end" ? "justify-end" : "justify-start")}>
-        {at === "earlier" ? (
-          <>
-            <UserSays>{t("Why does the session drop after an hour?", "为什么会话一小时后就断了？")}</UserSays>
-            <AgentSays>
-              <p>
-                {t("The access token lives for 60 minutes. ", "访问令牌的有效期是 60 分钟。")}
-                <C>scheduleRefresh</C>
-                {t(
-                  " starts the refresh at the expiry time, so the first request after it fails with 401.",
-                  " 在过期的那一刻才开始刷新，所以紧接着的第一个请求会返回 401。",
-                )}
-              </p>
-              <p>
-                {t(
-                  "The retry then signs the person out instead of waiting for the new token.",
-                  "随后的重试没有等新令牌，而是直接把用户登出了。",
-                )}
-              </p>
-              <p>
-                {t(
-                  "The fix has two parts. First, start the refresh 30 seconds before the token expires, so a request never meets an expired token.",
-                  "修复分两步。第一步，把刷新提前到令牌过期前 30 秒，这样请求不会碰上过期的令牌。",
-                )}
-              </p>
-              <p>{t("Second, make the retry wait for", "第二步，让重试先等")}</p>
-            </AgentSays>
-          </>
-        ) : (
-          <>
-            <StreamingReply />
-          </>
-        )}
+        <UserSays>{t("Why does the session drop after an hour?", "为什么会话一小时后就断了？")}</UserSays>
+        <AgentSays>
+          <p>
+            {t("The access token lives for 60 minutes. ", "访问令牌的有效期是 60 分钟。")}
+            <C>scheduleRefresh</C>
+            {t(
+              " starts the refresh at the expiry time, so the first request after it fails with 401.",
+              " 在过期的那一刻才开始刷新，所以紧接着的第一个请求会返回 401。",
+            )}
+          </p>
+          <p>
+            {t(
+              "The retry then signs the person out instead of waiting for the new token.",
+              "随后的重试没有等新令牌，而是直接把用户登出了。",
+            )}
+          </p>
+          <p>
+            {t(
+              "The fix has two parts. First, the refresh must not wait for the expiry time.",
+              "修复分两步。第一步，刷新不能等到过期那一刻。",
+            )}
+          </p>
+          <p>{t("Start it 30 seconds early:", "改成提前 30 秒开始：")}</p>
+          <Markdown streaming>{code}</Markdown>
+        </AgentSays>
       </div>
       {at === "earlier" && jump ? (
         <Button
@@ -240,7 +239,7 @@ export function StreamingHero() {
 
 export const streamingArt = {
   "streaming-reading-jump": () => <Window at="earlier" />,
-  "streaming-reading-silent": () => <Window at="earlier" jump={false} />,
+  "streaming-reading-yanked": () => <Window at="end" />,
   "streaming-code-block": () => (
     <Pane className="p-3 text-sm">
       <StreamingReply />
