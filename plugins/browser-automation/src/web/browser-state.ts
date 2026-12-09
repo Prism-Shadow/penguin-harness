@@ -388,7 +388,10 @@ function applyEvent(state: BrowserState, event: BuiltinBrowserServerEvent): Brow
       }
       return {
         ...state,
-        leases: { ...state.leases, [event.sessionId]: { backend: event.backend, lease: event.lease } },
+        leases: {
+          ...state.leases,
+          [event.sessionId]: { backend: event.backend, lease: event.lease },
+        },
       };
     }
     case "builtin_browser_extension": {
@@ -471,7 +474,9 @@ export function reduceBrowser(state: BrowserState, action: BrowserAction): Brows
         metrics: status.metrics ?? next.metrics,
         // The status names every lease of its backend: those replace that backend's.
         leases:
-          status.leases === undefined ? next.leases : withLeases(next.leases, backend, status.leases),
+          status.leases === undefined
+            ? next.leases
+            : withLeases(next.leases, backend, status.leases),
       };
     }
     case "unreachable":

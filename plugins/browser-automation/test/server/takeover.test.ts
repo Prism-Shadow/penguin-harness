@@ -176,7 +176,12 @@ describe("an agent's turn lease", () => {
     expect((await press(h, 4, "s1")).status).toBe(200);
     await until(() => inputTrail(h.shell.commands, 4).at(-1) === "ignore:on", "the block back on");
     // On before the agent acts, off just around its press, on again after it.
-    expect(inputTrail(h.shell.commands, 4)).toEqual(["ignore:on", "ignore:off", "press", "ignore:on"]);
+    expect(inputTrail(h.shell.commands, 4)).toEqual([
+      "ignore:on",
+      "ignore:off",
+      "press",
+      "ignore:on",
+    ]);
     expect(leaseEvents(h.events, "s1")[0]).toEqual({
       sessionId: "s1",
       tabIds: [4],
@@ -243,9 +248,9 @@ describe("taking control", () => {
     const refused = await press(h, 4, "s1");
     expect(refused.status).toBe(409);
     expect(await errorOf(refused)).toBe("user_in_control");
-    expect(await errorOf(await h.call("POST", "/tabs", { url: "about:blank", sessionId: "s1" }))).toBe(
-      "user_in_control",
-    );
+    expect(
+      await errorOf(await h.call("POST", "/tabs", { url: "about:blank", sessionId: "s1" })),
+    ).toBe("user_in_control");
     expect((await statusOf(h, "s1")).leases?.[0]?.control).toBe("user");
 
     expect((await h.call("POST", "/tabs/4/control", { to: "agent" }, true)).status).toBe(200);

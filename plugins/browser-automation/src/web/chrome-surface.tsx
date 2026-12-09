@@ -79,7 +79,9 @@ export function ChromeSurface({ state, active }: { state: BrowserState; active: 
   };
   const lease = tab === null ? null : leaseOfTab(state, tab.id);
   const ringShown =
-    connected && tab !== null && (state.activity[tab.id] !== undefined || lease?.control === "agent");
+    connected &&
+    tab !== null &&
+    (state.activity[tab.id] !== undefined || lease?.control === "agent");
   const takeable = connected && tab !== null && agentHoldsAlone(state, tab.id);
   const held = connected && tab !== null && userHolds(state, tab.id);
 

@@ -673,7 +673,11 @@ export class BrowserBackendRuntime {
 
   /** For the machine relay: runs `listener` with each lease change. Returns the unsubscribe. */
   onControl(
-    listener: (sessionId: string, lease: BuiltinBrowserLease | null, before: readonly number[]) => void,
+    listener: (
+      sessionId: string,
+      lease: BuiltinBrowserLease | null,
+      before: readonly number[],
+    ) => void,
   ): () => void {
     this.controlListeners.add(listener);
     return () => this.controlListeners.delete(listener);

@@ -467,7 +467,9 @@ export class BuiltinBrowser {
       activeTabId: runtime?.tabs.activeFor(backend === "builtin" ? sessionId : undefined) ?? null,
       ...(metrics !== null ? { metrics } : {}),
       // The turn leases of a browser there is: who operates its pages now.
-      ...(runtime !== null && runtime !== undefined ? { leases: runtime.leaseList(sessionId) } : {}),
+      ...(runtime !== null && runtime !== undefined
+        ? { leases: runtime.leaseList(sessionId) }
+        : {}),
     };
   }
 
@@ -539,7 +541,10 @@ export class BuiltinBrowser {
       activate?: boolean;
     },
   ): Promise<BuiltinBrowserTab> {
-    return this.runtime(actor).openTab({ ...opts, ...(actor.agent === true ? { agent: true } : {}) });
+    return this.runtime(actor).openTab({
+      ...opts,
+      ...(actor.agent === true ? { agent: true } : {}),
+    });
   }
 
   /**

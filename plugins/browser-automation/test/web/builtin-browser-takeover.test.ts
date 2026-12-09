@@ -153,7 +153,12 @@ describe("the agents' turn leases in the window's state", () => {
 describe("the overlay and the buttons", () => {
   const overlay = (shield: boolean) =>
     renderToStaticMarkup(
-      createElement(AgentOverlay, { boxRef: { current: null }, view: { current: null }, tabId: 3, shield }),
+      createElement(AgentOverlay, {
+        boxRef: { current: null },
+        view: { current: null },
+        tabId: 3,
+        shield,
+      }),
     );
 
   it("offers Take control only while the shield blocks the user's input", () => {
@@ -245,7 +250,10 @@ describe("the agent's cursor", () => {
 
   it("labels the cursor with the agent's latest action until the next, and forgets a closed tab", () => {
     noteCursorEvent({ type: "builtin_browser_activity", tabId: 8, busy: true, action: "click" }, 0);
-    noteCursorEvent({ type: "builtin_browser_activity", tabId: 8, busy: false, action: "click" }, 5);
+    noteCursorEvent(
+      { type: "builtin_browser_activity", tabId: 8, busy: false, action: "click" },
+      5,
+    );
     expect(cursorLabel(8)).toBe("click");
     noteCursorEvent(
       {

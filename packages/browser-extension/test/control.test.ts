@@ -41,10 +41,16 @@ describe("the server's control command", () => {
 describe("the user's control event", () => {
   it("names the tab and who holds it now", () => {
     expect(
-      parseEventMessage({ type: "desktop-browser-event", event: { kind: "control", tabId: 7, to: "user" } }),
+      parseEventMessage({
+        type: "desktop-browser-event",
+        event: { kind: "control", tabId: 7, to: "user" },
+      }),
     ).toEqual({ kind: "control", tabId: 7, to: "user" });
     expect(
-      parseEventMessage({ type: "desktop-browser-event", event: { kind: "control", tabId: 7, to: "none" } }),
+      parseEventMessage({
+        type: "desktop-browser-event",
+        event: { kind: "control", tabId: 7, to: "none" },
+      }),
     ).toBeNull();
   });
 });

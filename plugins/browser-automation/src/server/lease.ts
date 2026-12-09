@@ -82,9 +82,7 @@ export class TurnLeases {
   /** The leases, or the Session's alone. */
   list(sessionId?: string): BuiltinBrowserLease[] {
     const all = [...this.leases.values()];
-    return (sessionId === undefined ? all : all.filter((l) => l.sessionId === sessionId)).map(
-      view,
-    );
+    return (sessionId === undefined ? all : all.filter((l) => l.sessionId === sessionId)).map(view);
   }
 
   /** The tab the Session's lease pins, or null. */

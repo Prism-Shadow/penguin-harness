@@ -86,7 +86,12 @@ describe("the input gate", () => {
   it("leaves text insertion and other commands alone, which the switch does not drop", async () => {
     const { seen, gate, driver } = rig();
     gate.block(3);
-    await driver.request({ op: "cdp", tabId: 3, method: "Input.insertText", params: { text: "hi" } });
+    await driver.request({
+      op: "cdp",
+      tabId: 3,
+      method: "Input.insertText",
+      params: { text: "hi" },
+    });
     await driver.request({ op: "cdp", tabId: 3, method: "Runtime.evaluate", params: {} });
     expect(seen).toEqual(["ignore:on", "Input.insertText", "Runtime.evaluate"]);
   });

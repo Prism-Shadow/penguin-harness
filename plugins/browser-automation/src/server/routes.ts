@@ -262,9 +262,7 @@ export function builtinBrowserRoutes(
   const actorOf = (c: Context<AppEnv>, sessionId: string | undefined): Actor => {
     const own = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
     const agentCall = c.var.sessionVia === "token" && sessionId !== undefined;
-    const actor: Actor = agentCall
-      ? { ...(deps.driverOf?.(sessionId) ?? own), agent: true }
-      : own;
+    const actor: Actor = agentCall ? { ...(deps.driverOf?.(sessionId) ?? own), agent: true } : own;
     if (sessionId !== undefined && deps.resourceAccess) {
       const project =
         deps.resourceAccess.sessions.findById(sessionId)?.projectId ?? draftProject(sessionId);
