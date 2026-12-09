@@ -89,7 +89,9 @@ function FloatingBall({
   const height = area?.clientHeight ?? 0
   const top = INSET + value.y * Math.max(0, height - BALL - INSET * 2)
   const left = value.side === "left" ? INSET : width - BALL - INSET
-  const position = drag ?? { x: left, y: top }
+  // Tucked, the ball waits just past its edge, so tucking and restoring slide it in and out.
+  const away = value.side === "left" ? -BALL - INSET : width + INSET
+  const position = drag ?? { x: value.tucked ? away : left, y: top }
 
   const context = React.useMemo(
     () => ({ value, commit, areaRef, ballRef, handleRef, drag, setDrag }),
@@ -106,14 +108,17 @@ function FloatingBall({
       <div
         ref={areaRef}
         data-slot="floating-ball"
-        className={cn("pk-floating-ball pointer-events-none absolute inset-0 z-40", className)}
+        className={cn("pk-floating-ball pointer-events-none absolute inset-0 z-40 overflow-hidden", className)}
         {...props}
       >
-        {!value.tucked && width > 0 && (
+        {width > 0 && (
           <div
             ref={ballRef}
             data-slot="floating-ball-wrapper"
             data-dragging={drag ? "" : undefined}
+            data-tucked={value.tucked ? "" : undefined}
+            inert={value.tucked}
+            aria-hidden={value.tucked || undefined}
             data-side={value.side}
             className="pk-floating-ball-wrapper group/floating-ball pointer-events-auto absolute top-0 left-0"
             style={{ transform: `translate(${position.x}px, ${position.y}px)` }}
