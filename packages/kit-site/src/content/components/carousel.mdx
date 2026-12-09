@@ -36,7 +36,7 @@ import {
 ```
 
 ```tsx showLineNumbers
-<Carousel>
+<Carousel aria-label="Product photos">
   <CarouselContent>
     <CarouselItem>...</CarouselItem>
     <CarouselItem>...</CarouselItem>
@@ -46,6 +46,8 @@ import {
   <CarouselNext />
 </Carousel>
 ```
+
+Name each carousel with `aria-label` (what it shows). The carousel is a region announced as "carousel", and without your label its name is that same generic word, so a screen reader says "carousel, carousel" and two carousels on a page cannot be told apart.
 
 ## Composition
 
