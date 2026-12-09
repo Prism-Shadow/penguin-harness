@@ -1,0 +1,67 @@
+---
+title: "Citations"
+titleZh: "引用"
+description: "Tie each claim to where it came from: a file and line, or a page."
+descriptionZh: "每个结论都标明出处：文件和行号，或者网页。"
+covers: "Inline markers, file and line, web sources"
+coversZh: "行内标注、文件和行号、网页来源"
+group: agent
+order: 14
+---
+
+<Hero name="citations" />
+
+<Anatomy>
+
+1. The marker, right after the claim
+2. Code: the file and line
+3. A page: its title and site
+4. Every source, numbered as in the text
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Put the marker right after the claim it supports.
+- Cite code by file and line, like `src/auth/token.ts:12`, and open it there.
+- Cite a page by its title and site, never a bare URL or “here”.
+- List every source once under the answer, numbered as in the text.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="citation-file-line">
+
+The person can open the line the claim rests on.
+
+</Do>
+<Dont art="citation-vague">
+
+“The auth module” could be any of 14 files.
+
+</Dont>
+<Do art="citation-inline">
+
+Each claim shows which source backs it.
+
+</Do>
+<Dont art="citation-list-only">
+
+Two claims, two sources, and no way to match them.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Citation](/docs/components/citation)
+- [Trace](/docs/components/trace)
+- [Verification](/patterns/verification)
+
+## Code
+
+<PatternCode example="pattern-citations" label="Markers and the source list" />

@@ -1,0 +1,67 @@
+---
+title: "Citations"
+titleZh: "引用"
+description: "Tie each claim to where it came from: a file and line, or a page."
+descriptionZh: "每个结论都标明出处：文件和行号，或者网页。"
+covers: "Inline markers, file and line, web sources"
+coversZh: "行内标注、文件和行号、网页来源"
+group: agent
+order: 14
+---
+
+<Hero name="citations" />
+
+<Anatomy>
+
+1. 标注紧跟在结论后面
+2. 代码：文件和行号
+3. 网页：标题和网站
+4. 所有来源，编号与正文一致
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 标注紧跟在它支持的结论后面。
+- 代码按文件和行号引用，比如 `src/auth/token.ts:12`，点开就跳到那一行。
+- 网页按标题和网站引用，不要只放链接或写「这里」。
+- 在回答下方列出所有来源，每个只列一次，编号与正文一致。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="citation-file-line">
+
+用户能直接打开结论所依据的那一行。
+
+</Do>
+<Dont art="citation-vague">
+
+「认证模块」可能是 14 个文件中的任何一个。
+
+</Dont>
+<Do art="citation-inline">
+
+每个结论都标明了依据哪个来源。
+
+</Do>
+<Dont art="citation-list-only">
+
+两个结论、两个来源，却对不上号。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [引用 Citation](/docs/components/citation)
+- [Trace](/docs/components/trace)
+- [验证](/patterns/verification)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-citations" label="标注和来源列表" />
