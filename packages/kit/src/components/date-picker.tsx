@@ -17,6 +17,7 @@ import {
   timeValue,
   type HourCycle,
 } from "../lib/date-time"
+import { useControllableValue } from "../lib/controlled"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
@@ -96,16 +97,6 @@ type DatePickerProps = DatePickerBase &
 
 const EMPTY_RANGE: DatePickerRange = { from: "", to: "" }
 
-function useControllable<T>(value: T | undefined, defaultValue: T, onChange?: (v: T) => void) {
-  const [inner, setInner] = React.useState(defaultValue)
-  const current = value !== undefined ? value : inner
-  const set = (next: T) => {
-    if (value === undefined) setInner(next)
-    onChange?.(next)
-  }
-  return [current, set] as const
-}
-
 function bounds(min?: string, max?: string): Matcher[] {
   const low = parseDate(min?.slice(0, 10))
   const high = parseDate(max?.slice(0, 10))
@@ -142,14 +133,14 @@ function DatePicker(props: DatePickerProps) {
   const mode = props.mode ?? "single"
   const t = useKitStrings()
   const locale = intlLocale(useKitLocale())
-  const [open, setOpen] = useControllable(openProp, defaultOpen, onOpenChange)
+  const [open, setOpen] = useControllableValue(openProp, defaultOpen, onOpenChange)
 
-  const [single, setSingle] = useControllable<string>(
+  const [single, setSingle] = useControllableValue<string>(
     mode !== "range" ? (props.value as string | undefined) : undefined,
     mode !== "range" ? ((props.defaultValue as string | undefined) ?? "") : "",
     mode !== "range" ? (props.onValueChange as ((v: string) => void) | undefined) : undefined
   )
-  const [range, setRange] = useControllable<DatePickerRange>(
+  const [range, setRange] = useControllableValue<DatePickerRange>(
     mode === "range" ? (props.value as DatePickerRange | undefined) : undefined,
     mode === "range" ? ((props.defaultValue as DatePickerRange | undefined) ?? EMPTY_RANGE) : EMPTY_RANGE,
     mode === "range" ? (props.onValueChange as ((v: DatePickerRange) => void) | undefined) : undefined
