@@ -241,6 +241,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Card** ([card](references/data-display.md#card)): Displays a card with header, content, and footer.
 - **Item** ([item](references/data-display.md#item)): A versatile component for displaying content with media, title, description, and actions.
 - **Glide Highlight** ([glide-highlight](references/data-display.md#glide-highlight)): One hover fill that glides between the items of a list, a nav row or a grid.
+- **Motion List** ([motion-list](references/data-display.md#motion-list)): A list whose rows fade out when they leave, fade in when they arrive and slide when the list reorders.
 - **Table** ([table](references/data-display.md#table)): A responsive table component.
 - **Data Table** ([data-table](references/data-display.md#data-table)): Powerful table and datagrids built using TanStack Table.
 - **Badge** ([badge](references/data-display.md#badge)): Displays a badge or a component that looks like a badge.

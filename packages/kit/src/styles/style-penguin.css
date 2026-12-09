@@ -420,7 +420,7 @@
   /* Opens and closes on its measured height like the accordion (the documented height exception).
      It clips with a 4px margin so a focus ring at the panel's edge is not cut off. */
   .pk-collapsible-content {
-    @apply h-(--collapsible-panel-height) overflow-clip [overflow-clip-margin:4px] transition-[height] duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0;
+    @apply h-(--collapsible-panel-height) overflow-clip [overflow-clip-margin:4px] transition-[height] duration-(--duration-enter) ease-out data-ending-style:h-0 data-starting-style:h-0;
   }
 
   /* MARK: Combobox */
@@ -855,7 +855,7 @@
   }
 
   .pk-input-otp-caret-line {
-    @apply animate-caret-blink bg-foreground h-4 w-px duration-1000;
+    @apply animate-caret-blink bg-foreground h-4 w-px duration-(--duration-caret-blink);
   }
 
   .pk-input-otp-separator {
@@ -1043,7 +1043,7 @@
   }
 
   .pk-navigation-menu-trigger-icon {
-    @apply relative top-px ml-1 size-3 transition-transform duration-150 group-data-open/navigation-menu-trigger:rotate-180 group-data-popup-open/navigation-menu-trigger:rotate-180;
+    @apply relative top-px ml-1 size-3 transition-transform duration-(--duration-state) group-data-open/navigation-menu-trigger:rotate-180 group-data-popup-open/navigation-menu-trigger:rotate-180;
   }
 
   .pk-navigation-menu-content {
@@ -1169,15 +1169,15 @@
 
   .pk-loading-dots-dot {
     @apply size-[0.3em] rounded-full bg-current opacity-30;
-    animation: pk-loading-dot 1.2s var(--ease-out) infinite;
+    animation: pk-loading-dot var(--duration-loading-dots) var(--ease-out) infinite;
   }
 
   .pk-loading-dots-dot:nth-child(2) {
-    animation-delay: 160ms;
+    animation-delay: calc(var(--duration-loading-dots) * 2 / 15);
   }
 
   .pk-loading-dots-dot:nth-child(3) {
-    animation-delay: 320ms;
+    animation-delay: calc(var(--duration-loading-dots) * 4 / 15);
   }
 
   /* MARK: Usage Bar */
@@ -1364,11 +1364,11 @@
      sidebar has to move), on --ease-out; offcanvas slides the container with translate. The inner
      clips, and its sections keep their expanded width, so text is revealed, not re-laid out. */
   .pk-sidebar-gap {
-    @apply transition-[width] duration-200 ease-out;
+    @apply transition-[width] duration-(--duration-enter) ease-out;
   }
 
   .pk-sidebar-container {
-    @apply transition-[translate,width] duration-200 ease-out;
+    @apply transition-[translate,width] duration-(--duration-enter) ease-out;
   }
 
   .pk-sidebar-inner {
@@ -1595,9 +1595,10 @@
   /* Runs along the list's bottom edge under the active tab (2px beside it when vertical), inside
      the list's box so the sideways-scrolling list neither clips it nor scrolls vertically. It
      transitions its width (height when vertical): Base UI gives the tab size only in px, and a
-     2px bar's layout is cheap (DESIGN.md §Motion exceptions). */
+     2px bar's layout is cheap (DESIGN.md §Motion exceptions). It travels on the fast spatial
+     spring: it follows the selection rather than answering the click itself. */
   .pk-tabs-indicator {
-    @apply pointer-events-none absolute top-0 left-0 bg-foreground transition-[translate,width,height] duration-200 ease-out group-data-horizontal/tabs:h-0.5 group-data-horizontal/tabs:w-(--active-tab-width) group-data-horizontal/tabs:translate-x-(--active-tab-left) group-data-horizontal/tabs:top-auto group-data-horizontal/tabs:bottom-0 group-data-vertical/tabs:w-0.5 group-data-vertical/tabs:h-(--active-tab-height) group-data-vertical/tabs:translate-x-[calc(var(--active-tab-left)+var(--active-tab-width)+2px)] group-data-vertical/tabs:translate-y-(--active-tab-top);
+    @apply pointer-events-none absolute top-0 left-0 bg-foreground transition-[translate,width,height] duration-(--duration-spring-spatial-fast) ease-(--ease-spring-spatial-fast) group-data-horizontal/tabs:h-0.5 group-data-horizontal/tabs:w-(--active-tab-width) group-data-horizontal/tabs:translate-x-(--active-tab-left) group-data-horizontal/tabs:top-auto group-data-horizontal/tabs:bottom-0 group-data-vertical/tabs:w-0.5 group-data-vertical/tabs:h-(--active-tab-height) group-data-vertical/tabs:translate-x-[calc(var(--active-tab-left)+var(--active-tab-width)+2px)] group-data-vertical/tabs:translate-y-(--active-tab-top);
   }
 
   .pk-tabs-content {
@@ -1962,7 +1963,7 @@
   }
 
   .pk-trace-collapsible-content {
-    @apply duration-200;
+    @apply duration-(--duration-enter);
   }
 
   .pk-trace-collapsible-content-inner {
@@ -2532,7 +2533,7 @@
   }
 
   .pk-prompt-input-microphone-meter-bar {
-    @apply w-[3px] shrink-0 rounded-full bg-current transition-[height] duration-100;
+    @apply w-[3px] shrink-0 rounded-full bg-current transition-[height] duration-(--duration-press);
   }
 
   .pk-prompt-input-microphone-meter-text {
@@ -2590,7 +2591,7 @@
   }
 
   .pk-context-ring-value {
-    @apply stroke-current transition-[stroke-dasharray] duration-200;
+    @apply stroke-current transition-[stroke-dasharray] duration-(--duration-enter);
   }
 
   .pk-context-content {
@@ -2948,7 +2949,7 @@
   /* Opening and closing animate the box's height (bottom) or width (right): the page beside it has
      to move, as with the sidebar (DESIGN.md §Motion exceptions). The inside keeps its open size. */
   .pk-dock {
-    @apply bg-background transition-[width,height] duration-200 ease-out data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none;
+    @apply bg-background transition-[width,height] duration-(--duration-enter) ease-out data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none;
   }
 
   .pk-dock[data-side="bottom"] {
@@ -4382,3 +4383,33 @@
     transform: translateY(-0.15em);
   }
 }
+
+/* ==== MOTION (P3.2) ===========================================================================
+ * Motion owned by DESIGN.md §Motion. Kept in this one block so edits to the component blocks
+ * above do not collide with it. Every timing here is a token from tokens.css.
+ * ============================================================================================ */
+.style-penguin {
+  /* A message added after the conversation has painted rises 8px and fades in, once: the rise on
+     the spatial spring, the fade on the effects spring. It runs on the row's children, not the
+     row: the scroller measures the row (getBoundingClientRect includes transforms) to anchor
+     turns, and a translated row would make it scroll by 8px and back. Transform and opacity only,
+     so the row's height is final from its first frame. */
+  .pk-message-scroller-item[data-enter] > * {
+    animation:
+      pk-message-rise var(--duration-spring-spatial-default) var(--ease-spring-spatial-default) both,
+      pk-message-fade var(--duration-spring-effects-default) var(--ease-spring-effects-default) both;
+  }
+}
+
+@keyframes pk-message-rise {
+  from {
+    translate: 0 0.5rem;
+  }
+}
+
+@keyframes pk-message-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* ==== END MOTION ============================================================================ */

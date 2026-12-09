@@ -52,11 +52,25 @@ function MessageScrollerViewport({
   )
 }
 
+/**
+ * Whether the content has painted once. Items that mount after that are new messages and enter
+ * (DESIGN.md §Motion); the ones present on load render settled.
+ */
+const PaintedContext = React.createContext<React.RefObject<boolean> | null>(null)
+
 function MessageScrollerContent({
   className,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Content>) {
+  const painted = React.useRef(false)
+  React.useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      painted.current = true
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
   return (
+    <PaintedContext.Provider value={painted}>
     <MessageScrollerPrimitive.Content
       data-slot="message-scroller-content"
       className={cn(
@@ -65,20 +79,66 @@ function MessageScrollerContent({
       )}
       {...props}
     />
+    </PaintedContext.Provider>
   )
 }
 
 function MessageScrollerItem({
   className,
   scrollAnchor = false,
+  enter = true,
+  ref,
   ...props
-}: React.ComponentProps<typeof MessageScrollerPrimitive.Item>) {
+}: React.ComponentProps<typeof MessageScrollerPrimitive.Item> & {
+  /**
+   * Rise and fade in when added at the end after the conversation has painted (DESIGN.md
+   * §Motion). Set `false` to bring your own entrance.
+   */
+  enter?: boolean
+}) {
+  const painted = React.useContext(PaintedContext)
+  const local = React.useRef<HTMLDivElement | null>(null)
+  const composedRef = useComposedRefs(ref, local)
+  // Decided once, before the first paint: a row appended at the end of a painted conversation
+  // enters; rows present on load, and history prepended above, do not. A new row also renders
+  // in full on its first frames (`data-fresh`): under `content-visibility: auto` it would be laid
+  // out at the 10rem placeholder first, and the scroller would anchor against that height and
+  // then jump.
+  React.useLayoutEffect(() => {
+    const el = local.current
+    if (!el || !painted?.current) return
+    // The content ends with the scroller's spacer; any item after this one means it was not
+    // appended at the end.
+    for (let next = el.nextElementSibling; next; next = next.nextElementSibling) {
+      if (next.getAttribute("data-slot") === "message-scroller-item") return
+    }
+    el.setAttribute("data-fresh", "")
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (!el.hasAttribute("data-enter")) el.removeAttribute("data-fresh")
+      })
+    })
+    if (!enter) return () => cancelAnimationFrame(frame)
+    el.setAttribute("data-enter", "")
+    const done = (event: AnimationEvent) => {
+      if (event.animationName !== "pk-message-rise") return
+      el.removeAttribute("data-enter")
+      el.removeAttribute("data-fresh")
+    }
+    el.addEventListener("animationend", done)
+    return () => {
+      cancelAnimationFrame(frame)
+      el.removeEventListener("animationend", done)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   return (
     <MessageScrollerPrimitive.Item
+      ref={composedRef}
       data-slot="message-scroller-item"
       scrollAnchor={scrollAnchor}
       className={cn(
-        "pk-message-scroller-item min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto]",
+        "pk-message-scroller-item min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto] data-fresh:[content-visibility:visible]",
         className
       )}
       {...props}

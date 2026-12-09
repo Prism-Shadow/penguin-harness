@@ -11,6 +11,7 @@ import { ColorsPage } from "./pages/colors"
 import { ComponentsIndex } from "./pages/components-index"
 import { DocsPage } from "./pages/docs-page"
 import { HomePage } from "./pages/home"
+import { MotionPage } from "./pages/motion"
 import { TokensPage } from "./pages/tokens"
 import { ExampleView, isBlockExample, SiteToaster } from "./site/component-preview"
 import { DocsSidebar } from "./site/docs-sidebar"
@@ -82,6 +83,7 @@ function App() {
             <Route element={<SiteLayout />}>
               <Route index element={<HomePage />} />
               <Route path="/tokens" element={<TokensPage />} />
+              <Route path="/motion" element={<MotionPage />} />
               <Route path="/blocks" element={<BlocksPage />} />
               <Route path="/blocks/:category" element={<BlocksPage />} />
               <Route path="/colors" element={<ColorsPage />} />

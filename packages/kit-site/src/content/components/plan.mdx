@@ -152,4 +152,6 @@ Inside `PlanHeader`, its children only. Alone, the line itself.
 
 ### PlanTitle, PlanContent, PlanDescription, PlanSteps, PlanStepTitle
 
+`PlanSteps` animates its steps as the plan changes: a step inserted between two others lands there while the steps below slide down, a removed one fades out, and a reorder slides each step to its place (built on [MotionList](/docs/components/motion-list); instant under reduced motion). Give each `PlanStep` a stable `key`.
+
 The line's title, the expanded body, a lead paragraph (the short fact after the title inside `PlanHeader`), the list of steps and a step's title.

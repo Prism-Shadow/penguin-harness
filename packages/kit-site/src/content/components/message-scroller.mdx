@@ -361,6 +361,10 @@ at the viewport edge.
 
 ### Animating New Messages
 
+A row added at the end after the conversation has painted enters on its own: its content rises 8px on the spatial spring and fades in on the effects spring, once (see [Motion](/motion#streaming)). Rows present on load, and history prepended above, render settled, and under reduced motion nothing moves. The rise runs on the row's children rather than the row, because the scroller measures rows to anchor turns. A new row also renders in full on its first frame instead of at the `content-visibility` placeholder, so the scroller never anchors against a height it is about to lose.
+
+To bring your own entrance, pass `enter={false}`, as the example below does.
+
 `MessageScrollerItem` can be animated directly. Create a motion version of the
 item, keep `messageId` and `scrollAnchor` on it, and use transform and opacity
 for the entrance.

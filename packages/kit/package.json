@@ -21,9 +21,11 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests && node scripts/gen-index.mjs --check",
+    "test": "vitest run --passWithNoTests && node scripts/gen-index.mjs --check && node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs",
     "gen:index": "node scripts/gen-index.mjs",
-    "check:index": "node scripts/gen-index.mjs --check"
+    "check:index": "node scripts/gen-index.mjs --check",
+    "gen:motion": "node scripts/gen-motion-tokens.mjs",
+    "check:motion": "node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs"
   },
   "peerDependencies": {
     "react": "^19.1.0",
@@ -49,6 +51,7 @@
     "lucide-react": "^1.0.0",
     "mermaid": "^11.17.2",
     "micromark-extension-cjk-friendly": "^2.0.2",
+    "motion": "15.0.2",
     "react-day-picker": "^9.7.0",
     "react-markdown": "^10.1.0",
     "react-resizable-panels": "^4.0.0",

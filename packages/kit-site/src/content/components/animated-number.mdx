@@ -8,7 +8,7 @@ component: true
 
 <ComponentPreview name="animated-number-demo" />
 
-`AnimatedNumber` counts from its old value to its new one when `value` changes, on the kit's ease-out curve. Nothing animates on page load: the first value appears at once. Under reduced motion every change is instant.
+`AnimatedNumber` counts from its old value to its new one when `value` changes, on the kit's effects spring (`spring.effects.default`); a new value while it counts picks up from the current speed instead of starting over. Nothing animates on page load: the first value appears at once. Under reduced motion every change is instant.
 
 Screen readers get only the settled value; the moving digits are hidden from them. The digits are tabular, so the number does not change width while it counts.
 
@@ -39,7 +39,7 @@ import { AnimatedNumber } from "@prismshadow/penguin-kit"
 | Prop        | Type                          | Default          | Description                                                  |
 | ----------- | ----------------------------- | ---------------- | ------------------------------------------------------------ |
 | `value`     | `number`                      | -                | The number to show.                                          |
-| `duration`  | `number`                      | `--duration-enter` (200) | Length of one count, in milliseconds. It moves on the kit's `--ease-out` curve. |
+| `spring`    | `SpringPreset`                | `spring.effects.default` | The spring it counts on: one of the kit's presets (see [Motion](/motion)). A new value mid-count keeps the current speed. |
 | `format`    | `Intl.NumberFormatOptions`    | -                | How to format the number.                                    |
 | `locales`   | `Intl.LocalesArgument`        | the kit locale   | The locale of the digits.                                    |
 | `formatter` | `(value: number) => string`   | -                | Formats the in-flight value yourself. Wins over `format`.    |

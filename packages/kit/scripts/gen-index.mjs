@@ -19,6 +19,7 @@ const lines = [
   'export { useColorMode, type ColorMode } from "./hooks/use-theme"',
   'export { useHighlightedCode } from "./hooks/use-highlighted-code"',
   'export { highlightCode, loadHighlighter, penguinCodeTheme } from "./lib/highlighter"',
+  'export { spring, type SpringPreset } from "./lib/spring"',
   ...files.map((f) => `export * from "./components/${f.replace(/\.tsx$/, "")}"`),
   "",
 ];

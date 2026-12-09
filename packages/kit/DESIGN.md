@@ -161,28 +161,81 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 
 ## Motion
 
-One curve, `--ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`, and four durations, all tokens in `tokens.css`:
+Motion in product UI is **productive** (Carbon's term): quick, quiet, there to keep the person oriented, never to perform. **Expressive** motion (visible bounce, longer travel) is for landing pages and a first-run moment, never for a control used every day.
+
+### Springs
+
+Anything that travels, resizes, or can be caught and redirected mid-flight runs on a spring. The kit's springs are Material 3's motion physics tokens, unchanged: M3's *standard* scheme is our productive motion, and its *expressive* spatial springs are kept for expressive surfaces. Stiffness is at mass 1; M3 states damping as a ratio (ζ), `motion` takes the coefficient, c = 2ζ√k.
+
+| Spring | Stiffness | ζ | `motion` damping | Settles | Use |
+|---|---|---|---|---|---|
+| `spatial.fast` | 1400 | 0.9 | 67.35 | 223ms | Small moves: an indicator sliding to its tab, a row nudged by its neighbour |
+| `spatial.default` | 700 | 0.9 | 47.62 | 315ms | Rows inserting, leaving and reordering; a new message entering |
+| `spatial.slow` | 300 | 0.9 | 31.18 | 483ms | Moves across most of the screen |
+| `effects.fast` | 3800 | 1 | 123.29 | 153ms | A fade that goes with a press or a leave |
+| `effects.default` | 1600 | 1 | 80 | 232ms | Fades and colour; a number counting to its value |
+| `effects.slow` | 800 | 1 | 56.57 | 328ms | A large surface fading |
+| `expressive.fast` / `.default` / `.slow` | 800 / 380 / 200 | 0.6 / 0.8 / 0.8 | | 375 / 435 / 600ms | Landing pages only: they overshoot (9%, 1.5%, 1.5%) |
+
+- **Spatial** springs move and resize. ζ 0.9 overshoots by 0.1%, under a pixel on any UI distance: it lands with weight but never wobbles. **Effects** springs (opacity, colour) are critically damped: a fade past 1 would read as a flash.
+- One source, two outputs. `scripts/gen-motion-tokens.mjs` holds the table, simulates each spring, and writes the CSS tokens in `tokens.css` (`--ease-spring-<family>-<speed>`, a CSS `linear()` easing, with `--duration-spring-<family>-<speed>`, the time the spring takes to settle within 0.1%) and the `motion` presets in `src/lib/spring.ts` (`spring.spatial.default`, exported from the kit). Change a spring there and re-run it; `test` fails when the two outputs are stale.
+- A CSS transition on a `linear()` spring retargets from where it is when interrupted, like any transition, but starts the new run from zero speed. Where carrying the speed matters (a drag, a value re-targeted many times a second) the spring runs in JS: `motion`, or AnimatedNumber's own integrator.
+
+### Durations on the curve
+
+The bezier tokens stay for what responds to a tap: `--ease-out` `cubic-bezier(0.23, 1, 0.32, 1)` and four durations.
 
 | Token | Value | Use |
 |---|---|---|
-| `--duration-state` | 150ms | Hover, checked, selected, color and ring changes; the default of every bare `transition-*` utility, whose default curve is also `--ease-out` |
+| `--duration-state` | 150ms | Hover, checked, selected, colour and ring changes; the default of every bare `transition-*` utility, whose default curve is also `--ease-out` |
 | `--duration-press` | 100ms | The 0.98 press scale |
-| `--duration-enter` | 200ms | An overlay appearing |
+| `--duration-enter` | 200ms | An overlay appearing; a panel opening on its measured height |
 | `--duration-exit` | 150ms | The same overlay leaving: dismissing is a system response, so it is quicker than opening |
 
+Why both: a spring released from rest starts at zero speed (2.5% of the way after 3% of its time), while `--ease-out` covers 14% in the same moment. Overlays, presses and state changes answer a click, and the first frames are what the person watches, so they keep `--ease-out`. That curve is the critically damped spring's shape compressed into a fixed budget; `--duration-enter` sits between `effects.fast` and `effects.default`. Things that travel a distance, or move because something else changed (a row pushed down, an indicator following the selection), take a spring. Recorded side by side on the Motion page.
+
+Other fixed timings, each a token: `--duration-toast` (400ms, Sonner's budget), the drawer pair `--duration-drawer-enter` / `--duration-drawer-exit` on `--ease-drawer`, and the loops `--duration-caret-blink` (1s) and `--duration-loading-dots` (1.2s).
+
+### CSS or `motion`
+
+Use CSS (a transition, `@starting-style`, Base UI's `data-starting-style`/`data-ending-style`, a keyframe) unless the motion needs one of these, then use `motion`:
+
+1. an element that leaves the React tree and must animate out first (presence);
+2. a layout change (insert, remove, reorder) that should slide instead of jump (`layout`);
+3. a gesture that hands its release velocity to a spring.
+
+CSS runs on the compositor and costs no JavaScript. Base UI already gives every popup an exit, so overlays never need `motion`.
+
+`motion` rules: it loads only through `LazyMotion`, with the smallest feature set that does the job: `domAnimation` for presence, `domLayout` where `layout` is used, `domMax` only where drag and `layout` combine. It renders `m.*` components (`LazyMotion strict` throws on a full `motion.*`), and lives only in the components listed below. Base primitives (Button, Input, the overlays) stay CSS-only, so an app that imports only them ships none of it. Transitions in `motion` props name a preset (`spring.spatial.default`), never a number.
+
+| Where | What | How |
+|---|---|---|
+| `MotionList` / `MotionItem` | A list whose rows leave, insert and reorder | `motion`: `AnimatePresence` (`popLayout`) and `layout` on `spatial.default`; a leaving row fades on `effects.fast` |
+| `AttachmentGroup`, `Suggestions`, `PlanSteps` | The same, for their keyed children | The same, built in |
+| `MessageScrollerItem` | A message added after the conversation has painted rises 8px and fades in | CSS keyframe on `spatial.default`; messages present on load do not animate |
+| Line tabs | The indicator slides to the active tab | CSS transition on `spatial.fast` (a shared `layoutId` would run on the main thread, where a tab change competes with the next page's render) |
+| `AnimatedNumber` | Counts to a new value; a new value mid-count carries the speed | A JS spring on `effects.default` |
+| Drawer | Follows the finger; on release settles over a time scaled by the swipe's speed | Base UI's swipe and CSS on `--ease-drawer` (below) |
+
+### Rules
+
+- **Exit is faster than enter.** An overlay leaves in `--duration-exit`; a leaving list row fades on `effects.fast` (153ms) while the rows around it close the gap on `spatial.default`.
+- **Interruptible.** Re-opening an overlay mid-exit reverses it from where it is (CSS transitions, and Base UI keeps the popup mounted). A row that comes back while leaving returns from its current opacity (`AnimatePresence`). Nothing uses a keyframe for something the person can trigger repeatedly; the message entrance is a keyframe only because a message enters once.
+- **No motion on frequent keyboard actions.** The command palette appears and leaves at once. Arrow keys through a segmented control or a menu move the selection with no travel.
+- **Transitions name their properties.** `transition-all` is not used: it animates whatever changes, layout included.
+- **Animate `transform` and `opacity`.** The exceptions, each on purpose: measured height for the accordion, the collapsible and a toast's stack height; the sidebar's width when it collapses to icons (the page beside it has to move); the dock's height (bottom) or width (right) as it opens and closes, for the same reason, with its inside laid out at full size so nothing reflows (dragging its edge does not animate); the navigation menu's popup size and position when moving between triggers (a size jump between panels reads worse); the line tabs' indicator width as it slides between tabs of different widths (Base UI gives the tab size only in px, so a unitless scale is not available, and the bar is 2px tall). `layout` animations are transforms: `motion` measures, then scales and translates. The sidebar group label fades as the sidebar collapses to icons; its space closes at once, so the icons do not slide. The progress fill slides with `translate`, not width.
+- **No literal timings in components.** A duration or curve in `src/components` or `style-penguin.css` is a token (`duration-(--duration-enter)`, `ease-(--ease-spring-spatial-fast)`) or a preset (`spring.effects.fast`). `scripts/check-motion-literals.mjs`, part of `test`, rejects `duration-[…ms]`, `duration-200`, `ease-[cubic-bezier…]`, a `ms`/`s` time in a `transition`/`animation` value, and a number in a `motion` `transition` prop.
 - Overlays (dialog, alert dialog, popover, menus and submenus, select, combobox, hover card, tooltip, sheet, navigation menu) use the `motion-overlay` utility: they fade and scale from 0.97, growing from their trigger (`--transform-origin`), in `--duration-enter` and leave in `--duration-exit`. The sheet slides 2.5rem instead of scaling; its backdrop runs on the same timing.
-- Transitions name their properties. `transition-all` is not used: it animates whatever changes, layout included.
-- Animate `transform` and `opacity`. The exceptions, each on purpose: measured height for the accordion, the collapsible and a toast's stack height; the sidebar's width when it collapses to icons (the page beside it has to move); the dock's height (bottom) or width (right) as it opens and closes, for the same reason, with its inside laid out at full size so nothing reflows (dragging its edge does not animate); the navigation menu's popup size and position when moving between triggers (a size jump between panels reads worse); the line tabs' indicator width as it slides between tabs of different widths (Base UI gives the tab size only in px, so a unitless scale is not available, and the bar is 2px tall). The sidebar group label fades as the sidebar collapses to icons; its space closes at once, so the icons do not slide. The progress fill slides with `translate`, not width.
 - Press scales only on a pointer press (`:active:not(:focus-visible)`), so keyboard activation never animates. The known cost: a button that already has keyboard focus does not scale when it is then clicked with the mouse (it is still `:focus-visible`). Mixed use is rare and the press still works, so the kit keeps the pure-CSS rule rather than tracking input modality in JS. A trigger that opens a popup (`aria-haspopup`) does not scale.
 - Tooltips wait 500ms before the first one opens (shadcn defaults to 0; a row of icons would fire a tooltip per icon). Once one is open, its neighbours open at once with no animation (Base UI's `data-instant`).
 - A select list aligned over its trigger only fades: scaling or sliding it would move the selected item off the trigger. It fades in `--duration-press` both ways, since mid-fade the trigger's value shows through the selected item.
-- The line tabs' underline is one indicator that slides to the active tab.
-- No animation on keyboard toggles used many times a day: the command palette appears and leaves at once.
-- Toasts move in 400ms (Sonner's budget) and leave in 200ms. The drawer, which follows a finger, has its own pair, 300ms in and 250ms out (scaled by swipe strength), on `--ease-drawer`, the iOS sheet curve.
-- A number that changes (`AnimatedNumber`) counts to its new value in `--duration-enter` on `--ease-out`.
-- Nothing animates on page load except a single intentional moment, and nothing loops except a live indicator.
+- The segmented control has no sliding thumb: the chosen chip changes fill in `--duration-state`. It is a 2–5-way choice changed with arrow keys as often as with a click, and a thumb travelling on every arrow press is motion on a frequent keyboard action.
+- Toasts move in `--duration-toast` and leave in `--duration-enter`. The drawer follows a finger and, on release, settles in `--duration-drawer-enter` (300ms) or leaves in `--duration-drawer-exit` (250ms) scaled by the swipe's strength, on `--ease-drawer`, the iOS sheet curve. Base UI measures the release speed and shortens the settle for a fast flick, which is what a spring with release velocity would do; rebuilding the gesture on `motion`'s drag would duplicate Base UI's snap points, nested stacking and focus handling for no visible gain (measured on the Motion page).
+- A streaming message grows at the bottom of a conversation pinned to the end: the scroller keeps the end in view as it grows, and nothing above it moves. A new message enters once, from 8px below, on `spatial.default`; the reply that streams into it does not animate its height.
+- A number that changes (`AnimatedNumber`) counts to its new value on `effects.default`. A new value mid-count retargets with the current speed, so typing into a counter does not restart it.
+- Nothing animates on page load except a single intentional moment, and nothing loops except a live indicator. Lists render their first rows settled (`AnimatePresence initial={false}`).
 - Charts render settled: every Recharts series (`<Area>`, `<Bar>`, `<Line>`, `<Pie>`, `<Radar>`, `<RadialBar>`) takes `isAnimationActive={false}`, since Recharts otherwise draws each series in for 1.5s on mount and again on every data change. If a data update should tween, set `animationDuration={200}` and `animationEasing="ease-out"` on that series only, never on mount.
-- `prefers-reduced-motion` turns motion into an instant change: every animation and transition jumps to its end, once. Loops stop after one iteration (a skeleton is static); a spinner, the one loop that means "still working", breathes in opacity over 2s instead of rotating.
+- **Reduced motion** (`prefers-reduced-motion: reduce`) turns motion into an instant change: every CSS animation and transition jumps to its end, once, and `motion` components take a zero-duration transition, so a row leaves and the rows close up at once. Loops stop after one iteration (a skeleton is static); a spinner, the one loop that means "still working", breathes in opacity over 2s instead of rotating.
 
 ## Iconography
 
