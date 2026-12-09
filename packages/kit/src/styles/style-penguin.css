@@ -473,7 +473,7 @@
   }
 
   .pk-combobox-chips {
-    @apply dark:bg-input-fill/30 border-input focus-within:ring-ring focus-within:has-aria-invalid:ring-destructive has-aria-invalid:border-destructive flex min-h-8 flex-wrap items-center gap-1 rounded-lg border bg-transparent bg-clip-padding px-2.5 py-1 text-sm transition-colors focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-offset-background has-data-[slot=combobox-chip]:px-1;
+    @apply dark:bg-input-fill/30 border-input has-aria-invalid:border-destructive flex min-h-8 flex-wrap items-center gap-1 rounded-lg border bg-transparent bg-clip-padding px-2.5 py-1 text-sm transition-colors has-data-[slot=combobox-chip]:px-1 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 focus-within:ring-offset-1 focus-within:ring-offset-ring focus-within:has-aria-invalid:border-destructive focus-within:has-aria-invalid:ring-destructive/30 focus-within:has-aria-invalid:ring-offset-destructive;
   }
 
   .pk-combobox-chip {
@@ -838,7 +838,7 @@
 
   /* MARK: Input */
    .pk-input {
-    @apply dark:bg-input-fill/30 border-input focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 h-8 rounded-lg border bg-transparent px-2.5 py-1 text-base transition-colors file:h-6 file:text-sm file:font-medium focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background md:text-sm;
+    @apply dark:bg-input-fill/30 border-input aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 h-8 rounded-lg border bg-transparent px-2.5 py-1 text-base transition-colors file:h-6 file:text-sm file:font-medium md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
   }
 
   /* MARK: Input OTP */
@@ -851,7 +851,7 @@
   }
 
   .pk-input-otp-slot {
-    @apply dark:bg-input-fill/30 border-input data-[active=true]:border-ring data-[active=true]:ring-ring data-[active=true]:aria-invalid:ring-destructive aria-invalid:border-destructive data-[active=true]:aria-invalid:border-destructive size-8 border-y border-r text-sm transition-[color,background-color,border-color,box-shadow] outline-none first:rounded-l-lg first:border-l last:rounded-r-lg data-[active=true]:ring-2 data-[active=true]:ring-offset-2 data-[active=true]:ring-offset-background;
+    @apply dark:bg-input-fill/30 border-input data-[active=true]:border-ring data-[active=true]:ring-ring/30 data-[active=true]:ring-offset-ring data-[active=true]:aria-invalid:ring-destructive/30 data-[active=true]:aria-invalid:ring-offset-destructive aria-invalid:border-destructive data-[active=true]:aria-invalid:border-destructive size-8 border-y border-r text-sm transition-[color,background-color,border-color,box-shadow] outline-none first:rounded-l-lg first:border-l last:rounded-r-lg data-[active=true]:ring-3 data-[active=true]:ring-offset-1;
   }
 
   .pk-input-otp-caret-line {
@@ -1606,7 +1606,7 @@
 
   /* MARK: Textarea */
    .pk-textarea {
-    @apply border-input dark:bg-input-fill/30 focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 rounded-lg border bg-transparent px-2.5 py-2 text-base transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background md:text-sm;
+    @apply border-input dark:bg-input-fill/30 aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 rounded-lg border bg-transparent px-2.5 py-2 text-base transition-colors md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
   }
 
   /* MARK: Toggle */
@@ -1668,7 +1668,7 @@
 
   /* MARK: Input Group */
   .pk-input-group {
-    @apply border-input dark:bg-input-fill/30 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-ring has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:ring-destructive has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:border-destructive has-[>[data-slot=input-group-control]:disabled]:bg-input-fill/25 dark:has-[>[data-slot=input-group-control]:disabled]:bg-input-fill/40 has-[>[data-slot=input-group-control]:disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 h-8 rounded-lg border transition-colors in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-2 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-background has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5;
+    @apply border-input dark:bg-input-fill/30 has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:ring-destructive/30 has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:ring-offset-destructive has-[[data-slot][aria-invalid=true]]:[&:not(:has([popover]_[data-slot][aria-invalid=true]))]:border-destructive has-[>[data-slot=input-group-control]:disabled]:bg-input-fill/25 dark:has-[>[data-slot=input-group-control]:disabled]:bg-input-fill/40 has-[>[data-slot=input-group-control]:disabled]:border-input/50 data-[disabled=true]:bg-input-fill/25 dark:data-[disabled=true]:bg-input-fill/40 data-[disabled=true]:border-input/50 h-8 rounded-lg border transition-colors in-data-[slot=combobox-content]:focus-within:border-inherit in-data-[slot=combobox-content]:focus-within:ring-0 has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3 has-[>[data-align=block-start]]:[&>input]:pb-3 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:border-ring has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-3 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-ring/30 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-1 has-[[data-slot=input-group-control]:focus-visible]:[&:not(:has([popover]_[data-slot=input-group-control]:focus-visible))]:ring-offset-ring;
   }
 
   .pk-input-group-addon {
@@ -1933,7 +1933,7 @@
   }
 
   .pk-questionnaire-input {
-    @apply dark:bg-input-fill/30 border-input focus-visible:ring-ring focus-visible:aria-invalid:ring-destructive aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 h-8 rounded-lg border bg-transparent px-2.5 py-1 text-base focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background md:text-sm;
+    @apply dark:bg-input-fill/30 border-input aria-invalid:border-destructive disabled:bg-input-fill/50 dark:disabled:bg-input-fill/80 h-8 rounded-lg border bg-transparent px-2.5 py-1 text-base md:text-sm focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
   }
 
   .pk-questionnaire-error {
@@ -2151,7 +2151,7 @@
 
   /* MARK: Number Input */
   .pk-number-input-group {
-    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-colors h-8 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-ring has-[input:focus-visible]:ring-offset-2 has-[input:focus-visible]:ring-offset-background has-aria-invalid:border-destructive has-[input:focus-visible]:has-aria-invalid:ring-destructive has-[input:disabled]:bg-input-fill/50 dark:has-[input:disabled]:bg-input-fill/80 data-disabled:opacity-50;
+    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-colors h-8 has-aria-invalid:border-destructive has-[input:disabled]:bg-input-fill/50 dark:has-[input:disabled]:bg-input-fill/80 data-disabled:opacity-50 has-[input:focus-visible]:border-ring has-[input:focus-visible]:ring-3 has-[input:focus-visible]:ring-ring/30 has-[input:focus-visible]:ring-offset-1 has-[input:focus-visible]:ring-offset-ring has-[input:focus-visible]:has-aria-invalid:border-destructive has-[input:focus-visible]:has-aria-invalid:ring-destructive/30 has-[input:focus-visible]:has-aria-invalid:ring-offset-destructive;
   }
 
   .pk-number-input-input {
@@ -2192,7 +2192,7 @@
   /* MARK: Tag Input */
   /* The box is the multiple combobox's chips box; a tag is its chip. */
   .pk-tag-input {
-    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-colors min-h-8 gap-1 px-1 py-[3px] text-sm focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background focus-within:has-aria-invalid:ring-destructive has-aria-invalid:border-destructive data-disabled:bg-input-fill/50;
+    @apply border-input dark:bg-input-fill/30 rounded-lg border bg-transparent transition-colors min-h-8 gap-1 px-1 py-[3px] text-sm has-aria-invalid:border-destructive data-disabled:bg-input-fill/50 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30 focus-within:ring-offset-1 focus-within:ring-offset-ring focus-within:has-aria-invalid:border-destructive focus-within:has-aria-invalid:ring-destructive/30 focus-within:has-aria-invalid:ring-offset-destructive;
   }
 
   .pk-tag-input-item {
@@ -4339,7 +4339,7 @@
   }
 
   .pk-emoji-picker-search {
-    @apply h-8 rounded-lg border border-input bg-transparent ps-8 pe-2.5 text-sm [&::-webkit-search-cancel-button]:appearance-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:bg-input-fill/30;
+    @apply h-8 rounded-lg border border-input bg-transparent ps-8 pe-2.5 text-sm [&::-webkit-search-cancel-button]:appearance-none placeholder:text-muted-foreground dark:bg-input-fill/30 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-offset-1 focus-visible:ring-offset-ring focus-visible:aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/30 focus-visible:aria-invalid:ring-offset-destructive;
   }
 
   .pk-emoji-picker-category-header {
