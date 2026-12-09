@@ -40,7 +40,7 @@ export function CalendarWithPresets() {
             key={preset.value}
             variant="outline"
             size="sm"
-            className="flex-1"
+            className="grow"
             onClick={() => {
               const newDate = addDays(new Date(), preset.value)
               setDate(newDate)
