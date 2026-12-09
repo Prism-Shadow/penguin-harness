@@ -1,0 +1,105 @@
+---
+title: Description List
+description: Label and value pairs, such as the details of a session, a machine or a release.
+descriptionZh: "成对的标签与值，例如一个会话、一台机器或一个版本的详情。"
+base: base
+component: true
+---
+
+{/* en: sha256:df3013f2b9fc */}
+
+<ComponentPreview name="description-list-demo" />
+
+标签对齐成一列。路径、哈希这类长值会换行，不会把列表撑宽。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<DescriptionList>
+  <DescriptionListItem>
+    <DescriptionListTerm>Model</DescriptionListTerm>
+    <DescriptionListDetails>Opus 5.5</DescriptionListDetails>
+  </DescriptionListItem>
+</DescriptionList>
+```
+
+## 组合 \{#composition\}
+
+```text
+DescriptionList
+└── DescriptionListItem
+    ├── DescriptionListTerm
+    └── DescriptionListDetails
+```
+
+## 纵向 \{#vertical\}
+
+用 `orientation="vertical"` 把标签放在值的上方，适合窄栏或较长的值。
+
+<ComponentPreview name="description-list-vertical" />
+
+## 带边框 \{#bordered\}
+
+用 `variant="outline"` 显示带边框的列表，比如用在详情页上。
+
+<ComponentPreview name="description-list-outline" />
+
+## 尺寸 \{#size\}
+
+在小卡片或弹出层里用 `size="sm"`。
+
+<ComponentPreview name="description-list-card" />
+
+## 一行显示几项信息 \{#facts-on-one-line\}
+
+如果要在标题下用一行显示几项信息，改用 [Meta Line](/docs/components/meta-line)。
+
+## API 参考 \{#api-reference\}
+
+### DescriptionList \{#descriptionlist\}
+
+列表本身，渲染为 `<dl>`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------------- | ---------------------------- | -------------- | ----------------------------------------------------- |
+| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | 标签在值的旁边还是上方。 |
+| `variant` | `"default" \| "outline"` | `"default"` | `outline` 在外围和行与行之间加边框。 |
+| `size` | `"default" \| "sm"` | `"default"` | `sm` 文字更小，行距更紧凑。 |
+| `className` | `string` | - | 加到列表上的额外类名。 |
+
+### DescriptionListItem \{#descriptionlistitem\}
+
+一组标签和值，渲染为 `<div>`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ---------------------------------------- |
+| `className` | `string` | - | 加到这一行上的额外类名。 |
+
+### DescriptionListTerm \{#descriptionlistterm\}
+
+标签，渲染为 `<dt>`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | - | 加到标签上的额外类名。 |
+
+### DescriptionListDetails \{#descriptionlistdetails\}
+
+值，渲染为 `<dd>`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | - | 加到值上的额外类名。 |

@@ -1,0 +1,58 @@
+---
+title: Clamped Text
+description: Long text cut after a few lines, with Show more to read the rest.
+descriptionZh: "长文本截断为几行，点「展开」阅读全文。"
+base: base
+component: true
+---
+
+{/* en: sha256:87bdfceab1ed */}
+
+<ComponentPreview name="clamped-text-demo" />
+
+只有当文字在当前宽度下超过 `lines` 行时，才会出现「展开」。单行文字改用 `truncate` 加 `title`。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<ClampedText lines={3}>
+  <ClampedTextContent render={<p />}>
+    This agent reviews pull requests in the repositories you choose, runs the tests the change
+    touches, and leaves comments where it finds a bug.
+  </ClampedTextContent>
+  <ClampedTextTrigger />
+</ClampedText>
+```
+
+## 短文字和单行 \{#short-text-and-one-line\}
+
+短文字不显示切换按钮。设 `lines={1}` 时，过长的一行仍会显示。
+
+<ComponentPreview name="clamped-text-short" />
+
+## API 参考 \{#api-reference\}
+
+### ClampedText \{#clampedtext\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------------------ | ----------------------------- | ------- | ----------------------------------- |
+| `lines` | `number` | `3` | 收起时显示的行数。 |
+| `open` | `boolean` | - | 是否显示全文。 |
+| `defaultOpen` | `boolean` | `false` | 非受控时的初始状态。 |
+| `onOpenChange` | `(open: boolean) => void` | - | 按下切换按钮时调用。 |
+
+### ClampedTextContent \{#clampedtextcontent\}
+
+文字本身，是一个 `<div>`。用 `render` 渲染成别的元素，比如 `render={<p />}`。
+
+### ClampedTextTrigger \{#clampedtexttrigger\}
+
+切换按钮。没有 children 时显示「展开」和「收起」。
