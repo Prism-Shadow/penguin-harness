@@ -370,6 +370,8 @@ export * from "./components/data/fact-row/fact-row";
 // What a destructive action reaches, in its confirm: named up to a limit, the rest counted.
 export * from "./components/data/impact-list/impact-list";
 export * from "./components/navigation/sub-page-bar/sub-page-bar";
+// Where a short guided flow stands: an installer's steps.
+export * from "./components/navigation/step-trail/step-trail";
 
 // A status page — a plugin's page in Settings: the strip at its head, the version element of a
 // program the subject installs beside itself (with its "Details" fold), and the checklist of its
@@ -386,6 +388,8 @@ export * from "./components/showcase/showcase-layout-toggle";
 export * from "./components/showcase/carousel-rotation";
 export * from "./components/showcase/showcase-carousel";
 export * from "./components/showcase/product-page";
+// The store list: the in-app market's rows, one action each.
+export * from "./components/showcase/store-row";
 
 // Dates and times: the date, time, date-and-time and date-range fields, pickers after iOS's that
 // write the native inputs' formats (`YYYY-MM-DD`, `HH:mm`, `YYYY-MM-DDTHH:mm`).

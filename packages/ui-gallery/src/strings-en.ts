@@ -2626,7 +2626,16 @@ export const en: GalleryStrings = {
       cardsHint:
         "Short words, overlong words with the machine it came from, a card with tags, facts and two controls, one with none of them, the Web App market's card with its version chip and a bar of two one-line text actions (the second one disabled, its reason on hover), and the placeholder while a list is read. The icons at the top end switch every grid on this board between cards and the list.",
       marketCaption:
-        "The Web App market's cards: in the list each is one row — its icon tile, the title over the description, then the install action (Install, or how many Agents have it) and Quick start on the same row — two rows abreast wherever two fit.",
+        "The Web App market's card view: one action per card — Install while no Agent has the plugin, Open once one does.",
+      storeList: "Store list",
+      storeListHint:
+        "The Web App plugin market's default view: each row is the app icon, the name, one line of description, an optional quiet meta line and exactly one action at its end (Install / Open / Installed); the rest of the row opens the detail. Two columns wherever two fit. Below, the install guide's step trail: done, current and ahead.",
+      storeOpen: "Open",
+      storeInstalled: "Installed",
+      storeMeta: (agents: number) =>
+        `v0.2.18 · used by ${agents} ${agents === 1 ? "agent" : "agents"}`,
+      stepTrailCaption: "The install guide's step trail, at its second step",
+      steps: ["About", "Location", "Install", "Done"],
       shortTitle: "Goal Mode",
       shortDescription: "Loop the session on an objective until it is done.",
       longTitle:
@@ -2641,7 +2650,6 @@ export const en: GalleryStrings = {
       barTitle: "Bento Slides",
       barDescription: "From one sentence to a deck ready to present.",
       barInstall: "Install",
-      barInstalledOn: (n: number) => `Installed on ${n} ${n === 1 ? "Agent" : "Agents"}`,
       barQuickHint: "Install it on this agent first",
       tagSelected: "Selected",
       tagCategory: "Office Productivity",

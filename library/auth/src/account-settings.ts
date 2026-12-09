@@ -30,6 +30,7 @@ const TOKEN_FIELDS = [
   "terminalTheme",
   "activityDisplayMode",
   "steerMode",
+  "pluginsLayout",
 ] as const;
 
 /** Preferences that are a switch. */

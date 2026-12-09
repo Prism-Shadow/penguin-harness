@@ -20,7 +20,7 @@
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
-export { LAUNCHER_HIDDEN_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
+export { LAUNCHER_HIDDEN_KEY, PLUGINS_LAYOUT_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
 export { onCommand } from "./lib/shortcuts/dispatcher";
 export * from "./lib/shortcuts/chord";
 export * from "./api/client";

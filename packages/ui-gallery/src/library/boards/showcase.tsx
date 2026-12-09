@@ -33,6 +33,11 @@ import {
   ShowcaseGrid,
   ShowcaseLayoutToggle,
   StatusMark,
+  StepTrail,
+  StoreList,
+  StoreRow,
+  StoreRowAction,
+  StoreRowState,
 } from "@prismshadow/penguin-ui";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
@@ -245,20 +250,42 @@ export function ShowcaseBoard() {
                   title={t[card.title]}
                   description={t[card.description]}
                   version={card.version}
-                  bar={[
-                    {
-                      key: "install",
-                      label: card.agents > 0 ? t.barInstalledOn(card.agents) : t.barInstall,
-                    },
-                    {
-                      key: "quick",
-                      label: t.quickStart,
-                      ...(card.agents > 0 ? {} : { hint: t.barQuickHint, disabled: true }),
-                    },
-                  ]}
+                  bar={[{ key: "main", label: card.agents > 0 ? t.storeOpen : t.barInstall }]}
                 />
               ))}
             </ShowcaseGrid>
+          </Specimen>
+        </div>
+      </BoardGroup>
+
+      <BoardGroup title={t.storeList} aside={t.storeListHint}>
+        <div className="grid gap-6">
+          <StoreList label={t.storeList} data-testid="store-list">
+            {MARKET_CARDS.map((card, i) => (
+              <StoreRow
+                key={card.seed}
+                data-plugin={card.seed}
+                icon={
+                  <span className="grid size-11 shrink-0 place-items-center rounded-[var(--ui-radius-md)] border border-line text-fg-muted">
+                    <GlyphIcon d={ICONS.puzzle} size={ICON_SIZE.rowLead} />
+                  </span>
+                }
+                title={t[card.title]}
+                description={t[card.description]}
+                {...(card.agents > 0 ? { meta: t.storeMeta(card.agents) } : {})}
+                action={
+                  i === 3 ? (
+                    <StoreRowState>{t.storeInstalled}</StoreRowState>
+                  ) : (
+                    <StoreRowAction>{card.agents > 0 ? t.storeOpen : t.barInstall}</StoreRowAction>
+                  )
+                }
+                onOpen={() => undefined}
+              />
+            ))}
+          </StoreList>
+          <Specimen caption={t.stepTrailCaption}>
+            <StepTrail steps={t.steps} current={1} label={t.stepTrailCaption} />
           </Specimen>
         </div>
       </BoardGroup>

@@ -269,10 +269,10 @@ test("the market writes a machine's server modules into this server's Project ta
 
   await page.goto("/plugins");
 
-  // Remove: the machine's card offers it, and the removal is this server's.
+  // Remove: the machine's plugin's detail offers it, and the removal is this server's.
   const only = page.locator('[data-plugin="office-only"]');
   await expect(only).toContainText("Office");
-  await only.locator(".showcase-card-open").click();
+  await only.locator("[data-store-open]").click();
   const remove = page.getByRole("button", { name: "Remove office-only" }).first();
   await expect(remove).toBeEnabled();
   await remove.click();
@@ -284,8 +284,13 @@ test("the market writes a machine's server modules into this server's Project ta
   // Install: a package only the machine's index offers is listed for it, here.
   const tool = page.locator('[data-plugin="office-tool"]');
   await expect(tool).toContainText("Office");
-  await tool.locator(".showcase-card-bar button").first().click();
-  await page.getByRole("dialog").getByRole("button", { name: "Install", exact: true }).click();
+  // The row's Install opens the guide; a plugin with something for an Agent passes its location
+  // step first.
+  await tool.locator('[data-market-action="install"]').click();
+  const guide = page.getByRole("dialog");
+  const next = guide.locator("[data-guide-next]");
+  if (await next.isVisible()) await next.click();
+  await guide.getByRole("button", { name: "Install", exact: true }).click();
   await expect.poll(() => listedFor("@example/office-tool")).toEqual([office]);
   expect(writes()).toEqual(["DELETE " + tables, "POST " + tables]);
   expect(sent[1]?.body).toEqual({ specifier: "@example/office-tool@1.0.0", machineId: office });

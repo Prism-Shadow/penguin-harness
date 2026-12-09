@@ -61,15 +61,18 @@ vi.mock("@prismshadow/penguin-library-plugin/web/plugin-import-modal", () => ({
 vi.mock("@prismshadow/penguin-library-session/web/chat/chat-page", () => ({
   DRAFT_SESSION_ID: "draft",
 }));
-vi.mock("@prismshadow/penguin-library-machine/web/machine-picker", () => ({
-  MachinePicker: (props: { choices: { value: string }[]; onChange: (id: string) => void }) =>
+// The header's overflow menu, flattened: its machines as plain buttons.
+vi.mock("@prismshadow/penguin-library-plugin/web/market-overflow-menu", () => ({
+  MarketOverflowMenu: (props: {
+    machines: { choices: { value: string }[]; onPick: (id: string) => void } | null;
+  }) =>
     h(
       "div",
       null,
-      props.choices.map((c) =>
+      (props.machines?.choices ?? []).map((c) =>
         h(
           "button",
-          { key: c.value, "data-machine": c.value, onClick: () => props.onChange(c.value) },
+          { key: c.value, "data-machine": c.value, onClick: () => props.machines!.onPick(c.value) },
           c.value,
         ),
       ),

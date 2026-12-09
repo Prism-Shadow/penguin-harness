@@ -356,6 +356,11 @@ export function agentServer(
     /** This server's plugin library (by default empty). */
     library?: PluginItem[];
     /**
+     * This server's library as the categories it answers with (GET /api/plugins), for a page that
+     * groups by category; by default the whole `library` in one group.
+     */
+    libraryGroups?: { id: string; title: string; plugins: PluginItem[] }[];
+    /**
      * The plugin market's curation (GET /api/plugins/market), with its popularity figures; by
      * default none, which answers 404 as a server older than the market does.
      */
@@ -755,6 +760,9 @@ export function agentServer(
       return json({ modules, moduleActions: askModules([plugin]) });
     }
     if (path === "/api/plugins") {
+      if (request.machine === null && options.libraryGroups !== undefined) {
+        return json({ groups: options.libraryGroups });
+      }
       return json({ groups: [{ id: "all", title: "All", plugins: libraryOf(request.machine) }] });
     }
     if (path === "/api/plugins/registry") return json({ plugins: [], failures: [], pending: [] });

@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 /**
- * The plugin market's 「新建空白 Agent」 (library/plugin/src/web/blank-agent.tsx, in plugin-card.tsx's
- * manage-installs dialog): a new Agent made for one plugin through the Agents page's Create agent
+ * The plugin market's 「新建空白 Agent」 (library/plugin/src/web/blank-agent.tsx, on the install
+ * guide's location step): a new Agent made for one plugin through the Agents page's Create agent
  * dialog, opened over the list.
  *
- * - Given the manage-installs list of a library plugin, its first row opens Create agent over the
+ * - Given the install guide's location step for a library plugin, its first row opens Create agent over the
  *   list, named after the plugin's title; Create sends one request that creates the Agent with
  *   the plugin, and nothing else is installed on the side.
- * - Once created, the dialog closes, the list stays open — the page goes nowhere — and the new
- *   Agent is in it, already reading Installed when the list shows again.
+ * - Once created, the dialog closes, the guide stays open — the page goes nowhere — and the new
+ *   Agent is in its list, already reading Installed.
  * - One Escape closes the untouched Create agent dialog without asking and leaves the list; the
  *   next closes the list.
  * - A plugin with a stdio MCP server asks before the Agent is created, naming the command it runs
@@ -73,10 +73,7 @@ const MAIL = {
 
 const AGENTS_PATH = `/api/projects/${PROJECT_ID}/agents`;
 
-/**
- * The plugin market with `plugin`'s manage-installs list open, over the plugin's detail: the
- * market card itself carries no Install on Agent, its detail does.
- */
+/** The plugin market with `plugin`'s install guide on its location step, over the plugin's detail. */
 async function openInstalls(plugin: PluginItem, others: PluginItem[] = []) {
   // jsdom has no ResizeObserver, which the card grid's container queries do not need here.
   vi.stubGlobal(
@@ -95,7 +92,8 @@ async function openInstalls(plugin: PluginItem, others: PluginItem[] = []) {
   const manage = `${en.plugins.installModel.installAgent} ${plugin.name}`;
   await waitFor(() => hasButton(manage));
   await click(button(manage));
-  await waitFor(() => hasButton(en.plugins.installModel.addToAgent("Helper")));
+  await click(topDialog().querySelector<HTMLElement>("[data-guide-next]")!);
+  await waitFor(() => topDialog().querySelector('input[aria-label="Helper"]') !== null);
   return { server, router };
 }
 
@@ -167,12 +165,10 @@ describe("installing a plugin on a new blank Agent", () => {
     await click(create());
     await waitFor(() => dialogs().length === UNDER);
     expect(topDialog().getAttribute("aria-label")).toBe(listTitle(CHARTS));
-    // Already Installed when the list shows again: the row never passes through Install.
-    const target = topDialog().querySelector<HTMLInputElement>('input[value="chart_maker"]')!;
-    expect(target.closest("label")?.textContent).toContain(en.plugins.installModel.addedToAgent);
-    await click(target);
-    expect(hasButton(`${en.skills.uninstall} chart_maker`)).toBe(true);
-    expect(hasButton(en.plugins.installModel.addToAgent("Charts"))).toBe(false);
+    // Already installed when the location shows again: the row is not offered a second time.
+    const target = topDialog().querySelector<HTMLInputElement>('input[aria-label="Charts"]')!;
+    expect(target.closest("label")?.textContent).toContain(en.plugins.guide.alreadyInstalled);
+    expect(target.disabled).toBe(true);
     expect(whereIs(router)).toBe(detailPath(CHARTS));
   });
 
