@@ -145,9 +145,7 @@ Questionnaire
     └── QuestionnaireSubmit
 ```
 
-Questionnaire owns the ordered items, active item, answer state, validation,
-progress, and navigation. The containing page, card, dialog, or drawer owns
-close and cancellation behavior, persistence, transport, and branching.
+Questionnaire moves between questions, checks answers and shows progress. Closing, saving and sending the answers stay in your app.
 
 ## Server Rendering
 
@@ -177,7 +175,7 @@ Compose `QuestionnaireInput` with fixed choices when the user can provide anothe
 
 ## Explicit Skip
 
-Add `QuestionnaireSkip` when an optional item may be intentionally left unanswered.
+Add `QuestionnaireSkip` to a question the person may leave blank.
 
 <ComponentPreview
   align="end"
@@ -237,7 +235,7 @@ Disable items that do not apply to the user's earlier answers.
 
 ## Navigation State
 
-Read item status to opt into disabled navigation and custom action styling.
+Read each item's status to keep Next disabled until there is an answer.
 
 <ComponentPreview
   align="end"
@@ -267,7 +265,7 @@ Animate the active item while keeping progress and navigation stationary.
 
 ## Card
 
-Compose Questionnaire with Card slots while keeping the question title and description semantic.
+Render the title and description into Card slots; they stay the fieldset's legend and description.
 
 <ComponentPreview
   align="end"
@@ -277,7 +275,7 @@ Compose Questionnaire with Card slots while keeping the question title and descr
 
 ## Dialog
 
-Compose Questionnaire inside a Dialog while keeping cancellation and dismissal host-owned.
+Put Questionnaire in a Dialog. Closing it is up to the dialog.
 
 <ComponentPreview
   align="end"
@@ -287,19 +285,12 @@ Compose Questionnaire inside a Dialog while keeping cancellation and dismissal h
 
 ## Accessibility
 
-`QuestionnaireItem` renders a `fieldset`, and `QuestionnaireTitle` renders its
-`legend`. Descriptions and active errors are associated with the current item,
-and invalid items and answer controls expose `aria-invalid`.
+`QuestionnaireItem` renders a `fieldset`, and `QuestionnaireTitle` renders its `legend`.
 
-Fixed choices preserve native radio and checkbox behavior. Progress is exposed
-as a named progressbar, navigation uses real buttons, and inactive items and
-actions are hidden and inert. Successful navigation focuses the newly active
-item; failed validation focuses an available answer control.
+- After Next, focus moves to the new question; on an error, to the first answer.
+- Give `QuestionnaireInput` a visible label or `aria-label`; a placeholder is not a label.
 
-Always give `QuestionnaireInput` an accessible name with a visible label,
-`aria-label`, or `aria-labelledby`. A placeholder is not a label. See the
-[Questionnaire accessibility guide](https://ui.shadcn.com/docs/react/questionnaire#accessibility)
-for labeling custom compositions and the complete keyboard behavior.
+See the [Questionnaire accessibility guide](https://ui.shadcn.com/docs/react/questionnaire#accessibility) for the keyboard behavior.
 
 ## Unstyled
 

@@ -28,15 +28,13 @@ export function SubagentRunning() {
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>Ran grep -rn cacheKey scripts</TraceTitle>
+              <TraceTitle>Ran <code className="font-mono">grep -rn cacheKey scripts</code></TraceTitle>
             </TraceLine>
             <TraceLine status="running">
               <TraceIcon>
                 <LoaderCircleIcon className="animate-spin" />
               </TraceIcon>
-              <TraceTitle>
-                Running sed -n 13,15p scripts/optimize-images.ts
-              </TraceTitle>
+              <TraceTitle>Running <code className="font-mono">sed -n 13,15p scripts/optimize-images.ts</code></TraceTitle>
             </TraceLine>
           </Trace>
         </TraceCollapsibleContent>

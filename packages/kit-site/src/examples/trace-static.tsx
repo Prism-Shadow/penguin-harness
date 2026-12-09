@@ -14,7 +14,7 @@ export function TraceStatic() {
         <TraceIcon>
           <GitBranchIcon />
         </TraceIcon>
-        <TraceTitle>Created branch fix/frozen-lockfile</TraceTitle>
+        <TraceTitle>Created branch <code className="font-mono">fix/frozen-lockfile</code></TraceTitle>
       </TraceLine>
     </Trace>
   )

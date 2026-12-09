@@ -1,3 +1,5 @@
+import { CopyIcon } from "lucide-react"
+
 import { Button } from "@prismshadow/penguin-kit"
 import {
   Tooltip,
@@ -8,12 +10,14 @@ import {
 export function TooltipDemo() {
   return (
     <Tooltip>
-      <TooltipTrigger render={<Button variant="outline" />}>
-        Hover
+      <TooltipTrigger
+        render={
+          <Button variant="outline" size="icon" aria-label="Copy session link" />
+        }
+      >
+        <CopyIcon />
       </TooltipTrigger>
-      <TooltipContent>
-        <p>Add to library</p>
-      </TooltipContent>
+      <TooltipContent>Copy session link</TooltipContent>
     </Tooltip>
   )
 }

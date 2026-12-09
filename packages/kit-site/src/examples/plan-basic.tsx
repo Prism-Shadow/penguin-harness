@@ -1,3 +1,5 @@
+import type * as React from "react"
+
 import {
   CircleCheckIcon,
   CircleDotIcon,
@@ -16,12 +18,29 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-const steps: { title: string; status: "done" | "running" | "pending" }[] = [
-  { title: "Install @base-ui/react", status: "done" },
-  { title: "Replace the Radix imports", status: "done" },
-  { title: "Rename asChild to render", status: "running" },
-  { title: "Update the data-state selectors", status: "pending" },
-  { title: "Run the type checker", status: "pending" },
+const steps: { id: string; title: React.ReactNode; status: "done" | "running" | "pending" }[] = [
+  { id: "install", title: <>Install <code className="font-mono">@base-ui/react</code></>, status: "done" },
+  { id: "imports", title: "Replace the Radix imports", status: "done" },
+  {
+    id: "render",
+    title: (
+      <>
+        Rename <code className="font-mono">asChild</code> to{" "}
+        <code className="font-mono">render</code>
+      </>
+    ),
+    status: "running",
+  },
+  {
+    id: "selectors",
+    title: (
+      <>
+        Update the <code className="font-mono">data-state</code> selectors
+      </>
+    ),
+    status: "pending",
+  },
+  { id: "types", title: "Run the type checker", status: "pending" },
 ]
 
 export function PlanBasic() {
@@ -45,7 +64,7 @@ export function PlanBasic() {
           <Trace>
             {steps.map((step) => (
               <TraceLine
-                key={step.title}
+                key={step.id}
                 status={step.status === "done" ? undefined : step.status}
               >
                 <TraceIcon>

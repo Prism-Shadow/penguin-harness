@@ -1,6 +1,5 @@
 import {
   Field,
-  FieldDescription,
   FieldLabel,
   FieldLegend,
   FieldSet,
@@ -10,27 +9,24 @@ import { RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
 export function RadioGroupFieldset() {
   return (
     <FieldSet className="w-full max-w-xs">
-      <FieldLegend variant="label">Subscription plan</FieldLegend>
-      <FieldDescription>
-        Yearly and lifetime plans offer significant savings.
-      </FieldDescription>
-      <RadioGroup defaultValue="monthly">
+      <FieldLegend variant="label">When a run finishes</FieldLegend>
+      <RadioGroup defaultValue="always">
         <Field orientation="horizontal">
-          <RadioGroupItem value="monthly" id="plan-monthly" />
-          <FieldLabel htmlFor="plan-monthly" className="font-normal">
-            Monthly ($9.99/month)
+          <RadioGroupItem value="always" id="notify-always" />
+          <FieldLabel htmlFor="notify-always" className="font-normal">
+            Notify me
           </FieldLabel>
         </Field>
         <Field orientation="horizontal">
-          <RadioGroupItem value="yearly" id="plan-yearly" />
-          <FieldLabel htmlFor="plan-yearly" className="font-normal">
-            Yearly ($99.99/year)
+          <RadioGroupItem value="failed" id="notify-failed" />
+          <FieldLabel htmlFor="notify-failed" className="font-normal">
+            Only if it failed
           </FieldLabel>
         </Field>
         <Field orientation="horizontal">
-          <RadioGroupItem value="lifetime" id="plan-lifetime" />
-          <FieldLabel htmlFor="plan-lifetime" className="font-normal">
-            Lifetime ($299.99)
+          <RadioGroupItem value="never" id="notify-never" />
+          <FieldLabel htmlFor="notify-never" className="font-normal">
+            Never
           </FieldLabel>
         </Field>
       </RadioGroup>

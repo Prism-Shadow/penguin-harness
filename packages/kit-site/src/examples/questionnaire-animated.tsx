@@ -36,11 +36,9 @@ export function QuestionnaireAnimated() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const formData = new FormData(event.currentTarget)
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
-    toast("Agent workflow saved", {
-      description: `Task: ${formData.get("task") ?? "None"} · Review: ${formData.get("review") ?? "None"} · Delivery: ${formData.get("delivery") ?? "None"}`,
-    })
+    toast("Agent workflow saved")
   }
 
   return (

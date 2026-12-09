@@ -46,7 +46,9 @@ export function ToolApproval() {
     <div className="flex w-full max-w-md flex-col gap-3">
       <Tool state={state}>
         <ToolHeader>
-          <ToolTitle>Run {command}</ToolTitle>
+          <ToolTitle>
+            Run <code className="font-mono">{command}</code>
+          </ToolTitle>
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ command }} />

@@ -1,11 +1,10 @@
-import { CircleCheckIcon } from "lucide-react"
+import { BrainIcon } from "lucide-react"
 
 import {
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
   TraceIcon,
   TraceLine,
   TraceTitle,
@@ -18,10 +17,9 @@ export function ReasoningDuration() {
         <TraceCollapsibleTrigger>
           <TraceLine>
             <TraceIcon>
-              <CircleCheckIcon />
+              <BrainIcon />
             </TraceIcon>
-            <TraceTitle>Thought</TraceTitle>
-            <TraceDescription>12s</TraceDescription>
+            <TraceTitle>Thought for 12s</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="whitespace-pre-wrap">

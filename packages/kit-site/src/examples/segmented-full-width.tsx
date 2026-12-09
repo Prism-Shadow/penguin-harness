@@ -4,6 +4,13 @@ import * as React from "react"
 
 import { Segmented, SegmentedItem } from "@prismshadow/penguin-kit"
 
+const outcome: Record<string, string> = {
+  email: "Sent to mira@example.com",
+  slack: "Posted to #builds",
+  webhook: "POSTed to your endpoint",
+  none: "You won't hear when a run ends.",
+}
+
 export default function SegmentedFullWidth() {
   const [channel, setChannel] = React.useState("email")
   return (
@@ -16,7 +23,7 @@ export default function SegmentedFullWidth() {
           None
         </SegmentedItem>
       </Segmented>
-      <p className="text-muted-foreground text-sm">Notifications go to {channel}.</p>
+      <p className="text-muted-foreground text-sm">{outcome[channel]}</p>
     </div>
   )
 }

@@ -74,18 +74,52 @@ export function isBlockExample(name: string) {
 // app shell build-out: whole-window demos.
 const blockPrefixes = ["app-shell-"]
 
+/**
+ * A sidebar lays out against its own viewport, and the docs column (about 700px at 1440) is under
+ * the kit's 768px mobile breakpoint, so it would show only its phone sheet. Between a phone and that
+ * breakpoint, a sidebar-* frame renders at this desktop width and is scaled down to the stage, as
+ * ui.shadcn.com's block previews are. On a phone the stage is the phone layout, unscaled.
+ */
+const BLOCK_DESKTOP_WIDTH = 960
+const BLOCK_PHONE_MAX = 560
+
 function BlockFrame({ name, className }: { name: string; className?: string }) {
   const { mode, lang, worst } = usePrefs()
   const t = strings[lang]
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [size, setSize] = React.useState<{ width: number; height: number } | null>(null)
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(([entry]) =>
+      setSize({ width: entry.contentRect.width, height: entry.contentRect.height })
+    )
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const scalable = name.startsWith("sidebar-")
+  const width = size?.width ?? 0
+  const inner =
+    scalable && width > BLOCK_PHONE_MAX && width < BLOCK_DESKTOP_WIDTH ? BLOCK_DESKTOP_WIDTH : width
+  const scale = inner ? width / inner : 1
   // The demo inside speaks the site language, like every other demo (see ComponentPreview).
   const q = new URLSearchParams({ mode, lang, ...(worst ? { worst: "1" } : {}) })
   return (
-    <iframe
-      src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/view/${name}?${q}`}
-      title={`${t.preview}: ${name}`}
-      className={cn("block h-[36rem] w-full", className)}
-      data-block-frame={name}
-    />
+    <div ref={ref} className={cn("relative h-[36rem] w-full overflow-hidden", className)}>
+      {size && (
+        <iframe
+          src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/view/${name}?${q}`}
+          title={`${t.preview}: ${name}`}
+          className="absolute start-0 top-0 block origin-top-left"
+          style={{
+            width: inner,
+            height: size.height / scale,
+            transform: scale === 1 ? undefined : `scale(${scale})`,
+          }}
+          data-block-frame={name}
+        />
+      )}
+    </div>
   )
 }
 

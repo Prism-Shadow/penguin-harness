@@ -20,13 +20,13 @@ export function TraceGroupDemo() {
         <TraceIcon>
           <FileTextIcon />
         </TraceIcon>
-        <TraceTitle>Read pnpm-workspace.yaml</TraceTitle>
+        <TraceTitle>Read <code className="font-mono">pnpm-workspace.yaml</code></TraceTitle>
       </TraceLine>
       <TraceLine>
         <TraceIcon>
           <TerminalIcon />
         </TraceIcon>
-        <TraceTitle>Ran pnpm install</TraceTitle>
+        <TraceTitle>Ran <code className="font-mono">pnpm install</code></TraceTitle>
       </TraceLine>
     </Trace>
   )

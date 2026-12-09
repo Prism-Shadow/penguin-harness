@@ -20,17 +20,20 @@ const notes = [
   "Every shortcut is listed under Help > Keyboard shortcuts.",
 ]
 
-const SHEET_SIDES = ["top", "right", "bottom", "left"] as const
+const SHEET_SIDES = [
+  { side: "top", label: "Top" },
+  { side: "right", label: "Right" },
+  { side: "bottom", label: "Bottom" },
+  { side: "left", label: "Left" },
+] as const
 
 export default function SheetSide() {
   return (
     <div className="flex flex-wrap gap-2">
-      {SHEET_SIDES.map((side) => (
+      {SHEET_SIDES.map(({ side, label }) => (
         <Sheet key={side}>
-          <SheetTrigger
-            render={<Button variant="outline" className="capitalize" />}
-          >
-            {side}
+          <SheetTrigger render={<Button variant="outline" />}>
+            {label}
           </SheetTrigger>
           <SheetContent
             side={side}

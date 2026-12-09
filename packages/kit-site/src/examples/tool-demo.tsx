@@ -14,7 +14,7 @@ export function ToolDemo() {
     <Trace className="max-w-md">
       <Tool state="output-available" defaultOpen>
         <ToolHeader>
-          <ToolTitle>Ran git status --short</ToolTitle>
+          <ToolTitle>Ran <code className="font-mono">git status --short</code></ToolTitle>
           <ToolDescription>0.4s</ToolDescription>
         </ToolHeader>
         <ToolContent>
@@ -24,7 +24,7 @@ export function ToolDemo() {
       </Tool>
       <Tool state="input-available">
         <ToolHeader>
-          <ToolTitle>Running pnpm test</ToolTitle>
+          <ToolTitle>Running <code className="font-mono">pnpm test</code></ToolTitle>
           <ToolDescription>12s</ToolDescription>
         </ToolHeader>
         <ToolContent>
@@ -33,7 +33,7 @@ export function ToolDemo() {
       </Tool>
       <Tool state="output-error">
         <ToolHeader>
-          <ToolTitle>Read app/settings/page.tsx</ToolTitle>
+          <ToolTitle>Failed to read <code className="font-mono">app/settings/page.tsx</code></ToolTitle>
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ path: "app/settings/page.tsx" }} />
@@ -42,7 +42,7 @@ export function ToolDemo() {
       </Tool>
       <Tool state="output-denied">
         <ToolHeader>
-          <ToolTitle>Run rm -rf node_modules</ToolTitle>
+          <ToolTitle>Denied <code className="font-mono">rm -rf node_modules</code></ToolTitle>
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ command: "rm -rf node_modules" }} />

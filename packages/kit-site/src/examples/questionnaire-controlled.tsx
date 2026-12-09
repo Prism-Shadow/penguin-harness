@@ -36,11 +36,9 @@ export function QuestionnaireControlled() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const formData = new FormData(event.currentTarget)
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
-    toast("Agent workflow configured", {
-      description: `Scope: ${formData.get("scope") ?? "None"} · Verification: ${formData.get("checks") ?? "None"} · Output: ${formData.get("output") ?? "None"}`,
-    })
+    toast("Agent workflow configured")
   }
 
   return (
@@ -49,7 +47,7 @@ export function QuestionnaireControlled() {
         className="absolute end-0 top-0 text-sm text-muted-foreground"
         role="status"
       >
-        Current checkpoint: {itemLabels[item]}
+        Now answering: {itemLabels[item]}
       </p>
 
       <Questionnaire
@@ -64,7 +62,7 @@ export function QuestionnaireControlled() {
         <QuestionnaireItem name="scope" required>
           <QuestionnaireTitle>What may the agent change?</QuestionnaireTitle>
           <QuestionnaireDescription>
-            The host stores the active checkpoint while Questionnaire navigates.
+            Your answer sets what the agent may edit.
           </QuestionnaireDescription>
           <QuestionnaireChoices>
             <QuestionnaireChoice value="component">

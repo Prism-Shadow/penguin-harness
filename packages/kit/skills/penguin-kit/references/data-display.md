@@ -200,21 +200,21 @@ import {
 
 ```tsx
 <Table>
-  <TableCaption>A list of your recent invoices.</TableCaption>
+  <TableCaption>Sessions this week</TableCaption>
   <TableHeader>
     <TableRow>
-      <TableHead className="w-[100px]">Invoice</TableHead>
+      <TableHead>Session</TableHead>
+      <TableHead>Model</TableHead>
       <TableHead>Status</TableHead>
-      <TableHead>Method</TableHead>
-      <TableHead className="text-right">Amount</TableHead>
+      <TableHead className="text-right">Cost</TableHead>
     </TableRow>
   </TableHeader>
   <TableBody>
     <TableRow>
-      <TableCell className="font-medium">INV001</TableCell>
-      <TableCell>Paid</TableCell>
-      <TableCell>Credit Card</TableCell>
-      <TableCell className="text-right">$250.00</TableCell>
+      <TableCell className="font-medium">Refactor settings forms</TableCell>
+      <TableCell>Claude Opus 5.5</TableCell>
+      <TableCell>Running</TableCell>
+      <TableCell className="text-right">$1.24</TableCell>
     </TableRow>
   </TableBody>
 </Table>

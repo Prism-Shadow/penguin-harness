@@ -19,25 +19,25 @@ export function TraceStatus() {
         <TraceIcon>
           <CircleCheckIcon />
         </TraceIcon>
-        <TraceTitle>Ran pnpm install</TraceTitle>
+        <TraceTitle>Ran <code className="font-mono">pnpm install</code></TraceTitle>
       </TraceLine>
       <TraceLine status="error">
         <TraceIcon>
           <CircleAlertIcon />
         </TraceIcon>
-        <TraceTitle>Failed to run pnpm lint</TraceTitle>
+        <TraceTitle>Failed to run <code className="font-mono">pnpm lint</code></TraceTitle>
       </TraceLine>
       <TraceLine status="running">
         <TraceIcon>
           <LoaderCircleIcon className="animate-spin" />
         </TraceIcon>
-        <TraceTitle>Running pnpm build</TraceTitle>
+        <TraceTitle>Running <code className="font-mono">pnpm build</code></TraceTitle>
       </TraceLine>
       <TraceLine status="pending">
         <TraceIcon>
           <CircleIcon />
         </TraceIcon>
-        <TraceTitle>Run pnpm test</TraceTitle>
+        <TraceTitle>Run <code className="font-mono">pnpm test</code></TraceTitle>
       </TraceLine>
     </Trace>
   )

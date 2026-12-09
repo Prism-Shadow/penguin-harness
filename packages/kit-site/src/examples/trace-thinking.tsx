@@ -33,7 +33,8 @@ const ANSWER_MS = 1400
 const TOTAL_MS = THINK_MS + PAUSE_MS + ANSWER_MS
 
 function useSimulatedTurn() {
-  const [elapsed, setElapsed] = React.useState<number | null>(null)
+  // The turn starts finished, so the stage shows it at rest; Replay plays it again.
+  const [elapsed, setElapsed] = React.useState(TOTAL_MS)
   const [startedAt, setStartedAt] = React.useState<number | null>(null)
 
   React.useEffect(() => {
@@ -46,12 +47,11 @@ function useSimulatedTurn() {
     return () => clearInterval(interval)
   }, [startedAt])
 
-  const t = elapsed ?? 0
+  const t = elapsed
   const slice = (text: string, from: number, ms: number) =>
     text.slice(0, Math.ceil(text.length * Math.max(0, Math.min(1, (t - from) / ms))))
 
   return {
-    sent: elapsed !== null,
     playing: startedAt !== null,
     thinking: t < THINK_MS,
     reasoning: slice(reasoning, 0, THINK_MS),
@@ -59,10 +59,6 @@ function useSimulatedTurn() {
     send: () => {
       setElapsed(0)
       setStartedAt(performance.now())
-    },
-    reset: () => {
-      setElapsed(null)
-      setStartedAt(null)
     },
   }
 }
@@ -95,33 +91,29 @@ export function TraceThinking() {
 
   return (
     <div className="flex min-h-72 w-full max-w-sm flex-col gap-4 py-6 text-sm">
-      {turn.sent && (
-        <>
-          <Message align="end">
-            <MessageContent>
-              <Bubble align="end" variant="muted">
-                <BubbleContent>{question}</BubbleContent>
-              </Bubble>
-            </MessageContent>
-          </Message>
-          <Message>
-            <MessageContent className="gap-4" aria-busy={turn.playing}>
-              <Trace>
-                <ThinkingTrace text={turn.reasoning} running={turn.playing && turn.thinking} />
-              </Trace>
-              {turn.answer && <p>{turn.answer}</p>}
-            </MessageContent>
-          </Message>
-        </>
-      )}
+      <Message align="end">
+        <MessageContent>
+          <Bubble align="end" variant="muted">
+            <BubbleContent>{question}</BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </Message>
+      <Message>
+        <MessageContent className="gap-4" aria-busy={turn.playing}>
+          <Trace>
+            <ThinkingTrace text={turn.reasoning} running={turn.playing && turn.thinking} />
+          </Trace>
+          {turn.answer && <p>{turn.answer}</p>}
+        </MessageContent>
+      </Message>
       {!turn.playing && (
         <Button
           variant="outline"
           size="sm"
-          className="mt-auto self-start"
-          onClick={turn.sent ? turn.reset : turn.send}
+          className="mt-auto self-start rounded-full px-3 text-sm"
+          onClick={turn.send}
         >
-          {turn.sent ? "Reset" : "Send message"}
+          Replay
         </Button>
       )}
     </div>

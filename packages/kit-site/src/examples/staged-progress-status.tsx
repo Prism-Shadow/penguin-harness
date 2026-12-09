@@ -4,7 +4,7 @@ export function StagedProgressStatus() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-5 text-sm">
       <div className="flex flex-col gap-2">
-        Starting (no amount reported)
+        Starting the service
         <StagedProgress value={2} aria-label="Install" aria-valuetext="Starting">
           <StagedProgressStage />
           <StagedProgressStage />

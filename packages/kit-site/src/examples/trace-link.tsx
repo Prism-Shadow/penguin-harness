@@ -20,7 +20,7 @@ export function TraceLink() {
           <TraceIcon>
             <FileTextIcon />
           </TraceIcon>
-          <TraceTitle>Read apps/v4/lib/docs.ts</TraceTitle>
+          <TraceTitle>Read <code className="font-mono">apps/v4/lib/docs.ts</code></TraceTitle>
           <TraceIcon>
             <ChevronRightIcon />
           </TraceIcon>

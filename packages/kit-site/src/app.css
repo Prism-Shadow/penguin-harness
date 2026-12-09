@@ -33,8 +33,9 @@
     @apply mt-2;
   }
   /* A component that draws its own code (a permission rule's pattern and examples) keeps its look
-     in a preview. */
-  .kit-prose code:not(pre code, .pk-permission-rule-list code, .pk-permission-rule-examples code) {
+     in a preview, and a command in a trace, tool or plan title is only set in the code face: a chip
+     there would truncate whole and hide under the running shimmer. */
+  .kit-prose code:not(pre code, .pk-permission-rule-list code, .pk-permission-rule-examples code, .pk-trace-title code) {
     @apply bg-muted inline-block max-w-full rounded-sm px-[0.3em] py-[0.15em] align-baseline font-mono text-[0.86em] leading-snug wrap-anywhere;
   }
   /* Full-width punctuation right after a code chip (vite.config.ts rehypePunctAfterCode). */
