@@ -1770,11 +1770,28 @@ export const en: Strings = {
     logoutConfirmBody:
       "This ends your session here and returns to the login page. Running conversations keep going on the server.",
     admin: "Admin",
-    defaultAdminNote:
-      "First run: the server prints a first-login link in its startup output — open it to claim the built-in admin “admin” and set a password. No initial password exists to type here",
-    /** Login footer line 2: the offline rescue for a forgotten admin password (other users ask the admin instead). */
-    forgotAdminNote:
-      "Forgot the admin password? Stop the server and run penguin server reset-admin-password; its next start prints a new first-login link — open it to set a new password",
+    /**
+     * Login footer: where the first-login link is. Split around the emphasized words so the page
+     * can set them in bold; read in order, the three parts are one sentence.
+     */
+    firstLoginNote: {
+      before: "To sign in for the first time, open the sign-in link shown in the ",
+      emphasis: "console window",
+      after: ".",
+    },
+    /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
+    firstLoginDesktop: "Restart the PenguinHarness desktop app to sign in automatically.",
+    /** Login footer: the collapsed fold holding the password rescue. */
+    forgotPassword: "Forgot your password?",
+    /** The fold's admin steps: the line above the reset command, and the line below it. */
+    forgotAdminSteps: {
+      before: "Admin: stop the server and run",
+      after: "Then start it again and open the new link shown in the console window.",
+    },
+    /** The fold's second line: every other account is reset by the admin. */
+    forgotOtherAccounts: "Other accounts: ask the admin to reset the password.",
+    /** Accessible name and tooltip of the copy button beside the reset command. */
+    copyCommand: "Copy command",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "Sign-in link no longer works",
     /** Desktop deployment: the shell mints a fresh link every time it starts, so restarting it is the way back in. */
@@ -3294,29 +3311,99 @@ export const en: Strings = {
       openChatWith: (agent: string) => `Use it in a new chat with ${agent}`,
     },
     guide: {
-      stepsLabel: "Installation steps",
-      steps: { about: "About", location: "Location", installing: "Install", done: "Done" },
-      publisher: (who: string) => `By ${who}`,
-      addsTitle: "What it adds",
+      publisher: (who: string) => who,
       skills: (n: number) => (n === 1 ? "1 Skill" : `${n} Skills`),
       apps: (n: number) => (n === 1 ? "1 app" : `${n} apps`),
       tools: (n: number) => (n === 1 ? "1 tool (MCP)" : `${n} tools (MCP)`),
       hooks: (n: number) => (n === 1 ? "1 hook" : `${n} hooks`),
       module: "A server module",
-      addsUnknown: "What it adds shows once it is downloaded.",
-      next: "Next",
       back: "Back",
-      locationHelp: "Choose the Agents to add it to. You can pick several.",
+      locationLabel: "Install to",
+      locationList: "Location",
+      change: "Change",
+      newAgentHint: (name: string) => `Named "${name}", created by the install`,
       alreadyInstalled: "Installed",
       noAgents: "This Project has no Agents to add it to yet.",
       installingTitle: (name: string) => `Installing ${name}`,
-      server: "Server",
-      agentWaiting: "Waiting",
-      agentRunning: "Adding…",
-      agentDone: "Added",
       agentFailed: "Failed",
-      partFailed: (agents: string) => `Could not add it to ${agents}.`,
       remoteQueued: "Handed to that machine, which downloads and installs it itself.",
+    },
+    run: {
+      stepsLabel: "Install progress",
+      fetch: "Download the package",
+      modules: "Start its server module",
+      enable: "Enable its server module",
+      handoff: (machine: string) => `Hand it to ${machine}`,
+      machineLibrary: (machine: string) => `Wait for ${machine}'s plugin library`,
+      agent: (name: string) => `Add to ${name}`,
+      newAgent: (name: string) => `Create the agent "${name}" with it`,
+      apps: "Prepare the app",
+      retryHint: "Retry picks up at the step that failed; steps already done are not redone.",
+      showLog: "Show log",
+      copyLog: "Copy log",
+      logLabel: "Install log",
+      libraryTimeout: "The server has it, but the plugin library has not read it yet. Try again.",
+      machineTimeout:
+        "That machine has not reported the plugin in its library yet: it may still be downloading, or cannot reach its own plugin sources. Try again later.",
+      nothingForAgents: "It carries nothing for Agents, so the chosen Agents need nothing added.",
+      blocked: "Another install is running. Try again once it has finished.",
+      log: {
+        start: (name: string, version: string | null, agents: string) =>
+          `Installing ${name}${version !== null ? ` v${version}` : ""}${agents !== "" ? ` on ${agents}` : ""}`,
+        serverFailed: (why: string) => `The server install failed: ${why}`,
+        waitLibrary: "Waiting for the plugin library to read it…",
+        libraryRead: "The plugin library has it.",
+        agentStart: (name: string) => `Adding it to ${name}…`,
+        agentCreating: (name: string) => `Creating the agent "${name}"…`,
+        agentCreated: (name: string) => `Created the agent "${name}" with it installed.`,
+        agentDone: (name: string) => `Added to ${name}.`,
+        agentFailed: (name: string, why: string) => `Could not add it to ${name}: ${why}`,
+        appReady: (app: string, agent: string) => `App ${app} (${agent}) is ready.`,
+        appFailed: (app: string, agent: string, why: string) =>
+          `App ${app} (${agent}) did not load: ${why}`,
+        retry: (step: string) => `Retrying: ${step}`,
+        done: "Installed.",
+      },
+    },
+    uninstallRun: {
+      flowTitle: (name: string) => `Uninstall ${name}`,
+      confirmTitle: (name: string) => `Uninstall ${name}`,
+      runningTitle: (name: string) => `Uninstalling ${name}`,
+      doneTitle: (name: string) => `${name} is uninstalled`,
+      failedTitle: (name: string) => `${name} was not fully uninstalled`,
+      stepsLabel: "Uninstall progress",
+      logLabel: "Uninstall log",
+      running: "Uninstalling…",
+      agent: (name: string) => `Remove from ${name}`,
+      library: "Remove from the plugin library",
+      machineList: (machine: string) => `Remove from ${machine}'s plugin list`,
+      server: "Remove from every Agent and from the server",
+      alsoLibrary: "Also remove it from the plugin library",
+      alsoLibraryHint:
+        "No other Agent uses it. Once it leaves the library, installing it again downloads it again.",
+      log: {
+        start: (name: string) => `Uninstalling ${name}`,
+        retry: (step: string) => `Retrying: ${step}`,
+        failed: (step: string, why: string) => `"${step}" failed: ${why}`,
+        done: "Uninstalled.",
+        agentRemoved: (name: string) => `Removed from ${name}.`,
+        nothingLeft: (name: string) => `${name} no longer had it.`,
+        partFailed: (part: string, why: string) => `Could not remove ${part}: ${why}`,
+        keptData: (path: string) => `Kept its data: ${path}`,
+        deletedData: "Its app data was deleted with it.",
+        listRemoved: (machine: string) => `Removed from ${machine}'s plugin list.`,
+        serverAgent: (agent: string, project: string) => `Removed from ${agent} (${project}).`,
+        libraryRemoved: (name: string) => `Removed ${name} from the plugin library.`,
+      },
+    },
+    source: {
+      link: (path: string) => `Linked from ${path}`,
+      builtin: "Built in to this release",
+      server: "Installed on this server by an admin",
+      market: "Plugin market",
+      official: "Official plugin market",
+      buildIndex: "The catalogue this release carries",
+      index: (host: string) => `Plugin index ${host}`,
     },
     installedOn: {
       title: "Installed on",
@@ -3348,16 +3435,8 @@ export const en: Strings = {
         "The plugin is installed. Choose an agent to use it; until you add it to one, no agent has it.",
       chooseLater: "Choose later",
       addAnother: "Add to another agent",
-      prepareForAgents:
-        "All projects on this server share one copy. After installation, choose which agents can use it.",
-      preparePackage:
-        "All projects on this server share one copy. Install the plugin to see what it provides.",
-      prepareService:
-        "All projects on this server share one copy. This service runs without an agent installation.",
       projectServiceOff: "This project’s service is off. You can still add the plugin to an agent.",
       projectReady: "The plugin’s service is enabled for this project.",
-      projectServiceHelp:
-        "The plugin is already on this server. Enable its service for this project.",
       add: "Add",
       addToAgent: (name: string) => `Add to ${name}`,
       addedToAgent: "Added",
@@ -3837,10 +3916,6 @@ export const en: Strings = {
     uninstalledToast: (plugin: string, agent: string): string =>
       `Uninstalled ${plugin} from ${agent}`,
     blankAgent: "New blank agent",
-    blankAgentCreate: "Create and install",
-    blankAgentHint: "Opens Create agent with this plugin picked",
-    blankAgentCreatedToast: (agent: string): string =>
-      `Created ${agent} with this plugin installed`,
     updateOutdated: (n: number): string => `Update available: update ${n} agent install(s)`,
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>

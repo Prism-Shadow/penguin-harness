@@ -7,7 +7,7 @@ description: PenguinHarness 的插件是什么、插件包遵循的格式与校�
 
 ## 格式
 
-插件包是一个 npm 包，`package.json` 只带 npm 自己的字段。插件携带的内容在它的入口源码里声明：一个空类，其 `@Component` 装饰器把插件的卡片、Skill、钩子包、MCP Server 和 Workbench 作为贡献投给服务端的 `PluginLibraryModule`；默认导出 `{ modules, replaces }` 是它添加的服务端模块。包的构建对自己的 tsconfig 跑 `penguin-gen-ifaces`，把这份声明写进 `package.json` 旁边的 `ifaces.json`；服务端读取的就是这张表，从不运行包本身。逐字段的表格、目录布局与完整示例见[工作原理](/skills#插件文件格式)。
+插件包是一个 npm 包，`package.json` 只带 npm 自己的字段。插件携带的内容在它的入口源码里声明：一个空类，其 `@Component` 装饰器把插件的卡片、Skill、钩子包、MCP Server 和 Workbench 作为贡献投给服务端的 `PluginLibraryModule`；默认导出 `{ modules, replaces }` 是它添加的服务端模块。包的构建对自己的 tsconfig 跑 `penguin-kit build`，把这份声明写进 `package.json` 旁边的 `ifaces.json`；服务端读取的就是这张表，从不运行包本身。逐字段的表格、目录布局与完整示例见[工作原理](/skills#插件文件格式)。
 
 这些都是插件，同一份格式覆盖所有情况。不同的是包的内容装上后落在哪里：它投给 `PluginLibraryModule` 的贡献——Skill、钩子、MCP Server、Workbench、卡片——装上后进 Agent 的 Agent State，只带这些的包不需要代码入口（`goal` 插件是完整示例）；默认导出里列出的服务端模块——例如沙盒后端——装上后进服务端的模块树。一个包可以两者都有。内置插件还可以带上 Web App 与 CLI 在构建时编入的两半——`./web` 与 `./cli` 两个入口。`browser-automation` 全都带上了：Agent 浏览器的服务端模块、它的面板与设置页、`penguin browser` 命令，以及它的 Skill。
 
@@ -58,7 +58,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 没有哪一步靠「跑一遍插件包」来判断它是什么：表说了算。两处检查读这张表和它周围的包，读到的是同一份生成的文件，所以结论一致：
 
 - **索引仓 CI**检查提交的包：清单可解析、路径拼出它的名字、版本与内容哈希；元数据与 npm 所服务的相符；按 lock 安装得到的正是哈希指向的内容；包是可装载的 ESM 且带 `activate` 导出；许可证在允许清单。这些是提交协议的规则，[CONTRIBUTING](https://github.com/Prism-Shadow/penguin-harness-plugins/blob/main/CONTRIBUTING.md)（插件索引仓库）是它们的权威。
-- **本地**，构建包（`penguin-gen-ifaces` 重新生成 `ifaces.json`，过期的表会被具名拒绝），再按服务端的方式装载一次——在部署上走 Project 的 `[plugins]` 表，或走测试所驱动的装载器。声明与表对不上、或表不是构建写出来的包，会被跳过并报告原因。
+- **本地**，构建包（`penguin-kit build` 重新生成 `ifaces.json`，过期的表会被具名拒绝），再按服务端的方式装载一次——在部署上走 Project 的 `[plugins]` 表，或走测试所驱动的装载器。声明与表对不上、或表不是构建写出来的包，会被跳过并报告原因。
 
 ## 插件从哪里来
 

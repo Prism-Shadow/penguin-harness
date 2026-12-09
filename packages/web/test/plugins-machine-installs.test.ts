@@ -5,7 +5,7 @@
  * everything done to one happens on that machine (lib/agent-location.ts).
  *
  * - Given this server's `helper` and a connected machine with a `helper` of its own, the install
- *   guide's location step lists both — this server's first, the machine's named `[SSH: gpu-box]`.
+ *   guide's location lists both — this server's first, the machine's named `[SSH: gpu-box]`.
  * - Installing on the machine's Agent installs from that machine's library onto that Agent, and
  *   the detail then lists it with Uninstall; this server's `helper` gets nothing.
  * - A plugin the machine's library does not have is refused there, and the guide says so.
@@ -69,24 +69,24 @@ async function openInstalls(machines: FakeMachine[]) {
     ),
   );
   await click(button(`${en.plugins.installModel.installAgent} charts`));
-  await click(topDialog().querySelector<HTMLElement>("[data-guide-next]")!);
+  await click(topDialog().querySelector<HTMLElement>("[data-guide-change]")!);
   return server;
 }
 
 /** The machine's `helper`, as the guide and the detail name it. */
 const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
 
-/** The guide's location rows, by the Agent each names. */
+/** The guide's location choices, by the Agent each names (the new Agent's left out). */
 const rows = () =>
-  [...topDialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].map(
-    (input) => input.getAttribute("aria-label") ?? "",
-  );
+  [...topDialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')]
+    .map((input) => input.getAttribute("aria-label") ?? "")
+    .filter((name) => name !== en.plugins.blankAgent);
 const box = (name: string) =>
-  topDialog().querySelector<HTMLInputElement>(`input[type="checkbox"][aria-label="${name}"]`)!;
-/** Ticks exactly the named Agent, then installs and waits for the guide to finish. */
+  topDialog().querySelector<HTMLInputElement>(`input[type="radio"][aria-label="${name}"]`)!;
+/** Chooses the named Agent, then installs and waits for the guide to finish. */
 async function installOn(name: string) {
-  for (const row of rows()) if (box(row).checked !== (row === name)) await click(box(row));
-  await click(buttonIn(topDialog(), en.skills.install));
+  await click(box(name));
+  await click(topDialog().querySelector<HTMLElement>("[data-guide-install]")!);
   await waitFor(() =>
     [...topDialog().querySelectorAll("button")].some(
       (b) => b.textContent?.trim() === en.plugins.installModel.finish,
@@ -150,13 +150,15 @@ describe("installing a library plugin on a machine's Agent", () => {
   it("says the install failed when the machine's library does not have the plugin", async () => {
     const server = await openInstalls([{ ...GPU, library: [] }]);
     await waitFor(() => rows().length === 2);
-    for (const row of rows())
-      if (box(row).checked !== (row === MACHINE_HELPER)) await click(box(row));
-    await click(buttonIn(topDialog(), en.skills.install));
+    await click(box(MACHINE_HELPER));
+    await click(topDialog().querySelector<HTMLElement>("[data-guide-install]")!);
     await waitFor(() =>
       server.fetch.requests.some((r) => r.machine === "gpu1" && r.method === "POST"),
     );
-    await waitFor(() => topDialog().textContent!.includes(en.plugins.guide.agentFailed));
+    // The Agent's step stopped there, with the reason.
+    await waitFor(
+      () => topDialog().querySelector('li[data-step^="agent:"][data-state="failed"]') !== null,
+    );
     expect(server.skillsOn("gpu1", AGENT_ID)).toEqual([]);
   });
 

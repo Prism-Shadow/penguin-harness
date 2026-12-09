@@ -263,6 +263,11 @@ export interface PluginIndexEntry {
   integrity?: string;
   /** Where this version's release asset can be fetched from. */
   channels?: PluginIndexChannel[];
+  /**
+   * The source that listed this entry: `builtin` (the index this build embeds, or this server's
+   * own prefix) or the address of the `index.json` it came from. Absent on older servers.
+   */
+  listedBy?: string;
 }
 
 /** One place a version can be installed from. */

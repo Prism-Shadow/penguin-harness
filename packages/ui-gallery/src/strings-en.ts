@@ -2202,6 +2202,18 @@ export const en: GalleryStrings = {
       log: "Log",
       logHint: "A job still running: its latest line in the body ink.",
       logLabel: "Update output",
+      steps: "Step line and log fold",
+      stepsHint:
+        "A run's steps, one per line: done, under way, failed, still to come; a step's name never changes while it runs. Under it, the log folded until asked, copied whole once open. Machine jobs and plugin installs share both.",
+      stepNames: [
+        "Download the package",
+        "Start its server module",
+        "Add to Writer",
+        "Prepare the app",
+      ],
+      stepFailed: "npm did not answer: registry.example.com could not be reached.",
+      showLog: "Show log",
+      copyLog: "Copy log",
       cards: "Entity cards",
       cardsHint:
         "The card's body is one button that opens the detail, with the controls outside it; once the card is wide enough the controls show their words, before that only their glyphs, the word as the tooltip. Below, the same cards in a 360 px column.",

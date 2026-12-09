@@ -181,6 +181,8 @@ export * from "./components/feedback/notice/notice";
 export * from "./components/feedback/todo-notice/todo-notice";
 export * from "./components/feedback/progress-bar/progress-bar";
 export * from "./components/feedback/staged-progress/staged-progress";
+// A run's steps one per line, each marked done, under way, failed or still to come.
+export * from "./components/feedback/step-line/step-line";
 export * from "./components/feedback/duration-slot/duration-slot";
 // Retry — the retry and reconnect status every surface shares (trying, waiting with its countdown,
 // gave up, blocked), its one-press buttons, and the second-ticking countdown under them.
@@ -208,6 +210,8 @@ export * from "./components/layout/entity-header/entity-header";
 export * from "./components/data/list-row/list-row";
 export * from "./components/data/key-value/key-value";
 export * from "./components/data/log-view/log-view";
+// The log well behind a fold, with a copy button for the whole of it.
+export * from "./components/data/log-fold/log-fold";
 export * from "./components/data/table/table";
 // The review before a removal: groups of one-line rows to choose from, with Select all.
 export * from "./components/data/review-list/review-list";

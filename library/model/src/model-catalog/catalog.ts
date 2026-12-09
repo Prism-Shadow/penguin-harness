@@ -36,8 +36,10 @@
  * Flash dropped from every group, Google rerouting the id to 3.8 Flash: 2026-10-10; and the
  * Atlas Cloud group, from its public catalog API and pricing page: 2026-10-11; Gemini 4 Argon
  * (Google, Penguin Go and OpenRouter): 2026-10-14; the Runcrate group, from its catalog API:
- * 2026-11-02; and Gemini 4 Neon (Google and OpenRouter), per MMSP 0.5.12's registry:
- * 2026-11-19).
+ * 2026-11-02; Gemini 4 Neon (Google and OpenRouter), per MMSP 0.5.12's registry:
+ * 2026-11-19; and MiniMax M4 (MiniMax, OpenRouter and TokenDance), GLM-5.4 (Z.AI and
+ * OpenRouter), Qwen 4 35B A3B (OpenRouter) and Gemini Nano Banana 3 (Google and OpenRouter), per
+ * the registry MMSP 0.5.13 is to ship: 2026-12-09).
  * Docs: packages/docs/content/models.{zh,en}.md (site path /docs/models) documents the
  * provider groups and credential resolution described here.
  *
@@ -53,8 +55,8 @@
  * will be underestimated).
  *
  * Scope: excludes deepseek-chat / deepseek-reasoner legacy aliases (deprecated 2026-07-24),
- * glm-5v-turbo (MMSP's Z.AI client forwards images
- * only for glm-5.3-flash, so a vision model cannot do the one thing it exists for), the
+ * glm-5v-turbo (MMSP's Z.AI client forwards images only for glm-5.3-flash and, from MMSP
+ * 0.5.13, glm-5.4, so a vision model cannot do the one thing it exists for), the
  * OpenRouter z-ai/glm-5.1 and SiliconFlow Pro/zai-org/GLM-5.1 gateway listings
  * (delisted 2026-08-06; the Z.AI direct glm-5.1 remains), the OpenRouter
  * inclusionai/ling-3.0-flash:free listing (delisted from OpenRouter, removed 2026-08-18),
@@ -451,9 +453,10 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
     apiKeyUrl: "https://tokendance.space/keys",
     modelsUrl: "https://tokendance.space/models",
     gatewayBaseUrl: TOKENDANCE_BASE_URL,
-    // Every preset speaks Chat Completions, and the group takes models added by hand
-    // (`addable`), which follow the group: a new Project's `[providers.tokendance]` carries
-    // this pin, so such a row resolves to it.
+    // Chat Completions is the one protocol every model on the gateway serves, so models added
+    // by hand (`addable`) follow it: a new Project's `[providers.tokendance]` carries this pin,
+    // so such a row resolves to it. Presets pin a client that carries the thinking level
+    // wherever the gateway serves one (openai-chat sends none); the rest keep this pin.
     clientType: "openai-chat",
     addable: true,
     recommended: true,
@@ -567,7 +570,7 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
     apiKeyUrl: "https://cloud.siliconflow.cn/me/account/ak",
     modelsUrl: "https://cloud.siliconflow.cn/models",
     gatewayBaseUrl: SILICONFLOW_BASE_URL,
-    // As TokenDance: Chat Completions throughout, and models added by hand follow the group.
+    // Chat Completions throughout, and models added by hand follow the group.
     clientType: "openai-chat",
     addable: true,
   },
@@ -1145,6 +1148,21 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Read 2026-12-09 from the per-model endpoints API: $1.50 input / $30 image output on
+    // /api/v1/images, Google AI Studio's list rate; thoughts are recorded at the $7.50 text rate
+    // Google publishes, as on 2.1. MMSP exposes the image endpoint as text-to-image, without a
+    // conversational context limit.
+    modelId: "google/gemini-nano-banana-3",
+    imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
+    displayName: "Gemini Nano Banana 3",
+    provider: "openrouter",
+    capability: "image",
+    tool: true,
+    supportsVision: false,
+    clientType: "openai-image",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // MMSP exposes the image endpoint as text-to-image, without a conversational context limit.
     modelId: "google/gemini-nano-banana-2.1",
     imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
@@ -1244,6 +1262,19 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Read 2026-12-09 from the per-model endpoints API: MiniMax's own endpoint, the only one,
+    // at MiniMax's list price with no discount — $0.80 input / $3.10 output / $0.05 cache read
+    // over 1,000,000 tokens, text and image input.
+    modelId: "minimax/minimax-m4",
+    displayName: "MiniMax M4",
+    provider: "openrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.05, 0.8, 3.1),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // The paid listing, which replaced the free variant when its free period ended (models API
     // read 2026-10-23): $0.15 input / $0.60 output / $0.015 cache read, 1,048,576 tokens, image
     // input, MiniMax's own list price.
@@ -1314,6 +1345,34 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   // The openai/* rows below mirror the direct OpenAI group one-for-one. Their context
   // windows are OpenRouter's published 1,050,000 / 400,000, matching the direct rows.
+  {
+    // Read 2026-12-09 from openrouter.ai/api/v1/models/openai/gpt-6.2-astra/endpoints: OpenAI,
+    // Azure, Google and Amazon Bedrock all list $8 input / $0.40 cached input / $10 cache write
+    // / $40 output with `discount: 0`, OpenAI's list, over 1,050,000 tokens with text and image
+    // input. The `overrides` from 272,000 prompt tokens (2x prompt and cache, 1.5x completion)
+    // are the long-context tier, not recorded, as on the direct row.
+    modelId: "openai/gpt-6.2-astra",
+    displayName: "GPT-6.2 Astra",
+    provider: "openrouter",
+    contextWindow: 1050000,
+    pricing: usd(0.4, 10, 40),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    // Read 2026-12-09 from openrouter.ai/api/v1/models/openai/gpt-6.2-sol/endpoints: $2 input /
+    // $0.10 cached input / $2.50 cache write / $10 output with `discount: 0` on every endpoint,
+    // OpenAI's list; the same window, modalities and long-context tier as the row above.
+    modelId: "openai/gpt-6.2-sol",
+    displayName: "GPT-6.2 Sol",
+    provider: "openrouter",
+    contextWindow: 1050000,
+    pricing: usd(0.1, 2.5, 10),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
   {
     // Read 2026-10-10: the default endpoint is OpenAI's own, at $2 input / $0.10 cached input
     // / $2.50 cache write / $10 output with `discount: 0`, OpenAI's list. The listing's
@@ -1472,6 +1531,20 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
+    // Read 2026-12-09 from the per-model endpoints API: the quoted endpoint (Darkbloom, int4)
+    // bills $0.024 input / $0.144 output / $0.0012 cache read with no discount over 1,048,576
+    // tokens, text and image input; OpenRouter routes the id across several providers, Alibaba's
+    // own at $0.06 / $0.36 / $0.003.
+    modelId: "qwen/qwen4-35b-a3b",
+    displayName: "Qwen 4 35B A3B",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.0012, 0.024, 0.144),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
     // Read 2026-09-16 from the models API: $0.214 input / $2.55 output with a published $0.15
     // input_cache_read, a 1,000,000-token context window, and text, image and video input.
     modelId: "qwen/qwen3.8-27b",
@@ -1524,6 +1597,20 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "openrouter",
     contextWindow: 1000000,
     pricing: usd(0.05, 1, 2.7),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    // Read 2026-12-09: StepFun's own endpoint and Together both quote $1 input / $2.70 output
+    // with a $0.10 input_cache_read and no write premium. StepFun's endpoint serves 1,000,000
+    // tokens (Together 1,048,576), the window the row records; text, image and video input. It
+    // pins the Responses client, which carries the thinking level.
+    modelId: "stepfun/step-5",
+    displayName: "Step 5",
+    provider: "openrouter",
+    contextWindow: 1000000,
+    pricing: usd(0.1, 1, 2.7),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1654,6 +1741,20 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: "openrouter",
     contextWindow: 1048576,
     pricing: usd(0.0028, 0.14, 0.28),
+    supportsVision: true,
+    clientType: "openai-responses",
+    baseUrl: OPENROUTER_BASE_URL,
+  },
+  {
+    // The gateway listing of the direct glm-5.4 row below (per-model endpoints API, read
+    // 2026-12-09): the quoted endpoint bills Z.AI's own $1.40 input / $4.40 output / $0.26 cache
+    // read with no discount, over 1,048,576 tokens. Text and image input; the generic Responses
+    // client it pins carries image parts through.
+    modelId: "z-ai/glm-5.4",
+    displayName: "GLM-5.4",
+    provider: "openrouter",
+    contextWindow: 1048576,
+    pricing: usd(0.26, 1.4, 4.4),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -2137,7 +2238,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // Text only, 1,048,576 window. Priced by time (see the block comment): a CNY 3 input / 9
     // output / 0.1 cache hit list, billed at 2.4 / 7.2 / 0.08 in the peak windows and at half
     // the list, 1.5 / 4.5 / 0.05, at every other hour. It had been quoted on 2026-09-16 as a
-    // flat CNY 1.5 / 4.5 / 0.15 list at 10% off.
+    // flat CNY 1.5 / 4.5 / 0.15 list at 10% off. The gateway prices its Responses path the same,
+    // so the row pins MMSP's DeepSeek client there, which carries the thinking level.
     modelId: "deepseek-v4-flash-0731",
     displayName: "DeepSeek V4 Flash 0731",
     provider: "tokendance",
@@ -2145,7 +2247,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(0.1, 3, 9),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: false,
-    clientType: "openai-chat",
+    clientType: "deepseek-official",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2167,7 +2269,9 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // Text only, 1,000,000 window. Priced by time like the 0731 row: a CNY 9 input / 27 output
     // / 0.3 cache hit list, DeepSeek's own peak price for V4 Pro 0813, billed at 7.2 / 21.6 /
     // 0.24 in the peak windows and at half the list, 4.5 / 13.5 / 0.15, at every other hour. It
-    // had been quoted on 2026-09-16 as a flat CNY 4.5 / 13.5 / 0.45 list at 10% off.
+    // had been quoted on 2026-09-16 as a flat CNY 4.5 / 13.5 / 0.45 list at 10% off. The
+    // gateway lists Responses and Messages for it too but prices only Chat Completions, so the
+    // row keeps the group's openai-chat pin.
     modelId: "deepseek-v4-pro-0813",
     displayName: "DeepSeek V4 Pro 0813",
     provider: "tokendance",
@@ -2185,8 +2289,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // that outside Beijing weekday 09:00-12:00 and 14:00-18:00. The row stores the peak tier
     // and declares DEEPSEEK_OFF_PEAK. The gateway also takes 20% off both tiers, declared in
     // `discount`: it bills 0.032 / 1.6 / 6.4 at peak and 0.016 / 0.8 / 3.2 off-peak (see the
-    // block comment). Unlike the direct row this one needs no DeepSeek-specific pin — it is
-    // reached through this group's generic openai-chat client, which forwards image_url parts.
+    // block comment). It pins MMSP's DeepSeek client on the gateway's Responses path, as MMSP's
+    // registry does: it carries the thinking level and forwards image parts.
     modelId: "deepseek-v4.1-flash",
     displayName: "DeepSeek V4.1 Flash",
     provider: "tokendance",
@@ -2195,12 +2299,14 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     discount: 0.2,
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "deepseek-official",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
     // The 1017 snapshot, priced exactly as the row above in the public catalog (re-read
-    // 2026-10-23): the same peak tier, schedule and 20% promotion.
+    // 2026-10-23): the same peak tier, schedule and 20% promotion. The gateway prices no
+    // Responses path for it, so it takes Messages, as MMSP's registry does, which carries the
+    // thinking level.
     modelId: "deepseek-v4.1-flash-1017",
     displayName: "DeepSeek V4.1 Flash 1017",
     provider: "tokendance",
@@ -2209,8 +2315,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     discount: 0.2,
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
-    clientType: "openai-chat",
-    baseUrl: TOKENDANCE_BASE_URL,
+    clientType: "ant-messages",
+    baseUrl: TOKENDANCE_MESSAGES_BASE_URL,
   },
   {
     // Dots Studio's (rednote / Xiaohongshu) Dots3-Note Preview: an open-weight MoE, 280B total
@@ -2222,8 +2328,9 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // parenthesised row, which reads right in both. The price is a
     // genuine CNY 0 on every bucket, the same treatment as the OpenRouter `:free` rows, so
     // costs compute to 0 and the free badge shows — over a 512,000-token context window, with
-    // openai:chat-completions and anthropic:messages as its supported_protocols (this group's
-    // openai-chat pin is a convention here, not the only shape the id serves). The gateway's
+    // openai:chat-completions and anthropic:messages as its supported_protocols. It keeps this
+    // group's openai-chat pin because the Messages path rejected every request (2026-12-09).
+    // The gateway's
     // own listing describes it as covering multimodal understanding, which is what the
     // vision flag records; no image request was sent to it. Read 2026-09-15 from the
     // gateway's /models listing and tokendance.space/models/dots-3-note-preview, and unchanged
@@ -2247,7 +2354,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(2, 8, 28),
     discount: 0.2,
     supportsVision: false,
-    clientType: "openai-chat",
+    clientType: "zai-official",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2258,13 +2365,13 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(2, 8, 28),
     discount: 0.1,
     supportsVision: false,
-    clientType: "openai-chat",
+    clientType: "zai-official",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
-    // Natively multimodal per TokenDance's catalog entry, and this group's generic
-    // openai-chat client forwards image_url parts, so image input works on this path. Its
-    // supported_protocols are openai:chat-completions and anthropic:messages.
+    // Natively multimodal per TokenDance's catalog entry; MMSP's Z.AI client, which these GLM
+    // rows pin so the thinking level reaches the gateway, forwards image_url parts for this id.
+    // Its supported_protocols are openai:chat-completions and anthropic:messages.
     //
     // The 50% promotion this row used to carry ran through 2026-09-09 24:00 (the catalog
     // API's own description said so) and has been replaced by 10% off; the list price is
@@ -2276,12 +2383,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(0.23, 0.8, 2.8),
     discount: 0.1,
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "zai-official",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
     // A faster GLM-5.3 Flash (up to 200 tokens/s, per its listing), natively multimodal like
-    // it: text, image and video input, which this group's openai-chat client forwards.
+    // it: text, image and video input, which MMSP's Z.AI client forwards for it as for 5.3 Flash.
     // 1,000,000 window; CNY 2 input / 7 output / 0.57 cache hit, undiscounted.
     modelId: "glm-5.3-flashx",
     displayName: "GLM-5.3 FlashX",
@@ -2289,19 +2396,21 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: cny(0.57, 2, 7),
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "zai-official",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
-    // TokenDance's 2026-11-25 listing: text and image input, Chat Completions only, list price
-    // with no promotion.
+    // TokenDance's 2026-11-25 listing: text and image input, list price with no promotion.
+    // Pinned to MMSP's Z.AI client on the gateway's Chat Completions path, as MMSP's registry
+    // pins it, so the thinking level reaches the model; the client forwards its images from
+    // MMSP 0.5.13.
     modelId: "glm-5.4",
     displayName: "GLM-5.4",
     provider: "tokendance",
     contextWindow: 1000000,
     pricing: cny(2, 8, 28),
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "zai-official",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2316,7 +2425,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
-    // TokenDance's 2026-11-23 list price and 50% promotion for Chat Completions.
+    // TokenDance's 2026-11-23 list price and 50% promotion, the same on its Responses path,
+    // which the row pins because that client carries the thinking level.
     modelId: "hy4-flash",
     displayName: "Hy4 Flash",
     provider: "tokendance",
@@ -2324,7 +2434,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(0.02, 0.5, 2),
     discount: 0.5,
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2336,52 +2446,52 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     //
     // Text-only: the catalog entry advertises no image modality, matching the OpenRouter
     // listing's text-in/text-out. Its supported_protocols are openai:chat-completions and
-    // openai:responses, so the openai-chat pin is this group's convention rather than the
-    // only shape the id serves.
+    // openai:responses; it pins the Responses client, which carries the thinking level.
     modelId: "hy4-preview",
     displayName: "Hy4 preview",
     provider: "tokendance",
     contextWindow: 1024000,
     pricing: cny(0.3, 6, 18),
     supportsVision: false,
-    clientType: "openai-chat",
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
     // CNY 20 input / 100 output / 2 cache hit, Moonshot's own list, undiscounted as of
     // 2026-10-10. The 40% promotion this row carried (seller's quote 2026-09-16, when the cache
     // hit listed at 1.6) has ended; the description still opens with the tag of an offer that
-    // ran to 2026-09-30. Its supported_protocols is openai:chat-completions alone, so the
-    // openai-chat pin is the only shape this id serves.
+    // ran to 2026-09-30. It pins MMSP's Moonshot client on the gateway's Chat Completions path,
+    // as MMSP's registry does, which carries the thinking level.
     modelId: "kimi-k3",
     displayName: "Kimi K3",
     provider: "tokendance",
     contextWindow: 1048576,
     pricing: cny(2, 20, 100),
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "moonshot-official",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
     // Moonshot's Kimi K3.1 Pro (public catalog, read 2026-10-24): text, image and video input
     // over a 1,000,000-token window, at CNY 13 input / 68 output / 1.3 cache hit, undiscounted
-    // and the same on both protocols the portal prices it on. Its supported_protocols are
-    // openai:chat-completions and anthropic:messages, so the openai-chat pin is the group's
-    // convention rather than the only shape the id serves; image parts go through this group's
-    // openai-chat client.
+    // and the same on every protocol the portal prices it on. It pins MMSP's Moonshot client on
+    // the gateway's Chat Completions path, as MMSP's registry does, which carries the thinking
+    // level and forwards image parts.
     modelId: "kimi-k3.1-pro",
     displayName: "Kimi K3.1 Pro",
     provider: "tokendance",
     contextWindow: 1000000,
     pricing: cny(1.3, 13, 68),
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "moonshot-official",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
     // inclusionAI's Ling-3.0-flash: text only, with the 256,000-token window the listing gives
     // (the model's native length; its description says it extends to 1M). 65% off a CNY 0.4
-    // input / 1.2 output / 0.08 cache hit list, so the gateway bills 0.14 / 0.42 / 0.028.
+    // input / 1.2 output / 0.08 cache hit list, so the gateway bills 0.14 / 0.42 / 0.028. The
+    // gateway lists Messages for it too but prices only Chat Completions, so the row keeps the
+    // group's openai-chat pin.
     modelId: "ling-3.0-flash",
     displayName: "Ling-3.0-flash",
     provider: "tokendance",
@@ -2397,20 +2507,22 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // portal's `reference`, re-read 2026-10-14). Listed 2026-09-30 with a free trial served at
     // 256K, which the portal bills at 0 until 2026-10-14 10:00. A free period is no `discount`,
     // which is a fraction below 1. The row records the list price and the full window the
-    // model is sold at after the trial.
+    // model is sold at after the trial. It takes the gateway's Messages path, priced the same,
+    // as MMSP's registry does, which carries the thinking level.
     modelId: "ling-3.1-flash",
     displayName: "Ling-3.1-flash",
     provider: "tokendance",
     contextWindow: 1000000,
     pricing: cny(0.08, 0.4, 1.2),
     supportsVision: false,
-    clientType: "openai-chat",
-    baseUrl: TOKENDANCE_BASE_URL,
+    clientType: "ant-messages",
+    baseUrl: TOKENDANCE_MESSAGES_BASE_URL,
   },
   {
-    // Xiaomi's MiMo-V2.6 line, the three rows alike: text, image, audio and video input (image
-    // parts go through this group's openai-chat client), a 1,000,000 window, no promotion, and
-    // openai:chat-completions, openai:responses and anthropic:messages as supported_protocols.
+    // Xiaomi's MiMo-V2.6 line, the three rows alike: text, image, audio and video input, a
+    // 1,000,000 window, no promotion, and openai:chat-completions, openai:responses and
+    // anthropic:messages as supported_protocols. They pin the Responses client, which carries
+    // the thinking level and image parts.
     // Flash at CNY 1 input / 2 output / 0.02 cache hit.
     modelId: "mimo-v2.6-flash",
     displayName: "MiMo-V2.6-Flash",
@@ -2418,7 +2530,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: cny(0.02, 1, 2),
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2429,7 +2541,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: cny(0.025, 3, 6),
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2442,7 +2554,21 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: cny(0.25, 30, 60),
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "openai-responses",
+    baseUrl: TOKENDANCE_BASE_URL,
+  },
+  {
+    // CNY 5 input / 20 output / 0.3 cache hit over a 1,000,000-token window, text and image
+    // input, undiscounted: the public catalog's Responses rate (read 2026-12-09). Pinned to
+    // MiniMax's own Responses client on the gateway, as the registry MMSP 0.5.13 is to ship pins
+    // it, so its tool calls are read the way MiniMax's endpoint streams them.
+    modelId: "minimax-m4",
+    displayName: "MiniMax M4",
+    provider: "tokendance",
+    contextWindow: 1000000,
+    pricing: cny(0.3, 5, 20),
+    supportsVision: true,
+    clientType: "minimax-official",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2467,9 +2593,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // do: each row still follows its own seller.
     //
     // Its supported_protocols are openai:chat-completions, openai:responses and
-    // anthropic:messages, so the openai-chat pin here is the group's convention rather than the
-    // only shape the id serves. Natively multimodal per the catalog entry, and this group's
-    // openai-chat client forwards image_url parts, so image input works on this path.
+    // anthropic:messages; the Qwen rows here pin the Responses client, which carries the thinking
+    // level and image parts. Natively multimodal per the catalog entry.
     //
     // Undiscounted, so its list price and its billed rate coincide — unlike the
     // qwen3.8-max row below, which is on 10% off.
@@ -2479,7 +2604,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: cny(0.1, 0.8, 2.7),
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2490,7 +2615,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(1.5, 12, 36),
     discount: 0.1,
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2500,7 +2625,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: cny(0.5, 10, 30),
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2509,11 +2634,10 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // the portal, whose prices still put all three at 50% off a list of CNY 6 / 30 / 1.2
     // (Pro, Evolving) and 3 / 15 / 0.6 (Turbo), input / output / cache hit — although the two
     // 2.1 rows' descriptions announce 20%. Context windows and protocols from the catalog API,
-    // whose descriptions call the 2.1 models multimodal Coding/Agent models (this group's
-    // openai-chat client forwards image_url parts, so image input works on this path).
-    // seed-2.1-pro and seed-2.1-turbo also list openai:responses, so their openai-chat pin is
-    // the group's convention rather than the only shape they serve; seed-evolving lists
-    // chat-completions alone.
+    // whose descriptions call the 2.1 models multimodal Coding/Agent models. seed-2.1-pro and
+    // seed-2.1-turbo list openai:responses and pin the Responses client, which carries the
+    // thinking level; seed-evolving lists chat-completions alone, so it stays on the group's
+    // openai-chat client, which forwards image_url parts but sends no thinking level.
     //
     // Display names are the seller's own, as the catalog API spells them (re-read
     // 2026-10-10): Seed-2.1-Pro, Seed-2.1-Turbo, Seed-Evolving.
@@ -2524,7 +2648,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(1.2, 6, 30),
     discount: 0.5,
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2535,7 +2659,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(0.6, 3, 15),
     discount: 0.5,
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   {
@@ -2561,7 +2685,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: cny(0.35, 7, 20),
     supportsVision: true,
-    clientType: "openai-chat",
+    clientType: "openai-responses",
     baseUrl: TOKENDANCE_BASE_URL,
   },
   // -- Penguin Go. All models use MMSP HTTP; the SDK appends /stream to /api/v1.
@@ -3354,7 +3478,8 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // and ZHIPU/ carry vendor prefixes, DeepSeek is listed bare). Lineup updated 2026-09-16:
   // deepseek-v4.1-flash, kimi/kimi-k2.8-preview and ZHIPU/GLM-5.3-Flash join;
   // deepseek-v4-flash-0731 and ZHIPU/GLM-5.2 leave. The DeepSeek row is priced by time of day
-  // on QWEN_OFF_PEAK and stores its peak price, as in the Token Plan group above. --
+  // on QWEN_OFF_PEAK and stores its peak price, as in the Token Plan group above. glm-5.4,
+  // MiniMax/MiniMax-M4 and stepfun/step-5 join 2026-12-09. --
   {
     // Peak CNY 2 input / 8 output / 0.2 cache hit; off-peak (22:00-08:00 Beijing) 1 / 4 / 0.1.
     // Text and image input, which this group's openai-chat client forwards.
@@ -3437,6 +3562,45 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     clientType: "openai-chat",
     baseUrl: QWEN_PAYG_BASE_URL,
   },
+  {
+    // This row and the next two were added 2026-12-09, their ids exactly as Qianwen lists them
+    // and their CNY list prices, 1M windows and text-and-image input read from
+    // www.qianwenai.com/models/<id> that day: CNY 8 input / 28 output / 2 cache hit here. No
+    // live call was made, for want of a key. Each page shows only Chat Completions examples, and
+    // Qianwen turns thinking on with its own `enable_thinking` body field, which no MMSP client
+    // sends, so the three keep the group's openai-chat pin, as MMSP's registry does.
+    modelId: "glm-5.4",
+    displayName: "GLM-5.4",
+    provider: "qwen-pay-as-you-go",
+    contextWindow: 1000000,
+    pricing: cny(2, 8, 28),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: QWEN_PAYG_BASE_URL,
+  },
+  {
+    // CNY 5 input / 20 output / 0.3 cache hit; text, image and video input.
+    modelId: "MiniMax/MiniMax-M4",
+    displayName: "MiniMax M4",
+    provider: "qwen-pay-as-you-go",
+    contextWindow: 1000000,
+    pricing: cny(0.3, 5, 20),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: QWEN_PAYG_BASE_URL,
+  },
+  {
+    // CNY 7 input / 20 output / 0.7 cache hit, with a 64K output cap; text, image and video
+    // input.
+    modelId: "stepfun/step-5",
+    displayName: "Step 5",
+    provider: "qwen-pay-as-you-go",
+    contextWindow: 1000000,
+    pricing: cny(0.7, 7, 20),
+    supportsVision: true,
+    clientType: "openai-chat",
+    baseUrl: QWEN_PAYG_BASE_URL,
+  },
   // -- ModelScope (api-inference aggregate, preset base URL). Preset ids keep ModelScope's
   // own `org/Model-Name` spelling; DeepSeek was read from the endpoint's public /v1/models
   // listing (2026-09-18), and the Qwen additions from their public model pages (2026-09-20).
@@ -3484,6 +3648,18 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // -- MiniMax (official USD pay-as-you-go list prices, standard tier at <=512K input — every
   // rate doubles above 512K, and the priority tier is 1.5x). --
   {
+    // Pay-as-you-go list price, one tier (platform.minimax.io/docs/pricing/overview, read
+    // 2026-12-09 for the registry MMSP 0.5.13 is to ship): $0.80 input / $3.10 output / $0.05
+    // cache hit over a 1,000,000-token window, text and image input. Like M3.1 Flash it always
+    // reasons and has no priority tier.
+    modelId: "MiniMax-M4",
+    displayName: "MiniMax M4",
+    provider: "minimax",
+    contextWindow: 1000000,
+    pricing: usd(0.05, 0.8, 3.1),
+    supportsVision: true,
+  },
+  {
     // Pay-as-you-go list price, one tier (MiniMax pricing guide, read 2026-10-19 by MMSP 0.5.5's
     // registry): $0.15 input / $0.60 output / $0.015 cache hit over a 1,000,000-token window.
     modelId: "MiniMax-M3.1-Flash",
@@ -3503,6 +3679,19 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   // -- Google Gemini (official USD pricing). Gemini 3.7 Flash left the group on 2026-10-10:
   // Google retires the id and reroutes it to 3.8 Flash, at the same price. --
+  {
+    // aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-nano-banana-3
+    // (read 2026-12-09): $1.50 input, $30 image output and $7.50 text and thoughts per 1M
+    // tokens, as on 2.1; text, image and video input, 131,072 tokens.
+    modelId: "gemini-nano-banana-3",
+    imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
+    displayName: "Gemini Nano Banana 3",
+    provider: "google",
+    capability: "image",
+    tool: true,
+    contextWindow: 131072,
+    supportsVision: true,
+  },
   {
     // The provider bills image output and thoughts at different rates.
     modelId: "gemini-nano-banana-2.1",
@@ -3710,6 +3899,33 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   // -- OpenAI (official USD pricing) --
   {
+    // OpenAI's list price (developers.openai.com/api/docs/models/gpt-6.2-astra, read
+    // 2026-12-09): $8 input / $0.40 cached input / $10 cache write (30-minute retention; $20
+    // for 12 hours) / $40 output, over a 1,050,000-token window (922,000 input, 128,000 output)
+    // with text and image input. As on gpt-6.1-sol, cache_write carries the 30-minute
+    // cache-write price; above 272K input tokens input and cache double and output is 1.5x, a
+    // tier this row does not record. Fast mode bills 2x. It rejects the `none` effort, which
+    // MMSP sends as `low`.
+    modelId: "gpt-6.2-astra",
+    displayName: "GPT-6.2 Astra",
+    provider: "openai",
+    contextWindow: 1050000,
+    pricing: usd(0.4, 10, 40),
+    supportsVision: true,
+  },
+  {
+    // OpenAI's list price (developers.openai.com/api/docs/models/gpt-6.2-sol, read
+    // 2026-12-09): $2 input / $0.10 cached input / $2.50 cache write ($5 for 12 hours) / $10
+    // output, with the window, modalities, long-context tier, fast-mode rate and `none`
+    // handling of the row above.
+    modelId: "gpt-6.2-sol",
+    displayName: "GPT-6.2 Sol",
+    provider: "openai",
+    contextWindow: 1050000,
+    pricing: usd(0.1, 2.5, 10),
+    supportsVision: true,
+  },
+  {
     // OpenAI's list price per MMSP 0.5.2's registry and the model page it carries
     // (llmsdk_docs/gpt6/docs/gpt-6.1-sol.md, read 2026-10-10): $2 input / $0.10 cached input
     // (5% of input) / $2.50 cache write / $10 output, over a 1,050,000-token window with text
@@ -3829,6 +4045,18 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   // -- Z.AI (GLM) --
   {
+    // docs.z.ai/guides/llm/glm-5.4 and docs.z.ai/guides/overview/pricing (read 2026-12-09):
+    // $1.40 input / $4.40 output / $0.26 cached input over 1,000,000 tokens — GLM-5.3's rates.
+    // Like 5.3 it always reasons, at low, high or max effort. It takes images, which MMSP's Z.AI
+    // client forwards for this id from 0.5.13; 0.5.12 refuses them.
+    modelId: "glm-5.4",
+    displayName: "GLM-5.4",
+    provider: "zhipu",
+    contextWindow: 1000000,
+    pricing: usd(0.26, 1.4, 4.4),
+    supportsVision: true,
+  },
+  {
     // Announced 2026-08-14. Z.AI's price
     // list (docs.z.ai/guides/overview/pricing, read 2026-08-18) publishes the same USD rates
     // as glm-5.2 / glm-5.1.
@@ -3847,10 +4075,10 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // default endpoint bills, which runs a promotion of its own.
     //
     // The model is natively multimodal (docs.z.ai/guides/vlm/glm-5.3-flash: images, video
-    // and files), and it is the one GLM id whose images MMSP's Z.AI client forwards — as
-    // image_url parts, in a prompt and in a tool result alike. Every other GLM id refuses
-    // one outright ("GLM <id> does not support image inputs."), which is why the rest of
-    // this group is vision-off.
+    // and files), and with glm-5.4 it is one of the two GLM ids whose images MMSP's Z.AI
+    // client forwards — as image_url parts, in a prompt and in a tool result alike. Every
+    // other GLM id refuses one outright ("GLM <id> does not support image inputs."), which is
+    // why the rest of this group is vision-off.
     modelId: "glm-5.3-flash",
     displayName: "GLM-5.3 Flash",
     provider: "zhipu",
@@ -4288,7 +4516,8 @@ export function providerInfo(providerId: string): ModelProviderInfo | undefined 
  * Six groups pin: vLLM, whose models are served by the user's own vLLM adapter,
  * OpenRouter, whose chat models speak the Responses API at its preset base
  * URL, and TokenDance, SiliconFlow, Atlas Cloud and Runcrate, whose models all speak Chat
- * Completions.
+ * Completions (TokenDance's presets pin their own client where the gateway serves one that
+ * carries the thinking level).
  *
  * A reference value, read when a file is written from the catalog (catalogGroupConnection:
  * a new Project, "Add new models" for a group new to the file, "Restore defaults") and by
