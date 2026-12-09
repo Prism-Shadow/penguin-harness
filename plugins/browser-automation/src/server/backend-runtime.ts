@@ -41,7 +41,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { HttpError } from "@prismshadow/penguin-server/plugin";
 import { BrowserActions, DEFAULT_ACTION_TIMING } from "./actions.js";
-import type { ActionTiming } from "./actions.js";
+import type { ActionTiming, ScanOptions } from "./actions.js";
 import { BrowserDriver, mapLinkError, tabCrashedError } from "./driver.js";
 import { isWebUrl } from "./history.js";
 import type { HistoryStore } from "./history.js";
@@ -425,19 +425,16 @@ export class BrowserBackendRuntime {
     });
   }
 
-  scan(
-    tab: string,
-    opts: { textOnly?: boolean; maxChars?: number; instruction?: string },
-    sessionId?: string,
-  ): Promise<BuiltinBrowserScanResult> {
+  scan(tab: string, opts: ScanOptions, sessionId?: string): Promise<BuiltinBrowserScanResult> {
     return this.act(tab, "scan", sessionId, async (tabId, actions) => {
-      const { content, truncated } = await actions.scan(tabId, opts);
+      const { content, truncated, offscreen } = await actions.scan(tabId, opts);
       return {
         tab: this.tabOrThrow(tabId),
         tabs: this.tabs.list(this.scope(sessionId)),
         activeTabId: this.tabs.activeFor(this.scope(sessionId)),
         content,
         ...(truncated ? { truncated } : {}),
+        ...(offscreen !== undefined ? { offscreen } : {}),
       };
     });
   }

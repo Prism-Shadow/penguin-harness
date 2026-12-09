@@ -1,9 +1,9 @@
 /**
  * What a request names on the page: a ref written either way, a selector with its index, or a
- * point; and a ref is refused, before anything reaches the page, until the scan's refs exist.
+ * point.
  */
 import { describe, expect, it } from "vitest";
-import { checkTarget, describeTarget, targetFrom } from "../../src/server/target.js";
+import { describeTarget, targetFrom } from "../../src/server/target.js";
 
 describe("the target a request names", () => {
   it("is a ref, a selector with its index, or a point, in that order of precedence", () => {
@@ -22,10 +22,5 @@ describe("the target a request names", () => {
     expect(describeTarget({ selector: "li", index: 3 })).toBe("li (match 3)");
     expect(describeTarget({ ref: "12" })).toBe("@12");
     expect(describeTarget({ x: 10.4, y: 20.6 })).toBe("the point 10,21");
-  });
-
-  it("refuses an element ref as not available yet", () => {
-    expect(() => checkTarget({ ref: "12" })).toThrow(/@12.*not available/);
-    expect(() => checkTarget({ selector: "#go" })).not.toThrow();
   });
 });

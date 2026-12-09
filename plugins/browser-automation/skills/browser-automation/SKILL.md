@@ -1,7 +1,7 @@
 ---
 name: browser-automation
 description: "Operate websites as a person would, in the PenguinHarness agent browser — the desktop app's built-in browser or the user's own Chrome — from the shell with `penguin browser`: open pages, click, type and fill in forms, run JavaScript in the page and pull structured data out of it, signed in with the user's own accounts. Use it only when the user asks for the browser or for actions on a site (sign in and click through, fill in a form, download from their account, scrape pages that need a session or clicking through, drive their Chrome or the built-in browser), or when the task cannot be done without their signed-in session, such as finding their Amazon order. Not for looking things up, research or reading a public page or URL: those go to web search and page fetch (multimodal-tools)."
-version: 2026.12.09.1
+version: 2026.12.09.2
 ---
 
 # Browser automation
@@ -30,11 +30,18 @@ A `warning:` line under `memory:` means the browser is using too much memory or 
 ## The loop
 
 1. **Go**: `penguin browser open <url>` navigates the active tab (and opens one when there is none); `--new-tab` opens another. It waits for the load and prints `tab <id> · <title> · <url>`.
-2. **Look**: `penguin browser scan --text` first — plain text, cheap. `penguin browser scan` returns simplified HTML when you need selectors. Both print the tab header, the tab list (`tabs: *12 Your Orders | 15 Google`, the active tab starred), a `---` rule, then the page.
-3. **Act**: `penguin browser exec` runs JavaScript in the page. Put the script in a quoted heredoc and `return` exactly what you need, as compact JSON for anything structured.
-4. **Check**: exec prints labelled lines — `status:` and `tab:`, `return:`, `diff:` (how many elements changed, the largest change indented beneath), `transients:` (messages that appeared and may be gone again, such as "Added to cart"), `new tabs:`, and a `note:`. When they do not settle whether it worked, scan again.
+2. **Look**: `penguin browser scan` reads what is in the viewport — simplified HTML (`--text` for plain text) in which every link, button, field and control carries a ref: `<button>[@12]Search</button>`, `[@13]<input name="q">`. Both print the tab header, the tab list (`tabs: *12 Your Orders | 15 Google`, the active tab starred), a `---` rule, then the page, and when there is more beyond the viewport a last line such as `… 37 more interactive elements below the viewport: scroll to them, or scan --full`.
+3. **Act**: by ref — `penguin browser click @12`, `penguin browser type @13 'usb c hub' --submit`, `penguin browser wait @20` (until it is visible; `--gone @20` until it goes). For reading data or a step no command covers, `penguin browser exec` runs JavaScript in the page: put the script in a quoted heredoc and `return` exactly what you need, as compact JSON for anything structured.
+4. **Check**: exec, click and type print labelled lines — `status:` and `tab:`, `return:`, `diff:` (how many elements changed, the largest change indented beneath), `transients:` (messages that appeared and may be gone again, such as "Added to cart"), `new tabs:`, and a `note:`. When they do not settle whether it worked, scan again.
 
-Prefer one precise exec over repeated scans: a scan costs thousands of tokens, a targeted exec a few dozen.
+Prefer one precise exec over repeated scans: a scan costs a few thousand tokens, a targeted exec a few dozen.
+
+## Refs and scan scope
+
+- **Prefer refs to selectors.** A ref keeps naming its element across scans for as long as the element is on the page, however the page re-renders around it; no selector to build, nothing to guess. `click`, `type`, `wait` and `scan --within` take a ref wherever they take a selector.
+- `error: ref_stale` means the element is gone (removed, re-created, or the page navigated): scan again and use the new ref. Never retry a stale ref, and never reuse a ref from before a navigation.
+- The default scan covers the viewport only. To see more, scroll (`penguin browser exec 'window.scrollBy(0, innerHeight)'`) and scan again; `scan --full` reads the whole page (larger, with long lists folded); `scan --within @7` (or a selector) reads one region, a form or a dialog, whole.
+- A closed menu or dialog shows as one element marked `hidden`, its text naming its first items: `<ul role="menu" hidden>[@9]Profile | Settings | Sign out</ul>`. Click what opens it (often the `aria-haspopup` button), `wait @9`, then scan again for its items' refs.
 
 ## exec
 
@@ -59,11 +66,11 @@ EOF
 ## Rules that save retries
 
 - **Navigating and acting on the new page are two calls.** A script that sets `location.href` or clicks a link and then reads the page fails, because the page it was running in is gone. Navigate first (`open`, or an exec that only navigates), then act in the next exec.
-- **Never guess selectors.** Scan first and take them from the HTML. Big sites generate their class names; prefer ids, `name`, `aria-label`, `data-*` attributes, roles and visible text.
-- Scan shortens long lists to three items plus `[FAKE ELEMENT] N more items hidden, selector: "…"`. Query that selector in an exec for the rest.
-- Scan leaves out hidden, floating and covered elements (sidebars, overlays, closed menus). If something you expect is missing, look for it with exec (`document.body.innerText`, `querySelectorAll`).
+- **Never guess selectors.** Use refs; when you need a selector (in an exec), take it from the scan. Big sites generate their class names; prefer ids, `name`, `aria-label`, `data-*` attributes, roles and visible text.
+- `scan --full` shortens long lists to three items plus `[FAKE ELEMENT] N more items hidden, selector: "…"`. Query that selector in an exec for the rest.
+- Scan leaves out invisible, floating and covered elements (sidebars, overlays). If something you expect is missing, check the line counting what lies beyond the viewport, then look for it with exec (`document.body.innerText`, `querySelectorAll`).
 - A scan that is empty or incomplete may be a page still rendering: wait a moment and scan again before concluding anything.
-- **Trusted input.** An `el.click()` from JavaScript is an untrusted event that some sites ignore: buttons that open popups, custom dropdowns, file pickers. Use `penguin browser click '<selector>'` (`--index n` for the n-th match) or `click --at x,y` — a real mouse move, press and release. `penguin browser type '<text>' --selector '<css>' --submit` types for real and presses Enter.
+- **Trusted input.** An `el.click()` from JavaScript is an untrusted event that some sites ignore: buttons that open popups, custom dropdowns, file pickers. Use `penguin browser click @12` (or `click '<selector>'`, `--index n` for the n-th match, or `click --at x,y`) — a real mouse move, press and release. `penguin browser type @13 '<text>' --submit` types for real and presses Enter.
 - Setting a field from JavaScript needs the native value setter and an `input` event, or React and Vue will not notice (recipe in [reference/page-recipes.md](reference/page-recipes.md)).
 - Check `disabled` before clicking a button; a disabled button's click does nothing.
 - Popups and `target=_blank` links open as new tabs: exec and click list them under `new tabs:`. Continue there with `--tab <id>` or `penguin browser switch <id>`.
@@ -116,4 +123,4 @@ Finding and listing Amazon orders — the sign-in check, searching, extracting r
 | `penguin browser history [<query>] [-n 20]`                       | Pages visited in the built-in browser, and imported history (built-in only) |
 | `--json` on any command                                           | The raw response                                                            |
 
-An error is one line, `error: <code>: <message>`, with exit code 1. The codes: `browser_unavailable` (see Before you start; also when the user paused the extension in Chrome — ask them to resume it), `no_tab` (open a page first), `no_such_tab`, `tab_crashed`, `tab_released` (see Rules), `keyboard_focus_failed` (the built-in browser could not give the tab keyboard focus, so nothing was typed; retry once), `cdp_refused` (a raw command outside the tab; the user's Chrome also refuses its cookies, storage and file paths), `not_supported` (import and history on the user's Chrome), `timeout`, `invalid_url`, `script_error`, `source_not_found`, `import_failed`, `import_declined` (the user did not allow the import in Chrome), `extension_outdated` (the user's extension needs an update), and `invalid_argument` for a command typed wrong.
+An error is one line, `error: <code>: <message>`, with exit code 1. The codes: `browser_unavailable` (see Before you start; also when the user paused the extension in Chrome — ask them to resume it), `no_tab` (open a page first), `no_such_tab`, `tab_crashed`, `tab_released` (see Rules), `keyboard_focus_failed` (the built-in browser could not give the tab keyboard focus, so nothing was typed; retry once), `cdp_refused` (a raw command outside the tab; the user's Chrome also refuses its cookies, storage and file paths), `not_supported` (import and history on the user's Chrome), `ref_stale` (see Refs and scan scope), `timeout`, `invalid_url`, `script_error`, `source_not_found`, `import_failed`, `import_declined` (the user did not allow the import in Chrome), `extension_outdated` (the user's extension needs an update), and `invalid_argument` for a command typed wrong.

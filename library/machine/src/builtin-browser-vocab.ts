@@ -465,7 +465,10 @@ export interface BuiltinBrowserTabsResponse {
   activeTabId: number | null;
 }
 
-/** POST /api/builtin-browser/tabs/:tab/scan — GenericAgent's web_scan. */
+/**
+ * POST /api/builtin-browser/tabs/:tab/scan — GenericAgent's web_scan, with element refs (`[@12]`):
+ * the viewport by default, the whole page with `full`, one element's subtree with `within`.
+ */
 export interface BuiltinBrowserScanResult {
   tab: BuiltinBrowserTab;
   tabs: BuiltinBrowserTab[];
@@ -473,6 +476,8 @@ export interface BuiltinBrowserScanResult {
   /** Simplified HTML, or plain text with `textOnly`. */
   content?: string;
   truncated?: boolean;
+  /** The viewport scan only: how many interactive elements lie above and below the viewport. */
+  offscreen?: { above: number; below: number };
 }
 
 /** POST /api/builtin-browser/tabs/:tab/exec (and click / type) — GenericAgent's web_execute_js. */

@@ -588,10 +588,11 @@ penguin browser tabs                                     # id (* = active), titl
 penguin browser open <url> [--new-tab]                   # in the active tab (a new one when none is open), or a new tab
 penguin browser switch <tab-id>
 penguin browser close [<tab-id>]                         # default: the active tab
-penguin browser scan [--text] [--max-chars <n>]          # the page as simplified HTML, or text
+penguin browser scan [--text] [--full | --within <@ref|selector>] [--max-chars <n>]   # the viewport as simplified HTML, or text
 penguin browser exec [<script> | -] [--file <f>] [--save <f>] [--no-monitor] [--timeout <s>] [--accept-dialogs]
-penguin browser click <selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
-penguin browser type <text> [--selector <css>] [--submit] [--accept-dialogs]
+penguin browser click <@ref|selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
+penguin browser type [<@ref>] <text> [--selector <css|@ref>] [--submit] [--accept-dialogs]
+penguin browser wait <@ref|selector> [--index <n>] | --text <text> | --gone <@ref|selector> [--timeout <s>]
 penguin browser screenshot [-o <file.png>] [--full-page]
 penguin browser cdp <Domain.method> [--params '<json>']
 penguin browser resize [<w>x<h>] [--scale <n>] | --fit   # 标签页的页面尺寸
@@ -646,9 +647,14 @@ tab 12 · Your Orders · https://www.amazon.com/your-orders/orders
 tabs: *12 Your Orders | 15 Google
 ---
 <simplified HTML, or text with --text>
+… 37 more interactive elements below the viewport, 4 above: scroll to them, or scan --full
 ```
 
-第一行指明标签页，第二行列出所有标签页并用星号标出当前标签页，分隔线之后是页面内容。简化时会去掉隐藏、浮动和被遮挡的元素，只保留少数属性，并缩短过长的 `src` 和 `href`。长列表只保留三项，再加一行 `[FAKE ELEMENT] N more items hidden, selector: "…"`，用其中的选择器可以在 `exec` 里取到其余条目。正文长度以 `--max-chars` 为上限，默认 35,000 个字符；`--text` 取其三分之一，与 GenericAgent 的 `web_scan` 一致。
+第一行指明标签页，第二行列出所有标签页并用星号标出当前标签页，分隔线之后是页面内容。简化时会去掉隐藏、浮动和被遮挡的元素，只保留少数属性，并缩短过长的 `src` 和 `href`。收起的菜单或对话框保留为一个标有 `hidden` 的元素，其文字列出它的前几项。
+
+- **元素引用**：每个可交互元素（链接、按钮、输入框、控件）和每个地标元素（导航、表单、对话框、菜单、框架）都标有一个短引用，如 `<button>[@12]Search</button>` 或 `[@13]<input …>`；加 `--text` 时输入框的引用写在其标记之前，如 `[@13] [INPUT #q …]`。`click`、`type`、`wait` 与 `scan --within` 凡接受选择器处都接受引用。只要元素还在页面上，无论页面怎样重新渲染，引用在多次 `scan` 之间始终指向它，也不会再分给别的元素；元素消失或页面跳转之后，再用这个引用会报 `ref_stale`，重新 `scan` 即可。
+- **范围**：`scan` 缺省只读取视口，完全在视口上方或下方的内容不输出，最后一行注明那里还有多少个可交互元素。`--full` 读取整页，此时长列表只保留三项，再加一行 `[FAKE ELEMENT] N more items hidden, selector: "…"`，用其中的选择器可以在 `exec` 里取到其余条目（视口内的列表只在超出预算时才折叠）。`--within <@引用|选择器>` 只读取一个元素及其全部内容。
+- **预算**：正文长度以 `--max-chars` 为上限，视口缺省 12,000 个字符，`--full` 或 `--within` 时缺省 35,000 个字符；`--text` 取其三分之一，与 GenericAgent 的 `web_scan` 一致。
 
 ### exec
 

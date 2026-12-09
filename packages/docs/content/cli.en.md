@@ -588,10 +588,11 @@ penguin browser tabs                                     # id (* = active), titl
 penguin browser open <url> [--new-tab]                   # in the active tab (a new one when none is open), or a new tab
 penguin browser switch <tab-id>
 penguin browser close [<tab-id>]                         # default: the active tab
-penguin browser scan [--text] [--max-chars <n>]          # the page as simplified HTML, or text
+penguin browser scan [--text] [--full | --within <@ref|selector>] [--max-chars <n>]   # the viewport as simplified HTML, or text
 penguin browser exec [<script> | -] [--file <f>] [--save <f>] [--no-monitor] [--timeout <s>] [--accept-dialogs]
-penguin browser click <selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
-penguin browser type <text> [--selector <css>] [--submit] [--accept-dialogs]
+penguin browser click <@ref|selector> [--index <n>] | --at <x>,<y> [--accept-dialogs]
+penguin browser type [<@ref>] <text> [--selector <css|@ref>] [--submit] [--accept-dialogs]
+penguin browser wait <@ref|selector> [--index <n>] | --text <text> | --gone <@ref|selector> [--timeout <s>]
 penguin browser screenshot [-o <file.png>] [--full-page]
 penguin browser cdp <Domain.method> [--params '<json>']
 penguin browser resize [<w>x<h>] [--scale <n>] | --fit   # the tab's page size
@@ -646,9 +647,14 @@ tab 12 · Your Orders · https://www.amazon.com/your-orders/orders
 tabs: *12 Your Orders | 15 Google
 ---
 <simplified HTML, or text with --text>
+… 37 more interactive elements below the viewport, 4 above: scroll to them, or scan --full
 ```
 
-The first line names the tab, the second lists every tab with the active one starred, and the page follows the rule. Simplifying drops hidden, floating and covered elements, keeps a short list of attributes and shortens long `src` and `href` values. A long list is cut to three items plus `[FAKE ELEMENT] N more items hidden, selector: "…"`, whose selector reaches the rest from `exec`. The body stops at `--max-chars`, 35,000 characters by default; `--text` gets a third of it, as GenericAgent's `web_scan` does.
+The first line names the tab, the second lists every tab with the active one starred, and the page follows the rule. Simplifying drops hidden, floating and covered elements, keeps a short list of attributes and shortens long `src` and `href` values. A closed menu or dialog is kept as one element marked `hidden`, its text naming its first items.
+
+- **Element refs.** Every interactive element (links, buttons, fields, controls) and every landmark (navigation, forms, dialogs, menus, frames) is marked with a short ref, `<button>[@12]Search</button>` or `[@13]<input …>`; with `--text` a field's ref leads its marker, `[@13] [INPUT #q …]`. `click`, `type`, `wait` and `scan --within` take a ref wherever they take a selector. A ref keeps naming its element across scans for as long as the element is on the page, however the page re-renders around it, and is never given to another element. Once the element is gone, or the page has navigated, the ref fails with `ref_stale`: scan again.
+- **Scope.** By default `scan` reads the viewport: what lies wholly above or below it is left out, and a last line counts the interactive elements there. `--full` reads the whole page; a long list is then cut to three items plus `[FAKE ELEMENT] N more items hidden, selector: "…"`, whose selector reaches the rest from `exec` (the viewport's lists are cut only when the viewport is over its budget). `--within <@ref|selector>` reads one element and everything in it.
+- **Budget.** The body stops at `--max-chars`: 12,000 characters by default for the viewport, 35,000 with `--full` or `--within`; `--text` gets a third of it, as GenericAgent's `web_scan` does.
 
 ### exec
 

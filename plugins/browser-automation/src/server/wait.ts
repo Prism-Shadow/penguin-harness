@@ -11,7 +11,7 @@ import type { BrowserDriver, EvaluateOutcome } from "./driver.js";
 import { PageScriptError } from "./driver.js";
 import { waitScript } from "./page-scripts/wait.js";
 import type { WaitCondition } from "./page-scripts/wait.js";
-import { checkTarget, describeTarget, pageTargetError } from "./target.js";
+import { describeTarget, pageTargetError } from "./target.js";
 
 export type { WaitCondition };
 
@@ -37,7 +37,6 @@ export async function waitFor(
   condition: WaitCondition,
   timeoutMs: number = DEFAULT_WAIT_TIMEOUT_MS,
 ): Promise<BuiltinBrowserWaitResult> {
-  if (condition.kind !== "text") checkTarget(condition.target);
   const start = deps.now();
   const deadline = start + timeoutMs;
   let reloaded = false;
@@ -45,9 +44,13 @@ export async function waitFor(
     const left = Math.max(0, deadline - deps.now());
     let outcome: EvaluateOutcome;
     try {
-      outcome = await deps.driver.evaluateLibrary(tabId, waitScript(condition, Math.min(left, SLICE_MS)), {
-        timeoutMs: Math.min(left, SLICE_MS) + LINK_MARGIN_MS,
-      });
+      outcome = await deps.driver.evaluateLibrary(
+        tabId,
+        waitScript(condition, Math.min(left, SLICE_MS)),
+        {
+          timeoutMs: Math.min(left, SLICE_MS) + LINK_MARGIN_MS,
+        },
+      );
     } catch (err) {
       if (err instanceof PageScriptError) throw new HttpError(422, "script_error", err.message);
       if (!(err instanceof HttpError && err.code === "timeout")) throw err;

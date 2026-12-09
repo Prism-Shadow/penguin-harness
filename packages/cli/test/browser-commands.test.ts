@@ -386,6 +386,31 @@ describe("scan", () => {
     );
   });
 
+  it("reads the viewport and counts what lies beyond it; --full and --within widen or narrow it", async () => {
+    routes["POST /tabs/active/scan"] = () => ({
+      body: {
+        tab: ORDERS,
+        tabs: [ORDERS],
+        activeTabId: 12,
+        content: "<main><button>[@3]Search</button></main>",
+        offscreen: { above: 4, below: 37 },
+      },
+    });
+    expect(await cli(["browser", "scan"])).toBe(0);
+    expect(lastBody()).toEqual({});
+    expect(out().split("\n").slice(-3)).toEqual([
+      "<main><button>[@3]Search</button></main>",
+      "… 37 more interactive elements below the viewport, 4 above: scroll to them, or scan --full",
+      "",
+    ]);
+    await cli(["browser", "scan", "--full"]);
+    expect(lastBody()).toEqual({ full: true });
+    await cli(["browser", "scan", "--within", "@7"]);
+    expect(lastBody()).toEqual({ within: "@7" });
+    expect(await cli(["browser", "scan", "--full", "--within", "@7"])).toBe(1);
+    expect(err()).toBe(`error: invalid_argument: ${t.browser.scanScope()}\n`);
+  });
+
   it("refuses a bad --max-chars or --tab without a request", async () => {
     expect(await cli(["browser", "scan", "--max-chars", "0"])).toBe(1);
     expect(await cli(["browser", "scan", "--tab", "first"])).toBe(1);
@@ -627,6 +652,19 @@ describe("click, type, screenshot, cdp", () => {
       sessionId: SESSION,
     });
     expect(out()).toBe("status: success   tab: 12\ndiff: 1 element changed\n");
+  });
+
+  it("type takes the element's ref before the text, and only a ref there", async () => {
+    routes["POST /tabs/active/type"] = () => ({ body: execResult({}) });
+    expect(await cli(["browser", "type", "@13", "usb c hub", "--submit"])).toBe(0);
+    expect(lastBody()).toEqual({ text: "usb c hub", selector: "@13", submit: true });
+    expect(await cli(["browser", "type", "#q", "usb c hub"])).toBe(1);
+    expect(await cli(["browser", "type", "@13", "usb c hub", "--selector", "#q"])).toBe(1);
+    expect(err().split("\n")).toEqual([
+      `error: invalid_argument: ${t.browser.typeTarget()}`,
+      `error: invalid_argument: ${t.browser.typeTarget()}`,
+      "",
+    ]);
   });
 
   it("type says what the field holds when the page changed the text, never a password", async () => {

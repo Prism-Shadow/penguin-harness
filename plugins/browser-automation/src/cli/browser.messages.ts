@@ -42,6 +42,9 @@ export interface BrowserText {
     tabIdArg: string;
     closeTabArg: string;
     textOnly: string;
+    /** scan's `--full` and `--within`. */
+    full: string;
+    within: string;
     maxChars: string;
     scriptArg: string;
     file: string;
@@ -51,6 +54,8 @@ export interface BrowserText {
     selectorArg: string;
     index: string;
     at: string;
+    /** type's second argument: the text, when the first is an element ref (`type @12 <text>`). */
+    typeRefArg: string;
     textArg: string;
     selector: string;
     submit: string;
@@ -135,6 +140,11 @@ export interface BrowserText {
     closedActive(): string;
     /** The value of `page:` when the page navigated or reloaded during the call. */
     reloaded(): string;
+    /**
+     * The line under a viewport scan: how many interactive elements lie above and below the
+     * viewport, and how to reach them. Only called when one of the counts is not 0.
+     */
+    offscreen(above: number, below: number): string;
     elementsChanged(count: number): string;
     clickedAt(tag: string | undefined, text: string | undefined, x: number, y: number): string;
     /** The value of `field:` when the page reformatted or cut what was typed; no value for a password field. */
@@ -193,6 +203,10 @@ export interface BrowserText {
     atInvalid(value: string): string;
     clickTarget(): string;
     waitTarget(): string;
+    /** type with two arguments whose first is not an element ref, or with --selector as well. */
+    typeTarget(): string;
+    /** scan with both --full and --within. */
+    scanScope(): string;
     newTabWithTab(): string;
     paramsInvalid(): string;
     methodInvalid(value: string): string;
@@ -218,15 +232,15 @@ export const browserEn: BrowserText = {
     switchDesc: "Make a tab the active one",
     closeDesc: "Close a tab (default: the active one)",
     scanDesc:
-      "Read the page as simplified HTML (or plain text with --text), after the tab list; hidden list items show as a [FAKE ELEMENT] hint",
+      "Read what is in the viewport as simplified HTML (or plain text with --text), after the tab list, each interactive element marked with a ref ([@12]) that click, type and wait take; --full reads the whole page, --within one element",
     execDesc:
       "Run JavaScript in the page; prints its return value, the elements that changed, transient messages and new tabs",
     clickDesc:
-      "Click an element by CSS selector, or a point with --at: the pointer moves there and clicks with trusted mouse events, once the element is visible, enabled and not covered",
+      "Click an element by its ref from the scan (@12) or a CSS selector, or a point with --at: the pointer moves there and clicks with trusted mouse events, once the element is visible, enabled and not covered",
     typeDesc:
-      "Type text into the focused element (or --selector), optionally pressing Enter afterwards; reports when the field does not hold what was typed",
+      "Type text into an element (type @12 <text>, or --selector), or into the focused one, optionally pressing Enter afterwards; reports when the field does not hold what was typed",
     waitDesc:
-      "Wait until an element is visible, a text is on the page (--text), or an element is gone (--gone)",
+      "Wait until an element (a ref like @12, or a CSS selector) is visible, a text is on the page (--text), or an element is gone (--gone)",
     screenshotDesc: "Save a PNG screenshot of the tab",
     cdpDesc: "Send a raw Chrome DevTools Protocol command to the tab",
     resizeDesc:
@@ -244,22 +258,27 @@ export const browserEn: BrowserText = {
     tabIdArg: "Tab id",
     closeTabArg: 'Tab id, or "active" (default)',
     textOnly: "Plain text instead of simplified HTML (fewer tokens)",
-    maxChars: "Longest body to return, in characters (default 35000; a third of it with --text)",
+    full: "Read the whole page, not only the viewport (long lists are folded)",
+    within: "Read only this element and what it contains: its ref (@12) or a CSS selector",
+    maxChars:
+      "Longest body to return, in characters (default 12000 for the viewport, 35000 with --full or --within; a third of it with --text)",
     scriptArg:
       'JavaScript, run as the body of an async function: end with `return <value>`. "-" reads it from stdin',
     file: "Read the script from this file",
     save: "Write the whole return value to this file and print only its start",
     noMonitor: "Skip change tracking: faster, for scripts that only read",
     timeout: "Script time limit: 30s, 2m or bare seconds (default 15s)",
-    selectorArg: "CSS selector of the element to click",
+    selectorArg: "The element to click: its ref from the scan (@12) or a CSS selector",
     index: "Which match of the selector to click, from 0 (default 0)",
     at: "Click this viewport point instead, as x,y in CSS pixels",
-    textArg: "Text to type",
-    selector: "Focus this element first (CSS selector)",
+    typeRefArg: "The text to type, when the first argument is the element's ref",
+    textArg:
+      "Text to type; or the element to type into, as its ref from the scan (@12), with the text after it",
+    selector: "Type into this element (a CSS selector, or a ref like @12)",
     submit: "Press Enter afterwards",
-    waitTargetArg: "CSS selector of the element to wait for",
+    waitTargetArg: "The element to wait for: its ref from the scan (@12) or a CSS selector",
     waitText: "Wait for this text to show on the page instead",
-    waitGone: "Wait for the element this CSS selector matches to be gone (or hidden)",
+    waitGone: "Wait for this element (a ref like @12, or a CSS selector) to be gone (or hidden)",
     waitTimeout: "How long to wait: 30s, 2m or bare seconds (default 10s, at most 120s)",
     acceptDialogs:
       "Accept the page's confirm, prompt and leave-page dialogs too (alerts always are; without this the others are dismissed)",
@@ -347,6 +366,15 @@ export const browserEn: BrowserText = {
     closed: (tab) => `Closed tab ${tab}.`,
     closedActive: () => "Closed the active tab.",
     reloaded: () => "reloaded",
+    offscreen: (above, below) => {
+      const count = (n: number) =>
+        n === 1 ? "1 more interactive element" : `${n} more interactive elements`;
+      const where = [
+        ...(below > 0 ? [`${count(below)} below the viewport`] : []),
+        ...(above > 0 ? [`${below > 0 ? `${above}` : count(above)} above`] : []),
+      ].join(", ");
+      return `… ${where}: scroll to them, or scan --full`;
+    },
     elementsChanged: (count) => (count === 1 ? "1 element changed" : `${count} elements changed`),
     clickedAt: (tag, text, x, y) => `${tag ?? "element"}${text ? ` "${text}"` : ""} at ${x},${y}`,
     fieldChanged: (value) =>
@@ -429,9 +457,12 @@ export const browserEn: BrowserText = {
     positiveInt: (flag, value) => `${flag} takes a positive whole number, not "${value}".`,
     indexInvalid: (value) => `--index takes a whole number from 0, not "${value}".`,
     atInvalid: (value) => `--at takes x,y in CSS pixels (e.g. --at 120,340), not "${value}".`,
-    clickTarget: () => "Give either a selector (with --index) or --at x,y.",
+    clickTarget: () => "Give either a ref or a selector (with --index), or --at x,y.",
     waitTarget: () =>
-      "Give one of: a selector (with --index), --text <text>, or --gone <selector>.",
+      "Give one of: a ref or a selector (with --index), --text <text>, or --gone <ref|selector>.",
+    typeTarget: () =>
+      "With two arguments the first is an element ref from the scan (type @12 <text>); name a CSS selector with --selector instead, not both.",
+    scanScope: () => "--within reads one element and --full the whole page: give one of them.",
     newTabWithTab: () => "--new-tab opens a new tab, so it takes no --tab.",
     paramsInvalid: () => "--params must be a JSON object.",
     methodInvalid: (value) =>
@@ -461,13 +492,14 @@ export const browserZh: BrowserText = {
     switchDesc: "把一个标签页设为当前标签页",
     closeDesc: "关闭标签页（缺省为当前标签页）",
     scanDesc:
-      "读取页面：先列标签页，再输出简化后的 HTML（--text 时为纯文本）；列表中被隐藏的条目以 [FAKE ELEMENT] 提示标出",
+      "读取视口内的内容：先列标签页，再输出简化后的 HTML（--text 时为纯文本），每个可交互元素标有引用（[@12]），供 click、type、wait 使用；--full 读取整页，--within 只读取一个元素",
     execDesc: "在页面中运行 JavaScript；输出返回值、发生变化的元素、瞬时提示与新开的标签页",
     clickDesc:
-      "点击一个元素（CSS 选择器），或用 --at 点击一个坐标：待元素可见、可用且未被遮挡后，指针移动过去，用可信的鼠标事件点击",
+      "点击一个元素（scan 给出的引用如 @12，或 CSS 选择器），或用 --at 点击一个坐标：待元素可见、可用且未被遮挡后，指针移动过去，用可信的鼠标事件点击",
     typeDesc:
-      "向当前聚焦的元素（或 --selector 指定的元素）输入文字，可随后按下回车；输入框里的内容与所输入的不一致时会报告",
-    waitDesc: "等待某个元素出现并可见、页面上出现一段文字（--text），或某个元素消失（--gone）",
+      "向一个元素（type @12 <文字>，或 --selector）或当前聚焦的元素输入文字，可随后按下回车；输入框里的内容与所输入的不一致时会报告",
+    waitDesc:
+      "等待某个元素（引用如 @12，或 CSS 选择器）出现并可见、页面上出现一段文字（--text），或某个元素消失（--gone）",
     screenshotDesc: "把标签页截图保存为 PNG",
     cdpDesc: "向标签页发送一条原始的 Chrome DevTools Protocol 命令",
     resizeDesc:
@@ -483,22 +515,26 @@ export const browserZh: BrowserText = {
     tabIdArg: "标签页 id",
     closeTabArg: "标签页 id，或 active（缺省）",
     textOnly: "输出纯文本而非简化 HTML（更省 Token）",
-    maxChars: "正文最多返回多少个字符（缺省 35000；加 --text 时取其三分之一）",
+    full: "读取整个页面，而不只是视口（长列表会被折叠）",
+    within: "只读取这个元素及其内容：它的引用（@12）或 CSS 选择器",
+    maxChars:
+      "正文最多返回多少个字符（视口缺省 12000，--full 或 --within 时缺省 35000；加 --text 时取其三分之一）",
     scriptArg:
       "JavaScript，作为一个 async 函数的函数体运行：以 `return <值>` 结尾；写 - 则从 stdin 读取",
     file: "从这个文件读取脚本",
     save: "把完整返回值写入这个文件，终端只显示开头部分",
     noMonitor: "不追踪页面变化：更快，适用于只读取不改动的脚本",
     timeout: "脚本时限：30s、2m 或纯数字秒数（缺省 15s）",
-    selectorArg: "要点击的元素的 CSS 选择器",
+    selectorArg: "要点击的元素：scan 给出的引用（@12）或 CSS 选择器",
     index: "点击选择器的第几个匹配，从 0 开始（缺省 0）",
     at: "改为点击视口中的这个坐标，格式为 x,y（CSS 像素）",
-    textArg: "要输入的文字",
-    selector: "先聚焦这个元素（CSS 选择器）",
+    typeRefArg: "第一个参数为元素引用时，这里是要输入的文字",
+    textArg: "要输入的文字；或要输入文字的元素（scan 给出的引用，如 @12），文字跟在其后",
+    selector: "向这个元素输入（CSS 选择器，或引用如 @12）",
     submit: "输入后按下回车",
-    waitTargetArg: "要等待的元素的 CSS 选择器",
+    waitTargetArg: "要等待的元素：scan 给出的引用（@12）或 CSS 选择器",
     waitText: "改为等待页面上出现这段文字",
-    waitGone: "等待这个 CSS 选择器匹配的元素消失（或隐藏）",
+    waitGone: "等待这个元素（引用如 @12，或 CSS 选择器）消失（或隐藏）",
     waitTimeout: "最多等多久：30s、2m 或纯数字秒数（缺省 10s，最长 120s）",
     acceptDialogs:
       "同时接受页面的确认、输入和离开页面对话框（提示框总会接受；不加此选项时其余一律拒绝）",
@@ -583,6 +619,13 @@ export const browserZh: BrowserText = {
     closed: (tab) => `已关闭标签页 ${tab}。`,
     closedActive: () => "已关闭当前标签页。",
     reloaded: () => "已重新加载",
+    offscreen: (above, below) => {
+      const where = [
+        ...(below > 0 ? [`视口下方还有 ${below} 个可交互元素`] : []),
+        ...(above > 0 ? [`${below > 0 ? "上方" : "视口上方"}还有 ${above} 个`] : []),
+      ].join("，");
+      return `… ${where}：滚动过去，或用 scan --full 读取整页`;
+    },
     elementsChanged: (count) => `${count} 个元素有变化`,
     clickedAt: (tag, text, x, y) => `${tag ?? "元素"}${text ? `「${text}」` : ""}，位于 ${x},${y}`,
     fieldChanged: (value) =>
@@ -665,9 +708,12 @@ export const browserZh: BrowserText = {
     positiveInt: (flag, value) => `${flag} 的值应为正整数，而不是「${value}」。`,
     indexInvalid: (value) => `--index 的值应为从 0 起的整数，而不是「${value}」。`,
     atInvalid: (value) => `--at 的格式为 x,y（CSS 像素，例如 --at 120,340），而不是「${value}」。`,
-    clickTarget: () => "请给出选择器（可加 --index）或 --at x,y，二者选一。",
+    clickTarget: () => "请给出引用或选择器（可加 --index），或 --at x,y，二者选一。",
     waitTarget: () =>
-      "请在以下三者中给出一个：选择器（可加 --index）、--text <文字>、--gone <选择器>。",
+      "请在以下三者中给出一个：引用或选择器（可加 --index）、--text <文字>、--gone <引用|选择器>。",
+    typeTarget: () =>
+      "给出两个参数时，第一个须是 scan 给出的元素引用（type @12 <文字>）；要用 CSS 选择器请改用 --selector，二者不可同用。",
+    scanScope: () => "--within 只读取一个元素，--full 读取整页：二者选一。",
     newTabWithTab: () => "--new-tab 会新开一个标签页，因此不接受 --tab。",
     paramsInvalid: () => "--params 必须是一个 JSON 对象。",
     methodInvalid: (value) =>

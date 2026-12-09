@@ -15,7 +15,7 @@ el.dispatchEvent(new Event("change", { bubbles: true }));
 return el.value;
 ```
 
-When that still does not register, type for real: `penguin browser type 'usb c hub' --selector 'input[name="q"]'`.
+When that still does not register, type for real: `penguin browser type @13 'usb c hub'` with the field's ref from the scan (or `--selector 'input[name="q"]'`).
 
 ## Choose an option
 
@@ -28,7 +28,7 @@ select.dispatchEvent(new Event("change", { bubbles: true }));
 return select.value;
 ```
 
-A custom dropdown (a button that opens a list) needs trusted clicks, in two calls: `penguin browser click '<the dropdown button>'`, scan to find the option that appeared, then `penguin browser click '<the option>'`.
+A custom dropdown (a button that opens a list) needs trusted clicks, in two calls: `penguin browser click @<the dropdown button>`, scan (`--within @<the list>` reads just the list) to find the option's ref, then `penguin browser click @<the option>`.
 
 ## Wait for content that loads late
 
