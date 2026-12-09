@@ -1546,10 +1546,10 @@ The person sees which files they changed, which the agent did, and which both di
 The person’s edit and the agent’s look the same.
 **Do**
 
-A `Co-authored-by` line says the agent wrote the commit.
+The history names the agent beside the person who committed.
 **Don't**
 
-The commit reads as the person’s own work.
+The commit reads as the person’s own, so the review asks them about it.
 
 ### Related
 
@@ -3209,7 +3209,7 @@ Group: Agent. A question should cost the person one click, not a paragraph.
 
 **Do**
 
-One click answers it.
+One click answers it, and the agent goes on.
 **Don't**
 
 The person has to write the answer from nothing.

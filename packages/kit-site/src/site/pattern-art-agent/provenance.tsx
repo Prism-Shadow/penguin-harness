@@ -1,5 +1,8 @@
 import { BotIcon, FileDiffIcon, FilePenIcon, GitCommitHorizontalIcon } from "lucide-react"
 import {
+  Avatar,
+  AvatarFallback,
+  AvatarGroup,
   CodeBlock,
   CodeBlockContent,
   CodeBlockHeader,
@@ -66,10 +69,8 @@ function FilesByWho({ marked = true, pin = false }: { marked?: boolean; pin?: bo
 }
 
 /** The commit message, in the kit's CodeBlock under a header naming the commit. */
-function Commit({ trailer = true, className }: { trailer?: boolean; className?: string }) {
-  const message = trailer
-    ? "Fix token refresh before expiry\n\nCo-authored-by: Fixer (Claude Opus 5.5) <agent@penguin.ooo>"
-    : "Fix token refresh before expiry"
+function Commit({ className }: { className?: string }) {
+  const message = "Fix token refresh before expiry\n\nCo-authored-by: Fixer (Claude Opus 5.5) <agent@penguin.ooo>"
   return (
     <CodeBlock size="sm" className={className} lang="en">
       <CodeBlockHeader>
@@ -78,6 +79,48 @@ function Commit({ trailer = true, className }: { trailer?: boolean; className?: 
       </CodeBlockHeader>
       <CodeBlockContent wrap>{message}</CodeBlockContent>
     </CodeBlock>
+  )
+}
+
+/** The commit as the repository's history shows it later. With the trailer, the agent is named
+ *  beside the person; without it the commit is the person's alone, and so is the question a
+ *  reviewer asks about it. */
+function CommitInHistory({ trailer = true }: { trailer?: boolean }) {
+  const t = useT()
+  return (
+    <div className="flex w-full flex-col gap-3 text-sm">
+      <Pane className="flex flex-col gap-1.5 px-3 py-2.5 text-sm">
+        <span className="font-medium">Fix token refresh before expiry</span>
+        <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <AvatarGroup>
+            <Avatar size="sm">
+              <AvatarFallback>M</AvatarFallback>
+            </Avatar>
+            {trailer ? (
+              <Avatar size="sm">
+                <AvatarFallback>
+                  <BotIcon aria-hidden="true" className="size-3" />
+                </AvatarFallback>
+              </Avatar>
+            ) : null}
+          </AvatarGroup>
+          <span className="break-keep">
+            {trailer ? t("Mia and Fixer (Claude Opus 5.5) committed", "Mia 与 Fixer（Claude Opus 5.5）提交") : t("Mia committed", "Mia 提交")}
+          </span>
+          <code className="font-mono" lang="en">
+            a3f9c21
+          </code>
+        </span>
+      </Pane>
+      {trailer ? null : (
+        <Pane className="flex flex-col gap-1 px-3 py-2.5 text-sm">
+          <span className="text-muted-foreground text-xs">{t("Review comment", "评审意见")}</span>
+          <span className="break-keep text-pretty">
+            {t("Mia, why did you move the refresh 30 seconds earlier?", "Mia，你为什么把刷新提前了 30 秒？")}
+          </span>
+        </Pane>
+      )}
+    </div>
   )
 }
 
@@ -113,8 +156,8 @@ export function ProvenanceHero() {
 }
 
 export const provenanceArt = {
-  "provenance-commit-trailer": () => <Commit className="w-full" />,
-  "provenance-commit-bare": () => <Commit className="w-full" trailer={false} />,
+  "provenance-commit-trailer": () => <CommitInHistory />,
+  "provenance-commit-bare": () => <CommitInHistory trailer={false} />,
   "provenance-files-marked": () => <FilesByWho />,
   "provenance-files-unmarked": () => <FilesByWho marked={false} />,
   "provenance-reply-named": function Named() {
